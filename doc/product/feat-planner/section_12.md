@@ -219,16 +219,18 @@ Authoring sessions have one of three scopes (`plan_session/scope.rs`):
   can finish the document; nothing else is widened. Only one confirmation is accepted, and one
   whose size differs from the start offer's is refused. The session continues
   writing its vision or plan within this grant; loading another skill does not widen it.
-  Bash pre-allows only read-only `loom plan summary status*` among the `doc/loom/` commands;
-  `loom knowledge *`, `loom plan summary seal*`, `brief*` and `release*` ask the holder through
-  explicit ask rules (see "Commands").
+  Bash pre-allows only read-only `loom plan summary status*` and `loom knowledge context` among
+  the `doc/loom/` commands, so `loom knowledge context` runs without a prompt; every other
+  `loom knowledge` subcommand, `loom plan summary seal*`, `brief*` and `release*` ask the holder
+  through explicit ask rules (see "Commands").
 - **Team**, used by draft-all, permits file-tool writes only to the missing documents the run
   starts for and paths inside their plan brief bundles. Written sections and other documents
   outside that set remain unwritable. The lead and its in-process teammates share the scope
   (section 09). Bash pre-allows `loom plan summary *`, so the lead can read summary status and
   rebuild a summary it finds misstating a document (`brief --note`, `seal`; section 10, "When the
-  summary is wrong"); an authoring turn does not rebuild summaries otherwise. `loom knowledge *`
-  asks the holder through an explicit ask rule.
+  summary is wrong"); an authoring turn does not rebuild summaries otherwise. `loom knowledge
+  context` runs without a prompt; every other `loom knowledge` subcommand asks the holder through
+  an explicit ask rule.
 
 The server stores the scope and grant in `sessions/<id>/scope.json` in the runtime session
 directory. That file is outside the sandbox's writable set and the planning guard denies
@@ -345,22 +347,43 @@ Every authoring scope keeps `loom plan verify`, `loom plan check`, `loom plan re
 On a solo planner every authoring scope also pre-allows `Bash(loom plan findings set *)` and
 `Bash(loom plan findings add *)` ("Findings sort sessions and the findings commands").
 Team also pre-allows `Bash(loom plan summary *)`, for the status check and the correction
-rebuild of a misstated summary (section 10, "When the summary is wrong"). Kickoff pre-allows only the read-only `Bash(loom plan summary status*)` among these
-`doc/loom/` commands. Those commands have no allow rule, and under auto mode the classifier
-would decide them, so each gets an explicit ask rule. The rules sit in the `ask` list beside
-`WebFetch` and reach the holder through section 07's permission flow (the allow lists are
-`AUTHORING_READ_ONLY_BASH` and `AUTHORING_DOC_WRITER_BASH` in `sandbox/permissions.rs`):
+rebuild of a misstated summary (section 10, "When the summary is wrong"). Kickoff pre-allows the read-only `Bash(loom plan summary status*)` and no summary writer.
+Team and Kickoff, and every hosted session, also pre-allow
+`Bash(loom knowledge context *)`, the read-only retrieval of `loom knowledge`. The other
+`doc/loom/` commands have no allow rule, and under auto mode the classifier would decide them,
+so each gets an explicit ask rule. The rules sit in the `ask` list beside `WebFetch` and reach
+the holder through section 07's permission flow (the allow lists are `AUTHORING_READ_ONLY_BASH`
+and `AUTHORING_DOC_WRITER_BASH` in `sandbox/permissions.rs`):
 
-| Scope   | Bash ask rules                                                                                                                  |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Open    | none added                                                                                                                      |
-| Team    | `Bash(loom knowledge *)`                                                                                                        |
-| Kickoff | `Bash(loom knowledge *)`, `Bash(loom plan summary seal*)`, `Bash(loom plan summary brief*)`, `Bash(loom plan summary release*)` |
+| Scope   | Bash ask rules                                                                                                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open    | none added                                                                                                                                                                                    |
+| Team    | one `Bash(loom knowledge <subcommand>*)` per knowledge subcommand other than `context`                                                                                                        |
+| Kickoff | one `Bash(loom knowledge <subcommand>*)` per knowledge subcommand other than `context`, `Bash(loom plan summary seal*)`, `Bash(loom plan summary brief*)`, `Bash(loom plan summary release*)` |
 
-Kickoff does not use `Bash(loom plan summary *)` as an ask: an ask rule outranks an allow rule,
-so it would stop the pre-allowed `status*`. The subcommands are those of `loom plan summary
---help` (`seal`, `brief`, `status`, `release`). An approval does not make Bash subject to the
-file-tool scope above.
+The knowledge asks are generated from the subcommand list of the CLI's own `loom knowledge`
+command (`knowledge_asks` in `sandbox/permissions.rs`), so a subcommand added later asks without
+an edit. They name each subcommand because an ask rule outranks an allow rule: a broad
+`Bash(loom knowledge *)` ask would stop the pre-allowed `context` too. `check`, `telemetry` and
+`eval` ask too. `telemetry` only reads, `eval` may refresh the source graph cache, and `check`
+writes a file only under `--write-baseline <path>`. A hosted session takes the Kickoff rules in
+any scope: its writers would write `doc/loom/`, which no grant covers and the OS sandbox denies.
+Kickoff names each summary writer for the reason the knowledge asks do: a
+`Bash(loom plan summary *)` ask would stop the pre-allowed `status*`. The subcommands are those of `loom plan summary --help` (`seal`, `brief`, `status`,
+`release`). An approval does not make Bash subject to the file-tool scope above.
+
+A rule is a prefix match on the command text, so some spellings match no rule and reach the
+classifier instead of an ask: an absolute path to `loom`, `env` or `sh -c` in front of it, and a
+quoted subcommand word or a doubled space (`loom knowledge "update" x`). The quoted and
+doubled-space spellings matter only in non-hosted Team and Kickoff sessions; a hosted session's
+docs tree is write-denied by the OS. `loom knowledge help` reaches the classifier too, and only
+prints help. Claude Code matches an ask past a leading variable assignment and past the
+`timeout`, `time`, `nice`, `nohup` and `stdbuf` wrappers, and applies an ask when any part of a
+compound command matches, so those forms still prompt.
+Unverified: in non-hosted Team and Kickoff sessions, a shell redirect from an allowed command
+(`loom knowledge context`, `loom map`, `loom plan check`) into `doc/loom/` prompts only if Claude
+Code checks the redirect target against the `Edit` ask on `doc/loom/**`. That ask leaves the OS
+write set alone; a hosted session's redirect is denied by the OS.
 
 In authoring and pressure sessions every other command goes to the classifier, and the holder
 sees a block as a notice. A planning session needs very few commands beyond reading and loom's
@@ -480,9 +503,9 @@ A session must never answer its own permission request. The channels and what cl
 | ------------------------ | ----------------------------------------------------------------- | -------------------------------------- | -------------------------------- |
 | `--permission-mode`      | `auto`                                                            | `default` (Manual)                     | `auto`                           |
 | Unlisted command or tool | decided by the classifier; a block shows as a notice (section 07) | denied at once and logged (section 07) | decided by the classifier        |
-| Ask rules                | `WebFetch`; per scope above                                       | none                                   | `WebFetch`                       |
+| Ask rules                | `WebFetch`; `Edit` asks; per scope above                          | none                                   | `WebFetch`; `Edit` asks          |
 | File-tool writes         | `doc/` per the table and scope, drafts                            | drafts only                            | per Pressure sessions below      |
-| Allowed commands         | 5 Open; 4 Team; 4 Kickoff (summary status)                        | `loom plan summary *` only             | five above and completion marker |
+| Allowed commands         | 6 `loom` in each scope, findings commands aside (see "Commands")  | `loom plan summary *` only             | 6 `loom` and completion marker   |
 | `WebSearch`, `WebFetch`  | see above                                                         | denied                                 | see above                        |
 | `AskUserQuestion`        | denied (section 07)                                               | denied                                 | denied                           |
 | `SendMessage`            | allowed for draft-all Team only                                   | denied                                 | allowed                          |
@@ -505,8 +528,11 @@ and hooks; they write drafts and run `seal` like a summary session.
 
 ### The settings file
 
-An Open authoring session's `settings.json`, with `<root>` the project root and `<rt>` its runtime
-directory, both absolute (hook registrations omitted). An entry holding `…` or `<each other
+An Open authoring session's `settings.json` on a solo planner, with `<root>` the project root,
+`<rt>` its runtime directory, `<session>` its session directory and `<state>` the state root, all
+absolute (hook registrations omitted). A hosted session differs: it takes the Kickoff command
+rules, gets no findings allows and no lock directory grant, and its `denyWrite` holds the docs
+root. An entry holding `…` or `<each other
 dir>` stands for the list the server enumerates at spawn: one `denyWrite` entry per top-level
 entry but `doc`, and one `Edit` allow per directory under `doc/` other than `loom`, `product`
 and `plans`. `<home>` stands for each plan home above; its locked entries and bundle rules
@@ -525,8 +551,9 @@ are enumerated too.
                     "<root>/<home>/IN_PROGRESS-PLAN-x.md", "<root>/<home>/REVIEW-PLAN-x.md",
                     "<root>/<home>/archive", "<root>/<home>/briefs/x"],
       "allowWrite": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock", "/tmp/loom-plan-locks-<uid>"],
-      "denyRead": ["~/.ssh", "…mandatory_deny_read", "~/.loom/plan", "…token_deny_paths"],
-      "allowRead": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock"]
+      "denyRead": ["~/.ssh", "…mandatory_deny_read", "~/.loom/plan", "…token_deny_paths",
+                   "<state>/terminal-history"],
+      "allowRead": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock", "<session>/attachments"]
     }
   },
   "permissions": {
@@ -535,23 +562,25 @@ are enumerated too.
     "allow": ["Edit(//<root>/doc/product/**)", "Edit(//<root>/doc/plans/**)",
               "Edit(//<root>/doc/<each other dir>/**)", "Edit(//<root>/doc/<each file>)",
               "Edit(//<rt>/drafts/**)", "Read(//<rt>/drafts/**)", "Read(//<rt>/claims/**)",
+              "Read(//<session>/attachments/**)",
               "Bash(loom knowledge *)", "Bash(loom plan summary *)", "Bash(loom plan verify *)",
               "Bash(loom plan check*)", "Bash(loom plan refs*)", "Bash(loom map *)",
               "Bash(loom plan findings set *)", "Bash(loom plan findings add *)", "WebSearch"],
-    "ask": ["WebFetch"],
+    "ask": ["WebFetch", "Edit(//<root>/doc/loom/**)", "…one Edit per top-level entry but doc"],
     "deny": ["…base denies: stage tool denies and Workflow", "AskUserQuestion", "SendMessage", "ListAgents",
              "Edit(//<root>/<home>/IN_PROGRESS-PLAN-x.md)",
              "Edit(//<root>/<home>/REVIEW-*.md)", "Edit(//<root>/<home>/archive/**)",
              "Edit(//<root>/<home>/briefs/x/**)"]
   },
-  "worktree": { "bgIsolation": "none" }
+  "worktree": { "bgIsolation": "none" },
+  "enabledPlugins": { "loom-ui@skills-dir": false }
 }
 ```
 
-Kickoff and Team omit the two `doc/loom/` writer command grants and carry the ask rules of
-"Commands"; Team also omits the
-`SendMessage` and `ListAgents` denies. Their document scope lives in `scope.json` and the
-guard, not in narrower `Edit` rules.
+Team and Kickoff allow `Bash(loom knowledge context *)` in place of `Bash(loom knowledge *)` and
+carry the ask rules of "Commands". Kickoff also narrows `Bash(loom plan summary *)` to
+`Bash(loom plan summary status*)`, and Team omits the `SendMessage` and `ListAgents` denies and
+adds `"teammateMode": "in-process"`. Their document scope lives in `scope.json` and the guard, not in narrower `Edit` rules.
 
 `worktree.bgIsolation: "none"` is set for the reason stage settings set it
 (`sandbox/settings.rs:298-307`): Claude Code would otherwise push the refinement subagents into

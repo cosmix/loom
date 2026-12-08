@@ -12,6 +12,20 @@ use crate::plan_session::kind::SessionKind;
 use crate::plan_session::scope::{KickoffScope, KickoffSize, SessionScope};
 use crate::planning::runtime::RuntimePaths;
 
+/// The per-subcommand knowledge asks of team and kickoff sessions, in clap order, `context` left
+/// out.
+const KNOWLEDGE_ASKS: [&str; 9] = [
+    "Bash(loom knowledge update*)",
+    "Bash(loom knowledge replace-section*)",
+    "Bash(loom knowledge delete-section*)",
+    "Bash(loom knowledge annotate*)",
+    "Bash(loom knowledge eval*)",
+    "Bash(loom knowledge telemetry*)",
+    "Bash(loom knowledge sync*)",
+    "Bash(loom knowledge bootstrap*)",
+    "Bash(loom knowledge check*)",
+];
+
 pub(super) fn kinds() -> [SessionKind; 4] {
     [
         SessionKind::Authoring,
@@ -168,7 +182,7 @@ pub(super) fn scope_cases(root: &Path) -> anyhow::Result<Vec<(SessionScope, Valu
                 Vec::new(),
                 &DocsRoot::default(),
             )?,
-            asks(&["WebFetch", "Bash(loom knowledge *)"]),
+            asks(&[&["WebFetch"][..], &KNOWLEDGE_ASKS].concat()),
         ),
         (
             SessionScope::Kickoff(KickoffScope {
@@ -176,13 +190,18 @@ pub(super) fn scope_cases(root: &Path) -> anyhow::Result<Vec<(SessionScope, Valu
                 existing: Vec::new(),
                 grant: None,
             }),
-            asks(&[
-                "WebFetch",
-                "Bash(loom knowledge *)",
-                "Bash(loom plan summary seal*)",
-                "Bash(loom plan summary brief*)",
-                "Bash(loom plan summary release*)",
-            ]),
+            asks(
+                &[
+                    &["WebFetch"][..],
+                    &KNOWLEDGE_ASKS,
+                    &[
+                        "Bash(loom plan summary seal*)",
+                        "Bash(loom plan summary brief*)",
+                        "Bash(loom plan summary release*)",
+                    ],
+                ]
+                .concat(),
+            ),
         ),
     ])
 }

@@ -6,6 +6,7 @@ use crate::fs::locking::plan_lock_dir;
 use std::fs;
 
 use anyhow::Result;
+use clap::CommandFactory;
 use serde_json::{json, Value};
 
 use super::tests_kinds::Fixture;
@@ -15,12 +16,20 @@ use crate::plan_session::scope::writes::{self, WriteGrant};
 use crate::plan_session::scope::{self, SessionScope};
 use crate::planning::paths::LockedSet;
 
-const WRITERS: [&str; 4] = [
-    "Bash(loom knowledge *)",
+const SUMMARY_WRITERS: [&str; 3] = [
     "Bash(loom plan summary seal*)",
     "Bash(loom plan summary brief*)",
     "Bash(loom plan summary release*)",
 ];
+
+/// The summary writers and one ask per knowledge subcommand but `context`, read from clap.
+fn writers() -> Vec<String> {
+    let cli = crate::cli::Cli::command();
+    let knowledge = cli.find_subcommand("knowledge").unwrap();
+    let mut writers = super::permissions::knowledge_asks(knowledge);
+    writers.extend(SUMMARY_WRITERS.map(String::from));
+    writers
+}
 
 fn grant(f: &Fixture) -> Result<()> {
     let grant = WriteGrant {
@@ -88,10 +97,13 @@ fn hosted_authoring_offers_no_doc_writer_command() -> Result<()> {
             strings(&settings, "/permissions/ask"),
         );
         assert!(!allow.contains(&"Bash(loom plan summary *)".to_owned()));
-        for writer in WRITERS {
-            assert!(!allow.contains(&writer.to_owned()), "{writer} allowed");
-            assert!(ask.contains(&writer.to_owned()), "{writer} not asked");
+        for writer in writers() {
+            assert!(!allow.contains(&writer), "{writer} allowed");
+            assert!(ask.contains(&writer), "{writer} not asked");
         }
+        assert!(!allow.contains(&"Bash(loom knowledge *)".to_owned()));
+        assert!(!ask.contains(&"Bash(loom knowledge *)".to_owned()));
+        assert!(allow.contains(&"Bash(loom knowledge context *)".to_owned()));
         assert!(allow.contains(&"Bash(loom plan summary status*)".to_owned()));
         for rule in allow.iter().chain(&ask) {
             assert!(!rule.contains("plan findings"), "{rule}");

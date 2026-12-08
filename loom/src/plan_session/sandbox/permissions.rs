@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
+use clap::CommandFactory;
 use serde_json::{json, Map, Value};
 
 use super::filesystem::{locked_bundles, OMISSIONS};
@@ -43,6 +44,9 @@ const SUMMARY_BASH: &str = "Bash(loom plan summary *)";
 /// Kickoff sessions may inspect summary status while summary writers need holder approval.
 const SUMMARY_STATUS_BASH: &str = "Bash(loom plan summary status*)";
 const KNOWLEDGE_BASH: &str = "Bash(loom knowledge *)";
+/// Allowed where `knowledge_asks` asks; the space before `*` keeps a `context-foo` out.
+const KNOWLEDGE_CONTEXT_BASH: &str = "Bash(loom knowledge context *)";
+const KNOWLEDGE_CONTEXT: &str = "context";
 /// The ledger writers of a solo chat. A hosted session gets neither: layer 1 denies it the
 /// docs root.
 const FINDINGS_BASH: [&str; 2] = [
@@ -52,8 +56,7 @@ const FINDINGS_BASH: [&str; 2] = [
 const FINDINGS_SORT_READS: [&str; 3] = ["Read", "Grep", "Glob"];
 const BASH: &str = "Bash";
 /// Ask rules take precedence over allows, so summary status must stay outside this list.
-const KICKOFF_WRITER_ASKS: [&str; 4] = [
-    KNOWLEDGE_BASH,
+const KICKOFF_WRITER_ASKS: [&str; 3] = [
     "Bash(loom plan summary seal*)",
     "Bash(loom plan summary brief*)",
     "Bash(loom plan summary release*)",
@@ -133,11 +136,12 @@ fn authoring(build: &Build<'_>) -> Result<Rules> {
     match (build.hosted, &build.scope) {
         (false, SessionScope::Open) => allow.extend(AUTHORING_DOC_WRITER_BASH.map(String::from)),
         (false, SessionScope::Team { .. }) => {
-            allow.push(SUMMARY_BASH.to_owned());
-            ask.push(KNOWLEDGE_BASH.to_owned());
+            allow.extend([SUMMARY_BASH, KNOWLEDGE_CONTEXT_BASH].map(String::from));
+            ask.extend(cli_knowledge_asks());
         }
         (true, _) | (_, SessionScope::Kickoff(_)) => {
-            allow.push(SUMMARY_STATUS_BASH.to_owned());
+            allow.extend([SUMMARY_STATUS_BASH, KNOWLEDGE_CONTEXT_BASH].map(String::from));
+            ask.extend(cli_knowledge_asks());
             ask.extend(KICKOFF_WRITER_ASKS.map(String::from));
         }
     }
@@ -150,6 +154,25 @@ fn authoring(build: &Build<'_>) -> Result<Rules> {
     let mut deny = base_denies(!build.scope.peer_tools());
     deny.extend(locked_denies(build)?);
     Ok((allow, ask, deny))
+}
+
+/// One ask per subcommand of `knowledge` but `context`, in clap order: a later subcommand asks
+/// without an edit, and no broad ask (which outranks an allow) prompts for `context`.
+pub(super) fn knowledge_asks(knowledge: &clap::Command) -> Vec<String> {
+    knowledge
+        .get_subcommands()
+        .map(clap::Command::get_name)
+        .filter(|name| *name != KNOWLEDGE_CONTEXT)
+        .map(|name| format!("Bash(loom knowledge {name}*)"))
+        .collect()
+}
+
+/// `knowledge_asks` over the CLI's unbuilt `loom knowledge` (`build()` adds a `help`
+/// subcommand); without that command, the broad ask, failing closed.
+fn cli_knowledge_asks() -> Vec<String> {
+    crate::cli::Cli::command()
+        .find_subcommand("knowledge")
+        .map_or_else(|| vec![KNOWLEDGE_BASH.to_owned()], knowledge_asks)
 }
 
 fn summary(build: &Build<'_>) -> Result<Rules> {
