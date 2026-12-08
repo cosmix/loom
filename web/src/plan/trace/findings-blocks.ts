@@ -40,6 +40,11 @@ export function closedByClaude(entry: TraceFinding): boolean {
   return entry.state === "closed" && entry.finding.decided_by === "claude";
 }
 
+/** Whether the server's sort would take the entry: open, unpinned and not sorted yet. */
+export function awaitsSort({ finding }: TraceFinding): boolean {
+  return !finding.sorted && !finding.pinned && finding.status.kind === "open";
+}
+
 interface BlockBase {
   key: string;
   title: string;
@@ -72,14 +77,14 @@ export function blocksOf(trace: TraceView): Block[] {
       kind: "unsorted",
       key: "unsorted",
       title: "Not sorted yet",
-      entries: loose.filter(({ finding }) => !finding.sorted),
+      entries: loose.filter(awaitsSort),
     },
     ...groups.sort((a, b) => rank(a) - rank(b)),
     {
       kind: "loose",
       key: "loose",
       title: "Not in a group",
-      entries: loose.filter(({ finding }) => finding.sorted),
+      entries: loose.filter((entry) => !awaitsSort(entry)),
     },
   ];
   return blocks.filter((block) => block.entries.length > 0);
@@ -139,10 +144,13 @@ export function importantIds(trace: TraceView): string[] {
     .map(({ finding }) => finding.id);
 }
 
-/** What the ledger holds, in one line: "12 findings in 4 groups, 3 not sorted yet". */
+/**
+ * What the ledger holds, in one line: "12 findings in 4 groups, 3 not sorted yet". The last count
+ * is the server's, which leaves out entries that are no longer open.
+ */
 export function ledgerLine(trace: TraceView, blocks: readonly Block[]): string {
   const groups = blocks.filter((block) => block.kind === "group").length;
-  const unsorted = blocks.find((block) => block.kind === "unsorted")?.entries.length ?? 0;
+  const { unsorted } = trace.findings_sort;
   const held = plural(trace.findings.length, "finding");
   const grouped = groups > 0 ? `${held} in ${plural(groups, "group")}` : held;
   return unsorted > 0 ? `${grouped}, ${unsorted} not sorted yet` : grouped;

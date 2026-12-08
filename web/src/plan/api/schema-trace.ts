@@ -34,6 +34,15 @@ export const FINDING_STATES = [
   "duplicate",
 ] as const;
 export const IMPORTANCES = ["high", "normal", "low"] as const;
+/** Where a feature's findings sort stands; `off` and `manual` are the setting's words. */
+export const FINDINGS_SORT_STATES = [
+  "idle",
+  "queued",
+  "running",
+  "failed",
+  "off",
+  "manual",
+] as const;
 export const SETTLE_COMMIT_STATES = ["committed", "unchanged", "not_committed"] as const;
 
 const u32 = z.number().int().min(0).max(4294967295);
@@ -131,6 +140,15 @@ export const findingGroupSchema = z.strictObject({
   pinned: z.boolean(),
   members: z.array(z.string()),
 });
+/**
+ * The feature's findings sort. `detail` says why a sort failed; `unsorted` counts the open,
+ * unpinned entries the sort has not read.
+ */
+export const findingsSortViewSchema = z.strictObject({
+  state: z.enum(FINDINGS_SORT_STATES),
+  detail: z.string().nullable(),
+  unsorted: z.number().int().min(0),
+});
 export const gapSchema = z.strictObject({
   kind: gapKindSchema,
   node: nodeRefSchema,
@@ -148,6 +166,7 @@ export const traceViewSchema = z.strictObject({
   entries: z.array(traceEntrySchema),
   findings: z.array(traceFindingSchema),
   finding_groups: z.array(findingGroupSchema),
+  findings_sort: findingsSortViewSchema,
   gaps: z.array(gapSchema),
   frontier: z.array(gapSchema),
   problems: z.array(traceProblemSchema),
@@ -237,6 +256,7 @@ export type FindingStatus = z.infer<typeof findingStatusSchema>;
 export type Finding = z.infer<typeof findingSchema>;
 export type TraceFinding = z.infer<typeof traceFindingSchema>;
 export type FindingGroup = z.infer<typeof findingGroupSchema>;
+export type FindingsSortView = z.infer<typeof findingsSortViewSchema>;
 export type Gap = z.infer<typeof gapSchema>;
 export type TraceProblem = z.infer<typeof traceProblemSchema>;
 export type TraceView = z.infer<typeof traceViewSchema>;

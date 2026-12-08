@@ -5,7 +5,7 @@ mod provider;
 
 #[cfg(test)]
 pub(crate) use brief_route::SessionBriefView;
-pub(crate) use provider::PlanGuidance;
+pub(crate) use provider::{hosted_findings_bytes, PlanGuidance};
 
 use std::sync::Arc;
 
@@ -31,5 +31,7 @@ pub(crate) fn provider(ctx: &PlanContext) -> Arc<PlanGuidance> {
     provider
 }
 
+#[cfg(test)]
+mod findings_start_contract_tests;
 #[cfg(test)]
 mod tests;

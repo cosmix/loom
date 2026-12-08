@@ -53,7 +53,10 @@ mod status_tests;
 
 use std::sync::Arc;
 
+pub(in crate::plan_server) use status_route::check_feature;
+
 use super::context::PlanContext;
+use super::findings_sort::route::sort_now_route;
 use super::hosted::access::TargetFrom::{DocQuery, PathTail, Query};
 use super::hosted::access::{Action, RouteAccess};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
@@ -106,7 +109,8 @@ pub fn routes() -> Vec<RouteSpec> {
     routes
 }
 
-/// `POST /api/findings/status`, `/status-many`, `/move` and `/group`.
+/// `POST /api/findings/status`, `/status-many`, `/move`, `/group` and `/sort`. A sort takes no
+/// authoring, so its route is open to a viewer browser and its handler checks who may triage.
 fn findings_routes() -> Vec<RouteSpec> {
     vec![
         RouteSpec {
@@ -140,6 +144,14 @@ fn findings_routes() -> Vec<RouteSpec> {
             role: Role::HolderOrTake,
             access: RouteAccess::Handler,
             handler: group_route::group_route,
+        },
+        RouteSpec {
+            method: Method::Post,
+            path: "/api/findings/sort",
+            body: BodyKind::Json,
+            role: Role::Viewer,
+            access: RouteAccess::Handler,
+            handler: sort_now_route,
         },
     ]
 }

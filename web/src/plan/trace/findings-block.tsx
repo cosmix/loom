@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { memo, useId, useState } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 
 import type { TraceFinding } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
@@ -45,7 +45,8 @@ function Count({ block, shown }: { block: Block; shown: Disclosure }) {
   );
 }
 
-function Head({ block, titleId, shown }: { block: Block; titleId: string; shown: Disclosure }) {
+function Head(props: { block: Block; titleId: string; shown: Disclosure; action: ReactNode }) {
+  const { block, titleId, shown, action } = props;
   return (
     <header className="findings-block__head">
       {block.kind === "group" && (
@@ -59,6 +60,7 @@ function Head({ block, titleId, shown }: { block: Block; titleId: string; shown:
         <Untrusted text={block.title} />
       </h2>
       <Count block={block} shown={shown} />
+      {action}
     </header>
   );
 }
@@ -108,10 +110,12 @@ interface BlockProps {
   view: BlockView;
   has: Selection["has"];
   onTick: Selection["set"];
+  /** A control for the head. `sameBlock` ignores it, so it may depend on `ctx` alone. */
+  action?: ReactNode;
 }
 
 function Rows(
-  props: Omit<BlockProps, "view"> & {
+  props: Omit<BlockProps, "view" | "action"> & {
     entries: TraceFinding[];
     send: Send;
     labelledBy: string;
@@ -138,7 +142,8 @@ function sameBlock(held: BlockProps, next: BlockProps): boolean {
   );
 }
 
-export const FindingBlock = memo(function FindingBlock({ ctx, view, has, onTick }: BlockProps) {
+export const FindingBlock = memo(function FindingBlock(props: BlockProps) {
+  const { ctx, view, has, onTick, action } = props;
   const { block, rows, claude } = view;
   const titleId = useId();
   const claudeId = useId();
@@ -152,6 +157,7 @@ export const FindingBlock = memo(function FindingBlock({ ctx, view, has, onTick 
         block={block}
         titleId={titleId}
         shown={{ open, listId, toggle: () => setOpen((was) => !was) }}
+        action={action}
       />
       <About block={block} feature={ctx.feature} />
       <BlockActions ctx={ctx} block={block} send={send} />

@@ -28,7 +28,7 @@ enum SessionTarget {
 
 /// Live chats with their own catalogues, drafts and controls.
 pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
-    use crate::plan_session::{kind::SessionKind, model::SessionState};
+    use crate::plan_session::model::SessionState;
     let Some(bridge) = ctx.services().bridge() else {
         return Vec::new();
     };
@@ -39,8 +39,7 @@ pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
         .sessions()
         .into_iter()
         .filter(|(_, kind, state)| {
-            *kind != SessionKind::Summary
-                && !matches!(state, SessionState::Ended | SessionState::Failed)
+            !kind.is_background() && !matches!(state, SessionState::Ended | SessionState::Failed)
         })
         .map(|(id, _, _)| id)
         .collect()

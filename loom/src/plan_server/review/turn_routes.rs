@@ -56,12 +56,12 @@ fn restore_files(
 }
 
 fn turn_running(ctx: &PlanContext, bridge: &Bridge) -> bool {
-    use crate::plan_session::{kind::SessionKind, model::SessionState};
+    use crate::plan_session::model::SessionState;
     if !ctx.is_hosted() {
         return bridge.turn_running();
     }
     bridge.sessions().into_iter().any(|(_, kind, state)| {
-        kind != SessionKind::Summary
+        !kind.is_background()
             && matches!(
                 state,
                 SessionState::Starting | SessionState::Working | SessionState::Permission

@@ -24,6 +24,7 @@ use crate::user_config::UserConfig;
 use crate::web_server::http::parse_head;
 
 mod features;
+mod findings;
 mod install;
 
 struct HomeGuard(Option<OsString>);

@@ -15,7 +15,8 @@ import { useFollowFocus } from "./findings-focus";
 import { Summary, Tiles } from "./findings-head";
 import { openCount } from "./findings-model";
 import { SelectionBar } from "./findings-select";
-import { useSelection } from "./findings-selection";
+import { useSelection, type Selection } from "./findings-selection";
+import { SortLine, SortNow } from "./findings-sort";
 import { useLedgerHash } from "./ledger-hash";
 import { MapPage } from "./map-page";
 import { useTrace } from "./state";
@@ -76,7 +77,28 @@ function drawnIds(trace: TraceView, views: readonly BlockView[]): string[] {
   return trace.findings.map(({ finding }) => finding.id).filter((id) => drawn.has(id));
 }
 
+/** The blocks on screen; the one that holds what is not sorted yet has Sort now in its head. */
+function Blocks(props: {
+  ctx: FindingsContext;
+  views: readonly BlockView[];
+  selection: Selection;
+  sortLineId: string;
+}) {
+  const { ctx, views, selection, sortLineId } = props;
+  return views.map((view) => (
+    <FindingBlock
+      key={view.block.key}
+      ctx={ctx}
+      view={view}
+      has={selection.has}
+      onTick={selection.set}
+      action={view.block.kind === "unsorted" && <SortNow ctx={ctx} lineId={sortLineId} />}
+    />
+  ));
+}
+
 function Findings({ trace, feature }: { trace: TraceView; feature: string }) {
+  const sortLineId = useId();
   const ledger = useLedgerHash(feature, trace);
   const gate = useGate(feature, ledger, useId());
   const { ask, open, close } = useAsk(ledger.hash);
@@ -93,20 +115,17 @@ function Findings({ trace, feature }: { trace: TraceView; feature: string }) {
   return (
     <>
       <Summary ctx={ctx} blocks={blocks} />
+      <SortLine
+        ctx={ctx}
+        id={sortLineId}
+        blockDrawn={views.some(({ block }) => block.kind === "unsorted")}
+      />
       <Tiles ctx={ctx} filter={filter} onChange={setFilter} />
       {/* Always in the DOM, so an emptied filter is announced when the words appear. */}
       <div role="status">
         {views.length === 0 && <p className="plan-empty">No finding matches this filter.</p>}
       </div>
-      {views.map((view) => (
-        <FindingBlock
-          key={view.block.key}
-          ctx={ctx}
-          view={view}
-          has={selection.has}
-          onTick={selection.set}
-        />
-      ))}
+      <Blocks ctx={ctx} views={views} selection={selection} sortLineId={sortLineId} />
       <SelectionBar ctx={ctx} selection={selection} />
       {/* Mounted before any change, so what became of one is announced. */}
       <span className="sr-only" role="status">

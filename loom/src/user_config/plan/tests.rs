@@ -70,6 +70,7 @@ spec_authoring_effort = "medium"
 plan_authoring_model = "opus"
 plan_authoring_effort = "high"
 sandbox = true
+findings_sort = "auto"
 host = ""
 port = 7272
 public_url = ""

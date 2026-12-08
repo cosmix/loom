@@ -64,6 +64,7 @@ function traceOf(findings: TraceFinding[], groups: FindingGroup[] = []): TraceVi
     entries: [],
     findings,
     finding_groups: groups,
+    findings_sort: { state: "idle", detail: null, unsorted: 0 },
     gaps: [],
     frontier: [],
     problems: [],

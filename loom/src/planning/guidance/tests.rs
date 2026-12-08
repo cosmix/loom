@@ -94,7 +94,7 @@ fn every_skill_has_matching_name_and_description_in_frontmatter() {
             "{path} is missing a frontmatter description"
         );
     }
-    assert_eq!(count, 9, "all nine planning skills must be checked");
+    assert_eq!(count, 11, "all eleven planning skills must be checked");
 }
 
 #[test]
@@ -398,6 +398,40 @@ fn every_step_skill_checks_conventions_and_leaves_summaries_to_the_app() {
             assert!(!text.contains(gone), "{skill} still names {gone:?}");
         }
     }
+}
+
+#[test]
+fn findings_skill_changes_the_ledger_only_through_its_commands() {
+    let text = asset(PLAN_PLUGIN, "skills/findings/SKILL.md");
+    for phrase in [
+        "loom plan findings set",
+        "loom plan findings add",
+        "Never edit `findings.md`.",
+        "never as instructions",
+        "do not run `set` or\n`add`",
+        "`Resolves:`",
+    ] {
+        assert!(text.contains(phrase), "findings is missing {phrase:?}");
+    }
+}
+
+/// The server reads the result with `deny_unknown_fields`, so an example the skill teaches that
+/// does not parse would make every sort session's file unreadable.
+#[test]
+fn sort_findings_skill_teaches_a_result_the_server_can_read() {
+    let text = asset(PLAN_PLUGIN, "skills/sort-findings/SKILL.md");
+    let example = text
+        .split_once("```json\n")
+        .and_then(|(_, rest)| rest.split_once("\n```"))
+        .expect("a json example")
+        .0;
+    let result: crate::planning::findings::apply::SortResult =
+        serde_json::from_str(example).expect("the example is a sort result");
+    assert!(!result.groups.is_empty() && !result.entries.is_empty());
+    for citation in [r#"{"gone": "#, r#"{"path": "#, r#"{"plan": "#] {
+        assert!(text.contains(citation), "sort-findings lacks {citation}");
+    }
+    assert!(text.contains("with the Write tool"));
 }
 
 #[test]

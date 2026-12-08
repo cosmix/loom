@@ -9,7 +9,7 @@ use super::super::opening::OpeningBudget;
 use super::super::records::{ChatRecord, ChatState};
 use super::Post;
 use crate::plan_server::context::PlanContext;
-use crate::plan_session::attachments::{format_message, Attachment};
+use crate::plan_session::attachments::Attachment;
 use crate::plan_session::commands::CommandTable;
 use crate::plan_session::input::{check_alone, check_send};
 
@@ -30,9 +30,7 @@ impl Post {
                 ChatState::Starting,
             )?,
         };
-        let block = format_message("", attachments);
-        let block = block.strip_prefix("\n\n").unwrap_or(&block);
-        match opening.delivery(&[], line, block) {
+        match opening.delivery_of(&[], line, attachments) {
             Delivery::Slash(command) => {
                 check_alone(&command, attachments.len())?;
                 let table = ctx

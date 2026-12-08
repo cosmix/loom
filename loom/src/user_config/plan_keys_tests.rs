@@ -187,6 +187,29 @@ fn summary_keys_parse_valid_values_and_reject_unknown_variants() {
 }
 
 #[test]
+fn findings_sort_key_defaults_to_auto_and_accepts_only_its_three_modes() {
+    let key = spec("plan.findings_sort").unwrap();
+    assert_eq!(
+        UserConfig::default().value_of(key),
+        (ConfigValue::Text("auto".to_string()), Origin::Default)
+    );
+    for mode in ["auto", "manual", "off"] {
+        assert_eq!(
+            key.parse(mode).unwrap(),
+            ConfigValue::Text(mode.to_string())
+        );
+        let config = parse_document(&format!("[plan]\nfindings_sort = \"{mode}\"\n")).unwrap();
+        assert_eq!(config.plan_findings_sort(), mode);
+        assert_eq!(config.value_of(key).1, Origin::Set);
+    }
+    let error = key.parse("bogus").unwrap_err().to_string();
+    assert!(
+        error.contains("plan.findings_sort") && error.contains("bogus"),
+        "{error}"
+    );
+}
+
+#[test]
 fn sandbox_key_resolves_default_and_set_values_with_their_origin() {
     let key = spec("plan.sandbox").unwrap();
     assert_eq!(key.kind, keys::ValueKind::Bool);

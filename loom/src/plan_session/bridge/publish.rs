@@ -5,10 +5,10 @@ use chrono::Utc;
 use super::commands::{Out, Step};
 use super::session::{stamp, Queued, Session};
 use super::{guard, Bridge, BridgeEvent, SessionListener};
+use crate::plan_session::model::ChatSnapshot;
 use crate::plan_session::model::{
     ChatDelta, EndedChat, QueuedMessage, SessionState, SessionView, Turn,
 };
-use crate::plan_session::{kind::SessionKind, model::ChatSnapshot};
 use std::sync::Arc;
 
 /// A queued message's first line in the queue list.
@@ -145,7 +145,7 @@ impl Bridge {
     pub fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
         let inner = self.lock();
         let session = inner.sessions.get(session)?;
-        (session.kind != SessionKind::Summary).then(|| ChatSnapshot {
+        (!session.kind.is_background()).then(|| ChatSnapshot {
             session: Some(session.view()),
             turns: session.turns(),
             queue: session.queue_view(true),

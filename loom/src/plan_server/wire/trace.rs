@@ -27,6 +27,9 @@ pub struct TraceView {
     pub findings: Vec<TraceFindingView>,
     /// Ledger groups and their member ids, in ledger order.
     pub finding_groups: Vec<FindingGroupView>,
+    /// Where the feature's findings sort stands. The conversion from a trace reads `idle`; the
+    /// route that knows the sort queue overwrites it.
+    pub findings_sort: FindingsSortView,
     /// Every gap, in frontier-kind order.
     pub gaps: Vec<GapView>,
     /// The first gaps to close: at most five.
@@ -243,6 +246,29 @@ pub struct FindingGroupView {
     pub importance: ImportanceView,
     pub pinned: bool,
     pub members: Vec<String>,
+}
+
+/// Where a feature's findings sort stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingsSortView {
+    pub state: FindingsSortStateView,
+    /// Why a sort failed.
+    pub detail: Option<String>,
+    /// Open, unpinned findings the sort has not read.
+    pub unsorted: usize,
+}
+
+/// The phase of a feature's sort, or what the setting says when none is tracked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingsSortStateView {
+    Idle,
+    Queued,
+    Running,
+    Failed,
+    Off,
+    Manual,
 }
 
 /// Something the trace says is left to do.

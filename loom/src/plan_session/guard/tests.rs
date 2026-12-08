@@ -310,3 +310,13 @@ write_row!(
     true
 );
 write_row!(home, home, "x.md", true, true, true);
+
+#[test]
+fn a_findings_sort_writes_only_runtime_drafts() -> Result<()> {
+    let f = Fixture::new(SessionKind::FindingsSort)?;
+    f.write(&f.runtime.drafts.join("findings-sort-s.json"), false);
+    f.write(&f.root.join("doc/plans/alpha/findings.md"), true);
+    f.write(&f.root.join("doc/product/x.md"), true);
+    f.write(&f.root.join("README.md"), true);
+    Ok(())
+}

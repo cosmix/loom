@@ -344,6 +344,7 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "plan.plan_authoring_model" => assert_eq!(value, "opus"),
         "plan.plan_authoring_effort" => assert_eq!(value, "high"),
         "plan.sandbox" => assert_eq!(value, "true"),
+        "plan.findings_sort" => assert_eq!(value, "auto"),
         "pressure.claude_model" => assert_eq!(value, "opus"),
         "pressure.claude_effort" => assert_eq!(value, "xhigh"),
         "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),

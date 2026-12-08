@@ -10,7 +10,6 @@ use super::commands::Step;
 use super::session::{Delivering, Opening, Phase, Session};
 use super::Bridge;
 use crate::plan_session::attachments::parse_unwrapped;
-use crate::plan_session::kind::SessionKind;
 use crate::plan_session::model::{Activity, Delivery, FailureKind};
 use crate::plan_session::state::Input;
 
@@ -84,7 +83,7 @@ impl Session {
         Some(now.duration_since(sent))
     }
 
-    /// The delivery is a Summary session's opening, outside an end: nobody can resend it, so
+    /// The delivery is a background session's opening, outside an end: nobody can resend it, so
     /// one never submitted fails the session instead of waiting undelivered.
     pub(super) fn opening_fails(&self) -> bool {
         let opening = self
@@ -93,10 +92,10 @@ impl Session {
             .delivering
             .as_ref()
             .is_some_and(|d| d.opening.is_some());
-        opening && matches!(self.kind, SessionKind::Summary) && self.flow.ending.plan.is_none()
+        opening && self.kind.is_background() && self.flow.ending.plan.is_none()
     }
 
-    /// The failure of a live Summary session whose opening is unsubmitted at the timeout. Only
+    /// The failure of a live background session whose opening is unsubmitted at the timeout. Only
     /// an idle session is unsubmitted: one working or on a permission prompt took the opening
     /// and lost its `UserPromptSubmit`, and has a turn to finish.
     fn unsubmitted_opening(

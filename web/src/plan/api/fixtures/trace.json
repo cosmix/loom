@@ -507,6 +507,11 @@
       ]
     }
   ],
+  "findings_sort": {
+    "state": "idle",
+    "detail": null,
+    "unsorted": 6
+  },
   "gaps": [
     {
       "kind": "revised",

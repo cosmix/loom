@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use super::apply::{apply_sort, ApplyContext, ApplyOutcome, SortResult, SubmittedBatch};
-use super::{parse, FindingStatus};
+use super::{parse, set_sorted, sorted_hash, FindingStatus, Importance};
 
 const LEDGER: &str = "# Findings
 
@@ -144,4 +144,29 @@ fn an_unused_new_group_is_not_written() {
     let outcome = apply(json!({"groups": [{"id": "new-1", "title": "Unused"}]}));
 
     assert_eq!(outcome.text, LEDGER);
+}
+
+#[test]
+fn a_recheck_records_nothing_on_an_unsorted_entry_it_leaves_open() {
+    let ids = ["F-1".to_owned(), "F-2".to_owned(), "F-3".to_owned()];
+    let sorted = set_sorted(LEDGER, "F-1", &sorted_hash("Text one.")).unwrap();
+    let batch = SubmittedBatch::for_recheck(&sorted, &ids);
+    let context = ApplyContext::new(batch, |_, _| false, |plan, _| plan == "later");
+    let result: SortResult = serde_json::from_value(json!({"entries": [
+        {"id": "F-1", "importance": "high"},
+        {"id": "F-2", "group": "G-2", "importance": "high"},
+        {"id": "F-3", "group": "G-2",
+            "close": {"reason": "planned", "citation": {"plan": "later"}}},
+    ]}))
+    .unwrap();
+
+    let outcome = apply_sort(&sorted, &result, &context);
+
+    assert_eq!(outcome.applied, 3);
+    assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
+    let (before, after) = (parse(&sorted), parse(&outcome.text));
+    assert_eq!(after.findings[0].importance, Importance::High);
+    assert_eq!(after.findings[1], before.findings[1]);
+    assert_eq!(after.findings[2].group.as_deref(), Some("G-2"));
+    assert_eq!(after.findings[2].sorted, Some(sorted_hash("Text three.")));
 }

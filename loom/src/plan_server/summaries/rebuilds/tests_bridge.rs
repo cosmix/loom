@@ -212,6 +212,21 @@ fn a_summary_session_start_suspends_nothing() {
 }
 
 #[test]
+fn a_findings_sort_end_retries_the_start_the_busy_slot_refused() {
+    let rig = Rig::new(false);
+    rig.event(started("sort", SessionKind::FindingsSort));
+    rig.probe
+        .refuse_starts(Some("a background session is running"));
+    rig.report_missing();
+    assert!(rig.starts().is_empty());
+
+    rig.probe.refuse_starts(None);
+    rig.event(ended("sort", SessionKind::FindingsSort));
+
+    assert_eq!(rig.starts(), vec![owned(&[ID])]);
+}
+
+#[test]
 fn a_pressure_run_holds_rebuilds_from_its_start_to_its_end() {
     let rig = Rig::new(false);
     rig.event(started("p1", pressure()));

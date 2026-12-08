@@ -223,6 +223,16 @@ fn a_summary_session_is_denied_at_once_and_logged() {
 }
 
 #[test]
+fn a_findings_sort_session_is_denied_at_once() {
+    let session = Session::new(Some(SessionKind::FindingsSort));
+    let out = session
+        .spawn(&payload(), LONG)
+        .recv_timeout(Duration::from_secs(2))
+        .expect("answered at once");
+    assert_eq!(decision(&out), deny(SORT_DENY));
+}
+
+#[test]
 fn a_missing_policy_or_session_directory_denies_at_once() {
     let session = Session::new(None);
     let out = session

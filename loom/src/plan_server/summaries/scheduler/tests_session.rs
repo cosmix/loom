@@ -376,3 +376,23 @@ fn a_pressed_summary_whose_document_vanished_mid_session_is_not_restarted() {
     assert!(s.panel_state().queue.is_empty());
     assert!(s.panel_state().failed.is_empty());
 }
+
+#[test]
+fn a_freed_slot_retries_a_refused_start_only() {
+    let (mut s, stub, now) = setup();
+    let two = ids(&["a", "b"]);
+    s.on_update(&two, &two, now, &stub);
+    let refused = Err(anyhow::anyhow!("a background session is running"));
+    assert_eq!(s.resolve_start("s1", refused), None);
+    assert_eq!(s.running_session(), None);
+
+    s.slot_freed(now, &stub);
+
+    assert!(s.running_session().is_some(), "the refused ids start");
+    assert!(s.panel_state().queue.is_empty());
+    assert_eq!(s.panel_state().start_error, None);
+
+    let (mut s, stub, now) = setup();
+    s.slot_freed(now, &stub);
+    assert_eq!(s.running_session(), None, "nothing was refused");
+}

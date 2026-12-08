@@ -136,6 +136,7 @@ export function sampleTrace(): TraceView {
       finding("F-4", "Settings copy is long", "dropped", null),
     ],
     finding_groups: [SAMPLE_GROUP],
+    findings_sort: { state: "idle", detail: null, unsorted: 0 },
     gaps: [],
     frontier: [],
     problems: [],

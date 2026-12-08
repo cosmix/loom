@@ -12,6 +12,7 @@ use super::commands::owner::Catalogue;
 use super::concept::ConceptState;
 use super::files::texts::TextStore;
 use super::files::validate::ValidationCache;
+use super::findings_sort::SortQueue;
 use super::guidance::PlanGuidance;
 use super::hosted::membership::MembershipHooks;
 use super::live::Live;
@@ -101,6 +102,7 @@ pub struct Services {
     bridge: Slot<Bridge>,
     pressure_runs: Slot<PressureRuns>,
     settle_queue: Slot<SettleQueue>,
+    sort_queue: Slot<SortQueue>,
     search: Slot<SearchIndex>,
     concept: Slot<ConceptState>,
     review: Slot<ReviewState>,
@@ -133,6 +135,7 @@ impl Services {
             bridge: Slot::new(),
             pressure_runs: Slot::new(),
             settle_queue: Slot::new(),
+            sort_queue: Slot::new(),
             search: Slot::new(),
             concept: Slot::new(),
             review: Slot::new(),
@@ -230,6 +233,10 @@ impl Services {
         self.settle_queue.get()
     }
 
+    pub(in crate::plan_server) fn sort_queue(&self) -> Option<Arc<SortQueue>> {
+        self.sort_queue.get()
+    }
+
     pub(crate) fn guidance(&self) -> Option<Arc<PlanGuidance>> {
         self.guidance.get()
     }
@@ -278,6 +285,10 @@ impl Services {
 
     pub(in crate::plan_server) fn set_settle_queue(&self, value: Arc<SettleQueue>) -> bool {
         set_once(&self.settle_queue, value, "settle_queue")
+    }
+
+    pub(in crate::plan_server) fn set_sort_queue(&self, value: Arc<SortQueue>) -> bool {
+        set_once(&self.sort_queue, value, "sort_queue")
     }
 
     pub(crate) fn set_guidance(&self, value: Arc<PlanGuidance>) -> bool {

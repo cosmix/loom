@@ -266,6 +266,9 @@ fn check_doc_write(policy: &GuardPolicy, docs: &DocsRoot, rel: &Path) -> Result<
         DocArea::Doc => match &policy.kind {
             SessionKind::Authoring => check_authoring_write(policy, docs, rel),
             SessionKind::Summary => Err("a summary session writes only runtime drafts".into()),
+            SessionKind::FindingsSort => {
+                Err("a findings sort session writes only runtime drafts".into())
+            }
             SessionKind::Pressure { plan } => {
                 let bundle = policy.kind.pressure_bundle(docs).ok_or_else(|| {
                     "a pressure session needs a PLAN-<slug>.md in a valid plan home".to_owned()

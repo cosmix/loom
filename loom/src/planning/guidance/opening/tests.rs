@@ -297,4 +297,5 @@ fn plan_entry_must_belong_to_selected_metaplan() {
 
 mod drafting;
 mod features;
+mod findings;
 mod names;

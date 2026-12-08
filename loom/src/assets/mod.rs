@@ -68,6 +68,8 @@ mod tests_table {
             "skills/refine/SKILL.md",
             "skills/knowledge/SKILL.md",
             "skills/summaries/SKILL.md",
+            "skills/findings/SKILL.md",
+            "skills/sort-findings/SKILL.md",
             "agents/summary.md",
             "agents/overview.md",
         ] {

@@ -105,6 +105,7 @@ pub struct SandboxFiles {
 enum Target {
     Authoring,
     Summary,
+    FindingsSort,
     /// `plan` is `<home>/PLAN-<slug>.md`, `bundle` is `<home>/briefs/<slug>`.
     Pressure {
         plan: PathBuf,
@@ -345,6 +346,7 @@ fn target(kind: &SessionKind, docs: &DocsRoot) -> Result<Target> {
     Ok(match kind {
         SessionKind::Authoring => Target::Authoring,
         SessionKind::Summary => Target::Summary,
+        SessionKind::FindingsSort => Target::FindingsSort,
         SessionKind::Pressure { plan } => {
             let Some(bundle) = kind.pressure_bundle(docs) else {
                 bail!(

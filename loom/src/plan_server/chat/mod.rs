@@ -47,6 +47,7 @@ mod tests_returned;
 pub(super) use access::running_ids;
 pub(crate) use access::{retained_room, session_access, SessionAccess};
 pub use dispatch::dispatch;
+pub(in crate::plan_server) use dispatch::offer_beside_chip;
 pub(crate) use dispatch::refuse;
 pub use drafts::routes;
 pub(in crate::plan_server) use drafts::{held_by_head, starter_of};

@@ -219,6 +219,13 @@ impl Scheduler {
         self.start(ids, now, spawner);
     }
 
+    /// The background slot freed: retry the start refused while another session held it.
+    pub(crate) fn slot_freed(&mut self, now: Instant, spawner: &dyn SessionSpawner) {
+        if self.start_error.is_some() {
+            self.try_start(now, spawner);
+        }
+    }
+
     /// Open a question naming `ids`.
     fn ask(&mut self, ids: Vec<String>) {
         self.asked += 1;

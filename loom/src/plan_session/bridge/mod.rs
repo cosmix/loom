@@ -67,6 +67,8 @@ mod rooms_contract_tests;
 #[cfg(test)]
 mod slash_contract_tests;
 #[cfg(test)]
+mod sort_capacity_contract_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_agent_end;

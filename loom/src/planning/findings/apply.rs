@@ -1,7 +1,7 @@
 //! The pure apply rules of a sort result (common.md D12). The sorter is never trusted: each
 //! decision is checked against the ledger as it stands and applied whole or refused whole.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 
@@ -33,20 +33,40 @@ const UNKNOWN_GROUP_ID: &str = "unknown group";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SubmittedBatch {
     pub entries: BTreeMap<String, String>,
+    /// Entries to record nothing about while they stay open: a recheck read them unsorted.
+    held: BTreeSet<String>,
 }
 
 impl SubmittedBatch {
     /// The batch of the entries of `ledger_text` named by `ids`.
     pub fn of(ledger_text: &str, ids: &[String]) -> Self {
-        let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let entries = parse(ledger_text)
-            .findings
-            .into_iter()
-            .filter(|finding| wanted.contains(finding.id.as_str()))
-            .map(|finding| (finding.id, sorted_hash(&finding.text)))
-            .collect();
-        Self { entries }
+        let mut batch = Self::default();
+        for finding in named(ledger_text, ids) {
+            let hash = sorted_hash(&finding.text);
+            batch.entries.insert(finding.id, hash);
+        }
+        batch
     }
+
+    /// The batch of a recheck, which groups and grades nothing: an entry not sorted in its
+    /// current text and left open is not marked sorted, so the next sort still reads it.
+    pub fn for_recheck(ledger_text: &str, ids: &[String]) -> Self {
+        let mut batch = Self::of(ledger_text, ids);
+        batch.held = named(ledger_text, ids)
+            .into_iter()
+            .filter(|finding| finding.sorted != Some(sorted_hash(&finding.text)))
+            .map(|finding| finding.id)
+            .collect();
+        batch
+    }
+}
+
+/// The entries of `ledger_text` that `ids` names.
+fn named(ledger_text: &str, ids: &[String]) -> Vec<Finding> {
+    let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let mut findings = parse(ledger_text).findings;
+    findings.retain(|finding| wanted.contains(finding.id.as_str()));
+    findings
 }
 
 type PathCheck<'a> = Box<dyn Fn(&str, Option<u64>) -> bool + 'a>;
@@ -92,7 +112,7 @@ pub struct Refusal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyOutcome {
     pub text: String,
-    /// Entry decisions written to `text`.
+    /// Entry decisions accepted. One on an entry a recheck holds may write nothing.
     pub applied: usize,
     pub refused: Vec<Refusal>,
 }
@@ -130,7 +150,8 @@ enum Target<'a> {
 struct Change<'a> {
     target: Option<Target<'a>>,
     status: Option<FindingStatus>,
-    hash: String,
+    /// The `Sorted:` hash to record; `None` for a held entry left open.
+    hash: Option<String>,
 }
 
 struct Sorting<'a, 'c> {
@@ -202,10 +223,16 @@ impl<'a> Sorting<'a, '_> {
         if finding.pinned && changes_pinned_field(finding, decision) {
             return Err(PINNED);
         }
+        let status = self.status(&ledger, finding, decision)?;
+        let held = status.is_none() && self.ctx.batch.held.contains(&decision.id);
+        let target = match held {
+            true => None,
+            false => self.target(&ledger, finding, decision)?,
+        };
         Ok(Change {
-            status: self.status(&ledger, finding, decision)?,
-            target: self.target(&ledger, finding, decision)?,
-            hash,
+            status,
+            target,
+            hash: (!held).then_some(hash),
         })
     }
 
@@ -282,7 +309,8 @@ impl<'a> Sorting<'a, '_> {
             }
             None => {}
         }
-        if let Some(importance) = decision.importance {
+        let grade = decision.importance.filter(|_| change.hash.is_some());
+        if let Some(importance) = grade {
             text = set_importance(&text, id, importance)?;
         }
         let note = match &change.status {
@@ -293,7 +321,10 @@ impl<'a> Sorting<'a, '_> {
             None => decision.note.as_deref(),
         };
         text = set_note(&text, id, note)?;
-        self.outcome.text = set_sorted(&text, id, &change.hash)?;
+        if let Some(hash) = &change.hash {
+            text = set_sorted(&text, id, hash)?;
+        }
+        self.outcome.text = text;
         self.created.extend(created);
         Ok(())
     }

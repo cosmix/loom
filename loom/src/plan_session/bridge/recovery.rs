@@ -253,7 +253,7 @@ impl Bridge {
         let restarted = Some((DenyReason::ServerStopping, RESTARTED));
         session.plan_end(EndMode::FinalWrite, EndCause::Draining, restarted);
         let mut inner = self.lock();
-        let chat = inner.chat.is_none() && !matches!(session.kind, SessionKind::Summary);
+        let chat = inner.chat.is_none() && !session.kind.is_background();
         let rooms = inner.rooms.is_some();
         if chat && !rooms {
             inner.chat = Some(session.id.clone());

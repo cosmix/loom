@@ -15,6 +15,7 @@ mod continuation;
 pub mod models;
 pub mod opening;
 mod plugin;
+pub mod sort;
 pub mod start;
 pub mod team;
 
@@ -44,6 +45,15 @@ pub enum SessionGuidanceKind {
     Summary {
         /// Feature-scoped section or overview ids, or plan summary ids.
         ids: Vec<String>,
+    },
+    /// Sort a batch of one feature's findings in the background.
+    FindingsSort {
+        /// The feature whose ledger holds the batch.
+        feature: String,
+        /// The finding ids of the batch.
+        ids: Vec<String>,
+        /// What the sort decides.
+        mode: sort::SortMode,
     },
     /// Run a pressure plugin command with a prepared brief.
     Pressure {
@@ -124,6 +134,9 @@ pub fn render_session_guidance(
         SessionGuidanceKind::Authoring(start) => brief::common_brief(start, project, feature)?,
         SessionGuidanceKind::Summary { .. } => brief::summary_brief(&project.tree.docs_root),
         SessionGuidanceKind::Pressure { brief, .. } => brief.clone(),
+        SessionGuidanceKind::FindingsSort { feature, ids, mode } => {
+            sort::brief(project, runtime, session_dir, feature, ids, *mode)?
+        }
     };
     plugin::preflight(session_dir)?;
     plugin::write_plugin(kind, session_dir, models)?;
@@ -160,6 +173,9 @@ fn opening_and_name(
             opening::summary_opening_message(ids),
             opening::display_name("summaries", None),
         ),
+        SessionGuidanceKind::FindingsSort { feature, .. } => {
+            (sort::opening_message(feature), sort::display_name(feature))
+        }
         SessionGuidanceKind::Pressure {
             command, plan_rel, ..
         } => (
@@ -184,13 +200,19 @@ fn session_model<'a>(
             StepClass::Spec => &models.spec,
             StepClass::Plan => &models.plan,
         },
-        SessionGuidanceKind::Summary { .. } => &models.summary_session,
+        SessionGuidanceKind::Summary { .. } | SessionGuidanceKind::FindingsSort { .. } => {
+            &models.summary_session
+        }
         SessionGuidanceKind::Pressure { model, effort, .. } => return (model, effort),
     };
     (&resolved.model, &resolved.effort)
 }
 
 #[cfg(test)]
+mod findings_start_contract_tests;
+#[cfg(test)]
 mod opening_size_contracts;
+#[cfg(test)]
+mod sort_tests;
 #[cfg(test)]
 mod tests;

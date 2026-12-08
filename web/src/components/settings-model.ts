@@ -177,6 +177,7 @@ export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
   "plan.summary_codex": "summaries and overviews, Codex",
   "plan.summary_codex_model": "summary and overview model, Codex",
   "plan.summary_codex_effort": "summary and overview effort, Codex",
+  "plan.findings_sort": "findings sorting: on page load, on request or off",
 };
 
 /// A `_model`/`_effort` suffix's prefix, or null when the field doesn't end

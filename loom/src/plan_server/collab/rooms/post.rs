@@ -7,6 +7,7 @@ use super::address::{classify, in_conversation, Addressing, Standing};
 use super::compose::RoomLine;
 use super::records::{self, ChatRecord, ChatState, MessageState, NewChat, NewMessage};
 use super::{room, thread_lines, viewed, views};
+use crate::plan_server::chat::offer_beside_chip;
 use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole};
@@ -49,6 +50,15 @@ struct Prepared {
 }
 
 impl Post {
+    /// A findings chip decides a new chat: the offer beside it is neither checked nor kept.
+    fn drop_offer_beside_chip(&mut self) {
+        let chip = self
+            .attachments
+            .iter()
+            .any(|input| matches!(input, AttachmentInput::Findings(_)));
+        self.offer = offer_beside_chip(self.offer.take(), chip);
+    }
+
     /// `authorize` has already refused threads from anyone below Editor, by the session's role.
     fn attachments(
         &mut self,
@@ -340,6 +350,7 @@ pub(super) fn post(
         None
     };
     room::require(ctx, person, &post.feature, Action::PostToPeople)?;
+    post.drop_offer_beside_chip();
     if let Some((chat, id)) = store.read(|db| accepted(db, &post, &person.id))? {
         acknowledge(ctx, conn, chat, id, post.client_id);
         return Ok(None);

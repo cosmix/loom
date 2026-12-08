@@ -38,6 +38,13 @@ pub enum AuthoringStart {
         /// Repository-relative attachments, in message order.
         paths: Vec<PathBuf>,
     },
+    /// The opening message carries a findings chip over entries of the feature's ledger.
+    Findings {
+        /// The chosen entry ids, in chip order.
+        ids: Vec<String>,
+        /// The group, when the chosen scope is one.
+        group: Option<String>,
+    },
 }
 
 impl AuthoringStart {
@@ -124,6 +131,13 @@ impl AuthoringStart {
             }
             Self::Knowledge { open_file: None } => "Change the knowledge base".into(),
             Self::Message { .. } => "New chat".into(),
+            Self::Findings {
+                group: Some(group), ..
+            } => format!("Findings in {group}"),
+            Self::Findings { ids, .. } => match ids.as_slice() {
+                [id] => format!("Finding {id}"),
+                ids => format!("{} findings", ids.len()),
+            },
         }
     }
 }
@@ -221,7 +235,9 @@ pub fn step_class(start: &AuthoringStart) -> StepClass {
                 StepClass::Spec
             }
         }
-        AuthoringStart::Kickoff { .. } | AuthoringStart::Knowledge { .. } => StepClass::Spec,
+        AuthoringStart::Kickoff { .. }
+        | AuthoringStart::Knowledge { .. }
+        | AuthoringStart::Findings { .. } => StepClass::Spec,
     }
 }
 
