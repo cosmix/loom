@@ -9,10 +9,13 @@ import {
   countsText,
   formatSpan,
   freshText,
+  gateRunsText,
+  gateTotals,
   hitText,
   modelsByFresh,
   parallelText,
   stageCounts,
+  stageGateText,
 } from "./plan-math";
 import { sampleRecord } from "./sample-record";
 import { summaryText } from "./summary-text";
@@ -61,6 +64,33 @@ describe("formatSpan", () => {
     [23700, "6h 35m"],
   ])("%d seconds reads %s", (secs, text) => {
     expect(formatSpan(secs)).toBe(text);
+  });
+});
+
+describe("gate time", () => {
+  const [server, docs] = sampleRecord.stages;
+  const gates = server!.gates!;
+
+  it("sums the stages that carry gates and is null when none does", () => {
+    const second = { ...docs!, gates: { ...gates, runs: 1, failed: 0, wall_secs: 300 } };
+    const record = { ...sampleRecord, stages: [server!, second, sampleRecord.stages[2]!] };
+    expect(gateTotals(record)).toEqual({ wallSecs: 900, runs: 4, failed: 1 });
+    expect(gateTotals({ ...sampleRecord, stages: [docs!] })).toBeNull();
+  });
+
+  it("says one run in the singular and always counts the failures", () => {
+    expect(gateRunsText({ wallSecs: 600, runs: 3, failed: 1 })).toBe("3 runs, 1 failed");
+    expect(gateRunsText({ wallSecs: 5, runs: 1, failed: 0 })).toBe("1 run, 0 failed");
+  });
+
+  it("writes a stage's sentence without the parts it has nothing for", () => {
+    const text = (changed: Partial<typeof gates>) =>
+      stageGateText({ ...server!, gates: { ...gates, ...changed } });
+    expect(text({})).toBe("Gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m");
+    expect(text({ failed: 0 })).toBe("Gate 10m in 3 runs; slowest acceptance-3 6m");
+    expect(text({ slowest: [] })).toBe("Gate 10m in 3 runs, 1 failed");
+    expect(text({ runs: 1, failed: 0, slowest: [] })).toBe("Gate 10m in 1 run");
+    expect(stageGateText(docs!)).toBeNull();
   });
 });
 

@@ -29,7 +29,8 @@ fn record_with(working: Option<WorkingHistory>) -> PlanStatsRecord {
         ..two_lane_tokens()
     };
     let stages = vec![finished("build", 0, 600, 500)];
-    assemble(&run(), "Demo plan".to_string(), stages, &tokens).unwrap()
+    let name = "Demo plan".to_string();
+    assemble(&run(), name, stages, &tokens, &Default::default()).unwrap()
 }
 
 #[test]
@@ -88,7 +89,8 @@ fn a_record_over_the_bound_merges_working_buckets_by_maximum_and_keeps_its_phase
         ..two_lane_tokens()
     };
     let stages = vec![finished("build", 0, 600, 500)];
-    let plain = assemble(&run(), "Demo".to_string(), stages.clone(), &tokens).unwrap();
+    let none = Default::default();
+    let plain = assemble(&run(), "Demo".to_string(), stages.clone(), &tokens, &none).unwrap();
 
     let fitted = plain.working.as_ref().expect("a series");
 
@@ -102,7 +104,7 @@ fn a_record_over_the_bound_merges_working_buckets_by_maximum_and_keeps_its_phase
     assert_eq!(fitted.start, 59_617_440 * 30);
     assert_eq!(plain.stages[0].phases.len(), 1, "phases outrank the series");
     tokens.working = None;
-    let without = assemble(&run(), "Demo".to_string(), stages, &tokens).unwrap();
+    let without = assemble(&run(), "Demo".to_string(), stages, &tokens, &none).unwrap();
     assert_eq!(without.stages, plain.stages);
 }
 
@@ -131,7 +133,8 @@ fn a_planted_series_is_bounded_and_made_equal_before_it_is_shown() {
 fn a_plan_that_never_ran_has_no_series() {
     let skipped = vec![stage("a", StageStatus::Skipped)];
 
-    let record = assemble(&run(), "None".to_string(), skipped, &PlanTokens::default()).unwrap();
+    let (name, tokens) = ("None".to_string(), PlanTokens::default());
+    let record = assemble(&run(), name, skipped, &tokens, &Default::default()).unwrap();
 
     assert_eq!(record.working, None);
 }

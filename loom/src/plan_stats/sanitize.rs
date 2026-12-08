@@ -12,7 +12,8 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::build::serde_name;
-use super::record::{ModelStats, PlanStatsRecord, StageStats, WorkingStats};
+use super::gates::MAX_SLOWEST;
+use super::record::{GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingStats};
 use crate::context::untrusted::inline_safe;
 use crate::models::stage::{StageStatus, StageType};
 use crate::tokens::plan_totals::{CLAUDE_LANE, CODEX_LANE};
@@ -119,6 +120,16 @@ fn sanitize_stage(stage: &mut StageStats) {
     stage.effort.iter_mut().for_each(flatten);
     stage.execution_secs = clamp_secs(stage.execution_secs);
     clamp_usage(&mut stage.tokens);
+    stage.gates.iter_mut().for_each(sanitize_gates);
+}
+
+fn sanitize_gates(gates: &mut GateStats) {
+    gates.wall_secs = clamp_secs(gates.wall_secs);
+    gates.slowest.truncate(MAX_SLOWEST);
+    for criterion in &mut gates.slowest {
+        flatten(&mut criterion.label);
+        criterion.secs = clamp_secs(criterion.secs);
+    }
 }
 
 fn sanitize_model(model: &mut ModelStats) {

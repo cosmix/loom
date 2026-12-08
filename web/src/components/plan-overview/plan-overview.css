@@ -107,11 +107,11 @@
   outline-offset: -2px;
 }
 
-/* Five totals in one ruled box. The 1px gaps show the box's border colour as the rules, so the
+/* Six totals in one ruled box. The 1px gaps show the box's border colour as the rules, so the
  * folded layouts need no per-cell border bookkeeping. */
 .po-kpis {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -260,26 +260,16 @@
 }
 
 @container plan-overview (max-width: 720px) {
-  .po-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
   .po-kpi {
     grid-column: span 2;
-  }
-  .po-kpi:nth-child(n + 4) {
-    grid-column: span 3;
   }
 }
 @container plan-overview (max-width: 460px) {
   .po-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .po-kpi,
-  .po-kpi:nth-child(n + 4) {
+  .po-kpi {
     grid-column: span 1;
-  }
-  .po-kpi:last-child {
-    grid-column: 1 / -1;
   }
   .po-kpi-value {
     font-size: 22px;

@@ -2,7 +2,7 @@ import type { PlanPhase, PlanStageStats, PlanStats } from "@/api/schema";
 import { modelWithEffort } from "@/lib/format";
 import { maxOf } from "@/lib/tokens";
 
-import { clockHm, formatSpan } from "./plan-math";
+import { clockHm, formatSpan, stageGateText } from "./plan-math";
 
 export const PHASE_LABEL: Record<PlanPhase, string> = {
   contract: "Contract writing",
@@ -58,6 +58,8 @@ export interface TimelineRow {
   segments: Segment[];
   duration: string;
   durationX: number;
+  /// The stage's gate sentence for the tooltip and the text list; null without gate runs.
+  gate: string | null;
 }
 
 export interface Tick {
@@ -112,7 +114,7 @@ function lastPhaseEnd(stage: PlanStageStats): number {
 /// A stage with neither a start nor a phase has no extent: no bar, the recorded execution time.
 function untimedRow(
   stage: PlanStageStats,
-  base: Pick<TimelineRow, "id" | "label" | "y">,
+  base: Pick<TimelineRow, "id" | "label" | "y" | "gate">,
   scale: Scale,
 ): TimelineRow {
   const barX = scale.x(scale.startMs);
@@ -128,6 +130,24 @@ function untimedRow(
   };
 }
 
+/// The drawn phases of a stage; an open span closes at `end`, the stage's own end.
+function segmentsOf(stage: PlanStageStats, end: number, scale: Scale): Segment[] {
+  return stage.phases
+    .filter((span) => span.phase !== "waiting")
+    .map((span, spanIndex) => {
+      const from = Date.parse(span.started_at);
+      const to = span.ended_at ? Date.parse(span.ended_at) : end;
+      const x = scale.x(from);
+      return {
+        key: `${stage.id}-${spanIndex}`,
+        phase: span.phase,
+        x,
+        width: Math.max(MIN_SEGMENT, scale.x(to) - x),
+        title: `${PHASE_LABEL[span.phase]} ${clockHm(from)}–${clockHm(to)} (${formatSpan((to - from) / 1000)})`,
+      };
+    });
+}
+
 function stageRow(stage: PlanStageStats, index: number, record: PlanStats, scale: Scale) {
   const y = TOP + index * ROW;
   const base = {
@@ -136,6 +156,7 @@ function stageRow(stage: PlanStageStats, index: number, record: PlanStats, scale
     y,
     durationX: 0,
     duration: "",
+    gate: stageGateText(stage),
   };
   if (isSkipped(stage)) {
     const barX = scale.x(scale.startMs);
@@ -155,27 +176,13 @@ function stageRow(stage: PlanStageStats, index: number, record: PlanStats, scale
       : Math.max(completedAt, phaseEnd);
   const barX = scale.x(start);
   const barEnd = scale.x(end);
-  const segments = stage.phases
-    .filter((span) => span.phase !== "waiting")
-    .map((span, spanIndex) => {
-      const from = Date.parse(span.started_at);
-      const to = span.ended_at ? Date.parse(span.ended_at) : end;
-      const x = scale.x(from);
-      return {
-        key: `${stage.id}-${spanIndex}`,
-        phase: span.phase,
-        x,
-        width: Math.max(MIN_SEGMENT, scale.x(to) - x),
-        title: `${PHASE_LABEL[span.phase]} ${clockHm(from)}–${clockHm(to)} (${formatSpan((to - from) / 1000)})`,
-      };
-    });
   return {
     ...base,
     sub: stage.model ? clip(modelWithEffort(stage.model, stage.effort), SUB_CHARS) : "",
     skipped: false,
     barX,
     barWidth: Math.max(0, barEnd - barX),
-    segments,
+    segments: segmentsOf(stage, end, scale),
     duration: formatSpan((end - start) / 1000),
     durationX: barEnd + 8,
   };

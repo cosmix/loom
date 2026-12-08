@@ -38,6 +38,15 @@ export const sampleRecordJson = {
         },
       ],
       tokens: usage(1000, 3000, 50000, 700),
+      gates: {
+        runs: 3,
+        failed: 1,
+        wall_secs: 600,
+        criteria_run: 14,
+        criteria_cached: 5,
+        criteria_kept: 4,
+        slowest: [{ label: "acceptance-3", secs: 410, runs: 2 }],
+      },
     },
     {
       id: "docs",

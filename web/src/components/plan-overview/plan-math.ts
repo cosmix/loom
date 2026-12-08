@@ -58,6 +58,46 @@ export function countsText(record: PlanStats): string {
   return skipped === 0 ? `${completed} completed` : `${completed} completed · ${skipped} skipped`;
 }
 
+export interface GateTotals {
+  wallSecs: number;
+  runs: number;
+  failed: number;
+}
+
+/// Plan-wide gate totals; null when no stage carries gates.
+export function gateTotals(record: PlanStats): GateTotals | null {
+  const gates = record.stages.flatMap((stage) => (stage.gates ? [stage.gates] : []));
+  if (gates.length === 0) return null;
+  return gates.reduce<GateTotals>(
+    (sum, stage) => ({
+      wallSecs: sum.wallSecs + stage.wall_secs,
+      runs: sum.runs + stage.runs,
+      failed: sum.failed + stage.failed,
+    }),
+    { wallSecs: 0, runs: 0, failed: 0 },
+  );
+}
+
+function runCount(runs: number): string {
+  return `${runs} ${runs === 1 ? "run" : "runs"}`;
+}
+
+/// "3 runs, 1 failed"; "1 run, 0 failed".
+export function gateRunsText(totals: GateTotals): string {
+  return `${runCount(totals.runs)}, ${totals.failed} failed`;
+}
+
+/// "Gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m", the failed part left out when no run
+/// failed and the slowest part when no criterion was timed; null for a stage without gates.
+export function stageGateText(stage: PlanStageStats): string | null {
+  const { gates } = stage;
+  if (!gates) return null;
+  const failed = gates.failed === 0 ? "" : `, ${gates.failed} failed`;
+  const [top] = gates.slowest;
+  const slowest = top ? `; slowest ${top.label} ${formatSpan(top.secs)}` : "";
+  return `Gate ${formatSpan(gates.wall_secs)} in ${runCount(gates.runs)}${failed}${slowest}`;
+}
+
 /// Models by fresh tokens, largest first; ties keep the record's order.
 export function modelsByFresh(record: PlanStats): PlanModelStats[] {
   return record.models

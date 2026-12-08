@@ -11,6 +11,7 @@ use tempfile::TempDir;
 use super::super::{Orchestrator, OrchestratorConfig};
 use crate::fs::session_files::save_session;
 use crate::host_verify::apply_retry::apply_record;
+use crate::host_verify::history::{read, HISTORY_FILE};
 use crate::host_verify::runner::{HostJobRunner, RunnerConfig};
 use crate::host_verify::store::{load_current, load_job_file, save_current, save_job_file};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
@@ -113,6 +114,78 @@ fn the_tick_runs_a_queued_job_to_its_result() {
 
     assert_eq!(ended.id, job.id);
     assert_eq!(ended.state, JobState::Passed, "{ended:?}");
+}
+
+fn recorded_job_ids(work: &Path) -> Vec<String> {
+    let runs = read(work, STAGE).unwrap();
+    runs.into_iter().map(|run| run.job_id).collect()
+}
+
+#[test]
+fn the_tick_that_ends_a_job_records_one_gate_run() {
+    let (_temp, work, mut orchestrator) = orchestrator();
+    orchestrator.set_host_job_runner(shell_runner(&work, PASS));
+    let job = queue(&work, JobKind::Check);
+
+    tick_until(&mut orchestrator, &work, |r| r.state.is_terminal());
+    orchestrator.tick_host_jobs();
+
+    assert_eq!(recorded_job_ids(&work), [job.id]);
+}
+
+#[test]
+fn stopping_a_running_check_records_one_gate_run() {
+    require_signals!();
+    let (_temp, work, mut orchestrator) = orchestrator();
+    orchestrator.set_host_job_runner(shell_runner(&work, "sleep 600"));
+    let job = queue(&work, JobKind::Check);
+    tick_until(&mut orchestrator, &work, |r| {
+        r.state == JobState::Running && r.pid.is_some()
+    });
+
+    orchestrator.stop_running_check(STAGE).unwrap();
+    orchestrator.tick_host_jobs();
+
+    assert_eq!(recorded_job_ids(&work), [job.id]);
+}
+
+#[test]
+fn a_retried_application_records_no_second_gate_run() {
+    let (_temp, work, mut orchestrator) = orchestrator();
+    contract_writer(&work);
+    // A failed completion cannot be applied while its session is unreadable.
+    std::fs::write(work.join("sessions/session-a.md"), "not a session record").unwrap();
+    orchestrator.set_host_job_runner(shell_runner(&work, "exit 1"));
+    let job = queue(&work, JobKind::Complete);
+
+    tick_until(&mut orchestrator, &work, |r| r.state.is_terminal());
+    orchestrator.tick_host_jobs();
+    orchestrator.tick_host_jobs();
+
+    assert_eq!(marker(&work, &job), None, "the application keeps failing");
+    assert_eq!(
+        load_job_file(&work, STAGE, &job.id, "apply-attempts").unwrap(),
+        Some(b"3".to_vec())
+    );
+    let path = work.join("verification").join(STAGE).join(HISTORY_FILE);
+    let lines = std::fs::read_to_string(path).unwrap();
+    assert_eq!(lines.lines().count(), 1, "{lines}");
+}
+
+#[test]
+fn a_gate_run_that_cannot_be_recorded_is_still_applied() {
+    let (temp, work, mut orchestrator) = orchestrator();
+    orchestrator.set_host_job_runner(shell_runner(&work, PASS));
+    let job = queue(&work, JobKind::Check);
+    let target = temp.path().join("target.jsonl");
+    std::fs::write(&target, "").unwrap();
+    let link = work.join("verification").join(STAGE).join(HISTORY_FILE);
+    std::os::unix::fs::symlink(&target, link).unwrap();
+
+    tick_until(&mut orchestrator, &work, |r| r.state.is_terminal());
+
+    assert!(marker(&work, &job).is_some(), "the job is applied");
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "");
 }
 
 #[test]

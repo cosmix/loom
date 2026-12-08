@@ -12,6 +12,7 @@
 //! daemon runs for a stage a verdict left held, or completes it from the
 //! stored run that already passed (`verdict_reuse`). `gates` is the cheap
 //! completion-gate refusal every completion path checks before it queues a run.
+//! `history` keeps one line per ended gate job for the plan's statistics.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,7 @@ mod freeze_memo;
 mod freeze_prepare;
 mod freeze_refuse;
 pub(crate) mod gates;
+pub mod history;
 pub mod kept;
 pub(crate) mod pending;
 pub mod runner;
@@ -52,6 +54,8 @@ mod wait_state;
 
 #[cfg(test)]
 mod child_cache_tests;
+#[cfg(test)]
+mod history_contract_tests;
 #[cfg(test)]
 mod kept_contract_tests;
 #[cfg(test)]
@@ -96,6 +100,8 @@ mod tests_freeze_memo;
 mod tests_freeze_refusal;
 #[cfg(test)]
 mod tests_goal_gaps;
+#[cfg(test)]
+mod tests_history;
 #[cfg(test)]
 mod tests_kept;
 #[cfg(test)]

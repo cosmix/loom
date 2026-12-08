@@ -5,7 +5,9 @@
 use super::{fixture_snapshot, WebSnapshot};
 use crate::commands::status::web::feed::Feed;
 use crate::models::stage::phases::{Phase, PhaseSpan};
-use crate::plan_stats::{ModelStats, PlanStatsRecord, StageStats, WorkingStats};
+use crate::plan_stats::{
+    GateCriterion, GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingStats,
+};
 use crate::status::data::StageSummary;
 use crate::tokens::TokenUsage;
 use chrono::{DateTime, Utc};
@@ -62,6 +64,23 @@ fn skipped_stage() -> StageStats {
         effort: None,
         phases: Vec::new(),
         tokens: usage(0, 0, 0, 0),
+        gates: None,
+    }
+}
+
+fn server_gates() -> GateStats {
+    GateStats {
+        runs: 3,
+        failed: 1,
+        wall_secs: 600,
+        criteria_run: 14,
+        criteria_cached: 5,
+        criteria_kept: 4,
+        slowest: vec![GateCriterion {
+            label: "acceptance-3".to_owned(),
+            secs: 410,
+            runs: 2,
+        }],
     }
 }
 
@@ -121,6 +140,7 @@ fn fixture_stages(server: TokenUsage) -> Vec<StageStats> {
                 ),
             ],
             tokens: server,
+            gates: Some(server_gates()),
         },
         skipped_stage(),
     ]

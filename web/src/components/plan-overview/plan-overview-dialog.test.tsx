@@ -29,7 +29,7 @@ describe("PlanOverviewDialog", () => {
     expect(within(dialog).queryByRole("button", { name: /close/i })).toBeNull();
   });
 
-  it("shows the five totals", () => {
+  it("shows the six totals", () => {
     const totals = within(open()).getByRole("group", { name: "Totals" });
     const text = totals.textContent ?? "";
     for (const part of ["1h 00m", "1h 30m", "1.50× parallel", "5.3k", "92.4%", "61.3k"]) {
@@ -37,6 +37,7 @@ describe("PlanOverviewDialog", () => {
     }
     expect(text).toContain("56.0k cache reads");
     expect(text).toContain("across 2 models");
+    expect(text).toContain("Gate time10m3 runs, 1 failed");
   });
 
   it("counts model rows, singular for one", () => {
@@ -130,10 +131,25 @@ describe("PlanOverviewDialog", () => {
       .getAllByRole("listitem")
       .map((item) => item.textContent);
     expect(items).toHaveLength(3);
-    expect(items[0]).toMatch(/^server: \S.*, Contract writing, Executing$/);
+    expect(items[0]).toMatch(
+      /^server: \S.*, Contract writing, Executing, gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m$/,
+    );
     expect(items[1]).toBe("docs: skipped");
     expect(items[2]).toMatch(/^web: \S.*, Executing, Dispute and adjudication, Retry$/);
     expect(list.className).toContain("sr-only");
+  });
+
+  it("keeps the gate runs of a stage skipped after them in its tooltip and text", () => {
+    const [server, docs, web] = sampleRecord.stages;
+    const stages = [server!, { ...docs!, gates: server!.gates }, web!];
+    render(<PlanOverviewDialog record={{ ...sampleRecord, stages }} />);
+    const dialog = screen.getByRole("alertdialog", { name: /Sample plan/ });
+    const title = dialog.querySelector('svg [data-stage="docs"] title');
+    expect(title?.textContent).toBe("Gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m");
+    const list = within(dialog).getByRole("list", { name: "Timeline stages" });
+    expect(within(list).getAllByRole("listitem")[1]!.textContent).toBe(
+      "docs: skipped, gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m",
+    );
   });
 
   it("names the saved file in the footer", () => {

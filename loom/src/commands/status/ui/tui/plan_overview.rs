@@ -180,13 +180,37 @@ fn totals(record: &PlanStatsRecord) -> Vec<Vec<Span<'static>>> {
         .totals
         .cache_hit_percent()
         .map_or_else(|| "-".to_owned(), |percent| format!("{percent}%"));
-    vec![
+    let mut segments = vec![
         labelled("wall", format_elapsed(record.wall_secs.max(0)), Some(range)),
         labelled("exec", format_elapsed(record.execution_secs.max(0)), None),
+    ];
+    segments.extend(gate_total(record));
+    segments.extend([
         labelled("fresh", compact_tokens(record.totals.fresh()), None),
         labelled("hit", hit, None),
         labelled("all", compact_tokens(all_tokens(&record.totals)), None),
-    ]
+    ]);
+    segments
+}
+
+/// The time the plan's verification host jobs took; `None` when no stage ran one.
+fn gate_total(record: &PlanStatsRecord) -> Option<Vec<Span<'static>>> {
+    let mut gates = record
+        .stages
+        .iter()
+        .filter_map(|stage| stage.gates.as_ref())
+        .peekable();
+    gates.peek()?;
+    let (wall, runs, failed) = gates.fold((0i64, 0u32, 0u32), |(wall, runs, failed), stage| {
+        (
+            wall.saturating_add(stage.wall_secs),
+            runs.saturating_add(stage.runs),
+            failed.saturating_add(stage.failed),
+        )
+    });
+    let noun = if runs == 1 { "run" } else { "runs" };
+    let tail = format!("({runs} {noun}, {failed} failed)");
+    Some(labelled("gate", format_elapsed(wall.max(0)), Some(tail)))
 }
 
 fn token_split(record: &PlanStatsRecord) -> Vec<Vec<Span<'static>>> {

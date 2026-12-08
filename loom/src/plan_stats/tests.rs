@@ -20,6 +20,7 @@ fn plan_record() -> PlanStatsRecord {
         "Demo plan".to_string(),
         vec![docs, port, build],
         &two_lane_tokens(),
+        &Default::default(),
     )
     .unwrap()
 }
@@ -97,7 +98,15 @@ fn wall_time_ends_at_a_merge_wait_that_outlasts_every_completion() {
         started_at: at(601),
         ended_at: Some(at(5_000)),
     });
-    let record = assemble(&run(), "Held".to_string(), vec![held], &two_lane_tokens()).unwrap();
+    let name = "Held".to_string();
+    let record = assemble(
+        &run(),
+        name,
+        vec![held],
+        &two_lane_tokens(),
+        &Default::default(),
+    )
+    .unwrap();
     assert_eq!(record.ended_at, at(5_000));
     assert_eq!(record.wall_secs, 5_000);
 }
@@ -183,6 +192,7 @@ fn a_plan_where_nothing_ran_has_the_init_time_and_no_duration() {
         "All skipped".to_string(),
         stages,
         &PlanTokens::default(),
+        &Default::default(),
     )
     .unwrap();
     assert_eq!((record.started_at, record.ended_at), (at(-3600), at(-3600)));
@@ -206,6 +216,7 @@ fn an_incomplete_plan_reports_what_ran_and_the_stage_state() {
         "Half".to_string(),
         vec![running, done],
         &PlanTokens::default(),
+        &Default::default(),
     )
     .unwrap();
     assert_eq!((record.started_at, record.ended_at), (at(0), at(40)));
@@ -224,6 +235,7 @@ fn missing_timing_data_never_breaks_the_record() {
         "Odd".to_string(),
         vec![late, odd],
         &PlanTokens::default(),
+        &Default::default(),
     )
     .unwrap();
     assert!(record.wall_secs >= 0 && record.ended_at >= record.started_at);
@@ -247,7 +259,15 @@ fn a_record_over_the_bound_loses_phase_spans_not_totals() {
             stage
         })
         .collect();
-    let record = assemble(&run(), "Big".to_string(), stages, &two_lane_tokens()).unwrap();
+    let name = "Big".to_string();
+    let record = assemble(
+        &run(),
+        name,
+        stages,
+        &two_lane_tokens(),
+        &Default::default(),
+    )
+    .unwrap();
     assert!(record.to_json().unwrap().len() <= MAX_RECORD_BYTES);
     assert!(record.stages.iter().any(|stage| stage.phases.is_empty()));
     assert_eq!(record.totals, two_lane_tokens().totals);

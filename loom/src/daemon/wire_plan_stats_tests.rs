@@ -43,6 +43,7 @@ fn record() -> PlanStatsRecord {
                 ended_at: Some(start + chrono::Duration::seconds(60)),
             }],
             tokens: usage,
+            gates: None,
         }],
         models: vec![ModelStats {
             model: "opus".to_string(),

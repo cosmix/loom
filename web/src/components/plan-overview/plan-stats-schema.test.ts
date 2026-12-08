@@ -47,6 +47,20 @@ describe("plan stats schema", () => {
     expect(planStatsSchema.safeParse({ ...sampleRecordJson, models: [model] }).success).toBe(false);
   });
 
+  it("parses a stage's gates and rejects an unknown key or a negative figure in them", () => {
+    const gates = sampleRecordJson.stages[0]!.gates!;
+    const parse = (changed: Record<string, unknown>) => {
+      const stage = { ...sampleRecordJson.stages[0], gates: { ...gates, ...changed } };
+      return planStatsSchema.safeParse({ ...sampleRecordJson, stages: [stage] });
+    };
+
+    expect(parse({}).data?.stages[0]?.gates?.slowest[0]?.label).toBe("acceptance-3");
+    expect(parse({ command: "cargo test" }).success).toBe(false);
+    expect(parse({ wall_secs: -1 }).success).toBe(false);
+    const entry = { label: "acceptance-3", secs: 410, runs: 2, command: "cargo test" };
+    expect(parse({ slowest: [entry] }).success).toBe(false);
+  });
+
   it("reads phases and the completion time on a stage summary, and their absence", () => {
     const withSpans = structuredClone(fixtureJson);
     Object.assign(withSpans.status.stages[0], {

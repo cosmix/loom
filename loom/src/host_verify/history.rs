@@ -1,0 +1,147 @@
+//! The gate run history of a stage: one line per ended verification host job in
+//! `<state root>/verification/<stage>/history.jsonl`. Job directories are
+//! pruned, so the plan's statistics are built from this file. A line holds
+//! acceptance labels and timings only: no command text, path or output.
+//!
+//! The jsonl spool (`crate::fs::jsonl_spool`) caps the file at 1 MiB. At the
+//! cap the daemon only logs each later run, so the stage's gate statistics
+//! undercount. Add rotation if a stage ever reaches it.
+
+use std::cmp::Reverse;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::child_progress::acceptance_label;
+use super::{store, CriterionOutcome, JobKind, JobRecord, JobState, RunOrigin};
+use crate::fs::jsonl_spool;
+
+/// One ended verification host job, as kept for the plan's statistics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateRun {
+    pub job_id: String,
+    pub kind: JobKind,
+    pub state: JobState,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub criteria: Vec<GateCriterionRun>,
+}
+
+/// One acceptance outcome of a gate run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateCriterionRun {
+    pub label: String,
+    pub passed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RunOrigin>,
+}
+
+/// File name under `verification/<stage>/`.
+pub const HISTORY_FILE: &str = "history.jsonl";
+/// Acceptance outcomes kept per run; a run with more keeps its slowest ones (by `duration_ms`,
+/// ties by index) and logs how many it dropped with `tracing::warn!`.
+pub const MAX_RUN_CRITERIA: usize = 256;
+
+/// Most bytes of one line: [`MAX_RUN_CRITERIA`] outcomes of about 110 bytes fit.
+const RECORD_LIMIT: usize = 64 * 1024;
+
+/// Whether a job of `kind` in `state` is a gate run: an ended check or completion.
+pub(crate) fn is_gate_run(kind: JobKind, state: JobState) -> bool {
+    matches!(
+        kind,
+        JobKind::Check | JobKind::Complete | JobKind::VerdictComplete
+    ) && state.is_terminal()
+}
+
+/// The index of an acceptance label: the exact inverse of `acceptance_label`.
+pub(crate) fn acceptance_index(label: &str) -> Option<usize> {
+    let index = label.strip_prefix("acceptance-")?.parse().ok()?;
+    (acceptance_label(index) == label).then_some(index)
+}
+
+/// Append the ended job to its stage's history. Only terminal Check, Complete and VerdictComplete
+/// jobs that are neither contracts-only nor base runs are written. Errors are returned, never
+/// panicked; the caller logs them.
+pub fn record_ended(work_dir: &Path, record: &JobRecord) -> Result<()> {
+    if !is_gate_run(record.kind, record.state) || record.contracts || record.at_base {
+        return Ok(());
+    }
+    let (root, relative) = location(work_dir, &record.stage_id)?;
+    let run = GateRun {
+        job_id: record.id.clone(),
+        kind: record.kind,
+        state: record.state,
+        started_at: record.started_at,
+        finished_at: record.finished_at,
+        criteria: acceptance_runs(record, load_outcomes(work_dir, record)),
+    };
+    jsonl_spool::append(&root, &relative, &run, RECORD_LIMIT)
+        .with_context(|| format!("cannot record the gate run of stage '{}'", record.stage_id))
+}
+
+/// Every stored run of a stage, oldest first; empty when there is no history.
+pub fn read(work_dir: &Path, stage_id: &str) -> Result<Vec<GateRun>> {
+    let (root, relative) = location(work_dir, stage_id)?;
+    let mut runs: Vec<GateRun> = jsonl_spool::read(&root, &relative)
+        .with_context(|| format!("cannot read the gate history of stage '{stage_id}'"))?;
+    let mut seen = HashSet::new();
+    runs.retain(|run| seen.insert(run.job_id.clone()));
+    Ok(runs)
+}
+
+/// The canonical state root and the history path of `stage_id` beneath it.
+fn location(work_dir: &Path, stage_id: &str) -> Result<(PathBuf, String)> {
+    crate::validation::validate_id(stage_id)?;
+    let root = std::fs::canonicalize(work_dir)
+        .with_context(|| format!("cannot resolve {}", work_dir.display()))?;
+    let relative = format!("{}/{stage_id}/{HISTORY_FILE}", store::VERIFICATION_DIR);
+    Ok((root, relative))
+}
+
+/// The job's outcomes: its result, else the progress a cancelled job left. A
+/// load failure is logged and gives none, so the run itself still counts.
+fn load_outcomes(work_dir: &Path, record: &JobRecord) -> Vec<CriterionOutcome> {
+    let loaded = match store::load_result(work_dir, &record.stage_id, &record.id) {
+        Ok(Some(result)) => Ok(result.criteria),
+        Ok(None) => store::read_progress(work_dir, &record.stage_id, &record.id),
+        Err(error) => Err(error),
+    };
+    loaded.unwrap_or_else(|error| {
+        tracing::warn!(stage = %record.stage_id, job = %record.id,
+            error = %format!("{error:#}"), "gate run recorded without its criteria");
+        Vec::new()
+    })
+}
+
+/// The acceptance outcomes of `outcomes`, at most [`MAX_RUN_CRITERIA`] of them.
+fn acceptance_runs(record: &JobRecord, outcomes: Vec<CriterionOutcome>) -> Vec<GateCriterionRun> {
+    let mut runs: Vec<(usize, GateCriterionRun)> = outcomes
+        .into_iter()
+        .filter_map(|outcome| {
+            let index = acceptance_index(&outcome.label)?;
+            let run = GateCriterionRun {
+                label: acceptance_label(index),
+                passed: outcome.passed,
+                duration_ms: outcome.duration_ms,
+                origin: outcome.origin,
+            };
+            Some((index, run))
+        })
+        .collect();
+    let dropped = runs.len().saturating_sub(MAX_RUN_CRITERIA);
+    if dropped > 0 {
+        runs.sort_by_key(|(index, run)| (Reverse(run.duration_ms), *index));
+        runs.truncate(MAX_RUN_CRITERIA);
+        runs.sort_by_key(|(index, _)| *index);
+        tracing::warn!(stage = %record.stage_id, job = %record.id, dropped,
+            "gate run keeps only its slowest criteria");
+    }
+    runs.into_iter().map(|(_, run)| run).collect()
+}
