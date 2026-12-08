@@ -261,3 +261,10 @@ so the children reach the parent's private helpers via `use super::*` without wi
 - `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `native_worker/gate.rs` - the shared gate; `relay/payload.rs` - the `subagents:control` payload; `loom-control-subagents` - the command pin.
 
 Design and gates: [Native Codex Workers](../architecture/codex-concurrency.md).
+
+## Gate Reuse, Gate Statistics and the Breadth Check
+
+- `loom/src/host_verify/kept.rs`, `store/kept.rs` — which passes a retried completion keeps; the run is `child_complete.rs::run_completion_acceptance`.
+- `loom/src/host_verify/history.rs` — the per-stage gate run history, written by `orchestrator/core/host_jobs.rs`.
+- `loom/src/plan_stats/gates.rs` — `StageStats.gates`; web `web/src/api/schema-gates.ts`, `components/plan-overview/plan-math.ts`.
+- `loom/src/commands/plan/verify/dry_run_breadth.rs` — the dry run's breadth warning.

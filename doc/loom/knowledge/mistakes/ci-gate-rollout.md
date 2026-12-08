@@ -134,4 +134,4 @@
 
 **Prevention:** A change to what `bun run build` writes into `web/dist` is followed by `rg -n 'diff -r' doc/plans` over the unstarted plans. A plan that compares a rebuilt bundle with `web/dist` excludes the stamp: `diff -r -x .source-hash "$d" dist`.
 
-**Fix:** `doc/plans/PLAN-gate-pass-reuse.md` uses `diff -r -x .source-hash`.
+**Fix:** the gate-pass-reuse plan's criterion uses `diff -r -x .source-hash`.
