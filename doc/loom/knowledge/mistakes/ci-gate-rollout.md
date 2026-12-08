@@ -125,3 +125,13 @@
 **Why:** a status check or guard inside a command chain does not stop steps joined with `;`, and the sync assumed paths and branch were as they had been minutes earlier.
 **Prevention:** sync a shared checkout one file at a time, guarded by `git diff --quiet HEAD -- <file>`, never `checkout`/`restore` a directory another session edits, and push the verified commit by sha (`git push origin <sha>:refs/heads/main`) inside the same `if` as its guard.
 **Fix:** the overwritten edits were rebuilt by replaying that session's recorded edit script and three-way merging (`git merge-file`); the fix was cherry-picked onto the new head and pushed by sha.
+
+## The bundle stamp broke the bundle criterion copied between plans
+
+**What happened:** Plans carry the integration-verify criterion `vite build --outDir "$d" ... && diff -r "$d" dist`. Since `bun run build` stamps `web/dist/.source-hash` (`web/scripts/source-hash.mjs`), a bare `vite build` output has no such file and the diff exits 1 on a correct bundle. A pressure test of the gate-pass-reuse plan found it; the unstarted plans that copied the line had the same fault.
+
+**Why:** The stamp was added to the build script without searching `doc/plans/` for criteria that compare a second build with `web/dist`. No skill reference owns the line, so it spreads by copying an older plan.
+
+**Prevention:** A change to what `bun run build` writes into `web/dist` is followed by `rg -n 'diff -r' doc/plans` over the unstarted plans. A plan that compares a rebuilt bundle with `web/dist` excludes the stamp: `diff -r -x .source-hash "$d" dist`.
+
+**Fix:** `doc/plans/PLAN-gate-pass-reuse.md` uses `diff -r -x .source-hash`.

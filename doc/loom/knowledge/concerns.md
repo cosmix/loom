@@ -244,3 +244,9 @@ Reader races and caps, page accessibility and layout gaps, duplicated helpers an
 ## Planner Findings Follow-ups
 
 Open reviewer suggestions on the findings sort, ledger writers, chat opening size and Findings page, each with its file. → [Planner Findings Follow-ups](concerns/planner-findings-followups.md)
+
+## Claude Quota Poller Gaps
+
+An expired OAuth token shows as `HTTP 401` and grows the backoff to 15 minutes. A refreshed token then waits out that backoff. Lock files of retired tokens pile up in `~/.loom/quota/`.
+
+→ [Claude Quota Poller Gaps](concerns/claude-quota-poller.md).
