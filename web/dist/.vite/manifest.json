@@ -293,6 +293,13 @@
     "file": "assets/chunk-Y2CYZVJY.js",
     "name": "chunk-Y2CYZVJY"
   },
+  "_circle-slash.js": {
+    "file": "assets/circle-slash.js",
+    "name": "circle-slash",
+    "imports": [
+      "_button.js"
+    ]
+  },
   "_cm-lang.js": {
     "file": "assets/cm-lang.js",
     "name": "cm-lang",
@@ -358,28 +365,11 @@
       "assets/doc-heading.css"
     ]
   },
-  "_findings-cards.css": {
-    "file": "assets/findings-cards.css",
-    "src": "_findings-cards.css"
-  },
-  "_findings-cards.js": {
-    "file": "assets/findings-cards.js",
-    "name": "findings-cards",
+  "_file-pen.js": {
+    "file": "assets/file-pen.js",
+    "name": "file-pen",
     "imports": [
-      "_rolldown-runtime.js",
-      "_button.js",
-      "_react.js",
-      "_visible-controls.js",
-      "_heading-parts.js",
-      "_provider.js",
-      "_atomWithStorage.js",
-      "_store.js",
-      "_doc-heading.js",
-      "_api.js",
-      "plan.html"
-    ],
-    "css": [
-      "assets/findings-cards.css"
+      "_button.js"
     ]
   },
   "_flow.js": {
@@ -406,13 +396,13 @@
       "_react.js",
       "_zod.js",
       "_atomWithStorage.js",
+      "_store.js",
       "_router.js",
       "_zod2.js",
       "_provider.js",
       "_dist.js",
       "_button.js",
       "_doc-heading.js",
-      "_use-media-query.js",
       "_visible-controls.js"
     ],
     "css": [
@@ -434,6 +424,23 @@
     ],
     "css": [
       "assets/help-shortcuts.css"
+    ]
+  },
+  "_kickoff-fence.js": {
+    "file": "assets/kickoff-fence.js",
+    "name": "kickoff-fence",
+    "imports": [
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_zod2.js",
+      "_provider.js",
+      "_heading-parts.js",
+      "_tree-docs.js",
+      "_visible-controls.js",
+      "_api.js"
     ]
   },
   "_maps.css": {
@@ -470,22 +477,6 @@
       "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/treemap-SAJKECNS.mjs",
       "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/wardley-7MLQ67FV.mjs",
       "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/cynefin-EF2NZ3EQ.mjs"
-    ]
-  },
-  "_page-offer.js": {
-    "file": "assets/page-offer.js",
-    "name": "page-offer",
-    "imports": [
-      "_react.js",
-      "_zod.js",
-      "_atomWithStorage.js",
-      "_store.js",
-      "_zod2.js",
-      "_provider.js",
-      "_button.js",
-      "_heading-parts.js",
-      "_users.js",
-      "_visible-controls.js"
     ]
   },
   "_pen-line.js": {
@@ -531,9 +522,8 @@
       "_dist.js",
       "_button.js",
       "_doc-heading.js",
-      "_use-media-query.js",
       "_heading-parts.js",
-      "_users.js",
+      "_tree-docs.js",
       "_visible-controls.js",
       "_markdown.js"
     ],
@@ -629,7 +619,6 @@
       "_router.js",
       "_dist.js",
       "_button.js",
-      "_use-media-query.js",
       "_flow.js"
     ],
     "css": [
@@ -678,13 +667,26 @@
       "assets/trace-gate.css"
     ]
   },
-  "_use-media-query.js": {
-    "file": "assets/use-media-query.js",
-    "name": "use-media-query",
+  "_tree-docs.css": {
+    "file": "assets/tree-docs.css",
+    "src": "_tree-docs.css"
+  },
+  "_tree-docs.js": {
+    "file": "assets/tree-docs.js",
+    "name": "tree-docs",
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_button.js"
+      "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_zod2.js",
+      "_provider.js",
+      "_button.js",
+      "_visible-controls.js"
+    ],
+    "css": [
+      "assets/tree-docs.css"
     ]
   },
   "_use-mentions.css": {
@@ -705,24 +707,17 @@
       "_provider.js",
       "_button.js",
       "_doc-heading.js",
-      "_use-media-query.js",
       "_heading-parts.js",
-      "_page-offer.js",
       "_person-place.js",
+      "_tree-docs.js",
       "_visible-controls.js",
+      "_kickoff-fence.js",
       "_api.js",
       "_coverage-model.js",
       "_person-avatar.js"
     ],
     "css": [
       "assets/use-mentions.css"
-    ]
-  },
-  "_users.js": {
-    "file": "assets/users.js",
-    "name": "users",
-    "imports": [
-      "_button.js"
     ]
   },
   "_visible-controls.js": {
@@ -763,7 +758,6 @@
       "_dist.js",
       "_button.js",
       "_help-shortcuts.js",
-      "_use-media-query.js",
       "_flow.js"
     ],
     "dynamicImports": [
@@ -1987,22 +1981,23 @@
       "_visible-controls.js",
       "_zod2.js",
       "_provider.js",
-      "_person-place.js",
+      "_tree-docs.js",
       "_heading-parts.js",
       "_use-mentions.js",
       "_button.js",
       "_api.js",
       "_zod.js",
       "_doc-heading.js",
-      "_page-offer.js",
-      "_use-media-query.js",
+      "_kickoff-fence.js",
+      "_person-place.js",
       "_pen-line.js",
       "_markdown.js",
       "_settle-glyph.js",
       "_dist.js",
+      "_circle-slash.js",
+      "_file-pen.js",
       "_person-avatar.js",
-      "_flow.js",
-      "_users.js"
+      "_flow.js"
     ],
     "dynamicImports": [
       "src/plan/reviews/review-summary.tsx",
@@ -2055,14 +2050,14 @@
       "_store.js",
       "_visible-controls.js",
       "plan.html",
-      "_person-place.js",
+      "_tree-docs.js",
+      "_kickoff-fence.js",
       "_use-mentions.js",
       "_provider.js",
       "_doc-heading.js",
       "_button.js",
       "_zod.js",
-      "_page-offer.js",
-      "_users.js"
+      "_person-place.js"
     ],
     "css": [
       "assets/room-content.css"
@@ -2076,10 +2071,11 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_use-media-query.js",
+      "_store.js",
       "_provider.js",
       "plan.html",
       "_person-place.js",
+      "_tree-docs.js",
       "_button.js",
       "_visible-controls.js",
       "_doc-heading.js",
@@ -2110,13 +2106,14 @@
       "_visible-controls.js",
       "_react.js",
       "_router.js",
-      "_person-place.js",
+      "_tree-docs.js",
       "_provider.js",
       "_heading-parts.js",
       "plan.html",
       "_api.js",
       "_store.js",
-      "_button.js"
+      "_button.js",
+      "_person-place.js"
     ]
   },
   "src/plan/help/help-dialog.tsx": {
@@ -2130,20 +2127,16 @@
       "_store.js",
       "_help-shortcuts.js",
       "_react.js",
-      "_use-media-query.js",
       "_provider.js",
       "_button.js",
       "_doc-heading.js",
       "_heading-parts.js",
       "_use-mentions.js",
-      "_users.js",
+      "_person-place.js",
       "plan.html",
       "_visible-controls.js",
       "_router.js",
-      "_page-offer.js",
-      "_findings-cards.js",
       "_coverage-marks.js",
-      "_person-place.js",
       "_person-avatar.js"
     ],
     "css": [
@@ -2220,7 +2213,7 @@
       "plan.html",
       "_visible-controls.js",
       "_dist.js",
-      "_use-media-query.js",
+      "_file-pen.js",
       "_api.js"
     ]
   },
@@ -2256,14 +2249,18 @@
       "_atomWithStorage.js",
       "_react.js",
       "_router.js",
-      "_provider.js",
-      "plan.html",
-      "_page-offer.js",
-      "_heading-parts.js",
       "_visible-controls.js",
-      "_findings-cards.js",
+      "_heading-parts.js",
+      "_zod2.js",
+      "_provider.js",
       "_button.js",
+      "_doc-heading.js",
+      "plan.html",
+      "_tree-docs.js",
+      "_kickoff-fence.js",
+      "_circle-slash.js",
       "_store.js",
+      "_zod.js",
       "_trace-gate.js"
     ],
     "css": [
