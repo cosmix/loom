@@ -23,7 +23,7 @@ pub use current::{read_current, remove_current};
 pub use finish::finish_plan;
 pub use identity::stamp_new_run;
 pub use publish::{archive_path, loom_home, read_archived, scan_archive};
-pub use record::{all_tokens, ModelStats, PlanStatsRecord, StageStats};
+pub use record::{all_tokens, ModelStats, PlanStatsRecord, StageStats, WorkingStats};
 pub use sanitize::{DISPLAYABLE_SECS, MAX_SAFE_INTEGER};
 
 #[cfg(test)]
@@ -31,7 +31,7 @@ pub use current::{write_current, CURRENT_FILE};
 #[cfg(test)]
 pub use publish::{file_name, publish, Published};
 #[cfg(test)]
-pub use record::{GateCriterion, GateStats, WorkingStats, MAX_RECORD_BYTES};
+pub use record::{GateCriterion, GateStats, MAX_RECORD_BYTES};
 
 #[cfg(test)]
 mod contract_tests;

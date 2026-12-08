@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 
-use super::wire::{PhaseSecs, PlanDigest, StageDigest};
+use super::wire::{PhaseSecs, PlanDigest, StageDigest, WorkingCells};
+use super::working::CellBudget;
 use crate::models::stage::phases::{Phase, PhaseSpan};
 use crate::plan_stats::{PlanStatsRecord, StageStats};
 
@@ -25,24 +26,41 @@ pub(super) fn hour_start(secs: i64) -> i64 {
     secs - secs.rem_euclid(HOUR_SECS)
 }
 
-/// The digests of `records`, newest first by end, and how many records were left out: one
-/// over [`MAX_RECORD_HOURS`], or no longer fitting what the newer ones left of
-/// [`MAX_PAYLOAD_HOURS`]. A record is never cut.
-pub(super) fn plan_digests(mut records: Vec<PlanStatsRecord>) -> (Vec<PlanDigest>, u32) {
+/// What [`plan_digests`] keeps and leaves out.
+pub(super) struct Digests {
+    /// Newest first by end.
+    pub(super) plans: Vec<PlanDigest>,
+    /// Records left out for their hours.
+    pub(super) over_hours: u32,
+    /// Kept records whose working series was left out.
+    pub(super) working_left_out: u32,
+}
+
+/// The digests of `records`, newest first by end. A record is left out when it is over
+/// [`MAX_RECORD_HOURS`] or no longer fits what the newer ones left of [`MAX_PAYLOAD_HOURS`];
+/// a kept record's working series is left out the same way under the cell budget. Neither a
+/// record nor a series is ever cut.
+pub(super) fn plan_digests(mut records: Vec<PlanStatsRecord>) -> Digests {
     records.sort_by(|a, b| (b.ended_at, &b.plan_id).cmp(&(a.ended_at, &a.plan_id)));
     let mut left = MAX_PAYLOAD_HOURS;
-    let mut refused = 0_u32;
+    let mut cells = CellBudget::new();
+    let mut over_hours = 0_u32;
     let mut plans = Vec::with_capacity(records.len());
     for record in records {
         match record_hours(&record).filter(|needed| *needed <= left) {
             Some(needed) => {
                 left -= needed;
-                plans.push(plan_digest(record));
+                let working = cells.take(record.working.as_ref());
+                plans.push(plan_digest(record, working));
             }
-            None => refused = refused.saturating_add(1),
+            None => over_hours = over_hours.saturating_add(1),
         }
     }
-    (plans, refused)
+    Digests {
+        plans,
+        over_hours,
+        working_left_out: cells.left_out,
+    }
 }
 
 /// The hour entries `record` needs, counted from its span bounds without building one.
@@ -91,7 +109,7 @@ fn bounds(span: &PhaseSpan, plan_end: DateTime<Utc>) -> (i64, i64) {
     (span.started_at.timestamp(), end.timestamp())
 }
 
-fn plan_digest(record: PlanStatsRecord) -> PlanDigest {
+fn plan_digest(record: PlanStatsRecord, working: Option<WorkingCells>) -> PlanDigest {
     let ended_at = record.ended_at;
     PlanDigest {
         plan_id: record.plan_id,
@@ -107,6 +125,7 @@ fn plan_digest(record: PlanStatsRecord) -> PlanDigest {
             .map(|stage| stage_digest(stage, ended_at))
             .collect(),
         models: record.models,
+        working,
     }
 }
 

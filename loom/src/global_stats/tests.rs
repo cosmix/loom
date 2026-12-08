@@ -454,3 +454,50 @@ fn the_payload_hour_budget_goes_to_the_newest_records_first() {
     assert!(stats.plans.iter().all(|plan| plan.plan_id != "p00"));
     assert_eq!(stats.skipped.oversize, 2);
 }
+
+/// A record ending `index` seconds after the others, working one bucket of `bucket_secs`.
+fn working_record(id: &str, index: i64, bucket_secs: i64) -> Value {
+    let mut value = record(id, T10 + HOUR, Vec::new());
+    value["ended_at"] = json!(iso(T10 + HOUR + index));
+    value["working"] = json!({
+        "start": T10 + 30, "bucket_secs": bucket_secs,
+        "main": [1], "subagent": [2], "codex": [0],
+    });
+    value
+}
+
+#[test]
+fn working_series_go_on_the_grid_and_the_cell_budget_goes_to_the_newest_plans() {
+    let home = TempDir::new().unwrap();
+    // 30 days a plan against 200,000 cells: 23 fit, the two oldest keep their plan alone.
+    for index in 0..25 {
+        let id = format!("w{index:02}");
+        let value = working_record(&id, index, 8_640 * 300 - 30);
+        write_record(home.path(), &id, &value);
+    }
+    write_record(home.path(), "short", &working_record("short", 100, 90));
+    write_record(home.path(), "none", &record("none", T10, Vec::new()));
+
+    let stats = collect_global_stats(home.path());
+
+    assert_eq!(stats.plans.len(), 27);
+    let short = stats.plans.iter().find(|p| p.plan_id == "short").unwrap();
+    let cells = short
+        .working
+        .as_ref()
+        .expect("the newest series is carried");
+    assert_eq!((cells.start, cells.cell_secs), (T10, 300));
+    assert_eq!(
+        (cells.main.as_slice(), cells.subagent.as_slice()),
+        (&[1][..], &[2][..])
+    );
+    let left_out: Vec<&str> = stats
+        .plans
+        .iter()
+        .filter(|plan| plan.working.is_none())
+        .map(|plan| plan.plan_id.as_str())
+        .collect();
+    assert_eq!(left_out, ["w01", "w00", "none"]);
+    assert_eq!(stats.skipped.working, 2);
+    assert_eq!(stats.skipped.oversize, 0);
+}

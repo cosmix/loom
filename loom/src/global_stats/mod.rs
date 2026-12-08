@@ -8,6 +8,7 @@ mod digest;
 mod quota;
 mod upkeep;
 mod wire;
+mod working;
 
 #[cfg(test)]
 mod contract_tests;
@@ -43,17 +44,18 @@ struct ProjectDir {
 /// Never fails: an input that cannot be read is counted in `skipped`.
 pub fn collect_global_stats(home: &Path) -> GlobalStats {
     let scan = scan_archive(home, MAX_PLANS);
-    let (plans, over_hours) = digest::plan_digests(scan.records);
+    let digests = digest::plan_digests(scan.records);
     let projects = project_dirs(home);
     GlobalStats {
         schema_version: SCHEMA_VERSION,
         generated_at: Utc::now(),
-        plans,
+        plans: digests.plans,
         truncated: scan.truncated,
         skipped: Skipped {
             unreadable: scan.unreadable,
-            oversize: scan.oversize.saturating_add(over_hours),
+            oversize: scan.oversize.saturating_add(digests.over_hours),
             unsupported: scan.unsupported,
+            working: digests.working_left_out,
         },
         quota: quota::series(&projects),
         upkeep: upkeep::rows(&projects),

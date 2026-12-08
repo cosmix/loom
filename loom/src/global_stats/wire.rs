@@ -26,13 +26,16 @@ pub struct GlobalStats {
     pub upkeep: Vec<UpkeepRow>,
 }
 
-/// Archive files that gave no record.
+/// Archive files that gave no record, and series left out of records that were kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Skipped {
     pub unreadable: u32,
     pub oversize: u32,
     pub unsupported: u32,
+    /// Plans carried with `working` null although their record has a series: unsound, longer
+    /// than one plan may take, or past the payload's cell budget.
+    pub working: u32,
 }
 
 /// One finished plan, its stages cut into hours.
@@ -48,6 +51,24 @@ pub struct PlanDigest {
     pub execution_secs: i64,
     pub stages: Vec<StageDigest>,
     pub models: Vec<ModelStats>,
+    /// Agents working over the run on the payload's shared grid; null when the record has no
+    /// series or it was left out (counted in [`Skipped::working`]).
+    pub working: Option<WorkingCells>,
+}
+
+/// How many agents of each kind worked in each cell of the shared grid: three columns of the
+/// same length, never empty. A cell holds the most agents any recorded bucket overlapping it
+/// had, so counts of one plan are maxima and never sums; counts of different plans add.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkingCells {
+    /// UTC epoch second at which the first cell begins, a multiple of `cell_secs`.
+    pub start: i64,
+    /// Always [`super::working::WORKING_CELL_SECS`].
+    pub cell_secs: i64,
+    pub main: Vec<u32>,
+    pub subagent: Vec<u32>,
+    pub codex: Vec<u32>,
 }
 
 /// One stage: its tokens and where its phase time fell.
