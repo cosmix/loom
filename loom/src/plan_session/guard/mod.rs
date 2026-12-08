@@ -37,7 +37,7 @@ use serde_json::{json, Value};
 use self::paths::{absolute_lexical, inside, ReadRules};
 use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_read::read_to_string_bounded;
-use crate::plan_session::kind::{SessionDir, SessionKind};
+use crate::plan_session::kind::{sort_result, SessionDir, SessionKind};
 use crate::plan_session::sandbox::filesystem::OMISSIONS;
 use crate::plan_session::sandbox::PRE_TOOL_USE;
 use crate::plan_session::scope::{self, writes};
@@ -52,6 +52,7 @@ const SCHEMA: u32 = 1;
 const GUARD_FILE: &str = "guard.json";
 /// `guard.json` is the host's and small; anything larger is not one.
 const MAX_POLICY_BYTES: usize = 64 * 1024;
+const SORT_WRITES_ONLY: &str = "a findings sort session writes only its result file";
 
 /// The sandbox's fixed guard policy, written beside
 /// `settings.json` by `sandbox::write_session_sandbox`.
@@ -203,6 +204,9 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
 
 /// Section 12's write table for the policy's kind; anything no row allows is denied.
 fn check_write(policy: &GuardPolicy, docs: &DocsRoot, path: &Path) -> Result<(), String> {
+    if matches!(policy.kind, SessionKind::FindingsSort) {
+        return check_sort_write(policy, path);
+    }
     let root = &policy.project_root;
     let pressure = matches!(policy.kind, SessionKind::Pressure { .. });
     if inside(path, &root.join(docs.path())) {
@@ -242,6 +246,18 @@ fn check_write(policy: &GuardPolicy, docs: &DocsRoot, path: &Path) -> Result<(),
     Err(outside(path))
 }
 
+/// A findings sort writes its own result file and nothing else: the server applies that file as
+/// the sort's decisions, so no other session may write it and the sort may write nothing more.
+fn check_sort_write(policy: &GuardPolicy, path: &Path) -> Result<(), String> {
+    let runtime = &policy.runtime_dir;
+    let dir = SessionDir::new(policy.session_dir.clone());
+    let own = dir.id().map(|session| sort_result(runtime, session));
+    if own.as_deref() != Some(path) {
+        return Err(format!("{SORT_WRITES_ONLY}, not {}", path.display()));
+    }
+    confined_file(runtime, relative(path, runtime)?)
+}
+
 fn outside(path: &Path) -> String {
     format!("{} is outside the session's write set", path.display())
 }
@@ -266,9 +282,7 @@ fn check_doc_write(policy: &GuardPolicy, docs: &DocsRoot, rel: &Path) -> Result<
         DocArea::Doc => match &policy.kind {
             SessionKind::Authoring => check_authoring_write(policy, docs, rel),
             SessionKind::Summary => Err("a summary session writes only runtime drafts".into()),
-            SessionKind::FindingsSort => {
-                Err("a findings sort session writes only runtime drafts".into())
-            }
+            SessionKind::FindingsSort => Err(SORT_WRITES_ONLY.into()),
             SessionKind::Pressure { plan } => {
                 let bundle = policy.kind.pressure_bundle(docs).ok_or_else(|| {
                     "a pressure session needs a PLAN-<slug>.md in a valid plan home".to_owned()

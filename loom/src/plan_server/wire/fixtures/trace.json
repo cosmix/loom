@@ -512,6 +512,7 @@
     "detail": null,
     "unsorted": 6
   },
+  "ledger_hash": "sha256:47b4dab5365bca43528797826078dc1d42f67593793b5f5cb89e23e65105e5d1",
   "gaps": [
     {
       "kind": "revised",

@@ -167,6 +167,8 @@ export const traceViewSchema = z.strictObject({
   findings: z.array(traceFindingSchema),
   finding_groups: z.array(findingGroupSchema),
   findings_sort: findingsSortViewSchema,
+  /** The findings ledger's save hash from the read these findings came from; null without a ledger. */
+  ledger_hash: z.string().nullable(),
   gaps: z.array(gapSchema),
   frontier: z.array(gapSchema),
   problems: z.array(traceProblemSchema),

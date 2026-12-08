@@ -25,6 +25,8 @@ mod commit_route_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod findings_guard_tests;
+#[cfg(test)]
 mod group_tests;
 #[cfg(test)]
 mod import_contract_tests;
@@ -46,6 +48,8 @@ mod settle_hosted_tests;
 mod settle_job_tests;
 #[cfg(test)]
 mod settle_queue_tests;
+#[cfg(test)]
+mod status_hosted_tests;
 #[cfg(test)]
 mod status_many_contract_tests;
 #[cfg(test)]

@@ -25,7 +25,7 @@ use crate::orchestrator::terminal::launch::session_settings::contents::{
     SESSION_TOOL_DENIES, WORKFLOW_TOOL,
 };
 use crate::plan_session::attachments::session_files;
-use crate::plan_session::kind::SessionKind;
+use crate::plan_session::kind::{sort_result, SessionKind};
 use crate::plan_session::scope::SessionScope;
 use crate::planning::paths::LockReason;
 use crate::planning::slug::plan_slug;
@@ -159,11 +159,18 @@ fn summary(build: &Build<'_>) -> Result<Rules> {
     Ok((allow, Vec::new(), deny))
 }
 
-/// A sort reads with the file tools and writes its result to the runtime drafts. `Bash` is
-/// denied outright: default mode would still run its read-only commands unasked.
+/// A sort reads with the file tools and writes its own result file, nothing else: the server
+/// applies that file as the sort's decisions. `Bash` is denied outright: default mode would still
+/// run its read-only commands unasked.
 fn findings_sort(build: &Build<'_>) -> Result<Rules> {
     let mut allow = FINDINGS_SORT_READS.map(String::from).to_vec();
-    allow.extend(runtime_rules(build)?);
+    let session = build.inputs.session_dir;
+    let Some(id) = session.id() else {
+        bail!("{} has no UTF-8 session id", session.path().display());
+    };
+    let result = sort_result(&build.inputs.runtime.dir, id);
+    allow.push(abs_rule("Edit", &result, "")?);
+    allow.push(abs_rule("Read", &session_files(session.path()), "/**")?);
     let mut deny = base_denies(true);
     deny.extend([BASH, WEB_SEARCH, WEB_FETCH].map(String::from));
     Ok((allow, Vec::new(), deny))

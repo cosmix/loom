@@ -14,7 +14,7 @@ import { serverInfoAtom } from "@/plan/state/atoms";
 import { ledgerEntry, ledgerGroup } from "./entry-kit";
 import { FindingsPage } from "./findings-page";
 import type * as RowActionsModule from "./findings-row-actions";
-import { loadTrace } from "./state";
+import { loadTrace, traceAtom } from "./state";
 
 // The ids whose row actions were drawn, one per draw: a row that is not redrawn adds nothing.
 const rowDraws = vi.hoisted((): string[] => []);
@@ -82,6 +82,7 @@ function traceOf(patch: Partial<TraceView> = {}): TraceView {
     findings: FINDINGS,
     finding_groups: GROUPS,
     findings_sort: { state: "idle", detail: null, unsorted: 1 },
+    ledger_hash: HASH,
     gaps: [],
     frontier: [],
     problems: [],
@@ -94,8 +95,8 @@ type Post = { path: string; body: Record<string, unknown> };
 let posts: Post[] = [];
 let served: TraceView;
 let answer: { status: number; body: unknown };
-/** The ledger hash `/api/doc` answers; null makes the read fail. */
-let docHash: string | null;
+/** The ledger reads the page made through `/api/doc`: its hash comes with the trace instead. */
+let docReads: string[];
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -107,7 +108,7 @@ function json(body: unknown, status = 200): Response {
 beforeEach(() => {
   posts = [];
   served = traceOf();
-  docHash = HASH;
+  docReads = [];
   answer = { status: 200, body: { result: "saved", hash: "sha256:after", validation: null } };
   localStorage.clear();
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -117,11 +118,9 @@ beforeEach(() => {
       return Promise.resolve(json(answer.body, answer.status));
     }
     if (pathname === "/api/doc") {
-      return Promise.resolve(
-        docHash === null
-          ? json({ error: "io", message: "The ledger could not be read" }, 500)
-          : json({ ...docFixture, hash: docHash }),
-      );
+      // A hash read this way can belong to a newer ledger than the trace on screen.
+      docReads.push(String(input));
+      return Promise.resolve(json({ ...docFixture, hash: "sha256:read-apart" }));
     }
     if (pathname === "/api/trace/atlas") return Promise.resolve(json(served));
     return Promise.resolve(new Response("{}", { status: 404 }));
@@ -215,6 +214,25 @@ describe("the findings page's layout", () => {
     served = traceOf({ findings: [], finding_groups: [] });
     renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
     expect(await screen.findByText(/^Nothing left over\. When a run finishes/));
+  });
+
+  it("draws no path for a Where that only repeats the run and stage, which the source line names", async () => {
+    served = traceOf({
+      findings: [ledgerEntry({ id: "F-1", where: "first › build", source: SOURCE })],
+      finding_groups: [],
+    });
+    await mount();
+    expect(within(row("F-1")).getByText("run first › build"));
+    expect(row("F-1").querySelector(".findings-path")).toBeNull();
+    expect(within(row("F-1")).queryByText("first › build")).toBeNull();
+  });
+
+  it("says run reviews are not imported, not that nothing is left, on a read-only server", async () => {
+    served = traceOf({ findings: [], finding_groups: [] });
+    const view = renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    act(() => view.store.set(serverInfoAtom, hostedInfo({ hosted: null })));
+    expect(await screen.findByText(/^Run reviews are not imported while the planner is read-only/));
+    expect(screen.queryByText(/Nothing left over/)).toBeNull();
   });
 
   it("draws ledger text as text, a note line, and Where as a link or a copyable path", async () => {
@@ -396,6 +414,26 @@ describe("changing the ledger from the findings page", () => {
     });
   });
 
+  it("drops only the open ticked findings from the bar, never a closure ticked beside them", async () => {
+    await mount();
+    ["F-5", "F-1"].forEach(tick);
+    const bar = screen.getByRole("region", { name: "Selected findings" });
+    press(within(bar).getByRole("button", { name: "Drop" }));
+    expect(screen.getByRole("heading", { name: "Drop F-1" }));
+    press(await confirmButton("Confirm drop"));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body.ids).toEqual(["F-1"]);
+  });
+
+  it("draws no Drop in the bar when every ticked finding is closed", async () => {
+    await mount();
+    tick("F-5");
+    const bar = screen.getByRole("region", { name: "Selected findings" });
+    expect(within(bar).getByText("1 selected"));
+    expect(within(bar).queryByRole("button", { name: "Drop" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Move to group" }));
+  });
+
   it("keeps Claude's closures at the group's foot, and Reopen posts open", async () => {
     await mount();
     await ledgerRead();
@@ -461,11 +499,14 @@ function after(id: string, patch: Partial<TraceFinding>): TraceView {
 
 const dropped = (id: string) => after(id, { state: "dropped" });
 
-/** Replaces the trace behind the page, as a `trace_changed` event does, and lets it settle. */
+/**
+ * Replaces the trace behind the page with one whose ledger has `hash`, as a `trace_changed` event
+ * does, and waits until the page holds it.
+ */
 async function ledgerChanges(store: ReturnType<typeof renderPage>["store"], hash: string) {
-  docHash = hash;
+  served = { ...served, ledger_hash: hash };
   await act(() => loadTrace(store, "atlas"));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await waitFor(() => expect(store.get(traceAtom("atlas")).trace?.ledger_hash).toBe(hash));
 }
 
 const checkbox = (id: string) => within(row(id)).getByRole("checkbox");
@@ -510,15 +551,15 @@ describe("a dialog and the ledger behind it", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "Group title" }), {
       target: { value: "Budgets" },
     });
-    const opened = docHash;
+    // The page took the hash of the reloaded trace; the dialog keeps the one it opened with.
     await ledgerChanges(store, "sha256:later");
     press(await confirmButton("Create group"));
     await waitFor(() => expect(posts).toHaveLength(2));
-    expect(posts[1]!.body.hash).toBe(opened);
+    expect(posts[1]!.body.hash).toBe("sha256:theirs");
   });
 
-  it("blocks every Drop while the ledger could not be read, and offers Retry", async () => {
-    docHash = null;
+  it("blocks every Drop while the trace holds no ledger hash, and offers Retry", async () => {
+    served = traceOf({ ledger_hash: null });
     await mount();
     expect(await screen.findByText("The ledger could not be read"));
     for (const drop of [blockButton("Rebuild budget", "Drop"), blockButton("Flag names", "Drop")]) {
@@ -535,7 +576,7 @@ describe("a dialog and the ledger behind it", () => {
       "true",
     );
     expect(screen.queryByRole("dialog")).toBeNull();
-    docHash = HASH;
+    served = traceOf();
     press(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() =>
       expect(blockButton("Rebuild budget", "Drop").getAttribute("aria-disabled")).toBeNull(),
@@ -543,25 +584,34 @@ describe("a dialog and the ledger behind it", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
-  it("gives a drop opened ahead of the first read that read's hash, and keeps it", async () => {
-    const served = globalThis.fetch;
-    let answerRead: (() => void) | undefined;
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!String(input).includes("/api/doc") || answerRead) return served(input, init);
-      return new Promise<Response>((resolve) => {
-        answerRead = () => resolve(json({ ...docFixture, hash: HASH }));
-      });
-    });
-    const { store } = await mount();
-    await waitFor(() => expect(answerRead).toBeDefined());
+  it("holds the trace's hash from the first draw, and reads no ledger apart from it", async () => {
+    await mount();
     press(blockButton("Rebuild budget", "Drop"));
     const confirm = screen.getByRole("button", { name: "Confirm drop" });
-    expect(confirm.getAttribute("aria-disabled")).toBe("true");
-    await act(async () => answerRead!());
-    await ledgerChanges(store, "sha256:theirs");
-    press(await confirmButton("Confirm drop"));
+    expect(confirm.getAttribute("aria-disabled")).toBeNull();
+    press(confirm);
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.body.hash).toBe(HASH);
+    expect(docReads).toEqual([]);
+  });
+
+  it("sends the hash of the trace on screen, never one read apart from it", async () => {
+    served = traceOf({ ledger_hash: "sha256:from-trace" });
+    await mount();
+    press(within(row("F-5")).getByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body.hash).toBe("sha256:from-trace");
+    expect(docReads).toEqual([]);
+  });
+
+  it("takes the hash of a reloaded trace for the next change", async () => {
+    const { store } = await mount();
+    await ledgerChanges(store, "sha256:theirs");
+    press(blockButton("Rebuild budget", "Group options for Rebuild budget"));
+    press(await screen.findByRole("menuitemradio", { name: "Minor" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body.hash).toBe("sha256:theirs");
+    expect(docReads).toEqual([]);
   });
 
   it("keeps the typed title and summary when a rename or a new group is refused", async () => {
@@ -601,8 +651,7 @@ describe("a dialog and the ledger behind it", () => {
   it("reads the ledger again after a saved change, so the next one is not refused", async () => {
     await mount();
     await ledgerRead();
-    docHash = "sha256:after";
-    served = dropped("F-1");
+    served = { ...dropped("F-1"), ledger_hash: "sha256:after" };
     await dropFromRowMenu("F-1");
     await waitFor(() => expect(row("F-1")).toBeNull());
     await ledgerRead();
@@ -670,7 +719,9 @@ describe("what a block's actions take", () => {
     const unsorted = ids.map((id) => ledgerEntry({ id: `${id}0000`, sorted: false }));
     served = traceOf({
       findings: [...grouped, ...unsorted],
-      finding_groups: [ledgerGroup({ id: "G-1", title: "Everything", members: ids })],
+      finding_groups: [
+        ledgerGroup({ id: "G-1", title: "Everything", importance: "high", members: ids }),
+      ],
     });
     await mount();
     await ledgerRead();

@@ -125,17 +125,14 @@ pub(super) fn write_lists(build: &Build<'_>) -> Result<(Vec<String>, Vec<String>
     ))
 }
 
-/// A pressure session's `done/`, a findings sort's drafts (where its result goes), else the
-/// runtime grants. A solo authoring session also takes the plan lock directory, which
-/// `loom plan findings set` and `add` lock the ledger in.
+/// The session's own directory alone (a pressure session's `done/`, a findings sort's result
+/// directory), else the runtime grants. A solo authoring session also takes the plan lock
+/// directory, which `loom plan findings set` and `add` lock the ledger in.
 fn allow_write(build: &Build<'_>) -> Result<Vec<PathBuf>> {
-    if matches!(build.target, Target::Pressure { .. }) {
-        return Ok(vec![build.done.clone()]);
+    if let Some(own) = &build.own {
+        return Ok(vec![own.clone()]);
     }
     let rt = build.inputs.runtime;
-    if matches!(build.target, Target::FindingsSort) {
-        return Ok(vec![rt.drafts.clone()]);
-    }
     let mut allow = vec![
         rt.drafts.clone(),
         rt.claims.clone(),

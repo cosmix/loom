@@ -25,7 +25,11 @@ const isSorting = (state: SortView["state"]) => state === "queued" || state === 
 /** The words for the sort's state; null at rest, where the ledger's line has the unsorted count. */
 function words(sort: SortView) {
   if (isSorting(sort.state)) return <BusyText>Sorting</BusyText>;
-  if (sort.state === "off") return <span>Sorting is off in settings</span>;
+  if (sort.state === "off") {
+    // A detail says the setting could not be read, which is not the same as switched off.
+    if (sort.detail === null) return <span>Sorting is off in settings</span>;
+    return <Untrusted text={`Sorting is off: ${sort.detail}`} />;
+  }
   if (sort.state === "failed") {
     return (
       <span className="inline-flex items-start gap-1 text-foreground">

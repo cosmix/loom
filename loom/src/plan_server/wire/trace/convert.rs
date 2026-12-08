@@ -27,6 +27,7 @@ impl From<&Trace> for TraceView {
             entries: trace.entries.iter().map(Into::into).collect(),
             findings_sort: resting_sort(&findings),
             findings,
+            ledger_hash: trace.ledger_hash.clone(),
             finding_groups: trace.finding_groups.iter().map(Into::into).collect(),
             gaps: trace.gaps.iter().map(Into::into).collect(),
             frontier: trace.frontier.iter().map(Into::into).collect(),

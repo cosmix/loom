@@ -31,8 +31,14 @@ pub trait SortSpawner: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SortFinish {
     NoResult,
+    /// The result file could not be read or is no sort result.
     Malformed(String),
-    Applied { applied: usize, refused: usize },
+    /// The result was read, but the ledger could not take it (its lock, its write).
+    Unapplied(String),
+    Applied {
+        applied: usize,
+        refused: usize,
+    },
 }
 
 /// The `plan.findings_sort` setting.
@@ -41,6 +47,15 @@ pub enum SortSetting {
     Auto,
     Manual,
     Off,
+    /// The setting could not be read: nothing sorts, as with `Off`.
+    Unreadable,
+}
+
+impl SortSetting {
+    /// Whether no sort may start.
+    fn is_off(self) -> bool {
+        matches!(self, Self::Off | Self::Unreadable)
+    }
 }
 
 /// Why a sort is asked for.
@@ -111,7 +126,12 @@ impl SortQueue {
 
     /// A bridge session ended; one the queue did not start is ignored.
     pub fn session_ended(&self, session: &str) {
-        self.transition(|state, hooks| state.session_ended(hooks, session));
+        self.transition(|state, hooks| state.session_ended(hooks, session, None));
+    }
+
+    /// A bridge session failed; `detail` is what the page shows when it left no result.
+    pub fn session_failed(&self, session: &str, detail: &str) {
+        self.transition(|state, hooks| state.session_ended(hooks, session, Some(detail)));
     }
 
     /// The background session slot is free: a waiting sort may start.
@@ -131,13 +151,11 @@ impl SortQueue {
 
     pub fn state(&self, feature: &str) -> SortState {
         let tracked = self.lock().tracked(feature);
-        let (state, detail) = tracked.unwrap_or_else(|| {
-            let resting = match (self.hooks.setting)() {
-                SortSetting::Auto => SortPhase::Idle,
-                SortSetting::Manual => SortPhase::Manual,
-                SortSetting::Off => SortPhase::Off,
-            };
-            (resting, None)
+        let (state, detail) = tracked.unwrap_or_else(|| match (self.hooks.setting)() {
+            SortSetting::Auto => (SortPhase::Idle, None),
+            SortSetting::Manual => (SortPhase::Manual, None),
+            SortSetting::Off => (SortPhase::Off, None),
+            SortSetting::Unreadable => (SortPhase::Off, Some(run::UNREADABLE_SETTING.to_owned())),
         });
         SortState {
             state,

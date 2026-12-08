@@ -1,7 +1,7 @@
 //! The queue's state and its transitions. A feature's phase is derived from where it sits
 //! (running, queued, failed), so no stored phase can disagree with the queue.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::time::Duration;
 
 use super::parts::{hash_of, is_busy, refused_text, Entry, Hooks, Run, Running};
@@ -13,11 +13,14 @@ use crate::plan_server::lifecycle::{line, safe};
 const TIME_LIMIT: Duration = Duration::from_secs(20 * 60);
 
 const OFF: &str = "sorting is off in settings (plan.findings_sort)";
+pub(super) const UNREADABLE_SETTING: &str = "the setting plan.findings_sort could not be read";
 const NO_SESSION: &str = "no session could start";
 const NO_RESULT: &str = "ended without a result";
 const UNREADABLE: &str = "the result could not be read";
+const UNAPPLIED: &str = "the result could not be written to the ledger";
 const NOTHING_DECIDED: &str = "the sort decided nothing";
 const TIMED_OUT: &str = "the sort timed out";
+const LATE: &str = "the sort timed out; its late result was applied";
 
 /// The tracked phase and detail of every feature that has one.
 pub(super) type Views = BTreeMap<String, (SortPhase, Option<String>)>;
@@ -25,8 +28,9 @@ pub(super) type Views = BTreeMap<String, (SortPhase, Option<String>)>;
 pub(super) struct State {
     queued: VecDeque<Entry>,
     running: Option<Running>,
-    /// Sessions ended by the time limit or a shutdown whose end has not been heard yet.
-    abandoned: HashSet<String>,
+    /// Sessions ended by the time limit or a shutdown whose end has not been heard yet, each
+    /// with its feature.
+    abandoned: HashMap<String, String>,
     /// Why each feature's last run failed.
     failed: HashMap<String, String>,
     /// The hash of each feature's unsorted ids when its last run failed: a page load does not
@@ -42,7 +46,7 @@ impl State {
         Self {
             queued: VecDeque::new(),
             running: None,
-            abandoned: HashSet::new(),
+            abandoned: HashMap::new(),
             failed: HashMap::new(),
             latched: HashMap::new(),
             ended: BTreeSet::new(),
@@ -131,8 +135,10 @@ impl State {
     }
 
     fn sort_now(&mut self, hooks: &Hooks, feature: &str) -> Requested {
-        if (hooks.setting)() == SortSetting::Off {
-            return Requested::Refused(OFF.to_owned());
+        match (hooks.setting)() {
+            SortSetting::Off => return Requested::Refused(OFF.to_owned()),
+            SortSetting::Unreadable => return Requested::Refused(UNREADABLE_SETTING.to_owned()),
+            SortSetting::Auto | SortSetting::Manual => {}
         }
         self.latched.remove(feature);
         if self.has_unsorted_run(feature) || (hooks.unsorted)(feature).is_empty() {
@@ -142,7 +148,7 @@ impl State {
     }
 
     fn plan_done(&mut self, hooks: &Hooks, feature: &str) -> Requested {
-        if (hooks.setting)() == SortSetting::Off || (hooks.recheck)(feature).is_empty() {
+        if (hooks.setting)().is_off() || (hooks.recheck)(feature).is_empty() {
             return Requested::Ignored;
         }
         let waiting = |e: &Entry| e.feature == feature && e.mode == SortMode::Recheck;
@@ -191,7 +197,7 @@ impl State {
 
     /// Starts the entry's next session. False when the slot is busy and the entry waits.
     fn start(&mut self, hooks: &Hooks, entry: Entry) -> bool {
-        if (hooks.setting)() == SortSetting::Off {
+        if (hooks.setting)().is_off() {
             return true;
         }
         let Entry { feature, mode, run } = entry;
@@ -230,13 +236,17 @@ impl State {
         true
     }
 
-    pub fn session_ended(&mut self, hooks: &Hooks, session: &str) {
-        if self.abandoned.remove(session) {
+    /// `failure` is the page's text for a session that failed, used when it left no result.
+    pub fn session_ended(&mut self, hooks: &Hooks, session: &str, failure: Option<&str>) {
+        if let Some(feature) = self.abandoned.remove(session) {
             let outcome = hooks.spawner.finish(session);
             line(&format!(
                 "an abandoned findings sort ended: {}",
                 safe(&format!("{outcome:?}"))
             ));
+            if matches!(outcome, SortFinish::Applied { applied: 1.., .. }) {
+                self.late_result(hooks, &feature);
+            }
             return;
         }
         let Some(running) = self.running.take_if(|r| r.session == session) else {
@@ -244,21 +254,44 @@ impl State {
         };
         let Running { feature, run, .. } = running;
         let outcome = hooks.spawner.finish(session);
-        self.settle(hooks, feature, run, outcome);
+        let no_result = failure.unwrap_or(NO_RESULT);
+        self.settle(hooks, feature, run, outcome, no_result);
         self.drain(hooks);
     }
 
+    /// A sort the time limit ended still had its result applied: its failure no longer says it
+    /// timed out with nothing done, and the page rereads the ledger.
+    fn late_result(&mut self, hooks: &Hooks, feature: &str) {
+        if self.failed.get(feature).map(String::as_str) == Some(TIMED_OUT) {
+            if (hooks.unsorted)(feature).is_empty() {
+                self.failed.remove(feature);
+                self.latched.remove(feature);
+            } else {
+                self.failed.insert(feature.to_owned(), LATE.to_owned());
+            }
+        }
+        self.ended.insert(feature.to_owned());
+    }
+
     /// Decides what an ended session means for its run: the next batch, or the run's end.
-    fn settle(&mut self, hooks: &Hooks, feature: String, mut run: Run, outcome: SortFinish) {
+    /// `no_result` is the failure a session that left no result reads as.
+    fn settle(
+        &mut self,
+        hooks: &Hooks,
+        feature: String,
+        mut run: Run,
+        outcome: SortFinish,
+        no_result: &str,
+    ) {
         match outcome {
-            SortFinish::NoResult => self.fail(hooks, &feature, run.mode, NO_RESULT.to_owned()),
+            SortFinish::NoResult => self.fail(hooks, &feature, run.mode, no_result.to_owned()),
             SortFinish::Malformed(why) => {
-                line(&format!(
-                    "findings sort of {} left an unreadable result: {}",
-                    safe(&feature),
-                    safe(&why)
-                ));
+                log_unapplied(&feature, "left an unreadable result", &why);
                 self.fail(hooks, &feature, run.mode, UNREADABLE.to_owned());
+            }
+            SortFinish::Unapplied(why) => {
+                log_unapplied(&feature, "could not write its result", &why);
+                self.fail(hooks, &feature, run.mode, UNAPPLIED.to_owned());
             }
             SortFinish::Applied {
                 applied: 0,
@@ -329,7 +362,8 @@ impl State {
             return;
         };
         hooks.spawner.stop(&running.session);
-        self.abandoned.insert(running.session);
+        let feature = running.feature.clone();
+        self.abandoned.insert(running.session, feature);
         let mode = running.run.mode;
         self.fail(hooks, &running.feature, mode, TIMED_OUT.to_owned());
         self.ended.insert(running.feature);
@@ -340,7 +374,16 @@ impl State {
         self.queued.clear();
         if let Some(running) = self.running.take() {
             hooks.spawner.stop(&running.session);
-            self.abandoned.insert(running.session);
+            self.abandoned.insert(running.session, running.feature);
         }
     }
+}
+
+/// Logs a result that was not applied; the page shows only the kind of failure.
+fn log_unapplied(feature: &str, what: &str, why: &str) {
+    line(&format!(
+        "findings sort of {} {what}: {}",
+        safe(feature),
+        safe(why)
+    ));
 }

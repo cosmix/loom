@@ -33,7 +33,7 @@ vi.mock("@/plan/chat/panel", async (original) => ({
 const WIDE_QUERY = "(min-width: 1024px)";
 const S03 = "doc/product/demo/section_03.md";
 const FIRST_PLAN = "doc/plans/demo/PLAN-first.md";
-/** The ledger's save hash, as the file view (`/api/doc`) serves it. */
+/** The ledger's save hash, as the trace carries it. */
 const HASH = "sha256:1ed9e7c0ffee";
 const MARKUP_TITLE = "<img src=x onerror=alert(1)>";
 const MARKUP_TEXT = "**bold**";
@@ -59,7 +59,7 @@ function requestUrl(input: RequestInfo | URL): URL {
 
 /** The fixture trace, with section 03 written and a ledger of one open finding in one group. */
 function baseTrace(): TraceView {
-  const view = traceViewSchema.parse(structuredClone(traceFixture));
+  const view = traceViewSchema.parse({ ...structuredClone(traceFixture), ledger_hash: HASH });
   view.documents.find((doc) => doc.path === S03)!.progress = "written";
   view.findings = [ledgerEntry({ id: "F-1", group: "G-1", text: "Rebuild ignores briefs" })];
   view.finding_groups = [ledgerGroup({ id: "G-1", title: "Rebuild budget", members: ["F-1"] })];

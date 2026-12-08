@@ -94,8 +94,19 @@ pub fn add_entry(
     })
 }
 
+/// The context of an [`apply_result_file`] error caused by the result file itself (unreadable or
+/// not a sort result), as opposed to the ledger failing to take it.
+#[derive(Debug)]
+pub struct UnreadableResult;
+
+impl std::fmt::Display for UnreadableResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the result could not be read")
+    }
+}
+
 /// Apply the sort result at `result` and remove it, so it is consumed once. `None` when the file
-/// is absent.
+/// is absent. An error caused by the file's content carries [`UnreadableResult`].
 pub fn apply_result_file(
     root: &Path,
     feature: &str,
@@ -107,7 +118,7 @@ pub fn apply_result_file(
         let Some(json) = take_result(result)? else {
             return Ok((None, None));
         };
-        let parsed = serde_json::from_str(&json).context("the result could not be read")?;
+        let parsed = serde_json::from_str(&json).context(UnreadableResult)?;
         let text = existing.context("the feature has no findings ledger")?;
         let context = tree_context(root, &docs_root, feature, batch.clone());
         let outcome = apply_sort(text, &parsed, &context);
@@ -190,7 +201,7 @@ fn take_result(path: &Path) -> Result<Option<String>> {
     }
     let read = read_to_string_no_follow(path, MAX_DOC_BYTES as u64);
     std::fs::remove_file(path).context("removing the sort result")?;
-    read.context("the result could not be read").map(Some)
+    read.context(UnreadableResult).map(Some)
 }
 
 /// The apply rules' view of the tree: cited paths and the feature's plans.

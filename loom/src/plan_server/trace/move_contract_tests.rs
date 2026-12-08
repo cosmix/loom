@@ -55,7 +55,7 @@ Text three.
 ";
 
 /// The feature alpha and its ledger, served by a solo context.
-fn alpha() -> (TempDir, Arc<PlanContext>) {
+pub(super) fn alpha() -> (TempDir, Arc<PlanContext>) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     put(
@@ -69,7 +69,7 @@ fn alpha() -> (TempDir, Arc<PlanContext>) {
 }
 
 /// Call `route` in process with `body` as a solo request to `path`.
-fn call(
+pub(super) fn call(
     ctx: &Arc<PlanContext>,
     path: &str,
     route: fn(&ApiRequest<'_>) -> ApiResponse,
@@ -91,7 +91,7 @@ fn call(
     (response.status, text)
 }
 
-fn read(root: &Path) -> String {
+pub(super) fn read(root: &Path) -> String {
     std::fs::read_to_string(root.join(LEDGER)).unwrap()
 }
 

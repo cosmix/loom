@@ -15,6 +15,7 @@ const EMPTY_TRACE = {
   findings: [],
   finding_groups: [],
   findings_sort: { state: "idle", detail: null, unsorted: 0 },
+  ledger_hash: null,
   gaps: [],
   frontier: [],
   problems: [],
@@ -23,6 +24,7 @@ const EMPTY_TRACE = {
 /** One open finding and one duplicate, neither in a group. */
 const LEDGER_TRACE = {
   ...EMPTY_TRACE,
+  ledger_hash: "sha256:shown",
   findings: [
     ledgerEntry({ id: "F-1" }),
     ledgerEntry({
@@ -35,8 +37,8 @@ const LEDGER_TRACE = {
 
 type Served = { status: number; body: unknown } | "pending";
 let served: Served = "pending";
-/** The hash `/api/doc` answers for the ledger; null leaves the request unanswered. */
-let docHash: string | null = null;
+/** The hash `/api/doc` would answer for the ledger: a newer one than the trace on screen read. */
+const MOVED = "sha256:moved";
 let posts: Record<string, unknown>[] = [];
 let docFetches = 0;
 
@@ -49,16 +51,13 @@ function json(status: number, body: unknown): Response {
 
 beforeEach(() => {
   served = "pending";
-  docHash = null;
   posts = [];
   docFetches = 0;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const { pathname } = new URL(String(input), "http://localhost");
     if (pathname === "/api/doc") {
       docFetches += 1;
-      return docHash === null
-        ? new Promise<Response>(() => {})
-        : Promise.resolve(json(200, { ...docFixture, hash: docHash }));
+      return Promise.resolve(json(200, { ...docFixture, hash: MOVED }));
     }
     if (pathname === "/api/findings/status-many") {
       posts.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -126,6 +125,9 @@ describe("a duplicate finding", () => {
   });
 });
 
+const confirmEnabled = () =>
+  screen.getByRole("button", { name: "Confirm drop" }).getAttribute("aria-disabled") === null;
+
 describe("reading the ledger's hash", () => {
   it("does not fetch the ledger when the trace has no findings", async () => {
     served = { status: 200, body: EMPTY_TRACE };
@@ -134,11 +136,13 @@ describe("reading the ledger's hash", () => {
     expect(docFetches).toBe(0);
   });
 
-  it("fetches the ledger when the trace has findings", async () => {
+  it("does not fetch the ledger when the trace has findings: its hash comes with the trace", async () => {
     served = { status: 200, body: LEDGER_TRACE };
     renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
     await screen.findByRole("group", { name: "Show findings" });
-    await waitFor(() => expect(docFetches).toBe(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Drop" }));
+    await waitFor(() => expect(confirmEnabled()).toBe(true));
+    expect(docFetches).toBe(0);
   });
 });
 
@@ -163,23 +167,23 @@ describe("dropping findings", () => {
 
   const confirmButton = () => screen.getByRole("button", { name: "Confirm drop" });
 
-  it("is blocked, with its reason shown, until the ledger's hash is held", async () => {
-    served = { status: 200, body: LEDGER_TRACE };
-    await openForm();
-    const confirm = confirmButton();
-    expect(confirm.getAttribute("aria-disabled")).toBe("true");
-    expect(within(screen.getByRole("dialog")).getByText("Reading the ledger")).toBeTruthy();
-    fireEvent.click(confirm);
+  it("is blocked, with its reason shown, while the trace holds no ledger hash", async () => {
+    served = { status: 200, body: { ...LEDGER_TRACE, ledger_hash: null } };
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const drop = await screen.findByRole("button", { name: "Drop" });
+    expect(drop.getAttribute("aria-disabled")).toBe("true");
+    const why = document.getElementById(drop.getAttribute("aria-describedby")!);
+    expect(why?.textContent).toBe("The ledger could not be read");
+    fireEvent.click(drop);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(posts).toEqual([]);
   });
 
   it("sends the hash read with the trace on screen, not one read at click time", async () => {
     served = { status: 200, body: LEDGER_TRACE };
-    docHash = "sha256:shown";
     await openForm();
     await waitFor(() => expect(confirmButton().getAttribute("aria-disabled")).toBeNull());
-    // The ledger moves on after the page read it; the server's hash check must see the old one.
-    docHash = "sha256:moved";
+    // The ledger moved on after the trace was read; the server's hash check must see the old one.
     fireEvent.click(confirmButton());
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ ids: ["F-1"], hash: "sha256:shown" });

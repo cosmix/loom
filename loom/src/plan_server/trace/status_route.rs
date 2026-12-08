@@ -1,6 +1,8 @@
 //! `POST /api/findings/status`: drop or reopen one ledger entry, and the guarded ledger save the
 //! other findings routes share.
 
+use std::borrow::Cow;
+
 use serde::Deserialize;
 
 use crate::plan_server::files::save::{
@@ -11,7 +13,7 @@ use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::trace::{FindingKindView, FindingStatusView};
 use crate::planning::discover::read_doc;
-use crate::planning::findings::{ledger_path, set_pinned, set_status, FindingStatus};
+use crate::planning::findings::{ledger_path, parse, set_pinned, set_status, FindingStatus};
 use crate::planning::kinds::is_feature_name;
 use crate::planning::sections::normalized_hash;
 
@@ -73,29 +75,56 @@ fn write_status(req: &ApiRequest<'_>, body: &StatusRequest, status: &FindingStat
 }
 
 /// The name `Decided-by:` records for the request: the person's, or `you` when solo.
-fn decided_by<'a>(req: &'a ApiRequest<'_>) -> &'a str {
+fn decided_by<'a>(req: &'a ApiRequest<'_>) -> Cow<'a, str> {
     req.person
         .as_deref()
-        .map_or("you", |person| person.display_name.as_str())
+        .map_or("you".into(), |person| person_name(&person.display_name))
+}
+
+/// `name` unless it starts with `claude` in any case: the sort writes `claude` and the chat
+/// writers `claude (chat)`, so a person with such a name gets a suffix that tells them apart.
+pub(super) fn person_name(name: &str) -> Cow<'_, str> {
+    if name.trim_start().to_ascii_lowercase().starts_with("claude") {
+        Cow::Owned(format!("{name} (person)"))
+    } else {
+        Cow::Borrowed(name)
+    }
 }
 
 /// `text` with `status` set on every id of `ids`, or the first id the ledger lacks. A reopen
-/// pins the entry, so the sort leaves it open.
+/// pins the entry, so the sort leaves it open. A drop acts on open entries only: on any other it
+/// would overwrite the closure's reason, citation and `Decided-by:`.
 pub(super) fn apply_status(
     req: &ApiRequest<'_>,
     text: &str,
     ids: &[String],
     status: &FindingStatus,
 ) -> Result<String, String> {
+    if matches!(status, FindingStatus::Dropped(_)) {
+        refuse_not_open(text, ids)?;
+    }
     let mut text = text.to_owned();
     for id in ids {
         let unknown = |_| format!("the ledger has no such finding: {id}");
-        text = set_status(&text, id, status, Some(decided_by(req))).map_err(unknown)?;
+        text = set_status(&text, id, status, Some(&decided_by(req))).map_err(unknown)?;
         if status.is_open() {
             text = set_pinned(&text, id, true).map_err(unknown)?;
         }
     }
     Ok(text)
+}
+
+/// The first id of `ids` whose entry is not open, as the refusal; unknown ids fall to the writer.
+fn refuse_not_open(text: &str, ids: &[String]) -> Result<(), String> {
+    let ledger = parse(text);
+    let closed = ids.iter().find(|id| {
+        let found = ledger.findings.iter().find(|f| f.id == **id);
+        found.is_some_and(|f| !f.status.is_open())
+    });
+    match closed {
+        Some(id) => Err(format!("{id} is not open, so it cannot be dropped")),
+        None => Ok(()),
+    }
 }
 
 pub(super) fn update_ledger(

@@ -149,7 +149,7 @@ export const FindingBlock = memo(function FindingBlock(props: BlockProps) {
   const claudeId = useId();
   const listId = useId();
   const [open, setOpen] = useState(true);
-  const { failure, send } = useLedgerWrite(ctx.feature, ctx.ledger.refresh);
+  const { failure, send } = useLedgerWrite(ctx.feature);
   const shared = { ctx, has, onTick, send };
   return (
     <section className="findings-block" aria-labelledby={titleId}>

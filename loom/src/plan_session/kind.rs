@@ -8,6 +8,23 @@ use crate::planning::slug::{plan_home, plan_slug};
 /// The file name of [`SessionDir::opening_typed`] inside the session directory.
 pub const OPENING_TYPED_FILE: &str = "opening-typed.txt";
 
+/// The runtime subdirectory that holds one directory per findings sort session, its result
+/// beside nothing else. It is outside the session directory because the bridge removes that
+/// before it reports the session's end, when the server applies the result.
+pub const SORT_RESULTS_DIR: &str = "findings-sort";
+const SORT_RESULT_FILE: &str = "result.json";
+
+/// `<runtime>/findings-sort/<session>/`: the one directory the findings sort session `session`
+/// writes, and its only write grant.
+pub fn sort_result_dir(runtime_dir: &Path, session: &str) -> PathBuf {
+    runtime_dir.join(SORT_RESULTS_DIR).join(session)
+}
+
+/// `<runtime>/findings-sort/<session>/result.json`, the result of the findings sort `session`.
+pub fn sort_result(runtime_dir: &Path, session: &str) -> PathBuf {
+    sort_result_dir(runtime_dir, session).join(SORT_RESULT_FILE)
+}
+
 /// The purpose of a planning session.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -82,6 +99,11 @@ impl SessionDir {
     /// Return the session directory path.
     pub fn path(&self) -> &Path {
         &self.0
+    }
+
+    /// Return the session id, the directory's name; `None` when it is not UTF-8.
+    pub fn id(&self) -> Option<&str> {
+        self.0.file_name()?.to_str()
     }
 
     /// Return the settings file path.

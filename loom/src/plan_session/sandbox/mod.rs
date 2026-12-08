@@ -52,7 +52,7 @@ use crate::fs::safe_fs::{
     safe_write_with_mode_in_workdir,
 };
 use crate::plan_session::attachments::create_session_files;
-use crate::plan_session::kind::{SessionDir, SessionKind};
+use crate::plan_session::kind::{sort_result_dir, SessionDir, SessionKind};
 use crate::plan_session::scope::{self, writes, SessionScope};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{create_runtime_dir, RuntimePaths};
@@ -66,7 +66,7 @@ pub const PRE_TOOL_USE_TIMEOUT_SECS: u32 = 10;
 pub(crate) const PRE_TOOL_USE: &str = "PreToolUse";
 /// `settings.json` and `guard.json` are the host's, readable by the user alone.
 const SANDBOX_FILE_MODE: libc::mode_t = 0o600;
-/// The runtime grant directories and a pressure session's `done/`.
+/// The runtime grant directories and a session's own directory ([`own_dir`]).
 const PRIVATE_DIR_MODE: libc::mode_t = 0o700;
 
 /// Everything a session's sandbox files are built from.
@@ -124,8 +124,8 @@ struct Build<'a> {
     /// Layer 1 then denies all of the docs root to Bash, so only the file tools, which the guard checks
     /// against the grant at every write, change a document.
     hosted: bool,
-    /// The session's `done/`, a pressure session's only write grant.
-    done: PathBuf,
+    /// The session's own directory ([`own_dir`]), its only write grant when it has one.
+    own: Option<PathBuf>,
 }
 
 /// The hook command line `loom plan hook <event> --session-dir <dir>`, each path shell-escaped
@@ -154,7 +154,7 @@ pub fn build_settings(
         target: target(inputs.kind, &docs)?,
         scope: scope::load(inputs.session_dir, &docs)?,
         hosted,
-        done: inputs.session_dir.done(),
+        own: own_dir(inputs)?,
     };
     let sandbox = sandbox_layer(&build)?;
     let pressure = matches!(build.target, Target::Pressure { .. });
@@ -208,8 +208,8 @@ fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
         session,
     )?;
     let mut allow_read = reads.carve_outs;
-    if matches!(build.target, Target::Pressure { .. }) {
-        allow_read.push(filesystem::text(&build.done)?);
+    if let Some(own) = &build.own {
+        allow_read.push(filesystem::text(own)?);
     }
     Ok(json!({
         "enabled": true,
@@ -258,8 +258,8 @@ pub fn ensure_runtime_grants(runtime: &RuntimePaths) -> Result<()> {
 }
 
 /// Write `settings.json` and `guard.json` (0600, no-follow) into the session directory, after
-/// ensuring the runtime grants, creating the session's files directory and a pressure session's
-/// `done/`, scanning the locked set and asserting the settings.
+/// ensuring the runtime grants, creating the session's files directory and its own directory
+/// (`own_dir`), scanning the locked set and asserting the settings.
 pub fn write_session_sandbox(
     inputs: &SandboxInputs<'_>,
     extra_hooks: &[HookSpec],
@@ -269,11 +269,16 @@ pub fn write_session_sandbox(
     let dirfd = safe_open_dirfd(session)
         .with_context(|| format!("cannot open the session directory {}", session.display()))?;
     create_session_files(session)?;
-    if matches!(inputs.kind, SessionKind::Pressure { .. }) {
-        let done = inputs.session_dir.done();
-        let rel = relative(session, &done)?;
-        safe_create_dir_all_in_workdir(dirfd.as_raw_fd(), rel, PRIVATE_DIR_MODE)
-            .with_context(|| format!("cannot create {}", done.display()))?;
+    if let Some(own) = own_dir(inputs)? {
+        // A pressure session's `done/` is under the session directory, a sort's under the runtime.
+        let created = match relative(session, &own) {
+            Ok(rel) => safe_create_dir_all_in_workdir(dirfd.as_raw_fd(), rel, PRIVATE_DIR_MODE),
+            Err(_) => {
+                let runtime = &inputs.runtime.dir;
+                safe_create_dir_all(runtime, relative(runtime, &own)?, PRIVATE_DIR_MODE)
+            }
+        };
+        created.with_context(|| format!("cannot create {}", own.display()))?;
     }
     let locked = LockedSet::scan(inputs.project_root)?;
     let settings = build_settings(inputs, &locked, extra_hooks)?;
@@ -340,6 +345,22 @@ fn check_paths(inputs: &SandboxInputs<'_>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The one directory a session writes on its own behalf, when its kind has one: a pressure
+/// session's `done/` and a findings sort's result directory (`kind::sort_result_dir`).
+fn own_dir(inputs: &SandboxInputs<'_>) -> Result<Option<PathBuf>> {
+    let session = inputs.session_dir;
+    Ok(match inputs.kind {
+        SessionKind::Pressure { .. } => Some(session.done()),
+        SessionKind::FindingsSort => {
+            let id = session
+                .id()
+                .with_context(|| format!("{} has no UTF-8 session id", session.path().display()))?;
+            Some(sort_result_dir(&inputs.runtime.dir, id))
+        }
+        SessionKind::Authoring | SessionKind::Summary => None,
+    })
 }
 
 fn target(kind: &SessionKind, docs: &DocsRoot) -> Result<Target> {

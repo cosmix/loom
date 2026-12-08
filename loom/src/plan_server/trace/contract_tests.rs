@@ -240,6 +240,19 @@ fn finding_drop_is_one_line() {
     let entries = lines.iter().filter(|l| l.starts_with("## F-")).count();
     assert_eq!(entries, 1, "ledger:\n{written}");
 
+    // A drop acts on an open entry only, so the entry is reopened before the second drop.
+    let reopen = json!({
+        "feature": "demo", "id": "F-1", "hash": normalized_hash(&written),
+        "status": { "kind": "open" },
+    });
+    let reopened = post_json(
+        &server,
+        "/api/findings/status",
+        &cookies,
+        &reopen.to_string(),
+    );
+    assert_eq!(status(&reopened), 200, "{reopened}");
+    let written = read(&dir, LEDGER);
     let empty = drop_finding(&server, &cookies, &written, "");
     assert_eq!(status(&empty), 200, "{empty}");
     let written = read(&dir, LEDGER);

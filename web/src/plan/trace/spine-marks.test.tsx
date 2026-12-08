@@ -75,6 +75,7 @@ function atlasTrace(frontier: Gap[] = []): TraceView {
     findings: [],
     finding_groups: [],
     findings_sort: { state: "idle", detail: null, unsorted: 0 },
+    ledger_hash: null,
     gaps: [],
     frontier,
     problems: [],

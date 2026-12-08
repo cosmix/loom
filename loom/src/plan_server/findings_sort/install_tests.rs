@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
-use super::install::{install_with, session_ended};
-use super::spawner::{start_error, submitted, RealSortSpawner};
+use super::install::{failure_detail, install_with, session_ended, Follow, Heard};
+use super::spawner::{submitted, RealSortSpawner};
 use super::{Requested, SortFinish, SortMode, SortSpawner, Trigger};
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::context_hosted::Hosted;
@@ -19,10 +19,9 @@ use crate::plan_server::records::{schema, Records};
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::{all_routes, find, Lookup};
 use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
-use crate::plan_session::bridge::BridgeError;
-use crate::plan_session::kind::SessionKind;
+use crate::plan_session::bridge::{BridgeError, EndOutcome};
+use crate::plan_session::kind::{sort_result, sort_result_dir, SessionKind};
 use crate::planning::findings::apply::SubmittedBatch;
-use crate::planning::guidance::sort::result_path;
 use crate::planning::runtime::runtime_paths_under;
 use crate::planning::watch::{Batch, OwnWrites};
 use crate::user_config::redirect_user_config;
@@ -37,20 +36,25 @@ const SORT_PATH: &str = "/api/findings/sort";
 struct Recorder {
     starts: Mutex<Vec<(String, Vec<String>, SortMode)>>,
     finished: Mutex<Vec<String>>,
+    stops: Mutex<Vec<String>>,
     busy: Mutex<bool>,
 }
 
 impl SortSpawner for Recorder {
     fn start_sort(&self, feature: &str, ids: &[String], mode: SortMode) -> anyhow::Result<String> {
         if *self.busy.lock().unwrap() {
-            return Err(start_error(BridgeError::Busy("a background session")));
+            return Err(anyhow::Error::new(BridgeError::Busy(
+                "a background session",
+            )));
         }
         let mut starts = self.starts.lock().unwrap();
         starts.push((feature.to_owned(), ids.to_vec(), mode));
         Ok(format!("sort-{}", starts.len()))
     }
 
-    fn stop(&self, _session: &str) {}
+    fn stop(&self, session: &str) {
+        self.stops.lock().unwrap().push(session.to_owned());
+    }
 
     fn finish(&self, session: &str) -> SortFinish {
         self.finished.lock().unwrap().push(session.to_owned());
@@ -232,9 +236,13 @@ fn an_unreadable_setting_sorts_nothing() {
     let ctx = PlanContext::for_test(temp.path());
     let recorder = installed(&ctx);
 
-    assert_eq!(load_trace(&ctx, None)["findings_sort"]["state"], "off");
+    let view = load_trace(&ctx, None);
+    assert_eq!(view["findings_sort"]["state"], "off");
     assert_eq!(sort_now(&ctx, None).0, 409);
     assert_eq!(starts(&recorder), []);
+    let unreadable = "the setting plan.findings_sort could not be read";
+    assert_eq!(view["findings_sort"]["detail"], unreadable);
+    assert_eq!(sort_now(&ctx, None).1["message"], unreadable);
 }
 
 #[test]
@@ -304,13 +312,13 @@ fn a_busy_slot_queues_the_sort_until_a_background_session_ends() {
     *recorder.busy.lock().unwrap() = true;
     assert_eq!(queue.request("alpha", Trigger::SortNow), Requested::Queued);
     *recorder.busy.lock().unwrap() = false;
-    session_ended(&queue, "chat", &SessionKind::Authoring);
+    session_ended(&queue, "chat", &SessionKind::Authoring, None);
     assert_eq!(starts(&recorder), []);
-    session_ended(&queue, "summary", &SessionKind::Summary);
+    session_ended(&queue, "summary", &SessionKind::Summary, None);
     assert_eq!(starts(&recorder).len(), 1);
     assert!(recorder.finished.lock().unwrap().is_empty());
 
-    session_ended(&queue, "sort-1", &SessionKind::FindingsSort);
+    session_ended(&queue, "sort-1", &SessionKind::FindingsSort, None);
     assert_eq!(*recorder.finished.lock().unwrap(), ["sort-1"]);
 }
 
@@ -330,7 +338,7 @@ fn a_result_file_is_applied_once() {
     let temp = project();
     let ctx = with_runtime(temp.path());
     let spawner = RealSortSpawner::new(&ctx);
-    let result = result_path(ctx.runtime(), "s1");
+    let result = sort_result(&ctx.runtime().dir, "s1");
     let decision = json!({"entries": [{"id": "F-1", "importance": "high"}], "groups": []});
     std::fs::create_dir_all(result.parent().unwrap()).unwrap();
     std::fs::write(&result, decision.to_string()).unwrap();
@@ -355,7 +363,7 @@ fn an_unreadable_result_is_reported_and_leaves_the_ledger() {
     let temp = project();
     let ctx = with_runtime(temp.path());
     let spawner = RealSortSpawner::new(&ctx);
-    let result = result_path(ctx.runtime(), "s2");
+    let result = sort_result(&ctx.runtime().dir, "s2");
     std::fs::create_dir_all(result.parent().unwrap()).unwrap();
     std::fs::write(&result, "not json").unwrap();
     spawner.remember("s2", "alpha", SubmittedBatch::default());
@@ -372,7 +380,7 @@ fn a_recheck_leaves_a_never_sorted_entry_it_keeps_open_for_the_next_sort() {
     let temp = project();
     let ctx = with_runtime(temp.path());
     let spawner = RealSortSpawner::new(&ctx);
-    let result = result_path(ctx.runtime(), "s3");
+    let result = sort_result(&ctx.runtime().dir, "s3");
     let decision = json!({"entries": [{"id": "F-1", "importance": "high"}], "groups": []});
     std::fs::create_dir_all(result.parent().unwrap()).unwrap();
     std::fs::write(&result, decision.to_string()).unwrap();
@@ -389,4 +397,132 @@ fn a_recheck_leaves_a_never_sorted_entry_it_keeps_open_for_the_next_sort() {
     assert_eq!(finished, accepted, "the recheck must not read as empty");
     let ledger = std::fs::read_to_string(temp.path().join(LEDGER_REL)).unwrap();
     assert_eq!(ledger, LEDGER);
+}
+
+#[test]
+fn a_result_the_ledger_cannot_take_is_not_called_unreadable() {
+    let temp = project();
+    let ctx = with_runtime(temp.path());
+    let spawner = RealSortSpawner::new(&ctx);
+    let result = sort_result(&ctx.runtime().dir, "s4");
+    let decision = json!({"entries": [{"id": "F-1", "importance": "high"}], "groups": []});
+    std::fs::create_dir_all(result.parent().unwrap()).unwrap();
+    std::fs::write(&result, decision.to_string()).unwrap();
+    // `beta` has no plans directory, so its ledger cannot be locked or written.
+    spawner.remember("s4", "beta", SubmittedBatch::default());
+
+    let finished = spawner.finish("s4");
+
+    assert!(matches!(finished, SortFinish::Unapplied(_)), "{finished:?}");
+    assert!(!sort_result_dir(&ctx.runtime().dir, "s4").exists());
+}
+
+#[test]
+fn a_launch_failure_says_the_session_could_not_start() {
+    let home = Path::new("/home/someone");
+    let failed = EndOutcome::Failed("cannot record /home/someone/.loom/x as\ntrusted".into());
+
+    let detail = failure_detail(false, &failed, Some(home));
+    let launched = failure_detail(true, &failed, Some(home));
+
+    let why = "cannot record ~/.loom/x as trusted";
+    assert_eq!(
+        detail.as_deref(),
+        Some(&*format!("the session could not start: {why}"))
+    );
+    assert_eq!(
+        launched.as_deref(),
+        Some(&*format!("the session failed: {why}"))
+    );
+    for ended in [EndOutcome::Closed, EndOutcome::TornDown, EndOutcome::Marker] {
+        assert_eq!(failure_detail(false, &ended, Some(home)), None);
+    }
+}
+
+#[test]
+fn a_failure_detail_is_one_bounded_line() {
+    let long = format!("first line\n{}", "x".repeat(400));
+    let detail = failure_detail(false, &EndOutcome::Failed(long), None).unwrap();
+
+    assert!(!detail.contains('\n'), "{detail}");
+    assert!(detail.chars().count() <= 240, "{detail}");
+}
+
+#[test]
+fn a_sort_that_failed_to_launch_shows_why_on_the_page() {
+    let temp = project();
+    let _user = redirect_user_config(temp.path().join("user.toml"));
+    let ctx = PlanContext::for_test(temp.path());
+    installed(&ctx);
+    let queue = ctx.services().sort_queue().unwrap();
+    assert_eq!(queue.request("alpha", Trigger::SortNow), Requested::Started);
+    let mut follow = Follow::default();
+
+    let outcome = EndOutcome::Failed("cannot record the session as trusted".into());
+    follow.heard(
+        &queue,
+        Heard::Ended("sort-1".into(), SessionKind::FindingsSort, outcome),
+    );
+
+    let view = load_trace(&ctx, None);
+    let detail = "the session could not start: cannot record the session as trusted";
+    assert_eq!(view["findings_sort"]["state"], "failed");
+    assert_eq!(view["findings_sort"]["detail"], detail);
+}
+
+#[test]
+fn a_sort_that_failed_after_its_launch_says_it_failed() {
+    let temp = project();
+    let _user = redirect_user_config(temp.path().join("user.toml"));
+    let ctx = PlanContext::for_test(temp.path());
+    installed(&ctx);
+    let queue = ctx.services().sort_queue().unwrap();
+    queue.request("alpha", Trigger::SortNow);
+    let mut follow = Follow::default();
+
+    follow.heard(&queue, Heard::Started("sort-1".into()));
+    let outcome = EndOutcome::Failed("it stopped".into());
+    follow.heard(
+        &queue,
+        Heard::Ended("sort-1".into(), SessionKind::FindingsSort, outcome),
+    );
+
+    let view = load_trace(&ctx, None);
+    assert_eq!(
+        view["findings_sort"]["detail"],
+        "the session failed: it stopped"
+    );
+}
+
+#[test]
+fn the_server_stop_ends_the_running_sort_and_removes_left_results() {
+    let temp = project();
+    let _user = redirect_user_config(temp.path().join("user.toml"));
+    let ctx = with_runtime(temp.path());
+    let recorder = installed(&ctx);
+    let queue = ctx.services().sort_queue().unwrap();
+    queue.request("alpha", Trigger::SortNow);
+    let left = sort_result(&ctx.runtime().dir, "sort-1");
+    std::fs::create_dir_all(left.parent().unwrap()).unwrap();
+    std::fs::write(&left, "{}").unwrap();
+
+    let line = ctx.drain_hooks();
+
+    assert!(line.contains("findings sort"), "{line}");
+    assert_eq!(*recorder.stops.lock().unwrap(), ["sort-1"]);
+    assert!(!left.exists(), "a result outlived the server");
+    assert_eq!(queue.request("alpha", Trigger::SortNow), Requested::Ignored);
+}
+
+#[test]
+fn install_removes_results_an_earlier_server_left() {
+    let temp = project();
+    let ctx = with_runtime(temp.path());
+    let left = sort_result(&ctx.runtime().dir, "old");
+    std::fs::create_dir_all(left.parent().unwrap()).unwrap();
+    std::fs::write(&left, "{}").unwrap();
+
+    installed(&ctx);
+
+    assert!(!left.exists(), "a result outlived its server");
 }

@@ -311,12 +311,29 @@ write_row!(
 );
 write_row!(home, home, "x.md", true, true, true);
 
+/// The result file of the fixture's session, were it a findings sort.
+fn sort_result(f: &Fixture) -> PathBuf {
+    crate::plan_session::kind::sort_result(&f.runtime.dir, "authoring")
+}
+
 #[test]
-fn a_findings_sort_writes_only_runtime_drafts() -> Result<()> {
+fn a_findings_sort_writes_only_its_own_result() -> Result<()> {
     let f = Fixture::new(SessionKind::FindingsSort)?;
-    f.write(&f.runtime.drafts.join("findings-sort-s.json"), false);
+    f.write(&sort_result(&f), false);
+    f.write(&f.runtime.drafts.join("x.md"), true);
     f.write(&f.root.join("doc/plans/alpha/findings.md"), true);
     f.write(&f.root.join("doc/product/x.md"), true);
     f.write(&f.root.join("README.md"), true);
+    Ok(())
+}
+
+/// A chat that could write a sort's result would have the server apply it as the sort's
+/// decisions, past the person's role.
+#[test]
+fn no_other_kind_writes_a_sort_result() -> Result<()> {
+    for kind in [SessionKind::Authoring, SessionKind::Summary, pressure()] {
+        let f = Fixture::new(kind)?;
+        f.write(&sort_result(&f), true);
+    }
     Ok(())
 }

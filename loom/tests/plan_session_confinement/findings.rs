@@ -1,12 +1,13 @@
 //! The findings ledger under the real sandbox: a solo chat writes it through `loom plan
 //! findings set|add` (the lock in the plan lock directory and the temporary sibling of the
-//! no-follow replace both work), a hosted chat cannot, and a sort writes only its drafts.
+//! no-follow replace both work), a hosted chat cannot, and a sort writes only its own result
+//! directory, never the drafts every chat writes.
 //! Building the solo settings creates the plan lock directory, as the server does at start.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use loom::plan_session::kind::SessionKind;
+use loom::plan_session::kind::{sort_result, SessionKind};
 use loom::plan_session::sandbox::{write_session_sandbox, SandboxInputs};
 use serial_test::serial;
 
@@ -77,8 +78,8 @@ fn a_hosted_chat_cannot_set_a_finding() {
 
 #[test]
 #[serial]
-fn a_findings_sort_writes_its_drafts_and_not_the_ledger() {
-    let name = "a_findings_sort_writes_its_drafts_and_not_the_ledger";
+fn a_findings_sort_writes_its_result_and_not_the_ledger_or_drafts() {
+    let name = "a_findings_sort_writes_its_result_and_not_the_ledger_or_drafts";
     let Some((mut fx, _)) = confined(name) else {
         return;
     };
@@ -90,10 +91,12 @@ fn a_findings_sort_writes_its_drafts_and_not_the_ledger() {
     assert_refused(&probe, "a sort's write to the ledger");
     assert_eq!(fs::read_to_string(&ledger).unwrap(), ENTRY);
 
-    let result = fx
-        .runtime
-        .drafts
-        .join(format!("findings-sort-{SESSION_ID}.json"));
+    let draft = fx.runtime.drafts.join("x.md");
+    let probe = confined.run(&format!("printf x > {}", quote(&draft)), &[]);
+    assert_refused(&probe, "a sort's write to the drafts");
+    assert!(!draft.exists(), "the draft write landed");
+
+    let result = sort_result(&fx.runtime.dir, SESSION_ID);
     let probe = confined.run(&format!("printf x > {}", quote(&result)), &[]);
     assert_ok(&probe, "a sort's write of its result");
     assert!(result.is_file(), "the result write did not land");

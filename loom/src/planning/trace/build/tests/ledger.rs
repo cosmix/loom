@@ -1,6 +1,7 @@
 //! Finding state, heading attachment and ledger problems.
 
 use super::{doc, heading, node, section, vision, Fixture, LEDGER, METAPLAN, PLAN_FIRST, VISION};
+use crate::planning::sections::normalized_hash;
 use crate::planning::trace::{FindingState, SettleState};
 
 #[test]
@@ -107,4 +108,14 @@ fn problems_cover_settled_lines_and_legacy_ledger_entries() {
         ]
     );
     assert_eq!(doc(trace, &section(1)).settle, SettleState::Revised);
+}
+
+#[test]
+fn the_trace_carries_the_hash_of_the_ledger_text_it_parsed() {
+    let ledger = "# Findings\n\n## F-1 Open\n\nStatus: open\n\nText.\n";
+    let fx = Fixture::new(&[(VISION, &vision(&[])), (LEDGER, ledger)]);
+    assert_eq!(fx.trace().ledger_hash, Some(normalized_hash(ledger)));
+
+    let empty = Fixture::new(&[(VISION, &vision(&[]))]);
+    assert_eq!(empty.trace().ledger_hash, None);
 }

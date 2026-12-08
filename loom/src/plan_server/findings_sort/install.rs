@@ -1,23 +1,26 @@
 //! Wires the queue into one server: the ledger reads it works from, the session ends it
-//! follows, the plans that finish and the server's stop.
+//! follows, the plans that finish and the server's stop. No sort result outlives the server
+//! that started its sort: they are removed at install and at the stop.
 //!
 //! The queue holds its lock while it starts, stops and finishes a session, and the bridge may
 //! call a listener on that same thread. The listener therefore only passes the end on to a
 //! worker thread, which tells the queue.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::spawner::RealSortSpawner;
+use super::spawner::{remove_results, RealSortSpawner};
 use super::{inputs, request_sort, SortQueue, SortSetting, SortSpawner, Trigger};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::shutdown::ShutdownHook;
-use crate::plan_session::bridge::BridgeEvent;
-use crate::plan_session::kind::SessionKind;
+use crate::plan_session::bridge::{BridgeEvent, EndOutcome};
+use crate::plan_session::kind::{SessionKind, SORT_RESULTS_DIR};
+use crate::planning::findings::reason;
 use crate::planning::project::Project;
 use crate::planning::slug::PlanState;
 
@@ -39,11 +42,16 @@ pub(super) fn install_with(ctx: &Arc<PlanContext>, spawner: Arc<dyn SortSpawner>
     if !ctx.services().set_sort_queue(Arc::clone(&queue)) {
         return;
     }
+    let results = ctx.runtime().dir.join(SORT_RESULTS_DIR);
+    remove_results(&results);
     follow_sessions(ctx, &queue);
     watch_done_plans(ctx);
     ctx.shutdown().register(ShutdownHook {
         name: "findings sort",
-        drain: Box::new(move || queue.shutdown()),
+        drain: Box::new(move || {
+            queue.shutdown();
+            remove_results(&results);
+        }),
         abort: Box::new(|| {}),
     });
 }
@@ -70,21 +78,82 @@ fn ids(
         .map_or_else(Vec::new, |ctx| read(&ctx, feature))
 }
 
+/// What the worker hears from the bridge: a sort session that launched, and every end.
+pub(super) enum Heard {
+    Started(String),
+    Ended(String, SessionKind, EndOutcome),
+}
+
+/// The sort sessions that launched, so a failure reads as a failed start or a failed run.
+#[derive(Default)]
+pub(super) struct Follow {
+    launched: HashSet<String>,
+}
+
+impl Follow {
+    pub(super) fn heard(&mut self, queue: &SortQueue, heard: Heard) {
+        match heard {
+            Heard::Started(id) => {
+                self.launched.insert(id);
+            }
+            Heard::Ended(id, kind, outcome) => {
+                let launched = self.launched.remove(&id);
+                let home = dirs::home_dir();
+                let failure = failure_detail(launched, &outcome, home.as_deref());
+                session_ended(queue, &id, &kind, failure.as_deref());
+            }
+        }
+    }
+}
+
+/// The page's text for a session that ended `outcome`: `None` unless it failed. The bridge's
+/// message is cut to one bounded line, with the server's home written `~`.
+pub(super) fn failure_detail(
+    launched: bool,
+    outcome: &EndOutcome,
+    home: Option<&Path>,
+) -> Option<String> {
+    let EndOutcome::Failed(why) = outcome else {
+        return None;
+    };
+    let lead = if launched {
+        "the session failed"
+    } else {
+        "the session could not start"
+    };
+    let home = home.and_then(Path::to_str).filter(|home| home.len() > 1);
+    let why = home.map_or_else(
+        || why.clone(),
+        |home| why.replace(&format!("{home}/"), "~/"),
+    );
+    Some(match reason(&why) {
+        Some(why) => format!("{lead}: {why}"),
+        None => lead.to_owned(),
+    })
+}
+
 /// Pass every ended bridge session to the queue, and run its clock.
 fn follow_sessions(ctx: &Arc<PlanContext>, queue: &Arc<SortQueue>) {
-    let (send, ended) = mpsc::channel();
+    let (send, heard) = mpsc::channel();
     if let Some(bridge) = ctx.services().bridge() {
         bridge.subscribe(Box::new(move |event| {
-            if let BridgeEvent::Ended { id, kind, .. } = event {
-                // The worker is gone only once the server stops.
-                let _ = send.send((id.clone(), kind.clone()));
-            }
+            let heard = match event {
+                BridgeEvent::Started { id, kind } if *kind == SessionKind::FindingsSort => {
+                    Heard::Started(id.clone())
+                }
+                BridgeEvent::Ended {
+                    id, kind, outcome, ..
+                } => Heard::Ended(id.clone(), kind.clone(), outcome.clone()),
+                _ => return,
+            };
+            // The worker is gone only once the server stops.
+            let _ = send.send(heard);
         }));
     }
     let (weak_ctx, weak_queue) = (Arc::downgrade(ctx), Arc::downgrade(queue));
     let spawned = thread::Builder::new()
         .name("loom-plan-findings-sort".into())
-        .spawn(move || work(&weak_ctx, &weak_queue, &ended));
+        .spawn(move || work(&weak_ctx, &weak_queue, &heard));
     match spawned {
         Ok(worker) => ctx.own_worker("findings sort", worker, None),
         Err(error) => line(&format!(
@@ -95,10 +164,11 @@ fn follow_sessions(ctx: &Arc<PlanContext>, queue: &Arc<SortQueue>) {
 }
 
 /// Until the server stops or its context is gone.
-fn work(ctx: &Weak<PlanContext>, queue: &Weak<SortQueue>, ended: &Receiver<(String, SessionKind)>) {
+fn work(ctx: &Weak<PlanContext>, queue: &Weak<SortQueue>, heard: &Receiver<Heard>) {
     let mut next = Instant::now() + TICK;
+    let mut follow = Follow::default();
     loop {
-        let received = ended.recv_timeout(SLICE);
+        let received = heard.recv_timeout(SLICE);
         let (Some(ctx), Some(queue)) = (ctx.upgrade(), queue.upgrade()) else {
             return;
         };
@@ -106,7 +176,7 @@ fn work(ctx: &Weak<PlanContext>, queue: &Weak<SortQueue>, ended: &Receiver<(Stri
             return;
         }
         match received {
-            Ok((id, kind)) => session_ended(&queue, &id, &kind),
+            Ok(heard) => follow.heard(&queue, heard),
             Err(RecvTimeoutError::Timeout) => {}
             // No bridge, so nothing ends; the clock still runs.
             Err(RecvTimeoutError::Disconnected) => thread::sleep(SLICE),
@@ -119,9 +189,18 @@ fn work(ctx: &Weak<PlanContext>, queue: &Weak<SortQueue>, ended: &Receiver<(Stri
 }
 
 /// A sort's end applies its result; any background end may free the slot a sort waits for.
-pub(super) fn session_ended(queue: &SortQueue, id: &str, kind: &SessionKind) {
+/// `failure` is the page's text for a session that failed.
+pub(super) fn session_ended(
+    queue: &SortQueue,
+    id: &str,
+    kind: &SessionKind,
+    failure: Option<&str>,
+) {
     if *kind == SessionKind::FindingsSort {
-        queue.session_ended(id);
+        match failure {
+            Some(detail) => queue.session_failed(id, detail),
+            None => queue.session_ended(id),
+        }
     }
     if kind.is_background() {
         queue.background_slot_freed();

@@ -6,6 +6,7 @@ import { discussFindings, PLAN_A_FIX_TEXT, scopeLabel } from "@/plan/findings-ch
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 
 import { overLimit, scopeGate, type MoveTarget } from "./findings-actions";
+import { droppableIds } from "./findings-blocks";
 import { sendMove, useLedgerWrite, type FindingsContext, type Send } from "./findings-context";
 import { focused } from "./findings-focus";
 import { ActionMenu, MoveItems } from "./findings-menu";
@@ -78,7 +79,10 @@ function Bar(props: BarProps & { failure: string | null }) {
   const { ctx, selection, send, reasonId, failure } = props;
   const { ids } = selection;
   const over = overLimit(ids.length);
-  const drop = () => ctx.ask({ kind: "drop", ids, send, done: selection.clear, from: focused() });
+  // Closed rows can be ticked beside open ones; a drop must not overwrite what closed them.
+  const droppable = droppableIds(ctx.trace, ids);
+  const drop = () =>
+    ctx.ask({ kind: "drop", ids: droppable, send, done: selection.clear, from: focused() });
   const clear = () => {
     const settle = ctx.follow(ids);
     selection.clear();
@@ -91,14 +95,16 @@ function Bar(props: BarProps & { failure: string | null }) {
     <div className="maps-actions findings-bar" role="region" aria-label="Selected findings">
       <span className="findings-bar__count">{ids.length} selected</span>
       <ChatButtons {...shared} />
-      <DisabledReason
-        look="quiet"
-        size="sm"
-        {...scopeGate(ids.length, ctx.gate.openReason, ctx.gate.reasonId, reasonId)}
-        onClick={drop}
-      >
-        Drop
-      </DisabledReason>
+      {droppable.length > 0 && (
+        <DisabledReason
+          look="quiet"
+          size="sm"
+          {...scopeGate(droppable.length, ctx.gate.writeReason, ctx.gate.reasonId, reasonId)}
+          onClick={drop}
+        >
+          Drop
+        </DisabledReason>
+      )}
       <MoveButton {...shared} />
       <DisabledReason look="quiet" size="sm" reason={null} onClick={clear}>
         Clear
@@ -116,7 +122,7 @@ function Bar(props: BarProps & { failure: string | null }) {
 }
 
 export function SelectionBar({ ctx, selection }: { ctx: FindingsContext; selection: Selection }) {
-  const { failure, send, reset } = useLedgerWrite(ctx.feature, ctx.ledger.refresh);
+  const { failure, send, reset } = useLedgerWrite(ctx.feature);
   const reasonId = useId();
   const count = selection.ids.length;
   // The bar stays mounted: a failure belongs to the selection it was about, and goes with it.

@@ -42,6 +42,9 @@ pub struct Trace {
     pub findings: Vec<TraceFinding>,
     /// Ledger groups in file order with derived importance and membership.
     pub finding_groups: Vec<TraceFindingGroup>,
+    /// The `normalized_hash` of the ledger text the findings above were parsed from; `None`
+    /// when the feature has no ledger.
+    pub ledger_hash: Option<String>,
     /// Every gap, ordered by kind (the `GapKind` order) and then spine order.
     pub gaps: Vec<Gap>,
     /// The first gaps to close: at most five, one per document.

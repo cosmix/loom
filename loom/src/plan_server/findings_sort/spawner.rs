@@ -2,6 +2,8 @@
 //! applies the result it leaves. `plan.summary_backend` does not choose the backend here.
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use anyhow::{bail, Context};
@@ -10,15 +12,12 @@ use super::{SortFinish, SortMode, SortSpawner};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::wire::message::PlanMessage;
-use crate::plan_session::bridge::{
-    Bridge, BridgeError, EndCause, EndMode, GuidanceFn, StartRequest,
-};
-use crate::plan_session::kind::SessionKind;
+use crate::plan_session::bridge::{Bridge, EndCause, EndMode, GuidanceFn, StartRequest};
+use crate::plan_session::kind::{sort_result, sort_result_dir, SessionKind};
 use crate::planning::discover::read_doc;
 use crate::planning::findings::apply::SubmittedBatch;
 use crate::planning::findings::ledger_path;
-use crate::planning::findings::write::apply_result_file;
-use crate::planning::guidance::sort::result_path;
+use crate::planning::findings::write::{apply_result_file, UnreadableResult};
 use crate::planning::guidance::{render_session_guidance, GuidanceModels, SessionGuidanceKind};
 
 /// Starts sorts through the context's session bridge.
@@ -61,9 +60,10 @@ impl SortSpawner for RealSortSpawner {
             bail!("loom plan is stopping; no new findings sort starts");
         }
         let batch = submitted(&ctx, feature, ids, mode)?;
+        // The bridge's error keeps its type: the queue waits on `Busy`.
         let session = bridge
             .start_session(request(&ctx, feature, ids, mode))
-            .map_err(start_error)?;
+            .map_err(anyhow::Error::new)?;
         self.remember(&session, feature, batch);
         Ok(session)
     }
@@ -83,20 +83,27 @@ impl SortSpawner for RealSortSpawner {
         }
     }
 
-    /// The queue logs an unreadable result, so it is not logged here.
+    /// The queue logs a result it could not apply, so it is not logged here. The session's
+    /// result directory goes with it: a result is applied once or never.
     fn finish(&self, session: &str) -> SortFinish {
         let entry = self.lock().remove(session);
         let (Some((feature, batch)), Some(ctx)) = (entry, self.ctx.upgrade()) else {
             return SortFinish::NoResult;
         };
-        let result = result_path(ctx.runtime(), session);
-        match apply_result_file(ctx.root(), &feature, &result, &batch) {
+        let runtime = &ctx.runtime().dir;
+        let result = sort_result(runtime, session);
+        let applied = apply_result_file(ctx.root(), &feature, &result, &batch);
+        remove_results(&sort_result_dir(runtime, session));
+        match applied {
             Ok(None) => SortFinish::NoResult,
             Ok(Some(outcome)) => SortFinish::Applied {
                 applied: outcome.applied,
                 refused: outcome.refused.len(),
             },
-            Err(error) => SortFinish::Malformed(format!("{error:#}")),
+            Err(error) if error.downcast_ref::<UnreadableResult>().is_some() => {
+                SortFinish::Malformed(format!("{error:#}"))
+            }
+            Err(error) => SortFinish::Unapplied(format!("{error:#}")),
         }
     }
 
@@ -108,9 +115,19 @@ impl SortSpawner for RealSortSpawner {
     }
 }
 
-/// The bridge's refusal with its type kept: the queue waits on `Busy`.
-pub(super) fn start_error(error: BridgeError) -> anyhow::Error {
-    anyhow::Error::new(error)
+/// Remove `dir`, a sort's result directory or all of them, without following a symlink there.
+/// A failure is logged: a result left behind is never applied, since only a session the server
+/// started and remembers has its result read.
+pub(super) fn remove_results(dir: &Path) {
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => line(&format!(
+            "findings sort: cannot remove {}: {}",
+            safe(&dir.display().to_string()),
+            safe(&error.to_string())
+        )),
+    }
 }
 
 /// The entries `ids` names, as they read when the session starts.

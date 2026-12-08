@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import docFixture from "@/plan/api/fixtures/files-doc.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { pendingAttachmentsAtom } from "@/plan/attachments/atoms";
 import { ATTACHMENT_LIMIT_NOTE, draftAtom, MAX_ATTACHMENTS } from "@/plan/chat/drafts";
@@ -41,8 +40,8 @@ beforeEach(() => {
       posts.push({ path: pathname, body: JSON.parse(String(init.body)) as Post["body"] });
       return Promise.resolve(json({ result: "saved", hash: "sha256:after", validation: null }));
     }
-    if (pathname === "/api/doc") return Promise.resolve(json({ ...docFixture, hash: LEDGER_HASH }));
-    if (pathname === "/api/trace/atlas") return Promise.resolve(json(traceFixture));
+    if (pathname === "/api/trace/atlas")
+      return Promise.resolve(json({ ...traceFixture, ledger_hash: LEDGER_HASH }));
     return Promise.resolve(new Response("{}", { status: 404 }));
   });
 });

@@ -112,7 +112,8 @@ pub struct Refusal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyOutcome {
     pub text: String,
-    /// Entry decisions accepted. One on an entry a recheck holds may write nothing.
+    /// Entry decisions and group revisions accepted. An entry decision on an entry a recheck
+    /// holds may write nothing.
     pub applied: usize,
     pub refused: Vec<Refusal>,
 }
@@ -188,7 +189,10 @@ impl<'a> Sorting<'a, '_> {
             return self.refuse(&group.id, PINNED);
         }
         match upsert_group(&self.outcome.text, new) {
-            Ok(text) => self.outcome.text = text,
+            Ok(text) => {
+                self.outcome.text = text;
+                self.outcome.applied += 1;
+            }
             Err(error) => self.refuse(&group.id, error.to_string()),
         }
     }

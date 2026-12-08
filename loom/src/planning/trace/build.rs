@@ -29,17 +29,18 @@ pub use ledger::shown_importance;
 pub fn build_trace(project: &Project, feature: &Feature) -> Trace {
     let cx = Cx::new(project, feature);
     let mut problems = Vec::new();
-    let (findings, finding_groups) = ledger::findings(&cx, &mut problems);
+    let ledger = ledger::findings(&cx, &mut problems);
     let mut headings = claims::headings(&cx);
-    ledger::attach(&mut headings, &findings);
+    ledger::attach(&mut headings, &ledger.findings);
     let entries = ledger::entries(&cx);
     let documents = docs::documents(&cx, &mut problems);
     let mut trace = Trace {
         documents,
         headings,
         entries,
-        findings,
-        finding_groups,
+        findings: ledger.findings,
+        finding_groups: ledger.groups,
+        ledger_hash: ledger.hash,
         problems,
         ..Trace::default()
     };
