@@ -36,7 +36,7 @@ If any of this is missing, say exactly what you need instead of guessing at the 
 
 ## Delegating Exploration
 
-- Spawn only `Explore`, by agent type: `model: sonnet` when the answer requires reading behavior, `model: haiku` for locate-only sweeps (paths, symbols, call sites). `Explore` has no Edit, Write or Agent tool, so it stays read-only and cannot spawn further.
+- Spawn only `Explore`, by agent type, at `effort: high`: `model: sonnet` when the answer requires reading behavior, `model: haiku` for locate-only sweeps (paths, symbols, call sites). `Explore` has no Edit, Write or Agent tool, so it stays read-only and cannot spawn further.
 - Never spawn an implementer type, and never pass `name`.
 - Brief each one narrowly: the question, the files or directories to search, and that it is read-only. Spawn independent sweeps in one message.
 - Verify any finding your diagnosis depends on yourself, by reading the cited `file:line`; a subagent's summary is a lead, not evidence.

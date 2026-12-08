@@ -91,8 +91,9 @@ The sources live at the repository root beside `skills/`, `agents/` and `command
 existing `commands/pressure.md` and `commands/address.md`, and `skills/knowledge/SKILL.md` embeds
 `commands/distill.md`'s routing rules, so each text has one source. At render time the agent files
 get their `model` and `effort` frontmatter from the resolved configuration (below), the way loom's
-own agent files carry them (`agents/loom-senior-software-engineer.md:5-6`); the subagent tool
-takes no effort parameter, so the frontmatter is the only way to set a subagent's effort.
+own agent files carry them (`agents/loom-senior-software-engineer.md:5-6`); the frontmatter sets
+a subagent's default effort, and a spawn may pass its own `effort` (`loom-hooks/spawn-guard.sh`
+sets it on the spawn input).
 
 `skills/brainstorming/SKILL.md` is adapted from the superpowers plugin's `brainstorming` skill so
 it works inside loom's conventions: it writes into `doc/product/` and `doc/plans/` at the paths of
@@ -118,7 +119,12 @@ states, in this order:
    in a browser and cannot see the terminal: ask in plain text, one question at a time, never with
    the question tool (section 07 denies it); slash commands run as in the terminal, except those
    the planner marks terminal only.
-2. **The documents are the truth, and the next session starts cold.** Record each decision in the
+2. **Finding out how the code works.** Targets come from `loom knowledge context --query` and
+   `loom map`; reading past one graph lookup or one ranged read goes to `Explore` subagents at
+   `effort: high`, `model: haiku` to locate and `model: sonnet` to read behaviour, each with one
+   concrete question and a bounded report. The session opens only the ranges a claim in its
+   document rests on and never sweeps the codebase itself.
+3. **The documents are the truth, and the next session starts cold.** Record each decision in the
    document it affects as soon as the user settles it, in the section that covers the topic.
    Nothing a later session needs may live only in this conversation (vision, "Sessions start
    cold"). The body also covers the stub and link-line duties of "Stubs, link lines and settled
@@ -128,13 +134,13 @@ states, in this order:
    corrected or its conflict recorded (a document the session may not edit stays as it is), and
    the line `Checked <n> documents; changed: <paths or none>; conflicts recorded: <paths or
    none>.` in the reply, before any question and before the `loom-done` fence.
-3. **The conventions** of section 03, "What the writing sessions keep to", quoted as a list, plus
+4. **The conventions** of section 03, "What the writing sessions keep to", quoted as a list, plus
    the step conventions below.
-4. **What this session may write** (below, "Write limits").
-5. **The turn-end duty.** After any turn that edited documents: run `loom plan check` and fix what
+5. **What this session may write** (below, "Write limits").
+6. **The turn-end duty.** After any turn that edited documents: run `loom plan check` and fix what
    it reports, before the reply. The duty rebuilds no summary; "Summaries after a turn" below
    says who does.
-6. **The closing message** and what to do when it arrives (below).
+7. **The closing message** and what to do when it arrives (below).
 
 The **starting-point block** is generated per session:
 

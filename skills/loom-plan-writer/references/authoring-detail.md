@@ -71,13 +71,17 @@ Direct the stage agent to a `loom-lead-engineer` when all of these hold:
 
 - the stage holds a self-contained sub-system (a component, sub-feature or group of modules) behind
   interfaces the plan can state;
-- its design and the seams between its pieces need one owner, so splitting it into independent
-  worker briefs would leave the plan author settling design questions the code has not answered yet;
-- its work splits into 2-3 narrow pieces, a team of at most 3 subagents.
+- its pieces share a design decision that is not yet settled, so splitting them into independent
+  worker briefs would leave the plan author settling that decision before the code answers it;
+- its work splits into 2-3 narrow pieces across more than one file, a team of at most 3 subagents.
 
-Do not use one for a small change, a single-file fix, or one hard piece (that is
-`loom-senior-software-engineer`, which implements alone). Two leads in one stage own disjoint
-territories, like any two rows. A lead counts as one subagent toward the `>~6 worker tasks?` column;
+Do not use one for a small or single-file change (a worker), one hard piece
+(`loom-senior-software-engineer`, which implements alone), pieces that share no design decision or
+whose interfaces with each other the plan already pinned (workers directly), or reading alone
+(`Explore`). The interfaces in the first condition are the lead's outer boundary; a pinned interface
+between its own pieces means the plan settled the design and workers take them. Two leads in one
+stage own disjoint territories, like any two rows. A lead counts as one subagent toward the
+`>~6 worker tasks?` column;
 a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelization.md`).
 
 The lead is one table row. Its brief states the problem, the constraints, the interfaces it must

@@ -67,7 +67,7 @@ description"`, and wait for it with `loom request status <id> --wait 90`; never 
 | Shape | When | Cost | Who commits | Which preamble |
 | --- | --- | --- | --- | --- |
 | **Flat fan-out** (default) | Independent file changes, tests alongside implementation, exploration; ≤~6 worker tasks | 1 spawn level | Main agent | Rule 5 |
-| **Lead engineer** | One self-contained sub-system needing one design and integration owner, split into 2-3 narrow pieces; NOT for small changes or a single-file fix | +1 opus spawn | Main agent | Rule 5 |
+| **Lead engineer** | One self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled; NOT for a small or single-file change, one hard piece, pieces whose interfaces are already pinned, or reading alone | +1 opus spawn | Main agent | Rule 5 |
 | **2-level hierarchy** | >~6 tasks in 2-4 DISJOINT territories, 2+ tasks each, well-defined for sonnet workers; NOT for ≤~6 tasks, shared files, cross-territory iteration, or sequential work | +1 coordinator per territory | Main agent | Coordinator preamble to coordinators; Rule 5 + worker addendum |
 | **Agent teams** | Wide, exploratory work needing inter-agent messaging or dynamic task discovery; NOT for concrete assignments with clear file ownership | ~7x whole-job | Team lead, who alone runs `loom stage complete` and `loom memory` | Rule 5 |
 
@@ -109,8 +109,7 @@ Harvest each worker's terminal report exactly once. Never re-arm the watch and n
 are leaves. Spawn workers BY AGENT TYPE — inside a stage untyped spawns are denied; outside one the spawn guard gives them `sonnet`.
 Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
 main agent alone runs `loom subagents start --provider codex` as shown in the signal. Each worker has a
-1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3. The lane is
-chosen per piece, never per stage; the coordinator still does not verify.
+1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3.
 
 With an `EXECUTION PLAN` block, parse ALL assignments and spawn ALL in ONE message; hierarchical
 plans spawn COORDINATORS, not workers. Every prompt carries the preamble, assignment, files
@@ -126,7 +125,8 @@ CLAUDE.md is already in your context; the rules below are the ones that bind you
 COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - You own ONE territory: [TERRITORY]. Never touch files outside it.
 - Partition your territory into DISJOINT worker file sets - shared writes = LOST WORK
-- Spawn workers via the Task tool BY AGENT TYPE (loom-software-developer = haiku; loom-software-engineer = sonnet) and never pass `name`; include the WORKER PREAMBLE as the first lines of EVERY worker prompt; spawn independent workers in ONE message
+- Spawn workers via the Task tool BY AGENT TYPE (loom-software-developer = haiku; loom-software-engineer = sonnet; loom-senior-software-engineer = opus) and never pass `name`; include the WORKER PREAMBLE as the first lines of EVERY worker prompt; spawn independent workers in ONE message
+- Never sweep the codebase yourself: reading past one graph lookup or one ranged read goes to `Explore` (`model: haiku` to locate, sonnet to read behaviour, `effort: high`)
 - Workers NEVER spawn subagents - LEAVES in loom's 2-level tree
 - Delegate implementation; write at most small glue/fixes within your territory
 - Compile freely. Test workers' code and module when confident it is ready; never the full suite. The gate runs it. Integration-verify full runs use `loom check integration-verify [--criterion <n>]`, never a bare runner. The main agent fixes.
@@ -205,10 +205,11 @@ After each wave of workers returns, the main agent compiles the tree once before
    code. The
    orchestrator passes no `effort` on a first attempt. LEAD
    (loom-lead-engineer, opus, effort medium) owns one self-contained
-   sub-system whose design and integration need one owner and whose work
-   splits into 2-3 narrow pieces: it designs it, briefs at most 3 typed
-   subagents and validates their work; never a small change or a single-file
-   fix. FABLE implements only
+   sub-system whose 2-3 narrow pieces span files and share a design decision
+   not yet settled: it designs it, briefs at most 3 typed subagents and
+   validates their work; never a small or single-file change, one hard piece,
+   pieces whose interfaces are already pinned (workers directly) or reading
+   alone (`Explore`). FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
    stage the GATE is the orchestrator's single `loom check` (a fix round
    re-checks with `--criterion <n>`); an integration-verify stage runs the
@@ -290,8 +291,8 @@ does not drop; accepted TI-edit and TI-ratchet events pin the file's sha256, so 
 each of which runs even after an earlier one failed, so one run names every failing check. Steps 7
 and 8 are the daemon's, run once on a passing run.
 
-1. The acceptance criteria. A criterion whose test runner selected zero tests fails.
-2. The goal-backward checks: `artifacts`, `wiring`, `wiring_tests`, the dead-code check and
+1. Acceptance criteria. A criterion whose test runner selected zero tests fails.
+2. Goal-backward checks: `artifacts`, `wiring`, `wiring_tests`, the dead-code check and
    `reachable`. A stage whose only goal-backward check is `reachable` skips this step.
 3. Standard stages with contracts: every frozen file matches its frozen hash, and every contract
    test passes.
@@ -303,9 +304,9 @@ and 8 are the daemon's, run once on a passing run.
    with the ids (`IT-<runner>:<package>`) the last failing run of the exact
    `loom stage complete <stage-id>` listed. An accepted failure stays accepted while it gets no worse.
 5. Integration-verify: every completed stage's `reachable` checks, re-run on the merged tree.
-6. The checks every stage gets: `after_stage` commands, unwired files and duplicate symbols. Integration-verify also re-runs every completed stage's `wiring` checks.
-7. Test integrity (standard and integration-verify), applied by the daemon.
-8. The review gate (standard and integration-verify), applied by the daemon: the latest
+6. Every stage: `after_stage` commands, unwired files and duplicate symbols. Integration-verify also re-runs every completed stage's `wiring` checks.
+7. Test integrity (standard and integration-verify).
+8. Review gate (standard and integration-verify): the latest
    well-formed round matches the current change fingerprint, and no finding, own or carried, is
    open.
 
@@ -321,8 +322,4 @@ request for more evidence.
 **Stage lifecycle:** `WaitingForDeps → Queued → Executing → Completed → Verified` (also `Blocked`,
 `NeedsHandoff`, `WaitingForInput`). Retry a failed merge: `loom stage merge <stage-id>`.
 
-**Handoff** (`.loom/work/handoffs/YYYY-MM-DD-desc.md`, written by `loom handoff` per Rule 3):
-`# Handoff: [Description]`, `**Stage**: [id]`, `## Completed` with file:line refs, `## Next Steps`
-prioritized.
-
-**References:** cite code as `src/auth.ts:45-120`, not "the auth file".
+**References:** cite code as `src/auth.ts:45-120`.
