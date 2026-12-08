@@ -57,11 +57,15 @@
 
 ## Recurrences: Proposed Checks
 
-- **Completion refuses a gitignored build output** (three stages here, and [before](../mistakes/completion-runtime.md#stage-completion-refused-on-an-untracked-target-file-its-own-build-wrote-2026-10-28)). `handoff/completion/content.rs::reject_untracked` lists ignored files first and all untracked files second, so a file a build writes between the two reads as unignored. Fix: list all untracked first, or re-check each refused path against the ignore rules. A rerun fired while the host job is still building also cancels that job, and one follow-up job can report the digest of empty input (`e3b0c442...`): wait for a pending job with one rerun at a time.
+- **Completion refuses a gitignored build output** (three stages of the throughput plan, [before](../mistakes/completion-runtime.md#stage-completion-refused-on-an-untracked-target-file-its-own-build-wrote-2026-10-28), and again in the gate-pass-reuse plan on `target/debug/deps/*.rcgu.o` while the host job was building). `handoff/completion/content.rs::reject_untracked` takes the set difference of two `git ls-files` listings, ignored files first and all untracked files second, so a file a build writes between them reads as unignored. Fix: one listing of untracked paths with the ignore excludes applied and no `--ignored`. A rerun fired while the host job is still building also cancels that job, and one follow-up job can report the digest of empty input (`e3b0c442...`): wait for a pending job with one rerun at a time.
 - **A doctrine edit misses a byte mirror** (`KNOWLEDGE_CONSUMPTION_CONTRACT`, recitation digests, `loom/tests` copies). Proposal: `loom plan verify` warns when a stage owns `CLAUDE.md.template` or a hook text and none of the tests that pin their bytes.
-- **A heredoc that mentions completion is refused** by the completion guard (two stages here and distillation). Proposal: the guard ignores heredoc bodies of commands that are not `loom`.
+- **A heredoc that mentions completion is refused** by the completion guard. Proposal and count: [Hook Proposals](code-quality-and-hook-debt.md#hook-proposals-from-recurring-orchestrator-mistakes).
 - **A new lint allow is caught only at integration-verify.** Proposal: standard-stage acceptance in this repository runs `--test file_shape_contracts`.
 
 ## A Passing Knowledge Check Does Not Prove INDEX.md Is Current
 
 `loom knowledge check --strict` passed on a tree whose `INDEX.md` line counts were one short after the last writes, and the completion `knowledge` gate then refused it as stale. Cause not established. Before the knowledge commit, run `loom check <stage-id> --static`; if it reports the index stale, run `loom knowledge sync` and commit `INDEX.md`. Proposal: `knowledge check --strict` compares the index too.
+
+## Keeping Passes Proved Only by a Check
+
+A retried completion keeps passes from its own previous run only ([Kept Passes](../architecture/verification-v2-gates.md#kept-passes-after-a-failed-completion)); a `loom check` job neither reads nor writes them, so a pass proved only by a check on another tree is never kept. Whether to keep those too stays open, to be judged from the gate statistics (`StageStats.gates`: runs, failed runs, cached and kept criteria, gate wall time). Other open items of that work: [gate-pass-reuse-followups](gate-pass-reuse-followups.md).

@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 252 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
 
 ## Tier 2 — Topics
 
@@ -42,7 +42,7 @@
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
 | [merge-flow](architecture/merge-flow.md) |  | 157 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 181 |
-| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 304 |
+| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 307 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
@@ -74,7 +74,7 @@
 | [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 261 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 256 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 314 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 330 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 139 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
@@ -86,7 +86,7 @@
 | [context-and-source-graph](entry-points/context-and-source-graph.md) |  | 80 |
 | [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 134 |
 | [hooks](entry-points/hooks.md) |  | 146 |
-| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 263 |
+| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 270 |
 | [remote-control](entry-points/remote-control.md) | RC | 96 |
 
 ### patterns
@@ -102,7 +102,7 @@
 | [remote-control](patterns/remote-control.md) | RC | 51 |
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 148 |
 | [stage-daemon-channels](patterns/stage-daemon-channels.md) |  | 211 |
-| [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 214 |
+| [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 223 |
 | [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 180 |
 
 ### conventions
@@ -151,6 +151,7 @@
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs | 62 |
 | [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 399 |
 | [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits on state already held or on any answer race async writes | 18 |
+| [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | Kept-pass invalidation, background restore, HOME race, zero-test filters | 43 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 47 |
@@ -236,6 +237,7 @@
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
+| [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items after the pass reuse plan | 29 |
 | [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 33 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
@@ -258,7 +260,7 @@
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 81 |
-| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 67 |
+| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 71 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 273 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 19 |
