@@ -5,17 +5,28 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import docFixture from "@/plan/api/fixtures/files-doc.json";
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
+import hello from "@/plan/api/fixtures/hello.json";
+import { checklistViewSchema } from "@/plan/api/schema";
 import { fileTreeSchema } from "@/plan/api/schema-files";
 import type { RoomSnapshot } from "@/plan/api/schema-rooms";
 import { treeAtom } from "@/plan/files/atoms";
 import { featureRolesAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
-import { planSocketAtom, serverInfoAtom, stoppingAtom, youAtom } from "@/plan/state/atoms";
+import {
+  planSocketAtom,
+  projectAtom,
+  serverInfoAtom,
+  stoppingAtom,
+  youAtom,
+} from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { draftAtom } from "./drafts";
 import { ChatPanel } from "./panel";
 import { installPanelLifecycle, storeFor } from "./panel-test-kit";
 import { roomSnapshotAtom } from "./room-model";
+import { roomLobbyAtom } from "./room-panel-state";
 import roomCss from "./room.css?raw";
+import { screenAtom } from "./screen";
+import { viewedDocumentAtom } from "./viewed-document";
 
 // Cached before the tests run so a lazy boundary resolves on the next microtask.
 beforeAll(async () => {
@@ -64,7 +75,8 @@ const room: RoomSnapshot = {
 
 installPanelLifecycle();
 
-async function mount(snapshot = room) {
+/** Dana, an editor of demo, on a hosted server. */
+function hostedStore() {
   const store = storeFor();
   const server = store.get(serverInfoAtom);
   if (!server) throw new Error("Missing test server info");
@@ -75,9 +87,12 @@ async function mount(snapshot = room) {
   store.set(youAtom, { public_id: dana.id, name: dana.display_name, person: dana });
   store.set(roleFeatureAtom, "demo");
   store.set(featureRolesAtom, new Map([["demo", "editor"]]));
-  store.set(roomSnapshotAtom, snapshot);
   const fake = fakePlanSocket();
   store.set(planSocketAtom, fake.socket);
+  return { store, fake };
+}
+
+async function openPanel(store: ReturnType<typeof storeFor>) {
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={["/f/demo"]}>
@@ -88,8 +103,38 @@ async function mount(snapshot = room) {
   const panel = within(screen.getByRole("complementary", { name: "Chat" }));
   // The room's composer is a lazy chunk, so it arrives after the first render.
   const box = await panel.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
-  return { store, fake, panel, box };
+  return { panel, box };
 }
+
+async function mount(snapshot = room) {
+  const { store, fake } = hostedStore();
+  store.set(roomSnapshotAtom, snapshot);
+  return { store, fake, ...(await openPanel(store)) };
+}
+
+it("puts a suggested prompt in the new chat's box, focused, and sends no chat command", async () => {
+  const { store, fake } = hostedStore();
+  const checklist = checklistViewSchema.parse(hello.checklists[0]);
+  store.set(projectAtom, {
+    checklists: [{ ...checklist, feature: "demo" }],
+    standalone: [],
+    moves: [],
+  });
+  store.set(screenAtom, { feature: "demo", plan: null });
+  store.set(roomLobbyAtom, "new");
+  const { panel, box } = await openPanel(store);
+  // After the mount: the panel writes the route's own page into the atom as it renders.
+  act(() => store.set(viewedDocumentAtom, { kind: "section", path: null, name: "page" }));
+  const before = fake.sent.length;
+
+  const prompt = "What does this section decide?";
+  fireEvent.click(panel.getByRole("button", { name: prompt }));
+
+  await waitFor(() => expect(box.value).toBe(prompt));
+  await waitFor(() => expect(document.activeElement).toBe(box));
+  expect(fake.sent.slice(before).filter((message) => message.type === "chat")).toEqual([]);
+  expect(store.get(draftAtom).text).toBe("");
+});
 
 it("posts the picked person's id without addressing Claude", async () => {
   vi.stubGlobal(

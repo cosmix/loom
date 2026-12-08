@@ -2,6 +2,7 @@ import { useAtomValue } from "jotai";
 
 import { LoadState } from "@/plan/ui/load-state";
 import { ChatList } from "./chat-list";
+import { ContextPrompts } from "./context-prompts";
 import { RoomComposer } from "./room-composer";
 import { RoomControls } from "./room-controls";
 import { RoomGuide } from "./room-guide";
@@ -27,6 +28,12 @@ export default function RoomContent({ feature }: { feature: string }) {
           key={`composer:${open?.chat.id ?? feature}`}
         >
           {open && <RoomControls room={open} />}
+          {!open && view === "new" && (
+            // The room's composer has no gap, so the pills bring their own.
+            <div className="mb-3 empty:hidden">
+              <ContextPrompts room={{ feature, chat: null }} />
+            </div>
+          )}
           <RoomComposer chat={open?.chat ?? null} feature={feature} />
         </div>
       )}

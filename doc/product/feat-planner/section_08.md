@@ -483,6 +483,11 @@ repository-relative source path to attach. The pressure page has no path. The pa
    | run                  | What did the build change compared to the spec?                                                               |
    | file, none           | none                                                                                                          |
 
+   On a section or a plan with open items (list items under `## Open questions` or My call
+   markers), the row starts with "Address all open items in this section" or
+   "Address all open items in this plan"; with none, the row is the table's. On a hosted feature
+   the same row stands above the box of a new chat, and a click fills that box.
+
 4. **Sending.** When the viewed document has a path that differs from the last one attached in
    this session, the message carries a source attachment for it, built the way **Discuss** builds
    one (above), ahead of the text. A passage the reader selected and added stays first. If the
