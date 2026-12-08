@@ -5,6 +5,7 @@ import deltas from "@/plan/api/fixtures/chat-deltas.json";
 import frames from "@/plan/api/fixtures/chat-frames.json";
 import snapshot from "@/plan/api/fixtures/chat-snapshot.json";
 import {
+  anyAttachmentInputSchema,
   attachmentInputSchema,
   attachmentKindSchema,
   attachmentSchema,
@@ -238,6 +239,18 @@ describe("chat attachment wire boundaries", () => {
     expect(attachmentSchema.parse(resolved)).toEqual(resolved);
     expect(attachmentSchema.safeParse(input).success).toBe(false);
     expect(attachmentInputSchema.safeParse(resolved).success).toBe(false);
+  });
+
+  it("takes a findings scope by its ids, as sent and as delivered", () => {
+    const scope = { feature: "atlas", ids: ["F-1"], group: null, label: "F-1" };
+    const sent = { kind: "findings", ...scope };
+    const { selected_hash: _hash, ...shared } = attachmentInputSchema.parse(input);
+    const flags = { changed_since_selected: false, locked: null };
+    const delivered = { ...shared, ...flags, kind: "findings", findings: scope };
+
+    expect(anyAttachmentInputSchema.parse(sent)).toEqual(sent);
+    expect(anyAttachmentInputSchema.safeParse({ ...sent, quote: "F-1 text" }).success).toBe(false);
+    expect(attachmentSchema.parse(delivered)).toEqual(delivered);
   });
 
   it.each([[1], [1, 2, 3], [-1, 2], [1, 0.5], [1, 4294967296]])(

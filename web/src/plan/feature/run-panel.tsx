@@ -4,14 +4,17 @@ import { useEffect, useId, useState, type JSX } from "react";
 import { Link } from "react-router";
 
 import type { ChecklistView } from "@/plan/api/schema";
+import type { TraceView } from "@/plan/api/schema-trace";
 import { ConfigBlockNotice } from "@/plan/chat/pressure/config-block-notice";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import {
   BlockedReason,
+  LedgerDetail,
   LedgerRow,
   LedgerStatus,
   type LedgerTone,
 } from "@/plan/concept/header-ledger";
+import { runLeftovers } from "@/plan/feature/run-leftovers";
 import {
   allPlansDone,
   runScope,
@@ -27,6 +30,7 @@ import { serverInfoAtom } from "@/plan/state/atoms";
 import { openCount } from "@/plan/trace/findings-model";
 import { useTrace } from "@/plan/trace/state";
 import { INSTRUMENT_GLYPHS } from "@/plan/ui/glyphs";
+import { plural } from "@/plan/ui/plural";
 import { ArrowSpinner } from "@/plan/ui/spinner";
 
 import "./run-panel.css";
@@ -117,11 +121,27 @@ function RunLedgerRow({ checklist }: { checklist: ChecklistView }): JSX.Element 
   );
 }
 
+/** What the newest completed run left open, as a link to the Findings page. */
+function LeftoversLine({ trace, checklist }: { trace: TraceView; checklist: ChecklistView }) {
+  const left = runLeftovers(trace, checklist);
+  if (left === null) return null;
+  const important = left.important > 0 ? `, ${left.important} important` : "";
+  return (
+    <LedgerDetail>
+      <Link to={featureHref(checklist.feature, "findings")} className="run-leftovers">
+        {`Left ${plural(left.groups, "group")} to look at${important}`}
+      </Link>
+    </LedgerDetail>
+  );
+}
+
 /**
- * The Findings row: how many findings wait, and the way to the Findings page; drawn once the
- * feature's ledger holds any finding. With none open the button is quiet.
+ * The Findings row: how many findings are open, what the newest completed run left, and the way to
+ * the Findings page; drawn once the feature's ledger holds any finding. With none open the button
+ * is quiet.
  */
-function FindingsLedgerRow({ feature }: { feature: string }): JSX.Element | null {
+function FindingsLedgerRow({ checklist }: { checklist: ChecklistView }): JSX.Element | null {
+  const { feature } = checklist;
   const { trace } = useTrace(feature);
   if (trace === null || trace.findings.length === 0) return null;
   const open = openCount(trace);
@@ -143,6 +163,7 @@ function FindingsLedgerRow({ feature }: { feature: string }): JSX.Element | null
       <LedgerStatus tone={open > 0 ? "warning" : undefined} glyph={<Glyph />}>
         {open} open
       </LedgerStatus>
+      <LeftoversLine trace={trace} checklist={checklist} />
     </LedgerRow>
   );
 }
@@ -159,5 +180,5 @@ export function RunRow(): JSX.Element | null {
 export function FindingsRow(): JSX.Element | null {
   const { checklist } = useFeature();
   if (!checklist || checklist.plan_rows.length === 0) return null;
-  return <FindingsLedgerRow feature={checklist.feature} />;
+  return <FindingsLedgerRow checklist={checklist} />;
 }

@@ -11,7 +11,7 @@ import { isActiveSession } from "@/plan/chat/session-home";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { plural } from "@/plan/ui/plural";
 import { TeammateCard } from "@/plan/feature/team-card";
-import { teamDocument, teamWords, type TeamWords } from "@/plan/feature/team-model";
+import { teamDocument } from "@/plan/feature/team-model";
 import { useActiveTeam } from "@/plan/feature/use-active-team";
 import { docRel, toAddress } from "@/plan/files/address";
 import { authorBlockReasonAtom, canAuthorAtom } from "@/plan/state/atoms";
@@ -21,15 +21,7 @@ import { DocMark } from "@/plan/ui/doc-mark";
 
 import "./team.css";
 
-function DocumentRow({
-  path,
-  team,
-  words,
-}: {
-  path: string;
-  team: DraftTeamView;
-  words: TeamWords;
-}) {
+function DocumentRow({ path, team }: { path: string; team: DraftTeamView }) {
   const document = teamDocument(team, path);
   return (
     <li className="plan-team__doc">
@@ -44,7 +36,7 @@ function DocumentRow({
       )}
       <span className="inline-flex items-center gap-1 text-sm">
         {document?.state === "Drafting" && <StateMark kind="drafting" />}
-        {words.state[document?.state ?? "Queued"]}
+        {document?.state ?? "Queued"}
       </span>
     </li>
   );
@@ -124,19 +116,19 @@ export function DraftTeamPanel({
   documents?: boolean;
 }) {
   const active = useActiveTeam(feature);
-  const session = useAtomValue(sessionAtom);
   if (active === null) return null;
   const { team, finished } = active;
-  const words = teamWords(session?.offer);
   // PaceChoice and checklist gaps own draft offers; this panel reports the running team.
   return (
-    <section aria-label={words.region} className="plan-team">
-      <h2 className="plan-team__title">{finished ? words.finished : words.running}</h2>
+    <section aria-label="Draft team" className="plan-team">
+      <h2 className="plan-team__title">
+        {finished ? "Drafted with a team" : "Drafting with a team"}
+      </h2>
       <TeamCost team={team} finished={finished} />
       {documents && (
         <ol aria-label="Document queue" className="plan-team__docs">
           {team.documents.map((path) => (
-            <DocumentRow key={path} path={path} team={team} words={words} />
+            <DocumentRow key={path} path={path} team={team} />
           ))}
         </ol>
       )}

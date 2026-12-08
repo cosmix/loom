@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::kinds::{classify, DocKind};
+use super::resolves;
 use super::sections::{sections_of, Span};
 use super::slug::plan_slug;
 use super::trace::tokens::{section_refs, SectionRef};
@@ -26,6 +27,8 @@ pub struct MetaplanEntry {
     pub covers: Vec<SectionRef>,
     /// The tokens of that line that are not section tokens, as written.
     pub bad_covers: Vec<String>,
+    /// Finding ids named by the entry's first Resolves line.
+    pub resolves: Vec<String>,
     /// The hash of the entry's span, the stub of its plan.
     pub span_hash: String,
 }
@@ -56,6 +59,8 @@ pub fn entries(text: &str) -> Vec<MetaplanEntry> {
                 None => (None, None),
             };
             let (covers, bad_covers) = covers_of(&lines, &mask, &heading.span);
+            let resolves = entry_value(&lines, &mask, &heading.span, "Resolves:")
+                .map_or_else(Vec::new, resolves::ids);
             Some(MetaplanEntry {
                 heading: heading.title,
                 anchor: heading.anchor,
@@ -64,6 +69,7 @@ pub fn entries(text: &str) -> Vec<MetaplanEntry> {
                 line: heading.span.start_line,
                 covers,
                 bad_covers,
+                resolves,
                 span_hash: heading.span.hash,
             })
         })
@@ -73,11 +79,14 @@ pub fn entries(text: &str) -> Vec<MetaplanEntry> {
 /// The tokens of the first unfenced `Covers:` line inside `span`, so a later entry's line is
 /// never read.
 fn covers_of(lines: &[&str], mask: &[bool], span: &Span) -> (Vec<SectionRef>, Vec<String>) {
+    entry_value(lines, mask, span, "Covers:").map_or_else(|| (Vec::new(), Vec::new()), section_refs)
+}
+
+fn entry_value<'a>(lines: &[&'a str], mask: &[bool], span: &Span, key: &str) -> Option<&'a str> {
     let end = span.end_line.min(lines.len());
-    let value = (span.start_line..end)
+    (span.start_line..end)
         .filter(|&index| !mask[index])
-        .find_map(|index| lines[index].strip_prefix("Covers:"));
-    value.map_or_else(|| (Vec::new(), Vec::new()), section_refs)
+        .find_map(|index| lines[index].strip_prefix(key))
 }
 
 fn plan_in_heading(heading: &str) -> Option<(String, String)> {

@@ -49,6 +49,7 @@ fn wrapped_message_parses_typed_text_and_attachments() {
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     };
     assert_eq!(text, "What are the main decisions here?");
     assert_eq!(attachments, [expected]);
@@ -98,6 +99,7 @@ fn source() -> Attachment {
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     }
 }
 

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import checklist from "@/plan/api/fixtures/checklist.json";
 import { projectChecklistViewSchema } from "@/plan/api/schema";
 import { pendingAttachmentsAtom, uploadStatusAtom } from "@/plan/attachments";
+import { isDocumentDraft } from "@/plan/attachments/types";
 import { attachmentsFromSelection } from "@/plan/concept/selection";
 import { hashesAtom } from "@/plan/review/live";
 import { projectAtom, serverInfoAtom } from "@/plan/state/atoms";
@@ -164,10 +165,12 @@ it("spanning selection adds one chip per part", () => {
   selection.addRange(range);
   const drafts = attachmentsFromSelection(selection, () => undefined);
   drafts.forEach((draft) => add(store, draft));
+  expect(store.get(pendingAttachmentsAtom)).toHaveLength(2);
   expect(
     store
       .get(pendingAttachmentsAtom)
-      .map((draft) => (draft.kind === "file" ? draft.name : draft.text)),
+      .filter(isDocumentDraft)
+      .map((draft) => draft.text),
   ).toEqual(["First part", "Second part"]);
   selection.removeAllRanges();
 });

@@ -84,16 +84,15 @@ impl GuidanceProvider for ScopedGuidance {
     }
 }
 
-// Regression: the server built the address scope again from a later project snapshot than the
-// opening's, so the opening could name a document the scope refused. The fixture has no ledger:
-// a second build would refuse the start.
+// Regression: the server built the team scope again from a later project snapshot than the
+// opening's, so the opening could name a document the scope refused. The written scope names the
+// section a second build would leave out.
 #[test]
 fn the_team_scope_the_guidance_wrote_is_kept() {
     let f = team_fixture();
     let tab = f.connect(&browser());
-    let ledger = std::path::PathBuf::from("doc/plans/demo/findings.md");
-    let documents = vec!["doc/product/demo/section_01.md".into(), ledger.clone()];
-    let written = SessionScope::address(documents, ledger, &DocsRoot::default()).unwrap();
+    let documents = vec!["doc/product/demo/section_01.md".into()];
+    let written = SessionScope::team(documents, Vec::new(), &DocsRoot::default()).unwrap();
     f.ctx
         .services()
         .chat_state()
@@ -104,7 +103,7 @@ fn the_team_scope_the_guidance_wrote_is_kept() {
         )));
 
     assert_eq!(
-        f.command(&tab, offer("address-findings", Some("demo"))),
+        f.command(&tab, offer("draft-all-sections", Some("demo"))),
         ok_result()
     );
     let id = wait_for("the chat", || f.bridge.chat_session_id());

@@ -3,7 +3,8 @@ import { useMemo } from "react";
 
 import type { Attachment } from "@/plan/api/schema-chat";
 import type { ChatRow } from "@/plan/api/schema-rooms";
-import type { ChatAttachment } from "@/plan/attachments";
+import type { ChatAttachment, FileDraft } from "@/plan/attachments";
+import { isDocumentDraft, type FindingsDraft } from "@/plan/attachments/types";
 import { newId } from "@/plan/id";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import {
@@ -50,26 +51,28 @@ function postBlock(
   return addressed ? (store.get(serverInfoAtom)?.read_only[0]?.message ?? null) : null;
 }
 
+/** A file or findings chip as the transcript shows it; a file's size and type stay in the draft. */
+function shownAs(item: FileDraft | FindingsDraft): Attachment {
+  const delivered = asDelivered(toAttachmentInput(item));
+  if (item.kind !== "file") return delivered;
+  const { id, name, media_type, bytes } = item;
+  return { ...delivered, file: { id, name, media_type, bytes } };
+}
+
 /**
  * What the post carries for the drafted attachments, and the same as the transcript shows them
  * (`shown`) until the room's own record arrives. Documents go first: a comment thread names its
- * document by index, and an uploaded file never carries one.
+ * document by index, and neither an uploaded file nor a findings scope carries one.
  */
 function attachmentsOf(attached: ChatAttachment[]) {
-  const documents = attached.filter((item) => item.kind !== "file");
-  const files = attached.filter((item) => item.kind === "file");
+  const documents = attached.filter(isDocumentDraft);
+  const others = attached.filter((item) => item.kind === "file" || item.kind === "findings");
   const fields = roomAttachmentFields(documents);
   const attachmentFields: Pick<RoomPost, "attachments" | "threads"> = {
     ...fields,
-    attachments: [...fields.attachments, ...files.map((file) => toAttachmentInput(file))],
+    attachments: [...fields.attachments, ...others.map((item) => toAttachmentInput(item))],
   };
-  const shown: Attachment[] = [
-    ...fields.attachments.map(asDelivered),
-    ...files.map(({ id, name, media_type, bytes }) => ({
-      ...asDelivered({ kind: "file", id, name }),
-      file: { id, name, media_type, bytes },
-    })),
-  ];
+  const shown: Attachment[] = [...fields.attachments.map(asDelivered), ...others.map(shownAs)];
   return { attachmentFields, shown };
 }
 

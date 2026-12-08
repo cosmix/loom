@@ -6,10 +6,10 @@ import { Untrusted } from "@/plan/chat/visible-controls";
 import { useKeptDoc } from "@/plan/concept/passage-doc";
 import { SentenceText } from "@/plan/concept/sentence-text";
 import { featureSourceHref } from "@/plan/feature/source-href";
-import { featureHref } from "@/plan/feature/use-feature";
 
 import { StateMark } from "./coverage-marks";
 import { rowElementId, type Chain, type CoverageRow, type CoverageSection } from "./coverage-model";
+import { findingHref } from "./heading-findings";
 import { SeeWhatChanged } from "./settled-changes";
 import { summaryHref } from "./model";
 import { visionRowText } from "./stub-text";
@@ -153,13 +153,11 @@ function Findings({ row, feature }: { row: CoverageRow; feature: string }) {
         <ul>
           {row.open.map((finding) => (
             <li key={finding.id}>
-              <Link
-                to={`${featureHref(feature, "findings")}#finding-${encodeURIComponent(finding.id)}`}
-              >
+              <Link to={findingHref(feature, finding.id)}>
                 <span className="plan-fine coverage-finding-id">
                   <Untrusted text={finding.id} />
                 </span>{" "}
-                <Untrusted text={finding.title} />
+                <Untrusted text={finding.label} />
               </Link>
             </li>
           ))}

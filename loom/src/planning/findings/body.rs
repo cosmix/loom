@@ -1,35 +1,41 @@
-//! The lines of one ledger entry under its heading.
+//! The metadata run and text under a ledger heading.
 
-/// The keys a metadata line starts with.
-pub(super) const META_KEYS: [&str; 5] = ["About:", "Evidence:", "Severity:", "Source:", "Status:"];
+pub(super) const META_KEYS: [&str; 9] = [
+    "Where:",
+    "Source:",
+    "Group:",
+    "Importance:",
+    "Status:",
+    "Decided-by:",
+    "Note:",
+    "Sorted:",
+    "Pinned:",
+];
+pub(super) const LEGACY_KEYS: [&str; 3] = ["About:", "Evidence:", "Severity:"];
 
-/// An entry body split into its metadata lines and its text.
-///
-/// The metadata is the run of lines starting with a [`META_KEYS`] key (blank lines allowed
-/// between them) that opens the body; the text starts at the first other line. A text line that
-/// looks like metadata is therefore text once that first line has begun it. Each key's first line
-/// wins.
+/// The index and value of the first occurrence of each metadata key.
 pub(super) struct Body<'a> {
-    pub about: Option<&'a str>,
-    pub evidence: Option<&'a str>,
-    pub severity: Option<&'a str>,
-    pub source: Option<&'a str>,
-    /// The index and value of the first `Status:` line.
-    pub status: Option<(usize, &'a str)>,
-    /// The index of the last metadata line.
+    pub meta: [Option<(usize, &'a str)>; META_KEYS.len()],
+    pub first_legacy: Option<usize>,
     pub last_meta: Option<usize>,
-    /// The index of the first text line; the slice's length when there is no text.
     pub text_start: usize,
 }
 
-/// Split the lines under an entry heading (line endings already removed).
+impl<'a> Body<'a> {
+    pub fn get(&self, key: &str) -> Option<(usize, &'a str)> {
+        self.meta[META_KEYS.iter().position(|&name| name == key)?]
+    }
+
+    pub fn value(&self, key: &str) -> Option<&'a str> {
+        self.get(key).map(|(_, value)| value)
+    }
+}
+
+/// Blank lines may separate metadata. After the first text line, every line is body text.
 pub(super) fn scan<'a>(lines: &[&'a str]) -> Body<'a> {
     let mut body = Body {
-        about: None,
-        evidence: None,
-        severity: None,
-        source: None,
-        status: None,
+        meta: [None; META_KEYS.len()],
+        first_legacy: None,
         last_meta: None,
         text_start: lines.len(),
     };
@@ -37,23 +43,15 @@ pub(super) fn scan<'a>(lines: &[&'a str]) -> Body<'a> {
         if line.trim().is_empty() {
             continue;
         }
-        let Some(key) = META_KEYS.into_iter().find(|key| line.starts_with(key)) else {
+        if let Some(slot) = META_KEYS.iter().position(|key| line.starts_with(key)) {
+            let value = line[META_KEYS[slot].len()..].trim();
+            body.meta[slot].get_or_insert((index, value));
+        } else if LEGACY_KEYS.iter().any(|key| line.starts_with(key)) {
+            body.first_legacy.get_or_insert(index);
+        } else {
             body.text_start = index;
             break;
-        };
-        let value = line[key.len()..].trim();
-        let slot = match key {
-            "About:" => &mut body.about,
-            "Evidence:" => &mut body.evidence,
-            "Severity:" => &mut body.severity,
-            "Source:" => &mut body.source,
-            _ => {
-                body.status = body.status.or(Some((index, value)));
-                body.last_meta = Some(index);
-                continue;
-            }
-        };
-        *slot = slot.or(Some(value));
+        }
         body.last_meta = Some(index);
     }
     body

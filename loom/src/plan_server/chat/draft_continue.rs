@@ -258,6 +258,7 @@ fn available(
             }
             Err(_) => missing.push(match input {
                 AttachmentInput::File(file) => file.name.clone(),
+                AttachmentInput::Findings(findings) => findings.label.clone(),
                 AttachmentInput::Document(document) => document.path.clone(),
             }),
         }

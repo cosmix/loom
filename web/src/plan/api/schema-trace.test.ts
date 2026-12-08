@@ -4,6 +4,7 @@ import settleCommit from "@/plan/api/fixtures/trace-settle-commit.json";
 import settleSaved from "@/plan/api/fixtures/trace-settle-saved.json";
 import { planMessageSchema, socketMessageSchema } from "@/plan/api/schema";
 import {
+  FINDING_STATES,
   findingStatusSchema,
   settleResultSchema,
   settledVersionSchema,
@@ -22,10 +23,22 @@ describe("trace wire schemas", () => {
     expect(view.documents.map((doc) => doc.settle)).toContain("revised");
     expect(view.documents.some((doc) => doc.bundle.length > 0)).toBe(true);
     expect(view.headings.some((h) => h.covered_by.some((c) => c.kind === "stage"))).toBe(true);
-    expect(view.findings.map((f) => f.finding.status.kind)).toEqual(["open", "dismissed"]);
-    expect(view.findings.map((f) => f.check.kind)).toEqual(["verified", "unverified"]);
-    expect(view.findings[0]!.finding.evidence).toBe("Text two names the budget.");
     expect(view.frontier.length).toBeLessThanOrEqual(5);
+  });
+
+  it("carries every finding state and both kinds of group in the fixture", () => {
+    const { findings, finding_groups } = traceViewSchema.parse(fixture);
+    expect(new Set(findings.map((entry) => entry.state))).toEqual(new Set(FINDING_STATES));
+    expect(finding_groups).toMatchObject([
+      { id: "G-1", importance: "high", members: ["F-1", "F-2"] },
+      { id: "G-2", pinned: true, members: ["F-3"] },
+      { id: "G-3", importance: "low", members: ["F-5", "F-6", "F-7", "F-8", "F-9"] },
+    ]);
+    expect(findings.some(({ finding }) => finding.group === null)).toBe(true);
+    expect(findings.some((e) => e.state === "open" && e.finding.note !== null)).toBe(true);
+    expect(findings.some((e) => e.state === "closed" && e.finding.decided_by === "claude")).toBe(
+      true,
+    );
   });
 
   it("rejects extra fields at every level", () => {
@@ -39,7 +52,7 @@ describe("trace wire schemas", () => {
     const doc = { ...fixture.documents[0], settle: "accepted" };
     const documents = [doc, ...fixture.documents.slice(1)];
     expect(traceViewSchema.safeParse({ ...fixture, documents }).success).toBe(false);
-    expect(findingStatusSchema.safeParse({ kind: "closed", detail: null }).success).toBe(false);
+    expect(findingStatusSchema.safeParse({ kind: "addressed", detail: null }).success).toBe(false);
     expect(findingStatusSchema.safeParse({ kind: "folded", detail: "x" }).success).toBe(false);
     expect(findingStatusSchema.safeParse({ kind: "open", detail: null }).success).toBe(true);
   });

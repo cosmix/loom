@@ -4,6 +4,7 @@ import { Untrusted } from "@/plan/chat/visible-controls";
 import { DocumentStarter, type StarterDocument } from "@/plan/new/document-starter";
 import { followUpSeed, type FollowUpFeature } from "@/plan/new/follow-up-features";
 import type { WorkKind } from "@/plan/new/kickoff-start";
+import { plural } from "@/plan/ui/plural";
 
 /** A starter is words alone (DESIGN.md, New work); only a finding pill carries a glyph. */
 export type Starter = {
@@ -83,8 +84,9 @@ export function KickoffStarters({
 }
 
 /**
- * The picked feature's open findings as toggle pills: pressing one puts its seed on a line of the
- * field, pressing it again takes that line out. A feature with none says so in one quiet line.
+ * The picked feature's important open findings as toggle pills, a group with its count: pressing
+ * one puts its seed on a line of the field, pressing it again takes that line out. A feature with
+ * none says so in one quiet line.
  */
 export function FollowUpSuggestions({
   feature,
@@ -100,30 +102,38 @@ export function FollowUpSuggestions({
   if (feature.candidates.length === 0) {
     return (
       <p className="kickoff-starters__label kickoff-starters__none">
-        No open findings in <Untrusted text={feature.name} />
-        {"'s run reviews."}
+        No important finding is open in <Untrusted text={feature.name} />
+        {"."}
       </p>
     );
   }
   return (
     <fieldset disabled={disabled} className="kickoff-starters">
       <legend className="kickoff-starters__label">
-        Open findings from <Untrusted text={feature.name} />
-        {"'s reviews. Each one you pick goes into the field."}
+        Important findings open in <Untrusted text={feature.name} />
+        {". Each one you pick goes into the field."}
       </legend>
-      {feature.candidates.map((candidate, index) => {
+      {feature.candidates.map((candidate) => {
         const seed = followUpSeed(candidate);
         const on = hasSeed(text, seed);
         return (
           <button
-            key={`${candidate.stage_id}-${index}`}
+            key={candidate.id}
             type="button"
             className="hearth-pill kickoff-starter"
             aria-pressed={on}
             onClick={() => onToggle(seed)}
           >
             {on ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
-            <Untrusted text={candidate.text} />
+            <span>
+              <Untrusted text={candidate.title} />
+            </span>
+            {candidate.kind === "group" && (
+              <>
+                {" "}
+                <span className="kickoff-starter__count">{plural(candidate.count, "finding")}</span>
+              </>
+            )}
           </button>
         );
       })}

@@ -9,7 +9,6 @@ import {
   FINDINGS_TIPS,
   FindingsHelp,
 } from "./maps-help";
-import { FindingSpecimen } from "./finding-specimen";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Help must not request live data")));
@@ -87,58 +86,6 @@ describe("the coverage topic body", () => {
   });
 });
 
-describe("the finding specimen", () => {
-  it("draws the board's four lanes, one finding in each, inert", () => {
-    const { container } = render(<FindingSpecimen />);
-
-    const root = container.querySelector("[data-loom-plan][inert]");
-    expect(root).not.toBeNull();
-    const lanes = [...root!.querySelectorAll(".findings-board .findings-lane")];
-    expect(lanes.map((lane) => lane.getAttribute("data-lane"))).toEqual([
-      "verify",
-      "decide",
-      "addressed",
-      "aside",
-    ]);
-    expect(lanes.map((lane) => lane.querySelectorAll(".findings-card").length)).toEqual([
-      1, 1, 1, 1,
-    ]);
-    expect(container.querySelector(".findings-lane__none")).toBeNull();
-  });
-
-  it("draws the open finding as the page's card: id, title, severity, place and source", () => {
-    const { container } = render(<FindingSpecimen />);
-
-    const card = container.querySelector('.findings-lane[data-lane="decide"] .findings-card');
-    expect(card!.getAttribute("data-state")).toBe("open");
-    expect(card!.querySelector(".findings-id")?.textContent).toBe("F-3");
-    expect(card!.querySelector(".findings-card__title")?.textContent).toBe(
-      "Stops have no time window",
-    );
-    expect(card!.querySelector(".findings-severity")?.textContent).toMatch(/high/i);
-    expect(card!.querySelector(".findings-card__where")?.textContent).toBe("Stops");
-  });
-
-  it("shows an addressed card with what changed and a dismissed one with its reason", () => {
-    const { container } = render(<FindingSpecimen />);
-
-    const addressed = container.querySelector('.findings-card[data-state="addressed"]');
-    expect(addressed!.querySelector(".findings-card__reason")?.textContent).toMatch(
-      /Changed 1 place/,
-    );
-    const dismissed = container.querySelector('.findings-card[data-state="dismissed"]');
-    expect(dismissed!.querySelector(".findings-card__detail")?.textContent).toBe("code-level note");
-    expect(container.querySelector('.findings-card[data-state="unverified"]')).not.toBeNull();
-  });
-
-  it("reads and requests nothing", () => {
-    render(<FindingSpecimen />);
-
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-    expect(globalThis.WebSocket).not.toHaveBeenCalled();
-  });
-});
-
 describe("the findings topic body", () => {
   it("names the two sessions, the dismiss actions and every state without live data", async () => {
     render(<FindingsHelp />);
@@ -166,9 +113,6 @@ describe("the findings topic body", () => {
       "Dismissed",
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
-    }
-    for (const lane of ["To verify", "Yours to decide", "Addressed", "Set aside"]) {
-      expect(screen.getAllByText(lane).length).toBeGreaterThan(0);
     }
     expect(screen.queryByText("Review the feature")).toBeNull();
     expect(screen.queryByText("Plan this")).toBeNull();

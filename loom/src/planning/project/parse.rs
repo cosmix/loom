@@ -14,11 +14,14 @@ use crate::planning::kinds::{plans_dir, product_dir, vision_path, DocKind};
 use crate::planning::metaplan;
 use crate::planning::paths::LockedSet;
 use crate::planning::pressure;
+use crate::planning::resolves;
 use crate::planning::sections::sections_of;
 use crate::planning::trace::settle::unsettled;
 use crate::planning::trace::Trace;
 use crate::planning::vision::{parse_sections_table, VisionProblem};
 use crate::planning::xref::{references, Reference};
+
+type PlanResolves = BTreeMap<String, Vec<String>>;
 
 pub(super) type PlanPressure = BTreeMap<String, Vec<pressure::PressureRecord>>;
 
@@ -84,17 +87,19 @@ fn feature_locked_files(locked: &LockedSet, feature: &str, root: &DocsRoot) -> V
 pub(super) fn parse_plans(
     tree: &DocTree,
     sources: &Sources,
-) -> (BTreeMap<String, ImplementsLine>, PlanPressure) {
+) -> (BTreeMap<String, ImplementsLine>, PlanResolves, PlanPressure) {
     let mut implements = BTreeMap::new();
+    let mut resolves = BTreeMap::new();
     let mut pressure = BTreeMap::new();
     for plan in tree.plans.values() {
         let Some(Ok(text)) = sources.get(&plan.path) else {
             continue;
         };
         implements.insert(plan.slug.clone(), implements::parse(text));
+        resolves.insert(plan.slug.clone(), resolves::parse(text));
         pressure.insert(plan.slug.clone(), pressure::records(text));
     }
-    (implements, pressure)
+    (implements, resolves, pressure)
 }
 
 /// Every document's view, then the references of each readable Markdown document, which

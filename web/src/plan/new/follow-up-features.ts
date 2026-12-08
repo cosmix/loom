@@ -14,7 +14,7 @@ export interface FollowUpFeature {
   /** Live plan rows. */
   total: number;
   status: string;
-  /** The open entries of its findings ledger. */
+  /** What waits in its findings ledger: the important open groups and ungrouped findings. */
   candidates: CandidateView[];
 }
 
@@ -35,16 +35,14 @@ export function featureStatus(built: boolean, done: number, total: number): stri
 }
 
 /**
- * The line a candidate puts in the follow-up field: its ledger id, its title (the first line of
- * its text) and its source, the review file and the stage id. A finding written by hand has no
- * stage id, so the source names the file only.
+ * The line a candidate puts in the follow-up field: its ledger id, its title and what it is, so
+ * the session finds the entries in the ledger.
  */
 export function followUpSeed(candidate: CandidateView): string {
-  const kind = candidate.kind === "finding" ? "finding" : "question";
-  const title = candidate.text.split("\n", 1)[0];
-  const file = candidate.review.slice(candidate.review.lastIndexOf("/") + 1);
-  const stage = candidate.stage_id === "" ? "" : `, stage ${candidate.stage_id}`;
-  return `${candidate.id}: ${title} (open ${kind} from ${file}${stage})`;
+  const title = candidate.title.split("\n", 1)[0];
+  const what =
+    candidate.kind === "group" ? plural(candidate.count, "open finding") : "open finding";
+  return `${candidate.id}: ${title} (${what} in the findings ledger)`;
 }
 
 function followUpFeature(checklist: ChecklistView): FollowUpFeature {

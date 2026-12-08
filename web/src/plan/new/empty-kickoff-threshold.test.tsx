@@ -43,8 +43,7 @@ vi.mock("./document-starter", () => ({
 installStartChatLifecycle();
 
 const PICKER = "Which feature?";
-const SEED =
-  "F-1: Settings statistics look bland (open finding from REVIEW-PLAN-atlas-01.md, stage chat-polish)";
+const SEED = "F-1: Settings statistics look bland (open finding in the findings ledger)";
 
 function feature(patch: Record<string, unknown>): ChecklistView {
   return checklistViewSchema.parse({ ...checklistFixture.checklists[0]!, ...patch });
@@ -70,10 +69,9 @@ function atlas(): ChecklistView {
       {
         id: "F-1",
         kind: "finding",
-        stage: "Chat polish",
-        stage_id: "chat-polish",
-        text: "Settings statistics look bland",
-        review: "doc/plans/REVIEW-PLAN-atlas-01.md",
+        title: "Settings statistics look bland",
+        count: 1,
+        importance: "high",
       },
     ],
   });
@@ -142,7 +140,7 @@ it("a picked feature's candidate pill appends its seed on its own line and remov
     "What should change in atlas? Pick a finding below, or say it in your own words.",
   );
   expect(document.querySelector(".kickoff-starters__label")?.textContent).toBe(
-    "Open findings from atlas's reviews. Each one you pick goes into the field.",
+    "Important findings open in atlas. Each one you pick goes into the field.",
   );
   const pill = screen.getByRole("button", { name: "Settings statistics look bland" });
   expect(pill.getAttribute("aria-pressed")).toBe("false");
@@ -164,9 +162,22 @@ it("a picked feature with no findings says so and asks plainly", () => {
 
   expect(composer().placeholder).toBe("What should change in beacon?");
   expect(document.querySelector(".kickoff-starters__none")?.textContent).toBe(
-    "No open findings in beacon's run reviews.",
+    "No important finding is open in beacon.",
   );
   expect(screen.queryByRole("button", { name: /Settings statistics/ })).toBeNull();
+});
+
+it("a group's pill names the group and counts its findings", () => {
+  const h = harness();
+  const group = { id: "G-1", kind: "group", title: "Budgets", count: 3, importance: "high" };
+  const grouped = feature({ ...atlas(), candidates: [group] });
+  h.store.set(projectAtom, { checklists: [grouped], standalone: [], moves: [] });
+  h.mount(<EmptyKickoff />);
+  fireEvent.click(radio("Follow-up"));
+  pickAtlas();
+
+  fireEvent.click(screen.getByRole("button", { name: "Budgets 3 findings" }));
+  expect(composer().value).toBe("G-1: Budgets (3 open findings in the findings ledger)");
 });
 
 it("Change reopens the picker and a press outside closes it with the feature kept", () => {

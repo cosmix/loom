@@ -1,21 +1,17 @@
-//! `POST /api/findings/status`: set one ledger entry's `Status:` line.
-//!
-//! The reader reopens or dismisses a finding here; `addressed` and `unaddressed` are written by
-//! the address session that edits the documents, so the route refuses them. A dismissal reason
-//! is reader-typed text, cut to one line (`findings::reason`); the ledger write itself sanitizes
-//! again.
+//! `POST /api/findings/status`: drop or reopen one ledger entry, and the guarded ledger save the
+//! other findings routes share.
 
 use serde::Deserialize;
 
 use crate::plan_server::files::save::{
-    outcome_response, refusal_response, save_document, SaveOutcome, SaveRequest,
+    outcome_response, refusal_response, save_gated, SaveOutcome, SaveRequest,
 };
 use crate::plan_server::hosted::access::{denied_response, Action, Target};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::trace::{FindingKindView, FindingStatusView};
 use crate::planning::discover::read_doc;
-use crate::planning::findings::{ledger_path, reason, set_status, FindingStatus};
+use crate::planning::findings::{ledger_path, set_pinned, set_status, FindingStatus};
 use crate::planning::kinds::is_feature_name;
 use crate::planning::sections::normalized_hash;
 
@@ -44,7 +40,10 @@ pub fn status_route(req: &ApiRequest<'_>) -> ApiResponse {
     write_status(req, &body, &status)
 }
 
-pub(super) fn check_feature(req: &ApiRequest<'_>, feature: &str) -> Result<(), ApiResponse> {
+pub(in crate::plan_server) fn check_feature(
+    req: &ApiRequest<'_>,
+    feature: &str,
+) -> Result<(), ApiResponse> {
     if !is_feature_name(feature) {
         return Err(ApiResponse::error(
             400,
@@ -69,8 +68,34 @@ pub(super) fn check_feature(req: &ApiRequest<'_>, feature: &str) -> Result<(), A
 
 fn write_status(req: &ApiRequest<'_>, body: &StatusRequest, status: &FindingStatus) -> ApiResponse {
     update_ledger(req, &body.feature, &body.hash, |text| {
-        set_status(text, &body.id, status).map_err(|_| "the ledger has no such finding".to_owned())
+        apply_status(req, text, std::slice::from_ref(&body.id), status)
     })
+}
+
+/// The name `Decided-by:` records for the request: the person's, or `you` when solo.
+fn decided_by<'a>(req: &'a ApiRequest<'_>) -> &'a str {
+    req.person
+        .as_deref()
+        .map_or("you", |person| person.display_name.as_str())
+}
+
+/// `text` with `status` set on every id of `ids`, or the first id the ledger lacks. A reopen
+/// pins the entry, so the sort leaves it open.
+pub(super) fn apply_status(
+    req: &ApiRequest<'_>,
+    text: &str,
+    ids: &[String],
+    status: &FindingStatus,
+) -> Result<String, String> {
+    let mut text = text.to_owned();
+    for id in ids {
+        let unknown = |_| format!("the ledger has no such finding: {id}");
+        text = set_status(&text, id, status, Some(decided_by(req))).map_err(unknown)?;
+        if status.is_open() {
+            text = set_pinned(&text, id, true).map_err(unknown)?;
+        }
+    }
+    Ok(text)
 }
 
 pub(super) fn update_ledger(
@@ -109,7 +134,7 @@ pub(super) fn update_ledger(
         opened_hash: hash,
         force: false,
     };
-    match save_document(req.ctx, req.browser, save) {
+    match save_gated(req.ctx, req.browser, save) {
         Ok(outcome) => outcome_response(outcome),
         Err(refusal) => refusal_response(req.ctx, &refusal),
     }
@@ -121,12 +146,11 @@ pub(super) fn status_of(view: &FindingStatusView) -> Result<FindingStatus, &'sta
     match (view.kind, detail) {
         (FindingKindView::Open, None) => Ok(FindingStatus::Open),
         (FindingKindView::Open, Some(_)) => Err("an open status has no detail"),
-        (FindingKindView::Dismissed, Some(why)) => reason(why)
-            .map(FindingStatus::Dismissed)
-            .ok_or("a dismissal needs a reason"),
-        (FindingKindView::Dismissed, None) => Err("a dismissal needs a reason"),
-        (FindingKindView::Addressed | FindingKindView::Unaddressed, _) => {
-            Err("only an address session marks a finding addressed or not")
+        (FindingKindView::Dropped, detail) => Ok(FindingStatus::Dropped(
+            detail.unwrap_or_default().to_owned(),
+        )),
+        (FindingKindView::Closed | FindingKindView::Duplicate, _) => {
+            Err("only open or dropped statuses may be set")
         }
     }
 }
@@ -148,8 +172,7 @@ fn test_status_route_requires_triage_permission() {
         .join(ledger_path("alpha", &DocsRoot::default()));
     std::fs::create_dir_all(ledger.parent().expect("ledger directory"))
         .expect("make ledger directory");
-    let text =
-        "# Findings\n\n## F-1 Flag\n\nAbout: section_01#one\nStatus: open\n\nRename the flag.\n";
+    let text = "# Findings\n\n## F-1 Flag\n\nStatus: open\n\nRename the flag.\n";
     std::fs::write(&ledger, text).expect("write ledger");
     let body = serde_json::json!({
         "feature": "alpha", "id": "F-1", "hash": "stale", "status": {"kind": "open"}

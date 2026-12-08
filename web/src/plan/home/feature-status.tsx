@@ -20,7 +20,7 @@ function Item({ kind, glyph, children }: { kind: string; glyph: ReactNode; child
 
 /**
  * What asks for the reader, most urgent first: plans running now, open questions in the spec,
- * findings the last run left open, plans with no pressure test. Each is a glyph and a word; a
+ * findings to decide, plans with no pressure test. Each is a glyph and a word; a
  * feature with none of them draws nothing here.
  */
 export function FeatureStatus({ id, attention }: { id: string; attention: Attention }) {
@@ -44,7 +44,7 @@ export function FeatureStatus({ id, attention }: { id: string; attention: Attent
       )}
       {findings > 0 && (
         <Item kind="findings" glyph={<FindingGlyph aria-hidden="true" className="tone-warning" />}>
-          {plural(findings, "open finding")}
+          {`${plural(findings, "finding")} to decide`}
         </Item>
       )}
       {untested > 0 && (

@@ -2,6 +2,7 @@ import { atom, type Atom } from "jotai/vanilla";
 import { atomWithStorage } from "jotai/utils";
 
 import { z } from "@/api/zod";
+import { findingsAttachmentInputSchema } from "@/plan/api/schema-chat";
 import type { ChatAttachment } from "@/plan/attachments/types";
 import { draftProjectKeyAtom } from "@/plan/state/atoms";
 import { storageKey, validatedStorage } from "./storage";
@@ -36,6 +37,8 @@ const attachmentDraftSchema = z.discriminatedUnion("kind", [
     media_type: z.string(),
     bytes: z.number().int().min(0),
   }),
+  // A findings chip is stored as it is sent: ids and a label, no finding text.
+  findingsAttachmentInputSchema,
 ]);
 
 const draftSchema = z.strictObject({

@@ -26,7 +26,7 @@ export const lastMessageSchema = z.strictObject({
   /** One plain line, cut at 140 characters; empty for a message of attachments only. */
   excerpt: z.string(),
   /** The first attachment's kind, to say what was sent when there are no words. */
-  attachment: z.enum(["source", "summary", "file"]).nullable(),
+  attachment: z.enum(["source", "summary", "file", "findings"]).nullable(),
   at: z.string(),
 });
 export const chatRowSchema = z.strictObject({

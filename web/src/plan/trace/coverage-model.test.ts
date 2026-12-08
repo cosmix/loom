@@ -11,12 +11,18 @@ import {
   STATE_WORDS,
   type CoverageRow,
 } from "./coverage-model";
+import { ledgerEntry, ledgerGroup, mapLedger } from "./entry-kit";
 
 const FIRST_PLAN = "doc/plans/demo/PLAN-first.md";
 const S01 = "doc/product/demo/section_01.md";
 
+/** The fixture trace under a ledger of its own: F-1 open at Two, F-2 dropped at Three. */
 function demo(): TraceView {
-  return traceViewSchema.parse(structuredClone(traceFixture));
+  return mapLedger(
+    traceViewSchema.parse(structuredClone(traceFixture)),
+    [ledgerEntry({ id: "F-1" }), ledgerEntry({ id: "F-2", state: "dropped" })],
+    { two: ["F-1"], three: ["F-2"] },
+  );
 }
 
 function patchPlan(view: TraceView, patch: Partial<TraceView["documents"][number]>): void {
@@ -139,11 +145,24 @@ describe("buildCoverage rows", () => {
     expect(Object.values(STATE_WORDS)).toContain("Not covered");
   });
 
-  it("lists only the open findings about a heading", () => {
+  it("lists only the open findings mapped to a heading", () => {
     const rows = rowsOf(demo());
-    expect(rows.get("two")!.open).toEqual([{ id: "F-1", title: "Rebuild ignores briefs" }]);
-    // F-2 is dismissed.
+    expect(rows.get("two")!.open).toEqual([{ id: "F-1", label: "Entry F-1" }]);
+    // F-2 is dropped.
     expect(rows.get("three")!.open).toEqual([]);
+  });
+
+  it("labels a grouped finding by its group, and one whose group is gone by itself", () => {
+    const view = mapLedger(
+      demo(),
+      [ledgerEntry({ id: "F-1", group: "G-1" }), ledgerEntry({ id: "F-3", group: "G-9" })],
+      { two: ["F-1", "F-3"] },
+      [ledgerGroup({ id: "G-1", title: "Budgets", members: ["F-1"] })],
+    );
+    expect(rowsOf(view).get("two")!.open).toEqual([
+      { id: "F-1", label: "Budgets" },
+      { id: "F-3", label: "Entry F-3" },
+    ]);
   });
 });
 

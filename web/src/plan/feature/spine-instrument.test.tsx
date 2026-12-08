@@ -159,7 +159,7 @@ describe("the Findings well", () => {
   it("reads the open count in the warning tone, open pips before decided ones, and its source", () => {
     renderWell({
       id: "findings",
-      reading: { open: 3, decided: 4, unverified: 0, sources: [{ run: "03-run" }] },
+      reading: { open: 3, decided: 4, sources: [{ run: "03-run" }] },
     });
     const well = link("Findings 3 open", "from the 03-run review · 4 decided").closest("li")!;
     expect(well.querySelector(".plan-spine__instrument-mark")?.getAttribute("data-tone")).toBe(
@@ -177,7 +177,7 @@ describe("the Findings well", () => {
   it("reads all clear once every finding is decided, with no tone on the well", () => {
     renderWell({
       id: "findings",
-      reading: { open: 0, decided: 5, unverified: 0, sources: [{ run: "03-run" }, { run: null }] },
+      reading: { open: 0, decided: 5, sources: [{ run: "03-run" }, { run: null }] },
     });
     const well = link(
       "Findings all clear",
@@ -187,32 +187,9 @@ describe("the Findings well", () => {
     expect(dots(well)).toEqual(Array<string>(5).fill("decided"));
   });
 
-  it("does not read all clear while findings wait in To verify, and counts them instead", () => {
-    renderWell({
-      id: "findings",
-      reading: { open: 0, decided: 2, unverified: 3, sources: [{ run: "03-run" }] },
-    });
-    const well = link("Findings 3 to verify", "from the 03-run review · 2 decided").closest("li")!;
-    expect(screen.queryByText("all clear")).toBeNull();
-    expect(well.querySelector(".plan-spine__instrument-figure")?.getAttribute("data-tone")).toBe(
-      "warning",
-    );
-    expect(well.querySelector(".plan-spine__instrument-mark")?.getAttribute("data-tone")).toBe(
-      "warning",
-    );
-  });
-
-  it("names the findings to verify in the footnote next to the open ones", () => {
-    renderWell({
-      id: "findings",
-      reading: { open: 2, decided: 0, unverified: 1, sources: [{ run: "03-run" }] },
-    });
-    link("Findings 2 open", "from the 03-run review · 1 to verify");
-  });
-
   it("words the source by the kinds of review that filed, not by the number of groups", () => {
     const wording = (sources: FindingsSource[]) => {
-      renderWell({ id: "findings", reading: { open: 1, decided: 0, unverified: 0, sources } });
+      renderWell({ id: "findings", reading: { open: 1, decided: 0, sources } });
       const description = link("Findings 1 open").getAttribute("aria-describedby")!;
       const text = document.getElementById(description)?.textContent;
       cleanup();
@@ -234,7 +211,6 @@ describe("the Findings well", () => {
       reading: {
         open: 1,
         decided: 0,
-        unverified: 0,
         sources: [{ run: "03-run" }, { run: "02-run" }, { run: null }],
       },
     });
@@ -244,7 +220,7 @@ describe("the Findings well", () => {
   it("draws at most 40 pips, the open ones first, and counts the rest in a trailing +N", () => {
     renderWell({
       id: "findings",
-      reading: { open: 30, decided: 20, unverified: 0, sources: [{ run: "03-run" }] },
+      reading: { open: 30, decided: 20, sources: [{ run: "03-run" }] },
     });
     const well = link("Findings 30 open").closest("li")!;
     const drawn = dots(well);
@@ -257,7 +233,7 @@ describe("the Findings well", () => {
 
     renderWell({
       id: "findings",
-      reading: { open: 45, decided: 5, unverified: 0, sources: [{ run: "03-run" }] },
+      reading: { open: 45, decided: 5, sources: [{ run: "03-run" }] },
     });
     const open = link("Findings 45 open").closest("li")!;
     expect(dots(open)).toEqual(Array<string>(40).fill("open"));
@@ -268,7 +244,7 @@ describe("the Findings well", () => {
 
     renderWell({
       id: "findings",
-      reading: { open: 20, decided: 20, unverified: 0, sources: [{ run: "03-run" }] },
+      reading: { open: 20, decided: 20, sources: [{ run: "03-run" }] },
     });
     const exact = link("Findings 20 open").closest("li")!;
     expect(dots(exact)).toHaveLength(40);
@@ -276,7 +252,7 @@ describe("the Findings well", () => {
   });
 
   it("reads an empty ledger as all clear with nothing filed", () => {
-    renderWell({ id: "findings", reading: { open: 0, decided: 0, unverified: 0, sources: [] } });
+    renderWell({ id: "findings", reading: { open: 0, decided: 0, sources: [] } });
     const well = link("Findings all clear", "no run review has filed any yet").closest("li")!;
     expect(dots(well)).toEqual([]);
   });

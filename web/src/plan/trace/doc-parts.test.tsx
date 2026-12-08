@@ -15,6 +15,7 @@ import {
   patchDoc,
   resetKit,
 } from "./components-kit";
+import { ledgerEntry, ledgerGroup, mapLedger } from "./entry-kit";
 import { PassageCoverage } from "./passage-coverage";
 import { PlanExtras } from "./plan-extras";
 import { ScopeLine } from "./scope-line";
@@ -136,18 +137,25 @@ it("a plan's briefs are grouped by stage folder, each a mono file name", async (
 
 // ---- Opened passage --------------------------------------------------------------------------
 
-it("a covered passage names the plan and stage, and its open findings", async () => {
+it("a covered passage names the plan and stage, and its open findings by group", async () => {
+  mapLedger(
+    kit.trace,
+    [ledgerEntry({ id: "F-1", group: "G-1" }), ledgerEntry({ id: "F-2", state: "dropped" })],
+    { two: ["F-1", "F-2"] },
+    [ledgerGroup({ id: "G-1", title: "Budgets", members: ["F-1"] })],
+  );
   mount(<PassageCoverage path={S01} anchor="two" />);
   const line = await screen.findByText(/Covered by/);
-  expect(line.textContent).toBe("Covered by first › build · 1 open finding");
+  expect(line.textContent).toBe("Covered by first › build · 1 open finding: F-1 Budgets");
   const links = within(line).getAllByRole("link");
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
     "/f/demo/engineering/first",
-    "/f/demo/findings",
+    "/f/demo/findings#finding-F-1",
   ]);
 });
 
 it("a heading covered as a whole by a plan shows the plan alone", async () => {
+  mapLedger(kit.trace, [], {});
   mount(<PassageCoverage path={S01} anchor="one" />);
   const line = await screen.findByText(/Covered by/);
   expect(line.textContent).toBe("Covered by first");

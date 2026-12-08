@@ -9,7 +9,6 @@ use crate::plan_session::scope;
 use crate::planning::project::Project;
 use crate::planning::runtime::RuntimePaths;
 
-pub mod address;
 mod blocks;
 mod brief;
 mod continuation;
@@ -19,7 +18,6 @@ mod plugin;
 pub mod start;
 pub mod team;
 
-pub use address::{address_run, AddressRun};
 pub use blocks::{ConfigBlock, StartBlocks};
 pub(crate) use brief::fill_docs_root;
 pub use continuation::{continuation_message, DraftContinuation};

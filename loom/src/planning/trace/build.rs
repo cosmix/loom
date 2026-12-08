@@ -1,15 +1,13 @@
 //! Building one feature's trace from the loaded project.
 //!
 //! The steps run in dependency order: the coverage claims of every entry, plan and stage line;
-//! the ledger with its `About:` tokens resolved and its findings checked; the headings with their covers and findings;
-//! the entries with what to revisit; the documents with their progress and settle state; then
-//! the gaps and the frontier.
+//! the ledger with derived states and heading links; the headings and entries; the documents
+//! with their progress and settle state; then the gaps and the frontier.
 
 mod claims;
 mod docs;
 mod gaps;
 mod ledger;
-mod verify;
 
 #[cfg(test)]
 mod tests;
@@ -19,33 +17,35 @@ use std::path::{Path, PathBuf};
 use super::Trace;
 use crate::fs::docs_root::DocsRoot;
 use crate::planning::checklist::{Step, StepMark};
-use crate::planning::kinds::{plans_dir, section_path, DocKind};
+use crate::planning::kinds::{section_path, DocKind};
 use crate::planning::metaplan::MetaplanEntry;
 use crate::planning::project::{Feature, Project};
 use crate::planning::slug::PlanEntry;
 use crate::planning::vision::VisionRow;
 use claims::Claim;
+pub use ledger::shown_importance;
 
 /// The trace of `feature`, read from `project` alone.
 pub fn build_trace(project: &Project, feature: &Feature) -> Trace {
     let cx = Cx::new(project, feature);
     let mut problems = Vec::new();
-    let findings = ledger::findings(&cx, &mut problems);
+    let (findings, finding_groups) = ledger::findings(&cx, &mut problems);
     let mut headings = claims::headings(&cx);
     ledger::attach(&mut headings, &findings);
-    let entries = ledger::entries(&cx, &headings, &findings);
+    let entries = ledger::entries(&cx);
     let documents = docs::documents(&cx, &mut problems);
-    let gaps = gaps::gaps(&cx, &documents, &headings, &entries, &findings);
-    let frontier = gaps::frontier(&gaps, &documents);
-    Trace {
+    let mut trace = Trace {
         documents,
         headings,
         entries,
         findings,
-        gaps,
-        frontier,
+        finding_groups,
         problems,
-    }
+        ..Trace::default()
+    };
+    trace.gaps = gaps::gaps(&cx, &trace);
+    trace.frontier = gaps::frontier(&trace.gaps, &trace.documents);
+    trace
 }
 
 /// What every step reads: the project, the feature, its sections and plans in spine order and
@@ -117,11 +117,6 @@ impl<'a> Cx<'a> {
         let steps = &self.feature.checklist.steps;
         steps.contains(&(Step::Run, StepMark::Done))
     }
-}
-
-/// The feature's metaplan path, `<root>/plans/<feature>/index.md`.
-fn metaplan_path(feature: &str, root: &DocsRoot) -> PathBuf {
-    plans_dir(Some(feature), root).join("index.md")
 }
 
 /// A count as the trace stores it.

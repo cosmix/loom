@@ -3,7 +3,6 @@ import type { JSX, ReactNode } from "react";
 
 import { ShortcutGroups } from "@/components/help-shortcuts";
 import { type Definition, Definitions } from "@/plan/help/definitions";
-import { FindingSpecimen } from "@/plan/help/finding-specimen";
 import { COVERAGE_SHORTCUTS, SHORTCUTS_LOOK } from "@/plan/help/shortcuts";
 import { SettleMark, StateMark } from "@/plan/trace/coverage-marks";
 import type { RowState } from "@/plan/trace/coverage-model";
@@ -11,11 +10,10 @@ import type { RowState } from "@/plan/trace/coverage-model";
 import "@/plan/trace/maps.css";
 import "@/plan/trace/trace.css";
 
-// The help bodies of the two map pages. Each opens with an inert specimen drawn in the page's own
-// classes (trace/maps.css) or components (`finding-specimen.tsx`), so the help shows what the page
-// shows, then names the parts. The pages read the feature's trace from the server, so the
-// specimens are fed static data rather than mounted from the pages: a help scene never requests
-// live data.
+// The help bodies of the two map pages. Coverage opens with an inert specimen drawn in the page's
+// own classes (trace/maps.css), so the help shows what the page shows, then names the parts. The
+// pages read the feature's trace from the server, so the specimen is fed static data rather than
+// mounted from the page: a help scene never requests live data.
 
 /** One heading row of the specimen, in the page's own markup (`trace/coverage-rows.tsx`). */
 function SampleRow(props: {
@@ -228,7 +226,6 @@ const STATUSES: readonly Definition[] = [
 export function FindingsHelp(): JSX.Element {
   return (
     <div className="space-y-8 font-sans">
-      <FindingSpecimen />
       <Definitions title="Sessions and actions" items={ACTIONS} />
       <Definitions title="State" items={STATUSES} />
     </div>

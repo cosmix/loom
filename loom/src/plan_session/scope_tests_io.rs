@@ -19,11 +19,6 @@ fn scope_file_round_trips_large_kickoff_and_replaces_with_private_permissions() 
             vec!["doc/plans/briefs/a".into()],
             &crate::fs::docs_root::DocsRoot::default(),
         )?,
-        SessionScope::address(
-            vec!["doc/a.md".into(), "doc/plans/f/findings.md".into()],
-            "doc/plans/f/findings.md".into(),
-            &crate::fs::docs_root::DocsRoot::default(),
-        )?,
     ] {
         write(&dir, &scope)?;
         assert_eq!(
@@ -49,8 +44,6 @@ fn load_refuses_malformed_unknown_fields_and_oversize_files() -> Result<()> {
         r#"{"scope":"kickoff","existing":[],"grant":null,"extra":true}"#,
         r#"{"scope":"team","documents":[],"bundles":[]}"#,
         r#"{"scope":"team","run":{"kind":"draft"},"documents":[],"bundles":[]}"#,
-        r#"{"scope":"team","run":{"kind":"address","ledger":"doc/plans/f/findings.md"},
-            "documents":["doc/a.md"],"bundles":[]}"#,
     ] {
         fs::write(dir.scope(), text)?;
         assert!(

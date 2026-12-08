@@ -3,10 +3,11 @@
 use std::path::Path;
 
 use super::*;
-use crate::planning::findings::{Finding, FindingStatus, Severity};
+use crate::planning::findings::{sorted_hash, Finding, FindingStatus, Importance};
 use crate::planning::trace::{
-    CoverKind, CoverRef, DocRole, FindingCheck, Gap, GapKind, NodeRef, Progress, SettleState,
-    SettledLine, Trace, TraceDoc, TraceEntry, TraceFinding, TraceHeading, TraceProblem,
+    CoverKind, CoverRef, DocRole, FindingState, Gap, GapKind, NodeRef, Progress, SettleState,
+    SettledLine, Trace, TraceDoc, TraceEntry, TraceFinding, TraceFindingGroup, TraceHeading,
+    TraceProblem,
 };
 
 /// `path` as a repository-relative string with `/` separators.
@@ -24,6 +25,7 @@ impl From<&Trace> for TraceView {
             headings: trace.headings.iter().map(Into::into).collect(),
             entries: trace.entries.iter().map(Into::into).collect(),
             findings: trace.findings.iter().map(Into::into).collect(),
+            finding_groups: trace.finding_groups.iter().map(Into::into).collect(),
             gaps: trace.gaps.iter().map(Into::into).collect(),
             frontier: trace.frontier.iter().map(Into::into).collect(),
             problems: trace.problems.iter().map(Into::into).collect(),
@@ -102,7 +104,6 @@ impl From<&TraceEntry> for TraceEntryView {
             slug: entry.slug.clone(),
             plan: entry.plan.as_deref().map(rel),
             covers: entry.covers.iter().map(Into::into).collect(),
-            revisit: entry.revisit.clone(),
         }
     }
 }
@@ -111,9 +112,9 @@ impl From<&FindingStatus> for FindingStatusView {
     fn from(status: &FindingStatus) -> Self {
         let (kind, detail) = match status {
             FindingStatus::Open => (FindingKindView::Open, None),
-            FindingStatus::Addressed(detail) => (FindingKindView::Addressed, Some(detail)),
-            FindingStatus::Unaddressed(detail) => (FindingKindView::Unaddressed, Some(detail)),
-            FindingStatus::Dismissed(detail) => (FindingKindView::Dismissed, Some(detail)),
+            FindingStatus::Dropped(detail) => (FindingKindView::Dropped, Some(detail)),
+            FindingStatus::Closed(detail) => (FindingKindView::Closed, Some(detail)),
+            FindingStatus::Duplicate(id) => (FindingKindView::Duplicate, Some(id)),
         };
         Self {
             kind,
@@ -127,12 +128,19 @@ impl From<&Finding> for FindingView {
         Self {
             id: finding.id.clone(),
             title: finding.title.clone(),
-            about: finding.about.clone(),
-            evidence: finding.evidence.clone(),
-            severity: finding.severity.map(Into::into),
-            source: finding.source.clone(),
-            status: (&finding.status).into(),
             text: finding.text.clone(),
+            where_: finding.where_.clone(),
+            source: finding.source.clone(),
+            group: finding.group.clone(),
+            importance: finding.importance.into(),
+            status: (&finding.status).into(),
+            decided_by: finding.decided_by.clone(),
+            note: finding.note.clone(),
+            sorted: finding
+                .sorted
+                .as_deref()
+                .is_some_and(|hash| hash == sorted_hash(&finding.text)),
+            pinned: finding.pinned,
         }
     }
 }
@@ -141,32 +149,46 @@ impl From<&TraceFinding> for TraceFindingView {
     fn from(found: &TraceFinding) -> Self {
         Self {
             finding: (&found.finding).into(),
-            about: found.about.iter().map(Into::into).collect(),
-            check: (&found.check).into(),
-            changed: found.changed.iter().map(Into::into).collect(),
+            state: found.state.into(),
+            plan: found.plan.clone(),
+            heading: found.heading.as_ref().map(Into::into),
         }
     }
 }
 
-impl From<Severity> for SeverityView {
-    fn from(severity: Severity) -> Self {
-        match severity {
-            Severity::High => Self::High,
-            Severity::Medium => Self::Medium,
-            Severity::Low => Self::Low,
+impl From<&TraceFindingGroup> for FindingGroupView {
+    fn from(found: &TraceFindingGroup) -> Self {
+        Self {
+            id: found.group.id.clone(),
+            title: found.group.title.clone(),
+            summary: found.group.summary.clone(),
+            importance: found.group.importance.into(),
+            pinned: found.group.pinned,
+            members: found.members.clone(),
         }
     }
 }
 
-impl From<&FindingCheck> for FindingCheckView {
-    fn from(check: &FindingCheck) -> Self {
-        let (kind, duplicate_of) = match check {
-            FindingCheck::Duplicate(id) => (FindingCheckKindView::Duplicate, Some(id.clone())),
-            FindingCheck::Unverified => (FindingCheckKindView::Unverified, None),
-            FindingCheck::Stale => (FindingCheckKindView::Stale, None),
-            FindingCheck::Verified => (FindingCheckKindView::Verified, None),
-        };
-        Self { kind, duplicate_of }
+impl From<Importance> for ImportanceView {
+    fn from(importance: Importance) -> Self {
+        match importance {
+            Importance::High => Self::High,
+            Importance::Normal => Self::Normal,
+            Importance::Low => Self::Low,
+        }
+    }
+}
+
+impl From<FindingState> for FindingStateView {
+    fn from(state: FindingState) -> Self {
+        match state {
+            FindingState::Open => Self::Open,
+            FindingState::Planned => Self::Planned,
+            FindingState::Done => Self::Done,
+            FindingState::Dropped => Self::Dropped,
+            FindingState::Closed => Self::Closed,
+            FindingState::Duplicate => Self::Duplicate,
+        }
     }
 }
 
@@ -245,7 +267,6 @@ impl From<GapKind> for GapKindView {
             GapKind::Revised => Self::Revised,
             GapKind::StubChanged => Self::StubChanged,
             GapKind::UpstreamChanged => Self::UpstreamChanged,
-            GapKind::Revisit => Self::Revisit,
             GapKind::Settle => Self::Settle,
             GapKind::Uncovered => Self::Uncovered,
             GapKind::Triage => Self::Triage,

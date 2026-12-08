@@ -1,17 +1,24 @@
 import { apiPost, type ApiResult } from "@/plan/api/client";
 import { saveResultSchema, type SaveResult } from "@/plan/api/schema-files";
+import type { Importance } from "@/plan/api/schema-trace";
 import { docsRoot } from "@/plan/files/docs-root";
-import type { FindingKind } from "@/plan/api/schema-trace";
 
-// The status changes the Findings page posts: a dismissal (of one finding, or of a selection in one
-// request), and a reopen of an unaddressed or dismissed finding (`addressed` and `unaddressed` are
-// written by the address session, and the route refuses them from here).
+// The ledger changes the Findings page posts: a drop (with an optional reason), a reopen, a move to
+// a group and an edit of a group. Every request carries the ledger hash read with the trace on
+// screen, so a ledger edited since then is refused as a conflict instead of being overwritten.
 
-/** A status the reader sets. */
-export type StatusChange = {
-  kind: Extract<FindingKind, "open" | "dismissed">;
-  detail: string | null;
-};
+/** A status the reader sets. `detail` is the drop's reason and may be empty. */
+export type StatusChange = { kind: "open" } | { kind: "dropped"; detail: string };
+
+/** Where moved findings go: an existing group, or a new one with its title. */
+export type MoveTarget = { group: string } | { group: "new"; title: string };
+
+/** The fields of a group a reader changes. */
+export interface GroupChange {
+  title?: string;
+  summary?: string;
+  importance?: Importance;
+}
 
 /** The ledger's repository path. */
 export function ledgerPath(feature: string): string {
@@ -19,29 +26,42 @@ export function ledgerPath(feature: string): string {
 }
 
 /**
- * The most findings one `status-many` request takes. It matches the id limit of the server's route
+ * The most findings one request takes, and the most a group holds. It matches the server's limit
  * (`loom/src/plan_server/trace/status_many_route.rs`); change both together.
  */
 export const BULK_MAX = 200;
 
-/** The longest dismissal reason the route takes. */
+/** Why `count` findings are too many for one request; null when they fit. */
+export function overLimit(count: number): string | null {
+  return count > BULK_MAX ? `Select at most ${BULK_MAX} findings` : null;
+}
+
+/**
+ * What blocks an action over `count` findings: the limit, drawn by the caller at `overId`, ahead of
+ * the page's own `reason`, drawn at `pageId`.
+ */
+export function scopeGate(count: number, reason: string | null, pageId: string, overId: string) {
+  const over = overLimit(count);
+  return over === null ? { reason, reasonId: pageId } : { reason: over, reasonId: overId };
+}
+
+/** The longest drop reason the route takes. */
 export const REASON_MAX = 200;
 
 /**
- * A dismissal reason as the route takes it: one line (line breaks and tabs become spaces, as the
- * server does), other control characters removed, trimmed, at most `REASON_MAX` characters, and
- * never empty.
+ * A drop reason as the route takes it: one line (line breaks and tabs become spaces, as the server
+ * does), other control characters removed, trimmed and at most `REASON_MAX` characters. Empty is a
+ * drop without a reason.
  */
-export function dismissReason(input: string): string | null {
+export function dropReason(input: string): string {
   const reason = input
     .replace(/[\n\r\t]/g, " ")
     .replace(/\p{Cc}/gu, "")
     .trim();
-  const cut = [...reason].slice(0, REASON_MAX).join("").trim();
-  return cut === "" ? null : cut;
+  return [...reason].slice(0, REASON_MAX).join("").trim();
 }
 
-/** What a failed or refused status change tells the reader; null when the ledger was written. */
+/** What a failed or refused change tells the reader; null when the ledger was written. */
 export function failureOf(result: ApiResult<SaveResult>): string | null {
   if (!result.ok) return result.message;
   if (result.value.result === "saved") return null;
@@ -50,27 +70,26 @@ export function failureOf(result: ApiResult<SaveResult>): string | null {
     : "The findings file did not accept the change.";
 }
 
-/**
- * Rewrites one finding's `Status:` line. `hash` is the ledger hash read with the trace the page
- * shows (`useLedgerHash`), so a ledger edited since that trace loaded is refused by the server as
- * a conflict rather than overwritten.
- */
+function post(path: string, body: unknown): Promise<ApiResult<SaveResult>> {
+  return apiPost(path, body, saveResultSchema, {
+    contentType: "json",
+    resultStatuses: [409, 422],
+  });
+}
+
+/** Rewrites one finding's status. */
 export function setFindingStatus(
   feature: string,
   id: string,
   hash: string,
   status: StatusChange,
 ): Promise<ApiResult<SaveResult>> {
-  return apiPost("/api/findings/status", { feature, id, hash, status }, saveResultSchema, {
-    contentType: "json",
-    resultStatuses: [409, 422],
-  });
+  return post("/api/findings/status", { feature, id, hash, status });
 }
 
 /**
- * Rewrites the `Status:` line of every finding in `ids` in one save, so the ledger hash holds for
- * all of them (a request per finding would conflict on the hash after the first write). The route
- * answers like the single one, and refuses an unknown or repeated id without writing anything.
+ * Rewrites the status of every finding in `ids` in one save, so the ledger hash holds for all of
+ * them. The route refuses an unknown or repeated id without writing anything.
  */
 export function setFindingsStatus(
   feature: string,
@@ -78,8 +97,25 @@ export function setFindingsStatus(
   hash: string,
   status: StatusChange,
 ): Promise<ApiResult<SaveResult>> {
-  return apiPost("/api/findings/status-many", { feature, ids, hash, status }, saveResultSchema, {
-    contentType: "json",
-    resultStatuses: [409, 422],
-  });
+  return post("/api/findings/status-many", { feature, ids, hash, status });
+}
+
+/** Moves findings into a group. */
+export function moveFindings(
+  feature: string,
+  ids: readonly string[],
+  hash: string,
+  to: MoveTarget,
+): Promise<ApiResult<SaveResult>> {
+  return post("/api/findings/move", { feature, ids, hash, ...to });
+}
+
+/** Changes a group's title, summary or importance. */
+export function editGroup(
+  feature: string,
+  id: string,
+  hash: string,
+  change: GroupChange,
+): Promise<ApiResult<SaveResult>> {
+  return post("/api/findings/group", { feature, id, hash, ...change });
 }

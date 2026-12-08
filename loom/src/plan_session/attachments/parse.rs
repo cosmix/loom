@@ -3,6 +3,7 @@
 use std::iter::Peekable;
 use std::str::Split;
 
+use super::findings::findings_chip;
 use super::format::{kind_from, locked_from, tag_line, CLOSE_TAG, OPEN_TAG};
 use super::pasted::unwrap_pasted;
 use super::stored::{extension, valid_id, MEDIA_TYPES};
@@ -92,11 +93,15 @@ fn parse_header(line: &str, number: usize) -> Option<Attachment> {
     if let Some(rest) = line.strip_prefix(&format!("[{number}] file ")) {
         return parse_file_header(rest);
     }
+    if let Some(rest) = line.strip_prefix(&format!("[{number}] findings ")) {
+        return findings_chip(rest);
+    }
     let mut tokens = line.split(' ').peekable();
     if tokens.next()? != format!("[{number}]") {
         return None;
     }
-    let kind = kind_from(tokens.next()?).filter(|kind| *kind != AttachmentKind::File)?;
+    let kind = kind_from(tokens.next()?)
+        .filter(|kind| matches!(kind, AttachmentKind::Source | AttachmentKind::Summary))?;
     let mut entry = with_address(kind, tokens.next()?)?;
     if tokens.next_if_eq(&"lines").is_some() {
         entry.lines = Some(parse_range(tokens.next()?)?);
@@ -146,6 +151,7 @@ fn with_address(kind: AttachmentKind, address: &str) -> Option<Attachment> {
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     })
 }
 
@@ -181,6 +187,7 @@ fn file_chip(path: &str, tail: &str) -> Option<Attachment> {
             media_type,
             bytes,
         }),
+        findings: None,
     })
 }
 
@@ -197,7 +204,7 @@ fn parse_file_meta(tail: &str) -> Option<(String, u64, String)> {
 
 /// The name between the quotes: `\\` and `\"` stand for themselves, any other backslash or a
 /// bare quote is not a name this crate wrote.
-fn unescape_name(text: &str) -> Option<String> {
+pub(super) fn unescape_name(text: &str) -> Option<String> {
     let mut name = String::new();
     let mut chars = text.chars();
     while let Some(c) = chars.next() {

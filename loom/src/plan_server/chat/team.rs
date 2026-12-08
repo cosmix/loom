@@ -7,15 +7,12 @@ use crate::plan_server::wire::team::DraftTeamView;
 use crate::plan_session::bridge::team::TeammateStatus;
 use crate::plan_session::kind::SessionDir;
 use crate::plan_session::model::{ChatDelta, Item};
-use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope, TeamRun};
+use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope};
 use crate::planning::guidance::team_scope;
 
 /// The offers whose session runs as an agent team inside a team scope.
 fn is_team(offer: Option<&str>) -> bool {
-    matches!(
-        offer,
-        Some("draft-all-sections" | "draft-all-plans" | "address-findings")
-    )
+    matches!(offer, Some("draft-all-sections" | "draft-all-plans"))
 }
 
 pub(super) fn extra_env(
@@ -135,15 +132,11 @@ pub(super) fn publish_draft_team(
     teammates: &[TeammateStatus],
 ) {
     let dir = SessionDir::new(ctx.runtime().sessions.join(id));
-    // An address run's ledger is the lead's alone: no teammate row would ever show it written.
     let Ok(docs_root) = ctx.docs_root() else {
         return;
     };
-    let documents: Vec<_> = match scope::load(&dir, &docs_root) {
-        Ok(SessionScope::Team { run, documents, .. }) => match run {
-            TeamRun::Address { ledger } => documents.into_iter().filter(|p| *p != ledger).collect(),
-            TeamRun::Draft => documents,
-        },
+    let documents = match scope::load(&dir, &docs_root) {
+        Ok(SessionScope::Team { documents, .. }) => documents,
         Ok(_) => {
             tracing::debug!(session = %id, "ignoring teammates outside a draft team scope");
             return;

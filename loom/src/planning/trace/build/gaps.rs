@@ -2,11 +2,9 @@
 
 use std::path::Path;
 
-use super::{count, metaplan_path, Cx};
+use super::{count, Cx};
 use crate::planning::findings::ledger_path;
-use crate::planning::trace::{
-    DocRole, Gap, GapKind, NodeRef, SettleState, TraceDoc, TraceEntry, TraceFinding, TraceHeading,
-};
+use crate::planning::trace::{DocRole, Gap, GapKind, NodeRef, SettleState, Trace, TraceDoc};
 
 /// How many gaps the frontier shows.
 const FRONTIER: usize = 5;
@@ -19,26 +17,24 @@ const CHANGED: [(SettleState, GapKind); 3] = [
 ];
 
 /// Every gap, by kind in `GapKind` order and then in spine order.
-pub(super) fn gaps(
-    cx: &Cx,
-    documents: &[TraceDoc],
-    headings: &[TraceHeading],
-    entries: &[TraceEntry],
-    findings: &[TraceFinding],
-) -> Vec<Gap> {
+pub(super) fn gaps(cx: &Cx, trace: &Trace) -> Vec<Gap> {
     // Only a document the reader is asked to settle has its settle state as a gap.
-    let settleable: Vec<&TraceDoc> = documents.iter().filter(|doc| doc.settleable).collect();
+    let settleable: Vec<&TraceDoc> = trace
+        .documents
+        .iter()
+        .filter(|doc| doc.settleable)
+        .collect();
     let mut found = Vec::new();
     for (state, kind) in CHANGED {
         let changed = settleable.iter().filter(|doc| doc.settle == state);
         found.extend(changed.map(|doc| gap(kind, whole(&doc.path), None)));
     }
-    found.extend(revisit_gaps(cx, entries));
     let drafts = settleable.iter().filter(|doc| {
         matches!(doc.role, DocRole::Section | DocRole::Plan) && doc.settle == SettleState::Draft
     });
     found.extend(drafts.map(|doc| gap(GapKind::Settle, whole(&doc.path), None)));
-    let uncovered = headings
+    let uncovered = trace
+        .headings
         .iter()
         .filter(|heading| heading.covered_by.is_empty());
     found.extend(uncovered.map(|heading| {
@@ -48,34 +44,12 @@ pub(super) fn gaps(
         };
         gap(GapKind::Uncovered, node, None)
     }));
-    let open = findings
-        .iter()
-        .filter(|finding| finding.actionable())
-        .count();
+    let open = trace.attention_groups().count() + trace.attention_findings().count();
     if open > 0 {
         let node = whole(&ledger_path(cx.name(), cx.root()));
         found.push(gap(GapKind::Triage, node, Some(count(open))));
     }
     found
-}
-
-/// An entry with findings to revisit: its written plan (revisit before running), else the
-/// entry itself (revisit before writing).
-fn revisit_gaps(cx: &Cx, entries: &[TraceEntry]) -> Vec<Gap> {
-    let metaplan = metaplan_path(cx.name(), cx.root());
-    let pending = entries.iter().filter(|entry| !entry.revisit.is_empty());
-    pending
-        .map(|entry| {
-            let node = match &entry.plan {
-                Some(plan) => whole(plan),
-                None => NodeRef {
-                    path: metaplan.clone(),
-                    anchor: Some(entry.anchor.clone()),
-                },
-            };
-            gap(GapKind::Revisit, node, Some(count(entry.revisit.len())))
-        })
-        .collect()
 }
 
 /// The first five gaps, one per document, uncovered headings only of settled sections.

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { serverInfoSchema } from "@/plan/api/schema";
+import type { FindingGroup, TraceFinding } from "@/plan/api/schema-trace";
 import {
   atlas,
   offer,
@@ -22,6 +23,7 @@ import { registerOfferAction } from "@/plan/offers/actions";
 import { runDialogAtom } from "@/plan/offers/actions-run";
 import { fetchRunState } from "@/plan/run/use-run";
 import { projectAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { ledgerEntry, ledgerGroup } from "@/plan/trace/entry-kit";
 
 // Keep the page's above slot while leaving the summary renderer out of these panel tests.
 vi.mock("@/plan/concept/concept-route", () => ({
@@ -348,15 +350,66 @@ function serveWithTrace(trace: unknown): { traceRequests: () => number } {
   return { traceRequests: () => traces };
 }
 
+/** The trace fixture with a ledger of its own. */
+const ledger = (findings: TraceFinding[], finding_groups: FindingGroup[] = []) => ({
+  ...traceFixture,
+  findings,
+  finding_groups,
+});
+
 it("links the Findings page with the number still open", async () => {
-  // The trace fixture holds two findings, one of them open.
-  serveWithTrace(traceFixture);
+  serveWithTrace(ledger([ledgerEntry({ id: "F-1" }), ledgerEntry({ id: "F-2", state: "done" })]));
   renderPage(<MetaplanPage />, PATH, written, { holder: "me" });
 
   const row = await screen.findByRole("region", { name: "Findings" });
   expect(within(row).getByText("1 open")).toBeTruthy();
   const link = within(row).getByRole("link", { name: "Open findings" });
   expect(link.getAttribute("href")).toBe("/f/atlas/findings");
+  expect(within(row).queryByRole("link", { name: /^Left / })).toBeNull();
+});
+
+const from = (plan: string) => `REVIEW-PLAN-atlas-${plan}.md#open-findings (build, 1a2b)`;
+const ran = atlas({ plan_rows: [planRow("one", "done"), planRow("two", "done")] });
+const left = () => screen.findByRole("link", { name: /^Left / });
+
+it("says what the newest completed run left open, by group, and links to the page", async () => {
+  const findings = [
+    ledgerEntry({ id: "F-1", source: from("one") }),
+    ledgerEntry({ id: "F-2", source: from("two"), group: "G-1" }),
+    ledgerEntry({ id: "F-3", source: from("two"), group: "G-1" }),
+    ledgerEntry({ id: "F-4", source: from("two"), importance: "high" }),
+    ledgerEntry({ id: "F-5", source: from("two"), state: "dropped" }),
+    ledgerEntry({ id: "F-6", source: from("two") }),
+    // G-1 is important through a member this run did not file.
+    ledgerEntry({ id: "F-7", group: "G-1", importance: "high" }),
+  ];
+  serveWithTrace(ledger(findings, [ledgerGroup({ id: "G-1", members: ["F-2", "F-3", "F-7"] })]));
+  renderPage(<MetaplanPage />, PATH, ran, { holder: "me" });
+
+  const link = await left();
+  expect(link.textContent).toBe("Left 3 groups to look at, 2 important");
+  expect(link.getAttribute("href")).toBe("/f/atlas/findings");
+});
+
+it("drops the important count when nothing the run left is important", async () => {
+  serveWithTrace(ledger([ledgerEntry({ id: "F-1", source: from("one") })]));
+  renderPage(<MetaplanPage />, PATH, ran, { holder: "me" });
+
+  expect((await left()).textContent).toBe("Left 1 group to look at");
+});
+
+it("says nothing for a run with nothing open, or a plan that has not completed", async () => {
+  const findings = [
+    ledgerEntry({ id: "F-1", source: from("one") }),
+    ledgerEntry({ id: "F-2", source: from("two"), state: "planned" }),
+    ledgerEntry({ id: "F-3", source: from("three") }),
+  ];
+  serveWithTrace(ledger(findings));
+  const rows = [planRow("one", "done"), planRow("two", "done"), planRow("three", "running")];
+  renderPage(<MetaplanPage />, PATH, atlas({ plan_rows: rows }), { holder: "me" });
+
+  await screen.findByRole("region", { name: "Findings" });
+  expect(screen.queryByRole("link", { name: /^Left / })).toBeNull();
 });
 
 it("draws no Findings link while the ledger is empty", async () => {

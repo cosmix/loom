@@ -16,22 +16,41 @@ const SCHEMA_TRACE_TS: &str = include_str!("../../../../../web/src/plan/api/sche
 const VISION: &str = "# Demo\n\nA demo.\n\n## Specification sections\n\n| # | Section |\n\
                       | --- | --- |\n| 01 | Alpha |\n| 02 | Beta |\n| 03 | Gamma |\n";
 const SECTION_01: &str =
-    "# Alpha\n\n## One\n\nText one.\n\n## Two\n\nText two names the budget.\n\n\
-                          ## Open questions\n\n- Which flag?\n";
+    "# Alpha\n\n## One\n\nText one. (My call.)\n\n## Two\n\nText two names the budget.\n\n\
+     ## Open questions\n\n- Which flag?\n";
 const SECTION_02: &str = "# Beta\n\n## Three\n\nText three. (My call.)\n";
 const METAPLAN: &str =
     "# Engineering\n\n## 1. First (`PLAN-first.md`)\n\nCovers: section_01#one\n\n\
-                        First plan.\n\n## 2. Second (`PLAN-second.md`)\n\nCovers: section_02\n\n\
-                        Second plan.\n";
+     First plan.\n\n## 2. Second (`PLAN-second.md`)\n\nCovers: section_02\nResolves: F-5\n\n\
+     Second plan.\n";
 const PLAN: &str =
     "# First\n\nImplements: section_01#one\n\nImplements (stage:build): section_01#two\n\n\
-                    Body.\n";
+     Resolves: F-5\n\nBody.\n";
 const LEDGER: &str = "# Findings\n\n\
-    ## F-1 Rebuild ignores briefs\n\nAbout: PLAN-first.md#stage:build, section_01#two\n\
-    Evidence: Text two names the budget.\nSeverity: medium\n\
-    Source: REVIEW-PLAN-first.md#open-findings (build, 1a2b3c4d5e6f)\nStatus: open\n\n\
-    The rebuild budget counts plans but not briefs.\n\n\
-    ## F-2 Rename the flag\n\nAbout: section_02\nStatus: dismissed: not needed\n\nRename it.\n";
+    ## G-1 Rebuild budget\n\nImportance: high\n\nThe rebuild inputs should match the budget.\n\n\
+    ## G-2 Flag names\n\nImportance: normal\nPinned: yes\n\nKeep related flags consistent.\n\n\
+    ## G-3 Prior decisions\n\nImportance: low\n\nRecords from earlier reviews.\n\n\
+    ## F-1 Rebuild ignores briefs\n\nWhere: doc/product/demo/section_01.md#two\n\
+    Source: REVIEW-PLAN-first.md#open-findings (build, 1a2b3c4d5e6f)\n\
+    Group: G-1\nImportance: high\nStatus: open\n\
+    Note: The right rebuild budget depends on how operators use the briefs.\n\n\
+    The rebuild budget counts plans but omits briefs.\n\n\
+    ## F-2 Rebuild counts generated files\n\nGroup: G-1\nImportance: normal\nStatus: open\n\n\
+    Generated files should use their own budget.\n\n\
+    ## F-3 Rename the flag\n\nGroup: G-2\nImportance: high\nStatus: open\n\n\
+    The flag name should match the configuration key.\n\n\
+    ## F-4 Describe the default\n\nImportance: normal\nStatus: open\n\n\
+    Explain the default where the flag is documented.\n\n\
+    ## F-5 Show the cache hit rate\n\nGroup: G-3\nImportance: high\nStatus: open\n\n\
+    Show the cache hit rate in the summary.\n\n\
+    ## F-6 Report the cache size\n\nGroup: G-3\nStatus: open\n\n\
+    Add the cache size to the build output.\n\n\
+    ## F-7 Move the cache\n\nGroup: G-3\nStatus: dropped: not needed\n\n\
+    Move the cache to a separate directory.\n\n\
+    ## F-8 Restore the report\n\nGroup: G-3\nStatus: closed: the report is available\n\
+    Decided-by: claude\n\nThe report was missing from the build output.\n\n\
+    ## F-9 Count the briefs\n\nGroup: G-3\nStatus: duplicate of F-1\n\n\
+    Include briefs in the rebuild budget.\n";
 
 fn put(root: &Path, rel: &str, text: &str) {
     std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
@@ -52,7 +71,7 @@ fn settle_file(root: &Path, rel: &str) {
 }
 
 /// The fixture project: section 01 settled, section 02 settled and edited since, a plan with
-/// a stage line, a ledger of an open and a dismissed finding, and a section only the vision lists.
+/// a stage line, a ledger with every finding state, and a section only the vision lists.
 fn fixture_view() -> TraceView {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -61,6 +80,11 @@ fn fixture_view() -> TraceView {
     put(root, "doc/product/demo/section_02.md", SECTION_02);
     put(root, "doc/plans/demo/index.md", METAPLAN);
     put(root, "doc/plans/demo/PLAN-first.md", PLAN);
+    put(
+        root,
+        "doc/plans/demo/archive/DONE-PLAN-cache.md",
+        "# Cache\n\nImplements: none\n\nResolves: F-6\n\nReport the cache size.\n",
+    );
     put(root, "doc/plans/demo/findings.md", LEDGER);
     put(
         root,
@@ -143,34 +167,69 @@ fn the_fixture_view_shows_each_part_of_the_trace() {
             .iter()
             .any(|c| c.kind == CoverKindView::Stage && c.stage.as_deref() == Some("build"))
     }));
-    assert!(view.documents.iter().any(|d| d.my_calls == 1));
+    assert!(view
+        .documents
+        .iter()
+        .any(|d| (d.my_calls, d.open_questions) == (1, 1)));
     assert!(view
         .documents
         .iter()
         .any(|d| d.bundle == ["doc/plans/demo/briefs/first/build/r1.md"]));
-    assert!(!view.frontier.is_empty() && view.frontier.len() <= 5);
+    assert!((3..=5).contains(&view.frontier.len()));
 }
 
 #[test]
 fn the_fixture_view_shows_the_findings_of_the_trace() {
     let view = fixture_view();
-    let kinds: Vec<FindingKindView> = view
-        .findings
-        .iter()
-        .map(|f| f.finding.status.kind)
-        .collect();
-    assert_eq!(kinds, [FindingKindView::Open, FindingKindView::Dismissed]);
+    use FindingStateView::{Closed, Done, Dropped, Duplicate, Open, Planned};
+    let states: Vec<_> = view.findings.iter().map(|f| f.state).collect();
     assert_eq!(
-        view.findings[1].finding.status.detail.as_deref(),
+        states,
+        [Open, Open, Open, Open, Planned, Done, Dropped, Closed, Duplicate],
+    );
+    assert_eq!(view.findings[4].plan.as_deref(), Some("first"));
+    assert_eq!(view.findings[5].plan.as_deref(), Some("cache"));
+    assert_eq!(
+        view.findings[6].finding.status.detail.as_deref(),
         Some("not needed")
     );
-    let checks: Vec<FindingCheckKindView> = view.findings.iter().map(|f| f.check.kind).collect();
-    use FindingCheckKindView::{Unverified, Verified};
-    assert_eq!(checks, [Verified, Unverified]);
     assert_eq!(
-        view.findings[0].finding.severity,
-        Some(SeverityView::Medium)
+        view.findings[7].finding.decided_by.as_deref(),
+        Some("claude")
     );
+    assert_eq!(
+        view.findings[8].finding.status.detail.as_deref(),
+        Some("F-1")
+    );
+    assert!(view.findings[0].finding.note.is_some());
+    assert_eq!(view.finding_groups[0].members, ["F-1", "F-2"]);
+    assert_eq!(view.finding_groups[0].importance, ImportanceView::High);
+    assert_eq!(view.finding_groups[1].members, ["F-3"]);
+    assert!(view.finding_groups[1].pinned);
+    assert_eq!(view.finding_groups[1].importance, ImportanceView::Normal);
+    let loose: Vec<_> = view
+        .findings
+        .iter()
+        .filter(|f| f.finding.group.is_none())
+        .collect();
+    assert_eq!(loose.len(), 1);
+    assert_eq!(loose[0].finding.id, "F-4");
+}
+
+#[test]
+fn the_sorted_flag_requires_a_hash_of_the_current_finding_text() {
+    use crate::planning::findings::Finding;
+    use crate::planning::sections::normalized_hash;
+
+    let mut finding = Finding {
+        text: "Some text.".to_owned(),
+        ..Finding::default()
+    };
+    assert!(!FindingView::from(&finding).sorted);
+    finding.sorted = Some(settle::short_hash(&normalized_hash(&finding.text)));
+    assert!(FindingView::from(&finding).sorted);
+    finding.text.push_str(" A correction.");
+    assert!(!FindingView::from(&finding).sorted);
 }
 
 #[test]
@@ -219,7 +278,6 @@ fn all_gap_kinds() -> Vec<GapKindView> {
         GapKindView::Revised
         | GapKindView::StubChanged
         | GapKindView::UpstreamChanged
-        | GapKindView::Revisit
         | GapKindView::Settle
         | GapKindView::Uncovered
         | GapKindView::Triage => {}
@@ -229,7 +287,6 @@ fn all_gap_kinds() -> Vec<GapKindView> {
         Revised,
         StubChanged,
         UpstreamChanged,
-        Revisit,
         Settle,
         Uncovered,
         Triage,
@@ -241,9 +298,9 @@ fn all_cover_and_finding_kinds() -> (Vec<CoverKindView>, Vec<FindingKindView>) {
         (
             CoverKindView::Entry | CoverKindView::Plan | CoverKindView::Stage,
             FindingKindView::Open
-            | FindingKindView::Addressed
-            | FindingKindView::Unaddressed
-            | FindingKindView::Dismissed,
+            | FindingKindView::Dropped
+            | FindingKindView::Closed
+            | FindingKindView::Duplicate,
         ) => {}
     }
     (
@@ -254,26 +311,27 @@ fn all_cover_and_finding_kinds() -> (Vec<CoverKindView>, Vec<FindingKindView>) {
         ],
         vec![
             FindingKindView::Open,
-            FindingKindView::Addressed,
-            FindingKindView::Unaddressed,
-            FindingKindView::Dismissed,
+            FindingKindView::Dropped,
+            FindingKindView::Closed,
+            FindingKindView::Duplicate,
         ],
     )
 }
 
-fn all_severities_and_checks() -> (Vec<SeverityView>, Vec<FindingCheckKindView>) {
-    use FindingCheckKindView::{Duplicate, Stale, Unverified, Verified};
-    match (SeverityView::High, Verified) {
-        (
-            SeverityView::High | SeverityView::Medium | SeverityView::Low,
-            Duplicate | Unverified | Stale | Verified,
-        ) => {}
+fn all_importances() -> Vec<ImportanceView> {
+    use ImportanceView::{High, Low, Normal};
+    match High {
+        High | Normal | Low => {}
     }
-    use SeverityView::*;
-    (
-        vec![High, Medium, Low],
-        vec![Duplicate, Unverified, Stale, Verified],
-    )
+    vec![High, Normal, Low]
+}
+
+fn all_finding_states() -> Vec<FindingStateView> {
+    use FindingStateView::{Closed, Done, Dropped, Duplicate, Open, Planned};
+    match Open {
+        Open | Planned | Done | Dropped | Closed | Duplicate => {}
+    }
+    vec![Open, Planned, Done, Dropped, Closed, Duplicate]
 }
 
 #[test]
@@ -292,9 +350,20 @@ fn trace_enum_wire_values_are_in_trace_schema() {
     let (covers, findings) = all_cover_and_finding_kinds();
     assert_all_in_source(ts, &covers, "CoverKindView", "COVER_KINDS", None);
     assert_all_in_source(ts, &findings, "FindingKindView", "FINDING_KINDS", None);
-    let (severities, checks) = all_severities_and_checks();
-    assert_all_in_source(ts, &severities, "SeverityView", "SEVERITIES", None);
-    assert_all_in_source(ts, &checks, "FindingCheckKindView", "FINDING_CHECKS", None);
+    assert_all_in_source(
+        ts,
+        &all_importances(),
+        "ImportanceView",
+        "IMPORTANCES",
+        None,
+    );
+    assert_all_in_source(
+        ts,
+        &all_finding_states(),
+        "FindingStateView",
+        "FINDING_STATES",
+        None,
+    );
 }
 
 #[test]

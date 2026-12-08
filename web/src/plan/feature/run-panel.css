@@ -1,7 +1,8 @@
 /*
  * The run on the metaplan page (`run-panel.tsx`) is two rows of the heading's ledger
  * (concept/header-ledger.css). What it adds: the dashboard link, drawn as the ledger's state
- * button (`DashboardLink` is a bare link; ui/DESIGN.md, Buttons).
+ * button (`DashboardLink` is a bare link; ui/DESIGN.md, Buttons), and the link on the line that
+ * says what the newest completed run left (the passage line's link, trace/trace.css).
  */
 [data-loom-plan] .header-ledger__dashboard > a {
   display: inline-flex;
@@ -25,6 +26,22 @@
 }
 
 [data-loom-plan] .header-ledger__dashboard > a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-loom-plan] .run-leftovers {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+[data-loom-plan] .run-leftovers:hover {
+  text-decoration-color: currentColor;
+}
+
+[data-loom-plan] .run-leftovers:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

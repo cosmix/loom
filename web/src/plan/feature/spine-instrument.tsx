@@ -145,12 +145,11 @@ function FindingsFrom({ sources }: { sources: FindingsSource[] }) {
 }
 
 function FindingsFoot({ reading }: { reading: FindingsReading }) {
-  const { sources, decided, open, unverified } = reading;
+  const { sources, decided } = reading;
   if (sources.length === 0) return <>no run review has filed any yet</>;
   return (
     <>
       <FindingsFrom sources={sources} />
-      {open > 0 && unverified > 0 && <> · {unverified} to verify</>}
       {decided > 0 && <> · {decided} decided</>}
     </>
   );
@@ -160,16 +159,13 @@ function FindingsFoot({ reading }: { reading: FindingsReading }) {
 function figureOf(instrument: Instrument): ReactNode {
   if (instrument.reading === null) return null;
   if (instrument.id === "findings") {
-    const { open, unverified } = instrument.reading;
-    // Findings that wait to be verified are not "open" (an address run does not take them), but the
-    // well must not read all clear while they sit in the To verify lane.
-    if (open === 0 && unverified === 0) {
+    const { open } = instrument.reading;
+    if (open === 0) {
       return <span className="plan-spine__instrument-clear">all clear</span>;
     }
     return (
       <span className="plan-spine__instrument-figure" data-tone="warning">
-        {open > 0 ? open : unverified}{" "}
-        <span className="plan-spine__instrument-suffix">{open > 0 ? "open" : "to verify"}</span>
+        {open} <span className="plan-spine__instrument-suffix">open</span>
       </span>
     );
   }
@@ -214,9 +210,7 @@ export function InstrumentWell({
 }) {
   const footId = useId();
   const Icon = INSTRUMENT_GLYPHS[instrument.id];
-  const waiting =
-    instrument.id === "findings" &&
-    (instrument.reading?.open ?? 0) + (instrument.reading?.unverified ?? 0) > 0;
+  const waiting = instrument.id === "findings" && (instrument.reading?.open ?? 0) > 0;
   const figure = figureOf(instrument);
   const foot = footOf(instrument);
   return (

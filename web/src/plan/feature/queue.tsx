@@ -4,16 +4,10 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { ChecklistView, OfferView } from "@/plan/api/schema";
-import { sessionAtom } from "@/plan/chat/model";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { SentenceText } from "@/plan/concept/sentence-text";
 import { paceOfferIds, type GapScope } from "@/plan/feature/page-offer";
-import {
-  teamDocument,
-  teamWords,
-  type TeamDocument,
-  type TeamWords,
-} from "@/plan/feature/team-model";
+import { teamDocument, type TeamDocument } from "@/plan/feature/team-model";
 import { useActiveTeam } from "@/plan/feature/use-active-team";
 import { featureHref } from "@/plan/feature/use-feature";
 import { docsRoot } from "@/plan/files/docs-root";
@@ -162,18 +156,17 @@ function teamStatus(doc: TeamDocument): { icon: Glyph; tone?: string } {
  * written file (a teammate is still editing it), and a document the checklist does not yet list
  * as written reads Queued or Drafted, never Missing.
  */
-function RowStatus(props: { row: QueueRow; doc: TeamDocument | null; words: TeamWords }) {
-  const { row, doc, words } = props;
+function RowStatus({ row, doc }: { row: QueueRow; doc: TeamDocument | null }) {
   const team = doc !== null && (doc.state === "Drafting" || !row.written) ? doc : null;
   return (
     <>
       {team?.state === "Drafting" ? (
         <span className="plan-status plan-fine">
           <StateMark kind="drafting" />
-          {words.state[team.state]}
+          {team.state}
         </span>
       ) : team ? (
-        <Status {...teamStatus(team)}>{words.state[team.state]}</Status>
+        <Status {...teamStatus(team)}>{team.state}</Status>
       ) : (
         <Status icon={row.icon} tone={row.tone}>
           <Untrusted text={row.state} />
@@ -213,8 +206,6 @@ const QUEUE_SCOPE: Record<QueueKind, GapScope> = {
 
 export function Queue({ checklist, kind }: { checklist: ChecklistView; kind: QueueKind }) {
   const active = useActiveTeam(checklist.feature);
-  // The panel's words: an address run edits documents that exist, a draft run drafts them.
-  const words = teamWords(useAtomValue(sessionAtom)?.offer);
   const rows = queueRows(checklist, kind);
   if (rows.length === 0) return null;
   const drawn = paceOfferIds(checklist, QUEUE_SCOPE[kind]);
@@ -245,7 +236,7 @@ export function Queue({ checklist, kind }: { checklist: ChecklistView; kind: Que
             </span>
             <span className="plan-queue__side">
               <span className="plan-queue__status">
-                <RowStatus row={row} doc={doc} words={words} />
+                <RowStatus row={row} doc={doc} />
               </span>
               <span className="plan-queue__action">
                 <RowAction row={row} drawn={drawn} held={running || doc !== null} />

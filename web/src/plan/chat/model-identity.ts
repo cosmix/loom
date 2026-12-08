@@ -1,4 +1,4 @@
-import type { ChatSnapshot } from "@/plan/api/schema-chat";
+import type { AnyAttachmentInput, ChatSnapshot } from "@/plan/api/schema-chat";
 import { attachmentAddress, quoteLines } from "./format-attachments";
 
 /** The control set plan 7 strips (plan_session/input.rs `sanitize`): C0 but tab and newline, DEL, C1. */
@@ -13,8 +13,51 @@ type Projected = {
   summary_sentence: string | null;
   lines: readonly [number, number] | null;
   quote: string;
+  findings?: { feature: string; ids: readonly string[]; group: string | null };
 };
 export type MessageContent = { text: string; attachments?: readonly Projected[] };
+
+export type PendingSend = { text: string; attachments?: AnyAttachmentInput[] };
+
+/** The fields a file or findings input does not carry on the wire. */
+const NO_PASSAGE = {
+  path: "",
+  anchor: null,
+  stage: null,
+  summary_sentence: null,
+  lines: null,
+  quote: "",
+} as const;
+
+function projected(input: AnyAttachmentInput): Projected {
+  if (input.kind === "file") return { kind: input.kind, ...NO_PASSAGE };
+  if (input.kind === "findings") {
+    const { kind, ...findings } = input;
+    return { kind, ...NO_PASSAGE, findings };
+  }
+  return input;
+}
+
+/** The send as `messageIdentity` reads it: file and findings inputs take their chip's identity. */
+export function contentOf(send: PendingSend): MessageContent {
+  return { text: send.text, attachments: send.attachments?.map(projected) };
+}
+
+/**
+ * A delivered findings chip has the ledger's path and the findings' text, which the browser never
+ * had when it sent the ids, so both sides compare by the scope alone.
+ */
+function attachmentIdentity(attachment: Projected) {
+  const { findings } = attachment;
+  if (findings) return [attachment.kind, findings.feature, findings.ids, findings.group];
+  return [
+    attachment.kind,
+    attachment.path,
+    attachmentAddress(attachment),
+    attachment.lines,
+    deliveredQuote(attachment.quote),
+  ];
+}
 
 /**
  * The quote as the transcript's item carries it: format.rs cuts it at 2,000 characters (a cut quote
@@ -35,16 +78,7 @@ const deliveredQuote = (quote: string) => quoteLines(quote).join("\n").replace(C
  * matcher goes through this.
  */
 export const messageIdentity = ({ text, attachments = [] }: MessageContent) =>
-  JSON.stringify([
-    text.replace(CONTROLS, ""),
-    attachments.map((attachment) => [
-      attachment.kind,
-      attachment.path,
-      attachmentAddress(attachment),
-      attachment.lines,
-      deliveredQuote(attachment.quote),
-    ]),
-  ]);
+  JSON.stringify([text.replace(CONTROLS, ""), attachments.map(attachmentIdentity)]);
 export const sameMessage = (a: MessageContent, b: MessageContent) =>
   messageIdentity(a) === messageIdentity(b);
 

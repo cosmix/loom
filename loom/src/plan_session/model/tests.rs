@@ -23,6 +23,7 @@ fn attachment() -> Attachment {
         changed_since_selected: true,
         locked: Some(LockedTag::Running),
         file: None,
+        findings: None,
     }
 }
 

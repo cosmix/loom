@@ -2,7 +2,6 @@ import { atom } from "jotai/vanilla";
 import { useEffect } from "react";
 
 import type {
-  AnyAttachmentInput,
   ChatDelta,
   ChatFrame,
   ChatSnapshot,
@@ -13,11 +12,13 @@ import type {
 import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import {
+  contentOf,
   isQueued,
   messageIdentity,
   queuedIds,
   sameMessage,
   type MessageContent,
+  type PendingSend,
 } from "./model-identity";
 import {
   applyRoomFrame,
@@ -47,29 +48,8 @@ export const pendingPermissionsAtom = atom((get) =>
 );
 export const queueReturnedAtom = atom<string[]>([]);
 
-export type PendingSend = { text: string; attachments?: AnyAttachmentInput[] };
+export { contentOf, type PendingSend };
 
-/**
- * A file chip in the transcript has no path, anchor or quote, and a file input on the wire has
- * none of those fields; this is the one shape both reduce to for comparing messages.
- */
-const FILE_IDENTITY = {
-  kind: "file",
-  path: "",
-  anchor: null,
-  stage: null,
-  summary_sentence: null,
-  lines: null,
-  quote: "",
-} as const;
-
-/** The send as `messageIdentity` reads it: file inputs take the file chip's identity. */
-export function contentOf(send: PendingSend): MessageContent {
-  return {
-    text: send.text,
-    attachments: send.attachments?.map((a) => (a.kind === "file" ? FILE_IDENTITY : a)),
-  };
-}
 /**
  * `known` is how many identical messages the current chat's transcript and queue already showed
  * when the send was issued, `knownPrevious` how many the previous chat showed (absent means

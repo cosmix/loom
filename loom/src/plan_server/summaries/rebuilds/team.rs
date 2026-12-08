@@ -2,9 +2,7 @@
 //! once, then the product overview over them, with no quiet period and no large-rebuild question.
 //!
 //! "Draft all with a team" is the user's request for those documents, so the end of the run
-//! counts as a press of their summaries. Only a draft run's scope (`TeamRun::Draft`) does this:
-//! an address run edits documents that exist, so their summaries take the background path, its
-//! quiet period and its large-rebuild question.
+//! counts as a press of their summaries. Only a draft run's scope (`TeamRun::Draft`) does this.
 //!
 //! The run settles on a report of the lead, a turn end or the session going idle or ending, when
 //! no teammate is working by then. A teammate going idle settles nothing: that idle wakes the lead
@@ -155,8 +153,7 @@ impl Rebuilds {
         }
     }
 
-    /// The documents of `session`'s draft-team scope; `None` for any other session, an address
-    /// run's included.
+    /// The documents of `session`'s draft-team scope; `None` for any other session.
     fn team_documents(&self, session: &str) -> Option<Vec<PathBuf>> {
         let env = self.env.as_ref()?;
         let dir = SessionDir::new(env.runtime.sessions.join(session));

@@ -1,10 +1,10 @@
-import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
+import { traceViewSchema, type FindingState, type TraceView } from "@/plan/api/schema-trace";
 import { samplePath } from "@/plan/help/sample";
 
 // The trace behind the Help scene's spine, so its Coverage and Findings wells show readings
 // without a request. It matches the scene's checklist (`getting-around-scene.tsx`): five written
 // sections and a stub, and two plans. Two headings are covered by no plan (sections 03 and 04),
-// two findings are open and two decided, three of them from one run review.
+// two findings are open (one group of them) and two decided, three from one run review.
 
 const FEATURE = "atlas";
 const LOOP_FILE = `plans/${FEATURE}/PLAN-atlas-01-loop.md`;
@@ -70,24 +70,38 @@ function heading(number: string, anchor: string, plan: string | null) {
   };
 }
 
-/** A verified finding with no About nodes: the spine's well reads only status and check. */
-function finding(id: string, title: string, kind: string, source: string | null) {
+/** A finding as the spine's well reads it: its trace state and who filed it. */
+function finding(id: string, title: string, state: FindingState, source: string | null) {
+  const kind = state === "dropped" ? "dropped" : "open";
   return {
     finding: {
       id,
       title,
-      about: [],
-      evidence: null,
-      severity: "medium",
-      source,
-      status: { kind, detail: kind === "open" ? null : "sample" },
       text: title,
+      where: null,
+      source,
+      group: state === "open" ? "G-1" : null,
+      importance: "normal",
+      status: { kind, detail: kind === "open" ? null : "sample" },
+      decided_by: null,
+      note: null,
+      sorted: true,
+      pinned: false,
     },
-    about: [],
-    check: { kind: "verified", duplicate_of: null },
-    changed: [],
+    state,
+    plan: state === "done" ? "atlas-02-sync" : null,
+    heading: null,
   };
 }
+
+const SAMPLE_GROUP = {
+  id: "G-1",
+  title: "What search and pinning lose",
+  summary: "Archived and pinned work drops out of view.",
+  importance: "normal",
+  pinned: false,
+  members: ["F-1", "F-2"],
+};
 
 /** The trace the spine reads, built when a scene mounts so its paths follow the docs root. */
 export function sampleTrace(): TraceView {
@@ -118,9 +132,10 @@ export function sampleTrace(): TraceView {
     findings: [
       finding("F-1", "Search ignores archived work", "open", RUN_SOURCE),
       finding("F-2", "Pinned maps lose their order", "open", RUN_SOURCE),
-      finding("F-3", "Rename the sync flag", "addressed", RUN_SOURCE),
-      finding("F-4", "Settings copy is long", "dismissed", null),
+      finding("F-3", "Rename the sync flag", "done", RUN_SOURCE),
+      finding("F-4", "Settings copy is long", "dropped", null),
     ],
+    finding_groups: [SAMPLE_GROUP],
     gaps: [],
     frontier: [],
     problems: [],

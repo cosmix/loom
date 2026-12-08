@@ -1,146 +1,126 @@
-import { useAtomValue } from "jotai/react";
-import { X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useStore } from "jotai/react";
+import { useId } from "react";
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { authorBlockReasonAtom } from "@/plan/state/atoms";
-import { ActionError } from "@/plan/ui/action-error";
+import { Untrusted } from "@/plan/chat/visible-controls";
+import { discussFindings, PLAN_A_FIX_TEXT, scopeLabel } from "@/plan/findings-chat/discuss";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { plural } from "@/plan/ui/plural";
 
-import { BULK_MAX, setFindingsStatus } from "./findings-actions";
-import { ADDRESSING, DismissForm, useSetStatus, type Context } from "./findings-controls";
+import { overLimit, scopeGate, type MoveTarget } from "./findings-actions";
+import { sendMove, useLedgerWrite, type FindingsContext, type Send } from "./findings-context";
+import { focused } from "./findings-focus";
+import { ActionMenu, MoveItems } from "./findings-menu";
 import type { Selection } from "./findings-selection";
 
 import "./findings-select.css";
 
-// Dismissing several findings at once: a checkbox on each card of the lanes that wait on the
-// reader, a bar that names the selection and opens one reason form, and ONE `status-many` request
-// for all of them (a request per finding would conflict on the ledger hash after the first write).
+// The bar at the foot of the list while anything is ticked: Discuss in chat, Plan a fix, Drop and
+// Move to group over the ticked findings, whichever blocks they sit in.
 
-/** A checkbox; `name` is its accessible name when no `children` label it. */
-export function PickBox(props: {
-  checked: boolean;
-  /** Some but not all of a group are ticked. */
-  mixed?: boolean;
-  name?: string;
-  onChange: (on: boolean) => void;
-  children?: ReactNode;
-}) {
-  const { checked, mixed = false, name, onChange, children } = props;
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (input.current) input.current.indeterminate = mixed;
-  }, [mixed]);
-  return (
-    <label className="findings-pick">
-      <input
-        ref={input}
-        type="checkbox"
-        checked={checked}
-        aria-label={name}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      {children}
-    </label>
-  );
+interface BarProps {
+  ctx: FindingsContext;
+  selection: Selection;
+  send: Send;
+  /** The element that says why the bar's actions are blocked. */
+  reasonId: string;
 }
 
-/** The dialog's body: it mounts with the dialog, so a failure never outlives one dismissal. */
-function DismissBody(
-  props: Context & { ids: readonly string[]; onDismissed: () => void; onDone: () => void },
-) {
-  const { feature, ledger, ids, onDismissed, onDone } = props;
-  const [failure, setFailure] = useState<string | null>(null);
-  const { busy, set } = useSetStatus(feature, ledger, setFailure);
-  const dismiss = async (reason: string) => {
-    const status = { kind: "dismissed", detail: reason } as const;
-    if (!(await set((hash) => setFindingsStatus(feature, ids, hash, status)))) return;
-    onDismissed();
-    onDone();
-  };
+function ChatButtons({ ctx, selection, reasonId }: BarProps) {
+  const store = useStore();
+  const { ids } = selection;
+  const scope = { feature: ctx.feature, ids, group: null, label: scopeLabel(ids, null) };
+  const shared = {
+    size: "sm",
+    ...scopeGate(ids.length, ctx.gate.reason, reasonId, reasonId),
+  } as const;
   return (
     <>
-      <DialogTitle className="findings-bulk__title">
-        Dismiss {plural(ids.length, "finding")}
-      </DialogTitle>
-      <DialogDescription className="findings-bulk__note">
-        One reason is recorded on every one of them. Reopen a finding to put it back.
-      </DialogDescription>
-      <DismissForm
-        busy={busy}
-        ledger={ledger}
-        onConfirm={(reason) => void dismiss(reason)}
-        onCancel={onDone}
-      />
-      {failure !== null && <ActionError message={failure} />}
+      <DisabledReason {...shared} onClick={() => discussFindings(store, scope)}>
+        Discuss in chat
+      </DisabledReason>
+      <DisabledReason
+        {...shared}
+        look="quiet"
+        onClick={() => discussFindings(store, scope, { prefill: PLAN_A_FIX_TEXT })}
+      >
+        Plan a fix
+      </DisabledReason>
     </>
   );
 }
 
-/**
- * The one reason form for the findings that were selected when it opened, in a dialog over the
- * board. `asked` is that snapshot; only the ones `live` still holds are dismissed, so a retry
- * after a reload never writes to a finding that left its lane. The dialog closes when none is left.
- */
-function DismissSelected(
-  props: Context & {
-    asked: readonly string[];
-    live: readonly string[];
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onDismissed: () => void;
-  },
-) {
-  const { asked, live, open, onOpenChange, onDismissed, ...context } = props;
-  const ids = asked.filter((id) => live.includes(id));
-  const empty = ids.length === 0;
-  useEffect(() => {
-    if (open && empty) onOpenChange(false);
-  }, [open, empty, onOpenChange]);
+function MoveButton({ ctx, selection, send, reasonId }: BarProps) {
+  const { ids, tooMany } = selection;
+  const done = selection.clear;
+  const move = async (to: MoveTarget) => {
+    const { hash } = ctx.ledger;
+    if (hash === null) return;
+    if (await sendMove(ctx, send, { ids, hash, to })) done();
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        data-loom-plan=""
-        className="findings-bulk"
-        onCloseAutoFocus={(event) => {
-          // The bar is gone once its findings are dismissed; focus goes to the board's first card.
-          event.preventDefault();
-          const card = document.querySelector<HTMLElement>(".findings-card > button");
-          (document.querySelector<HTMLElement>(".findings-bar button") ?? card)?.focus();
-        }}
-      >
-        <DismissBody
-          {...context}
+    <ActionMenu
+      face="Move to group"
+      blocked={tooMany || ctx.gate.writeReason !== null}
+      describedBy={reasonId}
+    >
+      {(handOff) => (
+        <MoveItems
           ids={ids}
-          onDismissed={onDismissed}
-          onDone={() => onOpenChange(false)}
+          groups={ctx.trace.finding_groups}
+          onPick={(group) => void move({ group })}
+          onNew={() => ctx.ask({ kind: "new-group", ids, send, done, from: handOff() })}
         />
-      </DialogContent>
-    </Dialog>
+      )}
+    </ActionMenu>
   );
 }
 
-/**
- * The bar under the board while findings are selected: how many, Dismiss them, or clear the
- * selection. It stays in view while the lanes scroll; a card that takes focus scrolls clear of it
- * (`findings-select.css`).
- */
-export function SelectionBar(props: Context & { selection: Selection }) {
-  const { selection, ...context } = props;
-  const [open, setOpen] = useState(false);
-  const [asked, setAsked] = useState<readonly string[]>([]);
-  const authorBlock = useAtomValue(authorBlockReasonAtom);
-  const count = selection.ids.length;
-  const blocked =
-    authorBlock ??
-    (context.addressing ? ADDRESSING : null) ??
-    (selection.tooMany ? `Select at most ${BULK_MAX} findings to dismiss at once` : null);
-  const ask = () => {
-    setAsked(selection.ids);
-    setOpen(true);
+function Bar(props: BarProps & { failure: string | null }) {
+  const { ctx, selection, send, reasonId, failure } = props;
+  const { ids } = selection;
+  const over = overLimit(ids.length);
+  const drop = () => ctx.ask({ kind: "drop", ids, send, done: selection.clear, from: focused() });
+  const clear = () => {
+    const settle = ctx.follow(ids);
+    selection.clear();
+    settle("Selection cleared");
   };
+  // Over the limit the bar says so itself; any other block is the page's, drawn under its head.
+  const described = over === null ? ctx.gate.reasonId : reasonId;
+  const shared = { ...props, reasonId: described };
+  return (
+    <div className="maps-actions findings-bar" role="region" aria-label="Selected findings">
+      <span className="findings-bar__count">{ids.length} selected</span>
+      <ChatButtons {...shared} />
+      <DisabledReason
+        look="quiet"
+        size="sm"
+        {...scopeGate(ids.length, ctx.gate.openReason, ctx.gate.reasonId, reasonId)}
+        onClick={drop}
+      >
+        Drop
+      </DisabledReason>
+      <MoveButton {...shared} />
+      <DisabledReason look="quiet" size="sm" reason={null} onClick={clear}>
+        Clear
+      </DisabledReason>
+      {over !== null && (
+        <span id={reasonId} className="plan-fine findings-bar__line">
+          {over}
+        </span>
+      )}
+      <div role="status" className="findings-failure findings-bar__line">
+        {failure !== null && <Untrusted text={failure} />}
+      </div>
+    </div>
+  );
+}
+
+export function SelectionBar({ ctx, selection }: { ctx: FindingsContext; selection: Selection }) {
+  const { failure, send, reset } = useLedgerWrite(ctx.feature, ctx.ledger.refresh);
+  const reasonId = useId();
+  const count = selection.ids.length;
+  // The bar stays mounted: a failure belongs to the selection it was about, and goes with it.
+  if (count === 0 && failure !== null) reset();
   return (
     <>
       {/* Mounted before the first tick, so "1 selected" is announced: a live region that appears
@@ -149,25 +129,8 @@ export function SelectionBar(props: Context & { selection: Selection }) {
         {count > 0 ? `${count} selected` : ""}
       </span>
       {count > 0 && (
-        <div className="findings-bar" role="region" aria-label="Selected findings">
-          <span className="findings-bar__count">{count} selected</span>
-          <DisabledReason look="secondary" reason={blocked} reasonPlacement="inline" onClick={ask}>
-            <X aria-hidden="true" />
-            Dismiss {count} selected
-          </DisabledReason>
-          <DisabledReason look="quiet" reason={null} onClick={selection.clear}>
-            Clear selection
-          </DisabledReason>
-        </div>
+        <Bar ctx={ctx} selection={selection} send={send} reasonId={reasonId} failure={failure} />
       )}
-      <DismissSelected
-        {...context}
-        asked={asked}
-        live={selection.ids}
-        open={open}
-        onOpenChange={setOpen}
-        onDismissed={selection.clear}
-      />
     </>
   );
 }

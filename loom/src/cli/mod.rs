@@ -19,4 +19,6 @@ mod types_stage;
 pub use dispatch::dispatch;
 pub use types::Cli;
 pub(crate) use types_memory::{AnnotateArgs, BootstrapArgs, KnowledgeContextArgs};
-pub use types_ops::{PlanServeArgs, SummaryCommands};
+pub use types_ops::{
+    FindingStatusArg, FindingsCommands, ImportanceArg, PlanServeArgs, SummaryCommands,
+};

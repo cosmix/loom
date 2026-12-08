@@ -109,6 +109,29 @@ fn review_item_line_escapes_the_name_and_collapses_the_text() {
 }
 
 #[test]
+fn selected_memory_evidence_round_trips_into_review_items() {
+    use crate::planning::run_review::{review_items, ReviewSection};
+
+    let stages = stages(&[("build", "Build")]);
+    let mut with_refs = entry(MemoryEntryType::Suggestion, "Fix the parser");
+    with_refs.evidence = ["src/a,b.rs:3", "src/ok.ts:4", "docs/x.md"]
+        .map(str::to_owned)
+        .to_vec();
+    let prose = "Check the parser (evidence: see the log)";
+    let journals = Journals::from([(
+        "build".to_owned(),
+        vec![with_refs, entry(MemoryEntryType::Suggestion, prose)],
+    )]);
+    let doc = findings(&stages, &journals);
+    let items = review_items(&doc, ReviewSection::OpenFindings);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].text, "Fix the parser");
+    assert_eq!(items[0].evidence, ["src/ok.ts:4", "docs/x.md"]);
+    assert_eq!(items[1].text, prose);
+    assert!(items[1].evidence.is_empty());
+}
+
+#[test]
 fn a_multi_line_stage_name_stays_one_bullet_the_parser_reads_back() {
     use crate::planning::run_review::{review_items, ReviewSection};
     let line = review_item_line("Wire the\n  *bridge*", "wire", "done");

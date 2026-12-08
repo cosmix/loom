@@ -35,6 +35,14 @@ export function ChipMark({ attachment }: { attachment: LabelInput }): JSX.Elemen
   );
   const colour =
     chip?.colour ?? summary?.colour ?? (page?.path === attachment.path ? page.colour : null);
+  // A findings scope is no document: it takes the review's mark in the row's own colour.
+  if (attachment.kind === "findings") {
+    return (
+      <span aria-hidden="true" className="chat-chip-glyph">
+        <DOC_KIND_GLYPHS.review />
+      </span>
+    );
+  }
   if (kind === null || !Object.hasOwn(DOC_KIND_GLYPHS, kind)) return null;
   const docKind = kind as keyof typeof DOC_KIND_GLYPHS;
   const Glyph = DOC_KIND_GLYPHS[docKind];

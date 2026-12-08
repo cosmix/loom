@@ -33,10 +33,10 @@
       "number": 1,
       "slug": null,
       "bundle": [],
-      "my_calls": 0,
+      "my_calls": 1,
       "open_questions": 1,
       "current": {
-        "body": "16594f5ca5e4",
+        "body": "da19d6c93268",
         "stub": "95ad245d46ad",
         "upstream": null
       }
@@ -99,7 +99,7 @@
       "my_calls": 0,
       "open_questions": 0,
       "current": {
-        "body": "2d4fe8c9bbc9",
+        "body": "fea8cf09048e",
         "stub": null,
         "upstream": null
       }
@@ -123,9 +123,9 @@
       "my_calls": 0,
       "open_questions": 0,
       "current": {
-        "body": "6c1e81b2925f",
+        "body": "84828d9595de",
         "stub": "4195db5d1230",
-        "upstream": "50e0d0d3d051"
+        "upstream": "7a168ec382c9"
       }
     },
     {
@@ -146,7 +146,26 @@
       "open_questions": 0,
       "current": {
         "body": "e3b0c44298fc",
-        "stub": "9385dfb89ae3",
+        "stub": "cd4cfc828693",
+        "upstream": null
+      }
+    },
+    {
+      "path": "doc/plans/demo/archive/DONE-PLAN-cache.md",
+      "role": "plan",
+      "title": "Cache",
+      "progress": "done",
+      "settle": "draft",
+      "settleable": false,
+      "stub": null,
+      "number": null,
+      "slug": "cache",
+      "bundle": [],
+      "my_calls": 0,
+      "open_questions": 0,
+      "current": {
+        "body": "8528542a8fcf",
+        "stub": null,
         "upstream": null
       }
     }
@@ -204,9 +223,7 @@
           "stage": null
         }
       ],
-      "findings": [
-        "F-2"
-      ]
+      "findings": []
     },
     {
       "path": "doc/product/demo/section_02.md",
@@ -221,9 +238,7 @@
           "stage": null
         }
       ],
-      "findings": [
-        "F-2"
-      ]
+      "findings": []
     }
   ],
   "entries": [
@@ -237,9 +252,6 @@
           "path": "doc/product/demo/section_01.md",
           "anchor": "one"
         }
-      ],
-      "revisit": [
-        "F-1"
       ]
     },
     {
@@ -252,8 +264,7 @@
           "path": "doc/product/demo/section_02.md",
           "anchor": null
         }
-      ],
-      "revisit": []
+      ]
     }
   ],
   "findings": [
@@ -261,58 +272,239 @@
       "finding": {
         "id": "F-1",
         "title": "Rebuild ignores briefs",
-        "about": [
-          "PLAN-first.md#stage:build",
-          "section_01#two"
-        ],
-        "evidence": "Text two names the budget.",
-        "severity": "medium",
+        "text": "The rebuild budget counts plans but omits briefs.",
+        "where": "doc/product/demo/section_01.md#two",
         "source": "REVIEW-PLAN-first.md#open-findings (build, 1a2b3c4d5e6f)",
+        "group": "G-1",
+        "importance": "high",
         "status": {
           "kind": "open",
           "detail": null
         },
-        "text": "The rebuild budget counts plans but not briefs."
+        "decided_by": null,
+        "note": "The right rebuild budget depends on how operators use the briefs.",
+        "sorted": false,
+        "pinned": false
       },
-      "about": [
-        {
-          "path": "doc/product/demo/section_01.md",
-          "anchor": "two"
-        }
-      ],
-      "check": {
-        "kind": "verified",
-        "duplicate_of": null
-      },
-      "changed": []
+      "state": "open",
+      "plan": null,
+      "heading": {
+        "path": "doc/product/demo/section_01.md",
+        "anchor": "two"
+      }
     },
     {
       "finding": {
         "id": "F-2",
-        "title": "Rename the flag",
-        "about": [
-          "section_02"
-        ],
-        "evidence": null,
-        "severity": null,
+        "title": "Rebuild counts generated files",
+        "text": "Generated files should use their own budget.",
+        "where": null,
         "source": null,
+        "group": "G-1",
+        "importance": "normal",
         "status": {
-          "kind": "dismissed",
+          "kind": "open",
+          "detail": null
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "open",
+      "plan": null,
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-3",
+        "title": "Rename the flag",
+        "text": "The flag name should match the configuration key.",
+        "where": null,
+        "source": null,
+        "group": "G-2",
+        "importance": "high",
+        "status": {
+          "kind": "open",
+          "detail": null
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "open",
+      "plan": null,
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-4",
+        "title": "Describe the default",
+        "text": "Explain the default where the flag is documented.",
+        "where": null,
+        "source": null,
+        "group": null,
+        "importance": "normal",
+        "status": {
+          "kind": "open",
+          "detail": null
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "open",
+      "plan": null,
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-5",
+        "title": "Show the cache hit rate",
+        "text": "Show the cache hit rate in the summary.",
+        "where": null,
+        "source": null,
+        "group": "G-3",
+        "importance": "high",
+        "status": {
+          "kind": "open",
+          "detail": null
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "planned",
+      "plan": "first",
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-6",
+        "title": "Report the cache size",
+        "text": "Add the cache size to the build output.",
+        "where": null,
+        "source": null,
+        "group": "G-3",
+        "importance": "normal",
+        "status": {
+          "kind": "open",
+          "detail": null
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "done",
+      "plan": "cache",
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-7",
+        "title": "Move the cache",
+        "text": "Move the cache to a separate directory.",
+        "where": null,
+        "source": null,
+        "group": "G-3",
+        "importance": "normal",
+        "status": {
+          "kind": "dropped",
           "detail": "not needed"
         },
-        "text": "Rename it."
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
       },
-      "about": [
-        {
-          "path": "doc/product/demo/section_02.md",
-          "anchor": null
-        }
-      ],
-      "check": {
-        "kind": "unverified",
-        "duplicate_of": null
+      "state": "dropped",
+      "plan": null,
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-8",
+        "title": "Restore the report",
+        "text": "The report was missing from the build output.",
+        "where": null,
+        "source": null,
+        "group": "G-3",
+        "importance": "normal",
+        "status": {
+          "kind": "closed",
+          "detail": "the report is available"
+        },
+        "decided_by": "claude",
+        "note": null,
+        "sorted": false,
+        "pinned": false
       },
-      "changed": []
+      "state": "closed",
+      "plan": null,
+      "heading": null
+    },
+    {
+      "finding": {
+        "id": "F-9",
+        "title": "Count the briefs",
+        "text": "Include briefs in the rebuild budget.",
+        "where": null,
+        "source": null,
+        "group": "G-3",
+        "importance": "normal",
+        "status": {
+          "kind": "duplicate",
+          "detail": "F-1"
+        },
+        "decided_by": null,
+        "note": null,
+        "sorted": false,
+        "pinned": false
+      },
+      "state": "duplicate",
+      "plan": null,
+      "heading": null
+    }
+  ],
+  "finding_groups": [
+    {
+      "id": "G-1",
+      "title": "Rebuild budget",
+      "summary": "The rebuild inputs should match the budget.",
+      "importance": "high",
+      "pinned": false,
+      "members": [
+        "F-1",
+        "F-2"
+      ]
+    },
+    {
+      "id": "G-2",
+      "title": "Flag names",
+      "summary": "Keep related flags consistent.",
+      "importance": "normal",
+      "pinned": true,
+      "members": [
+        "F-3"
+      ]
+    },
+    {
+      "id": "G-3",
+      "title": "Prior decisions",
+      "summary": "Records from earlier reviews.",
+      "importance": "low",
+      "pinned": false,
+      "members": [
+        "F-5",
+        "F-6",
+        "F-7",
+        "F-8",
+        "F-9"
+      ]
     }
   ],
   "gaps": [
@@ -323,14 +515,6 @@
         "anchor": null
       },
       "count": null
-    },
-    {
-      "kind": "revisit",
-      "node": {
-        "path": "doc/plans/demo/PLAN-first.md",
-        "anchor": null
-      },
-      "count": 1
     },
     {
       "kind": "settle",
@@ -359,12 +543,12 @@
       "count": null
     },
     {
-      "kind": "revisit",
+      "kind": "settle",
       "node": {
         "path": "doc/plans/demo/PLAN-first.md",
         "anchor": null
       },
-      "count": 1
+      "count": null
     },
     {
       "kind": "triage",
@@ -375,12 +559,5 @@
       "count": 1
     }
   ],
-  "problems": [
-    {
-      "code": "about-unresolved",
-      "path": "doc/plans/demo/findings.md",
-      "line": 3,
-      "message": "F-1: About: token `PLAN-first.md#stage:build` names no `stage:build` in doc/plans/demo/PLAN-first.md"
-    }
-  ]
+  "problems": []
 }

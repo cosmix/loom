@@ -225,6 +225,13 @@
   text-overflow: ellipsis;
 }
 
+/* A group pill's count never gives way to its title. */
+[data-loom-plan] .kickoff-starter > .kickoff-starter__count {
+  flex: none;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
 /* A pressed finding: filled, no edge, its check in the completed tone. */
 [data-loom-plan] .kickoff-starter[aria-pressed="true"] {
   border-color: transparent;

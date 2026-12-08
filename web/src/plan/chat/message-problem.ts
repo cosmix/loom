@@ -4,6 +4,13 @@ import { formatMessage } from "./format-attachments";
 import { CONTROLS } from "./model-identity";
 
 const CAP = 100_000;
+/**
+ * Bytes kept free for each findings chip beyond its ids and label. The server quotes the entries,
+ * which the browser does not hold, cut at 2,000 characters of up to 4 bytes each; the other 1,000
+ * bytes cover the ledger's path, the header, the line prefixes and the cut marker. A newline and
+ * its prefix take 3 bytes, within the 4 counted for that character.
+ */
+const FINDINGS_RESERVE = 2_000 * 4 + 1_000;
 /** The longest slash message the chat sends, in characters (the server's `MAX_SLASH_LEN`). */
 const MAX_SLASH_LEN = 300;
 const ALONE = "Send a command alone, on one line";
@@ -99,6 +106,16 @@ function slashProblem(line: string, attachments: number, commands: CommandsView)
   return entry ? terminalOnlyReason(entry) : UNLISTED[commands.state];
 }
 
+/** What the server will add to the message's findings chips, in bytes. */
+function serverAdds(attachments: Attachment[]): number {
+  const encoder = new TextEncoder();
+  return attachments.reduce((total, { findings }) => {
+    if (!findings) return total;
+    const named = encoder.encode(`${findings.ids.join(",")}${findings.label}`).byteLength;
+    return total + named + FINDINGS_RESERVE;
+  }, 0);
+}
+
 /**
  * Why a message cannot be sent as written, or null when it can. The composer and the send gate
  * share it. `commands` decides a slash message only: plain text never depends on its state.
@@ -117,7 +134,7 @@ export function messageProblem(
   const formatted = formatMessage(text, attachments);
   // The pane strips C0/C1 controls after formatting, preserving newline and tab.
   const delivered = formatted.replace(CONTROLS, "");
-  const bytes = new TextEncoder().encode(delivered).byteLength;
+  const bytes = new TextEncoder().encode(delivered).byteLength + serverAdds(attachments);
   if (bytes > CAP)
     return `Message with attachments is ${bytes - CAP} byte${bytes - CAP === 1 ? "" : "s"} over the 100,000-byte limit.`;
   if (!delivered.trim()) return "Write a message or attach a passage";

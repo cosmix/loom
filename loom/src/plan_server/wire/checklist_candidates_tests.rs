@@ -1,196 +1,77 @@
-//! Candidate follow-ups: which ledger entries are listed and which run review each one names.
-//! Every entry here is verified (its quote is in the plan), so only status and checks decide.
+//! Follow-up candidates use the same attention set as trace triage.
 
-use std::path::Path;
+use std::{fs, path::Path};
 
-use super::{ledger_candidates, CandidateKind, CandidateView};
-use crate::fs::plan_review::{review_item_line, OPEN_FINDINGS_HEADING, OPEN_QUESTIONS_HEADING};
+use super::{ledger_candidates, CandidateKind, CandidateView, ImportanceView};
 use crate::plan_server::wire::checklist::ProjectChecklistView;
 use crate::planning::project::Project;
+use crate::planning::trace::GapKind;
 
-const METAPLAN: &str = "# Demo\n\n## 1. One (`PLAN-one.md`)\n";
-const PLAN: (&str, &str) = (
-    "doc/plans/demo/archive/DONE-PLAN-one.md",
-    "# Plan: one\n\nThe plan builds part F-1.\nThe plan builds part F-2.\n\
-     The plan builds part F-3.\nThe plan builds part F-4.\nThe plan builds part F-5.\n",
-);
-const LEDGER: &str = "doc/plans/demo/findings.md";
-
-fn review(stamp: &str, finding: &str) -> String {
-    format!(
-        "# Code Review: one\n\n**Plan:** PLAN-one | **Generated:** {stamp}\n\n\
-         {OPEN_QUESTIONS_HEADING}\n\nNo open questions.\n\n{OPEN_FINDINGS_HEADING}\n\n{}\n",
-        review_item_line("Stage", "stage", finding)
+fn load(root: &Path, ledger: Option<&str>) -> Project {
+    let dir = root.join("doc/plans/demo");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("index.md"),
+        "# Demo\n\n## 1. One (`PLAN-one.md`)\n",
     )
-}
-
-/// A verified ledger entry, `source` being its `Source:` line; its quote names its own id.
-fn entry(id: &str, source: Option<&str>, status: &str, text: &str) -> String {
-    let source = source.map_or(String::new(), |value| format!("Source: {value}\n"));
-    format!(
-        "## {id} Title\n\nAbout: PLAN-one.md\nEvidence: The plan builds part {id}.\n\
-         Severity: medium\n{source}Status: {status}\n\n{text}\n\n"
-    )
-}
-
-/// A ledger entry imported from `REVIEW-PLAN-one.md`, then verified by a review.
-fn imported(id: &str, section: &str, stage: &str, text: &str) -> String {
-    let source = format!("REVIEW-PLAN-one.md#{section} ({stage}, 0123456789ab)");
-    entry(id, Some(&source), "open", text)
-}
-
-fn candidates(root: &Path, files: &[(&str, &str)]) -> Vec<CandidateView> {
-    let all = [("doc/plans/demo/index.md", METAPLAN), PLAN];
-    for (path, text) in all.iter().chain(files) {
-        let path = root.join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+    .unwrap();
+    fs::write(dir.join("PLAN-one.md"), "# Plan\n\nResolves: F-2, F-8\n").unwrap();
+    if let Some(ledger) = ledger {
+        fs::write(dir.join("findings.md"), ledger).unwrap();
     }
-    let project = Project::load(root).unwrap();
-    let mut checklists = ProjectChecklistView::from(&project).checklists;
-    let view = checklists.remove(0);
-    assert_eq!(view.candidates, ledger_candidates(&project, "demo"));
-    view.candidates
-}
-
-/// The review path the one imported candidate names, with `reviews` on disk beside the ledger.
-fn named_review(reviews: &[(&str, &str)]) -> String {
-    let temp = tempfile::tempdir().unwrap();
-    let ledger = format!(
-        "# Findings\n\n{}",
-        imported("F-1", "open-findings", "stage", "A finding")
-    );
-    let mut files = vec![(LEDGER, ledger.as_str())];
-    files.extend_from_slice(reviews);
-    let found = candidates(temp.path(), &files);
-    assert_eq!(found.len(), 1, "{found:?}");
-    found[0].review.clone()
+    Project::load(root).unwrap()
 }
 
 #[test]
 fn a_feature_without_a_ledger_has_no_candidates() {
     let temp = tempfile::tempdir().unwrap();
-    let text = review("2026-11-01 10:00 UTC", "a finding");
-    let found = candidates(temp.path(), &[("doc/plans/REVIEW-PLAN-one.md", &text)]);
-    assert!(found.is_empty(), "no ledger, no candidates: {found:?}");
+    assert!(ledger_candidates(&load(temp.path(), None), "demo").is_empty());
 }
+
+const LEDGER: &str = "# Findings\n\n\
+    ## G-1 Derived high\n\nImportance: low\n\nSummary.\n\n\
+    ## G-2 Pinned normal\n\nImportance: normal\nPinned: yes\n\nSummary.\n\n\
+    ## G-3 Closed\n\nImportance: high\n\nSummary.\n\n\
+    ## F-1 High member\n\nGroup: G-1\nImportance: high\nStatus: open\n\nText.\n\n\
+    ## F-2 Planned member\n\nGroup: G-1\nImportance: high\nStatus: open\n\nText.\n\n\
+    ## F-3 Low member\n\nGroup: G-1\nImportance: low\nStatus: open\n\nText.\n\n\
+    ## F-4 High pinned member\n\nGroup: G-2\nImportance: high\nStatus: open\n\nText.\n\n\
+    ## F-5 Dropped member\n\nGroup: G-3\nImportance: high\nStatus: dropped\n\nText.\n\n\
+    ## F-6 Solo high\n\nImportance: high\nStatus: open\n\nText.\n\n\
+    ## F-7 Solo normal\n\nStatus: open\n\nText.\n\n\
+    ## F-8 Solo planned high\n\nImportance: high\nStatus: open\n\nText.\n";
 
 #[test]
-fn the_newer_of_two_reviews_wins_by_its_generated_stamp() {
-    let older = review("2026-11-01 10:00 UTC", "older finding");
-    let newer = review("2026-11-02 10:00 UTC", "newer finding");
-    // The newer stamp sits on the path that sorts first, so a last-path choice would be wrong.
-    let named = named_review(&[
-        ("doc/plans/demo/archive/REVIEW-DONE-PLAN-one.md", &newer),
-        ("doc/plans/demo/archive/REVIEW-PLAN-one.md", &older),
-    ]);
-    assert_eq!(named, "doc/plans/demo/archive/REVIEW-DONE-PLAN-one.md");
-}
-
-#[test]
-fn a_review_in_the_plan_home_and_one_at_the_top_are_both_found() {
-    const HOME: &str = "doc/plans/demo/archive/REVIEW-PLAN-one.md";
-    const TOP: &str = "doc/plans/REVIEW-PLAN-one.md";
-    let text = review("2026-11-01 10:00 UTC", "a finding");
-    for path in [HOME, TOP] {
-        assert_eq!(named_review(&[(path, &text)]), path);
-    }
-    // Both on disk at once: whichever carries the newer stamp is named, so each location is read
-    // (a location that was skipped could never win).
-    let older = review("2026-11-01 10:00 UTC", "older finding");
-    let newer = review("2026-11-02 10:00 UTC", "newer finding");
-    for (home_text, top_text, winner) in [(&newer, &older, HOME), (&older, &newer, TOP)] {
-        assert_eq!(named_review(&[(HOME, home_text), (TOP, top_text)]), winner);
-    }
-}
-
-#[test]
-fn an_imported_entry_without_its_review_names_the_ledger() {
-    assert_eq!(named_review(&[]), LEDGER);
-}
-
-type Row<'a> = (&'a str, CandidateKind, &'a str, &'a str, &'a str, &'a str);
-
-fn rows_of(found: &[CandidateView]) -> Vec<Row<'_>> {
-    found
-        .iter()
-        .map(|c| {
-            (
-                c.id.as_str(),
-                c.kind,
-                c.stage.as_str(),
-                c.stage_id.as_str(),
-                c.review.as_str(),
-                c.text.as_str(),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn candidates_are_the_actionable_ledger_entries_in_ledger_order() {
+fn candidates_count_one_row_per_high_group_or_ungrouped_finding() {
     let temp = tempfile::tempdir().unwrap();
-    let review = review("2026-11-01 10:00 UTC", "a finding");
-    let ledger = format!(
-        "# Findings\n\n{}{}{}{}{}",
-        imported("F-1", "open-findings", "stage", "Imported finding"),
-        imported("F-2", "open-questions", "chat", "Imported question"),
-        entry("F-3", None, "open", "Found by hand"),
-        entry("F-4", None, "addressed PLAN-one.md", "Already addressed"),
-        entry("F-5", None, "dismissed: no", "Dismissed"),
-    );
-    let files = [
-        ("doc/plans/REVIEW-PLAN-one.md", review.as_str()),
-        (LEDGER, ledger.as_str()),
-    ];
-    let found = candidates(temp.path(), &files);
-
-    let rows = rows_of(&found);
-    let top = "doc/plans/REVIEW-PLAN-one.md";
+    let project = load(temp.path(), Some(LEDGER));
+    let found = ledger_candidates(&project, "demo");
     assert_eq!(
-        rows,
+        found,
         [
-            (
-                "F-1",
-                CandidateKind::Finding,
-                "stage",
-                "stage",
-                top,
-                "Imported finding"
-            ),
-            (
-                "F-2",
-                CandidateKind::Question,
-                "chat",
-                "chat",
-                top,
-                "Imported question"
-            ),
-            (
-                "F-3",
-                CandidateKind::Finding,
-                "review",
-                "",
-                LEDGER,
-                "Found by hand"
-            ),
-        ]
+            CandidateView {
+                id: "G-1".into(),
+                kind: CandidateKind::Group,
+                title: "Derived high".into(),
+                count: 2,
+                importance: ImportanceView::High,
+            },
+            CandidateView {
+                id: "F-6".into(),
+                kind: CandidateKind::Finding,
+                title: "Solo high".into(),
+                count: 1,
+                importance: ImportanceView::High,
+            },
+        ],
     );
-}
-
-#[test]
-fn unverified_stale_and_duplicate_entries_are_no_candidates() {
-    let temp = tempfile::tempdir().unwrap();
-    let unverified = "## F-2 Raw\n\nAbout: PLAN-one.md\nStatus: open\n\nNo quote yet.\n\n";
-    let stale = entry("F-3", None, "open", "Quoted wrong").replace("part F-3", "part nine");
-    // The same quote and the same claim: a repeat of F-1.
-    let claim = "The plan builds the part without the retry budget the spec promises.";
-    let ledger = format!(
-        "# Findings\n\n{}{unverified}{stale}{}",
-        entry("F-1", None, "open", claim),
-        entry("F-4", None, "open", claim).replace("part F-4", "part F-1"),
-    );
-    let found = candidates(temp.path(), &[(LEDGER, ledger.as_str())]);
-    let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
-    assert_eq!(ids, ["F-1"]);
+    let view = ProjectChecklistView::from(&project).checklists.remove(0);
+    assert_eq!(view.candidates, found);
+    let trace = &project.feature("demo").unwrap().trace;
+    let triage = trace
+        .gaps
+        .iter()
+        .find(|gap| gap.kind == GapKind::Triage)
+        .unwrap();
+    assert_eq!(triage.count, Some(2));
 }

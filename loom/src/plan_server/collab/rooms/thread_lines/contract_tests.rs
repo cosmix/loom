@@ -37,6 +37,7 @@ fn passage(feature: &str) -> Attachment {
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     }
 }
 

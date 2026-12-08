@@ -212,6 +212,7 @@ pub fn attachment(kind: AttachmentKind, path: &str, anchor: &str, quote: &str) -
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     }
 }
 

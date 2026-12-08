@@ -52,6 +52,7 @@ fn page(quote: &str) -> String {
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     };
     serde_json::to_string(&page).unwrap()
 }

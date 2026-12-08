@@ -42,6 +42,9 @@ function RowTime({ row, now }: { row: ChatRow; now: number }) {
 
 const listed = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 
+/** What a message of attachments alone carried, by its first attachment's kind; else a passage. */
+const SENT_WORDS: Partial<Record<string, string>> = { file: "a file", findings: "findings" };
+
 /**
  * The quiet line of a row with no state to say: who ended an ended chat, else who spoke last and
  * what they said ("Dana: Can we split it?", "Claude: Done, see section 2"), else who started it.
@@ -53,7 +56,7 @@ export function quietLine(row: ChatRow): string {
   if (said) {
     const who = said.by_claude ? "Claude" : (said.author?.display_name ?? "Someone");
     if (said.excerpt) return `${who}: ${said.excerpt}`;
-    if (said.attachment) return `${who} sent a ${said.attachment === "file" ? "file" : "passage"}`;
+    if (said.attachment) return `${who} sent ${SENT_WORDS[said.attachment] ?? "a passage"}`;
   }
   return "Started by " + row.started_by.display_name;
 }

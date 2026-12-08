@@ -12,7 +12,7 @@ import { featureHref } from "@/plan/feature/use-feature";
 
 import { fileName } from "@/plan/concept/passages";
 
-import { isActionable } from "./findings-model";
+import { openAt, type HeadingFinding } from "./heading-findings";
 import { docOfPath, shortSlug, summaryHref } from "./model";
 
 // Pure reads of a feature's trace for the document heading, the plan page, an opened passage and
@@ -82,8 +82,8 @@ export interface CoveringPlan {
 export interface HeadingCoverage {
   title: string;
   plans: CoveringPlan[];
-  /** The open findings about the heading. */
-  open: number;
+  /** The open findings mapped to the heading. */
+  open: HeadingFinding[];
 }
 
 function planLink(trace: TraceView, feature: string, cover: CoverRef): string {
@@ -91,11 +91,6 @@ function planLink(trace: TraceView, feature: string, cover: CoverRef): string {
   if (plan) return summaryHref(feature, plan);
   const anchor = cover.anchor ? `#${encodeURIComponent(cover.anchor)}` : "";
   return `${featureHref(feature, "metaplan")}${anchor}`;
-}
-
-function openFindingCount(trace: TraceView, heading: TraceHeading): number {
-  const ids = new Set(heading.findings);
-  return trace.findings.filter((entry) => ids.has(entry.finding.id) && isActionable(entry)).length;
 }
 
 /**
@@ -132,7 +127,7 @@ export function coverageOfHeading(
   return {
     title: heading.title,
     plans: [...plans.values()],
-    open: openFindingCount(trace, heading),
+    open: openAt(trace, heading),
   };
 }
 

@@ -262,8 +262,7 @@ export const WELLS: readonly LegendEntry[] = [
   },
   {
     name: "Decided finding",
-    meaning:
-      "A hollow pip in the Findings well means a finding is planned, folded into a plan or dismissed.",
+    meaning: "A hollow pip in the Findings well means a finding is planned, done or set aside.",
     glyph: <WellDot dot="decided" />,
   },
 ];

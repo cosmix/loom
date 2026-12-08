@@ -283,10 +283,7 @@ fn review_import_is_idempotent() {
     let entries = ledger.lines().filter(|l| l.starts_with("## F-")).count();
     assert_eq!(entries, 1, "ledger:\n{ledger}");
     let lines: Vec<&str> = ledger.lines().collect();
-    assert!(
-        lines.contains(&"About: PLAN-first.md#stage:build, section_01#one"),
-        "ledger:\n{ledger}"
-    );
+    assert!(lines.contains(&"Where: first › build"), "ledger:\n{ledger}");
     assert!(lines.contains(&"Status: open"), "ledger:\n{ledger}");
 
     put(&root, "doc/plans/PLAN-solo.md", "# Solo\n");

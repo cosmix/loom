@@ -31,6 +31,7 @@ pub mod paths;
 pub mod pressure;
 pub mod problems;
 pub mod project;
+pub mod resolves;
 pub mod run_review;
 pub mod runtime;
 pub mod sandbox_switch;

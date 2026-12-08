@@ -44,7 +44,7 @@ fn completion_writes_the_ledger_once() {
     assert!(done.exists());
     let first = ledger(&temp);
     assert_eq!(first.matches("\n## F-").count(), 1, "ledger:\n{first}");
-    assert!(first.contains("About: PLAN-feature.md#stage:build, section_02#budget, section_03\n"));
+    assert!(first.contains("Where: feature › build\n"));
     assert!(first.contains("Source: REVIEW-PLAN-feature.md#open-findings (build, "));
 
     assert!(mark_plan_done_if_all_merged(&work).unwrap().is_none());

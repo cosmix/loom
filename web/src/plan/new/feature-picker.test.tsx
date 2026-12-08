@@ -9,10 +9,9 @@ afterEach(cleanup);
 const candidate = {
   id: "F-1",
   kind: "finding" as const,
-  stage: "Chat polish",
-  stage_id: "chat-polish",
-  text: "Settings statistics look bland",
-  review: "doc/plans/REVIEW-PLAN-atlas-01.md",
+  title: "Settings statistics look bland",
+  count: 1,
+  importance: "high" as const,
 };
 
 const FEATURES: FollowUpFeature[] = [

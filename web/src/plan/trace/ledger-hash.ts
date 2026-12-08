@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TraceView } from "@/plan/api/schema-trace";
 import { fetchDoc } from "@/plan/files/api";
@@ -6,45 +6,52 @@ import { fetchDoc } from "@/plan/files/api";
 import { ledgerPath } from "./findings-actions";
 
 // The findings ledger's save hash as the page last read it. The status route refuses a hash that
-// no longer matches the file (409), so the hash has to belong to the trace the cards were drawn
-// from: it is fetched when a trace loads, not when a button is pressed.
+// no longer matches the file (409). It is read when a trace loads, never when a button is pressed.
+// While a later trace's hash is being read the earlier one stands: an old hash can only be refused,
+// so it never overwrites a change the reader has not seen.
 
-export interface LedgerHash {
+interface LedgerRead {
   /** The ledger document's hash; null while it is being read or when it could not be read. */
   hash: string | null;
   /** Why the ledger could not be read; null while reading and once read. */
   problem: string | null;
 }
 
-const READING: LedgerHash = { hash: null, problem: null };
+export interface LedgerHash extends LedgerRead {
+  /** Reads the ledger again: after a change of ours, or after a failed read. */
+  refresh: () => Promise<void>;
+}
+
+const READING: LedgerRead = { hash: null, problem: null };
 
 /** The words that block a change until the page holds the ledger's hash; null when it does. */
-export function ledgerBlock(ledger: LedgerHash): string | null {
+export function ledgerBlock(ledger: LedgerRead): string | null {
   if (ledger.hash !== null) return null;
   return ledger.problem ?? "Reading the ledger";
 }
 
-/**
- * The ledger hash that goes with `trace`. Each new trace object restarts the read, and a hash
- * read for an earlier trace is never returned for a later one.
- */
+async function read(feature: string): Promise<LedgerRead> {
+  const result = await fetchDoc(ledgerPath(feature));
+  return result.ok
+    ? { hash: result.value.hash, problem: null }
+    : { hash: null, problem: result.message };
+}
+
+/** The ledger hash that goes with `trace`. Each new trace object restarts the read. */
 export function useLedgerHash(feature: string, trace: TraceView): LedgerHash {
-  const [held, setHeld] = useState<{ trace: TraceView; value: LedgerHash } | null>(null);
+  const [value, setValue] = useState(READING);
   const hasFindings = trace.findings.length > 0;
   useEffect(() => {
     // Without findings there is nothing to change, and a missing ledger would log a 404 each visit.
     if (!hasFindings) return;
     let current = true;
-    void fetchDoc(ledgerPath(feature)).then((result) => {
-      if (!current) return;
-      const value = result.ok
-        ? { hash: result.value.hash, problem: null }
-        : { hash: null, problem: result.message };
-      setHeld({ trace, value });
+    void read(feature).then((next) => {
+      if (current) setValue(next);
     });
     return () => {
       current = false;
     };
   }, [feature, trace, hasFindings]);
-  return held !== null && held.trace === trace ? held.value : READING;
+  const refresh = useCallback(async () => setValue(await read(feature)), [feature]);
+  return useMemo(() => ({ ...value, refresh }), [value, refresh]);
 }

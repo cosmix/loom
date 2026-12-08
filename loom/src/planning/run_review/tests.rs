@@ -8,6 +8,7 @@ fn item(name: &str, id: &str, text: &str) -> ReviewItem {
         stage_name: name.into(),
         stage_id: id.into(),
         text: text.into(),
+        evidence: Vec::new(),
     }
 }
 
@@ -66,4 +67,24 @@ fn a_heading_line_inside_an_earlier_section_does_not_start_the_section() {
         review_items(&doc, ReviewSection::OpenFindings),
         [item("Real", "real", "the finding")]
     );
+}
+
+#[test]
+fn evidence_requires_an_exact_trailing_suffix() {
+    let findings = [
+        "Check (evidence: src/a.rs:5-8, README)",
+        "Check (evidence: src/a.rs:8-5)",
+        "Check (evidence: src/a.rs,src/b.rs)",
+        "Check (evidence: a, b, c, d)",
+        "Check (evidence: README) again",
+    ];
+    let lines = findings.map(|text| review_item_line("Build", "build", text));
+    let items = review_items(&review(&lines), ReviewSection::OpenFindings);
+    assert_eq!(items.len(), findings.len());
+    assert_eq!(items[0].text, "Check");
+    assert_eq!(items[0].evidence, ["src/a.rs:5-8", "README"]);
+    for (item, original) in items.iter().skip(1).zip(findings.iter().skip(1)) {
+        assert_eq!(item.text.as_str(), *original);
+        assert!(item.evidence.is_empty());
+    }
 }

@@ -25,6 +25,8 @@ pub struct TraceView {
     pub entries: Vec<TraceEntryView>,
     /// The findings ledger, in file order.
     pub findings: Vec<TraceFindingView>,
+    /// Ledger groups and their member ids, in ledger order.
+    pub finding_groups: Vec<FindingGroupView>,
     /// Every gap, in frontier-kind order.
     pub gaps: Vec<GapView>,
     /// The first gaps to close: at most five.
@@ -82,47 +84,40 @@ pub enum GapKindView {
     Revised,
     StubChanged,
     UpstreamChanged,
-    Revisit,
     Settle,
     Uncovered,
     Triage,
 }
 
-/// Where a finding stands.
+/// The status recorded in the ledger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FindingKindView {
     Open,
-    Addressed,
-    Unaddressed,
-    Dismissed,
-}
-
-/// How much a finding matters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SeverityView {
-    High,
-    Medium,
-    Low,
-}
-
-/// What the trace's checks found (`FindingCheck`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FindingCheckKindView {
+    Dropped,
+    Closed,
     Duplicate,
-    Unverified,
-    Stale,
-    Verified,
 }
 
-/// A finding's check: the kind and, for a duplicate, the id of the entry it repeats.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FindingCheckView {
-    pub kind: FindingCheckKindView,
-    pub duplicate_of: Option<String>,
+/// The status after applying plan resolutions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingStateView {
+    Open,
+    Planned,
+    Done,
+    Dropped,
+    Closed,
+    Duplicate,
+}
+
+/// A finding or group's importance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportanceView {
+    High,
+    Normal,
+    Low,
 }
 
 /// A document, or one heading or stage of it.
@@ -175,7 +170,7 @@ pub struct TraceHeadingView {
     pub anchor: String,
     pub title: String,
     pub covered_by: Vec<CoverRefView>,
-    /// Ids of the findings whose `About:` names the heading or its whole section.
+    /// Ids of open findings mapped to the heading.
     pub findings: Vec<String>,
 }
 
@@ -199,8 +194,6 @@ pub struct TraceEntryView {
     pub slug: Option<String>,
     pub plan: Option<String>,
     pub covers: Vec<NodeRefView>,
-    /// Ids of the findings to look at before the entry's plan is written or run.
-    pub revisit: Vec<String>,
 }
 
 /// A finding's status: the kind and, for all but `open`, its detail.
@@ -217,25 +210,39 @@ pub struct FindingStatusView {
 pub struct FindingView {
     pub id: String,
     pub title: String,
-    /// The `About:` tokens as written.
-    pub about: Vec<String>,
-    /// The `Evidence:` quote as written.
-    pub evidence: Option<String>,
-    pub severity: Option<SeverityView>,
-    pub source: Option<String>,
-    pub status: FindingStatusView,
     pub text: String,
+    #[serde(rename = "where")]
+    pub where_: Option<String>,
+    pub source: Option<String>,
+    pub group: Option<String>,
+    pub importance: ImportanceView,
+    pub status: FindingStatusView,
+    pub decided_by: Option<String>,
+    pub note: Option<String>,
+    pub sorted: bool,
+    pub pinned: bool,
 }
 
-/// A ledger finding with its `About:` tokens resolved and its evidence checked.
+/// A ledger finding and its derived trace state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TraceFindingView {
     pub finding: FindingView,
-    pub about: Vec<NodeRefView>,
-    pub check: FindingCheckView,
-    /// For an addressed finding, the nodes its status names as changed.
-    pub changed: Vec<NodeRefView>,
+    pub state: FindingStateView,
+    pub plan: Option<String>,
+    pub heading: Option<NodeRefView>,
+}
+
+/// A ledger group with its derived importance and member ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingGroupView {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub importance: ImportanceView,
+    pub pinned: bool,
+    pub members: Vec<String>,
 }
 
 /// Something the trace says is left to do.

@@ -1,0 +1,360 @@
+/*
+ * The Findings page (`findings-page.tsx`): a list on the 62rem map page under the shared head
+ * (maps.css). The line over the tiles, then blocks on hairlines and rows of at least 36px. The
+ * selection bar is findings-select.css, the menus and dialogs findings-overlays.css. Every rule
+ * sits on the scales of ui/design.css and the theme tokens; nothing names a colour. ui/DESIGN.md,
+ * Page rhythm and Status.
+ */
+
+[data-loom-plan] .findings-page {
+  container: findings / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── Top ───────────────────────────────────────────────────────────────────── */
+
+[data-loom-plan] .findings-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin: calc(-1 * var(--space-3)) 0 var(--space-4);
+}
+
+[data-loom-plan] .findings-top__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-loom-plan] .findings-page .coverage-tiles {
+  margin-bottom: var(--space-5);
+}
+
+/* ── Action containers ─────────────────────────────────────────────────────── */
+
+[data-loom-plan] .maps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A button drawn as a glyph alone is square. */
+[data-loom-plan] .plan-button[data-icon-only] {
+  width: var(--control-height-sm);
+  padding: 0;
+}
+
+/* ── Block ─────────────────────────────────────────────────────────────────── */
+
+[data-loom-plan] .findings-block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-6);
+}
+
+[data-loom-plan] .findings-block__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+[data-loom-plan] .findings-block__importance {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--type-ui);
+  font-weight: 500;
+}
+
+[data-loom-plan] .plan-importance {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+[data-loom-plan] .plan-importance[data-importance="high"] {
+  color: var(--tone-blocked);
+}
+
+[data-loom-plan] .plan-importance[data-importance="normal"] {
+  color: var(--tone-warning);
+}
+
+[data-loom-plan] .findings-block__title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-block__count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The count of a group, as the button that shows and hides its list. */
+[data-loom-plan] .findings-block__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--corner-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-loom-plan] .findings-block__toggle > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+[data-loom-plan] .findings-block__toggle[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-loom-plan] .findings-block__toggle:hover {
+    color: var(--foreground);
+  }
+}
+
+[data-loom-plan] .findings-block__toggle:focus-visible,
+[data-loom-plan] .findings-block__title:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-loom-plan] .findings-block__summary {
+  max-width: 68ch;
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: calc(var(--reading-size) * 0.9);
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-block__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+[data-loom-plan] .findings-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] code.findings-path {
+  user-select: all;
+}
+
+[data-loom-plan] a.findings-path {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-loom-plan] a.findings-path:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+[data-loom-plan] a.findings-path:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The empty live region stays in the accessibility tree and takes no room. */
+[data-loom-plan] .findings-failure:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[data-loom-plan] .findings-failure {
+  color: var(--destructive);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  overflow-wrap: anywhere;
+}
+
+/* ── Rows ──────────────────────────────────────────────────────────────────── */
+
+[data-loom-plan] .findings-rows {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hairline);
+  list-style: none;
+}
+
+[data-loom-plan] .findings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  min-height: 36px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--hairline);
+  scroll-margin-top: var(--space-5);
+}
+
+/* The basis never passes what is left beside the 28px tick (findings-select.css), so a narrow
+   page keeps the tick on the finding's own line. */
+[data-loom-plan] .findings-row__body {
+  display: grid;
+  flex: 1 1 min(24rem, calc(100% - 28px - var(--space-3)));
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+[data-loom-plan] .findings-row__text {
+  max-width: 68ch;
+  margin: 0;
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-row__note {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+[data-loom-plan] .findings-row__id {
+  font-family: var(--font-mono);
+}
+
+[data-loom-plan] .findings-row__importance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--foreground);
+}
+
+[data-loom-plan] .findings-row__where {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  color: var(--foreground);
+}
+
+[data-loom-plan] .findings-state > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+[data-loom-plan] .findings-state[data-state="done"] > svg {
+  color: var(--tone-completed);
+}
+
+[data-loom-plan] .findings-state__reason {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-row__actions {
+  margin-inline-start: auto;
+}
+
+/* ── Closed by Claude ──────────────────────────────────────────────────────── */
+
+[data-loom-plan] .findings-claude {
+  min-width: 0;
+}
+
+[data-loom-plan] .findings-claude__label {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+}
+
+[data-loom-plan] .findings-claude .findings-row__text {
+  color: var(--muted-foreground);
+}
+
+/* ── Narrow ────────────────────────────────────────────────────────────────── */
+
+@container findings (max-width: 39.99rem) {
+  [data-loom-plan] .findings-page .coverage-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-loom-plan] .findings-page .coverage-tile {
+    padding: var(--space-4);
+  }
+
+  [data-loom-plan] .findings-page .coverage-tile__count {
+    font-size: 32px;
+  }
+
+  [data-loom-plan] .findings-block__count {
+    margin-inline-start: 0;
+  }
+
+  [data-loom-plan] .findings-row__actions {
+    flex-basis: 100%;
+  }
+}

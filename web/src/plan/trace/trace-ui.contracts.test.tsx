@@ -83,7 +83,14 @@ it("plan slugs drop the feature prefix in the spine", async () => {
 });
 
 it("the spine ends Product spec with Coverage and Plans with Findings, reading the trace", async () => {
-  // The trace fixture: four headings, all covered; finding F-1 open and verified, F-2 dismissed.
+  // The trace fixture: four headings, all covered. Its ledger here: one open finding of plan
+  // first's run, and one dropped finding of a review of yours.
+  const [first] = trace.findings;
+  const run = "REVIEW-PLAN-first.md#open-findings (build, 1a2b3c4d5e6f)";
+  trace.findings = [
+    { ...first!, state: "open", finding: { ...first!.finding, source: run } },
+    { ...first!, state: "dropped", finding: { ...first!.finding, id: "F-9", source: null } },
+  ];
   renderRoutes("/f/demo/product");
   const spine = within(await spineNav());
   await spine.findByRole("link", { name: /\bAlpha\b/ });
@@ -117,19 +124,21 @@ it("the spine ends Product spec with Coverage and Plans with Findings, reading t
 });
 
 it("the Findings row says nothing loud once every finding is decided", async () => {
-  for (const { finding } of trace.findings) {
-    finding.status = { kind: "dismissed", detail: "settled elsewhere" };
+  for (const entry of trace.findings) {
+    entry.state = "dropped";
+    entry.finding.status = { kind: "dropped", detail: "settled elsewhere" };
   }
   renderRoutes("/f/demo/engineering/first");
   const spine = within(await spineNav());
   await spine.findAllByRole("link", { name: /\bfirst\b/ });
   const findings = await spine.findByRole("link", { name: "Findings all clear" });
   expect(findings.closest("li")?.querySelector("[data-tone]")).toBeNull();
-  expect(findings.closest("li")?.querySelectorAll("[data-dot='decided']")).toHaveLength(2);
+  const dots = findings.closest("li")?.querySelectorAll("[data-dot='decided']");
+  expect(dots).toHaveLength(trace.findings.length);
 });
 
 it("the spine head names the top attention item", async () => {
-  // The fixture frontier: section 02 (Beta) revised, then plan first's revisit, then triage.
+  // The fixture frontier: section 02 (Beta) revised first, then the items under it.
   expect(trace.frontier.length).toBeGreaterThan(2);
   renderRoutes("/f/demo/product");
   const nav = await spineNav();
@@ -200,25 +209,6 @@ it("a coverage row expands to why, how and findings", async () => {
   expect(open.textContent).toMatch(/\bfirst\b/);
 });
 
-it("findings sort into lanes in the order a finding moves, a decided one set aside", async () => {
-  // F-1 is an open run finding and F-2 a dismissed one; F-9 comes from Review the feature.
-  const [run] = trace.findings;
-  const source = "review 2026-11-06";
-  trace.findings.push({ ...run!, finding: { ...run!.finding, id: "F-9", source } });
-  renderRoutes("/f/demo/findings");
-  const heads = await screen.findAllByRole("heading", { level: 2 });
-  expect(heads.map((head) => head.textContent?.replace(/\s*\d+$/, ""))).toEqual([
-    "To verify",
-    "Yours to decide",
-    "Addressed",
-    "Set aside",
-  ]);
-  const aside = screen.getByRole("region", { name: /^Set aside/ });
-  const line = within(aside).getByText("Rename the flag").closest("li")!;
-  expect(norm(line.textContent)).toMatch(/Dismissed\s*not needed/);
-  expect(within(line).queryAllByRole("button", { name: /^Dismiss\b/ })).toEqual([]);
-});
-
 it("the product overview draws no Coverage link of its own; the Run page links Findings", async () => {
   renderRoutes("/f/demo/product");
   const nav = await spineNav();
@@ -230,7 +220,7 @@ it("the product overview draws no Coverage link of its own; the Run page links F
     .filter((link) => !nav.contains(link));
   expect(outside).toEqual([]);
   cleanup();
-  // Finding F-1 is open and verified in the trace fixture.
+  // The trace fixture holds open findings.
   renderRoutes("/f/demo/run");
   await pageLink((name) => /^Open findings$/.test(name), "/f/demo/findings");
   const row = screen.getByRole("region", { name: "Findings" });

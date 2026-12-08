@@ -4,7 +4,15 @@ import { docRel } from "@/plan/files/address";
 
 export type LabelInput = Pick<
   Attachment,
-  "path" | "anchor" | "lines" | "stage" | "summary_sentence" | "kind" | "quote" | "file"
+  | "path"
+  | "anchor"
+  | "lines"
+  | "stage"
+  | "summary_sentence"
+  | "kind"
+  | "quote"
+  | "file"
+  | "findings"
 >;
 
 /** How much of a selection's quote its chip shows. */
@@ -46,9 +54,13 @@ function summaryStem(a: LabelInput): string {
   return file.replace(/\.md$/, "");
 }
 
-/** What the chip says: a file's name, a selection's quoted start, else where the document is. */
+/**
+ * What the chip says: a file's name, a findings scope's label, a selection's quoted start, else
+ * where the document is.
+ */
 export function chipLabel(a: LabelInput): string {
   if (a.kind === "file") return a.file?.name ?? "File";
+  if (a.kind === "findings") return a.findings?.label ?? "Findings";
   if (isSelection(a)) return quoteStart(a.quote);
   if (a.kind === "summary") return overviewName(a) ?? `Summary · ${summaryStem(a)}`;
   return sourceLabel(a);
@@ -56,7 +68,7 @@ export function chipLabel(a: LabelInput): string {
 
 /** The chip's secondary text: where a selection came from; null when the label says it already. */
 export function chipSource(a: LabelInput): string | null {
-  if (a.kind === "file" || !isSelection(a)) return null;
+  if (a.kind === "file" || a.kind === "findings" || !isSelection(a)) return null;
   return a.kind === "summary" ? (overviewName(a) ?? `${summaryStem(a)} summary`) : sourceLabel(a);
 }
 

@@ -1,4 +1,4 @@
-//! Tokens of the planning trace's edge lines (`Covers:`, `Implements:`, `About:`).
+//! Tokens of the planning trace's edge lines (`Covers:`, `Implements:`).
 //!
 //! A value is a comma-separated list of tokens. A token names a product section
 //! (`section_04`, `section_04.md`, `section_04#anchor`), the vision, the metaplan, a plan or a

@@ -7,14 +7,27 @@ import { Gaps } from "@/plan/feature/gaps";
 import { atlas, renderPage } from "@/plan/feature/pages-kit";
 
 import { CoveragePage } from "./coverage-page";
+import { ledgerEntry, mapLedger } from "./entry-kit";
 
 // The coverage page as a reader meets it: the tiles, the rows and what they open to. The model
 // is `coverage-model.test.ts`; the findings page and its actions are `pages.test.tsx`.
 
-let served: unknown = traceFixture;
+/** The fixture trace under a ledger of its own: F-1 open at Two, F-2 dropped at Three. */
+function ledgerTrace(): TraceView {
+  return mapLedger(
+    structuredClone(traceFixture) as TraceView,
+    [
+      ledgerEntry({ id: "F-1", title: "Rebuild ignores briefs" }),
+      ledgerEntry({ id: "F-2", state: "dropped" }),
+    ],
+    { two: ["F-1"], three: ["F-2"] },
+  );
+}
+
+let served: unknown;
 
 beforeEach(() => {
-  served = traceFixture;
+  served = ledgerTrace();
   vi.stubGlobal("fetch", (input: RequestInfo | URL): Promise<Response> => {
     const { pathname } = new URL(String(input), "http://localhost");
     const found = pathname === "/api/trace/atlas";
@@ -34,7 +47,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function drawn(trace: unknown = traceFixture, path = "/f/atlas/coverage") {
+async function drawn(trace: unknown = ledgerTrace(), path = "/f/atlas/coverage") {
   served = trace;
   renderPage(<CoveragePage />, path, atlas({}));
   await screen.findByRole("heading", { name: "Alpha" });
@@ -44,7 +57,7 @@ const S01 = "doc/product/demo/section_01.md";
 
 /** The fixture trace with section 01 gaining heading Five, which nothing covers. */
 function uncoveredTrace(): TraceView {
-  const trace = structuredClone(traceFixture) as TraceView;
+  const trace = ledgerTrace();
   trace.headings.push({ path: S01, anchor: "five", title: "Five", covered_by: [], findings: [] });
   return trace;
 }
@@ -170,7 +183,7 @@ describe("the coverage page rows", () => {
   });
 
   it("flag a plan whose spec changed, with the way to see what changed", async () => {
-    const trace = structuredClone(traceFixture) as TraceView;
+    const trace = ledgerTrace();
     Object.assign(
       trace.documents.find((doc) => doc.slug === "first")!,
       {

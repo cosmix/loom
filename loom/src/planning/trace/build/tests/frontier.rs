@@ -25,28 +25,21 @@ fn the_frontier_takes_gaps_by_kind_one_per_document() {
         ),
         (
             LEDGER,
-            "# Findings\n\n## F-1 C\n\nAbout: section_02#c\nEvidence: The C heading text.\n\
-             Severity: low\nStatus: open\n\nText.\n",
+            "# Findings\n\n## F-1 C\n\nWhere: doc/product/demo/section_02.md#c\n\
+             Importance: high\nStatus: open\n\nText.\n",
         ),
     ]);
     fx.settle(&section(1));
     let trace = fx.trace();
-    let entry = node(METAPLAN, Some(trace.entries[0].anchor.as_str()));
     let (one, two) = (section(1), section(2));
     let gaps = [
-        (GapKind::Revisit, entry.clone()),
         (GapKind::Settle, node(&two, None)),
         (GapKind::Uncovered, node(&one, Some("a"))),
         (GapKind::Uncovered, node(&one, Some("b"))),
         (GapKind::Triage, node(LEDGER, None)),
     ];
     assert_eq!(kinds_and_nodes(&trace.gaps), gaps);
-    let expected = [
-        gaps[0].clone(),
-        gaps[1].clone(),
-        gaps[2].clone(),
-        gaps[4].clone(),
-    ];
+    let expected = [gaps[0].clone(), gaps[1].clone(), gaps[3].clone()];
     assert_eq!(frontier(&trace), expected);
 
     // A revised section shows its change, and its uncovered headings leave the frontier.
@@ -54,7 +47,6 @@ fn the_frontier_takes_gaps_by_kind_one_per_document() {
     let trace = fx.trace();
     let expected = [
         (GapKind::Revised, node(&one, None)),
-        (GapKind::Revisit, entry),
         (GapKind::Settle, node(&two, None)),
         (GapKind::Triage, node(LEDGER, None)),
     ];

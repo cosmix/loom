@@ -126,8 +126,8 @@ are. The checklist then offers "Write plan <slug>" for each new entry.
 
 When a finding from `findings.md` is the reason, take the entry's `Covers:` line from the
 finding's `About:` line, keeping its spec tokens, and name the finding's id (`F-<n>`) in the
-entry's first paragraph. Never edit `findings.md`: a finding's `Status:` changes only through the
-Findings page (a dismissal) or an address session (`loom-plan:address-findings`).
+entry's first paragraph. Never edit `findings.md`: a finding's `Status:` changes only on the
+Findings page or through `loom plan findings set`.
 
 ## Add an unlisted plan
 
