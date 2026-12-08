@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: c22b1ed42d58 stub 9e84cc38780e
+Settled: acdc444ab7a0 stub 9e84cc38780e
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
