@@ -177,6 +177,52 @@ fn a_planted_current_copy_is_bounded_checked_and_neutralized() {
     assert_eq!(shown.models[0].tokens.input, limit as u64);
 }
 
+fn slowest(label: &str, secs: i64) -> super::record::GateCriterion {
+    super::record::GateCriterion {
+        label: label.to_string(),
+        secs,
+        runs: 1,
+    }
+}
+
+#[test]
+fn a_planted_gate_record_is_clamped_trimmed_and_keeps_only_acceptance_labels() {
+    let root = TempDir::new().unwrap();
+    let work_dir = finished_state(root.path());
+    let mut record = record_with("Demo plan");
+    record.stages[0].gates = Some(super::record::GateStats {
+        runs: 2,
+        failed: 1,
+        wall_secs: i64::MAX,
+        criteria_run: 5,
+        criteria_cached: 0,
+        criteria_kept: 0,
+        // Five entries: a label the build never writes comes first and would take a slot.
+        slowest: vec![
+            slowest("evil\u{1b}[2J\u{202e}label", 99),
+            slowest("acceptance-0", i64::MAX),
+            slowest("acceptance-1", -5),
+            slowest("acceptance-2", 40),
+            slowest("acceptance-3", 30),
+        ],
+    });
+    write_current(&work_dir, &record).unwrap();
+
+    let shown = read_current(&work_dir).expect("a planted record of the run still reads");
+
+    let gates = shown.stages[0].gates.as_ref().expect("the gates stay");
+    assert_eq!(gates.wall_secs, (1i64 << 53) - 1);
+    let kept: Vec<_> = gates.slowest.iter().map(|c| (&*c.label, c.secs)).collect();
+    assert_eq!(
+        kept,
+        [
+            ("acceptance-0", (1i64 << 53) - 1),
+            ("acceptance-1", 0),
+            ("acceptance-2", 40)
+        ]
+    );
+}
+
 #[test]
 fn a_planted_current_copy_with_names_the_build_never_writes_is_not_shown() {
     let root = TempDir::new().unwrap();

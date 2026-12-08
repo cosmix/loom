@@ -259,7 +259,9 @@
   border-color: color-mix(in oklch, var(--tone-blocked) 55%, transparent);
 }
 
-@container plan-overview (max-width: 720px) {
+/* Six tiles share the row the five once did, so the fold moved from 720px to 860px (720 x 6/5)
+ * to keep each tile as wide as it was at the old fold. */
+@container plan-overview (max-width: 860px) {
   .po-kpi {
     grid-column: span 2;
   }

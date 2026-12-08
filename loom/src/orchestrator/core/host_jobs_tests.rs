@@ -116,9 +116,23 @@ fn the_tick_runs_a_queued_job_to_its_result() {
     assert_eq!(ended.state, JobState::Passed, "{ended:?}");
 }
 
-fn recorded_job_ids(work: &Path) -> Vec<String> {
-    let runs = read(work, STAGE).unwrap();
-    runs.into_iter().map(|run| run.job_id).collect()
+/// The raw lines of the stage's history file: `read` keeps one run per job id and
+/// would hide a second line for the same job.
+fn history_lines(work: &Path) -> Vec<String> {
+    let path = work.join("verification").join(STAGE).join(HISTORY_FILE);
+    let text = std::fs::read_to_string(path).unwrap();
+    text.lines().map(str::to_string).collect()
+}
+
+fn assert_one_history_line_for(work: &Path, job_id: &str) {
+    let lines = history_lines(work);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let ids: Vec<String> = read(work, STAGE)
+        .unwrap()
+        .into_iter()
+        .map(|run| run.job_id)
+        .collect();
+    assert_eq!(ids, [job_id]);
 }
 
 #[test]
@@ -130,7 +144,7 @@ fn the_tick_that_ends_a_job_records_one_gate_run() {
     tick_until(&mut orchestrator, &work, |r| r.state.is_terminal());
     orchestrator.tick_host_jobs();
 
-    assert_eq!(recorded_job_ids(&work), [job.id]);
+    assert_one_history_line_for(&work, &job.id);
 }
 
 #[test]
@@ -146,7 +160,7 @@ fn stopping_a_running_check_records_one_gate_run() {
     orchestrator.stop_running_check(STAGE).unwrap();
     orchestrator.tick_host_jobs();
 
-    assert_eq!(recorded_job_ids(&work), [job.id]);
+    assert_one_history_line_for(&work, &job.id);
 }
 
 #[test]
@@ -167,9 +181,7 @@ fn a_retried_application_records_no_second_gate_run() {
         load_job_file(&work, STAGE, &job.id, "apply-attempts").unwrap(),
         Some(b"3".to_vec())
     );
-    let path = work.join("verification").join(STAGE).join(HISTORY_FILE);
-    let lines = std::fs::read_to_string(path).unwrap();
-    assert_eq!(lines.lines().count(), 1, "{lines}");
+    assert_eq!(history_lines(&work).len(), 1);
 }
 
 #[test]

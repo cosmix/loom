@@ -290,6 +290,8 @@ fn a_check_neither_reads_nor_writes_the_kept_passes() {
     let kept = Kept::new(&["true", "test -f never"]);
     assert!(!kept.job().passed);
     let stored = fs::read(kept.kept_file()).expect("the kept passes");
+    // A check that stored its passes would now store {0, 1}, not the stored {0}.
+    kept.fix("never");
 
     let check = kept.job_with(|record| record.kind = JobKind::Check);
 
@@ -385,4 +387,52 @@ fn unrelate_the_target_branch(kept: &Kept) {
     let amended = text.replace("base_branch = \"main\"", "base_branch = \"unrelated\"");
     assert_ne!(amended, text);
     fs::write(config, amended).expect("write config");
+}
+
+/// The kept passes are forgotten before any criterion runs: a run killed in the
+/// middle of its confirmation never reaches the store, and the passes it left
+/// would still hold a criterion that just failed. Criterion 1 fails while
+/// `kept.json` exists. Amending the acceptance moves the policy, so both
+/// criteria run in the first phase.
+#[test]
+#[serial]
+fn the_kept_passes_are_gone_while_the_next_run_executes() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    assert!(kept.kept_file().exists());
+    kept.commit(
+        "gone.sh",
+        &format!("test ! -e '{}'\n", kept.kept_file().display()),
+    );
+    kept.set_acceptance(&["true", "sh gone.sh"]);
+
+    let second = kept.job();
+
+    assert!(second.passed, "{second:?}");
+}
+
+#[test]
+#[serial]
+fn an_amended_plan_policy_keeps_nothing() {
+    let runs = runs_of_the_passing_criterion_after(|kept| {
+        kept.fx.amend_policy();
+        kept.job()
+    });
+    assert_eq!(runs, 2);
+}
+
+/// The target branch gains a commit and the stage merges it, so the stage's
+/// merge base is a different commit.
+#[test]
+#[serial]
+fn a_moved_merge_base_keeps_nothing() {
+    let runs = runs_of_the_passing_criterion_after(|kept| {
+        git(
+            &kept.fx.repo,
+            &["commit", "-q", "--allow-empty", "-m", "target moved"],
+        );
+        git(&kept.fx.worktree, &["merge", "-q", "--no-edit", "main"]);
+        kept.job()
+    });
+    assert_eq!(runs, 2);
 }

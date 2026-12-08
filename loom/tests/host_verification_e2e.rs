@@ -20,14 +20,17 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 use loom::fs::session_files::{load_session_exact, save_session};
 use loom::fs::stage_store::{load_stage, update_stage};
+use loom::git::worktree::WorktreeGit;
 use loom::handoff::generator::load_trusted_session_checkpoint;
 use loom::handoff::schema::CompletionPhase;
 use loom::host_verify::runner::{HostJobRunner, RunnerConfig};
-use loom::host_verify::store::{load_current, load_groups, load_job_file, load_job_record};
+use loom::host_verify::store::{
+    load_current, load_groups, load_job_file, load_job_record, load_result,
+};
 use loom::host_verify::submit::{submit, Submission, SubmitRequest};
-use loom::host_verify::{digest, JobKind, JobRecord, JobState};
+use loom::host_verify::{digest, JobKind, JobRecord, JobState, RunOrigin};
 use loom::models::session::{Session, SessionType};
-use loom::models::stage::StageStatus;
+use loom::models::stage::{AcceptanceCriterion, CommandConfinement, StageStatus};
 use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::schema::ContractSpec;
 use loom::process::sandbox_probe::{
@@ -35,6 +38,8 @@ use loom::process::sandbox_probe::{
 };
 use loom::verify::contracts::refusal::daemon_refusal;
 use loom::verify::criteria::CachePolicy;
+use loom::verify::review::fingerprint::compute_local;
+use loom::verify::review::store::{next_round, write_round, ReviewRound, RECORD_VERSION};
 use serial_test::serial;
 use tempfile::TempDir;
 
@@ -192,6 +197,12 @@ fn tick_until_applied(fx: &Fixture, orchestrator: &mut Orchestrator, job: &str) 
 /// once and run the job to its application. Returns the orchestrator.
 fn relay_and_run_completion(fx: &Fixture) -> Orchestrator {
     fx.commit_change("a.txt");
+    request_and_run_completion(fx).0
+}
+
+/// Request the completion for HEAD and run it to its application, as
+/// `relay_and_run_completion` does after its commit; also returns the job id.
+fn request_and_run_completion(fx: &Fixture) -> (Orchestrator, String) {
     let requested = complete_in_session(fx);
     let stdout = String::from_utf8_lossy(&requested.stdout).into_owned();
     assert_eq!(requested.status.code(), Some(0), "{stdout}");
@@ -218,7 +229,7 @@ fn relay_and_run_completion(fx: &Fixture) -> Orchestrator {
     assert_eq!(job.kind, JobKind::Complete);
     println!("e2e: queued {}", job.id);
     tick_until_applied(fx, &mut orchestrator, &job.id);
-    orchestrator
+    (orchestrator, job.id)
 }
 
 #[test]
@@ -261,6 +272,98 @@ fn a_failing_host_completion_leaves_the_stage_executing() {
     let first = first_line(&outcome);
     assert!(first.starts_with("Host job: failed"), "{first}");
     assert_eq!(outcome.status.code(), Some(1));
+}
+
+/// Make stage-a a version 2 standard stage whose commands run unconfined, the
+/// shape that keeps passes between completions; `checks` are its criteria.
+fn kept_pass_stage(fx: &Fixture, checks: &[&str]) {
+    update_stage(STAGE, &fx.work_dir, |stage| {
+        stage.plan_version = 2;
+        stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
+        stage.acceptance = checks
+            .iter()
+            .map(|check| AcceptanceCriterion::Simple((*check).to_string()))
+            .collect();
+        Ok(())
+    })
+    .expect("make stage-a a version 2 standard stage");
+}
+
+/// The origin the job's result records for `label`.
+fn origin_of(fx: &Fixture, job: &str, label: &str) -> Option<RunOrigin> {
+    let result = load_result(&fx.work_dir, STAGE, job)
+        .expect("read the job result")
+        .expect("the job has a result");
+    result
+        .criteria
+        .iter()
+        .find(|outcome| outcome.label == label)
+        .and_then(|outcome| outcome.origin)
+}
+
+/// Record a clean review round for HEAD, as the review gate of a version 2
+/// standard stage requires before every completion.
+fn record_review(fx: &Fixture) {
+    let repo_root = fx.work_dir.parent().and_then(Path::parent).unwrap();
+    let repo = WorktreeGit::pinned(repo_root, &fx.worktree).expect("pin the stage worktree");
+    let seen = compute_local(&repo, "main").expect("fingerprint the stage's change");
+    let round = ReviewRound {
+        version: RECORD_VERSION,
+        round: next_round(&fx.work_dir, STAGE).expect("the next review round"),
+        agent_id: "reviewer".to_string(),
+        harvested_at: Utc::now(),
+        fingerprint: seen.value,
+        base: seen.base,
+        behaviour: seen.behaviour,
+        files: seen.files,
+        malformed: None,
+        scope: None,
+        findings: Vec::new(),
+        resolved: Vec::new(),
+        unresolved: Vec::new(),
+        suggestion_memory_ids: Vec::new(),
+    };
+    write_round(&fx.work_dir, STAGE, &round).expect("record the review round");
+}
+
+/// Commit `file`, review the result and run the completion it requests.
+fn reviewed_completion(fx: &Fixture, file: &str) -> (Orchestrator, String) {
+    fx.commit_change(file);
+    record_review(fx);
+    request_and_run_completion(fx)
+}
+
+#[test]
+#[serial]
+fn a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none() {
+    if skip("a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none") {
+        return;
+    }
+    let _env = daemon_env();
+    let fx = build_fixture(&["true"]);
+    kept_pass_stage(&fx, &["true", "test -f a", "test -f b"]);
+
+    let _first = reviewed_completion(&fx, "other.txt");
+    let outcome = complete_in_session(&fx);
+    assert_eq!(outcome.status.code(), Some(1), "{outcome:?}");
+
+    let (_second, job) = reviewed_completion(&fx, "a");
+    let outcome = complete_in_session(&fx);
+    let report = String::from_utf8_lossy(&outcome.stdout).into_owned();
+    assert_ne!(outcome.status.code(), Some(0), "{report}");
+    assert!(report.contains("acceptance-0 (kept)"), "{report}");
+    assert_eq!(origin_of(&fx, &job, "acceptance-0"), Some(RunOrigin::Kept));
+    assert_eq!(origin_of(&fx, &job, "acceptance-1"), Some(RunOrigin::Ran));
+
+    let (_third, job) = reviewed_completion(&fx, "b");
+    let outcome = complete_in_session(&fx);
+    let report = String::from_utf8_lossy(&outcome.stdout).into_owned();
+    assert_eq!(outcome.status.code(), Some(0), "{report}");
+    for label in ["acceptance-0", "acceptance-1", "acceptance-2"] {
+        assert_eq!(origin_of(&fx, &job, label), Some(RunOrigin::Ran));
+    }
+    let stage = load_stage(STAGE, &fx.work_dir).expect("load stage");
+    assert_eq!(stage.status, StageStatus::Completed);
 }
 
 /// Make stage-a a v2 contract stage whose one contract never ends.

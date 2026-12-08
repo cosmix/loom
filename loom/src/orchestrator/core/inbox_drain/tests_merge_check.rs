@@ -168,6 +168,7 @@ fn a_resolver_exit_kills_a_running_check_before_the_gates_run() {
 
 /// The gates block the tick, so a job started just before them would spend its
 /// deadline waiting for the next tick to look at it.
+// Serial for the same reason as above.
 #[test]
 #[serial_test::serial]
 fn stopping_the_check_starts_no_queued_job_of_another_stage() {

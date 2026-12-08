@@ -3,9 +3,10 @@
 //! pruned, so the plan's statistics are built from this file. A line holds
 //! acceptance labels and timings only: no command text, path or output.
 //!
-//! The jsonl spool (`crate::fs::jsonl_spool`) caps the file at 1 MiB. At the
-//! cap the daemon only logs each later run, so the stage's gate statistics
-//! undercount. Add rotation if a stage ever reaches it.
+//! The jsonl spool (`crate::fs::jsonl_spool`) caps the file at 1 MiB
+//! (`jsonl_spool::MAX_BYTES`). Runs past the cap are only logged by the daemon,
+//! so the stage's gate statistics undercount. Revisit with rotation if a stage
+//! ever reaches the cap.
 
 use std::cmp::Reverse;
 use std::collections::HashSet;

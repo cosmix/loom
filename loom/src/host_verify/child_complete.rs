@@ -204,6 +204,9 @@ fn run_keeping(
         None
     });
     let kept = kept_indices(stored.as_ref(), &binding, &digests);
+    // The stored passes describe the previous run. A run killed before it stores its own, or
+    // whose store fails, must not leave them for the next run to keep.
+    forget_kept(work_dir, &stage.id);
     let ran = run_in_phases(stage, tree, config, kept, progress);
     let passes = passes_of(binding, &digests, &progress.outcomes());
     if let Err(error) = store::save_kept(work_dir, &stage.id, &passes) {
@@ -225,6 +228,8 @@ fn run_in_phases(
     let remaining = (0..stage.acceptance.len())
         .filter(|index| !kept.contains(index))
         .collect();
+    // An Err partway through a phase leaves the criteria after it without an outcome, as the
+    // runner always has; the job fails.
     let first = run_selected(stage, tree, config, remaining);
     if first.is_ok() && confirm_kept(&progress.outcomes()) {
         return run_selected(stage, tree, config, kept);
