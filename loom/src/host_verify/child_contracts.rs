@@ -130,6 +130,8 @@ fn outcome(label: &str, passed: bool, summary: &str) -> CriterionOutcome {
         passed,
         summary: truncate_to_byte_limit(summary, super::child::SUMMARY_MAX_BYTES),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 

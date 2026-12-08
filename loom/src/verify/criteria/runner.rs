@@ -9,13 +9,12 @@ use super::cache_contract::{AssertionVerdict, CachedCriterionPass, CriterionCont
 use super::cache_fingerprint::{self, ExecutionIdentity, InputFingerprint};
 use super::config::{extended_criterion_timeout, CriteriaConfig};
 use super::confine::host::NetworkAccess;
-use super::confine::{
-    prepare_reading_journals, resolve_confinement, stage_network, CommandSpec, PreparedCommand,
-};
+use super::confine::{prepare_reading_journals, CommandSpec, PreparedCommand};
 use super::criterion_eval::{evaluate, CriterionCommand};
 use super::executor::run_prepared_live;
 use super::live_output::LiveSink;
 use super::result::{AcceptanceResult, CriterionResult};
+use super::runner_digests::RunSetting;
 use super::runner_results::{note_running_tests, CollectedResults, EvaluatedCriterion};
 use crate::models::stage::{AcceptanceCriterion, CommandConfinement, Stage};
 use crate::verify::context::CriteriaContext;
@@ -36,27 +35,14 @@ pub fn run_acceptance_with_config(
             results: Vec::new(),
         });
     }
-    let confinement =
-        resolve_confinement(stage.sandbox.command_confinement, config.plan_confinement);
-    let network = stage_network(stage, config.plan_local_binding);
-    let default_dir = PathBuf::from(".");
-    let context = CriteriaContext::with_stage_id(working_dir.unwrap_or(&default_dir), &stage.id);
-    let setup = expanded_setup(stage, &context);
-    let zero_test_guard = stage.plan_version == 2;
+    let setting = RunSetting::new(stage, working_dir, config);
+    let level = (setting.confinement, setting.network);
     let mut collected = CollectedResults::default();
 
     let selected = stage.acceptance.iter().enumerate();
     for (index, criterion) in selected.filter(|(index, _)| config.selects(*index)) {
-        let prepared = prepare_criterion(
-            index,
-            criterion,
-            setup.as_deref(),
-            &context,
-            config,
-            confinement,
-            zero_test_guard,
-        );
-        let evaluated = run_criterion(prepared, working_dir, (confinement, network), config)
+        let prepared = setting.prepare(index, criterion, config);
+        let evaluated = run_criterion(prepared, working_dir, level, config)
             .with_context(|| format!("Failed to execute criterion: {}", criterion.command()))?;
         if let Some(observer) = &config.observer {
             observer.notify(index, &evaluated.result);
@@ -67,7 +53,7 @@ pub fn run_acceptance_with_config(
     Ok(collected.finish())
 }
 
-fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
+pub(super) fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
     (!stage.setup.is_empty()).then(|| {
         stage
             .setup
@@ -78,18 +64,18 @@ fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
     })
 }
 
-struct PreparedCriterion<'a> {
+pub(super) struct PreparedCriterion<'a> {
     index: usize,
     criterion: &'a AcceptanceCriterion,
     original_command: &'a str,
     /// The criterion's command with variables expanded and no setup prefix.
     expanded_command: String,
-    spec: CommandSpec,
+    pub(super) spec: CommandSpec,
     timeout: Duration,
-    contract: CriterionContract,
+    pub(super) contract: CriterionContract,
 }
 
-fn prepare_criterion<'a>(
+pub(super) fn prepare_criterion<'a>(
     index: usize,
     criterion: &'a AcceptanceCriterion,
     setup: Option<&str>,

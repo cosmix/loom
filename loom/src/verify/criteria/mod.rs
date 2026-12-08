@@ -68,6 +68,7 @@ mod process_table;
 mod proxy_credentials_contract_tests;
 mod result;
 mod runner;
+mod runner_digests;
 mod runner_results;
 #[cfg(test)]
 mod seatbelt_grant_contract_tests;
@@ -78,6 +79,8 @@ mod zero_tests;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_contract_digests;
 
 // Re-export public types and functions
 pub use cache::CachePolicy;
@@ -109,5 +112,6 @@ pub use result::{AcceptanceResult, CriterionResult};
 #[cfg(test)]
 pub(crate) use runner::refuses_loopback;
 pub use runner::{run_acceptance, run_acceptance_with_config};
+pub use runner_digests::contract_digests;
 pub use spawn_observer::{set_spawn_observer, GroupAnchor, SpawnObserver, SpawnObserverGuard};
 pub(crate) use zero_tests::has_test_summary;

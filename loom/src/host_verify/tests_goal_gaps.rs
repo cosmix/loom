@@ -18,6 +18,8 @@ fn outcome(label: &str, passed: bool) -> CriterionOutcome {
         passed,
         summary: format!("{label} summary"),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 

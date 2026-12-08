@@ -202,6 +202,8 @@ impl Recorder {
             passed: evidence.passed,
             summary: base_summary(&self.base[..SHORT_COMMIT], &evidence, result),
             log: None,
+            duration_ms: None,
+            origin: None,
         };
         let output = [result.stdout.as_bytes(), result.stderr.as_bytes()].concat();
         self.progress.record(outcome, Some(output));

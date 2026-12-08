@@ -35,6 +35,7 @@ mod freeze_memo;
 mod freeze_prepare;
 mod freeze_refuse;
 pub(crate) mod gates;
+pub mod kept;
 pub(crate) mod pending;
 pub mod runner;
 mod runner_records;
@@ -51,6 +52,8 @@ mod wait_state;
 
 #[cfg(test)]
 mod child_cache_tests;
+#[cfg(test)]
+mod kept_contract_tests;
 #[cfg(test)]
 mod runner_orphan_contract_tests;
 #[cfg(test)]
@@ -94,7 +97,11 @@ mod tests_freeze_refusal;
 #[cfg(test)]
 mod tests_goal_gaps;
 #[cfg(test)]
+mod tests_kept;
+#[cfg(test)]
 mod tests_live_log;
+#[cfg(test)]
+mod tests_outcome_facts;
 #[cfg(test)]
 mod tests_runner;
 #[cfg(test)]
@@ -228,6 +235,18 @@ pub struct JobRecord {
     pub detail: Option<String>,
 }
 
+/// Where an acceptance outcome's result came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunOrigin {
+    /// The command ran in this job.
+    Ran,
+    /// A pass on an unchanged tree was read from the pass cache.
+    Cached,
+    /// A pass of the stage's previous completion run was kept.
+    Kept,
+}
+
 /// The outcome of one criterion or check of a job.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -243,6 +262,12 @@ pub struct CriterionOutcome {
     /// File name, inside the job directory, of the criterion's full output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log: Option<String>,
+    /// Wall time of the command in milliseconds; absent for a check that is not an acceptance command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// Where the result came from; absent for a check that is not an acceptance command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RunOrigin>,
 }
 
 /// What the child verified; `<job dir>/result.json`.

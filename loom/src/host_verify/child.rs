@@ -116,9 +116,7 @@ fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Resul
         );
     }
     let only = record.criteria.clone().map(BTreeSet::from_iter);
-    let root = tree.paths.worktree_root.as_deref();
-    let config = acceptance_config(&stage, root, work_dir, cache, progress)?
-        .with_memory_journals(tree.memory_journals.clone());
+    let config = completion_config(&stage, &tree, work_dir, cache, progress)?;
     run_configured(&stage, &tree, &config.with_only(only))?;
     progress.take_failure()?;
     // The goal-backward checks and the contracts belong to a run of every criterion.
@@ -149,10 +147,21 @@ pub(super) fn run_acceptance(
     cache: CachePolicy,
     progress: &Arc<Progress>,
 ) -> Result<()> {
-    let root = tree.paths.worktree_root.as_deref();
-    let config = acceptance_config(stage, root, work_dir, cache, progress)?
-        .with_memory_journals(tree.memory_journals.clone());
+    let config = completion_config(stage, tree, work_dir, cache, progress)?;
     run_configured(stage, tree, &config)
+}
+
+/// [`acceptance_config`] for the checkout of `tree`, with its memory journals.
+pub(super) fn completion_config(
+    stage: &Stage,
+    tree: &JobTree,
+    work_dir: &Path,
+    cache: CachePolicy,
+    progress: &Arc<Progress>,
+) -> Result<CriteriaConfig> {
+    let root = tree.paths.worktree_root.as_deref();
+    Ok(acceptance_config(stage, root, work_dir, cache, progress)?
+        .with_memory_journals(tree.memory_journals.clone()))
 }
 
 /// A job's acceptance configuration: each criterion's output reaches its log
@@ -187,7 +196,7 @@ pub(super) fn acceptance_config(
         .with_cache_policy(cache))
 }
 
-fn run_configured(stage: &Stage, tree: &JobTree, config: &CriteriaConfig) -> Result<()> {
+pub(super) fn run_configured(stage: &Stage, tree: &JobTree, config: &CriteriaConfig) -> Result<()> {
     run_acceptance_with_config(stage, tree.paths.acceptance_dir.as_deref(), config)
         .context("Failed to run acceptance criteria")?;
     Ok(())
@@ -209,6 +218,8 @@ fn run_goal(stage: &Stage, tree: &JobTree, progress: &Progress, goal: &LoadedGoa
         passed: result.is_passed(),
         summary: truncate_to_byte_limit(&goal_summary(&result), SUMMARY_MAX_BYTES),
         log: None,
+        duration_ms: None,
+        origin: None,
     };
     progress.record(outcome, None);
     Ok(())

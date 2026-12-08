@@ -51,6 +51,8 @@ fn finished(fx: &Fx, kind: JobKind, state: JobState) -> JobRecord {
         passed: state == JobState::Passed,
         summary: "src/lib.rs needs formatting".to_string(),
         log: None,
+        duration_ms: None,
+        origin: None,
     }];
     let result = JobResult {
         job_id: record.id.clone(),

@@ -21,7 +21,9 @@ use super::dry_run_classify::classify_with;
 pub use super::dry_run_classify::{
     classify, settle_timeout, severity, stage_cannot_tell, DryOutcome, DrySeverity,
 };
+pub(super) use super::dry_run_describe::{covering_token, describe};
 use super::dry_run_exec;
+use crate::commands::plan::verify::dry_run_breadth::{broad_runs, observe, TestRun};
 use crate::git::revision::require_head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::models::stage::{
@@ -108,12 +110,14 @@ pub fn run_dry_run_with(
         return Ok(());
     }
     let plan_confinement = metadata.loom.sandbox.command_confinement;
+    let mut runs = Vec::new();
     for (definition, stage) in metadata.loom.stages.iter().zip(&stages) {
         let confinement =
             resolve_confinement(stage.sandbox.command_confinement, Some(plan_confinement));
         let commands = stage_commands(definition, confinement, checkout.root());
-        run_stage(definition, &commands, execute, report);
+        run_stage(definition, &commands, execute, report, &mut runs);
     }
+    report.warnings.baseline.extend(broad_runs(&runs));
     report.valid = report.errors.is_empty();
     Ok(())
 }
@@ -199,18 +203,20 @@ fn run_stage(
     commands: &[DryCommand],
     execute: &mut DryExecutor<'_>,
     report: &mut VerifyReport,
+    runs: &mut Vec<TestRun>,
 ) {
     let has_dependencies = !definition.dependencies.is_empty();
+    let stage_type = detect_stage_type(definition);
     let mut acceptance = Vec::new();
     for command in commands {
-        let outcome = settled(execute, command);
+        let outcome = observed(execute, command, stage_type, runs);
         if command.field == "acceptance" {
             acceptance.push(outcome.clone());
         }
         record(report, definition, command, &outcome);
     }
     // A knowledge stage's checks pass at base by design.
-    let standard = detect_stage_type(definition) == StageType::Standard;
+    let standard = stage_type == StageType::Standard;
     if standard && stage_cannot_tell(&acceptance, has_dependencies) {
         report.warnings.baseline.push(format!(
             "dry run: stage `{}` passes every acceptance criterion at the base commit, so no \
@@ -218,6 +224,26 @@ fn run_stage(
             definition.id
         ));
     }
+}
+
+/// [`settled`], adding to `runs` what the final result of `command` says about
+/// its test run.
+fn observed(
+    execute: &mut DryExecutor<'_>,
+    command: &DryCommand,
+    stage_type: StageType,
+    runs: &mut Vec<TestRun>,
+) -> DryOutcome {
+    let mut last = None;
+    let mut watched = |command: &DryCommand| {
+        let ran = execute(command);
+        let result = ran.as_ref().ok().map(|(result, _)| result);
+        last = result.and_then(|result| observe(command, stage_type, result));
+        ran
+    };
+    let outcome = settled(&mut watched, command);
+    runs.extend(last);
+    outcome
 }
 
 /// The outcome of `command`, run a second time when the first run timed out.
@@ -308,77 +334,6 @@ fn record(
         Some(DrySeverity::Note) => report.notes.push(message),
         Some(DrySeverity::Warning) | None => {}
     }
-}
-
-fn describe(
-    outcome: &DryOutcome,
-    command: &DryCommand,
-    has_dependencies: bool,
-    covered: Option<&str>,
-) -> String {
-    match outcome {
-        DryOutcome::Environment(marker) => {
-            format!("hit an environment failure ({marker}) at the base commit")
-        }
-        DryOutcome::Missing(marker) => {
-            let start = format!("cannot start at the base commit ({marker})");
-            match covered {
-                Some(token) => {
-                    format!("{start}; the stage's own files or artifacts cover `{token}`")
-                }
-                None if has_dependencies => format!("{start}; an earlier stage may provide it"),
-                None => format!("{start} and the stage has no dependency that could provide it"),
-            }
-        }
-        DryOutcome::TimedOut => format!(
-            "timed out at the base commit after {}s, also on a second run in the same checkout",
-            command.timeout.as_secs()
-        ),
-        DryOutcome::ZeroTests => {
-            "selects zero tests at the base commit (expected when the plan adds them)".to_string()
-        }
-        DryOutcome::Passed => "already passes at the base commit".to_string(),
-        DryOutcome::Failed => {
-            "fails at the base commit (expected before the stage's work)".to_string()
-        }
-        DryOutcome::FailedTests(tail) => failed_tests_text(tail),
-        DryOutcome::NotRun(error) => format!("could not run at the base commit: {error}"),
-    }
-}
-
-/// The note for a test run that failed at the base commit: its failing tests
-/// exist there, so the failure is the stage's stated work or a test broken
-/// under this confinement. `tail` (the lines naming its failures, then the end of the
-/// output) follows on indented lines, which the one-line collapsing of the command text never touches.
-fn failed_tests_text(tail: &str) -> String {
-    let mut text = "fails at the base commit: tests that already exist there fail under this \
-                    confinement (expected only if fixing them is the stage's work)"
-        .to_string();
-    if !tail.is_empty() {
-        text.push_str("; its failing lines and the end of its output:");
-        for line in tail.lines() {
-            text.push_str("\n    ");
-            text.push_str(line);
-        }
-    }
-    text
-}
-
-/// The word of `command` (a leading `./` stripped) that one of the stage's
-/// `files:` globs or `artifacts:` paths names.
-fn covering_token(definition: &StageDefinition, command: &str) -> Option<String> {
-    command
-        .split_whitespace()
-        .map(|word| word.strip_prefix("./").unwrap_or(word))
-        .find(|token| {
-            let artifact = definition.artifacts.iter().any(|path| path == token);
-            artifact
-                || definition
-                    .files
-                    .iter()
-                    .any(|glob| glob::Pattern::new(glob).is_ok_and(|p| p.matches(token)))
-        })
-        .map(str::to_string)
 }
 
 #[path = "dry_run_cleanup.rs"]

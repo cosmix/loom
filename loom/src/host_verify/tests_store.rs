@@ -83,6 +83,8 @@ fn outcome(label: &str, summary: String) -> CriterionOutcome {
         passed: true,
         summary,
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 

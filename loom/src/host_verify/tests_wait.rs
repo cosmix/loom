@@ -9,7 +9,7 @@ use tempfile::TempDir;
 use super::digest::{head, tree_digest};
 use super::store::{append_progress, save_criterion_log, save_current, save_result};
 use super::wait::{exit_code, pending_request_id, wait_or_request, WaitOutcome, WaitSite};
-use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
+use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::fs::inbox::{append_ledger, LedgerOutcome, LedgerRecord};
 use crate::models::dispute::FileReplacement;
 use crate::relay::{HostJobRequest, RequestKind};
@@ -142,6 +142,8 @@ fn outcome(label: &str, passed: bool, summary: &str, log: Option<String>) -> Cri
         passed,
         summary: summary.to_string(),
         log,
+        duration_ms: None,
+        origin: None,
     }
 }
 
@@ -247,6 +249,23 @@ fn a_failed_job_exits_one_and_prints_the_failed_summary_with_its_log() {
     assert!(text.contains("acceptance-1.log"), "{text}");
     assert!(text.contains("✗ acceptance-1"), "{text}");
     assert!(!fx.state_file().exists());
+}
+
+#[test]
+fn a_kept_pass_is_named_as_kept_in_the_report() {
+    let fx = fixture();
+    fx.request("r1");
+    let failed = fx.job(OLD_JOB, JobState::Failed, &["r1"]);
+    save_current(&fx.work_dir, &failed).unwrap();
+    let mut held = outcome("acceptance-0", true, "kept", None);
+    held.origin = Some(RunOrigin::Kept);
+    let criteria = vec![outcome("acceptance-1", false, "boom", None), held];
+    save_result(&fx.work_dir, STAGE, &result(&failed, criteria)).unwrap();
+
+    let (_, text) = fx.call(Duration::from_secs(5), false, "r9");
+
+    assert!(text.contains("✓ acceptance-0 (kept)\n"), "{text}");
+    assert!(text.contains("✗ acceptance-1\n"), "{text}");
 }
 
 #[test]

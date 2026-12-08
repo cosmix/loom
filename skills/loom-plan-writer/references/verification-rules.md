@@ -66,6 +66,9 @@ command enters `acceptance`:
    criteria, so the orchestrator's one `loom check` covers them and a fix round re-runs only
    `loom check <stage-id> --criterion <n>`. In integration-verify, put a specific test's proof
    into `stdout_contains` on the full-suite criterion instead of a second filtered run.
+   The dry run counts executed tests per runner and directory and warns at
+   half of the integration-verify suite (200 tests or more), so it catches `cargo test --lib` or a list
+   of top-level directories: narrow to the changed modules. Output with no test count is not checked.
 
 **Criteria about an artifact the stage has yet to PRODUCE — the baseline rule cannot reach them.**
 A criterion asserting a fact about a file the stage will generate MUST be red at HEAD, so "run it
