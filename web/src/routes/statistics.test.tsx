@@ -102,15 +102,19 @@ describe("statistics page", () => {
     expect(query().get("range")).toBe("7");
   });
 
-  it("the working week preset writes the weekdays and drops the weekend", async () => {
+  it("a weekday filter from the URL reads back on the line, and its button drops it", async () => {
     serve(archive());
-    const { query } = renderAt("/statistics");
-    await coverage("3 plans", "6 hours");
-
-    fireEvent.click(screen.getByRole("button", { name: "Mon–Fri" }));
-
+    const { query } = renderAt("/statistics?dow=0-4");
     expect(await coverage("2 plans", "4 hours")).toBeTruthy();
+    const line = within(screen.getByRole("region", { name: "Current selection" }));
+    expect(line.getByText("Mon–Fri")).toBeTruthy();
     expect(query().get("dow")).toBe("0-4");
+
+    fireEvent.click(line.getByRole("button", { name: "Remove filter: Mon–Fri" }));
+
+    expect(await coverage("3 plans", "6 hours")).toBeTruthy();
+    expect(query().has("dow")).toBe(false);
+    expect(line.getByText("all week")).toBeTruthy();
   });
 
   it("explicit dates show those days alone, with no preset pressed", async () => {
@@ -155,6 +159,53 @@ describe("statistics page", () => {
     expect(screen.getByRole("group", { name: /^Dates/ })).toBeTruthy();
   });
 
+  it("says so when the period before holds nothing, until the comparison is turned off", async () => {
+    serve(archive());
+    const { query } = renderAt("/statistics");
+    await coverage("3 plans", "6 hours");
+    const nothing = "No activity in the 30 days before, so there is nothing to compare.";
+    expect(screen.getByText(nothing)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Compared with/ }));
+
+    await waitFor(() => expect(screen.queryByText(nothing)).toBeNull());
+    expect(query().get("compare")).toBe("0");
+    expect(screen.getByRole("button", { name: "Compare with the period before" })).toBeTruthy();
+  });
+
+  it("names the period compared with, and each change says what it is against", async () => {
+    serve(archive());
+    renderAt("/statistics?range=7");
+    await coverage("1 plan", "2 hours");
+
+    expect(screen.getByText(/^Changes compare with the 7 days before, /)).toBeTruthy();
+    expect(screen.queryByText(/so there is nothing to compare/)).toBeNull();
+    const totals = within(screen.getByRole("group", { name: "Totals" }));
+    expect(totals.getAllByText(/vs the 7 days before/).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("the all preset has no period before: the toggle is disabled and the page says why", async () => {
+    serve(archive());
+    renderAt("/statistics?range=all");
+    await coverage("3 plans", "6 hours");
+
+    const button = screen.getByRole("button", { name: "No period before All" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/there is no period before to compare with/)).toBeTruthy();
+  });
+
+  it("keeps the head to Refresh: reset and compare live on the selection line", async () => {
+    serve(archive());
+    renderAt("/statistics");
+    await coverage("3 plans", "6 hours");
+
+    const head = document.querySelector<HTMLElement>(".st-head")!;
+    expect(within(head).getByRole("button", { name: "Refresh" })).toBeTruthy();
+    expect(within(head).queryByRole("button", { name: "Reset selection" })).toBeNull();
+    expect(within(head).queryByRole("button", { name: /period before|Compared with/ })).toBeNull();
+    expect(within(head).queryByRole("button", { name: "Rate card" })).toBeNull();
+  });
+
   it("choosing cost with no rates opens the rate card", async () => {
     serve(archive());
     const { query } = renderAt("/statistics");
@@ -179,6 +230,56 @@ describe("statistics page", () => {
 
     await waitFor(() => expect(query().has("plan")).toBe(false));
     expect(router.state.location.pathname).toBe("/statistics");
+  });
+
+  it("orders the sections from the selection down to the notes", async () => {
+    serve(archive());
+    renderAt("/statistics");
+    await coverage("3 plans", "6 hours");
+
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((title) => title.textContent);
+    const chart = titles.indexOf("Fresh tokens by day");
+    // The time selection and the measures strip lead; the totals sit between them and the chart.
+    expect(chart).toBe(2);
+    expect(titles.slice(chart)).toEqual([
+      "Fresh tokens by day",
+      "Day by day",
+      "Agents working at the same time",
+      "Model and effort",
+      "Where stage time goes",
+      "Weekday against hour",
+      "Plan shape",
+      "Subscription headroom",
+      "Plans",
+      "Planner upkeep",
+    ]);
+    const follows = (earlier: Element, later: Element) =>
+      Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const totals = screen.getByRole("group", { name: "Totals" });
+    expect(follows(screen.getByText("Five measures over the same dates"), totals)).toBe(true);
+    expect(follows(totals, screen.getByText("Fresh tokens by day"))).toBe(true);
+  });
+
+  it("gives the new sections and the headroom the full width, the pairs half each", async () => {
+    serve(archive());
+    renderAt("/statistics");
+    await coverage("3 plans", "6 hours");
+
+    const section = (name: string) => screen.getByRole("region", { name });
+    const page = section("Plans").parentElement!;
+    for (const name of [
+      "Agents working at the same time",
+      "Model and effort",
+      "Plan shape",
+      "Subscription headroom",
+    ]) {
+      expect(section(name).parentElement).toBe(page);
+    }
+    const pair = section("Weekday against hour").parentElement!;
+    expect(pair.className).toBe("st-two");
+    expect(pair.parentElement).toBe(page);
+    expect(pair.firstElementChild!.textContent).toContain("Where stage time goes");
+    expect(section("Planner upkeep").parentElement!.className).toBe("st-two");
   });
 
   it("shows the empty state for an archive without plans", async () => {

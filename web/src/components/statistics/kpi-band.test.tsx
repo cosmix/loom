@@ -49,6 +49,15 @@ describe("statistics totals", () => {
     expect(tile("Fresh per active hour").textContent).not.toContain("before");
   });
 
+  it("names the period against every tile that shows a change, the counting ones too", () => {
+    render(<KpiBand view={view()} />);
+
+    for (const label of ["Agent time", "Cache hit", "Friction"]) {
+      expect(tile(label).textContent).toContain("vs the 7 days before");
+    }
+    expect(tile("Cache hit").textContent).toContain("4.2k read from cache");
+  });
+
   it("calls a fall in spend and a rise in friction by what they are worth", () => {
     render(<KpiBand view={view()} />);
     const verdict = (label: string) =>

@@ -23,7 +23,8 @@ interface Tile {
   change: Change;
   /// Which direction counts as an improvement.
   good: "up" | "down";
-  sub: string;
+  /// What the figure counts, under the change.
+  detail: string;
 }
 
 function DeltaMark({ change, good }: { change: NonNullable<Change>; good: "up" | "down" }) {
@@ -40,10 +41,6 @@ function DeltaMark({ change, good }: { change: NonNullable<Change>; good: "up" |
 
 function tiles(view: StatsView): Tile[] {
   const { kpis, unit } = view;
-  // The comparison is named only where a figure follows it: a previous period of nothing, or a
-  // cost that cannot be rated, has no change to show.
-  const against = (change: Change) =>
-    change === null ? "" : `vs the ${plural(view.window.days, "day")} before`;
   const measure = selectionText(view);
   const plans = formatDelta(kpis.plans, "relative");
   const value = measureDelta(view, kpis.value);
@@ -54,57 +51,63 @@ function tiles(view: StatsView): Tile[] {
       value: String(kpis.plans.current),
       change: plans,
       good: "up",
-      sub: against(plans),
+      detail: "",
     },
     {
       label: "Agent time",
       value: formatSpan(kpis.agentSecs.current),
       change: formatDelta(kpis.agentSecs, "relative"),
       good: "up",
-      sub: `in ${plural(kpis.activeHours, "active hour")} · ${kpis.parallel.toFixed(1)}× parallel`,
+      detail: `in ${plural(kpis.activeHours, "active hour")} · ${kpis.parallel.toFixed(1)}× parallel`,
     },
     {
       label: view.unitLabel,
       value: measure(kpis.value.current),
       change: value,
       good: "down",
-      sub: against(value),
+      detail: "",
     },
     {
       label: `${PER_HOUR[unit]} per active hour`,
       value: measure(kpis.perHour.current),
       change: perHour,
       good: "down",
-      sub: against(perHour),
+      detail: "",
     },
     {
       label: "Cache hit",
       value: formatShare(kpis.cacheHit.current),
       change: formatDelta(kpis.cacheHit, "points"),
       good: "up",
-      sub: `${compactTokens(view.kinds.cache_read)} read from cache`,
+      detail: `${compactTokens(view.kinds.cache_read)} read from cache`,
     },
     {
       label: "Friction",
       value: `${(kpis.friction.current * 100).toFixed(1)}%`,
       change: formatDelta(kpis.friction, "points"),
       good: "down",
-      sub: "of agent time in adjudication or retry",
+      detail: "of agent time in adjudication or retry",
     },
   ];
 }
 
-/// Six totals of the selection in one ruled box.
+/// Six totals of the selection in one ruled box. A change names the period it is measured
+/// against; one that cannot be computed (a change from nothing, a cost with an unrated model)
+/// shows no mark and no comparison.
 export function KpiBand({ view }: { view: StatsView }) {
+  const against = `vs the ${plural(view.window.days, "day")} before`;
   return (
     <div className="st-kpis" role="group" aria-label="Totals">
       {tiles(view).map((tile) => (
         <div key={tile.label} className="st-kpi">
           <span className="st-kpi-label">{tile.label}</span>
           <span className="st-kpi-value">{tile.value}</span>
-          <span className="st-sub">
-            {tile.change ? <DeltaMark change={tile.change} good={tile.good} /> : null} {tile.sub}
-          </span>
+          {tile.change ? (
+            <span className="st-sub">
+              <DeltaMark change={tile.change} good={tile.good} /> {against}
+            </span>
+          ) : null}
+          {tile.detail ? <span className="st-sub">{tile.detail}</span> : null}
         </div>
       ))}
     </div>

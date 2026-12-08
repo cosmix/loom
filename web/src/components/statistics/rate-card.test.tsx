@@ -27,6 +27,7 @@ const model = (name: string, effort: string, value: number) => ({
   model: name,
   effort,
   lane: "claude" as const,
+  agents: 1,
   value,
   cost: value,
   share: 0.5,

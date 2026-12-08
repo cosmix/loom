@@ -1,0 +1,185 @@
+/* The statistics page: selection panel and the line that reads the selection back. Tokens only. */
+
+/* The selection panel is a card with two groups, "When" and "What". The line under it reads
+   the selection back and is the only part that sticks. */
+.st-card.st-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px 36px;
+  padding: 16px 20px;
+  /* The line under the card takes the divider and the bottom corners, and the card's
+     negative margin cancels the page gap so the two read as one panel. */
+  margin-bottom: -16px;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  scroll-margin-top: 16px;
+}
+.st-group {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+.st-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.st-row > .st-sub {
+  line-height: 36px;
+}
+.st-row-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .st-card.st-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 479px) {
+  .st-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .st-row > .st-sub {
+    line-height: 1.6;
+  }
+}
+
+.st-line {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+/* Wrapped to many lines the line would cover the page it filters. */
+@media (max-width: 719px), (max-height: 699px) {
+  .st-line {
+    position: static;
+  }
+}
+.st-line-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  border: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  background: var(--card);
+}
+.st-line-tags,
+.st-line-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.st-line-tags {
+  flex: 1 1 320px;
+}
+.st-line-end {
+  margin-left: auto;
+}
+/* Where the browser can tell the line is stuck, it becomes a bar of its own with the way
+   back to the panel; elsewhere the way back stays visible. */
+@supports (container-type: scroll-state) {
+  .st-line {
+    container-type: scroll-state;
+  }
+  .st-line-change {
+    display: none;
+  }
+  @container scroll-state(stuck: top) {
+    .st-line-change {
+      display: inline-block;
+    }
+    .st-line-bar {
+      border-radius: 8px;
+      background: var(--background);
+      box-shadow: 0 6px 14px -8px color-mix(in oklab, var(--foreground) 35%, transparent);
+    }
+  }
+}
+.st-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--muted);
+  font-weight: 500;
+}
+.st-tag[data-changed] {
+  padding-right: 3px;
+  background: color-mix(in oklab, var(--primary) 38%, var(--card));
+  font-weight: 700;
+}
+.st-tag-name,
+.st-chip-name {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-tag-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.st-tag-remove:hover {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.st-btn.st-btn-small {
+  min-height: 28px;
+  padding: 0 9px;
+}
+.st-btn.st-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.st-line .st-btn[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--primary) 30%, var(--card));
+  font-weight: 700;
+}
+/* The disabled toggle states why there is nothing to compare, so it stays legible. */
+.st-line .st-btn:disabled {
+  opacity: 1;
+}
+/* A focused control is never left under the sticky line. */
+.st-page > *,
+.st-two > *,
+.st-page :is(button, input, select, a, [tabindex]) {
+  scroll-margin-top: 136px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-tag-remove {
+    transition: none;
+  }
+}

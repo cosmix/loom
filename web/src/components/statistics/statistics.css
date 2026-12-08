@@ -1,6 +1,7 @@
 /* The statistics page: shell, selection bar, totals and the upper sections. Tokens only. */
 
 @import "./statistics-charts.css";
+@import "./statistics-panel.css";
 
 /* A flex column, not a grid: a sticky grid item cannot leave its own row. */
 .st-page {
@@ -80,8 +81,14 @@
   border-radius: 8px;
   background: var(--card);
 }
-.st-btn:hover {
+.st-btn:hover:not(:disabled) {
   border-color: var(--muted-foreground);
+}
+.st-btn:disabled {
+  border-style: dashed;
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 .st-btn[aria-pressed="true"],
 .st-btn[aria-expanded="true"] {
@@ -90,37 +97,12 @@
 .st-btn:focus-visible,
 .st-seg:focus-visible,
 .st-chip:focus-visible,
+.st-tag-remove:focus-visible,
 .st-bar:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
-.st-controls {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 18px;
-  padding: 10px 0 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-}
-/* Wrapped to many lines the bar would cover the page it filters. */
-@media (max-width: 719px), (max-height: 699px) {
-  .st-controls {
-    position: static;
-  }
-}
-.st-control {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-.st-control-projects {
-  flex: 1 1 300px;
-}
 .st-segs {
   display: inline-flex;
   flex-wrap: wrap;
@@ -209,6 +191,9 @@
 }
 .st-delta[data-verdict="bad"] {
   color: var(--tone-blocked);
+}
+.st-compare {
+  margin: 0;
 }
 .st-findings,
 .st-two {

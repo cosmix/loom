@@ -1,10 +1,8 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
-import { dayOf } from "@/lib/statistics/days";
-import { hourRuns, plural, spanText, WEEKDAY_NAMES, weekdayRuns } from "@/lib/statistics/labels";
+import { SelectionLine } from "@/components/statistics/selection-line";
 import {
   bucketFor,
-  toggleIndex,
   type Lane,
   type Range,
   type StatsParams,
@@ -16,6 +14,11 @@ interface Props {
   view: StatsView;
   params: StatsParams;
   onParams: (next: StatsParams) => void;
+}
+
+interface PanelProps extends Props {
+  ratesOpen: boolean;
+  onToggleRates: () => void;
 }
 
 const RANGES: readonly { value: Range; label: string }[] = [
@@ -38,24 +41,6 @@ const LANES: readonly { value: Lane; label: string }[] = [
   { value: "codex", label: "Codex" },
 ];
 
-const WORKDAYS = [0, 1, 2, 3, 4];
-
-/// `from` up to but not including `to`.
-function hourRun(from: number, to: number): number[] {
-  return Array.from({ length: to - from }, (_, i) => from + i);
-}
-
-const HOUR_PRESETS: readonly { label: string; hours: number[] }[] = [
-  { label: "All day", hours: [] },
-  { label: "09–18", hours: hourRun(9, 18) },
-  { label: "18–24", hours: hourRun(18, 24) },
-  { label: "00–06", hours: hourRun(0, 6) },
-];
-
-function same(a: readonly number[], b: readonly number[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
-}
-
 /// Days a preset covers; "all" reaches back to the first activity in the archive.
 function presetDays(range: Range, firstActive: Date | null): number {
   if (range !== "all") return range;
@@ -63,15 +48,24 @@ function presetDays(range: Range, firstActive: Date | null): number {
   return Math.max(1, Math.ceil((Date.now() - firstActive.getTime()) / 86_400_000));
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+/// One labelled row: the label on the left, the options on the right.
+function Row(props: {
+  label: string;
+  className: "st-segs" | "st-chips";
+  after?: ReactNode;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <div className="st-control">
-      <span className="eyebrow" id={id}>
-        {label}
+    <div className="st-row">
+      <span className="st-sub" id={id}>
+        {props.label}
       </span>
-      <div className="st-segs" role="group" aria-labelledby={id}>
-        {children}
+      <div className="st-row-body">
+        <div className={props.className} role="group" aria-labelledby={id}>
+          {props.children}
+        </div>
+        {props.after}
       </div>
     </div>
   );
@@ -85,11 +79,9 @@ function Option(props: { pressed: boolean; onPick: () => void; children: ReactNo
   );
 }
 
-function DateGroup({ view, params, onParams }: Props) {
-  const { from, to, days } = view.window;
-  const span = spanText({ from: dayOf(from), to: dayOf(to) });
+function DateRow({ view, params, onParams }: Props) {
   return (
-    <Group label={`Dates · ${span} · ${plural(days, "day")}`}>
+    <Row label="Dates" className="st-segs">
       {RANGES.map(({ value, label }) => (
         <Option
           key={value}
@@ -107,50 +99,7 @@ function DateGroup({ view, params, onParams }: Props) {
           {label}
         </Option>
       ))}
-    </Group>
-  );
-}
-
-function WeekdayGroup({ view, params, onParams }: Props) {
-  const flags = view.selection.weekdays;
-  const text = flags.every(Boolean) ? "all" : weekdayRuns(flags);
-  const workdays = same(params.weekdays, WORKDAYS);
-  return (
-    <Group label={`Weekdays · ${text}`}>
-      <Option
-        pressed={workdays}
-        onPick={() => onParams({ ...params, weekdays: workdays ? [] : WORKDAYS })}
-      >
-        Mon–Fri
-      </Option>
-      {WEEKDAY_NAMES.map((day, index) => (
-        <Option
-          key={day}
-          pressed={flags[index]}
-          onPick={() => onParams({ ...params, weekdays: toggleIndex(params.weekdays, index, 7) })}
-        >
-          {day}
-        </Option>
-      ))}
-    </Group>
-  );
-}
-
-function HourGroup({ view, params, onParams }: Props) {
-  const flags = view.selection.hours;
-  const text = flags.every(Boolean) ? "all day" : hourRuns(flags);
-  return (
-    <Group label={`Hours · ${text}`}>
-      {HOUR_PRESETS.map(({ label, hours }) => (
-        <Option
-          key={label}
-          pressed={same(params.hours, hours)}
-          onPick={() => onParams({ ...params, hours })}
-        >
-          {label}
-        </Option>
-      ))}
-    </Group>
+    </Row>
   );
 }
 
@@ -167,68 +116,99 @@ function toggleProject(
   return listed.every((entry) => next.includes(entry)) ? [] : next.toSorted();
 }
 
-function Projects({ view, params, onParams }: Props) {
-  const id = useId();
+function ProjectRow({ view, params, onParams }: Props) {
   const listed = view.projects.map((project) => project.name);
+  if (listed.length === 0) return null;
   return (
-    <div className="st-control st-control-projects">
-      <span className="eyebrow" id={id}>
-        Projects
-      </span>
-      <div className="st-chips" role="group" aria-labelledby={id}>
-        {view.projects.map((project) => (
-          <button
-            key={project.name}
-            type="button"
-            className="st-chip"
-            aria-pressed={project.selected}
-            onClick={() =>
-              onParams({
-                ...params,
-                projects: toggleProject(params.projects, listed, project.name),
-              })
-            }
-          >
-            <span className="st-chip-dot" aria-hidden="true" />
-            {project.name} <span className="st-sub">{project.plans}</span>
-          </button>
-        ))}
-      </div>
-    </div>
+    <Row label="Projects" className="st-chips">
+      {view.projects.map((project) => (
+        <button
+          key={project.name}
+          type="button"
+          className="st-chip"
+          aria-pressed={project.selected}
+          title={project.name}
+          onClick={() =>
+            onParams({ ...params, projects: toggleProject(params.projects, listed, project.name) })
+          }
+        >
+          <span className="st-chip-dot" aria-hidden="true" />
+          <span className="st-chip-name">{project.name}</span>{" "}
+          <span className="st-sub">{project.plans}</span>
+        </button>
+      ))}
+    </Row>
   );
 }
 
-/// The selection bar that stays at the top of the page.
-export function Controls(props: Props) {
-  const { params, onParams } = props;
+function MeasureRow({ params, onParams, ratesOpen, onToggleRates }: PanelProps) {
+  const rateCard = (
+    <button type="button" className="st-btn" aria-expanded={ratesOpen} onClick={onToggleRates}>
+      Rate card
+    </button>
+  );
   return (
-    <div className="st-controls">
-      <DateGroup {...props} />
-      <WeekdayGroup {...props} />
-      <HourGroup {...props} />
-      <Group label="Measure">
-        {UNITS.map(({ value, label }) => (
-          <Option
-            key={value}
-            pressed={params.unit === value}
-            onPick={() => onParams({ ...params, unit: value })}
-          >
-            {label}
-          </Option>
-        ))}
-      </Group>
-      <Group label="Lane">
-        {LANES.map(({ value, label }) => (
-          <Option
-            key={value}
-            pressed={params.lane === value}
-            onPick={() => onParams({ ...params, lane: value })}
-          >
-            {label}
-          </Option>
-        ))}
-      </Group>
-      <Projects {...props} />
-    </div>
+    <Row label="Measure" className="st-segs" after={rateCard}>
+      {UNITS.map(({ value, label }) => (
+        <Option
+          key={value}
+          pressed={params.unit === value}
+          onPick={() => onParams({ ...params, unit: value })}
+        >
+          {label}
+        </Option>
+      ))}
+    </Row>
+  );
+}
+
+function LaneRow({ params, onParams }: Props) {
+  return (
+    <Row label="Lane" className="st-segs">
+      {LANES.map(({ value, label }) => (
+        <Option
+          key={value}
+          pressed={params.lane === value}
+          onPick={() => onParams({ ...params, lane: value })}
+        >
+          {label}
+        </Option>
+      ))}
+    </Row>
+  );
+}
+
+/// The selection panel and, under it, the line that reads the selection back. The panel
+/// scrolls away with the page; the line sticks (see `.st-line`).
+export function Controls(props: PanelProps) {
+  const panel = useRef<HTMLElement>(null);
+  const reveal = () => {
+    const first =
+      panel.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      panel.current?.querySelector<HTMLElement>("button");
+    first?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView?.({ block: "start" });
+  };
+  return (
+    <>
+      <section className="st-card st-panel" ref={panel} aria-label="Choose the selection">
+        <div className="st-group">
+          <span className="eyebrow">When</span>
+          <DateRow {...props} />
+        </div>
+        <div className="st-group">
+          <span className="eyebrow">What</span>
+          <MeasureRow {...props} />
+          <LaneRow {...props} />
+          <ProjectRow {...props} />
+        </div>
+      </section>
+      <SelectionLine
+        view={props.view}
+        params={props.params}
+        onParams={props.onParams}
+        onChangeSelection={reveal}
+      />
+    </>
   );
 }

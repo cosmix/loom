@@ -13,6 +13,8 @@ function viewFor(params: StatsParams, projects: string[]): StatsView {
     window: { from: new Date(2026, 10, 1), to: new Date(2026, 10, 30), days: 30, preset: 30 },
     selection: { weekdays: flags(params.weekdays, 7), hours: flags(params.hours, 24), label: "" },
     coverage: { firstActive: new Date(2026, 0, 1) },
+    unitLabel: "Fresh tokens",
+    comparison: { state: "off", before: null },
     projects: projects.map((name) => ({
       name,
       plans: 2,
@@ -27,25 +29,37 @@ function renderControls(
 ) {
   const params = { ...DEFAULT_PARAMS, ...overrides };
   const onParams = vi.fn<(next: StatsParams) => void>();
-  render(<Controls view={viewFor(params, projects)} params={params} onParams={onParams} />);
+  const onToggleRates = vi.fn();
+  render(
+    <Controls
+      view={viewFor(params, projects)}
+      params={params}
+      onParams={onParams}
+      ratesOpen={false}
+      onToggleRates={onToggleRates}
+    />,
+  );
   const group = (name: RegExp) => within(screen.getByRole("group", { name }));
   const press = (name: RegExp, button: string) =>
     fireEvent.click(group(name).getByRole("button", { name: button }));
   const pressed = (name: RegExp, button: string) =>
     group(name).getByRole("button", { name: button }).getAttribute("aria-pressed");
-  return { onParams, press, pressed, last: () => onParams.mock.lastCall![0] };
+  return { onParams, onToggleRates, press, pressed, last: () => onParams.mock.lastCall![0] };
 }
 
 afterEach(cleanup);
 
 describe("statistics controls", () => {
-  it("names both years of a date span that crosses one", () => {
-    const window = { from: new Date(2025, 11, 20), to: new Date(2026, 0, 5), days: 17 };
-    const view = { ...viewFor(DEFAULT_PARAMS, []), window: { ...window, preset: null } };
+  it("holds dates in When and measure, lane and projects in What, and no weekday or hour group", () => {
+    renderControls();
 
-    render(<Controls view={view} params={DEFAULT_PARAMS} onParams={vi.fn()} />);
-
-    expect(screen.getByRole("group", { name: /^Dates.*2025.*2026.*17 days/ })).toBeTruthy();
+    const panel = within(screen.getByRole("region", { name: "Choose the selection" }));
+    for (const name of [/^Dates/, /^Measure/, /^Lane/, /^Projects/]) {
+      expect(panel.getByRole("group", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("group", { name: /^Weekdays/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Hours/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mon–Fri" })).toBeNull();
   });
 
   it("a date preset clears explicit days and sizes the buckets", () => {
@@ -59,41 +73,22 @@ describe("statistics controls", () => {
     expect(last()).toMatchObject({ range: 365, from: null, to: null, bucket: "month" });
   });
 
-  it("the working week preset sets five days and a second click clears them", () => {
-    const first = renderControls();
-    first.press(/^Weekdays/, "Mon–Fri");
-    expect(first.last().weekdays).toEqual([0, 1, 2, 3, 4]);
-    cleanup();
-
-    const second = renderControls({ weekdays: [0, 1, 2, 3, 4] });
-    expect(second.pressed(/^Weekdays/, "Mon–Fri")).toBe("true");
-    expect(second.pressed(/^Weekdays/, "Sat")).toBe("false");
-    second.press(/^Weekdays/, "Mon–Fri");
-    expect(second.last().weekdays).toEqual([]);
-  });
-
-  it("clicking a weekday of every day leaves that day out", () => {
-    const { press, last } = renderControls();
-    press(/^Weekdays/, "Wed");
-    expect(last().weekdays).toEqual([0, 1, 3, 4, 5, 6]);
-  });
-
-  it("an hour preset sets its run and the label states it", () => {
-    const { press, pressed, last } = renderControls({ hours: [18, 19, 20, 21, 22, 23] });
-    expect(screen.getByRole("group", { name: "Hours · 18:00–00:00" })).toBeTruthy();
-    expect(pressed(/^Hours/, "18–24")).toBe("true");
-    press(/^Hours/, "09–18");
-    expect(last().hours).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
-    press(/^Hours/, "All day");
-    expect(last().hours).toEqual([]);
-  });
-
   it("measure and lane set their parameter", () => {
     const { press, last } = renderControls();
     press(/^Measure/, "Weighted");
     expect(last().unit).toBe("weighted");
     press(/^Lane/, "Codex");
     expect(last().lane).toBe("codex");
+  });
+
+  it("the rate card button sits with the measure and reports its state", () => {
+    const { onToggleRates } = renderControls();
+    const button = screen.getByRole("button", { name: "Rate card" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(button);
+
+    expect(onToggleRates).toHaveBeenCalledOnce();
   });
 
   it("a project chip toggles, and losing the last one selects every project", () => {
@@ -110,5 +105,24 @@ describe("statistics controls", () => {
     const third = renderControls({ projects: ["alpha", "gamma"] });
     third.press(/^Projects/, "beta 2");
     expect(third.last().projects).toEqual([]);
+  });
+
+  it("a long project name keeps its full value in the title", () => {
+    const name = "a-very-long-project-name-".repeat(3);
+    renderControls({}, [name]);
+
+    const chip = within(screen.getByRole("group", { name: /^Projects/ })).getByRole("button");
+    expect(chip.getAttribute("title")).toBe(name);
+  });
+
+  it("Change selection moves focus to the pressed date preset", () => {
+    renderControls();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change selection" }));
+
+    const preset = within(screen.getByRole("group", { name: /^Dates/ })).getByRole("button", {
+      name: "30 days",
+    });
+    expect(document.activeElement).toBe(preset);
   });
 });
