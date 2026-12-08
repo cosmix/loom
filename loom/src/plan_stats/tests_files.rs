@@ -20,6 +20,7 @@ fn record_with(plan_name: &str) -> PlanStatsRecord {
         plan_name.to_string(),
         vec![finished("a", 0, 60, 60)],
         &two_lane_tokens(),
+        &Default::default(),
     )
     .unwrap();
     record.plan_id = PLAN_ID.to_string();
@@ -384,6 +385,29 @@ fn a_built_record_names_its_project_and_an_unnamed_one_keeps_the_old_shape() {
     let json = unnamed.to_json().unwrap();
     assert!(!String::from_utf8_lossy(&json).contains("\"project\""));
     assert_eq!(PlanStatsRecord::from_json(&json).unwrap(), unnamed);
+}
+
+#[test]
+fn a_built_record_reads_the_gate_history_and_leaves_out_an_unreadable_one() {
+    let temp = TempDir::new().unwrap();
+    let work_dir = finished_state(temp.path());
+    let line = r#"{"job_id":"j1","kind":"check","state":"failed","started_at":"2026-11-21T09:00:00Z","finished_at":"2026-11-21T09:01:30Z","criteria":[]}"#;
+    for id in ["a", "b"] {
+        std::fs::create_dir_all(work_dir.join("verification").join(id)).unwrap();
+    }
+    write_text(
+        &work_dir.join("verification/a/history.jsonl"),
+        &format!("{line}\n"),
+    );
+    // A directory where the file belongs cannot be read.
+    std::fs::create_dir(work_dir.join("verification/b/history.jsonl")).unwrap();
+
+    let record = super::build::build(&work_dir).unwrap();
+
+    let of = |id: &str| record.stages.iter().find(|s| s.id == id).unwrap();
+    let gates = of("a").gates.as_ref().expect("the history is read");
+    assert_eq!((gates.runs, gates.failed, gates.wall_secs), (1, 1, 90));
+    assert_eq!(of("b").gates, None);
 }
 
 #[test]

@@ -15,6 +15,7 @@ use anyhow::Result;
 
 use super::Orchestrator;
 use crate::host_verify::apply_retry::{apply_pending, apply_record};
+use crate::host_verify::history::record_ended;
 use crate::host_verify::runner::{fail_queued, HostJobRunner, RunnerConfig};
 use crate::host_verify::submit::cancel;
 use crate::host_verify::JobRecord;
@@ -53,6 +54,7 @@ impl Orchestrator {
             Ok(ended) => {
                 log_records("host job ended", &ended);
                 for record in &ended {
+                    record_gate_run(&work_dir, record);
                     apply_record(&work_dir, record);
                 }
             }
@@ -98,6 +100,7 @@ impl Orchestrator {
         let ended = runner.settle_held();
         log_records("host job ended", &ended);
         for record in &ended {
+            record_gate_run(&self.config.work_dir, record);
             apply_record(&self.config.work_dir, record);
         }
     }
@@ -161,6 +164,15 @@ fn retry_runner(work_dir: &Path) -> Option<HostJobRunner> {
         ),
     }
     None
+}
+
+/// Keep an ended job for the plan's statistics. A failure is logged and changes
+/// nothing about how the job is applied.
+fn record_gate_run(work_dir: &Path, record: &JobRecord) {
+    if let Err(error) = record_ended(work_dir, record) {
+        tracing::warn!(stage = %record.stage_id, job = %record.id,
+            error = %format!("{error:#}"), "could not record the gate run");
+    }
 }
 
 fn log_records(message: &str, records: &[JobRecord]) {

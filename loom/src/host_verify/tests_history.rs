@@ -1,0 +1,218 @@
+//! The gate run history: which jobs are written and which outcomes a line keeps.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use chrono::{TimeZone, Utc};
+use tempfile::TempDir;
+
+use super::history::{read, record_ended, GateRun, HISTORY_FILE, MAX_RUN_CRITERIA};
+use super::store::{append_progress, job_dir, save_current, save_result, VERIFICATION_DIR};
+use super::{new_job_id, CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
+use crate::verify::criteria::CachePolicy;
+
+const STAGE: &str = "alpha";
+
+fn state_root() -> (TempDir, PathBuf) {
+    let dir = TempDir::new().unwrap();
+    let work = dir.path().join(".loom").join("work");
+    fs::create_dir_all(&work).unwrap();
+    (dir, work)
+}
+
+fn job(kind: JobKind, state: JobState) -> JobRecord {
+    let now = Utc.with_ymd_and_hms(2026, 11, 21, 9, 0, 0).unwrap();
+    JobRecord {
+        id: new_job_id(),
+        submission_order: 1,
+        stage_id: STAGE.to_string(),
+        session_id: "session-a".to_string(),
+        kind,
+        head: "a".repeat(40),
+        tree_digest: "b".repeat(64),
+        cache: CachePolicy::Use,
+        criteria: None,
+        contracts: false,
+        at_base: false,
+        state,
+        requests: vec!["r1".to_string()],
+        queued_at: now,
+        started_at: Some(now),
+        finished_at: Some(now),
+        pid: None,
+        detail: None,
+    }
+}
+
+fn outcome(label: &str, ms: u64) -> CriterionOutcome {
+    CriterionOutcome {
+        label: label.to_string(),
+        passed: true,
+        summary: "cargo test --manifest-path /secret/Cargo.toml".to_string(),
+        log: None,
+        duration_ms: Some(ms),
+        origin: Some(RunOrigin::Ran),
+    }
+}
+
+fn save(work: &Path, record: &JobRecord, criteria: Vec<CriterionOutcome>) {
+    let result = JobResult {
+        job_id: record.id.clone(),
+        head: record.head.clone(),
+        passed: record.state == JobState::Passed,
+        criteria,
+        error: None,
+        policy_hash: None,
+    };
+    save_result(work, STAGE, &result).unwrap();
+}
+
+/// Records a passed check holding `criteria` and returns the one stored run.
+fn recorded(criteria: Vec<CriterionOutcome>) -> GateRun {
+    let (_dir, work) = state_root();
+    let check = job(JobKind::Check, JobState::Passed);
+    save(&work, &check, criteria);
+    record_ended(&work, &check).unwrap();
+    let mut runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    runs.remove(0)
+}
+
+fn labels(run: &GateRun) -> Vec<&str> {
+    run.criteria
+        .iter()
+        .map(|criterion| criterion.label.as_str())
+        .collect()
+}
+
+fn history_text(work: &Path) -> String {
+    let path = work.join(VERIFICATION_DIR).join(STAGE).join(HISTORY_FILE);
+    fs::read_to_string(path).unwrap_or_default()
+}
+
+#[test]
+fn checks_and_completions_are_written_and_a_freeze_is_not() {
+    let (_dir, work) = state_root();
+    for kind in [
+        JobKind::Check,
+        JobKind::Complete,
+        JobKind::VerdictComplete,
+        JobKind::Freeze,
+    ] {
+        let record = job(kind, JobState::Passed);
+        save(&work, &record, vec![outcome("acceptance-0", 5)]);
+        record_ended(&work, &record).unwrap();
+    }
+    let kinds: Vec<JobKind> = read(&work, STAGE).unwrap().iter().map(|r| r.kind).collect();
+    assert_eq!(
+        kinds,
+        [JobKind::Check, JobKind::Complete, JobKind::VerdictComplete]
+    );
+    assert_eq!(history_text(&work).lines().count(), 3);
+    assert!(!history_text(&work).contains("secret"), "no command text");
+}
+
+#[test]
+fn contracts_base_and_unfinished_jobs_write_nothing() {
+    let (_dir, work) = state_root();
+    let mut contracts = job(JobKind::Check, JobState::Passed);
+    contracts.contracts = true;
+    let mut at_base = job(JobKind::Check, JobState::Passed);
+    at_base.at_base = true;
+    let queued = job(JobKind::Check, JobState::Queued);
+    let running = job(JobKind::Complete, JobState::Running);
+    for record in [contracts, at_base, queued, running] {
+        record_ended(&work, &record).unwrap();
+    }
+    assert_eq!(history_text(&work), "");
+    assert_eq!(read(&work, STAGE).unwrap(), Vec::new());
+}
+
+#[test]
+fn a_job_with_only_progress_is_recorded_with_its_outcomes() {
+    let (_dir, work) = state_root();
+    let cancelled = job(JobKind::Check, JobState::Cancelled);
+    // Saving the record creates the job directory the progress is written in.
+    save_current(&work, &cancelled).unwrap();
+    append_progress(&work, STAGE, &cancelled.id, &outcome("acceptance-2", 7)).unwrap();
+    record_ended(&work, &cancelled).unwrap();
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].state, JobState::Cancelled);
+    assert_eq!(labels(&runs[0]), ["acceptance-2"]);
+}
+
+#[test]
+fn an_unloadable_result_gives_a_run_without_criteria() {
+    let (_dir, work) = state_root();
+    let failed = job(JobKind::Complete, JobState::Failed);
+    save(&work, &failed, vec![outcome("acceptance-0", 5)]);
+    let directory = job_dir(&work, STAGE, &failed.id).unwrap();
+    fs::write(directory.join("result.json"), "not json").unwrap();
+    record_ended(&work, &failed).unwrap();
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].criteria.is_empty(), "{runs:?}");
+}
+
+#[test]
+fn only_canonical_acceptance_labels_are_kept() {
+    let run = recorded(
+        [
+            "acceptance-3x",
+            "acceptance-03",
+            "acceptance-+3",
+            "acceptance-",
+            "goal-backward",
+            "acceptance-3",
+        ]
+        .into_iter()
+        .map(|label| outcome(label, 5))
+        .collect(),
+    );
+    assert_eq!(labels(&run), ["acceptance-3"]);
+}
+
+fn numbered(count: usize) -> Vec<CriterionOutcome> {
+    (0..count)
+        .map(|index| outcome(&format!("acceptance-{index}"), 10))
+        .collect()
+}
+
+#[test]
+fn a_run_within_the_cap_keeps_every_outcome() {
+    assert_eq!(recorded(numbered(65)).criteria.len(), 65);
+}
+
+#[test]
+fn a_run_over_the_cap_keeps_its_slowest_outcomes_in_index_order() {
+    let mut outcomes = numbered(MAX_RUN_CRITERIA + 1);
+    outcomes[MAX_RUN_CRITERIA].duration_ms = Some(9_000);
+    let run = recorded(outcomes);
+    assert_eq!(run.criteria.len(), MAX_RUN_CRITERIA);
+    let labels = labels(&run);
+    assert_eq!(labels.last(), Some(&"acceptance-256"));
+    // Of the equally fast ones, the highest index goes.
+    assert!(!labels.contains(&"acceptance-255"));
+    assert_eq!(labels.first(), Some(&"acceptance-0"));
+}
+
+#[test]
+fn a_job_recorded_twice_reads_as_one_run() {
+    let (_dir, work) = state_root();
+    let check = job(JobKind::Check, JobState::Passed);
+    record_ended(&work, &check).unwrap();
+    record_ended(&work, &check).unwrap();
+    assert_eq!(history_text(&work).lines().count(), 2);
+    assert_eq!(read(&work, STAGE).unwrap().len(), 1);
+}
+
+#[test]
+fn a_stage_id_that_leaves_the_directory_is_refused() {
+    let (_dir, work) = state_root();
+    let mut record = job(JobKind::Check, JobState::Passed);
+    record.stage_id = "..".to_string();
+    assert!(record_ended(&work, &record).is_err());
+    assert!(read(&work, "../alpha").is_err());
+    assert!(!work.join(HISTORY_FILE).exists());
+}

@@ -1,4 +1,5 @@
 import { busySchema } from "@/api/busy-schema";
+import { gateStatsSchema } from "@/api/schema-gates";
 import {
   codexJobSchema,
   tokenFlowSchema,
@@ -259,6 +260,7 @@ export const planStageStatsSchema = z
     effort: z.string().nullish(),
     phases: z.array(phaseSpanSchema),
     tokens: tokenUsageSchema,
+    gates: gateStatsSchema.optional(),
   })
   .strict();
 export const planModelStatsSchema = z

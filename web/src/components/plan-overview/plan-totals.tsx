@@ -9,6 +9,8 @@ import {
   clockHm,
   formatSpan,
   freshText,
+  gateRunsText,
+  gateTotals,
   hitText,
   parallelText,
 } from "./plan-math";
@@ -33,6 +35,7 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 
 export function PlanKpis({ record }: { record: PlanStats }) {
   const models = record.models.length;
+  const gates = gateTotals(record);
   return (
     <div className="po-kpis" role="group" aria-label="Totals">
       <Kpi
@@ -44,6 +47,11 @@ export function PlanKpis({ record }: { record: PlanStats }) {
         label="Stage execution"
         value={formatSpan(record.execution_secs)}
         sub={parallelText(record) ?? EMPTY}
+      />
+      <Kpi
+        label="Gate time"
+        value={gates ? formatSpan(gates.wallSecs) : EMPTY}
+        sub={gates ? gateRunsText(gates) : "no gate runs recorded"}
       />
       <Kpi label="Fresh tokens" value={freshText(record)} sub="input + cache write + output" />
       <Kpi

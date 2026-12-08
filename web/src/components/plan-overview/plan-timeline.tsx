@@ -26,6 +26,7 @@ function SkippedStub({ row }: { row: TimelineRow }) {
         className="po-tl-skip"
       />
       <text x={row.barX + 32} y={row.y + 22} className="po-tl-sub">
+        {row.gate && <title>{row.gate}</title>}
         skipped
       </text>
     </>
@@ -64,6 +65,7 @@ function StageBar({ row, clipId }: { row: TimelineRow; clipId: string }) {
         ))}
       </g>
       <text x={row.durationX} y={row.y + 22} className="po-tl-dur">
+        {row.gate && <title>{row.gate}</title>}
         {row.duration}
       </text>
     </>
@@ -165,11 +167,12 @@ export function TimelineKey() {
 }
 
 /// What a screen reader hears for one row: its id, duration and phases, or that it was skipped
-/// (a skipped row has no duration).
+/// (a skipped row has no duration), then its gate runs if it had any.
 export function rowSummary(row: TimelineRow): string {
-  if (row.skipped) return `${row.id}: skipped`;
+  const gate = row.gate ? `, ${row.gate.replace(/^Gate/, "gate")}` : "";
+  if (row.skipped) return `${row.id}: skipped${gate}`;
   const phases = [...new Set(row.segments.map((segment) => PHASE_LABEL[segment.phase]))];
-  return `${row.id}: ${row.duration}, ${phases.length > 0 ? phases.join(", ") : "no phases recorded"}`;
+  return `${row.id}: ${row.duration}, ${phases.length > 0 ? phases.join(", ") : "no phases recorded"}${gate}`;
 }
 
 /// The drawing's text equivalent: the svg is one labelled image, so its rows are listed here.

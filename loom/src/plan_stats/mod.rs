@@ -3,6 +3,7 @@
 //! the state directory for the status feed.
 //!
 //! * [`record`] holds the pinned record types.
+//! * [`gates`] sums a stage's gate run history.
 //! * [`identity`] holds the run identity `loom init` stamps into the plan table.
 //! * [`build()`] derives a record from the work directory.
 //! * [`publish()`] archives a record without ever replacing an existing one.
@@ -12,6 +13,7 @@
 mod build;
 mod current;
 mod finish;
+mod gates;
 mod identity;
 mod publish;
 mod record;
@@ -29,15 +31,19 @@ pub use current::{write_current, CURRENT_FILE};
 #[cfg(test)]
 pub use publish::{file_name, publish, Published};
 #[cfg(test)]
-pub use record::{WorkingStats, MAX_RECORD_BYTES};
+pub use record::{GateCriterion, GateStats, WorkingStats, MAX_RECORD_BYTES};
 
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod gates_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_files;
 #[cfg(test)]
 mod tests_fixture;
+#[cfg(test)]
+mod tests_gates;
 #[cfg(test)]
 mod tests_working;

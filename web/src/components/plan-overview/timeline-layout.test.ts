@@ -58,6 +58,16 @@ describe("timelineLayout", () => {
     expect(row("web").sub).toBe("gpt-5.6-terra");
   });
 
+  it("gives a row its stage's gate sentence, a skipped row included", () => {
+    const sentence = "Gate 10m in 3 runs, 1 failed; slowest acceptance-3 6m";
+    expect(row("server").gate).toBe(sentence);
+    expect(row("docs").gate).toBeNull();
+    const [server, docs] = sampleRecord.stages;
+    const skipped = { ...docs!, gates: server!.gates };
+    const result = timelineLayout({ ...sampleRecord, stages: [skipped] });
+    expect(result.rows[0]!.gate).toBe(sentence);
+  });
+
   it("ticks every quarter hour and ends on the plan's end", () => {
     expect(layout.ticks.map((tick) => tick.x)).toEqual([LEFT, LEFT + 170, LEFT + 340, LEFT + 510]);
     expect(layout.ticks[0]!.label).toBe(clockHm(sampleRecord.started_at));
@@ -111,6 +121,7 @@ describe("timelineLayout", () => {
     expect(untimed.barWidth).toBe(0);
     expect(untimed.segments).toEqual([]);
     expect(untimed.duration).toBe("1m");
+    expect(untimed.gate).toBe(row("server").gate);
   });
 
   it("ends an unfinished stage's bar at the latest phase end whatever the phase order", () => {

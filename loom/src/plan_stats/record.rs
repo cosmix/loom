@@ -98,6 +98,36 @@ pub struct StageStats {
     pub effort: Option<String>,
     pub phases: Vec<PhaseSpan>,
     pub tokens: TokenUsage,
+    /// The stage's verification host jobs; absent when it had no counted run,
+    /// and optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gates: Option<GateStats>,
+}
+
+/// What a stage's verification host jobs cost.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateStats {
+    pub runs: u32,
+    /// Runs whose state is not `passed`.
+    pub failed: u32,
+    pub wall_secs: i64,
+    pub criteria_run: u32,
+    pub criteria_cached: u32,
+    pub criteria_kept: u32,
+    /// The acceptance criteria with the most total time, descending.
+    pub slowest: Vec<GateCriterion>,
+}
+
+/// One acceptance criterion's time over a stage's gate runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GateCriterion {
+    /// `acceptance-<n>`; never the command.
+    pub label: String,
+    pub secs: i64,
+    /// Timed executions of the command.
+    pub runs: u32,
 }
 
 /// Usage of one model at one reasoning effort on one lane.

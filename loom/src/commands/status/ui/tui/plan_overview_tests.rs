@@ -8,7 +8,7 @@ use super::plan_overview::{render_plan_overview, Metrics};
 use super::plan_overview_format::keep_tail;
 use super::plan_overview_timeline::timeline_lines;
 use crate::models::stage::phases::{Phase, PhaseSpan};
-use crate::plan_stats::{ModelStats, PlanStatsRecord, StageStats};
+use crate::plan_stats::{GateStats, ModelStats, PlanStatsRecord, StageStats};
 use crate::tokens::TokenUsage;
 
 /// Plan span of the fixture: 100 minutes from nine o'clock.
@@ -48,6 +48,7 @@ fn stage(id: &str, from: i64, to: i64, phases: Vec<PhaseSpan>) -> StageStats {
         effort: Some("high".to_string()),
         phases,
         tokens: usage(10, 20, 300, 40),
+        gates: None,
     }
 }
 
@@ -373,6 +374,45 @@ fn models_are_ordered_by_fresh_tokens_with_their_share() {
         "{}",
         rows[opus]
     );
+}
+
+fn gates(runs: u32, failed: u32, wall_secs: i64) -> GateStats {
+    GateStats {
+        runs,
+        failed,
+        wall_secs,
+        criteria_run: 0,
+        criteria_cached: 0,
+        criteria_kept: 0,
+        slowest: Vec::new(),
+    }
+}
+
+#[test]
+fn the_gate_total_sums_the_stages_and_fits_a_narrow_terminal() {
+    let mut record = record(0);
+    record.stages[0].gates = Some(gates(2, 1, 410));
+    record.stages[1].gates = Some(gates(1, 0, 190));
+    assert_full_report(&record, 70, 24);
+    let (rows, _) = draw(&record, 70, 24, 0);
+    let row = row_of(&rows, "gate ");
+    assert!(row.contains("gate 10m0s (3 runs, 1 failed)"), "{row}");
+}
+
+#[test]
+fn a_single_gate_run_reads_in_the_singular() {
+    let mut record = record(0);
+    record.stages[0].gates = Some(gates(1, 0, 45));
+    let (rows, _) = draw(&record, 120, 40, 0);
+    let row = row_of(&rows, "gate ");
+    assert!(row.contains("gate 45s (1 run, 0 failed)"), "{row}");
+}
+
+#[test]
+fn a_plan_without_gate_runs_has_no_gate_total() {
+    let (rows, _) = draw(&record(0), 120, 40, 0);
+    let text = screen(&rows);
+    assert!(!text.contains("gate "), "{text}");
 }
 
 #[test]

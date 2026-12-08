@@ -1,6 +1,6 @@
 //! Deriving a [`PlanStatsRecord`] from the persisted stages and the token totals.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
@@ -14,7 +14,9 @@ use super::record::{
 use super::sanitize::sanitize;
 use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::load_config;
+use crate::host_verify::history::GateRun;
 use crate::models::stage::{Stage, StageStatus};
+use crate::plan_stats::gates::gate_stats;
 use crate::planning::runtime::project_name;
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
 use crate::tokens::BUCKET_SECS;
@@ -38,7 +40,8 @@ pub fn build(work_dir: &Path) -> Result<PlanStatsRecord> {
     let stages = list_all_stages(work_dir)?;
     let ids: BTreeSet<String> = stages.iter().map(|stage| stage.id.clone()).collect();
     let tokens = plan_tokens(work_dir, &ids).context("cannot total the plan's tokens")?;
-    let mut record = assemble(&run, plan_name, stages, &tokens)?;
+    let histories = gate_histories(work_dir, &ids);
+    let mut record = assemble(&run, plan_name, stages, &tokens, &histories)?;
     record.project = project_of(work_dir);
     // Flattened like every other string, and refitted: the name adds bytes.
     sanitize(&mut record);
@@ -59,12 +62,28 @@ fn project_of(work_dir: &Path) -> Option<String> {
     project_name(root).ok().filter(|name| !name.is_empty())
 }
 
-/// The record of `run` from its stages and token totals, with no file access.
+/// The gate run history of each stage. An unreadable one is logged and left out:
+/// the record is still worth publishing without it.
+fn gate_histories(work_dir: &Path, ids: &BTreeSet<String>) -> BTreeMap<String, Vec<GateRun>> {
+    ids.iter()
+        .filter_map(|id| match crate::host_verify::history::read(work_dir, id) {
+            Ok(runs) => Some((id.clone(), runs)),
+            Err(error) => {
+                tracing::warn!(stage = %id, error = %format!("{error:#}"),
+                        "plan statistics leave out the stage's gate runs");
+                None
+            }
+        })
+        .collect()
+}
+
+/// The record of `run` from its stages, token totals and gate histories, with no file access.
 pub(super) fn assemble(
     run: &RunIdentity,
     plan_name: String,
     mut stages: Vec<Stage>,
     tokens: &PlanTokens,
+    histories: &BTreeMap<String, Vec<GateRun>>,
 ) -> Result<PlanStatsRecord> {
     stages.sort_by(|a, b| start_order(a).cmp(&start_order(b)));
     let (started_at, ended_at) = plan_span(&stages, run.initialized_at);
@@ -82,7 +101,7 @@ pub(super) fn assemble(
         totals: tokens.totals,
         stages: stages
             .iter()
-            .map(|stage| stage_stats(stage, tokens))
+            .map(|stage| stage_stats(stage, tokens, histories))
             .collect(),
         models: model_stats(tokens),
         working: working_stats(tokens),
@@ -134,7 +153,11 @@ fn execution_secs(stage: &Stage) -> i64 {
     stage.execution_secs.unwrap_or(0).max(0)
 }
 
-fn stage_stats(stage: &Stage, tokens: &PlanTokens) -> StageStats {
+fn stage_stats(
+    stage: &Stage,
+    tokens: &PlanTokens,
+    histories: &BTreeMap<String, Vec<GateRun>>,
+) -> StageStats {
     StageStats {
         id: stage.id.clone(),
         name: stage.name.clone(),
@@ -147,6 +170,7 @@ fn stage_stats(stage: &Stage, tokens: &PlanTokens) -> StageStats {
         effort: stage.reasoning_effort.clone(),
         phases: stage.phases.clone(),
         tokens: tokens.per_stage.get(&stage.id).copied().unwrap_or_default(),
+        gates: histories.get(&stage.id).and_then(|runs| gate_stats(runs)),
     }
 }
 

@@ -21,6 +21,7 @@ describe("PlanDetail", () => {
     expect(screen.getByRole("status").textContent).toBe("Loading the plan record…");
     expect(await screen.findByRole("region", { name: "Timeline" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Models" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Totals" }).textContent).toContain("Gate time10m");
     expect(screen.getByRole("heading", { name: sampleRecord.plan_name })).toBeTruthy();
     expect(screen.getByText("plan-one")).toBeTruthy();
     expect(plan).toHaveBeenCalledWith("plan-one", expect.any(AbortSignal));
