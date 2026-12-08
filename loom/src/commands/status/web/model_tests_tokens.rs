@@ -27,6 +27,7 @@ fn fixture_agent(
         id: id.to_owned(),
         kind,
         agent_type: agent_type.map(str::to_owned),
+        parent: None,
         model: Some(model.to_owned()),
         active: true,
         total,

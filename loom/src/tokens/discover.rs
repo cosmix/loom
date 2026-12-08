@@ -7,6 +7,7 @@ use super::model::AgentKind;
 use crate::agent_state::is_safe_id;
 use crate::context::untrusted::inline_safe;
 use crate::fs::work_dir::WorkDir;
+use crate::provider_data::claude_sidecar::read_sidecar;
 use crate::provider_data::codex_discovery::{codex_root, collect_jsonl, CodexDiscovery};
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::provider_data::resolve::{agent_id_from_path, list_agent_files};
@@ -33,6 +34,8 @@ pub(super) struct Source {
     pub(super) kind: AgentKind,
     pub(super) path: String,
     pub(super) agent_type: Option<String>,
+    /// For a subagent source: the agent id its sidecar names as its spawner.
+    pub(super) parent: Option<String>,
     /// For a codex source: the native worker unit whose thread it is.
     pub(super) unit: Option<NativeUnit>,
 }
@@ -80,10 +83,11 @@ pub(super) fn discover(
 
 /// Main and subagent transcripts of every session record with a safe stage id
 /// and a transcript path, oldest session first. A handed-off stage has several
-/// records; each counts.
+/// records; each counts, and a transcript two of them name is listed once.
 fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]) -> Vec<Source> {
     let index = StartedAgentTypeIndex::load(Some(work_root));
     let mut sources = Vec::new();
+    let mut listed = HashSet::new();
     for session in sessions {
         let (Some(stage_id), Some(transcript)) = (
             session.stage_id.as_deref(),
@@ -91,7 +95,7 @@ fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]
         ) else {
             continue;
         };
-        if is_safe_id(stage_id) {
+        if is_safe_id(stage_id) && listed.insert(transcript) {
             session_sources(stage_id, transcript, &index, &mut sources);
         }
     }
@@ -99,7 +103,8 @@ fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]
 }
 
 /// One session's main transcript and the `agent-<id>.jsonl` files under
-/// `<transcript dir>/<stem>/subagents/`. Files whose stem or agent id fails
+/// `<transcript dir>/<stem>/subagents/`, each with the spawning agent its
+/// sidecar names. Files whose stem or agent id fails
 /// `is_safe_id` are skipped.
 fn session_sources(
     stage_id: &str,
@@ -120,7 +125,12 @@ fn session_sources(
         let agent_type = index
             .get_metadata(&agent_id, stem)
             .map(|metadata| inline_safe(&metadata.agent_type));
-        sources.extend(subagent_source(stage_id, &agent_id, &file, agent_type));
+        // One bounded read per subagent file per pass. Revisit when a pass over
+        // a plan's recorded sessions takes visibly longer.
+        let parent = read_sidecar(&file).and_then(|sidecar| sidecar.parent_agent_id);
+        sources.extend(subagent_source(
+            stage_id, &agent_id, &file, agent_type, parent,
+        ));
     }
 }
 
@@ -134,6 +144,7 @@ pub(super) fn main_source(stage_id: &str, transcript: &str) -> Option<Source> {
         kind: AgentKind::Main,
         path: transcript.to_owned(),
         agent_type: None,
+        parent: None,
         unit: None,
     })
 }
@@ -145,6 +156,7 @@ pub(super) fn subagent_source(
     agent_id: &str,
     path: &Path,
     agent_type: Option<String>,
+    parent: Option<String>,
 ) -> Option<Source> {
     let path = path.to_str().filter(|_| is_safe_id(agent_id))?;
     Some(Source {
@@ -153,6 +165,7 @@ pub(super) fn subagent_source(
         kind: AgentKind::Subagent,
         path: path.to_owned(),
         agent_type,
+        parent,
         unit: None,
     })
 }
@@ -273,6 +286,7 @@ fn codex_source(
         kind: AgentKind::Codex,
         path,
         agent_type: None,
+        parent: None,
         unit: Some(unit),
     })
 }

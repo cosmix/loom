@@ -8,6 +8,7 @@ mod claude_line;
 pub mod codex_line;
 mod discover;
 mod flow_build;
+mod flow_tree;
 mod messages;
 pub mod model;
 mod pass_memo;

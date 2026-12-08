@@ -1,32 +1,35 @@
-//! Agent type from the `agent-<id>.meta.json` sidecar Claude Code writes beside
-//! a subagent transcript. It ranks below loom's hook ledger:
-//! `ParentSpawns::fill_fallbacks` asks here only for a field the ledger left
-//! empty.
+//! The `agent-<id>.meta.json` sidecar Claude Code writes beside a subagent
+//! transcript. `loom usage` reads it for the fields its hook ledger left empty,
+//! and the live token flow reads it for the agent that spawned each subagent.
 
 use std::path::Path;
 
 use serde_json::Value;
 
+use crate::agent_state::is_safe_id;
 use crate::fs::safe_read::read_bounded;
 
 /// A sidecar is a few keys; anything past this is not one.
 const MAX_SIDECAR_BYTES: usize = 64 * 1024;
 
-/// What `ParentSpawns::fill_fallbacks` takes from one sidecar read.
-pub(super) struct Sidecar {
+/// What loom takes from one sidecar read.
+pub(crate) struct Sidecar {
     /// `spawnedAgentType`, else `agentType`. A team agent's `agentType` is the
     /// teammate's name, so `spawnedAgentType` wins when both are present.
-    pub(super) agent_type: Option<String>,
+    pub(crate) agent_type: Option<String>,
     /// The parent's spawn `tool_use` id.
-    pub(super) tool_use_id: Option<String>,
+    pub(crate) tool_use_id: Option<String>,
     /// The model the spawn requested, when the sidecar records one.
-    pub(super) model: Option<String>,
+    pub(crate) model: Option<String>,
+    /// `parentAgentId`: the spawning subagent's id, without the `agent-`
+    /// prefix. The file is untrusted, so only a safe id is kept.
+    pub(crate) parent_agent_id: Option<String>,
 }
 
 /// The sidecar beside the subagent transcript at `transcript_path`, read once
 /// within `MAX_SIDECAR_BYTES`. Any read or parse failure, including a
 /// symlinked sidecar, yields `None`.
-pub(super) fn read_sidecar(transcript_path: &Path) -> Option<Sidecar> {
+pub(crate) fn read_sidecar(transcript_path: &Path) -> Option<Sidecar> {
     let dir = transcript_path.parent()?;
     let stem = transcript_path.file_stem()?.to_str()?;
     let name = format!("{stem}.meta.json");
@@ -42,16 +45,6 @@ pub(super) fn read_sidecar(transcript_path: &Path) -> Option<Sidecar> {
         agent_type: text("spawnedAgentType").or_else(|| text("agentType")),
         tool_use_id: text("toolUseId"),
         model: text("model"),
+        parent_agent_id: text("parentAgentId").filter(|id| is_safe_id(id)),
     })
 }
-
-/// The sidecar's agent type for the subagent transcript at `transcript_path`.
-/// Production code reads the whole [`Sidecar`] once; only the tests ask for the
-/// agent type alone.
-#[cfg(test)]
-pub(super) fn agent_type_from_sidecar(transcript_path: &Path) -> Option<String> {
-    read_sidecar(transcript_path)?.agent_type
-}
-
-#[cfg(test)]
-mod tests;

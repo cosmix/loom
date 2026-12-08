@@ -3,6 +3,7 @@
 
 use super::accumulate::{AgentState, StageAgents};
 use super::discover::{CODEX_PREFIX, MAIN_PREFIX};
+use super::flow_tree::{effective_parents, preorder};
 use super::model::{
     AgentFlow, AgentKind, ModelUsage, PlanFlow, StageFlow, TokenFlow, TokenUsage, ACTIVE_BUCKETS,
     BUCKET_SECS, MAX_FLOW_BYTES, MAX_MODEL_ROWS, OTHER_MODEL, PLAN_SERIES_LEN, RATE_BUCKETS,
@@ -76,10 +77,10 @@ fn stage_flow(stage_id: &str, agents: &StageAgents, now: i64) -> (StageFlow, Buc
     let mut total = TokenUsage::default();
     let mut buckets = Buckets::new();
     let mut flows = Vec::with_capacity(agents.len());
-    for (id, agent) in ordered(agents) {
+    for (id, agent, parent) in ordered(agents) {
         total.add(&agent.total);
         merge(&mut buckets, &agent.buckets);
-        flows.push(agent_flow(id, agent, now));
+        flows.push(agent_flow(id, parent, agent, now));
     }
     let flow = StageFlow {
         stage_id: stage_id.to_owned(),
@@ -92,7 +93,7 @@ fn stage_flow(stage_id: &str, agents: &StageAgents, now: i64) -> (StageFlow, Buc
     (flow, buckets)
 }
 
-fn agent_flow(id: String, agent: &AgentState, now: i64) -> AgentFlow {
+fn agent_flow(id: String, parent: Option<String>, agent: &AgentState, now: i64) -> AgentFlow {
     let now_bucket = now.div_euclid(BUCKET_SECS);
     let series = series(&agent.buckets, now_bucket, STAGE_SERIES_LEN);
     let active = series
@@ -104,6 +105,7 @@ fn agent_flow(id: String, agent: &AgentState, now: i64) -> AgentFlow {
         id,
         kind: agent.kind,
         agent_type: agent.agent_type.clone(),
+        parent,
         model: agent.model.clone(),
         effort: agent
             .effort
@@ -118,9 +120,11 @@ fn agent_flow(id: String, agent: &AgentState, now: i64) -> AgentFlow {
 }
 
 /// The stage's agents in display order (main agents, then subagents, then
-/// Codex, each by first-seen time) with their published ids: the short form,
-/// unless two agents of the stage share it.
-fn ordered(agents: &StageAgents) -> Vec<(String, &AgentState)> {
+/// Codex, each by first-seen time, with a spawned subagent moved after its
+/// parent) with their published ids (the short form, unless two agents of the
+/// stage share it) and the id of each one's parent. A subagent's published id
+/// is its key, so a parent's key is its published id.
+fn ordered(agents: &StageAgents) -> Vec<(String, &AgentState, Option<String>)> {
     let mut list: Vec<(&str, &AgentState)> = agents
         .iter()
         .map(|(key, agent)| (key.as_str(), agent))
@@ -133,12 +137,15 @@ fn ordered(agents: &StageAgents) -> Vec<(String, &AgentState)> {
     for (key, agent) in &list {
         *uses.entry(short_id(key, agent.kind)).or_default() += 1;
     }
-    list.iter()
+    let parents = effective_parents(agents);
+    preorder(list, &parents)
+        .into_iter()
         .map(|(key, agent)| {
             let short = short_id(key, agent.kind);
             let shared = uses.get(short).is_some_and(|count| *count > 1);
-            let id = if shared { *key } else { short };
-            (id.to_owned(), *agent)
+            let id = if shared { key } else { short };
+            let parent = parents.get(key).map(|parent| (*parent).to_owned());
+            (id.to_owned(), agent, parent)
         })
         .collect()
 }

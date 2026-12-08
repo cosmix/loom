@@ -35,6 +35,7 @@ fn subagent(prompt: &str, in_window_requests: usize) -> Transcript {
         agent_id: Some("agent-1".to_owned()),
         agent_type: None,
         agent_type_from_sidecar: false,
+        parent_agent_id: None,
         requested_model: None,
         stage_id: None,
         loom_session_id: None,

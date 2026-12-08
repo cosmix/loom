@@ -34,6 +34,9 @@ pub(super) struct NativeUnit {
 pub(crate) struct AgentState {
     pub(super) kind: AgentKind,
     pub(super) agent_type: Option<String>,
+    /// The agent id the subagent's sidecar named as its spawner, unchecked
+    /// against the other agents.
+    pub(super) parent: Option<String>,
     /// For a codex agent started by a native worker: that worker's unit.
     pub(super) unit: Option<NativeUnit>,
     pub(super) model: Option<String>,
@@ -74,6 +77,7 @@ impl AgentState {
         Self {
             kind,
             agent_type: None,
+            parent: None,
             unit: None,
             model: None,
             effort: None,
@@ -90,12 +94,15 @@ impl AgentState {
     }
 
     /// Forgets everything read from the file, to read `path` (inode `inode`)
-    /// again from offset 0. The ledger's agent type and native unit are kept.
+    /// again from offset 0. The ledger's agent type, the sidecar's parent and
+    /// the native unit are kept.
     pub(super) fn restart(&mut self, path: &str, inode: u64) {
         let agent_type = self.agent_type.take();
+        let parent = self.parent.take();
         let unit = self.unit.take();
         *self = Self {
             agent_type,
+            parent,
             unit,
             ..Self::new(self.kind, path)
         };

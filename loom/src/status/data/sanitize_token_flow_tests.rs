@@ -37,6 +37,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
         id: "main-01ed9f4c".into(),
         kind: AgentKind::Main,
         agent_type: Some("loom-software-engineer".into()),
+        parent: None,
         model: Some("claude-opus-5-5".into()),
         active: true,
         total: usage_of(value),
@@ -163,6 +164,7 @@ fn every_string_is_flattened() {
     let agent = &mut stage.agents[0];
     agent.id = evil("main");
     agent.agent_type = Some(evil("type"));
+    agent.parent = Some(evil("parent"));
     agent.model = Some(evil("model"));
     agent.effort = Some(evil("effort"));
     agent.unit_id = Some(evil("unit\u{1b}]0;title\u{7}"));
@@ -175,6 +177,7 @@ fn every_string_is_flattened() {
         &stage.stage_id,
         &agent.id,
         agent.agent_type.as_ref().expect("agent_type"),
+        agent.parent.as_ref().expect("parent"),
         agent.model.as_ref().expect("model"),
         agent.effort.as_ref().expect("effort"),
         agent.unit_id.as_ref().expect("unit_id"),

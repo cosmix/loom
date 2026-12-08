@@ -71,6 +71,7 @@ fn scan_lines(file: File, range: &super::time_range::TimeRange) -> io::Result<Sc
             scan.first_user_entry = first_user_entry_from(&value);
         }
         capture_project_path(&mut scan.project_path, &value);
+        capture_first_model(&mut scan.diagnostics.first_model, &value);
         scan.add_row(&value, ordinal, range);
     })?;
     Ok(scan)
@@ -159,6 +160,17 @@ fn capture_project_path(project_path: &mut Option<PathBuf>, value: &Value) {
         .map(PathBuf::from);
 }
 
+fn capture_first_model(first_model: &mut Option<String>, value: &Value) {
+    if first_model.is_some() || value.get("type").and_then(Value::as_str) != Some("assistant") {
+        return;
+    }
+    *first_model = value
+        .pointer("/message/model")
+        .and_then(Value::as_str)
+        .filter(|model| !model.is_empty() && *model != SYNTHETIC_MODEL)
+        .map(str::to_owned);
+}
+
 fn decoded_line(line: Option<&str>, diagnostics: &mut TranscriptDiagnostics) -> Option<Value> {
     let value = line.and_then(|text| serde_json::from_str(text).ok());
     if value.is_none() {
@@ -177,6 +189,7 @@ fn build_transcript(file: &super::discovery::DiscoveredFile, scan: Scan) -> Tran
         agent_id: file.agent_id.clone(),
         agent_type: None,
         agent_type_from_sidecar: false,
+        parent_agent_id: None,
         requested_model: None,
         stage_id: None,
         loom_session_id: None,

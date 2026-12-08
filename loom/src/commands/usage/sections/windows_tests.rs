@@ -13,6 +13,7 @@ fn windows_exclude_synthetic_requests_just_like_totals() {
         agent_id: None,
         agent_type: None,
         agent_type_from_sidecar: false,
+        parent_agent_id: None,
         requested_model: None,
         stage_id: None,
         loom_session_id: None,

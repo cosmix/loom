@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::agent_sidecar::{read_sidecar, Sidecar};
 use super::discovery::{recorded_stage_ids, stage_from_project_slug, DiscoveredFile};
 use super::transcript::{Scope, Transcript};
 use crate::fs::safe_read::open_regular_no_follow;
 use crate::fs::work_dir::WorkDir;
+use crate::provider_data::claude_sidecar::{read_sidecar, Sidecar};
 use crate::provider_data::resolve::project_slug;
 use crate::tokens::tail::next_line;
 
@@ -54,9 +54,9 @@ impl ParentSpawns {
         }
     }
 
-    /// Slug stage fallback for every scope, then, for subagents, the agent type
-    /// and requested model from one read of the sidecar. A field the ledger
-    /// already set is left alone and a sidecar nobody needs is not read.
+    /// Slug stage fallback for every scope, then, for subagents, one read of
+    /// the sidecar: the spawning agent's id, which no ledger records, and the
+    /// agent type and requested model where the ledger left them empty.
     pub(super) fn fill_fallbacks(&mut self, transcript: &mut Transcript, file: &DiscoveredFile) {
         if transcript.stage_id.is_none() {
             transcript.stage_id =
@@ -68,14 +68,15 @@ impl ParentSpawns {
                     })
                     .map(str::to_owned);
         }
-        if file.scope != Scope::Subagent
-            || (transcript.agent_type.is_some() && transcript.requested_model.is_some())
-        {
+        if file.scope != Scope::Subagent {
             return;
         }
         let Some(sidecar) = read_sidecar(&file.path) else {
             return;
         };
+        transcript
+            .parent_agent_id
+            .clone_from(&sidecar.parent_agent_id);
         if transcript.agent_type.is_none() {
             transcript.agent_type = sidecar.agent_type.clone();
             transcript.agent_type_from_sidecar = transcript.agent_type.is_some();

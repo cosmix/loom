@@ -37,6 +37,7 @@ fn codex_agent(thread: &str, unit: Option<&str>, active: bool) -> AgentFlow {
         id: format!("codex-{}", &thread[..8]),
         kind: AgentKind::Codex,
         agent_type: None,
+        parent: None,
         model: Some("gpt-6.1-terra".into()),
         effort: Some("xhigh".into()),
         unit_id: unit.map(Into::into),

@@ -38,6 +38,7 @@ fn transcript(entries: Vec<Entry>) -> Transcript {
         agent_id: None,
         agent_type: None,
         agent_type_from_sidecar: false,
+        parent_agent_id: None,
         requested_model: None,
         stage_id: None,
         loom_session_id: None,

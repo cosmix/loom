@@ -46,10 +46,14 @@ pub struct RequestNormalization {
     pub true_fresh_start: Option<bool>,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+/// Facts read from every row of the file, whatever the report's time window.
+#[derive(Debug, Clone, Default)]
 pub struct TranscriptDiagnostics {
     pub malformed_rows: usize,
     pub missing_timestamp_rows: usize,
+    /// Model of the first non-synthetic assistant row: what an agent this one
+    /// spawned is compared with, also when that row precedes the window.
+    pub first_model: Option<String>,
 }
 
 /// Model marker for a synthetic API-error row that never reached the API.
@@ -112,6 +116,9 @@ pub struct Transcript {
     /// True when `agent_type` came from the sidecar because the ledger had no
     /// row. Ledger-coverage diagnostics must not count such a transcript.
     pub agent_type_from_sidecar: bool,
+    /// The spawning agent's id from the sidecar. `None` for a main transcript
+    /// or when the sidecar names none.
+    pub parent_agent_id: Option<String>,
     /// The model the spawn guard recorded for this agent, joined from
     /// `spawns.jsonl`; `ambiguous` when the order join cannot decide.
     pub requested_model: Option<String>,

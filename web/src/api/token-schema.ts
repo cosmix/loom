@@ -13,6 +13,9 @@ export const agentFlowSchema = z
     id: z.string(),
     kind: z.enum(["main", "subagent", "codex"]),
     agent_type: z.string().nullable(),
+    // The id of the agent that spawned this one; null for a main session, a codex
+    // job or a subagent the main session spawned.
+    parent: z.string().nullable(),
     model: z.string().nullable(),
     // The last reasoning effort the agent's transcript named; null when none did.
     effort: z.string().nullable(),

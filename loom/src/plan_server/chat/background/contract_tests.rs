@@ -60,6 +60,7 @@ fn the_background_frame_flattens_transcript_text() {
         id: "a1".to_owned(),
         kind: AgentKind::Subagent,
         agent_type: Some("Explore".to_owned()),
+        parent: None,
         model: Some("claude\u{1b}[2J".to_owned()),
         active: true,
         total: usage,

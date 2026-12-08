@@ -283,6 +283,34 @@ fn oversized_lines_are_skipped_without_losing_the_next_line() {
 }
 
 #[test]
+fn parent_agent_id_is_read_for_a_ledger_complete_transcript() {
+    let temp = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            json!({"parentAgentId": "a0000000000000001"}),
+            Some("a0000000000000001"),
+        ),
+        (json!({"agentType": "loom-advisor"}), None),
+    ];
+    for (sidecar, expected) in cases {
+        let file = subagent_file(temp.path(), sidecar);
+        let mut transcript = parse_one(file.clone(), None);
+        transcript.agent_type = Some("loom-software-engineer".to_owned());
+        transcript.requested_model = Some("sonnet".to_owned());
+        transcript.parent_agent_id = None;
+
+        super::ParentSpawns::new(None).fill_fallbacks(&mut transcript, &file);
+
+        assert_eq!(transcript.parent_agent_id.as_deref(), expected);
+        assert_eq!(
+            transcript.agent_type.as_deref(),
+            Some("loom-software-engineer")
+        );
+        assert_eq!(transcript.requested_model.as_deref(), Some("sonnet"));
+    }
+}
+
+#[test]
 fn parent_is_read_once_for_many_subagents() {
     let temp = tempfile::tempdir().unwrap();
     let parent: PathBuf = temp.path().join("session-1.jsonl");

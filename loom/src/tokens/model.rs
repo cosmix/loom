@@ -105,6 +105,9 @@ pub struct AgentFlow {
     pub id: String,
     pub kind: AgentKind,
     pub agent_type: Option<String>,
+    /// The id of the agent that spawned this one; `null` unless that agent is a
+    /// published subagent of the same stage and session.
+    pub parent: Option<String>,
     pub model: Option<String>,
     /// The last reasoning effort the agent's transcript named; for a native
     /// codex agent without one, the effort its worker was admitted with.
