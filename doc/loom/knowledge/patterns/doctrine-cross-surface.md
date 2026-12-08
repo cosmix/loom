@@ -31,7 +31,7 @@ and `tests_doctrine_waiting.rs`, and the skill also into `tests_doctrine_v2.rs` 
 `tests_doctrine_prefixes.rs` separately pins the stable-prefix generators' byte ceilings — see
 [signal-generation.md](../architecture/signal-generation.md)), so moving either file is a COMPILE
 error and a change to either is checked against every block in one pass.
-`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,301 bytes, `tests_size.rs:29`), the orchestration skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (25,278 bytes, `tests_size.rs:72`), the stable prefix at 8,192, and the standard signal boilerplate floor at 10,350.
+`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,301 bytes, `tests_size.rs:29`), the orchestration skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (25,269 bytes, `tests_size.rs:72`), the stable prefix at 8,192, and the standard signal boilerplate floor at 10,350.
 
 `tests_guidance_manifest.rs` is the relocation manifest for text moved out of the template or the skill. It lists each relocated item with its new home and a literal needle (`RELOCATIONS`, homes loaded with `include_str!` or the stable-prefix generator) and freezes the template's `###` headings and rule bullets (`FROZEN_LINES`): every frozen line stays in the template or appears in the manifest, so deleting guidance fails a test instead of passing silently. Move or reword a relocated item and the manifest needle changes with it. A needle must occur only in its home, or the test passes after the home loses the text.
 
@@ -142,3 +142,25 @@ Any sweep that kills or deletes must resolve _uncertainty_ toward inaction:
 ## One Source for Text a Plugin Shares With a Command
 
 The `loom-plan` plugin never keeps a second copy of a command: `commands/pressure.md` and `commands/address.md` are rendered from `CLAUDE_COMMANDS` per session, and the `knowledge` skill quotes `commands/distill.md`'s routing bullets. Only the quote is pinned, by position: `knowledge_skill_preserves_every_distill_routing_line` reads distill.md lines 14-19 and asserts each appears in the skill, so inserting a line above the list shifts the window and an edit to the list fails the test (a blank line in the window passes vacuously; see [follow-ups](../concerns/planner-follow-ups-followups.md#planning-guidance-follow-ups)). Agent frontmatter is the other pinned surface: `rewrite_agent` fails unless exactly one `model:` and one `effort:` line exists, and `agent_frontmatter_follows_non_default_config` proves a non-default pair reaches the rendered files. Details: [Planning Session Guidance](../architecture/planning-document-model.md).
+
+## Delegation Doctrine Contracts
+
+Rules stated in the same meaning (not the same bytes) on several surfaces are pinned by literal phrases:
+
+| Test file | Pins | Surfaces |
+| --- | --- | --- |
+| `orchestrator/signals/delegation_doctrine_contract_tests.rs` | the lead rule (`share a design decision`, retired wordings absent), a lead delegating its reading, `effort: high` on the advisor's `Explore`, `waves of at most three`, both byte caps | `CLAUDE.md.template`, the orchestration and plan-writer skills, `authoring-detail.md`, `parallelization.md`, `loom-lead-engineer.md`, `loom-advisor.md`, README |
+| `planning/guidance/exploration_contract_tests.rs` | planners delegate exploration | `common_brief.md`, the plan-writer skill, `plan-plugin/skills/plan/SKILL.md` |
+| `planning/guidance/ending_contract_tests.rs` | when a chat ends, the dependents check, the write-scope rule | the session brief and the plan plugin |
+| `plan_session/sandbox/knowledge_context_contract_tests.rs` | `loom knowledge context` allowed and every other subcommand asked, in each authoring scope | the generated settings |
+
+The literals must sit on one line, so rewrapping a pinned file can split one: `rg` each literal after a reflow. The
+orchestration skill's coordinator preamble names agent types only as `name = tier` pairs, because `loom usage`'s
+`agent_type` infers a transcript's type from bare names in its prompt and skips that form.
+
+## Contracts for a Field That Does Not Exist Yet
+
+A frozen contract for a new serialized field reads it through `serde_json::to_value(value).get("<field>")` and fails
+when the key is missing, so the test target compiles before the field exists and names no implementation symbol. A web
+contract builds rows through `Omit<Fixture, "<field>"> & { <field>: ... }`, so `tsc` passes before and after the
+fixture gains the field.

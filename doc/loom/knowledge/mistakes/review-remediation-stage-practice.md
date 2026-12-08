@@ -131,3 +131,13 @@
 **Prevention:** changes to agent types, delegation policy, the subagent preamble or CLAUDE.md.template go to `loom-senior-software-engineer` at effort high.
 
 **Fix:** respawned the same brief on `loom-senior-software-engineer` at effort high.
+
+## A Move or Retype Was Planned From Call Sites Alone
+
+**What happened:** a private function's return type was changed after checking only how its sibling test called it, and the test's assertion on the result stopped compiling. Separately, a brief had a worker move test code into a sibling module although a moved function called a private helper of the source module, and the worker stopped on the open decision.
+
+**Why:** the uses of the result and the callees of the moved block were not read.
+
+**Prevention:** before changing a private item, read every use of its result in the sibling test module, assertions included. Before briefing a move, check each moved body's calls against the source module's private helpers and settle their visibility in the brief.
+
+**Fix:** kept the session-keyed map and ran it once per project; settled the helper's visibility in a new brief.

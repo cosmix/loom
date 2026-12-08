@@ -217,3 +217,17 @@ Two mistakes recurred in the plan-8 stages, so each gets a proposal here instead
 ## Operator test seam
 
 `plan_server::chat::bridge_config` sets `BridgeConfig.loom_bin` from `current_exe()`, which in an in-process integration test is the test executable; `install_with` is `pub(crate)` and `Bridge.config` is private, so `planning_guidance_operator.rs` cannot point the hook binary at `loom` through the server's public API. Revisit when a public override for the bridge's hook binary exists.
+
+## Chat Guidance Follow-Ups
+
+- **`PLAN-solo-multi-chat` must keep `<ContextPrompts room=...>` mounted** in whatever draws the room's new-chat view, with a wiring entry for that literal and the prompt tests passing. Applies when that plan runs.
+- **The bridge accepts any valid `loom-done` fence.** Refusing one while the named items are open was declined in favour of guidance; revisit when chats still end with work unfinished.
+- **No check compares a metaplan entry's `Covers:` with its plan's `Implements:` lines.** `loom plan refs` lists both. When the two drift apart in practice.
+- **`commands/pressure.md` explores with an agent team** instead of the delegated-`Explore` rule. When a pressure run's token cost matters.
+- `common_brief.md`: a conflict in a document the agent may not edit is recorded under `## Open questions` of another without asking, in tension with the ending rule's ban on filing items there on its own judgment. Say it is reported or asked.
+- `context-prompts.tsx` reads the feature trace without fetching it (the heading chips fetch it); a comment should name that dependency. In room mode its visibility gate still reads the solo `sessionAtom`, so an active solo session on a hosted server would hide room pills (unverified).
+- `loom plan refs --json` leaves DEL and C1 controls raw in document text; filter if that JSON is ever shown in a terminal.
+- The `PlanCopies` and `SharedId` messages are written twice (`planning/refs.rs` `Display`, `commands/plan/refs.rs` `refusal`).
+- `exploration_contract_tests.rs` copies `collapse_whitespace` from `orchestrator/signals/test_prose.rs`; `rooms-composer-attachments.test.tsx` copies setup helpers from `rooms-composer.test.tsx`.
+- `CLAUDE.md.template`'s `Explore` row says "past one lookup" where other surfaces say "past one graph lookup or one ranged read".
+- `doc/product/feat-planner/section_04.md` says the subagent tool takes no `effort` parameter; a spawn accepts one.

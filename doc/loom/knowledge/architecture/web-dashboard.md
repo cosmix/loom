@@ -122,6 +122,8 @@ Run `vite` and Playwright's `chrome-headless-shell` (`~/.cache/ms-playwright/chr
 
 Without a server, `page.route` in the same headless shell can serve a `vite build` written to a scratch directory. When measuring the shell, select its header and footer as `main.previousElementSibling` and `main.nextElementSibling`: a stage card on `/` contains a `<footer>` of its own, so a tag-name selector measures the card. A page inside the shell is right when `scrollingElement.scrollHeight <= innerHeight`.
 
+The repository scripts that launch Playwright's bundled browsers (`scripts/plan-screens.sh`, `scripts/plan-journeys.sh`) fail when the host cache lacks the revision this tree's Playwright expects, and a stage's `XDG_CACHE_HOME` hides that cache (`PLAYWRIGHT_BROWSERS_PATH` points back to it; `plan-screens.sh` also takes `--browser=firefox`). A planner served there is read-only (Claude Code is not logged in), which hides the composer's suggested prompts, so a prompt pill rests on its contract tests.
+
 ## Stage node duration
 
 Completed stage nodes, ledger rows, and stage headings use the shared `timeText` formatter in `web/src/lib/format.ts`. For completed states it prefers `elapsed_secs` (first start through completion, including contract writing and intervening waits), falling back to `execution_secs` for snapshots without elapsed time. Active states retain their execution-time display. This keeps completed duration aligned across dashboard surfaces.

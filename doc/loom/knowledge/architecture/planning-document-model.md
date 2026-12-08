@@ -28,6 +28,7 @@ sources:
 | `vision`, `metaplan`, `implements`, `pressure`, `briefs`, `xref` | parsers over document text. `implements::parse` takes `section_NN#<anchor>` beside whole-section tokens (`ImplementsLine.anchors`, `whole`, `claims()`); `metaplan` reads each entry's `Covers:` line (`MetaplanEntry.covers`, `bad_covers`, `span_hash`); `briefs::bundle_files(project, plan_rel)` lists a plan's brief files from the loaded project (`briefs::plan_briefs` reads the disk for the run preflight) |
 | `trace/`, `findings/` | the planning trace and the findings ledger; see [Planning Trace](planning-trace.md) |
 | `problems`, `checklist`, `checklist/{items,offers}` | convention problems; the checklist |
+| `refs` | the documents that depend on a document or heading, behind [`loom plan refs`](#loom-plan-check) |
 | `project` | `Project::load` and `refresh`: tree, parsed documents, problems, checklist |
 
 `loom/src/commands/plan/check.rs` is the CLI over `Project`. Contract tests: `loom/tests/planning_documents_contracts.rs`,
@@ -183,6 +184,20 @@ become U+02CB). Plans without an `Implements:` line raise `implements-missing`, 
 such plans; tests assert the JSON, not the exit code, for this repository's own `doc/`. `loom plan verify` resolves a
 retired plan's brief bundle through `plan::inputs::bundle_dir`, which strips `RETIRED-` too.
 
+### `loom plan refs <path>[#<anchor>] [--json]`
+
+Read-only list of what depends on a planning document or heading (`planning/refs.rs::dependents`, `commands/plan/refs.rs`):
+Markdown links and docs-root path tokens (`link`), metaplan `Covers:` lines, `Implements:` and
+`Implements (stage:<id>):` lines, and the document's stub (a section's vision row, a plan's metaplan entry). A findings
+ledger's `About:` lines are left out. An anchored query lists a reference that names no anchor, the same anchor, or a
+heading whose span contains or lies inside the queried one. A link naming a heading that no longer exists resolves to
+no target, so renames and removals are `loom plan check`'s case. Exit 0 when the target exists; exit 2 with one stderr
+line and empty stdout for a non-document, an unknown heading, no git repository, a plan slug with several copies, or
+documents sharing a `DocId`. `DocId` is not unique per path (sections numbered `1` and `01` share one,
+`kinds.rs::doc_id`), so anything matching `Reference.target` by id alone merges their dependents. Path-token anchors
+come from `xref::token_anchors`, which shares link stripping and the token-start test with `references()`; a separate
+raw-line scan picks up anchors from link labels, absolute destinations and longer paths.
+
 ## Planning Session Guidance
 
 What a planning session is told: the `loom-plan` plugin, the brief, the opening message and the model pair. Rendered per session by `planning::guidance` (`loom/src/planning/guidance/`), installed into the chat bridge by `plan_server::guidance` (`loom/src/plan_server/guidance/`).
@@ -222,6 +237,21 @@ Every subagent the session spawns runs in the background, and so does a shell st
 ## The turn-end duty
 
 An authoring turn that edited documents ends with `loom plan check` and nothing more (`common_brief.md` "The turn-end duty"); the `vision`, `section`, `refine` and `plan` skills repeat "Do not rebuild summaries at the end of the turn". The summaries a turn made out of date are rebuilt by the server's background scheduler once their inputs have stayed unchanged for `QUIET_PERIOD` (5 minutes, counted from the turn's end for edits made inside a turn), or at once on the user's Rebuild press ([Summary Store](summary-store.md#rebuilds-and-cost)). The authoring plugin still ships `agents/summary.md` and `agents/overview.md` (pinned by `tests/planning_guidance_contracts.rs` `authoring_plugin_carries_skills_and_agents_only`) for the one rebuild a chat makes itself: a summary sentence that misstates a right document, rebuilt through `loom plan summary brief --note` and `seal` (product spec section 10, "When the summary is wrong"). `Bash(loom plan summary *)` is pre-allowed for the Open and Team scopes for that path and for status checks (`plan_session/sandbox/permissions.rs`).
+
+Three other duties live in the same brief and are guidance only, pinned by contract tests
+(the ending and exploration contracts under `loom/src/planning/guidance/`):
+
+- **Dependents check.** A turn that changes what a document decides runs `loom plan refs`, searches the feature's
+  documents for plain-text mentions, and reports `Checked <n> documents; changed: ...; conflicts recorded: ...`. A
+  conflict in a document the session may not edit (locked or outside the write scope) is recorded under
+  `## Open questions` of one it may; the `refine` skill applies the same rule.
+- **Ending the chat.** The chat ends when the user's request is done: no item is parked under `## Open questions` on
+  the agent's judgment, and no "anything else?" turn. The bridge's agent-end path has no part in this
+  ([Interrupt, end, teardown](planning-session-bridge.md#interrupt-end-teardown)).
+- **Finding out how the code works.** Targets come from `loom knowledge context --query` and `loom map`; past one
+  lookup or ranged read, `Explore` subagents answer concrete questions (haiku to locate, sonnet to read behaviour,
+  `effort: high`) and the session opens only the cited ranges. `loom-plan:plan` and the `loom-plan-writer` skill state
+  the same rule.
 
 ## Server installation and brief route
 
