@@ -15,6 +15,7 @@ use super::build::serde_name;
 use super::gates::MAX_SLOWEST;
 use super::record::{GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingStats};
 use crate::context::untrusted::inline_safe;
+use crate::host_verify::history::acceptance_index;
 use crate::models::stage::{StageStatus, StageType};
 use crate::tokens::plan_totals::{CLAUDE_LANE, CODEX_LANE};
 use crate::tokens::working::MAX_HISTORY_LEN;
@@ -123,11 +124,16 @@ fn sanitize_stage(stage: &mut StageStats) {
     stage.gates.iter_mut().for_each(sanitize_gates);
 }
 
+/// A build writes only `acceptance-<n>` labels, so any other label is planted and dropped
+/// (which also leaves no control or bidi character to flatten), before the list is cut to
+/// what a build writes.
 fn sanitize_gates(gates: &mut GateStats) {
     gates.wall_secs = clamp_secs(gates.wall_secs);
+    gates
+        .slowest
+        .retain(|criterion| acceptance_index(&criterion.label).is_some());
     gates.slowest.truncate(MAX_SLOWEST);
     for criterion in &mut gates.slowest {
-        flatten(&mut criterion.label);
         criterion.secs = clamp_secs(criterion.secs);
     }
 }
