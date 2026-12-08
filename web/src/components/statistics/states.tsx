@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 
 import { StatisticsError } from "@/api/statistics";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { StatsView } from "@/lib/statistics/view";
 
 // This module is also the route's loading fallback, shown before the page and its sheet load.
@@ -67,22 +66,7 @@ export function StatsError({
   );
 }
 
-export function StatsLoading() {
-  return (
-    <div className="st-card st-state st-loading" aria-busy="true">
-      <Skeleton className="h-4 w-2/5" />
-      <div className="st-loading-tiles">
-        <Skeleton className="h-18" />
-        <Skeleton className="h-18" />
-        <Skeleton className="h-18" />
-      </div>
-      <Skeleton className="h-36 w-full" />
-      <p className="st-sub" role="status">
-        Reading the archive.
-      </p>
-    </div>
-  );
-}
+export { StatsLoading } from "./stats-loading";
 
 export function SkippedNotice({ view }: { view: StatsView }) {
   const { skipped, truncated } = view.coverage;

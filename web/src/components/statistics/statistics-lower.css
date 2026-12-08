@@ -320,14 +320,6 @@
   font-weight: 700;
   text-decoration: none;
 }
-.st-loading {
-  justify-items: stretch;
-}
-.st-loading-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
 .st-skipped {
   margin: 0;
 }

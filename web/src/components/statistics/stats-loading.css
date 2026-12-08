@@ -1,0 +1,322 @@
+/* The statistics loading screen: understated monochrome ink & paper with one accent shuttle. */
+
+.st-loading-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  animation: st-loading-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes st-loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Quiet editorial hero card ────────────────────────────────────────────────────── */
+
+.st-card.st-loading-hero {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 44px 28px 38px;
+  text-align: center;
+}
+
+/* ── Minimalist loom-weave SVG ────────────────────────────────────────────────────── */
+
+.st-loading-art {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  overflow: visible;
+}
+
+.st-weave-frame line {
+  stroke: color-mix(in oklab, var(--foreground) 20%, transparent);
+  stroke-width: 1;
+}
+
+.st-weave-warp line {
+  stroke: color-mix(in oklab, var(--foreground) 13%, transparent);
+  stroke-width: 0.85;
+}
+
+.st-weave-rail {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 14%, transparent);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.st-weave-rail-counter {
+  stroke: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.st-weave-shuttle {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.st-weave-shuttle-primary {
+  stroke: var(--accent-ink);
+  stroke-width: 1.65;
+  stroke-dasharray: 20 100;
+  animation: st-shuttle-fwd 3.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.st-weave-shuttle-counter {
+  stroke: color-mix(in oklab, var(--foreground) 34%, transparent);
+  stroke-width: 1.25;
+  stroke-dasharray: 16 100;
+  animation: st-shuttle-rev 5s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.6s infinite;
+}
+
+@keyframes st-shuttle-fwd {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes st-shuttle-rev {
+  from {
+    stroke-dashoffset: -100;
+  }
+  to {
+    stroke-dashoffset: 16;
+  }
+}
+
+.st-weave-eyelets circle {
+  fill: var(--card);
+  stroke: color-mix(in oklab, var(--foreground) 32%, transparent);
+  stroke-width: 1.1;
+}
+
+/* ── Editorial copy & inline archive metadata ─────────────────────────────────────── */
+
+.st-loading-copy {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.st-loading-status {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.018em;
+  color: var(--foreground);
+}
+
+.st-loading-sources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.st-loading-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  animation: st-source-breath 4.8s ease-in-out var(--st-delay, 0s) infinite;
+}
+
+.st-loading-source + .st-loading-source::before {
+  content: "·";
+  opacity: 0.55;
+}
+
+@keyframes st-source-breath {
+  0%,
+  100% {
+    opacity: 0.52;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+/* ── Monochrome KPI strip & chart silhouette ──────────────────────────────────────── */
+
+.st-loading-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.st-loading-kpis {
+  opacity: 0.85;
+}
+
+.st-loading-kpis .st-kpi {
+  gap: 7px;
+}
+
+.st-shimmer {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--muted) 78%, var(--border));
+}
+
+.st-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 25%,
+    color-mix(in oklab, var(--foreground) 5%, transparent) 50%,
+    transparent 75%
+  );
+  transform: translateX(-100%);
+  animation: st-shimmer-sweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) var(--st-shimmer-delay, 0ms)
+    infinite;
+}
+
+@keyframes st-shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.st-shimmer-label {
+  height: 10px;
+}
+
+.st-shimmer-value {
+  height: 24px;
+  border-radius: 6px;
+}
+
+.st-shimmer-sub {
+  height: 9px;
+}
+
+.st-shimmer-title {
+  height: 14px;
+}
+
+.st-card.st-loading-chart {
+  display: grid;
+  gap: 14px;
+  opacity: 0.82;
+}
+
+.st-loading-chart-head {
+  display: grid;
+  gap: 6px;
+}
+
+.st-loading-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 96px;
+  border-bottom: 1px solid var(--border);
+}
+
+.st-loading-gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed color-mix(in oklab, var(--border) 75%, transparent);
+  pointer-events: none;
+}
+
+.st-loading-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in oklab, var(--muted) 72%, var(--border));
+  animation: st-bar-breath 3.6s ease-in-out calc(var(--bar-i, 0) * 90ms) infinite;
+}
+
+@keyframes st-bar-breath {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* ── Mobile & reduced motion ──────────────────────────────────────────────────────── */
+
+@media (max-width: 639px) {
+  .st-card.st-loading-hero {
+    padding: 28px 18px 24px;
+    gap: 16px;
+  }
+
+  .st-loading-status {
+    font-size: 21px;
+  }
+
+  .st-loading-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .st-loading-bars {
+    gap: 4px;
+    height: 76px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-loading-shell,
+  .st-weave-shuttle,
+  .st-loading-source,
+  .st-shimmer::after,
+  .st-loading-bar {
+    animation: none;
+  }
+
+  .st-weave-shuttle-primary {
+    stroke-dasharray: none;
+    opacity: 0.65;
+  }
+
+  .st-weave-shuttle-counter {
+    stroke-dasharray: none;
+    opacity: 0.25;
+  }
+
+  .st-loading-source {
+    opacity: 0.8;
+  }
+
+  .st-shimmer::after {
+    opacity: 0;
+  }
+
+  .st-loading-bar {
+    opacity: 0.72;
+  }
+}

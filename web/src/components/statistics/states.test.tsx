@@ -59,6 +59,21 @@ describe("StatsEmpty and StatsLoading", () => {
 
     expect(screen.getByRole("status").textContent).toBe("Reading the archive.");
   });
+
+  it("marks the loading shell busy, hides decorative artwork, and names the archive stores", () => {
+    const { container } = render(<StatsLoading />);
+
+    expect(container.querySelector("[aria-busy='true']")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Statistics" })).toBeNull();
+    const svg = container.querySelector("svg.st-loading-art");
+    expect(svg?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector(".st-loading-preview")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+    for (const store of ["Plans archive", "Quota history", "Planner upkeep"]) {
+      expect(screen.getByText(store)).toBeTruthy();
+    }
+  });
 });
 
 describe("SkippedNotice", () => {
