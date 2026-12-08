@@ -241,6 +241,7 @@
 | [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 33 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
+| [knowledge-retrieval-reach](concerns/knowledge-retrieval-reach.md) | Workers, reviewers, Explore get no loom knowledge context / loom map rule | 36 |
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
