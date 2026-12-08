@@ -254,6 +254,7 @@ fn test_complete_subcommands_plan() {
         vec![
             "check".to_string(),
             "findings".to_string(),
+            "refs".to_string(),
             "summary".to_string(),
             "verify".to_string()
         ]

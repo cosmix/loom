@@ -12,6 +12,7 @@ it behaves in a project that has never run `loom init`.
 loom plan [--port <PORT>] [--host <HOST>] [--no-open]
 loom plan verify <PLAN> [--strict] [--json] [--no-color]
 loom plan check [--json]
+loom plan refs <path>[#<anchor>] [--json]
 loom plan summary seal|brief|status|release
 loom plan findings set|add
 loom plan hook <event>
@@ -39,6 +40,10 @@ three flags, `check`, and the `summary` subcommands; the hidden `hook` is left o
 problem the app detects in `doc/`, reading only files and needing no running server; it exits
 non-zero when a checked file has a problem. Sessions run it at the end of every turn that edited
 documents. Section 09 owns it.
+
+`loom plan refs <path>[#<anchor>]` lists the documents that link to a planning document or
+heading, name it in `Covers:` or `Implements:`, or hold its stub. It reads only files and needs
+no running server. Section 09 owns it.
 
 `loom plan summary seal|brief|status|release` is how sessions and people build and claim
 summaries: `brief` prints what a summary is built from, `seal` validates and writes it,

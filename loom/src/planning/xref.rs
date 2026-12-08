@@ -209,22 +209,56 @@ fn path_tokens(text: &str, root: &DocsRoot) -> Vec<String> {
 /// `./` or `../` segments in front of it. The extractor cuts a token at the
 /// root match, so `target/doc/x` and `src/doc/x` need this check.
 fn at_token_start(text: &str, path: &str) -> bool {
-    text.match_indices(path).any(|(idx, _)| {
-        let mut before = &text[..idx];
-        while let Some(rest) = before
-            .strip_suffix("../")
-            .or_else(|| before.strip_suffix("./"))
-        {
-            before = rest;
-        }
-        before.chars().next_back().is_none_or(|c| {
-            c.is_whitespace()
-                || matches!(
-                    c,
-                    '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '|' | '`'
-                )
-        })
-    })
+    text.match_indices(path)
+        .any(|(idx, _)| starts_token(&text[..idx]))
+}
+
+/// Whether a path written right after `before` starts a token.
+fn starts_token(mut before: &str) -> bool {
+    while let Some(rest) = before
+        .strip_suffix("../")
+        .or_else(|| before.strip_suffix("./"))
+    {
+        before = rest;
+    }
+    before.chars().next_back().is_none_or(is_boundary)
+}
+
+fn is_boundary(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(
+            c,
+            '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '|' | '`'
+        )
+}
+
+/// The anchor written after each occurrence of the path token `raw` on `line`, which
+/// [`references`] drops. An occurrence counts as it does there: outside links, at a token
+/// start, and not as the beginning of a longer path.
+pub(crate) fn token_anchors(line: &str, raw: &str) -> Vec<Option<String>> {
+    let (_, text) = links_on_line(line);
+    text.match_indices(raw)
+        .map(|(at, _)| (&text[..at], &text[at + raw.len()..]))
+        .filter(|(before, after)| starts_token(before) && ends_token(after))
+        .map(|(_, after)| anchor_after(after))
+        .collect()
+}
+
+/// Whether a path followed by `after` ends there: at a boundary, an anchor or a line suffix,
+/// with any full stops in front.
+fn ends_token(after: &str) -> bool {
+    let next = after.trim_start_matches('.').chars().next();
+    next.is_none_or(|c| matches!(c, '#' | ':') || is_boundary(c))
+}
+
+/// The anchor of a leading `#<anchor>`, `None` when there is none or it is empty.
+fn anchor_after(after: &str) -> Option<String> {
+    let anchor: String = after
+        .strip_prefix('#')?
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+        .collect();
+    (!anchor.is_empty()).then_some(anchor)
 }
 
 fn backticked_plans(text: &str) -> Vec<String> {

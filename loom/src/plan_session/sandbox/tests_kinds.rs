@@ -191,6 +191,7 @@ fn pressure_whole_json_snapshot() {
         "Bash(loom plan summary *)",
         "Bash(loom plan verify *)",
         "Bash(loom plan check*)",
+        "Bash(loom plan refs*)",
         "Bash(loom map *)",
         "WebSearch"
     ]);

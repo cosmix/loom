@@ -336,10 +336,12 @@ Bash(loom knowledge *)
 Bash(loom plan summary *)
 Bash(loom plan verify *)
 Bash(loom plan check*)
+Bash(loom plan refs*)
 Bash(loom map *)
 ```
 
-Every authoring scope keeps `loom plan verify`, `loom plan check` and `loom map` pre-allowed.
+Every authoring scope keeps `loom plan verify`, `loom plan check`, `loom plan refs` and
+`loom map` pre-allowed.
 On a solo planner every authoring scope also pre-allows `Bash(loom plan findings set *)` and
 `Bash(loom plan findings add *)` ("Findings sort sessions and the findings commands").
 Team also pre-allows `Bash(loom plan summary *)`, for the status check and the correction
@@ -534,8 +536,8 @@ are enumerated too.
               "Edit(//<root>/doc/<each other dir>/**)", "Edit(//<root>/doc/<each file>)",
               "Edit(//<rt>/drafts/**)", "Read(//<rt>/drafts/**)", "Read(//<rt>/claims/**)",
               "Bash(loom knowledge *)", "Bash(loom plan summary *)", "Bash(loom plan verify *)",
-              "Bash(loom plan check*)", "Bash(loom map *)", "Bash(loom plan findings set *)",
-              "Bash(loom plan findings add *)", "WebSearch"],
+              "Bash(loom plan check*)", "Bash(loom plan refs*)", "Bash(loom map *)",
+              "Bash(loom plan findings set *)", "Bash(loom plan findings add *)", "WebSearch"],
     "ask": ["WebFetch"],
     "deny": ["…base denies: stage tool denies and Workflow", "AskUserQuestion", "SendMessage", "ListAgents",
              "Edit(//<root>/<home>/IN_PROGRESS-PLAN-x.md)",

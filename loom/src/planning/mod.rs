@@ -17,6 +17,7 @@
 //! - `trace`: a feature's planning trace (edge tokens, settled marks, coverage and gaps).
 //! - `problems`: the convention problems `loom plan check` reports.
 //! - `project`: the loaded project view.
+//! - `refs`: the documents that depend on a document or one of its headings.
 //! - `checklist`: the planning checklist, current step and offers.
 
 pub mod briefs;
@@ -31,6 +32,7 @@ pub mod paths;
 pub mod pressure;
 pub mod problems;
 pub mod project;
+pub mod refs;
 pub mod resolves;
 pub mod run_review;
 pub mod runtime;
