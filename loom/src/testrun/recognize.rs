@@ -12,7 +12,7 @@
 
 use std::borrow::Cow;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -69,12 +69,19 @@ static ANSI: LazyLock<Regex> =
 /// such script. `cd <dir>` moves that cwd for the commands after it and is
 /// left out.
 pub fn invocations(command: &str, cwd: &Path) -> Vec<Vec<String>> {
-    let mut argvs = Vec::new();
-    expand(command, cwd, SCRIPT_DEPTH, &mut argvs);
-    argvs
+    let located = located_invocations(command, cwd);
+    located.into_iter().map(|(_, argv)| argv).collect()
 }
 
-fn expand(command: &str, cwd: &Path, depth: usize, argvs: &mut Vec<Vec<String>>) {
+/// [`invocations`], each argv with the directory it runs in: `cwd` moved by
+/// every `cd` before it, those of a package script included.
+pub fn located_invocations(command: &str, cwd: &Path) -> Vec<(PathBuf, Vec<String>)> {
+    let mut found = Vec::new();
+    expand(command, cwd, SCRIPT_DEPTH, &mut found);
+    found
+}
+
+fn expand(command: &str, cwd: &Path, depth: usize, found: &mut Vec<(PathBuf, Vec<String>)>) {
     let tokens = lex(command);
     let mut dir = cwd.to_path_buf();
     for simple in simple_commands(&tokens) {
@@ -90,13 +97,13 @@ fn expand(command: &str, cwd: &Path, depth: usize, argvs: &mut Vec<Vec<String>>)
         };
         match script {
             Some((script, extra)) => {
-                let first = argvs.len();
-                expand(&script, &dir, depth - 1, argvs);
-                if let Some(last) = argvs[first..].last_mut() {
+                let first = found.len();
+                expand(&script, &dir, depth - 1, found);
+                if let Some((_, last)) = found[first..].last_mut() {
                     last.extend(extra);
                 }
             }
-            None => argvs.push(argv),
+            None => found.push((dir.clone(), argv)),
         }
     }
 }
@@ -359,3 +366,7 @@ pub fn summary_from_counts(
         build_failed: false,
     }
 }
+
+#[cfg(test)]
+#[path = "recognize_located_tests.rs"]
+mod located_tests;

@@ -7,7 +7,11 @@ use std::path::Path;
 use crate::plan_check::report::{verify_path, VerifyReport};
 
 pub mod dry_run;
+mod dry_run_breadth;
+#[cfg(test)]
+mod dry_run_breadth_contract_tests;
 mod dry_run_classify;
+mod dry_run_describe;
 mod dry_run_exec;
 mod human;
 #[cfg(test)]
