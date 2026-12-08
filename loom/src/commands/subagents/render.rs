@@ -7,6 +7,7 @@ use anyhow::Result;
 
 use super::classify::{self, SubagentState, SubagentSummary};
 use super::table;
+use crate::provider_data::claude_sidecar::read_sidecar;
 use crate::provider_data::resolve::{self, Resolution};
 
 #[path = "render_native.rs"]
@@ -92,7 +93,10 @@ fn gather_transcripts(
             subagent_ceiling_tokens,
             lifecycle,
         ) {
-            Ok(summary) => summaries.push(summary),
+            Ok(mut summary) => {
+                summary.parent = read_sidecar(&path).and_then(|sidecar| sidecar.parent_agent_id);
+                summaries.push(summary);
+            }
             Err(error) => eprintln!("warning: could not read {agent_id} ({error})"),
         }
     }

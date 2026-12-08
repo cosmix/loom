@@ -1,3 +1,4 @@
+pub mod agent_tree;
 pub mod agents;
 pub mod attribution;
 pub mod by_model;

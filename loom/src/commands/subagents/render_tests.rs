@@ -171,6 +171,36 @@ fn tool_wait_idle_30_minutes_never_harvests_or_settles() {
 }
 
 #[test]
+fn gathered_summaries_name_the_parent_from_the_sidecar() {
+    let temp = tempfile::tempdir().unwrap();
+    for agent in ["child", "orphan"] {
+        std::fs::write(temp.path().join(format!("agent-{agent}.jsonl")), "{}\n").unwrap();
+    }
+    let sidecar = serde_json::json!({"parentAgentId": "a0000000000000001"});
+    std::fs::write(
+        temp.path().join("agent-child.meta.json"),
+        sidecar.to_string(),
+    )
+    .unwrap();
+
+    let Gathered::Found(summaries) = gather(
+        &None,
+        &Some(temp.path().to_path_buf()),
+        DEFAULT_DONE_DEBOUNCE_SECS,
+        None,
+        classify::resolve_subagent_ceiling(None),
+    ) else {
+        panic!("an explicit --dir must always resolve");
+    };
+    let parent = |id: &str| {
+        let summary = summaries.iter().find(|summary| summary.agent_id == id);
+        summary.expect("agent listed").parent.clone()
+    };
+    assert_eq!(parent("child").as_deref(), Some("a0000000000000001"));
+    assert_eq!(parent("orphan"), None);
+}
+
+#[test]
 fn harvest_terminal_failure_evidence_keeps_agent_state_and_reason() {
     let mut summary = super::super::summary::empty("agent-x".into(), 0, None);
     summary.state = SubagentState::Cancelled;

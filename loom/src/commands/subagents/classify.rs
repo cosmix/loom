@@ -56,6 +56,10 @@ pub struct SubagentSummary {
     /// Spawn type from loom's optional hook-side ledgers, when they can
     /// identify this agent without inferring it from a conflicting spawn.
     pub agent_type: Option<String>,
+    /// The spawning agent's id from the sidecar. Only `list` and `harvest`
+    /// fill it: the classifier also serves each `watch` poll.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     /// Raw model from the first assistant transcript row; the table narrows
     /// Claude model names for display while JSON preserves this source value.
     pub model: Option<String>,

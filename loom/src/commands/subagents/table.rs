@@ -68,8 +68,8 @@ fn model_width(summaries: &[SubagentSummary]) -> usize {
 
 fn table_header(agent_id_width: usize, state_width: usize, model_width: usize) -> String {
     format!(
-        "{:<agent_id_width$} {:<state_width$} {:>9} {:>5}  {:<last_tool_width$} {:<agent_type_width$} {:<model_width$} {:>reqs_width$} {:>peak_tokens_width$}",
-        "AGENT ID", "STATE", "IDLE(S)", "TURNS", "LAST TOOL", "AGENT TYPE", "MODEL", "REQS", "PEAK TOK",
+        "{:<agent_id_width$} {:<state_width$} {:>9} {:>5}  {:<last_tool_width$} {:<agent_type_width$} {:<model_width$} {:>reqs_width$} {:>peak_tokens_width$} {}",
+        "AGENT ID", "STATE", "IDLE(S)", "TURNS", "LAST TOOL", "AGENT TYPE", "MODEL", "REQS", "PEAK TOK", "PARENT",
         state_width = state_width,
         last_tool_width = LAST_TOOL_WIDTH,
         agent_type_width = AGENT_TYPE_WIDTH,
@@ -88,7 +88,7 @@ fn print_row(
 ) {
     let model = display_model(summary.model.as_deref());
     println!(
-        "{:<agent_id_width$} {:<state_width$} {:>9} {:>5}  {:<last_tool_width$} {:<agent_type_width$} {:<model_width$} {:>reqs_width$} {:>peak_tokens_width$}",
+        "{:<agent_id_width$} {:<state_width$} {:>9} {:>5}  {:<last_tool_width$} {:<agent_type_width$} {:<model_width$} {:>reqs_width$} {:>peak_tokens_width$} {}",
         summary.agent_id,
         state_label(summary),
         summary.idle_secs,
@@ -98,6 +98,7 @@ fn print_row(
         text_cell(model.as_deref(), model_width),
         reqs_label(summary.request_count),
         peak_tokens_label(summary.peak_resident_tokens, summary.peak_tokens_over_ceiling),
+        summary.parent.as_deref().unwrap_or("-"),
         state_width = state_width,
         last_tool_width = LAST_TOOL_WIDTH,
         agent_type_width = AGENT_TYPE_WIDTH,
@@ -154,6 +155,11 @@ mod tests {
     #[test]
     fn print_table_handles_empty_summaries_without_panicking() {
         print_table(&[]);
+    }
+
+    #[test]
+    fn parent_is_the_last_column() {
+        assert!(table_header(28, 10, MODEL_WIDTH).ends_with("PEAK TOK PARENT"));
     }
 
     #[test]

@@ -13,7 +13,6 @@
 //! partial write (dropped rather than mis-parsed).
 
 mod accounting;
-mod agent_sidecar;
 mod args;
 mod bounded_lines;
 mod claude_provider;
@@ -48,6 +47,8 @@ mod report_types;
 mod run_evidence;
 mod run_evidence_stages;
 mod sections;
+#[cfg(test)]
+mod sidecar_attribution_tests;
 mod spawn_join;
 mod stream_types;
 mod time_range;

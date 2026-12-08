@@ -2,11 +2,12 @@ import { useAtomValue } from "jotai/react";
 import { Coins } from "lucide-react";
 import { useId } from "react";
 
-import type { StageFlow, TokenFlow } from "@/api/schema";
+import type { CodexJob, StageFlow, TokenFlow } from "@/api/schema";
 import { HeatStrip, Sparkline } from "@/components/sparkline";
 import { TokenLanes } from "@/components/stage-token-lanes";
 import { matchCodexJobs, unmatchedCodexJobs } from "@/lib/codex-jobs";
 import {
+  agentTeams,
   cacheHitPercent,
   carryForward,
   compactTokens,
@@ -15,6 +16,7 @@ import {
   lastValues,
   liveCounts,
   maxOf,
+  parentAmong,
   rollingRate,
   stageFlow,
 } from "@/lib/tokens";
@@ -67,6 +69,21 @@ function laneSeries(
     maxOf(lastValues(stage.series, cells)),
   );
   return { lanes, max, minutes: Math.round((cells * bucketSecs) / 60) };
+}
+
+/// One row per agent, in the order the API sends them: `lanes` is index-aligned
+/// with `flow.agents`. A `parent` that is no other agent of the stage is dropped,
+/// so that row draws as a top-level lane.
+function laneRows(flow: StageFlow, lanes: number[][], jobs: ReadonlyMap<string, CodexJob>) {
+  const ids = new Set(flow.agents.map((agent) => agent.id));
+  const teams = agentTeams(flow.agents);
+  return flow.agents.map((agent, index) => ({
+    agent,
+    series: lanes[index] ?? [],
+    job: jobs.get(agent.id),
+    parent: parentAmong(agent, ids),
+    team: teams.get(agent.id),
+  }));
 }
 
 function Chip({ value, label, trend }: { value: string; label: string; trend: Trend }) {
@@ -151,11 +168,7 @@ export function StageTokens({ stageId }: { stageId: string }) {
   const { lanes, max, minutes } = laneSeries(flow, tokens.bucket_secs);
   const jobs = stage?.codex_jobs ?? [];
   const matched = matchCodexJobs(jobs, flow.agents);
-  const rows = flow.agents.map((agent, index) => ({
-    agent,
-    series: lanes[index] ?? [],
-    job: matched.get(agent.id),
-  }));
+  const rows = laneRows(flow, lanes, matched);
   return (
     <section aria-label="stage tokens" className="ledger-card">
       <header className="ledger-head">

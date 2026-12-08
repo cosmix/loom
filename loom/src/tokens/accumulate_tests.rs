@@ -248,6 +248,7 @@ fn unreadable_usage_lines_are_counted() {
 fn restart_forgets_the_file_but_keeps_the_agent_type() {
     let mut agent = AgentState::new(AgentKind::Subagent, "/t/agent-a1.jsonl");
     agent.agent_type = Some("loom-software-engineer".into());
+    agent.parent = Some("a0".into());
     agent.ingest(&claude_line("msg_1", NOW, SONNET, &usage(1, 2, 3, 4)));
     agent.file.offset = 512;
 
@@ -255,6 +256,7 @@ fn restart_forgets_the_file_but_keeps_the_agent_type() {
 
     let mut expected = AgentState::new(AgentKind::Subagent, "/t/agent-a1.jsonl");
     expected.agent_type = Some("loom-software-engineer".into());
+    expected.parent = Some("a0".into());
     expected.file.inode = 77;
     assert_eq!(agent, expected);
 }

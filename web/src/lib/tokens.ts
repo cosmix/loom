@@ -93,6 +93,33 @@ export function agentLabel(a: AgentFlow): string {
   return a.agent_type ?? "subagent";
 }
 
+/// The members one agent spawned: how many, and their fresh tokens.
+export interface Team {
+  members: number;
+  fresh: number;
+}
+
+/// The agent's `parent` when it names another agent among `ids`, else null.
+export function parentAmong({ id, parent }: AgentFlow, ids: ReadonlySet<string>): string | null {
+  return parent !== null && parent !== id && ids.has(parent) ? parent : null;
+}
+
+/// Each spawning agent's team, keyed by its id. Direct members only; a `parent`
+/// naming no other agent of `agents` counts for nobody.
+export function agentTeams(agents: readonly AgentFlow[]): Map<string, Team> {
+  const ids = new Set(agents.map((agent) => agent.id));
+  const teams = new Map<string, Team>();
+  for (const agent of agents) {
+    const parent = parentAmong(agent, ids);
+    if (parent === null) continue;
+    const team = teams.get(parent) ?? { members: 0, fresh: 0 };
+    team.members += 1;
+    team.fresh += fresh(agent.total);
+    teams.set(parent, team);
+  }
+  return teams;
+}
+
 export function quotaLeftText(q: QuotaLeft): { text: string; tone: Tone } | null {
   if (q.lasts_to_reset) return { text: "lasts to reset", tone: "dimmed" };
   const minutes = q.minutes_left;

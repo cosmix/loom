@@ -59,6 +59,7 @@ pub(crate) fn sanitize_token_flow(flow: &mut TokenFlow) {
         for agent in &mut stage.agents {
             flatten(&mut agent.id);
             agent.agent_type.iter_mut().for_each(flatten);
+            agent.parent.iter_mut().for_each(flatten);
             agent.model.iter_mut().for_each(flatten);
             agent.unit_id.iter_mut().for_each(flatten);
             agent.effort.iter_mut().for_each(flatten);

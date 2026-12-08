@@ -10,6 +10,7 @@ use crate::commands::usage::transcript::{Scope, Transcript};
 use crate::commands::usage::transcript_types::SYNTHETIC_MODEL;
 use crate::context::untrusted::inline_safe;
 
+use super::agent_tree::{self, SubagentIndex, TeamRow};
 use super::fmt::{format_f64, format_u64, heading, no_data, row};
 
 #[derive(Debug, serde::Serialize)]
@@ -20,6 +21,7 @@ pub struct AgentReport {
     pub tiny_subagents: Vec<TinySubagent>,
     pub by_agent_model: Vec<AgentModelRow>,
     pub parent_model: ParentModelMatch,
+    pub teams: Vec<TeamRow>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -51,15 +53,33 @@ pub struct ParentModelMatch {
     pub same_share_of_known: f64,
 }
 
+impl ParentModelMatch {
+    fn add(&mut self, other: &Self) {
+        self.same += other.same;
+        self.different += other.different;
+        self.unknown += other.unknown;
+        self.restate_share();
+    }
+
+    fn restate_share(&mut self) {
+        let known = self.same + self.different;
+        self.same_share_of_known = if known == 0 {
+            0.0
+        } else {
+            self.same as f64 * 100.0 / known as f64
+        };
+    }
+}
+
 pub fn build(transcripts: &[Transcript]) -> AgentReport {
-    let parent_models = parent_models(transcripts);
     let subagents = transcripts
         .iter()
         .filter(|item| item.scope == Scope::Subagent && item.requests().next().is_some())
         .collect::<Vec<_>>();
     let tiny_subagents = tiny_subagents(&subagents);
     let by_agent_model = by_agent_model(&subagents);
-    let parent_model = parent_matches(&subagents, &parent_models);
+    let index = SubagentIndex::new(transcripts);
+    let parent_model = parent_matches_by_project(transcripts, &subagents, &index);
     AgentReport {
         subagent_transcripts: subagents.len(),
         agent_type_ledger_matches: subagents
@@ -75,10 +95,16 @@ pub fn build(transcripts: &[Transcript]) -> AgentReport {
         tiny_subagents,
         by_agent_model,
         parent_model,
+        teams: agent_tree::build_teams(&index),
     }
 }
 
 pub fn render(report: &AgentReport) {
+    render_subagents(report);
+    agent_tree::render_teams(&report.teams);
+}
+
+fn render_subagents(report: &AgentReport) {
     heading("Subagents");
     if report.subagent_transcripts == 0 {
         no_data("subagent transcripts");
@@ -145,9 +171,15 @@ fn agent_model_line(item: &AgentModelRow) -> String {
     )
 }
 
-fn parent_models(transcripts: &[Transcript]) -> BTreeMap<String, String> {
+/// The first real model of each main session of one project, by session id.
+fn parent_models<'a>(
+    transcripts: impl IntoIterator<Item = &'a Transcript>,
+) -> BTreeMap<String, String> {
     let mut models = BTreeMap::new();
-    for transcript in transcripts.iter().filter(|item| item.scope == Scope::Main) {
+    for transcript in transcripts
+        .into_iter()
+        .filter(|item| item.scope == Scope::Main)
+    {
         if let Some(request) = transcript
             .requests()
             .find(|request| request.model != SYNTHETIC_MODEL)
@@ -158,6 +190,28 @@ fn parent_models(transcripts: &[Transcript]) -> BTreeMap<String, String> {
         }
     }
     models
+}
+
+/// Runs the comparison one project directory at a time: a session id repeats
+/// across projects, and only the project's own main session spawned its agents.
+fn parent_matches_by_project(
+    transcripts: &[Transcript],
+    subagents: &[&Transcript],
+    index: &SubagentIndex<'_>,
+) -> ParentModelMatch {
+    let mut projects = BTreeMap::<&str, (Vec<&Transcript>, Vec<&Transcript>)>::new();
+    for item in transcripts {
+        projects.entry(&item.project_slug).or_default().0.push(item);
+    }
+    for &item in subagents {
+        projects.entry(&item.project_slug).or_default().1.push(item);
+    }
+    let mut total = ParentModelMatch::default();
+    for (all, subs) in projects.values() {
+        let main_models = parent_models(all.iter().copied());
+        total.add(&parent_matches(subs, &main_models, index));
+    }
+    total
 }
 
 fn tiny_subagents(subagents: &[&Transcript]) -> Vec<TinySubagent> {
@@ -232,29 +286,33 @@ fn by_agent_model(subagents: &[&Transcript]) -> Vec<AgentModelRow> {
     rows
 }
 
+/// Compares each request with the model of the agent that spawned it: a
+/// subagent parent's first model, else the main session's.
 fn parent_matches(
     subagents: &[&Transcript],
-    parents: &BTreeMap<String, String>,
+    main_models: &BTreeMap<String, String>,
+    index: &SubagentIndex<'_>,
 ) -> ParentModelMatch {
     let mut matches = ParentModelMatch::default();
     for transcript in subagents {
+        // A subagent parent with no model of its own is `unknown`: the main
+        // session did not spawn this agent, so its model is no substitute.
+        let expected = match index.parent_of(transcript) {
+            Some(parent) => parent.diagnostics.first_model.as_ref(),
+            None => main_models.get(&transcript.session_id),
+        };
         for request in transcript.requests() {
             if request.model == SYNTHETIC_MODEL {
                 continue;
             }
-            match parents.get(&transcript.session_id) {
+            match expected {
                 Some(model) if model == &request.model => matches.same += 1,
                 Some(_) => matches.different += 1,
                 None => matches.unknown += 1,
             }
         }
     }
-    let known = matches.same + matches.different;
-    matches.same_share_of_known = if known == 0 {
-        0.0
-    } else {
-        matches.same as f64 * 100.0 / known as f64
-    };
+    matches.restate_share();
     matches
 }
 
@@ -273,7 +331,7 @@ const KNOWN_AGENT_TYPES: [&str; 8] = [
 
 /// Infer a type from delimited prompt mentions when no joined type exists.
 /// Ignore cost annotations and return `unknown` for ambiguous matches.
-fn agent_type(transcript: &Transcript) -> String {
+pub(super) fn agent_type(transcript: &Transcript) -> String {
     if let Some(agent_type) = transcript.agent_type.as_deref() {
         return agent_type.to_owned();
     }

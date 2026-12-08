@@ -105,6 +105,7 @@ fn planted_checkpoint(transcript: &Path) -> Checkpoint {
         kind: AgentKind::Main,
         path: transcript.to_str().expect("utf-8").into(),
         agent_type: None,
+        parent: None,
         unit: None,
     };
     let agent = checkpoint.agent(&source);
@@ -373,6 +374,7 @@ fn unreadable_file_warning_flattens_the_untrusted_path() {
         kind: AgentKind::Main,
         path: path.to_str().expect("utf-8").into(),
         agent_type: None,
+        parent: None,
         unit: None,
     };
 

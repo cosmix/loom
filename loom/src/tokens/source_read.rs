@@ -62,6 +62,10 @@ fn read_source(
     if source.agent_type.is_some() {
         agent.agent_type.clone_from(&source.agent_type);
     }
+    // A pass that races the sidecar write must not erase a parent read earlier.
+    if source.parent.is_some() {
+        agent.parent.clone_from(&source.parent);
+    }
     if source.unit.is_some() {
         agent.unit.clone_from(&source.unit);
     }

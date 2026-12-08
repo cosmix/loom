@@ -1,5 +1,5 @@
-//! Contracts for the agent-type sidecar Claude Code writes beside a subagent
-//! transcript, and its rank below the hook ledger.
+//! Contracts for how the sidecar Claude Code writes beside a subagent
+//! transcript attributes its agent type, and its rank below the hook ledger.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use chrono::{TimeZone, Utc};
 use serde_json::json;
 
-use super::agent_type_from_sidecar;
 use crate::commands::usage::discovery::DiscoveredFile;
 use crate::commands::usage::parse_all;
 use crate::commands::usage::sections::agents;
@@ -100,42 +99,6 @@ fn ledger_outranks_sidecar() {
     let report = agents::build(&parsed);
     assert_eq!(report.agent_type_ledger_matches, 1);
     assert_eq!(report.agent_type_sidecar_matches, 0);
-}
-
-#[test]
-fn symlinked_sidecar_is_ignored() {
-    let temp = tempfile::tempdir().unwrap();
-    let transcript = write_transcript(temp.path());
-    let outside = temp.path().join("outside.json");
-    fs::write(&outside, json!({"agentType": "loom-advisor"}).to_string()).unwrap();
-    std::os::unix::fs::symlink(&outside, transcript.with_file_name("agent-a1.meta.json")).unwrap();
-
-    assert_eq!(agent_type_from_sidecar(&transcript), None);
-}
-
-#[test]
-fn spawned_agent_type_outranks_a_teammate_name() {
-    let temp = tempfile::tempdir().unwrap();
-    let transcript = write_transcript(temp.path());
-    let teammate = include_str!("../../../plan_server/pressure/fixtures/teammate.meta.json");
-    fs::write(transcript.with_file_name("agent-a1.meta.json"), teammate).unwrap();
-
-    let found = agent_type_from_sidecar(&transcript);
-
-    assert_eq!(found.as_deref(), Some("general-purpose"));
-}
-
-#[test]
-fn malformed_sidecar_yields_no_type() {
-    let temp = tempfile::tempdir().unwrap();
-    let transcript = write_transcript(temp.path());
-    fs::write(
-        transcript.with_file_name("agent-a1.meta.json"),
-        r#"{"agentType":"#,
-    )
-    .unwrap();
-
-    assert_eq!(agent_type_from_sidecar(&transcript), None);
 }
 
 #[test]

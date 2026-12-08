@@ -35,6 +35,7 @@ fn transcript(scope: Scope, session_id: &str, prompt: Option<&str>, models: &[&s
         agent_id: Some("agent-1".to_owned()),
         agent_type: None,
         agent_type_from_sidecar: false,
+        parent_agent_id: None,
         requested_model: None,
         stage_id: None,
         loom_session_id: None,
@@ -208,7 +209,8 @@ fn parent_models_skips_a_synthetic_first_request() {
 
     let sub = transcript(Scope::Subagent, "session-1", None, &["claude-sonnet-5"]);
     let subs: Vec<&Transcript> = vec![&sub];
-    let matches = parent_matches(&subs, &parents);
+    let index = SubagentIndex::new(std::slice::from_ref(&sub));
+    let matches = parent_matches(&subs, &parents, &index);
     assert_eq!(matches.same, 1);
     assert_eq!(matches.different, 0);
 }

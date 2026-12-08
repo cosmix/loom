@@ -8,13 +8,17 @@ import { toneClass } from "@/components/state-badge";
 import { useDisclosure } from "@/components/use-disclosure";
 import { jobStatus, jobTimingText } from "@/lib/codex-jobs";
 import { modelWithEffort } from "@/lib/format";
-import { agentLabel, compactTokens, fresh, isCodexLane } from "@/lib/tokens";
+import { agentLabel, compactTokens, fresh, isCodexLane, type Team } from "@/lib/tokens";
 
 interface LaneRow {
   agent: AgentFlow;
   series: number[];
   /// The native worker invocation behind a codex lane, when the stage reports one.
   job?: CodexJob;
+  /// The id of the agent that spawned this one, when that agent has a row here.
+  parent: string | null;
+  /// The members this agent spawned; absent when it spawned none.
+  team?: Team;
 }
 
 const CHIP = "rounded-sm border border-hairline px-1 text-[10px]";
@@ -36,12 +40,41 @@ function CodexJobMeta({ job }: { job: CodexJob }) {
   );
 }
 
-/// True when the agent drew nothing in the visible window.
+/// True when the agent drew nothing in the visible window. Such a row is folded
+/// unless a row below it in the spawn tree drew something.
 function isIdleRow({ series }: LaneRow): boolean {
   return series.every((value) => value === 0);
 }
 
-function LaneIdentity({ agent, job }: { agent: AgentFlow; job?: CodexJob }) {
+/// The ids of every agent above a row that is not idle. Walks `parent` links
+/// upward; an id already collected ends the walk, so a loop cannot hang it.
+function liveAncestors(rows: readonly LaneRow[]): Set<string> {
+  const parents = new Map(rows.map((row) => [row.agent.id, row.parent]));
+  const ancestors = new Set<string>();
+  for (const row of rows) {
+    if (isIdleRow(row)) continue;
+    let id = row.parent;
+    while (id !== null && !ancestors.has(id)) {
+      ancestors.add(id);
+      id = parents.get(id) ?? null;
+    }
+  }
+  return ancestors;
+}
+
+function TeamNote({ team }: { team: Team }) {
+  return (
+    <span
+      data-testid="lane-team"
+      title={`${compactTokens(team.fresh)} fresh tokens in the team`}
+      className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground"
+    >
+      {`team of ${team.members}`}
+    </span>
+  );
+}
+
+function LaneIdentity({ agent, job, team }: { agent: AgentFlow; job?: CodexJob; team?: Team }) {
   const label = agentLabel(agent);
   // A finished job is never live, even while its transcript still reads as active.
   const live = agent.active && job?.phase !== "terminal";
@@ -60,12 +93,14 @@ function LaneIdentity({ agent, job }: { agent: AgentFlow; job?: CodexJob }) {
           {label}
         </span>
         {isCodexLane(agent) && <span className={`${CHIP} text-muted-foreground`}>codex</span>}
+        {team && <TeamNote team={team} />}
       </span>
-      <span className="flex min-w-0 items-baseline font-mono text-[11px] text-muted-foreground">
+      {/* Below `sm` the model and id stack: side by side, the id is left no width. */}
+      <span className="flex min-w-0 items-baseline font-mono text-[11px] text-muted-foreground max-sm:flex-col max-sm:items-start">
         <span className="shrink-0">
           {modelWithEffort(agent.model ?? "unknown model", agent.effort)}
         </span>
-        <span className="shrink-0 whitespace-pre"> · </span>
+        <span className="shrink-0 whitespace-pre max-sm:hidden"> · </span>
         <span className="min-w-0 wrap-anywhere" title={agent.id}>
           {agent.id}
         </span>
@@ -75,10 +110,18 @@ function LaneIdentity({ agent, job }: { agent: AgentFlow; job?: CodexJob }) {
   );
 }
 
+/// The mark of a lane another agent spawned: indented under it on a hairline.
+/// From `md` up its identity track gives back the indent (`ml-2`, the 1px rule,
+/// `pl-3`), so its strip's cells stay in line with every other lane's.
+const MEMBER =
+  "ml-2 border-l border-hairline pl-3 md:grid-cols-[minmax(0,calc(20rem-1.25rem-1px))_minmax(0,1fr)_auto_auto]";
+
 function Lane({
   agent,
   series,
   job,
+  parent,
+  team,
   max,
   window,
 }: LaneRow & {
@@ -89,9 +132,11 @@ function Lane({
   return (
     <li
       data-testid="token-lane"
-      className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto]"
+      data-agent-id={agent.id}
+      data-parent={parent ?? undefined}
+      className={`grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto] ${parent === null ? "" : MEMBER}`}
     >
-      <LaneIdentity agent={agent} job={job} />
+      <LaneIdentity agent={agent} job={job} team={team} />
       <HeatStrip
         values={series}
         max={max}
@@ -137,7 +182,7 @@ function UnthreadedJob({ job }: { job: CodexJob }) {
 
 /// Agents with nothing in the window, folded into one row under the lanes so a
 /// blank strip never reads as broken. Opens to each one's identity and fresh
-/// total; no heat strip.
+/// total; no heat strip. A lead with a visible member is not folded.
 function EarlierAgents({ rows }: { rows: LaneRow[] }) {
   const [open, toggle] = useDisclosure(false);
   const panel = useId();
@@ -163,6 +208,7 @@ function EarlierAgents({ rows }: { rows: LaneRow[] }) {
             <li
               key={agent.id}
               data-testid="earlier-agent"
+              data-agent-id={agent.id}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3"
             >
               <LaneIdentity agent={agent} job={job} />
@@ -177,7 +223,8 @@ function EarlierAgents({ rows }: { rows: LaneRow[] }) {
   );
 }
 
-/// The lanes active in the window, followed by unthreaded jobs and the earlier-agents fold.
+/// The lanes active in the window (and the agents that spawned them), followed by
+/// unthreaded jobs and the earlier-agents fold. Rows keep their incoming order.
 export function TokenLanes({
   rows,
   unthreaded,
@@ -189,14 +236,14 @@ export function TokenLanes({
   max: number;
   window: string;
 }) {
-  const earlier = rows.filter(isIdleRow);
+  const ancestors = liveAncestors(rows);
+  const shown = (row: LaneRow) => !isIdleRow(row) || ancestors.has(row.agent.id);
+  const earlier = rows.filter((row) => !shown(row));
   return (
     <ul className="flex flex-col gap-2.5">
-      {rows
-        .filter((row) => !isIdleRow(row))
-        .map((row) => (
-          <Lane key={row.agent.id} {...row} max={max} window={window} />
-        ))}
+      {rows.filter(shown).map((row) => (
+        <Lane key={row.agent.id} {...row} max={max} window={window} />
+      ))}
       {unthreaded.map((job) => (
         <UnthreadedJob key={job.invocation_id} job={job} />
       ))}

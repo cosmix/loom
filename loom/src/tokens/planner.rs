@@ -96,7 +96,7 @@ fn group_sources(group: &PlannerGroup) -> Vec<Source> {
         .to_str()
         .and_then(|main| main_source(&group.id, main));
     let subagents = group.subagents.iter().filter_map(|(id, path, agent_type)| {
-        subagent_source(&group.id, id, path, agent_type.clone())
+        subagent_source(&group.id, id, path, agent_type.clone(), None)
     });
     main.into_iter().chain(subagents).collect()
 }
