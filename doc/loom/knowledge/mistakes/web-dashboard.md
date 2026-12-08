@@ -251,3 +251,23 @@
 **Prevention:** every brief for work under `web/` names the formatter and its check in the verify list: `web/node_modules/.bin/oxfmt <paths>` and `bun run format:check`, with the words "never prettier or eslint".
 
 **Fix:** the worker reformatted with oxfmt; `oxfmt --check` on the touched folders is clean.
+
+## Visual work delegated without the design skill or a design brief
+
+**What happened:** the statistics headroom card redesign went to a sonnet worker whose brief only told it to load `loom-frontend-design`. The main agent had not loaded the skill, wrote no design brief, ran no inventory of the page's existing language, and judged the returned screenshots without the skill's critique order. The operator had to ask for the skill to be used.
+
+**Why:** the main agent treated the skill as the worker's concern. The skill's section 19 puts the design brief and the direction with the main agent, quoted verbatim into every worker brief, and `loom-orchestration` Rule 7 puts new visual design at fable tier.
+
+**Prevention:** before delegating anything a person sees, the main agent loads `loom-frontend-design` itself, inventories the existing tokens, writes one design brief, quotes it into every worker and reviewer brief, routes new visual design to a fable worker, and audits the screenshots against the brief.
+
+**Fix:** the remaining statistics sections were briefed from one design brief and the headroom card was put through the skill's refinement and verification passes.
+
+## A worker formatted a web fixture with prettier
+
+**What happened:** a subagent ran `bunx prettier` on `web/src/api/fixtures/statistics.json`. Prettier reflowed the whole fixture; the worker restored it from HEAD and reapplied its change.
+
+**Why:** the brief said to keep formatting clean and did not name the formatter; prettier is the habitual one.
+
+**Prevention:** briefs for `web/` work name the formatter: `bunx oxfmt` (`bunx oxfmt --check src` as the gate), never prettier.
+
+**Fix:** the fixture was restored and the change reapplied by hand.

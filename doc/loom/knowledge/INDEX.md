@@ -135,7 +135,7 @@
 | [ci-toolchain-and-cargo](mistakes/ci-toolchain-and-cargo.md) |  | 399 |
 | [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics a server thread; drain piped stdout in tests | 23 |
 | [codex-lane-rogue-wrapper](mistakes/codex-lane-rogue-wrapper.md) |  | 207 |
-| [codex-navigation](mistakes/codex-navigation.md) | Reader | 202 |
+| [codex-navigation](mistakes/codex-navigation.md) | Reader | 212 |
 | [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 290 |
 | [completion-broker-credential](mistakes/completion-broker-credential.md) |  | 225 |
 | [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 231 |
@@ -220,7 +220,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 253 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 273 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 298 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |

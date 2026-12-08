@@ -200,3 +200,13 @@ that lands in the tree is `100644`.
 **Prevention:** commit a task from an isolated checkout when unrelated work is active, preserving explicit task paths and running the normal hooks against the proposed commit snapshot.
 
 **Fix:** preserve concurrent edits, validate the planner-only patch in an isolated checkout, and advance the original branch only if its starting tip still matches.
+
+## An interactive session grepped the index and dumped topic files whole
+
+**What happened:** asked about the statistics page, the main agent ran a one-word `rg` over `INDEX.md`, printed `architecture/global-statistics.md` and `concerns/global-statistics-followups.md` whole with `cat`, then located code with `rg`, `fd` and whole-file reads. It ran no `loom knowledge context` query and no `loom map` lookup until the operator asked why.
+
+**Why:** it treated the SessionStart reminder as a pointer to files and went to the tools it reaches for by habit; the topic name in the index looked like permission to read the topic end to end.
+
+**Prevention:** outside a stage too, the first lookup for each question is `loom knowledge context --query` with a budget, and the first lookup for code is `loom map --outline` or `--find-all`; open a file only at the lines those return. `rg` is for literal text the graph does not model.
+
+**Fix:** the remaining questions of that session went through `loom knowledge context` and `loom map`.
