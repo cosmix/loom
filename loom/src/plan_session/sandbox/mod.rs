@@ -13,6 +13,8 @@ mod permissions;
 mod reads;
 
 #[cfg(test)]
+mod knowledge_context_contract_tests;
+#[cfg(test)]
 mod plugins_contract_tests;
 #[cfg(test)]
 mod tests;

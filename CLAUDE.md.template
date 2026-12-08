@@ -113,9 +113,9 @@ Check skills and agents first; the prompt-submit hook names matches and their in
 | `loom-software-developer` | Haiku (effort high) | Extremely simple pieces, or ones with a highly detailed brief |
 | `loom-software-engineer` | Sonnet | Work needing open-ended exploration or iteration on failing tests; refactors to spec |
 | `loom-senior-software-engineer` | Opus (effort medium) | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; never visual or CSS fixes, review-finding fixes in code sonnet, haiku or codex wrote, or mainstream feature code; a failed attempt is respawned at `effort: high`, then `loom-advisor` |
-| `loom-lead-engineer` | Opus (effort medium) | One self-contained sub-system split into 2-3 narrow pieces: designs it, leads at most 3 typed subagents, verifies their work; never a small or single-file change |
+| `loom-lead-engineer` | Opus (effort medium) | One self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled: designs it, leads at most 3 typed subagents, verifies their work; never a small or single-file change, one hard piece (`loom-senior-software-engineer`), pieces whose interfaces are already pinned, or reading alone |
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
-| `Explore` | — | Codebase exploration past one lookup, at `effort: high`; `model: haiku` to locate, sonnet to read behaviour |
+| `Explore` | — | Codebase exploration past one lookup, at `effort: high`; `model: haiku` to locate, sonnet to read behaviour; a main session on opus or fable never sweeps the codebase itself |
 | `loom-advisor` | Fable | Rare read-only diagnosis after an opus failure at effort high; returns a diagnosis and next step |
 | Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; codex writes first implementations only, so fixes go to a Claude worker |
 
@@ -123,7 +123,7 @@ Fable-tier work has no pinned agent type; pass the model override at spawn.
 
 Outside a loom stage, with the Codex plugin installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`. Pick the lane per piece: codex for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, the codex-unavailable instruction or this rule's tier.
 
-Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to as few subagents as possible at the cheapest capable tier, escalating one tier only after a failed attempt. A sub-system needing one design owner goes to `loom-lead-engineer`; one hard piece, to `loom-senior-software-engineer`.
+Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to as few subagents as possible at the cheapest capable tier, escalating one tier only after a failed attempt.
 
 ### 8. NATIVE TOOLS AND CODE FORMATTING
 
@@ -162,14 +162,15 @@ Tier-1 files in `doc/loom/knowledge/` — `architecture.md`, `entry-points.md`, 
 Record mistakes, decisions with rationale, reusable patterns, and conventions — never ephemera, procedural steps, anything derivable from git history or code, or personal data: names, emails, home or scratch paths, private project names, hostnames, secrets. Plans, briefs, memories and fixtures too: write repo-relative paths or placeholders (`/home/user/...`), scrub quoted output, and keep tests independent of the host's layout. Each mistake: a `## [Short description]` heading with **What happened**, **Why**, **Prevention**, **Fix**. In a stage, use `loom memory` per signal; the knowledge-distill stage curates it. Where this directory exists, never use Claude Code auto-memory (`~/.claude/projects/*/memory/`, `MEMORY.md`, the memory tool); otherwise normal.
 
 **Current truth only, outside the mistakes files.** Every knowledge file except `mistakes.md` and `mistakes/*` states how the tree works now: no dated headings, no "was", "used to", "supersedes", or "before this" narratives, no change logs. When the tree changes, rewrite the section to the new truth with `replace-section`; never append a correction below the old text. History (what went wrong, why, what replaced it) belongs only there; a current-state entry links to the mistake instead of retelling it.
-**Outside a stage, write knowledge yourself, when the correction happens.** `loom memory` has no journal there; a subagent reports its mistakes and the main agent writes them.
+
+Outside a stage `loom memory` has no journal, so write knowledge yourself: a subagent reports its mistakes and the main agent writes them.
 
 1. Find the home in `INDEX.md`: the tier-2 topic whose blurb covers it, else a new `<category>/<slug>`. Tier-1 files take summaries only.
 2. Write through the CLI; every write regenerates `INDEX.md`. `loom knowledge update <category>/<slug> "<entry>"` APPENDS, scaffolding a new topic. Correct a section with `loom knowledge replace-section <file> "<Heading>" "<body WITHOUT the ## line>"`, never `update`; on a non-matching heading it appends and SAYS so — read that line, or the stale text stands. Name the wrong claim in the replacement.
 3. A new topic also gets `loom knowledge annotate <category>/<slug> --blurb "<80 chars max>"` and a 2-4 line summary plus link in its tier-1 file.
 4. A direct edit (only outside a stage) leaves `INDEX.md` stale: run `loom knowledge sync` after it. End a batch with `loom knowledge check`.
 
-**Stale knowledge is a defect — fix it where you find it.** Stale means wrong about the tree, naming a file, symbol, or flag that no longer exists, or history outside the mistakes files. Its reader fixes it:
+**Stale knowledge is a defect — fix it where you find it.** Stale means wrong about the tree, naming a file, symbol, or flag that no longer exists, or history outside the mistakes files.
 
 | Where you are | What to do with the stale claim |
 | --- | --- |
@@ -192,8 +193,6 @@ Save tokens by choosing what to read, never by doing less work.
 - Independent reads, greps, commands go in ONE message.
 - Never re-read what's already in context, or from adjacent curiosity.
 - Don't narrate between tool calls; explain decisions, not standard operations (Rule 19). Prefer Edit over Write. Log verbose output, then read its failures: `<cmd> > "${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/<step>.log" 2>&1; echo "exit=$?"`, `rg -n -m 20 -M 300 '<failure pattern>' <log> | head -c 6000`; piping `<cmd>` itself hides its exit code. Never redirect `loom` commands. Skip agents for simple tasks. `.claudeignore` generated files, artifacts, lock files.
-
-Reading too little and guessing is a defect (Discipline A).
 
 ### 15. QUALITY GATES
 

@@ -22,8 +22,16 @@ use tempfile::TempDir;
 /// The documented `PermissionDenied` hook payload (`code.claude.com/docs/en/hooks`).
 const DENIED_PAYLOAD: &str = r#"{"session_id":"abc123","transcript_path":"/x.jsonl","cwd":"/x","permission_mode":"auto","hook_event_name":"PermissionDenied","tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/build","description":"Clean build directory"},"tool_use_id":"toolu_01ABC","reason":"[Irreversible Local Destruction]"}"#;
 
-const KICKOFF_ASKS: [&str; 4] = [
-    "Bash(loom knowledge *)",
+const KICKOFF_ASKS: [&str; 12] = [
+    "Bash(loom knowledge update*)",
+    "Bash(loom knowledge replace-section*)",
+    "Bash(loom knowledge delete-section*)",
+    "Bash(loom knowledge annotate*)",
+    "Bash(loom knowledge eval*)",
+    "Bash(loom knowledge telemetry*)",
+    "Bash(loom knowledge sync*)",
+    "Bash(loom knowledge bootstrap*)",
+    "Bash(loom knowledge check*)",
     "Bash(loom plan summary seal*)",
     "Bash(loom plan summary brief*)",
     "Bash(loom plan summary release*)",

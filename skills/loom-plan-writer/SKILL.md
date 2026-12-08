@@ -57,7 +57,7 @@ Where other doctrine already governs something, this skill points at it: subagen
 
 > ⚠️ A plan is a set of CLAIMS about code. **Every claim is WRONG until the code confirms it.** A file the plan NAMES is a promise to read; a described file is an unread file.
 
-Before asserting a seam in a description or check, locate it with the source graph and read the complete relevant behavior, including callers and failure paths. Use targeted ranges; whole files only when the claim needs them. Ground the smallest complete solution: existing project code, standard/platform facilities, installed dependencies, then new code. Name why a simpler option cannot satisfy a concrete requirement; omit speculative options and stages.
+Before asserting a seam in a description or check, locate it with the source graph and learn the complete relevant behavior, callers and failure paths included, from targeted ranges or the `Explore` reports of Section 2; whole files only when the claim needs them. Ground the smallest complete solution: existing project code, standard/platform facilities, installed dependencies, then new code. Name why a simpler option cannot satisfy a concrete requirement; omit speculative options and stages.
 
 ```text
 □ Every file the stage NAMES, I have OPENED (not inferred from its name).
@@ -74,6 +74,8 @@ Before asserting a seam in a description or check, locate it with the source gra
   sibling's stage YAML, never its prose.
 ```
 
+A planner that delegates meets the checklist through its `Explore` reports: a report that quotes `file:line` evidence counts as the read, and the planner opens the cited range itself for every claim the plan states as fact.
+
 The thirteen high-frequency traps and six protocols (Blast Radius, Reuse & Precedent, Wireability, Destructive-path, New runtime with JS/TS dependency provisioning, Cross-Plan Contract) are in `references/grounding-protocols.md`. Run each protocol whose trigger a stage matches.
 
 ## 2. Workflow: Explore → Write → Validate → STOP
@@ -82,8 +84,8 @@ The thirteen high-frequency traps and six protocols (Blast Radius, Reuse & Prece
 
 Skipping exploration causes duplicate code, poor reuse, AND the #1 failure above. Before writing:
 
-1. Read `doc/loom/knowledge/INDEX.md` and the relevant sections; query the source graph for affected flows and reusable facilities.
-2. Group independent exploration into as few `Explore` assignments as useful; a bounded seam needs no exploration fan-out. Share located paths/ranges so workers do not rediscover them.
+1. Read `doc/loom/knowledge/INDEX.md` and the relevant sections. Pick targets with `loom knowledge context --query "<question>"` for what the project recorded and `loom map --outline|--find-all|--impact` for affected flows and reusable facilities.
+2. Exploration past one graph lookup or one ranged read goes to `Explore` at `effort: high`: `model: haiku` to locate (paths, symbols, call sites), the default sonnet to read behaviour. A planning session on opus or fable never sweeps the codebase itself; it reads the reports and opens the ranges they cite. Group independent questions into as few `Explore` assignments as useful, sent in one message; a seam that one lookup or one ranged read settles needs no `Explore`. Share located paths/ranges so workers do not rediscover them.
 3. Return affected consumers (including tests, fixtures, config and exports), silent breakage risks, and source evidence for claimed behavior. Flag unresolved claims. Keep safeguards and required consumers in scope; optional features stay out.
 4. In a multi-plan program, read the sibling plans and the COMMITTED code of merged ones first (Cross-Plan Contract Protocol).
 5. Run `loom project detect` and load the language skill it names for every package the plan touches; each skill's `## Loom Test Runner Adapter` section gives the adapter and the `test` format of that package's contracts (`references/v2-contracts.md` Section 1).
@@ -205,7 +207,7 @@ Optional, default **800,000** (the 1M window shared by a stage's main agent and 
 
 Hierarchies, agent teams, ultracode, and a hierarchical worker-table example: `references/parallelization.md`.
 
-**Lead engineer.** When a stage holds a self-contained sub-system (a component, sub-feature or module group) whose design and integration need one owner, and whose work splits into 2-3 narrow pieces, the description tells the stage agent to spawn ONE `loom-lead-engineer` for it. The lead explores, designs, briefs a team of at most 3 typed subagents and validates their work; the stage agent still runs the gate, the review loop and the commit. In the worker table the lead is one row with tier `lead (opus)`, every file of the sub-system in `Files owned`, and a brief that states the problem, constraints, interfaces to other territories and acceptance, leaving the split to the lead; its team members get no rows. Not for a small change or a single-file fix. One hard piece goes to `loom-senior-software-engineer`; pieces that share no design decision go to workers directly. Example and brief contents: `references/authoring-detail.md#lead-engineer-rows`.
+**Lead engineer.** When a stage holds one self-contained sub-system (a component, sub-feature or module group) whose pieces share a design decision not yet settled, so they cannot be briefed separately until someone owns it, and whose work splits into 2-3 narrow pieces across more than one file, the description tells the stage agent to spawn ONE `loom-lead-engineer` for it. The lead explores, designs, briefs a team of at most 3 typed subagents and validates their work; the stage agent still runs the gate, the review loop and the commit. In the worker table the lead is one row with tier `lead (opus)`, every file of the sub-system in `Files owned`, and a brief that states the problem, constraints, interfaces to other territories and acceptance, leaving the split to the lead; its team members get no rows. Not for a small or single-file change (a worker), one hard piece (`loom-senior-software-engineer`), pieces that share no design decision or whose interfaces the plan already pinned (workers directly), or reading alone (`Explore`). Example and brief contents: `references/authoring-detail.md#lead-engineer-rows`.
 
 ### Stage Necessity Test (before creating ANY stage beyond the bookends)
 

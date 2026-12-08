@@ -124,12 +124,14 @@ confirmed product-section mapping, these app conventions, the policies that appl
 and the decisions settled in the chat. Keep the write and execution limits above in force. Skip
 `loom-plan-writer`'s `/pressure` self-review step and any `loom init` or `loom run`
 hand-off it suggests: the app's Pressure test and Start run offers cover both, and the
-user starts them.
+user starts them. Plan authoring follows the session brief's rule for reading code,
+in the section headed `Finding out how the code works`.
 
 Write several missing plans in one chat when requested. You may give each plan
 to its own subagent with its scope or metaplan entry, these conventions, and the
 chat's decisions. Have each load `loom-plan-writer` and review each returned plan
-against its scope and the app conventions. Outside Team mode below, do not use
+against its scope and the app conventions. A subagent that authors a plan follows that rule
+too. Outside Team mode below, do not use
 agent teams in authoring.
 
 After writing a plan, run `loom plan verify <plan>`, substituting the plan's

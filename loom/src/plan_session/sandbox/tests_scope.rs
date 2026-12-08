@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
+use clap::CommandFactory;
 use serde_json::{json, Value};
 
 use super::tests_kinds::Fixture;
@@ -14,6 +15,8 @@ use crate::plan_session::scope::{
     self, KickoffGrant, KickoffScope, KickoffSize, SessionScope, SCOPE_FILE,
 };
 use crate::planning::paths::LockedSet;
+
+const KNOWLEDGE_CONTEXT: &str = "Bash(loom knowledge context *)";
 
 fn session(f: &Fixture) -> Result<SessionDir> {
     let dir = SessionDir::new(f.runtime.sessions.join("scoped"));
@@ -88,7 +91,9 @@ fn open_and_kickoff_scopes_keep_the_same_other_permissions() -> Result<()> {
     open_allow
         .retain(|rule| rule != "Bash(loom knowledge *)" && rule != "Bash(loom plan summary *)");
     let mut kickoff_allow = kickoff["permissions"]["allow"].as_array().unwrap().clone();
-    kickoff_allow.retain(|rule| rule != "Bash(loom plan summary status*)");
+    kickoff_allow.retain(|rule| {
+        rule != "Bash(loom plan summary status*)" && rule != "Bash(loom knowledge context *)"
+    });
     assert_eq!(kickoff_allow, open_allow);
     // Every solo scope keeps the findings ledger writers.
     for rule in [
@@ -115,7 +120,28 @@ fn open_authoring_allows_doc_loom_writers() -> Result<()> {
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
     assert!(allow.contains(&json!("Bash(loom plan refs*)")));
     assert!(allow.contains(&json!("Bash(loom map *)")));
+    // The broad allow covers `context`; no knowledge ask outranks it.
+    assert!(!allow.contains(&json!(KNOWLEDGE_CONTEXT)));
+    let ask = settings["permissions"]["ask"].as_array().unwrap();
+    assert!(!ask.iter().any(|rule| rule
+        .as_str()
+        .is_some_and(|rule| rule.starts_with("Bash(loom knowledge"))));
     Ok(())
+}
+
+/// Asserts the `context` allow and the absence of the broad knowledge ask, which would outrank it.
+fn assert_knowledge_context_allowed(settings: &Value) {
+    let allow = settings["permissions"]["allow"].as_array().unwrap();
+    assert!(allow.contains(&json!(KNOWLEDGE_CONTEXT)));
+    let ask = settings["permissions"]["ask"].as_array().unwrap();
+    assert!(!ask.contains(&json!("Bash(loom knowledge *)")));
+}
+
+#[test]
+fn the_knowledge_command_still_defines_context() {
+    let cli = crate::cli::Cli::command();
+    let knowledge = cli.find_subcommand("knowledge").unwrap();
+    assert!(knowledge.find_subcommand("context").is_some());
 }
 
 #[test]
@@ -135,6 +161,7 @@ fn unconfirmed_kickoff_authoring_prompts_for_doc_loom_writers() -> Result<()> {
 
     let allow = settings["permissions"]["allow"].as_array().unwrap();
     assert!(!allow.contains(&json!("Bash(loom knowledge *)")));
+    assert_knowledge_context_allowed(&settings);
     assert!(!allow.contains(&json!("Bash(loom plan summary *)")));
     assert!(allow.contains(&json!("Bash(loom plan summary status*)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
@@ -164,6 +191,7 @@ fn confirmed_kickoff_authoring_prompts_for_doc_loom_writers() -> Result<()> {
 
     let allow = settings["permissions"]["allow"].as_array().unwrap();
     assert!(!allow.contains(&json!("Bash(loom knowledge *)")));
+    assert_knowledge_context_allowed(&settings);
     assert!(!allow.contains(&json!("Bash(loom plan summary *)")));
     assert!(allow.contains(&json!("Bash(loom plan summary status*)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
@@ -183,6 +211,7 @@ fn team_authoring_allows_summaries_and_prompts_for_knowledge_writes() -> Result<
 
     let allow = settings["permissions"]["allow"].as_array().unwrap();
     assert!(!allow.contains(&json!("Bash(loom knowledge *)")));
+    assert_knowledge_context_allowed(&settings);
     assert!(allow.contains(&json!("Bash(loom plan summary *)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
