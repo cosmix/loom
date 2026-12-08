@@ -120,8 +120,12 @@ fn recovered_offer(root: &Path) -> String {
 }
 
 fn resume(f: &Fixture) -> String {
+    resume_with(f, post(Some("room"), "wake", "new request", true))
+}
+
+fn resume_with(f: &Fixture, wake: serde_json::Value) -> String {
     let ada = editor(f, "ada");
-    ada.send(&f.ctx, post(Some("room"), "wake", "new request", true));
+    ada.send(&f.ctx, wake);
     let session = f
         .store
         .read(|db| chat(db, "room"))
@@ -310,4 +314,80 @@ fn test_relaunch_when_restart_lost_session_before_first_turn() {
     drop(ctx);
     let f = Fixture::install(tmp);
     assert!(resume(&f).contains("continues after a planner restart"));
+}
+
+/// `command` with a chip naming `F-1` of alpha's ledger.
+fn with_findings_chip(mut command: serde_json::Value) -> serde_json::Value {
+    command["attachments"] = json!([{
+        "kind": "findings", "feature": "alpha", "ids": ["F-1"], "group": null, "label": "F-1"
+    }]);
+    command
+}
+
+/// An interrupted room whose history all but fills a paste, in a feature with one finding.
+fn full_room_with_a_finding() -> tempfile::TempDir {
+    let tmp = project_with_alpha();
+    let ledger = tmp.path().join("doc/plans/alpha/findings.md");
+    std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+    std::fs::write(ledger, "## F-1 One\n\nStatus: open\n\nOne thing.\n").unwrap();
+    interrupted_session(tmp.path());
+    context(tmp.path(), true)
+        .hosted()
+        .unwrap()
+        .records
+        .write(|tx| {
+            // The queued message goes, so the one that wakes the room is the head.
+            tx.execute(
+                "UPDATE chat_messages SET state='withdrawn' WHERE turn IS NULL",
+                [],
+            )?;
+            tx.execute(
+                "UPDATE chat_messages SET text=?1 WHERE turn IS NOT NULL",
+                ["x".repeat(MAX_DELIVERED_BYTES - 700)],
+            )
+        })
+        .unwrap();
+    tmp
+}
+
+#[test]
+#[serial_test::serial]
+fn test_relaunch_with_a_findings_chip_reserves_the_findings_opening() {
+    let f = offer_fixture(full_room_with_a_finding());
+    let ada = editor(&f, "ada");
+    let too_long = "y".repeat(MAX_DELIVERED_BYTES - 700);
+    let large = with_findings_chip(post(Some("room"), "large", &too_long, true));
+    assert_eq!(
+        ada.refused(&f.ctx, large),
+        "This message is too long for Claude."
+    );
+
+    let wake = with_findings_chip(post(Some("room"), "wake", "fix it", true));
+    let opening = resume_with(&f, wake);
+
+    assert!(opening.contains("loom-plan:findings"), "{opening:.600}");
+    assert!(opening.contains(r#"{"omitted":1}"#));
+    assert!(opening.len() <= MAX_DELIVERED_BYTES, "{}", opening.len());
+}
+
+/// The chip decides the chat, so an offer that would be refused beside it is dropped.
+#[test]
+#[serial_test::serial]
+fn test_a_findings_chip_starts_a_room_whatever_offer_came_with_it() {
+    let tmp = project_with_alpha();
+    let ledger = tmp.path().join("doc/plans/alpha/findings.md");
+    std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+    std::fs::write(ledger, "## F-1 One\n\nStatus: open\n\nOne thing.\n").unwrap();
+    let f = offer_fixture(tmp);
+    let ada = editor(&f, "ada");
+    let mut first = with_findings_chip(post(None, "first", "fix it", true));
+    first["offer"] = json!("no-such-offer");
+
+    ada.send(&f.ctx, first);
+
+    let reply = ada.frame(|v| v["room"] == "accepted" || v["frame"] == "result");
+    assert_eq!(reply["room"], "accepted", "{reply}");
+    let rooms = f.store.read(|db| chats_of(db, "alpha")).unwrap();
+    assert_eq!(rooms.len(), 1);
+    assert_eq!(rooms[0].offer, None);
 }

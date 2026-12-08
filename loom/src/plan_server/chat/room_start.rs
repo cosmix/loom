@@ -3,11 +3,12 @@ use std::sync::Arc;
 
 use anyhow::{ensure, Context, Result};
 
+use super::dispatch::offer_and_origin;
 use super::{guidance::validate_feature, lock, team, write_grant, SessionAccess};
 use crate::plan_server::{collab::rooms::records::ChatRecord, context::PlanContext};
+use crate::plan_session::attachments::parse_unwrapped;
 use crate::plan_session::bridge::{LaunchGuidance, StartRequest};
 use crate::plan_session::kind::{SessionDir, SessionKind};
-use crate::plan_session::model::Origin;
 
 pub(super) fn request(
     ctx: &Arc<PlanContext>,
@@ -15,14 +16,18 @@ pub(super) fn request(
     opening: String,
 ) -> Result<StartRequest> {
     ctx.refuse_claude().map_err(anyhow::Error::msg)?;
-    let (ctx, room) = (ctx.clone(), room.clone());
+    let (ctx, mut room) = (ctx.clone(), room.clone());
+    let attachments = parse_unwrapped(&opening).1;
+    let (offer, opening_origin) = offer_and_origin(room.offer.take(), &attachments);
+    // The guidance and the scope read the offer from the room this launch holds.
+    room.offer = offer;
     let offer = room.offer.as_deref();
     let extra_env = team::extra_env(offer, Some(&room.feature)).map_err(anyhow::Error::msg)?;
     Ok(StartRequest {
         kind: SessionKind::Authoring,
         feature: Some(room.feature.clone()),
         plan: room.plan.clone(),
-        opening_origin: offer.is_some().then_some(Origin::Offer),
+        opening_origin,
         offer: offer.map(str::to_owned),
         extra_env,
         guidance: Box::new(move |dir| prepare(&ctx, dir, room, &opening)),

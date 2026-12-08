@@ -9,7 +9,6 @@ use crate::plan_server::authoring::FreeReason;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{ConnCtx, PublicId};
 use crate::plan_session::bridge::Bridge;
-use crate::plan_session::kind::SessionKind;
 use crate::plan_session::model::SessionState;
 
 /// A start that failed frees the authoring it took, unless a chat is reserved or runs by then
@@ -73,7 +72,6 @@ fn release_unless_open(
 /// guidance.
 pub(super) fn chat_open(bridge: &Bridge) -> bool {
     bridge.sessions().iter().any(|(_, kind, state)| {
-        *kind != SessionKind::Summary
-            && !matches!(state, SessionState::Ended | SessionState::Failed)
+        !kind.is_background() && !matches!(state, SessionState::Ended | SessionState::Failed)
     })
 }

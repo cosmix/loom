@@ -16,7 +16,7 @@ use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::{ChatCommand, ChatFrame, CommandResult};
 use crate::plan_server::wire::message::PlanMessage;
-use crate::plan_session::attachments::AttachmentInput;
+use crate::plan_session::attachments::{Attachment, AttachmentInput};
 use crate::plan_session::bridge::{Bridge, LaunchGuidance, StartRequest};
 use crate::plan_session::commands::CommandTable;
 use crate::plan_session::kind::{SessionDir, SessionKind};
@@ -270,9 +270,9 @@ pub(super) fn launch(
         reserve_feature,
     }: ChatOwner,
 ) -> Result<String, String> {
-    let Some(provider) = state.guidance.get() else {
-        return Err(UNAVAILABLE.to_owned());
-    };
+    let provider = state.guidance.get().ok_or_else(|| UNAVAILABLE.to_owned())?;
+    let attachments = message.as_ref().map_or(&[][..], |m| &m.attachments);
+    let (offer, opening_origin) = offer_and_origin(offer, attachments);
     let extra_env = super::team::extra_env(offer.as_deref(), feature.as_deref())?;
     let first_message = message.map(|message| message.formatted);
     let (guide_ctx, guide_offer) = (Arc::clone(ctx), offer.clone());
@@ -295,8 +295,8 @@ pub(super) fn launch(
         .start_session(StartRequest {
             kind: SessionKind::Authoring,
             guidance,
-            // An offer, or the user's own first message (no origin); `start` refuses neither.
-            opening_origin: offer.is_some().then_some(Origin::Offer),
+            // None for the user's own first message; `start` refuses neither.
+            opening_origin,
             offer,
             feature: session_feature,
             plan: session_plan,
@@ -305,6 +305,26 @@ pub(super) fn launch(
         .map_err(|error| error.to_string())?;
     super::write_grant::refresh(ctx);
     Ok(id)
+}
+
+/// The offer a new chat keeps: none beside a findings chip, which decides the chat.
+pub(in crate::plan_server) fn offer_beside_chip<T>(offer: Option<T>, chip: bool) -> Option<T> {
+    offer.filter(|_| !chip)
+}
+
+/// A first message with a findings chip starts the findings chat whatever offer came with it
+/// (see the guidance provider), so no offer reaches the session, and the generated opening
+/// shows as an offer's does.
+pub(super) fn offer_and_origin(
+    offer: Option<String>,
+    attachments: &[Attachment],
+) -> (Option<String>, Option<Origin>) {
+    let findings = attachments
+        .iter()
+        .any(|attachment| attachment.findings.is_some());
+    let offer = offer_beside_chip(offer, findings);
+    let origin = (findings || offer.is_some()).then_some(Origin::Offer);
+    (offer, origin)
 }
 
 fn reserve_continued_feature(

@@ -16,6 +16,8 @@ pub enum SessionKind {
     Authoring,
     /// A session that summarizes planning work.
     Summary,
+    /// A session that sorts a feature's findings.
+    FindingsSort,
     /// A pressure session for a repository-relative `PLAN-<slug>.md` in a plan home.
     Pressure { plan: PathBuf },
 }
@@ -26,8 +28,15 @@ impl SessionKind {
         match self {
             Self::Authoring => "authoring",
             Self::Summary => "summary",
+            Self::FindingsSort => "findings_sort",
             Self::Pressure { .. } => "pressure",
         }
+    }
+
+    /// Whether the session runs unattended beside the person's chat: it takes the background
+    /// slot, never the chat's place, and nobody is shown its permission prompts.
+    pub fn is_background(&self) -> bool {
+        matches!(self, Self::Summary | Self::FindingsSort)
     }
 
     /// Return the pressure plan's repository-relative brief bundle, if its name is valid.
@@ -154,6 +163,7 @@ mod tests {
     fn labels() {
         assert_eq!(SessionKind::Authoring.label(), "authoring");
         assert_eq!(SessionKind::Summary.label(), "summary");
+        assert_eq!(SessionKind::FindingsSort.label(), "findings_sort");
         assert_eq!(
             SessionKind::Pressure {
                 plan: "doc/plans/PLAN-x.md".into()
@@ -244,6 +254,30 @@ mod tests {
         let value = serde_json::json!({"kind": "pressure", "plan": "doc/plans/PLAN-x.md"});
         assert_eq!(serde_json::to_value(&kind).unwrap(), value);
         assert_eq!(serde_json::from_value::<SessionKind>(value).unwrap(), kind);
+    }
+
+    #[test]
+    fn findings_sort_serialization() {
+        let value = serde_json::json!({"kind": "findings_sort"});
+        assert_eq!(
+            serde_json::to_value(SessionKind::FindingsSort).unwrap(),
+            value
+        );
+        assert_eq!(
+            serde_json::from_value::<SessionKind>(value).unwrap(),
+            SessionKind::FindingsSort
+        );
+    }
+
+    #[test]
+    fn only_summaries_and_sorts_are_background() {
+        assert!(SessionKind::Summary.is_background());
+        assert!(SessionKind::FindingsSort.is_background());
+        assert!(!SessionKind::Authoring.is_background());
+        let pressure = SessionKind::Pressure {
+            plan: "doc/plans/PLAN-x.md".into(),
+        };
+        assert!(!pressure.is_background());
     }
 
     #[test]

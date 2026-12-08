@@ -218,7 +218,7 @@ impl Bridge {
         let Some(session) = inner.sessions.get_mut(id) else {
             return;
         };
-        let mut step = Step::new(chat || rooms && session.kind != SessionKind::Summary, rooms);
+        let mut step = Step::new(chat || rooms && !session.kind.is_background(), rooms);
         if !matches!(
             session.machine.state(),
             SessionState::Ended | SessionState::Failed

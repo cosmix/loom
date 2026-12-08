@@ -2,6 +2,7 @@
 //! doc-writer command is auto-allowed, so the guard-checked file tools are the only writers.
 
 use crate::fs::docs_root::DocsRoot;
+use crate::fs::locking::plan_lock_dir;
 use std::fs;
 
 use anyhow::Result;
@@ -92,6 +93,12 @@ fn hosted_authoring_offers_no_doc_writer_command() -> Result<()> {
             assert!(ask.contains(&writer.to_owned()), "{writer} not asked");
         }
         assert!(allow.contains(&"Bash(loom plan summary status*)".to_owned()));
+        for rule in allow.iter().chain(&ask) {
+            assert!(!rule.contains("plan findings"), "{rule}");
+        }
+        let writable = strings(&settings, "/sandbox/filesystem/allowWrite");
+        let locks = plan_lock_dir()?.to_str().unwrap().to_owned();
+        assert!(!writable.contains(&locks), "{writable:?}");
     }
     Ok(())
 }
@@ -133,6 +140,10 @@ fn solo_authoring_leaves_doc_writable_and_keeps_its_writers() -> Result<()> {
     let allow = strings(&settings, "/permissions/allow");
     assert!(allow.contains(&"Bash(loom knowledge *)".to_owned()));
     assert!(allow.contains(&"Bash(loom plan summary *)".to_owned()));
+    assert!(allow.contains(&"Bash(loom plan findings set *)".to_owned()));
+    assert!(allow.contains(&"Bash(loom plan findings add *)".to_owned()));
+    let writable = strings(&settings, "/sandbox/filesystem/allowWrite");
+    assert!(writable.contains(&plan_lock_dir()?.to_str().unwrap().to_owned()));
     Ok(())
 }
 

@@ -14,6 +14,7 @@ use anyhow::{bail, Context, Result};
 
 use super::{Build, Target};
 use crate::fs::docs_root::DocsRoot;
+use crate::fs::locking::plan_lock_dir;
 use crate::fs::safe_fs::safe_open_dirfd;
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
 use crate::planning::kinds::is_feature_name;
@@ -109,23 +110,43 @@ pub(super) fn write_lists(build: &Build<'_>) -> Result<(Vec<String>, Vec<String>
     let deny = match &build.target {
         Target::Authoring => authoring(build)?,
         Target::Summary => summary(&build.tree)?,
+        Target::FindingsSort => findings_sort(&build.tree)?,
         Target::Pressure { plan, bundle } => pressure(&build.tree, plan, bundle)?,
     };
-    let rt = build.inputs.runtime;
-    let allow = match &build.target {
-        Target::Pressure { .. } => vec![build.done.as_path()],
-        _ => vec![
-            rt.drafts.as_path(),
-            rt.claims.as_path(),
-            rt.summaries_lock.as_path(),
-        ],
-    };
+    let allow = allow_write(build)?;
     let root = build.inputs.project_root;
     let deny = collapse(deny)
         .iter()
         .map(|rel| text(&root.join(rel)))
         .collect::<Result<Vec<String>>>()?;
-    Ok((sorted(deny), sorted(text_all(allow)?)))
+    Ok((
+        sorted(deny),
+        sorted(text_all(allow.iter().map(PathBuf::as_path))?),
+    ))
+}
+
+/// A pressure session's `done/`, a findings sort's drafts (where its result goes), else the
+/// runtime grants. A solo authoring session also takes the plan lock directory, which
+/// `loom plan findings set` and `add` lock the ledger in.
+fn allow_write(build: &Build<'_>) -> Result<Vec<PathBuf>> {
+    if matches!(build.target, Target::Pressure { .. }) {
+        return Ok(vec![build.done.clone()]);
+    }
+    let rt = build.inputs.runtime;
+    if matches!(build.target, Target::FindingsSort) {
+        return Ok(vec![rt.drafts.clone()]);
+    }
+    let mut allow = vec![
+        rt.drafts.clone(),
+        rt.claims.clone(),
+        rt.summaries_lock.clone(),
+    ];
+    // A lock directory that cannot be created must not stop the chat from starting: without
+    // the grant, `loom plan findings set|add` fail with their own lock error instead.
+    if matches!(build.target, Target::Authoring) && !build.hosted {
+        allow.extend(plan_lock_dir().ok());
+    }
+    Ok(allow)
 }
 
 /// Every top-level entry but the docs root, then the existing locked set collapsed to
@@ -144,6 +165,13 @@ fn authoring(build: &Build<'_>) -> Result<Vec<PathBuf>> {
     }
     deny.extend(build.locked.locked_paths());
     deny.extend(locked_bundles(build)?.into_iter().map(|(dir, _)| dir));
+    Ok(deny)
+}
+
+/// Every top-level entry: a sort writes nothing in the project.
+fn findings_sort(tree: &Tree) -> Result<Vec<PathBuf>> {
+    let mut deny = Vec::new();
+    tree.confine(Path::new(""), &[], &mut deny)?;
     Ok(deny)
 }
 

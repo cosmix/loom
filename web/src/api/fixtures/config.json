@@ -765,6 +765,28 @@
       }
     },
     {
+      "name": "plan.findings_sort",
+      "help": "When loom plan sorts a feature's findings: auto on page load, manual only when asked, or off",
+      "kind": {
+        "type": "enum",
+        "variants": ["auto", "manual", "off"]
+      },
+      "scopes": ["user", "project"],
+      "default": "auto",
+      "user": {
+        "value": "auto",
+        "set": false
+      },
+      "project": {
+        "value": "auto",
+        "set": false
+      },
+      "effective": {
+        "value": "auto",
+        "source": "default"
+      }
+    },
+    {
       "name": "docs.root",
       "help": "First-level directory holding loom plans, product docs and knowledge (default doc); an existing loom tree wins",
       "kind": {

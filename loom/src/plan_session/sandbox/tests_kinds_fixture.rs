@@ -1,6 +1,7 @@
 //! Assertion-free fixture helpers and settings snapshots of the sandbox tests.
 
 use crate::fs::docs_root::DocsRoot;
+use crate::fs::locking::plan_lock_dir;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -11,13 +12,14 @@ use crate::plan_session::kind::SessionKind;
 use crate::plan_session::scope::{KickoffScope, KickoffSize, SessionScope};
 use crate::planning::runtime::RuntimePaths;
 
-pub(super) fn kinds() -> [SessionKind; 3] {
+pub(super) fn kinds() -> [SessionKind; 4] {
     [
         SessionKind::Authoring,
         SessionKind::Summary,
         SessionKind::Pressure {
             plan: PathBuf::from("doc/plans/PLAN-a.md"),
         },
+        SessionKind::FindingsSort,
     ]
 }
 
@@ -56,7 +58,7 @@ pub(super) fn expected_common(f: &Fixture) -> Value {
 pub(super) fn expected_common_for(f: &Fixture, kind: &SessionKind) -> Value {
     let mode = match kind {
         SessionKind::Authoring | SessionKind::Pressure { .. } => "auto",
-        SessionKind::Summary => "default",
+        SessionKind::Summary | SessionKind::FindingsSort => "default",
     };
     json!({
         "sandbox": {
@@ -98,7 +100,7 @@ pub(super) fn expected_filesystem(
             root.join("doc/plans/REVIEW-PLAN-b.md"), root.join("doc/plans/archive"),
             root.join("doc/plans/briefs/b"), root.join("loom"),
         ],
-        "allowWrite": [rt.claims, rt.drafts, rt.summaries_lock],
+        "allowWrite": [rt.claims, rt.drafts, rt.summaries_lock, plan_lock_dir().unwrap()],
         "denyRead": expected_read_denies(root, home, rt),
         "allowRead": [rt.drafts, rt.claims, rt.summaries_lock, session_files(session)],
     })
@@ -133,6 +135,7 @@ pub(super) fn expected_permissions(root: &Path, rt: &RuntimePaths, session: &Pat
             format!("Read(/{}/**)", rt.claims.display()),
             format!("Read(/{}/**)", session_files(session).display()),
             "Bash(loom knowledge *)", "Bash(loom plan summary *)",
+            "Bash(loom plan findings set *)", "Bash(loom plan findings add *)",
             "Bash(loom plan verify *)", "Bash(loom plan check*)", "Bash(loom map *)",
             "WebSearch",
         ],

@@ -81,6 +81,7 @@ function traceOf(patch: Partial<TraceView> = {}): TraceView {
     entries: [],
     findings: FINDINGS,
     finding_groups: GROUPS,
+    findings_sort: { state: "idle", detail: null, unsorted: 1 },
     gaps: [],
     frontier: [],
     problems: [],

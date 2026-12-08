@@ -119,6 +119,7 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     crate::plan_server::chat::install(ctx);
     // After concept (its `ConceptState`) and chat (the session `Bridge`): both are read at install.
     super::summaries::install(ctx);
+    super::findings_sort::install(ctx);
     super::review::install(ctx);
     if !ctx.is_hosted() {
         super::pressure::install(ctx);

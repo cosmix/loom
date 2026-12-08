@@ -252,7 +252,7 @@ impl Owner {
             return;
         };
         let is_chat = if live.ctx.is_hosted() {
-            spec.kind != crate::plan_session::kind::SessionKind::Summary
+            !spec.kind.is_background()
         } else {
             live.bridge.chat_session_id().as_deref() == Some(id)
         };

@@ -36,6 +36,8 @@ const ANSWERS: &str = "answers";
 const MAX_ANSWER_BYTES: usize = 4 * 1024;
 const SUMMARY_DENY: &str =
     "summary sessions have no one to ask; their rules are wrong if this appears";
+const SORT_DENY: &str =
+    "findings sort sessions have no one to ask; their rules are wrong if this appears";
 
 /// The server's decision on one request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,7 +183,8 @@ fn decide(session_dir: &Path, stdin: impl Read, wait: Duration, poll: Duration) 
     payload.insert("request_id".into(), Value::String(request_id.clone()));
     let kind = load_policy(session_dir).map(|policy| policy.kind);
     let auto_denied = match &kind {
-        Ok(SessionKind::Summary) => Some(DenyReason::SummarySession),
+        // The wire has one reason for every background session.
+        Ok(kind) if kind.is_background() => Some(DenyReason::SummarySession),
         Ok(_) => None,
         Err(_) => Some(DenyReason::HookError),
     };
@@ -190,6 +193,7 @@ fn decide(session_dir: &Path, stdin: impl Read, wait: Duration, poll: Duration) 
         payload.insert("auto_denied".into(), json!(reason));
         let _ = append_event(session_dir, EVENT, &Value::Object(payload));
         return Some(match kind {
+            Ok(SessionKind::FindingsSort) => Verdict::Deny(SORT_DENY.into()),
             Ok(_) => Verdict::Deny(SUMMARY_DENY.into()),
             Err(error) => hook_error(format!("cannot load the guard policy: {error:#}")),
         });

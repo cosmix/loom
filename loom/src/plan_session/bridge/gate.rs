@@ -108,14 +108,14 @@ impl Session {
 
 impl Inner {
     pub(super) fn check_capacity(&self, kind: &SessionKind) -> Result<(), BridgeError> {
-        let summary = kind == &SessionKind::Summary;
-        if !summary && self.rooms.is_some() {
+        let background = kind.is_background();
+        if !background && self.rooms.is_some() {
             return Ok(());
         }
         let mut active = self.sessions.values().filter(|s| s.active());
-        if active.any(|s| (s.kind == SessionKind::Summary) == summary) {
-            let why = if summary {
-                "a summary session is running"
+        if active.any(|s| s.kind.is_background() == background) {
+            let why = if background {
+                "a background session is running"
             } else {
                 "a chat is running"
             };
@@ -180,7 +180,7 @@ impl Bridge {
             let session = inner.sessions.get_mut(id)?;
             let rooms = inner.rooms.is_some();
             let chat = if rooms {
-                session.kind != SessionKind::Summary
+                !session.kind.is_background()
             } else {
                 inner.chat.as_deref() == Some(id)
             };

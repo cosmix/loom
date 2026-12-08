@@ -248,6 +248,50 @@ macro_rules! tool_denies_test {
 tool_denies_test!(authoring_tool_denies, 0, true);
 tool_denies_test!(summary_tool_denies, 1, true);
 tool_denies_test!(pressure_tool_denies, 2, false);
+tool_denies_test!(findings_sort_tool_denies, 3, true);
+
+#[test]
+fn findings_sort_whole_json_snapshot() {
+    let f = Fixture::new();
+    let kind = SessionKind::FindingsSort;
+    let mut expected = expected_common_for(&f, &kind);
+    expected["sandbox"]["filesystem"]["denyWrite"] = json!(f.paths(&[
+        ".claude",
+        ".git",
+        ".loom",
+        "README.md",
+        "doc",
+        "loom",
+        "planning-omissions.md"
+    ]));
+    expected["sandbox"]["filesystem"]["allowWrite"] = json!([f.runtime.drafts]);
+    expected["permissions"]["allow"] = json!([
+        "Read",
+        "Grep",
+        "Glob",
+        format!("Edit(/{}/**)", f.runtime.drafts.display()),
+        format!("Read(/{}/**)", f.runtime.drafts.display()),
+        format!("Read(/{}/**)", f.runtime.claims.display()),
+        format!("Read(/{}/**)", session_files(f.session.path()).display()),
+    ]);
+    expected["permissions"]["deny"] = json!([
+        "LSP",
+        "RemoteTrigger",
+        "CronCreate",
+        "PushNotification",
+        "Monitor",
+        "PowerShell",
+        "Workflow",
+        "SendMessage",
+        "ListAgents",
+        "AskUserQuestion",
+        "Bash",
+        "WebSearch",
+        "WebFetch"
+    ]);
+
+    assert_eq!(f.build(&kind, &[]).unwrap(), expected);
+}
 
 #[test]
 fn redirected_runtime_denies_the_canonical_planning_root_and_home_root() {

@@ -25,6 +25,10 @@ pub const DEFAULT_PLAN_SUMMARY_CODEX_MODEL: &str = "gpt-6.1-terra";
 pub const DEFAULT_PLAN_SUMMARY_CODEX_EFFORT: &str = "high";
 /// Whether planning sessions run under Claude Code's OS sandbox.
 pub const DEFAULT_PLAN_SANDBOX: bool = true;
+/// When a feature's findings are sorted: on page load, only when asked, or never.
+pub const FINDINGS_SORT_MODES: &[&str] = &["auto", "manual", "off"];
+/// Default for `plan.findings_sort`.
+pub const DEFAULT_PLAN_FINDINGS_SORT: &str = "auto";
 
 /// Values explicitly set in the user-tier `[plan]` section.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -41,6 +45,7 @@ pub(super) struct PlanSection {
     pub(super) plan_authoring_model: Option<String>,
     pub(super) plan_authoring_effort: Option<String>,
     sandbox: Option<bool>,
+    findings_sort: Option<String>,
 }
 
 impl PlanSection {
@@ -76,6 +81,7 @@ impl PlanSection {
             plan_authoring_model: parse::get_enum(doc, "plan", "plan_authoring_model", models)?,
             plan_authoring_effort: parse::get_enum(doc, "plan", "plan_authoring_effort", efforts)?,
             sandbox: parse::get_bool(doc, "plan", "sandbox")?,
+            findings_sort: parse::get_enum(doc, "plan", "findings_sort", FINDINGS_SORT_MODES)?,
         })
     }
 }
@@ -142,55 +148,65 @@ impl UserConfig {
         self.plan.sandbox.unwrap_or(DEFAULT_PLAN_SANDBOX)
     }
 
+    /// When a feature's findings are sorted.
+    pub fn plan_findings_sort(&self) -> &str {
+        self.plan
+            .findings_sort
+            .as_deref()
+            .unwrap_or(DEFAULT_PLAN_FINDINGS_SORT)
+    }
+
     /// Return the resolved value and origin for a `plan.*` key.
     pub(super) fn plan_value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {
-        Some(match spec.name {
-            "plan.document_summary_model" => self.plan_text(
-                self.plan_document_summary_model(),
-                &self.plan.document_summary_model,
-            ),
-            "plan.document_summary_effort" => self.plan_text(
-                self.plan_document_summary_effort(),
-                &self.plan.document_summary_effort,
-            ),
-            "plan.overview_model" => {
-                self.plan_text(self.plan_overview_model(), &self.plan.overview_model)
-            }
-            "plan.overview_effort" => {
-                self.plan_text(self.plan_overview_effort(), &self.plan.overview_effort)
-            }
-            "plan.summary_backend" => {
-                self.plan_text(self.plan_summary_backend(), &self.plan.summary_backend)
-            }
-            "plan.summary_codex_model" => self.plan_text(
-                self.plan_summary_codex_model(),
-                &self.plan.summary_codex_model,
-            ),
-            "plan.summary_codex_effort" => self.plan_text(
-                self.plan_summary_codex_effort(),
-                &self.plan.summary_codex_effort,
-            ),
-            "plan.spec_authoring_model" => self.plan_text(
-                self.plan_spec_authoring_model(),
-                &self.plan.spec_authoring_model,
-            ),
-            "plan.spec_authoring_effort" => self.plan_text(
-                self.plan_spec_authoring_effort(),
-                &self.plan.spec_authoring_effort,
-            ),
-            "plan.plan_authoring_model" => self.plan_text(
-                self.plan_plan_authoring_model(),
-                &self.plan.plan_authoring_model,
-            ),
-            "plan.plan_authoring_effort" => self.plan_text(
-                self.plan_plan_authoring_effort(),
-                &self.plan.plan_authoring_effort,
-            ),
-            "plan.sandbox" => (
+        if spec.name == "plan.sandbox" {
+            return Some((
                 ConfigValue::Bool(self.plan_sandbox()),
                 self.origin_of(self.plan.sandbox.as_ref()),
+            ));
+        }
+        match self.plan_text_of(spec.name) {
+            Some((value, set)) => Some(self.plan_text(value, set)),
+            None => self.hosted_plan.value_of(spec),
+        }
+    }
+
+    /// The resolved value of a text-valued `plan.*` key, and the value the user set.
+    fn plan_text_of(&self, name: &str) -> Option<(&str, &Option<String>)> {
+        let plan = &self.plan;
+        Some(match name {
+            "plan.document_summary_model" => (
+                self.plan_document_summary_model(),
+                &plan.document_summary_model,
             ),
-            _ => return self.hosted_plan.value_of(spec),
+            "plan.document_summary_effort" => (
+                self.plan_document_summary_effort(),
+                &plan.document_summary_effort,
+            ),
+            "plan.overview_model" => (self.plan_overview_model(), &plan.overview_model),
+            "plan.overview_effort" => (self.plan_overview_effort(), &plan.overview_effort),
+            "plan.summary_backend" => (self.plan_summary_backend(), &plan.summary_backend),
+            "plan.summary_codex_model" => {
+                (self.plan_summary_codex_model(), &plan.summary_codex_model)
+            }
+            "plan.summary_codex_effort" => {
+                (self.plan_summary_codex_effort(), &plan.summary_codex_effort)
+            }
+            "plan.spec_authoring_model" => {
+                (self.plan_spec_authoring_model(), &plan.spec_authoring_model)
+            }
+            "plan.spec_authoring_effort" => (
+                self.plan_spec_authoring_effort(),
+                &plan.spec_authoring_effort,
+            ),
+            "plan.plan_authoring_model" => {
+                (self.plan_plan_authoring_model(), &plan.plan_authoring_model)
+            }
+            "plan.plan_authoring_effort" => (
+                self.plan_plan_authoring_effort(),
+                &plan.plan_authoring_effort,
+            ),
+            "plan.findings_sort" => (self.plan_findings_sort(), &plan.findings_sort),
+            _ => return None,
         })
     }
 

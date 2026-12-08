@@ -151,7 +151,7 @@ impl Bridge {
     fn ready(&self, id: &str, guidance: LaunchGuidance, start: Start) {
         let mut inner = self.lock();
         let kind = inner.sessions.get(id).map(|session| session.kind.clone());
-        let chat = kind.is_some_and(|kind| !matches!(kind, SessionKind::Summary));
+        let chat = kind.is_some_and(|kind| !kind.is_background());
         let mut step = Step::new(chat, inner.rooms.is_some());
         if chat && !step.rooms {
             inner.previous = None;

@@ -90,6 +90,13 @@ fn open_and_kickoff_scopes_keep_the_same_other_permissions() -> Result<()> {
     let mut kickoff_allow = kickoff["permissions"]["allow"].as_array().unwrap().clone();
     kickoff_allow.retain(|rule| rule != "Bash(loom plan summary status*)");
     assert_eq!(kickoff_allow, open_allow);
+    // Every solo scope keeps the findings ledger writers.
+    for rule in [
+        "Bash(loom plan findings set *)",
+        "Bash(loom plan findings add *)",
+    ] {
+        assert!(kickoff_allow.contains(&json!(rule)), "{rule}");
+    }
     Ok(())
 }
 

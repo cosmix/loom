@@ -97,9 +97,7 @@ fn compose_head(
     let lines = history(db, chat, message)?;
     let mut attachments: Vec<Attachment> = serde_json::from_str(&message.attachments_json)?;
     attachments.extend(viewed::carried(db, chat, message)?);
-    let block = format_message("", &attachments);
-    let block = block.strip_prefix("\n\n").unwrap_or(&block);
-    let text = match opening.delivery(&lines, &line(db, message)?, block) {
+    let text = match opening.delivery_of(&lines, &line(db, message)?, &attachments) {
         Delivery::Slash(command) => command,
         Delivery::Block(block) => format_message(&block, &attachments),
         Delivery::TooLong => return Ok(None),

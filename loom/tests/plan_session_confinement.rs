@@ -12,6 +12,8 @@
 //!
 //! The tests run `#[serial]`: each srt run starts its own proxies and bwrap.
 
+#[path = "plan_session_confinement/findings.rs"]
+mod findings;
 #[path = "plan_session_confinement/fixture.rs"]
 mod fixture;
 #[path = "plan_session_confinement/srt.rs"]

@@ -19,7 +19,7 @@ pub(super) fn session_groups(bridge: &Bridge) -> Vec<PlannerGroup> {
     bridge
         .sessions()
         .into_iter()
-        .filter(|(_, kind, _)| *kind != crate::plan_session::kind::SessionKind::Summary)
+        .filter(|(_, kind, _)| !kind.is_background())
         .filter_map(|(id, _, _)| group(bridge, id))
         .collect()
 }

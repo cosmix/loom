@@ -12,7 +12,7 @@ it("the plan section rows carry a caption and pair model with effort", () => {
   expect(plan?.caption).toBe("model, effort and OS sandbox for loom plan's sessions");
 
   const rows = plan?.rows ?? [];
-  expect(rows).toHaveLength(7);
+  expect(rows).toHaveLength(8);
   const pairs = rows.map((row) =>
     row.kind === "pair" ? [row.model.name, row.effort.name] : [row.kind, row.entry.name],
   );
@@ -24,6 +24,7 @@ it("the plan section rows carry a caption and pair model with effort", () => {
     ["plan.spec_authoring_model", "plan.spec_authoring_effort"],
     ["plan.plan_authoring_model", "plan.plan_authoring_effort"],
     ["single", "plan.sandbox"],
+    ["single", "plan.findings_sort"],
   ]);
   expect(rows.find((row) => row.kind === "pair" && row.label === "summary_codex")).toMatchObject({
     caption: "summaries and overviews, Codex",
@@ -38,6 +39,7 @@ it("the plan section rows carry a caption and pair model with effort", () => {
           "plan.summary_codex_model",
           "plan.summary_codex_effort",
           "plan.sandbox",
+          "plan.findings_sort",
         ].includes(entry.name),
       )
       .map((entry) => [entry.name, entry.default]),
@@ -48,5 +50,6 @@ it("the plan section rows carry a caption and pair model with effort", () => {
     ["plan.summary_codex_model", "gpt-6.1-terra"],
     ["plan.summary_codex_effort", "high"],
     ["plan.sandbox", true],
+    ["plan.findings_sort", "auto"],
   ]);
 });

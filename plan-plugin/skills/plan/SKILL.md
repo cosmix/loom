@@ -75,6 +75,18 @@ and the plan's `Implements:` line agree; when the scope changes, update both in 
 Write exactly one `Implements:` line. Use
 `Implements: none` when the plan implements no product section; do not omit it.
 
+When the metaplan entry has a `Resolves:` line, or the session was seeded with finding ids, put
+one `Resolves:` line on its own line directly under `Implements:`, naming the findings this plan
+fixes. The Findings page then reads them as planned, and as done when the plan completes:
+
+```markdown
+Implements: section_07
+Resolves: F-12, F-40
+```
+
+Keep all the ids on that line, comma-separated, and keep the metaplan entry's `Resolves:` line in
+agreement. A plan that fixes no finding has no `Resolves:` line.
+
 Put feature briefs under `doc/plans/<feature>/briefs/<slug>/` and refer to each
 by its full path, such as `doc/plans/<feature>/briefs/<slug>/stage-name.md`.
 For standalone briefs, use `doc/plans/briefs/<slug>/stage-name.md`.

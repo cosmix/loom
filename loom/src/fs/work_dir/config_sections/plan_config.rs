@@ -26,6 +26,7 @@ pub struct PlanConfig {
     plan_authoring_model: Option<String>,
     plan_authoring_effort: Option<String>,
     sandbox: Option<bool>,
+    findings_sort: Option<String>,
     host: Option<toml::Value>,
     port: Option<toml::Value>,
     public_url: Option<toml::Value>,
@@ -157,6 +158,15 @@ impl PlanConfig {
         )
     }
 
+    /// Return when findings are sorted, if the value is allowed.
+    pub fn findings_sort(&self) -> Option<&str> {
+        allowed_value(
+            self.findings_sort.as_ref(),
+            crate::user_config::FINDINGS_SORT_MODES,
+            "plan.findings_sort",
+        )
+    }
+
     /// Return the project's planning-session sandbox switch when it sets one.
     pub fn sandbox(&self) -> Option<bool> {
         self.sandbox
@@ -213,6 +223,19 @@ mod authoring_tests {
         assert_eq!(config.summary_backend(), None);
         assert_eq!(config.summary_codex_model(), None);
         assert_eq!(config.summary_codex_effort(), None);
+    }
+
+    #[test]
+    fn findings_sort_keeps_allowed_values_and_drops_others() {
+        for mode in ["auto", "manual", "off"] {
+            let config =
+                PlanConfig::from_section_toml(&format!("findings_sort = \"{mode}\"")).unwrap();
+            assert_eq!(config.findings_sort(), Some(mode));
+        }
+        for body in ["findings_sort = \"always\"", ""] {
+            let config = PlanConfig::from_section_toml(body).unwrap();
+            assert_eq!(config.findings_sort(), None, "{body}");
+        }
     }
 
     #[test]

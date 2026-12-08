@@ -21,6 +21,7 @@ mod draft_commands;
 mod drafts;
 mod fetches;
 mod files;
+mod findings;
 mod hosted_files;
 mod kickoff;
 mod owner;

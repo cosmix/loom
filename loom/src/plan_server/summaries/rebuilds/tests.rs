@@ -45,6 +45,11 @@ impl Probe {
         self.starts.lock().unwrap().clone()
     }
 
+    /// Refuse every start with `why`, or stop refusing.
+    pub(super) fn refuse_starts(&self, why: Option<&str>) {
+        *self.fail.lock().unwrap() = why.map(str::to_owned);
+    }
+
     /// Answer the next start with `id`, a session the test's bridge knows.
     pub(super) fn answer_next_start(&self, id: &str) {
         *self.next_id.lock().unwrap() = Some(id.to_owned());

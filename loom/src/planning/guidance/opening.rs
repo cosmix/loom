@@ -11,6 +11,8 @@ use crate::planning::checklist::Offer;
 use crate::planning::kinds::{plan_path, plans_dir, product_dir, section_path, vision_path};
 use crate::planning::project::Project;
 
+mod findings;
+
 /// Render the generated opening with optional feature context.
 pub fn opening_message(
     start: &AuthoringStart,
@@ -76,6 +78,10 @@ fn authoring_opening(
             }
             target.push('.');
             Ok(three_lines("any, Knowledge", &target, "knowledge"))
+        }
+        AuthoringStart::Findings { ids, group } => {
+            let feature = feature.context("a findings start requires a feature")?;
+            findings::findings_opening(ids, group.as_deref(), project, feature)
         }
         // The caller supplies the user's verbatim text; this start stores only paths.
         AuthoringStart::Message { .. } => Ok(String::new()),
@@ -299,6 +305,7 @@ pub fn display_name(kind_label: &str, start: Option<&AuthoringStart>) -> String 
             .unwrap_or("chat"),
         Some(AuthoringStart::Refine { .. } | AuthoringStart::Message { .. }) => "refine",
         Some(AuthoringStart::Knowledge { .. }) => "knowledge",
+        Some(AuthoringStart::Findings { .. }) => "findings",
         None => kind_label,
     };
     format!("loom plan: {skill}")

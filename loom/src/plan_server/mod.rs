@@ -18,6 +18,7 @@ mod context_docs;
 mod context_hosted;
 pub mod features;
 pub mod files;
+mod findings_sort;
 pub mod gate;
 pub mod guidance;
 pub mod hosted;

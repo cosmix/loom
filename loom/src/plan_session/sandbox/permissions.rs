@@ -43,6 +43,14 @@ const SUMMARY_BASH: &str = "Bash(loom plan summary *)";
 /// Kickoff sessions may inspect summary status while summary writers need holder approval.
 const SUMMARY_STATUS_BASH: &str = "Bash(loom plan summary status*)";
 const KNOWLEDGE_BASH: &str = "Bash(loom knowledge *)";
+/// The ledger writers of a solo chat. A hosted session gets neither: layer 1 denies it the
+/// docs root.
+const FINDINGS_BASH: [&str; 2] = [
+    "Bash(loom plan findings set *)",
+    "Bash(loom plan findings add *)",
+];
+const FINDINGS_SORT_READS: [&str; 3] = ["Read", "Grep", "Glob"];
+const BASH: &str = "Bash";
 /// Ask rules take precedence over allows, so summary status must stay outside this list.
 const KICKOFF_WRITER_ASKS: [&str; 4] = [
     KNOWLEDGE_BASH,
@@ -77,7 +85,7 @@ pub(super) fn tool_denies(peer_tools: bool) -> Vec<&'static str> {
 pub fn permission_mode(kind: &SessionKind) -> &'static str {
     match kind {
         SessionKind::Authoring | SessionKind::Pressure { .. } => "auto",
-        SessionKind::Summary => "default",
+        SessionKind::Summary | SessionKind::FindingsSort => "default",
     }
 }
 
@@ -86,6 +94,7 @@ pub(super) fn permissions(build: &Build<'_>) -> Result<Value> {
     let (allow, ask, deny) = match &build.target {
         Target::Authoring => authoring(build)?,
         Target::Summary => summary(build)?,
+        Target::FindingsSort => findings_sort(build)?,
         Target::Pressure { plan, bundle } => pressure(build, plan, bundle)?,
     };
     Ok(json!({
@@ -131,6 +140,9 @@ fn authoring(build: &Build<'_>) -> Result<Rules> {
             ask.extend(KICKOFF_WRITER_ASKS.map(String::from));
         }
     }
+    if !build.hosted {
+        allow.extend(FINDINGS_BASH.map(String::from));
+    }
     ask.extend(file_tool_asks(build, &[])?);
     allow.extend(AUTHORING_READ_ONLY_BASH.map(String::from));
     allow.push(WEB_SEARCH.to_owned());
@@ -144,6 +156,16 @@ fn summary(build: &Build<'_>) -> Result<Rules> {
     allow.push(SUMMARY_BASH.to_owned());
     let mut deny = base_denies(true);
     deny.extend([WEB_SEARCH, WEB_FETCH].map(String::from));
+    Ok((allow, Vec::new(), deny))
+}
+
+/// A sort reads with the file tools and writes its result to the runtime drafts. `Bash` is
+/// denied outright: default mode would still run its read-only commands unasked.
+fn findings_sort(build: &Build<'_>) -> Result<Rules> {
+    let mut allow = FINDINGS_SORT_READS.map(String::from).to_vec();
+    allow.extend(runtime_rules(build)?);
+    let mut deny = base_denies(true);
+    deny.extend([BASH, WEB_SEARCH, WEB_FETCH].map(String::from));
     Ok((allow, Vec::new(), deny))
 }
 

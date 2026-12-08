@@ -16,6 +16,9 @@ use crate::plan_session::kind::SessionDir;
 
 type RenderedAsset = (&'static str, Cow<'static, str>);
 
+/// The findings sort's own skill, which no other session is given.
+const SORT_SKILL: &str = "skills/sort-findings/";
+
 pub(super) fn preflight(session_dir: &SessionDir) -> Result<()> {
     require_directory(session_dir.path())?;
     for path in [session_dir.plugin(), session_dir.brief()] {
@@ -83,15 +86,16 @@ fn render_assets(
                 assets.push((path, Cow::Borrowed(embedded(CLAUDE_COMMANDS, key)?)));
             }
         }
+        SessionGuidanceKind::FindingsSort { .. } => {
+            assets.extend(skills(|path| path.starts_with(SORT_SKILL)));
+        }
         SessionGuidanceKind::Authoring(_) | SessionGuidanceKind::Summary { .. } => {
-            let prefix = match kind {
-                SessionGuidanceKind::Authoring(_) => "skills/",
-                _ => "skills/summaries/",
-            };
-            for &(path, text) in PLAN_PLUGIN {
-                if path.starts_with(prefix) {
-                    assets.push((path, Cow::Borrowed(text)));
-                }
+            if matches!(kind, SessionGuidanceKind::Authoring(_)) {
+                assets.extend(skills(|path| {
+                    path.starts_with("skills/") && !path.starts_with(SORT_SKILL)
+                }));
+            } else {
+                assets.extend(skills(|path| path.starts_with("skills/summaries/")));
             }
             for (path, settings) in [
                 ("agents/summary.md", &models.document_agent),
@@ -108,6 +112,13 @@ fn render_assets(
         }
     }
     Ok(assets)
+}
+
+fn skills(wanted: impl Fn(&str) -> bool) -> impl Iterator<Item = RenderedAsset> {
+    PLAN_PLUGIN
+        .iter()
+        .filter(move |(path, _)| wanted(path))
+        .map(|&(path, text)| (path, Cow::Borrowed(text)))
 }
 
 fn embedded(assets: &[Asset], key: &str) -> Result<&'static str> {

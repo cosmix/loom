@@ -20,16 +20,33 @@ fn rel(path: &Path) -> String {
 
 impl From<&Trace> for TraceView {
     fn from(trace: &Trace) -> Self {
+        let findings: Vec<TraceFindingView> = trace.findings.iter().map(Into::into).collect();
         Self {
             documents: trace.documents.iter().map(Into::into).collect(),
             headings: trace.headings.iter().map(Into::into).collect(),
             entries: trace.entries.iter().map(Into::into).collect(),
-            findings: trace.findings.iter().map(Into::into).collect(),
+            findings_sort: resting_sort(&findings),
+            findings,
             finding_groups: trace.finding_groups.iter().map(Into::into).collect(),
             gaps: trace.gaps.iter().map(Into::into).collect(),
             frontier: trace.frontier.iter().map(Into::into).collect(),
             problems: trace.problems.iter().map(Into::into).collect(),
         }
+    }
+}
+
+/// The sort as a trace alone knows it: idle, with the open, unpinned findings still unread.
+fn resting_sort(findings: &[TraceFindingView]) -> FindingsSortView {
+    let unsorted = findings
+        .iter()
+        .map(|found| &found.finding)
+        .filter(|finding| finding.status.kind == FindingKindView::Open)
+        .filter(|finding| !finding.pinned && !finding.sorted)
+        .count();
+    FindingsSortView {
+        state: FindingsSortStateView::Idle,
+        detail: None,
+        unsorted,
     }
 }
 

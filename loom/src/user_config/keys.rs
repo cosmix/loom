@@ -316,6 +316,13 @@ const BASE_KEYS: &[KeySpec] = &[
         help: "Run planning sessions (authoring chat, summaries, pressure) under Claude Code's OS sandbox; false lets their shell commands write anywhere you can and reach the network; read when the plan server starts",
     },
     KeySpec {
+        name: "plan.findings_sort",
+        section: "plan",
+        field: "findings_sort",
+        kind: ValueKind::Enum(super::plan::FINDINGS_SORT_MODES),
+        help: "When loom plan sorts a feature's findings: auto on page load, manual only when asked, or off",
+    },
+    KeySpec {
         name: "docs.root",
         section: "docs",
         field: "root",

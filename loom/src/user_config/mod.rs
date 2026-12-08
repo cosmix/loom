@@ -68,7 +68,7 @@ pub mod keys_hosted;
 pub mod value;
 
 use keys::KeySpec;
-pub use plan::SUMMARY_BACKENDS;
+pub use plan::{FINDINGS_SORT_MODES, SUMMARY_BACKENDS};
 pub use value::ConfigValue;
 
 mod docs;

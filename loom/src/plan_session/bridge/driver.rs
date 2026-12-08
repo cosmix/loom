@@ -203,10 +203,9 @@ impl Session {
             self.flow.delivery.skip_delivery = true;
         }
         if stop {
-            // A summary session still owes a turn for its agents' hand-backs, so only a
+            // A background session still owes a turn for its agents' hand-backs, so only a
             // Stop with the background table already drained latches its close.
-            let drained =
-                !matches!(self.kind, SessionKind::Summary) || self.background.blocking() == 0;
+            let drained = !self.kind.is_background() || self.background.blocking() == 0;
             self.flow.ending.closing_stopped = self.closing_done() && drained;
         }
         self.check_close();
@@ -216,7 +215,7 @@ impl Session {
         let closing_done = matches!(self.closing(), Some(Closing::Confirmed | Closing::Skip));
         match self.kind {
             SessionKind::Pressure { .. } => false,
-            SessionKind::Summary => {
+            SessionKind::Summary | SessionKind::FindingsSort => {
                 self.flow.delivery.opening.is_none() && self.flow.delivery.delivering.is_none()
             }
             SessionKind::Authoring => {

@@ -47,7 +47,7 @@ impl Rebuilds {
 
     /// An authoring or pressure session started; a pressure run suspends rebuilds until it ends.
     fn chat_started(&self, id: &str, kind: &SessionKind) {
-        if *kind == SessionKind::Summary {
+        if kind.is_background() {
             return;
         }
         self.attribute(|attribution| attribution.chat_started(id));
@@ -142,6 +142,11 @@ impl Rebuilds {
         match kind {
             SessionKind::Summary => self.run(|state, spawner, now| {
                 state.summary_ended(id, outcome, now, spawner);
+            }),
+            // A sort rebuilds nothing and is no chat; it only frees the background slot, which
+            // may have refused a summary start.
+            SessionKind::FindingsSort => self.run(|state, spawner, now| {
+                state.scheduler.slot_freed(now, spawner);
             }),
             SessionKind::Authoring => {
                 self.settle_team(id, Lead::Ended);

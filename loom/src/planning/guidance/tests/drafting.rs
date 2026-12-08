@@ -74,6 +74,7 @@ fn rendered_authoring_plugin_installs_all_skills_including_kickoff() {
         skills,
         [
             "brainstorming",
+            "findings",
             "kickoff",
             "knowledge",
             "metaplan",
