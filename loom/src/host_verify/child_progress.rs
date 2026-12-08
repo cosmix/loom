@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use anyhow::{bail, Result};
 
 use super::child::SUMMARY_MAX_BYTES;
-use super::{store, CriterionOutcome};
+use super::{store, CriterionOutcome, RunOrigin};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::verify::criteria::{format_criterion_result, CriterionResult, LiveOutput};
 
@@ -56,6 +56,12 @@ impl Progress {
             passed: result.success,
             summary: truncate_to_byte_limit(&summary, SUMMARY_MAX_BYTES),
             log: None,
+            duration_ms: Some(u64::try_from(result.duration.as_millis()).unwrap_or(u64::MAX)),
+            origin: Some(if result.cached {
+                RunOrigin::Cached
+            } else {
+                RunOrigin::Ran
+            }),
         };
         let output =
             (!result.cached).then(|| [result.stdout.as_bytes(), result.stderr.as_bytes()].concat());
@@ -113,6 +119,11 @@ impl Progress {
     /// Whether any outcome recorded so far failed.
     pub(super) fn any_failed(&self) -> bool {
         self.lock().outcomes.iter().any(|outcome| !outcome.passed)
+    }
+
+    /// The outcomes recorded so far, which stay recorded.
+    pub(super) fn outcomes(&self) -> Vec<CriterionOutcome> {
+        self.lock().outcomes.clone()
     }
 
     pub(super) fn take_outcomes(&self) -> Vec<CriterionOutcome> {

@@ -165,6 +165,8 @@ pub fn outcome(label: &str, passed: bool, summary: &str) -> CriterionOutcome {
         passed,
         summary: summary.to_string(),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 

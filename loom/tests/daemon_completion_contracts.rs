@@ -58,6 +58,8 @@ fn finished_job(
             passed: *passed,
             summary: format!("{label}: passed={passed}"),
             log: None,
+            duration_ms: None,
+            origin: None,
         })
         .collect();
     let result = JobResult {

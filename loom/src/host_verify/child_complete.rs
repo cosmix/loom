@@ -6,7 +6,8 @@
 //! root. Any other stage captures the snapshot (the tree committed and clean,
 //! HEAD at the stage branch tip, which must be the request's head), runs the
 //! static gates (`verify::completion::static_gates`; a gap ends the run before
-//! acceptance), then acceptance, then every completion check
+//! acceptance), then acceptance (an eligible run keeps passes of the previous
+//! one while another criterion fails, `kept`), then every completion check
 //! (`verify::completion`) with the daemon's gates and fail-closed detection:
 //! test integrity and the review gate are checked when the daemon applies the
 //! result. Those checks run only once acceptance passes, as on the operator's
@@ -14,21 +15,29 @@
 //! every failing check. The result carries the snapshot's policy hash, which
 //! the application binds.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::child::{finish, run_acceptance, JobTree, Progress, SUMMARY_MAX_BYTES};
+use super::child::{
+    completion_config, finish, run_acceptance, run_configured, JobTree, Progress, SUMMARY_MAX_BYTES,
+};
 use super::child_policy::explicit_policy;
-use super::{CriterionOutcome, JobRecord, JobResult};
+use super::child_progress::acceptance_label;
+use super::{store, CriterionOutcome, JobRecord, JobResult, RunOrigin};
 use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
+use crate::host_verify::kept::{
+    confirm_kept, eligible, keeps_passes, kept_indices, passes_of, KeptBinding,
+};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
 use crate::verify::completion::static_gates::{ensure_clean, run_static};
 use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IMPACT_TESTS_LABEL};
-use crate::verify::criteria::CachePolicy;
+use crate::verify::contracts::changes::stage_base;
+use crate::verify::criteria::{contract_digests, CachePolicy, CriteriaConfig};
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
 use crate::verify::impact_tests::observed_impact;
 use crate::verify::impact_tests::{record_observed, ObservedImpact};
@@ -98,6 +107,7 @@ fn verify(
 ) -> Result<Option<String>> {
     let stage = load_stage(&record.stage_id, work_dir)
         .with_context(|| format!("Failed to load stage '{}'", record.stage_id))?;
+    forget_unless_eligible(&stage, work_dir, record);
     super::child_policy::ensure_bound_stage(&stage, work_dir)?;
     if stage.plan_version == 2 && stage.stage_type == StageType::Standard {
         learned.impact = Some(ObservedImpact::default());
@@ -115,7 +125,7 @@ fn verify(
     );
     learned.policy = Some(snapshot.policy.clone());
     run_static_phase(&stage, &tree, work_dir, record.cache, progress)?;
-    run_acceptance(&stage, &tree, work_dir, record.cache, progress)?;
+    run_completion_acceptance(&stage, &tree, work_dir, record, &snapshot.policy, progress)?;
     progress.take_failure()?;
     if tree.knowledge && !progress.any_failed() {
         let session = stage.session.as_deref().with_context(|| {
@@ -136,6 +146,128 @@ fn verify(
         snapshot.validate(&stage, work_dir)?;
     }
     Ok(changed)
+}
+
+/// A completion that stores no pass forgets the stored ones before anything can
+/// stop it: one of them could fail in this run and still be kept by the next.
+/// Only completion jobs reach this module.
+fn forget_unless_eligible(stage: &Stage, work_dir: &Path, record: &JobRecord) {
+    if keeps_passes(stage) && !eligible(stage, record.kind, record.cache) {
+        forget_kept(work_dir, &stage.id);
+    }
+}
+
+/// The acceptance phase. An eligible run binds its passes to the session, the
+/// policy and the stage's merge base; without a base it forgets the stored
+/// passes.
+pub(super) fn run_completion_acceptance(
+    stage: &Stage,
+    tree: &JobTree,
+    work_dir: &Path,
+    record: &JobRecord,
+    policy: &str,
+    progress: &Arc<Progress>,
+) -> Result<()> {
+    if !eligible(stage, record.kind, record.cache) {
+        return run_acceptance(stage, tree, work_dir, record.cache, progress);
+    }
+    let base = match stage_base(&tree.git, work_dir) {
+        Ok(base) => base,
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"), "no stage base: no pass is kept");
+            forget_kept(work_dir, &stage.id);
+            return run_acceptance(stage, tree, work_dir, record.cache, progress);
+        }
+    };
+    let binding = KeptBinding {
+        session_id: record.session_id.clone(),
+        policy: policy.to_string(),
+        base,
+    };
+    let config = completion_config(stage, tree, work_dir, record.cache, progress)?;
+    run_keeping(stage, tree, work_dir, &config, binding, progress)
+}
+
+/// Run acceptance with the stored passes that still hold under `binding`, then
+/// store this run's passes, also when the run errored.
+fn run_keeping(
+    stage: &Stage,
+    tree: &JobTree,
+    work_dir: &Path,
+    config: &CriteriaConfig,
+    binding: KeptBinding,
+    progress: &Progress,
+) -> Result<()> {
+    let digests = contract_digests(stage, tree.paths.acceptance_dir.as_deref(), config);
+    let stored = store::load_kept(work_dir, &stage.id).unwrap_or_else(|error| {
+        tracing::warn!(error = %format!("{error:#}"), "the kept passes cannot be read");
+        None
+    });
+    let kept = kept_indices(stored.as_ref(), &binding, &digests);
+    let ran = run_in_phases(stage, tree, config, kept, progress);
+    let passes = passes_of(binding, &digests, &progress.outcomes());
+    if let Err(error) = store::save_kept(work_dir, &stage.id, &passes) {
+        tracing::warn!(error = %format!("{error:#}"), "the passes were not stored");
+    }
+    ran
+}
+
+/// The criteria not in `kept` first. When they all pass, the kept ones run too,
+/// so a passing job has run every criterion on its own tree; otherwise the job
+/// fails and they are recorded as kept.
+fn run_in_phases(
+    stage: &Stage,
+    tree: &JobTree,
+    config: &CriteriaConfig,
+    kept: BTreeSet<usize>,
+    progress: &Progress,
+) -> Result<()> {
+    let remaining = (0..stage.acceptance.len())
+        .filter(|index| !kept.contains(index))
+        .collect();
+    let first = run_selected(stage, tree, config, remaining);
+    if first.is_ok() && confirm_kept(&progress.outcomes()) {
+        return run_selected(stage, tree, config, kept);
+    }
+    for index in kept {
+        progress.record(kept_outcome(stage, index), None);
+    }
+    first
+}
+
+/// Run the criteria at `only`; the runner refuses an empty selection, which
+/// here has nothing to run.
+fn run_selected(
+    stage: &Stage,
+    tree: &JobTree,
+    config: &CriteriaConfig,
+    only: BTreeSet<usize>,
+) -> Result<()> {
+    if only.is_empty() {
+        return Ok(());
+    }
+    run_configured(stage, tree, &config.clone().with_only(Some(only)))
+}
+
+fn kept_outcome(stage: &Stage, index: usize) -> CriterionOutcome {
+    let summary = format!(
+        "  ✓ passed (kept from the last completion run): {}",
+        stage.acceptance[index].command()
+    );
+    CriterionOutcome {
+        label: acceptance_label(index),
+        passed: true,
+        summary: truncate_to_byte_limit(&summary, SUMMARY_MAX_BYTES),
+        log: None,
+        duration_ms: None,
+        origin: Some(RunOrigin::Kept),
+    }
+}
+
+fn forget_kept(work_dir: &Path, stage_id: &str) {
+    if let Err(error) = store::remove_kept(work_dir, stage_id) {
+        tracing::warn!(error = %format!("{error:#}"), "the kept passes were not removed");
+    }
 }
 
 /// The daemon's view of the stage's completion checks.
@@ -231,6 +363,8 @@ pub(super) fn record_goal_gaps(progress: &Progress, label: &str, checked: &Resul
             label: id,
             passed: false,
             log: None,
+            duration_ms: None,
+            origin: None,
         };
         progress.record(gap, None);
     }
@@ -254,5 +388,7 @@ pub(super) fn check_outcome(label: &str, checked: &Result<()>) -> CriterionOutco
         passed: checked.is_ok(),
         summary: truncate_to_byte_limit(&summary, SUMMARY_MAX_BYTES),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }

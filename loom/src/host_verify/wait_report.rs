@@ -10,7 +10,7 @@ use anyhow::Result;
 use super::digest;
 use super::store::{job_dir, read_progress, unfinished_logs};
 use super::wait::{WaitOutcome, WaitSite};
-use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
+use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::verify::completion::guidance::failure_guidance;
 use crate::verify::contracts::completion::guidance;
 
@@ -121,10 +121,7 @@ fn finished_text(
     for outcome in outcomes.iter().filter(|outcome| !outcome.passed) {
         write_failure(&mut text, &dir, outcome);
     }
-    for outcome in &outcomes {
-        let mark = if outcome.passed { '✓' } else { '✗' };
-        let _ = writeln!(text, "{mark} {}", outcome.label);
-    }
+    write_marks(&mut text, &outcomes);
     if let Some(error) = result.and_then(|result| result.error.as_deref()) {
         let _ = writeln!(text, "{error}");
     }
@@ -148,6 +145,18 @@ fn finished_text(
         let _ = writeln!(text, "{TRIAL_PASSED}");
     }
     Ok(text)
+}
+
+/// One line per outcome: `<mark> <label>`, ` (kept)` after a kept pass.
+fn write_marks(text: &mut String, outcomes: &[CriterionOutcome]) {
+    for outcome in outcomes {
+        let mark = if outcome.passed { '✓' } else { '✗' };
+        let kept = match outcome.origin {
+            Some(RunOrigin::Kept) => " (kept)",
+            _ => "",
+        };
+        let _ = writeln!(text, "{mark} {}{kept}", outcome.label);
+    }
 }
 
 fn write_failure(text: &mut String, dir: &Path, outcome: &CriterionOutcome) {

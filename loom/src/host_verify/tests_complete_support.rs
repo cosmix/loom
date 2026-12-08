@@ -382,5 +382,7 @@ fn outcome(label: &str, passed: bool) -> CriterionOutcome {
         passed,
         summary,
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }

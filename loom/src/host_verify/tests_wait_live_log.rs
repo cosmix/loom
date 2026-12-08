@@ -40,6 +40,8 @@ fn job_mid_criterion(fx: &Fx, state: JobState) -> std::path::PathBuf {
         passed: true,
         summary: "ok".to_string(),
         log: Some(log),
+        duration_ms: None,
+        origin: None,
     };
     append_progress(&fx.work_dir, STAGE, OLD_JOB, &finished).unwrap();
     let mut live = open_live_log(&fx.work_dir, STAGE, OLD_JOB, "acceptance-1").unwrap();

@@ -1,0 +1,388 @@
+//! Kept passes through the host job (`child::run_job`). The stage's commands
+//! run unconfined (`command_confinement: inherit`), so no test here skips
+//! where loom's confinement cannot start; every one is serial, because its
+//! fixture pins `HOME` (`CacheEnv`), which is process-wide.
+//!
+//! Criterion `n` is `sh run.sh c<n> <check>`: the committed script appends to
+//! a counter outside the checkout, so a count says how often `n` really ran.
+//! The counter's path stays inside the script: the pass cache refuses a command
+//! naming a path outside the checkout, and such a criterion is never kept.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serial_test::serial;
+use tempfile::TempDir;
+
+use super::child::{run_job, JobTree, Progress};
+use super::child_complete::run_completion_acceptance;
+use super::tests_complete_support::{git, Fixture, STAGE};
+use super::RunOrigin::{self, Kept as KeptOrigin, Ran};
+use super::{store, CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
+use crate::fs::stage_store::update_stage;
+use crate::models::stage::{AcceptanceCriterion, CommandConfinement, StageType};
+use crate::verify::criteria::CachePolicy;
+
+struct Kept {
+    fx: Fixture,
+    counters: TempDir,
+}
+
+impl Kept {
+    fn new(checks: &[&str]) -> Self {
+        Self::of(StageType::Standard, 2, checks)
+    }
+
+    fn of(stage_type: StageType, plan_version: u32, checks: &[&str]) -> Self {
+        let fx = Fixture::new(stage_type, plan_version);
+        let counters = TempDir::new().expect("counter dir");
+        let script = format!(
+            "printf x >> '{}'/\"$1\"\nshift\n\"$@\"\n",
+            counters.path().display()
+        );
+        let kept = Self { fx, counters };
+        kept.commit("run.sh", &script);
+        kept.set_acceptance(checks);
+        kept
+    }
+
+    fn set_acceptance(&self, checks: &[&str]) {
+        update_stage(STAGE, &self.fx.work_dir, |stage| {
+            stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
+            stage.acceptance = checks
+                .iter()
+                .enumerate()
+                .map(|(n, check)| AcceptanceCriterion::Simple(format!("sh run.sh c{n} {check}")))
+                .collect();
+            Ok(())
+        })
+        .expect("set the acceptance criteria");
+    }
+
+    fn commit(&self, name: &str, content: &str) {
+        fs::write(self.fx.worktree.join(name), content).expect("write a worktree file");
+        git(&self.fx.worktree, &["add", name]);
+        git(&self.fx.worktree, &["commit", "-q", "-m", name]);
+    }
+
+    /// Commit the file a `test -f <name>` criterion looks for.
+    fn fix(&self, name: &str) {
+        self.commit(name, "fixed\n");
+    }
+
+    fn job(&self) -> JobResult {
+        self.job_with(|_| {})
+    }
+
+    fn job_with(&self, change: impl FnOnce(&mut JobRecord)) -> JobResult {
+        let mut record = self.fx.record(JobKind::Complete, JobState::Running);
+        change(&mut record);
+        store::save_current(&self.fx.work_dir, &record).expect("save the record");
+        run_job(&self.fx.work_dir, STAGE, &record.id).expect("run_job")
+    }
+
+    /// How often each of the first `n` criteria has run.
+    fn runs(&self, n: usize) -> Vec<usize> {
+        (0..n)
+            .map(|index| {
+                let counter = self.counters.path().join(format!("c{index}"));
+                fs::read(counter).map_or(0, |bytes| bytes.len())
+            })
+            .collect()
+    }
+
+    fn kept_file(&self) -> PathBuf {
+        self.fx
+            .work_dir
+            .join("verification")
+            .join(STAGE)
+            .join("kept.json")
+    }
+}
+
+fn acceptance(result: &JobResult) -> Vec<&CriterionOutcome> {
+    result
+        .criteria
+        .iter()
+        .filter(|outcome| outcome.label.starts_with("acceptance-"))
+        .collect()
+}
+
+/// `(index, passed, origin)` of each acceptance outcome, in recorded order.
+fn summary(result: &JobResult) -> Vec<(usize, bool, RunOrigin)> {
+    acceptance(result)
+        .iter()
+        .map(|outcome| {
+            let index = outcome.label.trim_start_matches("acceptance-");
+            let origin = outcome.origin.expect("an acceptance outcome has an origin");
+            (index.parse().expect("an index"), outcome.passed, origin)
+        })
+        .collect()
+}
+
+#[test]
+#[serial]
+fn passes_are_kept_while_another_criterion_fails_and_run_before_a_pass() {
+    let kept = Kept::new(&["true", "test -f a", "test -f b"]);
+    let first = kept.job();
+    assert!(!first.passed, "{first:?}");
+    assert_eq!(kept.runs(3), [1, 1, 1]);
+
+    kept.fix("a");
+    let second = kept.job();
+    assert_eq!(kept.runs(3), [1, 2, 2], "{second:?}");
+    assert_eq!(
+        summary(&second),
+        [(1, true, Ran), (2, false, Ran), (0, true, KeptOrigin)]
+    );
+    let held = acceptance(&second)[2];
+    assert_eq!((held.duration_ms, held.log.as_deref()), (None, None));
+    assert_eq!(
+        held.summary,
+        "  ✓ passed (kept from the last completion run): sh run.sh c0 true"
+    );
+
+    kept.fix("b");
+    let third = kept.job();
+    assert!(third.passed, "{third:?}");
+    assert_eq!(kept.runs(3), [2, 3, 3]);
+    assert_eq!(
+        summary(&third),
+        [(2, true, Ran), (0, true, Ran), (1, true, Ran)]
+    );
+    assert!(acceptance(&third).iter().all(|o| o.duration_ms.is_some()));
+}
+
+#[test]
+#[serial]
+fn a_kept_pass_the_fix_broke_fails_the_confirmation() {
+    let kept = Kept::new(&["test ! -f flag", "test -f flag"]);
+    assert!(!kept.job().passed);
+
+    kept.fix("flag");
+    let second = kept.job();
+
+    assert!(!second.passed, "{second:?}");
+    assert_eq!(kept.runs(2), [2, 2]);
+    assert_eq!(summary(&second), [(1, true, Ran), (0, false, Ran)]);
+}
+
+#[test]
+#[serial]
+fn a_fixed_criterion_and_its_confirmed_neighbour_pass_the_job() {
+    let kept = Kept::new(&["true", "test -f fixed"]);
+    assert!(!kept.job().passed);
+
+    kept.fix("fixed");
+    let second = kept.job();
+
+    assert!(second.passed, "{second:?}");
+    assert_eq!(kept.runs(2), [2, 2]);
+    assert_eq!(summary(&second), [(1, true, Ran), (0, true, Ran)]);
+}
+
+/// Criterion 1 never passes, so criterion 0 runs in a second job only when its
+/// pass is not kept.
+fn runs_of_the_passing_criterion_after(second: impl FnOnce(&Kept) -> JobResult) -> usize {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    let result = second(&kept);
+    assert!(!result.passed, "{result:?}");
+    kept.runs(1)[0]
+}
+
+#[test]
+#[serial]
+fn an_unchanged_retry_keeps_the_pass() {
+    assert_eq!(runs_of_the_passing_criterion_after(Kept::job), 1);
+}
+
+#[test]
+#[serial]
+fn another_session_keeps_nothing() {
+    let runs = runs_of_the_passing_criterion_after(|kept| {
+        kept.job_with(|record| record.session_id = "session-b".to_string())
+    });
+    assert_eq!(runs, 2);
+}
+
+#[test]
+#[serial]
+fn a_changed_command_keeps_nothing() {
+    let runs = runs_of_the_passing_criterion_after(|kept| {
+        kept.set_acceptance(&["true again", "test -f never"]);
+        kept.job()
+    });
+    assert_eq!(runs, 2);
+}
+
+#[test]
+#[serial]
+fn a_completion_without_the_cache_keeps_nothing() {
+    let runs = runs_of_the_passing_criterion_after(|kept| {
+        kept.job_with(|record| record.cache = CachePolicy::Refresh)
+    });
+    assert_eq!(runs, 2);
+}
+
+#[test]
+#[serial]
+fn a_pass_that_failed_without_the_cache_is_not_kept_afterwards() {
+    let kept = Kept::new(&["test ! -f flag", "test -f never"]);
+    assert!(!kept.job().passed);
+    kept.fix("flag");
+    let refreshed = kept.job_with(|record| record.cache = CachePolicy::Refresh);
+    assert!(!refreshed.passed);
+    assert!(!kept.kept_file().exists());
+
+    let third = kept.job();
+
+    assert_eq!(kept.runs(2), [3, 3]);
+    assert_eq!(summary(&third), [(0, false, Ran), (1, false, Ran)]);
+}
+
+#[test]
+#[serial]
+fn a_verdict_completion_leaves_nothing_kept() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    assert!(kept.kept_file().exists());
+    let verdict = kept.job_with(|record| record.kind = JobKind::VerdictComplete);
+    assert!(!verdict.passed);
+    assert!(!kept.kept_file().exists());
+
+    let third = kept.job();
+
+    assert_eq!(kept.runs(2), [3, 3]);
+    assert_eq!(summary(&third), [(0, true, Ran), (1, false, Ran)]);
+}
+
+/// A run that stores nothing forgets the passes even when it stops before
+/// acceptance, here on a head that is not the worktree's.
+#[test]
+#[serial]
+fn an_ineligible_completion_stopped_before_acceptance_leaves_nothing_kept() {
+    let ineligible: [fn(&mut JobRecord); 2] = [
+        |record| record.cache = CachePolicy::Refresh,
+        |record| record.kind = JobKind::VerdictComplete,
+    ];
+    for change in ineligible {
+        let kept = Kept::new(&["true", "test -f never"]);
+        assert!(!kept.job().passed);
+        assert!(kept.kept_file().exists());
+        let stopped = kept.job_with(|record| {
+            change(record);
+            record.head = "0".repeat(40);
+        });
+        assert!(acceptance(&stopped).is_empty(), "{stopped:?}");
+
+        let third = kept.job();
+
+        assert_eq!(summary(&third), [(0, true, Ran), (1, false, Ran)]);
+        assert_eq!(kept.runs(2), [2, 2]);
+    }
+}
+
+#[test]
+#[serial]
+fn a_check_neither_reads_nor_writes_the_kept_passes() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    let stored = fs::read(kept.kept_file()).expect("the kept passes");
+
+    let check = kept.job_with(|record| record.kind = JobKind::Check);
+
+    assert_eq!(kept.runs(2), [2, 2], "{check:?}");
+    assert_eq!(fs::read(kept.kept_file()).expect("still there"), stored);
+}
+
+#[test]
+#[serial]
+fn integration_verify_and_version_one_stages_store_nothing() {
+    for (stage_type, plan_version) in [(StageType::IntegrationVerify, 2), (StageType::Standard, 1)]
+    {
+        let kept = Kept::of(stage_type, plan_version, &["true", "test -f never"]);
+        assert!(!kept.job().passed);
+        assert!(!kept.job().passed);
+        assert_eq!(kept.runs(2), [2, 2], "{stage_type:?} {plan_version}");
+        assert!(!kept.kept_file().exists(), "{stage_type:?} {plan_version}");
+    }
+}
+
+/// Give the plan an after-stage check, which runs once acceptance passed.
+fn add_after_stage(kept: &Kept, command: &str) {
+    let plan = kept.fx.work_dir.join("PLAN-host.md");
+    let text = fs::read_to_string(&plan).expect("read the plan");
+    let check = format!("      after_stage:\n        - command: \"{command}\"\n```\n\n<!-- END");
+    let amended = text.replacen("```\n\n<!-- END", &check, 1);
+    assert_ne!(amended, text, "the plan has no metadata end");
+    fs::write(&plan, amended).expect("write the plan");
+}
+
+#[test]
+#[serial]
+fn a_retry_with_every_criterion_kept_runs_them_all_and_the_checks() {
+    let kept = Kept::new(&["true", "true"]);
+    add_after_stage(&kept, "test -f done");
+    let first = kept.job();
+    assert!(!first.passed, "{first:?}");
+
+    let second = kept.job();
+
+    assert_eq!(kept.runs(2), [2, 2], "{second:?}");
+    assert_eq!(summary(&second), [(0, true, Ran), (1, true, Ran)]);
+    let after = second.criteria.iter().find(|o| o.label == "after-stage");
+    assert!(after.is_some_and(|o| !o.passed), "{second:?}");
+}
+
+#[test]
+#[serial]
+fn an_unreadable_kept_file_is_ignored_and_overwritten() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    fs::create_dir_all(kept.kept_file().parent().unwrap()).expect("stage dir");
+    fs::write(kept.kept_file(), "not json").expect("write garbage");
+
+    let result = kept.job();
+
+    assert_eq!(summary(&result), [(0, true, Ran), (1, false, Ran)]);
+    let stored = store::load_kept(&kept.fx.work_dir, STAGE)
+        .expect("load")
+        .expect("the file was rewritten");
+    assert_eq!(stored.passes.keys().copied().collect::<Vec<_>>(), [0]);
+}
+
+/// The static gates read the same merge base and would end such a run first, so
+/// the acceptance phase is entered directly, as after a target that moved
+/// between the two.
+#[test]
+#[serial]
+fn a_run_without_a_stage_base_runs_everything_and_stores_nothing() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    unrelate_the_target_branch(&kept);
+    let record = kept.fx.record(JobKind::Complete, JobState::Running);
+    let work_dir = &kept.fx.work_dir;
+    let stage = kept.fx.load_stage();
+    let tree = JobTree::resolve(&stage, work_dir).expect("the job's tree");
+    let progress = Arc::new(Progress::new(work_dir, STAGE, &record.id));
+    let policy = kept.fx.policy();
+
+    run_completion_acceptance(&stage, &tree, work_dir, &record, &policy, &progress)
+        .expect("a missing base never fails the run");
+
+    assert_eq!(kept.runs(2), [2, 2]);
+    assert!(!kept.kept_file().exists());
+}
+
+/// Point the plan's target at a branch that shares no commit with the stage.
+fn unrelate_the_target_branch(kept: &Kept) {
+    let tree = git(&kept.fx.repo, &["rev-parse", "HEAD^{tree}"]);
+    let orphan = git(&kept.fx.repo, &["commit-tree", &tree, "-m", "unrelated"]);
+    git(&kept.fx.repo, &["branch", "unrelated", &orphan]);
+    let config = kept.fx.work_dir.join("config.toml");
+    let text = fs::read_to_string(&config).expect("read config");
+    let amended = text.replace("base_branch = \"main\"", "base_branch = \"unrelated\"");
+    assert_ne!(amended, text);
+    fs::write(config, amended).expect("write config");
+}

@@ -125,6 +125,8 @@ pub(super) fn outcome(label: String, passed: bool, summary: &str) -> CriterionOu
         passed,
         summary: truncate_to_byte_limit(summary, child::SUMMARY_MAX_BYTES),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 

@@ -37,6 +37,8 @@ fn outcome(label: &str) -> CriterionOutcome {
         passed: true,
         summary: String::new(),
         log: None,
+        duration_ms: None,
+        origin: None,
     }
 }
 
