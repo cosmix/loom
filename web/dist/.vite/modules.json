@@ -33,6 +33,7 @@
   "node_modules/jotai/dist/vanilla/utils/constants.js",
   "node_modules/jotai/dist/vanilla/utils/selectAtom.js",
   "src/api/busy-schema.ts",
+  "src/api/schema-gates.ts",
   "src/api/schema.ts",
   "src/api/token-schema.ts"
  ],

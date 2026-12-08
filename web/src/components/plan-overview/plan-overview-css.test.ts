@@ -13,6 +13,7 @@ describe("plan overview totals grid", () => {
 
   it("folds six tiles evenly, with no rule for a short or lone last row", () => {
     expect(folds).toHaveLength(2);
+    expect(folds[0]).toMatch(/^@container plan-overview \(max-width: 860px\)/);
     for (const fold of folds) {
       expect(fold).not.toContain("nth-child(n + 4)");
       expect(fold).not.toContain("last-child");
