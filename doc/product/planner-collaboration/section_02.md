@@ -118,7 +118,7 @@ everything the Owner column allows, on every feature.
 | Answer a permission prompt whose turn starter has left the room | — | — | Yes | Yes |
 | End a chat | — | — | Yes | Yes |
 | Restore a version or undo a turn's edit | — | — | Yes | Yes |
-| Triage findings in the findings ledger | — | — | Yes | Yes |
+| Triage findings: discuss, plan a fix, drop, reopen, move, rename or regrade a group, Sort now | — | — | Yes | Yes |
 | Request a review from named members | — | — | — | Yes |
 | Mark a document settled | — | — | — | Yes |
 | Commit the feature's changed documents ("Commit changes", [section 09](section_09.md#commits)) | — | — | — | Yes |
@@ -136,6 +136,10 @@ Notes on the table:
   else's discussion would hide it from the people who raised it.
 - Only a comment's author may edit or delete it; owners cannot delete other people's comments
   ([section 06](section_06.md)).
+- Viewers and commenters read the Findings page with no action on it. A findings sort starts on a
+  hosted planner only for someone who may triage: their load of the feature or their Sort now.
+  A finished plan also makes the server recheck, with nobody's action. A status set on the page
+  records the person's name.
 - A commenter may attach a suggested edit, which replaces today's "Send to author" as the way a
   person who cannot edit proposes text.
 - Owners request reviews only from members who can comment, so a viewer is never asked for a

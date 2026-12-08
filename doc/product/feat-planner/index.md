@@ -74,7 +74,7 @@ drafts, one row each with the draft's name, the first line of its problem, its a
 is open or set aside; a draft whose document is committed is not listed (section 08). Below
 them the cards list features, each named by its slug, with a pitch from its vision, a six-cell
 progress strip and document counts. A card also names what asks for the reader: plans running,
-open questions in the spec, findings the last run left open, and plans not pressure-tested.
+open questions in the spec, findings to decide, and plans not pressure-tested.
 Features with running work come first and finished features with nothing open come last, drawn
 quieter. A feature is named by its slug everywhere in the app: switcher, eyebrow, cards,
 breadcrumbs, chat and the browser tab. A document keeps its own heading. Standalone plans share a
@@ -108,8 +108,8 @@ Logo  feat-planner ▾                     Idle   Home   Files   Settings
 ✓ Plans         12/12  │                           │
     01 documents  done │                           │
     …                  │                           │
-✓ Run        12 done   │                           │
     Findings   2 open  │                           │
+✓ Run        12 done   │                           │
 ```
 
 A feature page has one header row above three columns:
@@ -124,7 +124,7 @@ A feature page has one header row above three columns:
   that says @claude), attachments, comments and mentions, review requests, the inbox, history,
   roles and the operator's web fetch
   policy); the other topics describe the solo planner and point to it where a hosted planner
-  differs: Home's order and its unfinished conversations, shared chats, the findings board and the
+  differs: Home's order and its unfinished conversations, shared chats, acting on findings and the
   five web fetch modes.
 - **Spine**, on the left of every `/f/<feature>` page: a navigation named "Feature documents"
   with one row per group in workflow order (Vision, Product spec, Metaplan, Plans, Run). Each
@@ -133,7 +133,7 @@ A feature page has one header row above three columns:
   "Pressure-tested <date>" or "Not pressure-tested". The
   rows open the real content, and the spine is the only place a feature's progress is drawn. Each
   document row shows its settle state beside its glyph (draft, revised, settled; section 01). A done Product spec or Plans head shows an amber "Not all settled" glyph if any child is not settled, done or retired. A running plan row pulses a green dot; the roundel marks only the header activity pill.
-  Product spec also holds a Coverage row, and Run holds a Findings row with the count of open
+  Product spec also holds a Coverage row, and Plans a Findings row with the count of open
   findings. At its head sit the **frontier hints**: at most five short lines, one link
   each, naming the documents that need attention next, such as a settled section that changed. A
   hint is a link, never a button, and starts no session. (My call.)
@@ -430,17 +430,14 @@ Each becomes `doc/product/<feature>/section_NN.md`. Order is a first proposal fo
   The link from a brief to its stage comes from the bundle path, `briefs/<slug>/<stage-id>/`.
   Concept mode's product-to-plan links, and the planning trace, come only from these
   lines, never from inference.
-- **Findings (01, 10, 11).** Each feature keeps one ledger, `doc/plans/<f>/findings.md`, in plain
-  Markdown. A completed plan's run review adds its open findings and open questions to it, and a
-  Review the feature session verifies the imported entries and adds what the reader saw while
-  running or reading the feature. Each entry quotes the text it is about and carries a severity;
-  the app marks an entry unverified, stale or a duplicate by checking the quote against the
-  documents. On the Findings page the reader dismisses a finding with a reason, reopens one that
-  could not be addressed or was dismissed, or starts Address the findings: a team session that
-  edits the specs and plans the open, verified findings are about and marks each finding
-  addressed or could not address. Run reviews stay the unchanged
-  evidence; the ledger holds where each finding stands. Review the feature can start at any point
-  once a plan has run (my call: it is a secondary offer, owned by the Findings page).
+- **Findings (01, 03, 04, 10, 11).** Each feature keeps one ledger, `doc/plans/<f>/findings.md`,
+  in plain Markdown. A completed plan's run review adds its open findings and open questions to
+  it, each with one place and an importance. A background session, the sort, groups related
+  entries, merges repeats, closes what the tree or a plan plainly settles (with a citation, and
+  reversible) and writes a summary per group. On the Findings page the reader discusses a finding,
+  a selection or a group in chat, plans a fix, drops, reopens or moves it. A plan that fixes
+  findings names them in a `Resolves:` line, and they read planned, then done. Run reviews stay
+  the unchanged evidence; the ledger holds where each finding stands.
 - **Planning trace (01, 03, 05).** The trace of how the documents relate (vision rows, sections
   and their headings, metaplan entries, plans, stages, findings) is built from the edge lines,
   `Settled:` lines and ledger on every load. It stores nothing outside the documents. It is

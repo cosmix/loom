@@ -14,6 +14,7 @@ vision's Decisions ("Bridge", "Sessions start cold") fix the frame.
 | ------------- | ---------------------------------------------------------------- | ---------------------------- | ------------------------------------- |
 | Authoring     | The chat session that writes documents under `doc/`              | At most one per project      | The browser holding authoring         |
 | Summary       | A background session that rebuilds summaries (section 04)        | One at a time; later work batched | The server; no browser                |
+| Findings sort | A background session that sorts a findings ledger (section 04)   | One at a time; features queue | The server; no browser                |
 | Refinement    | Subagents the authoring session spawns to rebuild summaries      | Inside the authoring session | The authoring session                 |
 | Pressure      | A Claude step of a pressure run (section 11)                     | One run per project, one step at a time | The server's pressure driver; the holder answers its prompts |
 
@@ -31,6 +32,9 @@ bridge reads the same way as the main transcript.
 Section 04 decides which summaries a summary session rebuilds and when; work that arrives while
 one runs forms its next batch. One summary session runs at a time, so a rebuild after a
 `git pull` does not compete with the authoring session for the user's subscription limits.
+
+The two background kinds, summary and findings sort, share one slot on the bridge: neither takes
+the authoring session's place, and each waits while the other holds the slot.
 
 ## Prerequisites
 
@@ -409,9 +413,9 @@ The hook is registered with a one-hour timeout. The answer is deny, with a messa
 when the request is unanswered after one hour, the session ends, the server is stopping, or the
 hook cannot reach its directory, so a session never waits on a dialog in a pane nobody watches.
 The chat shows that reason on the permission item.
-Summary sessions have no one to ask and no classifier: they run in `default` mode, and a request
-is denied at once and logged, since a summary session needing a permission means its rules
-(section 12) are wrong.
+Background sessions (summary and findings sort) have no one to ask and no classifier: they run
+in `default` mode, and a request is denied at once and logged, since such a session needing a
+permission means its rules (section 12) are wrong.
 
 ## Interrupt and end
 

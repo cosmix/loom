@@ -13,6 +13,7 @@ loom plan [--port <PORT>] [--host <HOST>] [--no-open]
 loom plan verify <PLAN> [--strict] [--json] [--no-color]
 loom plan check [--json]
 loom plan summary seal|brief|status|release
+loom plan findings set|add
 loom plan hook <event>
 ```
 
@@ -42,6 +43,8 @@ documents. Section 09 owns it.
 `loom plan summary seal|brief|status|release` is how sessions and people build and claim
 summaries: `brief` prints what a summary is built from, `seal` validates and writes it,
 `status` lists what is stale, and `release` gives up a claim. Section 04 owns it.
+`loom plan findings set|add` is how a solo findings chat changes a finding's status or records a
+new one; section 09 owns it.
 `loom plan hook <event>` is the command Claude Code runs for hook events in planning sessions,
 which feeds the session bridge. It is hidden from help, and section 07 owns it.
 

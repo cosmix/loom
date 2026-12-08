@@ -327,9 +327,9 @@ Sandboxed Bash is not auto-allowed: `autoAllowBashIfSandboxed` is `false` (stage
 (`ls`, `cat`, `grep`, read-only `git`, and the rest) or matches an allow rule, and it asks the
 holder when it matches an ask rule. Authoring and pressure sessions run in auto mode, so the
 classifier decides any command or tool that no rule lists: a routine call goes through, a risky
-one is blocked, and the block shows in the chat as a notice (section 07). Summary sessions run
+one is blocked, and the block shows in the chat as a notice (section 07). Background sessions run
 in `default` mode, where an unlisted command is denied at once. Open authoring sessions have
-these allow rules:
+these allow rules, besides the two findings commands below:
 
 ```text
 Bash(loom knowledge *)
@@ -340,6 +340,8 @@ Bash(loom map *)
 ```
 
 Every authoring scope keeps `loom plan verify`, `loom plan check` and `loom map` pre-allowed.
+On a solo planner every authoring scope also pre-allows `Bash(loom plan findings set *)` and
+`Bash(loom plan findings add *)` ("Findings sort sessions and the findings commands").
 Team also pre-allows `Bash(loom plan summary *)`, for the status check and the correction
 rebuild of a misstated summary (section 10, "When the summary is wrong"). Kickoff pre-allows only the read-only `Bash(loom plan summary status*)` among these
 `doc/loom/` commands. Those commands have no allow rule, and under auto mode the classifier
@@ -520,7 +522,7 @@ are enumerated too.
       "denyWrite": ["<root>/.git", "<root>/loom", "<root>/README.md", "…every top-level entry but doc",
                     "<root>/<home>/IN_PROGRESS-PLAN-x.md", "<root>/<home>/REVIEW-PLAN-x.md",
                     "<root>/<home>/archive", "<root>/<home>/briefs/x"],
-      "allowWrite": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock"],
+      "allowWrite": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock", "/tmp/loom-plan-locks-<uid>"],
       "denyRead": ["~/.ssh", "…mandatory_deny_read", "~/.loom/plan", "…token_deny_paths"],
       "allowRead": ["<rt>/drafts", "<rt>/claims", "<rt>/summaries.lock"]
     }
@@ -532,7 +534,8 @@ are enumerated too.
               "Edit(//<root>/doc/<each other dir>/**)", "Edit(//<root>/doc/<each file>)",
               "Edit(//<rt>/drafts/**)", "Read(//<rt>/drafts/**)", "Read(//<rt>/claims/**)",
               "Bash(loom knowledge *)", "Bash(loom plan summary *)", "Bash(loom plan verify *)",
-              "Bash(loom plan check*)", "Bash(loom map *)", "WebSearch"],
+              "Bash(loom plan check*)", "Bash(loom map *)", "Bash(loom plan findings set *)",
+              "Bash(loom plan findings add *)", "WebSearch"],
     "ask": ["WebFetch"],
     "deny": ["…base denies: stage tool denies and Workflow", "AskUserQuestion", "SendMessage", "ListAgents",
              "Edit(//<root>/<home>/IN_PROGRESS-PLAN-x.md)",
@@ -583,11 +586,27 @@ orchestration-state reads, and plan-authored `sandbox:` config, which planning h
 | `.git`                | writable except hooks, config, sibling admin dirs | denied whole                                                                                      |
 | Home control surfaces | denied (`~/.loom/**` among them)                  | outside the write set; `~/.loom/**` is not denied, since a deny would override the runtime grants |
 
-Authoring and pressure sessions share the stages' `auto` permission mode; summary sessions run
+Authoring and pressure sessions share the stages' `auto` permission mode; background sessions run
 in `default` (see "Modes per kind").
 
 The guard scripts key on `LOOM_STAGE_ID` and friends, which a planning session never sets
 (section 07), so they do not apply; the planning hook takes their place.
+
+### Findings sort sessions and the findings commands
+
+A findings sort (section 04, "The findings sort") reads the repository with `Read`, `Grep` and
+`Glob` under the read denies above, and writes only the runtime's `drafts/`, where its result file
+goes: the OS sandbox grants nothing else, and the guard refuses every write under `doc/`. `Bash`,
+`WebSearch` and `WebFetch` are denied, it runs in `default` mode, and a permission request is
+denied at once. It never touches the ledger: the server validates the result and writes the
+ledger itself.
+
+A findings chat is an authoring session. On a solo planner its status changes and new entries
+run through `loom plan findings set` and `add`, which every solo authoring scope pre-allows; they
+lock the ledger in the per-user `/tmp/loom-plan-locks-<uid>` directory, which the server creates
+and the sandbox grants. A hosted session's sandbox denies the docs root, and it gets neither the
+rules nor the grant, so the person makes the change on the Findings page. The skill's rule never
+to edit `findings.md` with a file tool is an instruction; no permission rule singles the file out.
 
 ### Pressure sessions
 

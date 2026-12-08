@@ -148,10 +148,10 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
     id: "findings",
     label: "Findings",
     description:
-      "What reviews found: verify what is unchecked, decide, and address them in one session.",
+      "What runs left undone, sorted by Claude: discuss it, plan a follow-up or drop it.",
     Icon: INSTRUMENT_GLYPHS.findings,
     intro:
-      "The Findings page is the feature's ledger of what reviews found, as four lanes in the order a finding moves: To verify, Yours to decide, Addressed and Set aside. A finding counts once it quotes the text it is about and that quote is still there; repeats are marked as duplicates. Verify with Claude checks the unverified ones, and Address the findings starts one team session for the verified ones. Its well closes the spine's Plans group: one pip per finding, filled while it waits to be addressed, with the open count and the review it came from.",
+      "The Findings page lists what the feature's runs left undone, sorted by Claude into groups. Its well closes the spine's Plans group: one pip per finding, filled while it is open, with the open count and where the findings came from.",
     scenes: [],
     Body: FindingsHelp,
     tips: FINDINGS_TIPS,

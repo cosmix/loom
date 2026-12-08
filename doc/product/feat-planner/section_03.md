@@ -235,14 +235,14 @@ Decisions).
 
 Four line types carry the links between documents. Each starts at the beginning of a line,
 outside fenced code and before the first `<!-- loom METADATA` line, and holds comma-separated
-tokens; the app trims the whitespace around them.
+values; the app trims the whitespace around them.
 
 | Line                                | Where                                                                                                | Meaning                                        |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `Covers: <tokens>`                  | inside a metaplan entry, after its `##` heading and before the next heading of level 2 or shallower | the entry's plan will deliver these spec nodes |
 | `Implements: <tokens>`              | the plan's declaration, above                                                                        | the plan delivers these sections or headings   |
 | `Implements (stage:<id>): <tokens>` | anywhere in a plan's prose                                                                           | one stage delivers these headings              |
-| `About: <tokens>`                   | inside a findings ledger entry                                                                       | the nodes a finding concerns                   |
+| `Resolves: <finding ids>`           | a feature plan's prose, or inside a metaplan entry                                                   | the findings the plan will fix                 |
 
 The stage line exists because stage ids live in the plan's YAML, which gains no field. (My call.)
 A stage line names headings the stage delivers, for example:
@@ -250,6 +250,9 @@ A stage line names headings the stage delivers, for example:
 ```text
 Implements (stage:scheduler): section_04#rebuild-budget, section_04#invalidation
 ```
+
+`Resolves:` holds finding ids of the ledger ("The findings ledger"), as in `Resolves: F-12, F-40`.
+Only the first such line of a plan, or of a metaplan entry, is read.
 
 A token resolves relative to the document's feature `<f>`:
 
@@ -267,7 +270,7 @@ A token resolves relative to the document's feature `<f>`:
 `stage:<id>` is the stage anchor of "Plan metadata". Anything else is a bad token. The app keeps
 a bad token as written and reports it on its document. A well-formed token that names a missing
 document or heading is unresolved and is reported as well. `Covers:` and both `Implements` lines
-accept section tokens; `About:` accepts every kind of token.
+accept section tokens.
 
 ## Settled marks
 
@@ -316,79 +319,89 @@ digits of a SHA-256.
 ## The findings ledger
 
 Each feature keeps its findings in one plain Markdown file, `doc/plans/<f>/findings.md`, an
-`Other` document. Run reviews stay the unchanged evidence; the ledger holds where each finding stands.
+`Other` document. Run reviews stay the unchanged evidence; the ledger holds where each finding
+stands. It holds two kinds of level-2 heading, groups and entries:
 
 ```markdown
 # Findings
 
-## F-1 Rebuild threshold ignores briefs
+## G-3 Sign-in errors are reported inconsistently
 
-About: section_04#rebuild-budget
-Evidence: The rebuild budget counts plan summaries changed since the last rebuild.
-Severity: high
-Source: review 2026-11-05
+Importance: high
+
+The sign-in paths word the same failure differently. Users cannot tell a wrong password from a locked account.
+
+## F-41 The reset path answers 200 for an unknown address
+
+Where: src/auth/session.ts:88
+Source: REVIEW-PLAN-accounts-02.md#open-findings (reset, 3f9a1c0b7d42)
+Group: G-3
+Importance: high
 Status: open
+Sorted: 9e01b5c2a8f3
 
-The rebuild budget counts plan summaries but not brief changes, so a brief edit never triggers a rebuild.
+The reset path answers 200 for an unknown address, so the form says a mail was sent.
 ```
 
-- **Entries.** An entry is a `## F-<n> <title>` heading (n is 1 or more and unique in the file),
-  then `About:`, `Evidence:`, `Severity:`, `Source:` and `Status:` lines in any order, then one
-  paragraph of text; an entry with no `Evidence:` or `Severity:` reads as unverified. A heading of
-  any other shape raises `findings-bad-entry`. `Evidence:` is one line copied verbatim from a passage an `About:` node
-  names; emphasis marks, quotation marks, case and line breaks do not count when it is compared.
-  `Severity:` is `high` (the feature would ship broken or contradict its spec), `medium` (a reader
-  or builder would trip on something missing) or `low` (wording or consistency); any other value
-  raises `findings-bad-severity`.
-- **Statuses.** `Status:` is `open`, `addressed <tokens>` (the nodes the change touched, in the
-  `About:` token forms; `addressed: <tokens>` reads the same), `unaddressed: <reason>` or
-  `dismissed: <reason>`. A missing or unknown value reads as open and is reported.
-- **Checks.** The app checks each entry against the documents, so no agent has to be trusted.
-  An entry is *unverified* when it has no `Evidence:` quote of at least three words, no
-  `Severity:` or no `About:` node that resolves; *stale* when its quote is in none of the passages
-  its `About:` nodes name; a *duplicate* when an earlier entry reports the same thing and is open
-  and verified, or addressed while this one brings no new evidence; otherwise *verified*. New
-  evidence is a quote that differs from the addressed entry's, or a quote that is in its passage
-  while the addressed entry's quote is gone, so a review can record a regression again. An
-  unaddressed or dismissed entry makes nothing a duplicate. Two entries report the same thing when
-  they point at the same place and at least five words, and three fifths of the smaller claim's
-  words, are shared. The place is the same file cited at lines at most 30 apart when both texts
-  lead with `path:line`; otherwise the same `Evidence:` quote, or (when neither cites a line) each
-  entry's first `About:` node among the other's nodes. The plan's `Implements:` tokens every
-  imported entry repeats never place two entries together, and one quote can show two problems,
-  so a shared quote alone is not enough. Only an open, verified entry is actionable: the Triage
-  count, a metaplan entry's revisit mark, the follow-up suggestions and the Address the findings
-  session count only those. An unaddressed entry waits for the reader to reopen it. An open stale
-  entry raises `findings-evidence-missing`.
-- **Import.** When a plan completes and its run review is written, each item under the review's
-  `## Open Findings` and `## Open Questions` headings is added as an open entry unless the ledger
-  already holds it: the same `Source:` line (the review heading, the stage and a 12-hex hash of
-  the item text), or the same finding in other words as any entry, whatever its status, so a
-  finding already addressed or dismissed is not raised again. Importing the same review twice
-  adds nothing. Its `About:` line names the stage and then the plan's `Implements:` tokens; it has
-  no `Evidence:` or `Severity:`, so it reads as unverified until a review of the feature checks
-  it. A standalone plan, or a plan whose feature cannot be read from its path, imports nothing.
-- **Review the feature.** The session that section 01 describes verifies the unverified entries
-  against the documents (it adds `About:`, `Evidence:` and `Severity:` to one that holds, and
-  dismisses one the documents already satisfy or another entry repeats, with the reason), and
-  appends entries with `Status: open`, the most specific `About:` nodes it can, a verbatim
-  `Evidence:` quote, a `Severity:` and either no `Source:` line or `Source: review <YYYY-MM-DD>`.
-- **Triage.** The reader dismisses a finding with a reason: one line of at most 200 characters
-  after control characters are removed, never empty, and reopens an unaddressed or dismissed one,
-  which sets it back to `open`. The Address the findings session (section 09) marks the others
-  `addressed` or `unaddressed`. The metaplan entry whose plan has not started
-  running, and that covers a heading an actionable finding is about, reads as "revisit before
-  writing" or "revisit before running" until its plan runs.
-- **Untrusted text.** Item text is written by agents. The title is the first 80 characters of the
-  text on one line, except for an imported item longer than that: its title is cut at the last
-  word boundary within 80 characters and ends in an ellipsis (a text with no space in its first 80
-  characters is cut at 80). The paragraph is the whole text on one line, and a paragraph that
-  starts with `#` gets a leading backslash, so a finding never creates a heading. The app shows
-  finding text, titles and reasons as plain text.
-- **Where the file lands.** Import runs in the daemon's host job against the main checkout, so
-  the new entries are an uncommitted change there, like the summaries the planner rebuilds. The
-  user commits them. Writes refuse a symlinked `findings.md` or a symlinked directory above it
-  (section 12, "Symlinks under `doc/`").
+- **Headings.** An entry is `## F-<n> <title>` and a group `## G-<n> <title>`, each n 1 or more and
+  unique in the file. Any other level-2 heading raises `findings-bad-entry`, and a repeated id
+  `findings-duplicate-id`. Metadata lines follow the heading, then the text: an entry's item text,
+  or a group's summary (the sort is asked for at most three sentences).
+- **Entry lines.** `Where:`, `Source:`, `Group:`, `Importance:`, `Status:`, `Decided-by:`,
+  `Note:`, `Sorted:` and `Pinned:`. `Note:` is one line of at most 200 characters that the sort
+  leaves on an entry it keeps open, saying what it found. `Sorted:` is a 12-hex hash of the entry
+  text the sort read: an entry without it, or whose text has changed since, is unsorted.
+- **Group lines.** `Importance:` and `Pinned:`. A `Group:` naming a group the ledger lacks reads
+  as ungrouped and raises `findings-unknown-group`. Neither a move nor the sort takes a group
+  past 200 entries.
+- **Importance.** `high`, `normal` or `low`; a missing value reads as `normal`. A group shows the
+  highest importance of its open members, or its own line when it is pinned or has none open.
+- **Where.** One place: a repository path with an optional `:line`, or `<plan slug> › <stage id>`.
+  A `Where:` naming a heading of one of the feature's product sections
+  (`doc/product/<f>/section_NN.md#<anchor>`) also puts the finding on that heading's Coverage row.
+- **Statuses.** `Status:` is `open`, `dropped` or `dropped: <reason>`, `closed: <reason>` or
+  `duplicate of F-<n>`. A missing or unknown value reads as open and raises `findings-bad-status`.
+  A reason is at most 200 characters; the citation a closure ends with is never cut.
+  `Decided-by:` names who set a status other than open: `claude` for the sort, the person's name
+  for an action on a hosted planner, `you` on a solo one, `claude (chat)` for a chat. Reopening
+  removes the line.
+- **Pinned.** `Pinned: yes` marks what a person decided. A reopened or moved entry is pinned, and
+  the sort never changes its group, importance or status. A group a person created, renamed or
+  regraded is pinned, and the sort never changes its title, summary or importance.
+- **Planned and done.** These are never written; the app derives them. An open entry named on the
+  `Resolves:` line of a plan of the same feature reads done when such a plan is done, else planned
+  while a plan that is not retired names it, else planned when a metaplan entry whose plan is not
+  written yet names it, else open. Plans count wherever they live, archive folders included.
+  `loom plan check` reports an id the ledger lacks (`findings-unknown-resolves`) on plans and
+  metaplans that are not locked.
+- **Import.** Each item under a run review's `## Open Findings` and `## Open Questions` headings
+  becomes an open entry. Its `Where:` is the first file the item's evidence names, else the
+  `path[:line]` its text starts with, else `<plan slug> › <stage id>`; a path counts only when it
+  is a file inside the repository reached through no symlink. An item under `## Open Questions`,
+  or starting with `spec-conformance:`, is `high`; every other one is `normal`. An item is skipped
+  when the ledger already holds its `Source:` line (the review heading, the stage and a 12-hex
+  hash of the item text) or the same finding in other words, whatever its status: the same place
+  (one path, with lines at most 30 apart when both name a line and any line when only one does, or
+  the same `<plan slug> › <stage id>`) and at least five shared words, three fifths of the smaller
+  claim's. Importing a review twice adds nothing. A standalone plan imports nothing.
+- **When import runs.** When a plan completes, in the daemon's host job. The planning server also
+  imports every run review of a feature that its ledger lacks, so earlier runs are listed too:
+  once at start, then when the watcher sees a change in the feature's plans folder or a run review
+  of one of its plans. A read-only server imports nothing, and loading a page imports nothing. A
+  plan file moved out of its feature folder to `doc/plans/archive/`, or deleted, no longer names
+  its feature, so the server does not import its review.
+- **Legacy keys.** A ledger holding `About:`, `Evidence:` or `Severity:` lines raises one
+  `findings-old-format` problem. Those lines are ignored; `addressed` reads as closed,
+  `unaddressed` as open and `dismissed` as dropped.
+- **Untrusted text.** Item text is written by agents. A title is at most 80 characters of the text
+  on one line, a longer one cut at a word boundary and ended in an ellipsis. Entry text is one
+  line, with a leading backslash when it starts with `#`, a backtick, `~` or a metadata key, so a
+  finding never creates a heading or forges a status. The app shows finding text, titles, notes
+  and reasons as plain text.
+- **Writes.** Every writer replaces the file whole and refuses a symlinked `findings.md` or a
+  symlinked directory above it (section 12, "Symlinks under `doc/`"). A page action is refused
+  when the file changed since the reader opened it. Changes are uncommitted on the checkout; the
+  user commits them.
 
 ## Cross-references
 
@@ -459,8 +472,10 @@ Section 09 gives the sessions their skills; these are the conventions the skills
 - A level-1 heading as the first line of every document.
 - In each product section: the back-link line, decisions under headings that name the topic,
   open questions under a heading named `Open questions` (section 01).
-- In each metaplan entry heading: the plan file name in backticks, before the plan exists.
-- In each plan: an `Implements:` line under the title; brief paths written out in full.
+- In each metaplan entry heading: the plan file name in backticks, before the plan exists. An
+  entry whose plan is to fix findings carries a `Resolves:` line.
+- In each plan: an `Implements:` line under the title, with a `Resolves:` line under it when the
+  plan fixes findings; brief paths written out in full.
 - Cross-references as relative links with GitHub anchors, or as `doc/` path tokens.
 - Stable headings: a session rewording a heading that summaries cite does so on purpose, since
   it costs a rebuild.

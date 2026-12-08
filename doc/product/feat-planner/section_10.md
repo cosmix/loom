@@ -44,7 +44,8 @@ on, so the session can tell too.
 Any number of passages, from either mode and from several documents, can be attached before one
 message is sent. Attaching never starts a session; sending does. When no chat is running, the
 first message with its attachments starts a refinement session with that message as its opening
-message (section 08, "Starting a chat"), and the sending browser takes authoring.
+message (section 08, "Starting a chat"), and the sending browser takes authoring. A first message
+carrying a findings chip starts a findings chat instead ("Triaging findings").
 
 The reviewer does not need to say where the passage is; the attachment says it. They write what
 they doubt in their own words: "this plan assumes the daemon is running; it should not".
@@ -78,7 +79,9 @@ separated:
 | `locked=<reason>`         | The document is locked: `running`, `done`, `retired`, `knowledge`, `brief`     |
 | `changed-since-selected`  | The document's hash changed between the selection and the send                 |
 
-- `<kind>` is `source` for document text or `summary` for a summary sentence.
+- `<kind>` is `source` for document text or `summary` for a summary sentence. An uploaded file
+  has its own header, and so does a findings scope: `[n] findings <ledger path> F-1,F-2` then
+  `group=G-3` for a group and the quoted chip label, over each entry's `F-<n> <text>`.
 - `<address>` is the document path and anchor as section 03 defines anchors, including
   `#stage:<id>` for a Stages panel selection; a summary sentence is addressed by its summary file
   and its sentence id (section 04).
@@ -257,53 +260,60 @@ hashes). The mark is document-level; a plan is settled together with its brief b
 
 ## Triaging findings
 
-The Findings page (section 11, "After a run") lists the feature's ledger. Each finding shows its
-state: open with its severity, being addressed, unverified (no quote checked against the documents
-yet), stale (its quote is no longer in the passage it is about), a duplicate of an earlier
-finding, addressed (with the nodes it changed), could not address (with the reason) or dismissed
-(with the reason). The page is a board of four lanes in the order a finding moves: To verify
-(unverified and stale), Yours to decide (open, being addressed and could not address), Addressed,
-and Set aside (dismissed and duplicate). Each lane says in plain words what its state means. To
-verify says that nobody has checked these findings yet, and that most come from a finished run's
-code review and so have no quote or severity. The page offers two sessions and four finding
-actions for the holding browser:
+The Findings page (`/f/<f>/findings`, section 11, "After plans complete") lists the feature's
+ledger in blocks: the entries not sorted yet, then each group by importance, then the entries in
+no group. A group shows its importance ("Important", "Worth doing", "Minor"), title, summary, the
+one place all its findings name when they share one, the runs they came from and how many are
+planned or closed by Claude. Each finding shows its whole text, the sort's note, its importance,
+its state when it is not open (planned or done with the plan, dropped, closed or duplicate with
+the reason), its `Where:` and the run and stage it came from. Tiles filter by Open, Planned, Done
+and Closed, which counts dropped, closed and duplicate entries. What Claude closed sits at the
+foot of its block under "Closed by Claude".
 
-- **Address the findings**, the action of Yours to decide, starts one team session for every
-  open, verified finding (section 09, `loom-plan:address-findings`): it edits the specs and plans
-  the findings are about and marks each finding addressed or could not address. While it runs the
-  button gives way to a status line, the draft team panel shows the team, and each finding it
-  works on reads "Being addressed".
-- **Verify with Claude**, the action of To verify, is the `Review the feature` offer under the
-  name of what it does there: it starts the review session that checks each unverified finding's
-  quote against the documents, adds the quote and a severity to one that holds, dismisses one the
-  documents already satisfy, and records new findings (section 09, `loom-plan:review`). It is
-  offered once a plan of the feature has started running; until then the lane says so. While the
-  ledger is empty the page's head offers `Review the feature` itself.
-- **Dismiss**, on a finding that is open, unverified or stale, takes a reason, required, one line
-  of at most 200 characters, and sets the finding to `dismissed: <reason>` without a session.
-- **Dismiss selected** does the same for several findings at once, for a reader who may triage.
-  Each card in To verify and in Yours to decide has a checkbox, and each of those lanes has a "Select all in" row. While
-  anything is selected a bar under the board says how many, and offers Dismiss N selected and
-  Clear selection. Dismiss opens one reason form whose reason is recorded on every selected
-  finding, and the page sends one request, `POST /api/findings/status-many` with the feature,
-  the ids, the ledger hash and the status. The request names 1 to 200 distinct ids and applies
-  them to one read of the ledger in one save; an id the ledger does not hold or a repeated id
-  answers 400 and writes nothing. The route is open to the same people as the single-finding
-  route (the triage permission of the collaboration spec, section 02). One request carries every
-  id because each write changes the ledger hash the next write would have to send. A selection
-  is cut to the findings still in those lanes when the ledger reloads.
-- **Reopen**, on a finding that could not be addressed or was dismissed, sets it back to `open`
-  without a session. An unaddressed finding stays out of every address run until it is reopened
-  (the reason is often a choice to make or a locked plan); once reopened and verified, the next
-  Address the findings run takes it. No action that writes a status is offered while an address
-  run works.
-- **Open the passage** is a link in the finding's dialog, on every finding that has not been set
-  aside by the reader or left unaddressed (open, being addressed, unverified, stale, addressed
-  and duplicate). It opens the first document passage the finding's About line names, so the
-  reader can check the quote of an unverified or stale finding against the text without
-  searching.
+The same actions work at three scopes:
 
-Finding titles, text, quotes and reasons are shown as text, never as markup.
+| Scope       | Chosen by          | Actions                                                      |
+| ----------- | ------------------ | ------------------------------------------------------------ |
+| One finding | its row            | Discuss in chat, Plan a fix, Drop, Move to group, Reopen     |
+| A selection | ticks, any blocks  | Discuss in chat, Plan a fix, Drop, Move to group             |
+| A group     | its block          | Discuss in chat, Plan a fix, Drop; Rename and importance in its menu |
+
+The two blocks that are no group offer Discuss in chat and Drop. A group's actions take its open,
+planned and done findings, and Plan a fix and Drop leave out the done ones, so a group Drop never
+overwrites a closure. Reopen is offered on a dropped, closed or duplicate finding. While an
+important group is open, the head's Discuss in chat takes the open findings of every one.
+
+- **Discuss in chat** opens the chat with the scope as one chip ("G-3 · 6 findings", "3 findings"
+  or "F-12") and sends nothing. Pressing it again for the same scope adds no second chip; a
+  message already holding as many attachments as it can is refused with a note.
+- **Plan a fix** does the same and, when nothing is typed, writes "Write a follow-up plan that
+  fixes these." in the composer, ready to send or edit.
+- Sending a first message with the chip starts a chat with `loom-plan:findings` (section 09).
+  The server reads the entries from the ledger of the chip's own feature, and a chat of another
+  feature refuses it.
+- **Drop** asks for one optional reason and sets `dropped` on the whole scope in one request.
+- **Reopen** sets `open` and pins the entry.
+- **Move to group** moves into an existing group or a new one the reader names, and pins every
+  moved entry. A destination that would pass 200 findings is disabled.
+- **Rename** and the importance choices change a group's title, summary or importance and pin it.
+- **Sort now** asks for a sort (section 04, "The findings sort"). The page shows "Sorting" while
+  one is queued or running, why the last one failed, or that sorting is off.
+
+Every action depends on the ledger and the reader's role alone, never on the feature's plans or
+offers. A reader whose role cannot triage sees no action. A reader who can, while an action cannot
+run (a read-only server, another person authoring, the ledger not yet read), sees the button
+disabled with the reason.
+
+The writes are five routes, each requiring the triage permission (the collaboration spec,
+section 02). `POST /api/findings/status` and `/api/findings/status-many` take `open` or `dropped`
+with an optional reason. `/api/findings/move` takes ids and an existing `G-<n>`, or `new` with a
+title. `/api/findings/group` takes a group id and any of title, summary and importance.
+`/api/findings/sort` takes the feature. A request over several findings names 1 to 200 distinct
+ids and writes all or nothing: an unknown or repeated id, or a group that would pass 200 entries,
+answers 400. Every write but the sort carries the hash of the ledger the reader opened, and a
+ledger that changed since answers with a conflict and writes nothing.
+
+Finding titles, text, notes and reasons are shown as text, never as markup.
 
 ## Refinement after plans ran
 

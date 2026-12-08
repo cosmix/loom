@@ -224,13 +224,9 @@ new session briefed for that step and that document (section 09).
 A finished feature has no primary offer. `Plan follow-ups` is its secondary offer, started from
 `/new` with the feature picked as a Follow-up (section 11, "After plans complete").
 
-`Review the feature` is a secondary offer on any feature with a plan running or done. It starts
-one interactive session that verifies the findings imported from run reviews, asks what the
-reader saw (running the feature, reading code, reading a run review), reads code and documents
-without writing them, and records findings in `doc/plans/<f>/findings.md` (section 03).
-`Address the findings` starts a team session that edits the specs and plans the open, verified
-findings are about (section 09). The Findings page owns both offers, so no other screen draws
-them. (My call.)
+Findings are no offer. Their actions belong to the Findings page and depend on the ledger
+(section 03) and the reader's role alone, so a feature whose plans are all archived or retired
+keeps every one (section 10, "Triaging findings").
 
 Offer labels are short, and the sentence beside the button explains what it does:
 
@@ -245,7 +241,6 @@ Offer labels are short, and the sentence beside the button explains what it does
 | Pressure-test a plan          | `Pressure-test <slug>`         |
 | Start a run                   | `Start a run`                  |
 | Plan follow-ups               | `Plan follow-ups`              |
-| Review the feature            | `Review the feature`           |
 | Draft all sections or plans   | `Draft all with a team`        |
 
 **Plan authoring gate.** Writing a plan or drafting all missing plans requires a settled
@@ -287,12 +282,10 @@ Hints appear in this order:
 1. A settled document that was revised.
 2. A document whose stub changed since it was settled.
 3. A plan whose upstream sections changed since it was settled.
-4. A metaplan entry to revisit: its plan has not started running (unwritten, or written without a
-   lifecycle prefix), and open, verified findings name a heading it covers or its plan
-   implements.
-5. A written draft section or plan to settle, in spine order.
-6. A heading of a settled section that no metaplan entry, plan or stage covers.
-7. One hint carrying the count of open, verified findings, which opens the Findings page.
+4. A written draft section or plan to settle, in spine order.
+5. A heading of a settled section that no metaplan entry, plan or stage covers.
+6. One hint, "Decide n findings", counting the open groups of high importance and the open
+   ungrouped findings of high importance. It opens the Findings page.
 
 **The frontier starts no session.** A hint is a link; an offer is the only thing that opens a
 session, and it keeps its own owner (above). (My call.)
@@ -305,12 +298,10 @@ Two pages join the feature's screens, each with a spine row (vision, "The screen
   the vision's rows, the headings of each written section, the metaplan entries, the plans with
   their stages, and the findings, in columns. Selecting a card highlights its lineage across the
   columns. Filters are All, Uncovered, Changed since settled and Open findings.
-- **Findings**, `/f/<f>/findings`, lists the ledger's findings as four lanes in the order a finding
-  moves (To verify, Yours to decide, Addressed, Set aside). Each shows what it concerns, its
-  quote, its severity and its state (section 10, "Triaging findings"). The page's actions are
-  Verify with Claude (the `Review the feature` offer), Address the findings and, on a finding,
-  Dismiss (with a reason, singly or for several selected findings at once), Reopen (on one that
-  could not be addressed or was dismissed) and Open the passage.
+- **Findings**, `/f/<f>/findings`, lists what the runs left undone, in groups, filtered by Open,
+  Planned, Done and Closed. A finding, a selection or a group can be discussed in chat, planned as
+  a fix or dropped; one finding or a selection can also be moved to another group, and a set-aside
+  finding reopened (section 10, "Triaging findings").
 
 ## Where a feature opens
 
@@ -360,13 +351,13 @@ checklists but no offers.
 
 ## Open questions
 
-- Seven decisions in this section still carry a `(My call.)` marker and wait on the reader:
+- Six decisions in this section still carry a `(My call.)` marker and wait on the reader:
   open questions not making a section a gap ("Product sections"); what the pressure-test line
   records, and an edit after a test not marking the plan untested ("Pressure tests"); settling
-  with open marks only asking for confirmation ("Document maturity"); the Findings page owning
-  its two offers ("What the app offers"); hints starting no session ("The frontier"); and
-  dismissals lasting only for the browser session ("Skipped and reordered steps"). The reader
-  can confirm each one, change it, or drop it. Recommendation: confirm all seven as written.
+  with open marks only asking for confirmation ("Document maturity"); hints starting no session
+  ("The frontier"); and dismissals lasting only for the browser session ("Skipped and reordered
+  steps"). The reader can confirm each one, change it, or drop it. Recommendation: confirm all
+  six as written.
 
 ## Out of scope for this section
 

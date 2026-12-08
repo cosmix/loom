@@ -87,36 +87,49 @@ describe("the coverage topic body", () => {
 });
 
 describe("the findings topic body", () => {
-  it("names the two sessions, the dismiss actions and every state without live data", async () => {
-    render(<FindingsHelp />);
+  it("names the sort, the scopes, the actions and every tile without live data", async () => {
+    const { container } = render(<FindingsHelp />);
     await Promise.resolve();
 
-    expect(screen.getByRole("heading", { name: "Sessions and actions" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "State" })).toBeTruthy();
+    for (const title of [
+      "What lands here",
+      "Sorting",
+      "What you can act on",
+      "Actions",
+      "The tiles",
+    ]) {
+      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    }
     for (const name of [
+      "Closed by Claude",
+      "Sort now",
+      "plan.findings_sort",
+      "One finding",
+      "A selection",
+      "A group",
+      "Discuss in chat",
+      "Plan a fix",
+      "Drop",
+      "Move to group",
+      "Open",
+      "Planned",
+      "Done",
+      "Closed",
+    ]) {
+      expect(screen.getByText(name, { selector: "dt" })).toBeTruthy();
+    }
+    for (const name of [
+      "Review the feature",
+      "Plan this",
+      "Fold into entry",
       "Address the findings",
       "Verify with Claude",
-      "Select and dismiss",
       "Dismiss",
-      "Open the passage",
     ]) {
-      expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+      expect(screen.queryByText(name)).toBeNull();
     }
-    for (const name of [
-      "Open",
-      "Being addressed",
-      "Unverified",
-      "Stale",
-      "Duplicate",
-      "Addressed",
-      "Could not address",
-      "Dismissed",
-    ]) {
-      expect(screen.getAllByText(name).length).toBeGreaterThan(0);
-    }
-    expect(screen.queryByText("Review the feature")).toBeNull();
-    expect(screen.queryByText("Plan this")).toBeNull();
-    expect(screen.queryByText("Fold into entry")).toBeNull();
+    expect(container.textContent).toContain("Resolves:");
+    expect(container.textContent).not.toMatch(/evidence|severity|to verify|\blanes?\b/i);
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(globalThis.WebSocket).not.toHaveBeenCalled();
   });

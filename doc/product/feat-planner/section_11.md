@@ -401,49 +401,47 @@ the build is right and the section is wrong, it edits the section to match and r
 question. The run review (`REVIEW-<plan file stem>.md`, section 03) lists those decisions and
 questions under `## Spec Conformance`, then the stage-level `## Open Questions` and
 `## Open Findings`: reviewer suggestions no stage implemented and entries deferred during the run.
-Each bullet names the stage and its id.
+Each bullet names the stage and its id, and a bullet whose memory entry recorded file references
+ends with up to three of them, `(evidence: path:line, …)`.
 
-When a plan completes, the server imports the review's `## Open Findings` and `## Open Questions`
-items into the feature's findings ledger, `doc/plans/<f>/findings.md` (a plain Markdown file of
-`## F-<n>` entries with About, Evidence, Severity, Source and Status lines, section 09,
-"`loom-plan:review`"). An item the ledger already holds, as the same entry or the same finding in
-other words, whatever its status, is not added twice, and a standalone plan imports nothing. The import
-runs in the host job on the main checkout, so `findings.md` is an uncommitted change there, like
-the summaries the planner rebuilds; the user commits it. The run review stays the immutable
-evidence; the ledger holds where each finding stands.
+When a plan completes, the review's `## Open Findings` and `## Open Questions` items are imported
+into the feature's findings ledger, `doc/plans/<f>/findings.md`, each with one place and an
+importance (section 03, "The findings ledger"). An item the ledger already holds, as the same
+entry or the same finding in other words, whatever its status, is not added twice, and a
+standalone plan imports nothing. The import runs in the host job on the main checkout, so
+`findings.md` is an uncommitted change there, like the summaries the planner rebuilds; the user
+commits it. The planning server also imports the reviews of earlier runs. The run review stays the
+immutable evidence; the ledger holds where each finding stands.
+
+**The sort.** Imported entries are grouped, graded and, where the tree or a plan plainly settles
+them, closed by a background session, which by default runs when a reader who may triage opens the
+feature (section 04, "The findings sort"). Import itself calls no model, so a run never waits on
+one. Unless sorting is off, a plan turning done also rechecks the open findings. Sorting never blocks the page: until
+it runs, or when it fails, the entries are listed as "Not sorted yet" with every action.
+
+**The completion line.** The Findings row of the feature's overview ledger says what the newest
+completed run left open ("Left 3 groups to look at, 1 important", an ungrouped finding counting
+as a group) and links to the Findings page.
 
 A finished feature, where every metaplan entry's plan is done, has no primary offer (section
 01) and has no page of its own: it opens where an unfinished feature opens (section 05, the
 landing rule), and its metaplan page says every plan is done. Follow-ups start on `/new` (section 08):
-Follow-up with the feature picked lists the ledger's actionable findings (open and verified) and questions as suggestions
-under the field, and Start sends the typed text, with any picked suggestions, to the
+Follow-up with the feature picked lists the ledger's important open groups and ungrouped
+findings as pills under the field, and Start sends the typed text, with what was picked, to the
 `Plan follow-ups` session (`loom-plan:metaplan`, section 09). The session appends entries to
 `doc/plans/<f>/index.md` under a `## Follow-ups` heading and leaves finished entries unchanged;
 the entries keep the level-2 entry form (section 01). Once an entry has no plan, step 4's gap offers `Write plan <slug>` and drives
 the rest. Work that is no follow-up of the feature is a new feature, started from the home page.
 
-**The Findings page.** `/f/<f>/findings` is a board of four lanes in the order a finding moves:
-To verify, Yours to decide, Addressed and Set aside. Each lane says what its state means and owns
-the action for it: Verify with Claude under To verify, Address the findings under Yours to decide.
-A card shows the finding's id, severity, title and first About node; a press opens the finding in a
-dialog with its evidence quote, its About nodes as links, its state, and the actions of section 10,
-"Triaging findings" (Dismiss with a reason, Reopen, Open the passage). The cards of To verify and
-Yours to decide can be selected and dismissed together with one reason. The spine's Run group links
-to the page with the count of open, verified findings.
+**The Findings page.** `/f/<f>/findings` lists the ledger's groups and findings with the actions
+of section 10, "Triaging findings". Its standfirst reads "What the runs left undone, sorted by
+Claude. Discuss a group, plan a fix, or drop it.", or "Nothing waits for you." with nothing open,
+and an empty ledger reads "Nothing left over. When a run finishes, what its reviewers flagged and
+nobody fixed is sorted and listed here." The spine's Findings row, at the foot of Plans, links to
+the page with the count of open findings.
 
-**Review the feature.** Once any plan of the feature is running or done, a secondary offer,
-`Review the feature` (`loom-plan:review`, section 09), is available at any time, not only when
-the feature is finished. On the Findings page it is the To verify lane's Verify with Claude. The
-session verifies the ledger's unverified entries against the
-documents, asks what the user saw, reads code and documents without writing them, and appends
-findings with evidence and severity to the ledger. Reviewing after wave 1 therefore feeds the plans
-of wave 2.
-
-**Revisit before writing.** An open, verified finding whose About names a heading a metaplan entry covers
-marks that entry "revisit before writing" while its plan is unwritten,
-or "revisit before running" while the plan is written and has not started. The mark names the
-finding ids; the author reads them before the plan is written or run. An entry whose plan is
-running or done carries no mark: its follow-ups are new entries.
+**What a fix plan changes.** A follow-up plan names the findings it fixes in its `Resolves:` line.
+They read planned while it is not done and done once it is (section 03).
 
 Another offer stays on the metaplan page while any written plan remains:
 
