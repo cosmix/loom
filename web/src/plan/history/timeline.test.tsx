@@ -89,7 +89,8 @@ it("loads older groups when the end of the first page scrolls into view", async 
   await screen.findByRole("button", { name: "Load older versions" });
   expect(screen.getAllByRole("checkbox")).toHaveLength(50);
   act(() => intersect?.());
-  await screen.findByText("Repository change");
+  // The Kind filter lists "Repository change" before any row does, so wait for the row itself.
+  await screen.findByRole("checkbox", { name: /^Select Repository change/ });
   expect(screen.getAllByRole("checkbox")).toHaveLength(51);
   expect(
     request.mock.calls.map(([url]) => new URL(url, "http://localhost").searchParams.get("before")),
@@ -111,10 +112,10 @@ it("starts from the newest page for each filter and retains known people", async
   renderPanel();
   await screen.findByText("Ada");
   fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "claude_turn" } });
-  await screen.findByText("Claude turn");
+  await screen.findByRole("checkbox", { name: /^Select Claude turn/ });
   expect(screen.getByText("· Chat chat-1")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Person"), { target: { value: "ada" } });
-  await screen.findByText("Claude turn");
+  await screen.findByRole("checkbox", { name: /^Select Claude turn/ });
   const queries = request.mock.calls.map(([url]) => new URL(url, "http://localhost").searchParams);
   expect(
     queries.map((query) => [query.get("kind"), query.get("person"), query.get("before")]),
