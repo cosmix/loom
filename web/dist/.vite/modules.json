@@ -64,6 +64,9 @@
   "node_modules/@radix-ui/react-use-layout-effect/dist/index.mjs",
   "node_modules/class-variance-authority/dist/index.mjs",
   "node_modules/clsx/dist/clsx.mjs",
+  "node_modules/cn/dist/engine.js",
+  "node_modules/cn/dist/index.js",
+  "node_modules/cn/dist/tables.js",
   "node_modules/get-nonce/dist/es2015/index.js",
   "node_modules/lucide-react/dist/esm/Icon.mjs",
   "node_modules/lucide-react/dist/esm/context.mjs",
@@ -469,11 +472,6 @@
   "node_modules/mermaid/dist/chunks/mermaid.core/diagram-YR4HJLHV.mjs"
  ],
  "assets/dist.js": [
-  "node_modules/cn/dist/engine.js",
-  "node_modules/cn/dist/index.js",
-  "node_modules/cn/dist/tables.js"
- ],
- "assets/dist2.js": [
   "node_modules/@braintree/sanitize-url/dist/constants.js",
   "node_modules/@braintree/sanitize-url/dist/index.js"
  ],
@@ -957,6 +955,8 @@
   "src/components/stage-token-lanes.tsx",
   "src/components/stage-tokens.tsx",
   "src/components/statistics/states.tsx",
+  "src/components/statistics/stats-loading.css",
+  "src/components/statistics/stats-loading.tsx",
   "src/components/terminal/emulator.ts",
   "src/components/terminal/fonts.ts",
   "src/components/terminal/history-labels.ts",

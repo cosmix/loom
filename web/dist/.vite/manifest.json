@@ -25,8 +25,7 @@
     "name": "button",
     "imports": [
       "_rolldown-runtime.js",
-      "_react.js",
-      "_dist.js"
+      "_react.js"
     ]
   },
   "_chunk-2Q5K7J3B.js": {
@@ -83,7 +82,7 @@
     "imports": [
       "_chunk-QDWOWVBQ.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist2.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -227,7 +226,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist2.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -337,10 +336,6 @@
   },
   "_dist.js": {
     "file": "assets/dist.js",
-    "name": "dist"
-  },
-  "_dist2.js": {
-    "file": "assets/dist2.js",
     "name": "dist",
     "imports": [
       "_rolldown-runtime.js"
@@ -357,7 +352,6 @@
       "_rolldown-runtime.js",
       "_react.js",
       "_router.js",
-      "_dist.js",
       "_button.js",
       "_visible-controls.js"
     ],
@@ -400,7 +394,6 @@
       "_router.js",
       "_zod2.js",
       "_provider.js",
-      "_dist.js",
       "_button.js",
       "_doc-heading.js",
       "_visible-controls.js"
@@ -519,7 +512,6 @@
       "_store.js",
       "_zod2.js",
       "_provider.js",
-      "_dist.js",
       "_button.js",
       "_doc-heading.js",
       "_heading-parts.js",
@@ -617,7 +609,6 @@
       "_react.js",
       "_atomWithStorage.js",
       "_router.js",
-      "_dist.js",
       "_button.js",
       "_flow.js"
     ],
@@ -755,7 +746,6 @@
       "_store.js",
       "_zod.js",
       "_zod2.js",
-      "_dist.js",
       "_button.js",
       "_help-shortcuts.js",
       "_flow.js"
@@ -1477,7 +1467,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist2.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -1733,7 +1723,7 @@
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
       "_flow.js",
-      "_dist2.js"
+      "_dist.js"
     ]
   },
   "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs": {
@@ -1993,7 +1983,6 @@
       "_pen-line.js",
       "_markdown.js",
       "_settle-glyph.js",
-      "_dist.js",
       "_circle-slash.js",
       "_file-pen.js",
       "_person-avatar.js",
@@ -2212,7 +2201,6 @@
       "_heading-parts.js",
       "plan.html",
       "_visible-controls.js",
-      "_dist.js",
       "_file-pen.js",
       "_api.js"
     ]
