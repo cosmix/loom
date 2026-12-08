@@ -219,13 +219,6 @@ A vitest test that fakes only `setTimeout` and `clearTimeout` (`vi.useFakeTimers
 
 `open_question_counts` (`loom/src/plan_server/review/questions.rs`) covers every settleable kind: vision, product section, metaplan and plan. Dropping one leaves its heading, tree row and attention bar silent while the Mark settled dialog still lists the questions. The dialog (`web/src/plan/trace/settle-confirm.tsx`) draws open questions with `OTHER_GLYPHS.openQuestions` (MessageCircleQuestion) and My calls with `Flag`, the glyphs of the heading chips. `CircleHelp` is the app's Help glyph (`OTHER_GLYPHS.help`); never use it for an open question.
 
-## Findings Board Test Gotchas
-
-- A finding card's title is a span inside the card's button, so the only title headings on the page are the dialog's and `getByRole("heading", { name: title })` is unambiguous.
-- Accessible names of adjacent spans carry no spaces ("Title of F-4Two"), so a regex must not put `\b` after an id.
-- `.plan-button` on a router `Link` needs its own `display: inline-flex`, or the glyph stacks above the label.
-- The overview ledger's `LedgerRow` puts a `{" "}` between label and content, because `textContent` assertions with `\b` read "Findings1 open" otherwise.
-
 ## Web Commands Run From `web/`
 
 Run web scripts as `bun run --cwd web <script>` or `cd web && bun run <script>`, never
@@ -241,7 +234,23 @@ A UI job brief names `lucide-react` (`web/package.json`) for any icon it asks fo
 - **Render in a real browser, and know what a stage can run.** jsdom has no layout and loads no stylesheets, so clipping, container positioning, overflow and token imports are invisible to it (the mistakes are in [Planner Hosted Review Delivery](../mistakes/planner-hosted-review-delivery.md)). Inside a stage sandbox the pinned headless Chrome cannot start (`process_singleton` socket denied) and `/usr/bin/google-chrome` aborts. What worked: `playwright-core` with `chrome-headless-shell` from `~/.cache/ms-playwright` and `HOME=$TMPDIR`; the stage's `XDG_CACHE_HOME` makes Playwright look for its own build there, so a scratch directory with a symlink named for the wanted build and `PLAYWRIGHT_BROWSERS_PATH` pointing at it lets `scripts/plan-screens.sh` run. `plan-screens.sh` serves the binary's embedded `web/dist`, which a stage must not rebuild, so uncommitted web changes show only through a throwaway Vite page mounting the component over a seeded Jotai store, with the server and the browser in one Bash call (`oxfmt` needs `--ignore-path=.prettierignore` inside `.worktrees`). Hosted-only screens can be shot on a solo server by a `routeWebSocket` rewrite of the hello frame (`server.hosted.open=true`, `you.person`). Stop a Vite server with `VP=$!; kill $VP`, never `pkill -f`.
 - **`scripts/hosted-journeys.sh` runs outside the stage sandbox.** Every hosted planner exits at start because `fs/locking.rs` hard-codes `/tmp/loom-plan-locks-<uid>` outside tests, which is read-only there, so all 19 journeys fail before their first step. That is an environment limit; a host run is the proof ([concerns](../concerns/planner-rooms-and-reviews-followups.md#not-yet-run-outside-the-sandbox)).
 - **Floating surfaces and containers.** What floats out of a clipped box is `position: fixed` and measured, or portaled, and a size container never wraps a fixed child ([room composer](../architecture/planner-room-panel-and-inbox-ui.md#room-composer)). In a grid, an item that holds a scrolling `code` needs `min-width: 0`, or it grows past the pane and pushes its sibling button off screen (`settings/web-fetch.css` `.ps-command`).
-- **Help scenes live in `plan.html`**, whose `bundle-rules.json` forbids the room-composer, request-picker and inbox chunks, so a help scene is built from the people UI's own light parts (`RingedAvatar`, `PersonTag`, `PlaceLine`) and the rest is a definitions body. The Findings help drops the Groups and Lanes list because the specimen already draws the four lanes with their descriptions.
+- **Help scenes live in `plan.html`**, whose `bundle-rules.json` forbids the room-composer, request-picker and inbox chunks, so a help scene is built from the people UI's own light parts (`RingedAvatar`, `PersonTag`, `PlaceLine`) and the rest is a definitions body.
 - **Live regions stay mounted.** A polite region that appears with its text is not announced; mount it empty outside the conditional that shows the count, and keep it a sibling that a modal's `aria-hidden` pass will hide with the rest of the page.
 - **Accessible names.** A control's name that adds the visible name (`<name>, Account menu`) breaks tests that look it up by exact name: search first, update the frozen lookups through a dispute, and make new tests match by regular expression. Two lookalike controls get distinct names (`Copy <command>`, `Select F-n: <title>`). A sibling element repeating a trigger's `aria-label` makes some readers say it twice.
 - **Raw pixel sizes** with no token stay as documented exceptions in `ui/DESIGN.md` (the 36px nickname field and 34px account rows, because the control-height token is 28px); a value that has a token uses it.
+
+## Findings Page Test Gotchas
+
+- A new required `TraceView` field breaks every test that builds a literal or serves one to `loadTrace` (`findings-page.test.tsx` `traceOf`), and `help/sample-trace.ts` parses at import.
+- A new `plan.*` config key breaks row pins in both `components/settings-plan-section.test.ts` and `settings-model.test.ts`, plus `user_config/tests.rs` `assert_default_value`.
+- Await an element only the awaited state renders (a row's own checkbox). Text that a filter `<option>` or the standfirst already shows passes before the load and fails only under full-suite load.
+- `.plan-button` on a router `Link` needs its own `display: inline-flex`, or the glyph stacks above the label.
+- The overview ledger's `LedgerRow` puts a `{" "}` between label and content, because `textContent` assertions with `\b` read "Findings1 open" otherwise.
+- `scripts/plan-journeys-kit.mjs` `repeatedLabels` compares `innerText` and skips `.maps-actions button`, so per-row action containers keep that class.
+
+## Planner Server Test Gotchas
+
+- A hosted test context with no configured superowner raises the first person checked to Superowner, so a "viewer" passes every access check; set `config.superowners` to another name (`hosted/membership/levels.rs`).
+- `interrupted_session` (`collab/rooms/tests/sessions.rs`) leaves a queued "keep me" message that is the head on relaunch; withdraw it when the test is about the head's attachments.
+- `tests/plan_session_bridge_core_contracts/hooks.rs` pins the summary auto-deny text literally, which is why a sort has its own `SORT_DENY` (`plan_session/permission.rs`).
+- A ledger writer cannot be probed through the CLI inside a stage (`/tmp` plan lock); drive it through the lib test binary, which uses `TMPDIR`.

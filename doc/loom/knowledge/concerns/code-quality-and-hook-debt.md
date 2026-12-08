@@ -220,9 +220,6 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 - Adjudication prompt builders re-inline the `## Dispute` header: `push_dispute_header`
   (`orchestrator/adjudication/prompt/criterion.rs:310`) exists, but `findings.rs:64`, `impact.rs:66`,
   `integrity.rs:61`, `contract.rs:252` and `freeze_refusal_evidence.rs:62` do not call it.
-- The planner spine's Findings well counts `decided = findings.length - openCount`
-  (`web/src/plan/feature/spine-instruments.ts:79`), so unverified, stale and duplicate open
-  findings read as decided once `openCount` counts only actionable ones.
 - The design record for the chat background line (`ui/DESIGN.md`, Chat) was not in this tree to
   check against the widened `waitsOnBackground` condition; compare it when the file is next edited.
 
@@ -321,3 +318,18 @@ Reviewer suggestions with no behaviour at stake.
 - `fs/permissions/state_root.rs` still strips deny rules older loom versions wrote, an exception to the no-compatibility rule to keep or remove.
 - `.gitignore` and `git-add-guard` no longer cover `.work`, so a leftover `.work/admin.token` (stale) can be staged; operators should delete leftover `.work/` directories.
 - Test gaps: `git/worktree/main_identity_tests.rs` asserts only `is_ok()` for the discovered pair; `daemon/server/dispute_kinds_tests.rs` no longer covers the socket serve path; `tests/integration/hooks_skill_trigger_evidence.rs` still names `skill_index.rs` in a message; `signals/tests_doctrine_waiting.rs` lets a pinned phrase and its test constant change together; `verify/criteria/confine_host_tests.rs` copies the whole test binary per run (a hard link would do); `escapees_tests.rs` starts the full debug binary inside a 1 s criterion timeout, so confirm its two timeout tests run without `SKIP`.
+
+## Proposals From Recurred Mistakes: Rustdoc, Removed Tests, Repeated Full Checks
+
+- **A private intra-doc link in a public doc comment** failed the commit hook a third time ([verification-v2](../mistakes/verification-v2-delivery.md)). Proposal: `loom check --static` runs `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps` for Rust stages, or the generated fix brief names it whenever the diff touches doc comments.
+- **A fix that removes a function took its tests with it**, because the brief said "never delete a test" and nothing about tests of removed code ([earlier](../mistakes/planner-review-fixes.md#removing-a-page-removed-tests-of-behaviour-it-shared)). Proposal: the subagent preamble tells a worker removing code to move its assertions to the replacement or report them for `dispute-integrity`.
+- **The full suite ran twice mid-stage** while review findings were certain to change the code, and the operator objected ([gate runs](../mistakes.md)). Proposal: `loom check` without `--criterion` or `--static` warns when the stage already has a passing full run on a tree that review has not closed; until then, use module tests and static checks mid-stage and leave the full suite to completion.
+
+## Stage Practice Limits Seen Running the Planner Plans
+
+- `subagent-verify-guard` blocks a project-wide `bun run typecheck` in a subagent even when its brief asks for it; `cd web && bunx tsc --noEmit -p tsconfig.app.json` is allowed and checks the app with its tests.
+- A full disk shows as `ld terminated with signal 7 [Bus error]`: check `df` before the code. `loom/target/debug/incremental` grows to several GB; `CARGO_INCREMENTAL=0` or `cargo clean` frees it.
+- In a shared worktree another unit has left uncompilable, verify one unit by building `git archive HEAD` plus that unit's diff in `$TMPDIR` with its own `CARGO_TARGET_DIR`.
+- `AskUserQuestion` in a stage moves it to `WaitingForInput`; queued `stage commit` and `stage block` requests processed in that state are refused and must be filed again.
+- Open: the orchestrator loop stopped ticking after a review fix round and a queued check request was never processed. `loom subagents watch` exited 5 ("no exact SubagentStart row") for four Claude workers that had handed back; the task notifications were the only completion signal. Neither is diagnosed.
+- `plan_session_confinement` real-sandbox tests print SKIP and pass where `srt` cannot nest, so a green run in a stage proves no confinement.

@@ -167,10 +167,10 @@ gap, `Ready`, or `ReadyAllDone`. Rules the contracts pin:
 Problem codes (`problems.rs`): `bad-feature-name`, `broken-reference`, `broken-brief-reference`, `doc-missing`, `duplicate-plan-slug`,
 `implements-anchor-missing`, `implements-broken`, `implements-duplicate`, `implements-missing`, `metaplan-entry-foreign-plan`,
 `metaplan-entry-without-plan`, `missing-title`, `needs-feature`, `stage-line-unknown`, `stray-plan-copy`, `unlisted-section`,
-`vision-table-unreadable`, and the trace codes `covers-bad-token`, `covers-anchor-missing`, `settled-bad`, `settled-duplicate`, `about-unresolved`,
-`findings-bad-entry`, `findings-duplicate-id` and `findings-bad-status` (`problems/trace.rs`, `trace::collect`; each feature's `trace.problems` is appended by `problems::collect`, and the trace build leaves locked documents out). A locked document reports none; a stray copy is reported wherever it is.
+`vision-table-unreadable`, and the trace codes `covers-bad-token`, `covers-anchor-missing`, `settled-bad`, `settled-duplicate`,
+`findings-bad-entry`, `findings-duplicate-id`, `findings-bad-status`, `findings-old-format`, `findings-unknown-group` and `findings-unknown-resolves` (`problems/trace.rs`, `trace::collect`; each feature's `trace.problems` is appended by `problems::collect`, and the trace build leaves locked documents out). A locked document reports none; a stray copy is reported wherever it is.
 
-Edge links between the documents are heading-level: an anchored `Implements:` token, a `Covers:` line and an `About:` line name headings. The concept page's `ImplementsView` (`SectionLink`) and `implemented_by` stay section-level, so a plan that implements one heading of a section links the whole section there; the heading-level edges are in the trace.
+Edge links between the documents are heading-level: an anchored `Implements:` token, a `Covers:` line and a finding's `Where:` on a spec section name headings. The concept page's `ImplementsView` (`SectionLink`) and `implemented_by` stay section-level, so a plan that implements one heading of a section links the whole section there; the heading-level edges are in the trace.
 Cross-reference extraction masks fenced code (`fence_mask`).
 
 ## `loom plan check`
@@ -189,7 +189,7 @@ What a planning session is told: the `loom-plan` plugin, the brief, the opening 
 
 ## Layout and one-source rules
 
-`plan-plugin/` at the repository root holds `.claude-plugin/plugin.json` (name `loom-plan`), `skills/` (`brainstorming`, `vision`, `section`, `metaplan`, `plan`, `refine`, `kickoff`, `knowledge`, `summaries`, `review`, `address-findings`) and `agents/` (`summary.md`, `overview.md`). The `review` skill (`loom-plan:review`, the Review the feature offer) verifies and records findings in `doc/plans/<f>/findings.md` and writes nothing else; the `address-findings` skill drives the Address the findings team ([planning trace](planning-trace.md#address-run)). It is embedded as `PLAN_PLUGIN` by `loom/build/assets.rs` beside `CLAUDE_COMMANDS` and the skills; the walker admits the `.claude-plugin` dot-directory only under that root. `install_all` never installs it: a session gets it only through the per-session copy below (see "Loom Assets Outside ~/.claude Need a Plugin" in [guidance-channels-and-plugin-scope](../conventions/guidance-channels-and-plugin-scope.md)).
+`plan-plugin/` at the repository root holds `.claude-plugin/plugin.json` (name `loom-plan`), `skills/` (`brainstorming`, `vision`, `section`, `metaplan`, `plan`, `refine`, `kickoff`, `knowledge`, `summaries`, `findings`, `sort-findings`) and `agents/` (`summary.md`, `overview.md`). The `findings` skill drives a chat started from a findings chip and `sort-findings` the background sort ([planner findings](planner-findings-selection-and-import.md#the-findings-chat)). It is embedded as `PLAN_PLUGIN` by `loom/build/assets.rs` beside `CLAUDE_COMMANDS` and the skills; the walker admits the `.claude-plugin` dot-directory only under that root. `install_all` never installs it: a session gets it only through the per-session copy below (see "Loom Assets Outside ~/.claude Need a Plugin" in [guidance-channels-and-plugin-scope](../conventions/guidance-channels-and-plugin-scope.md)).
 
 - The two pressure commands have no second copy: `plan-plugin/` has no `commands/`, and `plugin.rs` renders `commands/pressure.md` and `commands/address.md` from `CLAUDE_COMMANDS` (`pressure.md`, `address.md`). Both carry the sentence forbidding edits to the plan's `## Pressure tests` section.
 - The `knowledge` skill quotes `commands/distill.md`'s routing list; `knowledge_skill_preserves_every_distill_routing_line` (`planning/guidance/tests.rs`) takes distill.md lines 14-19 by position, so a change to that list is a change to the skill. The skill states ``Do not run `loom memory pending` or `loom memory resolve`.`` because the user's message names what to record, and writes only through `loom knowledge update`, `replace-section` or `annotate`.
@@ -200,8 +200,9 @@ What a planning session is told: the `loom-plan` plugin, the brief, the opening 
 
 | Kind | Plugin content | Brief | Model and effort |
 | --- | --- | --- | --- |
-| `Authoring` | manifest, every `skills/*`, both agents with `model:` and `effort:` rewritten | `common_brief.md` + `## Starting point` + project state | spec or plan pair by `step_class` |
+| `Authoring` | manifest, every skill but `sort-findings`, both agents with `model:` and `effort:` rewritten | `common_brief.md` + `## Starting point` + project state | spec or plan pair by `step_class` |
 | `Summary` | manifest, `skills/summaries/*` only, both agents rewritten | `summary_brief.md` | the overview pair |
+| `FindingsSort` | manifest, `skills/sort-findings/*` only | the batch, groups, plans and result path (`guidance/sort.rs`) | the summary session pair |
 | `Pressure` | manifest, `commands/pressure.md`, `commands/address.md` | the caller's `brief` | the caller's `model`, `effort` |
 
 `rewrite_agent` demands exactly one `model:` and one `effort:` line in the frontmatter and fails otherwise. The summary agent takes the document pair, the overview agent the overview pair. The launch passes `--model`, `--effort`, `--plugin-dir` and `--append-system-prompt-file` (`plan_session/launch/script.rs`); the opening message rides the bridge, not argv (`opening_on_argv: false`).

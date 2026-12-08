@@ -65,9 +65,7 @@ Reviewer suggestions not applied and questions left open when `PLAN-trace-screen
 
 - `web/src/plan/concept/page-heading.tsx`: the muted document number in the title is `aria-hidden`, so heading navigation omits "04"; the breadcrumb still carries it.
 - `web/src/plan/trace/coverage-page.tsx`: "No heading matches this filter." has no status region, so a filter that empties the list is announced only through the pressed tile's description.
-- `coverage-page.tsx` and `findings-page.tsx`: an addressed row or finding is scrolled into view but not focused, so keyboard order after a coverage chip or Covered-by link starts at the top.
-- `findings-cards.tsx`: `onFold` only sets mode `fold`; with `aria-expanded` true a second press does nothing. It should close the picker.
-- `maps-findings.css`: a decided finding's status is one ellipsised line, whole only in its `title`; a long dismissal reason is unreadable by touch or keyboard at 390px.
+- `coverage-page.tsx` and `findings-page.tsx`: a linked row or finding is scrolled into view but not focused, so keyboard order after a coverage chip or Covered-by link starts at the top.
 - `trace-settle.css`: `overflow-y: auto` on the popover surface would keep the actions reachable when the popover is clipped.
 - `settle-confirm.tsx`: the key `kind:index:quote` repeats for two My calls with the same quote; add the array position.
 - `coverage-model.ts`: a stage cover without `stage` falls back to `cover.anchor` (`stage:build`) and `stageHref` adds a second `stage:` prefix; strip it in the fallback.
@@ -78,7 +76,7 @@ Reviewer suggestions not applied and questions left open when `PLAN-trace-screen
 
 ### Comments and design record
 
-- `coverage-rows.tsx` says the toggle is a row's only control, but the Covered-by cell holds plan and stage links that are tab stops. Its header comment (and `findings-model.ts`) still says every string is drawn with `Untrusted`; entries use `SentenceText`.
+- `coverage-rows.tsx` says the toggle is a row's only control, but the Covered-by cell holds plan and stage links that are tab stops. Its header comment still says every string is drawn with `Untrusted`; entries use `SentenceText`.
 - `ui/doc-heading.css`: a comment describes a separate settle group and a "settle pill"; `page-heading.tsx` puts the settle control in one group with Edit, Discuss and Open all.
 - `ui/DESIGN.md`: the line that the menu "flips above only when less than 18rem is free below" holds only for content taller than 18rem; the Pressure-test exception names the plan's state row, but in file mode it sits on the status card's pressure row; the Coverage tile's inset focus ring (`maps.css`) is not among the displaced rings the design names.
 
