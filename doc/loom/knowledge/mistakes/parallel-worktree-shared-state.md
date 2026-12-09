@@ -359,3 +359,10 @@ One question catches the class: **was this path resolved through `main_project_r
 **Prevention:** recognise a sandbox placeholder by its final path component and the state of the entry, at any depth, never by where it sits. When a freeze or a completion names an untracked path the session never wrote, run `stat -c %F <path>` on it before disputing: a character device is the sandbox's mount.
 
 **Fix:** `artifact_among` (`loom/src/git/tool_artifacts.rs`) matches the final component at any depth and keeps absolute paths and paths with a `..` component as changes; `special_walk::sandbox_mount` (`loom/src/verify/contracts/special_walk.rs`) lost its root-only check. Regression test: `untracked_sandbox_artifacts_below_the_root_are_not_changes` (`verify/contracts/changes_tests.rs`).
+
+## An Operator Session That Changed Directory Into a Stage Worktree Was Treated as the Stage Agent (2026-12-09)
+
+**What happened:** an operator session repairing a blocked stage ran `cd .worktrees/<stage-id> && loom map ...` as one shell command. The working directory stayed in the worktree for every later command. The `worktree-isolation` hook then blocked each command naming the main checkout, a bare `cd` back included, and the session ran `loom stage amend` and `loom stage retry` from inside the worktree. It could write no knowledge until the stage merged and its worktree was removed, because `loom knowledge` writes relative to the working directory.
+**Why:** the hook classifies a session by its working directory (`loom_cwd_worktree`), and an agent shell keeps the directory a compound command ends in.
+**Prevention:** an operator session inspects a stage worktree from a subshell, `(cd .worktrees/<stage-id> && <command>)`, or by path, and never ends a command inside it. `loom stage amend` and `loom stage retry` resolve the plan and stage files through the shared `.loom/work`, so they are correct from either directory; `loom knowledge` and anything else relative to the working directory are not.
+**Fix:** none in the tree. The session regained the main checkout when the merged stage's worktree was removed.

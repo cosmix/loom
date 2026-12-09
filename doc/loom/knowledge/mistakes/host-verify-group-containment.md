@@ -45,3 +45,13 @@
 **Why:** `src/lib.rs:2` denies `clippy::undocumented_unsafe_blocks`.
 
 **Prevention:** every `unsafe` block, test code included, carries a `// SAFETY:` line directly above it (`relay/scratch.rs:68`, `policy_tests_fixture.rs:70`).
+
+## Reading a guard FIFO blocked an investigating agent
+
+**What happened:** a read-only subagent inspecting host job records ran a file reader on a `guard-*` entry under `.loom/work/verification/`. The entry is a FIFO, so the read blocked until the shell was killed. Nothing was changed.
+
+**Why:** the job directory mixes regular records (`result.json`, `child.log`) with the guardian shell's FIFOs, and the names do not show which is which.
+
+**Prevention:** when inspecting a host job directory, read only regular files: list with `fd -t f`, and use a `guard-*` entry for its mtime alone.
+
+**Fix:** none in the tree; the brief for such an inspection names the FIFOs.

@@ -154,9 +154,9 @@
 | [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | Kept-pass invalidation, background restore, HOME race, zero-test filters | 43 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |
-| [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 47 |
+| [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 57 |
 | [hosted-foundation-delivery](mistakes/hosted-foundation-delivery.md) | Hosted mode build: no-op web gates, contract cwd, session writes, after_stage | 134 |
-| [knowledge-base-drift](mistakes/knowledge-base-drift.md) |  | 306 |
+| [knowledge-base-drift](mistakes/knowledge-base-drift.md) |  | 313 |
 | [knowledge-cli-invariants](mistakes/knowledge-cli-invariants.md) | Rules | 241 |
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 166 |
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
@@ -167,7 +167,7 @@
 | [merge-cleanup-boundary](mistakes/merge-cleanup-boundary.md) |  | 244 |
 | [merge-in-operator-checkout](mistakes/merge-in-operator-checkout.md) |  | 77 |
 | [native-macos-delivery](mistakes/native-macos-delivery.md) | macOS boundary delivery slips: lint scope, pinned fields, shared TMPDIR | 67 |
-| [parallel-worktree-shared-state](mistakes/parallel-worktree-shared-state.md) | Shared | 361 |
+| [parallel-worktree-shared-state](mistakes/parallel-worktree-shared-state.md) | Shared | 368 |
 | [phantom-merges](mistakes/phantom-merges.md) | Merges | 347 |
 | [pinned-literals-ledgers-and-wiring](mistakes/pinned-literals-ledgers-and-wiring.md) | Pins | 370 |
 | [plan-authoring](mistakes/plan-authoring.md) |  | 394 |
@@ -264,6 +264,7 @@
 | [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 71 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 288 |
+| [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | reachable entry the graph cannot satisfy: recovery, plan check, dispute route | 80 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 19 |
 | [verification-v2-followups](concerns/verification-v2-followups.md) |  | 244 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |

@@ -69,10 +69,10 @@ The graph states what it cannot see: C/C++ macros and templates, reflection and 
 `#private` members, Ruby bare calls, inherited members, and Kotlin, Swift and shell (not supported). Open decisions:
 the storage engine waits on warm `--timings` data, the agent-task comparison and `scripts/retrieval-ab` have not been
 run, and the labelled corpora enter loom's own graph because `EXCLUDED_ROOTS` matches only a first path segment. About
-150 small reviewer suggestions (resolver, extraction, view store, lease hardening, routing, evaluator, fixtures) are
-grouped by area in the backlog.
+150 small reviewer suggestions are grouped by area in the backlog. A `reachable` entry the graph cannot connect
+(usually `from: main`) parks its stage for an operator; a plan-time check and a dispute route are specified, unbuilt.
 
-→ [Source Graph Known Gaps](concerns/source-graph-known-gaps.md), [Source Graph Review Backlog](concerns/source-graph-review-backlog.md)
+→ [Source Graph Known Gaps](concerns/source-graph-known-gaps.md), [Source Graph Review Backlog](concerns/source-graph-review-backlog.md), [Unpassable Reachable Entries](concerns/unpassable-reachable-entries.md)
 
 ## Platform, Commit-Relay and Stall Gaps
 

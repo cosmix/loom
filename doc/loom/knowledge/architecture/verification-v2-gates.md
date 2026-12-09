@@ -135,7 +135,7 @@ through `ImpactOptions::impact_from` (`context/resolve/impact.rs`), run per adap
 when every step of its path is a bound edge (`impact_tests/reach.rs`); one reached only through an ambiguous call's
 candidate set is a namesake note, never run. The selection set is every node in a file the
 stage changed since its merge base with the target branch (`git merge-base HEAD <target>`, via
-`verify/review/fingerprint.rs::changes_since_merge_base`), not since the nearest published graph base; the graph itself
+`verify/impact_tests.rs::merge_base_changes` over `git/changes.rs::{merge_base, changes_since}`), not since the nearest published graph base; the graph itself
 is still layered on that base, and a commit that lands on the target after the stage branched is not a stage change.
 The reverse walk is multi-source: `walk_tests` gathers every node of the changed files as starts and walks once, and `reached_test_nodes` does two walks per selection (selected: `min_confidence` `UNIQUE_NAME_CONFIDENCE`, no candidates; namesakes: default options), each building the node map and reverse adjacency once. `impact_with` is the single-start case. Starts are never hits, and a hit's depth counts from its nearest start.
 A runner's package comes from project detection, which skips `fixtures` directories, so test-data manifests are no

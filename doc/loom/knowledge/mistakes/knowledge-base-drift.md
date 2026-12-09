@@ -304,3 +304,10 @@ and the contradictory-path-rules lesson as relevant. Eval passes at hit@5 1.00, 
 **Prevention:** every knowledge change goes through `loom knowledge`, however small, because the CLI regenerates the index and catalog.
 
 **Fix:** the section was written again with `replace-section`.
+
+## An Amended Check's Description Cited a Test That Does Not Cover It (2026-12-09)
+
+**What happened:** an operator amendment replaced a `reachable` entry and wrote in its `description` that an acceptance test (`hook_run_contracts`) proved the CLI path above the new origin. That test never runs the hook in question; the stage's `wiring_tests` do. A second amendment corrected the text, spending one more of the stage's amendments.
+**Why:** the description was written from the test's name before searching the test for the command.
+**Prevention:** before naming a test as evidence in a check's description, an amendment reason or a knowledge entry, `rg` the test for the command or symbol it is said to exercise.
+**Fix:** the entry was amended again with the description naming the wiring tests.
