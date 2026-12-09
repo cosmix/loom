@@ -15,7 +15,9 @@ function noTokens(): TokenUsage {
   return { input: 0, cache_write: 0, cache_read: 0, output: 0 };
 }
 
-interface ModelSum extends Omit<MeasuredModel, "value"> {
+/// One (model, effort, lane) of the selection: tokens and value scaled by each plan's
+/// selected token share, agents counted whole.
+export interface ModelSum extends Omit<MeasuredModel, "value"> {
   value: number;
 }
 
@@ -24,9 +26,11 @@ function addUse(rows: Map<string, ModelSum>, use: MeasuredModel, value: number, 
   let row = rows.get(key);
   if (!row) {
     const { model, effort, lane } = use;
-    row = { model, effort, lane, tokens: noTokens(), value: 0 };
+    row = { model, effort, lane, agents: 0, tokens: noTokens(), value: 0 };
     rows.set(key, row);
   }
+  // An agent cannot be split by hour: a plan with any share adds its whole count.
+  row.agents += use.agents;
   row.value += value * g;
   for (const kind of KINDS) row.tokens[kind] += use.tokens[kind] * g;
 }
@@ -46,13 +50,12 @@ export function unpricedModels(
   return [...names].sort();
 }
 
-/// The models table and the token kinds of the selection.
-export function modelBreakdown(
+/// The selection's rows by (model, effort, lane) with tokens, largest value first and ties by
+/// model then effort; the token kinds of the selection; and the rows' value total.
+export function modelUsage(
   summary: Summary,
   measures: readonly PlanMeasure[],
-  colors: ReadonlyMap<string, string>,
-  rates: RateCard,
-): Pick<StatsView, "models" | "kinds"> {
+): { rows: ModelSum[]; kinds: TokenUsage; total: number } {
   const rows = new Map<string, ModelSum>();
   const kinds = noTokens();
   for (const { plan, share } of summary.plans) {
@@ -63,24 +66,43 @@ export function modelBreakdown(
       addUse(rows, use, use.value ?? 0, share);
     }
   }
-  const used = [...rows.values()].filter((row) => sumTokens(row.tokens) > 0);
-  const total = used.reduce((sum, row) => sum + row.value, 0);
-  const models = used
-    .sort((a, b) => b.value - a.value || a.model.localeCompare(b.model))
-    .map(({ model, effort, lane, value, tokens }) => {
-      const base = tokens.cache_read + tokens.input + tokens.cache_write;
-      return {
-        model,
-        effort,
-        lane,
-        value,
-        // Whatever the measure, for the rate card.
-        cost: usageCost(model, tokens, rates),
-        share: ratio(value, total),
-        cacheHit: base > 0 ? tokens.cache_read / base : null,
-        color: colors.get(model)!,
-      };
-    });
+  const used = [...rows.values()]
+    .filter((row) => sumTokens(row.tokens) > 0)
+    .sort(
+      (a, b) =>
+        b.value - a.value ||
+        a.model.localeCompare(b.model) ||
+        (a.effort ?? "").localeCompare(b.effort ?? ""),
+    );
+  return { rows: used, kinds, total: used.reduce((sum, row) => sum + row.value, 0) };
+}
+
+/// Cache reads over reads, fresh input and writes; null when none of them.
+export function cacheHitOf(tokens: TokenUsage): number | null {
+  const base = tokens.cache_read + tokens.input + tokens.cache_write;
+  return base > 0 ? tokens.cache_read / base : null;
+}
+
+/// The models table and the token kinds of the selection.
+export function modelBreakdown(
+  summary: Summary,
+  measures: readonly PlanMeasure[],
+  colors: ReadonlyMap<string, string>,
+  rates: RateCard,
+): Pick<StatsView, "models" | "kinds"> {
+  const { rows, kinds, total } = modelUsage(summary, measures);
+  const models = rows.map(({ model, effort, lane, agents, value, tokens }) => ({
+    model,
+    effort,
+    lane,
+    agents,
+    value,
+    // Whatever the measure, for the rate card.
+    cost: usageCost(model, tokens, rates),
+    share: ratio(value, total),
+    cacheHit: cacheHitOf(tokens),
+    color: colors.get(model)!,
+  }));
   return { models, kinds };
 }
 

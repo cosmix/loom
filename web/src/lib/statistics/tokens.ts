@@ -72,6 +72,8 @@ export interface MeasuredModel {
   model: string;
   effort: string | null;
   lane: "claude" | "codex";
+  /// Agents of the whole plan that ran this model: a whole number, never split by hour.
+  agents: number;
   tokens: TokenUsage;
   /// Null when the model is unpriced: it is then left out of every value total.
   value: number | null;
@@ -101,6 +103,7 @@ export function measurePlan(
       model: use.model,
       effort: use.effort ?? null,
       lane: use.lane,
+      agents: use.agents,
       tokens: use.tokens,
       value: unitValue(use.model, use.tokens, unit, rates),
     }));

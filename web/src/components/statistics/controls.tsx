@@ -1,10 +1,12 @@
-import { useId, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-import { dayOf } from "@/lib/statistics/days";
-import { hourRuns, plural, spanText, WEEKDAY_NAMES, weekdayRuns } from "@/lib/statistics/labels";
+import { DateStrip, type SelectionProps } from "@/components/statistics/date-strip";
+import { HourBars, WeekdayBars } from "@/components/statistics/profile-bars";
+import { SelectionLine } from "@/components/statistics/selection-line";
+import { usePanelOut } from "@/components/statistics/use-panel-out";
 import {
   bucketFor,
-  toggleIndex,
+  DEFAULT_PARAMS,
   type Lane,
   type Range,
   type StatsParams,
@@ -12,10 +14,9 @@ import {
 } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
-interface Props {
-  view: StatsView;
-  params: StatsParams;
-  onParams: (next: StatsParams) => void;
+interface PanelProps extends SelectionProps {
+  ratesOpen: boolean;
+  onToggleRates: () => void;
 }
 
 const RANGES: readonly { value: Range; label: string }[] = [
@@ -38,24 +39,6 @@ const LANES: readonly { value: Lane; label: string }[] = [
   { value: "codex", label: "Codex" },
 ];
 
-const WORKDAYS = [0, 1, 2, 3, 4];
-
-/// `from` up to but not including `to`.
-function hourRun(from: number, to: number): number[] {
-  return Array.from({ length: to - from }, (_, i) => from + i);
-}
-
-const HOUR_PRESETS: readonly { label: string; hours: number[] }[] = [
-  { label: "All day", hours: [] },
-  { label: "09–18", hours: hourRun(9, 18) },
-  { label: "18–24", hours: hourRun(18, 24) },
-  { label: "00–06", hours: hourRun(0, 6) },
-];
-
-function same(a: readonly number[], b: readonly number[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
-}
-
 /// Days a preset covers; "all" reaches back to the first activity in the archive.
 function presetDays(range: Range, firstActive: Date | null): number {
   if (range !== "all") return range;
@@ -63,16 +46,18 @@ function presetDays(range: Range, firstActive: Date | null): number {
   return Math.max(1, Math.ceil((Date.now() - firstActive.getTime()) / 86_400_000));
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
+/// The dates, weekdays, hours, projects and lane back to what a fresh page shows.
+/// The measure and the comparison are choices about how to read the figures and stay.
+export function resetSelection(params: StatsParams): StatsParams {
+  const { range, from, to, bucket, weekdays, hours, projects, lane } = DEFAULT_PARAMS;
+  return { ...params, range, from, to, bucket, weekdays, hours, projects, lane };
+}
+
+/// One set of options. The options say what they set; the name is for a screen reader.
+function Options(props: { name: string; className: "st-segs" | "st-chips"; children: ReactNode }) {
   return (
-    <div className="st-control">
-      <span className="eyebrow" id={id}>
-        {label}
-      </span>
-      <div className="st-segs" role="group" aria-labelledby={id}>
-        {children}
-      </div>
+    <div className={props.className} role="group" aria-label={props.name}>
+      {props.children}
     </div>
   );
 }
@@ -85,11 +70,10 @@ function Option(props: { pressed: boolean; onPick: () => void; children: ReactNo
   );
 }
 
-function DateGroup({ view, params, onParams }: Props) {
-  const { from, to, days } = view.window;
-  const span = spanText({ from: dayOf(from), to: dayOf(to) });
+/// The usual spans of dates, each ending today. The grips on the daily strip set any other.
+function DateShortcuts({ view, params, onParams }: SelectionProps) {
   return (
-    <Group label={`Dates · ${span} · ${plural(days, "day")}`}>
+    <Options name="Date shortcuts" className="st-segs">
       {RANGES.map(({ value, label }) => (
         <Option
           key={value}
@@ -107,50 +91,39 @@ function DateGroup({ view, params, onParams }: Props) {
           {label}
         </Option>
       ))}
-    </Group>
+    </Options>
   );
 }
 
-function WeekdayGroup({ view, params, onParams }: Props) {
-  const flags = view.selection.weekdays;
-  const text = flags.every(Boolean) ? "all" : weekdayRuns(flags);
-  const workdays = same(params.weekdays, WORKDAYS);
+function Measures({ params, onParams }: SelectionProps) {
   return (
-    <Group label={`Weekdays · ${text}`}>
-      <Option
-        pressed={workdays}
-        onPick={() => onParams({ ...params, weekdays: workdays ? [] : WORKDAYS })}
-      >
-        Mon–Fri
-      </Option>
-      {WEEKDAY_NAMES.map((day, index) => (
+    <Options name="Measure" className="st-segs">
+      {UNITS.map(({ value, label }) => (
         <Option
-          key={day}
-          pressed={flags[index]}
-          onPick={() => onParams({ ...params, weekdays: toggleIndex(params.weekdays, index, 7) })}
-        >
-          {day}
-        </Option>
-      ))}
-    </Group>
-  );
-}
-
-function HourGroup({ view, params, onParams }: Props) {
-  const flags = view.selection.hours;
-  const text = flags.every(Boolean) ? "all day" : hourRuns(flags);
-  return (
-    <Group label={`Hours · ${text}`}>
-      {HOUR_PRESETS.map(({ label, hours }) => (
-        <Option
-          key={label}
-          pressed={same(params.hours, hours)}
-          onPick={() => onParams({ ...params, hours })}
+          key={value}
+          pressed={params.unit === value}
+          onPick={() => onParams({ ...params, unit: value })}
         >
           {label}
         </Option>
       ))}
-    </Group>
+    </Options>
+  );
+}
+
+function Lanes({ params, onParams }: SelectionProps) {
+  return (
+    <Options name="Lane" className="st-segs">
+      {LANES.map(({ value, label }) => (
+        <Option
+          key={value}
+          pressed={params.lane === value}
+          onPick={() => onParams({ ...params, lane: value })}
+        >
+          {label}
+        </Option>
+      ))}
+    </Options>
   );
 }
 
@@ -167,68 +140,119 @@ function toggleProject(
   return listed.every((entry) => next.includes(entry)) ? [] : next.toSorted();
 }
 
-function Projects({ view, params, onParams }: Props) {
-  const id = useId();
-  const listed = view.projects.map((project) => project.name);
+/// The window's projects, then the chosen ones with nothing in it (as empty, pressed chips): a
+/// filter the page cannot show would otherwise stay on with no way to turn it off here.
+function chipsOf({ view, params }: SelectionProps): StatsView["projects"] {
+  const listed = new Set(view.projects.map((project) => project.name));
+  const absent = params.projects
+    .filter((name) => !listed.has(name))
+    .map((name) => ({ name, plans: 0, selected: true }));
+  return [...view.projects, ...absent];
+}
+
+function Projects(props: SelectionProps) {
+  const { params, onParams } = props;
+  const chips = chipsOf(props);
+  const listed = chips.map((project) => project.name);
+  if (listed.length === 0) return null;
   return (
-    <div className="st-control st-control-projects">
-      <span className="eyebrow" id={id}>
-        Projects
-      </span>
-      <div className="st-chips" role="group" aria-labelledby={id}>
-        {view.projects.map((project) => (
-          <button
-            key={project.name}
-            type="button"
-            className="st-chip"
-            aria-pressed={project.selected}
-            onClick={() =>
-              onParams({
-                ...params,
-                projects: toggleProject(params.projects, listed, project.name),
-              })
-            }
-          >
-            <span className="st-chip-dot" aria-hidden="true" />
-            {project.name} <span className="st-sub">{project.plans}</span>
-          </button>
-        ))}
-      </div>
+    <Options name="Projects" className="st-chips">
+      {chips.map((project) => (
+        <button
+          key={project.name}
+          type="button"
+          className="st-chip"
+          aria-pressed={project.selected}
+          title={project.name}
+          onClick={() =>
+            onParams({ ...params, projects: toggleProject(params.projects, listed, project.name) })
+          }
+        >
+          <span className="st-chip-dot" aria-hidden="true" />
+          <span className="st-chip-name">{project.name}</span>{" "}
+          <span className="st-sub">{project.plans}</span>
+        </button>
+      ))}
+    </Options>
+  );
+}
+
+/// The comparison with the period before, or the reason there is none. The line under the
+/// panel names the period (`CompareNote`).
+function CompareToggle({ view, params, onParams }: SelectionProps) {
+  if (view.comparison.state === "all") {
+    // "All" starts at the first activity, so no period lies before it.
+    return (
+      <button type="button" className="st-btn" aria-pressed={false} disabled>
+        No period before All
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="st-btn"
+      aria-pressed={params.compare}
+      aria-label="Compare with the period before"
+      onClick={() => onParams({ ...params, compare: !params.compare })}
+    >
+      Compare
+    </button>
+  );
+}
+
+/// How the figures are read (comparison, rates) and the way back to a fresh selection.
+function Actions(props: PanelProps) {
+  const { params, onParams, ratesOpen, onToggleRates } = props;
+  return (
+    <div className="st-panel-end">
+      <CompareToggle {...props} />
+      <button type="button" className="st-btn" aria-expanded={ratesOpen} onClick={onToggleRates}>
+        Rate card
+      </button>
+      <button
+        type="button"
+        className="st-btn st-btn-quiet"
+        onClick={() => onParams(resetSelection(params))}
+      >
+        Reset selection
+      </button>
     </div>
   );
 }
 
-/// The selection bar that stays at the top of the page.
-export function Controls(props: Props) {
-  const { params, onParams } = props;
+/// The selection panel: the three time charts carry the dates, weekdays and hours, and the row
+/// under them holds the shortcuts and what is counted. The panel scrolls away with the page;
+/// the strip after it stays in view (see `.st-line`).
+export function Controls(props: PanelProps) {
+  const { view, params, onParams } = props;
+  const selection = { view, params, onParams };
+  const panel = useRef<HTMLElement>(null);
+  const out = usePanelOut(panel);
+  // The panel's first control is the first grip of the dates.
+  const focusPanel = () =>
+    panel.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  const reveal = () => {
+    focusPanel();
+    panel.current?.scrollIntoView?.({ block: "start" });
+  };
   return (
-    <div className="st-controls">
-      <DateGroup {...props} />
-      <WeekdayGroup {...props} />
-      <HourGroup {...props} />
-      <Group label="Measure">
-        {UNITS.map(({ value, label }) => (
-          <Option
-            key={value}
-            pressed={params.unit === value}
-            onPick={() => onParams({ ...params, unit: value })}
-          >
-            {label}
-          </Option>
-        ))}
-      </Group>
-      <Group label="Lane">
-        {LANES.map(({ value, label }) => (
-          <Option
-            key={value}
-            pressed={params.lane === value}
-            onPick={() => onParams({ ...params, lane: value })}
-          >
-            {label}
-          </Option>
-        ))}
-      </Group>
-      <Projects {...props} />
-    </div>
+    <>
+      <section className="st-card st-panel" ref={panel} aria-label="Choose the selection">
+        <div className="st-panel-views">
+          <DateStrip {...selection} />
+          <WeekdayBars {...selection} />
+          <HourBars {...selection} />
+        </div>
+        <div className="st-panel-row">
+          <DateShortcuts {...selection} />
+          <Measures {...selection} />
+          <Lanes {...selection} />
+          <Projects {...selection} />
+          <Actions {...props} />
+        </div>
+      </section>
+      <SelectionLine {...selection} shown={out} onChangeSelection={reveal} onHide={focusPanel} />
+    </>
   );
 }

@@ -1,0 +1,245 @@
+/* The statistics page: the selection panel, and the strip that keeps the selection in view once
+   the panel has scrolled away. Tokens only. */
+
+/* The panel holds the three time charts, which carry the dates, weekdays and hours, and under a
+   rule the shortcuts and what is counted. */
+.st-card.st-panel {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px;
+}
+/* The weekday column holds its heading with "All week" beside the value. The hour column holds
+   24 bars: it is at least 576px (24px a slot, the WCAG 2.2 target size) from 900px up, and the
+   weekday column gives up room, down to 168px, to keep it so. At 900px with a 15px scrollbar the
+   weekday and hour columns and their gap need 168 + 28 + 576 = 772px of the 787px the panel
+   has. From 900 to 1199px the dates take a row of their own above the weekdays and hours; from
+   1200px the three sit side by side. */
+.st-panel-views {
+  display: grid;
+  grid-template-columns: minmax(168px, 200px) minmax(576px, 1fr);
+  gap: 16px 28px;
+}
+.st-panel-views > :first-child {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1200px) {
+  .st-panel-views {
+    grid-template-columns: minmax(240px, 1fr) 200px minmax(576px, 600px);
+  }
+  .st-panel-views > :first-child {
+    grid-column: auto;
+  }
+}
+/* Under 900px the three views stack, and the 24 hour bars of a phone are about 13px wide: under
+   the 24px a pointer target should have. The grips (a 44px hit area), the keyboard (one tab stop
+   per chart, arrows between bars) reach every hour and every weekday as well, which meets
+   2.5.8's equivalent-control exception. */
+@media (max-width: 899px) {
+  .st-panel-views {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.st-panel-row,
+.st-panel-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.st-panel-row {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.st-panel-row > .st-chips {
+  min-width: 0;
+}
+.st-panel-end {
+  margin-left: auto;
+}
+.st-panel-end .st-btn[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--primary) 30%, var(--card));
+  font-weight: 700;
+}
+/* The disabled toggle states why there is nothing to compare, so it stays legible. */
+.st-panel-end .st-btn:disabled {
+  opacity: 1;
+}
+.st-btn.st-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.st-btn.st-btn-quiet:hover {
+  color: var(--foreground);
+}
+/* On a phone the five shortcuts stay one bar and the three actions one line. */
+@media (max-width: 479px) {
+  .st-panel-row > .st-segs {
+    display: flex;
+  }
+  .st-panel-row .st-seg {
+    padding-inline: 8px;
+  }
+  .st-panel-end {
+    gap: 6px;
+    margin-left: 0;
+  }
+  .st-panel-end .st-btn {
+    padding-inline: 10px;
+  }
+}
+
+/* The strip. It sticks to the top of the page, and its bar shows from the moment the panel has
+   scrolled out of view (`data-shown`, set from an IntersectionObserver on the panel, so every
+   browser behaves alike). The strip is no taller than a line and its bar hangs under it, so the
+   page does not move when the bar appears. At rest the strip is hidden, and with it from the
+   accessibility tree and the tab order: it would only repeat the panel. */
+.st-line {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 0;
+  margin-top: -16px;
+}
+/* A strip that cannot stick says only what the panel beside it says. */
+@media (max-width: 719px), (max-height: 699px) {
+  .st-line {
+    display: none;
+  }
+}
+.st-line-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+/* The bar hangs from the top edge of the page it is stuck to. */
+.st-line-bar {
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--background);
+  box-shadow: 0 6px 14px -8px color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+/* At rest the whole strip is hidden, region included, so the landmark list has no empty entry;
+   `visibility` keeps its layout, so nothing moves when it shows. */
+.st-line:not([data-shown]) {
+  visibility: hidden;
+}
+/* The miniature takes the room the tags leave, between a width that still reads as the strip
+   and one that does not outgrow the line. */
+.st-line-mini {
+  position: relative;
+  flex: 1 1 96px;
+  min-width: 96px;
+  max-width: 260px;
+}
+.st-line-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 4px;
+  border-inline: 2px solid var(--accent-ink);
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.st-line-tags {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.st-line-bar > .st-btn {
+  flex: none;
+  margin-left: auto;
+}
+/* A filter at its default is quiet text. The dates lead; a filter that differs from its default
+   is a tinted tag with its remove button. */
+.st-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.st-tag[data-filter="dates"] {
+  color: var(--foreground);
+  font-weight: 700;
+}
+.st-tag[data-changed] {
+  padding: 0 3px 0 10px;
+  background: color-mix(in oklab, var(--primary) 38%, var(--card));
+  color: var(--foreground);
+  font-weight: 700;
+}
+/* A project's name, cut where it is long; its title holds the whole of it. The strip has less
+   room for one than a chip of the panel. */
+.st-tag-name,
+.st-chip-name {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-tag-name {
+  max-width: 16ch;
+}
+/* Under 900px the strip keeps to the dates and the filters that differ from their default, which
+   holds it to one line unless several filters are set. */
+@media (max-width: 899px) {
+  .st-line-tags > .st-tag:not([data-changed], [data-filter="dates"]) {
+    display: none;
+  }
+  .st-tag-name {
+    max-width: 10ch;
+  }
+}
+.st-tag-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.st-tag-remove:hover {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.st-btn.st-btn-small {
+  min-height: 28px;
+  padding: 0 9px;
+}
+/* A focused control is never left under the strip, which is three lines of tags at its tallest:
+   every filter changed, at the narrowest width that sticks. The page scrolls inside the shell's
+   `main`, so the padding goes there, for as long as this page is in it. A scroll back to the
+   panel (Change selection) lands it that far down, under the page's head. */
+@media (min-width: 720px) and (min-height: 700px) {
+  main:has(.st-page) {
+    scroll-padding-top: 120px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-tag-remove {
+    transition: none;
+  }
+}

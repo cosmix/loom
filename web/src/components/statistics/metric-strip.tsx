@@ -1,50 +1,21 @@
 import { formatSpan } from "@/components/plan-overview/plan-math";
-import { keyLabel, windowText } from "@/components/statistics/calendar-days";
+import {
+  dateSpan,
+  datesOf,
+  DayBars,
+  type Dates,
+  type SelectionProps,
+} from "@/components/statistics/date-strip";
 import { formatShare, measureText, selectionText } from "@/components/statistics/format";
-import { WEEKDAY_NAMES } from "@/lib/statistics/labels";
-import { RangeSlider } from "@/components/statistics/range-slider";
-import { dayKey, type StatsParams } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
 import "./statistics-selection.css";
 
 type Series = StatsView["series"][number];
-
-interface MetricStripProps {
-  view: StatsView;
-  params: StatsParams;
-  onParams: (next: StatsParams) => void;
-}
-
-/// The calendar positions the window covers, and the parameters a move to two positions gives.
-interface Dates {
-  days: StatsView["calendar"]["days"];
-  steps: string[];
-  from: number;
-  to: number;
-  pick: (from: number, to: number) => void;
-}
-
-function useDates({ view, params, onParams }: MetricStripProps): Dates {
-  const { days } = view.calendar;
-  const first = days.findIndex((day) => day.inWindow);
-  const from = Math.max(0, first);
-  const to = Math.max(
-    0,
-    days.findLastIndex((day) => day.inWindow),
-  );
-  // An end that did not move keeps the window's own day, which may be older than the calendar.
-  const pick = (nextFrom: number, nextTo: number) =>
-    onParams({
-      ...params,
-      from: first >= 0 && nextFrom === from ? dayKey(view.window.from) : days[nextFrom].date,
-      to: first >= 0 && nextTo === to ? dayKey(view.window.to) : days[nextTo].date,
-    });
-  const steps = days.map((day) => `${WEEKDAY_NAMES[day.weekday]} ${keyLabel(day.date)}`);
-  return { days, steps, from, to, pick };
-}
-
 type Format = (value: number) => string;
+
+/// Plot height of one measure, in pixels.
+const ROW_HEIGHT = 58;
 
 function figure(key: Series["key"], measure: Format, value: number): string {
   if (key === "value") return measure(value);
@@ -68,51 +39,41 @@ function MetricRow({ series, measure, total, dates }: MetricRowProps) {
       <div className="st-mhead">
         <span className="st-mname">{label}</span>
         <span className="st-mfig">{figure(key, total, selected)}</span>
-        <span className="st-sub">in the dates · daily peak {figure(key, measure, max)}</span>
+        <span className="st-sub">in the dates, daily peak {figure(key, measure, max)}</span>
       </div>
       <div className="st-mplot">
-        <div className="st-mbars" role="img" aria-label={`${label} per day`}>
-          {dates.days.map((day, index) => (
-            <span
-              key={day.date}
-              className={day.inWindow ? "st-mb" : "st-mb st-mb-out"}
-              style={{ height: `${max > 0 ? ((values[index] ?? 0) / max) * 100 : 0}%` }}
-              title={`${dates.steps[index]} · ${figure(key, measure, values[index] ?? 0)}`}
-            />
-          ))}
-        </div>
-        <RangeSlider
-          steps={dates.steps}
-          from={dates.from}
-          to={dates.to}
-          label={`day, on ${label.toLowerCase()}`}
-          onChange={dates.pick}
+        <DayBars
+          dates={dates}
+          values={values}
+          max={max}
+          name={`${label} per day`}
+          height={ROW_HEIGHT}
+          title={(index) =>
+            `${dates.texts.text[index]}: ${figure(key, measure, values[index] ?? 0)}`
+          }
         />
+        <span className="st-mband" style={dateSpan(dates)} aria-hidden="true" />
       </div>
     </div>
   );
 }
 
-/// One row per metric, each a way to narrow the same date window.
-export function MetricStrip(props: MetricStripProps) {
+/// One row per measure over the page's date axis. The band of the dates runs through every
+/// row; the grips that move it are on the daily strip of the selection panel, which comes before
+/// this card (the rate card opens between them) and scrolls out of view as the page does.
+export function MetricStrip(props: SelectionProps) {
   const { view } = props;
-  const dates = useDates(props);
-  const start = dates.days.length > 0 ? keyLabel(dates.days[0].date) : "";
+  const dates = datesOf(props);
+  const start = dates.texts.tag[0] ?? "";
   const measure = measureText(view);
   const total = selectionText(view);
   return (
     <section className="st-card">
-      <div className="st-split">
-        <div>
-          <h3 className="st-title">Narrow the dates on any metric</h3>
-          <p className="st-sub">
-            One row per metric, one bar per day from {start} to today, under the current weekday,
-            hour and project selection. Drag either handle under any row: every row and the whole
-            page follow.
-          </p>
-        </div>
-        <p className="st-sel-now">{windowText(view.window)}</p>
-      </div>
+      <h3 className="st-title">Five measures over the same dates</h3>
+      <p className="st-sub">
+        One bar per day from {start} to today, under the current weekday, hour and project
+        selection.
+      </p>
       <div className="st-mrows">
         {view.series.map((series) => (
           <MetricRow

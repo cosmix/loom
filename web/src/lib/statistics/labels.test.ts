@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { dayFromKey } from "@/lib/statistics/days";
 import {
+  dayLabel,
   hourName,
   hourRuns,
+  keyLabel,
   runsText,
-  selectionLabel,
   WEEKDAY_NAMES,
   weekdayRuns,
 } from "@/lib/statistics/labels";
-import { filtersOf } from "@/lib/statistics/select";
-import { DEFAULT_PARAMS } from "@/lib/statistics/params";
 
 const hours = (a: number, b: number) => `${hourName(a)}–${hourName(b + 1)}`;
 const days = (a: number, b: number) =>
@@ -45,13 +43,8 @@ describe("runsText", () => {
   });
 });
 
-describe("selectionLabel", () => {
-  it("names wrapped weekdays and hours once", () => {
-    const params = { ...DEFAULT_PARAMS, weekdays: [0, 4, 5, 6], hours: [0, 1, 2, 3, 21, 22, 23] };
-    const day = dayFromKey("2026-11-05");
-
-    const label = selectionLabel({ from: day, to: day }, filtersOf(params));
-
-    expect(label).toContain("· Fri–Mon · 21:00–04:00");
+describe("keyLabel", () => {
+  it("names a calendar day by its own date, whatever the time zone", () => {
+    expect(keyLabel("2026-01-09")).toBe(dayLabel(new Date(2026, 0, 9)));
   });
 });

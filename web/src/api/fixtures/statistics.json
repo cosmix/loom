@@ -37,7 +37,14 @@
           "agents": 2,
           "tokens": { "input": 1200, "cache_write": 3000, "cache_read": 20000, "output": 800 }
         }
-      ]
+      ],
+      "working": {
+        "start": 1793884200,
+        "cell_secs": 300,
+        "main": [1, 1, 1, 1, 1, 1],
+        "subagent": [0, 2, 3, 3, 1, 0],
+        "codex": [0, 0, 0, 0, 0, 0]
+      }
     },
     {
       "plan_id": "20261104T090000Z-beta-3f2a",
@@ -71,7 +78,8 @@
           "agents": 1,
           "tokens": { "input": 500, "cache_write": 1000, "cache_read": 4000, "output": 300 }
         }
-      ]
+      ],
+      "working": null
     },
     {
       "plan_id": "20261103T220000Z-alpha-91be",
@@ -130,11 +138,18 @@
           "agents": 1,
           "tokens": { "input": 300, "cache_write": 900, "cache_read": 2000, "output": 400 }
         }
-      ]
+      ],
+      "working": {
+        "start": 1793746800,
+        "cell_secs": 300,
+        "main": [1, 1, 1, 1],
+        "subagent": [1, 2, 0, 0],
+        "codex": [0, 1, 1, 0]
+      }
     }
   ],
   "truncated": false,
-  "skipped": { "unreadable": 1, "oversize": 0, "unsupported": 0 },
+  "skipped": { "unreadable": 1, "oversize": 0, "unsupported": 0, "working": 1 },
   "quota": [
     {
       "provider": "claude",

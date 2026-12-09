@@ -8,7 +8,10 @@ import { z } from "@/api/zod";
 
 /// The `/api/statistics` wire model (`GlobalStats` in loom/src/global_stats): every
 /// finished plan on the machine, the quota history and the planner's summary costs.
-/// Rust writes every field, so a nullable field is `nullable`, never optional.
+/// Rust writes every field, so a nullable field is `nullable`, never optional. The exceptions
+/// are `PlanDigest.working` and `skipped.working`, which carry a `.default()`: the plans
+/// hand-built in the frozen contract test omit both, while the server always writes them and
+/// the Rust contract test round-trips the fixture.
 const count = z.number().int().nonnegative();
 const epochSecs = z.number().int();
 
@@ -32,6 +35,27 @@ const stageDigestSchema = z.strictObject({
   hours: z.array(hourSchema),
 });
 
+/// The seconds of one cell of the shared grid every plan's working series lies on
+/// (`WORKING_CELL_SECS` in loom/src/global_stats/working.rs).
+export const WORKING_CELL_SECS = 300;
+
+/// `WorkingCells`: agents of each kind working in each grid cell, from `start` (a multiple of
+/// the cell). Within a plan a cell holds the most agents of any recorded moment in it; across
+/// plans, counts of one cell add. The three columns have one equal, non-zero length.
+const workingCellsSchema = z
+  .strictObject({
+    start: epochSecs,
+    cell_secs: z.literal(WORKING_CELL_SECS),
+    main: z.array(count),
+    subagent: z.array(count),
+    codex: z.array(count),
+  })
+  .refine(
+    ({ main, subagent, codex }) =>
+      main.length > 0 && subagent.length === main.length && codex.length === main.length,
+    "working columns must have one equal, non-zero length",
+  );
+
 const planDigestSchema = z.strictObject({
   plan_id: z.string(),
   plan_name: z.string(),
@@ -42,6 +66,9 @@ const planDigestSchema = z.strictObject({
   execution_secs: count,
   stages: z.array(stageDigestSchema),
   models: z.array(planModelStatsSchema),
+  /// Null when the record has no series or the server left it out (`skipped.working`). The
+  /// server always writes it; a value built without it reads as null.
+  working: workingCellsSchema.nullable().default(null),
 });
 
 const quotaSeriesSchema = z.strictObject({
@@ -70,7 +97,13 @@ export const globalStatsSchema = z.strictObject({
   generated_at: z.string(),
   plans: z.array(planDigestSchema),
   truncated: z.boolean(),
-  skipped: z.strictObject({ unreadable: count, oversize: count, unsupported: count }),
+  skipped: z.strictObject({
+    unreadable: count,
+    oversize: count,
+    unsupported: count,
+    /// Plans whose working series the server left out: unsound or over its cell budget.
+    working: count.default(0),
+  }),
   quota: z.array(quotaSeriesSchema),
   upkeep: z.array(upkeepRowSchema),
 });
@@ -80,6 +113,7 @@ export type PlanDigest = z.infer<typeof planDigestSchema>;
 export type StageDigest = z.infer<typeof stageDigestSchema>;
 export type QuotaSeries = z.infer<typeof quotaSeriesSchema>;
 export type UpkeepRow = z.infer<typeof upkeepRowSchema>;
+export type WorkingCells = z.infer<typeof workingCellsSchema>;
 
 /// A non-2xx answer; `status` lets the page tell a missing cookie from a missing plan.
 export class StatisticsError extends Error {

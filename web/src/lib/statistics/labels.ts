@@ -1,6 +1,6 @@
-import { dateOf, type Day } from "@/lib/statistics/days";
+import { dateOf, dayFromKey, type Day } from "@/lib/statistics/days";
 import type { Bucket, Unit } from "@/lib/statistics/params";
-import type { DaySpan, Filters } from "@/lib/statistics/select";
+import type { DaySpan } from "@/lib/statistics/select";
 
 export const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -31,6 +31,11 @@ export function plural(count: number, noun: string): string {
 /// "5 Nov".
 export function dayLabel(date: Date): string {
   return DAY_MONTH.format(date);
+}
+
+/// The day and month of the calendar day "2026-11-05", as the page writes dates.
+export function keyLabel(date: string): string {
+  return dayLabel(dateOf(dayFromKey(date)));
 }
 
 /// "09:00".
@@ -89,15 +94,6 @@ export function weekdayRuns(flags: readonly boolean[]): string {
 /// The selected hours: "09:00–18:00", "21:00–04:00".
 export function hourRuns(flags: readonly boolean[]): string {
   return runsText(flags, (a, b) => `${hourName(a)}–${hourName(b + 1)}`, true);
-}
-
-/// "5 Nov – 4 Dec · Mon–Fri · 09:00–18:00".
-export function selectionLabel(span: DaySpan, filters: Filters): string {
-  const weekdays = filters.weekdays.every(Boolean)
-    ? "every weekday"
-    : weekdayRuns(filters.weekdays);
-  const hours = filters.hours.every(Boolean) ? "all day" : hourRuns(filters.hours);
-  return `${spanText(span)} · ${weekdays} · ${hours}`;
 }
 
 export function bucketLabel(bucket: Bucket, first: Day, last: Day): string {

@@ -1,0 +1,189 @@
+/* The subscription headroom card: one level chart per provider. Tokens only. */
+
+/* Providers side by side share their rows (heading line, lead, chart), so a heading line that
+ * wraps for one provider does not push its chart out of line with the next. */
+.st-quotas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+  gap: 24px 40px;
+  margin-top: 16px;
+}
+.st-quota-none {
+  margin-top: 16px;
+}
+.st-quota {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+.st-quota-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.st-quota h4 {
+  margin: 0;
+  font-weight: 700;
+}
+.st-quota h4 span {
+  font-weight: 400;
+}
+.st-quota-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.st-quota-figures div {
+  display: flex;
+  gap: 5px;
+}
+.st-quota-figures dt {
+  color: var(--muted-foreground);
+}
+.st-quota-figures dd {
+  margin: 0;
+  font-weight: 700;
+}
+.st-quota-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin: 0;
+}
+.st-quota-now {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+.st-quota-left {
+  font-weight: 700;
+}
+/* The plot sits in the usage chart's `.st-plot`, which leaves room for the y labels. */
+.st-quota .st-plot {
+  margin-top: 8px;
+}
+.st-quota-plot {
+  position: relative;
+  height: 168px;
+}
+.st-quota-plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.st-quota-zone {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  background: color-mix(in oklab, var(--tone-blocked) 14%, transparent);
+}
+/* The halo keeps the label legible where a reading in the zone runs under it. */
+.st-quota-zone-label {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  color: var(--tone-blocked);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--card),
+    0 0 2px var(--card),
+    0 0 3px var(--card);
+  pointer-events: none;
+}
+.st-quota-plot .st-gridline[data-base="true"] {
+  border-top-style: solid;
+}
+.st-quota-area {
+  fill: color-mix(in oklab, var(--tone-executing) 18%, transparent);
+  stroke: none;
+}
+.st-quota-line {
+  fill: none;
+  stroke: var(--tone-executing);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.st-quota-reset {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--muted-foreground);
+  pointer-events: none;
+}
+.st-quota-reset-label {
+  position: absolute;
+  top: calc(10% + 5px);
+  left: 5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1;
+}
+.st-quota-reset-label[data-flip] {
+  right: 5px;
+  left: auto;
+}
+.st-quota-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--foreground);
+  opacity: 0.4;
+  pointer-events: none;
+}
+.st-quota-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--tone-executing);
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}
+.st-quota-hit {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+.st-quota-hit:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.st-quota-ticks {
+  position: relative;
+  height: 20px;
+  margin-top: 6px;
+}
+.st-quota-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .st-quota-ticks span[data-minor="true"] {
+    display: none;
+  }
+  .st-quota-plot {
+    height: 148px;
+  }
+}

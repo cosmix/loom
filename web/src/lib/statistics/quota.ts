@@ -3,7 +3,8 @@ import { inSpan, type DaySpan } from "@/lib/statistics/select";
 import { placeAt } from "@/lib/statistics/slices";
 import type { StatsView } from "@/lib/statistics/view";
 
-const TIGHT_PERCENT = 90;
+/// A window counts as tight at or above this share of the quota.
+export const TIGHT_PERCENT = 90;
 
 function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;

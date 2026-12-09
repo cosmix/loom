@@ -10,13 +10,17 @@ import {
   unpricedModels,
 } from "@/lib/statistics/breakdown";
 import { bucketRows } from "@/lib/statistics/buckets";
+import { concurrencyOf, type Concurrency } from "@/lib/statistics/concurrency";
 import { dailyTotals } from "@/lib/statistics/daily";
 import { dateOf, dayOf } from "@/lib/statistics/days";
+import { effortOf, type EffortView } from "@/lib/statistics/effort";
 import { findingsOf } from "@/lib/statistics/findings";
 import { heatView } from "@/lib/statistics/heat";
-import { selectionLabel, UNIT_LABELS } from "@/lib/statistics/labels";
+import { UNIT_LABELS } from "@/lib/statistics/labels";
 import type { Range, StatsParams, Unit } from "@/lib/statistics/params";
 import { calendarView, clockProfiles, dayRows } from "@/lib/statistics/profiles";
+import { planShape, type PlanShape } from "@/lib/statistics/shape";
+import { stepSecsFor } from "@/lib/statistics/step";
 import { quotaRows } from "@/lib/statistics/quota";
 import type { RateCard } from "@/lib/statistics/rates";
 import {
@@ -26,6 +30,7 @@ import {
   previousSpan,
   resolveWindow,
   selectSlices,
+  type DaySpan,
   type Filters,
   type Window,
 } from "@/lib/statistics/select";
@@ -39,6 +44,16 @@ export { UNLABELLED } from "@/lib/statistics/slices";
 
 export type Phase = "contract" | "executing" | "adjudication" | "retry" | "waiting";
 
+/// Why a period is or is not compared with the one before it.
+export type ComparisonState =
+  /// The operator turned the comparison off.
+  | "off"
+  /// The "all" preset starts at the first activity, so nothing lies before it.
+  | "all"
+  /// The same number of days before the window hold no activity.
+  | "empty"
+  | "ready";
+
 export interface Delta {
   current: number;
   previous: number | null;
@@ -48,7 +63,7 @@ export interface StatsView {
   /// Local midnights of the first and last selected day.
   window: { from: Date; to: Date; days: number; preset: Range | null };
   /// 7 and 24 flags.
-  selection: { weekdays: boolean[]; hours: boolean[]; label: string };
+  selection: { weekdays: boolean[]; hours: boolean[] };
   coverage: {
     plans: number;
     activeHours: number;
@@ -62,6 +77,9 @@ export interface StatsView {
   unitLabel: string;
   /// Models without a rate in any plan a figure can draw on, selected or not.
   unpriced: string[];
+  /// `before` is the period compared with: the same number of days immediately before the
+  /// window. Null when the preset is "all" or the comparison is off.
+  comparison: { state: ComparisonState; before: DaySpan | null };
   kpis: {
     plans: Delta;
     agentSecs: Delta;
@@ -115,6 +133,9 @@ export interface StatsView {
     model: string;
     effort: string | null;
     lane: "claude" | "codex";
+    /// Agents of the selected plans that ran this model, each plan counted whole: an agent
+    /// cannot be split by hour, so a plan with any hour selected adds its full count.
+    agents: number;
     value: number;
     /// Dollars of the selected tokens in every measure; null without a rate.
     cost: number | null;
@@ -152,6 +173,13 @@ export interface StatsView {
     byTrigger: Record<"background" | "button" | "refinement", number>;
     total: number;
   }[];
+  /// Agents working at once over the selection, in steps of `stepSecsFor(window.days)`.
+  /// `skipped` counts the plans the server sent without their agents series.
+  concurrency: Concurrency & { skipped: number };
+  /// The selection's models by effort level and (model, effort, lane).
+  effort: EffortView;
+  /// The selected plans' shape: stages, wall time and how far stages ran side by side.
+  shape: PlanShape;
 }
 
 /// `previous` is null when there is no period to compare with.
@@ -184,6 +212,17 @@ function coverageOf(data: GlobalStats, flat: Flat, current: Summary): StatsView[
   };
 }
 
+/// The period before the window, and why it does or does not feed the comparison.
+function compareWith(
+  params: StatsParams,
+  window: Window,
+  holdsActivity: boolean,
+): StatsView["comparison"] {
+  if (!params.compare) return { state: "off", before: null };
+  if (window.preset === "all") return { state: "all", before: null };
+  return { state: holdsActivity ? "ready" : "empty", before: previousSpan(window) };
+}
+
 /// What every section reads: the payload's slices, the selection and the totals of
 /// the chosen and the previous period.
 function select(data: GlobalStats, params: StatsParams, rates: RateCard, now: Date) {
@@ -198,6 +237,7 @@ function select(data: GlobalStats, params: StatsParams, rates: RateCard, now: Da
   const chosen = selectSlices(eligible, window, filters);
   const comparable = params.compare && window.preset !== "all";
   const before = comparable ? selectSlices(eligible, previousSpan(window), filters) : [];
+  const comparison = compareWith(params, window, before.length > 0);
   return {
     flat,
     today,
@@ -206,6 +246,7 @@ function select(data: GlobalStats, params: StatsParams, rates: RateCard, now: Da
     measures,
     eligible,
     chosen,
+    comparison,
     current: summarize(chosen, measures),
     previous: before.length > 0 ? summarize(before, measures) : null,
   };
@@ -215,12 +256,19 @@ function periodOf(window: Window, filters: Filters): Pick<StatsView, "window" | 
   const { from, to, days, preset } = window;
   return {
     window: { from: dateOf(from), to: dateOf(to), days, preset },
-    selection: {
-      weekdays: filters.weekdays,
-      hours: filters.hours,
-      label: selectionLabel(window, filters),
-    },
+    selection: { weekdays: filters.weekdays, hours: filters.hours },
   };
+}
+
+function concurrencyView(
+  data: GlobalStats,
+  picked: ReturnType<typeof select>,
+  params: StatsParams,
+): StatsView["concurrency"] {
+  const { chosen, window, filters } = picked;
+  const stepSecs = stepSecsFor(window.days);
+  const working = { data, chosen, window, filters, lane: params.lane, stepSecs };
+  return { ...concurrencyOf(working), skipped: data.skipped.working };
 }
 
 /// Every figure of the page for one selection, computed from one payload.
@@ -246,6 +294,7 @@ export function buildView(
     unitLabel,
     ...mix,
     unpriced: unpricedModels(eligible, measures),
+    comparison: picked.comparison,
     kpis: kpisOf(current, picked.previous),
     ...calendarView(totals, window, today, current, unitLabel),
     ...clockProfiles(eligible, window, filters, measures),
@@ -257,6 +306,12 @@ export function buildView(
     quota: quotaRows(data.quota, window),
     plans: planRows(current, flat, measures),
     upkeep: upkeepRows(data.upkeep, window, filters),
+    concurrency: concurrencyView(data, picked, params),
+    effort: effortOf(current, measures),
+    shape: planShape(
+      flat,
+      current.plans.map((sum) => sum.plan),
+    ),
   };
   return { ...view, findings: findingsOf(view) };
 }

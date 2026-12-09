@@ -14,6 +14,12 @@ export interface FlatPlan {
   models: readonly PlanModelStats[];
   /// Agent seconds over the whole plan.
   agentSecs: number;
+  /// Seconds from the plan's start to its end.
+  wallSecs: number;
+  /// The stages' execution seconds summed.
+  executionSecs: number;
+  /// Number of stages in the plan.
+  stages: number;
 }
 
 /// One entry of a stage's `hours`, placed in the viewer's local time. Every figure
@@ -79,6 +85,9 @@ function addPlan(flat: Flat, digest: PlanDigest): number {
     finishedAt: new Date(digest.ended_at),
     models: digest.models,
     agentSecs,
+    wallSecs: digest.wall_secs,
+    executionSecs: digest.execution_secs,
+    stages: digest.stages.length,
   });
   return oldest;
 }

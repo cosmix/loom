@@ -5,14 +5,17 @@ import { useSearchParams } from "react-router";
 import { createStatisticsClient, type StatisticsClient } from "@/api/statistics";
 import { clockHm } from "@/components/plan-overview/plan-math";
 import { ActivityHeat } from "@/components/statistics/activity-heat";
+import { AgentsWorking } from "@/components/statistics/agents-working";
+import { CompareNote } from "@/components/statistics/compare-note";
 import { Controls } from "@/components/statistics/controls";
 import { CoverageNotes } from "@/components/statistics/coverage-notes";
 import { DayTable } from "@/components/statistics/day-table";
 import { Findings } from "@/components/statistics/findings";
 import { KpiBand } from "@/components/statistics/kpi-band";
 import { MetricStrip } from "@/components/statistics/metric-strip";
-import { ModelMix } from "@/components/statistics/model-mix";
+import { ModelEffort } from "@/components/statistics/model-effort";
 import { PhaseBreakdown } from "@/components/statistics/phase-breakdown";
+import { PlanShape } from "@/components/statistics/plan-shape";
 import { PlansTable } from "@/components/statistics/plans-table";
 import { QuotaHeadroom } from "@/components/statistics/quota-headroom";
 import { RateCardPanel } from "@/components/statistics/rate-card";
@@ -22,7 +25,6 @@ import {
   StatsError,
   StatsLoading,
 } from "@/components/statistics/states";
-import { TimeSelection } from "@/components/statistics/time-selection";
 import { Upkeep } from "@/components/statistics/upkeep";
 import { UsageChart } from "@/components/statistics/usage-chart";
 import { useStatistics } from "@/components/statistics/use-statistics";
@@ -49,12 +51,6 @@ function useParams(): [StatsParams, (next: StatsParams) => void] {
 
 interface HeadProps {
   view: StatsView;
-  /// The plan sections are shown, so the controls over them are too.
-  selectable: boolean;
-  params: StatsParams;
-  onParams: (next: StatsParams) => void;
-  ratesOpen: boolean;
-  onToggleRates: () => void;
   readAt: Date | null;
   reading: boolean;
   failed: boolean;
@@ -67,43 +63,7 @@ function coverageText(view: StatsView): string {
   return firstActive === null ? counted : `${counted} · archive starts ${dayLabel(firstActive)}`;
 }
 
-function resetSelection(params: StatsParams): StatsParams {
-  return {
-    ...params,
-    range: 30,
-    from: null,
-    to: null,
-    bucket: "day",
-    weekdays: [],
-    hours: [],
-    projects: [],
-    lane: "all",
-  };
-}
-
-function SelectionActions({ params, onParams, ratesOpen, onToggleRates }: HeadProps) {
-  return (
-    <>
-      <button type="button" className="st-btn" onClick={() => onParams(resetSelection(params))}>
-        Reset selection
-      </button>
-      <button
-        type="button"
-        className="st-btn"
-        aria-pressed={params.compare}
-        onClick={() => onParams({ ...params, compare: !params.compare })}
-      >
-        {params.compare ? "Comparing with the period before" : "Compare with the period before"}
-      </button>
-      <button type="button" className="st-btn" aria-expanded={ratesOpen} onClick={onToggleRates}>
-        Rate card
-      </button>
-    </>
-  );
-}
-
-function PageHead(props: HeadProps) {
-  const { view, selectable, readAt, reading, failed, onRefresh } = props;
+function PageHead({ view, readAt, reading, failed, onRefresh }: HeadProps) {
   return (
     <div className="st-head">
       <div className="st-head-text">
@@ -112,7 +72,6 @@ function PageHead(props: HeadProps) {
         <span className="st-sub">{coverageText(view)}</span>
       </div>
       <div className="st-actions">
-        {selectable ? <SelectionActions {...props} /> : null}
         <button type="button" className="st-btn" aria-busy={reading} onClick={onRefresh}>
           Refresh
         </button>
@@ -138,23 +97,23 @@ function PlanSections({ view, params, onParams, client }: SectionsProps) {
   const selection = { view, params, onParams };
   return (
     <>
-      <TimeSelection {...selection} />
       <MetricStrip {...selection} />
       {view.coverage.plans === 0 ? (
         <p className="st-empty-line">No activity in this selection.</p>
       ) : null}
+      <CompareNote view={view} />
       <KpiBand view={view} />
       <Findings view={view} />
       <UsageChart {...selection} />
       <DayTable {...selection} />
+      <AgentsWorking view={view} />
+      <ModelEffort view={view} />
       <div className="st-two">
         <PhaseBreakdown view={view} />
-        <ModelMix view={view} />
-      </div>
-      <div className="st-two">
         <ActivityHeat view={view} />
-        <QuotaHeadroom view={view} />
       </div>
+      <PlanShape view={view} />
+      <QuotaHeadroom view={view} />
       <PlansTable {...selection} client={client} />
       <div className="st-two">
         <Upkeep view={view} />
@@ -215,11 +174,6 @@ export function StatisticsPage({ client = defaultClient }: { client?: Statistics
     <div className="st-page">
       <PageHead
         view={view}
-        selectable={archived}
-        params={params}
-        onParams={panel.change}
-        ratesOpen={panel.open}
-        onToggleRates={panel.toggle}
         readAt={readAt}
         reading={status === "loading"}
         failed={status === "error"}
@@ -228,7 +182,13 @@ export function StatisticsPage({ client = defaultClient }: { client?: Statistics
       <SkippedNotice view={view} />
       {archived ? (
         <>
-          <Controls view={view} params={params} onParams={panel.change} />
+          <Controls
+            view={view}
+            params={params}
+            onParams={panel.change}
+            ratesOpen={panel.open}
+            onToggleRates={panel.toggle}
+          />
           {panel.open ? <RateCardPanel view={view} onClose={panel.close} /> : null}
           <PlanSections view={view} params={params} onParams={panel.change} client={client} />
         </>

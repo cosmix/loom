@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import fixture from "@/api/fixtures/statistics.json";
 import { globalStatsSchema } from "@/api/statistics";
+import { stepSecsFor } from "@/lib/statistics/step";
 import { at, hour, model, plan, stage, stats, usage, viewOf } from "@/lib/statistics/test-data";
 
 // Tuesday 17 November 10:00 and Saturday 14 November 22:00.
@@ -32,13 +33,6 @@ describe("buildView", () => {
 
     expect(result.days.map((day) => day.plans)).toEqual([1, 0, 0, 1]);
     expect(result.kpis.plans.current).toBe(1);
-  });
-
-  it("labels the selection with its runs", () => {
-    const label = viewOf(data, { weekdays: [0, 1, 2, 3, 4], hours: [9, 10, 11] }).selection.label;
-
-    expect(label).toContain(" · Mon–Fri · 09:00–12:00");
-    expect(viewOf(data).selection.label).toContain(" · every weekday · all day");
   });
 
   it("reports what the archive holds and what it skipped", () => {
@@ -87,5 +81,94 @@ describe("buildView", () => {
     const result = viewOf(globalStatsSchema.parse(fixture), { range: "all" });
 
     expect(result.coverage).toMatchObject({ plans: 3, activeHours: 6, projects: 3 });
+  });
+
+  describe("concurrency, effort and shape", () => {
+    const result = viewOf(globalStatsSchema.parse(fixture), { range: "all" });
+    const plans = globalStatsSchema.parse(fixture).plans;
+
+    it("counts the plans with and without an agents series, and those the server left out", () => {
+      expect(result.concurrency.plans).toEqual({ withSeries: 2, withoutSeries: 1 });
+      expect(result.concurrency.skipped).toBe(1);
+      expect(result.concurrency.stepSecs).toBe(stepSecsFor(result.window.days));
+      expect(result.concurrency.peak?.total).toBeGreaterThan(0);
+    });
+
+    it("reads concurrency over the view's lane", () => {
+      const codex = viewOf(globalStatsSchema.parse(fixture), { range: "all", lane: "codex" });
+
+      expect(codex.concurrency.peak?.main ?? 0).toBe(0);
+      expect(codex.concurrency.peak?.subagent ?? 0).toBe(0);
+    });
+
+    it("totals the agents of the plans' models, in the effort rows and the model mix", () => {
+      const agents = plans.flatMap((p) => p.models).reduce((sum, use) => sum + use.agents, 0);
+
+      expect(result.effort.rows.reduce((sum, row) => sum + row.agents, 0)).toBe(agents);
+      expect(result.models.reduce((sum, row) => sum + row.agents, 0)).toBe(agents);
+      expect(result.effort.byEffort.reduce((sum, row) => sum + row.agents, 0)).toBe(agents);
+    });
+
+    it("gives shares of 1 when every model is priced", () => {
+      expect(result.effort.rows.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1);
+      expect(result.effort.byEffort.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1);
+      expect(result.effort.byEffort.map((row) => row.effort)).toEqual(["high", "medium", null]);
+    });
+
+    it("shapes the selected plans with their names", () => {
+      expect(result.shape.rows).toHaveLength(3);
+      expect(result.shape.rows.map((row) => row.name).sort()).toEqual(
+        plans.map((p) => p.plan_name).sort(),
+      );
+      expect(result.shape.max.wallSecs).toBe(14400);
+      expect(result.shape.rows.every((row) => row.freshPerStage > 0)).toBe(true);
+    });
+  });
+
+  describe("comparison", () => {
+    // 7 days ending Friday 20 November: the 14th to the 20th, and the 7th to the 13th before it.
+    const both = stats([
+      plan("now", [stage([hour(at(17, 10), 3600)])]),
+      plan("before", [stage([hour(at(9, 10), 1800)])]),
+    ]);
+    const alone = stats([plan("now", [stage([hour(at(17, 10), 3600)])])]);
+    const days = (span: { from: number; to: number } | null) =>
+      span === null ? null : span.to - span.from + 1;
+
+    it("is ready when the period before holds activity, and names that period", () => {
+      const { comparison, kpis } = viewOf(both, { range: 7 });
+
+      expect(comparison.state).toBe("ready");
+      expect(days(comparison.before)).toBe(7);
+      expect(kpis.plans).toEqual({ current: 1, previous: 1 });
+    });
+
+    it("is empty when the period before holds no activity", () => {
+      const { comparison, kpis } = viewOf(alone, { range: 7 });
+
+      expect(comparison.state).toBe("empty");
+      expect(days(comparison.before)).toBe(7);
+      expect(kpis.plans.previous).toBeNull();
+    });
+
+    it("is off when the operator turned it off, even with activity before", () => {
+      const { comparison, kpis } = viewOf(both, { range: 7, compare: false });
+
+      expect(comparison).toEqual({ state: "off", before: null });
+      expect(kpis.plans.previous).toBeNull();
+    });
+
+    it("has no period before the all preset, whatever the archive holds", () => {
+      const { comparison, kpis } = viewOf(both, { range: "all" });
+
+      expect(comparison).toEqual({ state: "all", before: null });
+      expect(kpis.plans.previous).toBeNull();
+    });
+
+    it("compares explicit dates as it does a preset", () => {
+      const { comparison } = viewOf(both, { from: "2026-11-14", to: "2026-11-20" });
+
+      expect(comparison.state).toBe("ready");
+    });
   });
 });

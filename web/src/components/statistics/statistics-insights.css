@@ -1,0 +1,376 @@
+/* The agents, model-and-effort and plan-shape sections of the statistics page. Cards, titles,
+ * totals, tables, legends, bars and gridlines are the classes of `statistics.css`. Tokens only. */
+
+/* Agents by kind, for an SVG mark and a swatch alike: main agents on the executing tone,
+ * subagents a step of the same hue toward the card, codex workers on the amber of token
+ * writes, so lightness tells the three apart as well as hue. The step mixes in oklab; oklch
+ * would turn the hue on its way to the card. A lane's bars take its agents' colour. */
+.st-kind-main {
+  color: var(--tone-executing);
+}
+.st-kind-subagent {
+  color: color-mix(in oklab, var(--tone-executing) 60%, var(--card));
+}
+.st-kind-codex {
+  color: var(--stat-write);
+}
+.st-kind-main,
+.st-kind-subagent,
+.st-kind-codex {
+  background: currentColor;
+  fill: currentColor;
+}
+
+/* Lead figures without the box of the page's totals. */
+.st-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 28px;
+}
+.st-fig {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+}
+/* Plan shape's four figures hold two by two beside the plot, or one row where it is a single column. */
+.st-shape > .st-figs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .st-shape > .st-figs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* What a chart shows under the pointer or the keyboard cursor. */
+.st-chart-hit {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+.st-chart-hit:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.st-chart-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  pointer-events: none;
+}
+.st-chart-mark {
+  position: absolute;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.st-chart-reading {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: max-content;
+  max-width: min(100%, 340px);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: 0 6px 14px -8px color-mix(in oklab, var(--foreground) 35%, transparent);
+  font-size: 13.5px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+/* Axis labels centred on their ticks. */
+.st-time-ticks {
+  position: relative;
+  height: 20px;
+  margin-top: 6px;
+}
+.st-time-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* Agents working at the same time */
+.st-agents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas:
+    "figures levels"
+    "chart levels";
+  gap: 20px 32px;
+  margin-top: 16px;
+}
+.st-agents > .st-figs {
+  grid-area: figures;
+}
+.st-agents-chart {
+  grid-area: chart;
+  min-width: 0;
+  padding-left: 30px;
+}
+/* The margin holds the peak's label, which stands over the plot when the peak reaches the
+ * top gridline, and above it the two lines of a reading: neither covers a column. */
+.st-agents-plot {
+  position: relative;
+  height: 200px;
+  margin-top: 56px;
+  border-bottom: 1px solid var(--border);
+}
+.st-agents-plot > svg,
+.st-shape-plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.st-agents-plot > svg {
+  overflow: hidden;
+}
+.st-agents-plot .st-chart-mark {
+  margin-bottom: 3px;
+}
+.st-agents-plot .st-chart-reading {
+  bottom: calc(100% + 20px);
+}
+.st-levels {
+  display: grid;
+  grid-area: levels;
+  align-content: start;
+  gap: 8px;
+}
+.st-levels ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-levels li {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr) 8ch;
+  align-items: center;
+  gap: 10px;
+}
+.st-levels .st-hbar {
+  height: 14px;
+}
+.st-level-time {
+  text-align: right;
+}
+@media (max-width: 1023px) {
+  .st-agents {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "figures"
+      "chart"
+      "levels";
+  }
+}
+
+/* Model and effort */
+.st-effort {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px 36px;
+  margin-top: 14px;
+}
+.st-effort .st-scroll,
+.st-effort .st-kinds {
+  margin-top: 0;
+}
+.st-effort-side,
+.st-effort-totals {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.st-effort-side > p {
+  margin: 0;
+}
+.st-by-effort {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-by-effort li {
+  display: grid;
+  gap: 5px;
+}
+.st-model-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.st-effort .st-share {
+  min-width: 110px;
+}
+.st-share .st-num {
+  text-align: right;
+}
+.st-effort-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+/* The tick's length follows the level; an effort outside the four has none. */
+.st-effort-tick {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 6px;
+}
+.st-effort-tick::before {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--muted-foreground);
+  content: "";
+}
+.st-effort-tick[data-effort="xhigh"]::before {
+  width: 14px;
+}
+.st-effort-tick[data-effort="high"]::before {
+  width: 10px;
+}
+.st-effort-tick[data-effort="medium"]::before {
+  width: 6px;
+}
+.st-effort-tick[data-effort="low"]::before {
+  width: 3px;
+}
+@media (max-width: 1179px) {
+  .st-effort {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Under the table the sums by effort sit beside the note and the token kinds. */
+@media (min-width: 720px) and (max-width: 1179px) {
+  .st-effort-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 36px;
+  }
+  .st-effort-totals {
+    grid-row: span 2;
+  }
+}
+/* A row folded into a card by the ledger rules reads from the left. */
+@media (max-width: 899px) {
+  .st-effort .st-table td {
+    padding: 0;
+    text-align: left;
+  }
+}
+
+/* Plan shape */
+.st-shape {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: 20px 32px;
+  margin-top: 14px;
+}
+.st-shape-chart {
+  min-width: 0;
+  margin: 0;
+  padding-left: 44px;
+}
+.st-shape-chart figcaption {
+  margin-top: 4px;
+}
+.st-shape-plot {
+  position: relative;
+  height: 300px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+/* A dot on an axis shows whole. */
+.st-shape-plot > svg {
+  overflow: visible;
+}
+.st-shape-plot .st-gridline:first-child {
+  border-top: 0;
+}
+.st-shape-even {
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.st-shape-dot {
+  fill: color-mix(in oklab, var(--tone-executing) 62%, transparent);
+  stroke: var(--tone-executing);
+  stroke-width: 1.5;
+}
+.st-shape-plot svg[data-crowd="true"] .st-shape-dot {
+  fill: color-mix(in oklab, var(--tone-executing) 30%, transparent);
+  stroke-width: 1;
+}
+.st-shape-ring {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+.st-shape-note {
+  position: absolute;
+  /* Above the dots, which follow it in the plot. */
+  z-index: 1;
+  /* It starts at or left of the plot's middle, so half the plot always holds it. */
+  width: max-content;
+  max-width: 50%;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.st-shape-best {
+  transform: translateY(50%);
+}
+/* Words inside the plot keep a ground of their own where dots crowd behind them. */
+.st-shape-note,
+.st-shape-best {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+}
+.st-shape-name {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023px) {
+  .st-shape {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 639px) {
+  /* A reading wraps to three lines at this width. */
+  .st-agents-plot {
+    height: 170px;
+    margin-top: 74px;
+  }
+  .st-shape-plot {
+    height: 240px;
+  }
+  .st-time-ticks span[data-minor="true"] {
+    display: none;
+  }
+  /* A narrow plot has no clear run for the line's label: the caption carries it. */
+  .st-shape-note {
+    display: none;
+  }
+}
+@media (min-width: 640px) {
+  .st-shape-note-below {
+    display: none;
+  }
+}

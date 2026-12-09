@@ -1,0 +1,319 @@
+/* The selection drawn on a chart: a tinted band over the selected bars with a grip at each end,
+ * and the bar charts that carry it (weekdays, hours, days). Nothing here depends on the card a
+ * chart sits in. Tokens only; tints mix in oklab. */
+
+/* A view: heading with its current value, the chart, its axis and an optional readout. */
+
+.st-brushed {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.st-brushed-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+}
+
+.st-brushed-value {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The label lines up with the plot's right edge; the hover border reaches past it. */
+.st-btn.st-brushed-clear {
+  min-height: 28px;
+  margin-right: -5px;
+  padding: 0 5px;
+  border-color: transparent;
+  font-size: 12.5px;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.st-btn.st-brushed-clear:hover {
+  color: var(--foreground);
+}
+
+/* The space above the plot holds the value tags, which reach 26px over it. */
+.st-brushed-chart {
+  position: relative;
+  margin-top: 26px;
+}
+
+.st-ticks {
+  display: flex;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.st-ticks > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.st-ticks-ends {
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.st-ticks-ends > span {
+  flex: none;
+}
+
+.st-brushed-read {
+  margin: 10px 0 0;
+}
+
+.st-brushed-read strong {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* Weekday and hour bars: one toggle button per slot, as tall as the plot. */
+
+.st-prof {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+}
+
+.st-pb {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 0;
+  padding: 0 var(--st-gutter, 1px);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.st-pb:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.st-pf {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--tone-executing);
+}
+
+.st-pb[aria-pressed="false"] .st-pf {
+  background: var(--tone-dimmed);
+  opacity: 0.35;
+}
+
+.st-pb[data-active] .st-pf {
+  filter: brightness(1.15);
+}
+
+/* One bar per day. Days outside the dates are dimmed; days before the archive are a flat rule. */
+
+.st-dayplot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+}
+
+.st-day {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--tone-executing);
+  background-clip: content-box;
+}
+
+.st-dayplot[data-density="sparse"] .st-day {
+  padding-inline: 1px;
+}
+
+.st-dayplot[data-density="mid"] .st-day {
+  padding-inline-end: 1px;
+}
+
+.st-day[data-out] {
+  background-color: var(--tone-dimmed);
+  opacity: 0.35;
+}
+
+.st-day[data-void] {
+  height: 2px;
+  padding-inline: 0;
+  border-radius: 0;
+  background-color: var(--border);
+  opacity: 1;
+}
+
+/* The brush. Each grip stands over a native range input, which keeps the keyboard and the screen
+ * reader; the pointer takes the grip and the band. */
+
+.st-brush {
+  --st-tag-w: 44px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* A date tag ("30 Sep") is wider than a weekday or an hour. */
+.st-brush-dates {
+  --st-tag-w: 52px;
+}
+
+.st-brush[data-drag="band"] {
+  cursor: grabbing;
+}
+
+.st-brush[data-drag="first"],
+.st-brush[data-drag="last"] {
+  cursor: ew-resize;
+}
+
+/* The band's 2px edges sit centred on the edges of the first and last selected slot. */
+.st-brush-band {
+  position: absolute;
+  top: -6px;
+  bottom: -1px;
+  box-sizing: border-box;
+  margin-inline: -1px;
+  border-inline: 2px solid var(--accent-ink);
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: pan-y;
+  transition: background-color 120ms ease-out;
+}
+
+.st-brush-band[data-open="start"] {
+  border-inline-start: 0;
+}
+
+.st-brush-band[data-open="end"] {
+  border-inline-end: 0;
+}
+
+.st-brush[data-drag] .st-brush-band {
+  background: color-mix(in oklab, var(--primary) 32%, transparent);
+}
+
+.st-brush-end {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.st-brush-input,
+.st-brush-grip {
+  position: absolute;
+  bottom: -9px;
+  left: calc(var(--at) - 7px);
+  box-sizing: border-box;
+  width: 14px;
+  height: 26px;
+  margin: 0;
+}
+
+.st-brush-input {
+  opacity: 0;
+  pointer-events: none;
+  appearance: none;
+}
+
+.st-brush-grip {
+  border: 2px solid var(--card);
+  border-radius: 5px;
+  background: var(--accent-ink);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+  transition: background-color 120ms ease-out;
+}
+
+/* A 44px hit area around the 14 by 26 grip. */
+.st-brush-grip::after {
+  content: "";
+  position: absolute;
+  inset: -11px -17px;
+}
+
+.st-brush-end[data-held] .st-brush-grip {
+  background: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .st-brush-band:hover {
+    background: color-mix(in oklab, var(--primary) 32%, transparent);
+  }
+
+  .st-brush-grip:hover {
+    background: var(--foreground);
+  }
+}
+
+.st-brush-input:focus-visible + .st-brush-grip {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* A tag is centred on its grip and kept inside the plot. */
+.st-brush-tag {
+  position: absolute;
+  top: -26px;
+  left: clamp(0px, calc(var(--at) - var(--st-tag-w) / 2), calc(100% - var(--st-tag-w)));
+  width: var(--st-tag-w);
+  padding: 1px 0;
+  border-radius: 5px;
+  background: var(--foreground);
+  color: var(--card);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.st-brush-input:focus-visible ~ .st-brush-tag,
+.st-brush[data-drag] .st-brush-tag {
+  visibility: visible;
+}
+
+/* With both tags in view, each also stops 2px short of the point halfway between the grips. */
+.st-brush[data-drag] [data-side="left"] .st-brush-tag {
+  left: clamp(
+    0px,
+    min(calc(var(--at) - var(--st-tag-w) / 2), calc(var(--mid) - var(--st-tag-w) - 2px)),
+    calc(100% - 2 * var(--st-tag-w) - 4px)
+  );
+}
+
+.st-brush[data-drag] [data-side="right"] .st-brush-tag {
+  left: clamp(
+    calc(var(--st-tag-w) + 4px),
+    max(calc(var(--at) - var(--st-tag-w) / 2), calc(var(--mid) + 2px)),
+    calc(100% - var(--st-tag-w))
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-brush-band,
+  .st-brush-grip {
+    transition: none;
+  }
+}
