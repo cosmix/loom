@@ -271,3 +271,23 @@
 **Prevention:** briefs for `web/` work name the formatter: `bunx oxfmt` (`bunx oxfmt --check src` as the gate), never prettier.
 
 **Fix:** the fixture was restored and the change reapplied by hand.
+
+## A full test run overlapped a merge and a commit
+
+**What happened:** a full `bunx vitest run` failed one test in a file the work never touched, and a full `cargo test` failed `version::derive::tests::the_embedded_commit_matches_the_built_tree`. Both passed when rerun.
+
+**Why:** a merge into the checkout rewrote a test and its component while vitest was running, so the run paired the new test with the old component; and a commit made during the cargo run moved `HEAD` away from the commit built into the test binary.
+
+**Prevention:** run the gate on a tree nobody is changing, and never commit or merge while a suite runs. A single failure that passes alone is checked against `git log` times before it is called a flake.
+
+**Fix:** reran both on the settled tree.
+
+## A worker pinned every core to reproduce a flake
+
+**What happened:** a brief asked for runs "under CPU load" with no cap; the worker started one busy loop per core.
+
+**Why:** the brief named the goal and no limit.
+
+**Prevention:** a brief that asks for load names the cap: at most 4 burner processes, each under `timeout 60`, and a check that none is left.
+
+**Fix:** the worker killed the loops and reran with the cap.

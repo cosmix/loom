@@ -13,11 +13,13 @@
 
 ## Page Follow-Ups
 
-- The model mix table has no agents column; `StatsView.models` needs the field first.
 - An open plan breakdown adds a second group named "Totals" inside the "Plan breakdown" region; a label prop on `plan-totals.tsx` would separate them.
-- Unlayered `.st-table td` padding and `.st-num` alignment in `statistics-charts.css` override the folded `.ledger` cards below 900px for the plans and model mix tables; `statistics-selection.css` already resets this for the day table.
+- Unlayered `.st-table td` padding and `.st-num` alignment in `statistics-charts.css` override the folded `.ledger` cards below 900px for the plans table; `statistics-selection.css` resets this for the day table and `statistics-insights.css` for the Model and effort table.
 - The metric-row bars carry figures only in hover titles; days outside the window have no text equivalent.
-- A one-index weekday or hour selection whose last handle is dragged below the first becomes the full circle, which means "all", and the handles jump to the ends.
+- Below 900px an hour bar is narrower than 24px; the grips and the keyboard are the equivalent control (comment in `statistics-panel.css`).
+- The folded Model and effort table is long on a phone (one card per model and effort); a row cap needs a decision.
+- Under the cost measure `effort.byEffort[].share` covers priced usage only; the view has no count of unpriced tokens per effort.
+- From 1200px the hours column takes 576px or more for its 24px slots, which leaves the daily strip about a third of the panel.
 
 ## Duplication
 

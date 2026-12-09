@@ -46,4 +46,18 @@ Loom ships no price table. The measures are fresh tokens, weighted units (`COST_
 
 ## Selection Controls
 
-The weekday and hour sliders (`profile-bars.tsx`, `range-slider.tsx`) let their handles cross: a first handle after the second selects the run that wraps (21 and 3 give 21:00 to 04:00); covering the whole axis means "all". `runsText` (`lib/statistics/labels.ts`) merges runs through the axis end only with `circular`, which `weekdayRuns` and `hourRuns` pass. The calendar is a display and takes no clicks. The model mix table has no agents column, because `StatsView.models` carries no agent count.
+The selection panel (`components/statistics/controls.tsx`) is the control: its top row holds three charts the operator drags on, the daily strip (`date-strip.tsx`), weekday bars and hour bars (`profile-bars.tsx`), each with the selection band and two grips from `range-slider.tsx` drawn on the chart. A second row holds date shortcuts, measure, lane, project chips, Compare, Rate card and Reset. There is no separate time-selection card and no calendar view.
+
+The weekday and hour grips may cross: a first grip after the second selects the run that wraps (21 and 3 give 21:00 to 04:00); covering the whole axis means "all". A one-position selection never becomes "all" by dragging one grip over the other: `moveEnd` steps over that position. `runsText` (`lib/statistics/labels.ts`) merges runs through the axis end only with `circular`, which `weekdayRuns` and `hourRuns` pass. Each bar group is one tab stop with roving focus (`useRovingBars`).
+
+`selection-line.tsx` is the strip that sticks once the panel has scrolled out (`use-panel-out.ts`, an `IntersectionObserver`); it is hidden at rest. Its project tag and the panel chips read `params.projects`, so a chosen project with no slice in the window stays visible and removable.
+
+The Model and effort table (`model-effort.tsx`) draws one row per model, effort and lane from `StatsView.effort`, with an agents column. Agents are whole-plan counts: an agent cannot be split by hour.
+
+## Agents Working Series
+
+`global_stats/working.rs` re-grids each archived plan's `working` series (main, subagent, codex counts per bucket) to UTC-aligned 300 s cells by maximum and sends it as `PlanDigest.working`, `null` when the record has none. A plan's series is capped at `MAX_PLAN_CELLS` and the payload at `MAX_PAYLOAD_CELLS`, newest plans first; a series that is unsound or does not fit is dropped whole, the plan is kept, and `skipped.working` counts it.
+
+The zod schema gives `working` and `skipped.working` defaults (`null`, 0), the only two optional fields on the wire, because the frozen `statistics.contract.test.ts` builds plans by hand without them. The server always writes both and the Rust contract test round-trips the fixture, so a server that drops either still fails a test.
+
+`lib/statistics/concurrency.ts` adds the cells of the selected plans per kind and reports steps, peak, mean while working and time at each level. Step edges are built from local calendar days and wall-clock times, never by adding fixed seconds, so a daily column is one local day across a daylight-saving change. Only plans with a series count; the section states the coverage.
