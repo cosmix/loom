@@ -43,7 +43,7 @@ Open parser and command gaps found while writing the language skills, checked ag
 - **Target-branch resolution differs.** `commands/hook/review_harvest.rs::review_harvest` resolves from the stage worktree, completion
   and both `loom stage review` commands from the CWD repo root. They agree while the CWD is inside the repo; share
   `commands/stage/review_status.rs::stage_worktree_and_target`.
-- **Impact selection misses macro-only use** (`context/extract/rust.rs`) and skips every test in a contract file.
+- **Impact selection skips every test in a contract file**; a test using changed code only inside a non-evaluating or project macro (`stringify!`, `concat!`, an attribute, a macro of the project) is still not selected.
 - **Reachable by bare name** passes when any symbol of that name is reached from any `from` node; common names (`run`,
   `handle`) can false-pass. `Partial` coverage counts as checked in definition-site exclusion.
 - **`loom plan verify` does not check where contracts run.** A stage with `contracts` whose `working_dir` has no manifest
