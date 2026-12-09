@@ -1,3 +1,4 @@
+use super::super::resolve_first_round_reviewer_model_effort;
 use super::*;
 
 #[test]
@@ -6,9 +7,9 @@ fn falls_back_to_the_stage_type_built_in_when_nothing_is_set() {
     let user = UserConfig::default();
     let cases = [
         (StageType::Standard, "sonnet", "medium"),
-        (StageType::Knowledge, "sonnet", "medium"),
+        (StageType::Knowledge, "opus", "medium"),
         (StageType::KnowledgeDistill, "sonnet", "medium"),
-        (StageType::IntegrationVerify, "sonnet", "high"),
+        (StageType::IntegrationVerify, "opus", "high"),
     ];
     for (stage_type, model, effort) in cases {
         assert_eq!(
@@ -71,10 +72,10 @@ fn an_out_of_set_project_value_is_ignored() {
 }
 
 #[test]
-fn code_reviewer_defaults_to_opus_medium() {
+fn code_reviewer_defaults_to_opus_high() {
     let (model, effort) =
         resolve_code_reviewer_from(&ModelsConfig::default(), &UserConfig::default());
-    assert_eq!((model.as_str(), effort.as_str()), ("opus", "medium"));
+    assert_eq!((model.as_str(), effort.as_str()), ("opus", "high"));
 }
 
 #[test]
@@ -136,10 +137,10 @@ fn code_reviewer_project_beats_user_beats_default_per_key() {
 }
 
 #[test]
-fn contract_writer_defaults_to_sonnet_medium() {
+fn contract_writer_defaults_to_opus_high() {
     let (model, effort) =
         resolve_contract_writer_from(&ModelsConfig::default(), &UserConfig::default());
-    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "medium"));
+    assert_eq!((model.as_str(), effort.as_str()), ("opus", "high"));
 }
 
 #[test]
@@ -201,7 +202,7 @@ fn strict_code_reviewer_resolution_reads_both_tiers_and_errors_on_a_bad_file() {
     let _redirect = crate::user_config::redirect_user_config(user_config_path);
 
     assert_eq!(
-        resolve_code_reviewer_model_effort(None).unwrap(),
+        resolve_first_round_reviewer_model_effort(None, None).unwrap(),
         ("opus".to_string(), "low".to_string())
     );
     std::fs::write(
@@ -210,11 +211,11 @@ fn strict_code_reviewer_resolution_reads_both_tiers_and_errors_on_a_bad_file() {
     )
     .unwrap();
     assert_eq!(
-        resolve_code_reviewer_model_effort(Some(&work_dir)).unwrap(),
+        resolve_first_round_reviewer_model_effort(Some(&work_dir), None).unwrap(),
         ("sonnet".to_string(), "low".to_string())
     );
     std::fs::write(work_dir.join("config.toml"), "[models\n").unwrap();
-    assert!(resolve_code_reviewer_model_effort(Some(&work_dir)).is_err());
+    assert!(resolve_first_round_reviewer_model_effort(Some(&work_dir), None).is_err());
 }
 
 #[test]

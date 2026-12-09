@@ -8,8 +8,8 @@ use super::{
 };
 use crate::codex::limits::UNIT_DEADLINE_MS;
 use crate::codex::{
-    CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_SOL,
-    CODEX_IMPLEMENTER_MODEL_TERRA,
+    CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_ASTRA, CODEX_IMPLEMENTER_MODEL_LUNA,
+    CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
 };
 use crate::models::stage::Implementers;
 
@@ -43,12 +43,13 @@ fn push_start_bullets(content: &mut String) {
             "  `--model {TERRA}` for implementation, integration tests, boilerplate, scaffolding and simple unit tests;\n",
             "  `--model {SOL}` for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once;\n",
             "  `--model {LUNA}` only when the user or plan asks;\n",
-            "  `--model gpt-6.2-astra` only when the user or plan asks.\n",
+            "  `--model {ASTRA}` only when the user or plan asks.\n",
         ),
         EFFORT = CODEX_IMPLEMENTER_EFFORT,
         TERRA = CODEX_IMPLEMENTER_MODEL_TERRA,
         SOL = CODEX_IMPLEMENTER_MODEL_SOL,
         LUNA = CODEX_IMPLEMENTER_MODEL_LUNA,
+        ASTRA = CODEX_IMPLEMENTER_MODEL_ASTRA,
     ));
     content.push_str(concat!(
         "- The start command only writes a relay ticket and exits 0; its last output line names the request id.\n",

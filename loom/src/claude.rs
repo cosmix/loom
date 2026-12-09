@@ -36,13 +36,13 @@ pub const DEFAULT_PRESSURE_ROUNDS: u32 = 1;
 pub const DEFAULT_CODE_REVIEWER_MODEL: &str = "opus";
 
 /// Reasoning effort for a code review without an override.
-pub const DEFAULT_CODE_REVIEWER_EFFORT: &str = "medium";
+pub const DEFAULT_CODE_REVIEWER_EFFORT: &str = "high";
 
 /// Model for contract writing without an override.
-pub const DEFAULT_CONTRACT_WRITER_MODEL: &str = "sonnet";
+pub const DEFAULT_CONTRACT_WRITER_MODEL: &str = "opus";
 
 /// Reasoning effort for contract writing without an override.
-pub const DEFAULT_CONTRACT_WRITER_EFFORT: &str = "medium";
+pub const DEFAULT_CONTRACT_WRITER_EFFORT: &str = "high";
 
 pub const DEFAULT_ADJUDICATION_MODEL: &str = "opus";
 pub const DEFAULT_ADJUDICATION_EFFORT: &str = "high";

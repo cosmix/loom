@@ -35,7 +35,7 @@ Elapsed time alone is still never evidence of death.
 
 Consequences for how you write a plan:
 
-- **A stage OMITS `model`/`reasoning_effort` in its YAML by default, so the stage type's configured default applies.** Every stage type defaults to sonnet at medium effort (`standard`, `knowledge`, `knowledge-distill`) or high effort (`integration-verify`), as described in `SKILL.md` Section 4. Knowledge-distill also runs single-agent with no subagents. The stage default or override sets the orchestrator's model. Subagent model choice happens at spawn time.
+- **A stage OMITS `model`/`reasoning_effort` in its YAML by default, so the stage type's configured default applies.** `standard` and `knowledge-distill` default to sonnet at medium effort, `knowledge` to opus at medium effort and `integration-verify` to opus at high effort, as described in `SKILL.md` Section 4. Knowledge-distill also runs single-agent with no subagents. The stage default or override sets the orchestrator's model. Subagent model choice happens at spawn time.
 - **Worker tier is chosen at spawn**, following `../../loom-orchestration/SKILL.md#rule-7--model-allocation`; quote applicable rules in the worker brief.
 - **"Keep sonnet stages small" becomes "keep each subagent's assignment small."** A stage can be as large as the work genuinely requires; what must stay small is each individual subagent's task — that is what earns it a cheap model and keeps it inside its own context budget.
 - **ESCALATION RULE: a failure against clear acceptance moves the task up one tier, haiku, sonnet, opus at effort medium, opus at effort high, with every attempt and its evidence in the new brief. A failing test or finding in code codex wrote starts at sonnet and never returns to codex.** Only after an opus implementer fails at effort high does a `loom-advisor` (fable) subagent diagnose (narrow scope, full detail, advice returned); its diagnosis goes back to an opus implementer. That is rare.
@@ -84,7 +84,7 @@ sizing uses the measured model rates, context and deadline in `codex-implementer
 
 **Estimate the critical path in minutes.** The slowest worker chain, plus the logic probe, plus one review round and its fixes; past 90 minutes the stage is split at a seam or its description says why not (`SKILL.md` Section 4).
 
-**Bookend defaults.** Knowledge-bootstrap and knowledge-distill default to sonnet at medium effort. Integration-verify defaults to sonnet at high effort. All three omit `model`/`reasoning_effort` unless deliberately overridden (`SKILL.md` Section 4). Knowledge-distill runs single-agent with NO subagents.
+**Bookend defaults.** Knowledge-bootstrap defaults to opus at medium effort and knowledge-distill to sonnet at medium effort. Integration-verify defaults to opus at high effort. All three omit `model`/`reasoning_effort` unless deliberately overridden (`SKILL.md` Section 4). Knowledge-distill runs single-agent with NO subagents.
 
 ## Estimating a stage's context
 

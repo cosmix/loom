@@ -12,7 +12,7 @@ use crate::git::branch::branch_name_for_stage;
 use crate::git::merge::control_path_violation;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::reserve_merge_resolver_attempt;
+use crate::orchestrator::core::{reserve_merge_resolver_attempt, DEFAULT_KILL_CONFIRM_TIMEOUT};
 #[cfg(test)]
 use crate::orchestrator::signals::generate_merge_signal;
 use crate::orchestrator::signals::{
@@ -248,7 +248,13 @@ fn spawn_backend(
         Ok(spawned) => Ok(spawned),
         Err(error) => {
             let killed = backend.kill_session(&session).is_ok();
-            let gone = killed && matches!(backend.is_session_alive(&session), Ok(false));
+            // A pane still exiting reads alive for a moment: wait the daemon's window
+            // before keeping the attempt, as `confirm_session_gone` does.
+            let gone = killed
+                && matches!(
+                    backend.wait_session_gone(&session, DEFAULT_KILL_CONFIRM_TIMEOUT),
+                    Ok(true)
+                );
             settle_failed_launch(work_dir, &session, gone)?;
             if gone {
                 Err(error.context("Failed to spawn merge resolver session"))

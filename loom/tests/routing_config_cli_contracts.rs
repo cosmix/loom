@@ -2,7 +2,6 @@
 //! built-in defaults, and the inherited standard-stage reviewer model.
 
 use std::path::Path;
-use std::process::Command;
 use tempfile::TempDir;
 
 #[path = "test_support/mod.rs"]
@@ -13,13 +12,7 @@ use test_support::git_repo::TestRepo;
 /// `loom config --list` in `project` with every inherited `LOOM_*` variable
 /// removed and `LOOM_HOME` an empty directory; asserts exit 0.
 fn config_list(project: &Path, home: &Path) -> String {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_loom"));
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("LOOM_") {
-            command.env_remove(key);
-        }
-    }
-    let output = command
+    let output = test_support::loom_command()
         .current_dir(project)
         .env("LOOM_HOME", home)
         .args(["config", "--list"])
@@ -61,7 +54,7 @@ fn assert_defaults(listing: &str) {
         ("models.adjudication_edit_effort", "medium"),
         ("models.merge_model", "sonnet"),
         ("models.merge_effort", "medium"),
-        ("models.integration_verify_model", "sonnet"),
+        ("models.integration_verify_model", "opus"),
         ("models.integration_verify_effort", "high"),
         ("models.standard_code_reviewer_model", "opus"),
     ];

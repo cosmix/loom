@@ -6,6 +6,7 @@
 
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
@@ -17,6 +18,9 @@ use super::launch;
 use super::{
     abort_tmux_spawn, await_tmux_session_pid, socket_name, spawn_in_tmux, teardown_socket,
 };
+
+/// How often [`TmuxBackend::wait_session_gone`] probes a killed session.
+const SESSION_GONE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Tmux terminal backend — spawns sessions in headless tmux servers.
 pub struct TmuxBackend {
@@ -195,6 +199,23 @@ impl TmuxBackend {
     /// lane simply adds NOTHING on top of it.
     pub fn is_session_alive(&self, session: &Session) -> Result<bool> {
         Ok(launch::pid_only_is_alive(&self.work_dir, session))
+    }
+
+    /// Whether `session` is gone, probing [`Self::is_session_alive`] until
+    /// `timeout` elapses. A kill signals and returns at once, so an agent that
+    /// is exiting as asked still answers the first probe. A probe error is
+    /// uncertainty, not proof of death, and is returned.
+    pub fn wait_session_gone(&self, session: &Session, timeout: Duration) -> Result<bool> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if !self.is_session_alive(session)? {
+                return Ok(true);
+            }
+            if Instant::now() >= deadline {
+                return Ok(false);
+            }
+            std::thread::sleep(SESSION_GONE_POLL_INTERVAL);
+        }
     }
 }
 

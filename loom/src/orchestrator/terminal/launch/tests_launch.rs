@@ -186,7 +186,7 @@ fn remote_control_session_name_contract_is_prefixed() {
     );
 }
 
-/// The contract writer has its own `[models]` slot (default sonnet/medium); the
+/// The contract writer has its own `[models]` slot (default opus/high); the
 /// plan's model fields and the standard-stage config do not reach it.
 #[test]
 fn contract_sessions_use_the_contract_writer_slot_only() {
@@ -199,7 +199,7 @@ fn contract_sessions_use_the_contract_writer_slot_only() {
         |stage: &Stage| model_and_effort(SessionType::Contract, stage, &Session::new(), &work_dir);
     let pair = |m: &str, e: &str| (m.to_string(), e.to_string());
 
-    assert_eq!(contract(&stage), pair("sonnet", "medium"));
+    assert_eq!(contract(&stage), pair("opus", "high"));
 
     std::fs::write(
         work_dir.join("config.toml"),
@@ -208,7 +208,7 @@ fn contract_sessions_use_the_contract_writer_slot_only() {
     .unwrap();
     stage.model = Some("haiku".to_string());
     stage.reasoning_effort = Some("medium".to_string());
-    assert_eq!(contract(&stage), pair("sonnet", "medium"));
+    assert_eq!(contract(&stage), pair("opus", "high"));
 
     std::fs::write(
         work_dir.join("config.toml"),
@@ -361,7 +361,7 @@ fn integration_verify_and_knowledge_stages_launch_on_their_built_ins() {
         &Session::new(),
         &work_dir,
     );
-    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "high"));
+    assert_eq!((model.as_str(), effort.as_str()), ("opus", "high"));
 
     let mut knowledge_stage = stage_named("knowledge-stage", "Knowledge");
     knowledge_stage.stage_type = StageType::Knowledge;
@@ -371,7 +371,7 @@ fn integration_verify_and_knowledge_stages_launch_on_their_built_ins() {
         &Session::new(),
         &work_dir,
     );
-    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "medium"));
+    assert_eq!((model.as_str(), effort.as_str()), ("opus", "medium"));
 }
 
 #[test]

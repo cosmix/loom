@@ -38,7 +38,7 @@ Choose what to look at before you open anything:
 
 Past one graph lookup or one ranged read, send `Explore` subagents. Give each one concrete
 question, the paths or symbols already located, and a bounded report: an answer with `file:line`
-evidence, within a word limit. Pass `effort: medium` with every `Explore` spawn, and `model: haiku`
+evidence, within a word limit. Pass `effort: medium` with every `Explore` spawn (`effort: high` only to trace concurrency or a state machine), and `model: haiku`
 when the answer is a location (paths, symbols, call sites) or `model: sonnet` when it needs
 reading behaviour. Send independent questions in one message.
 

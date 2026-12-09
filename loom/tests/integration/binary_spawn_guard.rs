@@ -60,10 +60,13 @@ fn strip_whitespace(s: &str) -> String {
 /// `hook_completion_heartbeat_contracts`'s `run_pinned` (clears the
 /// environment), `hook_run_contracts`'s `run_hook`, and
 /// `docs_root_cli_contracts`'s `loom` (removes every `LOOM_*` variable before
-/// each spawn). A new test target that
+/// each spawn), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
+/// `write_guard_shim` only writes the path into a shim whose caller controls the environment).
+/// A new test target that
 /// spawns the binary directly must scrub the same way and be added to this list.
 const SANCTIONED_SPAWNERS: &[&str] = &[
     "docs_root_cli_contracts.rs",
+    "test_support/mod.rs",
     "integration/helpers.rs",
     "worker_evidence/support.rs",
     "subagent_owned_wait/support.rs",
@@ -91,10 +94,6 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
 /// Files (relative to `loom/tests/`) that name the binary handle without a
 /// direct spawn that skips the `LOOM_*` scrub, each with the reason.
 const NON_SPAWNING_REFERENCES: &[(&str, &str)] = &[
-    (
-        "test_support/mod.rs",
-        "path written into a guard shim; the shim's caller controls the environment",
-    ),
     (
         "hook_false_positive_contracts/support.rs",
         "`LOOM_BIN` hand-off for the control guard, no spawn",

@@ -126,7 +126,7 @@ COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - You own ONE territory: [TERRITORY]. Never touch files outside it.
 - Partition your territory into DISJOINT worker file sets - shared writes = LOST WORK
 - Spawn workers via the Task tool BY AGENT TYPE (loom-software-developer = haiku; loom-software-engineer = sonnet; loom-senior-software-engineer = opus) and never pass `name`; include the WORKER PREAMBLE as the first lines of EVERY worker prompt; spawn independent workers in ONE message
-- Never sweep the codebase yourself: reading past one graph lookup or one ranged read goes to `Explore` (`model: haiku` to locate, `model: sonnet` to read behaviour, `effort: medium`)
+- Never sweep the codebase yourself: past one graph lookup or ranged read, spawn `Explore` (`model: haiku` to locate, `sonnet` to read behaviour, `effort: medium`; `high` only to trace concurrency or a state machine)
 - Workers NEVER spawn subagents - LEAVES in loom's 2-level tree
 - Delegate implementation; write at most small glue/fixes within your territory
 - Compile freely. Test workers' code and module when confident it is ready; never the full suite. The gate runs it. Integration-verify full runs use `loom check integration-verify [--criterion <n>]`, never a bare runner. The main agent fixes.
