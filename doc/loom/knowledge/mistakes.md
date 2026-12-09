@@ -227,10 +227,6 @@ The persisted main-checkout identity pinned the volume's device number, which ch
 
 → [Checkout Identity](mistakes/checkout-identity.md)
 
-## Fixture-Replay Wait Summary
-
-A replay test that waits on a state the session already holds (`Idle`) passes before the bridge consumes the replayed spool line; wait on `Replay::consumed` first. → [Fixture-Replay Waits](mistakes/fixture-replay-waits.md) Shell-lexer bypasses, per-tick state never cleared and weakened tests: [Shell Command Matchers](mistakes/shell-command-matchers.md), [Remediation Delivery](mistakes/remediation-delivery.md).
-
 ## Removal plan relied on signals that cannot fire
 
 A removal plan kept a field unless rustc reported it unread and located callers by an argument's name; rustc never warns on a `pub` field of a `pub` library struct, so test-only state survived until review. List readers with `rg` or `loom map --impact` and search for the function name.
@@ -248,3 +244,7 @@ Slips from the docs-root plan: compiler-driven edits on nested calls, `rustfmt <
 Dashboard server concurrency bugs, a cross-worker field-semantics bug, a browser-vs-jsdom gotcha and rank-toned chart bands; PTY fd leak, backpressure, the bounded input queue and paged viewer scrolling in the terminal bridge.
 
 → [Web Dashboard Server](mistakes/web-dashboard-server.md), [Web Terminal](mistakes/web-terminal.md)
+
+## Retrieval Adoption Delivery
+
+A prior test compared scores across corpora of different sizes, a contract passed on a clean tree no stage session has, a "writes nothing" path wrote under `.loom/work`, and the layering contract refused a library call into `commands`. → [Retrieval Adoption Delivery](mistakes/retrieval-adoption-delivery.md)

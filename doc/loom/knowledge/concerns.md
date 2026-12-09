@@ -247,4 +247,4 @@ An expired OAuth token shows as `HTTP 401` and grows the backoff to 15 minutes. 
 
 ## Knowledge Retrieval Reach
 
-Only planners, leads, orchestrators and the logic prober are told to retrieve context through `loom knowledge context --query` and `loom map`. The worker and reviewer agent files, the subagent preamble and Explore briefs are not, and `loom-code-reviewer` has no Bash to run them. A follow-up plan states the rule on every agent surface when the knowledge directory exists. → [Knowledge Retrieval Reach](concerns/knowledge-retrieval-reach.md)
+Every typed subagent now sees a lookup block (`loom map`, `loom knowledge context`) in the spawn preamble, and the reviewer brief carries changed-file outlines because the reviewer has no Bash. Adoption is read from `loom usage` (section `retrieval`). Open: a project without `linguist-generated` on build output indexes it, the preamble's opening clause is false for `Explore`, the reviewer brief can lose outlines silently, and a list of `graph-answer` gaps. → [Knowledge Retrieval Reach](concerns/knowledge-retrieval-reach.md)

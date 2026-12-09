@@ -5,7 +5,7 @@
 ## Hooks
 
 - `loom-hooks/*.sh` - the hook scripts (commit-guard.sh, worktree-file-guard.sh, etc.); `skill-trigger.sh` is Python despite its extension
-- `loom/src/hooks/guard/` - the nine built-in PreToolUse guards behind `loom hook run <name>` (`commands/hook/run.rs`); `loom/src/parser/shell_lex.rs` - the shell lexer they share ([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run))
+- `loom/src/hooks/guard/` - the ten built-in PreToolUse guards behind `loom hook run <name>` (`commands/hook/run.rs`); `loom/src/parser/shell_lex.rs` - the shell lexer they share ([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run))
 - `fs/permissions/hooks.rs` - `install_loom_hooks()`, `configure_loom_hooks()`; `loom_hooks_config_for_dir` builds the global registration table from `fs/permissions/hooks/config.rs`
 - `fs/permissions/codex_hooks.rs` - installs assets to `~/.codex/hooks/loom/` and merges `~/.codex/hooks.json`
 - `fs/permissions/settings.rs` - `ensure_loom_permissions()`; `fs/permissions/settings/identity.rs` - `scrub_session_identity_env()`; `create_worktree_settings()` lives in `git/worktree/settings.rs`
@@ -14,7 +14,9 @@
 - `loom/src/hooks/generator.rs` - `find_hooks_dir()`
 - `commands/hook/` - the `loom hook` delegates the shell hooks call: `user_prompt.rs` (`loom hook user-prompt`, behind `user-prompt-context.sh`), `pre_compact.rs`, `reconcile_graph.rs`, `context_ceilings.rs`, and `project_types.rs` (behind `skill-trigger.sh`)
 - `commands/hook/blocks.rs` - `loom hook blocks [--since-hours N] [--by-rule]`: summarizes the guards' `$LOOM_WORK_DIR/heartbeat/<stage>.blocks.jsonl` ledgers; the writers are `loom_record_block` in `loom-hooks/_common.sh` and `hooks/guard/block_ledger.rs` ([Hook Guard Containment](../architecture/hook-system.md#block-ledger-and-loom-hook-blocks))
-- `commands/hook/target.rs` - `HookTarget`, the one stage-or-checkout scope resolution the user-prompt, pre-compact and reconcile-graph delegates share
+- `context/hook_target.rs` - `HookTarget`, the one stage-or-checkout scope resolution the user-prompt, pre-compact and reconcile-graph delegates and `map::quick` share (it lives in the context layer because `layering_contracts` forbids `crate::commands` imports outside `commands`/`cli`)
+- `hooks/guard/tools/graph_answer/` (`mod.rs`, `pattern.rs`) - the `graph-answer` guard: an advisory answer carrying definition sites for an `rg`/`grep`/Grep search of one identifier (Bash and Grep rows in `fs/permissions/hooks/config.rs`; `registry.rs` `TOOL_SCOPES`); `map/quick.rs` - the read-only graph answer behind it and behind `loom map --outline`/`--find-all`
+- `commands/hook/worker_brief.rs`, `reviewer_brief.rs`, `reviewer_brief_changes.rs` - the briefs `spawn-guard.sh` appends to typed spawns; the reviewer brief lists changed files with outline rows because the reviewer has no shell; `loom-hooks/_subagent-preamble.txt` opens with the lookup block (`loom map`, `loom knowledge context`) every typed subagent sees
 - `telemetry/mod.rs` - `TelemetryEvent`; the prompt hook appends `prompt-brief` and `prompt-abstained` events, which `loom knowledge telemetry` summarizes
 
 Skill-trigger scoring, the prompt-hook wrapper and `HookTarget` are described in [Hook System](../architecture/hook-system.md).

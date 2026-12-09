@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 250 |
 | [entry-points.md](entry-points.md) | Key files agents should read first | 97 |
-| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 204 |
+| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 208 |
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
@@ -28,7 +28,7 @@
 | [context-ceiling](architecture/context-ceiling.md) |  | 111 |
 | [context-retrieval](architecture/context-retrieval.md) |  | 400 |
 | [context-retrieval-corpus](architecture/context-retrieval-corpus.md) | BM25 | 178 |
-| [context-retrieval-state](architecture/context-retrieval-state.md) | Layers | 253 |
+| [context-retrieval-state](architecture/context-retrieval-state.md) | Layers | 265 |
 | [contract-collection](architecture/contract-collection.md) |  | 128 |
 | [contract-phase](architecture/contract-phase.md) | Freeze | 284 |
 | [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
@@ -37,7 +37,7 @@
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, docs.root, hook/web delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 346 |
 | [global-statistics](architecture/global-statistics.md) | Statistics view: cross-project reader, routes, wire fixture, view model | 63 |
-| [hook-system](architecture/hook-system.md) |  | 382 |
+| [hook-system](architecture/hook-system.md) |  | 385 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
 | [merge-flow](architecture/merge-flow.md) |  | 157 |
@@ -62,8 +62,8 @@
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 203 |
 | [signal-generation](architecture/signal-generation.md) |  | 261 |
-| [skill-catalog](architecture/skill-catalog.md) |  | 183 |
-| [source-graph](architecture/source-graph.md) |  | 373 |
+| [skill-catalog](architecture/skill-catalog.md) |  | 182 |
+| [source-graph](architecture/source-graph.md) |  | 389 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
 | [source-graph-resolution](architecture/source-graph-resolution.md) |  | 277 |
 | [stage-build-cache](architecture/stage-build-cache.md) | Per-stage cache root: env, seeds, sockets, read roots, xcrun bypass | 60 |
@@ -85,7 +85,7 @@
 | [cli-and-plan-pipeline](entry-points/cli-and-plan-pipeline.md) | CLI | 197 |
 | [context-and-source-graph](entry-points/context-and-source-graph.md) |  | 80 |
 | [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 134 |
-| [hooks](entry-points/hooks.md) |  | 146 |
+| [hooks](entry-points/hooks.md) |  | 148 |
 | [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 270 |
 | [remote-control](entry-points/remote-control.md) | RC | 96 |
 
@@ -97,6 +97,7 @@
 | [cli-process-and-conventions](patterns/cli-process-and-conventions.md) |  | 229 |
 | [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 166 |
 | [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 123 |
+| [hooks-deliver-the-answer](patterns/hooks-deliver-the-answer.md) | Hook that carries the result beats a hint naming a command; adoption figures | 37 |
 | [merge-and-recovery](patterns/merge-and-recovery.md) |  | 109 |
 | [orchestrator-daemon-loop](patterns/orchestrator-daemon-loop.md) | Loop | 112 |
 | [remote-control](patterns/remote-control.md) | RC | 51 |
@@ -187,6 +188,7 @@
 | [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 17 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Code-quality remediation: weak tests, test environments, orchestration slips | 53 |
+| [retrieval-adoption-delivery](mistakes/retrieval-adoption-delivery.md) | Prior tests, contract fixtures, layering, size pins, prober scratch, guard rows | 91 |
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
@@ -241,7 +243,7 @@
 | [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 35 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
-| [knowledge-retrieval-reach](concerns/knowledge-retrieval-reach.md) | Workers, reviewers, Explore get no loom knowledge context / loom map rule | 36 |
+| [knowledge-retrieval-reach](concerns/knowledge-retrieval-reach.md) | Lookup guidance per agent surface, how adoption is measured, remaining gaps | 61 |
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
@@ -261,7 +263,7 @@
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 80 |
-| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 71 |
+| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 73 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 288 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | reachable entry the graph cannot satisfy: recovery, plan check, dispute route | 80 |

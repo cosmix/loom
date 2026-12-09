@@ -246,7 +246,7 @@ it done; a green run from a non-terminal shell proves nothing about color.
 ## A cargo test Filter Written Against the Test File's Own Name Selects Zero Tests, Silently (2026-09-10)
 
 The repo convention `#[path = "tests_<name>.rs"] mod tests;` (`commands/knowledge/{sync,check,eval,context,telemetry}.rs`,
-`commands/hook/target.rs`, `commands/map.rs`) keeps every test compiled under the OWNING
+`context/hook_target.rs`, `commands/map.rs`) keeps every test compiled under the OWNING
 module's path (e.g. `commands::knowledge::sync::tests::...`), not under a module named after
 the file. A narrow `cargo test` filter written against the filename
 (`commands::knowledge::tests_eval`, `tests_context`, `tests_sync`) matches nothing, selects

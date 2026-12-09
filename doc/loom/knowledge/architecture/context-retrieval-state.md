@@ -126,7 +126,7 @@ index)` section (one unfenced bullet per file, symbols/spans/reasons
   `MAX_INLINE_CHARS = 200`; backticks become `ˋ` (U+02CB).
 - **The prompt hook** (`commands/hook/user_prompt.rs`, run by
   `user-prompt-context.sh`) resolves its scope through `HookTarget`
-  (`commands/hook/target.rs`): inside a stage it reads that stage's OWN overlay
+  (`context/hook_target.rs`): inside a stage it reads that stage's OWN overlay
   (`OverlayScope::Stage`, plan from `delivery::plan_key`) and keys delivery to the
   stage; outside one it reads the checkout's `_local` overlay. It retrieves with
   `prompt_budget_tokens`, then applies its gates in order. `parse_prompt` declines
@@ -238,9 +238,21 @@ never follows candidate edges (below the 0.5 floor).
 
 ## Caveats, Windows, View-Backed Graph
 
-- `ContextItem.caveat`: a source node from a non-`Full` file gets `partial coverage`, and every source item in a
+- `ContextItem.caveat`: a source node from a non-`Full` file gets `partial coverage`, and a source item in a
   pack whose semantic state is not `Current` gets `snapshot <state>`; each multiplies the score by 0.6. The factor
-  is applied in `pack.rs` only.
+  is applied in `pack.rs` only. Staleness is per file: `PackRequest.changed_paths` (the dirty paths plus the
+  overlay's `worktree_built_paths` whose content hash differs from the graph entry, computed in
+  `retrieve/graph.rs::changed_paths`) makes `snapshot_state_for` (`pack/source_item.rs`) read a `Stale` layer as
+  `Current` for every file outside that set, so a dirty working tree no longer demotes every source hit. `None`
+  (no tree known) keeps the whole-pack state.
+- Plan prose is demoted: `rank.rs::prose_demotion` subtracts `knowledge_curated_prior` from every prose chunk and
+  `plan_prose_prior` (default 10.0, `context/config.rs`) more from prose under the docs root's plans directory,
+  so a plan or brief file does not outrank the code or curated knowledge it describes. Curated chunks, `mistakes`
+  included, are never prose and keep their rank. Tune the prior in the retrieval config, not in the ranker.
+- Low-confidence notice: `loom knowledge context` prints `No strong match: these are word matches only...`
+  (`commands/knowledge/context.rs::format_low_confidence_notice`) when the first item is `Confidence::Low`, meaning
+  no symbol, path or id in the query matched. A pinned `--require-id` item sorts first at high confidence and
+  suppresses the notice ([concern](../concerns/knowledge-retrieval-reach.md)).
 - Windows (`retrieve/windows.rs`): stage briefs and `loom knowledge context` attach at most `MAX_WINDOWS = 2`
   windows of at most 12 lines through `read_window`, only for items whose reasons include `ExplicitId`,
   `ExactSymbol` or `ExactPath`, from `Full` files, in a `Current` pack; they are charged in the rendered token

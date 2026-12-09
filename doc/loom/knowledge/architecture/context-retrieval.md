@@ -393,8 +393,8 @@ the case that names it (see
 
 A query is classified into `Literal`, `Relationship`, `SymbolQuestion` or `General` (`rank_source/intent.rs`) and routed
 before lexical ranking. Relationship queries seed the exact node and add its direct neighbours, each carrying a `via`
-explanation, under one `MAX_EXPANDED_TOKENS = 300` budget shared with expansion. Partial-coverage and non-`Current` packs
-carry caveats that cut the score by 0.6, stage briefs and the CLI attach at most two 12-line source windows, and the graph
-behind all of it is the persisted resolved view.
+explanation, under one `MAX_EXPANDED_TOKENS = 300` budget shared with expansion. Partial-coverage and changed-file (per-file staleness) items
+carry caveats that cut the score by 0.6, plan prose is demoted by `plan_prose_prior`, the CLI warns on word-only matches,
+stage briefs and the CLI attach two 12-line source windows, and the graph is the persisted resolved view.
 
 → [Context Retrieval Routing](context-retrieval-state.md)

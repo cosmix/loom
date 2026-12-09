@@ -980,6 +980,12 @@ The gate is an operator decision with no replay behind it. After install, compar
 
 To turn it off, set `read_gate = false` under `[hooks]` in `.loom/work/config.toml` after `loom init` and before `loom run`. `loom clean` and `loom init --clean` drop the setting, `loom config` does not manage it, and editing the file during a host job fails that job with `verification policy changed`.
 
+### Graph answers on search
+
+`loom map --outline` and `--find-all` read the persisted source graph and patch files changed since it was built in memory (at most 200; past that the answer says so). They never rebuild the graph or write under `.loom`, so they answer in a stage session, where `.loom` is write-denied. When no graph is persisted they fall back to the full path. `--impact`, `--json` and the other views still build.
+
+The `graph-answer` hook runs on Bash and Grep calls. When an `rg` or `grep` command, or a Grep call, searches for one identifier that the graph defines in 1 to 8 places, it prints those definition sites once per symbol per agent. The search still runs, nothing is blocked, and the lookup is bounded at 1 s, after which the hook stays silent. Hook changes take effect after install. Read the effect in the `retrieval` section of `loom usage`.
+
 ## Web Dashboard
 
 ```bash

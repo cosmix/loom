@@ -108,9 +108,9 @@
 
 **Why:** the ceilings equal the current file sizes, so any addition fails until text is trimmed.
 
-**Prevention:** budget a `SKILL.md` or `CLAUDE.md.template` addition against its ceiling first and pair it with an offsetting trim; raising a ceiling is a decision, never a subagent's edit.
+**Prevention:** budget a `SKILL.md` or `CLAUDE.md.template` addition against its ceiling first. The two ceilings are budgets with headroom (`CLAUDE_MD_TEMPLATE_MAX_BYTES` 21,000, `ORCHESTRATION_SKILL_MAX_BYTES` 25,600), so an addition that fits needs no trim; one that does not fit gets an offsetting trim, and raising a ceiling is an operator decision, never a subagent's edit. The stable-prefix and boilerplate-floor ceilings equal their actual sizes, so any addition there needs a trim or a plan-authorized raise.
 
-**Fix:** the text was trimmed or moved to its home; `tests_size.rs` says the template ceiling equals its actual size, so any addition fails there.
+**Fix:** the text was trimmed or moved to its home, and the template and skill ceilings were later raised to budgets with headroom (`tests_size.rs`).
 
 ## A New Root `.gitattributes` Was Ignored by `.gitignore`
 

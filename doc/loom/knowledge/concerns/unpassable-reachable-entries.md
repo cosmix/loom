@@ -66,7 +66,7 @@ Replace `from: main` in the four places above with an origin inside the library,
 
 The amendment side exists. `AmendmentField::Reachable` (`loom/src/plan/amendment.rs:62-76`) is handled by `current_field_len`, `parse_amendment_value` and `apply_patch_to_stage_def` (`loom/src/plan/amendment_fields.rs:17-21`, `:62-64`, `:99`), and `loom stage amend --field reachable` uses it. The dispute side stops at its first step: a reachable gap has no address.
 
-`doc/plans/PLAN-autonomous-recovery.md` designs the route (group G1, stage `check-routes`, Decisions 1, 2 and 6; briefs under `doc/plans/briefs/autonomous-recovery/`). Its opening notice requires re-grounding against the merged tree before it runs, so implement through that plan. The design: every goal-backward gap carries `[<list> <n>]`; `CriterionField` gains `reachable`; a graph that cannot be built yields one `[reachable n] could not be evaluated` gap per entry; integration-verify files against a completed stage's list with `--owner <stage>`; an accepted reachable dispute amends `reachable` only and deletes an entry only when the verdict cites a test that executes the path.
+No plan file is kept for the route; ground the seams below against the merged tree before writing one. The design: every goal-backward gap carries `[<list> <n>]`; `CriterionField` gains `reachable`; a graph that cannot be built yields one `[reachable n] could not be evaluated` gap per entry; integration-verify files against a completed stage's list with `--owner <stage>`; an accepted reachable dispute amends `reachable` only and deletes an entry only when the verdict cites a test that executes the path.
 
 The seams, for the re-grounding:
 
