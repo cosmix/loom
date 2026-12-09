@@ -13,7 +13,9 @@ use crate::verify::goal_backward::plan::{self, LoadedGoal};
 use crate::verify::goal_backward::VerificationGap;
 use crate::verify::wiring_detection::{detect_unwired_files, UnwiredFile};
 use anyhow::{bail, Context, Result};
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 mod aggregated;
 pub(crate) use aggregated::completed_definitions;
@@ -30,6 +32,8 @@ pub(crate) mod static_gates;
 mod cache_policy_tests;
 #[cfg(test)]
 mod failure_contract_tests;
+#[cfg(test)]
+mod vouch_slot_tests;
 
 pub(crate) struct VerificationChecks<'a> {
     pub stage: &'a Stage,
@@ -82,9 +86,41 @@ impl VerificationChecks<'_> {
     }
 }
 
+/// Where a completion's impact gate leaves the files it vouches for.
+#[derive(Debug, Default)]
+pub(crate) struct VouchSlot {
+    files: Mutex<Option<BTreeSet<String>>>,
+}
+
+impl VouchSlot {
+    pub(crate) fn set(&self, files: BTreeSet<String>) {
+        *self.lock() = Some(files);
+    }
+
+    /// `None` when the impact gate did not run, failed, was not conclusive, or the value
+    /// has been taken already.
+    pub(crate) fn take(&self) -> Option<BTreeSet<String>> {
+        self.lock().take()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<BTreeSet<String>>> {
+        // A poisoned slot still holds a whole value: `set` and `take` cannot panic midway.
+        self.files.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Run every check that applies to the stage, handing each one's label and
 /// outcome to `sink`, which decides whether a failure stops the run.
 pub(crate) fn run_checks(checks: &VerificationChecks<'_>, sink: &mut CheckSink<'_>) -> Result<()> {
+    run_checks_with(checks, sink, None)
+}
+
+/// `run_checks`, with the impact gate's vouched set left in `slot`.
+pub(crate) fn run_checks_with(
+    checks: &VerificationChecks<'_>,
+    sink: &mut CheckSink<'_>,
+    slot: Option<&VouchSlot>,
+) -> Result<()> {
     let repo_root = crate::fs::work_dir::WorkDir::new(checks.work_dir)?
         .main_project_root()
         .context("completion repository is unavailable")?;
@@ -97,7 +133,7 @@ pub(crate) fn run_checks(checks: &VerificationChecks<'_>, sink: &mut CheckSink<'
         sink("goal-backward", run_goal_checks(checks, goal))?;
     }
     if checks.stage.plan_version == 2 {
-        complete_verification_v2::run_v2(checks, &base_branch, sink)?;
+        complete_verification_v2::run_v2_with(checks, &base_branch, sink, slot)?;
     }
     let after_stage = definition.as_ref().map_or(&[][..], LoadedGoal::after_stage);
     if !after_stage.is_empty() {

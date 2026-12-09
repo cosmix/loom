@@ -98,6 +98,9 @@ impl ReplayPlan {
             plan: Plan {
                 root: root.to_path_buf(),
                 groups,
+                candidates: Default::default(),
+                names: Default::default(),
+                complete: false,
                 notes: Default::default(),
             },
         }

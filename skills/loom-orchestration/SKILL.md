@@ -50,8 +50,7 @@ Workflow returned and was absorbed (an abandoned one counts only if you recorded
 why); (2) the gate ran on the complete tree (in a standard stage, your single
 `loom check <stage-id>`, beside the final review); (3) the mini
 adversarial code review returned, every finding and failed criterion is fixed, the failed criteria
-are re-checked with `loom check <stage-id> --criterion <n>`, the re-review is clean. `loom stage complete` runs every criterion itself and reuses passes on an
-unchanged tree, so no `loom check` runs between the last review round and it, except `loom check <stage-id> --static` after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. A handoff never
+are re-checked with `loom check <stage-id> --criterion <n>`, the re-review is clean. `loom stage complete` verifies every criterion itself and runs again only what a change can affect, so no `loom check` runs between the last review round and it, except `loom check <stage-id> --static` after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. A handoff never
 justifies committing unverified work; record uncommitted files in it.
 
 Never run `loom check` while a worker is out (the reviewer is the exception, for the single full
@@ -277,7 +276,7 @@ HEAD). An accept writes it to the worktree.
    `loom stage dispute-findings <stage-id> --finding <id> ... --reason "..."`.
    Then run `loom stage verdict <stage-id> --wait 540` in the foreground, with a shell-call timeout longer than the wait, again while it prints `pending`, and continue with what it prints. A session that ends its turn instead is replaced; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of a kind means `NeedsHumanReview`.
 
-**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
+**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
 
 **Test integrity** (standard, integration-verify). Completion compares test files to base.
 Fewer declarations or assertions in a language, assertion statements lost or changed in a test file

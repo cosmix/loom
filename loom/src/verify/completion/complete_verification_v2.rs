@@ -5,7 +5,7 @@
 //! belong here too.
 
 use super::{
-    completed_definitions, CheckSink, OutputStream, VerificationChecks, CONTRACTS_LABEL,
+    completed_definitions, CheckSink, OutputStream, VerificationChecks, VouchSlot, CONTRACTS_LABEL,
     IMPACT_TESTS_LABEL,
 };
 use crate::context::worktree_graph::build_for_worktree;
@@ -17,20 +17,33 @@ use crate::verify::{contracts::completion, impact_tests, integrity, review::gate
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+/// [`run_v2_with`] without a vouch slot, for tests of the checks alone;
+/// production code reaches the checks through `run_checks_with`.
+#[cfg(test)]
+pub(crate) fn run_v2(
+    checks: &VerificationChecks<'_>,
+    target_branch: &str,
+    sink: &mut CheckSink<'_>,
+) -> Result<()> {
+    run_v2_with(checks, target_branch, sink, None)
+}
+
 /// Run every v2 check, cheap deterministic failures first, handing the
 /// contract check, the impact-selected tests and the reachable
-/// re-verification to `sink` under their labels. The review gate runs last:
-/// every edit made to fix an earlier failure needs a re-review.
+/// re-verification to `sink` under their labels; the impact gate leaves the
+/// files it vouches for in `slot`. The review gate runs last: every edit made
+/// to fix an earlier failure needs a re-review.
 ///
 /// The test-integrity and review gates compare this worktree's change
 /// fingerprint with values the loom daemon recorded, so the daemon computes
 /// it (`fingerprint::compute`). With `daemon_gates` (the daemon's completion
 /// job) they are not run here: the daemon runs both before it queues the job
 /// and again when it applies the job's result (`host_verify::gates`).
-pub(crate) fn run_v2(
+pub(crate) fn run_v2_with(
     checks: &VerificationChecks<'_>,
     target_branch: &str,
     sink: &mut CheckSink<'_>,
+    slot: Option<&VouchSlot>,
 ) -> Result<()> {
     let (stage, work_dir) = (checks.stage, checks.work_dir);
     let standard = stage.stage_type == StageType::Standard;
@@ -43,7 +56,10 @@ pub(crate) fn run_v2(
         integrity::check(stage, work_dir, worktree_root, target_branch)?;
     }
     if standard {
-        sink(IMPACT_TESTS_LABEL, run_impact_tests(checks, target_branch))?;
+        sink(
+            IMPACT_TESTS_LABEL,
+            run_impact_tests(checks, target_branch, slot),
+        )?;
     }
     if integration {
         sink("reachable", reverify_reachable(checks))?;
@@ -82,7 +98,12 @@ fn worktree<'a>(checks: &VerificationChecks<'a>, purpose: &str) -> Result<&'a Pa
 /// whose tests fail at the base with at least as many failures counted, and
 /// one a dispute accepted are notes, never failures. A failure is
 /// `impact_tests::ImpactTestsFailed`, which `complete` records for a dispute.
-fn run_impact_tests(checks: &VerificationChecks<'_>, target_branch: &str) -> Result<()> {
+/// A conclusive passing run leaves the files it vouches for in `slot`.
+fn run_impact_tests(
+    checks: &VerificationChecks<'_>,
+    target_branch: &str,
+    slot: Option<&VouchSlot>,
+) -> Result<()> {
     (checks.emit)(OutputStream::Stdout, "Running impact-selected tests...");
     let working_dir = checks.acceptance_dir.unwrap_or(Path::new("."));
     let work_dir = checks.work_dir;
@@ -98,6 +119,10 @@ fn run_impact_tests(checks: &VerificationChecks<'_>, target_branch: &str) -> Res
     }
     for ran in &outcome.ran {
         (checks.emit)(OutputStream::Stdout, &format!("  ✓ {ran}"));
+    }
+    // Never an empty set for `None`: the kept ledger reads `None` as no evidence.
+    if let (Some(slot), Some(vouched)) = (slot, outcome.vouched) {
+        slot.set(vouched);
     }
     Ok(())
 }

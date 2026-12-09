@@ -22,8 +22,7 @@ const LIB: &str = "pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n\
                    #[cfg(test)]\n#[path = \"lib_tests.rs\"]\nmod tests;\n\
                    #[cfg(test)]\nmod add_tests;\n";
 
-// The calls sit outside `assert_eq!`: the Rust extractor does not look inside
-// macro arguments, so a call there leaves no edge to reach.
+// Keep calls outside macros so the fixture does not depend on macro-argument edges.
 const LIB_TESTS: &str = "use super::*;\n\n#[test]\nfn adds_in_unit() {\n    \
                          let sum = add(1, 1);\n    assert_eq!(sum, 2);\n}\n";
 
@@ -71,12 +70,13 @@ fn select(
     accepted: AcceptedImpact,
 ) -> Report {
     let stage = Stage::default();
+    let checkout = root.canonicalize().unwrap();
     let check = Check {
         stage: &stage,
         working_dir: root,
         runner,
         base: BaseProbe {
-            worktree: root,
+            worktree: &checkout,
             commit: Err("not under test".to_string()),
             runner: &NoBaseRunner,
         },
@@ -142,6 +142,11 @@ fn impact_selection_runs_reached_tests() {
     let recorder = Recorder::default();
 
     let outcome = select_after_changing_add(&root, &recorder);
+
+    let graph = build_for_worktree(&root).unwrap();
+    let candidates = vouchable(&graph, &root, &graph.changed, &BTreeSet::new());
+    assert!(candidates.contains_key("src/lib.rs"));
+    assert_eq!(outcome.vouched, Some(candidates.into_keys().collect()));
 
     let commands = recorder.commands.into_inner();
     assert_eq!(commands.len(), 1, "{commands:?}");
@@ -267,6 +272,7 @@ fn exit_127_is_a_note() {
     );
     let outcome = report.outcome;
 
+    assert!(outcome.vouched.is_none());
     assert!(outcome.ran.is_empty(), "{:?}", outcome.ran);
     let notes = outcome.notes.join("\n");
     assert!(notes.contains("could not start (exit 127)"), "{notes}");
@@ -317,6 +323,7 @@ fn run_selects_the_committed_stage_diff() {
     )
     .unwrap();
 
+    assert!(outcome.vouched.is_none());
     assert!(outcome.ran.is_empty(), "{:?}", outcome.ran);
     assert!(
         outcome
@@ -344,11 +351,202 @@ fn an_unresolvable_target_is_a_note_not_a_failure() {
     )
     .unwrap();
 
+    assert!(outcome.vouched.is_none());
     assert!(
         outcome.notes.iter().any(|note| note.starts_with(
             "the stage's changes since its merge base with `no-such-branch` could not be listed"
         )),
         "{:?}",
         outcome.notes
+    );
+}
+
+struct Output<'a> {
+    stdout: &'a str,
+    cached: bool,
+}
+
+impl ProbeRunner for Output<'_> {
+    fn run(&self, _command: &str, _dir: &Path) -> Result<ProbeRun> {
+        let mut run = ProbeRun::finished(self.stdout, "", Some(0));
+        if self.cached {
+            run.cached = Some(crate::verify::criteria::CachedRun {
+                tests_executed: Some(1),
+            });
+        }
+        Ok(run)
+    }
+}
+
+fn selected(root: &Path, paths: &[&str], runner: &dyn ProbeRunner) -> ImpactOutcome {
+    let graph = build_for_worktree(root).unwrap();
+    let changed = paths.iter().map(PathBuf::from).collect::<Vec<_>>();
+    select(root, &graph, &changed, runner, AcceptedImpact::default()).outcome
+}
+
+#[test]
+fn exit_only_and_zero_tests_vouch_for_nothing() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), None);
+    for stdout in ["", "running 0 tests\n"] {
+        let runner = Output {
+            stdout,
+            cached: false,
+        };
+        assert_eq!(
+            selected(repo.path(), &["src/lib.rs"], &runner).vouched,
+            None
+        );
+    }
+}
+
+#[test]
+fn cached_pass_keeps_only_the_changed_test_file() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), None);
+    let runner = Output {
+        stdout: CARGO_PASS,
+        cached: true,
+    };
+    let source_only = selected(repo.path(), &["src/lib.rs"], &runner);
+    assert_eq!(source_only.vouched, Some(BTreeSet::new()));
+    let changed = ["src/lib.rs", "src/lib_tests.rs"];
+    let result = selected(repo.path(), &changed, &runner);
+    assert_eq!(
+        result.vouched,
+        Some(BTreeSet::from(["src/lib_tests.rs".to_owned()]))
+    );
+}
+
+#[test]
+fn no_group_vouches_for_nothing() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), Some(("README.md", "demo")));
+    let result = selected(repo.path(), &["README.md"], &Recorder::default());
+    assert!(result.ran.is_empty());
+    assert_eq!(result.vouched, None);
+}
+
+#[test]
+fn an_undeclared_test_module_invalidates_otherwise_passing_groups() {
+    let repo = repo_with_base(
+        ("Cargo.toml", CARGO_TOML),
+        Some(("src/orphan_tests.rs", OTHER_TEST)),
+    );
+    let changed = ["src/lib.rs", "src/orphan_tests.rs"];
+    let result = selected(repo.path(), &changed, &Recorder::default());
+    assert!(!result.ran.is_empty());
+    assert!(result
+        .notes
+        .iter()
+        .any(|s| s.contains("libtest path cannot be derived")));
+    assert_eq!(result.vouched, None);
+}
+
+#[test]
+fn a_package_without_a_runner_invalidates_otherwise_passing_groups() {
+    let repo = repo_with_base(
+        ("Cargo.toml", CARGO_TOML),
+        Some(("web/tsconfig.json", "{}")),
+    );
+    write(repo.path(), "web/src/extra_tests.rs", OTHER_TEST);
+    let changed = ["src/lib.rs", "web/src/extra_tests.rs"];
+    let result = selected(repo.path(), &changed, &Recorder::default());
+    assert!(!result.ran.is_empty());
+    assert!(result.notes.iter().any(|s| s.contains("no test runner")));
+    assert_eq!(result.vouched, None);
+}
+
+#[test]
+fn an_unpublished_graph_vouches_for_nothing() {
+    let repo = TempDir::new().unwrap();
+    let root = repo.path();
+    TestRepo::builder().no_seed().init_in(root);
+    for (path, content) in [
+        ("Cargo.toml", CARGO_TOML),
+        ("src/lib.rs", LIB),
+        ("src/lib_tests.rs", LIB_TESTS),
+        ("src/add_tests.rs", ADD_TEST),
+    ] {
+        write(root, path, content);
+    }
+    git(root, &["add", "."]);
+    git(root, &["commit", "-m", "seed"]);
+    let graph = build_for_worktree(root).unwrap();
+    assert!(graph.degraded.is_some());
+    let report = select(
+        root,
+        &graph,
+        &["src/lib.rs".into()],
+        &Recorder::default(),
+        AcceptedImpact::default(),
+    );
+    assert!(!report.outcome.ran.is_empty());
+    assert_eq!(report.outcome.vouched, None);
+}
+
+#[test]
+fn a_helper_or_ignored_witness_cannot_vouch_for_its_source() {
+    let source = (
+        "src/extra.rs",
+        "pub fn isolated_source_value() -> u32 { 3 }\n",
+    );
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), Some(source));
+    let root = repo.path();
+    write(root, "src/lib.rs", &format!("mod extra;\n{LIB}"));
+    let paths = ["src/lib.rs", "src/extra.rs"];
+    for (attributes, line) in [
+        ("", ""),
+        (
+            "#[test]\n#[ignore]\n",
+            "test tests::extra_case ... ignored\n",
+        ),
+    ] {
+        write(root, "src/lib_tests.rs", &format!(
+            "{LIB_TESTS}\n{attributes}fn extra_case() {{\n    let _ = crate::extra::isolated_source_value();\n}}\n"
+        ));
+        let graph = build_for_worktree(root).unwrap();
+        let candidates = vouchable(&graph, root, &paths.map(PathBuf::from), &BTreeSet::new());
+        assert!(candidates.contains_key("src/extra.rs"), "{candidates:?}");
+        let stdout = format!("running 2 tests\ntest tests::adds_in_unit ... ok\n{line}");
+        let runner = Output {
+            stdout: &stdout,
+            cached: false,
+        };
+        let result = selected(root, &paths, &runner);
+        assert_eq!(result.vouched, Some(BTreeSet::from(["src/lib.rs".into()])));
+    }
+}
+
+#[test]
+fn a_group_without_pass_names_cannot_borrow_names_from_another_group() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), None);
+    let root = repo.path();
+    write(
+        root,
+        "nested/Cargo.toml",
+        &CARGO_TOML.replace("demo", "nested"),
+    );
+    write(root, "nested/.config/nextest.toml", "");
+    let lib = LIB
+        .replace("add(", "nested_value(")
+        .replace("#[cfg(test)]\nmod add_tests;\n", "");
+    write(root, "nested/src/lib.rs", &lib);
+    write(
+        root,
+        "nested/src/lib_tests.rs",
+        &LIB_TESTS.replace("add(", "nested_value("),
+    );
+    let graph = build_for_worktree(root).unwrap();
+    let changed = ["src/lib.rs", "nested/src/lib.rs"].map(PathBuf::from);
+    let candidates = vouchable(&graph, root, &changed, &BTreeSet::new());
+    assert_eq!(candidates.len(), 2, "{candidates:?}");
+    let stdout = format!("{CARGO_PASS}\nSummary [0.01s] 1 test run: 1 passed, 0 skipped\n");
+    let runner = Output {
+        stdout: &stdout,
+        cached: false,
+    };
+    let report = select(root, &graph, &changed, &runner, AcceptedImpact::default());
+    assert_eq!(report.outcome.ran.len(), 2);
+    assert_eq!(
+        report.outcome.vouched,
+        Some(BTreeSet::from(["src/lib.rs".into()]))
     );
 }

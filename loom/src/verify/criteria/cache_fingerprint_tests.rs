@@ -120,3 +120,37 @@ fn a_repointed_git_file_neither_runs_its_filter_nor_moves_the_fingerprint() {
         .unwrap();
     assert!(marker.exists(), "the fixture's filter never runs");
 }
+
+#[test]
+#[serial]
+fn the_identity_digest_is_stable_and_moves_with_the_environment() {
+    if skip_unless(
+        confined_commands_runnable(),
+        "the_identity_digest_is_stable_and_moves_with_the_environment",
+        "loom's confinement cannot start here",
+    ) {
+        return;
+    }
+    let (first, second) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let spec = CommandSpec::shell("printf ok");
+    let confined = CommandConfinement::Confined;
+    let digest = |dir: &std::path::Path| {
+        let prepared = prepare_confined(&spec, Some(dir), Some(dir), confined, None).unwrap();
+        ExecutionIdentity::from_prepared(&prepared, confined).and_then(|identity| identity.digest())
+    };
+
+    let once = digest(first.path());
+    assert!(once.is_some(), "a confined command has an identity digest");
+    assert_eq!(once, digest(first.path()));
+    // The confined environment sets `TMPDIR` to the working directory.
+    assert_ne!(once, digest(second.path()));
+}
+
+#[test]
+fn an_inherited_command_has_no_identity() {
+    let dir = TempDir::new().unwrap();
+    let spec = CommandSpec::shell("printf ok");
+    let inherit = CommandConfinement::Inherit;
+    let prepared = prepare_confined(&spec, Some(dir.path()), None, inherit, None).unwrap();
+    assert!(ExecutionIdentity::from_prepared(&prepared, inherit).is_none());
+}

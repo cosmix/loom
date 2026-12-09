@@ -187,6 +187,7 @@ fn an_accepted_failure_is_a_note_while_it_fails_exactly_as_accepted() {
     let accepted = accepted(work.path(), fails(2), &["a", "b"]);
 
     let report = judged(&accepted, &["a", "b"]);
+    assert_eq!(report.outcome.vouched, None);
 
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     let notes = report.outcome.notes.join("\n");
@@ -283,4 +284,38 @@ fn failures_past_the_kept_ones_are_named_as_not_disputable() {
     assert!(!message.contains(&format!("--test {last}")), "{message}");
     assert!(message.contains("--test IT-pytest:p0 "), "{message}");
     assert!(!failure_message("s", &failures[..1], &[]).contains("cannot be disputed"));
+}
+
+impl crate::verify::impact_tests::base::BaseRunner for TwoFail {
+    fn runner_for(&self, _root: &Path) -> Box<dyn ProbeRunner + '_> {
+        Box::new(TwoFail)
+    }
+
+    fn provision(&self, _root: &Path) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_failure_reproduced_at_base_vouches_for_nothing() {
+    let root = TempDir::new().unwrap();
+    crate::test_git::TestRepo::builder().init_in(root.path());
+    let mut selection = Selection::new(root.path(), &TwoFail, BTreeSet::new());
+    let cargo = registry::by_name("cargo-test").unwrap();
+    selection.run_group(Path::new(""), cargo, &targets(&["a", "b"]));
+    // Another group's pass alone would support a conclusive outcome.
+    selection.ran.push("other group".into());
+    let base = BaseProbe {
+        worktree: root.path(),
+        commit: Ok(crate::test_git::git(root.path(), &["rev-parse", "HEAD"])),
+        runner: &TwoFail,
+    };
+    let report = Report::judge(selection, &AcceptedImpact::default(), &base);
+    assert!(report.failures.is_empty());
+    assert!(report
+        .outcome
+        .notes
+        .iter()
+        .any(|note| note.contains("at the stage's base")));
+    assert_eq!(report.outcome.vouched, None);
 }

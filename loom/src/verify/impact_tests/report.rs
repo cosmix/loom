@@ -5,6 +5,7 @@
 //! contests the ones loom keeps for a dispute.
 
 use anyhow::Result;
+use std::collections::BTreeSet;
 use std::fmt;
 
 use super::accepted::{AcceptedImpact, Standing};
@@ -45,6 +46,32 @@ fn kept_hints(noted: Vec<(String, String)>, failures: &[ImpactFailure]) -> Vec<(
     kept
 }
 
+impl Selection<'_> {
+    fn vouched(&self) -> Option<BTreeSet<String>> {
+        if !self.complete || self.ran.is_empty() || !self.failed.is_empty() {
+            return None;
+        }
+        let mut vouched = BTreeSet::new();
+        for (path, ids) in &self.candidates {
+            let witnessed = ids
+                .iter()
+                .filter_map(|id| self.names.get(id))
+                .any(|target| {
+                    // A changed test file is witnessed by its own selected functions.
+                    target.file == *path
+                        || target
+                            .name
+                            .as_ref()
+                            .is_some_and(|name| self.passed.contains(name))
+                });
+            if witnessed {
+                vouched.insert(path.clone());
+            }
+        }
+        Some(vouched)
+    }
+}
+
 impl Report {
     /// Judge what `selection` left against `accepted`, then at `base`.
     pub(super) fn judge(
@@ -52,6 +79,7 @@ impl Report {
         accepted: &AcceptedImpact,
         base: &BaseProbe<'_>,
     ) -> Self {
+        let vouched = selection.vouched();
         let Selection {
             ran,
             mut notes,
@@ -76,6 +104,7 @@ impl Report {
         let hints = kept_hints(noted, &failures);
         Self {
             outcome: ImpactOutcome {
+                vouched,
                 ran,
                 notes: notes.into_iter().collect(),
             },

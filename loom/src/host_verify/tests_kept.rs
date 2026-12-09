@@ -92,12 +92,27 @@ impl Kept {
             .collect()
     }
 
+    /// Run a check, of `criteria` when `Some`.
+    fn check(&self, criteria: Option<Vec<usize>>) -> JobResult {
+        self.job_with(|record| {
+            record.kind = JobKind::Check;
+            record.criteria = criteria;
+        })
+    }
+
     fn kept_file(&self) -> PathBuf {
         self.fx
             .work_dir
             .join("verification")
             .join(STAGE)
             .join("kept.json")
+    }
+
+    /// The indexes of the stored passes; none without a ledger.
+    fn stored(&self) -> Vec<usize> {
+        store::load_kept(&self.fx.work_dir, STAGE)
+            .expect("load the kept passes")
+            .map_or_else(Vec::new, |kept| kept.passes.keys().copied().collect())
     }
 }
 
@@ -140,7 +155,7 @@ fn passes_are_kept_while_another_criterion_fails_and_run_before_a_pass() {
     assert_eq!((held.duration_ms, held.log.as_deref()), (None, None));
     assert_eq!(
         held.summary,
-        "  ✓ passed (kept from the last completion run): sh run.sh c0 true"
+        "  ✓ passed (kept while another check fails): sh run.sh c0 true"
     );
 
     kept.fix("b");
@@ -286,17 +301,154 @@ fn an_ineligible_completion_stopped_before_acceptance_leaves_nothing_kept() {
 
 #[test]
 #[serial]
-fn a_check_neither_reads_nor_writes_the_kept_passes() {
+fn a_check_stores_its_passes_and_a_later_failing_completion_holds_them() {
     let kept = Kept::new(&["true", "test -f never"]);
-    assert!(!kept.job().passed);
-    let stored = fs::read(kept.kept_file()).expect("the kept passes");
-    // A check that stored its passes would now store {0, 1}, not the stored {0}.
-    kept.fix("never");
+    let check = kept.check(None);
+    assert_eq!(kept.runs(2), [1, 1], "{check:?}");
+    assert_eq!(kept.stored(), [0]);
 
-    let check = kept.job_with(|record| record.kind = JobKind::Check);
+    let completion = kept.job();
+
+    assert!(!completion.passed, "{completion:?}");
+    assert_eq!(kept.runs(2), [1, 2]);
+    assert_eq!(
+        summary(&completion),
+        [(1, false, Ran), (0, true, KeptOrigin)]
+    );
+}
+
+#[test]
+#[serial]
+fn a_passing_check_then_an_unrelated_commit_runs_every_criterion_at_completion() {
+    let kept = Kept::new(&["true", "true"]);
+    let check = kept.check(None);
+    assert_eq!(kept.stored(), [0, 1], "{check:?}");
+    kept.commit("unrelated.txt", "unrelated\n");
+
+    let completion = kept.job();
+
+    assert!(completion.passed, "{completion:?}");
+    assert_eq!(kept.runs(2), [2, 2]);
+    assert_eq!(summary(&completion), [(0, true, Ran), (1, true, Ran)]);
+}
+
+#[test]
+#[serial]
+fn a_check_with_a_stored_pass_still_runs_that_criterion() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    kept.check(None);
+    assert_eq!(kept.stored(), [0]);
+
+    let check = kept.check(None);
 
     assert_eq!(kept.runs(2), [2, 2], "{check:?}");
-    assert_eq!(fs::read(kept.kept_file()).expect("still there"), stored);
+    assert_eq!(kept.stored(), [0]);
+}
+
+#[test]
+#[serial]
+fn a_check_in_which_one_criterion_fails_removes_its_pass_and_keeps_the_others() {
+    let kept = Kept::new(&["true", "test ! -f flag", "true"]);
+    kept.check(None);
+    assert_eq!(kept.stored(), [0, 1, 2]);
+    kept.fix("flag");
+
+    let check = kept.check(None);
+
+    assert!(!check.passed, "{check:?}");
+    assert_eq!(kept.stored(), [0, 2]);
+}
+
+/// Criterion 9 does not exist, so the runner refuses the selection before
+/// criterion 1 produces an outcome.
+#[test]
+#[serial]
+fn a_criterion_check_that_errs_first_leaves_no_pass_for_its_selection() {
+    let kept = Kept::new(&["true", "true"]);
+    kept.check(None);
+    assert_eq!(kept.stored(), [0, 1]);
+
+    let check = kept.check(Some(vec![1, 9]));
+
+    assert!(check.error.is_some(), "{check:?}");
+    assert!(acceptance(&check).is_empty(), "{check:?}");
+    assert_eq!(kept.stored(), [0]);
+}
+
+/// Criterion 1's command is longer than one exec argument may be, so it
+/// cannot start: the run errs after criterion 0 ran and failed.
+#[test]
+#[serial]
+fn a_check_that_errs_after_a_failure_removes_the_failed_pass() {
+    let long = format!("true {}", "x".repeat(200_000));
+    let kept = Kept::new(&["test ! -f flag", &long]);
+    kept.check(Some(vec![0]));
+    assert_eq!(kept.stored(), [0]);
+    kept.fix("flag");
+
+    let check = kept.check(None);
+
+    assert!(check.error.is_some(), "{check:?}");
+    assert_eq!(kept.runs(2), [2, 0]);
+    assert_eq!(summary(&check), [(0, false, Ran)]);
+    assert_eq!(kept.stored(), Vec::<usize>::new());
+}
+
+#[test]
+#[serial]
+fn a_completion_whose_tree_moves_leaves_no_kept_passes() {
+    let kept = Kept::new(&["true", "touch moved.txt"]);
+    kept.check(Some(vec![0]));
+    assert!(kept.kept_file().exists());
+
+    let completion = kept.job();
+
+    assert!(!completion.passed, "{completion:?}");
+    assert!(!kept.kept_file().exists());
+}
+
+#[test]
+#[serial]
+fn a_check_whose_tree_moves_leaves_no_kept_passes() {
+    let kept = Kept::new(&["true", "touch moved.txt"]);
+    kept.check(Some(vec![0]));
+    assert!(kept.kept_file().exists());
+
+    let check = kept.check(None);
+
+    assert!(check.error.is_some(), "{check:?}");
+    assert!(!kept.kept_file().exists());
+}
+
+#[test]
+#[serial]
+fn an_uncached_check_leaves_no_kept_passes() {
+    let kept = Kept::new(&["true"]);
+    kept.check(None);
+    assert!(kept.kept_file().exists());
+
+    let check = kept.job_with(|record| {
+        record.kind = JobKind::Check;
+        record.cache = CachePolicy::Refresh;
+    });
+
+    assert_eq!(kept.runs(1), [2], "{check:?}");
+    assert!(!kept.kept_file().exists());
+}
+
+/// An inherited command has no execution digest, so no pass of it is ever
+/// accepted without a run once the others pass.
+#[test]
+#[serial]
+fn an_inherited_confinement_keeps_nothing_past_a_passing_job() {
+    let kept = Kept::new(&["true", "true"]);
+    assert!(kept.check(None).passed);
+
+    let completion = kept.job();
+
+    assert!(completion.passed, "{completion:?}");
+    let origins: Vec<_> = acceptance(&completion).iter().map(|o| o.origin).collect();
+    assert!(!origins.contains(&Some(KeptOrigin)), "{completion:?}");
 }
 
 #[test]
@@ -370,8 +522,10 @@ fn a_run_without_a_stage_base_runs_everything_and_stores_nothing() {
     let progress = Arc::new(Progress::new(work_dir, STAGE, &record.id));
     let policy = kept.fx.policy();
 
-    run_completion_acceptance(&stage, &tree, work_dir, &record, &policy, &progress)
+    let kept_run = run_completion_acceptance(&stage, &tree, work_dir, &record, &policy, &progress)
         .expect("a missing base never fails the run");
+
+    assert!(kept_run.is_none(), "a run without a base keeps nothing");
 
     assert_eq!(kept.runs(2), [2, 2]);
     assert!(!kept.kept_file().exists());
@@ -409,6 +563,49 @@ fn the_kept_passes_are_gone_while_the_next_run_executes() {
     let second = kept.job();
 
     assert!(second.passed, "{second:?}");
+}
+
+/// Criterion 1 passes only while `kept.json` does not exist: a check removes
+/// the passes of the criteria it selects before it runs them, also when it
+/// cannot store its own.
+fn kept_with_a_pass_and_a_criterion_that_needs_none() -> Kept {
+    let kept = Kept::new(&["true", "sh gone.sh"]);
+    kept.commit(
+        "gone.sh",
+        &format!("test ! -e '{}'\n", kept.kept_file().display()),
+    );
+    assert!(kept.check(None).passed);
+    assert!(kept.kept_file().exists());
+    kept
+}
+
+#[test]
+#[serial]
+fn a_check_without_a_ledger_forgets_before_it_runs() {
+    let kept = kept_with_a_pass_and_a_criterion_that_needs_none();
+
+    let check = kept.job_with(|record| {
+        record.kind = JobKind::Check;
+        record.cache = CachePolicy::Refresh;
+    });
+
+    let ran = [(0, true, Ran), (1, true, Ran)];
+    assert_eq!(summary(&check), ran, "an uncached check ran with kept.json");
+    assert!(!kept.kept_file().exists());
+}
+
+#[test]
+#[serial]
+fn a_check_that_cannot_open_a_ledger_forgets_before_it_runs() {
+    let kept = kept_with_a_pass_and_a_criterion_that_needs_none();
+    unrelate_the_target_branch(&kept);
+
+    let check = kept.check(None);
+
+    // The test-integrity gate fails without a base too; the acceptance outcomes decide.
+    let ran = [(0, true, Ran), (1, true, Ran)];
+    assert_eq!(summary(&check), ran, "a check ran with kept.json");
+    assert!(!kept.kept_file().exists());
 }
 
 #[test]

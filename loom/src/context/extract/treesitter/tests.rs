@@ -17,6 +17,8 @@ use crate::context::source_graph::{
 struct TestHarness {
     query: &'static str,
     receivers: &'static [&'static str],
+    /// A callee text `call_symbol` drops; `None` keeps the default.
+    dropped_call: Option<&'static str>,
 }
 
 impl QueryHarness for TestHarness {
@@ -64,6 +66,16 @@ impl QueryHarness for TestHarness {
     fn self_receivers(&self) -> &'static [&'static str] {
         self.receivers
     }
+
+    fn call_symbol(
+        &self,
+        name: tree_sitter::Node<'_>,
+        _receiver: Option<tree_sitter::Node<'_>>,
+        bytes: &[u8],
+    ) -> Option<String> {
+        let text = String::from_utf8_lossy(&bytes[name.byte_range()]).into_owned();
+        (self.dropped_call != Some(text.as_str())).then_some(text)
+    }
 }
 
 /// Member calls with their receiver.
@@ -110,7 +122,11 @@ fn harnessed(
     receivers: &'static [&'static str],
     source: &str,
 ) -> FileExtraction {
-    let harness = TestHarness { query, receivers };
+    let harness = TestHarness {
+        query,
+        receivers,
+        dropped_call: None,
+    };
     run_query(&harness, Path::new("src/lib.rs"), source.as_bytes()).unwrap()
 }
 
@@ -327,6 +343,7 @@ fn a_compiled_query_is_shared_and_a_bad_one_errors_on_every_run() {
     let harness = TestHarness {
         query: RECEIVER_QUERY,
         receivers: &[],
+        dropped_call: None,
     };
     let language = harness.node_language();
     let first = super::compiled_query(&harness, &language).unwrap();
@@ -336,6 +353,7 @@ fn a_compiled_query_is_shared_and_a_bad_one_errors_on_every_run() {
     let bad = TestHarness {
         query: "(no_such_node) @name",
         receivers: &[],
+        dropped_call: None,
     };
     for _ in 0..2 {
         let error = run_query(&bad, Path::new("src/lib.rs"), b"fn f() {}\n").unwrap_err();
@@ -344,4 +362,31 @@ fn a_compiled_query_is_shared_and_a_bad_one_errors_on_every_run() {
             "{error:#}"
         );
     }
+}
+
+/// A harness that turns one callee into `None` loses that call and keeps the
+/// others; the default (`dropped_call: None`) keeps every call.
+#[test]
+fn a_harness_can_drop_one_call_and_keep_the_rest() {
+    let source = "fn f(a: T) { a.keep(); a.skip(); }\n";
+    let harness = TestHarness {
+        query: RECEIVER_QUERY,
+        receivers: &[],
+        dropped_call: Some("skip"),
+    };
+    let dropped = run_query(&harness, Path::new("src/lib.rs"), source.as_bytes()).unwrap();
+    let kept = harnessed(RECEIVER_QUERY, &[], source);
+
+    let symbols = |extraction: &FileExtraction| {
+        let mut symbols: Vec<String> = extraction
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == SourceEdgeKind::Calls)
+            .map(|edge| edge.symbol.clone())
+            .collect();
+        symbols.sort();
+        symbols
+    };
+    assert_eq!(symbols(&dropped), ["keep"]);
+    assert_eq!(symbols(&kept), ["keep", "skip"]);
 }

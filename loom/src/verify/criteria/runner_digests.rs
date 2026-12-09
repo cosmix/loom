@@ -1,13 +1,15 @@
-//! What one acceptance run shares across its criteria, and the contract
-//! digests it would give them. The runner and [`contract_digests`] prepare each
-//! criterion through [`RunSetting`], so the two cannot drift.
+//! What one acceptance run shares across its criteria, and the contract and
+//! execution digests it would give them. The runner, [`contract_digests`] and
+//! [`execution_digests`] prepare each criterion through [`RunSetting`], so they
+//! cannot drift.
 
 use std::path::{Path, PathBuf};
 
 use super::cache;
+use super::cache_fingerprint::ExecutionIdentity;
 use super::config::CriteriaConfig;
 use super::confine::host::NetworkAccess;
-use super::confine::{resolve_confinement, stage_network};
+use super::confine::{prepare_reading_journals, resolve_confinement, stage_network};
 use super::runner::{expanded_setup, prepare_criterion, PreparedCriterion};
 use crate::models::stage::{AcceptanceCriterion, CommandConfinement, Stage};
 use crate::verify::context::CriteriaContext;
@@ -75,6 +77,43 @@ pub fn contract_digests(
             cache::is_cacheable(&prepared.spec.to_string(), acceptance_dir)
                 .then(|| prepared.contract.digest())
                 .flatten()
+        })
+        .collect()
+}
+
+/// Per criterion, a digest of the execution identity the pass cache binds
+/// (`ExecutionIdentity::digest`); `None` where the cache would not serve the
+/// criterion: no contract digest, an identity that cannot be bound (an
+/// inherited confinement, a dynamic command, a removed environment variable),
+/// or granted memory journals, whose content no fingerprint holds.
+pub fn execution_digests(
+    stage: &Stage,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Vec<Option<String>> {
+    let setting = RunSetting::new(stage, working_dir, config);
+    let contracts = contract_digests(stage, working_dir, config);
+    stage
+        .acceptance
+        .iter()
+        .enumerate()
+        .map(|(index, criterion)| {
+            contracts.get(index)?.as_ref()?;
+            if config.memory_journals.is_some() {
+                return None;
+            }
+            let prepared = setting.prepare(index, criterion, config);
+            let command = prepare_reading_journals(
+                &prepared.spec,
+                working_dir,
+                config.tree_root.as_deref(),
+                setting.confinement,
+                setting.network,
+                config.stage_cache.as_ref(),
+                None,
+            )
+            .ok()?;
+            ExecutionIdentity::from_prepared(&command, setting.confinement)?.digest()
         })
         .collect()
 }

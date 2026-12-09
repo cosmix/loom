@@ -1,12 +1,12 @@
 //! Running each runner's selection and judging what it printed.
 
 use std::collections::BTreeSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::failure::{failure_id, output_tail, package_label};
+pub(super) use super::inconclusive::Inconclusive;
 use super::scoped;
-use super::{FULL_SUITE, IMPACT_TIMEOUT};
+use super::{TargetName, TargetNames, Witnesses, FULL_SUITE, IMPACT_TIMEOUT};
 use crate::models::impact::FailureKind;
 use crate::testrun::{classify, RunOutcome, RunOutput, TestRunnerAdapter, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
@@ -31,78 +31,11 @@ pub(super) enum Run {
     Passed {
         command: String,
         note: Option<String>,
+        passed: Option<Vec<String>>,
     },
     /// It was not run, or proved nothing: why.
     Inconclusive(Inconclusive),
     Failed(Failure),
-}
-
-/// Why a run proved nothing.
-pub(super) struct Inconclusive {
-    why: String,
-    environment: bool,
-    /// The command the sandbox refused, when one ran: [`Self::note`] names it,
-    /// so two selections refused alike keep a note each.
-    command: Option<String>,
-}
-
-impl Inconclusive {
-    /// The sandbox refused `command`: `denial` is the line it printed
-    /// (`environment::sandbox_denial`).
-    pub(super) fn environment(denial: &str, command: &str) -> Self {
-        let mut refused =
-            Self::unrunnable(format!("environment failure (sandbox denial: {denial})"));
-        refused.command = Some(command.to_string());
-        refused
-    }
-
-    /// Why, naming the command the sandbox refused when there was one.
-    pub(super) fn note(&self) -> String {
-        match &self.command {
-            Some(command) => format!("{} running `{command}`", self.why),
-            None => self.why.clone(),
-        }
-    }
-
-    /// The checkout lacks an installed environment the runner needs: `why`
-    /// says which.
-    pub(super) fn missing_dependency(why: String) -> Self {
-        Self::unrunnable(why)
-    }
-
-    /// A run the checkout's environment cannot do, not a verdict on the code:
-    /// a refused sandbox or a missing dependency. [`Self::is_environment`] is
-    /// true for it, so a caller can tell it from a run that proved nothing for
-    /// another reason.
-    fn unrunnable(why: String) -> Self {
-        Self {
-            why,
-            environment: true,
-            command: None,
-        }
-    }
-
-    /// Whether the run could not happen for want of its environment: a refused
-    /// sandbox or a missing dependency.
-    pub(super) fn is_environment(&self) -> bool {
-        self.environment
-    }
-}
-
-impl From<String> for Inconclusive {
-    fn from(why: String) -> Self {
-        Self {
-            why,
-            environment: false,
-            command: None,
-        }
-    }
-}
-
-impl fmt::Display for Inconclusive {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.why)
-    }
 }
 
 /// A selection run that failed.
@@ -189,6 +122,7 @@ fn judge_parsed(command: String, adapter: &dyn TestRunnerAdapter, run: &ProbeRun
             return Run::Passed {
                 command,
                 note: None,
+                passed: adapter.passed_tests(&output),
             }
         }
         RunOutcome::NotSelected => {
@@ -199,6 +133,7 @@ fn judge_parsed(command: String, adapter: &dyn TestRunnerAdapter, run: &ProbeRun
             return Run::Passed {
                 command,
                 note: Some(note),
+                passed: None,
             };
         }
         RunOutcome::Failed => FailureKind::Fails {
@@ -268,10 +203,12 @@ fn judge_cached(command: &str, adapter: &dyn TestRunnerAdapter, run: &ProbeRun) 
         )),
         (Some(_), Some(0)) => Some(Run::Passed {
             command: command.to_string(),
+            passed: None,
             note: None,
         }),
         (None, Some(0)) => Some(Run::Passed {
             command: command.to_string(),
+            passed: None,
             note: Some(exit_code_note(command, adapter)),
         }),
         _ => None,
@@ -305,6 +242,10 @@ impl Failed {
 /// The selections of one completion check and what they left.
 pub(in crate::verify) struct Selection<'a> {
     site: Site<'a>,
+    pub(super) complete: bool,
+    pub(super) candidates: Witnesses,
+    pub(super) names: TargetNames,
+    pub(super) passed: BTreeSet<TargetName>,
     pub(in crate::verify) ran: Vec<String>,
     pub(in crate::verify) notes: BTreeSet<String>,
     pub(in crate::verify) failed: Vec<Failed>,
@@ -323,6 +264,10 @@ impl<'a> Selection<'a> {
                 runner,
                 place: "this worktree (a plan `provision` entry installs it)",
             },
+            complete: true,
+            candidates: Witnesses::new(),
+            names: TargetNames::new(),
+            passed: BTreeSet::new(),
             ran: Vec::new(),
             notes,
             failed: Vec::new(),
@@ -338,11 +283,25 @@ impl<'a> Selection<'a> {
         targets: &[TestTarget],
     ) {
         match self.site.run_selection(package, adapter, targets) {
-            Run::Passed { command, note } => {
+            Run::Passed {
+                command,
+                note,
+                passed,
+            } => {
+                self.complete &= note.is_none();
+                if let Some(passed) = passed {
+                    self.passed.extend(unambiguous_passes(
+                        package,
+                        adapter.name(),
+                        targets,
+                        passed,
+                    ));
+                }
                 self.notes.extend(note);
                 self.ran.push(command);
             }
             Run::Inconclusive(why) => {
+                self.complete = false;
                 self.notes.insert(format!("{}; {FULL_SUITE}", why.note()));
             }
             Run::Failed(failure) => self.failed.push(Failed {
@@ -355,6 +314,27 @@ impl<'a> Selection<'a> {
             }),
         }
     }
+}
+
+/// A package command may chain several test binaries. Their output alone
+/// cannot identify which target passed when they share a libtest name.
+fn unambiguous_passes<'a>(
+    package: &'a Path,
+    runner: &'static str,
+    targets: &'a [TestTarget],
+    passed: Vec<String>,
+) -> impl Iterator<Item = TargetName> + 'a {
+    let mut seen = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    for name in targets.iter().filter_map(|target| target.name.as_deref()) {
+        if !seen.insert(name) {
+            ambiguous.insert(name);
+        }
+    }
+    passed
+        .into_iter()
+        .filter(move |name| seen.contains(name.as_str()) && !ambiguous.contains(name.as_str()))
+        .map(move |name| (package.to_path_buf(), runner, name))
 }
 
 /// The installed environment `adapter` declares for a run in `package_dir`

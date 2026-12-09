@@ -188,3 +188,43 @@ fn assert_every_acceptance_cached(fx: &Fixture, completion: &JobRecord, result: 
         "the completion spawned criteria: {groups:?}"
     );
 }
+
+/// The kept analogue: a merge resolver's check stores no kept pass, while a
+/// stage session's check on the same stage does. The commands run unconfined,
+/// so this runs where loom's confinement cannot start.
+#[test]
+#[serial]
+fn a_resolvers_check_stores_no_kept_pass() {
+    use super::child::run_job;
+    use super::tests_complete_support::{Fixture as CompleteFixture, STAGE as COMPLETE_STAGE};
+    use crate::fs::stage_store::update_stage;
+    use crate::models::stage::CommandConfinement;
+
+    let fx = CompleteFixture::new(StageType::Standard, 2);
+    update_stage(COMPLETE_STAGE, &fx.work_dir, |stage| {
+        stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
+        Ok(())
+    })
+    .expect("run the stage's commands unconfined");
+    let kept = || store::load_kept(&fx.work_dir, COMPLETE_STAGE).expect("load the kept passes");
+    let check = |resolver: bool| {
+        let record = fx.record(JobKind::Check, JobState::Running);
+        if resolver {
+            let mut session = Session::new_merge(format!("loom/{COMPLETE_STAGE}"), "main".into());
+            session.id = record.session_id.clone();
+            save_session(&session, &fx.work_dir).unwrap();
+        }
+        run_job(&fx.work_dir, COMPLETE_STAGE, &record.id).expect("run_job")
+    };
+
+    let stage_check = check(false);
+    assert!(
+        kept().is_some(),
+        "the fixture never stores a pass: {stage_check:?}"
+    );
+
+    let resolved = check(true);
+
+    assert!(resolved.passed, "{resolved:?}");
+    assert_eq!(kept(), None);
+}

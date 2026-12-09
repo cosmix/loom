@@ -53,6 +53,23 @@ impl ExecutionIdentity {
             git: prepared.git_dirs().cloned(),
         })
     }
+
+    /// A digest of what identifies the run apart from the tree: the
+    /// environment digest, the containment policy and each executable's path
+    /// and content. `None` when an executable cannot be hashed, as
+    /// [`capture`] then refuses the criterion too.
+    pub(super) fn digest(&self) -> Option<String> {
+        let mut hasher = Sha256::new();
+        hash_field(&mut hasher, b"execution-identity-v1");
+        hash_field(&mut hasher, self.environment_digest.as_bytes());
+        hash_field(&mut hasher, self.containment_policy.as_bytes());
+        let mut remaining = HASH_BUDGET_BYTES;
+        for executable in &self.executable_paths {
+            hash_field(&mut hasher, executable.as_os_str().as_encoded_bytes());
+            hash_executable(executable, &mut remaining, &mut hasher)?;
+        }
+        Some(hex::encode(hasher.finalize()))
+    }
 }
 
 pub(super) fn capture(

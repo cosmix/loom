@@ -257,3 +257,42 @@ pub(super) fn waiting(submission: Submission) -> (JobRecord, String) {
         other => panic!("expected Submission::Waiting, got {other:?}"),
     }
 }
+
+/// A request of `kind` on HEAD_A under the cache policy `cache`.
+fn of_kind<'a>(request_id: &'a str, kind: JobKind, cache: CachePolicy) -> SubmitRequest<'a> {
+    SubmitRequest {
+        kind,
+        cache,
+        ..request(request_id, HEAD_A, false)
+    }
+}
+
+#[test]
+fn a_cached_check_joins_a_live_cached_completion_on_the_same_tree() {
+    let (_dir, work) = state_root();
+    let completion = of_kind("r1", JobKind::Complete, CachePolicy::Use);
+    let live = queued(submit(&work, &completion, Utc::now()).unwrap());
+
+    let check = of_kind("r2", JobKind::Check, CachePolicy::Use);
+    let job = joined(submit(&work, &check, Utc::now()).unwrap());
+
+    assert_eq!(job.id, live.id);
+    assert_eq!(job.kind, JobKind::Complete);
+    assert_eq!(job.requests, ["r1", "r2"]);
+}
+
+#[test]
+fn an_uncached_check_does_not_join_a_cached_completion() {
+    let (_dir, work) = state_root();
+    let completion = of_kind("r1", JobKind::Complete, CachePolicy::Use);
+    let live = queued(submit(&work, &completion, Utc::now()).unwrap());
+
+    let check = of_kind("r2", JobKind::Check, CachePolicy::Refresh);
+    let submission = submit(&work, &check, Utc::now()).unwrap();
+
+    assert!(
+        matches!(submission, Submission::Refused(_)),
+        "{submission:?}"
+    );
+    assert_eq!(load_current(&work, STAGE).unwrap(), Some(live));
+}

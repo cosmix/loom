@@ -1,14 +1,17 @@
-//! Contracts for kept passes: an acceptance criterion that passed in the
-//! stage's previous completion run is kept only under the same session,
-//! policy hash, merge base and contract digest; failed, uncacheable and
-//! non-acceptance outcomes are never kept; only eligible Complete jobs keep
-//! passes; and the outcomes a job records carry their duration and origin.
+//! Contracts for kept passes: an acceptance criterion that passed in an
+//! earlier job of the stage is kept only under the same session, policy hash,
+//! merge base and contract digest; failed, uncacheable and non-acceptance
+//! outcomes are never kept; only eligible completions and checks keep passes;
+//! and the outcomes a job records carry their duration and origin.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use super::child_progress::Progress;
-use super::kept::{confirm_kept, eligible, kept_indices, passes_of, KeptBinding, KeptPasses};
+use super::kept::{
+    confirm_kept, eligible, kept_indices, record_passes, CriterionDigest, KeptBinding, KeptPass,
+    KeptPasses, StageTree, TreeFiles,
+};
 use super::{CriterionOutcome, JobKind, RunOrigin};
 use crate::models::stage::{Stage, StageType};
 use crate::verify::criteria::{CachePolicy, CriterionResult};
@@ -21,18 +24,60 @@ fn binding(session_id: &str, policy: &str, base: &str) -> KeptBinding {
     }
 }
 
-fn stored(passes: &[(usize, &str)]) -> KeptPasses {
-    KeptPasses {
-        binding: binding("s1", "p1", "b1"),
-        passes: passes
-            .iter()
-            .map(|(index, digest)| (*index, digest.to_string()))
-            .collect(),
+fn digest(contract: &str) -> CriterionDigest {
+    CriterionDigest {
+        contract: contract.to_string(),
+        execution: None,
     }
 }
 
-fn digests(values: &[Option<&str>]) -> Vec<Option<String>> {
-    values.iter().map(|d| d.map(str::to_string)).collect()
+/// Passes of `(index, contract)` under `binding`, all on tree `t1`.
+fn stored_under(binding: KeptBinding, passes: &[(usize, &str)]) -> KeptPasses {
+    let tree = "t1".to_string();
+    KeptPasses {
+        binding,
+        passes: passes
+            .iter()
+            .map(|(index, contract)| {
+                let pass = KeptPass {
+                    digest: digest(contract),
+                    tree: tree.clone(),
+                };
+                (*index, pass)
+            })
+            .collect(),
+        trees: BTreeMap::from([(tree, TreeFiles::new())]),
+    }
+}
+
+fn stored(passes: &[(usize, &str)]) -> KeptPasses {
+    stored_under(binding("s1", "p1", "b1"), passes)
+}
+
+fn digests(values: &[Option<&str>]) -> Vec<Option<CriterionDigest>> {
+    values.iter().map(|value| value.map(digest)).collect()
+}
+
+/// The ledger `record_passes` leaves for `outcomes` on a fresh tree, and its
+/// passes by index to contract.
+fn recorded(
+    stored: Option<KeptPasses>,
+    binding: KeptBinding,
+    now: &[Option<CriterionDigest>],
+    outcomes: &[CriterionOutcome],
+) -> (KeptPasses, BTreeMap<usize, String>) {
+    let files = TreeFiles::new();
+    let tree = StageTree {
+        id: "t2",
+        files: &files,
+    };
+    let record = record_passes(stored, binding, now, outcomes, tree);
+    let contracts = record
+        .passes
+        .iter()
+        .map(|(index, pass)| (*index, pass.digest.contract.clone()))
+        .collect();
+    (record, contracts)
 }
 
 fn outcome(label: &str, passed: bool, origin: Option<RunOrigin>) -> CriterionOutcome {
@@ -119,9 +164,13 @@ fn kept_only_for_eligible_jobs() {
             "a {what} stage is not eligible"
         );
     }
+    assert!(
+        eligible(&standard, JobKind::Check, CachePolicy::Use),
+        "a check of a version 2 standard stage under the cache policy Use records its passes"
+    );
     for (what, kind) in [
-        ("Check", JobKind::Check),
         ("VerdictComplete", JobKind::VerdictComplete),
+        ("Freeze", JobKind::Freeze),
     ] {
         assert!(
             !eligible(&standard, kind, CachePolicy::Use),
@@ -148,9 +197,9 @@ fn failed_and_uncacheable_never_kept() {
         outcome("test-integrity", true, None),
     ];
     let now = digests(&[Some("aaa"), Some("bbb"), None]);
-    let kept = passes_of(binding("s1", "p1", "b1"), &now, &outcomes);
+    let (_, kept) = recorded(None, binding("s1", "p1", "b1"), &now, &outcomes);
     assert_eq!(
-        kept.passes,
+        kept,
         map(&[(0, "aaa")]),
         "a failed criterion, one without a digest and a non-acceptance outcome are not kept"
     );
@@ -164,12 +213,14 @@ fn kept_carries_forward() {
         outcome("acceptance-2", true, Some(RunOrigin::Cached)),
     ];
     let now = digests(&[Some("aaa"), Some("bbb"), Some("ccc")]);
-    let kept = passes_of(binding("s9", "p9", "b9"), &now, &outcomes);
+    let earlier = stored_under(binding("s9", "p9", "b9"), &[(0, "aaa")]);
+    let (kept, contracts) = recorded(Some(earlier), binding("s9", "p9", "b9"), &now, &outcomes);
     assert_eq!(
-        kept.passes,
+        contracts,
         map(&[(0, "aaa"), (1, "bbb"), (2, "ccc")]),
         "kept, ran and cached passes are all carried into the next run"
     );
+    assert_eq!(kept.passes[&0].tree, "t1", "a kept pass keeps its tree");
     assert_eq!(kept.binding.session_id, "s9");
     assert_eq!(kept.binding.policy, "p9");
     assert_eq!(kept.binding.base, "b9");

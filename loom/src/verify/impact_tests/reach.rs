@@ -9,6 +9,8 @@ use crate::context::source_graph::{file_node_id, SourceNode, UNIQUE_NAME_CONFIDE
 use crate::testrun::languages;
 use crate::verify::goal_backward::reachable::REACHABLE_KINDS;
 
+pub(super) mod vouch;
+
 /// Test nodes keyed by id.
 pub(super) type TestNodes<'g> = BTreeMap<&'g str, &'g SourceNode>;
 
@@ -30,32 +32,39 @@ pub(super) fn reached_test_nodes<'g>(
     changed: &[PathBuf],
     contracts: &BTreeSet<String>,
 ) -> Reached<'g> {
-    let walk = |options: ImpactOptions| {
-        let options = ImpactOptions {
-            max_depth: usize::MAX,
-            kinds: REACHABLE_KINDS.to_vec(),
-            ..options
-        };
-        walk_tests(graph, changed, contracts, &options)
-    };
     // A candidate step trusts AMBIGUOUS_CANDIDATE_CONFIDENCE (0.2) and an
     // unbound syntax edge has no target to walk, so the weakest step left is
     // a unique-name bind. A test failing in a package the stage never touched,
     // reached through `validate` matching some other `validate`, would block
     // the stage on a guess; the full suite in integration-verify still runs it.
-    let selected = walk(ImpactOptions {
-        min_confidence: UNIQUE_NAME_CONFIDENCE,
-        follow_candidates: false,
-        ..ImpactOptions::default()
-    });
-    let namesakes = walk(ImpactOptions::default())
-        .into_iter()
-        .filter(|(id, _)| !selected.contains_key(id))
-        .map(|(_, node)| file_node_id(&node.path))
-        .collect();
+    let selected = walk_tests(graph, changed, contracts, &bound_options());
+    let namesakes = walk_tests(
+        graph,
+        changed,
+        contracts,
+        &ImpactOptions {
+            max_depth: usize::MAX,
+            kinds: REACHABLE_KINDS.to_vec(),
+            ..ImpactOptions::default()
+        },
+    )
+    .into_iter()
+    .filter(|(id, _)| !selected.contains_key(id))
+    .map(|(_, node)| file_node_id(&node.path))
+    .collect();
     Reached {
         selected,
         namesakes,
+    }
+}
+
+fn bound_options() -> ImpactOptions {
+    ImpactOptions {
+        max_depth: usize::MAX,
+        kinds: REACHABLE_KINDS.to_vec(),
+        min_confidence: UNIQUE_NAME_CONFIDENCE,
+        follow_candidates: false,
+        ..ImpactOptions::default()
     }
 }
 

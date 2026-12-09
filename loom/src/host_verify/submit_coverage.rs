@@ -13,8 +13,10 @@ const MAX_REQUESTS: usize = 16;
 
 /// Whether the non-terminal `current` job answers `request` as well: the same tree, a cache
 /// policy at least as strong as the requested one, and every criterion the request selects. The
-/// kinds match, except that a completion also answers a check; a completion joins only its own
-/// session's. A contracts check or a check at the base (`own`, or the current job's) answers
+/// kinds match, except that a completion, which verifies every criterion, also answers a check
+/// of any selection; a completion joins only its own session's. A check under the policy `Use`
+/// accepts a stored pass, so it may read a kept outcome of a `Use` completion; a `--no-cache`
+/// check asks for a run, and only a job at least as strong, which keeps nothing, answers it. A contracts check or a check at the base (`own`, or the current job's) answers
 /// nothing else and is answered by nothing: a trial's replacement bytes are its own selection.
 pub(super) fn covers(current: &JobRecord, request: &SubmitRequest<'_>, own: bool) -> bool {
     !own && !current.contracts

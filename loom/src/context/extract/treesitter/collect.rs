@@ -9,7 +9,7 @@ mod text;
 use super::receiver_context::{receiver_context, ReceiverContext};
 use super::{default_import_binding, QueryHarness};
 use crate::context::source_graph::{body_hash, ImportBinding, SourceNodeKind, Span};
-use text::{import_text, receiver_text};
+use text::{import_text, normalize_call, qualifier_segments, receiver_text};
 
 /// A definition captured by the query, before scoping.
 struct RawDefinition<'tree> {
@@ -62,8 +62,11 @@ struct MatchCaptures<'tree> {
     qualifier: Vec<String>,
     import_statement: Option<String>,
     import_paths: Vec<(String, Span)>,
-    call_names: Vec<(String, Span, ReceiverContext)>,
-    receiver: Option<String>,
+    /// `@call.name` nodes, kept as nodes until the whole match is read: the
+    /// receiver can be captured after the name, and
+    /// [`QueryHarness::call_symbol`] needs both.
+    call_names: Vec<Node<'tree>>,
+    receiver: Option<Node<'tree>>,
     reference_names: Vec<(String, Span)>,
     /// `@definition.*` captures whose suffix names no node kind.
     skipped: usize,
@@ -151,12 +154,8 @@ fn gather<'tree>(
                 normalize_import(&import_text(harness, node, bytes)),
                 span_of(node),
             )),
-            "call.name" => found.call_names.push((
-                normalize_call(&node_text(node, bytes)),
-                span_of(node),
-                receiver_context(harness, node),
-            )),
-            "call.receiver" => found.receiver = Some(receiver_text(node, bytes)),
+            "call.name" => found.call_names.push(node),
+            "call.receiver" => found.receiver = Some(node),
             "reference.name" => found
                 .reference_names
                 .push((normalize_call(&node_text(node, bytes)), span_of(node))),
@@ -202,15 +201,27 @@ fn record(
         found
             .call_names
             .into_iter()
-            .map(|(symbol, site, receiver_context)| Reference {
-                symbol,
-                site,
-                receiver: receiver.clone(),
-                receiver_context,
-            }),
+            .filter_map(|name| call_reference(harness, name, receiver, bytes)),
     );
     walk.references
         .extend(found.reference_names.into_iter().map(unqualified_reference));
+}
+
+/// The call one `@call.name` capture stands for, or `None` when the harness
+/// drops it.
+fn call_reference(
+    harness: &dyn QueryHarness,
+    name: Node<'_>,
+    receiver: Option<Node<'_>>,
+    bytes: &[u8],
+) -> Option<Reference> {
+    let symbol = harness.call_symbol(name, receiver, bytes)?;
+    Some(Reference {
+        symbol: normalize_call(&symbol),
+        site: span_of(name),
+        receiver: receiver.map(|node| receiver_text(node, bytes)),
+        receiver_context: receiver_context(harness, name),
+    })
 }
 
 fn unqualified_reference((symbol, site): (String, Span)) -> Reference {
@@ -293,48 +304,9 @@ fn span_of(node: Node<'_>) -> Span {
 }
 
 /// Text of a node, lossy so invalid UTF-8 never aborts an extraction.
-fn node_text(node: Node<'_>, bytes: &[u8]) -> String {
+pub(super) fn node_text(node: Node<'_>, bytes: &[u8]) -> String {
     let range = node.byte_range();
     String::from_utf8_lossy(&bytes[range.start..range.end]).into_owned()
-}
-
-/// Reduce a captured callee to the spelling the graph indexes.
-///
-/// A qualified path is captured whole, so it can arrive wrapped across lines
-/// and can carry a turbofish. Whitespace is dropped, and so is everything
-/// between angle brackets: `Vec::<u8>::new` is a call to `Vec::new`, and the
-/// type it is instantiated at says nothing about which definition runs. The
-/// brackets are tracked by depth rather than per segment, or the `std::string`
-/// inside `Vec::<std::string::String>::new` would survive the split and be read
-/// as part of the path.
-fn normalize_call(text: &str) -> String {
-    let mut spelling = String::with_capacity(text.len());
-    let mut depth = 0usize;
-    for character in text.chars() {
-        match character {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            _ if depth > 0 || character.is_whitespace() => {}
-            _ => spelling.push(character),
-        }
-    }
-    // Dropping the arguments leaves the `::` that introduced them behind, so
-    // `Vec::<u8>::new` arrives here as `Vec::::new`: an empty middle segment.
-    let segments: Vec<&str> = spelling
-        .split("::")
-        .filter(|segment| !segment.is_empty())
-        .collect();
-    segments.join("::")
-}
-
-/// Segments of a `@definition.qualifier`: the text cleaned like a callee, then
-/// split on `::` and `.`, so `W<T>::` and `A.B` both become scope segments.
-fn qualifier_segments(text: &str) -> Vec<String> {
-    normalize_call(text)
-        .split([':', '.'])
-        .filter(|segment| !segment.is_empty())
-        .map(str::to_string)
-        .collect()
 }
 
 /// Strip the quotes a grammar keeps around a string-literal import path.
