@@ -4,12 +4,15 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 use loom::context::worktree_graph::build_for_worktree;
 use loom::verify::impact_tests::vouchable;
 use tempfile::TempDir;
+
+#[path = "test_support/mod.rs"]
+mod test_support;
+use test_support::git_repo::TestRepo;
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -58,40 +61,18 @@ const FILES: &[(&str, &str)] = &[
     ("notes.md", "# Notes\n\nThe fixture crate for vouching.\n"),
 ];
 
-fn git(root: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .args([
-            "-c",
-            "user.name=fixture",
-            "-c",
-            "user.email=fixture@example.com",
-        ])
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "init.defaultBranch=main",
-        ])
-        .args(args)
-        .current_dir(root)
-        .status()
-        .expect("run git");
-    assert!(status.success(), "git {args:?} failed");
-}
-
 /// A committed git repository holding the fixture crate.
 fn fixture() -> TempDir {
-    let temp = TempDir::new().expect("temp dir");
-    let root = temp.path();
-    git(root, &["init", "-q"]);
+    let repo = TestRepo::builder().no_seed().create();
+    let root = repo.path();
     for (path, content) in FILES {
         let path = root.join(path);
         fs::create_dir_all(path.parent().expect("a parent")).expect("create dir");
         fs::write(path, content).expect("write a fixture file");
     }
-    git(root, &["add", "."]);
-    git(root, &["commit", "-q", "-m", "seed"]);
-    temp
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-q", "-m", "seed"]);
+    repo.into_temp_dir()
 }
 
 #[test]
