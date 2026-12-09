@@ -56,6 +56,11 @@ pub struct PackRequest {
     /// The text search to suggest when the query asked for literal text; copied
     /// onto [`ContextPack::text_search`].
     pub text_search: Option<TextSearchHint>,
+    /// The files whose source nodes are out of date, when the semantic layer is
+    /// stale only for those (it was built at HEAD and these files changed
+    /// since). `None` leaves the whole layer in doubt: every source item then
+    /// carries the snapshot caveat.
+    pub changed_paths: Option<BTreeSet<String>>,
 }
 
 /// Multiplier on the score of a source candidate that carries a trust caveat:
@@ -73,7 +78,7 @@ const CAVEAT_SCORE_FACTOR: f32 = 0.6;
 fn apply_caveat_factors(
     ranked: &[RankedCandidate],
     nodes: &BTreeMap<&str, &SourceNode>,
-    state: GraphState,
+    request: &PackRequest,
 ) -> Vec<RankedCandidate> {
     let mut adjusted = ranked.to_vec();
     let mut demoted = false;
@@ -81,10 +86,11 @@ fn apply_caveat_factors(
         .iter_mut()
         .filter(|candidate| candidate.channel == Channel::Source)
     {
-        let partial = nodes
-            .get(candidate.id.as_str())
-            .is_some_and(|node| !matches!(node.coverage, FileCoverage::Full));
-        let caveats = i32::from(partial) + i32::from(state != GraphState::Current);
+        let node = nodes.get(candidate.id.as_str());
+        let partial = node.is_some_and(|node| !matches!(node.coverage, FileCoverage::Full));
+        let stale =
+            node.is_some_and(|node| request.snapshot_state_for(&node.path) != GraphState::Current);
+        let caveats = i32::from(partial) + i32::from(stale);
         if caveats > 0 {
             candidate.score *= CAVEAT_SCORE_FACTOR.powi(caveats);
             demoted = true;
@@ -294,7 +300,7 @@ fn select_optional(
             selection.omitted += 1;
             continue;
         };
-        stamp_snapshot_caveat(&mut item, request.semantic_freshness.state());
+        stamp_snapshot_caveat(&mut item, request);
         // The unmet list is final by now — `reserve_within_budget` has run —
         // so this prices against the same chrome the finished pack renders.
         if tentative_total(&selection.items, &selection.unmet_required, &item)
@@ -351,7 +357,7 @@ pub fn pack(
         .flat_map(|graph| graph.nodes())
         .map(|node| (node.id.as_str(), node))
         .collect();
-    let ranked = apply_caveat_factors(ranked, &node_lookup, request.semantic_freshness.state());
+    let ranked = apply_caveat_factors(ranked, &node_lookup, request);
     // The `Literal text:` line is chrome outside every item: hold its cost back
     // so `recompute_estimate`, which charges it, still lands within the budget.
     let selection_request = PackRequest {

@@ -162,3 +162,108 @@ fn the_prior_does_not_make_an_unmatched_chunk_a_candidate() {
         "a query matching neither chunk must yield no candidates, got {got:?}"
     );
 }
+
+/// `curated_and_prose` with the prose chunk moved to `file`.
+fn prose_at(file: &str) -> KnowledgeChunk {
+    let mut prose = curated_and_prose().1;
+    prose.file = std::path::PathBuf::from(file);
+    prose
+}
+
+#[test]
+fn plan_prose_is_demoted_by_the_plan_prior_on_top_of_the_prose_prior() {
+    let plan = prose_at("doc/plans/briefs/stage/a1.md");
+    let design = prose_at("doc/design.md");
+    let curated = chunk("zeta.md#topic#0", "alpha beta", 1);
+    let chunks = [curated.clone(), plan.clone(), design.clone()];
+    let baseline = rank_text(
+        "alpha",
+        &chunks,
+        &RetrievalConfig {
+            knowledge_curated_prior: 0.0,
+            plan_prose_prior: 0.0,
+            ..RetrievalConfig::default()
+        },
+    );
+    let undemoted = score_of(&baseline, &plan.id);
+
+    // Both priors are a quarter of the score, so neither saturates the clamp.
+    // The two prose fixtures share an id, so each is ranked in its own call.
+    let config = RetrievalConfig {
+        knowledge_curated_prior: undemoted / 4.0,
+        plan_prose_prior: undemoted / 4.0,
+        ..RetrievalConfig::default()
+    };
+    let plan_only = rank_text("alpha", &[curated.clone(), plan.clone()], &config);
+    let design_only = rank_text("alpha", &[curated.clone(), design], &config);
+
+    assert!(
+        (score_of(&plan_only, &plan.id) - undemoted / 2.0).abs() < 1e-6,
+        "plan prose loses the curated prior and the plan prior"
+    );
+    assert!(
+        (score_of(&design_only, &plan.id) - undemoted * 0.75).abs() < 1e-6,
+        "prose outside the plans directory loses only the curated prior"
+    );
+    assert!(
+        (score_of(&plan_only, &curated.id) - score_of(&baseline, &curated.id)).abs() < 1e-6,
+        "a curated chunk keeps its rank"
+    );
+}
+
+#[test]
+fn a_zero_plan_prior_leaves_plan_prose_at_the_prose_demotion() {
+    let plan = prose_at("doc/plans/PLAN-x.md");
+    let design = prose_at("doc/design.md");
+    let config = RetrievalConfig {
+        plan_prose_prior: 0.0,
+        ..RetrievalConfig::default()
+    };
+
+    let as_plan = rank_text("alpha", std::slice::from_ref(&plan), &config);
+    let as_design = rank_text("alpha", std::slice::from_ref(&design), &config);
+
+    assert!(
+        (score_of(&as_plan, &plan.id) - score_of(&as_design, &design.id)).abs() < 1e-6,
+        "with the plan prior at zero the setting must be read, not a built-in constant"
+    );
+}
+
+#[test]
+fn the_plans_directory_follows_the_configured_docs_root() {
+    let plan = prose_at("handbook/plans/PLAN-x.md");
+    let baseline = RetrievalConfig {
+        plan_prose_prior: 0.0,
+        ..RetrievalConfig::default()
+    };
+    let relocated = RetrievalConfig {
+        plans_dir: std::path::PathBuf::from("handbook/plans"),
+        plan_prose_prior: 0.0,
+        knowledge_curated_prior: 0.0,
+        ..RetrievalConfig::default()
+    };
+    let at_default = score_of(
+        &rank_text("alpha", std::slice::from_ref(&plan), &baseline),
+        &plan.id,
+    );
+    let at_relocated = score_of(
+        &rank_text("alpha", std::slice::from_ref(&plan), &relocated),
+        &plan.id,
+    );
+    let heavy = RetrievalConfig {
+        plans_dir: std::path::PathBuf::from("handbook/plans"),
+        plan_prose_prior: at_relocated / 2.0,
+        knowledge_curated_prior: 0.0,
+        ..RetrievalConfig::default()
+    };
+    let demoted = score_of(
+        &rank_text("alpha", std::slice::from_ref(&plan), &heavy),
+        &plan.id,
+    );
+
+    assert!(at_default > 0.0);
+    assert!(
+        (demoted - at_relocated / 2.0).abs() < 1e-6,
+        "prose under the configured plans directory takes the plan prior"
+    );
+}

@@ -80,5 +80,6 @@ pub(super) fn request_with_raw_budget(budget_tokens: usize) -> PackRequest {
         required_representation: RequiredRepresentation::Full,
         degraded: None,
         text_search: None,
+        changed_paths: None,
     }
 }

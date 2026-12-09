@@ -166,6 +166,9 @@ fn print_human(pack: &ContextPack, explain: bool) {
     if let Some(line) = format_degraded(pack) {
         println!("{}", line.red().bold());
     }
+    if let Some(line) = format_low_confidence_notice(pack) {
+        println!("{}", line.yellow());
+    }
     if explain {
         if let Some(line) = format_dropped_terms(pack) {
             println!("{line}");
@@ -189,6 +192,18 @@ fn print_human(pack: &ContextPack, explain: bool) {
 
     println!();
     print_omissions(&pack.omitted);
+}
+
+/// The notice for a result whose top item is only a word match: nothing in the
+/// query named a symbol, path or id the index holds, so the order below it says
+/// little. `None` when the pack is empty or its top item matched exactly.
+pub(super) fn format_low_confidence_notice(pack: &ContextPack) -> Option<String> {
+    let top = pack.items.first()?;
+    (top.confidence == Confidence::Low).then(|| {
+        "No strong match: these are word matches only. Name a symbol or path in the query, \
+         or use loom map --find-all <symbol>."
+            .to_string()
+    })
 }
 
 fn format_unmet_requirement(requirement: &UnmetRequirement) -> String {

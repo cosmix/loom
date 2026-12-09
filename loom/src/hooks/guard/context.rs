@@ -86,6 +86,17 @@ impl<'e> Context<'e> {
             .filter(|s| !s.is_empty())
     }
 
+    /// The Grep tool's `tool_input.pattern`, when the call is a Grep call
+    /// with a non-empty string pattern.
+    pub(crate) fn grep_pattern(&self) -> Option<&str> {
+        if self.tool_name() != "Grep" {
+            return None;
+        }
+        self.tool_input()["pattern"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+    }
+
     /// The payload's `cwd` text, unnormalised.
     pub(crate) fn cwd(&self) -> Option<&str> {
         self.payload_str("cwd")

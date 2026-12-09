@@ -7,22 +7,19 @@ use anyhow::{bail, Context, Result};
 use serde_json::Value;
 
 use crate::context::census::{self, CensusOptions};
-use crate::context::freshness::GraphState;
-use crate::context::graph_store::{GraphStore, ResolvedGraph};
-use crate::context::refresh::{ensure_snapshot, SnapshotAction, SnapshotPolicy};
 use crate::context::source_graph::{EdgeProvenance, SourceEdgeKind};
-use crate::context::store::ContextStore;
-use crate::context::view::ViewOrigin;
 use crate::context::window::{read_window, SourceWindow, WindowError};
-use crate::context::ResolutionStats;
 use crate::fs::work_dir::WorkDir;
+use crate::map::quick;
 use crate::map::views::eval_edges;
-use crate::map::views::snapshot::{identity_of, SnapshotIdentity};
 use crate::map::views::timings::{timed, Timings};
 use crate::map::views::{
     human_text, human_views, json_payload, json_views, markdown_outline, parse_language,
     parse_provenance, ViewContext, ViewFilters, ViewOptions, ViewQuery, MAP_SCHEMA,
 };
+
+mod load;
+use load::{load_graph, Loaded};
 
 const EDGE_KIND_NAMES: &str = "contains, imports, calls, references, implements, extends";
 
@@ -123,13 +120,6 @@ enum Output {
     Json(Value),
 }
 
-/// The resolved graph a request is answered from.
-struct Loaded {
-    graph: ResolvedGraph,
-    stats: ResolutionStats,
-    snapshot: SnapshotIdentity,
-}
-
 /// Execute the map command in a checkout whether or not `loom init` has run.
 pub fn execute(args: MapArgs) -> Result<()> {
     require_view(&args)?;
@@ -169,6 +159,8 @@ fn execute_graph_views(args: &MapArgs) -> Result<()> {
     let mut timings = Timings::default();
     let output = if let Some(output) = markdown_outline_output(args, &project_root) {
         output
+    } else if let Some(text) = quick_text(args, &project_root) {
+        Output::Text(text)
     } else if args.census {
         census_output(&work_dir, &project_root, args, &mut timings)?
     } else {
@@ -202,6 +194,18 @@ fn markdown_outline_output(args: &MapArgs, root: &Path) -> Option<Output> {
     } else {
         Output::Text(markdown_outline::render(root, path))
     })
+}
+
+/// `--outline` and `--find-all` as text, with no other view, answer from the
+/// persisted graph without building or writing one (`map::quick`). `None`
+/// when nothing persisted is readable: the full path then builds the graph.
+fn quick_text(args: &MapArgs, root: &Path) -> Option<String> {
+    let (outline, find_all) = (args.outline.as_deref(), args.find_all.as_deref());
+    let views = usize::from(outline.is_some()) + usize::from(find_all.is_some());
+    if args.json || views == 0 || views != requested_views(args) {
+        return None;
+    }
+    quick::answer(root, outline, find_all, &view_options(args))
 }
 
 fn require_view(args: &MapArgs) -> Result<()> {
@@ -302,15 +306,19 @@ fn build_query(loaded: &Loaded, project_root: &Path, args: &MapArgs) -> Result<V
         callees: args.callees.clone(),
         references: args.references.clone(),
         window,
-        options: ViewOptions {
-            depth: args.depth,
-            kinds: args.kinds.clone(),
-            limit: args.limit,
-            min_confidence: args.min_confidence,
-            provenances: args.evidence.clone(),
-            filters: ViewFilters::new(args.path.clone(), args.lang.clone()),
-        },
+        options: view_options(args),
     })
+}
+
+fn view_options(args: &MapArgs) -> ViewOptions {
+    ViewOptions {
+        depth: args.depth,
+        kinds: args.kinds.clone(),
+        limit: args.limit,
+        min_confidence: args.min_confidence,
+        provenances: args.evidence.clone(),
+        filters: ViewFilters::new(args.path.clone(), args.lang.clone()),
+    }
 }
 
 /// Read the window, or leave the process with the exit code its failure
@@ -333,51 +341,6 @@ fn read_source_window(
         }
         Err(error @ WindowError::Unreadable { .. }) => bail!("{error}"),
     }
-}
-
-/// Ensure the local snapshot, then read the resolved view it selected.
-///
-/// The cache directory is not created up front: every cache write creates its own parent, and
-/// a write the sandbox denies falls back to memory, so a read-only `.loom` still answers.
-fn load_graph(project_root: &Path, work_dir: &WorkDir, timings: &mut Timings) -> Result<Loaded> {
-    let store = ContextStore::open(work_dir)?;
-    let graph_store = GraphStore::new(store.root(), work_dir.root());
-    let snapshot = timed(&mut timings.snapshot, || {
-        ensure_snapshot(
-            &store,
-            &graph_store,
-            project_root,
-            SnapshotPolicy::LocalCurrent,
-        )
-    });
-    // With no graph and no older base to serve there is nothing to answer
-    // from: every view would print an empty result an agent reads as "no
-    // symbols", so the command fails like `--window` does when it cannot answer.
-    let state = snapshot.state();
-    if matches!(state, GraphState::Unavailable | GraphState::NeverBuilt) {
-        bail!("source graph {}: {}", state.as_str(), snapshot.reason);
-    }
-    if snapshot.action != SnapshotAction::Reused {
-        eprintln!("{}", snapshot.describe());
-    }
-    let view_started = Instant::now();
-    let overlay = snapshot
-        .overlay
-        .as_ref()
-        .map(|(plan, stage)| (plan.as_str(), stage.as_str()));
-    let view = graph_store.view(&snapshot.revision, overlay)?;
-    let identity = identity_of(&graph_store, &snapshot, &view);
-    let view_elapsed = view_started.elapsed();
-    timings.view += view_elapsed;
-    match view.origin {
-        ViewOrigin::Materialized => timings.load += view_elapsed,
-        ViewOrigin::Built => timings.resolve += view_elapsed,
-    }
-    Ok(Loaded {
-        graph: view.graph,
-        stats: view.stats,
-        snapshot: identity,
-    })
 }
 
 fn parse_edge_kind(value: &str) -> std::result::Result<SourceEdgeKind, String> {

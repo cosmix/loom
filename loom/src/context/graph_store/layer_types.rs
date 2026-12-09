@@ -116,6 +116,16 @@ impl GraphLayer {
         self.files.values().flat_map(|entry| entry.edges.iter())
     }
 
+    /// The files of an overlay whose entries were extracted from the working
+    /// tree, not the index, when it was built: those dirty at that moment, which
+    /// carry no blob id. A later revert leaves no trace in `git status`, so these
+    /// stay in doubt for as long as the overlay is served.
+    pub(crate) fn worktree_built_paths(&self) -> impl Iterator<Item = &String> {
+        self.files
+            .keys()
+            .filter(|path| !self.blob_index.contains_key(*path))
+    }
+
     /// True when the layer was written under the current [`GRAPH_SCHEMA_VERSION`];
     /// any other layer is never served or reused.
     pub(crate) fn has_current_schema(&self) -> bool {

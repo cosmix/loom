@@ -30,6 +30,21 @@ static GROUPS: [&[Guard]; 7] = [
     tools::GUARDS,
 ];
 
+/// Guards that read tools besides Bash, by name; every other guard sees
+/// Bash calls only and allows the rest unread.
+static TOOL_SCOPES: &[(&str, &[&str])] = &[(tools::graph_answer::NAME, tools::graph_answer::TOOLS)];
+
+impl Guard {
+    /// Whether the guard judges calls of `tool`.
+    pub(crate) fn handles(&self, tool: &str) -> bool {
+        TOOL_SCOPES
+            .iter()
+            .find(|(name, _)| *name == self.name)
+            .map_or(&["Bash"][..], |(_, tools)| tools)
+            .contains(&tool)
+    }
+}
+
 /// The guard named `name`.
 pub(crate) fn find(name: &str) -> Option<&'static Guard> {
     GROUPS

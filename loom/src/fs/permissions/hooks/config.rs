@@ -72,6 +72,7 @@ pub(in crate::fs::permissions) fn loom_command(loom_bin: &Path, arguments: &str)
 const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
     ("AskUserQuestion", Script("ask-user-pre.sh")),
     ("Bash", Loom("hook run prefer-modern-tools")),
+    ("Bash", Loom("hook run graph-answer")),
     ("Bash", Loom("hook run commit-filter")),
     ("Bash", Loom("hook run subagent-verify-guard")),
     ("Bash", Loom("hook run git-add-guard")),
@@ -89,6 +90,7 @@ const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
     ("Read", Script("credential-guard.sh")),
     ("Glob", Script("credential-guard.sh")),
     ("Grep", Script("credential-guard.sh")),
+    ("Grep", Loom("hook run graph-answer")),
     ("Edit", Script("credential-guard.sh")),
     ("MultiEdit", Script("credential-guard.sh")),
     ("Write", Script("credential-guard.sh")),
@@ -146,8 +148,9 @@ fn hook(matcher: &str, command: String) -> Value {
 mod tests {
     #[test]
     fn every_registered_guard_is_built_into_the_binary() {
-        let names: Vec<&str> = super::guard_names().collect();
-        assert_eq!(names.len(), 9, "{names:?}");
+        // A guard registered on several matchers is one built-in guard.
+        let names: std::collections::BTreeSet<&str> = super::guard_names().collect();
+        assert_eq!(names.len(), 10, "{names:?}");
         for name in names {
             assert!(
                 crate::hooks::guard::registry::find(name).is_some(),

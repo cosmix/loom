@@ -101,4 +101,6 @@ pub use schema::{
 };
 
 #[cfg(test)]
+mod changed_file_caveat_contract_tests;
+#[cfg(test)]
 mod tests;

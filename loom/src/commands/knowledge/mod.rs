@@ -177,6 +177,9 @@ pub fn delete_section(file: String, heading: String) -> Result<()> {
 }
 
 #[cfg(test)]
+mod context_notice_contract_tests;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

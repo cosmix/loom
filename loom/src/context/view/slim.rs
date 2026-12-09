@@ -100,7 +100,7 @@ impl GraphStore {
     /// current, else the full view's graph (and the slim index is rewritten
     /// from it when the view came off disk).
     pub(crate) fn retrieval_graph(&self, read: &GraphRead<'_>) -> Result<ResolvedGraph> {
-        if let Some(graph) = self.load_slim(read) {
+        if let Some(graph) = self.persisted_slim_graph(read) {
             return Ok(graph);
         }
         let view = self.view_read(read)?;
@@ -109,8 +109,9 @@ impl GraphStore {
     }
 
     /// The persisted slim graph of `read`, only while its view file is current
-    /// on disk and this process holds no newer in-memory view.
-    fn load_slim(&self, read: &GraphRead<'_>) -> Option<ResolvedGraph> {
+    /// on disk and this process holds no newer in-memory view. Never builds
+    /// or writes anything, so a read-only caller (`map::quick`) can use it.
+    pub(crate) fn persisted_slim_graph(&self, read: &GraphRead<'_>) -> Option<ResolvedGraph> {
         if !(read.has_complete_overlay() || self.has_base_layer(&read.revision)) {
             return None;
         }

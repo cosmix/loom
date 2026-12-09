@@ -9,6 +9,7 @@ use crate::context::schema::{Channel, TextSearchHint};
 use crate::context::store::StoreState;
 use crate::fs::knowledge::catalog::Catalog;
 use anyhow::Result;
+use std::collections::BTreeSet;
 
 /// Reject a `--require-id` this query's scope cannot possibly hold.
 ///
@@ -34,6 +35,7 @@ pub(super) fn build_pack_request(
     dropped_terms: Vec<String>,
     surviving_terms: Vec<String>,
     degraded: Option<String>,
+    changed_paths: Option<BTreeSet<String>>,
 ) -> PackRequest {
     PackRequest {
         query: query.text.clone(),
@@ -46,6 +48,7 @@ pub(super) fn build_pack_request(
         required_representation: query.required_representation,
         degraded,
         text_search: literal_search_hint(&query.text),
+        changed_paths,
     }
 }
 

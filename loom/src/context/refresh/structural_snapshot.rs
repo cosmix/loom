@@ -1,6 +1,7 @@
 use anyhow::Result;
 
 use super::structural_freshness;
+use crate::context::graph_store::is_write_denied;
 use crate::context::schema::Freshness;
 use crate::context::store::{ContextStore, StoreState};
 use crate::fs::knowledge::catalog::Catalog;
@@ -33,7 +34,14 @@ pub(super) fn publish(
         if !tolerate_write_failure {
             return Err(error);
         }
-        eprintln!("warning: failed to publish context cache ({error}); using an in-memory catalog");
+        // A denied write is the normal state of a stage session's sandbox.
+        if is_write_denied(&error) {
+            tracing::debug!(%error, "context cache is not writable; using an in-memory catalog");
+        } else {
+            eprintln!(
+                "warning: failed to publish context cache ({error}); using an in-memory catalog"
+            );
+        }
         structural.detail = Some("in-memory catalog; cache not updated".into());
     }
     Ok(())

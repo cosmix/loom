@@ -68,7 +68,7 @@ pub(super) fn run_guard(
         return bad_payload(guard, &ctx, err);
     };
     let ctx = Context::new(lookup, payload, process_dir);
-    if ctx.tool_name() != "Bash" {
+    if !guard.handles(ctx.tool_name()) {
         return 0;
     }
     let watchdog = Watchdog::arm(GUARD_DEADLINE, overran(guard.name, &ctx));
@@ -112,7 +112,7 @@ fn overran(name: &'static str, ctx: &Context) -> impl FnOnce() + Send + 'static 
     let row = Row {
         guard: name,
         rule: "internal",
-        tool: "Bash",
+        tool: ctx.tool_name(),
         subject: ctx.command().unwrap_or(""),
     };
     let entry = Entry::new(ctx, &row);
