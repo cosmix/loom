@@ -29,7 +29,7 @@ use anyhow::Result;
 use chrono::Utc;
 use serde_json::Value;
 
-use super::target::non_empty_env;
+use crate::context::hook_target::non_empty_env;
 use crate::daemon::caller_is_inside_session;
 use crate::fs::inbox::{write_entry, WriteOutcome};
 use crate::fs::session_files::load_session_exact;

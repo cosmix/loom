@@ -4,6 +4,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::context::extract::FileExtraction;
 use crate::context::source_graph::{
@@ -120,10 +121,20 @@ impl GraphLayer {
     /// tree, not the index, when it was built: those dirty at that moment, which
     /// carry no blob id. A later revert leaves no trace in `git status`, so these
     /// stay in doubt for as long as the overlay is served.
-    pub(crate) fn worktree_built_paths(&self) -> impl Iterator<Item = &String> {
-        self.files
-            .keys()
-            .filter(|path| !self.blob_index.contains_key(*path))
+    ///
+    /// A tombstone (no blob id either) is in doubt only while its file exists
+    /// under `project_root`: a restored file must be read again, but a deletion
+    /// still in effect is what the tombstone already describes.
+    pub(crate) fn worktree_built_paths<'a>(
+        &'a self,
+        project_root: &'a Path,
+    ) -> impl Iterator<Item = &'a String> + 'a {
+        self.files.iter().filter_map(move |(path, entry)| {
+            let built_from_tree = !self.blob_index.contains_key(path);
+            let deletion_in_effect = entry.coverage == FileCoverage::Deleted
+                && std::fs::symlink_metadata(project_root.join(path)).is_err();
+            (built_from_tree && !deletion_in_effect).then_some(path)
+        })
     }
 
     /// True when the layer was written under the current [`GRAPH_SCHEMA_VERSION`];

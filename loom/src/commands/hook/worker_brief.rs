@@ -18,7 +18,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-use super::target::non_empty_env;
+use crate::context::hook_target::non_empty_env;
 
 const MAX_STDIN_BYTES: u64 = 1024 * 1024;
 const QUERY_INPUTS: &str = "the stage inputs, worker task and explicitly declared paths";

@@ -159,7 +159,7 @@ fn execute_graph_views(args: &MapArgs) -> Result<()> {
     let mut timings = Timings::default();
     let output = if let Some(output) = markdown_outline_output(args, &project_root) {
         output
-    } else if let Some(text) = quick_text(args, &project_root) {
+    } else if let Some(text) = timed(&mut timings.load, || quick_text(args, &project_root)) {
         Output::Text(text)
     } else if args.census {
         census_output(&work_dir, &project_root, args, &mut timings)?
@@ -199,6 +199,7 @@ fn markdown_outline_output(args: &MapArgs, root: &Path) -> Option<Output> {
 /// `--outline` and `--find-all` as text, with no other view, answer from the
 /// persisted graph without building or writing one (`map::quick`). `None`
 /// when nothing persisted is readable: the full path then builds the graph.
+/// `--timings` counts the whole quick read and render as `load`.
 fn quick_text(args: &MapArgs, root: &Path) -> Option<String> {
     let (outline, find_all) = (args.outline.as_deref(), args.find_all.as_deref());
     let views = usize::from(outline.is_some()) + usize::from(find_all.is_some());

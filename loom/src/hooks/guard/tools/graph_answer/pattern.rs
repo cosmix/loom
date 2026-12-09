@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::parser::shell_lex::Command;
+use crate::parser::shell_lex::{Command, Word};
 
 /// Long `rg` flags whose value is the next word unless given as `--flag=value`.
 const RG_LONG_VALUES: &[&str] = &[
@@ -165,18 +165,32 @@ enum Flag<'a> {
 /// The single pattern the command searches for: the value of the one `-e` or
 /// `--regexp`, else the first operand that is not a flag or a flag's value.
 /// `None` for a second `-e` or any pattern file, where no one word is the
-/// search.
+/// search, and when a word up to the pattern holds a command substitution:
+/// its output is left out of the word's value, and it may be the pattern or a
+/// flag that changes which word is. A substitution after the pattern is taken
+/// to be a path, as it almost always is (`rg name $(git ls-files)`).
 fn pattern_argument(command: &Command, tool: Tool) -> Option<&str> {
+    let words = command.args();
+    let (index, pattern) = pattern_word(words, tool)?;
+    let opaque = words[..=index]
+        .iter()
+        .any(|word| !word.substitutions.is_empty());
+    (!opaque).then_some(pattern)
+}
+
+/// [`pattern_argument`] before the substitution check, with the index of the
+/// word the pattern was read from.
+fn pattern_word(words: &[Word], tool: Tool) -> Option<(usize, &str)> {
     let mut explicit = None;
     let mut operand = None;
-    let mut args = command.args().iter().map(|word| word.value.as_str());
-    while let Some(arg) = args.next() {
+    let mut args = words.iter().map(|word| word.value.as_str()).enumerate();
+    while let Some((index, arg)) = args.next() {
         if arg == "--" {
             return explicit.or(operand).or_else(|| args.next());
         }
         match flag(tool, arg) {
             Flag::Word => {
-                operand.get_or_insert(arg);
+                operand.get_or_insert((index, arg));
             }
             Flag::Bare => {}
             Flag::Value => {
@@ -186,7 +200,7 @@ fn pattern_argument(command: &Command, tool: Tool) -> Option<&str> {
                 if explicit.is_some() {
                     return None;
                 }
-                explicit = Some(inline.or_else(|| args.next())?);
+                explicit = Some(inline.map(|value| (index, value)).or_else(|| args.next())?);
             }
             Flag::Elsewhere => return None,
         }

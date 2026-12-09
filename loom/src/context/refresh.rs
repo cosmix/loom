@@ -23,7 +23,9 @@ mod structural_snapshot;
 
 pub use semantic::{SemanticLayer, SemanticOutcome, SOURCE_GRAPH_PREFIX};
 pub use snapshot::{ensure_snapshot, SnapshotAction, SnapshotOutcome, SnapshotPolicy};
-pub(crate) use source_graph::{clean_generation, excluded, working_tree, EXCLUDED_ROOTS};
+pub(crate) use source_graph::{
+    clean_generation, excluded, working_tree, working_tree_with, EXCLUDED_ROOTS,
+};
 pub use source_graph::{
     mark_semantic_stale, reconcile_source_graph, SourceGraphCounters, SourceGraphOutcome,
     SourceGraphScope,

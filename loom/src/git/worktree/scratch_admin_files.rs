@@ -337,12 +337,12 @@ impl std::fmt::Display for NoPrivateDirectory {
 
 impl std::error::Error for NoPrivateDirectory {}
 
-/// A new private directory under the state root of `repo_root`. A process
-/// that cannot write there is a sandboxed CLI, already confined to what its
-/// session controls, and a repository with no state root has no sessions;
-/// both use the system's temporary directory.
-pub(super) fn private_dir(repo_root: &Path) -> Result<TempDir> {
-    if let Some(state) = super::super::main_identity::state_dir_of(repo_root)? {
+/// A new private directory under the state root `state`. A process that
+/// cannot write there is a sandboxed CLI, already confined to what its session
+/// controls, and a repository with no state root has no sessions; both use the
+/// system's temporary directory, as does a caller passing no `state`.
+pub(super) fn private_dir(state: Option<&Path>) -> Result<TempDir> {
+    if let Some(state) = state {
         let parent = state.join(PRIVATE_PARENT);
         reap_leftovers(&parent);
         let created =

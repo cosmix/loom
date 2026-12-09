@@ -46,10 +46,11 @@ fn a_hidden_footer_drops_the_command_and_keeps_the_omitted_line() {
     assert!(shown.contains("Pull more with:"), "{shown}");
 }
 
-/// The `Literal text:` line tells the reader to run `rg`; a reader with no
-/// shell must not be handed it.
+/// The `Literal text:` line stays for a reader with no shell: Grep runs the
+/// search it names, and the status line's token estimate charges it. Only the
+/// "Pull more with:" paragraph goes.
 #[test]
-fn a_hidden_footer_drops_the_literal_text_command_and_shown_keeps_it() {
+fn a_hidden_footer_keeps_the_literal_text_line_and_drops_the_pull_paragraph() {
     let mut pack = pack(vec![item("chunk-1", None)], 4);
     pack.text_search = Some(crate::context::schema::TextSearchHint::for_pattern(
         "a quiet read",
@@ -59,7 +60,10 @@ fn a_hidden_footer_drops_the_literal_text_command_and_shown_keeps_it() {
     let hidden = format_knowledge_brief_with(&pack, Some("stage-1"), "q", PullFooter::Hidden);
 
     assert!(shown.contains("Literal text:"), "{shown}");
-    assert!(shown.contains("run `rg"), "{shown}");
-    assert!(!hidden.contains("run `rg"), "{hidden}");
-    assert!(!hidden.contains("Literal text:"), "{hidden}");
+    assert!(hidden.contains("Literal text:"), "{hidden}");
+    assert!(!hidden.contains("Pull more with:"), "{hidden}");
+    assert!(
+        shown.starts_with(&hidden),
+        "only the pull paragraph differs:\n{shown}"
+    );
 }

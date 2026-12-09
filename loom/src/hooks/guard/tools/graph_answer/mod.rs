@@ -25,6 +25,10 @@ pub(crate) const TOOLS: &[&str] = &["Bash", "Grep"];
 /// It must stay far below the guard watchdog (`deadline::GUARD_DEADLINE`).
 const LOOKUP_BOUND: Duration = Duration::from_secs(1);
 
+/// How long the guard waits for another call holding the ledger lock before
+/// it stays silent. The lock is held only to read and append one small file.
+const LEDGER_LOCK_WAIT: Duration = Duration::from_millis(200);
+
 /// More definitions than this mean a common word the graph cannot
 /// disambiguate; the lookup asks for one more to detect it.
 const MAX_DEFINITIONS: usize = 8;
@@ -57,7 +61,12 @@ fn answer(ctx: &Context, lookup: Lookup, bound: Duration) -> Verdict {
     if definitions.is_empty() || definitions.len() > MAX_DEFINITIONS {
         return Verdict::Allow;
     }
-    session_ledger::append(&ledger, &[&name]);
+    // The count above runs before a lookup that takes most of a second, so
+    // concurrent calls for one name all pass it: only the call that appends
+    // the row under the ledger lock answers.
+    if !session_ledger::append_once(&ledger, &[&name], LEDGER_LOCK_WAIT) {
+        return Verdict::Allow;
+    }
     Verdict::Warn(message(&name, &definitions))
 }
 

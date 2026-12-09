@@ -22,9 +22,9 @@ pub(super) use super::section_formatters::{
 };
 
 /// Handoff trigger: the PostToolUse hook reports the ceiling, so the agent never
-/// estimates it. The second line states the handoff's cost so a session does not
+/// estimates it. The second sentence states the handoff's cost so a session does not
 /// use it as a routine checkpoint.
-pub(super) const CONTEXT_CEILING_HANDOFF: &str = "- When the PostToolUse hook reports the context ceiling, finish the current unit and run `loom handoff --stage <id> --session <id> --trigger ceiling`, then stop.\n";
+pub(super) const CONTEXT_CEILING_HANDOFF: &str = "- When the PostToolUse hook reports the context ceiling, finish the current unit and run `loom handoff --stage <id> --session <id> --trigger ceiling`, then stop. A handoff discards a loaded session, so only the hook triggers it.\n";
 
 /// Write a signal file to the signals directory, creating it if needed.
 pub(super) fn write_signal_file(
@@ -207,14 +207,13 @@ pub(super) fn append_commit_timing_rules(
 ) {
     content.push_str("**When to Commit (ORCHESTRATOR ONLY — AT EXIT):**\n\n");
     content.push_str("Commits are yours alone and ONLY as the final step of the stage — never mid-stage. Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commit only once ALL of these hold:\n\n");
-    content
-        .push_str("1. Every subagent, coordinator, team, and Workflow you spawned has RETURNED.\n");
+    content.push_str("1. Every subagent, coordinator, team, and Workflow you spawned has RETURNED, result absorbed.\n");
     content.push_str(&format!(
         "2. The full verification gate is GREEN on the complete tree: {gate}.\n"
     ));
     content.push_str(&format!("3. {review}\n\n"));
     content.push_str(&format!(
-        "Then {} Then run `loom stage complete <stage-id>`.\n\n",
+        "Then {} One logical commit per concern. Then run `loom stage complete <stage-id>`.\n\n",
         commit_command_rule(add_target)
     ));
 }

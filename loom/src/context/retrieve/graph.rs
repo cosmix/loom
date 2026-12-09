@@ -178,8 +178,10 @@ fn changed_paths(
     dirty: &BTreeMap<String, String>,
     project_root: &Path,
 ) -> BTreeSet<String> {
-    let candidates: BTreeSet<&String> =
-        dirty.keys().chain(overlay.worktree_built_paths()).collect();
+    let candidates: BTreeSet<&String> = dirty
+        .keys()
+        .chain(overlay.worktree_built_paths(project_root))
+        .collect();
     candidates
         .into_iter()
         .filter(|path| {

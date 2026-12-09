@@ -93,7 +93,14 @@ impl Fixture {
     }
 
     fn scratch(&self) -> ScratchAdmin {
-        ScratchAdmin::prepare(&self.repo, &self.admin, &self.common, true).unwrap()
+        ScratchAdmin::prepare(
+            &self.repo,
+            &self.admin,
+            &self.common,
+            true,
+            ScratchParent::StateRoot,
+        )
+        .unwrap()
     }
 }
 
@@ -207,7 +214,14 @@ fn a_worktree_registered_after_the_session_spawned_gets_no_power() {
     assert!(!fixture.marker.exists());
 
     std::fs::remove_file(&file).unwrap();
-    let scratch = ScratchAdmin::prepare(&fixture.repo, &late, &fixture.common, true).unwrap();
+    let scratch = ScratchAdmin::prepare(
+        &fixture.repo,
+        &late,
+        &fixture.common,
+        true,
+        ScratchParent::StateRoot,
+    )
+    .unwrap();
     std::fs::write(&file, fixture.hostile_config()).unwrap();
     let env = [
         ("GIT_DIR", scratch.path().as_os_str()),
@@ -247,9 +261,15 @@ fn a_filename_that_folds_to_config_worktree_is_not_linked() {
     // On a case-insensitive filesystem (APFS and HFS+ by default) the file IS
     // `config.worktree` to git, so its hostile setting must refuse the command.
     if fixture.admin.join(CONFIG_WORKTREE).exists() {
-        let error = ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, true)
-            .err()
-            .expect("git would read the folded name as config.worktree");
+        let error = ScratchAdmin::prepare(
+            &fixture.repo,
+            &fixture.admin,
+            &fixture.common,
+            true,
+            ScratchParent::StateRoot,
+        )
+        .err()
+        .expect("git would read the folded name as config.worktree");
         assert!(format!("{error:#}").contains("filter.x.clean"), "{error:#}");
         return;
     }
@@ -286,9 +306,15 @@ fn a_file_that_grows_while_it_is_copied_refuses_the_command() {
             .unwrap();
     });
 
-    let error = ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false)
-        .err()
-        .expect("a growing MERGE_MSG must refuse the command");
+    let error = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .err()
+    .expect("a growing MERGE_MSG must refuse the command");
 
     assert!(error
         .to_string()
@@ -308,9 +334,15 @@ fn a_file_that_shrinks_while_it_is_copied_refuses_the_command() {
             .unwrap();
     });
 
-    let error = ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false)
-        .err()
-        .expect("a shrinking MERGE_MSG must refuse the command");
+    let error = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .err()
+    .expect("a shrinking MERGE_MSG must refuse the command");
 
     assert!(error
         .to_string()

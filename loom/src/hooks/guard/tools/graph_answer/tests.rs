@@ -331,6 +331,24 @@ fn a_pipeline_consumer_searches_nothing() {
 }
 
 #[test]
+fn a_command_substitution_up_to_the_pattern_names_no_identifier() {
+    // The lexer leaves substitutions out of a word's value, so each of these
+    // read as `definitions_of` or `compute_total` before the check.
+    assert_eq!(
+        searched(r#"rg "$(printf quick_)definitions_of" loom/src"#),
+        None
+    );
+    assert_eq!(searched("rg `printf x`definitions_of loom/src"), None);
+    assert_eq!(searched("rg -e \"$(printf x)\"compute_total src/"), None);
+    assert_eq!(searched("rg $(printf -- -e) compute_total src/"), None);
+    assert_eq!(
+        searched("rg compute_total $(git ls-files src)").as_deref(),
+        Some("compute_total"),
+        "a substitution after the pattern is a path list"
+    );
+}
+
+#[test]
 fn a_defined_identifier_is_answered_once_per_agent() {
     let dir = TempDir::new().expect("tempdir");
     let ctx = bash(&dir, "rg -n 'fn compute_total' src/");
@@ -420,4 +438,32 @@ fn only_graph_answer_reads_grep_calls() {
     assert!(!graph.handles("Read"));
     let modern = registry::find("prefer-modern-tools").expect("registered");
     assert!(modern.handles("Bash") && !modern.handles("Grep"));
+}
+
+fn one_slowly(_: &Path, _: &str, _: usize) -> Option<Vec<Definition>> {
+    std::thread::sleep(Duration::from_millis(300));
+    Some(definitions(1))
+}
+
+#[test]
+fn concurrent_calls_for_one_identifier_answer_once() {
+    let dir = TempDir::new().expect("tempdir");
+    // Every call counts the ledger before its slow lookup, so all three pass
+    // that count; the ledger lock must still let only one of them answer.
+    let warnings = std::thread::scope(|scope| {
+        let calls: Vec<_> = (0..3)
+            .map(|_| {
+                scope.spawn(|| {
+                    let ctx = bash(&dir, "rg compute_total src/");
+                    matches!(answer(&ctx, one_slowly, LOOKUP_BOUND), Verdict::Warn(_))
+                })
+            })
+            .collect();
+        calls
+            .into_iter()
+            .filter_map(|call| call.join().ok())
+            .filter(|warned| *warned)
+            .count()
+    });
+    assert_eq!(warnings, 1, "one answer per identifier per agent");
 }

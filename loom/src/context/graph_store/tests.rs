@@ -356,3 +356,23 @@ fn an_entry_that_cannot_be_removed_does_not_fail_the_prune() {
         "a removable candidate must still be pruned despite the sibling failure"
     );
 }
+
+#[test]
+fn a_tombstone_is_in_doubt_only_while_its_file_exists() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(root.path().join("restored.rs"), "fn f() {}\n").unwrap();
+    let layer = GraphLayer {
+        files: BTreeMap::from([
+            ("deleted.rs".to_string(), FileEntry::tombstone()),
+            ("restored.rs".to_string(), FileEntry::tombstone()),
+            ("edited.rs".to_string(), FileEntry::default()),
+            ("indexed.rs".to_string(), FileEntry::default()),
+        ]),
+        blob_index: BTreeMap::from([("indexed.rs".to_string(), "blob".to_string())]),
+        ..GraphLayer::default()
+    };
+
+    let paths: Vec<&String> = layer.worktree_built_paths(root.path()).collect();
+
+    assert_eq!(paths, ["edited.rs", "restored.rs"]);
+}

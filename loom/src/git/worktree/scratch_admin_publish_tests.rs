@@ -195,8 +195,14 @@ fn a_linked_directory_removal_does_not_follow_a_swapped_admin_directory() {
     let sequencer = fixture.admin.join("sequencer");
     std::fs::create_dir(&sequencer).unwrap();
     std::fs::write(sequencer.join("todo"), "original state").unwrap();
-    let scratch =
-        ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false).unwrap();
+    let scratch = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .unwrap();
     std::fs::remove_file(scratch.path().join("sequencer")).unwrap();
 
     let target = TempDir::new().unwrap();

@@ -40,7 +40,7 @@ use crate::context::schema::ContextPack;
 use crate::context::store::ContextStore;
 use crate::fs::work_dir::WorkDir;
 
-use super::target::{non_empty_env, HookTarget};
+use crate::context::hook_target::{non_empty_env, HookTarget};
 
 mod cancel;
 mod lock;

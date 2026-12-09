@@ -108,3 +108,37 @@ fn a_file_still_dirty_with_the_content_the_overlay_saw_stays_current() {
     assert_eq!(source_item(&pack, "tools/beta.py").caveat, None);
     assert!(is_stale(source_item(&pack, "src/alpha.rs")));
 }
+
+/// An overlay built at an older HEAD (here: before a commit that edited one
+/// indexed file, leaving the tree clean) says nothing about which files moved
+/// since, so the whole layer is in doubt: every source item carries the stale
+/// caveat, edited file or not, and the detail names no file count. Folding
+/// this case into the per-file arm would find no dirty or tree-built paths,
+/// mark nothing stale, and report "(0 files)".
+#[test]
+fn an_overlay_built_at_an_older_head_leaves_the_whole_layer_stale() {
+    let temp = committed_repository();
+    let root = temp.path();
+    build_layers(root);
+    std::fs::write(
+        root.join("src/alpha.rs"),
+        format!("{ALPHA_RS}\n// committed after the build\n"),
+    )
+    .unwrap();
+    git(root, &["commit", "-q", "-am", "edit alpha"]);
+
+    let query = StageQuery::new(
+        root,
+        "Where are gorblax_alpha_widget and quuxle_beta_report defined?",
+    );
+    let pack = retrieve_for_stage(&query, 2000).unwrap();
+
+    assert!(is_stale(source_item(&pack, "src/alpha.rs")));
+    assert!(
+        is_stale(source_item(&pack, "tools/beta.py")),
+        "an unedited file is in doubt too: nothing says which files moved"
+    );
+    let detail = pack.semantic_freshness.detail.clone().unwrap_or_default();
+    assert!(pack.semantic_freshness.stale, "{detail}");
+    assert!(!detail.contains("files)"), "{detail}");
+}

@@ -81,9 +81,11 @@ pub(crate) fn format_knowledge_brief(
 pub(crate) enum PullFooter {
     /// The footer and its `loom knowledge context` command, for a reader with a shell.
     Shown,
-    /// No footer and no `Literal text:` line: the reader has no shell to run
-    /// either command in (the `loom-code-reviewer` tool set is Read, Glob and
-    /// Grep). The `Omitted: N weaker matches.` line and its spacing stay as they are.
+    /// No footer: the reader has no shell to run `loom knowledge context` in
+    /// (the `loom-code-reviewer` tool set is Read, Glob and Grep). The
+    /// `Literal text:` line stays, since its search works through Grep and the
+    /// status line's token estimate charges it, and the `Omitted: N weaker
+    /// matches.` line and its spacing stay as they are.
     Hidden,
 }
 
@@ -100,13 +102,8 @@ pub(crate) fn format_knowledge_brief_with(
     out.push_str("\n\n");
     out.push_str(&render_knowledge_section(pack));
     out.push_str(&render_source_section(pack));
-    // The `Literal text:` line tells the reader to run `rg`, so a reader with
-    // no shell does not get it; `recompute_estimate` charges the same text.
-    if let Some(hint) = pack
-        .text_search
-        .as_ref()
-        .filter(|_| footer == PullFooter::Shown)
-    {
+    // `recompute_estimate` charges this line, whatever the footer.
+    if let Some(hint) = &pack.text_search {
         out.push_str(&render_literal_text_line(hint));
         out.push_str("\n\n");
     }

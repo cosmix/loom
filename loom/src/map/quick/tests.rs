@@ -3,14 +3,16 @@
 
 use super::*;
 use crate::context::graph_store::{FileEntry, GraphLayer};
-use crate::context::refresh::{reconcile_source_graph, SourceGraphScope};
+use crate::context::refresh::{reconcile_source_graph, working_tree, SourceGraphScope};
 use crate::context::source_graph::read::SourceRead;
 use crate::context::source_graph::GRAPH_SCHEMA_VERSION;
 use crate::context::store::CACHE_RELATIVE_DIR;
 use crate::git::worktree::capture_main_identity;
 use crate::map::views::ViewFilters;
 use crate::test_git::{git, TestRepo};
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::PathBuf;
 use tempfile::TempDir;
 
 /// A loom project committing `a.rs` and `gone.rs`, with no graph persisted.
@@ -131,7 +133,7 @@ fn more_changed_files_than_the_cap_are_left_out_with_a_note() {
         provenances: Vec::new(),
         filters: ViewFilters::new(None, None),
     };
-    let text = render(&quick, root, None, Some("alpha"), &options);
+    let text = render(&quick, None, Some("alpha"), &options);
 
     let note = format!(
         "note: {} files changed since the graph was built; results may miss them",
@@ -177,4 +179,138 @@ fn no_persisted_graph_is_none_and_writes_nothing() {
         !root.join(CACHE_RELATIVE_DIR).exists(),
         "the quick path never creates the cache"
     );
+}
+
+/// Every path under `dir` with its file bytes (empty for a directory).
+fn tree_of(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            let bytes = if path.is_dir() {
+                pending.push(path.clone());
+                Vec::new()
+            } else {
+                fs::read(&path).unwrap_or_default()
+            };
+            found.insert(path.strip_prefix(dir).unwrap().to_path_buf(), bytes);
+        }
+    }
+    found
+}
+
+fn options() -> ViewOptions {
+    ViewOptions {
+        depth: 3,
+        kinds: Vec::new(),
+        limit: 50,
+        min_confidence: 0.0,
+        provenances: Vec::new(),
+        filters: ViewFilters::new(None, None),
+    }
+}
+
+#[test]
+fn a_read_that_patches_writes_nothing_under_loom() {
+    let temp = project_with_base();
+    let root = temp.path();
+    // A new file and a dirty edit: the read runs `git status` through pinned
+    // git, whose private directory went under `.loom/work/pinned-git`, then
+    // re-extracts both files.
+    fs::write(root.join("c.rs"), "pub fn gamma() {}\n").unwrap();
+    fs::write(root.join("a.rs"), "pub fn alpha() {}\npub fn beta() {}\n").unwrap();
+    // Building the base left the parent of pinned git's private directories
+    // behind; a private directory itself is removed when its command ends, so
+    // only a parent created again shows a write.
+    fs::remove_dir_all(root.join(".loom/work/pinned-git")).unwrap();
+    let before = tree_of(&root.join(".loom"));
+
+    let quick = load_scoped(root, &OverlayScope::Local).expect("a persisted graph");
+
+    assert_eq!(names(&quick, "gamma"), ["c.rs:1"]);
+    assert_eq!(names(&quick, "beta"), ["a.rs:2"]);
+    assert_eq!(
+        tree_of(&root.join(".loom")),
+        before,
+        "the quick path wrote under .loom"
+    );
+}
+
+#[test]
+fn a_subdirectory_reads_the_checkout_it_is_in() {
+    let temp = project_with_base();
+    let root = temp.path();
+    fs::create_dir_all(root.join("nested/deeper")).unwrap();
+
+    let quick =
+        load_scoped(&root.join("nested/deeper"), &OverlayScope::Local).expect("a persisted graph");
+
+    assert_eq!(names(&quick, "alpha"), ["a.rs:1"]);
+    assert_eq!(quick.root, root);
+}
+
+#[test]
+fn a_changed_gitattributes_drops_a_clean_file_it_marks_generated() {
+    let temp = project_with_base();
+    let root = temp.path();
+    fs::write(root.join(".gitattributes"), "a.rs linguist-generated\n").unwrap();
+
+    let quick = load_scoped(root, &OverlayScope::Local).expect("a persisted graph");
+
+    assert!(
+        names(&quick, "alpha").is_empty(),
+        "a.rs is generated now and leaves every layer the full path builds"
+    );
+    assert_eq!(names(&quick, "gone_fn"), ["gone.rs:1"]);
+}
+
+#[test]
+fn quick_and_full_output_share_headings_views_and_coverage() {
+    use crate::context::freshness::GraphState;
+    use crate::context::ResolutionStats;
+    use crate::map::views::snapshot::SnapshotIdentity;
+    use crate::map::views::{human_text, human_views, ViewContext, ViewQuery};
+
+    let temp = project_with_base();
+    let root = temp.path();
+    let quick = load_scoped(root, &OverlayScope::Local).expect("a persisted graph");
+    let quick_text = render(&quick, Some("a.rs"), Some("alpha"), &options());
+
+    let snapshot = SnapshotIdentity {
+        state: GraphState::Current,
+        base_revision: String::new(),
+        overlay: None,
+        generation: String::new(),
+        built_at: None,
+        persisted: true,
+        schema_version: GRAPH_SCHEMA_VERSION,
+        resolver_version: 0,
+        view: Default::default(),
+        extractors: BTreeMap::new(),
+    };
+    let ctx = ViewContext {
+        graph: &quick.graph,
+        project_root: root,
+        stats: &ResolutionStats::default(),
+        snapshot: &snapshot,
+    };
+    let query = ViewQuery {
+        outline: Some("a.rs".to_string()),
+        find_all: Some("alpha".to_string()),
+        impact: None,
+        callers: None,
+        callees: None,
+        references: None,
+        window: None,
+        options: options(),
+    };
+    let full_text = human_text(&ctx, human_views(&ctx, &query));
+    let full: Vec<&str> = full_text
+        .lines()
+        .filter(|line| !line.starts_with("resolution: "))
+        .collect();
+
+    assert_eq!(quick_text.lines().collect::<Vec<_>>(), full);
+    assert!(quick_text.contains("== outline =="), "{quick_text}");
 }

@@ -29,7 +29,7 @@ use crate::context::delivery;
 use anyhow::Result;
 use std::io::Read;
 
-use super::target::HookTarget;
+use crate::context::hook_target::HookTarget;
 
 /// Longest stdin payload worth parsing — the same reasoning as
 /// `super::user_prompt::MAX_STDIN_BYTES`: the shell side owns the timeout,
