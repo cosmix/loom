@@ -86,11 +86,14 @@ it("loads older groups when the end of the first page scrolls into view", async 
   );
   renderPanel();
 
-  await screen.findByRole("button", { name: "Load older versions" });
+  // Matching accessible names across 50 rows outlasts the 1 s default wait when the full suite
+  // runs files in parallel; raise it here rather than globally, below vitest's 5 s test timeout.
+  const wait = { timeout: 3000 };
+  await screen.findByRole("button", { name: "Load older versions" }, wait);
   expect(screen.getAllByRole("checkbox")).toHaveLength(50);
   act(() => intersect?.());
   // The Kind filter lists "Repository change" before any row does, so wait for the row itself.
-  await screen.findByRole("checkbox", { name: /^Select Repository change/ });
+  await screen.findByRole("checkbox", { name: /^Select Repository change/ }, wait);
   expect(screen.getAllByRole("checkbox")).toHaveLength(51);
   expect(
     request.mock.calls.map(([url]) => new URL(url, "http://localhost").searchParams.get("before")),
