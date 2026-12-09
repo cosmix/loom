@@ -16,6 +16,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::history::acceptance_index;
 use super::{CriterionOutcome, JobKind, RunOrigin};
 use crate::git::worktree::WorktreeGit;
 use crate::models::stage::{Stage, StageType};
@@ -351,11 +352,6 @@ pub fn confirm_kept(outcomes: &[CriterionOutcome]) -> bool {
         .iter()
         .filter(|outcome| acceptance_index(&outcome.label).is_some())
         .all(|outcome| outcome.passed)
-}
-
-/// The inverse of `child_progress::acceptance_label`.
-fn acceptance_index(label: &str) -> Option<usize> {
-    label.strip_prefix("acceptance-")?.parse().ok()
 }
 
 #[cfg(test)]

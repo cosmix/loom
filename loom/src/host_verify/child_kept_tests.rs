@@ -2,6 +2,7 @@
 //! test-runner criteria (`is_test_runner`).
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use super::*;
 use crate::host_verify::kept::{KeptPass, TreeFiles};
@@ -131,8 +132,18 @@ fn extended(change: impl FnOnce(&mut TruthCheck)) -> AcceptanceCriterion {
     AcceptanceCriterion::Extended(check)
 }
 
-fn test_runner(criterion: &AcceptanceCriterion) -> bool {
+const PACKAGE: &str = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n";
+
+/// A temporary directory holding a plain package: the one directory in which
+/// a `cargo test --lib` command stays within code the gate's graph binds.
+fn package_dir(manifest: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a temporary directory");
+    fs::write(dir.path().join("Cargo.toml"), manifest).expect("write the manifest");
+    dir
+}
+
+fn test_runner(criterion: &AcceptanceCriterion) -> bool {
+    let dir = package_dir(PACKAGE);
     is_test_runner(criterion, dir.path())
 }
 
@@ -161,12 +172,40 @@ fn an_environment_prefix_is_not() {
     assert!(!test_runner(&simple("RUN_E2E=1 cargo test")));
 }
 
+/// The commands above fail on their missing `--lib` alone; each of these has
+/// it and fails on its own option.
+#[test]
+fn a_lib_command_with_an_option_the_gate_lacks_is_not() {
+    assert!(test_runner(&simple("cargo test --lib")));
+    for command in [
+        "cargo test --lib --features slow",
+        "cargo test --lib -- --ignored",
+        "cargo test --lib -- --include-ignored",
+        "RUN_E2E=1 cargo test --lib",
+        "env CI=1 cargo test --lib",
+    ] {
+        assert!(!test_runner(&simple(command)), "{command}");
+    }
+}
+
 #[test]
 fn an_output_expectation_is_not() {
     let expects = extended(|check| check.stdout_contains = vec!["test result: ok".to_string()]);
     assert!(!test_runner(&expects));
     let timed = extended(|check| check.timeout_secs = Some(60));
     assert!(test_runner(&timed), "a timeout alone does not disqualify");
+}
+
+/// A run that expects the output to be free of a word or of stderr reads what
+/// the gate's command prints, which is not what the criterion's run printed.
+#[test]
+fn an_output_prohibition_is_not() {
+    let forbids = extended(|check| check.stdout_not_contains = vec!["warning".to_string()]);
+    assert!(!test_runner(&forbids));
+    let quiet = extended(|check| check.stderr_empty = Some(true));
+    assert!(!test_runner(&quiet));
+    let noisy_ok = extended(|check| check.stderr_empty = Some(false));
+    assert!(test_runner(&noisy_ok), "stderr_empty false expects nothing");
 }
 
 #[test]
@@ -204,7 +243,7 @@ fn a_brace_tilde_or_glob_expansion_is_not() {
 
 #[test]
 fn a_stage_setup_makes_no_criterion_a_test_runner() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = package_dir(PACKAGE);
     let mut stage = Stage {
         acceptance: vec![simple("cargo test --lib a::")],
         ..Default::default()
@@ -213,4 +252,42 @@ fn a_stage_setup_makes_no_criterion_a_test_runner() {
     stage.setup = vec!["export RUN_E2E=1".to_string()];
     assert_eq!(test_runner_flags(&stage, Some(dir.path())), [false]);
     assert_eq!(test_runner_flags(&stage, None), [false]);
+}
+
+/// `cargo test --lib` at a workspace root, in a member or in a package with a
+/// path dependency also runs tests of other packages, whose cross-package
+/// calls the gate's graph never binds.
+#[test]
+fn a_cargo_test_that_can_reach_another_package_is_not() {
+    let criterion = simple("cargo test --lib a::");
+    let workspace = package_dir("[workspace]\nmembers = [\"a\"]\n");
+    assert!(!is_test_runner(&criterion, workspace.path()));
+    let member = workspace.path().join("a");
+    fs::create_dir_all(&member).expect("create the member");
+    fs::write(member.join("Cargo.toml"), PACKAGE).expect("write the member");
+    assert!(!is_test_runner(&criterion, &member));
+    let path_dependent = package_dir(&format!(
+        "{PACKAGE}[dev-dependencies]\nsibling = {{ path = \"../sibling\" }}\n"
+    ));
+    assert!(!is_test_runner(&criterion, path_dependent.path()));
+    let plain = package_dir(PACKAGE);
+    assert!(is_test_runner(&criterion, plain.path()));
+}
+
+/// The directory a `cd` moves to decides: the package is asked there.
+#[test]
+fn the_directory_of_the_command_decides() {
+    let workspace = package_dir("[workspace]\nmembers = [\"pkg\"]\n");
+    let pkg = workspace.path().join("pkg");
+    fs::create_dir_all(&pkg).expect("create the member");
+    fs::write(pkg.join("Cargo.toml"), PACKAGE).expect("write the member");
+    let plain = package_dir(PACKAGE);
+    fs::create_dir_all(plain.path().join("sub")).expect("create sub");
+    let in_sub = simple("cd sub && cargo test --lib");
+    assert!(is_test_runner(&in_sub, plain.path()));
+    let into_workspace = simple(&format!(
+        "cd {} && cargo test --lib",
+        workspace.path().display()
+    ));
+    assert!(!is_test_runner(&into_workspace, plain.path()));
 }

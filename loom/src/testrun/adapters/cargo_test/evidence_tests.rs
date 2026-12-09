@@ -117,3 +117,19 @@ fn selection_equivalent_rejects_anything_the_gate_command_lacks() {
     }
     assert!(!selection_equivalent(&[]));
 }
+
+/// The cases above lack `--lib` and fail on that alone; each of these has it
+/// and fails on its own option or environment.
+#[test]
+fn selection_equivalent_rejects_a_lib_command_with_an_option_the_gate_lacks() {
+    assert!(selection_equivalent(&words("cargo test --lib")));
+    for command in [
+        "cargo test --lib --features slow",
+        "cargo test --lib -- --ignored",
+        "cargo test --lib -- --include-ignored",
+        "RUN_E2E=1 cargo test --lib",
+        "env CI=1 cargo test --lib",
+    ] {
+        assert!(!selection_equivalent(&words(command)), "{command}");
+    }
+}

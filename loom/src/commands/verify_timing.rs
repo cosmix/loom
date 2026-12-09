@@ -2,8 +2,9 @@
 //! tells it to do next. A stage keeps one full check, run beside the final
 //! review round; `loom stage complete` verifies every criterion itself: it runs
 //! again what a change since that check can affect and, in a version 2 plan,
-//! keeps the test passes the impact-selected tests vouch for. Two refusals enforce that before a new request
-//! ticket is written, and `--force` overrides both:
+//! keeps the test passes the impact-selected tests vouch for. Two refusals
+//! enforce that before a new request ticket is written, and `--force`
+//! overrides both:
 //!
 //! - a worker of the session other than a reviewer has not returned (a check
 //!   on a tree a worker is still editing is void when the worker returns; a
@@ -25,6 +26,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::CheckSelection;
+use crate::host_verify::history::acceptance_index;
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageType};
@@ -82,8 +84,9 @@ pub(super) fn refusal(
         return Some(format!(
             "loom check refused: a review round is recorded for stage '{stage_id}', so the full \
              gate now belongs to `loom stage complete {stage_id}`. It verifies every criterion \
-             on the final tree. Re-check only the criteria that failed: loom check {stage_id} --criterion <n>. Rounds left from an earlier \
-             attempt of this stage are the case for --force."
+             on the final tree. Re-check only the criteria that failed: loom check {stage_id} \
+             --criterion <n>. Rounds left from an earlier attempt of this stage are the case for \
+             --force."
         ));
     }
     None
@@ -198,7 +201,7 @@ fn failed_step(
 ) -> String {
     let failed = || outcomes.iter().filter(|outcome| !outcome.passed);
     let mut indices: Vec<usize> = failed()
-        .filter_map(|outcome| outcome.label.strip_prefix("acceptance-")?.parse().ok())
+        .filter_map(|outcome| acceptance_index(&outcome.label))
         .collect();
     if let CheckSelection::Criteria(selected) = selection {
         // A job that failed with no outcome names no criterion: re-run them all.

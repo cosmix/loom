@@ -66,19 +66,8 @@ pub fn contract_digests(
     working_dir: Option<&Path>,
     config: &CriteriaConfig,
 ) -> Vec<Option<String>> {
-    let setting = RunSetting::new(stage, working_dir, config);
-    let acceptance_dir = working_dir.unwrap_or(Path::new("."));
-    stage
-        .acceptance
-        .iter()
-        .enumerate()
-        .map(|(index, criterion)| {
-            let prepared = setting.prepare(index, criterion, config);
-            cache::is_cacheable(&prepared.spec.to_string(), acceptance_dir)
-                .then(|| prepared.contract.digest())
-                .flatten()
-        })
-        .collect()
+    let digests = digests(stage, working_dir, config, false);
+    digests.into_iter().map(|(contract, _)| contract).collect()
 }
 
 /// Per criterion, a digest of the execution identity the pass cache binds
@@ -91,29 +80,70 @@ pub fn execution_digests(
     working_dir: Option<&Path>,
     config: &CriteriaConfig,
 ) -> Vec<Option<String>> {
+    let digests = contract_and_execution_digests(stage, working_dir, config);
+    digests
+        .into_iter()
+        .map(|(_, execution)| execution)
+        .collect()
+}
+
+/// [`contract_digests`] and [`execution_digests`] from one preparation of each
+/// criterion: per criterion, `(contract, execution)`.
+pub fn contract_and_execution_digests(
+    stage: &Stage,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Vec<(Option<String>, Option<String>)> {
+    digests(stage, working_dir, config, true)
+}
+
+/// Each criterion prepared once; the execution digest only when
+/// `with_execution`, which hashes the executables the command names.
+fn digests(
+    stage: &Stage,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+    with_execution: bool,
+) -> Vec<(Option<String>, Option<String>)> {
     let setting = RunSetting::new(stage, working_dir, config);
-    let contracts = contract_digests(stage, working_dir, config);
+    let acceptance_dir = working_dir.unwrap_or(Path::new("."));
     stage
         .acceptance
         .iter()
         .enumerate()
         .map(|(index, criterion)| {
-            contracts.get(index)?.as_ref()?;
-            if config.memory_journals.is_some() {
-                return None;
-            }
             let prepared = setting.prepare(index, criterion, config);
-            let command = prepare_reading_journals(
-                &prepared.spec,
-                working_dir,
-                config.tree_root.as_deref(),
-                setting.confinement,
-                setting.network,
-                config.stage_cache.as_ref(),
-                None,
-            )
-            .ok()?;
-            ExecutionIdentity::from_prepared(&command, setting.confinement)?.digest()
+            let contract = cache::is_cacheable(&prepared.spec.to_string(), acceptance_dir)
+                .then(|| prepared.contract.digest())
+                .flatten();
+            let execution = (with_execution && contract.is_some())
+                .then(|| execution_of(&prepared, &setting, working_dir, config))
+                .flatten();
+            (contract, execution)
         })
         .collect()
+}
+
+/// The digest of `prepared`'s execution identity; `None` where the pass cache
+/// cannot bind it.
+fn execution_of(
+    prepared: &PreparedCriterion<'_>,
+    setting: &RunSetting,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Option<String> {
+    if config.memory_journals.is_some() {
+        return None;
+    }
+    let command = prepare_reading_journals(
+        &prepared.spec,
+        working_dir,
+        config.tree_root.as_deref(),
+        setting.confinement,
+        setting.network,
+        config.stage_cache.as_ref(),
+        None,
+    )
+    .ok()?;
+    ExecutionIdentity::from_prepared(&command, setting.confinement)?.digest()
 }

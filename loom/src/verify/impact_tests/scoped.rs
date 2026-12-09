@@ -36,6 +36,43 @@ pub(super) fn select_command(
     ) {
         return adapter.select_command(targets, &package_dir);
     }
+    let (mut commands, unscoped) = split_by_scope(root, package, adapter, targets);
+    commands.splice(0..0, adapter.select_command(&unscoped, &package_dir));
+    (!commands.is_empty()).then(|| commands.join(" && "))
+}
+
+/// Whether [`select_command`]'s command for `targets` holds a part that builds
+/// and visits every target of the package (`cargo test -- <names>`): its output
+/// cannot say which binary printed a passing line, and a same-named test of
+/// another binary may have.
+pub(super) fn has_unscoped_part(
+    root: &Path,
+    package: &Path,
+    adapter: &dyn TestRunnerAdapter,
+    targets: &[TestTarget],
+) -> bool {
+    if !matches!(
+        adapter.selection_names(),
+        SelectionNames::LibtestPaths { .. }
+    ) {
+        return false;
+    }
+    let (_, unscoped) = split_by_scope(root, package, adapter, targets);
+    adapter
+        .select_command(&unscoped, &root.join(package))
+        .is_some()
+}
+
+/// The scoped commands of `targets` and the targets left unscoped. A runner
+/// that cannot name a build target selects every test unscoped rather than one
+/// command per target.
+fn split_by_scope(
+    root: &Path,
+    package: &Path,
+    adapter: &dyn TestRunnerAdapter,
+    targets: &[TestTarget],
+) -> (Vec<String>, Vec<TestTarget>) {
+    let package_dir = root.join(package);
     let mut scopes = Scopes::new(root, package);
     // Unscoped tests sort first; the order does not depend on the targets'.
     let mut groups: BTreeMap<Option<TargetScope>, Vec<TestTarget>> = BTreeMap::new();
@@ -45,8 +82,6 @@ pub(super) fn select_command(
             .or_default()
             .push(target.clone());
     }
-    // A runner that cannot name a build target selects every test in one
-    // unscoped command rather than one per target.
     let mut unscoped: Vec<TestTarget> = Vec::new();
     let mut commands: Vec<String> = Vec::new();
     for (scope, group) in groups {
@@ -55,8 +90,7 @@ pub(super) fn select_command(
             None => unscoped.extend(group),
         }
     }
-    commands.splice(0..0, adapter.select_command(&unscoped, &package_dir));
-    (!commands.is_empty()).then(|| commands.join(" && "))
+    (commands, unscoped)
 }
 
 /// The cargo target of each test in one package, resolved once per crate root.

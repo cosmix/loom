@@ -20,9 +20,9 @@ use super::{store, CriterionOutcome, JobRecord, RunOrigin};
 use crate::handoff::completion::policy::effective_policy_hash;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{AcceptanceCriterion, Stage};
-use crate::testrun::{recognize::invocations, registry};
+use crate::testrun::{recognize::located_invocations, registry};
 use crate::verify::contracts::changes::stage_base;
-use crate::verify::criteria::{contract_digests, execution_digests, CachePolicy, CriteriaConfig};
+use crate::verify::criteria::{contract_and_execution_digests, CachePolicy, CriteriaConfig};
 
 /// The summary reason of a pass held while another criterion fails.
 const HELD: &str = "kept while another check fails";
@@ -287,15 +287,14 @@ fn criterion_digests(
     dir: Option<&Path>,
     config: &CriteriaConfig,
 ) -> Vec<Option<CriterionDigest>> {
-    let executions = execution_digests(stage, dir, config);
-    let contracts = contract_digests(stage, dir, config);
+    let digests = contract_and_execution_digests(stage, dir, config);
     let digest = |(contract, execution)| {
         Some(CriterionDigest {
             contract: contract?,
             execution,
         })
     };
-    contracts.into_iter().zip(executions).map(digest).collect()
+    digests.into_iter().map(digest).collect()
 }
 
 /// Per criterion, whether it is a test-runner criterion; all `false` without
@@ -312,8 +311,9 @@ fn test_runner_flags(stage: &Stage, dir: Option<&Path>) -> Vec<bool> {
 
 /// Whether the impact gate's own command stands in for `criterion`: it
 /// expects only exit code 0, holds no shell expansion character, and every simple
-/// command in it is one an adapter recognises and says its gate command
-/// stands in for.
+/// command in it is one an adapter recognises, says its gate command stands in
+/// for, and says runs tests of only the code the gate's graph binds
+/// (`selection_closed`, asked in the directory the command runs in).
 pub(super) fn is_test_runner(criterion: &AcceptanceCriterion, dir: &Path) -> bool {
     if let AcceptanceCriterion::Extended(check) = criterion {
         let expects_output = !check.stdout_contains.is_empty()
@@ -329,12 +329,14 @@ pub(super) fn is_test_runner(criterion: &AcceptanceCriterion, dir: &Path) -> boo
     if command.contains(['$', '`', '{', '}', '~', '*', '?', '[']) {
         return false;
     }
-    let argvs = invocations(command, dir);
-    !argvs.is_empty()
-        && argvs.iter().all(|argv| {
-            registry::all()
-                .iter()
-                .any(|adapter| adapter.recognizes(argv) && adapter.selection_equivalent(argv))
+    let located = located_invocations(command, dir);
+    !located.is_empty()
+        && located.iter().all(|(run_dir, argv)| {
+            registry::all().iter().any(|adapter| {
+                adapter.recognizes(argv)
+                    && adapter.selection_equivalent(argv)
+                    && adapter.selection_closed(argv, run_dir)
+            })
         })
 }
 

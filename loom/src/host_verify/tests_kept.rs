@@ -443,6 +443,16 @@ fn an_uncached_check_leaves_no_kept_passes() {
 fn an_inherited_confinement_keeps_nothing_past_a_passing_job() {
     let kept = Kept::new(&["true", "true"]);
     assert!(kept.check(None).passed);
+    // The criteria are not test-runner criteria: the check's job computed no
+    // execution digest for them, whatever the confinement.
+    let ledger = store::load_kept(&kept.fx.work_dir, STAGE)
+        .expect("load the kept passes")
+        .expect("the check stored its passes");
+    assert_eq!(ledger.passes.keys().copied().collect::<Vec<_>>(), [0, 1]);
+    for (index, pass) in &ledger.passes {
+        assert_eq!(pass.digest.execution, None, "criterion {index}");
+        assert!(!pass.digest.contract.is_empty(), "criterion {index}");
+    }
 
     let completion = kept.job();
 

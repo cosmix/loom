@@ -362,3 +362,99 @@ fn a_sibling_test_module_declaration_does_not_block_a_witness() {
         assert_eq!(f.run(&[SRC], &[])[SRC].len(), 2, "{declaration}");
     }
 }
+
+/// An rstest or test_case function runs as `f::case_1`, which `--exact f`
+/// never selects: the file's own tests prove nothing about it.
+#[test]
+fn changed_test_file_with_a_case_generating_attribute_gives_no_key() {
+    for attribute in [
+        "#[rstest]\n#[case(1)]",
+        "#[rstest]",
+        "#[test_case(1)]",
+        "#[test_matrix([1, 2])]",
+        "#[rstest::rstest]",
+        "#[test]\n#[case(1)]",
+        "#[test]\n#[values(1, 2)]",
+    ] {
+        let f = Fixture::new();
+        f.write(
+            TEST,
+            format!("{attribute}\nfn check() {{ value(); }}\nfn helper() {{ value(); }}"),
+        );
+        assert!(f.run(&[TEST], &[]).is_empty(), "{attribute}");
+    }
+}
+
+/// An item-level macro in a changed source file may emit tests the gate never
+/// runs, as one in a test file may.
+#[test]
+fn changed_source_whose_macro_may_emit_tests_gives_no_key() {
+    for content in [
+        "fn value() {}\ngen_case! { x }",
+        "fn value() {}\ncrate::gen_case![x];",
+        "fn value() {}\nmacro_rules! gen_case { () => {}; }",
+    ] {
+        let f = Fixture::new();
+        f.write(SRC, content);
+        assert!(f.run(&[SRC], &[]).is_empty(), "{content}");
+    }
+    let f = Fixture::new();
+    f.write(SRC, "fn value() { println!(\"{}\", vec![1].len()); }");
+    assert!(f.run(&[SRC], &[]).contains_key(SRC));
+}
+
+/// A macro inside a function body cannot emit a test item, so the source file
+/// stays vouchable.
+#[test]
+fn a_source_file_with_a_macro_inside_a_function_body_is_still_vouchable() {
+    let f = Fixture::new();
+    f.write(
+        SRC,
+        "pub fn f() -> u32 {\n    tracing::warn!(\"x\");\n    1\n}\n",
+    );
+    assert!(f.run(&[SRC], &[]).contains_key(SRC));
+}
+
+#[test]
+fn unchanged_caller_whose_macro_may_emit_tests_blocks_a_witness() {
+    let mut f = Fixture::new();
+    f.holder("fn caller() { value(); }\ngen_case! { x }");
+    assert!(f.run(&[SRC], &[]).is_empty());
+}
+
+/// No test can call a build script, so an edge into one is false.
+#[test]
+fn a_crate_root_build_script_gives_no_key() {
+    const BUILD: &str = "build.rs";
+    let mut f = Fixture::new();
+    let entry = source_file(BUILD, &["emit_table"], vec![]);
+    f.graph.graph.files.insert(BUILD.into(), entry);
+    f.write(BUILD, "fn emit_table() {}\nfn main() { emit_table(); }");
+    f.graph.graph.files.get_mut(TEST).unwrap().edges = vec![edge(
+        &func_id(TEST, "check"),
+        &func_id(BUILD, "emit_table"),
+        SourceEdgeKind::Calls,
+    )];
+    f.write(
+        "Cargo.toml",
+        "[package]\nname = \"fx\"\nversion = \"0.1.0\"\n",
+    );
+
+    assert!(!f.run(&[BUILD], &[]).contains_key(BUILD));
+}
+
+#[test]
+fn a_file_named_build_rs_without_a_manifest_beside_it_is_an_ordinary_source() {
+    const BUILD: &str = "tools/build.rs";
+    let mut f = Fixture::new();
+    let entry = source_file(BUILD, &["emit_table"], vec![]);
+    f.graph.graph.files.insert(BUILD.into(), entry);
+    f.write(BUILD, "fn emit_table() {}");
+    f.graph.graph.files.get_mut(TEST).unwrap().edges = vec![edge(
+        &func_id(TEST, "check"),
+        &func_id(BUILD, "emit_table"),
+        SourceEdgeKind::Calls,
+    )];
+
+    assert!(f.run(&[BUILD], &[]).contains_key(BUILD));
+}

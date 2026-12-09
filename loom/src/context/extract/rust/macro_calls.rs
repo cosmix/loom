@@ -24,6 +24,7 @@ pub(crate) const EVALUATING_MACROS: &[&str] = &[
     "dbg",
     "debug_assert",
     "debug_assert_eq",
+    "debug_assert_matches",
     "debug_assert_ne",
     "eprint",
     "eprintln",
@@ -70,11 +71,24 @@ pub(super) fn call_symbol(
     }
 }
 
-/// Whether every macro between `name` and the root evaluates its arguments,
-/// and the outermost `token_tree` belongs to a macro invocation rather than an
-/// attribute or a `macro_rules!` body.
+/// The number of leading top-level arguments a passing assertion evaluates, or
+/// `None` for a macro that evaluates all of them. The rest are the failure
+/// message, which a passing assertion never builds: a call written there never
+/// runs. `assert_matches!` keeps its first argument only, so a guard written
+/// after `if` in the pattern argument yields no call.
+fn evaluated_operands(macro_name: &str) -> Option<usize> {
+    match macro_name {
+        "assert" | "debug_assert" | "assert_matches" | "debug_assert_matches" => Some(1),
+        "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => Some(2),
+        _ => None,
+    }
+}
+
+/// Whether every macro between `name` and the root evaluates the argument that
+/// holds `name`, and the outermost `token_tree` belongs to a macro invocation
+/// rather than an attribute or a `macro_rules!` body.
 fn arguments_are_evaluated(name: Node<'_>, bytes: &[u8]) -> bool {
-    let mut tree = name.parent();
+    let (mut tree, mut child) = (name.parent(), name);
     while let Some(current) = tree {
         let parent = current.parent();
         let macro_name = match parent {
@@ -83,16 +97,34 @@ fn arguments_are_evaluated(name: Node<'_>, bytes: &[u8]) -> bool {
             }
             _ => nested_macro_name(current),
         };
-        if macro_name.is_some_and(|node| !evaluates(node, bytes)) {
-            return false;
+        if let Some(node) = macro_name {
+            let last = last_segment(node, bytes);
+            let evaluated = evaluated_operands(&last)
+                .is_none_or(|count| argument_index(current, child) < count);
+            if !evaluates(&last) || !evaluated {
+                return false;
+            }
         }
         match parent {
             Some(node) if node.kind() == "macro_invocation" => return true,
-            Some(node) if node.kind() == "token_tree" => tree = Some(node),
+            Some(node) if node.kind() == "token_tree" => (tree, child) = (Some(node), current),
             _ => return false,
         }
     }
     false
+}
+
+/// The index, among the top-level arguments of `tree`, of the argument holding
+/// `child`: the commas written directly in `tree` before it. A comma inside a
+/// nested group or a turbofish is not a separator, though one in a turbofish
+/// still counts here: an argument is then judged later than it is, which drops
+/// a call and never keeps one.
+fn argument_index(tree: Node<'_>, child: Node<'_>) -> usize {
+    let mut cursor = tree.walk();
+    tree.children(&mut cursor)
+        .take_while(|node| node.id() != child.id())
+        .filter(|node| node.kind() == ",")
+        .count()
 }
 
 /// The name of the macro a nested `token_tree` is the arguments of: the
@@ -103,11 +135,15 @@ fn nested_macro_name(tree: Node<'_>) -> Option<Node<'_>> {
         .filter(|node| node.kind() == "identifier")
 }
 
-/// Whether the macro named by `node` (a path or a bare name) is on the list,
-/// by last path segment.
-fn evaluates(node: Node<'_>, bytes: &[u8]) -> bool {
+/// The last path segment of the macro named by `node` (a path or a bare name).
+fn last_segment(node: Node<'_>, bytes: &[u8]) -> String {
     let written = text(node, node, bytes);
-    let last = written.rsplit("::").next().unwrap_or_default().trim();
+    let last = written.rsplit("::").next().unwrap_or_default();
+    last.trim().to_string()
+}
+
+/// Whether the macro with this last path segment is on the list.
+fn evaluates(last: &str) -> bool {
     EVALUATING_MACROS.binary_search(&last).is_ok()
 }
 
@@ -119,7 +155,12 @@ fn is_applied(name: Node<'_>, bytes: &[u8]) -> bool {
 }
 
 /// The call of a name with a receiver: `receiver.name(..)`, or `Self::name(..)`,
-/// the form the grammar's own `call_expression` gives a receiver.
+/// the form the grammar's own `call_expression` gives a receiver. The receiver
+/// must stand directly before the separator, and a `.` receiver must not itself
+/// follow a `.` or `::`: `app.config.validate()` has the receiver `app.config`
+/// outside a macro, and the tokens give only `config`, which an import of that
+/// name would bind. Such a call, and `Vec::<Self>::new()`, whose query receiver
+/// is a turbofish argument, yield no call.
 fn receiver_call(
     name: Node<'_>,
     receiver: Node<'_>,
@@ -127,14 +168,15 @@ fn receiver_call(
     bytes: &[u8],
 ) -> Option<String> {
     let previous = previous?;
+    let adjacent = previous
+        .prev_sibling()
+        .is_some_and(|node| node.id() == receiver.id());
+    let chained = receiver
+        .prev_sibling()
+        .is_some_and(|node| matches!(node.kind(), "." | "::"));
     match previous.kind() {
-        "." if previous
-            .prev_sibling()
-            .is_some_and(|node| node.id() == receiver.id()) =>
-        {
-            Some(text(name, name, bytes))
-        }
-        "::" if is_self_path(receiver, bytes) => Some(text(name, name, bytes)),
+        "." if adjacent && !chained => Some(text(name, name, bytes)),
+        "::" if adjacent && is_self_path(receiver, bytes) => Some(text(name, name, bytes)),
         _ => None,
     }
 }
