@@ -320,7 +320,7 @@ loom_read_discipline_check() {
 	fi
 
 	local sibling
-	if sibling=$(_loom_read_sibling_request "$path" "$kind" "$lines" "$ledger" "${ledger%/*}/_shared.tsv") &&
+	if sibling=$(_loom_read_sibling_request "$path" "$kind" "$lines" "$ledger" "${ledger%/*}/_shared.tsv" "$rule1") &&
 		((rule1 == 0)); then
 		loom_hook_note_warn "$sibling"
 	fi

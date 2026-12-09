@@ -73,7 +73,7 @@ if [[ -z "$CALLER" ]]; then
 fi
 [[ -n "$CALLER" ]] || CALLER="main"
 
-PREAMBLE_LINE='CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. The knowledge you need for this task is quoted in this brief - do not open doc/loom/knowledge/ unless the brief says a pull came back empty.'
+PREAMBLE_LINE='CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.'
 
 # --- 1. ADVISE ONCE PER SESSION (per agent, ledger kind `spawns`) -----------
 # Shown only once its ledger row is written: an unwritable ledger stays silent.

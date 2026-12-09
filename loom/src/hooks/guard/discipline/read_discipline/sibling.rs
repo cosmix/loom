@@ -12,7 +12,14 @@ use crate::fs::safe_fs::open_read_no_follow;
 const MIN_LINES: usize = 200;
 const LEDGER_LIMIT: usize = 20;
 
-pub(super) fn request(path: &str, file: &Path, lines: usize, own: &Path) -> Option<String> {
+/// `outline` runs only once a sibling hit is confirmed, so a quiet read never pays for it.
+pub(super) fn request(
+    path: &str,
+    file: &Path,
+    lines: usize,
+    own: &Path,
+    outline: impl FnOnce() -> Option<String>,
+) -> Option<String> {
     if lines <= MIN_LINES {
         return None;
     }
@@ -46,6 +53,18 @@ pub(super) fn request(path: &str, file: &Path, lines: usize, own: &Path) -> Opti
         &dir.join("_shared.tsv"),
         &[absolute, &lines.to_string(), &(count + 1).to_string()],
     );
+    warning(path, &sibling_lines, &ledger, count, outline)
+}
+
+/// The advisory text for a confirmed sibling hit: who read the file, how many
+/// others did, and either the inlined outline rows or the command that prints them.
+fn warning(
+    path: &str,
+    sibling_lines: &str,
+    ledger: &Path,
+    count: usize,
+    outline: impl FnOnce() -> Option<String>,
+) -> Option<String> {
     let agent = ledger.file_stem()?.to_string_lossy();
     let who = if agent == "main" {
         "the main agent".to_owned()
@@ -57,9 +76,16 @@ pub(super) fn request(path: &str, file: &Path, lines: usize, own: &Path) -> Opti
     } else {
         String::new()
     };
-    Some(format!(
-        "{path} ({sibling_lines} lines) was requested whole by {who}{more} (an attempt, not proof of delivery) and is unchanged since - run `loom map --outline {path}`, then Read only the range you need with offset/limit."
-    ))
+    let requested =
+        format!("{path} ({sibling_lines} lines) was requested whole by {who}{more} (an attempt, not proof of delivery) and is unchanged since");
+    Some(match outline() {
+        Some(rows) => {
+            format!("{requested}. Outline: {rows}\nRead only the range you need with offset/limit.")
+        }
+        None => format!(
+            "{requested} - run `loom map --outline {path}`, then Read only the range you need with offset/limit."
+        ),
+    })
 }
 
 fn ledgers(dir: &Path, own: &Path) -> Option<impl Iterator<Item = PathBuf>> {

@@ -44,7 +44,7 @@ pub use matching::MatchMode;
 pub use neighbors::{
     callees_json, callers_json, references_json, render_callees, render_callers, render_references,
 };
-pub use outline::{outline_json, render_outline};
+pub use outline::{outline_json, render_outline, symbol_rows};
 pub use window::{render_window, window_json};
 
 /// Maximum number of ambiguous start definitions a view will expand.

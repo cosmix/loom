@@ -49,6 +49,8 @@ mod effort_doctrine_contract_tests;
 #[cfg(test)]
 mod logic_review_contract_tests;
 #[cfg(test)]
+mod retrieval_guidance_contract_tests;
+#[cfg(test)]
 mod session_start_doctrine_contract_tests;
 #[cfg(test)]
 mod verdict_doctrine_contract_tests;
@@ -114,7 +116,7 @@ pub(crate) use cache::stable_prefix_for;
 pub use contract::generate_contract_signal;
 pub(crate) use contract::scaffold_line;
 pub(crate) use format::budget::current_model_budget;
-pub(crate) use format::format_knowledge_brief;
+pub(crate) use format::{format_knowledge_brief, format_knowledge_brief_with, PullFooter};
 pub use generate::{
     build_embedded_context_with_stage, generate_signal, generate_signal_with_metrics,
     generate_signal_with_skills, DEFAULT_MAX_SKILL_RECOMMENDATIONS,

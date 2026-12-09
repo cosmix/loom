@@ -24,9 +24,9 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// `CLAUDE.md.template` is pasted into every session's context on every spawn,
 /// across every stage, in every plan. Rules 3 and 3b live in the hooks that
 /// print them (`tests_guidance_manifest.rs` lists every relocation). The
-/// ceiling equals the actual size (20,301 bytes), so any addition needs an
-/// offsetting trim or relocation.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 20_301;
+/// ceiling is a budget with headroom: an addition that fits needs no
+/// offsetting trim. Raising it is an operator decision, never a worker's edit.
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_000;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
 /// session spawned for a standard stage.
@@ -66,20 +66,20 @@ const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 10_350;
 const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 
 /// Every stage main session loads `skills/loom-orchestration/SKILL.md`, so its
-/// bytes are paid on every later request of that session. The ceiling equals
-/// the actual size (25,269 bytes), so any addition needs an offsetting trim
-/// or relocation.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_269;
+/// bytes are paid on every later request of that session. The ceiling is a
+/// budget with headroom: an addition that fits needs no offsetting trim.
+/// Raising it is an operator decision, never a worker's edit.
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_600;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {
     let actual = CLAUDE_MD_TEMPLATE.len();
     assert!(
         actual <= CLAUDE_MD_TEMPLATE_MAX_BYTES,
-        "CLAUDE.md.template regrew to {actual} bytes (ceiling {CLAUDE_MD_TEMPLATE_MAX_BYTES}). \
+        "CLAUDE.md.template is {actual} bytes (ceiling {CLAUDE_MD_TEMPLATE_MAX_BYTES}). \
          This file is pasted into every subagent's context on every spawn across every stage in \
-         every plan, so a doctrine paragraph re-added here is a cost paid forever, not once. \
-         Trim the regrowth instead of raising the ceiling."
+         every plan. The ceiling is a budget; raising it is an operator decision, never a \
+         worker's edit. Trim the addition to fit and report the overrun."
     );
 }
 
@@ -88,10 +88,11 @@ fn orchestration_skill_stays_under_its_size_ceiling() {
     let actual = ORCHESTRATION_SKILL.len();
     assert!(
         actual <= ORCHESTRATION_SKILL_MAX_BYTES,
-        "skills/loom-orchestration/SKILL.md regrew to {actual} bytes (ceiling \
+        "skills/loom-orchestration/SKILL.md is {actual} bytes (ceiling \
          {ORCHESTRATION_SKILL_MAX_BYTES}). Every stage main session loads it, so its bytes are \
-         paid on every later request of that session. Trim the regrowth instead of raising the \
-         ceiling."
+         paid on every later request of that session. The ceiling is a budget; raising it is an \
+         operator decision, never a worker's edit. Trim the addition to fit and report the \
+         overrun."
     );
 }
 

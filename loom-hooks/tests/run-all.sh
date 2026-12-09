@@ -244,6 +244,7 @@ run_test "post-tool-use: judge writes its own heartbeat, bypassing the ownership
 run_test "read-guard: offset/limit arithmetic injection is dead, well-formed reads unchanged" "$SCRIPT_DIR/read-guard-offset-injection.sh"
 run_test "read-guard: INDEX.md is exempt from the tier-1 warning" "$SCRIPT_DIR/read-guard-index-exempt.sh"
 run_test "read-guard: sibling whole-file reads are advised once and recorded in _shared.tsv" "$SCRIPT_DIR/read-guard-sibling-receipts.sh"
+run_test "read-guard: the sibling-read warning inlines the outline rows" "$SCRIPT_DIR/read-guard-sibling-outline.sh"
 run_test "read-guard: out-of-stage ledgers are per session and per agent, private, and failure-silent" "$SCRIPT_DIR/read-guard-session-ledgers.sh"
 run_test "loom_run_bounded: a bash watchdog bounds the command when neither gtimeout nor timeout exists" "$SCRIPT_DIR/loom-run-bounded.sh"
 run_test "session-start: heartbeat write escapes a quoted transcript_path via jq" "$SCRIPT_DIR/session-start-heartbeat-escaping.sh"

@@ -9,8 +9,9 @@ use crate::fs::docs_root::DocsRoot;
 use crate::fs::locking::{atomic_write_locked, locked_dir_update};
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
-use crate::orchestrator::signals::format_knowledge_brief;
+use crate::orchestrator::signals::{format_knowledge_brief_with, PullFooter};
 use crate::validation::validate_id;
+use crate::verify::review::gate::REVIEWER_AGENT_TYPE;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
@@ -140,7 +141,13 @@ fn issue(raw: &str, config: &Config) -> Option<Envelope> {
     }
 
     let nonce = Uuid::new_v4().simple().to_string();
-    let brief = render_brief(&pack, &config.stage, skills, &nonce)?;
+    let brief = render_brief(
+        &pack,
+        &config.stage,
+        skills,
+        &nonce,
+        &payload.tool_input.subagent_type,
+    )?;
     let envelope = Envelope { nonce, brief };
     let encoded = serde_json::to_string(&envelope).ok()?;
     if encoded.len() > config.retrieval.max_payload_bytes {
@@ -217,19 +224,29 @@ fn plan_document(path: &str) -> bool {
             .is_some_and(|name| !name.contains('/') && name.contains("PLAN-"))
 }
 
-fn render_brief(
+/// The brief for a spawn of `subagent_type`. The reviewer has no shell (Read,
+/// Glob and Grep), so its brief carries no pull command it could not run.
+pub(crate) fn render_brief(
     pack: &ContextPack,
     stage: &Stage,
     skills: &[String],
     nonce: &str,
+    subagent_type: &str,
 ) -> Option<String> {
-    let rendered = format_knowledge_brief(pack, Some(&stage.id), QUERY_INPUTS);
+    let footer = if subagent_type == REVIEWER_AGENT_TYPE {
+        PullFooter::Hidden
+    } else {
+        PullFooter::Shown
+    };
+    let rendered = format_knowledge_brief_with(pack, Some(&stage.id), QUERY_INPUTS, footer);
     if rendered.lines().any(|line| marker_nonce(line).is_some()) {
         return None;
     }
     let mut brief = format!("<!-- loom-worker-brief nonce={nonce} -->\n{rendered}");
     if let Some(line) = skills_line(skills) {
-        brief.push_str(&line);
+        // A hidden footer leaves the brief ending in a blank line already.
+        let spare_blank = brief.ends_with("\n\n");
+        brief.push_str(if spare_blank { &line[1..] } else { &line });
     }
     Some(brief)
 }

@@ -298,3 +298,27 @@ fn prompt_without_preamble_gains_it_once_in_the_same_input_as_the_model() {
     let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
     assert_eq!(v["hookSpecificOutput"]["updatedInput"]["prompt"], rewritten);
 }
+
+/// `Explore` is a typed spawn, so it receives the preamble and with it the
+/// lookups it has no CLAUDE.md to learn them from.
+#[test]
+fn explore_spawn_prompt_names_the_loom_lookups() {
+    let (_temp, hook) = setup_hook();
+    let (home, cwd) = (temp(), temp());
+    let input = json!({
+        "subagent_type": "Explore", "description": "d", "prompt": "find the parser",
+    });
+
+    let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
+
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
+    let rewritten = v["hookSpecificOutput"]["updatedInput"]["prompt"]
+        .as_str()
+        .expect("rewritten prompt");
+    assert_eq!(rewritten, with_preamble("find the parser"));
+    assert!(
+        rewritten.contains("loom map --find-all"),
+        "prompt={rewritten}"
+    );
+}

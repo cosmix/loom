@@ -5,9 +5,10 @@
 //! call this through [`format_stage_brief`]. The prompt hook
 //! (`commands::hook::user_prompt_compose`), the worker brief
 //! (`commands::hook::worker_brief`) and `knowledge eval` call
-//! [`format_knowledge_brief`] directly. The prompt hook wraps this exact
-//! rendering in its own JSON envelope rather than forking it, so a change here
-//! reaches every one of these surfaces at once.
+//! [`format_knowledge_brief`] directly; the worker brief uses
+//! [`format_knowledge_brief_with`] when its spawn has no shell. The prompt hook
+//! wraps this exact rendering in its own JSON envelope rather than forking it,
+//! so a change here reaches every one of these surfaces at once.
 //!
 //! ## Layout
 //!
@@ -72,23 +73,54 @@ pub(crate) fn format_knowledge_brief(
     stage: Option<&str>,
     query_inputs: &str,
 ) -> String {
+    format_knowledge_brief_with(pack, stage, query_inputs, PullFooter::Shown)
+}
+
+/// Whether the brief ends with the "Pull more with:" command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PullFooter {
+    /// The footer and its `loom knowledge context` command, for a reader with a shell.
+    Shown,
+    /// No footer and no `Literal text:` line: the reader has no shell to run
+    /// either command in (the `loom-code-reviewer` tool set is Read, Glob and
+    /// Grep). The `Omitted: N weaker matches.` line and its spacing stay as they are.
+    Hidden,
+}
+
+/// [`format_knowledge_brief`] with an explicit choice about the pull footer.
+pub(crate) fn format_knowledge_brief_with(
+    pack: &ContextPack,
+    stage: Option<&str>,
+    query_inputs: &str,
+    footer: PullFooter,
+) -> String {
     let mut out = String::from("## Knowledge Brief\n\n");
     out.push_str(&render_status_line(pack, query_inputs));
     out.push_str(REFERENCE_DATA_SENTENCE);
     out.push_str("\n\n");
     out.push_str(&render_knowledge_section(pack));
     out.push_str(&render_source_section(pack));
-    // The `Literal text:` line; `recompute_estimate` charges the same text.
-    if let Some(hint) = &pack.text_search {
+    // The `Literal text:` line tells the reader to run `rg`, so a reader with
+    // no shell does not get it; `recompute_estimate` charges the same text.
+    if let Some(hint) = pack
+        .text_search
+        .as_ref()
+        .filter(|_| footer == PullFooter::Shown)
+    {
         out.push_str(&render_literal_text_line(hint));
         out.push_str("\n\n");
     }
     out.push_str(&render_unmet_requirements(pack));
     out.push_str(&format!(
-        "Omitted: {} weaker matches.\n\nPull more with:\n\n{}\n",
-        pack.omitted.omitted,
-        render_pull_command(stage),
+        "Omitted: {} weaker matches.\n\n",
+        pack.omitted.omitted
     ));
+    if footer == PullFooter::Shown {
+        out.push_str(&format!(
+            "Pull more with:\n\n{}\n",
+            render_pull_command(stage)
+        ));
+    }
     out
 }
 

@@ -1,14 +1,16 @@
 //! `loom hook reviewer-brief`: the stage's current test-integrity events, with
 //! each lost assertion statement, as the brief the spawn guard appends to a
 //! `loom-code-reviewer` spawn. An integration-verify stage also gets the
-//! plan-wide change. Every failure prints `{}`; the guard then adds nothing.
+//! plan-wide change; any other stage gets the files its worktree changed, with
+//! outline rows. Every failure prints `{}`; the guard then adds nothing.
 
 use anyhow::Result;
 use serde::Serialize;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+use self::changes::ChangedFiles;
 use super::reviewer_brief_plan::{clean, render_integration, IntegrationContext};
 use super::target::non_empty_env;
 use crate::context::render::fence_for;
@@ -81,11 +83,22 @@ fn brief_line(config: Option<&Config>) -> String {
 }
 
 fn build_envelope(config: &Config) -> Option<Envelope> {
-    let stage = &config.stage;
+    let nonce = Uuid::new_v4().simple().to_string();
+    let brief = render_for_stage(&config.work_dir, &config.stage, &nonce)?;
+    Some(Envelope { nonce, brief })
+}
+
+/// The brief text `loom hook reviewer-brief` prints for `stage`, or `None`.
+#[cfg(test)]
+pub(super) fn brief_for_stage(work_dir: &Path, stage: &Stage) -> Option<String> {
+    render_for_stage(work_dir, stage, &Uuid::new_v4().simple().to_string())
+}
+
+fn render_for_stage(work_dir: &Path, stage: &Stage, nonce: &str) -> Option<String> {
     let (worktree, target) =
-        crate::commands::stage::stage_worktree_and_target(&config.work_dir, stage).ok()?;
+        crate::commands::stage::stage_worktree_and_target(work_dir, stage).ok()?;
     let scan = integrity::scan(&worktree, &target, &stage.ratchet_files).ok()?;
-    let accepted = integrity::load_accepted(&config.work_dir, &stage.id).ok()?;
+    let accepted = integrity::load_accepted(work_dir, &stage.id).ok()?;
     let events: Vec<EventView> = scan
         .events
         .into_iter()
@@ -95,38 +108,50 @@ fn build_envelope(config: &Config) -> Option<Envelope> {
         })
         .collect();
     let integration = (stage.stage_type == StageType::IntegrationVerify)
-        .then(|| integration_context(config, &worktree, &target));
-    let nonce = Uuid::new_v4().simple().to_string();
-    let brief = render(&nonce, &stage.id, &target, &events, integration.as_ref())?;
-    Some(Envelope { nonce, brief })
+        .then(|| integration_context(work_dir, stage, &worktree, &target));
+    let changed = (stage.stage_type != StageType::IntegrationVerify)
+        .then(|| changes::collect(work_dir, stage, &worktree, &target))
+        .flatten();
+    render(
+        nonce,
+        &stage.id,
+        &target,
+        &events,
+        integration.as_ref(),
+        changed.as_ref(),
+    )
 }
 
 fn integration_context(
-    config: &Config,
-    worktree: &std::path::Path,
+    work_dir: &Path,
+    stage: &Stage,
+    worktree: &Path,
     target: &str,
 ) -> IntegrationContext {
-    let stages = crate::fs::stage_store::list_all_stages(&config.work_dir);
-    IntegrationContext::collect(&config.work_dir, worktree, target, stages, &config.stage.id)
+    let stages = crate::fs::stage_store::list_all_stages(work_dir);
+    IntegrationContext::collect(work_dir, worktree, target, stages, &stage.id)
 }
 
-/// The brief text, or `None` when there is nothing to say (no event and not an
-/// integration-verify stage) or a line other than the first would read as a
-/// loom marker. The integration section is appended last and its size is
-/// reserved first, so the cap drops events, never that section.
-pub(super) fn render(
+/// The brief text, or `None` when there is nothing to say (no event, no
+/// changed file and not an integration-verify stage) or a line other than the
+/// first would read as a loom marker, or every section rendered empty. The integration section is appended last
+/// and its size is reserved first, so the cap drops events, never that section.
+/// The changed files take what the events leave, so the cap drops them first.
+fn render(
     nonce: &str,
     stage_id: &str,
     target: &str,
     events: &[EventView],
     integration: Option<&IntegrationContext>,
+    changed: Option<&ChangedFiles>,
 ) -> Option<String> {
-    if events.is_empty() && integration.is_none() {
+    if events.is_empty() && integration.is_none() && changed.is_none() {
         return None;
     }
     let integration_text = integration.map(render_integration);
     let reserved = integration_text.as_ref().map_or(0, String::len) + OMISSION_RESERVE;
     let mut body = format!("{MARKER_PREFIX}reviewer-brief nonce={nonce} -->\n");
+    let header_len = body.len();
     if !events.is_empty() {
         push_events(
             &mut body,
@@ -136,8 +161,19 @@ pub(super) fn render(
             MAX_BRIEF_BYTES.saturating_sub(reserved),
         );
     }
+    if let Some(changed) = changed {
+        body.push_str(&changes::render(
+            changed,
+            MAX_BRIEF_BYTES.saturating_sub(body.len()),
+        ));
+    }
     if let Some(text) = integration_text {
         body.push_str(&text);
+    }
+    // A changed-files section that rendered empty (no room, or a forged path)
+    // leaves only the marker line, which is no brief.
+    if body.len() == header_len {
+        return None;
     }
     let forged = body
         .lines()
@@ -236,6 +272,9 @@ fn statements_block(event: &IntegrityEvent, stage_id: &str) -> String {
     }
     out
 }
+
+#[path = "reviewer_brief_changes.rs"]
+mod changes;
 
 #[cfg(test)]
 #[path = "reviewer_brief_tests.rs"]

@@ -34,6 +34,8 @@ Loom also indexes the repository's own source; query the graph before opening a 
     loom map --find-all <symbol>       every definition of a name: path, line, kind
     loom map --impact <symbol|path>    what reaches it, with path confidence
 
+`--outline` stands in for reading a file to learn what it holds, `--find-all` for a repository-wide search for a definition, `--impact` for a search for callers.
+
 The graph covers tracked files only: a file created this session is invisible until it is added. Use `rg` for literal text the graph does not model.
 
 ---
@@ -131,6 +133,7 @@ Delegation (full policy: `loom-orchestration`) costs tokens times model tier: th
 | --- | --- |
 | `cat`, `head`, `tail` as file readers | Read tool |
 | `grep`, `ag` | `rg` |
+| `rg` or `grep` for a definition or its callers | `loom map --find-all`, `loom map --impact` |
 | `find`, `ls` | `fd` |
 | `sed`, `awk` | Edit tool |
 | `echo >`, `tee` | Write tool |

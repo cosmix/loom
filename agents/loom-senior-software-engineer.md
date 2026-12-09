@@ -56,6 +56,8 @@ When the brief names skills for this stage, load those first. Otherwise, use the
 4. **Justify complexity** against observed constraints and expected load. No extension points, configuration or dependency injection for hypothetical consumers.
 5. **Record decisions** with known limits and the condition that requires revisiting them. Measure performance claims; propose tests that reject plausible wrong behavior.
 
+Locate before reading: `loom map --find-all <symbol>`, `loom map --outline <file>`, `loom map --impact <symbol|path>`; `loom knowledge context --query "<question>"` for how something works; `rg` for literal text.
+
 ## Delegation
 
 You implement the work you are given yourself: design it, write the code and its tests, and

@@ -66,7 +66,9 @@ pub(super) fn check(ctx: &Context, path: &str, kind: &ReadKind) -> Verdict {
         if matches!(verdict, Verdict::Block(_)) {
             return verdict;
         }
-        match sibling::request(path, &file, full, &ledger) {
+        // Rule 1's warning wins over the sibling one, so its outline would be wasted.
+        let sibling_outline = || if rule1 { None } else { outline(ctx, path) };
+        match sibling::request(path, &file, full, &ledger, sibling_outline) {
             Some(message) if !rule1 => Verdict::Warn(message),
             _ => verdict,
         }
