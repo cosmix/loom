@@ -55,7 +55,7 @@ Reviewer suggestions and probe findings of the hosted live collaboration build t
 
 ## Loom behaviour met during the build
 
-- `loom stage complete` refused `untracked completion input` for a transient linker file under the gitignored `loom/target/`: `handoff/completion/content.rs::reject_untracked` lists ignored and untracked paths in two `git ls-files` calls, and a running build can create a file between them.
+- `loom stage complete` refused `untracked completion input` for a transient linker file under the gitignored `loom/target/`: `handoff/completion/content.rs::reject_untracked` then listed ignored and untracked paths in two `git ls-files` calls and a running build could create a file between them; it now reads one listing ([Recurrences](stage-throughput-followups.md)).
 - Native Codex jobs ended `unknown: supervisor exited without a terminal record` right after their background watch was killed; the work was mostly in the tree, so inspect it before re-running.
 - The subagent git hook blocks any `git commit`, scratch probe repositories included; point probe refs at a `git hash-object -w` blob with `update-ref`.
 

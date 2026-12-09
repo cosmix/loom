@@ -347,27 +347,43 @@ worktree directory.
 
 ## Stage Worktree Cache Is Read-Only: In-Memory Fallback
 
-Inside a sandboxed stage worktree the shared context cache (`<main>/.loom/cache/context-v1`)
-is read-only to the stage session.
+Inside a sandboxed stage worktree the shared context cache (`<main>/.loom/cache/context-v1`) and
+all of `.loom` are write-denied to the stage session. Two paths cope with that.
 
-`GraphStore::fall_back_to_memory` (`loom/src/context/graph_store/fallback.rs`) treats a
-permission-denied or read-only-filesystem write as this call's success:
+**`loom map --outline` and `--find-all` read; they never build.** `map::quick`
+(`loom/src/map/quick.rs`, called from `commands/map.rs` `quick_text`) needs per-file nodes only. It
+takes the persisted slim index of the checkout's view (`context/view/slim.rs`,
+`GraphStore::persisted_slim_graph`) when current, else the persisted layers. In a stage it reads that
+stage's own overlay (`HookTarget::from_environment`, `OverlayScope`), which the host already persists
+as `view.json` plus `view.slim.json` under `.loom/work/context/<plan>/<stage>/`. Files changed since
+the graph was built (`dirty` plus `worktree_built_paths`) are re-extracted in memory, at most
+`PATCH_CAP` (200); past it the persisted graph is answered as it is with a one-line note. It never
+calls `ensure_snapshot`, never writes a layer, and builds its private pinned-git directory in the
+system temp dir (`WorktreeGit::with_scratch_in_system_temp`), so it writes nothing under `.loom`. A
+checkout with no persisted graph returns `None` and `commands/map.rs` falls through to the full path.
+Its footer is the coverage line only: the slim index carries no `ResolutionStats`, so the resolution
+line is omitted. `--json` and every other view (`--impact` included) use the full path below.
+The graph-answer hook guard calls `quick::definitions` ([hooks entry points](../entry-points/hooks.md)).
+
+**Every other view rebuilds in memory.** `GraphStore::fall_back_to_memory`
+(`loom/src/context/graph_store/fallback.rs`) treats a permission-denied or read-only-filesystem
+write as this call's success:
 
 - The freshly built layer is kept in `GraphStore.memory_fallback` for the rest of the process,
   and `GraphStore::read_layer_or_memory` prefers it over disk.
 - `publish_base` and `write_overlay` (`graph_store/mod.rs`) route their write failures through
   it, so `reconcile_with_working_tree` still returns a normal `Built`/`Reused` outcome.
-- As a result, a stage session's `loom map` and `loom knowledge context` answer with the full
-  graph even when the host never published a base for the worktree's `HEAD`. The graph is not
-  persisted, so the next process starts over.
+- `loom map --impact` and `loom knowledge context` therefore answer with the full graph even when
+  the host never published a base for the worktree's `HEAD`. The graph is not persisted, so the next
+  process starts over.
 - Only a genuine bug (malformed path, serialization failure) propagates and produces the
   "DEGRADED: source graph base ... missing" state.
 - Resolved views fall back the same way (`view_fallback`, `fall_back_view_to_memory`), and a
   denied `state.json` write is carried as `state_persisted = false` into
-  `SnapshotOutcome.persisted`. In a stage sandbox `loom map` therefore reports `persisted: false`
-  and `view: "built"`, and every process is cold: nothing persists.
+  `SnapshotOutcome.persisted`: these views report `persisted: false` and `view: "built"`, and
+  every process is cold.
 
-A from-scratch base build of this repository is a cold parse of every tracked file. The
-`loom map --impact` footer at `67e442d5` reported 3447 files, 25198 nodes and 117583 edges. That
-build takes tens of seconds, well over the 15 s `GIT_READ_TIMEOUT`. The timeout bounds each git
-invocation, not the refresh, so a cold build still completes.
+A from-scratch base build of this repository is a cold parse of every tracked file: tens of
+seconds, well over the 15 s `GIT_READ_TIMEOUT`, which bounds each git invocation and not the
+refresh, so a cold build still completes. The quick path avoids it: on this repository (about
+8,200 files) a `--find-all` takes about 0.3 s from a release build and about 1.3 s from a debug build.

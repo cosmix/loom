@@ -92,7 +92,7 @@ probes the behaviour the product states.
 
 **What happened:** an out-of-tree copy made with `rsync --exclude=target` failed to build with E0583.
 
-**Why:** an unanchored exclude also matches `commands/target/`, `commands/hook/target.rs` and
+**Why:** an unanchored exclude also matches `commands/target/`, a `hook/target.rs` module file and
 `hosted/access/target.rs`.
 
 **Prevention:** anchor the pattern to the build directory (`--exclude=/loom/target`).

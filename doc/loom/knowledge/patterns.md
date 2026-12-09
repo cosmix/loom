@@ -202,3 +202,7 @@ Tests that need a repository or run git use `loom/tests/test_support/git_repo.rs
 ## One Resolver With a Shell Twin
 
 A value that Rust, hooks and the web all need (the docs root) has one Rust resolver (`fs/docs_root.rs`), one shell copy in `loom-hooks/_bounded.sh` for hooks that run without loom, and a parity test (`fs/docs_root/shell_parity_tests.rs`) that runs both over the same names and the remap line. Sessions export the resolved value (`LOOM_DOCS_ROOT`); static text that cannot carry it stays literal and gets a one-line remap. Details: [Docs Root](architecture/docs-root.md).
+
+## Hooks Deliver the Answer
+
+A hint that names a command was followed about 1% of the time (7 of 680 firings); a hook that carries the result needs no follow-up. `graph-answer`, the worker and reviewer briefs and the quick `loom map` path apply it; `loom usage` (section `retrieval`) re-measures adoption. → [Hooks Deliver the Answer](patterns/hooks-deliver-the-answer.md)

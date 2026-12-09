@@ -85,8 +85,7 @@ demand (`bookend-stages.md`, `codex-implementers.md`, `grounding-protocols.md`,
 
 UI work routes to the catalogued `loom-frontend-design` skill from three places. Its own
 `triggers:` feed the prompt-submit hook; `CLAUDE.md.template` Rule 7 names it for UI or visual
-work (the template sits at its byte ceiling in `tests_size.rs`, so any addition there
-needs an equal trim); and `loom-plan-writer` Section 4 requires every stage with visual work to
+work (the template is capped by `CLAUDE_MD_TEMPLATE_MAX_BYTES` in `tests_size.rs`, a budget with headroom); and `loom-plan-writer` Section 4 requires every stage with visual work to
 declare it in `skills:` and carry a `UI WORK:` description line telling every agent, subagent and
 reviewer to load it, with one design brief quoted into all worker and codex briefs. It is
 catalogued, not core, so it costs nothing resident.

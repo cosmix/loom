@@ -309,8 +309,8 @@ and in a fresh clone.
 from the private `cli/types_memory` module), so a `pub fn` taking it trips `private_interfaces`
 under `clippy -D warnings` (precedent: `knowledge::annotate::annotate` is also `pub(crate)`).
 
-`guard_not_in_stage` reuses `commands::hook::target::non_empty_env` for its `LOOM_STAGE_ID` check;
-`commands/hook/mod.rs` declares `pub(crate) mod target`, so the helper is reachable from `commands/knowledge`
+`guard_not_in_stage` reuses `context::hook_target::non_empty_env` for its `LOOM_STAGE_ID` check;
+`context/mod.rs` declares `pub(crate) mod hook_target`, so the helper is reachable from `commands/knowledge`
 (the private-module trap is recorded in
 [`mistakes/visibility-and-reachability.md`](../mistakes/visibility-and-reachability.md)).
 

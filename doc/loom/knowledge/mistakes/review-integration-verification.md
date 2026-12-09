@@ -249,9 +249,9 @@ set `GIT_CEILING_DIRECTORIES` to the scratch root, but git never applies a ceili
 directory, so a search starting at the scratch root climbed into any repository that held
 `LOOM_SCRATCH_DIR` and refused a legitimate `mkdir $S/x && cd $S/x && git init && git commit`. A
 fixture that creates a transient path inside the worktree can also fail the completion run with
-"untracked completion input": `reject_untracked` (`handoff/completion/content.rs:57-71`) pairs
-`git ls-files --others` with a separate ignored-output listing, so a path that appears or vanishes
-between the two reads counts as untracked
+"untracked completion input": `reject_untracked` (`handoff/completion/content.rs:55-71`) takes the inputs from one
+`git ls-files --others` listing, so only a path present at that instant counts as untracked; the declared-output check
+reads the ignored listing separately
 (`worktree-isolation-traversal-resolve.sh:136` creates and removes a symlink under `target/tmp`).
 
 **Why:** a fixture's location decided the project, repository and worktree the code under test saw.
