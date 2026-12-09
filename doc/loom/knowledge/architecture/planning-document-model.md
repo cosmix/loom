@@ -250,7 +250,7 @@ Three other duties live in the same brief and are guidance only, pinned by contr
   ([Interrupt, end, teardown](planning-session-bridge.md#interrupt-end-teardown)).
 - **Finding out how the code works.** Targets come from `loom knowledge context --query` and `loom map`; past one
   lookup or ranged read, `Explore` subagents answer concrete questions (haiku to locate, sonnet to read behaviour,
-  `effort: high`) and the session opens only the cited ranges. `loom-plan:plan` and the `loom-plan-writer` skill state
+  `effort: medium`, `high` only to trace concurrency or a state machine) and the session opens only the cited ranges. `loom-plan:plan` and the `loom-plan-writer` skill state
   the same rule.
 
 ## Server installation and brief route

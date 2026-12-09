@@ -15,7 +15,7 @@ Loom teaches a 2-level subagent hierarchy (main agent → coordinator subagents 
 - **Ultracode licensing:** Claude Code's Workflow tool requires explicit opt-in; the documented trigger is the literal keyword `ultracode` in the session's prompt. Loom controls every spawned session's initial prompt, so `stage.ultracode` injects the keyword at spawn (`orchestrator/terminal/launch/prepare.rs::initial_prompt`, the `SessionType::Stage` arm).
 - **Ultracode fan-out is Claude-only.** The stage's main agent starts native Codex workers outside the Workflow through `loom subagents start --provider codex`.
 - **Plan-authoring preference:** one ultracode stage is preferred over three or more parallel sibling stages performing the same operation across disjoint file sets — fewer worktrees, fewer merges. The tradeoff is cost, roughly 15x the tokens of a single session with up to ~16 agents concurrent; full guidance lives in `/loom-plan-writer`.
-- **Codex takes well-specified first implementations.** The `implementers` list licenses the native lane by membership. The main agent starts each unit with `loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <tier> --effort high`. Use `xhigh` for a unit the plan marks algorithmically hard. Terra takes routine implementation, integration tests, boilerplate, scaffolding and simple unit tests. Sol takes substantial well-specified units, or first implementations where a Terra attempt produced no usable work. Luna runs on user or plan request. Keep open-ended exploration, fixes, verification and review with Claude. See [Native Codex Workers](../architecture/codex-concurrency.md).
+- **Codex takes well-specified first implementations.** The `implementers` list licenses the native lane by membership. The main agent starts each unit with `loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <tier> --effort high`. Use `xhigh` for a unit the plan marks algorithmically hard, and `medium` for a terra boilerplate or scaffolding unit. Terra takes routine implementation, integration tests, boilerplate, scaffolding and simple unit tests. Sol takes substantial well-specified units, or first implementations where a Terra attempt produced no usable work. Astra and Luna run on user or plan request. Keep open-ended exploration, fixes, verification and review with Claude. See [Native Codex Workers](../architecture/codex-concurrency.md).
 - **Codex availability.** `codex::codex_lane()` checks CLI discovery and boundary qualification. An unavailable lane sends Terra and Sol work to Sonnet and simple units to Haiku. `loom run` reports the reason.
 - **Lanes are a PER-SUBAGENT choice, not a per-stage mode.** `implementers` is a list of licensed lanes; listing one makes it available, not mandatory. One stage — and one fan-out wave — may hold codex and sonnet workers side by side. File exclusivity is enforced ACROSS lanes: a codex worker and a sonnet worker writing one file is lost work exactly as two same-lane workers would be, so keep ONE file-ownership table covering every worker in every lane, with each row's lane noted.
 - **One owned `loom subagents` wait, not deadlines.** Checking on subagents goes through the `loom subagents` CLI, never a hand-rolled poll loop. Spawn every worker first and capture each worker ID — the Claude agent ID from the spawn result, or the Codex unit ID assigned by `loom subagents start --unit-id` — then run exactly ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600` (one `--worker` per worker; `--session` names only the Claude parent UUID, to disambiguate) through the Bash tool's `run_in_background`: it binds that worker set once, holds one lease for the parent session, prints one initial and one terminal record (human mode also prints one progress line per active native Codex worker between them, at most once per `PROGRESS_EVENT_INTERVAL_SECS`; the JSON stream stays exactly the two records), then exits — the harness re-invokes the session when it exits, and no request is made while it waits. The bare `--timeout <secs>`-only form with no `--worker` is REJECTED (`loom/src/commands/subagents/mod.rs`). Do not re-arm a foreground watch every few minutes, and do not poll with `git status`, `wc -l`, `ls`, or similar. `loom subagents list`/`harvest` give a one-shot look at per-subagent state (`done`, `tool-wait`, `generating`, `unknown`) and remain one-shot diagnostics only, never a wait substitute. Exit codes: 0 every bound worker has fresh correlated success evidence; 2 the wait deadline passed (NOT proof any worker died); 3 a bound worker failed or was cancelled; 4 a wait for this parent session already exists (`AlreadyWaiting` same set, `Busy` different set); 5 worker identity or terminal evidence is unknown (never success); 6 a bound worker is hung (stalled past the budget). Three death-judgment cases, not one: (1) `done` but silent — harvest from disk and proceed immediately, a missing notification is not a missing result; (2) `tool-wait`/`generating` — genuinely alive, KEEP WAITING ON THE BACKGROUND WATCH (do not re-arm), slow is not dead; (3) idle past the budget with no transcript growth — the only case with positive evidence of death, `TaskStop` it, confirm it stopped, then RE-DELEGATE the remainder to a fresh subagent, never absorb the work into yourself (hard stop 6). `--timeout` (3600 normal) and per-stage `subagent_timeout_secs` (default 300) are DIFFERENT numbers for different purposes: `--timeout` is how long the one background watch itself blocks; `subagent_timeout_secs` is the advisory IDLE budget death is judged against — it only widens the cadence, it is never passed directly as `--timeout`. The "appears hung" warning stays advisory only ([concerns.md](../concerns.md)). Canonical text: `skills/loom-orchestration/SKILL.md` Rule 6, BLOCK-C, pinned by `tests_doctrine_waiting.rs` (`block_c_lives_in_the_orchestration_skill`, `block_c_absent_from_every_stable_prefix`, `block_c_pins_the_owned_wait_contract`); `CLAUDE.md.template` Rule 6 keeps a one-bullet summary of the wait and points at the skill. **Named workers and stage-only scope:** the watch binds inside a loom stage session; interactively it exits 5 with `LOOM_STAGE_ID is required`, so the harness completion notification is the only signal there. A named spawn id (`<name>@session-<hex>`) is refused by `wait/model.rs`. Spawn without `name` or use the Agent tool's completion notice. A stalled Codex invocation is cancelled through `loom subagents cancel`.
@@ -66,13 +66,12 @@ rg -n "HIERARCHY SECOND" skills/   # must be ZERO hits (criteria-keyed, not rank
 Every stage's main agent runs the model and reasoning effort configured for its stage type
 (`models/stage/defaults.rs::default_model` / `default_reasoning_effort`): `knowledge` and
 `integration-verify` default to opus, `standard` and `knowledge-distill` to sonnet; default effort
-is `high` (`standard`), `medium` (`knowledge`), `xhigh` (`integration-verify`) and `high`
-(`knowledge-distill`). The operator can change either per stage
+is `medium` (`standard`, `knowledge`, `knowledge-distill`) and `high` (`integration-verify`). The operator can change either per stage
 type via `[models]` in `~/.loom/config.toml` (user tier) or `<repo>/.loom/work/config.toml`
 (project tier, resolved per key — see conventions/model-and-effort-config.md); a plan stage's
-`model` / `reasoning_effort` field overrides both config tiers for that stage. The first-round
-`loom-code-reviewer` (opus, high), the integration-verify session (opus, xhigh), contract writer
-and merge sessions keep their configured defaults.
+`model` / `reasoning_effort` field overrides both config tiers for that stage. Reviewer, contract-writer,
+adjudication and merge slots have their own keys
+([defaults](../conventions/model-and-effort-config.md#models-keys-and-defaults)).
 
 Savings come from **delegation, not downgrade**, and delegation is a cost decision (tokens times
 model tier; BLOCK-B point 1 in `skills/loom-orchestration/SKILL.md`): the main agent makes a change
@@ -85,12 +84,14 @@ spawned by agent type across these tiers (BLOCK-B point 3). The doctrine lives i
 agent files and the plan-writer skill; the README restates the tiers and effort.
 
 - haiku (`loom-software-developer`, `agents/loom-software-developer.md`: `model: haiku`,
-  `effort: high`, has the `Skill` tool and loads the skills its brief names): pieces that are
-  extremely simple, or whose brief is highly detailed (files, exact change and acceptance
-  stated). It takes no open decisions, bugs of unknown cause, concurrency, security-sensitive
-  code or data-loss paths. `Explore` runs with `model: haiku` for locate-only sweeps (paths,
-  symbols, call sites) and at its default sonnet when the answer needs behavior read.
-- sonnet (`loom-software-engineer`): pieces that need open-ended exploration or the initial iteration on
+  `effort: high`, `medium` passed for mechanical edits; has the `Skill` tool and loads the skills
+  its brief names): the default for a piece whose brief settles every decision (files, visibility,
+  exact change, check command). It takes no open decisions, bugs of unknown cause, concurrency,
+  security-sensitive code, data-loss paths, or stateful git or server verification. `Explore`
+  spawns at `effort: medium` (`high` only to trace concurrency or a state machine): an omitted
+  `model` gets haiku, for locate-only sweeps, and `model: sonnet` reads behaviour.
+- sonnet (`loom-software-engineer`, agent-file `effort: medium`, `high` passed to debug or
+  converge failing tests): pieces that need open-ended exploration or the initial iteration on
   failing tests, or are too large to brief in that detail. A piece that seems to sit between
   sonnet and opus goes to sonnet. Fixes for review findings in code a cheaper tier wrote return to
   the tier that wrote the piece and escalate only on a failed fix; a fix for codex-written code goes
@@ -112,8 +113,9 @@ agent files and the plan-writer skill; the README restates the tiers and effort.
   ([doctrine surfaces](doctrine-cross-surface.md#delegation-doctrine-contracts)).
 - fable: visual/UI design and extremely challenging algorithmic design; no agent type pins it,
   so the model override is explicit at spawn. Fable implements no bug fix.
-- codex (effort `high`, `xhigh` only for a unit the plan marks algorithmically hard): first
-  implementations only; terra, sol and luna as described under
+- codex (effort `high`, `medium` for a terra boilerplate or wiring unit, `xhigh` only for a unit
+  the plan marks algorithmically hard): first implementations only; terra, sol, and the
+  request-only astra and luna, as described under
   [Subagent Hierarchy](#subagent-hierarchy--ultracode-guidance); chosen per piece by its nature and
   by quota, never first or default.
 
@@ -184,4 +186,23 @@ headroom over the skill (about 25,380 bytes); an addition past it needs a trim o
 
 ## Context Comes From Knowledge and the Graph; Exploration Is Delegated
 
-The orchestration skill's session-start rule names, in order: the Knowledge Brief; the project's knowledge `INDEX.md` when it has one (`doc/loom/knowledge/INDEX.md` unless another docs root is configured); `loom knowledge context --query` for a specific question; `loom map` to locate code before opening a file. Exploration beyond one graph lookup or one ranged read goes to an `Explore` subagent with a concrete question and a bounded report, haiku for locating and sonnet for reading behaviour, both at effort high. A main session on opus or fable never sweeps the codebase itself: it reads conclusions with `file:line` evidence. Typed subagents get the same lookup block from `loom-hooks/_subagent-preamble.txt` (prepended by `spawn-guard.sh`), and the hooks answer at search time instead of naming a command ([Hooks Deliver the Answer](hooks-deliver-the-answer.md); gaps in [Knowledge Retrieval Reach](../concerns/knowledge-retrieval-reach.md)).
+The orchestration skill's session-start rule names, in order: the Knowledge Brief; the project's knowledge `INDEX.md` when it has one (`doc/loom/knowledge/INDEX.md` unless another docs root is configured); `loom knowledge context --query` for a specific question; `loom map` to locate code before opening a file. Exploration beyond one graph lookup or one ranged read goes to an `Explore` subagent with a concrete question and a bounded report, at effort medium (`high` only to trace concurrency or a state machine): haiku, the tier an omitted `model` gets, for locating and an explicit `model: sonnet` for reading behaviour. A main session on opus or fable never sweeps the codebase itself: it reads conclusions with `file:line` evidence. Typed subagents get the same lookup block from `loom-hooks/_subagent-preamble.txt` (prepended by `spawn-guard.sh`), and the hooks answer at search time instead of naming a command ([Hooks Deliver the Answer](hooks-deliver-the-answer.md); gaps in [Knowledge Retrieval Reach](../concerns/knowledge-retrieval-reach.md)).
+
+## Worker Rows Start at the Cheapest Tier
+
+Every row of a worker table starts at `haiku` (`loom-software-developer`) or `codex terra`. It
+moves to `sonnet` or `codex sol` only when the plan prose names the open decision or the
+exploration the piece needs, and to `opus` only when it names a cross-module invariant,
+concurrency or security risk that tests will not catch. A hard file and its mechanical
+companions (registration, config plumbing, fixtures, contained tests, doc sync) are two rows:
+the core on the tier it needs with its signature and visibility pinned, all companions in one
+cheap row (`skills/loom-plan-writer/SKILL.md`).
+
+A haiku brief settles four things: (1) exact paths, symbol names and module visibility; (2) the
+exact edit, or the `file:line` pattern to copy, with no design choice left; (3) the scoped check
+and formatter commands written out; (4) a self-contained task.
+
+**Why:** haiku stops or goes wrong on an open decision (module visibility, a trait or API
+choice), on multi-step stateful git, and on a backgrounded server or browser journey. The brief
+removes the first and the other two go to sonnet. A haiku worker that meets an open decision
+reports it; fill in the brief and respawn at haiku.

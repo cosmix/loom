@@ -41,7 +41,7 @@
 | [kept-pass-reuse](architecture/kept-pass-reuse.md) | Kept-pass ledger, check recording, completion phases, vouching, decisions | 47 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
-| [merge-flow](architecture/merge-flow.md) |  | 157 |
+| [merge-flow](architecture/merge-flow.md) |  | 165 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 181 |
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 307 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
@@ -99,13 +99,13 @@
 | [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 166 |
 | [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 123 |
 | [hooks-deliver-the-answer](patterns/hooks-deliver-the-answer.md) | Hook that carries the result beats a hint naming a command; adoption figures | 37 |
-| [merge-and-recovery](patterns/merge-and-recovery.md) |  | 109 |
+| [merge-and-recovery](patterns/merge-and-recovery.md) |  | 116 |
 | [orchestrator-daemon-loop](patterns/orchestrator-daemon-loop.md) | Loop | 112 |
 | [remote-control](patterns/remote-control.md) | RC | 51 |
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 148 |
 | [stage-daemon-channels](patterns/stage-daemon-channels.md) |  | 211 |
 | [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 225 |
-| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 187 |
+| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 208 |
 
 ### conventions
 
@@ -119,7 +119,7 @@
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 242 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
-| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 153 |
+| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 187 |
 | [plan-web](conventions/plan-web.md) |  | 256 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
@@ -168,6 +168,7 @@
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
 | [merge-cleanup-boundary](mistakes/merge-cleanup-boundary.md) |  | 244 |
 | [merge-in-operator-checkout](mistakes/merge-in-operator-checkout.md) |  | 77 |
+| [model-routing-delivery](mistakes/model-routing-delivery.md) | git private-index rebuild and ls-tree cwd gotchas from the index-only merge | 28 |
 | [native-macos-delivery](mistakes/native-macos-delivery.md) | macOS boundary delivery slips: lint scope, pinned fields, shared TMPDIR | 67 |
 | [parallel-worktree-shared-state](mistakes/parallel-worktree-shared-state.md) | Shared | 368 |
 | [phantom-merges](mistakes/phantom-merges.md) | Merges | 347 |
@@ -248,6 +249,7 @@
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
+| [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open review suggestions, recurring-slip proposals | 75 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 116 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 233 |

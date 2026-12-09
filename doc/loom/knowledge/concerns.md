@@ -227,7 +227,7 @@ The stage-exits plan's out-of-scope decisions with their revisit conditions, two
 
 ## Verification Gate Bugs
 
-Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md). Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md). Open gate history, plan overview and guard items: [Gate Pass Reuse Follow-Ups](concerns/gate-pass-reuse-followups.md).
+Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md). Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md). Open gate history, plan overview and guard items: [Gate Pass Reuse Follow-Ups](concerns/gate-pass-reuse-followups.md). Unmeasured routing defaults, review suggestions and recurring-slip proposals: [Model Routing Follow-ups](concerns/model-routing-followups.md).
 
 ## Docs Root Follow-Ups
 

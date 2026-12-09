@@ -112,7 +112,7 @@ Resolver fixtures, candidate narrowing across files, cache mutation outside Grap
 
 Review rounds recorded twice or counted per message, a re-review after every small fix, gate runs that repeat the criteria completion runs, and a verifier round started before the cheap checks. Full suites belong at the gate; targeted runs have no count cap. Keep completed review findings separate from active assignments; coordinate shared build resources and verify integrated fixtures before claiming a green gate. Gate pass reuse: invalidate stored state before every early exit, restore a mutation probe in the foreground, mark confined tests serial, take a test filter from the `mod` line.
 
-→ [Gate and Review Rounds](mistakes/subagent-orchestration.md), [Review Tracker](mistakes/review-tracker.md), [Review Integration Verification](mistakes/review-integration-verification.md), [Run-count framing](mistakes/test-sweep-and-fixture-discipline.md#duplicate-test-runs-were-framed-as-a-run-count-problem), [Stage Throughput](mistakes/stage-throughput.md), [Gate Pass Reuse Delivery](mistakes/gate-pass-reuse-delivery.md)
+→ [Gate and Review Rounds](mistakes/subagent-orchestration.md), [Review Tracker](mistakes/review-tracker.md), [Review Integration Verification](mistakes/review-integration-verification.md), [Run-count framing](mistakes/test-sweep-and-fixture-discipline.md#duplicate-test-runs-were-framed-as-a-run-count-problem), [Stage Throughput](mistakes/stage-throughput.md), [Gate Pass Reuse Delivery](mistakes/gate-pass-reuse-delivery.md), [Model Routing Delivery](mistakes/model-routing-delivery.md) (private-index tree rebuilds, cwd-relative `ls-tree`)
 
 ## Runtime and Daemon Incidents
 

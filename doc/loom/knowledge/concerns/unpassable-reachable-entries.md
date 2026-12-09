@@ -4,7 +4,7 @@
 
 ## A `reachable` Entry the Graph Cannot Satisfy Parks the Stage
 
-A stage whose plan carries a `reachable` entry the source graph cannot connect passes every acceptance criterion, commits, reviews clean and then fails `loom stage complete` on that entry at every attempt. The usual entry is `from: main` for a symbol of a library crate; [source-graph-known-gaps](source-graph-known-gaps.md#reachable-checks-from-main-cannot-pass-through-the-loom-library-crate) lists the edges the resolver does not bind. `blockages.md` at the repository root records the stops.
+A stage whose plan carries a `reachable` entry the source graph cannot connect passes every acceptance criterion, commits, reviews clean and then fails `loom stage complete` on that entry at every attempt. The usual entry is `from: main` for a symbol of a library crate; [source-graph-known-gaps](source-graph-known-gaps.md#reachable-checks-from-main-cannot-pass-through-the-loom-library-crate) lists the edges the resolver does not bind.
 
 The stage agent has one move, `loom stage block`, and the stage then waits for a person:
 

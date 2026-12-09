@@ -38,6 +38,14 @@ work:
    with empty stdout (bad revision) or any other code is an error. A conflict returns
    `Conflict { conflicting_files }` and R is untouched. After a clean tree, the control-path gate
    checks the exact landing diff (see [The merge gate](#the-merge-gate)).
+
+   The landing and the resolver precheck call `merge_tree_resolving_index`
+   (`git/merge/index_conflict.rs`): a conflict confined to `<docs-root>/loom/knowledge/INDEX.md` is
+   resolved by regenerating the index over the conflict tree's knowledge blobs, so it lands with no
+   resolver session. The knowledge root comes from the two merged revisions (exactly one in each, the
+   same in both), never from `docs_root_for` or the checkout. Any other outcome, and any failure while
+   resolving, comes back as `merge_tree` reported it, and the resolver's index step covers those.
+   `resolver_conflicting_files` and `Committer::merge_of` stay on `merge_tree`.
 6. Clean: `commit_merge` (lazily, through `PendingMerge`) calls `signing::commit_tree`, which runs `git commit-tree <tree> -p T0 -p B -m "Merge loom/<id> into <target>"`
    and adds `-S` when `commit.gpgsign` is true (under `SIGN_TIMEOUT`, with the signing environment the
    daemon captured at startup; see [Daemon-Owned Commits](daemon-owned-commits.md)). A signing failure
