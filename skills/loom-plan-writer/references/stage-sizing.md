@@ -35,7 +35,7 @@ Elapsed time alone is still never evidence of death.
 
 Consequences for how you write a plan:
 
-- **A stage OMITS `model`/`reasoning_effort` in its YAML by default, so the stage type's configured default applies** (sonnet for `standard`/`knowledge-distill`, opus for `knowledge`/`integration-verify` — `SKILL.md` Section 4); knowledge-distill also runs single-agent with no subagents. There is no per-stage subagent-model choice separate from this — the orchestrator's own model is this default/override chain; subagent model choice happens at spawn time, below.
+- **A stage OMITS `model`/`reasoning_effort` in its YAML by default, so the stage type's configured default applies.** Every stage type defaults to sonnet at medium effort (`standard`, `knowledge`, `knowledge-distill`) or high effort (`integration-verify`), as described in `SKILL.md` Section 4. Knowledge-distill also runs single-agent with no subagents. The stage default or override sets the orchestrator's model. Subagent model choice happens at spawn time.
 - **Worker tier is chosen at spawn**, following `../../loom-orchestration/SKILL.md#rule-7--model-allocation`; quote applicable rules in the worker brief.
 - **"Keep sonnet stages small" becomes "keep each subagent's assignment small."** A stage can be as large as the work genuinely requires; what must stay small is each individual subagent's task — that is what earns it a cheap model and keeps it inside its own context budget.
 - **ESCALATION RULE: a failure against clear acceptance moves the task up one tier, haiku, sonnet, opus at effort medium, opus at effort high, with every attempt and its evidence in the new brief. A failing test or finding in code codex wrote starts at sonnet and never returns to codex.** Only after an opus implementer fails at effort high does a `loom-advisor` (fable) subagent diagnose (narrow scope, full detail, advice returned); its diagnosis goes back to an opus implementer. That is rare.
@@ -54,8 +54,8 @@ Consequences for how you write a plan:
 **If you cannot write that level of detail, that is usually a planning gap — go back and ground the seam (`SKILL.md` Section 1), then write it.** The orchestrator's own judgment can absorb some ambiguity a directly-executing subagent could not, but an underspecified stage still costs more in orchestrator decomposition time and subagent rework than the planning effort saves.
 
 ```yaml
-# GOOD stage description — everything a sonnet subagent needs, handed to it
-# by the opus orchestrator; small enough to be ONE subagent's task
+# GOOD stage description — everything a haiku subagent needs, handed to it
+# by the stage orchestrator; small enough to be ONE subagent's task
 - id: add-retry-logic
   description: |
     Add retry logic to HttpClient in src/http/client.rs.
@@ -67,9 +67,12 @@ Consequences for how you write a plan:
        (client.rs:78-95) in a retry loop catching 429 and 5xx.
     3. Wire `pub mod retry;` into src/http/mod.rs.
     4. Use thiserror for errors, matching src/http/error.rs.
-    Spawn ONE loom-software-engineer (sonnet) subagent with this same detail;
+    Spawn ONE loom-software-developer (haiku) subagent (or one codex terra unit) with this same detail;
     then `loom check` for the gate; commit.
 ```
+
+Give this task to `loom-software-engineer` only if a decision stays open that the description
+cannot settle, such as how the retry budget interacts with streaming callers.
 
 **Size Claude assignments by cost.** About 400,000 tokens is a ceiling, not a target.
 Measured sonnet workers peak at a median of 86,000. Merge task B into worker A when B's turns
@@ -81,7 +84,7 @@ sizing uses the measured model rates, context and deadline in `codex-implementer
 
 **Estimate the critical path in minutes.** The slowest worker chain, plus the logic probe, plus one review round and its fixes; past 90 minutes the stage is split at a seam or its description says why not (`SKILL.md` Section 4).
 
-**Bookend defaults:** knowledge-bootstrap defaults to opus at medium effort, integration-verify to opus at xhigh effort — both omit `model`/`reasoning_effort` unless deliberately overridden (`SKILL.md` Section 4). knowledge-distill is the one exception whose default model is not opus: sonnet at high effort, single-agent with NO subagents.
+**Bookend defaults.** Knowledge-bootstrap and knowledge-distill default to sonnet at medium effort. Integration-verify defaults to sonnet at high effort. All three omit `model`/`reasoning_effort` unless deliberately overridden (`SKILL.md` Section 4). Knowledge-distill runs single-agent with NO subagents.
 
 ## Estimating a stage's context
 

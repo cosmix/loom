@@ -117,7 +117,7 @@ if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # he
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
 # ENFORCEMENT GATE passes: deny; else warn, and with no model requested rewrite to sonnet.
 # With an explicit `model` nothing is inherited; the message says so.
-TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-lead-engineer (opus, leads a sub-system team of at most 3) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / Explore'
+TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-lead-engineer (opus, leads a sub-system team of at most 3) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / Explore (haiku; sonnet to read behaviour)'
 if [[ -z "$MODEL_REQ" ]]; then
 	UNTYPED_MSG="Untyped spawn inherits the model of the spawning session. Use ${TYPED_AGENTS}. Pass \`model\` only to escalate, and record why."
 else
@@ -164,6 +164,9 @@ else
 	if resolve_defined_tier "$AGENT_TYPE_REQ"; then
 		DEFINED_TIER="$RESOLVED_TIER"
 		req_rank=$(tier_rank "$MODEL_REQ")
+		# Table-resolved Explore spans haiku (locate) and sonnet (read behaviour):
+		# only a model above sonnet is an escalation. A definition file keeps its tier.
+		if [[ "$AGENT_TYPE_REQ" == Explore && "$RESOLVE_SOURCE" == table ]]; then DEFINED_TIER="sonnet"; fi
 		def_rank=$(tier_rank "$DEFINED_TIER")
 		# -1 means "cannot compare" (e.g. a raw model id, not a tier name) -
 		# never warn on an unresolvable comparison, only on a proven escalation.

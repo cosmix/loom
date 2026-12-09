@@ -54,7 +54,7 @@ loom:
         directory scaffold and source graph are created automatically at loom init and
         at run startup, so this stage exists to write CONTENT, never to create the
         directory or seed it from static analysis.
-        Spawn parallel Explore subagents (entry-points, patterns, conventions),
+        Spawn parallel Explore subagents (`model: sonnet`; entry-points, patterns, conventions),
         each returning loom knowledge update commands. Review mistakes.md first.
         TIER ROUTING: findings ~40 lines or fewer go inline in the tier-1 file;
         larger findings go via loom knowledge update <category>/<slug> with a

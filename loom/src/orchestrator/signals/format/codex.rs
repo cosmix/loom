@@ -47,7 +47,7 @@ fn push_codex_intro(content: &mut String, implementers: &Implementers) {
             "This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -\n\
              list order means nothing. Codex takes straightforward, well-specified pieces when its\n\
              quota has room (terra: implementation, integration tests, boilerplate, scaffolding, simple\n\
-             unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna:\n\
+             unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna and astra:\n\
              only when the user or plan asks); Claude takes the rest.\n\
              Codex for one file set and loom-software-engineer (sonnet) for another in one stage is\n\
              the intended shape, not a contradiction.\n\

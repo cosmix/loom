@@ -63,7 +63,7 @@ fn the_session_brief_delegates_exploration() {
         "`Explore`",
         "model: haiku",
         "model: sonnet",
-        "effort: high",
+        "effort: medium",
         "Never sweep the codebase yourself",
     ] {
         assert!(body.contains(needle), "{SECTION:?} lacks {needle:?}");
@@ -78,7 +78,7 @@ fn the_plan_writer_states_the_same_rule() {
         "loom knowledge context --query",
         "loom map",
         "model: haiku",
-        "effort: high",
+        "effort: medium",
         "never sweeps the codebase itself",
     ] {
         assert!(

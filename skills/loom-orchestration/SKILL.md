@@ -39,8 +39,9 @@ session ID in `.loom/work/signals/`, scan for `EXECUTION PLAN` blocks, and spawn
 no signal, ask the user.
 
 Exploration beyond one graph lookup or one ranged read always goes to an `Explore` subagent with a
-concrete question and a bounded report: `model: haiku` to locate, the default sonnet when the
-answer needs reading behavior, both at `effort: high`. A main session on opus or fable never
+concrete question and a bounded report: `model: haiku` to locate (an omitted `model` gets haiku),
+`model: sonnet` when the answer needs reading behavior, both at `effort: medium`; `effort: high`
+only to trace concurrency or a state machine. A main session on opus or fable never
 sweeps the codebase itself: it reads the cheaper tiers' conclusions with `file:line` evidence.
 
 ## Rule 4 — Commit and complete
@@ -125,7 +126,7 @@ COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - You own ONE territory: [TERRITORY]. Never touch files outside it.
 - Partition your territory into DISJOINT worker file sets - shared writes = LOST WORK
 - Spawn workers via the Task tool BY AGENT TYPE (loom-software-developer = haiku; loom-software-engineer = sonnet; loom-senior-software-engineer = opus) and never pass `name`; include the WORKER PREAMBLE as the first lines of EVERY worker prompt; spawn independent workers in ONE message
-- Never sweep the codebase yourself: reading past one graph lookup or one ranged read goes to `Explore` (`model: haiku` to locate, sonnet to read behaviour, `effort: high`)
+- Never sweep the codebase yourself: reading past one graph lookup or one ranged read goes to `Explore` (`model: haiku` to locate, `model: sonnet` to read behaviour, `effort: medium`)
 - Workers NEVER spawn subagents - LEAVES in loom's 2-level tree
 - Delegate implementation; write at most small glue/fixes within your territory
 - Compile freely. Test workers' code and module when confident it is ready; never the full suite. The gate runs it. Integration-verify full runs use `loom check integration-verify [--criterion <n>]`, never a bare runner. The main agent fixes.
@@ -169,18 +170,19 @@ After each wave of workers returns, the main agent compiles the tree once before
    the subagent typically finishes under about 400,000 tokens, and never split
    below what that needs: every extra spawn pays the boot cost again. Pick PER
    SUBAGENT by what that piece needs, never once for the whole stage, and
-   default downward. HAIKU (loom-software-developer, effort high): a piece
-   that is extremely simple, or whose brief is highly detailed — files,
-   exact change and acceptance stated. Never haiku: an open decision, a bug
-   of unknown cause, concurrency, security-sensitive code, a data-loss path.
-   Exploration beyond one graph lookup or one ranged read goes to `Explore` at
-   `effort: high`, never to a main session on opus or fable: `model: haiku` for
-   locate-only sweeps (paths, symbols, call sites, where a string occurs), the
-   default sonnet when the answer requires reading behavior. CODEX (effort high)
+   default downward. HAIKU (loom-software-developer, effort high; pass
+   `effort: medium` for mechanical edits): the default for a piece whose brief
+   settles every decision — files, visibility, exact change, check command.
+   Never haiku: an open decision, a bug of unknown cause, concurrency,
+   security-sensitive code, a data-loss path, stateful git or server
+   verification. Exploration beyond one graph lookup or one ranged read goes to
+   `Explore` as Session start says, never to a main session on opus or fable.
+   CODEX (effort high)
    takes straightforward, well-specified implementation (one concern, pinned
    interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
    codex in implementers, the lane is available and quota has
-   room; a unit the plan marks algorithmically hard runs at xhigh. No lane is
+   room; a unit the plan marks algorithmically hard runs at xhigh, boilerplate
+   and wiring at medium. No lane is
    first or default; list order means nothing. Codex may take a
    bounded exploratory piece: one that explores an unfamiliar path inside the
    files it owns, using the navigation kit, with pinned interfaces, an equivalent
@@ -189,12 +191,14 @@ After each wave of workers returns, the main agent compiles the tree once before
    planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6-luna only when the user or the plan asks. Otherwise
+   failed once; gpt-6.2-astra or gpt-6-luna only when the user or the plan
+   asks. Otherwise
    terra- and sol-tier work goes to sonnet, and boilerplate and simple unit
-   tests to haiku. SONNET (loom-software-engineer): pieces that need open-ended
-   exploration across modules, debugging, or the initial iteration on failing
-   tests, or are too large to brief in that detail. A piece between sonnet and
-   opus goes to sonnet.
+   tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   `effort: high` to debug or converge failing tests): pieces that need
+   open-ended exploration across modules, debugging, or the initial iteration
+   on failing tests, or are too large to brief in that detail. A piece between
+   sonnet and opus goes to sonnet.
    OPUS (loom-senior-software-engineer, effort medium)
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
@@ -203,7 +207,7 @@ After each wave of workers returns, the main agent compiles the tree once before
    piece, and escalate only on a failed fix; code codex wrote goes to
    `loom-software-engineer` and never back to codex), and no mainstream feature
    code. The
-   orchestrator passes no `effort` on a first attempt. LEAD
+   orchestrator passes no `effort` to opus on a first attempt. LEAD
    (loom-lead-engineer, opus, effort medium) owns one self-contained
    sub-system whose 2-3 narrow pieces span files and share a design decision
    not yet settled: it designs it, briefs at most 3 typed subagents and

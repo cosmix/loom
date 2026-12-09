@@ -32,7 +32,7 @@ const PROCEDURE: &str = "\
 
 1. Read `{KNOWLEDGE}INDEX.md` and the tier-1 files.
 2. Group the work-set clusters into at most 6 assignments of at most about 120 files each, keeping neighbouring directories together. If more work remains, run another wave after the first returns.
-3. Spawn one `Explore` subagent per assignment, all in one message. Each explores its clusters with `loom map --outline <file>`, `loom map --impact <symbol|path>` and `loom map --find-all <symbol>` before opening files. Each RETURNS proposed entries (target file, heading, body, evidence `path:line`) and does NOT write knowledge itself.
+3. Spawn one `Explore` subagent per assignment with `model: sonnet` and `effort: medium`, all in one message. Each explores its clusters with `loom map --outline <file>`, `loom map --impact <symbol|path>` and `loom map --find-all <symbol>` before opening files. Each RETURNS proposed entries (target file, heading, body, evidence `path:line`) and does NOT write knowledge itself.
 4. Merge the proposals: drop duplicates, add cross-cluster links, decide tier routing, then write with the loom knowledge CLI.
 5. Fill every tier-1 gap listed above.
 6. Run `loom knowledge check`; fix any issue you introduced.

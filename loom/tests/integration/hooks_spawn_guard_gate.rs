@@ -135,12 +135,21 @@ fn first_spawn_of_a_session_carries_the_skill_advisory_once() {
 }
 
 #[test]
-fn explore_without_definition_resolves_builtin_sonnet() {
+fn explore_without_definition_resolves_builtin_haiku() {
+    assert_builtin_model("Explore", "haiku");
+}
+
+#[test]
+fn claude_code_guide_without_definition_resolves_builtin_sonnet() {
+    assert_builtin_model("claude-code-guide", "sonnet");
+}
+
+fn assert_builtin_model(agent: &str, expected: &str) {
     let (_temp, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     let out = gated_task(
         &hook,
-        json!({"subagent_type": "Explore"}),
+        json!({"subagent_type": agent}),
         cwd.path(),
         home.path(),
         work.path(),
@@ -150,8 +159,46 @@ fn explore_without_definition_resolves_builtin_sonnet() {
     let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
     assert_eq!(
         get_str(&value, &["hookSpecificOutput", "updatedInput", "model"]),
-        Some("sonnet")
+        Some(expected)
     );
+}
+
+/// Run an `Explore` spawn with an explicit `model`; return the escalation
+/// warning text, if any.
+fn explore_escalation_warning(model: &str, definition: Option<&str>) -> Option<String> {
+    let (_temp, hook) = setup_hook();
+    let (home, cwd, work) = (temp(), temp(), temp());
+    if let Some(tier) = definition {
+        write_agent_def(cwd.path(), "Explore", tier);
+    }
+    let input = json!({
+        "subagent_type": "Explore", "model": model,
+        "prompt": format!("{PREAMBLE_LINE}\nlocate the symbol"),
+    });
+    let out = gated_task(&hook, input, cwd.path(), home.path(), work.path());
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    if out.stdout.trim().is_empty() {
+        return None;
+    }
+    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
+    get_str(&v, &["hookSpecificOutput", "additionalContext"])
+        .filter(|ctx| ctx.contains("escalation"))
+        .map(str::to_owned)
+}
+
+#[test]
+fn explore_sonnet_is_not_an_escalation_but_opus_is() {
+    assert_eq!(explore_escalation_warning("sonnet", None), None);
+    assert_eq!(explore_escalation_warning("haiku", None), None);
+    let warn = explore_escalation_warning("opus", None).expect("opus on Explore warns");
+    assert!(warn.contains("LOOM_HOOK_WARN:"), "ctx={warn}");
+}
+
+#[test]
+fn explore_definition_tier_still_warns_on_sonnet() {
+    let warn = explore_escalation_warning("sonnet", Some("haiku"))
+        .expect("sonnet above a defined haiku Explore warns");
+    assert!(warn.contains("LOOM_HOOK_WARN:"), "ctx={warn}");
 }
 
 #[test]
