@@ -30,3 +30,51 @@ fn an_unresolved_package_import_is_a_note_while_bound_tests_run() {
         )]
     );
 }
+
+/// `add` called only inside `assert_eq!`: the macro's arguments are raw tokens,
+/// and the Rust extractor still records the call.
+const CALL_IN_ASSERT: &str =
+    "use super::*;\n\n#[test]\nfn adds_in_unit() {\n    assert_eq!(add(1, 1), 2);\n}\n";
+
+/// `add` named only inside `stringify!`, which never runs it.
+const NAME_IN_STRINGIFY: &str = "use super::*;\n\n#[test]\nfn adds_in_unit() {\n    \
+                                 assert!(!stringify!(add(1, 1)).is_empty());\n}\n";
+
+#[test]
+fn a_test_calling_a_changed_function_inside_an_assert_is_selected() {
+    let temp = repo_with_base(
+        ("Cargo.toml", CARGO_TOML),
+        Some(("src/lib_tests.rs", CALL_IN_ASSERT)),
+    );
+    let root = temp.path().canonicalize().unwrap();
+    let recorder = Recorder::default();
+
+    select_after_changing_add(&root, &recorder);
+
+    let commands = recorder.commands.into_inner();
+    assert_eq!(commands.len(), 1, "{commands:?}");
+    assert!(
+        commands[0].0.contains("tests::adds_in_unit"),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn a_test_naming_a_changed_function_only_inside_stringify_is_not_selected() {
+    let temp = repo_with_base(
+        ("Cargo.toml", CARGO_TOML),
+        Some(("src/lib_tests.rs", NAME_IN_STRINGIFY)),
+    );
+    let root = temp.path().canonicalize().unwrap();
+    let recorder = Recorder::default();
+
+    select_after_changing_add(&root, &recorder);
+
+    let commands = recorder.commands.into_inner();
+    assert_eq!(commands.len(), 1, "{commands:?}");
+    assert!(
+        commands[0].0.contains("add_tests::adds_two"),
+        "{commands:?}"
+    );
+    assert!(!commands[0].0.contains("adds_in_unit"), "{commands:?}");
+}

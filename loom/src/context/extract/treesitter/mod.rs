@@ -32,7 +32,7 @@
 //! | `@definition.qualifier` | in a definition match: a qualifier written on the definition (`W` in C++ `void W::run()`), inserted into its scope before its name |
 //! | `@import.path`          | the module path of an import statement             |
 //! | `@import.statement`     | the whole import statement; with the path it goes to [`QueryHarness::import_bindings`] |
-//! | `@call.name`            | the callee at a call site, bare or qualified       |
+//! | `@call.name`            | the callee at a call site, bare or qualified; [`QueryHarness::call_symbol`] may rewrite or drop it |
 //! | `@call.receiver`        | in a `@call.name` match: the receiver of a member call |
 //! | `@reference.name`       | a non-call use that becomes a `References` edge    |
 //!
@@ -49,7 +49,7 @@ use anyhow::{anyhow, Result};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use tree_sitter::{Language, Parser, Query, Tree};
+use tree_sitter::{Language, Node, Parser, Query, Tree};
 
 use super::dialect::dialect_by_id;
 use super::{ExtractorIdentity, FileExtraction};
@@ -65,7 +65,7 @@ mod receiver_context;
 
 use binding::BindingRules;
 use build::build;
-use collect::{collect, first_error};
+use collect::{collect, first_error, node_text};
 
 /// Everything a language contributes to the shared walk.
 pub trait QueryHarness {
@@ -128,6 +128,20 @@ pub trait QueryHarness {
     /// default: such a call stays unbound, like a call on any other receiver.
     fn top_level_self(&self) -> bool {
         false
+    }
+
+    /// The symbol a `@call.name` capture stands for, or `None` to drop the
+    /// match's call. `receiver` is the match's `@call.receiver` node, when it
+    /// has one. The default is the capture's text, which the walk then
+    /// normalizes; a grammar whose query also matches things that only look
+    /// like a call (Rust's macro arguments are raw tokens) decides here.
+    fn call_symbol(
+        &self,
+        name: Node<'_>,
+        _receiver: Option<Node<'_>>,
+        bytes: &[u8],
+    ) -> Option<String> {
+        Some(node_text(name, bytes))
     }
 }
 

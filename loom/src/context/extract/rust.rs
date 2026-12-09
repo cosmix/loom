@@ -9,6 +9,7 @@ use crate::context::extract::{
 use crate::context::source_graph::{ImportBinding, NodeLanguage, SourceNodeKind, Span};
 
 mod imports;
+pub(crate) mod macro_calls;
 
 /// Extracts Rust declarations, `use` paths, and calls.
 ///
@@ -18,9 +19,17 @@ mod imports;
 /// path as written, minus any turbofish, so resolution can try the qualified
 /// spelling before it falls back to the bare name.
 ///
-/// It deliberately does not model closures, macros, cross-file resolution, or
-/// the semantic relationships implied by traits and implementations; the
-/// shared query harness records only syntactic containment and local calls.
+/// A call inside the arguments of a macro that evaluates them (`assert_eq!`,
+/// `vec!`, `println!` and the rest of `macro_calls::EVALUATING_MACROS`) is a
+/// call like any other, except that a turbofish call there is not recorded.
+/// The grammar gives those arguments as raw tokens, so `macro_calls` reads the
+/// tokens around a name to tell a call from a name that only looks like one.
+/// A macro that takes tokens without running them (`stringify!`, a project's
+/// own macro, `macro_rules!` bodies, attributes) yields no call.
+///
+/// It deliberately does not model closures, cross-file resolution, or the
+/// semantic relationships implied by traits and implementations; the shared
+/// query harness records only syntactic containment and local calls.
 pub struct RustExtractor;
 
 impl RustExtractor {
@@ -133,6 +142,21 @@ const QUERY: &str = r#"
     function: (field_expression
       value: (_) @call.receiver
       field: (field_identifier) @call.name)))
+
+; A macro's arguments are raw tokens, so a call inside one is an identifier
+; followed by a parenthesised `token_tree`. These patterns over-match (`a && (b)`,
+; an attribute's `not(test)`); `RustExtractor::call_symbol` keeps the real calls.
+(token_tree
+  (identifier) @call.name
+  .
+  (token_tree))
+
+(token_tree
+  (_) @call.receiver
+  .
+  (identifier) @call.name
+  .
+  (token_tree))
 "#;
 
 impl QueryHarness for RustExtractor {
@@ -149,8 +173,17 @@ impl QueryHarness for RustExtractor {
             dialect: "rust",
             grammar_version: "0.24.2",
             query_digest: crate::context::source_graph::body_hash(QUERY.as_bytes()),
-            extractor_version: 6,
+            extractor_version: 7,
         }
+    }
+
+    fn call_symbol(
+        &self,
+        name: tree_sitter::Node<'_>,
+        receiver: Option<tree_sitter::Node<'_>>,
+        bytes: &[u8],
+    ) -> Option<String> {
+        macro_calls::call_symbol(name, receiver, bytes)
     }
 
     fn node_language(&self) -> NodeLanguage {
@@ -220,3 +253,7 @@ mod tests_imports;
 #[cfg(test)]
 #[path = "rust/tests_impls.rs"]
 mod tests_impls;
+
+#[cfg(test)]
+#[path = "rust/tests_macros.rs"]
+mod tests_macros;

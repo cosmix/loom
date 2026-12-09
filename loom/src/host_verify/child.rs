@@ -16,7 +16,7 @@ use anyhow::{bail, ensure, Context, Result};
 use super::child_policy::{check_cache_policy, explicit_policy};
 use super::child_progress::acceptance_label;
 pub(super) use super::child_progress::Progress;
-use super::{child_base, child_complete, child_contracts, digest, freeze, store};
+use super::{child_base, child_complete, child_contracts, child_kept, digest, freeze, store};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
 use crate::fs::stage_store::load_stage;
 use crate::git::worktree::WorktreeGit;
@@ -90,7 +90,8 @@ fn record_groups(work_dir: &Path, stage_id: &str, job_id: &str) -> SpawnObserver
 }
 
 /// The check pipeline. `Ok(Some(change))` names how the tree changed while
-/// the criteria ran.
+/// the criteria ran. A check of a stage that keeps passes records them
+/// (`child_kept`).
 fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Result<Option<String>> {
     let stage = load_stage(&record.stage_id, work_dir)
         .with_context(|| format!("Failed to load stage '{}'", record.stage_id))?;
@@ -115,18 +116,38 @@ fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Resul
             progress,
         );
     }
-    let only = record.criteria.clone().map(BTreeSet::from_iter);
     let config = completion_config(&stage, &tree, work_dir, cache, progress)?;
-    run_configured(&stage, &tree, &config.with_only(only))?;
+    let job = child_kept::CheckJob {
+        work_dir,
+        record,
+        stage: &stage,
+        tree: &tree,
+        cache,
+        config: &config,
+    };
+    child_kept::record_check_passes(&job, progress, || run_check(&job, progress, &goal))
+}
+
+/// A check's acceptance, and for a run of every criterion its goal-backward
+/// checks, contracts and integrity gate. `Ok(Some(change))` names how the
+/// tree changed while they ran.
+fn run_check(
+    job: &child_kept::CheckJob<'_>,
+    progress: &Progress,
+    goal: &LoadedGoal,
+) -> Result<Option<String>> {
+    let (stage, tree, record, work_dir) = (job.stage, job.tree, job.record, job.work_dir);
+    let only = record.criteria.clone().map(BTreeSet::from_iter);
+    run_configured(stage, tree, &job.config.clone().with_only(only))?;
     progress.take_failure()?;
     // The goal-backward checks and the contracts belong to a run of every criterion.
     if record.criteria.is_none() {
         if goal.has_checks() {
-            run_goal(&stage, &tree, progress, &goal)?;
+            run_goal(stage, tree, progress, goal)?;
         }
-        child_contracts::run_full(&stage, &tree, work_dir, explicit_policy(cache), progress)?;
+        child_contracts::run_full(stage, tree, work_dir, explicit_policy(job.cache), progress)?;
         progress.take_failure()?;
-        if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, &stage) {
+        if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, stage) {
             let outcome = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
             progress.record(outcome, None);
         }

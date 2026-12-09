@@ -56,7 +56,7 @@ fn gate_block_and_orchestration_skill_state_the_check_flow() {
     }
 }
 
-/// Completion runs every criterion itself, so the standard signal and the
+/// Completion verifies every criterion itself, so the standard signal and the
 /// orchestration skill both forbid a `loom check` after the last review round.
 #[test]
 fn signal_and_skill_forbid_a_check_before_completion() {

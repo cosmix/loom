@@ -109,3 +109,23 @@ fn a_multi_start_walk_of_depth_zero_builds_nothing_and_reaches_nothing() {
     assert!(all.hits.is_empty());
     assert_eq!(ImpactOptions::index_builds(), before);
 }
+
+#[test]
+fn independent_groups_share_one_index_and_preserve_each_result() {
+    let graph = web();
+    let starts = [f("c"), f("d"), f("x")];
+    let groups = vec![
+        vec![starts[0].as_str()],
+        vec![&starts[1], &starts[2]],
+        vec![],
+    ];
+    let options = unbounded(true);
+    let before = ImpactOptions::index_builds();
+    let results = options.impact_from_each(&graph, &groups);
+    assert_eq!(ImpactOptions::index_builds() - before, 1);
+    let expected: Vec<_> = groups
+        .iter()
+        .map(|ids| options.impact_from(&graph, ids))
+        .collect();
+    assert_eq!(results, expected);
+}

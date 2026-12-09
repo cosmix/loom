@@ -297,6 +297,19 @@ fn a_passed_full_check_says_not_to_run_it_again() {
 }
 
 #[test]
+fn completion_is_described_as_verifying_every_criterion() {
+    let work = TempDir::new().unwrap();
+    record_round(work.path());
+    let line = step(&CheckSelection::All, JobState::Passed, &[]).unwrap();
+    let refusal_text = refused(work.path(), &CheckSelection::All, false).expect("refused");
+
+    assert!(line.contains("verifies every criterion"), "{line}");
+    assert!(line.contains("version 2"), "{line}");
+    assert!(!line.contains("unchanged tree"), "{line}");
+    assert!(!refusal_text.contains("unchanged tree"), "{refusal_text}");
+}
+
+#[test]
 fn a_failed_check_names_the_failed_criteria_for_one_fix_worker() {
     let outcomes = [
         outcome("acceptance-0", true),

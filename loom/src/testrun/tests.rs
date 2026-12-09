@@ -283,3 +283,47 @@ fn compile_rejected_defaults_to_build_failed() {
     let failing = out("> Task :test FAILED\n3 tests completed, 1 failed\n");
     assert!(!gradle.compile_rejected(&failing));
 }
+
+/// A runner whose output loom cannot read test by test, or whose command
+/// loom cannot match to the gate's, keeps the fail-closed defaults: only
+/// `cargo-test` vouches, so every other runner's criteria run at completion.
+#[test]
+fn only_cargo_test_gives_run_evidence() {
+    let simplest = [
+        ("cargo-nextest", "cargo nextest run"),
+        ("go-test", "go test"),
+        ("pytest", "pytest"),
+        ("unittest", "unittest"),
+        ("vitest", "vitest"),
+        ("jest", "jest"),
+        ("mocha", "mocha"),
+        ("bun-test", "bun test"),
+        ("node-test", "node --test"),
+        ("gradle", "gradle test"),
+        ("maven", "mvn test"),
+        ("sbt", "sbt test"),
+        ("dotnet-test", "dotnet test"),
+        ("rspec", "rspec"),
+        ("minitest", "rake test"),
+        ("phpunit", "phpunit"),
+        ("pest", "pest"),
+        ("swift-test", "swift test"),
+        ("mix-test", "mix test"),
+        ("ctest", "ctest"),
+        ("dart-test", "dart test"),
+        ("flutter-test", "flutter test"),
+    ];
+    let empty = RunOutput {
+        stdout: "",
+        stderr: "",
+        exit_code: Some(0),
+    };
+    assert_eq!(simplest.len() + 1, registry::all().len());
+    for (name, command) in simplest {
+        let adapter = registry::by_name(name).expect("registered");
+        let argv = words(command);
+        assert!(adapter.recognizes(&argv), "{name} recognises {command}");
+        assert!(!adapter.selection_equivalent(&argv), "{name}");
+        assert_eq!(adapter.passed_tests(&empty), None, "{name}");
+    }
+}

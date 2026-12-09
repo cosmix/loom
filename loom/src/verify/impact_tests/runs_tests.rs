@@ -166,7 +166,14 @@ fn cached_zero_test_tail(tests_executed: Option<u64>) -> ProbeRun {
 fn a_cached_pass_is_judged_by_its_recorded_count() {
     let run = cached_zero_test_tail(Some(3));
     let verdict = judge("cargo test x".to_string(), cargo(), &run);
-    assert!(matches!(verdict, Run::Passed { note: None, .. }));
+    assert!(matches!(
+        verdict,
+        Run::Passed {
+            note: None,
+            passed: None,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -390,4 +397,19 @@ fn an_incomplete_failing_capture_keeps_the_bind_note() {
         let note = failure.note.unwrap_or_default();
         assert_eq!(note.contains("allow_local_binding"), refused, "{note}");
     }
+}
+
+#[test]
+fn a_name_shared_by_two_selected_binaries_is_ambiguous_evidence() {
+    let targets = ["tests/one.rs", "tests/two.rs"].map(|file| TestTarget {
+        file: file.into(),
+        name: Some("same".into()),
+    });
+    let passed = unambiguous_passes(
+        Path::new("pkg"),
+        "cargo-test",
+        &targets,
+        vec!["same".into()],
+    );
+    assert_eq!(passed.count(), 0);
 }

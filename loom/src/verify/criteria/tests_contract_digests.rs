@@ -1,6 +1,7 @@
 //! [`contract_digests`] gives each criterion the digest of the contract the
-//! runner would run it under. The pass cache refuses a command outside a git
-//! checkout, so each test runs in one.
+//! runner would run it under, [`execution_digests`] the digest of the
+//! execution identity the pass cache binds. The pass cache refuses a command
+//! outside a git checkout, so each test runs in one.
 
 use std::path::Path;
 use std::time::Duration;
@@ -8,8 +9,9 @@ use std::time::Duration;
 use super::config::CriteriaConfig;
 use super::confine::resolve_confinement;
 use super::runner::{expanded_setup, prepare_criterion};
-use super::runner_digests::contract_digests;
+use super::runner_digests::{contract_digests, execution_digests};
 use crate::models::stage::{AcceptanceCriterion, CommandConfinement, Stage};
+use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 use crate::test_git::TestRepo;
 use crate::verify::context::CriteriaContext;
 
@@ -96,4 +98,44 @@ fn a_criterion_the_pass_cache_refuses_has_no_digest() {
 
     assert!(found[0].is_some());
     assert_eq!(found[1..], [None, None, None]);
+}
+
+fn confined_stage(commands: &[&str]) -> Stage {
+    let mut stage = stage_with(commands, 2);
+    stage.sandbox.command_confinement = Some(CommandConfinement::Confined);
+    stage
+}
+
+#[test]
+fn an_inherited_confinement_has_no_execution_digest() {
+    let dir = checkout();
+    let stage = stage_with(&["true"], 2);
+    let config = CriteriaConfig::default();
+    assert!(digests(&stage, dir.path(), &config)[0].is_some());
+    assert_eq!(execution_digests(&stage, Some(dir.path()), &config), [None]);
+}
+
+#[test]
+#[serial_test::serial]
+fn the_execution_digest_is_stable_and_moves_with_the_environment() {
+    if skip_unless(
+        confined_commands_runnable(),
+        "the_execution_digest_is_stable_and_moves_with_the_environment",
+        "loom's confinement cannot start here",
+    ) {
+        return;
+    }
+    let (dir, other) = (checkout(), checkout());
+    let stage = confined_stage(&["true", "git status"]);
+    let config = CriteriaConfig::default();
+
+    let first = execution_digests(&stage, Some(dir.path()), &config);
+    let again = execution_digests(&stage, Some(dir.path()), &config);
+    // The confined environment sets `TMPDIR` to the working directory.
+    let moved = execution_digests(&stage, Some(other.path()), &config);
+
+    assert!(first[0].is_some(), "{first:?}");
+    assert_eq!(first[1], None, "a criterion the pass cache refuses");
+    assert_eq!(first, again);
+    assert_ne!(first[0], moved[0]);
 }

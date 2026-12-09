@@ -230,4 +230,18 @@ pub trait TestRunnerAdapter: Sync {
     fn failed_tests(&self, _out: &RunOutput<'_>) -> Option<Vec<String>> {
         None
     }
+
+    /// The names of the tests this output reports as run and passed, in the form
+    /// `select_command` takes them; `None` when the adapter cannot tell.
+    fn passed_tests(&self, _out: &RunOutput<'_>) -> Option<Vec<String>> {
+        None
+    }
+
+    /// Whether the command the impact-selected tests gate builds from this adapter
+    /// stands in for `argv`: same build configuration, same environment, no test the
+    /// gate's command would leave out for a reason other than its name. `false`
+    /// unless the adapter is sure.
+    fn selection_equivalent(&self, _argv: &[String]) -> bool {
+        false
+    }
 }

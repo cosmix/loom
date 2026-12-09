@@ -278,6 +278,31 @@ impl ImpactOptions {
             return bound(Vec::new(), self);
         }
         let (nodes, reverse) = index(graph, self);
+        self.walk(start_ids, &nodes, &reverse)
+    }
+
+    /// Walk each group independently over one shared graph index.
+    pub fn impact_from_each(
+        &self,
+        graph: &ResolvedGraph,
+        groups: &[Vec<&str>],
+    ) -> Vec<ImpactResult> {
+        if self.max_depth == 0 || groups.is_empty() {
+            return groups.iter().map(|_| bound(Vec::new(), self)).collect();
+        }
+        let (nodes, reverse) = index(graph, self);
+        groups
+            .iter()
+            .map(|ids| self.walk(ids, &nodes, &reverse))
+            .collect()
+    }
+
+    fn walk<'a>(
+        &self,
+        start_ids: &[&'a str],
+        nodes: &Nodes<'a>,
+        reverse: &Reverse<'a>,
+    ) -> ImpactResult {
         let mut walk = Walk {
             starts: start_ids.iter().copied().collect(),
             hits: Vec::new(),
@@ -286,7 +311,7 @@ impl ImpactOptions {
 
         let mut frontier: Frontier<'_> = walk.starts.iter().map(|id| (*id, None)).collect();
         for depth in 1..=self.max_depth {
-            let next = walk.expand(&frontier, depth, &reverse, &nodes, self);
+            let next = walk.expand(&frontier, depth, reverse, nodes, self);
             if next.is_empty() {
                 break;
             }

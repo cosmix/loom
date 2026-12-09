@@ -1,7 +1,8 @@
 //! When a standard stage's session may run `loom check`, and what the check
 //! tells it to do next. A stage keeps one full check, run beside the final
-//! review round; `loom stage complete` runs every criterion itself and reuses
-//! passes on an unchanged tree. Two refusals enforce that before a new request
+//! review round; `loom stage complete` verifies every criterion itself: it runs
+//! again what a change since that check can affect and, in a version 2 plan,
+//! keeps the test passes the impact-selected tests vouch for. Two refusals enforce that before a new request
 //! ticket is written, and `--force` overrides both:
 //!
 //! - a worker of the session other than a reviewer has not returned (a check
@@ -39,7 +40,8 @@ pub(super) const REFUSED_EXIT: i32 = 3;
 
 const FULL_PASSED: &str = "Next: these passes are stored for this tree. Do not run loom check \
      again. Fix review findings if any, then loom stage commit and loom stage complete, which \
-     runs every criterion and reuses passes on an unchanged tree.";
+     verifies every criterion: it runs again what a change since this check can affect and, in a \
+     version 2 plan, keeps the test passes the impact-selected tests vouch for.";
 
 const SELECTION_PASSED: &str = "Next: selected criteria pass. Do not run a full loom check; \
      continue to the re-review, then loom stage commit and loom stage complete.";
@@ -79,9 +81,8 @@ pub(super) fn refusal(
     if matches!(selection, CheckSelection::All) && round_recorded(work_dir, stage_id) {
         return Some(format!(
             "loom check refused: a review round is recorded for stage '{stage_id}', so the full \
-             gate now belongs to `loom stage complete {stage_id}`. It runs every criterion on \
-             the final tree and reuses passes on an unchanged tree. Re-check only the criteria \
-             that failed: loom check {stage_id} --criterion <n>. Rounds left from an earlier \
+             gate now belongs to `loom stage complete {stage_id}`. It verifies every criterion \
+             on the final tree. Re-check only the criteria that failed: loom check {stage_id} --criterion <n>. Rounds left from an earlier \
              attempt of this stage are the case for --force."
         ));
     }

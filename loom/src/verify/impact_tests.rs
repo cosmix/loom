@@ -32,7 +32,9 @@ pub(crate) mod base;
 mod base_contract_tests;
 #[cfg(test)]
 mod bind_refusal_contract_tests;
+mod changes;
 mod failure;
+mod inconclusive;
 mod libtest;
 mod observed;
 mod reach;
@@ -49,7 +51,6 @@ use std::time::Duration;
 use crate::context::graph_store::ResolvedGraph;
 use crate::context::source_graph::{file_node_id, SourceNode, SourceNodeKind};
 use crate::context::worktree_graph::{build_for_worktree, WorktreeGraph};
-use crate::git::changes::{changes_since, merge_base};
 use crate::models::stage::{CommandConfinement, Stage};
 use crate::skills::project::ProjectProfile;
 use crate::testrun::{registry, SelectionNames, TestRunnerAdapter, TestTarget};
@@ -57,13 +58,15 @@ use crate::verify::contracts::{normalize, owning_package};
 use crate::verify::criteria::{
     plan_local_binding, CachePolicy, CriteriaConfig, CriteriaProbe, ProbeRunner,
 };
-use crate::verify::review::fingerprint::{checkout_git, local_git};
+use crate::verify::review::fingerprint::checkout_git;
 
 pub(in crate::verify) use accepted::ACCEPTED_FILE;
 pub use accepted::{load_accepted, AcceptedFailure, AcceptedImpact};
+pub use changes::stage_changes;
 pub use failure::check_failure_id;
 pub(crate) use failure::selection_digest;
 pub use observed::{load_observed, record_observed, ObservedImpact};
+pub use reach::vouch::{vouchable, Witnesses};
 pub(crate) use replay::{Replay, ReplayPlan};
 pub use report::ImpactTestsFailed;
 
@@ -77,6 +80,7 @@ pub(crate) fn observed_impact(error: &anyhow::Error) -> ObservedImpact {
 }
 
 use base::{BaseCriteria, BaseProbe};
+use changes::Changes;
 use libtest::{LibtestPath, LibtestPaths};
 use reach::{reached_test_nodes, TestNodes};
 use report::Report;
@@ -94,6 +98,8 @@ pub struct ImpactOutcome {
     pub ran: Vec<String>,
     /// Reached tests left unrun and runs that proved nothing, each with why.
     pub notes: Vec<String>,
+    /// Checkout-relative changed files vouched for, or None for an inconclusive run.
+    pub vouched: Option<BTreeSet<String>>,
 }
 
 /// The criteria configuration selections run under: the plan's confinement,
@@ -169,58 +175,11 @@ fn check(
     };
     let mut report = run_with(&check, &graph, &changes.paths)?;
     if let Some(note) = changes.note {
+        report.outcome.vouched = None;
         report.outcome.notes.push(note);
         report.outcome.notes.sort();
     }
     Ok(report)
-}
-
-/// Worktree-relative paths the stage changed since `git merge-base HEAD <target_branch>`,
-/// sorted: committed, staged, unstaged and untracked-not-ignored.
-pub fn stage_changes(worktree: &Path, target_branch: &str) -> Result<Vec<PathBuf>> {
-    Ok(merge_base_changes(worktree, target_branch)?.1)
-}
-
-/// The merge base [`stage_changes`] measures from, and those changes.
-fn merge_base_changes(worktree: &Path, target_branch: &str) -> Result<(String, Vec<PathBuf>)> {
-    let git = local_git(worktree)?;
-    let base = merge_base(&git, "HEAD", target_branch)
-        .with_context(|| format!("finding merge base with {target_branch}"))?;
-    let paths = changes_since(&git, &base, None)?;
-    Ok((base, paths.into_iter().map(PathBuf::from).collect()))
-}
-
-/// What the stage changed since its merge base with the target branch.
-struct Changes {
-    /// The merge base, or why it could not be found.
-    base: Result<String, String>,
-    paths: Vec<PathBuf>,
-    /// Why the listing fell back to the graph's own changes, if it did.
-    note: Option<String>,
-}
-
-impl Changes {
-    /// The [`stage_changes`] of the worktree at `root`. When they cannot be
-    /// listed, the files changed since the graph's nearest published base,
-    /// with a note.
-    fn list(root: &Path, graph: &WorktreeGraph, target_branch: &str) -> Self {
-        match merge_base_changes(root, target_branch) {
-            Ok((base, paths)) => Self {
-                base: Ok(base),
-                paths,
-                note: None,
-            },
-            Err(error) => Self {
-                base: Err(format!("{error:#}")),
-                paths: graph.changed.clone(),
-                note: Some(format!(
-                    "the stage's changes since its merge base with `{target_branch}` could not \
-                     be listed ({error:#}); selection uses the files changed since the nearest \
-                     published base"
-                )),
-            },
-        }
-    }
 }
 
 /// One impact check: the stage, where its selections run, and what judges a
@@ -234,13 +193,13 @@ struct Check<'a> {
 }
 
 fn run_with(check: &Check<'_>, graph: &WorktreeGraph, changed: &[PathBuf]) -> Result<Report> {
-    let Plan {
-        root,
-        groups,
-        notes,
-    } = plan(check.stage, check.working_dir, graph, changed)?;
-    let mut selection = Selection::new(&root, check.runner, notes);
-    for ((package, _), (adapter, targets)) in &groups {
+    let plan = plan(check.stage, check.working_dir, graph, changed)?;
+    let mut selection = Selection::new(&plan.root, check.runner, plan.notes);
+    // The change listing and the project profile must describe the same checkout.
+    selection.complete = plan.complete && plan.root == check.base.worktree;
+    selection.candidates = plan.candidates;
+    selection.names = plan.names;
+    for ((package, _), (adapter, targets)) in &plan.groups {
         selection.run_group(package, *adapter, targets);
     }
     Ok(Report::judge(selection, &check.accepted, &check.base))
@@ -253,6 +212,9 @@ fn run_with(check: &Check<'_>, graph: &WorktreeGraph, changed: &[PathBuf]) -> Re
 struct Plan {
     root: PathBuf,
     groups: Groups,
+    complete: bool,
+    candidates: Witnesses,
+    names: TargetNames,
     notes: BTreeSet<String>,
 }
 
@@ -265,6 +227,7 @@ fn plan(
     let profile = ProjectProfile::discover(working_dir);
     let contracts = contract_files(stage, working_dir, &profile.root)?;
     let reached = reached_test_nodes(&graph.graph, changed, &contracts);
+    let candidates = vouchable(graph, &profile.root, changed, &contracts);
     let mut notes: BTreeSet<String> = graph
         .degraded
         .iter()
@@ -281,8 +244,12 @@ fn plan(
              ambiguous call matched by name; {FULL_SUITE}"
         )
     }));
-    let groups = group_targets(&graph.graph, &profile, &reached.selected, &mut notes);
+    let (groups, names, complete) =
+        group_targets(&graph.graph, &profile, &reached.selected, &mut notes);
     Ok(Plan {
+        complete: complete && graph.degraded.is_none(),
+        candidates,
+        names,
         root: profile.root,
         groups,
         notes,
@@ -307,13 +274,23 @@ fn contract_files(stage: &Stage, working_dir: &Path, root: &Path) -> Result<BTre
 /// Targets keyed by package directory and runner name, with that runner.
 type Groups = BTreeMap<(PathBuf, &'static str), (&'static dyn TestRunnerAdapter, Vec<TestTarget>)>;
 
+type TargetName = (PathBuf, &'static str, String);
+struct WitnessTarget {
+    file: String,
+    name: Option<TargetName>,
+}
+
+type TargetNames = BTreeMap<String, WitnessTarget>;
+
 /// Reached nodes as runner targets, grouped by the runner of their package.
 fn group_targets(
     graph: &ResolvedGraph,
     profile: &ProjectProfile,
     reached: &TestNodes<'_>,
     notes: &mut BTreeSet<String>,
-) -> Groups {
+) -> (Groups, TargetNames, bool) {
+    let mut complete = true;
+    let mut names = TargetNames::new();
     let packages = profile.package_details();
     let mut paths = LibtestPaths::new(graph, &profile.root);
     let mut groups = Groups::new();
@@ -322,14 +299,23 @@ fn group_targets(
         let owner = owning_package(&packages, Path::new(&file))
             .and_then(|package| Some((package, registry::by_name(package.runner?)?)));
         let Some((package, adapter)) = owner else {
+            complete = false;
             notes.insert(format!(
                 "no test runner is detected for the package of {file}; {FULL_SUITE}"
             ));
             continue;
         };
         let Some(target) = target_of(&mut paths, &package.path, adapter, node, notes) else {
+            complete &= node.kind != SourceNodeKind::Function;
             continue;
         };
+        if node.kind == SourceNodeKind::Function {
+            let name = target
+                .name
+                .as_ref()
+                .map(|name| (package.path.clone(), adapter.name(), name.clone()));
+            names.insert(node.id.clone(), WitnessTarget { file, name });
+        }
         let (_, targets) = groups
             .entry((package.path.clone(), adapter.name()))
             .or_insert_with(|| (adapter, Vec::new()));
@@ -337,7 +323,7 @@ fn group_targets(
             targets.push(target);
         }
     }
-    groups
+    (groups, names, complete)
 }
 
 /// What `node` selects: its file for a runner selecting by file, a function's
