@@ -104,7 +104,7 @@ fn resolve_prompt_cache_split_prefix_file(work_dir: &Path, stage: &Stage) -> Opt
 
 /// Merge uses its configured slot, with a floor of opus/high from the second attempt.
 /// Adjudication uses the general or assertion-edit slot chosen by the dispute kind.
-/// The contract writer defaults to sonnet/medium. Stage and knowledge use stage routing.
+/// The contract writer defaults to opus/high. Stage and knowledge use stage routing.
 fn model_and_effort(
     kind: SessionType,
     stage: &Stage,

@@ -109,11 +109,11 @@ fn defaults_when_the_file_is_absent() {
     assert_eq!(config.stage_model(StageType::Standard), "sonnet");
     assert_eq!(config.stage_reasoning_effort(StageType::Standard), "medium");
     assert_eq!(config.code_reviewer_model(), "opus");
-    assert_eq!(config.code_reviewer_effort(), "medium");
-    assert_eq!(config.contract_writer_model(), "sonnet");
-    assert_eq!(config.contract_writer_effort(), "medium");
+    assert_eq!(config.code_reviewer_effort(), "high");
+    assert_eq!(config.contract_writer_model(), "opus");
+    assert_eq!(config.contract_writer_effort(), "high");
     assert_eq!(config.pressure_rounds(), 1);
-    assert_eq!(config.stage_model(StageType::Knowledge), "sonnet");
+    assert_eq!(config.stage_model(StageType::Knowledge), "opus");
     assert_eq!(
         config.stage_reasoning_effort(StageType::Knowledge),
         "medium"
@@ -123,7 +123,7 @@ fn defaults_when_the_file_is_absent() {
         config.stage_reasoning_effort(StageType::KnowledgeDistill),
         "medium"
     );
-    assert_eq!(config.stage_model(StageType::IntegrationVerify), "sonnet");
+    assert_eq!(config.stage_model(StageType::IntegrationVerify), "opus");
     assert_eq!(
         config.stage_reasoning_effort(StageType::IntegrationVerify),
         "high"
@@ -273,7 +273,7 @@ fn origin_of_models_keys_reflects_set_versus_unset() {
     assert_eq!(origin, Origin::Set);
 
     let (value, origin) = config.value_of(spec("models.knowledge_model").unwrap());
-    assert_eq!(value.to_string(), "sonnet");
+    assert_eq!(value.to_string(), "opus");
     assert_eq!(origin, Origin::Default);
 
     let (value, origin) = config.value_of(spec("models.knowledge_effort").unwrap());
@@ -355,9 +355,9 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "models.standard_effort" => assert_eq!(value, "medium"),
         "models.code_reviewer_model" => assert_eq!(value, "opus"),
         "models.code_reviewer_followup_model" => assert_eq!(value, "sonnet"),
-        "models.code_reviewer_effort" => assert_eq!(value, "medium"),
-        "models.contract_writer_model" => assert_eq!(value, "sonnet"),
-        "models.contract_writer_effort" => assert_eq!(value, "medium"),
+        "models.code_reviewer_effort" => assert_eq!(value, "high"),
+        "models.contract_writer_model" => assert_eq!(value, "opus"),
+        "models.contract_writer_effort" => assert_eq!(value, "high"),
         "models.adjudication_model" => assert_eq!(value, "opus"),
         "models.adjudication_effort" => assert_eq!(value, "high"),
         "models.adjudication_edit_model" => assert_eq!(value, "sonnet"),
@@ -366,11 +366,11 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "models.merge_effort" => assert_eq!(value, "medium"),
         "models.standard_code_reviewer_model" => assert_eq!(value, "opus"),
         "pressure.rounds" => assert_eq!(value, "1"),
-        "models.knowledge_model" => assert_eq!(value, "sonnet"),
+        "models.knowledge_model" => assert_eq!(value, "opus"),
         "models.knowledge_effort" => assert_eq!(value, "medium"),
         "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
         "models.knowledge_distill_effort" => assert_eq!(value, "medium"),
-        "models.integration_verify_model" => assert_eq!(value, "sonnet"),
+        "models.integration_verify_model" => assert_eq!(value, "opus"),
         "models.integration_verify_effort" => assert_eq!(value, "high"),
         "docs.root" => assert_eq!(value, "doc"),
         _ if keys_hosted::is_operator_key(key) => {} // pinned in plan_keys_tests.rs

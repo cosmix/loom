@@ -165,21 +165,21 @@ fn standard_reviewer_key_stays_in_standard_stages() {
     let standard_key = "standard_code_reviewer_model = \"haiku\"\n";
     assert_eq!(
         reviewer(standard_key, Some(StageType::Standard)),
-        pair("haiku", "medium")
+        pair("haiku", "high")
     );
     assert_eq!(
         reviewer(standard_key, Some(StageType::IntegrationVerify)),
-        pair("opus", "medium"),
+        pair("opus", "high"),
         "the standard-stage key must not reach an integration-verify reviewer"
     );
-    assert_eq!(reviewer(standard_key, None), pair("opus", "medium"));
+    assert_eq!(reviewer(standard_key, None), pair("opus", "high"));
 
     assert_eq!(
         reviewer(
             "code_reviewer_model = \"sonnet\"\n",
             Some(StageType::Standard)
         ),
-        pair("sonnet", "medium"),
+        pair("sonnet", "high"),
         "an unset standard key inherits the resolved code_reviewer_model"
     );
 }
@@ -190,9 +190,9 @@ fn built_ins_follow_the_routing_table() {
     let user = UserConfig::default();
     let cases = [
         (StageType::Standard, pair("sonnet", "medium")),
-        (StageType::Knowledge, pair("sonnet", "medium")),
+        (StageType::Knowledge, pair("opus", "medium")),
         (StageType::KnowledgeDistill, pair("sonnet", "medium")),
-        (StageType::IntegrationVerify, pair("sonnet", "high")),
+        (StageType::IntegrationVerify, pair("opus", "high")),
     ];
     for (stage_type, expected) in cases {
         assert_eq!(
@@ -203,6 +203,6 @@ fn built_ins_follow_the_routing_table() {
     }
     assert_eq!(
         resolve_contract_writer_from(&project, &user),
-        pair("sonnet", "medium")
+        pair("opus", "high")
     );
 }

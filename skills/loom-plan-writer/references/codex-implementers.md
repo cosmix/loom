@@ -142,7 +142,7 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
    workers: quote applicable rules in the Codex brief.
 
    **⚠️ CODEX UNITS NAME ANCHORS, NOT EXHAUSTIVE DETAIL.** A codex subagent is `gpt-6.1-terra`,
-   `gpt-6.2-sol` or, on request, `gpt-6-luna` with a shell, and no Read tool — but it is not blind: loom
+   `gpt-6.2-sol` or, on request, `gpt-6.2-astra` or `gpt-6-luna` with a shell, and no Read tool — but it is not blind: loom
    hands every codex prompt the source-graph navigation kit (`loom map --find-all`, `--outline`,
    `--impact`, `loom knowledge context --query`), each answering in under a second. It looks up a
    signature, a call site, or a surrounding pattern itself, so the plan does not paste them. In a

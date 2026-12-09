@@ -9,6 +9,9 @@ pub const CODEX_IMPLEMENTER_MODEL_TERRA: &str = "gpt-6.1-terra";
 /// Codex model for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once.
 pub const CODEX_IMPLEMENTER_MODEL_SOL: &str = "gpt-6.2-sol";
 
+/// Codex model used only when the user or the plan asks, like [`CODEX_IMPLEMENTER_MODEL_LUNA`].
+pub const CODEX_IMPLEMENTER_MODEL_ASTRA: &str = "gpt-6.2-astra";
+
 /// Codex model used only when the user or the plan asks.
 pub const CODEX_IMPLEMENTER_MODEL_LUNA: &str = "gpt-6-luna";
 

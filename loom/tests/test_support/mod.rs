@@ -77,3 +77,11 @@ pub fn clear_loom_env(command: &mut Command) {
         }
     }
 }
+
+/// A command for the built binary with every inherited `LOOM_*` variable removed, so a
+/// real session identity never reaches the child.
+pub fn loom_command() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_loom"));
+    clear_loom_env(&mut command);
+    command
+}

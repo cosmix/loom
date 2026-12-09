@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::Path;
 use std::process::Stdio;
 
@@ -286,21 +286,17 @@ fn a_split_index_repository_gains_no_shared_index_file() {
 
 /// `git mktree` over `entries`, one `ls-tree` line each.
 fn mktree(root: &Path, entries: &[String]) -> String {
-    let mut child = git_command(root)
-        .arg("mktree")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
     let mut input = entries.join("\n");
     input.push('\n');
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
+    // Feed `mktree` from a file so `output()` owns the wait and no raw child exists.
+    let mut stdin = tempfile::tempfile().unwrap();
+    stdin.write_all(input.as_bytes()).unwrap();
+    stdin.rewind().unwrap();
+    let output = git_command(root)
+        .arg("mktree")
+        .stdin(Stdio::from(stdin))
+        .output()
         .unwrap();
-    let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{output:?}");
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }

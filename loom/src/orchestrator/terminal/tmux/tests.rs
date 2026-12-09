@@ -227,6 +227,41 @@ fn is_session_alive_is_false_for_a_dead_pid_with_no_server() {
     assert!(!backend.is_session_alive(&session).unwrap());
 }
 
+/// Reap `child` on a thread once it exits, so a finished process is not a zombie
+/// that still answers the liveness probe.
+fn reap_when_done(mut child: std::process::Child) {
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+}
+
+#[test]
+fn wait_session_gone_outlasts_a_session_that_is_still_exiting() {
+    let work_dir = tempfile::TempDir::new().unwrap();
+    let backend = TmuxBackend::new(work_dir.path().to_path_buf());
+    let mut session = Session::new();
+    session.assign_to_stage("exiting-stage".to_string());
+    let child = std::process::Command::new("sleep")
+        .arg("0.4")
+        .spawn()
+        .unwrap();
+    launch::write_test_pid_identity(work_dir.path(), &session, child.id()).unwrap();
+    reap_when_done(child);
+
+    assert!(
+        !backend
+            .wait_session_gone(&session, std::time::Duration::from_millis(50))
+            .unwrap(),
+        "a process that is still running is not gone within a short window"
+    );
+    assert!(
+        backend
+            .wait_session_gone(&session, std::time::Duration::from_secs(10))
+            .unwrap(),
+        "a process that exits inside the window is reported gone"
+    );
+}
+
 #[test]
 #[serial]
 fn kill_session_retains_an_unverifiable_stale_socket() {

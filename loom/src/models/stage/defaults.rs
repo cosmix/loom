@@ -75,7 +75,7 @@ impl StageType {
         match self {
             // Knowledge bootstrap delegates reading to `Explore` subagents
             // and writes its findings through the CLI.
-            StageType::Knowledge => "sonnet",
+            StageType::Knowledge => "opus",
             // Distillation makes a linear pass over compact stage memories
             // to curate permanent knowledge.
             StageType::KnowledgeDistill => "sonnet",
@@ -84,7 +84,7 @@ impl StageType {
             StageType::Standard => "sonnet",
             // Integration-verify coordinates the final gate. The prober
             // and first-round reviewers default to opus through their own settings.
-            StageType::IntegrationVerify => "sonnet",
+            StageType::IntegrationVerify => "opus",
         }
     }
 

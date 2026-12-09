@@ -273,25 +273,6 @@ pub(super) fn strict_models_config(work_dir: Option<&Path>) -> anyhow::Result<Mo
     })
 }
 
-/// The (model, reasoning effort) every `loom-code-reviewer` subagent spawn
-/// runs with: `.loom/work/config.toml` `[models]` -> `~/.loom/config.toml`
-/// `[models]` -> the built-in. Not a stage type, so it has no plan-field tier
-/// and does not go through [`resolve_stage_model_effort`]. Each key falls
-/// through independently; `work_dir` is `None` outside a workspace.
-///
-/// Strict, unlike the stage resolver: the caller is the spawn guard, which
-/// must fail loudly on an unreadable config rather than spawn a reviewer on a
-/// model nobody chose.
-pub fn resolve_code_reviewer_model_effort(
-    work_dir: Option<&Path>,
-) -> anyhow::Result<(String, String)> {
-    let project = strict_models_config(work_dir)?;
-    Ok(resolve_code_reviewer_from(
-        &project,
-        &UserConfig::load_strict()?,
-    ))
-}
-
 /// Follow-up reviewer model and shared effort, each resolved independently.
 pub fn resolve_code_reviewer_followup_model_effort(
     work_dir: Option<&Path>,

@@ -157,7 +157,7 @@ When the plan comes from a metaplan entry, the entry's `Covers:` line and the pl
 
 ## 4. Model Selection Per Stage (REQUIRED)
 
-> ⚠️ **A stage OMITS `model` and `reasoning_effort` by default**, so the stage type's configured default applies. Every stage type defaults to sonnet. Default effort is `medium` (`standard`, `knowledge`, `knowledge-distill`) and `high` (`integration-verify`), configurable per stage type in `[models]` of `~/.loom/config.toml` or `.loom/work/config.toml`. Set either field only as a DELIBERATE OVERRIDE, and say why in the stage description. Subagent model choice happens at spawn time (orchestration Rule 7), never in the YAML.
+> ⚠️ **A stage OMITS `model` and `reasoning_effort` by default**, so the stage type's configured default applies. `standard` and `knowledge-distill` default to sonnet, `knowledge` and `integration-verify` to opus. Default effort is `medium` (`standard`, `knowledge`, `knowledge-distill`) and `high` (`integration-verify`), configurable per stage type in `[models]` of `~/.loom/config.toml` or `.loom/work/config.toml`. Set either field only as a DELIBERATE OVERRIDE, and say why in the stage description. Subagent model choice happens at spawn time (orchestration Rule 7), never in the YAML.
 
 The executable allocation policy belongs to `../loom-orchestration/SKILL.md#rule-7--model-allocation`. Apply it when selecting worker tiers, and quote applicable rules in each dispatch brief so the worker has self-contained instructions. Subagent effort follows Rule 7: opus runs at medium and moves to high only after a failed attempt. A plan states a subagent effort only in a stage description that pins worker tiers. The stage `reasoning_effort` field above is a different setting.
 
@@ -188,7 +188,8 @@ brief and respawn at haiku.
 
 Route a review round's fixes to ONE worker at the tier its hardest finding needs, using
 `loom-software-developer` when every finding is mechanical, lint, doc or a single assertion
-and `loom-software-engineer` otherwise.
+and `loom-software-engineer` otherwise. A round with a finding in code codex wrote starts at
+`loom-software-engineer`.
 
 **Stage descriptions carry decomposable detail:** exact file paths, signatures, `file:line` patterns to follow (and which property of the pattern NOT to copy), step-by-step subtasks, integration wiring (`mod.rs`, registry, route), and the error-handling approach. If you cannot write that, go back to Section 1. A stage changing a logic-risk area (listed in the orchestration skill's `references/logic-probe.md`) carries an `INVARIANTS:` line naming the properties the change must preserve. The orchestrator passes that line to the prober and every reviewer, and a supplied invariant is what makes the prober effective. Full text, a worked example, `subagent_timeout_secs` (an idle budget, default 300) and the waiting protocol: `references/stage-sizing.md`.
 

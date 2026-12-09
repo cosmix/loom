@@ -267,17 +267,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "sonnet",
+      "default": "opus",
       "user": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "project": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "effective": {
-        "value": "sonnet",
+        "value": "opus",
         "source": "default"
       }
     },
@@ -355,17 +355,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "sonnet",
+      "default": "opus",
       "user": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "project": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "effective": {
-        "value": "sonnet",
+        "value": "opus",
         "source": "default"
       }
     },
@@ -443,17 +443,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "medium",
+      "default": "high",
       "user": {
-        "value": "medium",
+        "value": "high",
         "set": false
       },
       "project": {
-        "value": "medium",
+        "value": "high",
         "set": false
       },
       "effective": {
-        "value": "medium",
+        "value": "high",
         "source": "default"
       }
     },
@@ -465,17 +465,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "sonnet",
+      "default": "opus",
       "user": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "project": {
-        "value": "sonnet",
+        "value": "opus",
         "set": false
       },
       "effective": {
-        "value": "sonnet",
+        "value": "opus",
         "source": "default"
       }
     },
@@ -487,17 +487,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "medium",
+      "default": "high",
       "user": {
-        "value": "medium",
+        "value": "high",
         "set": false
       },
       "project": {
-        "value": "medium",
+        "value": "high",
         "set": false
       },
       "effective": {
-        "value": "medium",
+        "value": "high",
         "source": "default"
       }
     },

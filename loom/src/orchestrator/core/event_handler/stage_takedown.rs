@@ -4,7 +4,6 @@
 //! handoff paths call in here; nothing else does.
 
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
@@ -20,8 +19,6 @@ use crate::orchestrator::terminal::launch::{session_process_status, SessionProce
 
 use super::super::Orchestrator;
 use super::takedown_evidence::{include_assigned_session, retain_missing_identity};
-
-const KILL_CONFIRM_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 impl Orchestrator {
     /// Every agent the daemon can find for `stage_id`: the one it tracks in
@@ -253,21 +250,14 @@ impl Orchestrator {
     /// the stage in `NeedsHandoff`, where an operator can retry safely without
     /// ever admitting a second writer to the worktree.
     pub(crate) fn confirm_session_gone(&self, session: &Session) -> Result<bool> {
-        let deadline = Instant::now() + self.config.kill_confirm_timeout;
-        loop {
-            if !self.backend.is_session_alive(session).with_context(|| {
+        self.backend
+            .wait_session_gone(session, self.config.kill_confirm_timeout)
+            .with_context(|| {
                 format!(
                     "confirming whether session '{}' survived takedown",
                     session.id
                 )
-            })? {
-                return Ok(true);
-            }
-            if Instant::now() >= deadline {
-                return Ok(false);
-            }
-            std::thread::sleep(KILL_CONFIRM_POLL_INTERVAL);
-        }
+            })
     }
 
     /// Retire every agent working `stage_id` before a verdict is applied to

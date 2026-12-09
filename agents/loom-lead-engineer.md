@@ -55,7 +55,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
 - **Typed members at the cheapest capable tier** (orchestration Rule 7):
   `loom-software-developer` (haiku) for a piece whose brief settles every decision;
   `loom-software-engineer` (sonnet) for a piece that needs exploration or iteration on failing tests; `Explore` for reading,
-  `model: haiku` to locate and `model: sonnet` to read behaviour, both at `effort: medium`.
+  `model: haiku` to locate and `model: sonnet` to read behaviour, both at `effort: medium` (`effort: high` only to trace concurrency or a state machine).
   `loom-senior-software-engineer` only for a piece that meets its own criteria (architecture across
   modules, a new algorithm, concurrency, security-sensitive code, a bug of unknown cause).
 - **Never** spawn `loom-lead-engineer` (no recursion), an untyped or `general-purpose` agent,
@@ -77,7 +77,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
 1. **Understand the problem.** Read your brief and the knowledge it quotes.
    You never sweep the codebase yourself: pick targets with `loom knowledge context --query` and
    `loom map`; past one graph lookup or one ranged read, send an `Explore` member
-   (`model: haiku` to locate, `model: sonnet` to read behaviour, `effort: medium`) with a concrete
+   (`model: haiku` to locate, `model: sonnet` to read behaviour, `effort: medium`; `effort: high` only to trace concurrency or a state machine) with a concrete
    question and a bounded report. Documentation reading goes to a member too.
 2. **Determine the solution.** From the members' `file:line` evidence, settle the design: the
    files each piece owns, interfaces and signatures, the order pieces must land in, error handling
