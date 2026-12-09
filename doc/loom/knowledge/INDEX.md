@@ -97,7 +97,7 @@
 | [cli-process-and-conventions](patterns/cli-process-and-conventions.md) |  | 229 |
 | [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 166 |
 | [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 123 |
-| [hooks-deliver-the-answer](patterns/hooks-deliver-the-answer.md) | Hook that carries the result beats a hint naming a command; adoption figures | 36 |
+| [hooks-deliver-the-answer](patterns/hooks-deliver-the-answer.md) | Hook that carries the result beats a hint naming a command; adoption figures | 37 |
 | [merge-and-recovery](patterns/merge-and-recovery.md) |  | 109 |
 | [orchestrator-daemon-loop](patterns/orchestrator-daemon-loop.md) | Loop | 112 |
 | [remote-control](patterns/remote-control.md) | RC | 51 |
@@ -188,7 +188,7 @@
 | [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 17 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Code-quality remediation: weak tests, test environments, orchestration slips | 53 |
-| [retrieval-adoption-delivery](mistakes/retrieval-adoption-delivery.md) | Prior tests, contract fixtures, layering, size pins, prober scratch, guard rows | 90 |
+| [retrieval-adoption-delivery](mistakes/retrieval-adoption-delivery.md) | Prior tests, contract fixtures, layering, size pins, prober scratch, guard rows | 91 |
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
