@@ -16,7 +16,7 @@ Uses Manus KV-cache optimization with four sections:
 
 Four stage-type-specific prefix generators: standard, knowledge, integration-verify, knowledge-distill. Five signal types: Regular, Knowledge, Recovery, Merge, MergeConflict. Signals are self-contained via `EmbeddedContext` struct.
 
-KnowledgeDistill prefix: focuses on memory reading and knowledge curation; includes `loom memory show --all` and `loom knowledge update` guidance. The stage's own model follows the usual chain: a plan stage's `model` field overrides `[models]` in either config tier, which overrides the per-type default; for `knowledge-distill` that default is sonnet at high effort (`models/stage/defaults.rs`); other stage types do not all default to opus.
+KnowledgeDistill prefix: focuses on memory reading and knowledge curation; includes `loom memory show --all` and `loom knowledge update` guidance. The stage's own model follows the usual chain: a plan stage's `model` field overrides `[models]` in either config tier, which overrides the per-type default; for `knowledge-distill` that default is sonnet at medium effort (`models/stage/defaults.rs`); other stage types do not all default to opus.
 
 **Data flow:** Stage Ready -> start_stage() -> create worktree -> Session.new() -> build_signal_context() -> format_signal_content() -> write_signal_file() -> spawn Claude Code.
 

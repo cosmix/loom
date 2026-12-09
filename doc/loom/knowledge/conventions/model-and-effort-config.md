@@ -20,37 +20,61 @@ a project config. A third pair of slots, the plan summary models, is configured 
 
 ## `[pressure]` Keys and Defaults
 
-`pressure.claude_model` opus, `pressure.claude_effort` xhigh, `pressure.codex_model`
+`pressure.claude_model` opus, `pressure.claude_effort` high, `pressure.codex_model`
 gpt-6.2-sol (in-family fallback, see Codex Model Fallback below),
-`pressure.codex_effort` xhigh, `pressure.address_model` opus, `pressure.address_effort` high.
+`pressure.codex_effort` high, `pressure.address_model` opus, `pressure.address_effort` high.
 `pressure.rounds` (Number, at least 1, default 1) sets the round count absent `--rounds`; a zero is
 rejected on write and dropped from a project file. Precedence: flag, project, user, built-in.
 
 ## `[models]` Keys and Defaults
 
-`models.standard_model` sonnet / `models.standard_effort` high (`standard`);
-`models.knowledge_model` opus / `models.knowledge_effort` medium (`knowledge`);
-`models.knowledge_distill_model` sonnet / `models.knowledge_distill_effort` high
-(`knowledge-distill`); `models.integration_verify_model` opus /
-`models.integration_verify_effort` xhigh (`integration-verify`). Merge
-sessions stay pinned at opus/high; adjudication keeps its own `[adjudication] model`; neither
-is configurable through `[models]`.
+Stage main agents (`models/stage/defaults.rs`):
 
-`models.code_reviewer_model` opus / `models.code_reviewer_effort` high are not a stage type: they
-set the `loom-code-reviewer` subagent, applied by the spawn guard to every reviewer spawn and
-overriding a model the caller passes. They resolve project -> user -> built-in per key through
-`fs::work_dir::resolve_code_reviewer_model_effort`, which the hidden `loom hook reviewer-model`
-prints as `model=<m> effort=<e>` (non-zero exit on a config parse error). Once the stage holds a
-well-formed review round, the hook prints `models.code_reviewer_followup_model` (sonnet) instead,
-with the same effort; a round store it cannot read falls back to the first-round model.
+| Stage type | Keys | Built-in |
+| --- | --- | --- |
+| `standard` | `models.standard_model` / `_effort` | sonnet / medium |
+| `knowledge` | `models.knowledge_model` / `_effort` | opus / medium |
+| `knowledge-distill` | `models.knowledge_distill_model` / `_effort` | sonnet / medium |
+| `integration-verify` | `models.integration_verify_model` / `_effort` | opus / high |
 
-`models.contract_writer_model` opus / `models.contract_writer_effort` high set the contract
-writer session (`SessionType::Contract`), independently of the stage type it writes for: a weak
-contract turns into disputes, adjudication and delay, so it does not inherit a cheaper
-orchestrator model. They resolve project -> user -> built-in per key through
-`fs::work_dir::resolve_contract_writer_model_effort`, called from
-`terminal/launch/prepare.rs::model_and_effort`; a plan stage's `model` / `reasoning_effort`
-fields never reach it. A malformed project section falls through, as for stage sessions.
+Other sessions and subagents (built-ins in `claude.rs`):
+
+| Slot | Keys | Built-in |
+| --- | --- | --- |
+| first-round reviewer | `models.code_reviewer_model` / `_effort` | opus / high |
+| standard-stage first round | `models.standard_code_reviewer_model` | unset: `code_reviewer_model` |
+| follow-up review | `models.code_reviewer_followup_model` | sonnet, same effort |
+| contract writer | `models.contract_writer_model` / `_effort` | opus / high |
+| adjudication | `models.adjudication_model` / `_effort` | opus / high |
+| assertion-edit adjudication | `models.adjudication_edit_model` / `_effort` | sonnet / medium |
+| merge resolver | `models.merge_model` / `_effort` | sonnet / medium |
+
+Operator decision: the quality-gate slots (integration-verify, contract writer, first-round
+reviewer) and the knowledge bootstrap stay on opus; no measurement in the tree supports
+downgrading them.
+
+Every key resolves per key, project then user then built-in. `[adjudication] model` in
+`.loom/work/config.toml` is read by nothing.
+
+- **Adjudication slot.** `DisputeKind::adjudication_slot` (`models/dispute_slot.rs`) picks
+  `AssertionEdit` only for an integrity dispute with non-empty evidence whose every event is an
+  assertion edit. Every other dispute is `General`. Each slot reads only its own pair: an unset
+  `adjudication_edit_model` never falls through to `adjudication_model`.
+- **Merge escalation.** Attempt 1 runs the configured pair. From attempt 2 the pair is raised to
+  at least opus / high (`resolve_merge_from`, `fs/work_dir/config_sections/routing.rs`); a higher
+  configured model or effort is kept. The attempt is the resolver counter
+  ([merge resolver spawn loop](../patterns/merge-and-recovery.md#merge-resolver-spawn-loop)).
+- **Reviewer.** The spawn guard applies the printed pair to every `loom-code-reviewer` spawn,
+  overriding a model the caller passes. The hidden `loom hook reviewer-model` calls
+  `resolve_first_round_reviewer_model_effort`, which uses `standard_code_reviewer_model` only for
+  a `standard` stage; a stage file it cannot load counts as non-standard. A config parse error
+  exits non-zero. Once the stage holds a well-formed review round the hook prints the follow-up
+  model; a round store it cannot read keeps the first-round model. `loom config --list`,
+  `--print` and the dashboard show an unset `standard_code_reviewer_model` with the inherited
+  `code_reviewer_model` value and source (`user_config/workspace.rs`).
+- **Contract writer.** Its slot is independent of the stage type it writes for, and a plan
+  stage's `model` / `reasoning_effort` never reaches it: a weak contract turns into disputes and
+  delay. A malformed project section falls through, as for stage sessions.
 
 ## KEY-Level vs SECTION-Level Fallback
 
@@ -65,9 +89,14 @@ predicate is decided. `subagent_ceiling_tokens` and `model_window_tokens` have n
 
 ## Resolution Code
 
-Stage sessions resolve through `crate::fs::work_dir::resolve_stage_model_effort`; the three
-`loom pressure` slots resolve through `pressure::models::resolve_for` (`PressureModels::resolve`); the user-tier lookup
-for both goes through `crate::user_config`.
+Stage sessions resolve through `crate::fs::work_dir::resolve_stage_model_effort`. The routing
+slots resolve in `fs/work_dir/config_sections/routing.rs`: `resolve_merge_model_effort(work_dir,
+attempt)`, `resolve_adjudication_model_effort(work_dir, slot)` and
+`resolve_first_round_reviewer_model_effort(work_dir, stage_type)`. The first two are lenient on a
+malformed config, as `resolve_contract_writer_model_effort` is; the reviewer resolver is strict.
+`terminal/launch/prepare.rs::model_and_effort` picks the resolver by session type. The three
+`loom pressure` slots resolve through `pressure::models::resolve_for` (`PressureModels::resolve`).
+The user tier for all of them goes through `crate::user_config`.
 
 ## Plan Doctrine
 
@@ -75,7 +104,12 @@ A plan stage omits `model` and `reasoning_effort` by default, so the stage type'
 default applies. Set either field only as a deliberate override, and state why in the stage
 description.
 
-Subagent effort is not a `[models]` key: `loom-senior-software-engineer` and `loom-lead-engineer` carry `effort: medium` and `loom-advisor` `effort: xhigh` in their agent-file frontmatter, and an orchestrator passes `effort: high` only to respawn a failed opus attempt ([Model Playbook](../patterns/subagent-hierarchy.md#model-playbook-orchestration-model-is-per-stage-type-configurable)).
+Subagent effort is not a `[models]` key. Agent-file frontmatter sets `loom-software-developer`
+`effort: high` (callers pass `medium` for mechanical edits), `loom-software-engineer`
+`effort: medium` (callers pass `high` to debug or converge failing tests),
+`loom-senior-software-engineer` and `loom-lead-engineer` `effort: medium` (`high` only to respawn a
+failed opus attempt) and `loom-advisor` `effort: xhigh`
+([Model Playbook](../patterns/subagent-hierarchy.md#model-playbook-orchestration-model-is-per-stage-type-configurable)).
 
 ## Value Types Are a Separate Concern
 
@@ -120,13 +154,13 @@ Claude Code `/fast`; it is not a model id and never belongs in `CODEX_MODELS`.
 
 Eleven string keys pick the model, reasoning effort and backend of planning sessions, one bool key, `plan.sandbox` (default `true`), switches their OS sandbox, and `plan.findings_sort` decides when findings are sorted ([Planning Session Sandbox](../architecture/planning-session-sandbox.md#the-plansandbox-switch)). Summary keys (`planning/summary/config.rs`,
 `SummaryModels::resolve`; defaults `DEFAULT_PLAN_*` in `user_config/plan.rs`): `plan.document_summary_model` haiku and
-`plan.document_summary_effort` high for a document summary; `plan.overview_model` sonnet (`DEFAULT_PLAN_OVERVIEW_MODEL`, `user_config/plan.rs`) and `plan.overview_effort` high for an
+`plan.document_summary_effort` high for a document summary; `plan.overview_model` haiku (`DEFAULT_PLAN_OVERVIEW_MODEL`, `user_config/plan.rs`) and `plan.overview_effort` high for an
 overview and the summary session that rebuilds them. `plan.summary_backend` (`claude` default, or `codex`) picks the agent that
 builds summaries; `plan.summary_codex_model` (`gpt-6.1-terra`) and `plan.summary_codex_effort` (`high`) apply only to the `codex`
 backend (the key list is `user_config/keys.rs`; backend rules in [Summary Rebuilds and Cost](../architecture/summary-store.md#rebuilds-and-cost)).
 Haiku accepts `--effort high`: `claude --help` lists the levels with no per-model restriction. Authoring keys (`planning/guidance/models.rs`,
 `GuidanceModels::resolve`; `user_config/plan_authoring.rs`): `plan.spec_authoring_model` opus and `plan.spec_authoring_effort`
-medium for steps that write the product spec; `plan.plan_authoring_model` opus and `plan.plan_authoring_effort` high for steps
+medium for steps that write the product spec; `plan.plan_authoring_model` opus and `plan.plan_authoring_effort` medium for steps
 that write metaplans and plans. `step_class` (`planning/guidance/start.rs`) sorts each authoring start into the spec or plan class
 (the rules are in [Planning Session Guidance](../architecture/planning-document-model.md#plan-authoring-keys-and-step-classes)). The user
 tier is the `[plan]` table of `~/.loom/config.toml` (`user_config/plan.rs`, values validated as model and effort enums); the project
@@ -144,10 +178,10 @@ For planner plans 06–11 and their linked briefs, substantial Codex execution u
 
 ## Exploration Is Delegated to Haiku or Sonnet
 
-A main session on opus or fable does not sweep the codebase itself. High-volume reading (searching many files, tracing a flow across modules, grounding a plan's claims) goes to a subagent on haiku (locating) or sonnet (reading behaviour) at effort high, with a concrete question and a bounded report; the expensive tier reads the conclusions and their file:line evidence. A session first takes context from the knowledge index, `loom knowledge context --query` and `loom map`; the knowledge directory sits under the project's docs root, `doc` by default.
+A main session on opus or fable does not sweep the codebase itself. High-volume reading (searching many files, tracing a flow across modules, grounding a plan's claims) goes to an `Explore` subagent at effort medium (`high` only to trace concurrency or a state machine), with a concrete question and a bounded report; the expensive tier reads the conclusions and their file:line evidence. An `Explore` spawn with no `model` resolves to haiku (`loom-hooks/_spawn_policy.sh`), which fits locating; pass `model: sonnet` to read behaviour, an explicit choice the guard does not treat as escalation. A session first takes context from the knowledge index, `loom knowledge context --query` and `loom map`; the knowledge directory sits under the project's docs root, `doc` by default.
 
 **Why:** token-heavy I/O costs the most on the top tiers and needs none of their judgment; the cheaper tiers are also faster at it.
 
 ## Codex Implementers Run at Effort High and Never Fix
 
-Codex implementers run at `CODEX_IMPLEMENTER_EFFORT = "high"` (`codex.rs`); `xhigh` is for a unit the plan marks algorithmically hard. The job-sizing numbers in the doctrine describe effort high. Operator rule: debugging and fix work never goes to codex. The operator stated it as "it goes to opus"; the shipped doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).
+Codex implementers start at `CODEX_IMPLEMENTER_EFFORT = "high"` (`codex.rs`). `--effort medium` is allowed for a terra unit that is boilerplate or scaffolding, and `xhigh` is for a unit the plan marks algorithmically hard; the stage signal's Codex section, the spawn guard's native-lane refusal, Rule 7 and the plan-writer all say so, and name `gpt-6.2-astra` (like luna) as request-only. The job-sizing numbers in the doctrine describe effort high. Operator rule: debugging and fix work never goes to codex. The operator stated it as "it goes to opus"; the shipped doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).

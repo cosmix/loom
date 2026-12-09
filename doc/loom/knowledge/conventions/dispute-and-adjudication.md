@@ -98,7 +98,7 @@ run things.
   session and spawns it through the same `TerminalBackend` every other session goes through. It runs
   in the stage's worktree when that exists, else in the main repo (`judge_cwd`, `adjudication/session.rs`),
   and never gets a worktree of its own.
-- **Model:** `resolve_model` reads `.loom/work/config.toml::[adjudication].model`, defaulting to `opus`.
+- **Model:** the judge resolves through `[models]`: `adjudication_model` / `adjudication_effort` (opus / high), or `adjudication_edit_model` / `adjudication_edit_effort` (sonnet / medium) for an integrity dispute whose every event is an assertion edit ([keys](model-and-effort-config.md#models-keys-and-defaults)). The judge's session carries the slot, taken from the typed request at admission (`Session.adjudication_slot`), and the model it launched on (`Session.launch_model`); the verdict records that model (`adjudication/record.rs`). With no launched model on record (`loom stage adjudicate` run without a judge session) the verdict stores the model configured for the dispute's slot at record time.
 - **Briefing:** `orchestrator/signals/adjudication.rs` writes a signal whose body comes from
   `adjudication::prompt`, carrying the dispute, the stage's criteria, the evidence commit diff and
   the failure output.

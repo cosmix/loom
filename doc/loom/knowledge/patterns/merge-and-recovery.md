@@ -11,7 +11,7 @@ Dependencies merge to the target branch before dependent stages execute: `Stage 
 
 ## Merge Anti-Respawn Pattern
 
-Resolver sessions are spawned only within a budget: `MAX_MERGE_RESOLVER_ATTEMPTS` (6) per stage, counting every resolver session including the first (the spawn loop starts the first one; `attempt_auto_merge` spawns none), counted in `.loom/work/merge-resolver-attempts/<stage-id>.count` (`orchestrator/core/merge_handler/resolver_attempts.rs`). `ReservedAttempt::record` writes count+1 before a spawn; `keep()` runs as soon as the backend spawn returns `Ok`, and dropping the guard without it rolls the count back, so only a spawned resolver consumes budget. A counter file that exists but cannot be read or parsed, or a counter path that is not a regular file, reads as the cap; a counter that cannot be written refuses the spawn and routes the stage to review.
+Resolver sessions are spawned only within a budget: `MAX_MERGE_RESOLVER_ATTEMPTS` (6) per stage, counting every resolver session including the first (the spawn loop or the daemonless `spawn_merge_resolver` starts the first one; `attempt_auto_merge` spawns none), counted in `.loom/work/merge-resolver-attempts/<stage-id>.count` (`orchestrator/core/merge_handler/resolver_attempts.rs`). `ReservedAttempt::record` writes count+1 before a spawn; `keep()` runs as soon as the backend spawn returns `Ok`, and dropping the guard without it rolls the count back, so only a spawned resolver consumes budget. A counter file that exists but cannot be read or parsed, or a counter path that is not a regular file, reads as the cap; a counter that cannot be written refuses the spawn and routes the stage to review.
 
 After a backend `Err`, `settle_resolver_spawn` (`resolver_stop.rs`) kills the would-be session and asks `teardown_proves_gone` whether it is gone. On tmux the kill must succeed and the liveness probe must say gone, because a surviving server on the socket shows only as a kill failure. Proven gone refunds the attempt, and the failure is retried next tick. Not proven keeps the attempt and routes the stage to review. A `save_session` failure after a successful spawn only warns: the session stays in `active_sessions`, which holds the stage while its PID identity lives.
 
@@ -99,8 +99,15 @@ Completion policy identity includes the stage amendment revision, so a policy ch
   3. a strict existence check on the stage branch and the target branch: missing goes to review, a git failure is transient;
   4. a check that the stage worktree exists: a missing worktree goes to review, because the resolver works there;
   5. the resolver cap (6), which escalates to review;
-  6. a fresh re-read of the stage, then `clean_merge_settled` (`resolver_spawn.rs`): when `merge_tree` is now clean (gate included) it lands the stage with no resolver; an unprovable landing goes to review, and a failure falls through to the resolver;
+  6. a fresh re-read of the stage, then `clean_merge_settled` (`resolver_spawn.rs`): when `merge_tree_resolving_index` is now clean (gate included; an index-only conflict counts as clean, see [merge-flow](../architecture/merge-flow.md#merge_stage-merges-off-the-operators-checkout)) it lands the stage with no resolver; an unprovable landing goes to review, and a failure falls through to the resolver;
   7. the attempt reservation and the spawn.
+
+Both launch paths reserve through `ReservedAttempt` (`reserve_merge_resolver_attempt`): the daemon
+loop and the daemonless `spawn_merge_resolver` (stage completion and `loom stage merge`). The launch
+reads the counter, so any retry runs on at least opus / high
+([merge keys](../conventions/model-and-effort-config.md#models-keys-and-defaults)). The daemonless path
+keeps the attempt when the resolver may still be running (an unproven teardown, or a failed session
+publication after a successful spawn) and gives it back otherwise.
 
 A transient spawn failure (tmux, lock timeout) is retried every tick with no cap, and the daemon stays up meanwhile; this is an operator decision. A pass works from a stage copy that can go stale while it runs git, so every routing goes through `route_merge_stage_to_review` (`review_route.rs`), which re-checks the status inside the `update_stage` lock and writes nothing when a concurrent `loom stage merge` has already moved the stage on. `route_to_human_review` writes whatever the status and is kept for `try_auto_merge`, whose stage is `Completed`.
 
