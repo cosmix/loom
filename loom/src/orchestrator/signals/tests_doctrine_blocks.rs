@@ -43,18 +43,19 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    the subagent typically finishes under about 400,000 tokens, and never split
    below what that needs: every extra spawn pays the boot cost again. Pick PER
    SUBAGENT by what that piece needs, never once for the whole stage, and
-   default downward. HAIKU (loom-software-developer, effort high): a piece
-   that is extremely simple, or whose brief is highly detailed — files,
-   exact change and acceptance stated. Never haiku: an open decision, a bug
-   of unknown cause, concurrency, security-sensitive code, a data-loss path.
-   Exploration beyond one graph lookup or one ranged read goes to `Explore` at
-   `effort: high`, never to a main session on opus or fable: `model: haiku` for
-   locate-only sweeps (paths, symbols, call sites, where a string occurs), the
-   default sonnet when the answer requires reading behavior. CODEX (effort high)
+   default downward. HAIKU (loom-software-developer, effort high; pass
+   `effort: medium` for mechanical edits): the default for a piece whose brief
+   settles every decision — files, visibility, exact change, check command.
+   Never haiku: an open decision, a bug of unknown cause, concurrency,
+   security-sensitive code, a data-loss path, stateful git or server
+   verification. Exploration beyond one graph lookup or one ranged read goes to
+   `Explore` as Session start says, never to a main session on opus or fable.
+   CODEX (effort high)
    takes straightforward, well-specified implementation (one concern, pinned
    interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
    codex in implementers, the lane is available and quota has
-   room; a unit the plan marks algorithmically hard runs at xhigh. No lane is
+   room; a unit the plan marks algorithmically hard runs at xhigh, boilerplate
+   and wiring at medium. No lane is
    first or default; list order means nothing. Codex may take a
    bounded exploratory piece: one that explores an unfamiliar path inside the
    files it owns, using the navigation kit, with pinned interfaces, an equivalent
@@ -63,12 +64,14 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6-luna only when the user or the plan asks. Otherwise
+   failed once; gpt-6.2-astra or gpt-6-luna only when the user or the plan
+   asks. Otherwise
    terra- and sol-tier work goes to sonnet, and boilerplate and simple unit
-   tests to haiku. SONNET (loom-software-engineer): pieces that need open-ended
-   exploration across modules, debugging, or the initial iteration on failing
-   tests, or are too large to brief in that detail. A piece between sonnet and
-   opus goes to sonnet.
+   tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   `effort: high` to debug or converge failing tests): pieces that need
+   open-ended exploration across modules, debugging, or the initial iteration
+   on failing tests, or are too large to brief in that detail. A piece between
+   sonnet and opus goes to sonnet.
    OPUS (loom-senior-software-engineer, effort medium)
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
@@ -77,7 +80,7 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    piece, and escalate only on a failed fix; code codex wrote goes to
    `loom-software-engineer` and never back to codex), and no mainstream feature
    code. The
-   orchestrator passes no `effort` on a first attempt. LEAD
+   orchestrator passes no `effort` to opus on a first attempt. LEAD
    (loom-lead-engineer, opus, effort medium) owns one self-contained
    sub-system whose 2-3 narrow pieces span files and share a design decision
    not yet settled: it designs it, briefs at most 3 typed subagents and

@@ -112,14 +112,14 @@ Check skills and agents first; the prompt-submit hook names matches and their in
 
 | Agent | Model | Use for |
 | --- | --- | --- |
-| `loom-software-developer` | Haiku (effort high) | Extremely simple pieces, or ones with a highly detailed brief |
-| `loom-software-engineer` | Sonnet | Work needing open-ended exploration or iteration on failing tests; refactors to spec |
+| `loom-software-developer` | Haiku (effort high; `effort: medium` for mechanical edits) | The default when the brief settles every decision (files, signatures, visibility, check command): wiring, boilerplate, fixtures, renames, doc sync, contained unit tests, mechanical review fixes |
+| `loom-software-engineer` | Sonnet (effort medium; `effort: high` to debug or converge failing tests) | Work needing open-ended exploration or iteration on failing tests, stateful verification, behavioural review fixes; refactors to spec |
 | `loom-senior-software-engineer` | Opus (effort medium) | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; never visual or CSS fixes, review-finding fixes in code sonnet, haiku or codex wrote, or mainstream feature code; a failed attempt is respawned at `effort: high`, then `loom-advisor` |
 | `loom-lead-engineer` | Opus (effort medium) | One self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled: designs it, leads at most 3 typed subagents, verifies their work; never a small or single-file change, one hard piece (`loom-senior-software-engineer`), pieces whose interfaces are already pinned, or reading alone |
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
-| `Explore` | — | Codebase exploration past one lookup, at `effort: high`; `model: haiku` to locate, sonnet to read behaviour; a main session on opus or fable never sweeps the codebase itself |
+| `Explore` | Haiku; `model: sonnet` to read behaviour | Codebase exploration past one lookup, at `effort: medium` (`effort: high` only to trace concurrency or a state machine); an omitted `model` locates on haiku; a main session on opus or fable never sweeps the codebase itself |
 | `loom-advisor` | Fable | Rare read-only diagnosis after an opus failure at effort high; returns a diagnosis and next step |
-| Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; codex writes first implementations only, so fixes go to a Claude worker |
+| Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.2-astra or gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`medium` for boilerplate and wiring; `xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; codex writes first implementations only, so fixes go to a Claude worker |
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 

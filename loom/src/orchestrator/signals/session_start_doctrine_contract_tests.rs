@@ -11,7 +11,7 @@ const REQUIRED: [&str; 9] = [
     "`Explore` subagent",
     "`model: haiku`",
     "sonnet",
-    "`effort: high`",
+    "`effort: medium`",
     "never sweeps the codebase itself",
 ];
 

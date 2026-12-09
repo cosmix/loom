@@ -51,6 +51,8 @@ mod logic_review_contract_tests;
 #[cfg(test)]
 mod retrieval_guidance_contract_tests;
 #[cfg(test)]
+mod routing_signal_contract_tests;
+#[cfg(test)]
 mod session_start_doctrine_contract_tests;
 #[cfg(test)]
 mod verdict_doctrine_contract_tests;

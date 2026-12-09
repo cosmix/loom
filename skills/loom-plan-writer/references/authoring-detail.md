@@ -44,6 +44,9 @@ fullest-brief rule.
 ```yaml
 description: |
   Implement auth, logging, and metrics modules.
+  Auth needs sonnet to trace session renewal across callers. Logging needs
+  sonnet to iterate on fixture-backed startup tests. The metrics brief pins
+  each counter name and registration edit, so metrics goes to haiku.
   Use parallel subagents and skills to maximize performance.
   Territories below are DISJOINT. Workers NEVER spawn subagents. Spawn every
   worker BY AGENT TYPE, ALL in ONE message, each with the fixed prompt plus
@@ -53,7 +56,7 @@ description: |
   | ------ | -------- | ------ | ---------------- | -------------------------- | ---------- |
   | W1     | Auth     | sonnet | src/auth/*.rs     | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w1-auth.md |
   | W2     | Logging  | sonnet | src/logging/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w2-logging.md |
-  | W3     | Metrics  | sonnet | src/metrics/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w3-metrics.md |
+  | W3     | Metrics  | haiku  | src/metrics/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w3-metrics.md |
 ```
 
 For each Codex job, hand the unit its absolute brief path; nobody retypes the brief.
@@ -63,7 +66,7 @@ declared-skill rules: Codex opens no skill files. Keep a concern's code, consume
 together in dependency order, spanning several files where cohesive. Waves follow dependencies
 on another job's result on disk; never slice jobs into waves by the cap of 6.
 
-Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` for extremely simple or highly detailed pieces, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
+Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
 
 ### Lead engineer rows
 
@@ -91,18 +94,21 @@ keeps the gate, the review loop and the commit.
 
 ```yaml
 description: |
-  Add the export pipeline and the settings page.
+  Add the export pipeline, settings page and export configuration examples.
   Use parallel subagents and skills to maximize performance.
   Territories below are DISJOINT. Spawn every row BY AGENT TYPE, ALL in ONE
   message, each with the fixed prompt plus
   "Your brief: <path>. Read it in full before anything else."
   L1 is a loom-lead-engineer: it designs the export sub-system and builds it
   with a team of at most 3 subagents; its team gets no rows here.
+  W1 needs sonnet to trace settings persistence. W2 uses haiku because its
+  brief pins the config keys, defaults and text for both files.
 
   | Worker | Role            | Tier        | Files owned         | Shared context             | Brief path |
   | ------ | --------------- | ----------- | ------------------- | -------------------------- | ---------- |
   | L1     | Export pipeline | lead (opus) | src/export/**       | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/l1-export.md |
   | W1     | Settings page   | sonnet      | src/ui/settings.rs  | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/w1-settings.md |
+  | W2     | Config examples | haiku       | doc/export-options.md, examples/export.toml | src/config.rs (read-only) | doc/plans/briefs/export/add-export/w2-config-examples.md |
 ```
 
 ## Section 6 — Prose promises

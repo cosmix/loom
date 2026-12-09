@@ -85,7 +85,7 @@ The thirteen high-frequency traps and six protocols (Blast Radius, Reuse & Prece
 Skipping exploration causes duplicate code, poor reuse, AND the #1 failure above. Before writing:
 
 1. Read `doc/loom/knowledge/INDEX.md` and the relevant sections. Pick targets with `loom knowledge context --query "<question>"` for what the project recorded and `loom map --outline|--find-all|--impact` for affected flows and reusable facilities.
-2. Exploration past one graph lookup or one ranged read goes to `Explore` at `effort: high`: `model: haiku` to locate (paths, symbols, call sites), the default sonnet to read behaviour. A planning session on opus or fable never sweeps the codebase itself; it reads the reports and opens the ranges they cite. Group independent questions into as few `Explore` assignments as useful, sent in one message; a seam that one lookup or one ranged read settles needs no `Explore`. Share located paths/ranges so workers do not rediscover them.
+2. Exploration past one graph lookup or one ranged read goes to `Explore` at `effort: medium`. Use `model: haiku` to locate paths, symbols and call sites (an omitted `model` gets haiku). Use `model: sonnet` to read behaviour, with `effort: high` only to trace concurrency or a state machine. A planning session on opus or fable never sweeps the codebase itself; it reads the reports and opens the ranges they cite. Group independent questions into as few `Explore` assignments as useful, sent in one message; a seam that one lookup or one ranged read settles needs no `Explore`. Share located paths/ranges so workers do not rediscover them.
 3. Return affected consumers (including tests, fixtures, config and exports), silent breakage risks, and source evidence for claimed behavior. Flag unresolved claims. Keep safeguards and required consumers in scope; optional features stay out.
 4. In a multi-plan program, read the sibling plans and the COMMITTED code of merged ones first (Cross-Plan Contract Protocol).
 5. Run `loom project detect` and load the language skill it names for every package the plan touches; each skill's `## Loom Test Runner Adapter` section gives the adapter and the `test` format of that package's contracts (`references/v2-contracts.md` Section 1).
@@ -133,9 +133,9 @@ LAST:   knowledge-distill      (ALWAYS — curates memories into knowledge)
 
 Include a Mermaid execution diagram (`&` = concurrent), as in the canonical template (Section 10).
 
-- **knowledge-bootstrap** — `stage_type: knowledge`, may write `doc/loom/knowledge/**`. Runs `loom knowledge sync`, then parallel `Explore` subagents returning `loom knowledge update` commands; it writes CONTENT (the scaffold is created at `loom init`). Acceptance: `loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt`. **Skip ONLY if** the tier-1 files already describe this codebase AND `loom knowledge sync` runs clean.
+- **knowledge-bootstrap** — `stage_type: knowledge`, may write `doc/loom/knowledge/**`. Runs `loom knowledge sync`, then parallel `Explore` subagents (`model: sonnet`) returning `loom knowledge update` commands; it writes CONTENT (the scaffold is created at `loom init`). Acceptance: `loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt`. **Skip ONLY if** the tier-1 files already describe this codebase AND `loom knowledge sync` runs clean.
 - **Tier routing (bootstrap & distill)** — a finding of about 40 lines or fewer goes inline in its tier-1 file; larger goes to `loom knowledge update <category>/<slug>` with a 2-4 line tier-1 summary plus link. `INDEX.md` regenerates on every knowledge write.
-- **integration-verify** — ⚠️ **TESTS PASSING ≠ FEATURE WORKING.** Runs after all feature stages: full build and test with ZERO tolerance, parallel `loom-code-reviewer` subagents (findings fixed by an engineer agent), and functional proof that the feature is WIRED IN (CLI registered, endpoint mounted, component rendered) with an end-to-end smoke test. Records discoveries to `loom memory`; no knowledge curation. In a `version: 2` plan its acceptance lists the full test command, it fixes or disputes every review finding and never defers one, and it weighs every pending reviewer suggestion.
+- **integration-verify** — ⚠️ **TESTS PASSING ≠ FEATURE WORKING.** Runs after all feature stages: full build and test with ZERO tolerance, parallel `loom-code-reviewer` subagents (route fixes per Section 4), and functional proof that the feature is WIRED IN (CLI registered, endpoint mounted, component rendered) with an end-to-end smoke test. Records discoveries to `loom memory`; no knowledge curation. In a `version: 2` plan its acceptance lists the full test command, it fixes or disputes every review finding and never defers one, and it weighs every pending reviewer suggestion.
 - **knowledge-distill** — single-agent, NO subagents. Starts from `loom memory pending --group`, applies every `stale-knowledge:` correction with `loom knowledge replace-section` FIRST, curates the rest, gives every entry a `loom memory resolve` receipt, and ends with `loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt` when it removed structural issues. Acceptance: the bootstrap's check line plus `loom memory pending --strict`. In a `version: 2` plan it also records every unimplemented reviewer suggestion in knowledge before resolving it.
 
 Never give a knowledge stage a heading-presence grep on a tier-1 file: an established tier-1 file already carries `##` sections, so the criterion passes at base and cannot fail. Full bookend text: `references/bookend-stages.md`; full YAML: Section 10.
@@ -157,23 +157,47 @@ When the plan comes from a metaplan entry, the entry's `Covers:` line and the pl
 
 ## 4. Model Selection Per Stage (REQUIRED)
 
-> ⚠️ **A stage OMITS `model` and `reasoning_effort` by default**, so the stage type's configured default applies — `knowledge` and `integration-verify` default to opus, `standard` and `knowledge-distill` to sonnet; default effort is `high` (`standard`), `medium` (`knowledge`), `xhigh` (`integration-verify`), and `high` (`knowledge-distill`), configurable per stage type in `[models]` of `~/.loom/config.toml` or `.loom/work/config.toml`. Set either field only as a DELIBERATE OVERRIDE, and say why in the stage description. Subagent model choice happens at spawn time (orchestration Rule 7), never in the YAML.
+> ⚠️ **A stage OMITS `model` and `reasoning_effort` by default**, so the stage type's configured default applies. Every stage type defaults to sonnet. Default effort is `medium` (`standard`, `knowledge`, `knowledge-distill`) and `high` (`integration-verify`), configurable per stage type in `[models]` of `~/.loom/config.toml` or `.loom/work/config.toml`. Set either field only as a DELIBERATE OVERRIDE, and say why in the stage description. Subagent model choice happens at spawn time (orchestration Rule 7), never in the YAML.
 
 The executable allocation policy belongs to `../loom-orchestration/SKILL.md#rule-7--model-allocation`. Apply it when selecting worker tiers, and quote applicable rules in each dispatch brief so the worker has self-contained instructions. Subagent effort follows Rule 7: opus runs at medium and moves to high only after a failed attempt. A plan states a subagent effort only in a stage description that pins worker tiers. The stage `reasoning_effort` field above is a different setting.
 
 **Sizing rubric — group by cost.** About 400,000 tokens is a Claude worker ceiling, not a target. Measured sonnet workers peak at a median of 86,000. Merge task B into worker A when B's turns
 times A's leftover context times the cache-read rate (0.1) is less than 1.25 times B's startup
-and orientation (about 55,000 tokens). Bundle short tasks and keep long ones apart. Send all
-findings of one review round to ONE fix worker. Assign implementation to subagents within orchestration Rule 7's small-change rule.
+and orientation (about 55,000 tokens). Bundle short tasks and keep long ones apart. Assign implementation to subagents within orchestration Rule 7's small-change rule.
+
+**Tier every row downward.** Every row of a worker table starts at `haiku`
+(`loom-software-developer`) or `codex terra`. It moves to `sonnet` or `codex sol` only
+when the plan prose names the decision the brief cannot settle or the exploration the
+piece needs, and to `opus` only when it names the cross-module invariant, concurrency or
+security risk that tests will not catch. Settle a decision that one lookup can answer in the brief.
+
+**Bundle within a tier, split across tiers.** A hard file and its mechanical companions
+(registration in a module root or CLI table, config plumbing, fixtures, contained unit
+tests, doc and doctrine sync) are two rows. Put the hard core on the tier it needs and
+pin its public signature and visibility in `Shared context`. Put ALL the companions in ONE
+`haiku` or `codex terra` row. One row for the companions also keeps the table clear of
+the warning for four or more single-path rows.
+
+**A haiku brief settles four things.** (1) Exact file paths, symbol names and module
+visibility (`pub`, `pub(crate)`, `pub(super)` or the language's equivalent). (2) The
+exact edit or the `file:line` pattern to copy, with no design choice left open. (3) The
+scoped check and formatter commands, written out for the project's own tools. (4) A
+self-contained task. Multi-step stateful git, backgrounded servers and browser journeys go
+to `sonnet`. A haiku worker that meets an open decision stops and reports. Complete the
+brief and respawn at haiku.
+
+Route a review round's fixes to ONE worker at the tier its hardest finding needs, using
+`loom-software-developer` when every finding is mechanical, lint, doc or a single assertion
+and `loom-software-engineer` otherwise.
 
 **Stage descriptions carry decomposable detail:** exact file paths, signatures, `file:line` patterns to follow (and which property of the pattern NOT to copy), step-by-step subtasks, integration wiring (`mod.rs`, registry, route), and the error-handling approach. If you cannot write that, go back to Section 1. A stage changing a logic-risk area (listed in the orchestration skill's `references/logic-probe.md`) carries an `INVARIANTS:` line naming the properties the change must preserve. The orchestrator passes that line to the prober and every reviewer, and a supplied invariant is what makes the prober effective. Full text, a worked example, `subagent_timeout_secs` (an idle budget, default 300) and the waiting protocol: `references/stage-sizing.md`.
 
 **Frontend and visual work.** A stage that creates or changes anything a person sees (pages, components, styling, layout, dashboards, UI copy, CLI/TUI presentation) declares `loom-frontend-design` in `skills:` and carries this line in its description: `UI WORK: every agent and subagent that writes, fixes or reviews UI code loads loom-frontend-design before starting; one design brief is written first and quoted verbatim into every worker and codex brief.` The description names the design language to keep (theme or token file, component library, a reference screen) or states that the stage sets a new direction, and the stage verifies rendered output at the skill's viewport widths whenever the project can render it.
 
-**Implementation lanes.** Judge each piece against both lanes. Codex takes straightforward, well-specified pieces when the stage licenses it, it is available and quota has room: gpt-6.1-terra for implementation, integration tests, boilerplate, scaffolding and simple unit tests; gpt-6.2-sol for a substantial well-specified unit or a terra unit that failed once; gpt-6-luna only when the user or the plan asks. Claude takes the rest. A well-specified concern is:
+**Implementation lanes.** Judge each piece against both lanes. Codex takes straightforward, well-specified pieces when the stage licenses it, it is available and quota has room: gpt-6.1-terra for implementation, integration tests, boilerplate, scaffolding and simple unit tests; gpt-6.2-sol for a substantial well-specified unit or a terra unit that failed once. Use gpt-6-luna only when the user or the plan asks and gpt-6.2-astra likewise only on request. Claude takes the rest. A well-specified concern is:
 code, consumers and tests together in dependency order in one brief, possibly across several files.
 Two jobs never write one file. Each job starts near 23,000 tokens; per file-sized change at high effort, gpt-6.2-sol takes about 3 minutes and 50,000 tokens of context, gpt-6.1-terra about 1 minute
-and 20,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it. Keep peak context at most about 250,000 tokens and finish well inside 1500000 ms: about 4 to 6 changes on sol, about 12 on terra. Re-split a
+and 20,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it. A terra unit of boilerplate or wiring runs at `--effort medium`. Keep peak context at most about 250,000 tokens and finish well inside 1500000 ms: about 4 to 6 changes on sol, about 12 on terra. Re-split a
 timeout against its partial tree and the unit's `report.md` (first line `TIMED OUT: partial work`). Each job costs orchestrator turns. Every turn re-reads the context, making cost grow with its length squared: 4 jobs of 6 changes cost about 1.8 times the Codex tokens of 24 jobs of one. Claude quota is scarcer,
 which justifies cohesive bundles; never bundle unrelated concerns to fill a job. Up to 6 jobs run
 at once; waves follow real dependencies, never that cap, and a job that needs only an earlier job of its unit queues behind it with `--after codex:<unit>`. Hand each unit an absolute brief path; without a committed brief, write it under the
@@ -234,7 +258,7 @@ Each worker's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<work
 
 `Worker | Role | Tier | Files owned | Shared context | Brief path`
 
-Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` (haiku) for extremely simple or highly detailed pieces, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a sub-system row (Section 5, Lead engineer). The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex luna` only on request.
+Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a sub-system row (Section 5, Lead engineer). The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex astra` or `codex luna` only on request.
 
 **A `Files owned` cell holds paths only.** `loom plan verify` parses the table: it splits the cell on `,` and `;`, strips one trailing `(annotation)` and backticks, and treats every remaining string as a path. Prose in the cell becomes a bogus path that warns as outside the stage's `files:`; a row with the wrong column count makes the whole table claim nothing. It also warns when two workers claim one path, and when four or more rows each own exactly one path (group them).
 
@@ -359,7 +383,7 @@ Read `references/plan-template.md` when writing YAML. It contains the complete p
 - Smallest complete scope chosen; every additional stage cites Q1–Q4; no speculative features, wrappers, dependencies or configuration.
 - Every promised capability has one owner and behavioral proof; consumer-side wiring is covered; overview agrees with YAML.
 - Bookends ordered; stages fit one session; model/effort overrides justified; summary, skills, working_dir and ownership declared; every stage with visual or UI work declares `loom-frontend-design` and carries the `UI WORK:` line.
-- Lanes chosen and confirmed once per the lane reference; grouped worker briefs use the cheapest capable tier and settle their decisions; a highly detailed brief that settles its decisions goes to haiku.
+- Confirm lanes once per the lane reference. Every row starts at haiku or codex terra and states what moved it up. A stage with mechanical work has a haiku or terra row.
 - v2: package adapters detected; risk-based contracts reject named wrong implementations; harness and ratchet files declared; IV runs the full suite.
 - Checks cover owned files, execute real behavior, select tests, and fail on a plausible regression; no ceremonial tests for trivial edits. Preserve mandatory v2 contracts and gates.
 - Baseline checks run in the planned worktree/sandbox; produced-artifact checks tried on good and broken fixtures; timeouts and ungrantable resources resolved.

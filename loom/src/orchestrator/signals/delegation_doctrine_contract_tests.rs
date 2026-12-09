@@ -106,8 +106,8 @@ fn a_lead_delegates_its_reading() {
         .find(|line| line.starts_with("- Spawn only `Explore`"))
         .expect("agents/loom-advisor.md has no line starting \"- Spawn only `Explore`\"");
     assert!(
-        spawn_line.contains("effort: high"),
-        "the advisor spawns Explore without `effort: high`: {spawn_line:?}"
+        spawn_line.contains("effort: medium"),
+        "the advisor spawns Explore without `effort: medium`: {spawn_line:?}"
     );
     let preamble = coordinator_preamble();
     assert!(preamble.contains("Explore"), "preamble never names Explore");
