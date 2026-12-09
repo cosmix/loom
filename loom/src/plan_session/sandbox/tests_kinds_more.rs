@@ -1,5 +1,6 @@
 //! Rule-shape and read-grant tests of the planning sandbox builder, over every session kind.
 
+#[cfg(not(target_os = "macos"))]
 use std::fs;
 use std::path::Path;
 
