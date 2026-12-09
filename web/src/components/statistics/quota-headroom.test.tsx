@@ -122,7 +122,7 @@ describe("QuotaHeadroom", () => {
     const left = () => container.querySelector(".st-quota-now")?.textContent;
 
     fireEvent.focus(slider);
-    expect(slider.getAttribute("aria-valuenow")).toBe("2");
+    expect(slider.getAttribute("aria-valuenow")).toBe("3");
     expect(slider.getAttribute("aria-valuetext")).toMatch(/, 95% used$/);
     expect(left()).toBe("5%");
 
@@ -132,9 +132,9 @@ describe("QuotaHeadroom", () => {
     expect(screen.getByText(/^40% used at .*12:00$/)).toBeTruthy();
 
     fireEvent.keyDown(slider, { key: "Home" });
-    expect(slider.getAttribute("aria-valuenow")).toBe("0");
+    expect(slider.getAttribute("aria-valuenow")).toBe("1");
     fireEvent.keyDown(slider, { key: "End" });
-    expect(slider.getAttribute("aria-valuenow")).toBe("2");
+    expect(slider.getAttribute("aria-valuenow")).toBe("3");
 
     fireEvent.blur(slider);
     expect(screen.getByText(/^95% used at the latest reading, /)).toBeTruthy();
@@ -169,5 +169,25 @@ describe("QuotaHeadroom", () => {
     render(<QuotaHeadroom view={view([])} />);
 
     expect(screen.getByText("No quota readings in the selected dates.")).toBeTruthy();
+  });
+});
+
+describe("QuotaHeadroom when the window narrows", () => {
+  it("falls back to the latest reading when the one under the cursor is gone", () => {
+    const three = [point(10, 20), point(11, 40), point(12, 95)];
+    const two = three.slice(0, 2);
+    const { container, rerender } = render(
+      <QuotaHeadroom view={view([series("claude", three)])} />,
+    );
+    const slider = screen.getByRole("slider", { name: "Claude readings" });
+    fireEvent.focus(slider);
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(container.querySelector(".st-quota-now")?.textContent).toBe("5%");
+
+    rerender(<QuotaHeadroom view={view([series("claude", two)])} />);
+
+    expect(container.querySelector(".st-quota-now")?.textContent).toBe("60%");
+    expect(screen.getByText(/^40% used at the latest reading, /)).toBeTruthy();
+    expect(container.querySelector(".st-quota-dot")).toBeNull();
   });
 });

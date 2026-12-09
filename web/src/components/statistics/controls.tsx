@@ -1,8 +1,12 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
+import { DateStrip, type SelectionProps } from "@/components/statistics/date-strip";
+import { HourBars, WeekdayBars } from "@/components/statistics/profile-bars";
 import { SelectionLine } from "@/components/statistics/selection-line";
+import { usePanelOut } from "@/components/statistics/use-panel-out";
 import {
   bucketFor,
+  DEFAULT_PARAMS,
   type Lane,
   type Range,
   type StatsParams,
@@ -10,13 +14,7 @@ import {
 } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
-interface Props {
-  view: StatsView;
-  params: StatsParams;
-  onParams: (next: StatsParams) => void;
-}
-
-interface PanelProps extends Props {
+interface PanelProps extends SelectionProps {
   ratesOpen: boolean;
   onToggleRates: () => void;
 }
@@ -48,25 +46,18 @@ function presetDays(range: Range, firstActive: Date | null): number {
   return Math.max(1, Math.ceil((Date.now() - firstActive.getTime()) / 86_400_000));
 }
 
-/// One labelled row: the label on the left, the options on the right.
-function Row(props: {
-  label: string;
-  className: "st-segs" | "st-chips";
-  after?: ReactNode;
-  children: ReactNode;
-}) {
-  const id = useId();
+/// The dates, weekdays, hours, projects and lane back to what a fresh page shows.
+/// The measure and the comparison are choices about how to read the figures and stay.
+export function resetSelection(params: StatsParams): StatsParams {
+  const { range, from, to, bucket, weekdays, hours, projects, lane } = DEFAULT_PARAMS;
+  return { ...params, range, from, to, bucket, weekdays, hours, projects, lane };
+}
+
+/// One set of options. The options say what they set; the name is for a screen reader.
+function Options(props: { name: string; className: "st-segs" | "st-chips"; children: ReactNode }) {
   return (
-    <div className="st-row">
-      <span className="st-sub" id={id}>
-        {props.label}
-      </span>
-      <div className="st-row-body">
-        <div className={props.className} role="group" aria-labelledby={id}>
-          {props.children}
-        </div>
-        {props.after}
-      </div>
+    <div className={props.className} role="group" aria-label={props.name}>
+      {props.children}
     </div>
   );
 }
@@ -79,9 +70,10 @@ function Option(props: { pressed: boolean; onPick: () => void; children: ReactNo
   );
 }
 
-function DateRow({ view, params, onParams }: Props) {
+/// The usual spans of dates, each ending today. The grips on the daily strip set any other.
+function DateShortcuts({ view, params, onParams }: SelectionProps) {
   return (
-    <Row label="Dates" className="st-segs">
+    <Options name="Date shortcuts" className="st-segs">
       {RANGES.map(({ value, label }) => (
         <Option
           key={value}
@@ -99,7 +91,39 @@ function DateRow({ view, params, onParams }: Props) {
           {label}
         </Option>
       ))}
-    </Row>
+    </Options>
+  );
+}
+
+function Measures({ params, onParams }: SelectionProps) {
+  return (
+    <Options name="Measure" className="st-segs">
+      {UNITS.map(({ value, label }) => (
+        <Option
+          key={value}
+          pressed={params.unit === value}
+          onPick={() => onParams({ ...params, unit: value })}
+        >
+          {label}
+        </Option>
+      ))}
+    </Options>
+  );
+}
+
+function Lanes({ params, onParams }: SelectionProps) {
+  return (
+    <Options name="Lane" className="st-segs">
+      {LANES.map(({ value, label }) => (
+        <Option
+          key={value}
+          pressed={params.lane === value}
+          onPick={() => onParams({ ...params, lane: value })}
+        >
+          {label}
+        </Option>
+      ))}
+    </Options>
   );
 }
 
@@ -116,12 +140,24 @@ function toggleProject(
   return listed.every((entry) => next.includes(entry)) ? [] : next.toSorted();
 }
 
-function ProjectRow({ view, params, onParams }: Props) {
-  const listed = view.projects.map((project) => project.name);
+/// The window's projects, then the chosen ones with nothing in it (as empty, pressed chips): a
+/// filter the page cannot show would otherwise stay on with no way to turn it off here.
+function chipsOf({ view, params }: SelectionProps): StatsView["projects"] {
+  const listed = new Set(view.projects.map((project) => project.name));
+  const absent = params.projects
+    .filter((name) => !listed.has(name))
+    .map((name) => ({ name, plans: 0, selected: true }));
+  return [...view.projects, ...absent];
+}
+
+function Projects(props: SelectionProps) {
+  const { params, onParams } = props;
+  const chips = chipsOf(props);
+  const listed = chips.map((project) => project.name);
   if (listed.length === 0) return null;
   return (
-    <Row label="Projects" className="st-chips">
-      {view.projects.map((project) => (
+    <Options name="Projects" className="st-chips">
+      {chips.map((project) => (
         <button
           key={project.name}
           type="button"
@@ -137,78 +173,86 @@ function ProjectRow({ view, params, onParams }: Props) {
           <span className="st-sub">{project.plans}</span>
         </button>
       ))}
-    </Row>
+    </Options>
   );
 }
 
-function MeasureRow({ params, onParams, ratesOpen, onToggleRates }: PanelProps) {
-  const rateCard = (
-    <button type="button" className="st-btn" aria-expanded={ratesOpen} onClick={onToggleRates}>
-      Rate card
+/// The comparison with the period before, or the reason there is none. The line under the
+/// panel names the period (`CompareNote`).
+function CompareToggle({ view, params, onParams }: SelectionProps) {
+  if (view.comparison.state === "all") {
+    // "All" starts at the first activity, so no period lies before it.
+    return (
+      <button type="button" className="st-btn" aria-pressed={false} disabled>
+        No period before All
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="st-btn"
+      aria-pressed={params.compare}
+      aria-label="Compare with the period before"
+      onClick={() => onParams({ ...params, compare: !params.compare })}
+    >
+      Compare
     </button>
   );
+}
+
+/// How the figures are read (comparison, rates) and the way back to a fresh selection.
+function Actions(props: PanelProps) {
+  const { params, onParams, ratesOpen, onToggleRates } = props;
   return (
-    <Row label="Measure" className="st-segs" after={rateCard}>
-      {UNITS.map(({ value, label }) => (
-        <Option
-          key={value}
-          pressed={params.unit === value}
-          onPick={() => onParams({ ...params, unit: value })}
-        >
-          {label}
-        </Option>
-      ))}
-    </Row>
+    <div className="st-panel-end">
+      <CompareToggle {...props} />
+      <button type="button" className="st-btn" aria-expanded={ratesOpen} onClick={onToggleRates}>
+        Rate card
+      </button>
+      <button
+        type="button"
+        className="st-btn st-btn-quiet"
+        onClick={() => onParams(resetSelection(params))}
+      >
+        Reset selection
+      </button>
+    </div>
   );
 }
 
-function LaneRow({ params, onParams }: Props) {
-  return (
-    <Row label="Lane" className="st-segs">
-      {LANES.map(({ value, label }) => (
-        <Option
-          key={value}
-          pressed={params.lane === value}
-          onPick={() => onParams({ ...params, lane: value })}
-        >
-          {label}
-        </Option>
-      ))}
-    </Row>
-  );
-}
-
-/// The selection panel and, under it, the line that reads the selection back. The panel
-/// scrolls away with the page; the line sticks (see `.st-line`).
+/// The selection panel: the three time charts carry the dates, weekdays and hours, and the row
+/// under them holds the shortcuts and what is counted. The panel scrolls away with the page;
+/// the strip after it stays in view (see `.st-line`).
 export function Controls(props: PanelProps) {
+  const { view, params, onParams } = props;
+  const selection = { view, params, onParams };
   const panel = useRef<HTMLElement>(null);
+  const out = usePanelOut(panel);
+  // The panel's first control is the first grip of the dates.
+  const focusPanel = () =>
+    panel.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
   const reveal = () => {
-    const first =
-      panel.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-      panel.current?.querySelector<HTMLElement>("button");
-    first?.focus({ preventScroll: true });
+    focusPanel();
     panel.current?.scrollIntoView?.({ block: "start" });
   };
   return (
     <>
       <section className="st-card st-panel" ref={panel} aria-label="Choose the selection">
-        <div className="st-group">
-          <span className="eyebrow">When</span>
-          <DateRow {...props} />
+        <div className="st-panel-views">
+          <DateStrip {...selection} />
+          <WeekdayBars {...selection} />
+          <HourBars {...selection} />
         </div>
-        <div className="st-group">
-          <span className="eyebrow">What</span>
-          <MeasureRow {...props} />
-          <LaneRow {...props} />
-          <ProjectRow {...props} />
+        <div className="st-panel-row">
+          <DateShortcuts {...selection} />
+          <Measures {...selection} />
+          <Lanes {...selection} />
+          <Projects {...selection} />
+          <Actions {...props} />
         </div>
       </section>
-      <SelectionLine
-        view={props.view}
-        params={props.params}
-        onParams={props.onParams}
-        onChangeSelection={reveal}
-      />
+      <SelectionLine {...selection} shown={out} onChangeSelection={reveal} onHide={focusPanel} />
     </>
   );
 }

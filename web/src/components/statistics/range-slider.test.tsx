@@ -178,12 +178,6 @@ describe("RangeSlider", () => {
     fireEvent.keyDown(last, { key: "End" });
     expect(onChange).not.toHaveBeenCalled();
   });
-
-  it("keeps both tags in view when pinned", () => {
-    expect(mount(5, 20, { pinned: true }).root.dataset.pinned).toBe("true");
-    cleanup();
-    expect(mount(5, 20).root.dataset.pinned).toBeUndefined();
-  });
 });
 
 describe("RangeSlider over a circular axis", () => {

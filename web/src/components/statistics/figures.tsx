@@ -11,16 +11,15 @@ interface Props {
   /// Names the group for a screen reader.
   label: string;
   items: readonly Figure[];
-  /// Ruled into one box like the page's totals; plain otherwise.
-  boxed?: boolean;
 }
 
-/// A section's lead figures: a label, the figure and what it counts.
-export function Figures({ label, items, boxed = false }: Props) {
+/// A section's lead figures: a label, the figure and what it counts. They sit plain on the
+/// card; only the page's totals are ruled into a box.
+export function Figures({ label, items }: Props) {
   return (
-    <div className={boxed ? "st-kpis st-figs-boxed" : "st-figs"} role="group" aria-label={label}>
+    <div className="st-figs" role="group" aria-label={label}>
       {items.map((item) => (
-        <div key={item.label} className={boxed ? "st-kpi" : "st-fig"}>
+        <div key={item.label} className="st-fig">
           <span className="st-kpi-label">{item.label}</span>
           <span className="st-kpi-value">{item.value}</span>
           <span className="st-sub">{item.detail}</span>

@@ -8,7 +8,10 @@ import { z } from "@/api/zod";
 
 /// The `/api/statistics` wire model (`GlobalStats` in loom/src/global_stats): every
 /// finished plan on the machine, the quota history and the planner's summary costs.
-/// Rust writes every field, so a nullable field is `nullable`, never optional.
+/// Rust writes every field, so a nullable field is `nullable`, never optional. The exceptions
+/// are `PlanDigest.working` and `skipped.working`, which carry a `.default()`: the plans
+/// hand-built in the frozen contract test omit both, while the server always writes them and
+/// the Rust contract test round-trips the fixture.
 const count = z.number().int().nonnegative();
 const epochSecs = z.number().int();
 

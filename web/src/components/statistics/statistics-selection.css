@@ -1,29 +1,5 @@
-/* The time selection card, the measure rows and the day table. The card, title, table and button
- * classes are the page's own, from statistics.css; the charts that carry the selection are in
- * statistics-brush.css. */
-
-.st-sel-now {
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.st-sel-views {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 1.375rem 1.75rem;
-  margin-top: 1rem;
-}
-
-.st-sel-view {
-  display: grid;
-  gap: 0.5rem;
-  align-content: start;
-  min-width: 0;
-}
-
-.st-sel-wide {
-  grid-column: 1 / -1;
-}
+/* The measure rows and the day table. The card, title, table and button classes are the page's
+ * own, from statistics.css; the charts that carry the selection are in statistics-brush.css. */
 
 .st-ends {
   display: flex;
@@ -32,77 +8,7 @@
   font-size: 13px;
 }
 
-/* Calendar: one hue, light to dark; the window is an outline. Mixed in oklab, because a mix in
- * oklch turns the hue on its way to the muted ground. */
-
-.st-cal-frame {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 4px;
-}
-
-.st-cal-names {
-  display: grid;
-  grid-template-rows: repeat(7, minmax(0, 1fr));
-  gap: 3px;
-  color: var(--muted-foreground);
-  font-size: 11.5px;
-}
-
-.st-cal-names span {
-  align-self: center;
-  line-height: 0;
-}
-
-.st-cal {
-  display: grid;
-  grid-template-rows: repeat(7, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
-}
-
-.st-cal-axis {
-  padding-left: 34px;
-}
-
-.st-cd {
-  display: block;
-  aspect-ratio: 1;
-  border-radius: 3px;
-  background: var(--muted);
-  opacity: 0.4;
-}
-
-.st-cd[data-level="1"] {
-  background: color-mix(in oklab, var(--tone-executing) 30%, var(--muted));
-}
-
-.st-cd[data-level="2"] {
-  background: color-mix(in oklab, var(--tone-executing) 53%, var(--muted));
-}
-
-.st-cd[data-level="3"] {
-  background: color-mix(in oklab, var(--tone-executing) 76%, var(--muted));
-}
-
-.st-cd[data-level="4"] {
-  background: var(--tone-executing);
-}
-
-.st-cd-in {
-  opacity: 1;
-  box-shadow:
-    0 0 0 1px var(--card),
-    0 0 0 2px var(--accent-ink);
-}
-
-.st-cd.st-cd-left {
-  background: var(--tone-dimmed);
-  opacity: 0.3;
-}
-
-/* Measure rows: one date slider on a track, then a row per measure with the band behind it. */
+/* Measure rows: a row per measure with the band of the dates behind it, then the axis. */
 
 .st-mrows {
   margin-top: 0.75rem;
@@ -117,17 +23,9 @@
   border-top: 1px solid var(--border);
 }
 
-.st-mdates,
-.st-maxis {
-  border-top: 0;
-}
-
-.st-mdates {
-  padding-top: 0;
-}
-
 .st-maxis {
   padding: 0;
+  border-top: 0;
 }
 
 .st-mhead {

@@ -4,22 +4,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PARAMS, type StatsParams } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
+import panelSheet from "./statistics-panel.css?raw";
 import { SelectionLine } from "./selection-line";
 
-type Comparison = StatsView["comparison"];
+/// Ten days from Monday 2 November, the dates on the 5th to the 9th.
+const DAYS = Array.from({ length: 10 }, (_, index) => ({
+  date: `2026-11-${String(index + 2).padStart(2, "0")}`,
+  weekday: index % 7,
+  value: index,
+  inWindow: index >= 3 && index <= 7,
+}));
 
-const BEFORE = { from: 20_372, to: 20_401 };
-
-function viewFor(params: StatsParams, projects: string[], comparison: Comparison): StatsView {
+function viewFor(params: StatsParams, projects: string[]): StatsView {
   const flags = (chosen: readonly number[], size: number) =>
     Array.from({ length: size }, (_, i) => chosen.length === 0 || chosen.includes(i));
   return {
-    window: { from: new Date(2026, 10, 10), to: new Date(2026, 11, 9), days: 30, preset: 30 },
-    selection: { weekdays: flags(params.weekdays, 7), hours: flags(params.hours, 24), label: "" },
+    window: { from: new Date(2026, 10, 5), to: new Date(2026, 10, 9), days: 5, preset: null },
+    selection: { weekdays: flags(params.weekdays, 7), hours: flags(params.hours, 24) },
+    coverage: { firstActive: new Date(2026, 10, 2) },
+    calendar: { max: 9, days: DAYS },
     unitLabel: { tokens: "Fresh tokens", weighted: "Weighted units", cost: "Cost at your rates" }[
       params.unit
     ],
-    comparison,
     projects: projects.map((name) => ({
       name,
       plans: 1,
@@ -30,28 +36,38 @@ function viewFor(params: StatsParams, projects: string[], comparison: Comparison
 
 function renderLine(
   overrides: Partial<StatsParams> = {},
-  options: { projects?: string[]; comparison?: Comparison } = {},
+  projects = ["alpha", "beta"],
+  shown = true,
 ) {
   const params = { ...DEFAULT_PARAMS, ...overrides };
   const onParams = vi.fn<(next: StatsParams) => void>();
   const onChangeSelection = vi.fn();
-  const comparison = options.comparison ?? { state: "ready", before: BEFORE };
-  const view = viewFor(params, options.projects ?? ["alpha", "beta"], comparison);
-  render(
+  const { container } = render(
     <SelectionLine
-      view={view}
+      view={viewFor(params, projects)}
       params={params}
       onParams={onParams}
       onChangeSelection={onChangeSelection}
+      onHide={vi.fn()}
+      shown={shown}
     />,
   );
   const tag = (filter: string) => {
-    const element = document.querySelector<HTMLElement>(`[data-filter="${filter}"]`);
+    const element = container.querySelector<HTMLElement>(`[data-filter="${filter}"]`);
     if (!element) throw new Error(`no ${filter} tag`);
     return element;
   };
-  return { onParams, onChangeSelection, tag, last: () => onParams.mock.lastCall![0] };
+  return { container, onParams, onChangeSelection, tag, last: () => onParams.mock.lastCall![0] };
 }
+
+/// The props of a strip on the default selection, for the tests that rerender it.
+const lineProps = () => ({
+  view: viewFor(DEFAULT_PARAMS, ["alpha"]),
+  params: DEFAULT_PARAMS,
+  onParams: vi.fn(),
+  onChangeSelection: vi.fn(),
+  onHide: vi.fn(),
+});
 
 afterEach(cleanup);
 
@@ -63,20 +79,98 @@ describe("selection line", () => {
     expect(tag("hours").textContent).toBe("all day");
     expect(tag("projects").textContent).toBe("all projects");
     expect(tag("measure").textContent).toBe("fresh tokens");
-    expect(tag("dates").textContent).toMatch(/Nov.*Dec/);
+    expect(tag("dates").textContent).toMatch(/5.*9/);
     expect(document.querySelectorAll("[data-changed]").length).toBe(0);
     expect(screen.queryByRole("button", { name: /^Remove filter/ })).toBeNull();
+  });
+
+  it("draws the dates as a miniature hidden from assistive technology, and writes them as text", () => {
+    const { container, tag } = renderLine();
+
+    const mini = container.querySelector<HTMLElement>(".st-line-mini")!;
+    expect(mini.getAttribute("aria-hidden")).toBe("true");
+    expect(mini.querySelectorAll(".st-day")).toHaveLength(DAYS.length);
+    const band = mini.querySelector<HTMLElement>(".st-line-band")!;
+    expect([band.style.left, band.style.right]).toEqual(["30%", "20%"]);
+    // No image, slider or button of the miniature reaches the accessibility tree.
+    const line = within(screen.getByRole("region", { name: "Current selection" }));
+    expect(line.queryByRole("img")).toBeNull();
+    expect(line.queryByRole("slider")).toBeNull();
+    expect(mini.querySelector("button, input, [tabindex]")).toBeNull();
+    expect(mini.contains(tag("dates"))).toBe(false);
+    expect(line.getByText(tag("dates").textContent)).toBe(tag("dates"));
+  });
+
+  it("shows only once the panel has scrolled away", () => {
+    const hidden = renderLine({}, ["alpha"], false);
+    expect(hidden.container.querySelector(".st-line")?.hasAttribute("data-shown")).toBe(false);
+    cleanup();
+
+    const shown = renderLine();
+    expect(shown.container.querySelector(".st-line")?.getAttribute("data-shown")).toBe("true");
+  });
+
+  it("leaves the landmark list at rest and joins it once shown", () => {
+    // jsdom has no stylesheet of its own: the page's rule is what hides the strip.
+    const style = document.createElement("style");
+    style.textContent = panelSheet;
+    document.head.append(style);
+    try {
+      const props = lineProps();
+      const { rerender } = render(<SelectionLine {...props} shown={false} />);
+      expect(screen.queryByRole("region", { name: "Current selection" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Change selection" })).toBeNull();
+
+      rerender(<SelectionLine {...props} shown />);
+      expect(screen.getByRole("region", { name: "Current selection" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Change selection" })).toBeTruthy();
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("moves the focus to the panel when it hides with the focus inside", () => {
+    const props = lineProps();
+    const { rerender } = render(<SelectionLine {...props} shown />);
+    rerender(<SelectionLine {...props} shown={false} />);
+    // Focus was elsewhere: nothing to move.
+    expect(props.onHide).not.toHaveBeenCalled();
+
+    rerender(<SelectionLine {...props} shown />);
+    screen.getByRole("button", { name: "Change selection" }).focus();
+    rerender(<SelectionLine {...props} shown={false} />);
+
+    expect(props.onHide).toHaveBeenCalledOnce();
+  });
+
+  it("holds the way back to the panel and no reset or comparison of its own", () => {
+    const { onChangeSelection } = renderLine();
+    const line = within(screen.getByRole("region", { name: "Current selection" }));
+    expect(line.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Change selection",
+    ]);
+
+    fireEvent.click(line.getByRole("button", { name: "Change selection" }));
+
+    expect(onChangeSelection).toHaveBeenCalledOnce();
   });
 
   it("names both years of a date span that crosses one", () => {
     const params = { ...DEFAULT_PARAMS, from: "2025-12-20", to: "2026-01-05" };
     const view = {
-      ...viewFor(params, [], { state: "off", before: null }),
+      ...viewFor(params, []),
       window: { from: new Date(2025, 11, 20), to: new Date(2026, 0, 5), days: 17, preset: null },
     } as StatsView;
 
     render(
-      <SelectionLine view={view} params={params} onParams={vi.fn()} onChangeSelection={vi.fn()} />,
+      <SelectionLine
+        view={view}
+        params={params}
+        onParams={vi.fn()}
+        onChangeSelection={vi.fn()}
+        onHide={vi.fn()}
+        shown
+      />,
     );
 
     expect(screen.getByText(/2025.*2026/)).toBeTruthy();
@@ -100,6 +194,16 @@ describe("selection line", () => {
     expect(last()).toMatchObject({ weekdays: [], hours: [10], unit: "weighted" });
   });
 
+  it("moves the focus to Change selection when a removed filter takes its button away", () => {
+    renderLine({ weekdays: [5, 6] });
+    const remove = screen.getByRole("button", { name: "Remove filter: Sat–Sun" });
+    remove.focus();
+
+    fireEvent.click(remove);
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change selection" }));
+  });
+
   it("the hour remove button clears only the hours", () => {
     const { last } = renderLine({ weekdays: [0], hours: [10, 11] });
 
@@ -109,11 +213,9 @@ describe("selection line", () => {
   });
 
   it("the dates remove button restores the default window and its buckets", () => {
-    const { last } = renderLine({ range: 365, bucket: "month", weekdays: [0] });
+    const { tag, last } = renderLine({ range: 365, bucket: "month", weekdays: [0] });
 
-    fireEvent.click(
-      within(document.querySelector<HTMLElement>('[data-filter="dates"]')!).getByRole("button"),
-    );
+    fireEvent.click(within(tag("dates")).getByRole("button"));
 
     expect(last()).toMatchObject({ range: 30, from: null, to: null, bucket: "day", weekdays: [0] });
   });
@@ -133,14 +235,25 @@ describe("selection line", () => {
     expect(last().projects).toEqual([]);
   });
 
+  it("names a chosen project the window has no slice of, and its button clears it", () => {
+    const { tag, last } = renderLine({ projects: ["beta"] }, ["alpha"]);
+
+    expect(tag("projects").textContent).toContain("beta");
+    expect(tag("projects").getAttribute("data-changed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter: beta" }));
+
+    expect(last().projects).toEqual([]);
+  });
+
   it("folds many projects and keeps a long name's full value in a title", () => {
     const long = "a-very-long-project-name-".repeat(3);
     const names = [long, "b", "c", "d", "e"];
-    const { tag } = renderLine({ projects: names }, { projects: [...names, "f"] });
+    const { tag } = renderLine({ projects: names }, [...names, "f"]);
 
     expect(tag("projects").querySelector(`[title="${long}"]`)).toBeTruthy();
-    const more = tag("projects").querySelector('[title="d, e"]');
-    expect(more?.textContent).toBe("+2 more");
+    const more = tag("projects").querySelector('[title="c, d, e"]');
+    expect(more?.textContent).toBe("+3 more: c, d, e");
+    expect(more?.querySelector(".sr-only")?.textContent).toBe(": c, d, e");
   });
 
   it("the measure tag shows a chosen measure and its button returns to tokens", () => {
@@ -161,71 +274,5 @@ describe("selection line", () => {
 
     renderLine();
     expect(document.querySelector('[data-filter="lane"]')).toBeNull();
-  });
-
-  it("names the compared period on the toggle, which turns the comparison off", () => {
-    const { last } = renderLine();
-    const toggle = screen.getByRole("button", { name: /^Compared with/ });
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-
-    fireEvent.click(toggle);
-
-    expect(last().compare).toBe(false);
-  });
-
-  it("offers to compare when it is off", () => {
-    const { last } = renderLine({ compare: false }, { comparison: { state: "off", before: null } });
-    const toggle = screen.getByRole("button", { name: "Compare with the period before" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-
-    fireEvent.click(toggle);
-
-    expect(last().compare).toBe(true);
-  });
-
-  it("disables the toggle with its reason when All has no period before", () => {
-    const { onParams } = renderLine(
-      { range: "all" },
-      { comparison: { state: "all", before: null } },
-    );
-    const toggle = screen.getByRole("button", { name: "No period before All" });
-    expect(toggle.hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(toggle);
-
-    expect(onParams).not.toHaveBeenCalled();
-  });
-
-  it("Reset selection restores the filters and keeps the measure and the comparison", () => {
-    const { last } = renderLine({
-      range: 7,
-      weekdays: [1],
-      hours: [3],
-      projects: ["alpha"],
-      lane: "claude",
-      unit: "cost",
-      compare: false,
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Reset selection" }));
-
-    expect(last()).toMatchObject({
-      range: 30,
-      from: null,
-      weekdays: [],
-      hours: [],
-      projects: [],
-      lane: "all",
-      unit: "cost",
-      compare: false,
-    });
-  });
-
-  it("Change selection asks the panel to take the focus", () => {
-    const { onChangeSelection } = renderLine();
-
-    fireEvent.click(screen.getByRole("button", { name: "Change selection" }));
-
-    expect(onChangeSelection).toHaveBeenCalledOnce();
   });
 });

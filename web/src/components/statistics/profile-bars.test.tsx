@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -148,7 +148,7 @@ describe("WeekdayBars and HourBars", () => {
 
   it("offers All week only while a weekday is left out, and clears to every weekday", () => {
     const { list, value } = mount({ chart: "weekday" });
-    expect(value()).toBe("every weekday");
+    expect(value()).toBe("all week");
     expect(screen.queryByRole("button", { name: "All week" })).toBeNull();
     fireEvent.change(slider("Last weekday"), { target: { value: "4" } });
     expect(value()).toBe("Mon–Fri");
@@ -176,7 +176,7 @@ describe("WeekdayBars and HourBars", () => {
     expect(value()).toBe(`Tue: ${figure(1)}`);
     expect(tuesday.hasAttribute("data-active")).toBe(true);
     fireEvent.blur(tuesday);
-    expect(value()).toBe("every weekday");
+    expect(value()).toBe("all week");
 
     const chart = container.querySelector(".st-brushed-chart") as HTMLElement;
     vi.spyOn(chart, "getBoundingClientRect").mockReturnValue({ left: 0, width: 70 } as DOMRect);
@@ -184,10 +184,74 @@ describe("WeekdayBars and HourBars", () => {
     expect(value()).toBe(`Sat: ${figure(5)}`);
     // A held button is a drag: the heading follows the selection.
     fireEvent.pointerMove(chart, { clientX: 55, buttons: 1 });
-    expect(value()).toBe("every weekday");
+    expect(value()).toBe("all week");
     fireEvent.pointerMove(chart, { clientX: 15, buttons: 0 });
     fireEvent.pointerLeave(chart);
-    expect(value()).toBe("every weekday");
+    expect(value()).toBe("all week");
+  });
+
+  describe("keyboard", () => {
+    const bars = () =>
+      within(screen.getByRole("group", { name: /^(Weekdays|Hours of the day) by/ })).getAllByRole(
+        "button",
+      );
+    const stops = () => bars().filter((bar) => bar.tabIndex === 0);
+
+    it("makes each group of bars one tab stop, on the first selected bar", () => {
+      mount({ chart: "weekday", initial: { weekdays: [2, 3] } });
+      expect(stops()).toEqual([bars()[2]]);
+      cleanup();
+
+      mount({ chart: "hour" });
+      expect(bars()).toHaveLength(24);
+      expect(stops()).toEqual([bars()[0]]);
+      // Every other bar is still reachable, by arrow, so it is out of the Tab order only.
+      expect(bars().filter((bar) => bar.tabIndex === -1)).toHaveLength(23);
+    });
+
+    it("moves the stop and the focus between bars with the arrows, Home and End", () => {
+      mount({ chart: "hour" });
+      bars()[0].focus();
+
+      fireEvent.keyDown(bars()[0], { key: "ArrowRight" });
+      expect(document.activeElement).toBe(bars()[1]);
+      expect(stops()).toEqual([bars()[1]]);
+
+      fireEvent.keyDown(bars()[1], { key: "ArrowRight" });
+      fireEvent.keyDown(bars()[2], { key: "ArrowLeft" });
+      expect(document.activeElement).toBe(bars()[1]);
+
+      fireEvent.keyDown(bars()[1], { key: "End" });
+      expect(document.activeElement).toBe(bars()[23]);
+      fireEvent.keyDown(bars()[23], { key: "ArrowRight" });
+      expect(document.activeElement).toBe(bars()[23]);
+      fireEvent.keyDown(bars()[23], { key: "Home" });
+      expect(document.activeElement).toBe(bars()[0]);
+    });
+
+    it("keeps the stop on the bar last focused when the focus leaves and returns", () => {
+      mount({ chart: "weekday" });
+      bars()[0].focus();
+      fireEvent.keyDown(bars()[0], { key: "ArrowRight" });
+      fireEvent.keyDown(bars()[1], { key: "ArrowRight" });
+
+      bars()[2].blur();
+
+      expect(stops()).toEqual([bars()[2]]);
+    });
+
+    it("leaves Enter and Space to the button, and a moved focus selects nothing", () => {
+      const { list } = mount({ chart: "weekday" });
+      bars()[0].focus();
+
+      fireEvent.keyDown(bars()[0], { key: "ArrowRight" });
+      expect(list()).toBeUndefined();
+
+      const toggled = fireEvent.keyDown(bars()[1], { key: " " });
+      expect(toggled).toBe(true);
+      fireEvent.click(bars()[1]);
+      expect(list()).toEqual(without(7, 1));
+    });
   });
 
   it("prints the selection's total and share under the chart when asked", () => {
@@ -202,7 +266,7 @@ describe("WeekdayBars and HourBars", () => {
     const read = () => container.querySelector(".st-brushed-read")?.textContent;
     expect(read()).toBe(`${measureText(view)(chosen)} fresh tokens on Mon–Fri, ${share}`);
     fireEvent.click(screen.getByRole("button", { name: "All week" }));
-    expect(read()).toMatch(/ fresh tokens every weekday$/);
+    expect(read()).toMatch(/ fresh tokens all week$/);
     cleanup();
     const hours = mount({ chart: "hour", initial: { hours: [10, 11] }, readout: true });
     expect(hours.container.querySelector(".st-brushed-read")?.textContent).toMatch(

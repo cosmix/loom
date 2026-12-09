@@ -26,10 +26,11 @@ export interface AgentCount extends AgentSplit {
 
 /// One point of the chart: a stacked area by kind takes `mean` (or `peak`) per step.
 export interface ConcurrencyStep {
-  /// Epoch seconds at which the step begins. Steps follow one another from local midnight
-  /// at the start of the window's first day.
+  /// Epoch seconds at which the step begins. Steps of a day or more begin on local
+  /// midnights, shorter ones on the same local clock times every day.
   at: number;
-  /// The step's length in seconds: `Concurrency.stepSecs`, less for the last step.
+  /// The step's real length in seconds: `Concurrency.stepSecs`, less for the last step, and
+  /// an hour more or less where a daylight-saving change falls inside it.
   secs: number;
   /// The busiest cell of the step by total (the earliest on a tie), with that cell's split;
   /// zeros when idle.
@@ -58,8 +59,8 @@ export interface ConcurrencyLevel {
 export interface Concurrency {
   /// The grid's cell length in seconds; every count below is per cell.
   cellSecs: number;
-  /// The step actually used: the requested one rounded up to whole cells, widened when the
-  /// window would need more than `MAX_STEPS` steps.
+  /// The step actually used: the requested one rounded up to whole cells that divide a day
+  /// (or to whole days), widened when the window would need more than `MAX_STEPS` steps.
   stepSecs: number;
   /// The window in steps, oldest first; empty for an empty window.
   steps: ConcurrencyStep[];
@@ -202,39 +203,84 @@ function collect(input: ConcurrencyInput, plans: Iterable<number>): Slots {
   return slots;
 }
 
-function roundUpToCell(secs: number): number {
-  return Math.max(1, Math.ceil(secs / CELL)) * CELL;
+const DAY_SECS = 86400;
+
+/// `wanted` rounded up to a whole number of cells that either divides a day (a step then
+/// repeats from every local midnight) or is a whole number of days.
+function fitStep(wanted: number): number {
+  let step = Math.max(1, Math.ceil(wanted / CELL)) * CELL;
+  if (step >= DAY_SECS) return Math.ceil(step / DAY_SECS) * DAY_SECS;
+  while (DAY_SECS % step !== 0) step += CELL;
+  return step;
 }
 
-/// The window's first instant, its length and the step, in seconds.
-function axis(window: DaySpan, wanted: number): { from: number; span: number; step: number } {
-  const from = dateOf(window.from).getTime() / 1000;
-  const span = Math.max(0, dateOf(window.to + 1).getTime() / 1000 - from);
-  let step = roundUpToCell(Number.isFinite(wanted) ? wanted : CELL);
-  if (Math.ceil(span / step) > MAX_STEPS) step = roundUpToCell(span / MAX_STEPS);
-  return { from, span, step };
+/// Local midnight of `day` plus `secs` on the wall clock, as epoch seconds.
+function wallClock(day: number, secs: number): number {
+  const date = dateOf(day);
+  date.setSeconds(secs);
+  return date.getTime() / 1000;
+}
+
+/// Where each step of `window` starts, and the window's end, as epoch seconds. Daily and longer
+/// steps start on local midnights, shorter ones on multiples of the step from local midnight:
+/// a day holds the same clock times whatever its length (a daylight-saving day is 23 or 25
+/// hours, so its steps are not all `step` long). A clock time inside the skipped hour resolves
+/// to the hour after it, and a repeat of an edge is dropped; a repeated hour is entered once.
+function boundaries(window: DaySpan, step: number): number[] {
+  const out: number[] = [];
+  const stride = Math.max(1, step / DAY_SECS);
+  const starts = Array.from({ length: Math.max(1, DAY_SECS / step) }, (_, k) => k * step);
+  for (let day = window.from; day <= window.to; day += stride) {
+    for (const secs of starts) {
+      const at = wallClock(day, secs);
+      if (out.length === 0 || at > out[out.length - 1]) out.push(at);
+    }
+  }
+  if (out.length > 0) out.push(dateOf(window.to + 1).getTime() / 1000);
+  return out;
+}
+
+/// The window's step boundaries and the step: the wanted one fitted to the clock and widened
+/// when the window would need more than `MAX_STEPS` steps.
+function axis(window: DaySpan, wanted: number): { edges: number[]; step: number } {
+  const days = Math.max(0, window.to + 1 - window.from);
+  let step = fitStep(Number.isFinite(wanted) ? wanted : CELL);
+  if (Math.ceil((days * DAY_SECS) / step) > MAX_STEPS)
+    step = fitStep((days * DAY_SECS) / MAX_STEPS);
+  return { edges: boundaries(window, step), step };
+}
+
+/// The step holding the instant `at`, by its starting edge; the first or last when outside.
+function stepAt(edges: readonly number[], at: number): number {
+  let low = 0;
+  let high = edges.length - 2;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (edges[mid] <= at) low = mid;
+    else high = mid - 1;
+  }
+  return low;
 }
 
 const IDLE: AgentCount = { main: 0, subagent: 0, codex: 0, total: 0 };
 
 function steps(slots: Slots, window: DaySpan, wanted: number): [number, ConcurrencyStep[]] {
-  const { from, span, step } = axis(window, wanted);
-  const count = Math.ceil(span / step);
+  const { edges, step } = axis(window, wanted);
+  const count = Math.max(0, edges.length - 1);
   const best = new Int32Array(count).fill(-1);
   const sums = new Float64Array(count * 3);
   for (let slot = 0; count > 0 && slot < slots.at.length; slot += 1) {
-    const s = Math.min(count - 1, Math.max(0, Math.floor((slots.at[slot] - from) / step)));
+    const s = stepAt(edges, slots.at[slot]);
     if (slots.busier(slot, best[s])) best[s] = slot;
     sums[s * 3] += slots.main[slot];
     sums[s * 3 + 1] += slots.subagent[slot];
     sums[s * 3 + 2] += slots.codex[slot];
   }
   const out = Array.from({ length: count }, (_, s): ConcurrencyStep => {
-    const at = from + s * step;
-    const secs = Math.min(step, from + span - at);
+    const secs = edges[s + 1] - edges[s];
     const [main, subagent, codex] = [0, 1, 2].map((kind) => (sums[s * 3 + kind] * CELL) / secs);
     return {
-      at,
+      at: edges[s],
       secs,
       peak: best[s] < 0 ? { ...IDLE } : slots.count(best[s]),
       mean: { main, subagent, codex, total: main + subagent + codex },

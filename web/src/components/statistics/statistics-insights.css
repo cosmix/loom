@@ -33,12 +33,12 @@
   gap: 3px;
   min-width: 0;
 }
-/* Four figures hold two by two, or one row where the section is a single column. */
-.st-kpis.st-figs-boxed {
+/* Plan shape's four figures hold two by two beside the plot, or one row where it is a single column. */
+.st-shape > .st-figs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @media (min-width: 640px) and (max-width: 1023px) {
-  .st-kpis.st-figs-boxed {
+  .st-shape > .st-figs {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

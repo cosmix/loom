@@ -70,7 +70,7 @@ const coverage = (plans: string, hours: string) =>
     timeout: 5000,
   });
 
-const dates = () => within(screen.getByRole("group", { name: /^Dates/ }));
+const dates = () => within(screen.getByRole("group", { name: "Date shortcuts" }));
 
 // The router loads the page on first visit. Loading it inside the first test lets a busy
 // machine spend that test's 1 s `findBy` budget on module transforms, so load it here.
@@ -156,7 +156,33 @@ describe("statistics page", () => {
     renderAt("/statistics?from=2026-10-01&to=2026-10-02");
 
     expect(await screen.findByText("No activity in this selection.")).toBeTruthy();
-    expect(screen.getByRole("group", { name: /^Dates/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Date shortcuts" })).toBeTruthy();
+  });
+
+  it("holds the three time views in the panel, and the card that held them is gone", async () => {
+    serve(archive());
+    renderAt("/statistics?dow=0-4");
+    await coverage("2 plans", "4 hours");
+
+    const panel = within(screen.getByRole("region", { name: "Choose the selection" }));
+    expect(panel.getByRole("slider", { name: "First day" })).toBeTruthy();
+    expect(panel.getByRole("group", { name: "Weekdays by fresh tokens" })).toBeTruthy();
+    expect(panel.getByRole("group", { name: "Hours of the day by fresh tokens" })).toBeTruthy();
+    expect(screen.queryByText("Pick the time you want to look at")).toBeNull();
+    expect(screen.getAllByRole("group", { name: /^Weekdays/ })).toHaveLength(1);
+    // One pair of date grips on the page: the measures strip has none of its own.
+    expect(screen.getAllByRole("slider", { name: /^(First|Last) day\b/ })).toHaveLength(2);
+  });
+
+  it("a weekday bar of the panel changes the URL and the count", async () => {
+    serve(archive());
+    const { query } = renderAt("/statistics");
+    await coverage("3 plans", "6 hours");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Saturday/ }));
+
+    expect(await coverage("2 plans", "4 hours")).toBeTruthy();
+    expect(query().get("dow")).toBe("0-4,6");
   });
 
   it("says so when the period before holds nothing, until the comparison is turned off", async () => {
@@ -166,11 +192,14 @@ describe("statistics page", () => {
     const nothing = "No activity in the 30 days before, so there is nothing to compare.";
     expect(screen.getByText(nothing)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Compared with/ }));
+    const toggle = screen.getByRole("button", { name: "Compare with the period before" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(toggle);
 
     await waitFor(() => expect(screen.queryByText(nothing)).toBeNull());
     expect(query().get("compare")).toBe("0");
-    expect(screen.getByRole("button", { name: "Compare with the period before" })).toBeTruthy();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("names the period compared with, and each change says what it is against", async () => {
@@ -184,17 +213,18 @@ describe("statistics page", () => {
     expect(totals.getAllByText(/vs the 7 days before/).length).toBeGreaterThanOrEqual(5);
   });
 
-  it("the all preset has no period before: the toggle is disabled and the page says why", async () => {
+  it("the all preset has no period before: the toggle is disabled and says why, once", async () => {
     serve(archive());
     renderAt("/statistics?range=all");
     await coverage("3 plans", "6 hours");
 
     const button = screen.getByRole("button", { name: "No period before All" });
     expect(button.hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText(/there is no period before to compare with/)).toBeTruthy();
+    expect(screen.queryByText(/no period before to compare with/)).toBeNull();
+    expect(document.querySelector(".st-compare")).toBeNull();
   });
 
-  it("keeps the head to Refresh: reset and compare live on the selection line", async () => {
+  it("keeps the head to Refresh: reset, compare and the rate card live in the panel", async () => {
     serve(archive());
     renderAt("/statistics");
     await coverage("3 plans", "6 hours");
@@ -202,8 +232,12 @@ describe("statistics page", () => {
     const head = document.querySelector<HTMLElement>(".st-head")!;
     expect(within(head).getByRole("button", { name: "Refresh" })).toBeTruthy();
     expect(within(head).queryByRole("button", { name: "Reset selection" })).toBeNull();
-    expect(within(head).queryByRole("button", { name: /period before|Compared with/ })).toBeNull();
+    expect(within(head).queryByRole("button", { name: /period before/ })).toBeNull();
     expect(within(head).queryByRole("button", { name: "Rate card" })).toBeNull();
+    const panel = within(screen.getByRole("region", { name: "Choose the selection" }));
+    for (const name of ["Compare with the period before", "Rate card", "Reset selection"]) {
+      expect(panel.getByRole("button", { name })).toBeTruthy();
+    }
   });
 
   it("choosing cost with no rates opens the rate card", async () => {
@@ -239,8 +273,8 @@ describe("statistics page", () => {
 
     const titles = screen.getAllByRole("heading", { level: 3 }).map((title) => title.textContent);
     const chart = titles.indexOf("Fresh tokens by day");
-    // The time selection and the measures strip lead; the totals sit between them and the chart.
-    expect(chart).toBe(2);
+    // The measures strip leads, under the panel; the totals sit between it and the chart.
+    expect(titles.slice(0, chart)).toEqual(["Five measures over the same dates"]);
     expect(titles.slice(chart)).toEqual([
       "Fresh tokens by day",
       "Day by day",

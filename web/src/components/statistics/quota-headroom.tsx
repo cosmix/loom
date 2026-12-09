@@ -31,7 +31,9 @@ function Lead({ series, active }: { series: Provider; active: number | null }) {
 }
 
 function QuotaProvider({ series, window }: { series: Provider; window: Window }) {
-  const [active, setActive] = useState<number | null>(null);
+  const [reading, setActive] = useState<number | null>(null);
+  // A narrower window (browser Back) can drop the reading the cursor was on.
+  const active = reading !== null && reading < series.points.length ? reading : null;
   const name = providerName(series.provider);
   const readings = series.points.length >= 2;
   return (
@@ -56,7 +58,7 @@ function QuotaProvider({ series, window }: { series: Provider; window: Window })
       {readings ? (
         <>
           <Lead series={series} active={active} />
-          <QuotaChart series={series} window={window} active={active} onActive={setActive} />
+          <QuotaChart series={series} window={window} active={active} setActive={setActive} />
         </>
       ) : (
         <p className="st-empty-line">Fewer than two {name} readings in the selected dates.</p>

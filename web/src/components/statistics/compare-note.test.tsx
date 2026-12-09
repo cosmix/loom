@@ -36,10 +36,10 @@ describe("CompareNote", () => {
     );
   });
 
-  it("says why the all preset has nothing to compare with", () => {
-    note(viewOf(data, { range: "all" }));
+  it("says nothing on the all preset: the disabled compare toggle gives the reason", () => {
+    const { container } = render(<CompareNote view={viewOf(data, { range: "all" })} />);
 
-    expect(screen.getByRole("status").textContent).toMatch(/no period before/);
+    expect(container.textContent).toBe("");
   });
 
   it("says nothing while the comparison is off", () => {

@@ -35,13 +35,6 @@ describe("buildView", () => {
     expect(result.kpis.plans.current).toBe(1);
   });
 
-  it("labels the selection with its runs", () => {
-    const label = viewOf(data, { weekdays: [0, 1, 2, 3, 4], hours: [9, 10, 11] }).selection.label;
-
-    expect(label).toContain(" · Mon–Fri · 09:00–12:00");
-    expect(viewOf(data).selection.label).toContain(" · every weekday · all day");
-  });
-
   it("reports what the archive holds and what it skipped", () => {
     expect(viewOf(data).coverage).toEqual({
       plans: 1,

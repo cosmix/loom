@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { Dispatch, MouseEvent, SetStateAction } from "react";
 
 import { clockHm } from "@/components/plan-overview/plan-math";
 import { dayLabel, plural } from "@/lib/statistics/labels";
@@ -7,7 +7,7 @@ import { domain, nearestIndex, share, ticks } from "@/lib/statistics/quota-axis"
 import type { StatsView } from "@/lib/statistics/view";
 
 import { formatShare } from "./format";
-import { sliderKey } from "./range-slider";
+import { cursorProps } from "./chart-cursor";
 
 export type Provider = StatsView["quota"][number];
 export type Point = Provider["points"][number];
@@ -64,7 +64,7 @@ interface Props {
   window: StatsView["window"];
   /// Index of the reading under the pointer or the keyboard cursor.
   active: number | null;
-  onActive: (index: number | null) => void;
+  setActive: Dispatch<SetStateAction<number | null>>;
 }
 
 function Marks({ series, window, label }: Pick<Props, "series" | "window"> & { label: string }) {
@@ -132,42 +132,34 @@ function Levels() {
 }
 
 /// The slider over the plot: it reads one reading at a time to the pointer and to the keyboard.
-function Reader({ series, span, active, onActive }: Omit<Props, "window"> & { span: Span }) {
+function Reader({ series, span, active, setActive }: Omit<Props, "window"> & { span: Span }) {
   const { points } = series;
-  const last = points.length - 1;
-  const current = active ?? last;
+  const current = active ?? points.length - 1;
   const onMove = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    if (box.width > 0) onActive(nearestIndex(points, (event.clientX - box.left) / box.width, span));
-  };
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = sliderKey(event.key, current, last);
-    if (next === null) return;
-    event.preventDefault();
-    onActive(next);
+    if (box.width > 0) {
+      setActive(nearestIndex(points, (event.clientX - box.left) / box.width, span));
+    }
   };
   return (
     <div
       className="st-quota-hit"
-      role="slider"
-      tabIndex={0}
-      aria-label={`${providerName(series.provider)} readings`}
-      aria-valuemin={0}
-      aria-valuemax={last}
-      aria-valuenow={current}
-      aria-valuetext={`${readingTime(points[current])}, ${percent(points[current].usedPercent)} used`}
+      {...cursorProps({
+        label: `${providerName(series.provider)} readings`,
+        count: points.length,
+        current,
+        text: `${readingTime(points[current])}, ${percent(points[current].usedPercent)} used`,
+        setActive,
+      })}
       onMouseMove={onMove}
-      onMouseLeave={() => onActive(null)}
-      onFocus={() => onActive(current)}
-      onBlur={() => onActive(null)}
-      onKeyDown={onKey}
+      onMouseLeave={() => setActive(null)}
     />
   );
 }
 
 /// One provider's seven-day quota as a level over the window: the labelled tight zone, level
 /// lines, a filled area per quota period and a mark where a period resets.
-export function QuotaChart({ series, window, active, onActive }: Props) {
+export function QuotaChart({ series, window, active, setActive }: Props) {
   const { points } = series;
   const span = domain(window);
   const label =
@@ -189,7 +181,7 @@ export function QuotaChart({ series, window, active, onActive }: Props) {
           tight, {TIGHT_PERCENT}% and up
         </span>
         {active !== null ? <Cursor point={points[active]} span={span} /> : null}
-        <Reader series={series} span={span} active={active} onActive={onActive} />
+        <Reader series={series} span={span} active={active} setActive={setActive} />
       </div>
       <div className="st-quota-ticks st-sub" aria-hidden="true">
         {ticks(window).map((tick, index) => (

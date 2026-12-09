@@ -1,6 +1,7 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import type { SelectionProps } from "@/components/statistics/date-strip";
+import { cursorTarget } from "@/components/statistics/chart-cursor";
 import { formatShare, measureText } from "@/components/statistics/format";
 import {
   BrushedHead,
@@ -99,23 +100,53 @@ interface BarsProps extends ProfileBarsProps {
   text: (index: number) => string;
 }
 
-/// One toggle button per index, as tall as the plot, so a click anywhere in a column counts.
+/// A roving tabindex over `bars`: one tab stop for the group, on the bar last focused (before
+/// any focus, the first selected one). The arrows, Home and End move the focus between bars.
+function useRovingBars(bars: readonly Bar[]) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const [focused, setFocused] = useState<number | null>(null);
+  const first = bars.findIndex((bar) => bar.selected);
+  return {
+    stop: focused ?? Math.max(0, first),
+    setFocused,
+    ref: (index: number) => (node: HTMLButtonElement | null) => {
+      buttons.current[index] = node;
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+      const next = cursorTarget(event.key, index, bars.length);
+      if (next === null) return;
+      event.preventDefault();
+      buttons.current[next]?.focus();
+    },
+  };
+}
+
+/// One toggle button per index, as tall as the plot, so a click anywhere in a column counts. The
+/// group is one tab stop (`useRovingBars`); Enter and Space toggle the focused bar as on any
+/// button.
 function Bars({ axis, bars, list, onList, active, onActive, text, ...props }: BarsProps) {
   const size = bars.length;
   const max = bars.reduce((top, bar) => Math.max(top, bar.value), 0);
   const frame = { height: `${props.height}px`, "--st-gutter": size > 12 ? "1px" : "2px" };
+  const roving = useRovingBars(bars);
   return (
     <div className="st-prof" role="group" aria-label={props.name} style={frame as CSSProperties}>
       {bars.map((bar, index) => (
         <button
           key={axis.steps[index]}
+          ref={roving.ref(index)}
           type="button"
           className="st-pb"
+          tabIndex={index === roving.stop ? 0 : -1}
           aria-pressed={bar.selected}
           aria-label={text(index)}
           data-active={active === index || undefined}
-          onFocus={() => onActive(index)}
+          onFocus={() => {
+            roving.setFocused(index);
+            onActive(index);
+          }}
           onBlur={() => onActive(null)}
+          onKeyDown={(event) => roving.onKeyDown(event, index)}
           onClick={() => onList(toggleIndex(list, index, size))}
         >
           <span
@@ -233,7 +264,7 @@ export function WeekdayBars(props: TimeBarsProps & { ticks?: "names" | "letters"
       name={`Weekdays by ${measure}`}
       bars={view.byWeekday}
       ticks={ticks === "names" ? WEEKDAY_NAMES : WEEKDAY_LETTERS}
-      value={flags.every(Boolean) ? "every weekday" : weekdayRuns(flags)}
+      value={flags.every(Boolean) ? "all week" : weekdayRuns(flags)}
       height={height}
       format={measureText(view)}
       measure={readout ? measure : undefined}

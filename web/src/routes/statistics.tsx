@@ -25,7 +25,6 @@ import {
   StatsError,
   StatsLoading,
 } from "@/components/statistics/states";
-import { TimeSelection } from "@/components/statistics/time-selection";
 import { Upkeep } from "@/components/statistics/upkeep";
 import { UsageChart } from "@/components/statistics/usage-chart";
 import { useStatistics } from "@/components/statistics/use-statistics";
@@ -98,7 +97,6 @@ function PlanSections({ view, params, onParams, client }: SectionsProps) {
   const selection = { view, params, onParams };
   return (
     <>
-      <TimeSelection {...selection} />
       <MetricStrip {...selection} />
       {view.coverage.plans === 0 ? (
         <p className="st-empty-line">No activity in this selection.</p>

@@ -2,7 +2,7 @@ import { plural, spanText } from "@/lib/statistics/labels";
 import type { StatsView } from "@/lib/statistics/view";
 
 /// Under the controls and above the totals: which period the totals' changes are measured
-/// against, or why none are shown while the comparison is on.
+/// against, or why none are shown while the comparison is on and a period before exists.
 export function CompareNote({ view }: { view: StatsView }) {
   const { state, before } = view.comparison;
   const days = plural(view.window.days, "day");
@@ -20,12 +20,6 @@ export function CompareNote({ view }: { view: StatsView }) {
       </p>
     );
   }
-  if (state === "all") {
-    return (
-      <p className="st-compare" role="status">
-        All dates start at the first activity, so there is no period before to compare with.
-      </p>
-    );
-  }
+  // State "all" says nothing here: the disabled compare toggle already gives its reason.
   return null;
 }

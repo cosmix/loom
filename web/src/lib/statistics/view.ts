@@ -16,7 +16,7 @@ import { dateOf, dayOf } from "@/lib/statistics/days";
 import { effortOf, type EffortView } from "@/lib/statistics/effort";
 import { findingsOf } from "@/lib/statistics/findings";
 import { heatView } from "@/lib/statistics/heat";
-import { selectionLabel, UNIT_LABELS } from "@/lib/statistics/labels";
+import { UNIT_LABELS } from "@/lib/statistics/labels";
 import type { Range, StatsParams, Unit } from "@/lib/statistics/params";
 import { calendarView, clockProfiles, dayRows } from "@/lib/statistics/profiles";
 import { planShape, type PlanShape } from "@/lib/statistics/shape";
@@ -63,7 +63,7 @@ export interface StatsView {
   /// Local midnights of the first and last selected day.
   window: { from: Date; to: Date; days: number; preset: Range | null };
   /// 7 and 24 flags.
-  selection: { weekdays: boolean[]; hours: boolean[]; label: string };
+  selection: { weekdays: boolean[]; hours: boolean[] };
   coverage: {
     plans: number;
     activeHours: number;
@@ -256,11 +256,7 @@ function periodOf(window: Window, filters: Filters): Pick<StatsView, "window" | 
   const { from, to, days, preset } = window;
   return {
     window: { from: dateOf(from), to: dateOf(to), days, preset },
-    selection: {
-      weekdays: filters.weekdays,
-      hours: filters.hours,
-      label: selectionLabel(window, filters),
-    },
+    selection: { weekdays: filters.weekdays, hours: filters.hours },
   };
 }
 

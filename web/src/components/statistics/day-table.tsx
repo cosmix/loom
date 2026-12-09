@@ -1,9 +1,8 @@
 import { useState } from "react";
 
 import { EMPTY, formatSpan } from "@/components/plan-overview/plan-math";
-import { keyLabel } from "@/components/statistics/calendar-days";
 import { formatShare, measureText, ratesMissing, UNIT_HEADS } from "@/components/statistics/format";
-import { WEEKDAY_NAMES } from "@/lib/statistics/labels";
+import { keyLabel, WEEKDAY_NAMES } from "@/lib/statistics/labels";
 import type { StatsParams } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 

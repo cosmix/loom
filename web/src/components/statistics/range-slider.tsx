@@ -29,8 +29,6 @@ export interface RangeSliderProps {
   wrap?: boolean;
   /// A click on the band that moved nothing, with the position under the pointer.
   onPick?: (index: number) => void;
-  /// Both tags stay in view. Without it they show on keyboard focus and during a drag.
-  pinned?: boolean;
   className?: string;
 }
 
@@ -316,11 +314,11 @@ function bandParts({ from, to }: Range, size: number) {
   ];
 }
 
-/// A selection drawn as a band with a grip at each end, over a chart's plot or on a track of
-/// its own. Arrows step a handle, Home and End jump it, and Page Up and Page Down move both
-/// ends, as a drag of the band does.
+/// A selection drawn as a band with a grip at each end, over a chart's plot. Each grip's tag
+/// shows on keyboard focus and during a drag. Arrows step a handle, Home and End jump it, and
+/// Page Up and Page Down move both ends, as a drag of the band does.
 export function RangeSlider(props: RangeSliderProps) {
-  const { from, to, pinned = false } = props;
+  const { from, to } = props;
   const size = props.first.text.length;
   const drag = useBrushDrag(props);
   if (size === 0) return null;
@@ -330,7 +328,6 @@ export function RangeSlider(props: RangeSliderProps) {
       className={props.className ? `st-brush ${props.className}` : "st-brush"}
       ref={drag.root}
       data-drag={drag.grab ?? undefined}
-      data-pinned={pinned || undefined}
       {...drag.track}
     >
       {bandParts({ from, to }, size).map((part, index) => (

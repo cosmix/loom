@@ -49,6 +49,14 @@ describe("plan shape", () => {
     );
   });
 
+  it("sets the figures plain on the card, not in a ruled box of their own", () => {
+    show();
+
+    const group = screen.getByRole("group", { name: "Plan shape" });
+    expect(group.className).toBe("st-figs");
+    expect(group.closest(".st-card")?.querySelector(".st-kpis, .st-kpi")).toBeNull();
+  });
+
   it("plots a dot per plan with the line of one stage at a time and hour ticks", () => {
     const section = show();
 

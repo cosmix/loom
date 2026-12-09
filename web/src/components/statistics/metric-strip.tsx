@@ -1,6 +1,5 @@
 import { formatSpan } from "@/components/plan-overview/plan-math";
 import {
-  DateBrush,
   dateSpan,
   datesOf,
   DayBars,
@@ -8,8 +7,6 @@ import {
   type SelectionProps,
 } from "@/components/statistics/date-strip";
 import { formatShare, measureText, selectionText } from "@/components/statistics/format";
-import { dayOf } from "@/lib/statistics/days";
-import { plural, spanText } from "@/lib/statistics/labels";
 import type { StatsView } from "@/lib/statistics/view";
 
 import "./statistics-selection.css";
@@ -61,31 +58,23 @@ function MetricRow({ series, measure, total, dates }: MetricRowProps) {
   );
 }
 
-/// One row per measure over the page's date axis, under one date slider whose band runs
-/// through every row.
+/// One row per measure over the page's date axis. The band of the dates runs through every
+/// row; the grips that move it are on the daily strip of the selection panel, which comes before
+/// this card (the rate card opens between them) and scrolls out of view as the page does.
 export function MetricStrip(props: SelectionProps) {
   const { view } = props;
   const dates = datesOf(props);
   const start = dates.texts.tag[0] ?? "";
   const measure = measureText(view);
   const total = selectionText(view);
-  const { from, to, days } = view.window;
   return (
     <section className="st-card">
       <h3 className="st-title">Five measures over the same dates</h3>
       <p className="st-sub">
         One bar per day from {start} to today, under the current weekday, hour and project
-        selection. Drag a grip or the band to set the dates for the whole page.
+        selection.
       </p>
       <div className="st-mrows">
-        <div className="st-mrow st-mdates">
-          <div className="st-mhead">
-            <span className="eyebrow">Dates</span>
-            <span className="st-mname">{spanText({ from: dayOf(from), to: dayOf(to) })}</span>
-            <span className="st-sub">{plural(days, "day")}</span>
-          </div>
-          <DateBrush dates={dates} label="day of the measures" pinned className="st-brush-track" />
-        </div>
         {view.series.map((series) => (
           <MetricRow
             key={series.key}

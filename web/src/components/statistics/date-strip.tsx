@@ -1,6 +1,3 @@
-import type { ReactNode } from "react";
-
-import { keyLabel } from "@/components/statistics/calendar-days";
 import { measureText } from "@/components/statistics/format";
 import {
   BrushedHead,
@@ -9,7 +6,7 @@ import {
   type EndTexts,
 } from "@/components/statistics/range-slider";
 import { dayOf } from "@/lib/statistics/days";
-import { dayLabel, plural, spanText, WEEKDAY_NAMES } from "@/lib/statistics/labels";
+import { dayLabel, keyLabel, plural, spanText, WEEKDAY_NAMES } from "@/lib/statistics/labels";
 import { dayKey, type StatsParams } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
@@ -35,52 +32,53 @@ export interface Dates {
   pick: (from: number, to: number) => void;
 }
 
-export function datesOf({ view, params, onParams }: SelectionProps): Dates {
+/// What the axis is for a view: all of `Dates` but the way back to the parameters, and where the
+/// window starts in the calendar (-1 when none of its days is on the axis).
+interface Axis extends Omit<Dates, "pick"> {
+  first: number;
+}
+
+/// The strip in the panel, the measures and the line each read the axis of the same view: it is
+/// worked out once per view, which a control change replaces.
+const axes = new WeakMap<StatsView, Axis>();
+
+function axisOf(view: StatsView): Axis {
+  const known = axes.get(view);
+  if (known) return known;
   const { days } = view.calendar;
   const first = days.findIndex((day) => day.inWindow);
-  const from = Math.max(0, first);
   const to = Math.max(
     0,
     days.findLastIndex((day) => day.inWindow),
   );
-  // An end that did not move keeps the window's own day, which may be older than the calendar.
-  const pick = (nextFrom: number, nextTo: number) =>
-    onParams({
-      ...params,
-      from: first >= 0 && nextFrom === from ? dayKey(view.window.from) : days[nextFrom].date,
-      to: first >= 0 && nextTo === to ? dayKey(view.window.to) : days[nextTo].date,
-    });
   const tag = days.map((day) => keyLabel(day.date));
   const text = days.map((day, index) => `${WEEKDAY_NAMES[day.weekday]} ${tag[index]}`);
   const { firstActive } = view.coverage;
   const oldest = firstActive === null ? null : dayKey(firstActive);
   const active = oldest === null ? -1 : days.findIndex((day) => day.date >= oldest);
-  const archiveFrom = active < 0 ? days.length : active;
-  return { days, texts: { text, tag }, from, to, archiveFrom, pick };
+  const axis = {
+    days,
+    texts: { text, tag },
+    from: Math.max(0, first),
+    to,
+    archiveFrom: active < 0 ? days.length : active,
+    first,
+  };
+  axes.set(view, axis);
+  return axis;
 }
 
-interface DateBrushProps {
-  dates: Dates;
-  /// What a position is, completing "First <label>" and "Last <label>".
-  label?: string;
-  pinned?: boolean;
-  className?: string;
-}
-
-/// The band and grips that set the page's first and last date, over any chart on the date axis.
-export function DateBrush({ dates, label = "day", pinned, className }: DateBrushProps) {
-  return (
-    <RangeSlider
-      first={dates.texts}
-      last={dates.texts}
-      from={dates.from}
-      to={dates.to}
-      label={label}
-      pinned={pinned}
-      className={className ? `st-brush-dates ${className}` : "st-brush-dates"}
-      onChange={dates.pick}
-    />
-  );
+export function datesOf({ view, params, onParams }: SelectionProps): Dates {
+  const { first, ...axis } = axisOf(view);
+  // An end that did not move keeps the window's own day, which may be older than the calendar.
+  const pick = (nextFrom: number, nextTo: number) =>
+    onParams({
+      ...params,
+      from:
+        first >= 0 && nextFrom === axis.from ? dayKey(view.window.from) : axis.days[nextFrom].date,
+      to: first >= 0 && nextTo === axis.to ? dayKey(view.window.to) : axis.days[nextTo].date,
+    });
+  return { ...axis, pick };
 }
 
 /// The slot of the date axis as a percent box, for a mark drawn over a chart on it.
@@ -107,17 +105,16 @@ interface DayBarsProps {
   height: number;
   /// The hover text of one day; left out, the bars carry none.
   title?: (index: number) => string;
-  children?: ReactNode;
 }
 
 /// One bar per day of the date axis. A day outside the dates is dimmed, a day without a value
 /// draws nothing, and the days before the archive are a flat rule.
-export function DayBars({ dates, values, max, name, height, title, children }: DayBarsProps) {
+export function DayBars({ dates, values, max, name, height, title }: DayBarsProps) {
   const { days, archiveFrom } = dates;
   const density = days.length <= SPARSE_DAYS ? "sparse" : days.length <= MID_DAYS ? "mid" : "dense";
   return (
     <div
-      className="st-days"
+      className="st-dayplot"
       role="img"
       aria-label={name}
       data-density={density}
@@ -137,7 +134,6 @@ export function DayBars({ dates, values, max, name, height, title, children }: D
           />
         );
       })}
-      {children}
     </div>
   );
 }
@@ -151,7 +147,8 @@ function archiveNote(view: StatsView, dates: Dates): string | null {
 
 /// The daily activity strip: one bar per day of the date axis in the current measure, with the
 /// band and two grips that set the dates. Its heading carries the dates, or the day under the
-/// pointer.
+/// pointer. Where the archive starts is written on the axis line, under the flat rule it
+/// explains: a label over the rule itself is cut when the rule is shorter than the label.
 export function DateStrip(props: SelectionProps & { height?: number }) {
   const { view, height = 72 } = props;
   const dates = datesOf(props);
@@ -168,26 +165,25 @@ export function DateStrip(props: SelectionProps & { height?: number }) {
     <div className="st-brushed">
       <BrushedHead label="Dates" value={value} />
       <div className="st-brushed-chart" {...hover}>
-        <DateBrush dates={dates} />
+        <RangeSlider
+          first={texts}
+          last={texts}
+          from={dates.from}
+          to={dates.to}
+          label="day"
+          className="st-brush-dates"
+          onChange={dates.pick}
+        />
         <DayBars
           dates={dates}
           values={days.map((day) => day.value)}
           max={view.calendar.max}
           name={`${view.unitLabel} per day from ${start} to today${note ? `, ${note}` : ""}`}
           height={height}
-        >
-          {note !== null && (
-            <span
-              className="st-days-void"
-              style={{ width: `${(dates.archiveFrom / days.length) * 100}%` }}
-            >
-              <span>{note}</span>
-            </span>
-          )}
-        </DayBars>
+        />
       </div>
       <div className="st-ticks st-ticks-ends" aria-hidden="true">
-        <span>{start}</span>
+        <span>{note === null ? start : `${start}, ${note}`}</span>
         <span>today</span>
       </div>
     </div>

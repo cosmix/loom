@@ -1,26 +1,50 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
+import {
+  dateSpan,
+  datesOf,
+  DayBars,
+  type SelectionProps,
+} from "@/components/statistics/date-strip";
 import { dayOf } from "@/lib/statistics/days";
 import { hourRuns, spanText, weekdayRuns } from "@/lib/statistics/labels";
 import { DEFAULT_PARAMS, type StatsParams } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 
-interface LineProps {
-  view: StatsView;
-  params: StatsParams;
-  onParams: (next: StatsParams) => void;
+interface LineProps extends SelectionProps {
   /// Moves focus and scroll back to the panel that holds the controls.
   onChangeSelection: () => void;
+  /// The panel has scrolled out of view above: the strip shows. At rest it is hidden, so it
+  /// does not repeat what the panel beside it says.
+  shown: boolean;
+  /// Called when the strip hides while focus is inside it: moves the focus to the panel's first
+  /// control, so it never rests on a control that is gone.
+  onHide: () => void;
 }
 
-/// Projects named in full before the rest fold into "+N more".
-const NAMED_PROJECTS = 3;
+/// Projects named before the rest fold into "+N more": the strip is one line where it can be.
+const NAMED_PROJECTS = 2;
 
-/// The dates, weekdays, hours, projects and lane back to what a fresh page shows.
-/// The measure and the comparison are choices about how to read the figures and stay.
-export function resetSelection(params: StatsParams): StatsParams {
-  const { range, from, to, bucket, weekdays, hours, projects, lane } = DEFAULT_PARAMS;
-  return { ...params, range, from, to, bucket, weekdays, hours, projects, lane };
+/// Plot height of the miniature of the daily strip, in pixels.
+const MINI_HEIGHT = 26;
+
+/// The panel's daily strip in small, with the band on the dates. It draws what the dates tag
+/// beside it says, so assistive technology skips it.
+function MiniDates(props: SelectionProps) {
+  const dates = datesOf(props);
+  const { days, max } = props.view.calendar;
+  return (
+    <div className="st-line-mini" aria-hidden="true">
+      <DayBars
+        dates={dates}
+        values={days.map((day) => day.value)}
+        max={max}
+        name="Activity per day"
+        height={MINI_HEIGHT}
+      />
+      <span className="st-line-band" style={dateSpan(dates)} />
+    </div>
+  );
 }
 
 interface TagProps {
@@ -61,7 +85,11 @@ function ProjectNames({ names }: { names: readonly string[] }) {
           {index < shown.length - 1 || hidden.length > 0 ? "," : ""}
         </span>
       ))}
-      {hidden.length > 0 ? <span title={hidden.join(", ")}>+{hidden.length} more</span> : null}
+      {hidden.length > 0 ? (
+        <span title={hidden.join(", ")}>
+          +{hidden.length} more<span className="sr-only">: {hidden.join(", ")}</span>
+        </span>
+      ) : null}
     </>
   );
 }
@@ -114,9 +142,11 @@ function HourTag({ view, set }: TagsProps) {
   );
 }
 
-function ProjectsTag({ view, set }: TagsProps) {
-  const names = view.projects.filter((project) => project.selected).map(({ name }) => name);
-  const changed = names.length > 0 && names.length < view.projects.length;
+/// Read from the parameters, not the window's projects: a chosen project with nothing in the
+/// window is still a filter, and the page is empty because of it.
+function ProjectsTag({ params, set }: TagsProps) {
+  const names = params.projects;
+  const changed = names.length > 0;
   return (
     <Tag
       filter="projects"
@@ -156,7 +186,7 @@ function MeasureTag({ view, params, set }: TagsProps) {
   );
 }
 
-function Filters({ view, params, onParams }: Omit<LineProps, "onChangeSelection">) {
+function Filters({ view, params, onParams }: SelectionProps) {
   const tags = {
     view,
     params,
@@ -174,71 +204,39 @@ function Filters({ view, params, onParams }: Omit<LineProps, "onChangeSelection"
   );
 }
 
-/// The compared period as the toggle for the comparison, or the reason there is none.
-function CompareToggle({ view, params, onParams }: Omit<LineProps, "onChangeSelection">) {
-  const { state, before } = view.comparison;
-  const toggle = () => onParams({ ...params, compare: !params.compare });
-  if (state === "all") {
-    // "All" starts at the first activity, so no period lies before it.
-    return (
-      <button type="button" className="st-btn st-btn-small" aria-pressed={false} disabled>
-        No period before All
-      </button>
-    );
-  }
-  if (state === "off") {
-    return (
-      <button type="button" className="st-btn st-btn-small" aria-pressed={false} onClick={toggle}>
-        Compare with the period before
-      </button>
-    );
-  }
-  const span = before ? spanText(before) : "the period before";
+/// The selection in one thin strip, in view once the panel has scrolled away: the daily strip
+/// in small, the selection as tags, and the way back to the panel.
+export function SelectionLine({ onChangeSelection, onHide, shown, ...selection }: LineProps) {
+  const line = useRef<HTMLElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!shown && line.current?.contains(document.activeElement)) onHide();
+  }, [shown, onHide]);
+  // A removed filter takes its button with it: the focus goes to the strip's lasting control.
+  const remove = (next: StatsParams) => {
+    selection.onParams(next);
+    back.current?.focus();
+  };
   return (
-    <>
-      <span className="st-sub">compared with</span>
-      <button
-        type="button"
-        className="st-btn st-btn-small"
-        aria-pressed
-        aria-label={`Compared with ${span}`}
-        title="Turn the comparison off"
-        onClick={toggle}
-      >
-        {span}
-      </button>
-    </>
-  );
-}
-
-/// The selection read back in one line. It is the only part of the panel that stays at the
-/// top of the page while the page scrolls.
-export function SelectionLine(props: LineProps) {
-  const { params, onParams, onChangeSelection } = props;
-  return (
-    <section className="st-line" aria-label="Current selection">
+    <section
+      className="st-line"
+      ref={line}
+      aria-label="Current selection"
+      data-shown={shown || undefined}
+    >
       <div className="st-line-bar">
+        <MiniDates {...selection} />
         <div className="st-line-tags">
-          <span className="st-sub">Showing</span>
-          <Filters {...props} />
-          <CompareToggle {...props} />
+          <Filters {...selection} onParams={remove} />
         </div>
-        <div className="st-line-end">
-          <button
-            type="button"
-            className="st-btn st-btn-small st-line-change"
-            onClick={onChangeSelection}
-          >
-            Change selection
-          </button>
-          <button
-            type="button"
-            className="st-btn st-btn-small st-btn-quiet"
-            onClick={() => onParams(resetSelection(params))}
-          >
-            Reset selection
-          </button>
-        </div>
+        <button
+          type="button"
+          className="st-btn st-btn-small"
+          ref={back}
+          onClick={onChangeSelection}
+        >
+          Change selection
+        </button>
       </div>
     </section>
   );

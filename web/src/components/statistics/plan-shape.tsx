@@ -65,7 +65,7 @@ export function PlanShape({ view }: { view: StatsView }) {
         <p className="st-empty-line">No plans in this selection.</p>
       ) : (
         <div className="st-shape">
-          <Figures label="Plan shape" items={figures(shape)} boxed />
+          <Figures label="Plan shape" items={figures(shape)} />
           <ShapePlot shape={shape} />
         </div>
       )}

@@ -7,7 +7,7 @@ import { fresh } from "@/lib/tokens";
 const EFFORT_ORDER = ["xhigh", "high", "medium", "low"];
 
 /// One (model, effort, lane) of the selection. The tokens are the plans' scaled by their
-/// selected token share, as in the model mix.
+/// selected token share, as `modelBreakdown` scales them for the same card (`model-effort.tsx`).
 export interface EffortRow {
   model: string;
   effort: string | null;
@@ -17,8 +17,8 @@ export interface EffortRow {
   agents: number;
   /// Fresh tokens: input, cache writes and output.
   fresh: number;
-  /// In the current measure. A model without a rate is 0 here, as in the model mix: the view's
-  /// `unpriced` says whether a 0 is unpriced or free.
+  /// In the current measure. A model without a rate is 0 here, as in `modelBreakdown`: the
+  /// view's `unpriced` says whether a 0 is unpriced or free.
   value: number;
   /// Of the selection's value.
   share: number;
@@ -71,7 +71,7 @@ function byEffortOf(rows: readonly EffortRow[], total: number): EffortTotal[] {
     );
 }
 
-/// The selection's models and efforts, from the same scaled usage as the model mix.
+/// The selection's models and efforts, from the same scaled usage as `modelBreakdown`.
 export function effortOf(summary: Summary, measures: readonly PlanMeasure[]): EffortView {
   const { rows: used, total } = modelUsage(summary, measures);
   const rows = used.map(({ model, effort, lane, agents, value, tokens }) => ({

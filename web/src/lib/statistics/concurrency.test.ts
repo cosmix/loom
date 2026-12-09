@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import fixture from "@/api/fixtures/statistics.json";
 import { globalStatsSchema, type GlobalStats } from "@/api/statistics";
+import { whenText } from "@/components/statistics/agents-math";
 import { concurrencyOf, MAX_STEPS, type Concurrency } from "@/lib/statistics/concurrency";
 import { dayOf } from "@/lib/statistics/days";
 import { DEFAULT_PARAMS, type StatsParams } from "@/lib/statistics/params";
@@ -191,5 +192,109 @@ describe("concurrencyOf", () => {
     });
     expect(result.meanWhileWorking).toBeCloseTo(2.4);
     expect(result.plans).toEqual({ withSeries: 2, withoutSeries: 1 });
+  });
+});
+
+// Daylight saving in Europe/Berlin: clocks went forward on Sunday 29 March 2026 (a 23 hour
+// day) and back on Sunday 25 October 2026 (a 25 hour day). `process.env.TZ` is read by the
+// date functions at the next call, so it is set per test and put back after.
+describe("concurrencyOf across a daylight-saving change", () => {
+  /// Local midnight in the zone set below; a date made before `beforeEach` would use the host's.
+  const midnight = (month: number, date: number) => new Date(2026, month, date).getTime() / 1000;
+  const SPRING = () => midnight(2, 29);
+  const AUTUMN = () => midnight(9, 25);
+  let zone: string | undefined;
+
+  beforeEach(() => {
+    zone = process.env.TZ;
+    process.env.TZ = "Europe/Berlin";
+  });
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("starts every daily column on local midnight over a year", () => {
+    const result = run(stats([a]), { range: 365 }, 86400);
+    const lengths = result.steps.map((step) => step.secs);
+
+    for (const { at } of result.steps) {
+      const date = new Date(at * 1000);
+      expect([date.getHours(), date.getMinutes()]).toEqual([0, 0]);
+      expect(whenText(at, result.stepSecs)).not.toContain(":");
+    }
+    expect(result.steps).toHaveLength(365);
+    expect(lengths.filter((secs) => secs === 82800)).toHaveLength(1);
+    expect(lengths.filter((secs) => secs === 90000)).toHaveLength(1);
+    expect(result.steps.find((step) => step.at === SPRING())?.secs).toBe(82800);
+    expect(result.steps.find((step) => step.at === AUTUMN())?.secs).toBe(90000);
+  });
+
+  it("gives a 90 day window over the autumn change 90 whole days", () => {
+    const result = run(stats([a]), { range: 90 }, 86400);
+
+    expect(result.steps).toHaveLength(90);
+    expect(result.steps.every((step) => step.secs >= 82800)).toBe(true);
+    const last = result.steps[89];
+    expect(last.at + last.secs).toBe(midnight(10, 21));
+  });
+
+  it("divides a daily column's mean by its real length", () => {
+    // Every cell of Sunday 29 March, 23 real hours, holds one main agent.
+    const start = SPRING();
+    const cells = Array.from({ length: 23 * 12 }, () => 1);
+    const day = withWorking(plan("dst", [stage([hour(start, 3600)])]), start, cells);
+    const flat = flatten(stats([day]));
+    const params = { ...DEFAULT_PARAMS, range: "all" as const };
+    const window = resolveWindow(params, dayOf(NOW), flat.firstDay);
+    const filters = filtersOf(params);
+    const out = concurrencyOf({
+      data: stats([day]),
+      chosen: selectSlices(eligibleSlices(flat, filters, params), window, filters),
+      window: { ...window, to: window.from },
+      filters,
+      lane: "all",
+      stepSecs: 86400,
+    });
+
+    expect(out.steps).toHaveLength(1);
+    expect(out.steps[0].secs).toBe(82800);
+    expect(out.steps[0].mean.main).toBeCloseTo(1);
+  });
+
+  it("counts the cells of the repeated hour once, in one 2 hour step, on 25 October", () => {
+    // Every cell of the 25 real hours of Sunday 25 October holds one main agent.
+    const start = AUTUMN();
+    const cells = Array.from({ length: 25 * 12 }, () => 1);
+    const day = withWorking(plan("dst", [stage([hour(start, 3600)])]), start, cells);
+    const out = run(stats([day]), { from: "2026-10-25", to: "2026-10-25" }, 3600);
+
+    // The repeated 02:00 is two real hours long: one step, not two steps of the same label.
+    expect(out.steps.filter((step) => step.secs === 7200)).toHaveLength(1);
+    expect(out.steps).toHaveLength(24);
+    const repeated = out.steps.find((step) => step.secs === 7200)!;
+    expect(repeated.at).toBe(start + 2 * 3600);
+    expect(repeated.peak.main).toBe(1);
+    expect(repeated.mean.main).toBeCloseTo(1);
+    // 25 hours of cells, each counted once.
+    expect(out.workingSecs).toBe(25 * 3600);
+    expect(out.levels).toEqual([{ agents: 1, secs: 25 * 3600 }]);
+  });
+
+  it("keeps 6 hour steps on local 00, 06, 12 and 18 across both changes", () => {
+    for (const range of [30, 90, 365] as const) {
+      const { steps } = run(stats([a]), { range }, 21600);
+
+      for (const [i, { at, secs }] of steps.entries()) {
+        const date = new Date(at * 1000);
+        expect([date.getMinutes(), date.getHours() % 6]).toEqual([0, 0]);
+        expect(secs).toBeGreaterThan(0);
+        if (i > 0) expect(at).toBe(steps[i - 1].at + steps[i - 1].secs);
+      }
+    }
+    const spring = run(stats([a]), { range: 365 }, 21600).steps;
+    expect(spring.find((step) => step.at === SPRING())?.secs).toBe(5 * 3600);
+    const autumn = run(stats([a]), { range: 30 }, 21600).steps;
+    expect(autumn.find((step) => step.at === AUTUMN())?.secs).toBe(7 * 3600);
   });
 });
