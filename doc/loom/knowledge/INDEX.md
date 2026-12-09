@@ -237,7 +237,7 @@
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
-| [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items after the pass reuse plan | 34 |
+| [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items after the pass reuse plan | 35 |
 | [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 33 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |

@@ -32,3 +32,4 @@
 
 - **Worker briefs listed project-wide checks** (`cargo fmt --check`, `cargo clippy --all-targets`), which `subagent-verify-guard` refuses. The `loom plan verify` warning proposed under [Recurrences](#recurrences-proposed-checks) covers it; the scoped forms are `rustfmt --edition 2021 <files>` and a main-agent clippy run.
 - **A worker told "No git" ran `git diff --stat`.** Prose does not stop this. Proposal: a PreToolUse rule denies every `git` invocation from a subagent, read-only ones included, and names the worker's own edits as its change list.
+- **A worker edited web files through an interpreter heredoc** although its brief allowed Read and Edit only ([earlier instance](../mistakes/subagent-orchestration.md)). Proposal: a PreToolUse rule refuses a subagent Bash command that feeds an interpreter a heredoc writing to tracked files, and names the Edit tool.
