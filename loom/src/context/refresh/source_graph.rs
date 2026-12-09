@@ -18,7 +18,7 @@ mod layer;
 
 use enumerate::enumerate;
 pub(crate) use enumerate::Enumeration;
-pub(crate) use generation::{clean_generation, working_tree, WorkingTree};
+pub(crate) use generation::{clean_generation, working_tree, working_tree_with, WorkingTree};
 use layer::{build_layer, persist_layer, BaseWrite};
 pub(crate) use layer::{entries_are_current, parser_version_matches};
 

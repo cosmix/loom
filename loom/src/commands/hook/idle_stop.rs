@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
-use super::target::non_empty_env;
+use crate::context::hook_target::non_empty_env;
 use crate::fs::safe_fs::{flock_exclusive, safe_open_dirfd};
 use crate::fs::safe_read::{is_not_found, read_bounded_at};
 use crate::fs::safe_replace::publish_in_dir;

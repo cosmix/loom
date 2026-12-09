@@ -35,7 +35,7 @@ use crate::git::runner::{
     run_git_stream_with_env, run_git_with_env, subcommand, GIT_READ_TIMEOUT, REPO_REDIRECT_ENV,
 };
 use crate::git::worktree::config_worktree::worktree_config_enabled;
-use crate::git::worktree::scratch_admin::{NoPrivateDirectory, ScratchAdmin};
+use crate::git::worktree::scratch_admin::{NoPrivateDirectory, ScratchAdmin, ScratchParent};
 
 #[path = "pinned_settings.rs"]
 mod settings;
@@ -75,6 +75,8 @@ struct Pin {
     repo_root: PathBuf,
     git_dir: PathBuf,
     common_dir: PathBuf,
+    /// Where each command's private git directory is created.
+    scratch: ScratchParent,
 }
 
 impl WorktreeGit {
@@ -123,6 +125,7 @@ impl WorktreeGit {
                 repo_root: work_tree,
                 common_dir,
                 git_dir,
+                scratch: ScratchParent::StateRoot,
             }),
         })
     }
@@ -145,6 +148,7 @@ impl WorktreeGit {
                 repo_root: repo_root.to_path_buf(),
                 git_dir,
                 common_dir,
+                scratch: ScratchParent::StateRoot,
             }),
         })
     }
@@ -157,6 +161,18 @@ impl WorktreeGit {
             .repo_root()
             .context("cannot resolve the repository root of the state directory")?;
         Self::pinned(repo_root, worktree)
+    }
+
+    /// This git with each command's private git directory in the system's
+    /// temporary directory instead of under the state root, for a read-only
+    /// caller that writes nothing under `.loom` (`map::quick`). The pin itself
+    /// is unchanged: repository configuration still comes from the main
+    /// repository's records alone.
+    pub(crate) fn with_scratch_in_system_temp(mut self) -> Self {
+        if let Some(pin) = &mut self.pin {
+            pin.scratch = ScratchParent::SystemTemp;
+        }
+        self
     }
 
     /// The worktree git runs in.
@@ -300,6 +316,7 @@ impl WorktreeGit {
             &pin.git_dir,
             &pin.common_dir,
             worktree_config,
+            pin.scratch,
         );
         let scratch = match prepared {
             // A confined process follows no link past what its own sandbox allows,

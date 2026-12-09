@@ -71,8 +71,18 @@ pub fn human_views(ctx: &ViewContext<'_>, query: &ViewQuery) -> Vec<(&'static st
 /// request for one source window prints the window alone, so its lines can be
 /// piped.
 pub fn human_text(ctx: &ViewContext<'_>, views: Vec<(&'static str, String)>) -> String {
-    let show_headings = views.len() > 1;
     let window_only = matches!(views.as_slice(), [("window", _)]);
+    let mut out = headed_views(views);
+    if !window_only {
+        out.push(render_footer(ctx.graph, ctx.stats));
+    }
+    out.join("\n")
+}
+
+/// Each rendered view, under an `== name ==` heading when there is more than
+/// one.
+pub fn headed_views(views: Vec<(&'static str, String)>) -> Vec<String> {
+    let show_headings = views.len() > 1;
     let mut out = Vec::new();
     for (name, rendered) in views {
         if show_headings {
@@ -80,10 +90,7 @@ pub fn human_text(ctx: &ViewContext<'_>, views: Vec<(&'static str, String)>) -> 
         }
         out.push(rendered);
     }
-    if !window_only {
-        out.push(render_footer(ctx.graph, ctx.stats));
-    }
-    out.join("\n")
+    out
 }
 
 /// The requested views as JSON objects keyed by view name.

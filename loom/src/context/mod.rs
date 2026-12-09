@@ -66,6 +66,7 @@ pub(crate) mod format_chars;
 pub mod freshness;
 pub mod fuse;
 pub mod graph_store;
+pub(crate) mod hook_target;
 pub mod ingest;
 pub(crate) mod lexical;
 pub mod lexical_index;

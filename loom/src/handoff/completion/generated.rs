@@ -17,11 +17,8 @@ use anyhow::{ensure, Context, Result};
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-const IGNORED_OUTPUT: [&str; 6] = [
-    "ls-files",
-    "--others",
-    "--ignored",
-    "-z",
+/// The ignore rules completion honours: the committed `.gitignore` files only.
+pub(super) const COMMITTED_EXCLUDES: [&str; 2] = [
     "--exclude-per-directory=.gitignore",
     "--exclude=!.gitignore",
 ];
@@ -52,11 +49,13 @@ pub(super) fn listed_paths(git: &WorktreeGit, args: &[&str]) -> Result<Vec<Strin
 /// Untracked paths the committed `.gitignore` files ignore. A knowledge stage
 /// honours none: its diff check covers only the knowledge directory, so the
 /// `.gitignore` files above it are not proven committed.
-pub(super) fn ignored_output(stage: &Stage, git: &WorktreeGit) -> Result<HashSet<String>> {
+pub(super) fn ignored_output(stage: &Stage, git: &WorktreeGit) -> Result<Vec<String>> {
     if stage.stage_type == StageType::Knowledge {
-        return Ok(HashSet::new());
+        return Ok(Vec::new());
     }
-    Ok(listed_paths(git, &IGNORED_OUTPUT)?.into_iter().collect())
+    let mut args = vec!["ls-files", "--others", "--ignored", "-z"];
+    args.extend(COMMITTED_EXCLUDES);
+    listed_paths(git, &args)
 }
 
 /// Refuse ignored output a stage declaration names: the path itself, or a

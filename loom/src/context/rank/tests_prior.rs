@@ -175,10 +175,13 @@ fn plan_prose_is_demoted_by_the_plan_prior_on_top_of_the_prose_prior() {
     let plan = prose_at("doc/plans/briefs/stage/a1.md");
     let design = prose_at("doc/design.md");
     let curated = chunk("zeta.md#topic#0", "alpha beta", 1);
-    let chunks = [curated.clone(), plan.clone(), design.clone()];
+    // The two prose fixtures share an id, so each is ranked in its own call,
+    // and the baseline is measured over the same two-chunk corpus: BM25's IDF
+    // depends on the corpus size, so a three-chunk baseline would not describe
+    // the two-chunk calls.
     let baseline = rank_text(
         "alpha",
-        &chunks,
+        &[curated.clone(), plan.clone()],
         &RetrievalConfig {
             knowledge_curated_prior: 0.0,
             plan_prose_prior: 0.0,
@@ -186,9 +189,9 @@ fn plan_prose_is_demoted_by_the_plan_prior_on_top_of_the_prose_prior() {
         },
     );
     let undemoted = score_of(&baseline, &plan.id);
+    assert!(undemoted > 0.0, "the fixture must score something");
 
     // Both priors are a quarter of the score, so neither saturates the clamp.
-    // The two prose fixtures share an id, so each is ranked in its own call.
     let config = RetrievalConfig {
         knowledge_curated_prior: undemoted / 4.0,
         plan_prose_prior: undemoted / 4.0,
@@ -232,38 +235,32 @@ fn a_zero_plan_prior_leaves_plan_prose_at_the_prose_demotion() {
 #[test]
 fn the_plans_directory_follows_the_configured_docs_root() {
     let plan = prose_at("handbook/plans/PLAN-x.md");
-    let baseline = RetrievalConfig {
-        plan_prose_prior: 0.0,
-        ..RetrievalConfig::default()
+    let score_with = |plans_dir: &str, plan_prose_prior: f32| {
+        let config = RetrievalConfig {
+            plans_dir: std::path::PathBuf::from(plans_dir),
+            plan_prose_prior,
+            // Zero so the default curated prior (larger than this fixture's
+            // whole BM25 score) cannot clamp every case to zero.
+            knowledge_curated_prior: 0.0,
+            ..RetrievalConfig::default()
+        };
+        score_of(
+            &rank_text("alpha", std::slice::from_ref(&plan), &config),
+            &plan.id,
+        )
     };
-    let relocated = RetrievalConfig {
-        plans_dir: std::path::PathBuf::from("handbook/plans"),
-        plan_prose_prior: 0.0,
-        knowledge_curated_prior: 0.0,
-        ..RetrievalConfig::default()
-    };
-    let at_default = score_of(
-        &rank_text("alpha", std::slice::from_ref(&plan), &baseline),
-        &plan.id,
-    );
-    let at_relocated = score_of(
-        &rank_text("alpha", std::slice::from_ref(&plan), &relocated),
-        &plan.id,
-    );
-    let heavy = RetrievalConfig {
-        plans_dir: std::path::PathBuf::from("handbook/plans"),
-        plan_prose_prior: at_relocated / 2.0,
-        knowledge_curated_prior: 0.0,
-        ..RetrievalConfig::default()
-    };
-    let demoted = score_of(
-        &rank_text("alpha", std::slice::from_ref(&plan), &heavy),
-        &plan.id,
-    );
+    let undemoted = score_with("handbook/plans", 0.0);
+    let half = undemoted / 2.0;
+    let at_default = score_with("doc/plans", half);
+    let relocated = score_with("handbook/plans", half);
 
-    assert!(at_default > 0.0);
+    assert!(undemoted > 0.0, "the fixture must score something");
     assert!(
-        (demoted - at_relocated / 2.0).abs() < 1e-6,
+        (at_default - undemoted).abs() < 1e-6,
+        "prose outside the configured plans directory skips the plan prior"
+    );
+    assert!(
+        (relocated - half).abs() < 1e-6,
         "prose under the configured plans directory takes the plan prior"
     );
 }

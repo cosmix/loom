@@ -35,7 +35,9 @@ pub mod snapshot;
 pub mod timings;
 mod window;
 
-pub use compose::{human_text, human_views, json_payload, json_views, ViewContext, ViewQuery};
+pub use compose::{
+    headed_views, human_text, human_views, json_payload, json_views, ViewContext, ViewQuery,
+};
 pub use filters::{parse_language, parse_provenance, ViewFilters};
 pub use find_all::{find_all_json, render_find_all};
 pub use impact::{impact_json, render_impact};
@@ -89,11 +91,16 @@ pub(crate) fn project_relative(project_root: &Path, arg: &str) -> Option<String>
     Some(normalized.to_string())
 }
 
+/// The coverage line of the footer.
+pub fn render_coverage(graph: &ResolvedGraph) -> String {
+    CoverageReport::of(graph).to_string()
+}
+
 /// Render the invocation-wide coverage and resolution footer.
 pub fn render_footer(graph: &ResolvedGraph, stats: &ResolutionStats) -> String {
     format!(
         "{}\nresolution: {} retargeted, {} ambiguous (left unresolved), {} unresolved",
-        CoverageReport::of(graph),
+        render_coverage(graph),
         stats.retargeted,
         stats.ambiguous,
         stats.unresolved

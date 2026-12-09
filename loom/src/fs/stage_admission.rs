@@ -33,7 +33,7 @@ pub(crate) fn lock_for_daemon(work_dir: &Path, stage_id: &str) -> Result<OwnedFd
 }
 
 /// Poll a non-blocking flock until `limit` has passed.
-pub(super) fn flock_within(fd: &OwnedFd, limit: Duration) -> Result<()> {
+pub(crate) fn flock_within(fd: &OwnedFd, limit: Duration) -> Result<()> {
     let deadline = Instant::now() + limit;
     loop {
         // SAFETY: fd is valid; the flags are constants.

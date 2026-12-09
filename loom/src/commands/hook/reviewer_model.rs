@@ -8,7 +8,7 @@ use crate::fs::work_dir::{resolve_code_reviewer_model_effort, WorkDir};
 use crate::verify::review::store;
 use std::path::Path;
 
-use super::target::non_empty_env;
+use crate::context::hook_target::non_empty_env;
 
 /// Print `model=<model> effort=<effort>`. The work dir comes from
 /// `LOOM_WORK_DIR` when set, else the current directory (a worktree's

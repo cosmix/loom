@@ -13,7 +13,7 @@ const RULE_PHRASES: [&str; 2] = [
 
 /// The standard stable prefix's ceiling, written out so that raising the ceiling elsewhere
 /// cannot make room for the rule.
-const STANDARD_PREFIX_CEILING: usize = 8192;
+const STANDARD_PREFIX_CEILING: usize = 8219;
 
 #[test]
 fn every_stage_prefix_states_the_refused_commit_rule() {

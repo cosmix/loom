@@ -19,9 +19,9 @@ const STAGE_REFUSAL: &str = "loom knowledge bootstrap is an operator command; in
      loom knowledge update (unset LOOM_STAGE_ID if this shell is not a stage session)";
 
 /// Refuse to run inside a stage session, via the same check
-/// `commands::hook::target::non_empty_env` uses.
+/// `context::hook_target::non_empty_env` uses.
 pub(super) fn guard_not_in_stage() -> Result<()> {
-    if crate::commands::hook::target::non_empty_env("LOOM_STAGE_ID").is_some() {
+    if crate::context::hook_target::non_empty_env("LOOM_STAGE_ID").is_some() {
         bail!(STAGE_REFUSAL);
     }
     Ok(())

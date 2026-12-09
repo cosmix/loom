@@ -34,7 +34,7 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::io::Read;
 
-use super::target::{non_empty_env, HookTarget};
+use crate::context::hook_target::{non_empty_env, HookTarget};
 
 #[path = "user_prompt_compose.rs"]
 mod compose;

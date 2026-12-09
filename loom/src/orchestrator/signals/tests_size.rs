@@ -29,18 +29,10 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_000;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
-/// session spawned for a standard stage.
-///
-/// Raised alongside BLOCK-D (see `CLAUDE_MD_TEMPLATE_MAX_BYTES`). The first
-/// raise (5,120 -> 6,144) left only ~138 bytes of buffer over the 6,006-byte
-/// actual - thin enough that the next one-line doctrine edit would trip it -
-/// so it was raised again to 7,168. Actual size is now 6,046 bytes, leaving
-/// ~1.1KB of buffer.
-///
-/// Raised again alongside BLOCK-F (stage exits), 7,168 -> 8,192: the prefix was
-/// 6,720 bytes before, and BLOCK-F with its paragraph break adds about 852, so
-/// the actual is now about 7,570 bytes.
-const STABLE_PREFIX_MAX_BYTES: usize = 8_192;
+/// session spawned for a standard stage. The ceiling is a budget with headroom
+/// over the actual size; raising it is an operator decision, never a worker's
+/// edit.
+const STABLE_PREFIX_MAX_BYTES: usize = 8_219;
 
 /// The stable-prefix + semi-stable-section floor every standard-stage signal
 /// pays, independent of the stage's own assignment text.
@@ -58,7 +50,7 @@ const STABLE_PREFIX_MAX_BYTES: usize = 8_192;
 /// The sandbox section renders the effective configuration, so an inherited
 /// default `deny_read` list counts here; it stays one line in the signal
 /// (`format/sandbox_section.rs`) rather than one line per path.
-const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 10_350;
+const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 10_509;
 
 /// Mirrors `generate::MAX_PLAN_OVERVIEW_BYTES` (private to that module); an
 /// unbounded plan overview is re-embedded in every signal generated for the

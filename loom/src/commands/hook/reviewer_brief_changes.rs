@@ -9,6 +9,7 @@ use super::{clean, MARKER_PREFIX};
 use crate::context::graph_store::{GraphStore, ResolvedGraph};
 use crate::context::refresh::working_tree;
 use crate::context::retrieve::StageQuery;
+use crate::context::source_graph::read::source_identity;
 use crate::context::store::ContextStore;
 use crate::fs::work_dir::WorkDir;
 use crate::git::branch::branch_ref;
@@ -43,7 +44,8 @@ pub(super) struct ChangedFiles {
 
 /// What the stage worktree changed against its merge base with `target`,
 /// committed or not, or `None` when git cannot say or nothing changed. Outline
-/// rows are left out when the stage's source graph cannot be read.
+/// rows are left out when the stage's source graph cannot be read, and for a
+/// file whose graph entry is not of its current content.
 pub(super) fn collect(
     work_dir: &Path,
     stage: &Stage,
@@ -63,7 +65,7 @@ pub(super) fn collect(
         .map(|path| ChangedFile {
             rows: graph
                 .as_ref()
-                .map_or_else(Vec::new, |graph| outline_rows(graph, path)),
+                .map_or_else(Vec::new, |graph| current_rows(graph, worktree, path)),
             path: clean(path, MAX_PATH_BYTES),
         })
         .collect();
@@ -87,6 +89,22 @@ fn stage_graph(work_dir: &Path, stage: &Stage) -> Option<ResolvedGraph> {
         .graph_read(&head, Some((&plan, &stage_name)))
         .ok()?;
     graph_store.retrieval_graph(&read).ok()
+}
+
+/// [`outline_rows`] when the graph's entry for `path` was extracted from the
+/// file now in `worktree`, else none: the stage overlay is not refreshed on
+/// every edit, and rows from an older version of the file would send the
+/// reviewer to lines that hold something else.
+fn current_rows(graph: &ResolvedGraph, worktree: &Path, path: &str) -> Vec<String> {
+    let current = graph.files.get(path).is_some_and(|entry| {
+        source_identity(worktree, Path::new(path))
+            .is_ok_and(|identity| identity == entry.content_hash)
+    });
+    if current {
+        outline_rows(graph, path)
+    } else {
+        Vec::new()
+    }
 }
 
 /// At most [`MAX_ROWS_PER_FILE`] rows of `path`'s outline, in source order,

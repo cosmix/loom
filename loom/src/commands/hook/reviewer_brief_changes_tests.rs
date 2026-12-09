@@ -227,3 +227,23 @@ fn a_forged_path_alone_makes_no_brief() {
 
     assert_eq!(brief, None);
 }
+
+#[test]
+fn rows_come_only_from_an_entry_of_the_files_current_content() {
+    let worktree = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(worktree.path().join("src")).unwrap();
+    std::fs::write(worktree.path().join("src/a.rs"), "fn first() {}\n").unwrap();
+    let mut graph = graph_with("src/a.rs", vec![symbol("src/a.rs", "first", &[], 1)]);
+
+    assert!(
+        current_rows(&graph, worktree.path(), "src/a.rs").is_empty(),
+        "the entry was extracted from other content: its rows would be stale"
+    );
+
+    let identity =
+        crate::context::source_graph::read::source_identity(worktree.path(), Path::new("src/a.rs"))
+            .unwrap();
+    graph.files.get_mut("src/a.rs").unwrap().content_hash = identity;
+    assert_eq!(current_rows(&graph, worktree.path(), "src/a.rs").len(), 1);
+    assert!(current_rows(&graph, worktree.path(), "src/gone.rs").is_empty());
+}

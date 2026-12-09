@@ -6,29 +6,30 @@
 //! (`context::view::slim`) when it is current, else the persisted layers read
 //! directly. Files changed since that graph was built are re-extracted in
 //! memory, at most [`PATCH_CAP`] of them. Nothing here writes under `.loom`,
-//! calls `ensure_snapshot`, or prints: a checkout with nothing persisted gets
-//! `None`, and the caller decides what to do instead.
+//! calls `ensure_snapshot`, or prints: pinned git builds its private
+//! directories in the system's temporary directory, and a checkout with
+//! nothing persisted gets `None`, so the caller decides what to do instead.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+mod patch;
 
-use colored::Colorize;
+use std::path::{Path, PathBuf};
 
-use crate::commands::hook::target::HookTarget;
-use crate::context::census::attributes;
 use crate::context::extract::registry;
 use crate::context::graph_store::{GraphRead, GraphStore, ResolvedGraph};
+use crate::context::hook_target::HookTarget;
 use crate::context::local_overlay::OverlayScope;
 use crate::context::refresh::snapshot::entries_are_current;
-use crate::context::refresh::{excluded, working_tree, BoxedExtractor};
-use crate::context::source_graph::read::read_source;
+use crate::context::refresh::working_tree_with;
 use crate::context::source_graph::SourceNode;
 use crate::context::store::ContextStore;
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::WorktreeGit;
 use crate::map::views::{
-    find_symbol_matches, render_find_all, render_outline, MatchMode, ViewOptions,
+    find_symbol_matches, headed_views, render_coverage, render_find_all, render_outline, MatchMode,
+    ViewOptions,
 };
+
+use patch::{changed_paths, patch, Checkout};
 
 /// Most files re-extracted in memory per call. Past it the persisted graph is
 /// answered as it is, with a note: a tree that far from its graph is rebuilt
@@ -48,15 +49,12 @@ pub(crate) struct Definition {
     pub signature: Option<String>,
 }
 
-/// Exact-name definitions from the persisted graph for the checkout at `project_root`,
-/// patched with files that changed since it was built. `None` when no persisted graph is
-/// readable or more files changed than were patched. Never builds or writes a graph layer.
-pub(crate) fn definitions(
-    project_root: &Path,
-    name: &str,
-    limit: usize,
-) -> Option<Vec<Definition>> {
-    definitions_of(&load(project_root)?, name, limit)
+/// Exact-name definitions from the persisted graph for the checkout holding
+/// `dir`, patched with files that changed since it was built. `None` when no
+/// persisted graph is readable or more files changed than were patched. Never
+/// builds or writes a graph layer.
+pub(crate) fn definitions(dir: &Path, name: &str, limit: usize) -> Option<Vec<Definition>> {
+    definitions_of(&load(dir)?, name, limit)
 }
 
 /// [`definitions`] over a loaded graph. `None` when changed files were left
@@ -84,47 +82,36 @@ fn definition(node: &SourceNode) -> Definition {
     }
 }
 
-/// The `--outline` and `--find-all` text for the checkout at `project_root`,
-/// rendered exactly as the full path renders those views, with headings when
-/// both are asked for and the cap note last. `None` when no persisted graph is
-/// readable.
+/// The `--outline` and `--find-all` text for the checkout holding `dir`,
+/// rendered as the full path renders those views: headings when both are
+/// asked for, the coverage line, and the cap note last. `None` when no
+/// persisted graph is readable.
 pub(crate) fn answer(
-    project_root: &Path,
+    dir: &Path,
     outline: Option<&str>,
     find_all: Option<&str>,
     options: &ViewOptions,
 ) -> Option<String> {
-    Some(render(
-        &load(project_root)?,
-        project_root,
-        outline,
-        find_all,
-        options,
-    ))
+    Some(render(&load(dir)?, outline, find_all, options))
 }
 
 fn render(
     quick: &QuickGraph,
-    project_root: &Path,
     outline: Option<&str>,
     find_all: Option<&str>,
     options: &ViewOptions,
 ) -> String {
     let mut views = Vec::new();
     if let Some(arg) = outline {
-        views.push(("outline", render_outline(&quick.graph, project_root, arg)));
+        views.push(("outline", render_outline(&quick.graph, &quick.root, arg)));
     }
     if let Some(arg) = find_all {
         views.push(("find-all", render_find_all(&quick.graph, arg, options)));
     }
-    let headings = views.len() > 1;
-    let mut lines = Vec::new();
-    for (name, rendered) in views {
-        if headings {
-            lines.push(format!("== {name} ==").bold().to_string());
-        }
-        lines.push(rendered);
-    }
+    let mut lines = headed_views(views);
+    // The full footer's resolution line is left out: its counts come from
+    // resolving edges, which this path never does.
+    lines.push(render_coverage(&quick.graph));
     lines.extend(quick.note());
     lines.join("\n")
 }
@@ -132,6 +119,8 @@ fn render(
 /// A persisted graph patched in memory.
 pub(crate) struct QuickGraph {
     pub graph: ResolvedGraph,
+    /// The checkout root the graph's paths are relative to.
+    pub root: PathBuf,
     /// Files changed since the graph was built that were left unpatched
     /// because there were more than [`PATCH_CAP`].
     pub unpatched: usize,
@@ -149,33 +138,45 @@ impl QuickGraph {
     }
 }
 
-/// The graph for the checkout at `project_root`, in the scope of the session
+/// The graph for the checkout holding `dir`, in the scope of the session
 /// running this process: a stage session's overlay, any other checkout's local
 /// overlay over the base for its HEAD.
-pub(crate) fn load(project_root: &Path) -> Option<QuickGraph> {
+pub(crate) fn load(dir: &Path) -> Option<QuickGraph> {
     let scope = HookTarget::from_environment().map_or(OverlayScope::Local, |target| target.overlay);
-    load_scoped(project_root, &scope)
+    load_scoped(dir, &scope)
 }
 
 /// [`load`] in an explicit scope.
-pub(crate) fn load_scoped(project_root: &Path, scope: &OverlayScope) -> Option<QuickGraph> {
-    let work_dir = WorkDir::new(project_root).ok()?;
+pub(crate) fn load_scoped(dir: &Path, scope: &OverlayScope) -> Option<QuickGraph> {
+    let work_dir = WorkDir::new(dir).ok()?;
+    // `dir` may be a subdirectory (a hook's cwd); git, the scope and every
+    // graph path are relative to the checkout root.
+    let root = work_dir.project_root()?.to_path_buf();
     let store = ContextStore::open(&work_dir).ok()?;
     let graph_store = GraphStore::new(store.root(), work_dir.root());
-    let tree = working_tree(project_root).ok()?;
-    let (plan, stage) = scope.resolve(project_root);
+    let git = WorktreeGit::pinned_checkout(&root)
+        .ok()?
+        .with_scratch_in_system_temp();
+    let tree = working_tree_with(&git, &root).ok()?;
+    let (plan, stage) = scope.resolve(&root);
     let read = graph_store
         .graph_read(&tree.head, Some((&plan, &stage)))
         .ok()?;
     let graph = persisted_graph(&graph_store, &read)?;
     let checkout = Checkout {
-        root: project_root,
+        root: &root,
+        git: &git,
         head: &tree.head,
         generation: &tree.generation,
         dirty: &tree.dirty,
     };
     let changed = changed_paths(&checkout, &read)?;
-    patch(project_root, graph, changed)
+    let (graph, unpatched) = patch(&root, graph, changed)?;
+    Some(QuickGraph {
+        graph,
+        root,
+        unpatched,
+    })
 }
 
 /// The persisted graph of `read`: its slim index when current, else its
@@ -191,117 +192,6 @@ fn persisted_graph(graph_store: &GraphStore, read: &GraphRead<'_>) -> Option<Res
     }
     let (graph, schema_current) = graph_store.resolve_read(read).ok()?;
     (schema_current && entries_are_current(&graph.files, &registry())).then_some(graph)
-}
-
-/// The working tree a read is checked against.
-struct Checkout<'a> {
-    root: &'a Path,
-    head: &'a str,
-    generation: &'a str,
-    /// Paths `git status` reports changed against HEAD.
-    dirty: &'a BTreeMap<String, String>,
-}
-
-/// Paths whose persisted entry may not describe the working tree: those dirty
-/// now, those committed since the read's revision, and those an overlay took
-/// from the working tree rather than the index when it was built (no blob id
-/// recorded), which a later revert leaves stale. Empty when the graph was
-/// built from exactly this tree. `None` when git cannot list the commits.
-fn changed_paths(checkout: &Checkout<'_>, read: &GraphRead<'_>) -> Option<BTreeSet<String>> {
-    let built_here = match &read.overlay {
-        Some(layer) => layer.revision == checkout.head && layer.generation == checkout.generation,
-        None => read.revision == checkout.head && checkout.dirty.is_empty(),
-    };
-    if built_here {
-        return Some(BTreeSet::new());
-    }
-    let mut paths: BTreeSet<String> = checkout.dirty.keys().cloned().collect();
-    if read.revision != checkout.head {
-        paths.extend(committed_since(checkout.root, &read.revision)?);
-    }
-    if let Some(layer) = &read.overlay {
-        paths.extend(layer.worktree_built_paths().cloned());
-    }
-    paths.retain(|path| !excluded(path));
-    Some(paths)
-}
-
-/// Paths changed between `revision` and HEAD, both sides of a rename included.
-fn committed_since(root: &Path, revision: &str) -> Option<Vec<String>> {
-    if revision.is_empty() {
-        return None;
-    }
-    let git = WorktreeGit::pinned_checkout(root).ok()?;
-    let args = [
-        "diff",
-        "--name-only",
-        "--no-renames",
-        "-z",
-        revision,
-        "HEAD",
-    ];
-    let output = git.run_checked(&args).ok()?;
-    Some(
-        output
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_string)
-            .collect(),
-    )
-}
-
-/// Re-extract each of `changed` into `graph`, or leave the graph as it is and
-/// count them when there are more than [`PATCH_CAP`]. `None` when git cannot
-/// tell which of them are generated or vendored.
-fn patch(root: &Path, mut graph: ResolvedGraph, changed: BTreeSet<String>) -> Option<QuickGraph> {
-    let unpatched = changed.len();
-    if unpatched == 0 || unpatched > PATCH_CAP {
-        return Some(QuickGraph { graph, unpatched });
-    }
-    let candidates: Vec<&str> = changed.iter().map(String::as_str).collect();
-    // Enumeration leaves generated and vendored paths out of every layer.
-    let attributes = attributes(root, &candidates).ok()?;
-    let extractors = registry();
-    for path in &changed {
-        if attributes.is_vendored_or_generated(path) {
-            forget(&mut graph, path);
-        } else {
-            patch_file(&mut graph, root, path, &extractors);
-        }
-    }
-    Some(QuickGraph {
-        graph,
-        unpatched: 0,
-    })
-}
-
-/// Replace `path`'s entry with one extracted from the working tree, unless
-/// its content is what the entry was extracted from. A path that is gone, or
-/// is no longer a regular file (enumeration skips symlinks), leaves the graph.
-fn patch_file(graph: &mut ResolvedGraph, root: &Path, path: &str, extractors: &[BoxedExtractor]) {
-    let source = match read_source(root, Path::new(path)) {
-        Ok(source) => source,
-        Err(error) => {
-            tracing::debug!(path, error = %format!("{error:#}"), "changed file left the graph");
-            forget(graph, path);
-            return;
-        }
-    };
-    if graph
-        .files
-        .get(path)
-        .is_some_and(|entry| entry.content_hash == source.hash)
-    {
-        return;
-    }
-    let entry = source.entry(extractors, Path::new(path));
-    graph.files.insert(path.to_string(), entry);
-    graph.overlaid.insert(path.to_string());
-}
-
-fn forget(graph: &mut ResolvedGraph, path: &str) {
-    graph.files.remove(path);
-    graph.overlaid.remove(path);
 }
 
 #[cfg(test)]

@@ -121,6 +121,17 @@ struct Copied {
     private: Stamp,
 }
 
+/// Where a command's private git directory is created.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::git::worktree) enum ScratchParent {
+    /// Under the state root, which sessions cannot write, else the system's
+    /// temporary directory (`files::private_dir`).
+    StateRoot,
+    /// The system's temporary directory: for a read-only caller that writes
+    /// nothing under the state root (`map::quick`).
+    SystemTemp,
+}
+
 /// One command's private git directory.
 pub(super) struct ScratchAdmin {
     dir: TempDir,
@@ -134,14 +145,20 @@ pub(super) struct ScratchAdmin {
 impl ScratchAdmin {
     /// Build the directory for the administrative directory `admin` of the
     /// repository at `repo_root`. With `worktree_config` (the extension is on)
-    /// a `config.worktree` git would act on refuses the command.
+    /// a `config.worktree` git would act on refuses the command. `parent`
+    /// says where the directory is created.
     pub(super) fn prepare(
         repo_root: &Path,
         admin: &Path,
         common: &Path,
         worktree_config: bool,
+        parent: ScratchParent,
     ) -> Result<Self> {
-        let dir = private_dir(repo_root)?;
+        let state = match parent {
+            ScratchParent::StateRoot => super::main_identity::state_dir_of(repo_root)?,
+            ScratchParent::SystemTemp => None,
+        };
+        let dir = private_dir(state.as_deref())?;
         let mut commondir = common.as_os_str().as_encoded_bytes().to_vec();
         commondir.push(b'\n');
         std::fs::write(dir.path().join(COMMONDIR), commondir)

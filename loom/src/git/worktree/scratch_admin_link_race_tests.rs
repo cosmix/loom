@@ -12,9 +12,14 @@ use std::os::unix::fs::symlink;
 fn a_reflog_link_planted_after_the_look_takes_no_entry() {
     for extension in [true, false] {
         let fixture = Fixture::with_extension(extension);
-        let scratch =
-            ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, extension)
-                .unwrap();
+        let scratch = ScratchAdmin::prepare(
+            &fixture.repo,
+            &fixture.admin,
+            &fixture.common,
+            extension,
+            ScratchParent::StateRoot,
+        )
+        .unwrap();
         let reflog = fixture.plant("logs/HEAD");
         let args = ["commit", "-q", "--allow-empty", "-m", "racing"];
         let output = fixture.with_private_dir(scratch.path(), &args);
@@ -34,9 +39,14 @@ fn a_reflog_link_planted_after_the_look_takes_no_entry() {
 fn a_message_link_planted_after_the_copy_is_never_written_through() {
     for extension in [true, false] {
         let fixture = Fixture::with_extension(extension);
-        let scratch =
-            ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, extension)
-                .unwrap();
+        let scratch = ScratchAdmin::prepare(
+            &fixture.repo,
+            &fixture.admin,
+            &fixture.common,
+            extension,
+            ScratchParent::StateRoot,
+        )
+        .unwrap();
         let message = fixture.plant("COMMIT_EDITMSG");
         let args = ["commit", "-q", "--allow-empty", "-m", "racing"];
         let output = fixture.with_private_dir(scratch.path(), &args);
@@ -57,8 +67,14 @@ fn a_message_link_planted_after_the_copy_is_never_written_through() {
 #[test]
 fn an_index_link_planted_after_the_copy_stops_publication() {
     let fixture = Fixture::with_extension(false);
-    let scratch =
-        ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false).unwrap();
+    let scratch = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .unwrap();
     let victim = fixture.plant("index");
     std::fs::write(fixture.worktree.join("new.txt"), "new\n").unwrap();
     let output = fixture.with_private_dir(scratch.path(), &["add", "--", "new.txt"]);

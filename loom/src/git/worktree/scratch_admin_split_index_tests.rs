@@ -191,8 +191,14 @@ fn only_the_names_git_writes_are_copied() {
         std::fs::write(fixture.admin.join(name), "ignored\n").unwrap();
     }
 
-    let scratch =
-        ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false).unwrap();
+    let scratch = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .unwrap();
 
     for name in [
         shared.as_str(),
@@ -245,7 +251,13 @@ fn sparse_files_over_the_total_refuse_the_command_without_a_copy() {
     }
     let started = std::time::Instant::now();
 
-    let error = match ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false) {
+    let error = match ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    ) {
         Ok(_) => panic!("the copy went ahead"),
         Err(error) => error,
     };
@@ -265,8 +277,14 @@ fn a_sparse_file_within_the_total_is_copied() {
     let fixture = Fixture::with_extension(false);
     sparse(&fixture.admin.join(hash_name(1)), 1 << 20);
 
-    let scratch =
-        ScratchAdmin::prepare(&fixture.repo, &fixture.admin, &fixture.common, false).unwrap();
+    let scratch = ScratchAdmin::prepare(
+        &fixture.repo,
+        &fixture.admin,
+        &fixture.common,
+        false,
+        ScratchParent::StateRoot,
+    )
+    .unwrap();
 
     let copy = std::fs::metadata(scratch.path().join(hash_name(1))).unwrap();
     assert_eq!(copy.len(), 1 << 20);
