@@ -53,17 +53,19 @@ fn scope<'a>(stage: &Stage, knowledge_prefix: &'a str, args: &mut Vec<&'a str>) 
 }
 
 fn reject_untracked(stage: &Stage, git: &WorktreeGit, knowledge_prefix: &str) -> Result<()> {
+    // One listing decides the inputs. Subtracting a separate ignored listing
+    // from a listing of every untracked file let a file a concurrent build
+    // wrote between the two runs (cargo filling target/ while completion is
+    // polled) pass for an untracked input.
     let mut args = vec!["ls-files", "--others", "-z"];
-    scope(stage, knowledge_prefix, &mut args);
-    let ignored = super::generated::ignored_output(stage, git)?;
-    let mut outputs = Vec::new();
-    for path in super::generated::listed_paths(git, &args)? {
-        if ignored.contains(&path) {
-            outputs.push(path);
-        } else {
-            reject_untracked_input(stage, git.work_tree(), &path)?;
-        }
+    if stage.stage_type != StageType::Knowledge {
+        args.extend(super::generated::COMMITTED_EXCLUDES);
     }
+    scope(stage, knowledge_prefix, &mut args);
+    for path in super::generated::listed_paths(git, &args)? {
+        reject_untracked_input(stage, git.work_tree(), &path)?;
+    }
+    let outputs = super::generated::ignored_output(stage, git)?;
     super::generated::reject_declared_output(stage, git, &outputs)?;
     reject_unlisted_tool_entries(stage, git)
 }
