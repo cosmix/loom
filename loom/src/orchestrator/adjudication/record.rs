@@ -34,13 +34,15 @@ use std::path::Path;
 
 use crate::fs::safe_fs::MAX_LOG_BYTES;
 use crate::fs::safe_read::read_to_string_no_follow;
+use crate::fs::session_files::load_session_exact;
 use crate::fs::stage_store::{load_stage, update_stage};
+use crate::fs::work_dir::config_sections::resolve_adjudication_model_effort;
 use crate::models::dispute::{dispute_dir, verdict_file, DisputeKind};
 use crate::models::stage::{Stage, StageStatus};
 
 use super::{
     close_open_disputes_except_locked, is_closed, lock_stage_dispute_dir, persist_verdict,
-    read_request, resolve_model, verdict,
+    read_request, verdict,
 };
 
 /// What recording the verdict did.
@@ -85,7 +87,9 @@ pub fn record_verdict(
 
 /// The guarded write for a verdict already read — the raw JSON a judge
 /// relayed. Guards 2-4 run here; guard 1 is the caller's, since only the
-/// caller knows where the verdict came from.
+/// caller knows where the verdict came from. The record stores the judge's launch model.
+/// With no session id, no such session, or no launch model, it stores the model
+/// configured for the dispute's slot, as for a verdict recorded by hand.
 pub fn record_verdict_text(
     work_dir: &Path,
     stage_id: &str,
@@ -97,7 +101,7 @@ pub fn record_verdict_text(
     let _lifecycle = lock_stage_dispute_dir(&stage_dir)?;
     let (stage, kind) = ensure_recordable(work_dir, stage_id, dispute_id)?;
     let outcome = validated(work_dir, &stage, &kind, raw)?;
-    record_outcome(work_dir, stage_id, dispute_id, outcome, session_id)
+    record_outcome(work_dir, stage_id, dispute_id, &kind, outcome, session_id)
 }
 
 /// `raw` validated as the verdict on a dispute of `kind` against `stage`. A
@@ -125,6 +129,7 @@ fn record_outcome(
     work_dir: &Path,
     stage_id: &str,
     dispute_id: u32,
+    kind: &DisputeKind,
     outcome: verdict::ValidationOutcome,
     session_id: Option<String>,
 ) -> Result<AdjudicateOutcome> {
@@ -132,14 +137,15 @@ fn record_outcome(
         verdict::ValidationOutcome::Verdict(v) => {
             let attempt =
                 super::session::checked_attempt_count(work_dir, stage_id, dispute_id)?.max(1);
+            let session = match session_id.as_deref() {
+                Some(id) => load_session_exact(work_dir, id)?,
+                None => None,
+            };
+            let model = session.and_then(|s| s.launch_model).unwrap_or_else(|| {
+                resolve_adjudication_model_effort(work_dir, kind.adjudication_slot()).0
+            });
             persist_verdict(
-                work_dir,
-                stage_id,
-                dispute_id,
-                &v,
-                &resolve_model(work_dir),
-                attempt,
-                session_id,
+                work_dir, stage_id, dispute_id, &v, &model, attempt, session_id,
             )
             .context("Failed to write the verdict record")?;
             Ok(AdjudicateOutcome::Recorded)

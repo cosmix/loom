@@ -84,7 +84,8 @@ fn run_competition(
             .spawn(move || test_spawn_merge_resolver(&cli_stage, &[], "main", &root, &cli_work));
         let id = ready.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(work.join("signals").join(format!("{id}.md")).exists());
-        let attempt = ReservedAttempt::record(&work, "race", 0).unwrap();
+        assert_eq!(merge_resolver_attempts(&work, "race"), 1);
+        let attempt = ReservedAttempt::record(&work, "race", 1).unwrap();
         let daemon_stage = stage.clone();
         let (done, result) = mpsc::channel();
         let (starting, started) = mpsc::channel();
@@ -104,14 +105,21 @@ fn run_competition(
             Ok(spawned) => assert!(!spawned),
             Err(error) => assert_busy(&error),
         }
-        assert_eq!(count.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            find_live_merge_session_for_stage("race", &work).unwrap(),
-            Some(id.clone())
-        );
-        assert!(work.join("signals").join(format!("{id}.md")).exists());
+        assert_race_settled(&work, count, &id);
         id
     })
+}
+
+fn assert_race_settled(work: &std::path::Path, count: &AtomicUsize, id: &str) {
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    // The resolver runs even when its publication failed, so its attempt
+    // stays counted and the next resolver escalates.
+    assert_eq!(merge_resolver_attempts(work, "race"), 1);
+    assert_eq!(
+        find_live_merge_session_for_stage("race", work).unwrap(),
+        Some(id.to_owned())
+    );
+    assert!(work.join("signals").join(format!("{id}.md")).exists());
 }
 
 fn assert_busy(error: &anyhow::Error) {
@@ -205,4 +213,70 @@ fn cli_and_daemon_launch_only_one_resolver() {
 fn failed_publication_after_spawn_blocks_the_other_surface() {
     require_signals!();
     competing_launches(true);
+}
+
+fn retire_direct(work: &std::path::Path, result: MergeResolverResult) {
+    let MergeResolverResult::Spawned(id) = result else {
+        panic!("expected a direct resolver launch")
+    };
+    crate::fs::session_files::mark_session_terminal_reason(
+        work,
+        &id,
+        crate::models::session::SessionStatus::Crashed,
+        crate::models::session::SessionExitReason::Crashed,
+    )
+    .unwrap();
+    crate::orchestrator::signals::remove_signal(&id, work).unwrap();
+}
+
+#[test]
+fn direct_retries_keep_successful_attempts_and_refund_failed_spawns() {
+    require_signals!();
+    let repo = repo_with_conflicting_stage_branches(&["race"]);
+    let daemon = orchestrator_with_conflict(repo.path(), "race");
+    let work = &daemon.config.work_dir;
+    let stage = load_stage("race", work).unwrap();
+    let launch = || test_spawn_merge_resolver(&stage, &[], "main", repo.path(), work);
+    merge_test_backend::install(work, Arc::new(Ok));
+    for expected in [1, 2] {
+        retire_direct(work, launch().unwrap());
+        assert_eq!(merge_resolver_attempts(work, "race"), expected);
+    }
+    let at_spawn = work.clone();
+    merge_test_backend::install(
+        work,
+        Arc::new(move |_| {
+            assert_eq!(merge_resolver_attempts(&at_spawn, "race"), 3);
+            anyhow::bail!("injected spawn failure")
+        }),
+    );
+    assert!(launch().is_err());
+    assert_eq!(merge_resolver_attempts(work, "race"), 2);
+    merge_test_backend::remove(work);
+}
+
+#[test]
+fn daemon_takeover_reserves_the_second_attempt_before_launch() {
+    require_signals!();
+    let repo = repo_with_conflicting_stage_branches(&["race"]);
+    let mut daemon = orchestrator_with_conflict(repo.path(), "race");
+    let work = daemon.config.work_dir.clone();
+    let stage = load_stage("race", &work).unwrap();
+    merge_test_backend::install(&work, Arc::new(Ok));
+    retire_direct(
+        &work,
+        test_spawn_merge_resolver(&stage, &[], "main", repo.path(), &work).unwrap(),
+    );
+    assert_eq!(merge_resolver_attempts(&work, "race"), 1);
+    let at_spawn = work.clone();
+    merge_test_backend::install(
+        &work,
+        Arc::new(move |session| {
+            assert_eq!(merge_resolver_attempts(&at_spawn, "race"), 2);
+            Ok(session)
+        }),
+    );
+    assert_eq!(daemon.spawn_merge_resolution_sessions().unwrap(), 1);
+    assert_eq!(merge_resolver_attempts(&work, "race"), 2);
+    merge_test_backend::remove(&work);
 }

@@ -136,9 +136,9 @@ mod tests {
         let models =
             PressureModels::resolve(flags(), &PressureConfig::default(), &UserConfig::default());
         assert_eq!(models.claude, "opus");
-        assert_eq!(models.claude_effort, "xhigh");
+        assert_eq!(models.claude_effort, "high");
         assert_eq!(models.codex, "gpt-6.2-sol");
-        assert_eq!(models.codex_effort, "xhigh");
+        assert_eq!(models.codex_effort, "high");
         assert_eq!(models.address, "opus");
         assert_eq!(models.address_effort, "high");
     }

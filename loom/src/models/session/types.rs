@@ -1,3 +1,4 @@
+use crate::models::dispute::AdjudicationSlot;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -105,6 +106,10 @@ pub struct Session {
     /// The type of session (stage execution or merge resolution)
     #[serde(default)]
     pub session_type: SessionType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjudication_slot: Option<AdjudicationSlot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_model: Option<String>,
     /// For merge sessions: the source branch being merged
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_source_branch: Option<String>,

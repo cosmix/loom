@@ -23,7 +23,10 @@ impl UserConfig {
 
     /// Reasoning effort used for plan authoring steps.
     pub fn plan_plan_authoring_effort(&self) -> &str {
-        self.plan.plan_authoring_effort.as_deref().unwrap_or("high")
+        self.plan
+            .plan_authoring_effort
+            .as_deref()
+            .unwrap_or("medium")
     }
 }
 
@@ -38,7 +41,7 @@ mod tests {
         assert_eq!(config.plan_spec_authoring_model(), "opus");
         assert_eq!(config.plan_spec_authoring_effort(), "medium");
         assert_eq!(config.plan_plan_authoring_model(), "opus");
-        assert_eq!(config.plan_plan_authoring_effort(), "high");
+        assert_eq!(config.plan_plan_authoring_effort(), "medium");
     }
 
     #[test]

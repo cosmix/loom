@@ -31,12 +31,10 @@ fn work_dir_with_context_flag(value: bool) -> (TempDir, PathBuf) {
     (temp, work_dir)
 }
 
-/// A fresh `.loom/work/` with no `config.toml` at all — the `[context]` key is not
-/// merely false, it is absent.
+/// An empty work directory with no project configuration.
 fn work_dir_without_config() -> (TempDir, PathBuf) {
     let temp = TempDir::new().unwrap();
-    let work_dir = temp.path().join(".loom").join("work");
-    std::fs::create_dir_all(&work_dir).unwrap();
+    let work_dir = temp.path().to_path_buf();
     (temp, work_dir)
 }
 
@@ -188,7 +186,7 @@ fn remote_control_session_name_contract_is_prefixed() {
     );
 }
 
-/// The contract writer has its own `[models]` slot (default opus/high); the
+/// The contract writer has its own `[models]` slot (default sonnet/medium); the
 /// plan's model fields and the standard-stage config do not reach it.
 #[test]
 fn contract_sessions_use_the_contract_writer_slot_only() {
@@ -197,10 +195,11 @@ fn contract_sessions_use_the_contract_writer_slot_only() {
     std::fs::write(&user_config, "").unwrap();
     let _redirect = crate::user_config::redirect_user_config(user_config);
     let mut stage = stage_named("my-stage", "My Stage");
-    let contract = |stage: &Stage| model_and_effort(SessionType::Contract, stage, &work_dir);
+    let contract =
+        |stage: &Stage| model_and_effort(SessionType::Contract, stage, &Session::new(), &work_dir);
     let pair = |m: &str, e: &str| (m.to_string(), e.to_string());
 
-    assert_eq!(contract(&stage), pair("opus", "high"));
+    assert_eq!(contract(&stage), pair("sonnet", "medium"));
 
     std::fs::write(
         work_dir.join("config.toml"),
@@ -209,7 +208,7 @@ fn contract_sessions_use_the_contract_writer_slot_only() {
     .unwrap();
     stage.model = Some("haiku".to_string());
     stage.reasoning_effort = Some("medium".to_string());
-    assert_eq!(contract(&stage), pair("opus", "high"));
+    assert_eq!(contract(&stage), pair("sonnet", "medium"));
 
     std::fs::write(
         work_dir.join("config.toml"),
@@ -233,23 +232,39 @@ fn contract_prompt_names_the_stage_and_its_signal_file() {
 
 /// The adjudicator must not run on the model the disputing plan chose — that
 /// would let a plan pick the judge of its own criteria — and it must honour the
-/// operator's `[adjudication] model` override.
+/// operator's `[models] adjudication_model` override.
 #[test]
 fn adjudication_runs_on_opus_unless_the_config_says_otherwise() {
     let (_temp, work_dir) = work_dir_without_config();
     let mut stage = stage_named("my-stage", "My Stage");
     stage.model = Some("haiku".to_string());
 
-    let (model, effort) = model_and_effort(SessionType::Adjudication, &stage, &work_dir);
+    let (model, effort) = model_and_effort(
+        SessionType::Adjudication,
+        &stage,
+        &Session::new(),
+        &work_dir,
+    );
     assert_eq!(model, "opus");
     assert_eq!(effort, "high");
+    let edit = Session::new_adjudication(&stage.id)
+        .with_adjudication_slot(AdjudicationSlot::AssertionEdit);
+    assert_eq!(
+        model_and_effort(SessionType::Adjudication, &stage, &edit, &work_dir),
+        ("sonnet".into(), "medium".into())
+    );
 
     std::fs::write(
         work_dir.join("config.toml"),
-        "[adjudication]\nmodel = \"sonnet\"\n",
+        "[models]\nadjudication_model = \"sonnet\"\n",
     )
     .unwrap();
-    let (model, _) = model_and_effort(SessionType::Adjudication, &stage, &work_dir);
+    let (model, _) = model_and_effort(
+        SessionType::Adjudication,
+        &stage,
+        &Session::new(),
+        &work_dir,
+    );
     assert_eq!(model, "sonnet", "the config override must reach the spawn");
 }
 
@@ -259,12 +274,20 @@ fn stage_sessions_still_run_on_the_stage_model() {
     let mut stage = stage_named("my-stage", "My Stage");
     stage.model = Some("haiku".to_string());
 
-    let (model, _) = model_and_effort(SessionType::Stage, &stage, &work_dir);
+    let (model, _) = model_and_effort(SessionType::Stage, &stage, &Session::new(), &work_dir);
     assert_eq!(model, "haiku");
-    let (merge_model, merge_effort) = model_and_effort(SessionType::Merge, &stage, &work_dir);
+    let (merge_model, merge_effort) =
+        model_and_effort(SessionType::Merge, &stage, &Session::new(), &work_dir);
     assert_eq!(
         (merge_model.as_str(), merge_effort.as_str()),
-        ("opus", "high")
+        ("sonnet", "medium")
+    );
+    let counters = work_dir.join("merge-resolver-attempts");
+    std::fs::create_dir_all(&counters).unwrap();
+    std::fs::write(counters.join("my-stage.count"), "2").unwrap();
+    assert_eq!(
+        model_and_effort(SessionType::Merge, &stage, &Session::new(), &work_dir),
+        ("opus".into(), "high".into())
     );
 }
 
@@ -281,7 +304,7 @@ fn stage_sessions_resolve_the_project_config_tier_when_the_plan_sets_nothing() {
     .unwrap();
     let stage = stage_named("my-stage", "My Stage");
 
-    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &work_dir);
+    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &Session::new(), &work_dir);
     assert_eq!(model, "sonnet");
     assert_eq!(effort, "low");
 }
@@ -300,7 +323,7 @@ fn a_plan_field_wins_over_the_project_config_tier() {
     stage.model = Some("haiku".to_string());
     stage.reasoning_effort = Some("xhigh".to_string());
 
-    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &work_dir);
+    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &Session::new(), &work_dir);
     assert_eq!(model, "haiku");
     assert_eq!(effort, "xhigh");
 }
@@ -318,9 +341,9 @@ fn a_project_model_alone_leaves_effort_at_the_built_in() {
     .unwrap();
     let stage = stage_named("my-stage", "My Stage");
 
-    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &work_dir);
+    let (model, effort) = model_and_effort(SessionType::Stage, &stage, &Session::new(), &work_dir);
     assert_eq!(model, "sonnet");
-    assert_eq!(effort, "high");
+    assert_eq!(effort, "medium");
 }
 
 /// Pin the stage-type built-ins a bare spawn launches on, so a later edit to
@@ -332,13 +355,23 @@ fn integration_verify_and_knowledge_stages_launch_on_their_built_ins() {
 
     let mut verify_stage = stage_named("verify-stage", "Verify");
     verify_stage.stage_type = StageType::IntegrationVerify;
-    let (model, effort) = model_and_effort(SessionType::Stage, &verify_stage, &work_dir);
-    assert_eq!((model.as_str(), effort.as_str()), ("opus", "xhigh"));
+    let (model, effort) = model_and_effort(
+        SessionType::Stage,
+        &verify_stage,
+        &Session::new(),
+        &work_dir,
+    );
+    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "high"));
 
     let mut knowledge_stage = stage_named("knowledge-stage", "Knowledge");
     knowledge_stage.stage_type = StageType::Knowledge;
-    let (model, effort) = model_and_effort(SessionType::Knowledge, &knowledge_stage, &work_dir);
-    assert_eq!((model.as_str(), effort.as_str()), ("opus", "medium"));
+    let (model, effort) = model_and_effort(
+        SessionType::Knowledge,
+        &knowledge_stage,
+        &Session::new(),
+        &work_dir,
+    );
+    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "medium"));
 }
 
 #[test]

@@ -12,6 +12,7 @@ use crate::git::branch::branch_name_for_stage;
 use crate::git::merge::control_path_violation;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::core::reserve_merge_resolver_attempt;
 #[cfg(test)]
 use crate::orchestrator::signals::generate_merge_signal;
 use crate::orchestrator::signals::{
@@ -68,16 +69,55 @@ pub fn spawn_merge_resolver(
             return Ok(MergeResolverResult::AlreadyRunning { session_id });
         }
         refuse_control_path_branch(&stage, merge_point, repo_root, work_dir)?;
-        let backend = TmuxBackend::new(work_dir.to_path_buf());
-        spawn_resolver_session(
-            &backend,
-            &stage,
-            conflicting_files,
-            merge_point,
-            repo_root,
-            work_dir,
-        )
+        reserve_and_launch(&stage, conflicting_files, merge_point, repo_root, work_dir)
     })
+}
+
+/// Reserve an attempt, launch the resolver and publish its session. The
+/// attempt is given back only when the launch provably left no running
+/// resolver: a failure that may have left one, or a failed publication after a
+/// successful spawn, keeps it spent, as on the daemon path, so the next
+/// resolver reads the real count and escalates.
+fn reserve_and_launch(
+    stage: &Stage,
+    conflicting_files: &[String],
+    merge_point: &str,
+    repo_root: &Path,
+    work_dir: &Path,
+) -> Result<MergeResolverResult> {
+    let backend = TmuxBackend::new(work_dir.to_path_buf());
+    let attempt = reserve_merge_resolver_attempt(work_dir, &stage.id)?;
+    let spawned = match launch_resolver(
+        &backend,
+        stage,
+        conflicting_files,
+        merge_point,
+        repo_root,
+        work_dir,
+    ) {
+        Ok(spawned) => spawned,
+        Err(error) => {
+            if error.downcast_ref::<MayStillBeRunning>().is_some() {
+                attempt.keep();
+            }
+            return Err(error);
+        }
+    };
+    attempt.keep();
+    publish_merge_session(&spawned, work_dir)
+        .context("Failed to publish merge resolver session")?;
+    Ok(MergeResolverResult::Spawned(spawned.id))
+}
+
+/// Context of a spawn failure whose teardown did not prove the resolver gone.
+/// `reserve_and_launch` reads it to keep the attempt the launch reserved.
+#[derive(Debug)]
+struct MayStillBeRunning;
+
+impl std::fmt::Display for MayStillBeRunning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Failed to spawn merge resolver session; it may still be running")
+    }
 }
 
 /// Refuse a stage no resolver can help: one outside a merge status, or blocked
@@ -136,14 +176,14 @@ fn refuse_control_path_branch(
 /// The tmux check comes first: the snapshot, signal and write-ahead session
 /// below are launch state, and a missing tmux must not leave them behind to
 /// read as a crashed resolver.
-fn spawn_resolver_session(
+fn launch_resolver(
     backend: &TmuxBackend,
     stage: &Stage,
     conflicting_files: &[String],
     merge_point: &str,
     repo_root: &Path,
     work_dir: &Path,
-) -> Result<MergeResolverResult> {
+) -> Result<Session> {
     backend.ensure_tmux()?;
 
     // The resolver works in the stage worktree; without it the operator
@@ -165,7 +205,6 @@ fn spawn_resolver_session(
         &session.id,
         merge_point,
     )?;
-    let session_id = session.id.clone();
 
     let signal_path = crate::orchestrator::signals::generate_merge_snapshot_signal(
         &session,
@@ -179,14 +218,10 @@ fn spawn_resolver_session(
     .context("Failed to generate merge signal")?;
 
     write_ahead_merge_session(&mut session, &stage.id, work_dir)?;
-    let spawned_session =
-        launch_resolver(backend, stage, &worktree, session, &signal_path, work_dir)?;
-    publish_merge_session(&spawned_session, work_dir)
-        .context("Failed to publish merge resolver session")?;
-    Ok(MergeResolverResult::Spawned(session_id))
+    spawn_backend(backend, stage, &worktree, session, &signal_path, work_dir)
 }
 
-fn launch_resolver(
+fn spawn_backend(
     backend: &TmuxBackend,
     stage: &Stage,
     worktree: &crate::models::worktree::Worktree,
@@ -215,11 +250,11 @@ fn launch_resolver(
             let killed = backend.kill_session(&session).is_ok();
             let gone = killed && matches!(backend.is_session_alive(&session), Ok(false));
             settle_failed_launch(work_dir, &session, gone)?;
-            Err(error.context(if gone {
-                "Failed to spawn merge resolver session"
+            if gone {
+                Err(error.context("Failed to spawn merge resolver session"))
             } else {
-                "Failed to spawn merge resolver session; it may still be running"
-            }))
+                Err(error.context(MayStillBeRunning))
+            }
         }
     }
 }
@@ -237,6 +272,10 @@ fn settle_failed_launch(work_dir: &Path, session: &Session, gone: bool) -> Resul
     crate::orchestrator::signals::remove_signal(&session.id, work_dir)?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "merge_resolver_tests.rs"]
+mod attempt_tests;
 
 #[cfg(test)]
 mod tests {
@@ -330,9 +369,8 @@ mod tests {
         let before = tree(work);
 
         for _ in 0..2 {
-            let error = spawn_resolver_session(&backend, &stage, &[], "main", work, work)
-                .err()
-                .expect("a missing tmux cannot launch a resolver");
+            let error = launch_resolver(&backend, &stage, &[], "main", work, work)
+                .expect_err("a missing tmux cannot launch a resolver");
 
             assert!(
                 error

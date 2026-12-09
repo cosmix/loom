@@ -100,20 +100,20 @@ fn defaults_when_the_file_is_absent() {
     );
     assert_eq!(config.context_ceiling_tokens_set(), None);
     assert_eq!(config.pressure_claude_model(), "opus");
-    assert_eq!(config.pressure_claude_effort(), "xhigh");
+    assert_eq!(config.pressure_claude_effort(), "high");
     assert_eq!(config.pressure_codex_model(), "gpt-6.2-sol");
-    assert_eq!(config.pressure_codex_effort(), "xhigh");
+    assert_eq!(config.pressure_codex_effort(), "high");
     assert_eq!(config.pressure_address_model(), "opus");
     assert_eq!(config.pressure_address_effort(), "high");
 
     assert_eq!(config.stage_model(StageType::Standard), "sonnet");
-    assert_eq!(config.stage_reasoning_effort(StageType::Standard), "high");
+    assert_eq!(config.stage_reasoning_effort(StageType::Standard), "medium");
     assert_eq!(config.code_reviewer_model(), "opus");
-    assert_eq!(config.code_reviewer_effort(), "high");
-    assert_eq!(config.contract_writer_model(), "opus");
-    assert_eq!(config.contract_writer_effort(), "high");
+    assert_eq!(config.code_reviewer_effort(), "medium");
+    assert_eq!(config.contract_writer_model(), "sonnet");
+    assert_eq!(config.contract_writer_effort(), "medium");
     assert_eq!(config.pressure_rounds(), 1);
-    assert_eq!(config.stage_model(StageType::Knowledge), "opus");
+    assert_eq!(config.stage_model(StageType::Knowledge), "sonnet");
     assert_eq!(
         config.stage_reasoning_effort(StageType::Knowledge),
         "medium"
@@ -121,12 +121,12 @@ fn defaults_when_the_file_is_absent() {
     assert_eq!(config.stage_model(StageType::KnowledgeDistill), "sonnet");
     assert_eq!(
         config.stage_reasoning_effort(StageType::KnowledgeDistill),
-        "high"
+        "medium"
     );
-    assert_eq!(config.stage_model(StageType::IntegrationVerify), "opus");
+    assert_eq!(config.stage_model(StageType::IntegrationVerify), "sonnet");
     assert_eq!(
         config.stage_reasoning_effort(StageType::IntegrationVerify),
-        "xhigh"
+        "high"
     );
 }
 
@@ -254,7 +254,7 @@ fn origin_of_pressure_keys_reflects_set_versus_unset() {
     assert_eq!(origin, Origin::Default);
 
     let (value, origin) = config.value_of(spec("pressure.codex_effort").unwrap());
-    assert_eq!(value.to_string(), "xhigh");
+    assert_eq!(value.to_string(), "high");
     assert_eq!(origin, Origin::Default);
 }
 
@@ -273,7 +273,7 @@ fn origin_of_models_keys_reflects_set_versus_unset() {
     assert_eq!(origin, Origin::Set);
 
     let (value, origin) = config.value_of(spec("models.knowledge_model").unwrap());
-    assert_eq!(value.to_string(), "opus");
+    assert_eq!(value.to_string(), "sonnet");
     assert_eq!(origin, Origin::Default);
 
     let (value, origin) = config.value_of(spec("models.knowledge_effort").unwrap());
@@ -336,35 +336,42 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         }
         "plan.document_summary_model" => assert_eq!(value, "haiku"),
         "plan.document_summary_effort" => assert_eq!(value, "high"),
-        "plan.overview_model" => assert_eq!(value, "sonnet"),
+        "plan.overview_model" => assert_eq!(value, "haiku"),
         "plan.overview_effort" => assert_eq!(value, "high"),
         name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
         "plan.spec_authoring_model" => assert_eq!(value, "opus"),
         "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
         "plan.plan_authoring_model" => assert_eq!(value, "opus"),
-        "plan.plan_authoring_effort" => assert_eq!(value, "high"),
+        "plan.plan_authoring_effort" => assert_eq!(value, "medium"),
         "plan.sandbox" => assert_eq!(value, "true"),
         "plan.findings_sort" => assert_eq!(value, "auto"),
         "pressure.claude_model" => assert_eq!(value, "opus"),
-        "pressure.claude_effort" => assert_eq!(value, "xhigh"),
+        "pressure.claude_effort" => assert_eq!(value, "high"),
         "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),
-        "pressure.codex_effort" => assert_eq!(value, "xhigh"),
+        "pressure.codex_effort" => assert_eq!(value, "high"),
         "pressure.address_model" => assert_eq!(value, "opus"),
         "pressure.address_effort" => assert_eq!(value, "high"),
         "models.standard_model" => assert_eq!(value, "sonnet"),
-        "models.standard_effort" => assert_eq!(value, "high"),
+        "models.standard_effort" => assert_eq!(value, "medium"),
         "models.code_reviewer_model" => assert_eq!(value, "opus"),
         "models.code_reviewer_followup_model" => assert_eq!(value, "sonnet"),
-        "models.code_reviewer_effort" => assert_eq!(value, "high"),
-        "models.contract_writer_model" => assert_eq!(value, "opus"),
-        "models.contract_writer_effort" => assert_eq!(value, "high"),
+        "models.code_reviewer_effort" => assert_eq!(value, "medium"),
+        "models.contract_writer_model" => assert_eq!(value, "sonnet"),
+        "models.contract_writer_effort" => assert_eq!(value, "medium"),
+        "models.adjudication_model" => assert_eq!(value, "opus"),
+        "models.adjudication_effort" => assert_eq!(value, "high"),
+        "models.adjudication_edit_model" => assert_eq!(value, "sonnet"),
+        "models.adjudication_edit_effort" => assert_eq!(value, "medium"),
+        "models.merge_model" => assert_eq!(value, "sonnet"),
+        "models.merge_effort" => assert_eq!(value, "medium"),
+        "models.standard_code_reviewer_model" => assert_eq!(value, "opus"),
         "pressure.rounds" => assert_eq!(value, "1"),
-        "models.knowledge_model" => assert_eq!(value, "opus"),
+        "models.knowledge_model" => assert_eq!(value, "sonnet"),
         "models.knowledge_effort" => assert_eq!(value, "medium"),
         "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
-        "models.knowledge_distill_effort" => assert_eq!(value, "high"),
-        "models.integration_verify_model" => assert_eq!(value, "opus"),
-        "models.integration_verify_effort" => assert_eq!(value, "xhigh"),
+        "models.knowledge_distill_effort" => assert_eq!(value, "medium"),
+        "models.integration_verify_model" => assert_eq!(value, "sonnet"),
+        "models.integration_verify_effort" => assert_eq!(value, "high"),
         "docs.root" => assert_eq!(value, "doc"),
         _ if keys_hosted::is_operator_key(key) => {} // pinned in plan_keys_tests.rs
         other => panic!("no expected default wired up for key {other}"),
@@ -448,4 +455,38 @@ fn docs_root_write_check_rejects_unsafe_names_and_allows_a_clear() {
     assert!(ConfigValue::Text("a*b".into())
         .checked(&ValueKind::String, "plan.repository")
         .is_ok());
+}
+
+#[test]
+fn workspace_standard_reviewer_inherits_value_and_project_source() {
+    use super::workspace::Workspace;
+    use crate::fs::work_dir::WorkDir;
+
+    let temp = tempfile::tempdir().unwrap();
+    let user = temp.path().join("user-config.toml");
+    let _redirect = redirect_user_config(user.clone());
+    let work = WorkDir::new(temp.path()).unwrap();
+    work.initialize().unwrap();
+    let config = work.root().join("config.toml");
+    let standard = spec("models.standard_code_reviewer_model").unwrap();
+    for (extra, expected, explicit) in [
+        ("", "sonnet", false),
+        (r#"standard_code_reviewer_model = "haiku""#, "haiku", true),
+        ("", "sonnet", false),
+    ] {
+        std::fs::write(
+            &config,
+            format!("[models]\ncode_reviewer_model = \"sonnet\"\n{extra}\n"),
+        )
+        .unwrap();
+        let workspace = Workspace::open(temp.path()).unwrap().unwrap();
+        assert_eq!(workspace.value_of(standard).unwrap().to_string(), expected);
+        assert!(workspace.shadows(standard));
+        assert_eq!(workspace.has_key(standard), explicit);
+    }
+    std::fs::write(user, "[models]\nstandard_code_reviewer_model = \"fable\"\n").unwrap();
+    let workspace = Workspace::open(temp.path()).unwrap().unwrap();
+    assert_eq!(workspace.value_of(standard).unwrap().to_string(), "fable");
+    assert!(!workspace.shadows(standard));
+    assert!(!workspace.has_key(standard));
 }

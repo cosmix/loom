@@ -27,6 +27,13 @@ pub(super) struct ModelsSection {
     code_reviewer_effort: Option<String>,
     contract_writer_model: Option<String>,
     contract_writer_effort: Option<String>,
+    adjudication_model: Option<String>,
+    adjudication_effort: Option<String>,
+    adjudication_edit_model: Option<String>,
+    adjudication_edit_effort: Option<String>,
+    merge_model: Option<String>,
+    merge_effort: Option<String>,
+    standard_code_reviewer_model: Option<String>,
 }
 
 impl ModelsSection {
@@ -35,50 +42,29 @@ impl ModelsSection {
     pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
         let efforts = crate::models::stage::ALLOWED_REASONING_EFFORTS;
         let models = crate::claude::CLAUDE_MODELS;
+        let model = |key| parse::get_enum(doc, "models", key, models);
+        let effort = |key| parse::get_enum(doc, "models", key, efforts);
         Ok(Self {
-            standard_model: parse::get_enum(doc, "models", "standard_model", models)?,
-            standard_effort: parse::get_enum(doc, "models", "standard_effort", efforts)?,
-            knowledge_model: parse::get_enum(doc, "models", "knowledge_model", models)?,
-            knowledge_effort: parse::get_enum(doc, "models", "knowledge_effort", efforts)?,
-            knowledge_distill_model: parse::get_enum(
-                doc,
-                "models",
-                "knowledge_distill_model",
-                models,
-            )?,
-            knowledge_distill_effort: parse::get_enum(
-                doc,
-                "models",
-                "knowledge_distill_effort",
-                efforts,
-            )?,
-            integration_verify_model: parse::get_enum(
-                doc,
-                "models",
-                "integration_verify_model",
-                models,
-            )?,
-            integration_verify_effort: parse::get_enum(
-                doc,
-                "models",
-                "integration_verify_effort",
-                efforts,
-            )?,
-            code_reviewer_model: parse::get_enum(doc, "models", "code_reviewer_model", models)?,
-            code_reviewer_followup_model: parse::get_enum(
-                doc,
-                "models",
-                "code_reviewer_followup_model",
-                models,
-            )?,
-            code_reviewer_effort: parse::get_enum(doc, "models", "code_reviewer_effort", efforts)?,
-            contract_writer_model: parse::get_enum(doc, "models", "contract_writer_model", models)?,
-            contract_writer_effort: parse::get_enum(
-                doc,
-                "models",
-                "contract_writer_effort",
-                efforts,
-            )?,
+            standard_model: model("standard_model")?,
+            standard_effort: effort("standard_effort")?,
+            knowledge_model: model("knowledge_model")?,
+            knowledge_effort: effort("knowledge_effort")?,
+            knowledge_distill_model: model("knowledge_distill_model")?,
+            knowledge_distill_effort: effort("knowledge_distill_effort")?,
+            integration_verify_model: model("integration_verify_model")?,
+            integration_verify_effort: effort("integration_verify_effort")?,
+            code_reviewer_model: model("code_reviewer_model")?,
+            code_reviewer_followup_model: model("code_reviewer_followup_model")?,
+            code_reviewer_effort: effort("code_reviewer_effort")?,
+            contract_writer_model: model("contract_writer_model")?,
+            contract_writer_effort: effort("contract_writer_effort")?,
+            adjudication_model: model("adjudication_model")?,
+            adjudication_effort: effort("adjudication_effort")?,
+            adjudication_edit_model: model("adjudication_edit_model")?,
+            adjudication_edit_effort: effort("adjudication_edit_effort")?,
+            merge_model: model("merge_model")?,
+            merge_effort: effort("merge_effort")?,
+            standard_code_reviewer_model: model("standard_code_reviewer_model")?,
         })
     }
 
@@ -166,6 +152,57 @@ impl UserConfig {
             .unwrap_or(crate::claude::DEFAULT_CONTRACT_WRITER_EFFORT)
     }
 
+    pub fn adjudication_model(&self) -> &str {
+        self.models
+            .adjudication_model
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_ADJUDICATION_MODEL)
+    }
+
+    pub fn adjudication_effort(&self) -> &str {
+        self.models
+            .adjudication_effort
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_ADJUDICATION_EFFORT)
+    }
+
+    pub fn adjudication_edit_model(&self) -> &str {
+        self.models
+            .adjudication_edit_model
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_ADJUDICATION_EDIT_MODEL)
+    }
+
+    pub fn adjudication_edit_effort(&self) -> &str {
+        self.models
+            .adjudication_edit_effort
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_ADJUDICATION_EDIT_EFFORT)
+    }
+
+    pub fn merge_model(&self) -> &str {
+        self.models
+            .merge_model
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_MERGE_MODEL)
+    }
+
+    pub fn merge_effort(&self) -> &str {
+        self.models
+            .merge_effort
+            .as_deref()
+            .unwrap_or(crate::claude::DEFAULT_MERGE_EFFORT)
+    }
+
+    pub fn standard_code_reviewer_model(&self) -> &str {
+        self.configured_standard_code_reviewer_model()
+            .unwrap_or_else(|| self.code_reviewer_model())
+    }
+
+    pub fn configured_standard_code_reviewer_model(&self) -> Option<&str> {
+        self.models.standard_code_reviewer_model.as_deref()
+    }
+
     /// The typed value and origin for a `models.*` key, or `None` when
     /// `spec` is not one — the arm `UserConfig::value_of` delegates to.
     pub(super) fn models_value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {
@@ -219,6 +256,22 @@ impl UserConfig {
             "models.contract_writer_effort" => {
                 Some((self.contract_writer_effort(), &m.contract_writer_effort))
             }
+            "models.adjudication_model" => Some((self.adjudication_model(), &m.adjudication_model)),
+            "models.adjudication_effort" => {
+                Some((self.adjudication_effort(), &m.adjudication_effort))
+            }
+            "models.adjudication_edit_model" => {
+                Some((self.adjudication_edit_model(), &m.adjudication_edit_model))
+            }
+            "models.adjudication_edit_effort" => {
+                Some((self.adjudication_edit_effort(), &m.adjudication_edit_effort))
+            }
+            "models.merge_model" => Some((self.merge_model(), &m.merge_model)),
+            "models.merge_effort" => Some((self.merge_effort(), &m.merge_effort)),
+            "models.standard_code_reviewer_model" => Some((
+                self.standard_code_reviewer_model(),
+                &m.standard_code_reviewer_model,
+            )),
             _ => None,
         }
     }
@@ -228,7 +281,7 @@ impl UserConfig {
     /// the blank line separating sections.
     pub(super) fn models_toml(&self) -> String {
         format!(
-            "[models]\nstandard_model = {}\nstandard_effort = {}\nknowledge_model = {}\nknowledge_effort = {}\nknowledge_distill_model = {}\nknowledge_distill_effort = {}\nintegration_verify_model = {}\nintegration_verify_effort = {}\ncode_reviewer_model = {}\ncode_reviewer_followup_model = {}\ncode_reviewer_effort = {}\ncontract_writer_model = {}\ncontract_writer_effort = {}\n",
+            "[models]\nstandard_model = {}\nstandard_effort = {}\nknowledge_model = {}\nknowledge_effort = {}\nknowledge_distill_model = {}\nknowledge_distill_effort = {}\nintegration_verify_model = {}\nintegration_verify_effort = {}\ncode_reviewer_model = {}\ncode_reviewer_followup_model = {}\ncode_reviewer_effort = {}\ncontract_writer_model = {}\ncontract_writer_effort = {}\nadjudication_model = {}\nadjudication_effort = {}\nadjudication_edit_model = {}\nadjudication_edit_effort = {}\nmerge_model = {}\nmerge_effort = {}\nstandard_code_reviewer_model = {}\n",
             ConfigValue::Text(self.stage_model(StageType::Standard).to_string()).to_toml_literal(),
             ConfigValue::Text(self.stage_reasoning_effort(StageType::Standard).to_string())
                 .to_toml_literal(),
@@ -254,6 +307,13 @@ impl UserConfig {
             ConfigValue::Text(self.code_reviewer_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.contract_writer_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.contract_writer_effort().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.adjudication_model().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.adjudication_effort().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.adjudication_edit_model().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.adjudication_edit_effort().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.merge_model().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.merge_effort().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.standard_code_reviewer_model().to_string()).to_toml_literal(),
         )
     }
 }

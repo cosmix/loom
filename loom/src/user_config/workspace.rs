@@ -109,25 +109,34 @@ impl Workspace {
         backs(spec) && setting(self.raw_section(spec.section), spec).is_some()
     }
 
-    /// What the workspace tier resolves `spec` to.
-    ///
-    /// For a key the file does not supply, this is the user tier's value:
-    /// that is what clearing the key (or never setting it) leaves in force.
+    /// The project value in force, including the inherited standard reviewer.
+    fn project_value(&self, spec: &KeySpec) -> Option<Result<Option<ConfigValue>>> {
+        let section = self.raw_section(spec.section);
+        let value = resolve(spec, section);
+        if matches!(value, Some(Ok(None)))
+            && spec.name == "models.standard_code_reviewer_model"
+            && UserConfig::load()
+                .configured_standard_code_reviewer_model()
+                .is_none()
+        {
+            let parent =
+                super::keys::spec("models.code_reviewer_model").expect("registered model key");
+            return resolve(parent, section);
+        }
+        value
+    }
+
+    /// The effective value after project overrides and user defaults.
     pub(crate) fn value_of(&self, spec: &KeySpec) -> Result<ConfigValue> {
-        match resolve(spec, self.raw_section(spec.section)) {
+        match self.project_value(spec) {
             Some(value) => Ok(value?.unwrap_or_else(|| UserConfig::load().value_of(spec).0)),
             None => bail!("{} has no project scope", spec.name),
         }
     }
 
-    /// Whether the project tier is the one in force for `spec`: the project
-    /// supplies the key itself (directly, or via [`resolve`]'s
-    /// `context.ceiling_tokens` qualification).
+    /// Whether the project supplies the effective value directly or by inheritance.
     pub(crate) fn shadows(&self, spec: &KeySpec) -> bool {
-        matches!(
-            resolve(spec, self.raw_section(spec.section)),
-            Some(Ok(Some(_)))
-        )
+        matches!(self.project_value(spec), Some(Ok(Some(_))))
     }
 
     /// Write or clear `spec` in this workspace's `config.toml`, reporting what

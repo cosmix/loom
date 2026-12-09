@@ -1,3 +1,4 @@
+use crate::models::dispute::AdjudicationSlot;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use std::path::PathBuf;
@@ -21,11 +22,18 @@ impl Session {
             created_at: now,
             last_active: now,
             session_type: SessionType::default(),
+            adjudication_slot: None,
+            launch_model: None,
             merge_source_branch: None,
             merge_target_branch: None,
             tracking_key: String::new(),
             fullscreen_seen: false,
         }
+    }
+
+    pub fn with_adjudication_slot(mut self, slot: AdjudicationSlot) -> Self {
+        self.adjudication_slot = Some(slot);
+        self
     }
 
     /// Create a new merge conflict resolution session

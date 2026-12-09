@@ -20,7 +20,7 @@ use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::recovery_guards::ORPHAN_PROBE_GRACE_SECS;
 use crate::orchestrator::core::Orchestrator;
-use crate::test_git::git;
+use crate::test_git::{commit_file, git};
 
 /// Run one spawn-loop pass, which must spawn nothing, record no resolver
 /// attempt, and leave `stage_id` in `NeedsHumanReview`; returns its reason.
@@ -189,6 +189,76 @@ fn a_conflict_that_became_clean_is_landed_without_a_resolver() {
     assert!(!attempts_file(&work_dir, "healed").exists());
     assert!(orchestrator.active_sessions.is_empty());
     assert!(!repo.path().join(".worktrees").join("healed").exists());
+}
+
+/// Commit `INDEX.md` regenerated over the checkout's knowledge directory.
+fn commit_knowledge_index(root: &std::path::Path) {
+    let knowledge = root.join("doc/loom/knowledge");
+    let index = crate::fs::knowledge::index::generate_index(&knowledge).unwrap();
+    commit_file(root, "doc/loom/knowledge/INDEX.md", &index, "index");
+}
+
+/// Give `loom/indexed` and `main` each a topic and a regenerated `INDEX.md`
+/// over a shared base. Returns the stage branch's head.
+fn diverge_with_regenerated_index(root: &std::path::Path) -> String {
+    commit_file(
+        root,
+        "doc/loom/knowledge/architecture.md",
+        "# A\n",
+        "tier 1",
+    );
+    commit_knowledge_index(root);
+    git(root, &["checkout", "-q", "-b", "loom/indexed"]);
+    commit_file(
+        root,
+        "doc/loom/knowledge/patterns/alpha.md",
+        "# Alpha\n",
+        "alpha",
+    );
+    commit_knowledge_index(root);
+    let head = git(root, &["rev-parse", "HEAD"]);
+    git(root, &["checkout", "-q", "main"]);
+    commit_file(
+        root,
+        "doc/loom/knowledge/patterns/beta.md",
+        "# Beta\n",
+        "beta",
+    );
+    commit_knowledge_index(root);
+    head
+}
+
+/// A stage whose branch and target each add a topic and regenerate the
+/// knowledge index conflicts in `INDEX.md` alone; the daemon lands it with the
+/// index regenerated instead of spawning a resolver.
+#[test]
+fn an_index_only_conflict_is_landed_without_a_resolver() {
+    let repo = repo_with_stage_branches(&[]);
+    let root = repo.path();
+    let head = diverge_with_regenerated_index(root);
+    let mut orchestrator = orchestrator_with_conflict(root, "indexed");
+    use_real_worktree(root, "indexed");
+    let work_dir = orchestrator.config.work_dir.clone();
+    let stage = update_stage("indexed", &work_dir, |stage| {
+        stage.completed_commit = Some(head);
+        Ok(())
+    })
+    .unwrap();
+
+    assert!(!orchestrator.spawn_resolver_if_due(&stage));
+
+    let stage = load_stage("indexed", &work_dir).unwrap();
+    assert_eq!(stage.status, StageStatus::Completed);
+    assert!(stage.merged);
+    assert!(!attempts_file(&work_dir, "indexed").exists());
+    assert!(orchestrator.active_sessions.is_empty());
+    for records in ["sessions", "signals"] {
+        let dir = work_dir.join(records);
+        let count = std::fs::read_dir(&dir).map_or(0, |entries| entries.count());
+        assert_eq!(count, 0, "{records} must stay empty");
+    }
+    let parents = git(root, &["rev-list", "--parents", "-n1", "main"]);
+    assert_eq!(parents.split(' ').count(), 3, "{parents}");
 }
 
 #[test]

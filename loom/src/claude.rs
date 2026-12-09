@@ -20,8 +20,8 @@ pub const CLAUDE_MODELS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 /// Claude model both pressure-run steps default to.
 pub const DEFAULT_PRESSURE_CLAUDE_MODEL: &str = "opus";
 
-/// Claude reasoning effort the `/pressure` step defaults to.
-pub const DEFAULT_PRESSURE_CLAUDE_EFFORT: &str = "xhigh";
+/// Reasoning effort for the Claude pressure pass.
+pub const DEFAULT_PRESSURE_CLAUDE_EFFORT: &str = "high";
 
 /// Claude reasoning effort the `/address` reconciliation step defaults to:
 /// reconciling a written report is cheaper work than producing it.
@@ -35,17 +35,21 @@ pub const DEFAULT_PRESSURE_ROUNDS: u32 = 1;
 /// `models.code_reviewer_model` setting.
 pub const DEFAULT_CODE_REVIEWER_MODEL: &str = "opus";
 
-/// Built-in reasoning effort the `loom-code-reviewer` subagent runs at absent
-/// a `models.code_reviewer_effort` setting.
-pub const DEFAULT_CODE_REVIEWER_EFFORT: &str = "high";
+/// Reasoning effort for a code review without an override.
+pub const DEFAULT_CODE_REVIEWER_EFFORT: &str = "medium";
 
-/// Built-in model the contract writer session runs on absent a
-/// `models.contract_writer_model` setting.
-pub const DEFAULT_CONTRACT_WRITER_MODEL: &str = "opus";
+/// Model for contract writing without an override.
+pub const DEFAULT_CONTRACT_WRITER_MODEL: &str = "sonnet";
 
-/// Built-in reasoning effort the contract writer session runs at absent a
-/// `models.contract_writer_effort` setting.
-pub const DEFAULT_CONTRACT_WRITER_EFFORT: &str = "high";
+/// Reasoning effort for contract writing without an override.
+pub const DEFAULT_CONTRACT_WRITER_EFFORT: &str = "medium";
+
+pub const DEFAULT_ADJUDICATION_MODEL: &str = "opus";
+pub const DEFAULT_ADJUDICATION_EFFORT: &str = "high";
+pub const DEFAULT_ADJUDICATION_EDIT_MODEL: &str = "sonnet";
+pub const DEFAULT_ADJUDICATION_EDIT_EFFORT: &str = "medium";
+pub const DEFAULT_MERGE_MODEL: &str = "sonnet";
+pub const DEFAULT_MERGE_EFFORT: &str = "medium";
 
 /// Find the absolute path to the claude binary
 ///

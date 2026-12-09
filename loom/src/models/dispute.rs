@@ -20,6 +20,10 @@ use crate::models::session::SessionType;
 mod criterion;
 pub use criterion::{CriterionField, CriterionTarget};
 
+#[path = "dispute_slot.rs"]
+mod dispute_slot;
+pub use dispute_slot::AdjudicationSlot;
+
 #[path = "dispute_replacement.rs"]
 mod replacement;
 pub use replacement::{ContractRuling, ContractRulingKind, FileReplacement, MAX_REPLACEMENT_BYTES};

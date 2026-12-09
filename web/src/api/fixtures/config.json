@@ -92,17 +92,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "xhigh",
+      "default": "high",
       "user": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "project": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "effective": {
-        "value": "xhigh",
+        "value": "high",
         "source": "default"
       }
     },
@@ -136,17 +136,17 @@
         "variants": ["low", "medium", "high", "xhigh"]
       },
       "scopes": ["user", "project"],
-      "default": "xhigh",
+      "default": "high",
       "user": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "project": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "effective": {
-        "value": "xhigh",
+        "value": "high",
         "source": "default"
       }
     },
@@ -245,17 +245,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "high",
+      "default": "medium",
       "user": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "project": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "effective": {
-        "value": "high",
+        "value": "medium",
         "source": "default"
       }
     },
@@ -267,17 +267,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "opus",
+      "default": "sonnet",
       "user": {
-        "value": "opus",
+        "value": "sonnet",
         "set": false
       },
       "project": {
-        "value": "opus",
+        "value": "sonnet",
         "set": false
       },
       "effective": {
-        "value": "opus",
+        "value": "sonnet",
         "source": "default"
       }
     },
@@ -333,17 +333,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "high",
+      "default": "medium",
       "user": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "project": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "effective": {
-        "value": "high",
+        "value": "medium",
         "source": "default"
       }
     },
@@ -355,17 +355,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "opus",
+      "default": "sonnet",
       "user": {
-        "value": "opus",
+        "value": "sonnet",
         "set": false
       },
       "project": {
-        "value": "opus",
+        "value": "sonnet",
         "set": false
       },
       "effective": {
-        "value": "opus",
+        "value": "sonnet",
         "source": "default"
       }
     },
@@ -377,17 +377,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "xhigh",
+      "default": "high",
       "user": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "project": {
-        "value": "xhigh",
+        "value": "high",
         "set": false
       },
       "effective": {
-        "value": "xhigh",
+        "value": "high",
         "source": "default"
       }
     },
@@ -443,23 +443,67 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "high",
+      "default": "medium",
       "user": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "project": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "effective": {
-        "value": "high",
+        "value": "medium",
         "source": "default"
       }
     },
     {
       "name": "models.contract_writer_model",
       "help": "Model the contract test writer session runs on",
+      "kind": {
+        "type": "enum",
+        "variants": ["haiku", "sonnet", "opus", "fable"]
+      },
+      "scopes": ["user", "project"],
+      "default": "sonnet",
+      "user": {
+        "value": "sonnet",
+        "set": false
+      },
+      "project": {
+        "value": "sonnet",
+        "set": false
+      },
+      "effective": {
+        "value": "sonnet",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.contract_writer_effort",
+      "help": "Reasoning effort the contract test writer session runs at",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.adjudication_model",
+      "help": "Model a dispute adjudication session runs on",
       "kind": {
         "type": "enum",
         "variants": ["haiku", "sonnet", "opus", "fable"]
@@ -480,8 +524,8 @@
       }
     },
     {
-      "name": "models.contract_writer_effort",
-      "help": "Reasoning effort the contract test writer session runs at",
+      "name": "models.adjudication_effort",
+      "help": "Reasoning effort of a dispute adjudication session",
       "kind": {
         "type": "enum",
         "variants": ["low", "medium", "high", "xhigh", "max"]
@@ -498,6 +542,116 @@
       },
       "effective": {
         "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.adjudication_edit_model",
+      "help": "Model that adjudicates an integrity dispute made only of assertion edits",
+      "kind": {
+        "type": "enum",
+        "variants": ["haiku", "sonnet", "opus", "fable"]
+      },
+      "scopes": ["user", "project"],
+      "default": "sonnet",
+      "user": {
+        "value": "sonnet",
+        "set": false
+      },
+      "project": {
+        "value": "sonnet",
+        "set": false
+      },
+      "effective": {
+        "value": "sonnet",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.adjudication_edit_effort",
+      "help": "Reasoning effort for an integrity dispute made only of assertion edits",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.merge_model",
+      "help": "Model a merge conflict resolver starts on",
+      "kind": {
+        "type": "enum",
+        "variants": ["haiku", "sonnet", "opus", "fable"]
+      },
+      "scopes": ["user", "project"],
+      "default": "sonnet",
+      "user": {
+        "value": "sonnet",
+        "set": false
+      },
+      "project": {
+        "value": "sonnet",
+        "set": false
+      },
+      "effective": {
+        "value": "sonnet",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.merge_effort",
+      "help": "Reasoning effort a merge conflict resolver starts on",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.standard_code_reviewer_model",
+      "help": "Model of the first review round in a standard stage; unset uses models.code_reviewer_model",
+      "kind": {
+        "type": "enum",
+        "variants": ["haiku", "sonnet", "opus", "fable"]
+      },
+      "scopes": ["user", "project"],
+      "default": "opus",
+      "user": {
+        "value": "opus",
+        "set": false
+      },
+      "project": {
+        "value": "opus",
+        "set": false
+      },
+      "effective": {
+        "value": "opus",
         "source": "default"
       }
     },
@@ -553,17 +707,17 @@
         "variants": ["haiku", "sonnet", "opus", "fable"]
       },
       "scopes": ["user", "project"],
-      "default": "sonnet",
+      "default": "haiku",
       "user": {
-        "value": "sonnet",
+        "value": "haiku",
         "set": false
       },
       "project": {
-        "value": "sonnet",
+        "value": "haiku",
         "set": false
       },
       "effective": {
-        "value": "sonnet",
+        "value": "haiku",
         "source": "default"
       }
     },
@@ -729,17 +883,17 @@
         "variants": ["low", "medium", "high", "xhigh", "max"]
       },
       "scopes": ["user", "project"],
-      "default": "high",
+      "default": "medium",
       "user": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "project": {
-        "value": "high",
+        "value": "medium",
         "set": false
       },
       "effective": {
-        "value": "high",
+        "value": "medium",
         "source": "default"
       }
     },

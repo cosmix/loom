@@ -57,20 +57,19 @@ fn the_judge_works_in_the_disputed_worktree_when_it_exists() {
 }
 
 #[test]
-fn resolve_model_falls_back_to_default_when_unset() {
-    let tmp = tempfile::tempdir().unwrap();
-    assert_eq!(resolve_model(tmp.path()), DEFAULT_ADJUDICATION_MODEL);
-}
+fn general_adjudication_uses_the_models_section() {
+    use crate::fs::work_dir::config_sections::resolve_adjudication_model_effort;
+    use crate::models::dispute::AdjudicationSlot;
 
-#[test]
-fn resolve_model_reads_config_override() {
     let tmp = tempfile::tempdir().unwrap();
-    std::fs::write(
-        tmp.path().join("config.toml"),
-        "[adjudication]\nmodel = \"claude-haiku-test\"\n",
-    )
-    .unwrap();
-    assert_eq!(resolve_model(tmp.path()), "claude-haiku-test");
+    let _user = crate::user_config::redirect_user_config(tmp.path().join("user.toml"));
+    let model = || resolve_adjudication_model_effort(tmp.path(), AdjudicationSlot::General).0;
+    assert_eq!(model(), "opus");
+    let config = tmp.path().join("config.toml");
+    std::fs::write(&config, "[adjudication]\nmodel = 'haiku'").unwrap();
+    assert_eq!(model(), "opus");
+    std::fs::write(&config, "[models]\nadjudication_model = 'haiku'").unwrap();
+    assert_eq!(model(), "haiku");
 }
 
 #[test]

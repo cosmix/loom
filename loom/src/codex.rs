@@ -104,7 +104,7 @@ fn compare_versions(a: &[u32], b: &[u32]) -> std::cmp::Ordering {
 pub const CODEX_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
 
 /// Codex reasoning effort the pressure run defaults to.
-pub const DEFAULT_PRESSURE_CODEX_EFFORT: &str = "xhigh";
+pub const DEFAULT_PRESSURE_CODEX_EFFORT: &str = "high";
 
 /// Domains the native worker proxy allows for Codex authentication and requests.
 pub const CODEX_SANDBOX_DOMAINS: [&str; 4] = [

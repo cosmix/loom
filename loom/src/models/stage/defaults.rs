@@ -73,40 +73,35 @@ impl StageType {
     /// Fallback model when neither a plan field nor a config tier sets one.
     pub fn default_model(&self) -> &'static str {
         match self {
-            // Knowledge stages: the main agent orchestrates exploration and
-            // delegates to Explore/sonnet subagents, curating their findings itself.
-            StageType::Knowledge => "opus",
-            // KnowledgeDistill curates stage memories into permanent knowledge:
-            // a linear read-synthesize-write pass driven by sonnet with NO
-            // subagents — the memories are already compact summaries, so the
-            // volume and the judgment both fit a single sonnet session.
+            // Knowledge bootstrap delegates reading to `Explore` subagents
+            // and writes its findings through the CLI.
+            StageType::Knowledge => "sonnet",
+            // Distillation makes a linear pass over compact stage memories
+            // to curate permanent knowledge.
             StageType::KnowledgeDistill => "sonnet",
-            // Standard stages: the main agent orchestrates, delegates the
-            // implementation to subagents and runs one gate; sonnet at high
-            // effort covers that coordination.
+            // The main session decomposes the work, briefs subagents, and
+            // runs the gate. The subagents carry their own effort settings.
             StageType::Standard => "sonnet",
-            // Integration-verify: the final quality gate keeps the strongest
-            // orchestrator.
-            StageType::IntegrationVerify => "opus",
+            // Integration-verify coordinates the final gate. The prober
+            // and first-round reviewers default to opus through their own settings.
+            StageType::IntegrationVerify => "sonnet",
         }
     }
 
-    /// Fallback reasoning effort when neither a plan field nor a config tier
-    /// sets one — per stage type, not uniform.
+    /// Fallback reasoning effort when neither a plan field nor a config tier sets one.
     pub fn default_reasoning_effort(&self) -> &'static str {
         match self {
-            // A read-and-summarize pass over the tree: medium keeps the
-            // knowledge bootstrap fast without shortchanging the map it builds.
+            // `Explore` subagents read the tree, and the main session
+            // synthesizes their findings and writes them through the CLI.
             StageType::Knowledge => "medium",
-            // Reconciles conflicting stage memories into permanent knowledge —
-            // worth the deeper pass despite running on sonnet.
-            StageType::KnowledgeDistill => "high",
-            // The final quality gate, combining code review and functional
-            // verification, gets the highest effort available.
-            StageType::IntegrationVerify => "xhigh",
-            // Ordinary orchestration: plan the work, delegate, commit. High
-            // effort compensates for the sonnet orchestrator.
-            StageType::Standard => "high",
+            // Distillation makes a linear pass over compact stage memories.
+            StageType::KnowledgeDistill => "medium",
+            // The main session coordinates code review and functional verification.
+            // The prober and first-round reviewers default to opus through their own settings.
+            StageType::IntegrationVerify => "high",
+            // The main session decomposes the work, briefs subagents, and
+            // runs the gate. The subagents carry their own effort settings.
+            StageType::Standard => "medium",
         }
     }
 }
