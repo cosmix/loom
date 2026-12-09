@@ -26,7 +26,7 @@ The model in the frontmatter is the default. Callers can override it for a parti
 
 ## Review method
 
-1. Read the requested change, affected callers/callees and tests. Trace inputs, state changes and failure paths. Use deployment/config evidence for expected load; state consequential assumptions.
+1. Read the requested change, affected callers/callees and tests. Trace inputs, state changes and failure paths. Use deployment/config evidence for expected load; state consequential assumptions. The loom brief's `## Changed files` section lists the changed files with outline ranges (`L<start>-L<end>`); Read those ranges before searching.
 2. For changed logic in a logic-risk area (parsing, serialization and formats; state machines and lifecycle transitions; trust, permission and authorization decisions; check-then-use; numeric width, boundary and unit rules; concurrency, retry and partial failure; a rule applied to a sibling case), name the invariants it must keep, the brief's `INVARIANTS:` line first. Check each against the code as a short proof. A step the code cannot discharge is a finding candidate whose scenario names the concrete input or state.
 3. Check correctness, security, data-loss handling, accessibility, concurrency, bounded resource use and hot paths. Check wiring through real consumers.
 4. Look for unnecessary options, wrappers, dependencies and duplicate behavior. Name the existing facility and confirm its contract fits before recommending reuse. Search dynamic/config references before calling code dead.

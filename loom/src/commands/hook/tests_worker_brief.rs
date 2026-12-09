@@ -290,6 +290,7 @@ fn unmet_required_material_is_rendered_without_plan_doctrine() {
         &fixture.config.stage,
         &fixture.config.stage.skills,
         NONCE_A,
+        "loom-software-engineer",
     )
     .unwrap();
 
@@ -298,6 +299,28 @@ fn unmet_required_material_is_rendered_without_plan_doctrine() {
     assert!(!brief.contains("general stage doctrine"));
     assert_eq!(brief.lines().filter_map(marker_nonce).count(), 1);
     assert_eq!(record_count(&fixture), 0, "rendering alone never records");
+}
+
+#[test]
+fn a_reviewer_brief_with_stage_skills_has_one_blank_line_before_them() {
+    let fixture = Fixture::new(false);
+    let pack = pack("rev-a", "allowed", "sha256:a", "src/allowed.rs");
+    let skills = ["loom-rust".to_string()];
+
+    let brief = render_brief(
+        &pack,
+        &fixture.config.stage,
+        &skills,
+        NONCE_A,
+        "loom-code-reviewer",
+    )
+    .unwrap();
+
+    assert!(
+        brief.contains("weaker matches.\n\nRequired skills for this stage"),
+        "{brief}"
+    );
+    assert!(!brief.contains("\n\n\n"), "{brief}");
 }
 
 #[test]
@@ -353,4 +376,20 @@ fn assert_pack_query_capped(fixture: &Fixture, raw: &str) {
         "query is {} bytes",
         pack.query.len()
     );
+}
+
+#[test]
+fn an_issued_reviewer_brief_has_no_pull_command_and_an_engineer_brief_keeps_it() {
+    let fixture = Fixture::new(true);
+    let prompt = "Review the scoped worker.\n\nFiles owned (write only these):\n- `src/scoped.rs`";
+    let engineer = payload(prompt);
+    let reviewer = engineer.replace("loom-software-engineer", "loom-code-reviewer");
+
+    let reviewer_brief = issue(&reviewer, &fixture.config).expect("a reviewer brief");
+    let engineer_brief = issue(&engineer, &fixture.config).expect("an engineer brief");
+
+    assert!(reviewer_brief.brief.contains("`src/scoped.rs`"));
+    assert!(!reviewer_brief.brief.contains("Pull more with:"));
+    assert!(!reviewer_brief.brief.contains("loom knowledge context"));
+    assert!(engineer_brief.brief.contains("Pull more with:"));
 }

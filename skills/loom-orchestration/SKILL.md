@@ -120,7 +120,7 @@ COORDINATOR PREAMBLE — start every coordinator prompt with it. Its Rule 5 open
 prevents an extra guard preamble:
 
 ```text
-CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. The knowledge you need for this task is quoted in this brief - do not open doc/loom/knowledge/ unless the brief says a pull came back empty.
+CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.
 
 COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - You own ONE territory: [TERRITORY]. Never touch files outside it.
@@ -133,6 +133,7 @@ COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - Return files changed, verification command + result, failures/blockers, insights; no file dumps or diffs.
 - NEVER run git commit, git add -A/., or loom stage complete - the main agent commits with `loom stage commit`
 - Record insights via loom memory note/decision; NEVER use Claude Code auto-memory
+- Pick targets with `loom map --find-all|--outline|--impact` and `loom knowledge context --query` before reading
 ```
 
 WORKER PREAMBLE — the Rule 5 preamble first (the spawn guard prepends it when the prompt lacks

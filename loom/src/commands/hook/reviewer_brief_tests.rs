@@ -39,7 +39,7 @@ fn edit_view(detail: &[&str], shortfall: Option<&str>) -> EventView {
 }
 
 fn rendered(events: &[EventView]) -> String {
-    render(NONCE, "stage-x", "main", events, None).expect("a brief")
+    render(NONCE, "stage-x", "main", events, None, None).expect("a brief")
 }
 
 fn context(files: &[&str]) -> IntegrationContext {
@@ -119,6 +119,7 @@ fn a_statement_that_still_starts_with_the_marker_prefix_gives_no_brief() {
         "stage-x",
         "main",
         &[edit_view(&[statement], None)],
+        None,
         None
     )
     .is_none());
@@ -150,9 +151,16 @@ fn count_events_carry_the_describe_line() {
 
 #[test]
 fn nothing_to_say_gives_none_and_integration_verify_always_renders() {
-    assert!(render(NONCE, "stage-x", "main", &[], None).is_none());
-    let brief =
-        render(NONCE, "stage-x", "main", &[], Some(&context(&["src/a.rs"]))).expect("a brief");
+    assert!(render(NONCE, "stage-x", "main", &[], None, None).is_none());
+    let brief = render(
+        NONCE,
+        "stage-x",
+        "main",
+        &[],
+        Some(&context(&["src/a.rs"])),
+        None,
+    )
+    .expect("a brief");
     assert!(!brief.contains("## Test-integrity events"));
     assert!(brief.contains("## Integration-verify context (computed by loom)\n"));
     assert!(brief.contains("- Plan briefs: `doc/plans/briefs/demo/` (read common.md"));
@@ -172,6 +180,7 @@ fn the_cap_drops_events_and_keeps_the_integration_section() {
         "main",
         &events,
         Some(&context(&["src/a.rs"])),
+        None,
     )
     .expect("a brief");
     assert!(brief.len() <= MAX_BRIEF_BYTES, "{}", brief.len());

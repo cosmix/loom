@@ -489,6 +489,58 @@ fn sibling_advisory_records_the_shared_hit_and_is_only_issued_once() {
 }
 
 #[test]
+fn sibling_advisory_inlines_the_outline_when_one_is_available() {
+    let fixture = Fixture::new();
+    fixture.file("medium.txt", 201);
+    fixture.install_outline();
+    let main = fixture.context("", "stage", Ancestry::Yes, "main");
+    let sibling = fixture.context("", "stage", Ancestry::Yes, "agent");
+    session_ledger::append(
+        &session_ledger::ledger_file(&main, "reads"),
+        &["medium.txt", "full", "201"],
+    );
+    let Verdict::Warn(message) = check(&sibling, "medium.txt", &ReadKind::Full) else {
+        panic!("expected the sibling advisory");
+    };
+    assert!(
+        message.ends_with(
+            "and is unchanged since. Outline:   L1-L2\theading\n... 3 more headings\nRead only the range you need with offset/limit."
+        ),
+        "{message}"
+    );
+    assert!(!message.contains("loom map --outline"), "{message}");
+}
+
+#[test]
+fn a_sibling_hit_on_a_rule_one_read_runs_the_outline_once() {
+    let fixture = Fixture::new();
+    fixture.file("big.md", 401);
+    let log = fixture.0.path().join("outline-calls");
+    let stub = fixture.0.path().join("loom");
+    fs::write(
+        &stub,
+        format!(
+            "#!/bin/sh\nprintf 'call\\n' >> '{}'\nprintf '  L1-L2\\theading\\n'\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let main = fixture.context("", "stage", Ancestry::Yes, "main");
+    session_ledger::append(
+        &session_ledger::ledger_file(&main, "reads"),
+        &["big.md", "full", "401"],
+    );
+    // Ancestry::No keeps the gate from denying, so rule 1 only warns.
+    let sibling = fixture.context("", "stage", Ancestry::No, "agent");
+    warn(
+        check(&sibling, "big.md", &ReadKind::Full),
+        "big.md is 401 lines. Outline:",
+    );
+    assert_eq!(fs::read_to_string(log).unwrap().lines().count(), 1);
+}
+
+#[test]
 fn sibling_scan_uses_the_twenty_most_recent_ledgers() {
     use std::fs::FileTimes;
     use std::time::{Duration, SystemTime};

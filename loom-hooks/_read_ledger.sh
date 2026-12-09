@@ -203,14 +203,15 @@ _loom_sibling_full_read() {
 	' "${files[@]}" 2>/dev/null
 }
 
-# _loom_read_sibling_request <path> <kind> <lines> <own_ledger> <shared_file>
+# _loom_read_sibling_request <path> <kind> <lines> <own_ledger> <shared_file> [rule1]
 # - for a whole-file read of a regular file above _LOOM_SIBLING_READ_MIN_LINES
 # lines that a sibling agent already requested whole, unchanged since: append the
 # <shared_file> row and print the advisory. Prints nothing and fails
 # otherwise. Run it BEFORE this read's own ledger append, or the fresh own
-# row mutes it.
+# row mutes it. [rule1] is 1 when rule 1 already warned for this read: its
+# warning wins and the printed text is dropped, so no outline is run for it.
 _loom_read_sibling_request() {
-	local path="$1" kind="$2" lines="$3" own="$4" shared="$5" abs hit sib sib_lines count who more=""
+	local path="$1" kind="$2" lines="$3" own="$4" shared="$5" rule1="${6:-0}" abs hit sib sib_lines count who more=""
 	[[ "$kind" == "full" && "$lines" =~ ^[0-9]+$ && -f "$path" ]] || return 1
 	((lines > _LOOM_SIBLING_READ_MIN_LINES)) || return 1
 	abs="$path"
@@ -223,8 +224,14 @@ _loom_read_sibling_request() {
 	who="agent ${sib}"
 	[[ "$sib" == "main" ]] && who="the main agent"
 	((count > 1)) && more=" and $((count - 1)) other agent(s)"
-	printf '%s (%s lines) was requested whole by %s%s (an attempt, not proof of delivery) and is unchanged since - run `loom map --outline %s`, then Read only the range you need with offset/limit.' \
-		"$path" "$sib_lines" "$who" "$more" "$path"
+	local rows
+	if ((rule1 == 0)) && rows=$(_loom_outline_covered_rows "$path"); then
+		printf '%s (%s lines) was requested whole by %s%s (an attempt, not proof of delivery) and is unchanged since. Outline: %s\nRead only the range you need with offset/limit.' \
+			"$path" "$sib_lines" "$who" "$more" "$rows"
+	else
+		printf '%s (%s lines) was requested whole by %s%s (an attempt, not proof of delivery) and is unchanged since - run `loom map --outline %s`, then Read only the range you need with offset/limit.' \
+			"$path" "$sib_lines" "$who" "$more" "$path"
+	fi
 }
 
 # Deny-once read gate for rule 1 (_read_discipline.sh). Inside a live stage the

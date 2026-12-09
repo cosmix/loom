@@ -40,6 +40,19 @@ pub fn render_outline(graph: &ResolvedGraph, project_root: &Path, arg: &str) -> 
     lines.join("\n")
 }
 
+/// The symbol rows of one indexed file in source order, without the outline's
+/// indent, each with whether its symbol is top-level. `None` when the graph
+/// does not hold `rel` (a project-relative path).
+pub fn symbol_rows(graph: &ResolvedGraph, rel: &str) -> Option<Vec<(bool, String)>> {
+    let entry = graph.files.get(rel)?;
+    Some(
+        symbols_in_order(&entry.nodes)
+            .into_iter()
+            .map(|node| (node.scope.is_empty(), format_node_line(node)))
+            .collect(),
+    )
+}
+
 pub fn outline_json(graph: &ResolvedGraph, project_root: &Path, arg: &str) -> Value {
     let rel = project_relative(project_root, arg).unwrap_or_else(|| arg.to_string());
     let path = &rel;

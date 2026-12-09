@@ -1,4 +1,10 @@
-CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. The knowledge you need for this task is quoted in this brief - do not open doc/loom/knowledge/ unless the brief says a pull came back empty.
+CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.
+
+FINDING CODE AND KNOWLEDGE - ASK LOOM BEFORE SEARCHING:
+- Where a symbol is defined: `loom map --find-all <symbol>`. What a file holds, with line ranges: `loom map --outline <file>`. What calls or imports it: `loom map --impact <symbol|path>`.
+- How something works, or a project convention: `loom knowledge context --query "<question>" --budget-tokens 1500`.
+- `rg` is for literal text. Read the line ranges a lookup names, not the whole file.
+- No Bash tool: these need a shell. Use Grep and Read, and name in your report any lookup you needed.
 
 SUBAGENT RESTRICTIONS - YOU ARE A SUBAGENT:
 - NEVER run git commit - the main agent will commit your work

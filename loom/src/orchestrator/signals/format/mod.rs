@@ -25,7 +25,10 @@ pub use skills::format_skill_recommendations;
 // The recovery signal is built outside the fresh-signal path and reuses its
 // semi-stable, goal-backward, dependency and recitation sections; see
 // recovery_sections.rs.
-pub(crate) use brief::{format_knowledge_brief, format_stage_brief, REFERENCE_DATA_SENTENCE};
+pub(crate) use brief::{
+    format_knowledge_brief, format_knowledge_brief_with, format_stage_brief, PullFooter,
+    REFERENCE_DATA_SENTENCE,
+};
 #[cfg(test)]
 pub(crate) use codex::format_codex_implementers_section;
 

@@ -54,6 +54,8 @@ When the brief names skills for this stage, load those first. Otherwise, use the
 4. **Write discriminating tests** for changed risky behavior; extend existing tests where useful. Trivial edits need none. The stage's gate runs the suite.
 5. **Research gaps only**: consult authoritative API/library sources when local code cannot settle a decision.
 
+Locate before reading: `loom map --find-all <symbol>`, `loom map --outline <file>`, `loom map --impact <symbol|path>`; `loom knowledge context --query "<question>"` for how something works; `rg` for literal text.
+
 ## Delegation
 
 You are a LEAF agent: you never spawn subagents — do the assigned work yourself, touch ONLY your
