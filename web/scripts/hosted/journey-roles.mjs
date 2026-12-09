@@ -81,12 +81,11 @@ async function checkRoleControls(page, role, shot) {
   const owner = role === "owner";
   const canEdit = role === "editor" || owner;
 
-  // A person who has not opened the chat sees its state only in the chat list.
+  // A person who has not opened the chat sees its state only in the chat list, which files a
+  // concluded chat (ended, stopped or finished) under its "Ended" group.
   await showChatList(page);
   await chat(page)
-    .getByText(/^(Ended|Stopped|Finished by the planner)$/)
-    .locator("visible=true")
-    .first()
+    .getByRole("heading", { name: /^Ended \d+$/ })
     .waitFor();
   await assertControl(edit(page), canEdit, `${role} Edit`);
   await assertControl(button(page, "Mark settled"), owner, `${role} Mark settled`);
