@@ -50,15 +50,47 @@ static MACRO_STATEMENT: LazyLock<Regex> = LazyLock::new(|| {
 static MACRO_RULES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bmacro_rules\s*!").expect("valid macro pattern"));
 
-/// Whether Rust `content` defines a macro or invokes one outside
-/// [`EVALUATING_MACROS`] where an item can stand. Such a macro can emit
-/// `#[test] fn` items the graph has no node for and the gate never selects.
+/// An attribute that expands one function into cases the graph has no node for
+/// and libtest names `f::case_1`: `rstest`, `test_case`, `test_matrix` and the
+/// `case` and `values` arguments of an rstest.
+static CASE_ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"#\[\s*(?:\w+\s*::\s*)*(?:rstest|test_case|test_matrix|case|values)\b")
+        .expect("valid attribute pattern")
+});
+
+/// A macro invocation at column 0, the item level of rustfmt-formatted code, as (path).
+static ITEM_MACRO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^((?:[A-Za-z_]\w*\s*::\s*)*[A-Za-z_]\w*)\s*!\s*[(\[{]")
+        .expect("valid macro pattern")
+});
+
+/// Whether `re`, which captures a macro path as group 1, matches an invocation
+/// in `content` whose last path segment is outside [`EVALUATING_MACROS`].
+fn invokes_unlisted(re: &Regex, content: &str) -> bool {
+    re.captures_iter(content).any(|caps| {
+        let last = caps[1].rsplit("::").next().unwrap_or_default().trim();
+        EVALUATING_MACROS.binary_search(&last).is_err()
+    })
+}
+
+/// Whether Rust `content` defines a macro, invokes one outside
+/// [`EVALUATING_MACROS`] where an item can stand, or holds a case-generating
+/// test attribute. Such a macro can emit `#[test] fn` items the graph has no
+/// node for and the gate never selects.
 fn generates_items(content: &str) -> bool {
     MACRO_RULES.is_match(content)
-        || MACRO_STATEMENT.captures_iter(content).any(|caps| {
-            let last = caps[1].rsplit("::").next().unwrap_or_default().trim();
-            EVALUATING_MACROS.binary_search(&last).is_err()
-        })
+        || CASE_ATTRIBUTE.is_match(content)
+        || invokes_unlisted(&MACRO_STATEMENT, content)
+}
+
+/// Whether Rust source `content` defines a macro, holds a case-generating test
+/// attribute, or invokes a macro outside [`EVALUATING_MACROS`] at item level
+/// (column 0). A macro inside a function body cannot emit a test item, so it
+/// does not count.
+fn source_generates_items(content: &str) -> bool {
+    MACRO_RULES.is_match(content)
+        || CASE_ATTRIBUTE.is_match(content)
+        || invokes_unlisted(&ITEM_MACRO, content)
 }
 
 static PATTERNS: LazyLock<BTreeMap<&str, Patterns>> = LazyLock::new(|| {
@@ -130,7 +162,20 @@ fn classify(graph: &ResolvedGraph, root: &Path, file: &str) -> Option<Role> {
     if patterns.declaration.is_match(content) || patterns.assertion.is_match(content) {
         return Some(Role::InlineOrUnknown);
     }
+    // A source file whose macros may emit tests holds tests the gate never runs.
+    if profile.name == "rust" && (source_generates_items(content) || is_build_script(root, file)) {
+        return Some(Role::InlineOrUnknown);
+    }
     Some(Role::Source)
+}
+
+/// Whether `file` is the build script of the package whose manifest is beside
+/// it: cargo runs it before the crate builds, so no test calls into it and an
+/// edge to it is false.
+fn is_build_script(root: &Path, file: &str) -> bool {
+    let path = Path::new(file);
+    path.file_name().is_some_and(|name| name == "build.rs")
+        && root.join(path.with_file_name("Cargo.toml")).is_file()
 }
 
 struct Files<'a> {

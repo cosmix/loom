@@ -289,7 +289,11 @@ impl<'a> Selection<'a> {
                 passed,
             } => {
                 self.complete &= note.is_none();
-                if let Some(passed) = passed {
+                // The output of a group with an unscoped part cannot name the
+                // binary of a passing line: it is evidence for no test.
+                let unscoped = passed.is_some()
+                    && scoped::has_unscoped_part(self.site.root, package, adapter, targets);
+                if let Some(passed) = passed.filter(|_| !unscoped) {
                     self.passed.extend(unambiguous_passes(
                         package,
                         adapter.name(),

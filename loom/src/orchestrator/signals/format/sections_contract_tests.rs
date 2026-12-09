@@ -32,8 +32,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "standard recitation",
-        1459,
-        "dcc5f6453e984b6d9b3c695cc6933b7c2bcf2fd856a32192d1072d0e26abc8e9",
+        1463,
+        "7cb5b9dd6f7afb00a75c8793483ab1e13e053e4eabb21be95f1d92cdd2164732",
     ),
     (
         "distill semi-stable",
@@ -47,8 +47,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "distill recitation",
-        1459,
-        "dcc5f6453e984b6d9b3c695cc6933b7c2bcf2fd856a32192d1072d0e26abc8e9",
+        1463,
+        "7cb5b9dd6f7afb00a75c8793483ab1e13e053e4eabb21be95f1d92cdd2164732",
     ),
     (
         "knowledge semi-stable",
@@ -62,8 +62,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "knowledge recitation",
-        2710,
-        "319283a32a4eeca653896bbeca375926c6c91b8343c2fc587f84a4957fc2ff3a",
+        2714,
+        "c92c09dd1ee91ca68e45c151c656c60eeb8528746a49ab836958f7cc50cb6232",
     ),
 ];
 

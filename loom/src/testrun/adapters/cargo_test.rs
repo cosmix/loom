@@ -16,6 +16,7 @@ use crate::testrun::{
     RunOutput, RunSummary, SelectionNames, TargetScope, TestRunnerAdapter, TestTarget,
 };
 
+mod closed;
 mod evidence;
 
 pub struct CargoTest;
@@ -210,6 +211,10 @@ impl TestRunnerAdapter for CargoTest {
 
     fn selection_equivalent(&self, argv: &[String]) -> bool {
         evidence::selection_equivalent(argv)
+    }
+
+    fn selection_closed(&self, argv: &[String], dir: &Path) -> bool {
+        closed::selection_closed(argv, dir)
     }
 }
 

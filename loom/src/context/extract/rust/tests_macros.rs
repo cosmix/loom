@@ -204,3 +204,125 @@ fn a_qualified_path_that_is_not_plain_segments_is_no_call() {
 
     assert_eq!(call_symbols(source), Vec::<String>::new());
 }
+
+#[test]
+fn a_turbofish_argument_is_no_receiver_of_a_qualified_call() {
+    let cases = [
+        "fn f() { assert_eq!(Vec::<Self>::new().len(), 0); }",
+        "fn f() { let v = vec![Box::<Self>::new(x)]; }",
+        "fn f() { assert!(Option::<Self>::default().is_none()); }",
+    ];
+    for source in cases {
+        let symbols = call_symbols(source);
+        assert!(
+            symbols
+                .iter()
+                .all(|symbol| symbol != "new" && symbol != "default"),
+            "{source}: {symbols:?}"
+        );
+    }
+    let source = "fn f() { assert_eq!(Vec::<Self>::new().len(), 0); }";
+    assert!(extract(source)
+        .edges
+        .iter()
+        .all(|edge| edge.receiver.as_deref() != Some("Self")));
+}
+
+/// `use crate::config;` binds a bare receiver `config` into that module; the
+/// receiver of `app.config.validate()` is `app.config`, never `config`.
+#[test]
+fn a_chained_receiver_inside_a_macro_is_not_cut_down_to_its_last_segment() {
+    let imports = "use crate::config;\n";
+    let outside = format!("{imports}fn t() {{ let _ = app.config.validate(); }}");
+    let inside = format!("{imports}fn t() {{ assert!(app.config.validate()); }}");
+    let outside = extract(&outside);
+    let inside = extract(&inside);
+
+    let outside_edge = call_from(&outside, "t", "validate");
+    assert_eq!(outside_edge.receiver.as_deref(), Some("app.config"));
+    assert!(
+        calls(&inside)
+            .iter()
+            .all(|edge| edge.receiver.as_deref() != Some("config")),
+        "{:#?}",
+        inside.edges
+    );
+    assert!(
+        calls(&inside).iter().all(|edge| edge.symbol != "validate"),
+        "{:#?}",
+        inside.edges
+    );
+}
+
+#[test]
+fn a_single_receiver_inside_a_macro_keeps_its_call() {
+    let inside = extract("use crate::config;\nfn t() { assert!(config.validate()); }");
+
+    assert_eq!(
+        call_from(&inside, "t", "validate").receiver.as_deref(),
+        Some("config")
+    );
+}
+
+#[test]
+fn an_assertion_message_is_not_evaluated_by_a_passing_assertion() {
+    let source = "fn f() { assert!(x, \"{}\", explain(1)); }\n\
+                  fn g() { assert_eq!(a(), 1, \"{}\", describe(2)); }";
+    let symbols = call_symbols(source);
+
+    assert!(!symbols.contains(&"explain".to_string()), "{symbols:?}");
+    assert!(!symbols.contains(&"describe".to_string()), "{symbols:?}");
+    assert!(symbols.contains(&"a".to_string()), "{symbols:?}");
+}
+
+#[test]
+fn only_the_operands_of_an_assertion_yield_calls() {
+    let cases = [
+        ("assert!(first(), \"{}\", second())", vec!["first"]),
+        ("debug_assert!(first(), \"{}\", second())", vec!["first"]),
+        (
+            "assert_eq!(first(), second(), \"{}\", third())",
+            vec!["first", "second"],
+        ),
+        (
+            "assert_ne!(first(), second(), third())",
+            vec!["first", "second"],
+        ),
+        (
+            "debug_assert_eq!(first(), second(), third())",
+            vec!["first", "second"],
+        ),
+        (
+            "debug_assert_ne!(first(), second(), third())",
+            vec!["first", "second"],
+        ),
+        ("assert_matches!(first(), Some(_), second())", vec!["first"]),
+        (
+            "debug_assert_matches!(first(), Some(_), second())",
+            vec!["first"],
+        ),
+        ("assert!(x, \"{}\", (second()))", vec![]),
+        ("assert!(x, \"{}\", format!(\"{}\", second()))", vec![]),
+        (
+            "assert!(ok(vec![first(), 2]), \"{}\", second())",
+            vec!["first", "ok"],
+        ),
+        (
+            "assert!(x.is(first()), \"{}\", y.second())",
+            vec!["first", "is"],
+        ),
+        (
+            "assert_eq!(items.len(), 1, \"{}\", items.second())",
+            vec!["len"],
+        ),
+        ("println!(\"{}\", first())", vec!["first"]),
+    ];
+    for (body, expected) in cases {
+        let source = format!("fn t() {{ {body}; }}");
+        let mut symbols = call_symbols(&source);
+        symbols.retain(|symbol| symbol != "Some");
+        let mut expected: Vec<String> = expected.iter().map(|s| s.to_string()).collect();
+        expected.sort();
+        assert_eq!(symbols, expected, "{body}");
+    }
+}

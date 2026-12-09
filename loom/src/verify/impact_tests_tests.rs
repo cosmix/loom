@@ -410,10 +410,8 @@ fn cached_pass_keeps_only_the_changed_test_file() {
     assert_eq!(source_only.vouched, Some(BTreeSet::new()));
     let changed = ["src/lib.rs", "src/lib_tests.rs"];
     let result = selected(repo.path(), &changed, &runner);
-    assert_eq!(
-        result.vouched,
-        Some(BTreeSet::from(["src/lib_tests.rs".to_owned()]))
-    );
+    // A cached pass reports no test names, so no changed test file has a witness.
+    assert_eq!(result.vouched, Some(BTreeSet::new()));
 }
 
 #[test]
@@ -548,5 +546,41 @@ fn a_group_without_pass_names_cannot_borrow_names_from_another_group() {
     assert_eq!(
         report.outcome.vouched,
         Some(BTreeSet::from(["src/lib.rs".into()]))
+    );
+}
+
+const ONE_PASS: &str = "running 1 test\ntest tests::adds_in_unit ... ok\n\n\
+                        test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered \
+                        out; finished in 0.00s\n";
+
+/// The group passes on `tests::adds_in_unit`; the changed file's own function,
+/// `add_tests::adds_two`, is run by the group and not reported.
+#[test]
+fn a_changed_test_file_whose_functions_the_output_does_not_report_is_not_vouched() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), None);
+    let runner = Output {
+        stdout: ONE_PASS,
+        cached: false,
+    };
+
+    let result = selected(repo.path(), &["src/add_tests.rs"], &runner);
+
+    assert!(!result.ran.is_empty());
+    assert_eq!(result.vouched, Some(BTreeSet::new()));
+}
+
+#[test]
+fn a_changed_test_file_whose_function_the_output_reports_is_vouched() {
+    let repo = repo_with_base(("Cargo.toml", CARGO_TOML), None);
+    let runner = Output {
+        stdout: CARGO_PASS,
+        cached: false,
+    };
+
+    let result = selected(repo.path(), &["src/add_tests.rs"], &runner);
+
+    assert_eq!(
+        result.vouched,
+        Some(BTreeSet::from(["src/add_tests.rs".to_owned()]))
     );
 }

@@ -53,16 +53,17 @@ impl Selection<'_> {
         }
         let mut vouched = BTreeSet::new();
         for (path, ids) in &self.candidates {
+            // A test file's witnesses are its own functions: a group that passed
+            // on other tests says nothing of them, so each is witnessed only by
+            // an `ok` line carrying its name.
             let witnessed = ids
                 .iter()
                 .filter_map(|id| self.names.get(id))
                 .any(|target| {
-                    // A changed test file is witnessed by its own selected functions.
-                    target.file == *path
-                        || target
-                            .name
-                            .as_ref()
-                            .is_some_and(|name| self.passed.contains(name))
+                    target
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| self.passed.contains(name))
                 });
             if witnessed {
                 vouched.insert(path.clone());

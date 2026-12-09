@@ -413,3 +413,50 @@ fn a_name_shared_by_two_selected_binaries_is_ambiguous_evidence() {
     );
     assert_eq!(passed.count(), 0);
 }
+
+/// Answers every command with a pass printing `stdout`.
+struct Reports(&'static str);
+
+impl ProbeRunner for Reports {
+    fn run(&self, _command: &str, _package_dir: &Path) -> Result<ProbeRun> {
+        Ok(finished(self.0, "", Some(0)))
+    }
+}
+
+const ONE_OK: &str = "running 1 test\ntest a::t ... ok\n\n\
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+
+/// `cargo test -- <names>` runs every binary of the package, so an `ok` line
+/// of a same-named test of an unselected binary could be the one printed.
+#[test]
+fn a_group_with_an_unscoped_part_keeps_no_passed_names() {
+    let root = TempDir::new().unwrap();
+    let mut selection = Selection::new(root.path(), &Reports(ONE_OK), BTreeSet::new());
+
+    selection.run_group(Path::new(""), cargo(), &named(["a::t".to_string()]));
+
+    assert_eq!(selection.ran, ["cargo test -- a::t"]);
+    assert!(selection.passed.is_empty(), "{:?}", selection.passed);
+}
+
+#[test]
+fn a_group_whose_every_part_is_scoped_keeps_its_passed_names() {
+    let root = TempDir::new().unwrap();
+    let manifest = "[package]\nname = \"fx\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+    for (path, text) in [
+        ("Cargo.toml", manifest),
+        ("src/lib.rs", "mod a;\n"),
+        ("src/a.rs", ""),
+    ] {
+        let path = root.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut selection = Selection::new(root.path(), &Reports(ONE_OK), BTreeSet::new());
+
+    selection.run_group(Path::new(""), cargo(), &named(["a::t".to_string()]));
+
+    assert_eq!(selection.ran, ["cargo test --lib -- --exact a::t"]);
+    let kept = (PathBuf::new(), "cargo-test", "a::t".to_string());
+    assert_eq!(selection.passed, BTreeSet::from([kept]));
+}

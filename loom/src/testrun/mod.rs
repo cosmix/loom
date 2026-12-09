@@ -244,4 +244,12 @@ pub trait TestRunnerAdapter: Sync {
     fn selection_equivalent(&self, _argv: &[String]) -> bool {
         false
     }
+
+    /// Whether every test the command `argv` runs in `dir` belongs to code the
+    /// gate's graph binds: no other package of the repository can be exercised,
+    /// so no test outside the gate's reach can be what makes the run pass.
+    /// `false` unless the adapter is sure.
+    fn selection_closed(&self, _argv: &[String], _dir: &Path) -> bool {
+        false
+    }
 }

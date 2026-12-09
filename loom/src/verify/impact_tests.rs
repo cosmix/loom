@@ -276,7 +276,6 @@ type Groups = BTreeMap<(PathBuf, &'static str), (&'static dyn TestRunnerAdapter,
 
 type TargetName = (PathBuf, &'static str, String);
 struct WitnessTarget {
-    file: String,
     name: Option<TargetName>,
 }
 
@@ -314,7 +313,7 @@ fn group_targets(
                 .name
                 .as_ref()
                 .map(|name| (package.path.clone(), adapter.name(), name.clone()));
-            names.insert(node.id.clone(), WitnessTarget { file, name });
+            names.insert(node.id.clone(), WitnessTarget { name });
         }
         let (_, targets) = groups
             .entry((package.path.clone(), adapter.name()))
