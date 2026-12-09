@@ -288,6 +288,6 @@ fn a_changed_guard_binary_path_is_reported_as_drift() {
     fs::write(&path, content.replace(binary, "/old/place/loom")).unwrap();
 
     let drift = settings_local_hook_drift(repo.path());
-    assert_eq!(drift.missing.len(), 9, "{drift:?}");
+    assert_eq!(drift.missing.len(), 11, "{drift:?}");
     assert!(drift.obsolete.is_empty(), "{drift:?}");
 }

@@ -64,6 +64,7 @@ fn pack_request(query: &str, budget_tokens: usize) -> PackRequest {
         required_representation: RequiredRepresentation::default(),
         degraded: None,
         text_search: None,
+        changed_paths: None,
     }
 }
 

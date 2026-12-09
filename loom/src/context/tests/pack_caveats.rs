@@ -29,6 +29,7 @@ fn request() -> PackRequest {
         required_representation: RequiredRepresentation::Full,
         degraded: None,
         text_search: None,
+        changed_paths: None,
     }
 }
 

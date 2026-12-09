@@ -44,7 +44,7 @@ impl MatchMode {
 /// Select nodes for `arg`: an argument containing `#` is an exact node id;
 /// otherwise an exact case-sensitive name, falling back to a case-insensitive
 /// substring only when no node carries that exact name.
-pub(super) fn find_symbol_matches<'a>(
+pub(crate) fn find_symbol_matches<'a>(
     graph: &'a ResolvedGraph,
     arg: &str,
 ) -> (Vec<&'a SourceNode>, MatchMode) {

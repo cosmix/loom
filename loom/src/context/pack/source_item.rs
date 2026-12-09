@@ -1,7 +1,7 @@
 //! Building a [`ContextItem`] from a ranked source-graph node.
 
 use super::excerpt::bounded_excerpt;
-use super::finalize_item;
+use super::{finalize_item, PackRequest};
 use crate::context::freshness::GraphState;
 use crate::context::rank::{neighbor_explanation, RankedCandidate};
 use crate::context::render::rendered_item_tokens;
@@ -9,16 +9,39 @@ use crate::context::schema::{
     Channel, ChunkId, ContextItem, FileCoverage, ItemKind, LifecycleState, RequiredRepresentation,
     SourceNode, SourcePointer,
 };
+use std::path::Path;
 
 /// The caveat on a node extracted from a file that was only partly parsed.
 const PARTIAL_COVERAGE_CAVEAT: &str = "partial coverage";
 
+impl PackRequest {
+    /// The snapshot state a source file's items are served under: a stale
+    /// layer reads as current for a file outside [`Self::changed_paths`].
+    pub(super) fn snapshot_state_for(&self, path: &Path) -> GraphState {
+        let state = self.semantic_freshness.state();
+        match &self.changed_paths {
+            Some(changed)
+                if state == GraphState::Stale
+                    && !path.to_str().is_none_or(|path| changed.contains(path)) =>
+            {
+                GraphState::Current
+            }
+            _ => state,
+        }
+    }
+}
+
 /// Add the snapshot caveat to a source item when the graph it came from is not
-/// current, joining any caveat it already carries (`partial coverage; snapshot
-/// stale`), and re-price the item: the caveat is rendered, so it costs tokens.
+/// current for the item's file, joining any caveat it already carries
+/// (`partial coverage; snapshot stale`), and re-price the item: the caveat is
+/// rendered, so it costs tokens.
 /// Knowledge items are untouched; they are not read from the snapshot.
-pub(super) fn stamp_snapshot_caveat(item: &mut ContextItem, state: GraphState) {
-    if item.kind != ItemKind::SourceNode || state == GraphState::Current {
+pub(super) fn stamp_snapshot_caveat(item: &mut ContextItem, request: &PackRequest) {
+    if item.kind != ItemKind::SourceNode {
+        return;
+    }
+    let state = request.snapshot_state_for(&item.pointer.path);
+    if state == GraphState::Current {
         return;
     }
     let snapshot = format!("snapshot {}", state.as_str());
@@ -104,4 +127,72 @@ pub(super) fn build_source_item(
             .then(|| PARTIAL_COVERAGE_CAVEAT.to_string()),
         window: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::context::freshness::Freshness;
+    use crate::context::schema::RequiredRepresentation;
+    use std::collections::BTreeSet;
+
+    fn request(semantic: Freshness, changed: Option<&[&str]>) -> PackRequest {
+        PackRequest {
+            query: String::new(),
+            scope: Vec::new(),
+            budget_tokens: 100,
+            structural_freshness: Freshness::default(),
+            semantic_freshness: semantic,
+            dropped_terms: Vec::new(),
+            surviving_terms: Vec::new(),
+            required_representation: RequiredRepresentation::Compact,
+            degraded: None,
+            text_search: None,
+            changed_paths: changed.map(|paths| {
+                paths
+                    .iter()
+                    .map(|path| path.to_string())
+                    .collect::<BTreeSet<_>>()
+            }),
+        }
+    }
+
+    fn stale() -> Freshness {
+        Freshness {
+            revision: "rev".to_string(),
+            stale: true,
+            ..Freshness::default()
+        }
+    }
+
+    #[test]
+    fn a_stale_layer_is_current_for_files_outside_the_changed_set() {
+        let changed = request(stale(), Some(&["src/edited.rs"]));
+        assert_eq!(
+            changed.snapshot_state_for(Path::new("src/edited.rs")),
+            GraphState::Stale
+        );
+        assert_eq!(
+            changed.snapshot_state_for(Path::new("src/untouched.rs")),
+            GraphState::Current
+        );
+    }
+
+    #[test]
+    fn without_a_changed_set_every_file_reads_stale() {
+        let whole = request(stale(), None);
+        assert_eq!(
+            whole.snapshot_state_for(Path::new("src/untouched.rs")),
+            GraphState::Stale
+        );
+    }
+
+    #[test]
+    fn a_missing_graph_is_not_narrowed_by_the_changed_set() {
+        let never_built = request(Freshness::never_built("rev"), Some(&["src/edited.rs"]));
+        assert_eq!(
+            never_built.snapshot_state_for(Path::new("src/untouched.rs")),
+            GraphState::NeverBuilt
+        );
+    }
 }

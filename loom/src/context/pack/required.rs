@@ -125,7 +125,7 @@ fn reserve(
         };
         // Stamped before pricing: the caveat is rendered, so a fit decision made
         // without it could admit an item the finished pack pushes over budget.
-        stamp_snapshot_caveat(&mut item, request.semantic_freshness.state());
+        stamp_snapshot_caveat(&mut item, request);
 
         match fit_decision(budget_tokens, &reservation, candidate, &item) {
             Ok(()) => {

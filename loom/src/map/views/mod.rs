@@ -40,6 +40,7 @@ pub use filters::{parse_language, parse_provenance, ViewFilters};
 pub use find_all::{find_all_json, render_find_all};
 pub use impact::{impact_json, render_impact};
 pub use json::{footer_json, MAP_SCHEMA};
+pub(crate) use matching::find_symbol_matches;
 pub use matching::MatchMode;
 pub use neighbors::{
     callees_json, callers_json, references_json, render_callees, render_callers, render_references,

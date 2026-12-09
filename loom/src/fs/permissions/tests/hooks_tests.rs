@@ -14,6 +14,7 @@ fn test_hooks_config_structure() {
     let expected_prefix = [
         ("AskUserQuestion", "ask-user-pre.sh"),
         ("Bash", "hook run prefer-modern-tools"),
+        ("Bash", "hook run graph-answer"),
         ("Bash", "hook run commit-filter"),
         ("Bash", "hook run subagent-verify-guard"),
         ("Bash", "hook run git-add-guard"),
@@ -29,7 +30,7 @@ fn test_hooks_config_structure() {
         ("Glob", "worktree-file-guard.sh"),
         ("Grep", "worktree-file-guard.sh"),
     ];
-    assert_eq!(pre_tool.len(), 40);
+    assert_eq!(pre_tool.len(), 42);
     for (entry, (matcher, script)) in pre_tool.iter().zip(expected_prefix) {
         assert_hook(entry, matcher, script);
     }
@@ -37,6 +38,7 @@ fn test_hooks_config_structure() {
     assert!(contains_hook(pre_tool, "Agent", "spawn-guard.sh"));
     assert!(contains_hook(pre_tool, "Read", "read-guard.sh"));
     assert!(contains_hook(pre_tool, "Bash", "hook run poll-guard"));
+    assert!(contains_hook(pre_tool, "Grep", "hook run graph-answer"));
     assert_sourced_libraries_not_registered(&hooks);
     assert!(contains_hook(
         pre_tool,

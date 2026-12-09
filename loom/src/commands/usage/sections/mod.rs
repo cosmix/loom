@@ -10,6 +10,7 @@ pub mod lifecycle_orientation;
 pub mod peaks;
 pub mod polling;
 pub mod reads;
+pub mod retrieval;
 pub mod rewrites;
 pub mod skills;
 #[cfg(test)]
@@ -37,6 +38,7 @@ pub struct Report {
     pub lifecycle: lifecycle::Lifecycle,
     pub peaks: peaks::Peaks,
     pub edits: edits::EditRequests,
+    pub retrieval: retrieval::Retrieval,
     pub(crate) provider_ledger: super::provider_types::ProviderLedger,
 }
 
@@ -60,6 +62,7 @@ pub(crate) fn build(
         lifecycle: lifecycle::build(transcripts),
         peaks: peaks::build(transcripts),
         edits: edits::build(transcripts),
+        retrieval: retrieval::build(transcripts),
         provider_ledger,
     }
 }
@@ -79,5 +82,6 @@ pub fn render(report: &Report) {
     lifecycle::render(&report.lifecycle);
     peaks::render(&report.peaks);
     edits::render(&report.edits);
+    retrieval::render(&report.retrieval);
     super::provider_report::render(&report.provider_ledger);
 }

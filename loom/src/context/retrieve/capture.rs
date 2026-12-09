@@ -86,6 +86,7 @@ pub(crate) fn retrieve_with(
         ranked.dropped_terms,
         ranked.surviving_terms,
         captured.graph_load.degraded.clone(),
+        captured.graph_load.changed_paths.clone(),
     );
     let mut retrieved = pack(&request, &fused, &captured.catalog.chunks, graph);
     if let (Some(graph), Some(project_root)) = (graph, captured.graph_load.project_root.as_deref())

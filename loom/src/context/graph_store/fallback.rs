@@ -47,7 +47,8 @@ impl GraphStore {
         if !is_write_denied(&error) {
             return Err(error);
         }
-        tracing::warn!(
+        // A denied write is the normal state of a stage session's sandbox.
+        tracing::debug!(
             path = %path.display(),
             %error,
             "context cache is not writable; keeping this source graph layer in memory \
@@ -70,7 +71,7 @@ impl GraphStore {
         if !is_write_denied(&error) {
             return Err(error);
         }
-        tracing::warn!(
+        tracing::debug!(
             path = %path.display(),
             %error,
             "context cache is not writable; keeping this resolved view in memory \

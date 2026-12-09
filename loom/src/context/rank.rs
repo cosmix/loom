@@ -59,11 +59,16 @@ pub const BOOST_STAGE_DEPENDENCY: f32 = 30.0;
 
 /// Demote already admitted prose without inflating curated scores across channels.
 /// The caller clamps at zero before fusion so normalized scores remain ordered.
+/// Prose under the docs root's plans directory is demoted further by
+/// `plan_prose_prior`; curated chunks (mistakes included) are never prose here.
 fn prose_demotion(chunk: &KnowledgeChunk, config: &RetrievalConfig) -> f32 {
-    if chunk.id.starts_with(PROSE_ID_PREFIX) {
-        config.knowledge_curated_prior
+    if !chunk.id.starts_with(PROSE_ID_PREFIX) {
+        return 0.0;
+    }
+    if chunk.file.starts_with(&config.plans_dir) {
+        config.knowledge_curated_prior + config.plan_prose_prior
     } else {
-        0.0
+        config.knowledge_curated_prior
     }
 }
 

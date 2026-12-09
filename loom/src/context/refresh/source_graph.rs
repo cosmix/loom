@@ -289,7 +289,8 @@ fn persist_semantic_freshness(store: &ContextStore, revision: String) -> Result<
     match store.update_state(|state| state.semantic = freshness.clone()) {
         Ok(()) => Ok((freshness, true)),
         Err(error) if is_write_denied(&error) => {
-            tracing::warn!(
+            // A denied write is the normal state of a stage session's sandbox.
+            tracing::debug!(
                 error = %format!("{error:#}"),
                 "context cache is not writable; the source graph freshness is kept \
                  for this process only"
@@ -311,6 +312,10 @@ pub fn mark_semantic_stale(store: &ContextStore, reason: &str) -> Result<()> {
 /// way: a failed write is logged, never returned.
 pub(super) fn try_mark_semantic_stale(store: &ContextStore, reason: &str) {
     if let Err(error) = mark_semantic_stale(store, reason) {
+        if is_write_denied(&error) {
+            tracing::debug!(%error, "context cache is not writable; the stale mark is not kept");
+            return;
+        }
         tracing::warn!(
             error = %format!("{error:#}"),
             "failed to mark the source graph stale in the context state"

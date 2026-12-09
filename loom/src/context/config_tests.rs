@@ -156,6 +156,18 @@ fn the_curated_prior_is_not_clamped_to_one() {
     );
 }
 
+#[test]
+fn the_plan_prose_prior_defaults_to_ten_and_rejects_a_negative() {
+    let defaults = RetrievalConfig::default();
+    assert_eq!(defaults.plan_prose_prior, 10.0);
+    assert_eq!(load("plan_prose_prior = 0.0").plan_prose_prior, 0.0);
+    assert_eq!(load("plan_prose_prior = 3.5").plan_prose_prior, 3.5);
+    assert_eq!(
+        load("plan_prose_prior = -1.0").plan_prose_prior,
+        defaults.plan_prose_prior
+    );
+}
+
 /// A prose root that escapes the project would aim the indexer at any directory
 /// the process can read and pull its contents into a Knowledge Brief.
 #[test]

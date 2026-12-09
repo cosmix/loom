@@ -7,11 +7,13 @@
 //! `doc/PROPOSAL-retrieval-precision.md` §A.11 for the design this
 //! implements.
 
-use crate::context::graph_store::{GraphRead, GraphStore, ResolvedGraph};
+use crate::context::graph_store::{GraphLayer, GraphRead, GraphStore, ResolvedGraph};
 use crate::context::local_overlay::OverlayScope;
 use crate::context::refresh::{clean_generation, short_revision, working_tree};
+use crate::context::source_graph::read::source_identity;
 use crate::context::store::{ContextStore, StoreState};
 use crate::fs::work_dir::WorkDir;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub(super) struct GraphLoad {
@@ -21,6 +23,10 @@ pub(super) struct GraphLoad {
     pub degraded: Option<String>,
     /// Why the served graph does not describe this checkout's current tree.
     pub stale_detail: Option<String>,
+    /// The files whose graph entries are out of date, when the layer is current
+    /// at HEAD and only some files changed since. `None` means the whole layer
+    /// is in doubt (another revision, no overlay, or an older base served).
+    pub changed_paths: Option<BTreeSet<String>>,
     pub served_revision: Option<String>,
 }
 
@@ -34,6 +40,7 @@ impl GraphLoad {
             project_root: None,
             degraded: None,
             stale_detail: None,
+            changed_paths: None,
             served_revision: None,
         }
     }
@@ -100,24 +107,88 @@ pub(super) fn load_resolved_graph(
     let (read, (graph, view_note), older_base) = with_older_base(&graph_store, read, loaded);
 
     let degraded = graph_degradation(&read, &graph, view_note);
-    let stale_detail = older_base.or_else(|| {
-        tree.and_then(|tree| match &read.overlay {
-            Some(layer) if layer.revision != tree.head || layer.generation != tree.generation => {
-                Some("working tree changed since the source graph overlay was built".to_string())
-            }
-            None if tree.generation != clean_generation(&tree.head) => {
-                Some("working tree has changes but no source graph overlay exists".to_string())
-            }
-            _ => None,
-        })
-    });
+    let (stale_detail, changed_paths) = match (older_base, tree) {
+        (Some(detail), _) => (Some(detail), None),
+        (None, Some(tree)) => {
+            let state = TreeState {
+                head: &tree.head,
+                generation: &tree.generation,
+                dirty: &tree.dirty,
+            };
+            tree_staleness(&read, &graph, &state, project_root)
+        }
+        (None, None) => (None, None),
+    };
     GraphLoad {
         graph: Some(graph),
         project_root: Some(project_root.to_path_buf()),
         degraded,
         stale_detail,
+        changed_paths,
         served_revision: Some(read.revision),
     }
+}
+
+/// The parts of the working tree's state that staleness is judged against.
+struct TreeState<'a> {
+    head: &'a str,
+    generation: &'a str,
+    dirty: &'a BTreeMap<String, String>,
+}
+
+/// Why the served layers do not describe the working tree, and which files the
+/// difference is confined to.
+///
+/// The files are known only when the overlay was built at HEAD and the tree
+/// has moved since: then the difference is the dirty paths whose current
+/// content differs from what the graph holds. Any other cause (an overlay
+/// built at another revision, no overlay at all) leaves the whole layer in
+/// doubt, which `None` states.
+fn tree_staleness(
+    read: &GraphRead<'_>,
+    graph: &ResolvedGraph,
+    tree: &TreeState<'_>,
+    project_root: &Path,
+) -> (Option<String>, Option<BTreeSet<String>>) {
+    match &read.overlay {
+        Some(layer) if layer.revision != tree.head => (Some(OVERLAY_STALE.to_string()), None),
+        Some(layer) if layer.generation != tree.generation => {
+            let changed = changed_paths(graph, layer, tree.dirty, project_root);
+            let detail = format!("{OVERLAY_STALE} ({} files)", changed.len());
+            (Some(detail), Some(changed))
+        }
+        None if tree.generation != clean_generation(tree.head) => (
+            Some("working tree has changes but no source graph overlay exists".to_string()),
+            None,
+        ),
+        _ => (None, None),
+    }
+}
+
+const OVERLAY_STALE: &str = "working tree changed since the source graph overlay was built";
+
+/// The paths whose content differs from the graph's entry for them, among the
+/// dirty ones and those the overlay took from the working tree when it was
+/// built (a revert since leaves them clean, with the edited entry still
+/// served). Includes paths the graph does not hold and ones that cannot be read
+/// (a deleted file's graph entry describes content that is gone).
+fn changed_paths(
+    graph: &ResolvedGraph,
+    overlay: &GraphLayer,
+    dirty: &BTreeMap<String, String>,
+    project_root: &Path,
+) -> BTreeSet<String> {
+    let candidates: BTreeSet<&String> =
+        dirty.keys().chain(overlay.worktree_built_paths()).collect();
+    candidates
+        .into_iter()
+        .filter(|path| {
+            let held = graph.files.get(path.as_str());
+            let identity = source_identity(project_root, Path::new(path)).ok();
+            !matches!((held, identity), (Some(entry), Some(identity)) if entry.content_hash == identity)
+        })
+        .cloned()
+        .collect()
 }
 
 /// The read's retrieval graph (the slim index of its view, see

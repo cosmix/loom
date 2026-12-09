@@ -28,6 +28,7 @@
 //! test_path_factor = 0.4
 //! min_knowledge_terms = 2
 //! knowledge_curated_prior = 5.0
+//! plan_prose_prior = 10.0
 //! prompt_budget_tokens = 1500
 //! stage_brief_budget_tokens = 3000
 //! max_payload_bytes = 16384
@@ -56,7 +57,8 @@
 mod values;
 
 use crate::context::schema::BRIEF_FRAME_TOKENS;
-use std::path::Path;
+use crate::fs::docs_root::DocsRoot;
+use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 use values::{budget, count, prior, prose_roots, ratio, seconds};
 
@@ -129,6 +131,13 @@ pub struct RetrievalConfig {
     /// Additive score prior for curated knowledge over indexed prose. A score
     /// increment, not a ratio — it is deliberately greater than 1.
     pub knowledge_curated_prior: f32,
+    /// Further additive demotion for prose under [`Self::plans_dir`]: plan files
+    /// and their briefs are instructions for past work, and must not outrank
+    /// the code or curated knowledge they describe.
+    pub plan_prose_prior: f32,
+    /// Project-relative plans directory of the docs root. Derived under
+    /// [`Self::load`], never a TOML key; `doc/plans` under [`Self::default`].
+    pub plans_dir: PathBuf,
     /// Token budget for a pack retrieved by the user-prompt hook.
     pub prompt_budget_tokens: usize,
     /// Token budget for a pack rendered into a stage spawn brief.
@@ -163,6 +172,8 @@ impl Default for RetrievalConfig {
             test_path_factor: 0.4,
             min_knowledge_terms: 2,
             knowledge_curated_prior: 5.0,
+            plan_prose_prior: 10.0,
+            plans_dir: DocsRoot::default().plans(),
             prompt_budget_tokens: 1500,
             stage_brief_budget_tokens: 3000,
             max_payload_bytes: 16384,
@@ -223,6 +234,7 @@ impl RetrievalConfig {
         let mut config = Self::default();
         if let Ok(root) = crate::fs::docs_root::docs_root_for(project_root) {
             config.prose_roots = vec![root.name().to_string()];
+            config.plans_dir = root.plans();
         }
         config
     }
@@ -260,6 +272,9 @@ impl RetrievalConfig {
             }
             "knowledge_curated_prior" => {
                 self.knowledge_curated_prior = prior(value, key, self.knowledge_curated_prior);
+            }
+            "plan_prose_prior" => {
+                self.plan_prose_prior = prior(value, key, self.plan_prose_prior);
             }
             "prompt_budget_tokens" => {
                 self.prompt_budget_tokens =

@@ -351,6 +351,6 @@ fn retrieval_reports_the_working_tree_stale_when_the_overlay_generation_moved() 
     assert!(pack.semantic_freshness.stale);
     assert_eq!(
         pack.semantic_freshness.detail.as_deref(),
-        Some("working tree changed since the source graph overlay was built")
+        Some("working tree changed since the source graph overlay was built (1 files)")
     );
 }
