@@ -358,3 +358,13 @@ change bumps the plan `version` (conventions/plan-yaml-and-hooks).
 **Prevention:** after editing any doctrine surface (`skills/*/SKILL.md`, `CLAUDE.md.template`, signal text), run `cargo test --lib orchestrator::signals` and `cargo test --lib skill`, which cover the verbatim pins and the size ceilings.
 
 **Fix:** the exit-6 sentence was compacted in the skill and in its pinned copy in `tests_doctrine_waiting.rs`. The skill is now 22599 bytes.
+
+## A Reflow Split a Pinned Literal
+
+**What happened:** rewrapping a step of `agents/loom-lead-engineer.md` to 100 columns put a pinned phrase across two lines.
+
+**Why:** the file was rewrapped without checking which phrases tests and wiring entries match on one line.
+
+**Prevention:** after reflowing a file that carries pinned literals, `rg -F` each literal before running tests.
+
+**Fix:** the sentence starts its own line.

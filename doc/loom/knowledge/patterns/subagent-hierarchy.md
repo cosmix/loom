@@ -102,9 +102,14 @@ agent files and the plan-writer skill; the README restates the tiers and effort.
   Orchestrators pass no `effort` on a first attempt; a failed attempt is respawned at
   `effort: high` with every attempt and its evidence in the brief. `effort: xhigh` is no
   subagent setting; `loom-advisor`'s own frontmatter (`effort: xhigh`) is the one exception.
-- opus lead (`loom-lead-engineer`, `effort: medium`): one self-contained sub-system needing one
-  design and integration owner, split into 2-3 narrow pieces; it leads at most 3 typed subagents and
-  validates their work. Never a small change or a single-file fix; a failed attempt goes to `high`.
+- opus lead (`loom-lead-engineer`, `effort: medium`): one self-contained sub-system whose 2-3
+  narrow pieces across more than one file share a design decision not yet settled. Never a small or
+  single-file change, one hard piece (the senior engineer), pieces whose interfaces the plan or the
+  orchestrator already pinned (workers directly), or reading alone (`Explore`). It sends its reading
+  to `Explore` and its implementation to typed members, at most 3 out at once (a larger team runs in
+  waves), and validates their work; a failed attempt goes to `high`. Every surface that states the
+  rule carries the phrase `share a design decision`
+  ([doctrine surfaces](doctrine-cross-surface.md#delegation-doctrine-contracts)).
 - fable: visual/UI design and extremely challenging algorithmic design; no agent type pins it,
   so the model override is explicit at spawn. Fable implements no bug fix.
 - codex (effort `high`, `xhigh` only for a unit the plan marks algorithmically hard): first
@@ -122,6 +127,8 @@ The codex tiers are licensed only on stages listing codex in `implementers` and 
 boilerplate and simple unit tests to haiku, and `loom run` warns at startup (never aborts) — see
 [Native Codex Workers](../architecture/codex-concurrency.md#codex-lane-availability). Plan authors list codex on a standard stage
 with straightforward, well-specified pieces and write `["claude"]` otherwise.
+
+## Routing, Briefs and Measurement
 
 **Quota-aware routing.** A stage signal's `## Model Budget` section carries each provider's fresh
 windows and at most one `Routing:` line: Claude under pressure sends codex-fit pieces to codex

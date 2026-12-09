@@ -98,6 +98,12 @@ clap surface is `UsageArgs` in `commands/usage/args.rs`. Rules:
   attribution never infers a stage from a project slug. The requested model of a subagent row
   comes from `spawn_join.rs`, which pairs hook spawn requests to Claude lifecycle starts by
   agent type and second-resolution timestamps; `ambiguous` marks a pair it cannot decide.
+- **Spawn tree.** The transcript report reads each subagent's spawning agent from the
+  `agent-<id>.meta.json` sidecar and prints a **Teams** block; `parent_model` compares a member with
+  its spawning agent, the main session for a top-level subagent. `loom subagents list` shows the same
+  parent in its `PARENT` column and `--json` rows, read in `commands/subagents/render.rs` only, because
+  the watch's classifier runs on every poll. Neither the hook ledgers nor `spawn_join.rs` record a
+  caller ([usage-evidence.md](usage-evidence.md#attribution-without-a-hook-ledger)).
 - **Project transcripts.** `--project` (default: this repository) reads the repository's slug,
   its live `.worktrees/*` slugs and the slugs of worktrees loom has since removed
   (`<slug>--worktrees-<stage>` under the Claude root; the separator keeps a sibling project

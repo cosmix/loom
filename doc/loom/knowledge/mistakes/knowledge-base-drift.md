@@ -284,3 +284,23 @@ and the contradictory-path-rules lesson as relevant. Eval passes at hit@5 1.00, 
 **Prevention:** a stage that closes a concern records `loom memory note "stale-knowledge: ..."` in the same stage; a correction searches the knowledge base for the claim's other homes (`rg` on the symbol and on the number) before it finishes; prose carries no exact line count or crate version without a source reference to check it against.
 
 **Fix:** the sections were corrected from the tree in the `knowledge-repair` stage, each verified at a file and line.
+
+## A Spec Claim Was Inferred From a Name
+
+**What happened:** a spec sentence said `loom knowledge check`, `telemetry` and `eval` only read, though `check --write-baseline` writes a file and `eval` refreshes the source graph cache. A spec sample wrote `<session>/files` for the directory `session_files()` returns, which is `<session>/attachments`.
+
+**Why:** both were inferred from a command or function name.
+
+**Prevention:** before writing that a command only reads, check its flags and body for writes; before writing a path into a document, read the constant the helper joins.
+
+**Fix:** both sentences corrected against the code.
+
+## A Knowledge File Was Patched With the Edit Tool in a Distill Stage
+
+**What happened:** a broken anchor in a knowledge topic was fixed with a file edit, which the stage signal forbids.
+
+**Why:** a one-line fix looked too small for `replace-section`.
+
+**Prevention:** every knowledge change goes through `loom knowledge`, however small, because the CLI regenerates the index and catalog.
+
+**Fix:** the section was written again with `replace-section`.

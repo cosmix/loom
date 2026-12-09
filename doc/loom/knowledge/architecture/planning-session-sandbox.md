@@ -13,7 +13,7 @@ The contract is `doc/product/feat-planner/section_12.md` ("Planning sessions"); 
 
 | File | Owns |
 | --- | --- |
-| `kind.rs` | `SessionKind` (`Authoring`, `Summary`, `Pressure { plan }`; `label`, `pressure_bundle`) and `SessionDir` (the per-session paths: `settings`, `guard`, `record`, `launch_script`, `brief`, `plugin`, `events`, `answers`, `done`, `marker`, `codex_log`) |
+| `kind.rs` | `SessionKind` (`Authoring`, `Summary`, `FindingsSort`, `Pressure { plan }`; `label`, `pressure_bundle`) and `SessionDir` (the per-session paths: `settings`, `guard`, `record`, `launch_script`, `brief`, `plugin`, `events`, `answers`, `done`, `marker`, `codex_log`) |
 | `sandbox/mod.rs` | `write_session_sandbox` (entry), `build_settings`, `sandbox_layer` (layer 1, gated by `SandboxInputs.sandbox`), `ensure_runtime_grants`, `hook_command`, the `PreToolUse` matcher and timeout |
 | `sandbox/filesystem.rs` | layer 1 `denyWrite`/`allowWrite` (`write_lists`, one function per kind), `OMISSIONS` |
 | `sandbox/permissions.rs` | layer 2 `permissions` and `hooks` per kind |
@@ -35,12 +35,12 @@ them and writes `settings.json` and `guard.json` (0600, no-follow) into the sess
    `LOOM_HOME`), with the three runtime grants carved back out through `allowRead`.
 2. **Permission rules.** `Edit(//<abs>)` allow and deny rules only (`Write(path)` is never emitted:
    [Sandbox Settings Emission](execution-containment.md#sandbox-settings-emission--editpath-never-writepath)),
-   the five `Bash(loom ...)` commands of authoring, `WebSearch` allowed, `WebFetch` asking (the
+   the `Bash(loom ...)` allows and asks of the session's scope (below), `WebSearch` allowed, `WebFetch` asking (the
    server answers that ask itself when the project's fetch policy or the session's grant covers it;
    the rule stays `ask`: [planning-session-bridge.md](planning-session-bridge.md#permission-requests)),
    `AskUserQuestion` and the capsule tools denied, `defaultMode` from `permission_mode(kind)`
-   (`sandbox/permissions.rs`: `auto` for authoring and pressure, `default` for summary, where an
-   unlisted tool is denied at once; the launch command passes the same value as `--permission-mode`
+   (`sandbox/permissions.rs`: `auto` for authoring and pressure, `default` for summary and findings
+   sort, where an unlisted tool is denied at once; the launch command passes the same value as `--permission-mode`
    and `assert.rs` refuses settings whose mode differs for the kind), `disableBypassPermissionsMode`, `autoAllowBashIfSandboxed: false`, `strictAllowlist` with no domains,
    `worktree.bgIsolation: "none"`.
 3. **The guard**, below.
@@ -50,6 +50,23 @@ them and writes `settings.json` and `guard.json` (0600, no-follow) into the sess
 | authoring | `doc/` except the locked set and `doc/loom/`; runtime `drafts/` | `Edit(doc/product/**)`, `doc/plans/**`, one `Edit(doc/<d>/**)` per existing other directory of `doc/`, one literal `Edit` per top-level regular file of `doc/` |
 | summary | runtime `drafts/` only; `loom plan summary seal` writes `doc/loom/summaries` | layer 1 denies every `doc/` entry but the path down to `doc/loom/summaries`; no file-tool rule reaches `doc/`; `WebSearch` and `WebFetch` denied |
 | pressure | the plan under test, its brief bundle, the omissions file (`OMISSIONS`); `Bash(touch <marker>)` writes the session's `done/` marker | layer 1 denies every `doc/` entry but `doc/plans` and, inside it, all but the plan and `briefs/<slug>`; `Bash(touch <marker>)`; keeps `SendMessage` and `ListAgents` for `/pressure`'s teammates |
+| findings sort | its own result file only | `Read`, `Grep`, `Glob` and a `Read` on the session's files directory allowed; `Bash`, `WebSearch` and `WebFetch` denied |
+
+**Command rules of authoring, by scope** (`permissions.rs::authoring`). Every scope allows
+`loom plan verify`, `loom plan check`, `loom plan refs` and `loom map`, and a solo planner also
+allows `loom plan findings set|add`.
+
+| Scope | Allows | Asks |
+| --- | --- | --- |
+| Open (solo) | `loom knowledge *`, `loom plan summary *` | none of these |
+| Team (solo) | `loom plan summary *`, `loom knowledge context *` | every other knowledge subcommand |
+| Kickoff, and every hosted session | `loom plan summary status*`, `loom knowledge context *` | every other knowledge subcommand; `loom plan summary seal*`, `brief*`, `release*` |
+
+The knowledge asks are one `Bash(loom knowledge <name>*)` per subcommand but `context`, read from
+the CLI's clap command (`knowledge_asks`), so a subcommand added later asks without an edit. Without
+a `knowledge` subcommand in the CLI tree it falls back to the broad `Bash(loom knowledge *)` ask,
+which fails closed. A quoted subcommand word or a doubled space matches no ask and reaches the
+classifier ([limits](../concerns/planning-session-sandbox-limits.md)).
 
 ## Rules the builder keeps
 
@@ -69,9 +86,10 @@ them and writes `settings.json` and `guard.json` (0600, no-follow) into the sess
 - **Auto mode needs explicit asks.** Under `auto` an action no rule lists goes to the classifier, so
   authoring and pressure carry `Edit` ask rules (`file_tool_asks`): `doc/loom/**` and each top-level
   entry of the project except `doc` (and a pressure session's omissions file), enumerated at spawn,
-  a directory with everything beneath it; kickoff also asks on its `loom ...` writer commands
-  (`KICKOFF_WRITER_ASKS`) and the team scope on `KNOWLEDGE_BASH`. An ask outranks an allow, so no
-  catch-all covers the root or `doc`; an entry created after spawn stays with the guard. Ask rules
+  a directory with everything beneath it; the team, kickoff and hosted scopes add the command asks
+  of [Three layers, per kind](#three-layers-per-kind). An ask outranks an allow, so no
+  catch-all covers the root or `doc`, and no broad knowledge ask may sit beside the
+  `loom knowledge context` allow; an entry created after spawn stays with the guard. Ask rules
   match the literal `loom ...` spelling only, so `/abs/path/loom knowledge update` or a shell append
   into `doc/loom` reaches the classifier (section 12 accepts this).
 - **Why summary sessions deny `doc/` entries.** A summary run's only file-tool write is a draft; the

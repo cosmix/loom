@@ -333,3 +333,10 @@ Reviewer suggestions with no behaviour at stake.
 - `AskUserQuestion` in a stage moves it to `WaitingForInput`; queued `stage commit` and `stage block` requests processed in that state are refused and must be filed again.
 - Open: the orchestrator loop stopped ticking after a review fix round and a queued check request was never processed. `loom subagents watch` exited 5 ("no exact SubagentStart row") for four Claude workers that had handed back; the task notifications were the only completion signal. Neither is diagnosed.
 - `plan_session_confinement` real-sandbox tests print SKIP and pass where `srt` cannot nest, so a green run in a stage proves no confinement.
+
+## Control Hook Matches Quoted Heredoc Text
+
+The PreToolUse control hook rejects a Bash heredoc whose quoted text only resembles a stage completion call (error
+`loom-control-complete/not-pinned`), for example a script carrying prose about that command. Work around it by writing
+the script with a file tool; the fix is to strip heredoc bodies before matching
+([hook content stripping](../patterns/hook-content-stripping.md)).

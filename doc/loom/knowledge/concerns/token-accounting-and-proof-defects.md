@@ -271,3 +271,18 @@ None has a failure on the merged tree. Each is a design extension, a performance
 
 - **Heredoc scan recurrence.** `loom-control-complete` rejected an inline Python heredoc whose text held signal strings such as `loom memory list --stage` and the commit field name, reading it as a finalization command. It happened in two stages of this plan and again in knowledge-distill, which also hit it with a `loom knowledge` heredoc. The mistake is recorded in [hooks-shell-portability](../mistakes/hooks-shell-portability.md); a hook fix (match command-start positions only) is proposed, not built. Until then write multi-line scripts and long bodies to a scratch file and run them by path.
 - **Missing per-criterion logs.** `loom check` `result.json` names `acceptance-<n>.log` files that are absent from `.loom/work/verification/integration-verify/<job id>/`, which holds only `applied`, `groups`, `progress.jsonl`, `record.json` and `result.json`. A session cannot read the harness or signal-replay output from the job directory; record the figures from a foreground run.
+
+## Agent Tree Follow-Ups
+
+Each item names what would justify the work.
+
+- **Statistics have no agent-type or depth dimension**, and planning-session tokens are absent from its totals. When lead-team or planner cost must be compared across finished plans.
+- **The terminal ledger's token pane lists agents flat.** When lead teams are supervised from the TUI.
+- **`spawn_join.rs` pairs spawns to starts without the caller.** When two agents spawn the same type in one second and attribution reads `ambiguous`.
+- **The live flow reads every subagent's sidecar on every scan pass.** When a pass over a plan's recorded sessions takes visibly longer.
+- **A checkpoint version bump drops the totals of transcripts deleted before the upgrade**; no older version is read. When totals must survive upgrades.
+- **Other sidecar readers stand beside `provider_data/claude_sidecar.rs`:** `read_agent_meta` (`plan_session/bridge/agents.rs`), the bounded reader in `plan_server/chat/background/groups.rs` and one in `plan_server/pressure/teammates.rs`. When the sidecar format changes or the planner needs the parent.
+- **Dashboard `team of N` counts direct members; `loom usage` counts indirect ones too**, and a depth-2 lane has the depth-1 indent (the `spawned by` line carries the relation). When nesting passes depth 2 or the two counts confuse a reader.
+- **A depth-2 subagent's spawn `tool_use` sits in its parent's subagent transcript**, which `parent_spawns.rs::index_parent` never reads, so its requested model stays unknown when the sidecar names none. Index the parent transcript with the same no-follow reader.
+- **`loom subagents list` shows `-` for AGENT TYPE outside a stage** although the sidecar names the type: the classifier takes it from lifecycle evidence or the spawn ledger only (`commands/subagents/classify.rs`).
+- **`SubagentIndex::members` is O(agents x depth)** (`commands/usage/sections/agent_tree.rs`); forged sidecars chaining n agents cost O(n^2). Summing bottom-up bounds it.

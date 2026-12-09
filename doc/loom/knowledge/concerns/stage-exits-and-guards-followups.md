@@ -54,7 +54,6 @@ Each row is a decision to leave something out, with the condition that reopens i
 - `orchestrator/signals/tests_size.rs:40` quotes about 7,570 bytes for the block; update it to the measured size.
 - `tests_doctrine_v2.rs::block_f_agrees_across_every_surface` has no recovery-signal case; recovery reaches `BLOCK_F` only through `stable_prefix_for` (`recovery_format.rs`).
 - The refused-commit rule reads differently in `BLOCK_F` ("never stops a filing"), `commands/stage/commit.rs::hook_refusal_route` ("does not stop a dispute or `loom stage block`") and the idle-stop text; align the wording.
-- `CONTRIBUTING.md:153` says `CLAUDE.md.template` is capped at 20,480 bytes while `tests_size.rs` pins 20,388.
 - `CLAUDE.md.template:90` ("commit before filing a block or dispute") carries no refused-commit exception; the template sits at its byte ceiling. Leave it unless sessions keep stalling on a refused commit.
 
 ## Recurrences: Proposed Checks Instead of Another Rule
