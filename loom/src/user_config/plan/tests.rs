@@ -6,7 +6,7 @@ fn defaults_are_used_for_unset_plan_values() {
     let config = UserConfig::default();
     assert_eq!(config.plan_document_summary_model(), "haiku");
     assert_eq!(config.plan_document_summary_effort(), "high");
-    assert_eq!(config.plan_overview_model(), "sonnet");
+    assert_eq!(config.plan_overview_model(), "haiku");
     assert_eq!(config.plan_overview_effort(), "high");
     assert_eq!(config.plan_summary_backend(), "claude");
     assert_eq!(config.plan_summary_codex_model(), "gpt-6.1-terra");
@@ -28,12 +28,12 @@ fn the_sandbox_switch_reads_the_plan_table() {
 fn set_plan_values_are_returned() {
     let config = parse_document(
         "[plan]\ndocument_summary_model = \"opus\"\ndocument_summary_effort = \"low\"\n\
-         overview_model = \"haiku\"\noverview_effort = \"medium\"\n",
+         overview_model = \"sonnet\"\noverview_effort = \"medium\"\n",
     )
     .unwrap();
     assert_eq!(config.plan_document_summary_model(), "opus");
     assert_eq!(config.plan_document_summary_effort(), "low");
-    assert_eq!(config.plan_overview_model(), "haiku");
+    assert_eq!(config.plan_overview_model(), "sonnet");
     assert_eq!(config.plan_overview_effort(), "medium");
 }
 
@@ -60,7 +60,7 @@ fn plan_toml_lists_all_resolved_keys() {
         r#"[plan]
 document_summary_model = "haiku"
 document_summary_effort = "high"
-overview_model = "sonnet"
+overview_model = "haiku"
 overview_effort = "high"
 summary_backend = "claude"
 summary_codex_model = "gpt-6.1-terra"
@@ -68,7 +68,7 @@ summary_codex_effort = "high"
 spec_authoring_model = "opus"
 spec_authoring_effort = "medium"
 plan_authoring_model = "opus"
-plan_authoring_effort = "high"
+plan_authoring_effort = "medium"
 sandbox = true
 findings_sort = "auto"
 host = ""

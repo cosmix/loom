@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 
 use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::branch_exists_strict;
-use crate::git::merge::{merge_tree, TreeMerge};
+use crate::git::merge::{merge_tree, merge_tree_resolving_index, TreeMerge};
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
@@ -93,7 +93,7 @@ impl Orchestrator {
     /// computed, or whose landing failed falls through to a resolver, whose
     /// signal carries the reason.
     fn clean_merge_settled(&mut self, stage_id: &str, branch: &str, target: &str) -> bool {
-        let tree = merge_tree(
+        let tree = merge_tree_resolving_index(
             &self.config.repo_root,
             &format!("refs/heads/{target}"),
             &format!("refs/heads/{branch}"),

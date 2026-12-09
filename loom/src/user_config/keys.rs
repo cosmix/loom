@@ -9,6 +9,7 @@
 use anyhow::Result;
 
 use super::keys_hosted::HOSTED_KEYS;
+use super::keys_models::MODELS_KEYS;
 use super::value::ConfigValue;
 
 /// The TOML value shape a [`KeySpec`] accepts.
@@ -69,7 +70,7 @@ pub fn check_text(name: &str, raw: &str) -> Result<()> {
 /// truth per default.
 pub const KEYS: &[KeySpec] = &all_keys();
 
-const BASE_KEYS: &[KeySpec] = &[
+const HEAD_KEYS: &[KeySpec] = &[
     KeySpec {
         name: "update.check",
         section: "update",
@@ -140,97 +141,9 @@ const BASE_KEYS: &[KeySpec] = &[
         kind: ValueKind::Number,
         help: "Pressure/address rounds loom pressure runs (at least 1)",
     },
-    KeySpec {
-        name: "models.standard_model",
-        section: "models",
-        field: "standard_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Stage orchestrator model for standard (implementation) stages",
-    },
-    KeySpec {
-        name: "models.standard_effort",
-        section: "models",
-        field: "standard_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Stage orchestrator reasoning effort for standard (implementation) stages",
-    },
-    KeySpec {
-        name: "models.knowledge_model",
-        section: "models",
-        field: "knowledge_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model a knowledge stage's main agent session runs on",
-    },
-    KeySpec {
-        name: "models.knowledge_effort",
-        section: "models",
-        field: "knowledge_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort a knowledge stage's main agent session runs at",
-    },
-    KeySpec {
-        name: "models.knowledge_distill_model",
-        section: "models",
-        field: "knowledge_distill_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model a knowledge-distill stage's main agent session runs on",
-    },
-    KeySpec {
-        name: "models.knowledge_distill_effort",
-        section: "models",
-        field: "knowledge_distill_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort a knowledge-distill stage's main agent session runs at",
-    },
-    KeySpec {
-        name: "models.integration_verify_model",
-        section: "models",
-        field: "integration_verify_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model an integration-verify stage's main agent session runs on",
-    },
-    KeySpec {
-        name: "models.integration_verify_effort",
-        section: "models",
-        field: "integration_verify_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort an integration-verify stage's main agent session runs at",
-    },
-    KeySpec {
-        name: "models.code_reviewer_model",
-        section: "models",
-        field: "code_reviewer_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model the loom-code-reviewer subagent runs on for its first round",
-    },
-    KeySpec {
-        name: "models.code_reviewer_followup_model",
-        section: "models",
-        field: "code_reviewer_followup_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model the loom-code-reviewer subagent runs on after a well-formed round",
-    },
-    KeySpec {
-        name: "models.code_reviewer_effort",
-        section: "models",
-        field: "code_reviewer_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort the loom-code-reviewer subagent runs at",
-    },
-    KeySpec {
-        name: "models.contract_writer_model",
-        section: "models",
-        field: "contract_writer_model",
-        kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model the contract test writer session runs on",
-    },
-    KeySpec {
-        name: "models.contract_writer_effort",
-        section: "models",
-        field: "contract_writer_effort",
-        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort the contract test writer session runs at",
-    },
+];
+
+const TAIL_KEYS: &[KeySpec] = &[
     KeySpec {
         name: "plan.document_summary_model",
         section: "plan",
@@ -331,18 +244,21 @@ const BASE_KEYS: &[KeySpec] = &[
     },
 ];
 
-const fn all_keys() -> [KeySpec; BASE_KEYS.len() + HOSTED_KEYS.len()] {
-    let mut keys = [BASE_KEYS[0]; BASE_KEYS.len() + HOSTED_KEYS.len()];
+const KEY_COUNT: usize = HEAD_KEYS.len() + MODELS_KEYS.len() + TAIL_KEYS.len() + HOSTED_KEYS.len();
+
+const fn all_keys() -> [KeySpec; KEY_COUNT] {
+    let groups = [HEAD_KEYS, MODELS_KEYS, TAIL_KEYS, HOSTED_KEYS];
+    let mut keys = [HEAD_KEYS[0]; KEY_COUNT];
     let mut index = 0;
-    while index < BASE_KEYS.len() {
-        keys[index] = BASE_KEYS[index];
-        index += 1;
-    }
-    let mut hosted_index = 0;
-    while hosted_index < HOSTED_KEYS.len() {
-        keys[index] = HOSTED_KEYS[hosted_index];
-        index += 1;
-        hosted_index += 1;
+    let mut group = 0;
+    while group < groups.len() {
+        let mut item = 0;
+        while item < groups[group].len() {
+            keys[index] = groups[group][item];
+            index += 1;
+            item += 1;
+        }
+        group += 1;
     }
     keys
 }

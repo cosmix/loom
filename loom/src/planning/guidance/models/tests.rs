@@ -15,10 +15,10 @@ fn defaults_apply_when_no_tier_sets_values() {
         models,
         GuidanceModels {
             spec: pair("opus", "medium"),
-            plan: pair("opus", "high"),
-            summary_session: pair("sonnet", "high"),
+            plan: pair("opus", "medium"),
+            summary_session: pair("haiku", "high"),
             document_agent: pair("haiku", "high"),
-            overview_agent: pair("sonnet", "high"),
+            overview_agent: pair("haiku", "high"),
         }
     );
 }
@@ -122,9 +122,9 @@ plan_authoring_effort = "high"
         GuidanceModels {
             spec: pair("opus", "low"),
             plan: pair("haiku", "high"),
-            summary_session: pair("sonnet", "high"),
+            summary_session: pair("haiku", "high"),
             document_agent: pair("haiku", "high"),
-            overview_agent: pair("sonnet", "high"),
+            overview_agent: pair("haiku", "high"),
         }
     );
 }

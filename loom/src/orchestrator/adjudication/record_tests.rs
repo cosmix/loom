@@ -22,12 +22,20 @@ fn setup(status: StageStatus) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn write_request(work: &Path, dispute_id: u32) {
+    write_request_kind(
+        work,
+        dispute_id,
+        DisputeKind::criterion(CriterionField::Acceptance, vec![0]),
+    );
+}
+
+fn write_request_kind(work: &Path, dispute_id: u32, kind: DisputeKind) {
     let disputes_root = work.join("disputes");
     std::fs::create_dir_all(disputes_root.join("s1").join(dispute_id.to_string())).unwrap();
     let req = DisputeRequest {
         id: dispute_id,
         stage_id: "s1".to_string(),
-        kind: DisputeKind::criterion(CriterionField::Acceptance, vec![0]),
+        kind,
         reason: "impossible".to_string(),
         evidence_commit: None,
         failure_output: None,
@@ -56,10 +64,71 @@ fn reject_json() -> serde_json::Value {
     })
 }
 
+fn edit_dispute(work: &Path) {
+    use crate::models::integrity::{EventKind, IntegrityEvent};
+    let event = IntegrityEvent {
+        id: "TI-edit-test.rs".into(),
+        kind: EventKind::AssertionEdit,
+        language: None,
+        path: Some("test.rs".into()),
+        base: None,
+        current: None,
+        current_sha256: Some("abc".into()),
+        detail: Vec::new(),
+    };
+    write_request_kind(
+        work,
+        1,
+        DisputeKind::Integrity {
+            event_ids: vec![event.id.clone()],
+            evidence: vec![event],
+        },
+    );
+}
+
+fn recorded_model(work: &Path, session: Option<String>) -> String {
+    record_verdict_text(work, "s1", 1, &reject_json().to_string(), session).unwrap();
+    let content = std::fs::read_to_string(verdict_file(&work.join("disputes"), "s1", 1)).unwrap();
+    crate::yaml::from_str::<DisputeVerdictRecord>(content.split("---").nth(1).unwrap())
+        .unwrap()
+        .model
+}
+
+#[test]
+fn verdict_keeps_launch_model_after_config_changes() {
+    use crate::models::{dispute::AdjudicationSlot, session::Session};
+    let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
+    edit_dispute(&work);
+    let mut judge =
+        Session::new_adjudication("s1").with_adjudication_slot(AdjudicationSlot::AssertionEdit);
+    judge.launch_model = Some("sonnet".into());
+    crate::fs::session_files::save_session(&judge, &work).unwrap();
+    std::fs::write(
+        work.join("config.toml"),
+        "[models]\nadjudication_edit_model = 'haiku'",
+    )
+    .unwrap();
+    assert_eq!(recorded_model(&work, Some(judge.id)), "sonnet");
+}
+
+#[test]
+fn manual_verdict_uses_the_dispute_slot() {
+    let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
+    edit_dispute(&work);
+    std::fs::write(
+        work.join("config.toml"),
+        "[models]\nadjudication_edit_model = 'haiku'",
+    )
+    .unwrap();
+    assert_eq!(recorded_model(&work, None), "haiku");
+}
+
 #[test]
 fn records_a_valid_verdict() {
     let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
     write_request(&work, 1);
+    let _user = crate::user_config::redirect_user_config(work.join("user.toml"));
+    std::fs::write(work.join("config.toml"), "[adjudication]\nmodel = 'haiku'").unwrap();
     let json = write_json(&work, &reject_json());
 
     assert_eq!(
@@ -74,6 +143,7 @@ fn records_a_valid_verdict() {
     let record: DisputeVerdictRecord =
         crate::yaml::from_str(content.split("---").nth(1).unwrap()).unwrap();
     assert_eq!(record.stage_id, "s1");
+    assert_eq!(record.model, "opus");
     assert_eq!(record.adjudicator_attempt_count, 1);
     assert_eq!(record.session_id.as_deref(), Some("session-test"));
 }

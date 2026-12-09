@@ -33,7 +33,7 @@ pub struct PressureModelFlags {
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::claude::CLAUDE_MODELS))]
     pub claude_model: Option<String>,
 
-    /// Claude reasoning effort for the /pressure step (default: xhigh, or pressure.claude_effort)
+    /// Claude reasoning effort for the /pressure step (default: high, or pressure.claude_effort)
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::models::stage::ALLOWED_REASONING_EFFORTS))]
     pub claude_effort: Option<String>,
 
@@ -41,7 +41,7 @@ pub struct PressureModelFlags {
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::codex::CODEX_MODELS))]
     pub codex_model: Option<String>,
 
-    /// Codex reasoning effort for the $pressure step (default: xhigh, or pressure.codex_effort)
+    /// Codex reasoning effort for the $pressure step (default: high, or pressure.codex_effort)
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::codex::CODEX_EFFORTS))]
     pub codex_effort: Option<String>,
 

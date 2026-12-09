@@ -111,9 +111,8 @@ pub(crate) use requeue::{
 };
 pub(crate) use scan::{dispute_ids, read_verdict_record};
 pub use session::{
-    attempt_count, persist_verdict, read_request, resolve_model, scratch_verdict_draft,
-    scratch_verdict_file_name, AdjudicationJob, DEFAULT_ADJUDICATION_MODEL,
-    MAX_ADJUDICATION_ATTEMPTS,
+    attempt_count, persist_verdict, read_request, scratch_verdict_draft, scratch_verdict_file_name,
+    AdjudicationJob, MAX_ADJUDICATION_ATTEMPTS,
 };
 
 /// Maximum evidence-loop rounds. After this, the stage escalates to

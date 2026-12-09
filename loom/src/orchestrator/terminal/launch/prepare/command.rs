@@ -7,24 +7,25 @@ use std::path::{Path, PathBuf};
 
 use super::super::SessionCapsule;
 use super::host::LaunchHost;
-use crate::models::session::SessionType;
+use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
 use crate::sandbox::MergedSandboxConfig;
 
 /// The `claude` invocation for this launch; `build_claude_command`
 /// shell-escapes the path, model, effort, mode and remote-control name (S-3).
 /// The claude path is absolute, since macOS terminals do not inherit PATH.
-/// Returns the command and the effort it passes as `--effort`.
+/// Returns the command and its selected model and effort.
 pub(super) fn claude_command(
     host: &LaunchHost,
     work_dir: &Path,
-    kind: SessionType,
+    session: &Session,
     stage: &Stage,
     signal_path: &Path,
     sandbox: &MergedSandboxConfig,
     capsule: &SessionCapsule,
-) -> (String, String) {
-    let (model, effort) = super::model_and_effort(kind, stage, work_dir);
+) -> (String, String, String) {
+    let kind = session.session_type;
+    let (model, effort) = super::model_and_effort(kind, stage, session, work_dir);
     let prompt = super::initial_prompt(kind, stage, signal_path);
     let escaped_prompt = escape(Cow::Borrowed(&prompt));
     let rc_name = super::remote_control_session_name(kind, stage);
@@ -38,7 +39,7 @@ pub(super) fn claude_command(
         &remote_control,
         &escaped_prompt,
     );
-    (command, effort)
+    (command, model, effort)
 }
 
 pub(super) struct CapsuleLaunch<'a> {

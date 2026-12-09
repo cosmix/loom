@@ -53,9 +53,9 @@ describe("sectionRows", () => {
     expect(pressure?.caption).toBe("who runs each step of loom pressure");
   });
 
-  it("pairs models into six rows plus a single follow-up model row", () => {
+  it("pairs models into nine rows plus a single follow-up model row and a single standard reviewer row", () => {
     const models = sections[3];
-    expect(models?.rows).toHaveLength(7);
+    expect(models?.rows).toHaveLength(11);
     expect(models?.rows.map((row) => rowLabel(row))).toEqual([
       "standard",
       "knowledge",
@@ -64,8 +64,13 @@ describe("sectionRows", () => {
       "code_reviewer",
       "code_reviewer_followup_model",
       "contract_writer",
+      "adjudication",
+      "adjudication_edit",
+      "merge",
+      "standard_code_reviewer_model",
     ]);
     expect(models?.rows[5]?.kind).toBe("single");
+    expect(models?.rows[10]?.kind).toBe("single");
     expect(models?.caption).toBe("model and effort for each kind of session a stage runs");
   });
 

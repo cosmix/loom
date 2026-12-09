@@ -17,8 +17,14 @@ use shell_escape::escape;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use crate::fs::work_dir::config_sections::{
+    resolve_adjudication_model_effort, resolve_contract_writer_model_effort,
+    resolve_merge_model_effort,
+};
+use crate::models::dispute::AdjudicationSlot;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
+use crate::orchestrator::core::merge_resolver_attempts;
 use crate::sandbox::MergedSandboxConfig;
 use crate::stage_cache::session::apply_session_grant;
 
@@ -96,34 +102,26 @@ fn resolve_prompt_cache_split_prefix_file(work_dir: &Path, stage: &Stage) -> Opt
     Some(prefix_file.to_str()?.to_string())
 }
 
-/// Model and reasoning effort POLICY per session kind (kept explicit, not
-/// buried in the spawn).
-///
-/// * Merge resolution always runs on the strongest model at
-///   high reasoning effort, regardless of the originating stage's settings.
-/// * Adjudication judges a criterion the stage's own agent could not satisfy,
-///   and running it on the disputing stage's model would let a plan pick its
-///   own judge — so it uses the adjudicator's own model
-///   (`.loom/work/config.toml::[adjudication] model`, default `opus`).
-/// * The contract writer has its own slot, `crate::fs::work_dir::config_sections::resolve_contract_writer_model_effort`
-///   (`[models] contract_writer_model` / `contract_writer_effort`, default
-///   opus/high). A weak contract causes disputes, adjudication and delays, so
-///   it does not follow the stage's orchestrator model, and the plan's
-///   `model` / `reasoning_effort` fields never reach it.
-/// * Stage and knowledge sessions resolve through the four-tier chain in
-///   `crate::fs::work_dir::resolve_stage_model_effort`: the stage's own plan
-///   fields, then `.loom/work/config.toml`'s `[models]`, then
-///   `~/.loom/config.toml`'s `[models]`, then the stage type's built-in.
-fn model_and_effort(kind: SessionType, stage: &Stage, work_dir: &Path) -> (String, String) {
+/// Merge uses its configured slot, with a floor of opus/high from the second attempt.
+/// Adjudication uses the general or assertion-edit slot chosen by the dispute kind.
+/// The contract writer defaults to sonnet/medium. Stage and knowledge use stage routing.
+fn model_and_effort(
+    kind: SessionType,
+    stage: &Stage,
+    session: &Session,
+    work_dir: &Path,
+) -> (String, String) {
     match kind {
-        SessionType::Merge => ("opus".to_string(), "high".to_string()),
-        SessionType::Adjudication => (
-            crate::orchestrator::adjudication::resolve_model(work_dir),
-            "high".to_string(),
-        ),
-        SessionType::Contract => {
-            crate::fs::work_dir::config_sections::resolve_contract_writer_model_effort(work_dir)
+        SessionType::Merge => {
+            resolve_merge_model_effort(work_dir, merge_resolver_attempts(work_dir, &stage.id))
         }
+        SessionType::Adjudication => resolve_adjudication_model_effort(
+            work_dir,
+            session
+                .adjudication_slot
+                .unwrap_or(AdjudicationSlot::General),
+        ),
+        SessionType::Contract => resolve_contract_writer_model_effort(work_dir),
         SessionType::Stage | SessionType::Knowledge => {
             crate::fs::work_dir::resolve_stage_model_effort(
                 work_dir,
@@ -266,19 +264,27 @@ fn prepare_session_launch_with(
     signal_path: &Path,
     cwd: &Path,
 ) -> Result<(Session, String, String, PathBuf)> {
-    let (session, title, pid_key) = assigned_session(session, kind, stage);
+    let (mut session, title, pid_key) = assigned_session(session, kind, stage);
     host.capsule_support.require_isolation()?;
     crate::sandbox::preflight::require_confined_host(&host.facts)?;
     let cache = host.stage_cache(work_dir, &stage.id)?;
     let sandbox = granted_session_sandbox(work_dir, stage, kind, &cache);
     let (scratch_dir, capsule) =
         session_capsule_for(host, work_dir, kind, stage, &session.id, &sandbox, cwd)?;
-    let (claude_cmd, effort) =
-        claude_command(host, work_dir, kind, stage, signal_path, &sandbox, &capsule);
-    let host_env = super::wrapper::WrapperHostEnv {
-        session_effort: Some(effort),
-        ..host.wrapper_env(scratch_dir, &cache, cwd)?
-    };
+    let (claude_cmd, model, effort) = claude_command(
+        host,
+        work_dir,
+        &session,
+        stage,
+        signal_path,
+        &sandbox,
+        &capsule,
+    );
+    if kind == SessionType::Adjudication {
+        session.launch_model = Some(model);
+    }
+    let mut host_env = host.wrapper_env(scratch_dir, &cache, cwd)?;
+    host_env.session_effort = Some(effort);
     let context_ceiling_tokens =
         crate::fs::work_dir::resolve_context_ceiling_tokens(work_dir, stage.context_ceiling_tokens);
     let wrapper_path = super::wrapper::create_session_wrapper_script(
@@ -324,6 +330,8 @@ fn assigned_session(
     (session, title, pid_key)
 }
 
+#[cfg(test)]
+mod launch_slots_contract_tests;
 #[cfg(test)]
 #[path = "tests_launch.rs"]
 mod tests;

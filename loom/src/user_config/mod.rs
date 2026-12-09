@@ -65,6 +65,7 @@ use crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
 
 pub mod keys;
 pub mod keys_hosted;
+mod keys_models;
 pub mod value;
 
 use keys::KeySpec;

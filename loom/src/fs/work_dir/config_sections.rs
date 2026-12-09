@@ -33,6 +33,16 @@ mod allowed;
 mod models_config;
 mod plan_config;
 mod pressure_config;
+mod routing;
+#[cfg(test)]
+pub(crate) use models_config::{resolve_contract_writer_from, resolve_from};
+pub use routing::{
+    resolve_adjudication_from, resolve_adjudication_model_effort,
+    resolve_first_round_reviewer_from, resolve_first_round_reviewer_model_effort,
+    resolve_merge_from, resolve_merge_model_effort,
+};
+#[cfg(test)]
+mod routing_contract_tests;
 
 pub(crate) use models_config::ModelsConfig;
 

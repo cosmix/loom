@@ -546,7 +546,7 @@ Knowledge lives in `doc/loom/knowledge/`; agents write it through loom, and `loo
 Loom's savings come from **delegation, not downgrade**:
 
 - **Orchestration's model and effort come from the stage type's default** — every stage's main agent plans, decomposes, fixes what the gate reports, and commits, the judgment-heavy work that is worst to economize on — and both are overridable, in `[models]` in either config file or per stage; see [Model Allocation](#model-allocation).
-- **Delegation is a cost decision, tokens times model tier.** A stage's main agent makes a change itself only when it is at most 20 lines in at most 2 files it has already read, needs no further exploration, and one command proves it; a Fable main session delegates even those. A stage main session that edits past that limit gets a one-time advisory from the PostToolUse hook; it warns and never blocks. Everything larger goes to the cheapest subagent that can do it, spawned by agent type so the choice is explicit rather than inherited: Haiku (effort high) for pieces that are extremely simple or have a highly detailed brief, and for `Explore` locate sweeps (Sonnet when the answer needs reading behaviour, both at effort high, and a main session on Opus or Fable never sweeps the codebase itself); Fable only for visual/UI design and extremely challenging algorithmic design (no agent type pins it — the model override is stated explicitly at spawn); Opus (effort medium; a failed attempt is respawned at `effort: high` with every attempt in the brief, and `effort: xhigh` is not a subagent setting) for architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, and bugs of unknown cause — never for visual or CSS fixes, mainstream feature code, or fixes to review findings in code a cheaper tier wrote, which return to Sonnet or Haiku, whichever wrote the piece, and escalate only on a failed fix, while fixes to code Codex wrote go to a Claude fix worker and never back to Codex; Sonnet for pieces that need open-ended exploration or the initial iteration on failing tests, or are too large to brief in that detail, and for any piece between Sonnet and Opus. Codex is a lane chosen per piece, never a default or first choice: Claude keeps open-ended exploration across modules, unknown-cause debugging, failing-test convergence, verification, review and planning, and Codex takes straightforward, well-specified implementation, including a bounded exploratory piece: one that explores an unfamiliar path inside the files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and mechanical acceptance. GPT-6.1 Terra takes implementation, integration tests, boilerplate, scaffolding and simple unit tests; GPT-6.2 Sol takes a substantial well-specified unit (about 4 to 6 file-sized changes) or a Terra unit that failed once; GPT-6 Luna runs only when the user or the plan asks, all at effort `high` (`xhigh` only for a unit the plan marks as algorithmically hard). The codex tiers are licensed only on stages listing codex in `implementers` (the list order carries no routing meaning), and require the `codex` CLI and a qualified worker boundary. If Codex workers are unavailable, `loom run` prints an advisory warning and continues. The stage signal routes Terra- and Sol-tier work to Sonnet and boilerplate and simple unit tests to Haiku. A stage signal's `## Model Budget` section shows each provider's fresh quota windows; when Claude is at 75% or more, straightforward pieces go to Codex where licensed and fully briefed pieces to Haiku, and when Codex is, they go to the matching Claude tier (`loom usage --quota` prints the same section).
+- **Delegation is a cost decision, tokens times model tier.** A stage's main agent makes a change itself only when it is at most 20 lines in at most 2 files it has already read, needs no further exploration, and one command proves it; a Fable main session delegates even those. A stage main session that edits past that limit gets a one-time advisory from the PostToolUse hook; it warns and never blocks. Everything larger goes to the cheapest subagent that can do it, spawned by agent type. `loom-software-developer` runs on Haiku at effort `high` and is the default for a brief that settles every decision. Pass `effort: medium` for mechanical edits. `loom-software-engineer` runs on Sonnet at effort `medium` for pieces that need open-ended exploration or are too large to brief in detail. Pass `effort: high` to debug or converge failing tests. `Explore` runs at `effort: medium`, on Haiku to locate (the default when no model is passed) and on `model: sonnet` to read behaviour. Main sessions on Opus or Fable delegate codebase sweeps. Pass Fable explicitly for visual or UI design and extremely challenging algorithmic design. Opus at effort `medium` handles architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, and bugs of unknown cause. Respawn a failed Opus attempt at `effort: high` with every attempt in the brief. Route visual or CSS fixes and mainstream feature code to a cheaper tier. Review fixes return to the Sonnet or Haiku tier that wrote the code and escalate after a failed fix. A Claude fix worker handles review fixes on code Codex wrote. Codex is a lane chosen per piece, never a default or first choice: Claude keeps open-ended exploration across modules, unknown-cause debugging, failing-test convergence, verification, review and planning, and Codex takes straightforward, well-specified implementation, including a bounded exploratory piece: one that explores an unfamiliar path inside the files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and mechanical acceptance. GPT-6.1 Terra takes implementation, integration tests, boilerplate, scaffolding and simple unit tests; GPT-6.2 Sol takes a substantial well-specified unit (about 4 to 6 file-sized changes) or a Terra unit that failed once; GPT-6 Luna runs only when the user or the plan asks, all at effort `high` (`xhigh` only for a unit the plan marks as algorithmically hard). The codex tiers are licensed only on stages listing codex in `implementers` (the list order carries no routing meaning), and require the `codex` CLI and a qualified worker boundary. If Codex workers are unavailable, `loom run` prints an advisory warning and continues. The stage signal routes Terra- and Sol-tier work to Sonnet and boilerplate and simple unit tests to Haiku. A stage signal's `## Model Budget` section shows each provider's fresh quota windows; when Claude is at 75% or more, straightforward pieces go to Codex where licensed and fully briefed pieces to Haiku, and when Codex is, they go to the matching Claude tier (`loom usage --quota` prints the same section).
 - **The gate is one `loom check`.** In a `standard` stage the orchestrator, at effort medium, formats the tree and runs `loom check <stage-id>` once while the final review round runs; the check prints a per-criterion summary and writes full logs to files. A fix round re-runs only the failed criteria with `--criterion <n>`, and `loom check <stage-id> --static` runs the tree-reading gates alone. The orchestrator delegates the fixes and commits. An `integration-verify` stage keeps its own gate.
 - **Signals are built for cache reuse.** Each signal is a four-section layout with a per-stage-type stable prefix that is byte-identical across sessions, so the large doctrine block is a cache hit rather than a re-read.
 - **The orchestrator's rulebook loads when it is needed.** Delegation, briefs, file ownership, waiting on subagents and commit timing live in the `loom-orchestration` core skill, which a session loads before it fans out; the installed `CLAUDE.md` keeps the hard stops and a pointer, under a 20 KB ceiling. `spawn-guard.sh` prepends the subagent preamble to every typed spawn, so an orchestrator no longer pastes it.
@@ -669,7 +669,7 @@ When `loom run` stops — every stage settled, or interrupted by `loom stop` —
 
 `loom pressure` hardens a plan before you run it by combining two external agents over `--rounds` rounds (default 1, or `pressure.rounds`). Each round runs both pressure-tests in parallel: Claude `/pressure` edits the plan in place in the foreground (you watch it live), while Codex `$pressure` writes an independent review next to it (`codex-<plan>.md`) in the background (its output is captured to a temp log to keep the terminal clean). Once both finish, Claude `/address` folds the review back in. Claude stays interactive and auto-closes when done; Codex runs from the repo root. Requires both the `claude` and `codex` CLIs on PATH. `--dry-run` prints the exact commands without spawning anything.
 
-Each of the three steps spawns with an independently selectable model and reasoning effort: `--claude-model`/`--claude-effort` for `/pressure` (model accepts `haiku`, `sonnet`, `opus`, or `fable`; effort accepts `low`, `medium`, `high`, `xhigh`, or `max`), `--address-model`/`--address-effort` for `/address` (same value sets), and `--codex-model`/`--codex-effort` for `$pressure` (model accepts `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, or `gpt-6-luna`; effort accepts `low`, `medium`, `high`, or `xhigh` — no `max`, that value is Claude-only). Absent a flag, each key falls back independently: the project config's `.loom/work/config.toml` `[pressure]` section first (if it sets that key), then `~/.loom/config.toml` (`loom config -k pressure.claude_model <value>`), then its built-in default. `--rounds` resolves the same way: the flag, then the project `[pressure] rounds`, then `~/.loom/config.toml` (`loom config -k pressure.rounds <n>`, at least 1), then 1. `[pressure]` resolves per key, so a project section that sets only `claude_model` still lets `codex_effort` fall through to your user config.
+Each of the three steps spawns with an independently selectable model and reasoning effort: `--claude-model`/`--claude-effort` for `/pressure` (model accepts `haiku`, `sonnet`, `opus`, or `fable`; effort accepts `low`, `medium`, `high`, `xhigh`, or `max`), `--address-model`/`--address-effort` for `/address` (same value sets), and `--codex-model`/`--codex-effort` for `$pressure` (model accepts `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, or `gpt-6-luna`; effort accepts `low`, `medium`, `high`, or `xhigh` — no `max`, that value is Claude-only). Absent a flag, each key falls back independently: the project config's `.loom/work/config.toml` `[pressure]` section first (if it sets that key), then `~/.loom/config.toml` (`loom config -k pressure.claude_model <value>`), then its built-in default. Both pressure review steps default to effort `high`. `--rounds` resolves the same way: the flag, then the project `[pressure] rounds`, then `~/.loom/config.toml` (`loom config -k pressure.rounds <n>`, at least 1), then 1. `[pressure]` resolves per key, so a project section that sets only `claude_model` still lets `codex_effort` fall through to your user config.
 
 When the codex model is unavailable to the account (codex rejects it as not supported or not found), `loom pressure` retries with the same family's nearest newer version first and then the nearest older one, never another tier; every listed family currently has one model, so no fallback is tried. The fallback notice prints after the Claude session ends. When every model in the family is unavailable the run fails and shows the codex error.
 
@@ -678,9 +678,9 @@ A run that finishes all its rounds appends one line to a `## Pressure tests` sec
 | Key                       | Default       |
 | ------------------------- | ------------- |
 | `pressure.claude_model`   | `opus`        |
-| `pressure.claude_effort`  | `xhigh`       |
+| `pressure.claude_effort`  | `high`       |
 | `pressure.codex_model`    | `gpt-6.2-sol` |
-| `pressure.codex_effort`   | `xhigh`       |
+| `pressure.codex_effort`   | `high`       |
 | `pressure.address_model`  | `opus`        |
 | `pressure.address_effort` | `high`        |
 
@@ -911,15 +911,15 @@ The keys, with their built-in defaults:
 | `update.check_interval_hours`      | `24`          | integer                                                                  | no            |
 | `context.ceiling_tokens`           | `800000`      | integer                                                                  | whole section |
 | `pressure.claude_model`            | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
-| `pressure.claude_effort`           | `xhigh`       | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `pressure.claude_effort`           | `high`       | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `pressure.codex_model`             | `gpt-6.2-sol` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`            | per key       |
-| `pressure.codex_effort`            | `xhigh`       | `low`, `medium`, `high`, `xhigh`                                         | per key       |
+| `pressure.codex_effort`            | `high`       | `low`, `medium`, `high`, `xhigh`                                         | per key       |
 | `pressure.address_model`           | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `pressure.address_effort`          | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `pressure.rounds`                  | `1`           | integer, at least 1                                                      | per key       |
 | `plan.document_summary_model`      | `haiku`         | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
 | `plan.document_summary_effort`     | `high`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
-| `plan.overview_model`              | `sonnet`        | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
+| `plan.overview_model`              | `haiku`        | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
 | `plan.overview_effort`             | `high`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
 | `plan.summary_backend`             | `claude`        | `claude`, `codex`                                                       | per key       |
 | `plan.summary_codex_model`         | `gpt-6.1-terra` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`           | per key       |
@@ -927,25 +927,33 @@ The keys, with their built-in defaults:
 | `plan.spec_authoring_model`        | `opus`          | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
 | `plan.spec_authoring_effort`       | `medium`        | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
 | `plan.plan_authoring_model`        | `opus`          | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
-| `plan.plan_authoring_effort`       | `high`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
+| `plan.plan_authoring_effort`       | `medium`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
 | `plan.sandbox`                     | `true`          | `true`, `false`                                                         | per key       |
 | `plan.web_fetch_mode`              | `ask`           | `ask`, `listed`, `only`, `always`, `never`                              | per key       |
 | `plan.web_fetch_hosts`             | empty           | comma-separated hosts, used by `listed` and `only`                      | per key       |
 | `plan.summaries_auto`              | `true`          | `true`, `false`                                                         | per key       |
 | `plan.findings_sort`               | `auto`          | `auto`, `manual`, `off`                                                 | per key       |
 | `models.standard_model`            | `sonnet`      | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
-| `models.standard_effort`           | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
-| `models.knowledge_model`           | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
+| `models.standard_effort`           | `medium`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `models.knowledge_model`           | `sonnet`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `models.knowledge_effort`          | `medium`      | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `models.knowledge_distill_model`   | `sonnet`      | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
-| `models.knowledge_distill_effort`  | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
-| `models.integration_verify_model`  | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
-| `models.integration_verify_effort` | `xhigh`       | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `models.knowledge_distill_effort`  | `medium`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `models.integration_verify_model`  | `sonnet`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
+| `models.integration_verify_effort` | `high`       | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `models.code_reviewer_model`       | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
-| `models.code_reviewer_effort`      | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
-| `models.contract_writer_model`     | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
+| `models.code_reviewer_followup_model` | `sonnet` | `haiku`, `sonnet`, `opus`, `fable` | per key |
+| `models.code_reviewer_effort`      | `medium`      | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `models.contract_writer_model`     | `sonnet`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
+| `models.contract_writer_effort`    | `medium`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
+| `models.adjudication_model` | `opus` | `haiku`, `sonnet`, `opus`, `fable`<br>Model a dispute adjudication session runs on | per key |
+| `models.adjudication_effort` | `high` | `low`, `medium`, `high`, `xhigh`, `max`<br>Reasoning effort of a dispute adjudication session | per key |
+| `models.adjudication_edit_model` | `sonnet` | `haiku`, `sonnet`, `opus`, `fable`<br>Model that adjudicates an integrity dispute made only of assertion edits | per key |
+| `models.adjudication_edit_effort` | `medium` | `low`, `medium`, `high`, `xhigh`, `max`<br>Reasoning effort for an integrity dispute made only of assertion edits | per key |
+| `models.merge_model` | `sonnet` | `haiku`, `sonnet`, `opus`, `fable`<br>Model a merge conflict resolver starts on | per key |
+| `models.merge_effort` | `medium` | `low`, `medium`, `high`, `xhigh`, `max`<br>Reasoning effort a merge conflict resolver starts on | per key |
+| `models.standard_code_reviewer_model` | unset (uses `models.code_reviewer_model`) | `haiku`, `sonnet`, `opus`, `fable`<br>Model of the first review round in a standard stage; unset uses models.code_reviewer_model | per key |
 | `docs.root`                        | `doc`         | one directory name, see [Docs root](#docs-root)                          | per key       |
-| `models.contract_writer_effort`    | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 
 "Whole section" means a project `[context]` section replaces the user tier's section outright, so a key it omits takes the built-in. "Per key" means a project `[pressure]`, `[planning]`, `[models]`, or `[docs]` section overrides only the keys it names and the rest fall through to the user file. The `pressure.*` keys are explained under [Primary Commands](#primary-commands), the `models.*` keys under [Model Allocation](#model-allocation).
 
@@ -1021,7 +1029,7 @@ Limits:
 
 ### Web Dashboard Settings
 
-The dashboard header has a settings button; opening it (or navigating to `?settings=1`) edits loom's configuration in place, so the browser's back button closes the dialog. Each row shows all three tiers — built-in, user, project — side by side as table columns, or as one card per row below 700px wide. The dashboard edits thirty-six base configuration keys across `update`, `context`, `pressure`, `models`, `plan`, and `docs`: `update.check` / `update.check_interval_hours` (loom's self-update check), `context.ceiling_tokens` (see [Plan-Level Context Fields](#plan-level-context-fields)), the six `pressure.*` model and effort picks described under [Primary Commands](#primary-commands) plus `pressure.rounds`, the thirteen `models.*` model and effort picks described under [Model Allocation](#model-allocation), and the eleven `plan.*` model, effort and summary-backend keys plus `plan.sandbox`, and `docs.root` (see [Docs root](#docs-root); its row shows a note when the project's tree and the setting disagree). `loom config --list` prints every key with its current value and origin, including the hosted planner keys. Every control here writes immediately on change, one key at a time; there is no separate Save step, and validation errors from the server surface next to the control that triggered them.
+The dashboard header has a settings button; opening it (or navigating to `?settings=1`) edits loom's configuration in place, so the browser's back button closes the dialog. Each row shows all three tiers — built-in, user, project — side by side as table columns, or as one card per row below 700px wide. The dashboard edits forty-three base configuration keys across `update`, `context`, `pressure`, `models`, `plan`, and `docs`: `update.check` / `update.check_interval_hours` (loom's self-update check), `context.ceiling_tokens` (see [Plan-Level Context Fields](#plan-level-context-fields)), the six `pressure.*` model and effort picks described under [Primary Commands](#primary-commands) plus `pressure.rounds`, the twenty `models.*` model and effort picks described under [Model Allocation](#model-allocation), and the eleven `plan.*` model, effort and summary-backend keys plus `plan.sandbox`, and `docs.root` (see [Docs root](#docs-root); its row shows a note when the project's tree and the setting disagree). `loom config --list` prints every key with its current value and origin, including the hosted planner keys. Every control here writes immediately on change, one key at a time; there is no separate Save step, and validation errors from the server surface next to the control that triggered them.
 
 Above that config table sits a **dashboard** section that never touches those files — two preferences kept entirely in the browser's `localStorage`: a theme picker (Ledger, Harbor, Aubergine, Graphite, Midnight, Obsidian, Indigo Night, each drawn as a miniature of the stage graph in that theme's own colors) and a desktop-notification switch that raises an OS notification when a stage needs a human, needs a handoff, or the whole run finishes. The section renders even when `/api/config` is unreachable, and stays visible under any filter that matches it. Desktop notifications need a secure context — `https`, `localhost`, or a loopback address — so the switch disables itself and explains why when the dashboard is served over plain HTTP to a non-loopback host.
 
@@ -1032,7 +1040,7 @@ Two scopes:
 | `user`    | `~/.loom/config.toml`           | Every workspace on this machine |
 | `project` | `<repo>/.loom/work/config.toml` | This workspace only             |
 
-Thirty-three of the thirty-five keys have a project tier, including `context.ceiling_tokens` and every `pressure.*`, `models.*`, and `plan.*` key. The dialog marks the two `update.*` keys as machine-wide. A key's effective value resolves **project → user → built-in default**, and each row shows which tier is currently in force plus what clearing an override would fall back to.
+Forty of the forty-two keys have a project tier, including `context.ceiling_tokens` and every `pressure.*`, `models.*`, and `plan.*` key. The dialog marks the two `update.*` keys as machine-wide. A key's effective value resolves **project → user → built-in default**, and each row shows which tier is currently in force plus what clearing an override would fall back to.
 
 The fallback is not uniform across sections. For `[pressure]` and `[models]`, the project tier resolves **per key** — a project section that sets only one key still lets every other key in that section fall through to your user config. For `[context]`, a project override still replaces the whole `.loom/work/config.toml` section, not just one key: clearing the override removes the key and, if that empties the section, the section too — but if a sibling key is still in there (as with `[context]`, since `loom init` writes `ceiling_tokens` alongside `subagent_ceiling_tokens`), the section still wins as a whole and the value resolves to the built-in default rather than falling through to your user setting. The dialog reports each case accurately; for `[context]` that section-level fallback just may not be what you expected.
 
@@ -1359,10 +1367,10 @@ Every stage's main agent is an **orchestrator**; the model and effort it runs co
 
 | Stage type           | Default model | Default effort |
 | -------------------- | ------------- | -------------- |
-| `standard`           | `sonnet`      | `high`         |
-| `knowledge`          | `opus`        | `medium`       |
-| `knowledge-distill`  | `sonnet`      | `high`         |
-| `integration-verify` | `opus`        | `xhigh`        |
+| `standard`           | `sonnet`      | `medium`       |
+| `knowledge`          | `sonnet`      | `medium`       |
+| `knowledge-distill`  | `sonnet`      | `medium`       |
+| `integration-verify` | `sonnet`      | `high`         |
 
 Configure either default per stage type in the `[models]` section of `~/.loom/config.toml` (user tier) or `<repo>/.loom/work/config.toml` (project tier, resolved per key — a project section that sets only one of these keys still lets the rest fall through to the user config):
 
@@ -1370,27 +1378,39 @@ Configure either default per stage type in the `[models]` section of `~/.loom/co
 # ~/.loom/config.toml or .loom/work/config.toml
 [models]
 standard_model = "sonnet"
-standard_effort = "high"
-knowledge_model = "opus"
+standard_effort = "medium"
+knowledge_model = "sonnet"
 knowledge_effort = "medium"
 knowledge_distill_model = "sonnet"
-knowledge_distill_effort = "high"
-integration_verify_model = "opus"
-integration_verify_effort = "xhigh"
+knowledge_distill_effort = "medium"
+integration_verify_model = "sonnet"
+integration_verify_effort = "high"
 code_reviewer_model = "opus"
-code_reviewer_effort = "high"
-contract_writer_model = "opus"
-contract_writer_effort = "high"
+code_reviewer_effort = "medium"
+code_reviewer_followup_model = "sonnet"
+contract_writer_model = "sonnet"
+contract_writer_effort = "medium"
+adjudication_model = "opus"
+adjudication_effort = "high"
+adjudication_edit_model = "sonnet"
+adjudication_edit_effort = "medium"
+merge_model = "sonnet"
+merge_effort = "medium"
+# standard_code_reviewer_model = "opus"  # Omit to use code_reviewer_model.
 ```
 
-A plan stage's `model` / `reasoning_effort` field overrides both config tiers for that one stage. `standard_model`/`standard_effort` set the orchestrator of standard (implementation) stages. `code_reviewer_model`/`code_reviewer_effort` are not a stage type: they set the model and effort of the `loom-code-reviewer` subagent, applied by the spawn guard to every `loom-code-reviewer` spawn and overriding a model the caller passes. `contract_writer_model`/`contract_writer_effort` set the model and effort of the contract test writer session; a plan stage's `model`/`reasoning_effort` do not apply to it. Merge sessions stay pinned at opus/high and adjudication keeps its own `[adjudication] model`; neither is configurable through `[models]`.
+A plan stage's `model` and `reasoning_effort` fields override both config tiers for its main session. The spawn guard applies `models.code_reviewer_effort` to `loom-code-reviewer` and replaces any model passed by the caller. The first review round uses `models.code_reviewer_model`, with `models.standard_code_reviewer_model` taking precedence when set for a standard stage. Follow-up rounds use `models.code_reviewer_followup_model`. In integration-verify, the main session coordinates the gate while the prober and first-round reviewers default to Opus through their own settings. The contract test writer session uses `models.contract_writer_model` and `models.contract_writer_effort`.
+
+Merge resolvers start on `models.merge_model` and `models.merge_effort`. Later attempts on the same merge run on at least Opus at effort `high`. When the conflict is confined to the knowledge `INDEX.md`, loom merges it by regenerating the index and starts no resolver session.
+
+Adjudication runs on `models.adjudication_model` and `models.adjudication_effort`. An integrity dispute made only of assertion edits uses `models.adjudication_edit_model` and `models.adjudication_edit_effort`.
 
 The orchestrator decomposes the work, hands each subagent full context, then runs the gate and commits. In a `standard` stage the gate is the orchestrator's `loom check`, the only place the full suite runs, and a fix round re-checks with `--criterion <n>`; an `integration-verify` stage keeps its own gate. Either way the orchestrator owns the fixes and the commit. It makes a change itself only when that is cheaper than a spawn: at most 20 changed lines in at most 2 files it has already read, proven by one command; a fable session delegates even those. The orchestrator uses as few workers as the work allows. It spawns Claude workers **by agent type** and starts native Codex workers with an explicit model.
 
 | Agent                           | Model                                                               | Use for                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `loom-software-engineer`        | Sonnet (effort high)                                                | Pieces that need open-ended exploration or the initial iteration on failing tests, or too large to brief in detail                                                                                                                                                                                                                               |
-| `loom-software-developer`       | Haiku (effort high)                                                 | Extremely simple pieces, or ones with a highly detailed brief: feature code and unit tests                                                                                                                                                                                                                                                       |
+| `loom-software-engineer` | Sonnet (effort medium) | Pieces that need open-ended exploration or are too large to brief in detail. Takes `effort: high` to debug or converge failing tests. |
+| `loom-software-developer` | Haiku (effort high) | The default for a brief that settles every decision. Callers pass `effort: medium` for mechanical edits. |
 | Native Codex worker             | Codex GPT-6.1 Terra or GPT-6.2 Sol (GPT-6 Luna on explicit request) | Codex lane, licensed only on stages listing codex in `implementers` and chosen per piece: Terra for well-specified implementation, integration tests, boilerplate, scaffolding and simple unit tests; Sol for a substantial well-specified unit or a Terra unit that failed once; Luna only when the user or plan asks                           |
 | `loom-senior-software-engineer` | Opus (effort medium)                                                | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; a failed attempt is respawned at `effort: high`                                                                                                                                                                |
 | `loom-lead-engineer`            | Opus (effort medium)                                                | Owns one self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled: designs it with a team of at most 3 typed subagents, briefs their pieces and reviews and verifies their work; never a small or single-file change, one hard piece, pieces whose interfaces are already pinned, or reading alone |
@@ -1402,7 +1422,7 @@ The orchestrator decomposes the work, hands each subagent full context, then run
 
 Fable-tier work — visual/UI design or extremely challenging algorithmic design — has no dedicated agent type; it is spawned with an explicit model override rather than relying on inheritance.
 
-`loom-lead-engineer` is the one implementer type that spawns subagents. It fits a stage that holds a self-contained sub-system whose 2-3 narrow pieces share a design decision not yet settled; pieces that share none, or whose interfaces the plan or the orchestrator already pinned, go to workers directly, one hard piece to `loom-senior-software-engineer`, and reading to `Explore`. It is also the coordinator of a 2-level hierarchy (spawned with `model: sonnet` when its territory needs no design judgment). Its team members are leaves; the stage's main agent keeps the gate, the review loop and git.
+`loom-lead-engineer` is the one implementer type that spawns subagents. It fits a stage that holds a self-contained sub-system whose 2-3 narrow pieces share a design decision not yet settled; pieces that share none, or whose interfaces the plan or the orchestrator already pinned, go to workers directly, one hard piece to `loom-senior-software-engineer`, and reading to `Explore` at `effort: medium` (Haiku to locate, `model: sonnet` to read behaviour). It is also the coordinator of a 2-level hierarchy (spawned with `model: sonnet` when its territory needs no design judgment). Its team members are leaves; the stage's main agent keeps the gate, the review loop and git.
 
 The [native Codex worker](#native-codex-workers) row requires the `codex` CLI and a qualified worker boundary. If either is unavailable, `loom run` warns and continues, and the stage signal names the fallback.
 

@@ -61,7 +61,7 @@ mod verdict_completion;
 pub(crate) use crash_classification::spawn_failure_type;
 pub(crate) use event_handler::MAX_STALL_RECOVERIES;
 pub(crate) use merge_handler::resolver_attempts::{
-    merge_resolver_attempts, MAX_MERGE_RESOLVER_ATTEMPTS,
+    merge_resolver_attempts, reserve_merge_resolver_attempt, MAX_MERGE_RESOLVER_ATTEMPTS,
 };
 pub use orchestrator::{Orchestrator, OrchestratorConfig, DEFAULT_KILL_CONFIRM_TIMEOUT};
 pub use orchestrator_result::OrchestratorResult;

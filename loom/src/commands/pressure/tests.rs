@@ -150,11 +150,11 @@ fn test_render_dry_run_shows_real_argv() {
     assert!(out.contains("Dry run: 1 round"));
     assert!(out.contains("  4. write the ## Pressure tests record in doc/plans/PLAN-foo.md\n"));
     assert!(out.ends_with("  5. delete report /repo/doc/plans/codex-PLAN-foo.md\n"));
-    assert!(out.contains("--permission-mode auto --model opus --effort xhigh"));
+    assert!(out.contains("--permission-mode auto --model opus --effort high"));
     assert!(out.contains("--append-system-prompt"));
     assert!(out.contains("/pressure doc/plans/PLAN-foo.md"));
     assert!(out.contains(
-        "codex exec --sandbox workspace-write -m gpt-6.2-sol -c model_reasoning_effort=xhigh \
+        "codex exec --sandbox workspace-write -m gpt-6.2-sol -c model_reasoning_effort=high \
          -C /repo '$pressure doc/plans/PLAN-foo.md'"
     ));
     assert!(out.contains("/address doc/plans/PLAN-foo.md"));
@@ -165,7 +165,7 @@ fn test_render_dry_run_shows_real_argv() {
     assert!(out.contains("loom-pressure-codex-1.log"));
     assert!(out.contains(".loom/work/pressure/claude-1.done"));
     assert!(out.contains(
-        "Models:                  claude=opus/xhigh  codex=gpt-6.2-sol/xhigh  address=opus/high"
+        "Models:                  claude=opus/high  codex=gpt-6.2-sol/high  address=opus/high"
     ));
 }
 

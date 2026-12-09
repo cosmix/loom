@@ -3,8 +3,11 @@
 
 use anyhow::Result;
 
-use crate::fs::work_dir::config_sections::resolve_code_reviewer_followup_model_effort;
-use crate::fs::work_dir::{resolve_code_reviewer_model_effort, WorkDir};
+use crate::fs::stage_store::load_stage;
+use crate::fs::work_dir::config_sections::{
+    resolve_code_reviewer_followup_model_effort, resolve_first_round_reviewer_model_effort,
+};
+use crate::fs::work_dir::WorkDir;
 use crate::verify::review::store;
 use std::path::Path;
 
@@ -37,7 +40,11 @@ fn resolve_for(work_dir: Option<&Path>, stage: Option<&str>) -> Result<(String, 
     if followup {
         resolve_code_reviewer_followup_model_effort(work_dir)
     } else {
-        resolve_code_reviewer_model_effort(work_dir)
+        let stage_type = work_dir
+            .zip(stage)
+            .and_then(|(dir, id)| load_stage(id, dir).ok())
+            .map(|s| s.stage_type);
+        resolve_first_round_reviewer_model_effort(work_dir, stage_type)
     }
 }
 
@@ -55,6 +62,30 @@ mod tests {
             render(&("opus".to_string(), "high".to_string())),
             "model=opus effort=high"
         );
+    }
+
+    #[test]
+    fn only_standard_stages_use_the_standard_first_round_reviewer() {
+        use crate::models::stage::{Stage, StageType};
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path();
+        std::fs::create_dir_all(work.join("stages")).unwrap();
+        std::fs::write(work.join("config.toml"), "[models]\nstandard_code_reviewer_model = 'haiku'\ncode_reviewer_model = 'opus'\ncode_reviewer_effort = 'medium'").unwrap();
+        for (id, stage_type, model) in [
+            ("standard", StageType::Standard, "haiku"),
+            ("verify", StageType::IntegrationVerify, "opus"),
+        ] {
+            let stage = Stage {
+                id: id.into(),
+                stage_type,
+                ..Stage::default()
+            };
+            crate::fs::stage_store::save_stage(&stage, work).unwrap();
+            assert_eq!(
+                render(&resolve_for(Some(work), Some(id)).unwrap()),
+                format!("model={model} effort=medium")
+            );
+        }
     }
 
     fn record(work: &Path, number: u32, malformed: Option<&str>) {

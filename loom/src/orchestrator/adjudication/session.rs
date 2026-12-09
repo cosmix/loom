@@ -33,12 +33,6 @@ use crate::orchestrator::terminal::TmuxBackend;
 
 use super::Escalation;
 
-/// Model adjudication sessions run on when `.loom/work/config.toml` names none.
-///
-/// A `claude --model` argument (an alias such as `opus`, or a full model id),
-/// never an API model identifier.
-pub const DEFAULT_ADJUDICATION_MODEL: &str = "opus";
-
 /// Adjudication sessions started for a single dispute before the stage
 /// escalates to `NeedsHumanReview` instead of being handed another one.
 pub const MAX_ADJUDICATION_ATTEMPTS: u32 = 3;
@@ -174,7 +168,8 @@ fn spawn_for(
     work_dir: &Path,
     repo_root: &Path,
 ) -> Result<Session> {
-    let session = Session::new_adjudication(&job.stage.id);
+    let session = Session::new_adjudication(&job.stage.id)
+        .with_adjudication_slot(job.request.kind.adjudication_slot());
     let signal_path = crate::orchestrator::signals::generate_adjudication_signal(
         &session,
         &job.stage,
@@ -322,24 +317,6 @@ pub fn persist_verdict(
         }
     })?;
     Ok(())
-}
-
-/// Model for adjudication sessions, honouring
-/// `.loom/work/config.toml::[adjudication].model` if present.
-pub fn resolve_model(work_dir: &Path) -> String {
-    let config_path = work_dir.join("config.toml");
-    if let Ok(content) = std::fs::read_to_string(&config_path) {
-        if let Ok(value) = toml::from_str::<toml::Value>(&content) {
-            if let Some(model) = value
-                .get("adjudication")
-                .and_then(|a| a.get("model"))
-                .and_then(|m| m.as_str())
-            {
-                return model.to_string();
-            }
-        }
-    }
-    DEFAULT_ADJUDICATION_MODEL.to_string()
 }
 
 /// Read a dispute request straight from disk, for callers outside the daemon

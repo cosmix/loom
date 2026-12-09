@@ -5,10 +5,10 @@ fn falls_back_to_the_stage_type_built_in_when_nothing_is_set() {
     let project = ModelsConfig::default();
     let user = UserConfig::default();
     let cases = [
-        (StageType::Standard, "sonnet", "high"),
-        (StageType::Knowledge, "opus", "medium"),
-        (StageType::KnowledgeDistill, "sonnet", "high"),
-        (StageType::IntegrationVerify, "opus", "xhigh"),
+        (StageType::Standard, "sonnet", "medium"),
+        (StageType::Knowledge, "sonnet", "medium"),
+        (StageType::KnowledgeDistill, "sonnet", "medium"),
+        (StageType::IntegrationVerify, "sonnet", "high"),
     ];
     for (stage_type, model, effort) in cases {
         assert_eq!(
@@ -56,7 +56,7 @@ fn a_project_key_absent_from_a_present_section_falls_through() {
     let user = UserConfig::default();
     assert_eq!(
         resolve_from(&project, &user, StageType::Standard, None, None),
-        ("sonnet".to_string(), "high".to_string())
+        ("sonnet".to_string(), "medium".to_string())
     );
 }
 
@@ -66,15 +66,15 @@ fn an_out_of_set_project_value_is_ignored() {
     let user = UserConfig::default();
     assert_eq!(
         resolve_from(&project, &user, StageType::Standard, None, None),
-        ("sonnet".to_string(), "high".to_string())
+        ("sonnet".to_string(), "medium".to_string())
     );
 }
 
 #[test]
-fn code_reviewer_defaults_to_opus_high() {
+fn code_reviewer_defaults_to_opus_medium() {
     let (model, effort) =
         resolve_code_reviewer_from(&ModelsConfig::default(), &UserConfig::default());
-    assert_eq!((model.as_str(), effort.as_str()), ("opus", "high"));
+    assert_eq!((model.as_str(), effort.as_str()), ("opus", "medium"));
 }
 
 #[test]
@@ -136,10 +136,10 @@ fn code_reviewer_project_beats_user_beats_default_per_key() {
 }
 
 #[test]
-fn contract_writer_defaults_to_opus_high() {
+fn contract_writer_defaults_to_sonnet_medium() {
     let (model, effort) =
         resolve_contract_writer_from(&ModelsConfig::default(), &UserConfig::default());
-    assert_eq!((model.as_str(), effort.as_str()), ("opus", "high"));
+    assert_eq!((model.as_str(), effort.as_str()), ("sonnet", "medium"));
 }
 
 #[test]
@@ -215,4 +215,27 @@ fn strict_code_reviewer_resolution_reads_both_tiers_and_errors_on_a_bad_file() {
     );
     std::fs::write(work_dir.join("config.toml"), "[models\n").unwrap();
     assert!(resolve_code_reviewer_model_effort(Some(&work_dir)).is_err());
+}
+
+#[test]
+fn parses_all_routing_keys_in_one_project_section() {
+    let project = ModelsConfig::from_section_toml(
+        r#"
+adjudication_model = "opus"
+adjudication_effort = "high"
+adjudication_edit_model = "sonnet"
+adjudication_edit_effort = "medium"
+merge_model = "sonnet"
+merge_effort = "medium"
+standard_code_reviewer_model = "opus"
+"#,
+    )
+    .unwrap();
+    assert_eq!(project.adjudication_model(), Some("opus"));
+    assert_eq!(project.adjudication_effort(), Some("high"));
+    assert_eq!(project.adjudication_edit_model(), Some("sonnet"));
+    assert_eq!(project.adjudication_edit_effort(), Some("medium"));
+    assert_eq!(project.merge_model(), Some("sonnet"));
+    assert_eq!(project.merge_effort(), Some("medium"));
+    assert_eq!(project.standard_code_reviewer_model(), Some("opus"));
 }

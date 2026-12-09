@@ -6,6 +6,7 @@ mod checkout_state;
 pub mod control_paths;
 mod fast_forward;
 pub mod in_progress;
+mod index_conflict;
 mod inputs;
 pub mod lock;
 mod operation;
@@ -31,6 +32,7 @@ pub use in_progress::{
     detect_in_progress_merge_at, detect_in_progress_merge_at_worktree, detect_in_progress_merges,
     git_dir_for_repo_path, merge_head_exists, ActiveMergeState, InProgressMerge, MergeLocation,
 };
+pub use index_conflict::merge_tree_resolving_index;
 pub use inputs::blocked_merge_inputs;
 pub use resolved::{check_resolved_worktree, has_merge_commit_since};
 pub use status::{build_merge_report, check_merge_state, MergeState, MergeStatusReport};
@@ -228,7 +230,7 @@ fn merge_and_advance(
     (old, branch_tip): (&str, &str),
     gate: MergeGate,
 ) -> Result<MergeResult> {
-    let merged_tree = match merge_tree(repo_root, old, branch_tip)? {
+    let merged_tree = match merge_tree_resolving_index(repo_root, old, branch_tip)? {
         TreeMerge::Clean { tree } => tree,
         TreeMerge::Conflict { paths, .. } => {
             return Ok(MergeResult::Conflict {
@@ -337,6 +339,8 @@ pub fn verify_merge_succeeded(
     is_ancestor_of(completed_commit, &branch_ref(target_branch), repo_root)
 }
 
+#[cfg(test)]
+mod index_conflict_contract_tests;
 #[cfg(test)]
 mod landing_contract_tests;
 #[cfg(test)]
