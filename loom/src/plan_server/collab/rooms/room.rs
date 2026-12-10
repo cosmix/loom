@@ -212,7 +212,11 @@ pub(super) fn open(ctx: &PlanContext, conn: &ConnCtx, person: &Person, chat: &st
         let cleared = hosted && inbox::read::mark_chat_read(tx, &person.id, feature, chat)?;
         Ok((snapshot, session, cleared))
     })?;
-    direct(ctx, conn.id, snapshot_frame(ctx, chat, snapshot, session));
+    let frame = snapshot_frame(ctx, chat, snapshot, session.as_deref());
+    direct(ctx, conn.id, frame);
+    if let Some(session) = session {
+        local::send_session_view(ctx, conn.id, chat, &session);
+    }
     if let Some(person) = conn.person.clone().filter(|_| cleared) {
         inbox::after_commit(ctx, person, None);
     }
@@ -224,7 +228,8 @@ pub(super) fn refresh_snapshot(ctx: &PlanContext, chat: &str) -> Result<()> {
         .chat_records()
         .context("Room snapshots require a records store.")?;
     let (snapshot, session) = store.read(|db| views::snapshot(db, chat))?;
-    broadcast(ctx, chat, snapshot_frame(ctx, chat, snapshot, session));
+    let frame = snapshot_frame(ctx, chat, snapshot, session.as_deref());
+    broadcast(ctx, chat, frame);
     Ok(())
 }
 
@@ -232,12 +237,11 @@ fn snapshot_frame(
     ctx: &PlanContext,
     chat: &str,
     mut snapshot: crate::plan_server::wire::chat::RoomSnapshot,
-    session: Option<String>,
+    session: Option<&str>,
 ) -> RoomFrame {
     snapshot.chat.people = local::shown_people(ctx, chat);
-    if let Some((id, live)) = session
-        .as_deref()
-        .and_then(|id| Some((id, ctx.services().bridge()?.chat_snapshot_of(id)?)))
+    if let Some((id, live)) =
+        session.and_then(|id| Some((id, ctx.services().bridge()?.chat_snapshot_of(id)?)))
     {
         for entry in &mut snapshot.turns {
             if let Some(turn) = live

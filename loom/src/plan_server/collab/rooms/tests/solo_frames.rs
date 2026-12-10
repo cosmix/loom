@@ -92,3 +92,38 @@ fn returned_input_reaches_the_holder_only() {
     let taken = snapshot["returned"].as_array();
     assert!(taken.is_none_or(Vec::is_empty), "{snapshot}");
 }
+
+fn session_view(frame: &Value) -> bool {
+    frame["room"] == "turn" && frame["delta"]["op"] == "session"
+}
+
+fn granted(frame: &Value) -> bool {
+    session_view(frame) && frame["delta"]["session"]["fetch_grant"] == true
+}
+
+#[test]
+#[serial_test::serial]
+fn a_reopened_solo_room_hears_the_standing_fetch_grant() {
+    let f = Fixture::solo();
+    let a = Tab::solo(&f.ctx);
+    let (id, session) = f.started_chat(&a, "c1", "look it up");
+    let request = uuid::Uuid::new_v4().to_string();
+    let card = json!({"request_id":request, "tool_name":"WebFetch",
+        "tool_input":{"url":"https://example.invalid/page", "prompt":"summarize"}});
+    f.event(&session, "PermissionRequest", card);
+    a.frame(|v| v["room"] == "prompt");
+    a.send(
+        &f.ctx,
+        json!({"command":"allow_session_fetches","chat":id,"request_id":request,
+            "client_id":"allow"}),
+    );
+    // The grant's own delta has gone out, so none is left to reach the new tab by itself.
+    a.frame(granted);
+    a.queued();
+
+    let reloaded = Tab::solo(&f.ctx);
+    reloaded.open(&f.ctx, &id);
+    let heard = reloaded.queued();
+    assert!(heard.iter().any(granted), "{heard:?}");
+    assert!(!a.queued().iter().any(session_view));
+}
