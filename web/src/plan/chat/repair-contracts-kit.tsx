@@ -74,7 +74,6 @@ export function waitingSessionFrame(feature: string): Obj {
       session: { ...base.session, state: "permission", feature },
       turns: [{ ...base.turns[0], id: "t1", open: true, changed_files: [], items }],
       queue: [],
-      previous: null,
     }),
   };
 }

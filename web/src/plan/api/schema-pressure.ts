@@ -31,6 +31,7 @@ export const pressureOptionsSchema = z.strictObject({
   codex_models: z.array(z.string()),
   codex_efforts: z.array(z.string()),
   running: z.boolean(),
+  pauses_chats: z.boolean(),
   config_block: configBlockSchema.nullable(),
 });
 export const codexStatusSchema = z.strictObject({

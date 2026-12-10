@@ -43,6 +43,7 @@ fn post(chat: Option<&str>, client: &str, text: &str, claude: bool) -> Value {
 mod addressing;
 mod files;
 mod harness;
+mod hosted_room_commands;
 
 mod isolation;
 mod last_line;
@@ -56,4 +57,5 @@ mod solo_contracts;
 mod solo_frames;
 mod solo_pressure;
 mod solo_restart;
+mod solo_room_commands;
 mod solo_twins;

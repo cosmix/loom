@@ -96,7 +96,7 @@ describe("AddToChat", () => {
       state: "idle",
       feature: "alpha",
     });
-    store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+    store.set(snapshotAtom, { session, turns: [], queue: [] });
     store.set(screenAtom, { feature: null, plan: null });
     const { container } = mount(store);
     expect(container.textContent).toBe("");
@@ -115,12 +115,7 @@ describe("AddToChat", () => {
       feature: "alpha",
     });
     store.set(screenAtom, { feature: null, plan: null });
-    store.set(snapshotAtom, {
-      session: null,
-      turns: [],
-      queue: [],
-      previous: { session, turns: [] },
-    });
+    store.set(snapshotAtom, { session, turns: [], queue: [] });
     mount(store);
     expect(screen.getByRole("button", { name: "Add to chat" })).toBeTruthy();
     cleanup();
@@ -130,7 +125,6 @@ describe("AddToChat", () => {
       session: { ...session, state: "idle" },
       turns: [],
       queue: [],
-      previous: null,
     });
     const { container } = mount(store);
     expect(container.textContent).toBe("");

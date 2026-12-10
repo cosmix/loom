@@ -406,7 +406,7 @@ describe("a session that is no chat of the list", () => {
     await list();
     const parsed = chatSnapshotSchema.parse(fixture);
     const session = { ...parsed.session!, feature: "demo", name: "Write section 06" };
-    const snapshot = { ...parsed, session, previous: null };
+    const snapshot = { ...parsed, session };
     act(() =>
       applySessionFrame(
         store,
@@ -441,7 +441,7 @@ describe("a session that is no chat of the list", () => {
         {
           frame: "session_snapshot",
           session_id: session.id,
-          snapshot: { ...parsed, session, previous: null },
+          snapshot: { ...parsed, session },
         },
         (state) => state,
       ),

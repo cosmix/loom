@@ -60,7 +60,7 @@ function session(state: Session["state"]): Session {
 
 function storeWith(state: Session["state"], turns: Turn[] = []) {
   const store = storeFor();
-  store.set(snapshotAtom, { session: session(state), turns, queue: [], previous: null });
+  store.set(snapshotAtom, { session: session(state), turns, queue: [] });
   return store;
 }
 
@@ -117,7 +117,7 @@ const CLOSING_BLOCK = JSON.stringify({
 const SECTION_04 = "doc/product/demo/section_04.md";
 
 /** The ended chat: one talk turn, then the closing turn with its prompt, an edit and the reply. */
-function endedChat(): NonNullable<ChatSnapshot["previous"]> {
+function endedChat(): { session: Session; turns: Turn[] } {
   const talk = turn(
     [
       userItem("u1", "Settle how a chat ends."),
@@ -155,7 +155,7 @@ function endedChat(): NonNullable<ChatSnapshot["previous"]> {
 }
 
 it("an ended chat shows what it left behind and never the closing prompt", () => {
-  const { log } = mount([], { session: null, turns: [], previous: endedChat() });
+  const { log } = mount([], endedChat());
   const shown = log.textContent ?? "";
   expect(shown).toContain("Settle how a chat ends.");
   expect(shown).toContain("Noted, the removal stays a step in the plan.");

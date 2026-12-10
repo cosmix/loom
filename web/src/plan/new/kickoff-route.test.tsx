@@ -62,7 +62,7 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "Start the conversation" }));
   expect(socket.send).toHaveBeenCalledWith(expect.objectContaining({ command: "start", offer }));
   await act(async () => {
-    socket.receive(sessionSnapshotFrame({ session, turns: [], queue: [], previous: null }));
+    socket.receive(sessionSnapshotFrame({ session, turns: [], queue: [] }));
     socket.result();
   });
 });
@@ -214,7 +214,6 @@ it("recognizes the addressed kickoff before its shape arrives and consumes live 
         session: { ...session, state: "ended" },
         turns: [],
         queue: [],
-        previous: null,
       }),
     ),
   );

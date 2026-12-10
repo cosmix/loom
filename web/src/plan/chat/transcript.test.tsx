@@ -235,16 +235,6 @@ it("tool input with U+202E shows the marker", () => {
   expect(log.textContent).not.toContain("\u202E");
 });
 
-it("previous chat precedes the divider and current turns", () => {
-  const previous = {
-    session: fixture.previous!.session,
-    turns: [turn([item("text", { markdown: "Previous reply" })], { open: false })],
-  };
-  const { log } = mount([item("text", { markdown: "Current reply" })], { previous });
-  expect(log.textContent).toMatch(/Previous reply[\s\S]*Chat ended at[\s\S]*Current reply/);
-  expect(within(log).getByText("Previous reply").closest('[aria-live="off"]')).not.toBeNull();
-});
-
 it("ended tools fold while errors remain visible", () => {
   const tools = ["doc/a.md", "doc/b.md", "doc/a.md"].map((path, index) =>
     item("tool", {
@@ -349,20 +339,4 @@ it("subagent rows render once under their Agent", () => {
 it("rewritten literal autolink keeps its full address", () => {
   const { log } = mount([item("text", { markdown: "Write to a@b.com today" })]);
   expect(log.textContent).toContain("Write to a@b.com today");
-});
-
-it("session divider shows the end time, or no time when it is unparsable", () => {
-  const session = fixture.previous!.session;
-  const previous = (state_since: string) => ({
-    session: { ...session, state_since },
-    turns: [turn([item("text", { markdown: "Previous reply" })], { open: false })],
-  });
-  const first = mount([], { previous: previous("2026-03-01T14:03:22Z") });
-  const line = within(first.log).getByText(/^Chat ended at \d{2}:\d{2}$/);
-  // A centred line between two hairlines, drawn by its class (chat-notices.css), no utilities.
-  expect(line.closest(".chat-session-divider")).not.toBeNull();
-  cleanup();
-  const second = mount([], { previous: previous("not a time") });
-  expect(within(second.log).getByText("Chat ended")).toBeTruthy();
-  expect(second.log.textContent).not.toMatch(/NaN/);
 });

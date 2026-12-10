@@ -45,7 +45,7 @@ function harness(live: SessionView | null) {
   const store = createStore();
   store.set(planSocketAtom, fake.socket);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  store.set(snapshotAtom, { session: live, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: live, turns: [], queue: [] });
   const sent = (index = 0) => fake.send.mock.calls[index]![0] as Record<string, unknown>;
   const settle = () => {
     fake.send.mock.calls.forEach(([message]) => {

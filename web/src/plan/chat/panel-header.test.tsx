@@ -130,7 +130,6 @@ it.each(subLines)("the head's sub-line for %s shows %s", (state, words) => {
   store.set(snapshotAtom, {
     ...snapshot,
     session: { ...snapshot.session!, kind: "authoring", state, failure: null },
-    previous: null,
   });
   const { container } = mount(store);
   const sub = container.querySelector<HTMLElement>("header .chat-head-sub .chat-state-row");

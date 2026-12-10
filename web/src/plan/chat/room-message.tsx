@@ -112,7 +112,7 @@ export function RoomMessage({
             <Untrusted text={author.display_name} />
           </strong>
         )}
-        {to_claude && <span className="chat-room-address">to Claude</span>}
+        {people && to_claude && <span className="chat-room-address">to Claude</span>}
         {!continues && <MessageTime at={at} />}
       </header>
       <div className="chat-room-message-body">

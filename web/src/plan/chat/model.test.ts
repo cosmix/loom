@@ -59,7 +59,6 @@ it("snapshot replaces state", () => {
     session: null,
     turns: [],
     queue: [],
-    previous: initial().previous,
   };
 
   seed(store, replacement);
@@ -150,66 +149,6 @@ it("queue", () => {
   expect(store.get(queueAtom)).toEqual(queue);
 });
 
-it("cleared", () => {
-  const store = createStore();
-  seed(store);
-
-  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
-
-  expect(store.get(snapshotAtom)).toEqual({
-    session: null,
-    turns: [],
-    queue: [],
-    previous: { session: initial().session, turns: initial().turns },
-  });
-});
-
-it("previous kept until first item", () => {
-  const store = createStore();
-  seed(store);
-  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
-  applyChatFrame(
-    store,
-    sessionDeltaFrame({ op: "session", session: { ...initial().session!, id: "next" } }),
-  );
-  applyChatFrame(store, sessionDeltaFrame({ op: "turn_added", turn: turn() }));
-  expect(store.get(snapshotAtom).previous).toEqual({
-    session: initial().session,
-    turns: initial().turns,
-  });
-
-  applyChatFrame(store, sessionDeltaFrame({ op: "item_added", turn_id: "new-turn", item: user() }));
-
-  expect(store.get(snapshotAtom).previous).toBeNull();
-});
-
-it("cleared then a new session keeps the old chat as previous", () => {
-  const store = createStore();
-  seed(store);
-
-  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
-  applyChatFrame(
-    store,
-    sessionDeltaFrame({ op: "session", session: { ...initial().session!, id: "next" } }),
-  );
-
-  expect(store.get(snapshotAtom)).toEqual({
-    session: { ...initial().session!, id: "next" },
-    turns: [],
-    queue: [],
-    previous: { session: initial().session, turns: initial().turns },
-  });
-});
-
-it("a turn arriving with its first item removes previous", () => {
-  const store = createStore();
-  seed(store, { ...initial(), turns: [] });
-
-  applyChatFrame(store, sessionDeltaFrame({ op: "turn_added", turn: turn([user()]) }));
-
-  expect(store.get(snapshotAtom).previous).toBeNull();
-});
-
 it("two pending permissions oldest first", () => {
   const store = createStore();
   const permission: Extract<Item, { type: "permission" }> = {
@@ -244,16 +183,22 @@ it("subscriptions follow socket replacement and preserve state until the resync 
   const dispose = installChatSubscription(store);
   first.receive({ type: "chat", ...sessionSnapshotFrame(initial()) });
   const second = socketHarness(store);
-  first.receive({ type: "chat", ...sessionDeltaFrame({ op: "cleared" }) });
+  first.receive({
+    type: "chat",
+    ...sessionDeltaFrame({
+      op: "queue",
+      queue: [{ id: "late", first_line: "Late", text: "Late" }],
+    }),
+  });
   second.resync();
   expect(store.get(snapshotAtom)).toEqual(initial());
 
   second.receive({
     type: "chat",
-    ...sessionSnapshotFrame({ session: null, turns: [], queue: [], previous: null }),
+    ...sessionSnapshotFrame({ session: null, turns: [], queue: [] }),
   });
 
-  expect(store.get(snapshotAtom)).toEqual({ session: null, turns: [], queue: [], previous: null });
+  expect(store.get(snapshotAtom)).toEqual({ session: null, turns: [], queue: [] });
   dispose();
   second.receive({ type: "chat", ...sessionSnapshotFrame(initial()) });
   expect(store.get(sessionAtom)).toBeNull();

@@ -141,8 +141,17 @@ it("a read-only solo browser's box is off, says who holds authoring and posts no
   await openChat(store, WORKING);
   const input = await box();
   expect(input.disabled).toBe(true);
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Attach" }).disabled).toBe(true);
+  const attach = screen.getByRole("button", { name: "Attach" });
+  expect(attach.getAttribute("aria-disabled")).toBe("true");
+  expect(attach.hasAttribute("disabled")).toBe(false);
   expect(await screen.findByText("Dana holds authoring")).toBeTruthy();
+  const described = attach.getAttribute("aria-describedby")?.split(" ") ?? [];
+  expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+    "Dana holds authoring",
+  );
+  fireEvent.pointerDown(attach, { button: 0, ctrlKey: false });
+  fireEvent.click(attach);
+  expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.keyDown(input, { key: "Enter" });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(posts(fake)).toEqual([]);

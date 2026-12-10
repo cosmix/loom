@@ -490,53 +490,5 @@
       "first_line": "Review the next section.",
       "text": "Review the next section.\nCheck its dependencies."
     }
-  ],
-  "previous": {
-    "session": {
-      "id": "00000000-0000-4000-8000-000000000002",
-      "kind": "authoring",
-      "state": "failed",
-      "name": "Planning session",
-      "model": "claude-sonnet",
-      "socket": "session.sock",
-      "holder": "Alex",
-      "away_until": null,
-      "queued": 0,
-      "started_at": "2026-10-17T08:00:00Z",
-      "state_since": "2026-10-17T08:10:00Z",
-      "working_since": null,
-      "last_activity": "2026-10-17T08:11:00Z",
-      "failure": {
-        "kind": "died",
-        "message": "The session process exited."
-      },
-      "offer": null,
-      "feature": null,
-      "plan": null,
-      "fetch_grant": false
-    },
-    "turns": [
-      {
-        "id": "t1",
-        "started_at": "2026-10-17T08:01:00Z",
-        "duration_ms": 42000,
-        "open": false,
-        "tokens": {
-          "input": 1200,
-          "cache_write": 100,
-          "cache_read": 300,
-          "output": 450
-        },
-        "items": [],
-        "changed_files": [
-          {
-            "path": "doc/plans/bridge.md",
-            "before_hash": "a1b2c3d4",
-            "by_tool": true
-          }
-        ],
-        "summaries_rebuilding": []
-      }
-    ]
-  }
+  ]
 }

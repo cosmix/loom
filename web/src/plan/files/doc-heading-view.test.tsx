@@ -365,7 +365,7 @@ describe("FileDocHeading", () => {
       state: "idle",
       feature: "alpha",
     });
-    store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+    store.set(snapshotAtom, { session, turns: [], queue: [] });
     store.set(screenAtom, { feature: null, plan: null });
     mount(makeDoc(), store);
 

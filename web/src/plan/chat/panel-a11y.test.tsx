@@ -53,7 +53,7 @@ const openSheet = () => fireEvent.click(screen.getByRole("button", { name: /^Ope
 
 function concluded(state: "idle" | "ended") {
   const { session } = chatSnapshotSchema.parse(fixture);
-  return { session: { ...session!, state, failure: null }, turns: [], queue: [], previous: null };
+  return { session: { ...session!, state, failure: null }, turns: [], queue: [] };
 }
 
 it("a new permission request is announced with the side panel shown or the sheet closed", async () => {
@@ -120,7 +120,6 @@ it("a failed or ended chat is announced with the side panel shown", () => {
         session: { ...session!, state, failure: { kind: "died", message: "gone" } },
         turns: [],
         queue: [],
-        previous: null,
       }),
     );
   set("failed");
@@ -157,7 +156,6 @@ it("the head has no menu in any state: ending a chat is New chat", () => {
         session: { ...session!, state, failure: null },
         turns: [],
         queue: [],
-        previous: null,
       }),
     );
   const { container } = mount(store);

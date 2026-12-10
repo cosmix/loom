@@ -110,14 +110,8 @@ function MessageControls({ source, turn }: { source: string; turn: Turn }): JSX.
   );
 }
 
-function OpeningLabel({ turn }: { turn: Turn }): JSX.Element {
-  const snapshot = useAtomValue(snapshotAtom);
-  const matches = (entry: Turn) => entry.id === turn.id && entry.started_at === turn.started_at;
-  const session = snapshot.turns.some(matches)
-    ? snapshot.session
-    : snapshot.previous?.turns.some(matches)
-      ? snapshot.previous.session
-      : snapshot.session;
+function OpeningLabel(): JSX.Element {
+  const { session } = useAtomValue(snapshotAtom);
   const brief = useSessionBrief(session?.id ?? null);
   if (session && brief.status === "ready") return <Untrusted text={brief.brief.label} />;
   // Inline text, never a block: this sits in a message header, and a placeholder taller than the
@@ -156,7 +150,7 @@ function OpeningItem({ item, turn }: { item: ItemOf<"user">; turn: Turn }): JSX.
     <div className="chat-user chat-opening">
       <p className="chat-opening-line">
         <span>
-          <OpeningLabel turn={turn} />
+          <OpeningLabel />
         </span>
         <button
           type="button"

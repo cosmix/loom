@@ -133,7 +133,6 @@ it("the product overview holds Settle all specs back while a team drafts, then o
     session: sessionViewSchema.parse({ ...snapshotFixture.session, id: "draft" }),
     turns: [],
     queue: [],
-    previous: null,
   });
   store.set(draftTeamAtom, {
     session: "draft",

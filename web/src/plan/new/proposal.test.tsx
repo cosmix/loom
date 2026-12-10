@@ -36,7 +36,7 @@ function proposalStore() {
   store.set(youAtom, hello.you);
   store.set(authoringAtom, { holder: { ...hello.you, away_since: null, frees_at: null } });
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   return store;
 }
 
@@ -205,7 +205,7 @@ it("confirming a kickoff names its session", async () => {
     feature: null,
     plan: null,
   };
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   const fake = fakePlanSocket();
   store.set(planSocketAtom, fake.socket);
   const view = (target: string | null) => (

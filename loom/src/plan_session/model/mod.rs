@@ -251,20 +251,12 @@ pub struct QueuedMessage {
     pub text: Option<String>,
 }
 
-/// A completed chat retained alongside the current session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct EndedChat {
-    pub session: SessionView,
-    pub turns: Vec<Turn>,
-}
-
 /// The complete chat state sent to a browser.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatSnapshot {
     pub session: Option<SessionView>,
     pub turns: Vec<Turn>,
     pub queue: Vec<QueuedMessage>,
-    pub previous: Option<EndedChat>,
 }
 
 /// An incremental change to the chat state.
@@ -300,7 +292,6 @@ pub enum ChatDelta {
     Queue {
         queue: Vec<QueuedMessage>,
     },
-    Cleared,
 }
 
 #[cfg(test)]

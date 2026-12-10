@@ -137,15 +137,14 @@ it.each([
   expect(within(panel()).getByText("Composer")).toBeTruthy();
 });
 
-it("a pressure test concluded into `previous` leaves another plan's screen a composer", () => {
+it("a concluded pressure test leaves another plan's screen a composer", () => {
   const { store } = setup("/files", null);
   const ended = session({ kind: "pressure", feature: null, plan: "solo", state: "ended" });
   act(() =>
     store.set(snapshotAtom, {
-      session: null,
+      session: ended,
       turns: [],
       queue: [],
-      previous: { session: ended, turns: [] },
     }),
   );
   expect(within(panel()).getByText("Composer")).toBeTruthy();
@@ -153,10 +152,9 @@ it("a pressure test concluded into `previous` leaves another plan's screen a com
   const own = setup("/plans/solo", null);
   act(() =>
     own.store.set(snapshotAtom, {
-      session: null,
+      session: ended,
       turns: [],
       queue: [],
-      previous: { session: ended, turns: [] },
     }),
   );
   expect(within(panel()).getByRole("log")).toBeTruthy();

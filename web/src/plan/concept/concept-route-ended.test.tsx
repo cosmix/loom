@@ -31,7 +31,7 @@ describe("a chat that belongs to another screen", () => {
     const { store } = renderAt("/f/demo/product", (setup) => {
       canAuthor(setup);
       const open = { ...session, state: "idle" as const };
-      setup.set(snapshotAtom, { session: open, turns: [], queue: [], previous: null });
+      setup.set(snapshotAtom, { session: open, turns: [], queue: [] });
       setup.set(screenAtom, { feature: "demo", plan: null });
     });
     const column = await readingColumn();
@@ -44,12 +44,7 @@ describe("a chat that belongs to another screen", () => {
     expect(screen.queryByText(HINT)).toBeNull();
 
     const ended = { ...session, state: "ended" as const };
-    store.set(snapshotAtom, {
-      session: null,
-      turns: [],
-      queue: [],
-      previous: { session: ended, turns: [] },
-    });
+    store.set(snapshotAtom, { session: ended, turns: [], queue: [] });
     fireEvent.keyDown(column, { key: "a" });
     await waitFor(() => expect(store.get(pendingAttachmentsAtom)).toHaveLength(1));
     expect(screen.getByText(HINT)).toBeTruthy();

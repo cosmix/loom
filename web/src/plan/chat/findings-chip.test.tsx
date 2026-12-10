@@ -65,7 +65,6 @@ function snapshot(h: Harness, items: Item[]) {
         session: { ...initial.session!, state: "working" },
         turns: [{ ...initial.turns[0], open: true, items }],
         queue: [],
-        previous: null,
       }),
     ),
   );

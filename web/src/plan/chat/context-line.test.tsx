@@ -23,7 +23,7 @@ function mount(path: string, state: "idle" | "ended" | null = null) {
   const session = state
     ? { ...chatSnapshotSchema.parse(fixture).session!, state, feature: "atlas" }
     : null;
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   const router = createMemoryRouter(
     [
       {

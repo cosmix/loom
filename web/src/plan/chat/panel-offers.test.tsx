@@ -74,7 +74,6 @@ function mount(session = running as typeof running | null, selectedOffer = offer
     session,
     turns: session ? wroteTurns : [],
     queue: [],
-    previous: null,
   });
   render(
     <Provider store={store}>
@@ -149,7 +148,6 @@ it("an offer with a chat running asks, ends it, waits, then starts", async () =>
       session: { ...running, state: "ended" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   await act(async () => {});
@@ -202,7 +200,6 @@ it("losing the start race after ending names the holder in the panel", async () 
       session: { ...running, state: "ended", holder: "Alex" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   await act(async () => {});

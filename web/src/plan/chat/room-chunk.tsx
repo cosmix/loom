@@ -3,10 +3,10 @@ import { lazy, Suspense, useState } from "react";
 import { ErrorBoundary } from "@/aurora-ui/feedback/ErrorBoundary";
 import { LoadState } from "@/plan/ui/load-state";
 
-// The room's transcript, chats list and composer are a separate chunk: solo never mounts them, and
-// they kept plan.js over vite's 500 kB chunk warning. The list is the hosted panel's default view,
-// so the body says it is loading and says when it failed; revisit this split if the first paint
-// below the head must not wait for the chunk.
+// The room's transcript, chats list and composer are a separate chunk, mounted by the hosted and the
+// solo panel alike on every feature screen, so plan.js does not carry them. A feature's panel opens
+// on the list or the new chat, so the body says it is loading and says when it failed; revisit
+// this split if the first paint below the head must not wait for the chunk.
 const load = () => lazy(() => import("./room-content"));
 
 /**

@@ -104,7 +104,7 @@ function hello(): Obj & { server: Obj } {
 
 function snapshot(session: Obj | null, turns: Obj[] = []): Obj {
   const base = structuredClone(snapshotFixture);
-  const fields = { ...base, session, turns, queue: [], previous: null };
+  const fields = { ...base, session, turns, queue: [] };
   return { type: "chat", ...sessionSnapshotFrame(fields) };
 }
 

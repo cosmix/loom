@@ -39,7 +39,7 @@ function view(store: Store, kind: ViewedKind, path: string) {
 function mount(kind: ViewedKind, path: string, open: Record<string, number>) {
   const store = createStore();
   view(store, kind, path);
-  store.set(snapshotAtom, { session: null, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: null, turns: [], queue: [] });
   store.set(openQuestionsAtom, open);
   render(
     <Provider store={store}>

@@ -29,7 +29,7 @@ async function connect() {
   socket.open();
   socket.receiveJson(hello);
   const session = { ...snapshot.session, state: "idle", queued: 0 };
-  const idle = { ...snapshot, session, turns: [], queue: [], previous: null };
+  const idle = { ...snapshot, session, turns: [], queue: [] };
   socket.receiveJson({
     type: "chat",
     frame: "session_snapshot",

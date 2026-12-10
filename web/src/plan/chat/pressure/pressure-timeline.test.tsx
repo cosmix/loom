@@ -28,7 +28,6 @@ function mount(run: PressureRunView, snapshot: Partial<ChatSnapshot> = {}) {
   store.set(snapshotAtom, {
     ...fixture,
     session: null,
-    previous: null,
     queue: [],
     turns: [],
     ...snapshot,

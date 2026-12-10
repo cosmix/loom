@@ -264,7 +264,6 @@ describe("MoveIntoFeatureDialog", () => {
         session: { ...current, state: "ended" },
         turns: [],
         queue: [],
-        previous: null,
       });
     });
     fireEvent.click(confirmButton());

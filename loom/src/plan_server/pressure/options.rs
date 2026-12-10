@@ -8,6 +8,7 @@ use crate::claude::CLAUDE_MODELS;
 use crate::cli::types_pressure::PressureModelFlags;
 use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
 use crate::models::stage::ALLOWED_REASONING_EFFORTS;
+use crate::plan_server::collab::rooms::room_for_session;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::wire::pressure::{
@@ -63,8 +64,19 @@ fn options_with_prerequisites(
         codex_models: strings(CODEX_MODELS),
         codex_efforts: strings(CODEX_EFFORTS),
         running,
+        pauses_chats: pauses_chats(ctx),
         config_block: config_block(ctx.runtime()),
     }
+}
+
+/// The run pauses every live authoring session (`PressureSessions::pause_authoring`) and ends
+/// the ones that are no room (`driver::chat`), so only a room's session is a chat it pauses.
+fn pauses_chats(ctx: &PlanContext) -> bool {
+    let Some(runs) = ctx.services().pressure_runs() else {
+        return false;
+    };
+    let live = runs.sessions.live_authoring();
+    live.iter().any(|id| room_for_session(ctx, id).is_some())
 }
 
 /// The persisted block every planning launch waits on; an unreadable block fails closed.

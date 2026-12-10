@@ -16,18 +16,7 @@ type Options = {
 export function useTurnSections(turn: Turn, { sessionId, enabled = true }: Options = {}) {
   const snapshot = useAtomValue(snapshotAtom);
   const epoch = useAtomValue(connectionEpochAtom);
-  const matches = (entry: Turn) => entry.id === turn.id && entry.started_at === turn.started_at;
-  // Turn ids and start times can repeat across sessions, so object identity decides first.
-  const snapshotSession = snapshot.turns.includes(turn)
-    ? snapshot.session?.id
-    : snapshot.previous?.turns.includes(turn)
-      ? snapshot.previous.session.id
-      : snapshot.turns.some(matches)
-        ? snapshot.session?.id
-        : snapshot.previous?.turns.some(matches)
-          ? snapshot.previous.session.id
-          : snapshot.session?.id;
-  const session = sessionId ?? snapshotSession;
+  const session = sessionId ?? snapshot.session?.id;
   const [result, setResult] = useState<{
     key: string;
     files?: TurnSectionsResponse["files"];

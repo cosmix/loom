@@ -44,7 +44,7 @@ function mount(
   const store = createStore();
   store.set(viewedDocumentAtom, { kind, path, name: "page" });
   const session = state ? { ...chatSnapshotSchema.parse(fixture).session!, state } : null;
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   render(
     <Provider store={store}>
       <ContextPrompts />

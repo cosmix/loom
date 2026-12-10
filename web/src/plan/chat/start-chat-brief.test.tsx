@@ -56,7 +56,6 @@ it("an open Brief outlives the Starting row, and closing it lands on the panel h
       session: { ...session, state: "working" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   // The session started: the row and its link are gone, the dialog being read is not.

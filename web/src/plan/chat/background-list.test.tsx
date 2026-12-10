@@ -49,7 +49,6 @@ function idleChat(): Obj {
       session,
       turns: [],
       queue: [],
-      previous: null,
     }),
   };
 }

@@ -42,7 +42,6 @@ function chat(id: string): Obj {
       session,
       turns: [],
       queue: [],
-      previous: null,
     }),
   };
 }

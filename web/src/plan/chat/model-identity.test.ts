@@ -56,7 +56,7 @@ const queuedYes = { id: "q", first_line: "yes", text: "yes" };
 
 function seed(store: Store, items: Item[]): void {
   const turn = { ...initial.turns[0], items };
-  const snapshot = { ...initial, turns: [turn], queue: [], previous: null };
+  const snapshot = { ...initial, turns: [turn], queue: [] };
   applyChatFrame(store, sessionSnapshotFrame(snapshot));
 }
 function deliver(store: Store, item: UserItem): void {

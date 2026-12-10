@@ -36,8 +36,7 @@ export function took(ms: number): string {
 /** The turns of the step's session, while the chat snapshot still holds them. */
 function sessionTurns(snapshot: ChatSnapshot, sessionId: string | null): Turn[] | null {
   if (sessionId === null) return null;
-  if (snapshot.session?.id === sessionId) return snapshot.turns;
-  return snapshot.previous?.session.id === sessionId ? snapshot.previous.turns : null;
+  return snapshot.session?.id === sessionId ? snapshot.turns : null;
 }
 
 function turnTokens(turns: Turn[]): number {

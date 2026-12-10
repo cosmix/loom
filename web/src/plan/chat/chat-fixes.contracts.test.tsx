@@ -65,7 +65,6 @@ it("an opening shows its label and hides the prompt until Show", () => {
   const store = createStore();
   store.set(snapshotAtom, {
     ...snapshot,
-    previous: null,
     queue: [],
     session: { ...snapshot.session!, state: "working" },
     turns: [turn([opening])],

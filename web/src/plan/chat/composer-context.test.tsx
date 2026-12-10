@@ -19,6 +19,7 @@ import {
 import { bindAttachedSession, contextWish } from "./context-attach";
 import { draftAtom } from "./drafts";
 import { snapshotAtom } from "./model";
+import { sessionSnapshotsAtom } from "./room-model";
 import { screenAtom } from "./screen";
 import { contextDismissedAtom, viewedDocumentAtom } from "./viewed-document";
 
@@ -95,7 +96,7 @@ it("a chat started by the message is told once, and a fresh chat after it is tol
   expect(pathsAt(h, 1)).toEqual([]);
 
   // The chat ends, and the next message starts another one.
-  act(() => h.store.set(snapshotAtom, (s) => ({ ...s, session: null })));
+  act(() => h.store.set(sessionSnapshotsAtom, new Map()));
   await deliver(h, hook, "Next chat");
   expect(sentAt(h, 2).command).toBe("start");
   expect(pathsAt(h, 2)).toEqual([pathOf("05")]);

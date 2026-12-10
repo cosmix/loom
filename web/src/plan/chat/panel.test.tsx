@@ -173,7 +173,7 @@ it("New chat after a pressure run draws the empty headline alone, with no pressu
   const store = storeFor();
   const { session } = chatSnapshotSchema.parse(fixture);
   const run = { ...session!, kind: "pressure", state: "ended" as const, failure: null };
-  store.set(snapshotAtom, { session: run, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: run, turns: [], queue: [] });
   store.set(clearedChatAtom, run.id);
   mount(store);
   const panel = screen.getByRole("complementary", { name: "Chat" });
@@ -415,7 +415,7 @@ it("the sheet button's name carries the session state", () => {
   const store = storeFor();
   const { session } = chatSnapshotSchema.parse(fixture);
   const working = { ...session!, state: "working" as const };
-  store.set(snapshotAtom, { session: working, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: working, turns: [], queue: [] });
   mount(store);
   expect(screen.getByRole("button", { name: "Open chat, Working" })).toBeTruthy();
 });

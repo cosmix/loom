@@ -39,7 +39,7 @@ function mount({
   const store = storeFor();
   const socket = chatSocket();
   store.set(planSocketAtom, socket.socket);
-  store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns: [], queue: [] });
   store.set(kickoffAtom, view);
   store.set(kickoffSessionAtom, tab);
   store.set(projectAtom, { checklists, standalone: [], moves: [] });

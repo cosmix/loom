@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { initClient } from "@/plan/api/client";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
@@ -23,6 +23,11 @@ type Gate = (text: string, attachments: Attachment[], commands: CommandsView) =>
 
 const SESSION_ID = snapshotFixture.session.id;
 
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
+
 let disposers: Array<() => void> = [];
 
 function json(body: unknown, status = 200): Response {
@@ -43,7 +48,7 @@ function idleSnapshot(): Obj {
   const base = structuredClone(snapshotFixture);
   const held = { state: "idle", holder: helloFixture.you.name, queued: 0 };
   const session = { ...base.session, ...held, feature: null, plan: null };
-  const snapshot = { ...base, session, turns: [], queue: [], previous: null };
+  const snapshot = { ...base, session, turns: [], queue: [] };
   return { type: "chat", frame: "session_snapshot", session_id: session.id, snapshot };
 }
 

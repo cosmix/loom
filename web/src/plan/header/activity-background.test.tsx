@@ -24,7 +24,6 @@ async function mountPill(state: "working" | "idle", compact = false) {
   const store = createStore();
   store.set(snapshotAtom, {
     ...fixture,
-    previous: null,
     queue: [],
     turns: [],
     session: { ...fixture.session!, state },

@@ -14,6 +14,7 @@ import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { runStripSchema } from "@/plan/api/schema-run";
 import { summaryPanelSchema } from "@/plan/api/schema-summaries";
 import { snapshotAtom } from "@/plan/chat/model";
+import { sessionSnapshotsAtom } from "@/plan/chat/room-model";
 import { runStripAtom } from "@/plan/run/use-run";
 import { panelLoadAtom, useSummaryFeed, type PanelLoad } from "@/plan/summaries/state";
 
@@ -90,7 +91,7 @@ afterEach(() => {
   cleanup();
   getDefaultStore().set(runStripAtom, null);
   getDefaultStore().set(panelLoadAtom, { status: "loading" });
-  getDefaultStore().set(snapshotAtom, { session: null, turns: [], queue: [], previous: null });
+  getDefaultStore().set(sessionSnapshotsAtom, new Map());
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -288,7 +289,7 @@ describe("a waiting session's row", () => {
       feature: "atlas",
       plan: null,
     });
-    getDefaultStore().set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+    getDefaultStore().set(snapshotAtom, { session, turns: [], queue: [] });
     const dialog = await openWaiting(waiting(false));
     const link = within(dialog).getByRole("link", { name: /Write section 2/ });
     expect(link.getAttribute("href")).toBe("/f/atlas");

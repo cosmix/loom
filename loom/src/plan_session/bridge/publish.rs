@@ -86,7 +86,7 @@ impl Session {
 
     pub(super) fn publish_queue(&self, step: &mut Step) {
         if step.chat {
-            let queue = self.queue_view(true);
+            let queue = self.queue_view();
             step.delta(&self.id, ChatDelta::Queue { queue });
         }
     }
@@ -101,11 +101,11 @@ impl Session {
         turns
     }
 
-    pub(super) fn queue_view(&self, for_holder: bool) -> Vec<QueuedMessage> {
+    pub(super) fn queue_view(&self) -> Vec<QueuedMessage> {
         let entry = |queued: &Queued| QueuedMessage {
             id: queued.id.clone(),
             first_line: first_line(&queued.user_text),
-            text: for_holder.then(|| queued.user_text.clone()),
+            text: Some(queued.user_text.clone()),
         };
         self.flow.delivery.queue.iter().map(entry).collect()
     }
@@ -134,8 +134,7 @@ impl Bridge {
         (!session.kind.is_background()).then(|| ChatSnapshot {
             session: Some(session.view()),
             turns: session.turns(),
-            queue: session.queue_view(true),
-            previous: None,
+            queue: session.queue_view(),
         })
     }
 }

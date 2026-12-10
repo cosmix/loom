@@ -290,7 +290,7 @@ impl Worker {
                     .entry((session.into(), turn_id.clone()))
                     .or_insert_with(Instant::now);
             }
-            ChatDelta::Queue { .. } | ChatDelta::Cleared => return Ok(()),
+            ChatDelta::Queue { .. } => return Ok(()),
             _ => {}
         }
         room::conversation(

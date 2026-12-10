@@ -16,5 +16,6 @@
   "codex_models": ["gpt-6.1-terra"],
   "codex_efforts": ["medium", "high"],
   "running": false,
+  "pauses_chats": false,
   "config_block": null
 }

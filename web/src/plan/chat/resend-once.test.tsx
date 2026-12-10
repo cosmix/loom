@@ -66,7 +66,6 @@ function snapshot(h: Harness, items: Item[]) {
       session: { ...initial.session!, state: "working" },
       turns: [{ ...initial.turns[0], open: true, items }],
       queue: [],
-      previous: null,
     }),
   );
 }
@@ -369,25 +368,6 @@ it("an undelivered message offers Resend while nobody holds authoring, as the co
   snapshot(h, [lost()]);
   act(() => h.store.set(authoringAtom, { holder: null }));
   expect(resends()).toHaveLength(1);
-});
-
-it("no Resend on an undelivered message of the previous chat", () => {
-  const h = setup("working");
-  mount(h.store, panel);
-  h.receive(
-    "chat",
-    sessionSnapshotFrame({
-      session: null,
-      turns: [],
-      queue: [],
-      previous: {
-        session: initial.session!,
-        turns: [{ ...initial.turns[0], open: false, items: [lost()] }],
-      },
-    }),
-  );
-  expect(screen.getByText("Not delivered")).toBeTruthy();
-  expect(resends()).toHaveLength(0);
 });
 
 it("no Resend on the server's offer message", () => {

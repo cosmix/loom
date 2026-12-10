@@ -138,7 +138,7 @@ it("leaves the kickoff session unset and waits for none on a follow-up", async (
   go();
   h.accept();
   await act(async () => {});
-  act(() => h.store.set(snapshotAtom, { session, turns: [], queue: [], previous: null }));
+  act(() => h.store.set(snapshotAtom, { session, turns: [], queue: [] }));
 
   expect(h.store.get(kickoffSessionAtom)).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("idle");

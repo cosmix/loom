@@ -62,6 +62,8 @@ pub trait PressureSessions: Send + Sync {
     fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot>;
     /// Refuse new authoring sessions and return the ids of the live ones.
     fn pause_authoring(&self, reason: &'static str) -> Vec<String>;
+    /// The ids `pause_authoring` would return, without pausing.
+    fn live_authoring(&self) -> Vec<String>;
     fn resume_authoring(&self);
     fn release_session(&self, id: &str) -> Result<(), BridgeError>;
     fn add_token_transcript(&self, id: &str, path: PathBuf) -> Result<(), BridgeError>;
@@ -98,6 +100,9 @@ impl PressureSessions for Bridge {
     }
     fn pause_authoring(&self, reason: &'static str) -> Vec<String> {
         Bridge::pause_authoring(self, reason)
+    }
+    fn live_authoring(&self) -> Vec<String> {
+        Bridge::live_authoring(self)
     }
     fn resume_authoring(&self) {
         Bridge::resume_authoring(self);

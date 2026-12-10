@@ -7,9 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { PressureOptions, PressureSlots } from "@/plan/api/schema-pressure";
 import { sessionAtom } from "@/plan/chat/model";
-import { roomAudienceAtom } from "@/plan/chat/room-audience";
-import { roomListsAtom } from "@/plan/chat/room-model";
-import { roomFeatureAtom } from "@/plan/chat/room-panel-state";
 import { isActiveSession } from "@/plan/chat/session-home";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
 import { ActionError } from "@/plan/ui/action-error";
@@ -89,14 +86,6 @@ export function PressureDialog() {
   );
 }
 
-/** Whether a solo feature on screen has a chat that has not ended: the run pauses those. */
-function usePausesChats(): boolean {
-  const solo = useAtomValue(roomAudienceAtom) === "claude";
-  const feature = useAtomValue(roomFeatureAtom);
-  const rows = useAtomValue(roomListsAtom).get(feature ?? "");
-  return solo && (rows?.some((row) => row.state !== "ended") ?? false);
-}
-
 interface PressureFormProps {
   options: PressureOptions;
   initialPlan: string | null;
@@ -106,7 +95,6 @@ interface PressureFormProps {
 function PressureForm({ options, initialPlan, close }: PressureFormProps) {
   const form = useRef<HTMLFormElement>(null);
   const session = useAtomValue(sessionAtom);
-  const pausesChats = usePausesChats();
   const { plan, setPlan, slots, setSlots } = usePressureFields(options, initialPlan);
   const reason = useStartReason(options);
   const { submit, pending, error } = usePressureStart(plan, slots, reason, close);
@@ -131,7 +119,7 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
         </section>
         <PressureConsequences
           rounds={slots.rounds}
-          pausesChats={pausesChats}
+          pausesChats={options.pauses_chats}
           chatName={isActiveSession(session) && session.kind === "authoring" ? session.name : null}
         />
         {error !== null && <ActionError message={error} />}

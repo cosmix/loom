@@ -80,7 +80,7 @@ const listOf = (store: Store, chats: ChatRow[]) =>
 function ownSession(state: SessionState) {
   const parsed = chatSnapshotSchema.parse(fixture);
   const session = { ...parsed.session!, state, feature: FEATURE, plan: null };
-  return sessionSnapshotFrame({ session, turns: wroteTurns, queue: [], previous: null });
+  return sessionSnapshotFrame({ session, turns: wroteTurns, queue: [] });
 }
 
 function expectSessionView(store: Store): void {

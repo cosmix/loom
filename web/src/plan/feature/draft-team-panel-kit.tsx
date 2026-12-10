@@ -50,7 +50,7 @@ export function storeFor(
 ) {
   const store = createStore();
   store.set(draftTeamAtom, team);
-  store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns: [], queue: [] });
   store.set(serverInfoAtom, { ...server, read_only: [] });
   store.set(authoringAtom, { holder: null });
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });

@@ -18,7 +18,7 @@ use crate::plan_session::bridge::{
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{
-    ChangedFile, ChatSnapshot, EndedChat, Item, SessionState, SessionView, Turn,
+    ChangedFile, ChatSnapshot, Item, SessionState, SessionView, Turn,
 };
 use crate::process::ProcessIdentity;
 use crate::tokens::TokenUsage;
@@ -165,8 +165,7 @@ impl FakeSessions {
         found.map(|(_, kind, _)| kind.clone())
     }
 
-    /// End session `id` once: it becomes `Ended`, and the snapshot lists it as `previous`, a shape the
-    /// real bridge never sends (`chat_snapshot_of` sets `previous: None`).
+    /// End session `id` once: it becomes `Ended`, and the snapshot holds it with one turn.
     fn finish(&self, id: &str, outcome: EndOutcome) {
         let kind = {
             let mut listed = self.listed.lock().unwrap();
@@ -181,12 +180,9 @@ impl FakeSessions {
             entry.2 = SessionState::Ended;
             entry.1.clone()
         };
-        let ended = EndedChat {
-            session: view(id),
-            turns: vec![turn()],
-        };
         *self.snapshot.lock().unwrap() = ChatSnapshot {
-            previous: Some(ended),
+            session: Some(view(id)),
+            turns: vec![turn()],
             ..empty_snapshot()
         };
         let event = BridgeEvent::Ended {
@@ -319,6 +315,10 @@ impl PressureSessions for FakeSessions {
 
     fn pause_authoring(&self, reason: &'static str) -> Vec<String> {
         *self.paused.lock().unwrap() = Some(reason);
+        self.live_authoring()
+    }
+
+    fn live_authoring(&self) -> Vec<String> {
         let listed = self.listed.lock().unwrap();
         let live = listed.iter().filter(|(_, kind, state)| {
             *kind == SessionKind::Authoring
@@ -360,7 +360,6 @@ fn empty_snapshot() -> ChatSnapshot {
         session: None,
         turns: Vec::new(),
         queue: Vec::new(),
-        previous: None,
     }
 }
 

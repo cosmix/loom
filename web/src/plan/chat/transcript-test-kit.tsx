@@ -29,7 +29,6 @@ export function mount(items: Item[] = [], fields: Partial<ChatSnapshot> = {}) {
   const store = createStore();
   const state: ChatSnapshot = {
     ...fixture,
-    previous: null,
     queue: [],
     session: { ...fixture.session!, state: "working" },
     turns: [turn(items)],

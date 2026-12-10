@@ -61,7 +61,7 @@ function mount(
 ) {
   const store = createStore();
   store.set(kickoffAtom, view);
-  store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns: [], queue: [] });
   store.set(projectAtom, { checklists, standalone: [], moves: [] });
   // Keep the hook mounted across navigation to exercise repeated snapshot updates.
   const router = createMemoryRouter([{ path: "*", element: createElement(Landing) }], {

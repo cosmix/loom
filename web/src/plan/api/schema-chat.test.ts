@@ -155,7 +155,7 @@ describe("chat wire boundaries", () => {
   });
 
   it("accepts an empty snapshot with no current or previous session", () => {
-    const empty = { session: null, turns: [], queue: [], previous: null };
+    const empty = { session: null, turns: [], queue: [] };
 
     expect(chatSnapshotSchema.parse(empty)).toEqual(empty);
   });

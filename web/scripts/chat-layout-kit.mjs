@@ -161,7 +161,7 @@ export function launchBrowser() {
 }
 
 function sessionFrame(chat) {
-  const snapshot = { ...chat, previous: null };
+  const snapshot = { ...chat };
   return { type: "chat", frame: "session_snapshot", session_id: chat.session.id, snapshot };
 }
 

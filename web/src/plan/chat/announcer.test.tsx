@@ -157,14 +157,13 @@ it.each([
   expect(h.region("status").textContent).toBe(words);
 });
 
-it("announces a chat that a late browser receives as previous", () => {
+it("announces a chat that a late browser receives already ended", () => {
   const h = setup();
   act(() =>
     h.store.set(snapshotAtom, {
-      session: null,
+      session: { ...snapshot.session!, state: "ended" },
       turns: [],
       queue: [],
-      previous: { session: { ...snapshot.session!, state: "ended" }, turns: [] },
     }),
   );
   expect(h.region("status").textContent).toBe("Chat ended");

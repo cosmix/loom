@@ -206,10 +206,9 @@ it("no chat announces itself in the polite region and draws no words", () => {
 });
 
 const concluded = (fields: Partial<SessionView>) => ({
-  session: null,
+  session: session(fields),
   turns: [],
   queue: [],
-  previous: { session: session(fields), turns: [] },
 });
 
 it("a browser that connects after a chat failed shows Stopped, not No chat", () => {
@@ -231,13 +230,6 @@ it("a browser that connects after a chat ended shows Ended, not No chat", () => 
   // Exposed to browse mode and no status text of its own: ChatAnnouncer does the announcing.
   const line = screen.getByText("Ended");
   expect(line.closest("[aria-hidden='true']")).toBeNull();
-});
-
-it("a previous chat that was not concluded does not stand in for the current state", () => {
-  const h = harness(null);
-  h.store.set(snapshotAtom, concluded({ state: "idle" }));
-  const { container } = h.show();
-  expect(container.textContent).toContain("No chat");
 });
 
 it("session strings expose controls as visible text", () => {

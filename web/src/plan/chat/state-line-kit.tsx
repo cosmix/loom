@@ -70,7 +70,7 @@ export function harness(current: SessionView | null = session(), turns = [turn()
   store.set(authoringAtom, {
     holder: { public_id: "holder", name: "Dana", away_since: null, frees_at: null },
   });
-  store.set(snapshotAtom, { session: current, turns, queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns, queue: [] });
   function setSession(next: SessionView | null) {
     act(() => store.set(snapshotAtom, { ...store.get(snapshotAtom), session: next }));
   }

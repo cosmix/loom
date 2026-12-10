@@ -224,15 +224,10 @@ export const queuedMessageSchema = z.strictObject({
   first_line: z.string(),
   text: z.string().nullable(),
 });
-export const endedChatSchema = z.strictObject({
-  session: sessionViewSchema,
-  turns: z.array(turnSchema),
-});
 export const chatSnapshotSchema = z.strictObject({
   session: sessionViewSchema.nullable(),
   turns: z.array(turnSchema),
   queue: z.array(queuedMessageSchema),
-  previous: endedChatSchema.nullable(),
 });
 
 export const chatDeltaSchema = z.discriminatedUnion("op", [
@@ -251,7 +246,6 @@ export const chatDeltaSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("item_replaced"), turn_id: z.string(), item: itemSchema }),
   z.strictObject({ op: z.literal("item_removed"), turn_id: z.string(), id: z.string() }),
   z.strictObject({ op: z.literal("queue"), queue: z.array(queuedMessageSchema) }),
-  z.strictObject({ op: z.literal("cleared") }),
 ]);
 export const commandResultSchema = z.strictObject({
   client_id: z.string().nullable(),
@@ -376,7 +370,6 @@ export type ChangedFile = z.infer<typeof changedFileSchema>;
 export type Item = z.infer<typeof itemSchema>;
 export type Turn = z.infer<typeof turnSchema>;
 export type QueuedMessage = z.infer<typeof queuedMessageSchema>;
-export type EndedChat = z.infer<typeof endedChatSchema>;
 export type ChatSnapshot = z.infer<typeof chatSnapshotSchema>;
 export type ChatDelta = z.infer<typeof chatDeltaSchema>;
 export type CommandResult = z.infer<typeof commandResultSchema>;

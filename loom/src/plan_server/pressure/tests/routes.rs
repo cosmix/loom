@@ -18,6 +18,7 @@ use crate::plan_server::ids::BrowserId;
 use crate::plan_server::pressure::routes::all;
 use crate::plan_server::wire::pressure::disabled_reason;
 use crate::plan_session::bridge::RecoveryReport;
+use crate::plan_session::kind::SessionKind;
 use crate::planning::guidance::StartBlocks;
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::auth::Auth;
@@ -141,6 +142,25 @@ fn options_say_a_run_is_running() {
     assert_eq!(body["disabled_reason"], disabled_reason::RUNNING);
     assert_eq!(body["running"], true);
     stop(&f);
+}
+
+#[test]
+#[serial]
+fn options_say_a_run_pauses_a_live_room_chat_and_not_an_outside_session() {
+    let f = Fixture::new();
+    assert_eq!(options(&f, &f.holder)["pauses_chats"], false);
+    f.fake.list("outside", SessionKind::Authoring);
+    assert_eq!(
+        options(&f, &f.holder)["pauses_chats"],
+        false,
+        "a session outside a feature ends, it is not paused"
+    );
+    f.fake.list("room-session", SessionKind::Authoring);
+    f.ctx
+        .services()
+        .chat_state()
+        .retain_test_room("room-session", "chat-1");
+    assert_eq!(options(&f, &f.holder)["pauses_chats"], true);
 }
 
 #[test]

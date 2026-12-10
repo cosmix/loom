@@ -9,6 +9,7 @@ import { kickoffDraftDetailSchema, kickoffDraftViewSchema } from "@/plan/api/sch
 import { summaryPanelSchema } from "@/plan/api/schema-summaries";
 import { kickoffDraftsAtom } from "@/plan/state/atoms";
 import { snapshotAtom } from "@/plan/chat/model";
+import { sessionSnapshotsAtom } from "@/plan/chat/room-model";
 import { pressureRunAtom } from "@/plan/chat/pressure/use-pressure";
 import { runStripAtom } from "@/plan/run/use-run";
 import { panelLoadAtom } from "@/plan/summaries/state";
@@ -311,7 +312,7 @@ it("reads existing atoms from a Jotai store and reacts when operations end", () 
     dashboard_url: null,
   });
   store.set(pressureRunAtom, pressure([codexStep(1, startedMs)]));
-  store.set(snapshotAtom, { session: session("idle"), turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: session("idle"), turns: [], queue: [] });
   const draft = { ...draftsFixture.drafts[0], session: "chat-1" };
   store.set(kickoffDraftsAtom, [kickoffDraftViewSchema.parse(draft)]);
   const { result } = renderHook(useActivities, {
@@ -336,7 +337,7 @@ it("reads existing atoms from a Jotai store and reacts when operations end", () 
     });
     store.set(runStripAtom, null);
     store.set(pressureRunAtom, null);
-    store.set(snapshotAtom, { session: null, turns: [], queue: [], previous: null });
+    store.set(sessionSnapshotsAtom, new Map());
   });
   expect(result.current).toEqual([]);
 });

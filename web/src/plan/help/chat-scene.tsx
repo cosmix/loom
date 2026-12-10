@@ -86,7 +86,6 @@ function sampleStore(state: SessionView["state"]) {
     session: sampleSession(state),
     turns: [],
     queue: [],
-    previous: null,
   });
   return store;
 }
