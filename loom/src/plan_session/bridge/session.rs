@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::background::BackgroundTasks;
 use super::commands::Out;
 use super::flow_state::Flow;
+use super::gate::TurnGate;
 use super::host::LaunchSpec;
 use super::registry::SessionRecord;
 use super::{team::TeamTracker, EndCause, EndMode, RecoveryReport};
@@ -19,7 +20,7 @@ use crate::plan_session::attachments::Attachment;
 use crate::plan_session::commands::{CommandCell, CommandClass, CommandTable};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{
-    Delivery, DenyReason, EndedChat, Failure, FetchView, Item, Origin, SessionState, SessionView,
+    Delivery, DenyReason, Failure, FetchView, Item, Origin, SessionState, SessionView,
 };
 use crate::plan_session::state::StateMachine;
 use crate::plan_session::transcript::Mapper;
@@ -41,10 +42,8 @@ pub(super) enum Recovery {
 
 /// Everything behind the bridge's lock.
 pub(super) struct Inner {
-    pub(super) rooms: Option<super::gate::RoomsMode>,
+    pub(super) turn_gate: TurnGate,
     pub(super) sessions: BTreeMap<String, Session>,
-    pub(super) chat: Option<String>,
-    pub(super) previous: Option<EndedChat>,
     pub(super) outbox: Vec<Out>,
     pub(super) recovery: Recovery,
     pub(super) waiting: Vec<RecoveryWaiter>,
@@ -61,14 +60,12 @@ pub(super) struct Inner {
 }
 
 impl Inner {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(turn_cap: u32) -> Self {
         Inner {
             authoring_pause: None,
             skip_closing: BTreeSet::new(),
-            rooms: None,
+            turn_gate: TurnGate::new(turn_cap),
             sessions: BTreeMap::new(),
-            chat: None,
-            previous: None,
             outbox: Vec::new(),
             recovery: Recovery::NotRun,
             waiting: Vec::new(),

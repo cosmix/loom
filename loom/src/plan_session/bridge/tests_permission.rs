@@ -14,7 +14,7 @@ use crate::plan_session::model::{DenyReason, Item, PermissionStatus, SessionStat
 use crate::plan_session::permission::Behavior;
 
 fn card_status(h: &Harness, request: &str) -> Option<PermissionStatus> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let mut cards = items.filter_map(|item| match item {
         Item::Permission {
@@ -26,7 +26,7 @@ fn card_status(h: &Harness, request: &str) -> Option<PermissionStatus> {
 }
 
 fn card_input(h: &Harness, request: &str) -> Option<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let mut cards = items.filter_map(|item| match item {
         Item::Permission {
@@ -248,7 +248,7 @@ fn a_replaced_spool_applies_only_its_new_event() {
     let started = |h: &Harness| h.count_events(|e| matches!(e, BridgeEvent::TurnStarted { .. }));
     let ended = |h: &Harness| h.count_events(|e| matches!(e, BridgeEvent::TurnEnded { .. }));
     let cards = |h: &Harness| {
-        let turns = h.bridge.chat_snapshot(true).turns;
+        let turns = h.chat().turns;
         let items = turns.into_iter().flat_map(|turn| turn.items);
         items
             .filter(|item| matches!(item, Item::Permission { .. }))

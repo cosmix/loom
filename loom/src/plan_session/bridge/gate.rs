@@ -1,11 +1,10 @@
-//! Turn reservations in rooms mode. Queue claims, cancellations and slot changes share the session lock.
+//! Turn reservations. Queue claims, cancellations and slot changes share the session lock.
 
 use std::collections::{BTreeSet, VecDeque};
 
 use super::commands::{Effect, Step};
 use super::session::{Inner, Phase, Session};
 use super::{Bridge, BridgeError, BridgeEvent};
-use crate::plan_server::hosted::oplog::{emit, OpEvent};
 use crate::plan_session::kind::SessionKind;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -13,10 +12,6 @@ pub struct TurnSlots {
     pub cap: Option<u32>,
     pub running: Vec<String>,
     pub waiting: Vec<String>,
-}
-
-pub(super) struct RoomsMode {
-    pub(super) turn_gate: TurnGate,
 }
 
 #[derive(Default)]
@@ -29,6 +24,14 @@ pub(super) struct TurnGate {
 }
 
 impl TurnGate {
+    /// A gate for `turn_cap` running turns; zero is treated as one.
+    pub(super) fn new(turn_cap: u32) -> Self {
+        TurnGate {
+            turn_cap: turn_cap.max(1),
+            ..TurnGate::default()
+        }
+    }
+
     fn try_take(&mut self, session: &str) -> bool {
         let first = self.waiting.front().is_none_or(|head| head == session);
         if first && self.running.len() < self.turn_cap as usize {
@@ -86,10 +89,7 @@ impl TurnGate {
 }
 
 impl Session {
-    pub(super) fn claim_slot(&self, gate: Option<&mut TurnGate>, step: &mut Step) -> bool {
-        let Some(turn_gate) = gate else {
-            return true;
-        };
+    pub(super) fn claim_slot(&self, turn_gate: &mut TurnGate, step: &mut Step) -> bool {
         if matches!(self.kind, SessionKind::Pressure { .. }) {
             return true;
         }
@@ -114,18 +114,9 @@ impl Inner {
         {
             return Err(BridgeError::Busy(reason));
         }
-        let background = kind.is_background();
-        if !background && self.rooms.is_some() {
-            return Ok(());
-        }
         let mut active = self.sessions.values().filter(|s| s.active());
-        if active.any(|s| s.kind.is_background() == background) {
-            let why = if background {
-                "a background session is running"
-            } else {
-                "a chat is running"
-            };
-            return Err(BridgeError::Busy(why));
+        if kind.is_background() && active.any(|s| s.kind.is_background()) {
+            return Err(BridgeError::Busy("a background session is running"));
         }
         Ok(())
     }
@@ -149,25 +140,9 @@ impl Bridge {
         detached.unwrap_or(Err(BridgeError::NoSession))
     }
 
-    pub fn enable_rooms(&self, turn_cap: u32) {
-        if turn_cap == 0 {
-            emit(&OpEvent::Warning {
-                message: "plan.claude_turns is zero; using 1".into(),
-            });
-        }
-        let mut inner = self.lock();
-        let rooms = inner.rooms.get_or_insert_with(|| RoomsMode {
-            turn_gate: TurnGate::default(),
-        });
-        rooms.turn_gate.turn_cap = turn_cap.max(1);
-    }
-
     pub fn turn_slots(&self) -> TurnSlots {
         let inner = self.lock();
-        let Some(rooms) = &inner.rooms else {
-            return TurnSlots::default();
-        };
-        let gate = &rooms.turn_gate;
+        let gate = &inner.turn_gate;
         TurnSlots {
             cap: Some(gate.turn_cap),
             running: gate.running.iter().cloned().collect(),
@@ -178,25 +153,18 @@ impl Bridge {
     pub(super) fn with_gate<R>(
         &self,
         id: &str,
-        f: impl FnOnce(&mut Session, &mut Step, Option<&mut TurnGate>) -> R,
+        f: impl FnOnce(&mut Session, &mut Step, &mut TurnGate) -> R,
     ) -> Option<(R, Option<String>)> {
         let (result, effects) = {
             let mut lock = self.lock();
             let inner = &mut *lock;
             let session = inner.sessions.get_mut(id)?;
-            let rooms = inner.rooms.is_some();
-            let chat = if rooms {
-                !session.kind.is_background()
-            } else {
-                inner.chat.as_deref() == Some(id)
-            };
-            let mut step = Step::new(chat, rooms, self.config.standing_host_grants);
-            let mut gate = inner.rooms.as_mut().map(|rooms| &mut rooms.turn_gate);
-            let result = f(session, &mut step, gate.as_deref_mut());
+            let chat = !session.kind.is_background();
+            let mut step = Step::new(chat, self.config.standing_host_grants);
+            let gate = &mut inner.turn_gate;
+            let result = f(session, &mut step, gate);
             session.settle(&mut step);
-            if let Some(gate) = gate {
-                gate.settle(session);
-            }
+            gate.settle(session);
             inner.outbox.append(&mut step.out);
             let ends = step.effects.iter();
             inner.pins_ending += ends.filter(|e| matches!(e, Effect::EndPins { .. })).count();

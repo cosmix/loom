@@ -115,14 +115,14 @@ fn a_kickoff_opening_with_typed_text_creates_two_sent_items() {
         h.host.delivered(&s.socket) == [kickoff_opening()]
     });
 
-    let sent = user_items(&h.bridge.chat_snapshot(true).turns);
+    let sent = user_items(&h.chat().turns);
     let guidance = (GUIDANCE.to_owned(), 0, Some(Origin::Offer), Delivery::Sent);
     let typed = (TYPED.to_owned(), 1, None, Delivery::Sent);
     assert_eq!(sent, [guidance, typed]);
 
     h.spool(&s, "UserPromptSubmit", json!({"prompt": kickoff_opening()}));
     wait_until("both delivered", || {
-        deliveries(&h.bridge.chat_snapshot(true).turns) == [Delivery::Delivered; 2]
+        deliveries(&h.chat().turns) == [Delivery::Delivered; 2]
     });
 }
 
@@ -135,14 +135,14 @@ fn a_failed_opening_delivery_marks_both_items() {
     wait_until("the failure", || {
         matches!(failed.ended(&s.id), Some(EndOutcome::Failed(_)))
     });
-    let previous = failed.bridge.chat_snapshot(false).previous.unwrap();
-    assert_eq!(deliveries(&previous.turns), [Delivery::Undelivered; 2]);
+    let kept = failed.chat();
+    assert_eq!(deliveries(&kept.turns), [Delivery::Undelivered; 2]);
 
     let timed_out = Harness::ready(|c| c.delivery_timeout = Duration::from_millis(400));
     let s = kickoff_start(&timed_out);
     timed_out.spool(&s, "SessionStart", json!({"source": "startup"}));
     wait_until("both undelivered", || {
-        deliveries(&timed_out.bridge.chat_snapshot(true).turns) == [Delivery::Undelivered; 2]
+        deliveries(&timed_out.chat().turns) == [Delivery::Undelivered; 2]
     });
 }
 
@@ -160,7 +160,7 @@ fn a_start_without_an_offer_keeps_its_chips_on_the_sent_item() {
         h.host.delivered(&s.socket) == [opening.clone()]
     });
 
-    let sent = user_items(&h.bridge.chat_snapshot(true).turns);
+    let sent = user_items(&h.chat().turns);
     let origin = None;
     assert_eq!(sent, [(TYPED.to_owned(), 1, origin, Delivery::Sent)]);
 }

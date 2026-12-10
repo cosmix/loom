@@ -41,15 +41,12 @@ fn a_sort_shares_the_background_slot_and_never_takes_the_chat() {
 
     let both = Harness::ready(|_| {});
     let chat = both.idle(SessionKind::Authoring);
-    let before = both.bridge.chat_snapshot(true);
+    let before = both.bridge.chat_snapshot_of(&chat.id);
     let sort = both.start(SessionKind::FindingsSort);
     settle();
+    assert!(both.bridge.chat_snapshot_of(&sort.id).is_none());
     assert_eq!(
-        both.bridge.chat_session_id().as_deref(),
-        Some(chat.id.as_str())
-    );
-    assert_eq!(
-        both.bridge.chat_snapshot(true),
+        both.bridge.chat_snapshot_of(&chat.id),
         before,
         "the chat snapshot changed"
     );

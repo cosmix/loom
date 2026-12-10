@@ -60,12 +60,11 @@ impl Session {
             return;
         }
         self.settle_now();
-        // Rooms can hand off the next head after returning a timed-out message.
+        // The room worker can hand off the next head after returning a timed-out message.
         // Its predecessor's late submit must not acknowledge the new paste.
-        if step.rooms
-            && text
-                .as_deref()
-                .is_some_and(|text| self.older_prompt(text, step))
+        if text
+            .as_deref()
+            .is_some_and(|text| self.older_prompt(text, step))
         {
             return;
         }
@@ -120,7 +119,7 @@ impl Session {
             if let Some(done) = self.flow.delivery.delivering.take() {
                 self.confirm_turn_delivery(&done, step);
             }
-        } else if step.rooms && self.take_stopped_prompt(text) {
+        } else if self.take_stopped_prompt(text) {
             if self.after_idle(at) {
                 self.machine.apply(Input::Record { at, main: true });
                 self.begin_unprompted(true, at, step);
@@ -160,12 +159,10 @@ impl Session {
     }
 
     pub(super) fn delivered(&mut self, done: &Delivering, step: &mut Step) {
-        if step.rooms {
-            self.flow
-                .delivery
-                .stopped_prompts
-                .retain(|key| key != &done.match_text);
-        }
+        self.flow
+            .delivery
+            .stopped_prompts
+            .retain(|key| key != &done.match_text);
         self.set_delivery(&done.item_ids, Delivery::Delivered, step);
         if let Some(plan) = self.flow.ending.plan.as_mut().filter(|_| done.closing) {
             plan.closing = Closing::Confirmed;

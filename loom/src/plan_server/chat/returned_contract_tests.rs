@@ -114,7 +114,7 @@ fn a_restart_returns_the_queued_send_to_the_holder_with_the_recovery_cause() {
     f.spool(&s, "UserPromptSubmit", json!({"prompt": "go on"}));
     f.wait_state(&s, SessionState::Working);
     let send = ChatCommand::Send {
-        session: Some(s.id.clone()),
+        session: s.id.clone(),
         client_id: Some("c1".into()),
         text: KEPT.into(),
         attachments: Vec::new(),

@@ -14,12 +14,12 @@ use serde_json::{json, Value};
 use super::driver::checked_transcript;
 use super::fake_host::*;
 use super::registry::read_record;
-use super::{BridgeError, BridgeEvent, EndCause, EndMode, SendOutcome};
+use super::{BridgeError, BridgeEvent, SendOutcome};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{ChangedFile, ChatDelta, Item, SessionState};
 
 fn texts(h: &Harness) -> Vec<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let texts = items.filter_map(|item| match item {
         Item::Text { markdown, .. } => Some(markdown),
@@ -116,13 +116,9 @@ fn an_opening_on_argv_must_be_a_command_and_a_plan_path() {
 }
 
 #[test]
-fn one_chat_and_one_summary_session_at_a_time() {
+fn one_summary_session_at_a_time_beside_the_chats() {
     let h = Harness::ready(|_| {});
     h.start(SessionKind::Authoring);
-    for kind in [SessionKind::Authoring, pressure()] {
-        let refused = h.bridge.start_session(h.request(kind, OPENING, false));
-        assert!(matches!(refused, Err(BridgeError::Busy(_))), "{refused:?}");
-    }
     h.start(SessionKind::Summary);
     let again = h
         .bridge
@@ -186,50 +182,23 @@ fn a_listener_may_call_back_and_hears_deltas_in_order() {
     let h = Harness::ready(|_| {});
     let ops: Arc<Mutex<Vec<String>>> = Arc::default();
     let (bridge, seen) = (Arc::downgrade(&h.bridge), ops.clone());
-    h.bridge.subscribe_chat(Box::new(move |delta: &ChatDelta| {
-        if let Some(bridge) = bridge.upgrade() {
-            bridge.chat_snapshot(true);
-            bridge.sessions();
-        }
-        let op = serde_json::to_value(delta).unwrap()["op"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        seen.lock().unwrap().push(op);
-    }));
+    h.bridge
+        .subscribe_chat_sessions(Box::new(move |id: &str, delta: &ChatDelta| {
+            if let Some(bridge) = bridge.upgrade() {
+                bridge.chat_snapshot_of(id);
+                bridge.sessions();
+            }
+            let op = serde_json::to_value(delta).unwrap()["op"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            seen.lock().unwrap().push(op);
+        }));
     let s = h.idle(SessionKind::Authoring);
     let ops = ops.lock().unwrap().clone();
-    assert_eq!(ops[..2], ["cleared", "session"], "{ops:?}");
+    assert_eq!(ops[0], "session", "{ops:?}");
     assert!(ops.contains(&"turn_added".to_owned()), "{ops:?}");
     assert_eq!(h.state(&s), Some(SessionState::Idle));
-}
-
-#[test]
-fn an_ended_chat_stays_previous_until_the_next_start_clears_it() {
-    let h = Harness::ready(|_| {});
-    let s = h.idle(SessionKind::Authoring);
-    h.bridge
-        .end(&s.id, EndMode::Teardown, EndCause::Caller)
-        .unwrap();
-    wait_until("the end", || h.ended(&s.id).is_some());
-    let snapshot = h.bridge.chat_snapshot(false);
-    assert!(snapshot.session.is_none());
-    let previous = snapshot.previous.expect("no previous chat");
-    assert_eq!(previous.session.id, s.id);
-    assert!(!previous.turns.is_empty());
-    let cleared = |h: &Harness| {
-        let deltas = h.deltas.lock().unwrap();
-        deltas
-            .iter()
-            .filter(|d| matches!(d, ChatDelta::Cleared))
-            .count()
-    };
-    let before = cleared(&h);
-    let next = h.start(SessionKind::Authoring);
-    wait_until("Cleared", || cleared(&h) > before);
-    let snapshot = h.bridge.chat_snapshot(false);
-    assert!(snapshot.previous.is_none());
-    assert_eq!(snapshot.session.map(|view| view.id), Some(next.id));
 }
 
 #[test]
@@ -278,7 +247,7 @@ fn a_token_transcript_line_adds_to_the_open_turn() {
         "content": [], "usage": {"input_tokens": 100, "output_tokens": 7}}});
     append_record(&extra, usage, &s.id);
     wait_until("the teammate's tokens", || {
-        let turns = h.bridge.chat_snapshot(true).turns;
+        let turns = h.chat().turns;
         turns.last().is_some_and(|turn| turn.tokens.output >= 7)
     });
 }

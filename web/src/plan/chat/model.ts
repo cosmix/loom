@@ -59,7 +59,8 @@ export { contentOf, type PendingSend };
  * `known` is how many identical messages the current chat's transcript and queue already showed
  * when the send was issued, `knownPrevious` how many the previous chat showed (absent means
  * none). The send counts as delivered once more than that are shown in either place. They are
- * tracked apart because the server clears the previous chat when a new one starts.
+ * tracked apart because a snapshot may carry the previous chat beside the current one. No server
+ * path sends one today (`chat_snapshot_of` sets `previous: None`).
  * A queue entry carries text only, so a send with attachments cannot be matched to it by
  * identity: `knownQueuedIds` are the ids of the queued messages that had the send's text when it
  * was issued, and the send is queued while a text-matching entry outside that set waits. `queued`
@@ -208,7 +209,7 @@ function updateTurn(state: ChatSnapshot, id: string, update: (turn: Turn) => Tur
 function applyDelta(state: ChatSnapshot, delta: ChatDelta): ChatSnapshot {
   switch (delta.op) {
     case "session":
-      // The bridge sends `cleared` before a new session's `session` (start.rs), so only replace it.
+      // A `session` delta replaces only the session; the turns are kept.
       return { ...state, session: delta.session };
     case "turn_added":
       return {
@@ -283,10 +284,7 @@ function knownCopies(snapshot: ChatSnapshot, send: PendingSend): Known {
  * A send is confirmed once more copies of its message are shown than before it was issued. One
  * that waits in the queue is marked `queued`; one marked so that has left the queue without a
  * matching item was withdrawn or returned to the composer, so it is dropped (a delivered item
- * confirms it above, an undelivered one carries its own Resend). The holder's tab receives each
- * queue delta first with the texts hidden, then with them (plan_server/chat/mod.rs `publish`), so
- * a queued entry also drops on a later queue change while its message is still queued. That is
- * harmless: the server keeps the message, which is delivered or withdrawn there regardless.
+ * confirms it above, an undelivered one carries its own Resend).
  */
 function confirmSends(store: Store): void {
   if (!store.get(unconfirmedSendsAtom).length) return;

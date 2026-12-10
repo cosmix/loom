@@ -142,9 +142,7 @@ impl Session {
         if self.flow.requests.by_id.contains_key(&request_id) {
             return;
         }
-        if step.rooms {
-            self.begin_unprompted(true, event.received_at, step);
-        }
+        self.begin_unprompted(true, event.received_at, step);
         let tool = event.payload.get("tool_name").and_then(Value::as_str);
         let input = event
             .payload

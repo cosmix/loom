@@ -11,9 +11,10 @@ use crate::plan_session::model::{Item, SessionState};
 use crate::process::IdentityStatus;
 
 fn rooms(cap: u32) -> Harness {
-    let h = Harness::ready(hosted);
-    h.bridge.enable_rooms(cap);
-    h
+    Harness::ready(|c| {
+        hosted(c);
+        c.turn_cap = cap;
+    })
 }
 
 #[test]
@@ -22,7 +23,6 @@ fn test_recover_verified_room_without_closing_message() {
         hosted(c);
         c.final_write_bound = Duration::from_secs(1);
     });
-    h.bridge.enable_rooms(2);
     let alive = super::tests_recovery::recorded(&h, Authoring, Some(3_800_201));
     let unsure = super::tests_recovery::recorded(&h, Authoring, Some(3_800_202));
     h.host
@@ -70,10 +70,9 @@ fn test_fetch_card_hides_host_listing_in_rooms() {
 }
 
 fn send(h: &Harness, s: &Sess, text: &str) -> String {
-    match h.bridge.send(&s.id, text.into(), Vec::new()).unwrap() {
-        SendOutcome::Queued { queue_id } => queue_id,
-        SendOutcome::Delivering { item_id } => item_id,
-    }
+    let outcome = h.bridge.send(&s.id, text.into(), Vec::new()).unwrap();
+    let SendOutcome::Queued { queue_id } = outcome;
+    queue_id
 }
 
 fn paste(h: &Harness, s: &Sess, text: &str) -> String {
@@ -241,8 +240,10 @@ fn test_release_when_session_ends_or_fails() {
 
 #[test]
 fn test_release_when_delivery_times_out() {
-    let h = Harness::ready(|c| c.delivery_timeout = Duration::from_secs(1));
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| {
+        c.delivery_timeout = Duration::from_secs(1);
+        c.turn_cap = 1;
+    });
     let a = h.idle(Authoring);
     let b = h.idle(Authoring);
     paste(&h, &a, "unconfirmed");
@@ -313,8 +314,10 @@ fn test_end_waiter_without_claiming_slot_for_close() {
 
 #[test]
 fn test_room_delivery_late_confirmation_counts_running_session() {
-    let h = Harness::ready(|c| c.delivery_timeout = Duration::from_secs(1));
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| {
+        c.delivery_timeout = Duration::from_secs(1);
+        c.turn_cap = 1;
+    });
     let late = h.idle(Authoring);
     let active = h.idle(Authoring);
     let next = h.idle(Authoring);
@@ -385,8 +388,10 @@ fn test_room_delivery_stop_during_pins_prevents_paste() {
 }
 
 fn check_stopped_submit(observe: impl FnOnce(&Harness, &Sess)) {
-    let h = Harness::ready(|c| c.delivery_timeout = Duration::from_secs(1));
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| {
+        c.delivery_timeout = Duration::from_secs(1);
+        c.turn_cap = 1;
+    });
     let s = h.idle(Authoring);
     let submits = h.host.count(&Call::SubmitPaste(s.socket.clone()));
     paste(&h, &s, "still in transit");
@@ -454,7 +459,6 @@ fn test_process_death_mid_turn_ends_the_turn_pins() {
         hosted(c);
         c.identity_interval = Duration::from_millis(20);
     });
-    h.bridge.enable_rooms(2);
     let (a, key) = overlapping_turns(&h);
     let pid = h.host.spec(&a.id).unwrap().1;
     h.host.set_identity(pid, IdentityStatus::Dead);

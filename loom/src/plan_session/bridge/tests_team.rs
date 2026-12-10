@@ -64,7 +64,7 @@ fn latest_team(h: &Harness, s: &Sess) -> Option<Vec<TeammateStatus>> {
 }
 
 fn assert_hidden(h: &Harness) {
-    let snapshot = serde_json::to_string(&h.bridge.chat_snapshot(true)).unwrap();
+    let snapshot = serde_json::to_string(&h.chat()).unwrap();
     let deltas = serde_json::to_string(&*h.deltas.lock().unwrap()).unwrap();
     for rendered in [snapshot, deltas] {
         assert!(!rendered.contains(PRIVATE_TEXT), "{rendered}");
@@ -77,7 +77,7 @@ fn a_teammate_reports_its_document_and_tokens_without_chat_items() {
     let h = Harness::ready(|_| {});
     let s = h.idle(SessionKind::Authoring);
     h.working(&s);
-    let before = h.bridge.chat_snapshot(true).turns.pop().unwrap().items;
+    let before = h.chat().turns.pop().unwrap().items;
     let path = agent_path(
         &s,
         "mate",
@@ -103,7 +103,7 @@ fn a_teammate_reports_its_document_and_tokens_without_chat_items() {
             tokens: tokens(),
         }]
     );
-    let snapshot = h.bridge.chat_snapshot(true);
+    let snapshot = h.chat();
     let turn = snapshot.turns.last().unwrap();
     assert!(turn.open);
     assert_eq!(turn.tokens, tokens());
@@ -116,7 +116,7 @@ fn metadata_published_after_transcript_keeps_teammate_lines_out_of_chat() {
     let h = Harness::ready(|_| {});
     let s = h.idle(SessionKind::Authoring);
     h.working(&s);
-    let before = h.bridge.chat_snapshot(true).turns.pop().unwrap().items;
+    let before = h.chat().turns.pop().unwrap().items;
     let path = s
         .transcript
         .with_extension("")
@@ -154,7 +154,7 @@ fn metadata_published_after_transcript_keeps_teammate_lines_out_of_chat() {
     assert_eq!(team[0].name, "Drafter");
     assert_eq!(team[0].tokens, tokens());
     assert_eq!(team[0].current.as_deref(), Some(DOCUMENT));
-    let turn = h.bridge.chat_snapshot(true).turns.pop().unwrap();
+    let turn = h.chat().turns.pop().unwrap();
     assert_eq!(turn.tokens, tokens());
     assert_eq!(turn.items, before);
     assert_hidden(&h);
@@ -170,7 +170,7 @@ fn an_ordinary_subagent_keeps_its_nested_tools_and_usage() {
         assistant_tools("msg-spawn", &[("spawn", "Agent", json!({}))]),
     );
     wait_until("the spawning tool", || {
-        h.bridge.chat_snapshot(true).turns.iter().any(|turn| {
+        h.chat().turns.iter().any(|turn| {
             turn.items.iter().any(
                 |item| matches!(item, Item::Tool { tool_use_id, .. } if tool_use_id == "spawn"),
             )
@@ -188,7 +188,7 @@ fn an_ordinary_subagent_keeps_its_nested_tools_and_usage() {
     );
 
     wait_until("the nested tool", || {
-        h.bridge.chat_snapshot(true).turns.iter().any(|turn| {
+        h.chat().turns.iter().any(|turn| {
             turn.items.iter().any(|item| {
                 matches!(item, Item::Tool {
                 subagent: Some(agent), parent: Some(parent), name, ..
@@ -196,7 +196,7 @@ fn an_ordinary_subagent_keeps_its_nested_tools_and_usage() {
             })
         })
     });
-    let turn = h.bridge.chat_snapshot(true).turns.pop().unwrap();
+    let turn = h.chat().turns.pop().unwrap();
     assert_eq!(
         turn.tokens,
         TokenUsage {
@@ -226,20 +226,14 @@ fn pressure_registration_of_a_teammate_counts_usage_once() {
     assert_eq!(team[0].name, "mate");
     assert_eq!(team[0].current.as_deref(), Some(DOCUMENT));
     assert_eq!(team[0].tokens, tokens());
-    assert_eq!(
-        h.bridge.chat_snapshot(true).turns.pop().unwrap().tokens,
-        tokens()
-    );
+    assert_eq!(h.chat().turns.pop().unwrap().tokens, tokens());
     let transcripts = h.bridge.transcripts(&s.id).unwrap();
     assert!(transcripts
         .subagents
         .contains(&("mate".to_owned(), path.clone())));
     assert_hidden(&h);
     replay_token_feeds(&h, &s, path);
-    assert_eq!(
-        h.bridge.chat_snapshot(true).turns.pop().unwrap().tokens,
-        tokens()
-    );
+    assert_eq!(h.chat().turns.pop().unwrap().tokens, tokens());
 }
 
 fn replay_token_feeds(h: &Harness, s: &Sess, path: PathBuf) {
@@ -381,10 +375,7 @@ fn unchanged_teammate_status_emits_no_new_team_event() {
         h.count_events(|event| matches!(event, BridgeEvent::Team { .. })),
         1
     );
-    assert_eq!(
-        h.bridge.chat_snapshot(true).turns.pop().unwrap().tokens,
-        tokens()
-    );
+    assert_eq!(h.chat().turns.pop().unwrap().tokens, tokens());
 }
 
 /// A lead's spawn of teammate `amate` named `writer`, and its `teammate_spawned` result.

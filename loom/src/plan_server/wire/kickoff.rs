@@ -51,7 +51,7 @@ pub struct KickoffView {
 }
 
 /// One unfinished kickoff as the server lists it. `name` is the user's rename, else the name the
-/// agent proposed; `live` is true only while that session is the running chat.
+/// agent proposed; `live` is true only while that session is running.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KickoffDraftView {

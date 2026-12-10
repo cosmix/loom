@@ -266,10 +266,9 @@ fn test_relaunch_when_offer_artifact_exists() {
 #[test]
 #[serial_test::serial]
 fn test_relaunch_after_first_opening_stopped() {
-    let f = Fixture::new();
+    let f = Fixture::capped(1);
     room(&f.ctx, "alpha", "room");
     let ada = editor(&f, "ada");
-    f.bridge.enable_rooms(1);
     room(&f.ctx, "alpha", "running");
     let running = f.working(&ada, "running");
     ada.open(&f.ctx, "room");

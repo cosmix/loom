@@ -72,8 +72,7 @@ fn kinds_of(h: &Harness, s: &Sess, text: &str) -> Vec<&'static str> {
 
 #[test]
 fn an_answer_flushed_after_its_stop_stays_out_of_the_next_question() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| c.turn_cap = 1);
     let s = h.idle(Authoring);
     let ended = ended_turns(&h, &s);
     prompt(&h, &s, "first question");

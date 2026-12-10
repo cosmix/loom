@@ -73,7 +73,7 @@ fn a_refused_start_leaves_authoring_free() {
         refused(InputRefusal::Command("Opens a terminal dialog".into()))
     );
     assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -95,19 +95,8 @@ fn a_start_with_blank_text_and_no_offer_is_refused_and_launches_nothing() {
             refused("a chat starts with your first message")
         );
     }
-    let send = ChatCommand::Send {
-        session: None,
-        client_id: Some("c1".into()),
-        text: " ".into(),
-        attachments: Vec::new(),
-    };
-    // A send starts no chat: one that names no session is refused.
-    assert_eq!(
-        f.command(&tab, send),
-        refused("This message names no session.")
-    );
     assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -130,9 +119,9 @@ fn a_replaced_provider_decides_which_offer_ids_start_a_chat() {
     };
 
     assert_eq!(f.command(&tab, cmd), ok_result());
-    wait_for("the chat", || f.bridge.chat_session_id());
+    wait_for("the chat", || f.bridge.sole_session_id());
     assert!(f.ctx.authoring().is_holder(&tab.conn.browser));
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
+    let session = f.bridge.sole_snapshot(true).session.unwrap();
     assert_eq!(session.offer.as_deref(), Some(offer));
 }
 
@@ -184,7 +173,7 @@ fn a_start_refused_while_another_tabs_chat_prepares_keeps_authoring() {
 
     release.send(()).unwrap();
     let id = preparing.join().unwrap().unwrap();
-    wait_for("the chat", || f.bridge.chat_session_id());
+    wait_for("the chat", || f.bridge.sole_session_id());
     f.launched(&id);
     assert!(
         f.ctx.authoring().is_holder(&holder),
@@ -238,7 +227,7 @@ fn a_second_start_waits_for_a_refused_start_to_give_authoring_back() {
         assert_eq!(second.join().unwrap(), ok_result());
     });
 
-    let id = wait_for("the chat", || f.bridge.chat_session_id());
+    let id = wait_for("the chat", || f.bridge.sole_session_id());
     f.launched(&id);
     assert_eq!(
         *provider.held.lock().unwrap(),
@@ -257,7 +246,7 @@ fn hold_flush(f: &Fixture, id: &str) -> (mpsc::Sender<()>, thread::JoinHandle<()
     let (release, release_rx) = mpsc::channel::<()>();
     let gate = Arc::new(Mutex::new(Some((entered_tx, release_rx))));
     let listening = Arc::clone(&gate);
-    f.bridge.subscribe_chat(Box::new(move |_| {
+    f.bridge.on_chat_delta(Box::new(move |_| {
         if thread::current().name() != Some(HOLDER) {
             return;
         }

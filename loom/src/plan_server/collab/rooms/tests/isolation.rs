@@ -17,8 +17,7 @@ fn pasted(f: &Fixture, message: &str) -> bool {
 #[test]
 #[serial_test::serial]
 fn test_stopped_waiting_opening_never_reaches_host_when_slot_frees() {
-    let f = Fixture::new();
-    f.bridge.enable_rooms(1);
+    let f = Fixture::capped(1);
     let ada = Tab::new(&f.ctx, "ada");
     f.role("ada", "editor");
     for id in ["running", "waiting"] {
@@ -106,8 +105,7 @@ fn test_interleaved_kickoff_deltas_only_reach_starter() {
 #[test]
 #[serial_test::serial]
 fn test_room_delivery_stop_after_late_opening_grant() {
-    let f = Fixture::new();
-    f.bridge.enable_rooms(1);
+    let f = Fixture::capped(1);
     let ada = Tab::new(&f.ctx, "ada");
     let viewer = Tab::new(&f.ctx, "viewer");
     f.role("ada", "editor");

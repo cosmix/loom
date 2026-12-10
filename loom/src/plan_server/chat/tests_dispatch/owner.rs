@@ -67,7 +67,7 @@ fn a_chat_started_for_a_standalone_plan_belongs_to_it() {
     let f = with_standalone_plan();
     let tab = f.connect(&browser());
     assert_eq!(f.command(&tab, start_for_plan("solo")), ok_result());
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
+    let session = f.bridge.sole_snapshot(true).session.unwrap();
     assert_eq!(session.plan.as_deref(), Some("solo"));
     assert_eq!(session.feature, None);
 }
@@ -81,7 +81,7 @@ fn a_start_for_an_unknown_plan_is_refused_and_leaves_authoring_free() {
         refused("unknown plan: ../missing")
     );
     assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -97,5 +97,5 @@ fn a_start_naming_both_a_feature_and_a_plan_is_refused() {
         attachments: Vec::new(),
     };
     assert_eq!(f.command(&tab, cmd), refused("Use the room's composer."));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }

@@ -35,6 +35,8 @@ mod review_tests;
 #[cfg(test)]
 mod run_contract_tests;
 #[cfg(test)]
+mod single_mode_contract_tests;
+#[cfg(test)]
 mod tests_background;
 #[cfg(test)]
 mod tests_chat;

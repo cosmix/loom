@@ -6,6 +6,7 @@ use std::thread;
 use super::{lock, room_start};
 use crate::plan_server::collab::rooms;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::oplog::{emit, OpEvent};
 use crate::plan_server::lifecycle;
 use crate::plan_server::shutdown::ShutdownHook;
 use crate::plan_session::bridge::Bridge;
@@ -14,10 +15,15 @@ use crate::user_config::{self, keys, ConfigValue};
 const CAP_KEY: &str = "plan.claude_turns";
 const DEFAULT_CAP: u32 = 4;
 
-/// The most Claude turns that run at once. A hosted zero is the bridge's to warn about; a solo
-/// planner never passes zero, whose warning goes to the hosted operations log.
+/// The most Claude turns that run at once. A hosted zero runs as one and is reported to the
+/// operations log; a solo planner never passes zero.
 pub(super) fn turn_cap(ctx: &PlanContext) -> u32 {
     if let Some(hosted) = ctx.hosted() {
+        if hosted.config.claude_turns == 0 {
+            emit(&OpEvent::Warning {
+                message: "plan.claude_turns is zero; using 1".into(),
+            });
+        }
         return hosted.config.claude_turns;
     }
     let value = keys::spec(CAP_KEY).and_then(|spec| user_config::load_strict(ctx.root(), spec));

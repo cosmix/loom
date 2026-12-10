@@ -58,7 +58,7 @@ pub(super) struct TurnState {
     pub(super) prompted: bool,
     /// Confirmed by the prompt or a preceding user record, consumed when its turn starts.
     pub(super) confirmed: Option<String>,
-    /// The open turn counts against the hosted cap (closing turns are exempt).
+    /// The open turn counts against the turn cap (closing turns are exempt).
     pub(super) slot_required: bool,
     pub(super) confirmed_closing: bool,
     pub(super) press_pending: bool,

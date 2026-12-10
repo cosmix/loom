@@ -19,7 +19,7 @@ fn a_start_with_no_offer_and_no_text_launches_nothing() {
     let result = f.command(&tab, empty);
     assert_eq!(result["ok"], false, "an empty start was accepted: {result}");
     assert_eq!(
-        f.bridge.chat_session_id(),
+        f.bridge.sole_session_id(),
         None,
         "an empty start launched a session"
     );

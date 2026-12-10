@@ -219,8 +219,8 @@ fn save(ctx: &PlanContext, files: &Files, draft: &Draft) -> Result<()> {
 }
 
 /// Write the first file of `session`, then tell every browser. The file is flagged live only
-/// while `session` is the bridge's running chat: the driver launches asynchronously, so its
-/// `Ended` can arrive before this file exists, and that event finds nothing to mark ended.
+/// while `session` is among the bridge's running sessions: the driver launches asynchronously,
+/// so its `Ended` can arrive before this file exists, and that event finds nothing to mark ended.
 /// Lock order is the drafts mutex, then the bridge; nothing takes them the other way.
 pub(super) fn create(
     ctx: &PlanContext,
@@ -352,7 +352,7 @@ fn stored(ctx: &PlanContext, state: &ChatState) -> Vec<Draft> {
     drafts
 }
 
-/// The views of `drafts`: live only when the file says so and that session is the running chat.
+/// The views of `drafts`: live only when the file says so and that session is running.
 fn views(ctx: &PlanContext, drafts: &[Draft]) -> Vec<KickoffDraftView> {
     let running = super::access::running_ids(ctx);
     let live = |draft: &Draft| draft.live && running.contains(&draft.session);
@@ -374,7 +374,7 @@ pub(super) fn publish(ctx: &PlanContext, state: &ChatState) {
     ctx.hub().broadcast(&snapshot(ctx, state));
 }
 
-/// Whether `draft` is the running chat.
+/// Whether `draft` is live and its session is running.
 pub(super) fn is_live(ctx: &PlanContext, draft: &Draft) -> bool {
     draft.live && super::access::running_ids(ctx).contains(&draft.session)
 }

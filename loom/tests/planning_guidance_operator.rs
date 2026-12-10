@@ -327,11 +327,17 @@ fn wait_stop(bridge: &Bridge, id: &str, spool: &mut SpoolReader, limit: Duration
             );
             stopped |= event.event == "Stop";
         }
-        let snapshot = bridge.chat_snapshot(true);
-        let session = snapshot
-            .session
+        ensure!(
+            bridge
+                .sessions()
+                .iter()
+                .all(|(listed, ..)| listed.as_str() == id),
+            "chat replaced while waiting for Stop"
+        );
+        let session = bridge
+            .chat_snapshot_of(id)
+            .and_then(|snapshot| snapshot.session)
             .context("chat disappeared while waiting for Stop")?;
-        ensure!(session.id == id, "chat replaced while waiting for Stop");
         ensure!(
             session.state != SessionState::Failed,
             "session failed: {:?}",

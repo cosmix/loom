@@ -23,11 +23,7 @@ impl Bridge {
     pub fn interrupt(&self, id: &str) -> Result<Vec<String>, BridgeError> {
         let stopped = self.with_session(id, |session, step| {
             let texts = session.interrupt(step)?;
-            let cancelled = if step.rooms {
-                session.stop_room_paste(step)
-            } else {
-                None
-            };
+            let cancelled = session.stop_room_paste(step);
             Ok((texts, cancelled))
         });
         let (texts, paste) = stopped.ok_or(BridgeError::NoSession)??;
@@ -68,17 +64,16 @@ impl Session {
         }
     }
 
-    /// Deny open requests and schedule one Escape. A room can also stop a paste
+    /// Deny open requests and schedule one Escape. A stop also reaches a paste
     /// whose submit has not been observed or whose delivery has timed out.
     pub(super) fn interrupt(&mut self, step: &mut Step) -> Result<Vec<String>, BridgeError> {
         let running = matches!(
             self.state(),
             SessionState::Working | SessionState::Permission
         );
-        let unconfirmed = step.rooms
-            && (self.flow.delivery.delivering.is_some()
-                || self.flow.delivery.paused
-                || self.flow.turn.slot_required);
+        let unconfirmed = self.flow.delivery.delivering.is_some()
+            || self.flow.delivery.paused
+            || self.flow.turn.slot_required;
         if (!running && !unconfirmed) || !matches!(self.phase, Phase::Live) {
             return Err(BridgeError::NotRunning);
         }

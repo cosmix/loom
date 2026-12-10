@@ -126,7 +126,8 @@ fn report_with_pane(r: &Running, id: &str, dir: &SessionDir, pane: &str) -> Stri
     section(&mut out, "bridge sessions", lines(&r.bridge.sessions()));
     section(&mut out, "bridge events", event_lines(r));
     section(&mut out, "chat items", lines(&r.items()));
-    let queue = r.bridge.chat_snapshot(true).queue;
+    let snapshot = r.bridge.chat_snapshot_of(id);
+    let queue = snapshot.map(|chat| chat.queue).unwrap_or_default();
     section(&mut out, "queue", lines(&queue));
     let spool = tail(&dir.events(), 80, |line| cut(line, 600));
     section(&mut out, "spool, last 80", spool);

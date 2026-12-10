@@ -124,21 +124,26 @@ fn settle_delivery(p: &Probe) {
 /// end, so a send that is only queued is withdrawn and pasted the way the bridge pastes.
 fn deliver(p: &Probe, text: &str) -> String {
     let sent = p.r().bridge.send(&p.id, text.to_owned(), Vec::new());
-    match sent.unwrap_or_else(|error| panic!("cannot send {text:?}: {error}")) {
-        SendOutcome::Delivering { .. } => "the bridge pasted it".to_owned(),
-        SendOutcome::Queued { queue_id } => {
-            let withdrawn = p.r().bridge.withdraw(&p.id, &queue_id);
-            let socket = socket_of(&p.id);
-            let pasted = paste_text(&socket, &p.tmux_session, &sanitize(text)).and_then(|()| {
-                thread::sleep(Duration::from_millis(150));
-                press(&socket, &p.tmux_session, "Enter")
-            });
-            format!(
-                "the bridge queued it (its queue waits after an unconfirmed paste); \
-                 withdrawn: {withdrawn:?}; pasted with tmux_io::paste_text, then Enter: {pasted:?}"
-            )
-        }
+    let SendOutcome::Queued { queue_id } =
+        sent.unwrap_or_else(|error| panic!("cannot send {text:?}: {error}"));
+    // Every send is queued; an idle session's queue head is pasted at the next tick.
+    let waiting = || {
+        let snapshot = p.r().bridge.chat_snapshot_of(&p.id);
+        snapshot.is_some_and(|chat| chat.queue.iter().any(|queued| queued.id == queue_id))
+    };
+    if p.within(secs(3), || !waiting()) {
+        return "the bridge pasted it".to_owned();
     }
+    let withdrawn = p.r().bridge.withdraw(&p.id, &queue_id);
+    let socket = socket_of(&p.id);
+    let pasted = paste_text(&socket, &p.tmux_session, &sanitize(text)).and_then(|()| {
+        thread::sleep(Duration::from_millis(150));
+        press(&socket, &p.tmux_session, "Enter")
+    });
+    format!(
+        "the bridge queued it (its queue waits after an unconfirmed paste); \
+         withdrawn: {withdrawn:?}; pasted with tmux_io::paste_text, then Enter: {pasted:?}"
+    )
 }
 
 /// The pane's last 12 lines each time they change in the 800 ms after the paste; Enter

@@ -150,6 +150,7 @@ describe("confirm_kickoff wire command", () => {
     type: "chat",
     command: "confirm_kickoff",
     client_id: "confirm-1",
+    session: "11111111-1111-4111-8111-111111111111",
     size: "feature",
     name: "planner-ui",
   };

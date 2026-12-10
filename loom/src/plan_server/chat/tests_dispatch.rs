@@ -65,7 +65,7 @@ fn attachment(path: &str) -> AttachmentInput {
 
 fn send(session: &str, text: &str, attachments: Vec<AttachmentInput>) -> ChatCommand {
     ChatCommand::Send {
-        session: Some(session.into()),
+        session: session.into(),
         client_id: Some("c1".into()),
         text: text.into(),
         attachments,
@@ -160,7 +160,7 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
         assert_eq!(f.command(&observer, command), refused(&error));
     }
     assert!(f.ctx.authoring().is_holder(&holder.conn.browser));
-    assert_eq!(f.bridge.chat_session_id(), Some(s.id.clone()));
+    assert_eq!(f.bridge.sole_session_id(), Some(s.id.clone()));
     assert!(f.bridge.chat_snapshot_of(&s.id).unwrap().queue.is_empty());
     assert!(!received_frames(&f, &holder)
         .iter()
@@ -174,13 +174,13 @@ fn a_slash_command_is_refused_with_the_input_refusal_text() {
     let result = f.command(&tab, typed("\0  /help", Vec::new()));
 
     assert_eq!(result, refused(InputRefusal::Command(DIALOG.into())));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
     // No session exists, so a name only the session could list is still loading.
     let result = f.command(&tab, typed("/simplify", Vec::new()));
     assert_eq!(result, refused(InputRefusal::Command(LOADING.into())));
     let result = f.command(&tab, typed("/compact\nmore", Vec::new()));
     assert_eq!(result, refused(InputRefusal::Command(ALONE.into())));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn a_slash_command_with_an_attachment_is_refused() {
     );
 
     assert_eq!(result, refused(InputRefusal::Command(ALONE.into())));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_message_over_100_kb_is_refused_with_the_input_refusal_text() {
             limit: 100_000,
         })
     );
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn eleven_attachments_are_refused() {
     let result = f.command(&tab, typed("review", inputs));
 
     assert_eq!(result, refused(InputRefusal::TooManyAttachments));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn an_attachment_with_a_parent_path_is_refused() {
     let result = f.command(&tab, typed("review", vec![attachment(path)]));
 
     assert_eq!(result, refused(AttachmentError::Path(path.into())));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -246,7 +246,7 @@ fn start_is_refused_in_read_only_mode() {
 
     assert_eq!(result, refused("loom plan is in read-only mode"));
     assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -259,7 +259,7 @@ fn start_is_refused_while_the_server_is_stopping() {
 
     assert_eq!(result, refused("loom plan is stopping"));
     assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -304,7 +304,7 @@ fn start_with_a_current_offer_marks_the_opening_as_offer() {
     assert!(f.bridge.sessions().is_empty());
 
     assert_eq!(f.command(&tab, kickoff::offer(&offer, None)), ok_result());
-    let id = wait_for("the offered chat", || f.bridge.chat_session_id());
+    let id = wait_for("the offered chat", || f.bridge.sole_session_id());
     let item = opening(&f, &f.launched(&id));
 
     assert_eq!(
@@ -340,7 +340,7 @@ fn a_typed_start_passes_the_formatted_first_message_and_has_no_origin() {
     };
 
     assert_eq!(f.command(&tab, cmd), ok_result());
-    let id = wait_for("the typed chat", || f.bridge.chat_session_id());
+    let id = wait_for("the typed chat", || f.bridge.sole_session_id());
     let s = f.launched(&id);
     let item = opening(&f, &s);
 

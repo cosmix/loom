@@ -27,6 +27,7 @@ const featureShape: KickoffShape = {
   questions: [],
   sections: [],
 };
+const session = chatSnapshotSchema.parse(snapshotFixture).session!;
 const clientId = "00000000-0000-4000-8000-000000000001";
 
 function proposalStore() {
@@ -35,6 +36,7 @@ function proposalStore() {
   store.set(youAtom, hello.you);
   store.set(authoringAtom, { holder: { ...hello.you, away_since: null, frees_at: null } });
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
   return store;
 }
 
@@ -125,6 +127,7 @@ it("sends the Change sections message once and waits for the result", async () =
   expect(send).toHaveBeenCalledExactlyOnceWith({
     type: "chat",
     command: "send",
+    session: session.id,
     text: "I want to change the proposed sections.",
     attachments: [],
     client_id: clientId,

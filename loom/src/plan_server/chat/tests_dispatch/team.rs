@@ -114,7 +114,7 @@ fn draft_all_requires_an_explicit_feature() {
             f.command(&tab, offer(id, None)),
             refused("a team run needs a feature")
         );
-        assert!(f.bridge.chat_session_id().is_none());
+        assert!(f.bridge.sole_session_id().is_none());
         assert!(f.ctx.authoring().holder().is_none());
     }
 }
@@ -127,7 +127,7 @@ fn a_provider_accepting_an_unoffered_team_run_cannot_bypass_draft_run() {
     let result = room_session(&f, Some("draft-all-sections"));
 
     assert!(result.is_err());
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
     assert!(f.ctx.authoring().holder().is_none());
 }
 

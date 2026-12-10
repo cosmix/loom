@@ -159,12 +159,10 @@ impl Session {
             return false;
         };
         if move_clock(local, compact, clock, now) {
-            if step.rooms {
-                self.flow
-                    .delivery
-                    .stopped_prompts
-                    .retain(|key| key != &d.match_text);
-            }
+            self.flow
+                .delivery
+                .stopped_prompts
+                .retain(|key| key != &d.match_text);
             let item_ids = d.item_ids.clone();
             self.set_delivery(&item_ids, Delivery::Delivered, step);
         }

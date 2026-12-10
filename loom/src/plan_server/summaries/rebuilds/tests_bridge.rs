@@ -73,6 +73,7 @@ impl Rig {
             fetch_policy: Default::default(),
             closing_write_on_recovery: true,
             standing_host_grants: true,
+            turn_cap: 1,
         };
         let bridge = Bridge::new(config, host, None);
         let probe = Arc::new(Probe::default());

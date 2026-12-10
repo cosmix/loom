@@ -32,7 +32,7 @@ fn fetch(h: &Harness, s: &Sess, url: &str) -> String {
 
 /// The card's status and fetch view.
 fn card(h: &Harness, request: &str) -> Option<(PermissionStatus, Option<FetchView>)> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let mut items = turns.into_iter().flat_map(|turn| turn.items);
     items.find_map(|item| match item {
         Item::Permission {
@@ -74,7 +74,7 @@ fn seen_pending(h: &Harness, request: &str) -> bool {
 }
 
 fn granted(h: &Harness) -> bool {
-    let session = h.bridge.chat_snapshot(false).session;
+    let session = h.chat().session;
     session.is_some_and(|view| view.fetch_grant)
 }
 

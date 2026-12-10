@@ -45,7 +45,7 @@ impl SessionAccess {
     /// Whether exactly one live session that is no room lets `person` take `action`.
     pub(crate) fn sole_addressable(ctx: &PlanContext, person: &Person, action: Action) -> bool {
         let addressable = running_ids(ctx).into_iter().filter(|id| {
-            session_access(ctx, Some(id)).is_some_and(|access| {
+            session_access(ctx, id).is_some_and(|access| {
                 access.room.is_none()
                     && crate::plan_server::collab::rooms::room_for_session(ctx, id).is_none()
                     && access.require(ctx, person, action, false).is_ok()
@@ -123,21 +123,18 @@ pub(crate) fn retained_room(ctx: &PlanContext, id: &str) -> Option<String> {
 }
 
 /// Look up retained ownership, including a kickoff draft that outlived the server.
-pub(crate) fn session_access(ctx: &PlanContext, session: Option<&str>) -> Option<SessionAccess> {
+pub(crate) fn session_access(ctx: &PlanContext, id: &str) -> Option<SessionAccess> {
     let state = ctx.services().chat_state();
-    let id = session
-        .map(str::to_owned)
-        .or_else(|| lock(&state.published_chat).clone())?;
-    let known = lock(&state.session_access).get(&id).cloned();
+    let known = lock(&state.session_access).get(id).cloned();
     match known {
         Some(mut access) => {
             if access.starter.is_none() {
-                access.starter = starter_of(ctx, &id);
+                access.starter = starter_of(ctx, id);
             }
             Some(access)
         }
         None => Some(SessionAccess {
-            starter: Some(starter_of(ctx, &id)?),
+            starter: Some(starter_of(ctx, id)?),
             ..SessionAccess::default()
         }),
     }
@@ -184,14 +181,6 @@ impl ChatState {
         let access = sessions.entry(view.id.clone()).or_default();
         access.feature.clone_from(&view.feature);
         access.plan.clone_from(&view.plan);
-        *lock(&self.published_chat) = Some(view.id.clone());
-    }
-
-    pub(super) fn chat_ended(&self, session: &str) {
-        let mut running = lock(&self.published_chat);
-        if running.as_deref() == Some(session) {
-            *running = None;
-        }
     }
 }
 
@@ -217,7 +206,10 @@ mod tests {
         let bo = PersonId("bo".into());
         state.started_by(&first, bo.clone());
         state.chat_published(&view);
-        assert_eq!(session_access(ctx, None).unwrap().starter, Some(bo.clone()));
+        assert_eq!(
+            session_access(ctx, &first).unwrap().starter,
+            Some(bo.clone())
+        );
 
         view.feature = Some("alpha".into());
         state.chat_published(&view);
@@ -226,11 +218,8 @@ mod tests {
         view.plan = Some("standalone".into());
         state.started_by(&view.id, PersonId("ada".into()));
         state.chat_published(&view);
-        state.chat_ended(&first);
-        assert_eq!(session_access(ctx, None).unwrap().plan, view.plan);
-        state.chat_ended(&view.id);
-        assert!(session_access(ctx, None).is_none());
-        let retained = session_access(ctx, Some(&first)).unwrap();
+        assert_eq!(session_access(ctx, &view.id).unwrap().plan, view.plan);
+        let retained = session_access(ctx, &first).unwrap();
         assert_eq!(retained.feature.as_deref(), Some("alpha"));
         assert_eq!(retained.starter, Some(bo));
     }

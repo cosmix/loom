@@ -18,7 +18,9 @@ use super::{
     Bridge, BridgeConfig, BridgeEvent, EndCause, EndOutcome, LaunchGuidance, StartRequest,
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
-use crate::plan_session::model::{ChatDelta, DenyReason, SessionState};
+use crate::plan_session::model::{
+    ChatDelta, ChatSnapshot, DenyReason, Item, SessionState, SessionView,
+};
 use crate::plan_session::permission::{Answer, Behavior};
 use crate::plan_session::spool::append_event;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, RuntimePaths};
@@ -39,6 +41,21 @@ pub(super) struct Sess {
     pub(super) socket: String,
     pub(super) pid: u32,
     pub(super) transcript: PathBuf,
+}
+
+/// Keep every event and chat delta `bridge` publishes.
+fn record(
+    bridge: &Bridge,
+    events: &Arc<Mutex<Vec<BridgeEvent>>>,
+    deltas: &Arc<Mutex<Vec<ChatDelta>>>,
+) {
+    let (seen, published) = (events.clone(), deltas.clone());
+    bridge.subscribe(Box::new(move |event: &BridgeEvent| {
+        seen.lock().unwrap().push(event.clone());
+    }));
+    bridge.subscribe_chat_sessions(Box::new(move |_: &str, delta: &ChatDelta| {
+        published.lock().unwrap().push(delta.clone());
+    }));
 }
 
 /// A running bridge over the fake host; dropping it stops and joins the driver.
@@ -78,6 +95,7 @@ impl Harness {
             fetch_policy: Default::default(),
             closing_write_on_recovery: true,
             standing_host_grants: true,
+            turn_cap: 2,
         };
         tweak(&mut config);
         let (host, pins) = (Arc::new(FakeHost::default()), Arc::new(FakePins::default()));
@@ -85,13 +103,7 @@ impl Harness {
         let bridge = Bridge::new(config, host.clone(), Some(turn_pins));
         let events: Arc<Mutex<Vec<BridgeEvent>>> = Arc::default();
         let deltas: Arc<Mutex<Vec<ChatDelta>>> = Arc::default();
-        let (seen, published) = (events.clone(), deltas.clone());
-        bridge.subscribe(Box::new(move |event: &BridgeEvent| {
-            seen.lock().unwrap().push(event.clone());
-        }));
-        bridge.subscribe_chat(Box::new(move |delta: &ChatDelta| {
-            published.lock().unwrap().push(delta.clone());
-        }));
+        record(&bridge, &events, &deltas);
         let stop = Arc::new(AtomicBool::new(false));
         let driver = Some(bridge.run(stop.clone()));
         Harness {
@@ -279,6 +291,40 @@ impl Harness {
                 matches!(session.phase, Phase::Live) && session.flow.ending.close_ready.is_none();
             session.flow.ending.closing_stopped.then_some(open)
         })
+    }
+
+    /// The snapshot of the listed chat session, for a test that has one; empty without one.
+    pub(super) fn chat(&self) -> ChatSnapshot {
+        let listed = self.bridge.sessions().into_iter();
+        let mut snapshots = listed.filter_map(|(id, ..)| self.bridge.chat_snapshot_of(&id));
+        snapshots.next().unwrap_or(ChatSnapshot {
+            session: None,
+            turns: Vec::new(),
+            queue: Vec::new(),
+            previous: None,
+        })
+    }
+
+    /// The view `id` published last: all that is left of a session once it is removed.
+    pub(super) fn last_view(&self, id: &str) -> Option<SessionView> {
+        let deltas = self.deltas.lock().unwrap();
+        deltas.iter().rev().find_map(|delta| match delta {
+            ChatDelta::Session { session } if session.id == id => Some(session.clone()),
+            _ => None,
+        })
+    }
+
+    /// Every version of every item the chat deltas carried, in publish order.
+    pub(super) fn published_items(&self) -> Vec<Item> {
+        let deltas = self.deltas.lock().unwrap();
+        let items = deltas.iter().flat_map(|delta| match delta {
+            ChatDelta::TurnAdded { turn } => turn.items.clone(),
+            ChatDelta::ItemAdded { item, .. } | ChatDelta::ItemReplaced { item, .. } => {
+                vec![item.clone()]
+            }
+            _ => Vec::new(),
+        });
+        items.collect()
     }
 
     pub(super) fn count_events(&self, wanted: impl Fn(&BridgeEvent) -> bool) -> usize {

@@ -72,7 +72,7 @@ impl Drop for ServerGuard {
 struct Running {
     bridge: Arc<Bridge>,
     events: Arc<Mutex<Vec<BridgeEvent>>>,
-    deltas: Arc<Mutex<Vec<ChatDelta>>>,
+    deltas: Arc<Mutex<Vec<(String, ChatDelta)>>>,
     stop: Arc<AtomicBool>,
     driver: Option<JoinHandle<()>>,
     cleanup_servers: bool,
@@ -82,14 +82,15 @@ impl Running {
     fn new(config: BridgeConfig) -> Running {
         let bridge = Bridge::new(config, Arc::new(TmuxHost { sandbox: true }), None);
         let events: Arc<Mutex<Vec<BridgeEvent>>> = Arc::default();
-        let deltas: Arc<Mutex<Vec<ChatDelta>>> = Arc::default();
+        let deltas: Arc<Mutex<Vec<(String, ChatDelta)>>> = Arc::default();
         let (seen, published) = (events.clone(), deltas.clone());
         bridge.subscribe(Box::new(move |event| {
             println!("event: {event:?}");
             seen.lock().unwrap().push(event.clone());
         }));
-        bridge.subscribe_chat(Box::new(move |delta| {
-            published.lock().unwrap().push(delta.clone())
+        bridge.subscribe_chat_sessions(Box::new(move |id, delta| {
+            let heard = (id.to_owned(), delta.clone());
+            published.lock().unwrap().push(heard)
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let driver = Some(bridge.run(stop.clone()));
@@ -120,15 +121,49 @@ impl Running {
             .map(|(.., state)| state)
     }
 
-    /// Every item of the chat shown now and of the previous chat.
+    /// Every item any chat session showed, ended ones included, as its deltas left it.
     fn items(&self) -> Vec<Item> {
-        let snapshot = self.bridge.chat_snapshot(true);
-        let previous = snapshot
-            .previous
-            .map(|ended| ended.turns)
-            .unwrap_or_default();
-        let turns = previous.into_iter().chain(snapshot.turns);
-        turns.flat_map(|turn| turn.items).collect()
+        let mut items: Vec<(&str, Item)> = Vec::new();
+        let deltas = self.deltas.lock().unwrap();
+        for (session, delta) in deltas.iter() {
+            apply_items(&mut items, session, delta);
+        }
+        items.into_iter().map(|(_, item)| item).collect()
+    }
+}
+
+/// Add, replace or remove the items `delta` names among those collected so far.
+fn apply_items<'a>(items: &mut Vec<(&'a str, Item)>, session: &'a str, delta: &ChatDelta) {
+    let carried = match delta {
+        ChatDelta::TurnAdded { turn } => turn.items.clone(),
+        ChatDelta::ItemAdded { item, .. } | ChatDelta::ItemReplaced { item, .. } => {
+            vec![item.clone()]
+        }
+        ChatDelta::ItemRemoved { id, .. } => {
+            items.retain(|(owner, item)| *owner != session || item_id(item) != id);
+            return;
+        }
+        _ => return,
+    };
+    for item in carried {
+        let known = items
+            .iter_mut()
+            .find(|(owner, held)| *owner == session && item_id(held) == item_id(&item));
+        match known {
+            Some((_, held)) => *held = item,
+            None => items.push((session, item)),
+        }
+    }
+}
+
+fn item_id(item: &Item) -> &str {
+    match item {
+        Item::User { id, .. }
+        | Item::Thinking { id, .. }
+        | Item::Text { id, .. }
+        | Item::Tool { id, .. }
+        | Item::Permission { id, .. }
+        | Item::Notice { id, .. } => id,
     }
 }
 
@@ -189,6 +224,7 @@ fn config(
         fetch_policy: Default::default(),
         closing_write_on_recovery: true,
         standing_host_grants: true,
+        turn_cap: 2,
     }
 }
 

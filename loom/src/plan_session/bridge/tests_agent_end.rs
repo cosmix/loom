@@ -144,7 +144,7 @@ fn a_summary_done_fence_uses_the_normal_summary_end() {
         h.ended(&s.id) == Some(EndOutcome::Closed)
     });
     assert_eq!(h.host.delivered(&s.socket), [OPENING]);
-    assert!(h.bridge.chat_snapshot(false).previous.is_none());
+    assert!(h.deltas.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn a_delivering_user_message_cancels_the_agent_end() {
         .bridge
         .send(&s.id, "Keep working".into(), Vec::new())
         .unwrap();
-    assert!(matches!(sent, SendOutcome::Delivering { .. }));
+    assert!(matches!(sent, SendOutcome::Queued { .. }));
     wait_until("the pending paste", || h.sent(&s) == ["Keep working"]);
     // No prompt or user record confirms the delivery before this unprompted turn's Stop.
     reply(&h, &s, DONE);

@@ -107,6 +107,7 @@ impl Fixture {
             fetch_policy: Default::default(),
             closing_write_on_recovery: true,
             standing_host_grants: true,
+            turn_cap: 2,
         }
     }
 

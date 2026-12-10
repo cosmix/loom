@@ -155,7 +155,7 @@ async function sendPassage(store: Store, chat: HTMLElement): Promise<void> {
   );
 
   // Command acknowledgements also pass through the socket's command subscription.
-  const result = chatFrameSchema.parse(framesFixture[2]);
+  const result = chatFrameSchema.parse(framesFixture.find((frame) => frame.frame === "result"));
   act(() => FakeWebSocket.last!.receiveJson({ type: "chat", ...result }));
   await waitFor(() => {
     expect((message as HTMLTextAreaElement).value).toBe("");

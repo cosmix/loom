@@ -225,7 +225,8 @@ it("a start delivered while the connection dropped is confirmed once the previou
     { client_id: "again", text: "yes", knownPrevious: 1 },
   ]);
 
-  // The server cleared `previous` when the new chat started; the reconnect snapshot lists one "yes".
+  // Models a reconnect where `previous` is gone and the snapshot lists one "yes". No server path sends
+  // `previous`; the web still handles it.
   seed(store, { ...initial(), turns: [turn([{ ...user("yes"), id: "new-yes" }])], previous: null });
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });

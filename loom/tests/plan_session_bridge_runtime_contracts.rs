@@ -34,7 +34,7 @@ use SessionState::{Failed, Permission, Working};
 fn a_message_sent_while_working_is_delivered_at_the_next_idle() {
     let h = Fixture::new().ready(|_| {});
     let s = h.idle(Authoring);
-    assert!(matches!(h.send(&s, "A"), SendOutcome::Delivering { .. }));
+    assert!(matches!(h.send(&s, "A"), SendOutcome::Queued { .. }));
     wait_until("A delivered", || h.sent(&s) == ["A"]);
     h.working(&s);
     assert!(matches!(h.send(&s, "B"), SendOutcome::Queued { .. }));
@@ -73,9 +73,6 @@ fn interrupt_returns_queued_texts_and_delivers_nothing_at_the_next_idle() {
 fn interrupt_is_refused_while_idle_and_presses_once_per_turn() {
     let h = Fixture::new().ready(|_| {});
     let s = h.idle(Authoring);
-    assert!(matches!(h.send(&s, "A"), SendOutcome::Delivering { .. }));
-    wait_until("A delivered", || h.sent(&s) == ["A"]);
-    assert!(matches!(h.send(&s, "B"), SendOutcome::Queued { .. }));
     let calls = h.host.calls().len();
     assert!(matches!(h.interrupt(&s), Err(BridgeError::NotRunning)));
     settle();
@@ -84,6 +81,9 @@ fn interrupt_is_refused_while_idle_and_presses_once_per_turn() {
         calls,
         "an Idle interrupt reached the host"
     );
+    assert!(matches!(h.send(&s, "A"), SendOutcome::Queued { .. }));
+    wait_until("A delivered", || h.sent(&s) == ["A"]);
+    assert!(matches!(h.send(&s, "B"), SendOutcome::Queued { .. }));
     h.working(&s);
     assert_eq!(h.interrupt(&s).unwrap(), ["B"], "the queue was lost");
     let _ = h.interrupt(&s);

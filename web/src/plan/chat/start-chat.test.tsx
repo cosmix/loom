@@ -7,7 +7,7 @@ import { runOffer } from "@/plan/offers/actions";
 import { OfferButton } from "@/plan/offers/offer-button";
 import { authoringAtom, checklistAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { BriefDialog, BriefDialogHost } from "./brief-dialog";
-import { sendMessage, startChat } from "./commands";
+import { startChat } from "./commands";
 import { focusComposerAtom } from "./composer-hooks";
 import { snapshotAtom } from "./model";
 import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
@@ -128,10 +128,10 @@ it("new chat on a concluded chat sends no command and asks for an empty composer
 
 it("first message start", async () => {
   const h = harness();
-  const pending = sendMessage(h.store, "Help refine this specification");
+  const pending = startChat(h.store, null, "Help refine this specification");
   expect(h.send).toHaveBeenCalledWith(
     expect.objectContaining({
-      command: "send",
+      command: "start",
       text: "Help refine this specification",
       attachments: [],
     }),

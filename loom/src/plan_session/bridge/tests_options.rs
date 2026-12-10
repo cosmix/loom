@@ -1,4 +1,4 @@
-//! Bridge tests: the options a solo planner runs rooms mode with (`closing_write_on_recovery`,
+//! Bridge tests: the options a solo planner runs with (`closing_write_on_recovery`,
 //! `standing_host_grants`, `skip_closing_write`), the `Paused` end and the authoring pause.
 
 use std::sync::mpsc::channel;
@@ -18,11 +18,9 @@ use crate::plan_session::model::{DenyReason, Item, SessionState};
 
 const REASON: &str = "A pressure run is in progress.";
 
-/// A solo planner's bridge (both options set) in rooms mode.
+/// A solo planner's bridge (both options set).
 fn solo_rooms() -> Harness {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(2);
-    h
+    Harness::ready(|c| c.turn_cap = 2)
 }
 
 #[test]
@@ -43,13 +41,12 @@ fn paused_denies_open_prompts() {
     assert_eq!(answer.message.as_deref(), Some(PAUSING), "a new prompt");
 }
 
-/// Two live recovered sessions in rooms mode; `skip` names the first to `skip_closing_write`.
+/// Two live recovered sessions; `skip` names the first to `skip_closing_write`.
 fn recover_two(closing_write: bool, skip: bool) -> (Harness, Sess, Sess) {
     let h = Harness::new(|c| {
         c.closing_write_on_recovery = closing_write;
         c.final_write_bound = Duration::from_secs(1);
     });
-    h.bridge.enable_rooms(2);
     let first = recorded(&h, Authoring, Some(3_800_301));
     let second = recorded(&h, Authoring, Some(3_800_302));
     for s in [&first, &second] {
@@ -104,8 +101,10 @@ fn recovery_in_rooms_mode_gives_the_closing_write_only_with_the_option() {
 #[test]
 fn a_fetch_card_lists_its_host_only_with_standing_host_grants() {
     for grants in [true, false] {
-        let h = Harness::ready(|c| c.standing_host_grants = grants);
-        h.bridge.enable_rooms(1);
+        let h = Harness::ready(|c| {
+            c.standing_host_grants = grants;
+            c.turn_cap = 1;
+        });
         let s = h.idle(Authoring);
         h.working(&s);
         let request = h.permission(&s, "WebFetch", json!({"url": "https://docs.rs/"}));

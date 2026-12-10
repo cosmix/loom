@@ -72,7 +72,7 @@ fn set_aside_and_continue_refuse_an_unknown_or_malformed_session() {
             assert_eq!(f.command(&tab, command), refused(&error), "{session}");
         }
     }
-    assert_eq!(f.bridge.chat_session_id(), Some(s.id));
+    assert_eq!(f.bridge.sole_session_id(), Some(s.id));
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_continued_confirmed_draft_keeps_its_target() {
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     assert_eq!(stored(&f, &id)["target"], PLAN);
     assert!(!draft_file(&f, OLD).exists());
 }
@@ -151,7 +151,7 @@ fn a_continued_draft_follows_the_agents_later_name() {
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let spec = f.launched(&id);
     working(&f, &spec);
     let later = json!({"size": "feature", "name": "agent-two", "problem": "B"});
@@ -170,7 +170,7 @@ fn an_attachment_that_is_gone_is_named_not_fatal() {
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     assert!(
         first.contains("(attachment no longer available: gone.png)"),
@@ -314,7 +314,7 @@ fn a_draft_whose_target_is_of_another_size_never_deletes_or_resumes_it() {
     assert!(document.exists() && draft_file(&f, OLD).exists());
     assert_eq!(f.command(&tab, continue_cmd(OLD)), refused(MISMATCH));
     assert!(
-        f.bridge.chat_session_id().is_none(),
+        f.bridge.sole_session_id().is_none(),
         "no continuation started"
     );
 
@@ -356,7 +356,7 @@ fn continuing_a_draft_with_its_document_resumes_the_grant_and_keeps_the_target()
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     let said = format!("The confirmed document `{PLAN}` exists and may be unfinished.");
     assert!(first.contains(&said), "{first}");
@@ -390,7 +390,7 @@ fn continuing_a_draft_whose_document_is_gone_holds_no_grant() {
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     assert!(!first.contains("The confirmed document"), "{first}");
     let SessionScope::Kickoff(kickoff) =
@@ -414,7 +414,7 @@ fn continuing_a_draft_with_only_its_bundle_resumes_the_grant_without_claiming_a_
 
     assert_eq!(f.command(&tab, continue_cmd(OLD)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     assert!(!first.contains("The confirmed document"), "{first}");
     let SessionScope::Kickoff(kickoff) =

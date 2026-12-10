@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::super::publish;
 use super::super::tests::{browser, wait_for, wait_until, Fixture, Tab};
 use super::{fixture, ok_result, opening, received_frames, record_guidance, refused};
-use crate::plan_server::authoring::{Refusal, Take};
+use crate::plan_server::authoring::Refusal;
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::bridge::registry::read_record;
@@ -30,7 +30,7 @@ pub(super) fn offer(id: &str, feature: Option<&str>) -> ChatCommand {
 
 pub(super) fn confirm(session: &str, size: KickoffSize, name: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
-        session: Some(session.into()),
+        session: session.into(),
         client_id: Some("c1".into()),
         size,
         name: name.into(),
@@ -39,7 +39,7 @@ pub(super) fn confirm(session: &str, size: KickoffSize, name: &str) -> ChatComma
 
 pub(super) fn launch(f: &Fixture, tab: &Tab, id: &str, feature: Option<&str>) -> LaunchSpec {
     assert_eq!(f.command(tab, offer(id, feature)), ok_result());
-    let id = wait_for("the chat", || f.bridge.chat_session_id());
+    let id = wait_for("the chat", || f.bridge.sole_session_id());
     f.launched(&id)
 }
 
@@ -135,23 +135,6 @@ fn an_ordinary_offer_writes_no_scope_and_sets_no_team_environment() {
         SessionScope::Open
     );
     assert!(s.extra_env.is_empty());
-}
-
-#[test]
-fn confirming_before_a_chat_exists_refuses_without_starting_one() {
-    let f = fixture(false);
-    let holder = browser();
-    let tab = f.connect(&holder);
-    f.ctx.require_authoring(&holder, Take::TakeIfFree).unwrap();
-
-    let unnamed = ChatCommand::ConfirmKickoff {
-        session: None,
-        client_id: Some("c1".into()),
-        size: KickoffSize::Feature,
-        name: "fresh".into(),
-    };
-    assert_eq!(f.command(&tab, unnamed), refused("no chat is running"));
-    assert!(f.bridge.chat_session_id().is_none());
 }
 
 #[test]
@@ -323,7 +306,7 @@ fn confirmation_is_refused_when_read_only_or_stopping() {
             f.command(&tab, confirm("a-kickoff", KickoffSize::Feature, "fresh")),
             refused(expected)
         );
-        assert!(f.bridge.chat_session_id().is_none());
+        assert!(f.bridge.sole_session_id().is_none());
     }
 }
 

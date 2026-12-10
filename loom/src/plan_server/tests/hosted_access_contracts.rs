@@ -740,7 +740,7 @@ fn claude_absent_keeps_saves() {
 
     let mut cy = connect_ws_as(&server, "cy");
     let send_text = json!({ "type": "chat", "command": "send", "client_id": "cy-send",
-                            "text": "hello", "attachments": [] });
+                            "session": "gone", "text": "hello", "attachments": [] });
     send_json(&mut cy, &send_text);
     let refused = chat_result(&mut cy, "cy-send");
     assert_eq!(refused["ok"], false, "{refused}");
@@ -898,9 +898,9 @@ fn open_sockets(server: &RunningServer) -> (Vec<Socket>, Vec<Vec<Value>>) {
     (sockets, opened)
 }
 
-/// An item delta of the running chat, then a frame every person receives to end each read.
+/// An item delta of a chat, then a frame every person receives to end each read.
 /// The hub sends the delta as `chat::publish::delta` does for an item: to the recipients the
-/// running chat's scope names.
+/// chat's scope names.
 fn publish_item_then_barrier(server: &RunningServer, session: &str) {
     let item = Item::Text {
         id: "item-1".into(),

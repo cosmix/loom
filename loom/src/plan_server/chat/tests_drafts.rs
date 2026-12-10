@@ -254,7 +254,7 @@ fn a_draft_is_never_live_without_its_running_session() {
 fn a_draft_created_for_a_session_that_is_not_running_is_stored_ended() {
     let f = Fixture::new(false);
     let state = ChatState::default();
-    assert_eq!(f.bridge.chat_session_id(), None);
+    assert_eq!(f.bridge.sole_session_id(), None);
 
     drafts::create(&f.ctx, &state, SESSION, seed()).unwrap();
 

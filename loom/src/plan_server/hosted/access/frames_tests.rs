@@ -1,22 +1,19 @@
-use super::{filter_for, FrameFilter, FrameScope};
+use super::{filter_for, FrameFilter};
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::context_hosted::Hosted;
 use crate::plan_server::hosted::config::HostedConfig;
 use crate::plan_server::hosted::identity::{IdentityGate, Person, PersonId};
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::records::{schema, Records};
-use crate::plan_server::wire::chat::ChatFrame;
 use crate::plan_server::wire::kickoff::KickoffDraftView;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::review::ReviewMessage;
 use crate::plan_server::wire::summaries::{SummaryPanel, SummaryQuestion};
-use crate::plan_session::model::{ChatSnapshot, EndedChat};
 use std::{fs, sync::Arc};
 
 const PANEL: &str = include_str!("../../../../../web/src/plan/api/fixtures/summary-panel.json");
 const QUESTION: &str =
     include_str!("../../../../../web/src/plan/api/fixtures/summary-question.json");
-const SNAPSHOT: &str = include_str!("../../../../../web/src/plan/api/fixtures/chat-snapshot.json");
 
 fn with_context(test: impl FnOnce(&Arc<PlanContext>)) {
     let dir = tempfile::tempdir().unwrap();
@@ -175,27 +172,6 @@ fn test_draft_starters_are_resolved_once_per_send() {
 }
 
 #[test]
-fn test_previous_kickoff_in_idle_chat_snapshot_reaches_only_its_starter() {
-    with_context(|ctx| {
-        let draft = store_draft(ctx, "bo");
-        let mut snapshot: ChatSnapshot = serde_json::from_str(SNAPSHOT).unwrap();
-        let mut session = snapshot.session.take().unwrap();
-        session.id = draft.session;
-        snapshot.previous = Some(EndedChat {
-            session,
-            turns: std::mem::take(&mut snapshot.turns),
-        });
-        snapshot.queue.clear();
-        let frame = |view| PlanMessage::Chat(Box::new(ChatFrame::Snapshot(view)));
-        let msg = frame(snapshot.clone());
-        assert_eq!(super::scope_of(ctx, &msg), FrameScope::All);
-        assert_eq!(receive(ctx, "bo", &msg), Some(msg.clone()));
-        snapshot.previous = None;
-        assert_eq!(receive(ctx, "ada", &msg), Some(frame(snapshot)));
-    });
-}
-
-#[test]
 fn test_tree_filters_nested_entries_by_their_document_and_gap_paths() {
     let json = include_str!("../../../../../web/src/plan/api/fixtures/files-tree-changed.json");
     let expected: PlanMessage = serde_json::from_str(json).unwrap();
@@ -237,15 +213,5 @@ fn test_concept_change_checks_feature_page_key_source_and_summary_id() {
         );
         mixed.feature = Some("gone".into());
         assert_eq!(receive(ctx, "bo", &frame(mixed)), None);
-    });
-}
-
-#[test]
-fn test_cleared_reaches_every_viewer_before_the_new_session() {
-    use crate::plan_session::model::ChatDelta;
-    with_context(|ctx| {
-        let msg = PlanMessage::Chat(Box::new(ChatFrame::Delta(ChatDelta::Cleared)));
-        assert_eq!(super::scope_of(ctx, &msg), FrameScope::All);
-        assert_eq!(receive(ctx, "bo", &msg), Some(msg));
     });
 }

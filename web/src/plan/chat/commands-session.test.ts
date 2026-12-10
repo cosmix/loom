@@ -71,14 +71,25 @@ describe("a session control names the session the panel shows", () => {
     settle();
   });
 
-  it.each(controls)("%s with no session to name sends none", (command, run) => {
-    const { store, sent, settle } = harness(null);
-    pending.push(run(store));
+  it("send with no session to name sends none", async () => {
+    const { store } = harness(null);
+    const fake = store.get(planSocketAtom)!;
 
-    expect(sent().command).toBe(command);
-    expect(sent()).not.toHaveProperty("session");
-    settle();
+    await expect(sendMessage(store, "Next")).rejects.toThrow("no chat is running");
+    expect(fake.send).not.toHaveBeenCalled();
   });
+
+  it.each(controls.filter(([name]) => name !== "send"))(
+    "%s with no session to name sends none",
+    (command, run) => {
+      const { store, sent, settle } = harness(null);
+      pending.push(run(store));
+
+      expect(sent().command).toBe(command);
+      expect(sent()).not.toHaveProperty("session");
+      settle();
+    },
+  );
 
   it("a start names no session", () => {
     const { store, sent, settle } = harness(session);

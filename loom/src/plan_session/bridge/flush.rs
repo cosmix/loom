@@ -67,7 +67,6 @@ impl Bridge {
 
     fn publish(&self, batch: Vec<Out>) {
         let events = guard(&self.listeners).clone();
-        let deltas = guard(&self.chat_listeners).clone();
         let sessions = guard(&self.session_listeners).clone();
         for out in batch {
             match out {
@@ -84,11 +83,6 @@ impl Bridge {
                     for listener in &sessions {
                         hear(|| listener(&id, &delta));
                     }
-                }
-                Out::Delta(delta) => {
-                    deltas.iter().for_each(|listener| {
-                        hear(|| listener(&delta));
-                    });
                 }
             }
         }

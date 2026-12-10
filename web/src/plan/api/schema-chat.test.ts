@@ -50,10 +50,17 @@ describe("chat wire fixtures", () => {
     expect(chatMessageSchema.parse(message)).toEqual(message);
   });
 
-  it.each(deltas)("parses flattened delta frame $op", (delta) => {
-    const frame = { frame: "delta", ...delta };
+  it("refuses the frames of one unnamed chat", () => {
+    expect(chatFrameSchema.safeParse({ frame: "snapshot", ...snapshot }).success).toBe(false);
+    expect(chatFrameSchema.safeParse({ frame: "delta", ...deltas[0] }).success).toBe(false);
+  });
 
-    expect(chatFrameSchema.parse(frame)).toEqual(frame);
+  it.each(["send", "confirm_kickoff"])("requires a session on %s", (name) => {
+    const named = commands.find((command) => command.command === name);
+    const { session: _session, ...sessionless } = named as Record<string, unknown>;
+
+    expect(chatCommandSchema.safeParse(sessionless).success).toBe(false);
+    expect(chatCommandSchema.safeParse({ ...sessionless, session: null }).success).toBe(false);
   });
 
   const items = snapshot.turns.flatMap<{ type: string; id: string }>((turn) => turn.items);
@@ -165,15 +172,19 @@ describe("chat wire boundaries", () => {
 describe("chat wire tags and integer ranges", () => {
   it("rejects unknown discriminator values", () => {
     expect(chatFrameSchema.safeParse({ frame: "unknown" }).success).toBe(false);
-    expect(chatFrameSchema.safeParse({ frame: "delta", op: "unknown" }).success).toBe(false);
+    expect(
+      chatFrameSchema.safeParse({ frame: "session", session_id: "s", delta: { op: "unknown" } })
+        .success,
+    ).toBe(false);
     expect(chatDeltaSchema.safeParse({ op: "unknown" }).success).toBe(false);
     expect(itemSchema.safeParse({ type: "unknown" }).success).toBe(false);
     expect(chatCommandSchema.safeParse({ command: "unknown" }).success).toBe(false);
   });
 
   it("rejects wrapped payloads in place of flattened frame fields", () => {
-    expect(chatFrameSchema.safeParse({ frame: "snapshot", snapshot }).success).toBe(false);
-    expect(chatFrameSchema.safeParse({ frame: "delta", delta: deltas[0] }).success).toBe(false);
+    const result = { client_id: null, ok: true, error: null };
+
+    expect(chatFrameSchema.safeParse({ frame: "result", result }).success).toBe(false);
   });
 
   it.each([-1, 0.5, 4294967296])("rejects invalid u32 count %s", (queued) => {

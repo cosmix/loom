@@ -208,7 +208,7 @@ pub(in crate::plan_server) fn check_turn_visibility(
     if changed.iter().any(|change| !visible.doc(&change.path)) {
         return Err(unknown_turn());
     }
-    let Some(session) = session_access(ctx, Some(session)) else {
+    let Some(session) = session_access(ctx, session) else {
         // Use the retained paths when there is no session metadata.
         return Ok(());
     };

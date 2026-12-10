@@ -29,8 +29,7 @@ fn wait_escape(h: &Harness, s: &Sess) {
 
 #[test]
 fn test_ignore_stopped_key_when_paste_never_reached_pane() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| c.turn_cap = 1);
     let s = h.idle(Authoring);
     let (entered, release) = before_paste(&h);
     send(&h, &s);
@@ -47,8 +46,7 @@ fn test_ignore_stopped_key_when_paste_never_reached_pane() {
 
 #[test]
 fn test_prevent_paste_when_interrupt_step_has_taken_delivery() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| c.turn_cap = 1);
     let s = h.idle(Authoring);
     let (entered, release) = before_paste(&h);
     send(&h, &s);
@@ -68,8 +66,7 @@ fn test_prevent_paste_when_interrupt_step_has_taken_delivery() {
 
 #[test]
 fn test_keep_turn_when_confirmed_retry_has_same_stopped_key() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(1);
+    let h = Harness::ready(|c| c.turn_cap = 1);
     let s = h.idle(Authoring);
     send(&h, &s);
     wait_until("first paste", || h.sent(&s) == ["continue"]);
@@ -89,8 +86,7 @@ fn test_keep_turn_when_confirmed_retry_has_same_stopped_key() {
 
 #[test]
 fn test_grant_next_waiter_when_fifo_head_starts_background_turn() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(2);
+    let h = Harness::ready(|c| c.turn_cap = 2);
     let a = h.idle(Authoring);
     let b = h.idle(Authoring);
     let head = h.idle(Authoring);

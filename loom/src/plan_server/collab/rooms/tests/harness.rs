@@ -92,6 +92,13 @@ impl Fixture {
         Self::install(project_with_alpha())
     }
 
+    /// [`Fixture::new`] with `turn_cap` Claude turns at once.
+    pub fn capped(turn_cap: u32) -> Self {
+        let none = ReadOnly::from_problems(Vec::new());
+        let set = (true, none, Some(turn_cap));
+        Self::install_in(project_with_alpha(), None, set, |_| Arc::new(FixedGuidance))
+    }
+
     /// A solo planner, whose browsers have no person.
     pub fn solo() -> Self {
         Self::solo_in(project_with_alpha())
@@ -99,7 +106,7 @@ impl Fixture {
 
     pub fn solo_in(tmp: TempDir) -> Self {
         let none = ReadOnly::from_problems(Vec::new());
-        Self::install_in(tmp, None, (false, none), |_| Arc::new(FixedGuidance))
+        Self::install_in(tmp, None, (false, none, None), |_| Arc::new(FixedGuidance))
     }
 
     pub fn install(tmp: TempDir) -> Self {
@@ -120,7 +127,7 @@ impl Fixture {
             fix: "install Claude".into(),
         }];
         let read_only = ReadOnly::from_problems(problems);
-        Self::install_in(project_with_alpha(), None, (true, read_only), |_| {
+        Self::install_in(project_with_alpha(), None, (true, read_only, None), |_| {
             Arc::new(FixedGuidance)
         })
     }
@@ -131,13 +138,13 @@ impl Fixture {
         guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
     ) -> Self {
         let none = ReadOnly::from_problems(Vec::new());
-        Self::install_in(tmp, timeout, (true, none), guidance)
+        Self::install_in(tmp, timeout, (true, none, None), guidance)
     }
 
     fn install_in(
         tmp: TempDir,
         timeout: Option<Duration>,
-        (hosted, read_only): (bool, ReadOnly),
+        (hosted, read_only, turn_cap): (bool, ReadOnly, Option<u32>),
         guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
     ) -> Self {
         let config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
@@ -159,6 +166,7 @@ impl Fixture {
                 c.home = tmp.path().to_owned();
                 c.claude_bin = "/nonexistent/claude".into();
                 c.tick = Duration::from_millis(10);
+                c.turn_cap = turn_cap.unwrap_or(c.turn_cap);
             }
         ));
         let bridge = ctx.services().bridge().unwrap();
