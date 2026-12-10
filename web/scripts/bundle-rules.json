@@ -61,7 +61,9 @@
       "src/plan/reviews/commit-changes-dialog.tsx",
       "src/plan/inbox/inbox-place.tsx",
       "src/plan/inbox/document-place.tsx",
-      "src/plan/inbox/room-place.tsx"
+      "src/plan/inbox/room-place.tsx",
+      "src/components/statistics/**",
+      "src/components/plan-overview/**"
     ]
   }
 }

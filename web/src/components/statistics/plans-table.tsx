@@ -7,7 +7,7 @@ import type { StatsView } from "@/lib/statistics/view";
 
 import { UNIT_HEADS, formatShare, measureText } from "./format";
 import { PHASES } from "./phases";
-import { PlanDetail } from "./plan-detail";
+import { PlanDialog, planButtonId } from "./plan-dialog";
 import "./statistics-lower.css";
 
 type PlanRow = StatsView["plans"][number];
@@ -38,8 +38,6 @@ function sortRows(rows: readonly PlanRow[], params: StatsParams): PlanRow[] {
     return sign * (left - Number(right));
   });
 }
-
-const buttonId = (planId: string) => `st-plan-${planId}`;
 
 function columns(measure: string): { key: SortKey; label: string; numeric: boolean }[] {
   return [
@@ -144,32 +142,21 @@ function FigureCells({ row, view }: { row: PlanRow; view: StatsView }) {
   );
 }
 
-function BodyRow({
-  row,
-  view,
-  open,
-  onToggle,
-}: {
-  row: PlanRow;
-  view: StatsView;
-  open: boolean;
-  onToggle: () => void;
-}) {
+function BodyRow({ row, view, onOpen }: { row: PlanRow; view: StatsView; onOpen: () => void }) {
   const year =
     row.finishedAt.getFullYear() === view.window.to.getFullYear() ? undefined : "numeric";
   return (
-    <tr>
+    // The name button's click bubbles here, so the keyboard and the pointer share one handler.
+    <tr onClick={onOpen}>
       <td className="st-sub" data-label="Last active">
         {row.finishedAt.toLocaleDateString(undefined, { day: "numeric", month: "short", year })}
       </td>
       <td data-span="">
         <button
           type="button"
-          id={buttonId(row.id)}
+          id={planButtonId(row.id)}
           className="st-plan-name"
-          aria-expanded={open}
-          aria-controls={open ? "st-plan-detail" : undefined}
-          onClick={onToggle}
+          aria-haspopup="dialog"
         >
           {row.name}
         </button>
@@ -203,13 +190,13 @@ function SortedTable({
   view,
   params,
   onParams,
-  onToggle,
+  onOpen,
 }: {
   rows: readonly PlanRow[];
   view: StatsView;
   params: StatsParams;
   onParams: (next: StatsParams) => void;
-  onToggle: (id: string) => void;
+  onOpen: (id: string) => void;
 }) {
   return (
     <div className="ledger st-scroll st-plans">
@@ -219,13 +206,7 @@ function SortedTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <BodyRow
-              key={row.id}
-              row={row}
-              view={view}
-              open={params.plan === row.id}
-              onToggle={() => onToggle(row.id)}
-            />
+            <BodyRow key={row.id} row={row} view={view} onOpen={() => onOpen(row.id)} />
           ))}
         </tbody>
       </table>
@@ -247,22 +228,18 @@ export function PlansTable({
   const [all, setAll] = useState(false);
   const sorted = sortRows(view.plans, params);
   const shown = all ? sorted : sorted.slice(0, FIRST_ROWS);
-  const toggle = (id: string) => onParams({ ...params, plan: params.plan === id ? null : id });
-  const close = () => {
-    // The Close button goes away with the breakdown, so focus returns to the plan that opened it.
-    if (params.plan !== null) document.getElementById(buttonId(params.plan))?.focus();
-    onParams({ ...params, plan: null });
-  };
+  const open = (id: string) => onParams({ ...params, plan: id });
+  const close = () => onParams({ ...params, plan: null });
   return (
     <section className="st-card" aria-labelledby="st-plans-title">
-      <h3 id="st-plans-title" className="st-title">
+      <h3 id="st-plans-title" className="st-title" tabIndex={-1}>
         Plans
       </h3>
       <p className="st-sub">
         Showing {shown.length} of {sorted.length} plans with activity in the selection. Figures
-        count the selected hours only. Select a plan name for its breakdown.
+        count the selected hours only. Select a plan for its statistics.
       </p>
-      <SortedTable rows={shown} view={view} params={params} onParams={onParams} onToggle={toggle} />
+      <SortedTable rows={shown} view={view} params={params} onParams={onParams} onOpen={open} />
       <PhaseLegend />
       {shown.length < sorted.length && (
         <button type="button" className="st-btn st-show-all" onClick={() => setAll(true)}>
@@ -270,7 +247,7 @@ export function PlansTable({
         </button>
       )}
       {params.plan !== null && (
-        <PlanDetail key={params.plan} id={params.plan} client={client} onClose={close} />
+        <PlanDialog key={params.plan} id={params.plan} client={client} onClose={close} />
       )}
     </section>
   );
