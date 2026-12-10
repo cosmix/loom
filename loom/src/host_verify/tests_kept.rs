@@ -375,13 +375,14 @@ fn a_criterion_check_that_errs_first_leaves_no_pass_for_its_selection() {
     assert_eq!(kept.stored(), [0]);
 }
 
-/// Criterion 1's command is longer than one exec argument may be, so it
-/// cannot start: the run errs after criterion 0 ran and failed.
+/// Criterion 1's command holds a NUL byte, which no exec argument can carry,
+/// so the spawn is refused before any process starts (on every Unix, unlike
+/// an over-long argument: macOS has no per-argument limit): the run errs
+/// after criterion 0 ran and failed.
 #[test]
 #[serial]
 fn a_check_that_errs_after_a_failure_removes_the_failed_pass() {
-    let long = format!("true {}", "x".repeat(200_000));
-    let kept = Kept::new(&["test ! -f flag", &long]);
+    let kept = Kept::new(&["test ! -f flag", "true \0"]);
     kept.check(Some(vec![0]));
     assert_eq!(kept.stored(), [0]);
     kept.fix("flag");

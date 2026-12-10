@@ -247,7 +247,9 @@ fn a_subdirectory_reads_the_checkout_it_is_in() {
         load_scoped(&root.join("nested/deeper"), &OverlayScope::Local).expect("a persisted graph");
 
     assert_eq!(names(&quick, "alpha"), ["a.rs:1"]);
-    assert_eq!(quick.root, root);
+    // The root is found by walking up from a canonicalized `nested/deeper`;
+    // macOS's temp dir sits under the `/var` -> `/private/var` symlink.
+    assert_eq!(quick.root, root.canonicalize().unwrap());
 }
 
 #[test]
