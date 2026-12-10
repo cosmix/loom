@@ -17,8 +17,8 @@ Code: `plan_server/hosted/` (config, check, identity, access, membership, oplog,
   and a file beats a flag. `plan.repository` is read from the user file only. Lists are
   comma-separated strings; empty means unset. Defaults are in `user_config/plan_hosted.rs`. The
   dashboard's configuration dialog omits these keys; `loom config --project` writes the project file.
-- **Solo reads two of them too:** `plan.web_fetch_mode`/`plan.web_fetch_hosts` and
-  `plan.summaries_auto`.
+- **Solo reads some of them too:** `plan.web_fetch_mode`/`plan.web_fetch_hosts`,
+  `plan.summaries_auto` and `plan.claude_turns`.
 - **Check.** `hosted::check` reads both raw files and reports every problem at once, one line each.
 - **Launch.** `hosted::run::run_hosted`: check, runtime directory, planner lock,
   `launch::start_hosted`, stop handler, lock record (no token), `OpEvent::Start`, serve. The listener
@@ -78,6 +78,7 @@ take closures; `write` rolls back on `Err`.
   keep their rows. Before any drop the whole database is copied to `records.sqlite.<UTC>.old`; a
   failed copy stops the start. Parts never reference each other's tables. `OpEvent::Start` names the
   reset parts and the copy.
+- **Solo store.** A solo planner opens the same schema, every part, at `<runtime directory>/solo/records.sqlite` ([rooms on a solo planner](planner-rooms-and-reviews.md#rooms-on-a-solo-planner)); `Records::of(ctx)` stays hosted-only.
 - **Missing features.** Nothing is deleted when a feature's directory leaves the checkout:
   `ctx.access()` treats it as never having existed (one answer, "No feature here."). Rows are cleared
   only when a new feature takes the name (`records::deletion::clear_feature`, called from creation),
@@ -141,7 +142,7 @@ take closures; `write` rolls back on `Err`.
 - `plan.sandbox` off refuses hosted authoring sessions.
 - Run and pressure-test offers are hidden; web fetch settings and the summary switch are read-only.
 - Input a bridge restart returns is ignored: queued room messages are records.
-- Several chats run at once as [rooms](planner-rooms-and-reviews.md); `plan.claude_turns` caps turns in progress.
+- No limit on live sessions that are no room (a solo planner holds one).
 - No Save button: documents are edited live and written by the server
   ([live collaboration](planner-live-collaboration.md)); `POST /api/save` remains and goes through
   `LiveDocs::save_as`.

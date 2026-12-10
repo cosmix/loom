@@ -254,3 +254,7 @@ A UI job brief names `lucide-react` (`web/package.json`) for any icon it asks fo
 - `interrupted_session` (`collab/rooms/tests/sessions.rs`) leaves a queued "keep me" message that is the head on relaunch; withdraw it when the test is about the head's attachments.
 - `tests/plan_session_bridge_core_contracts/hooks.rs` pins the summary auto-deny text literally, which is why a sort has its own `SORT_DENY` (`plan_session/permission.rs`).
 - A ledger writer cannot be probed through the CLI inside a stage (`/tmp` plan lock); drive it through the lib test binary, which uses `TMPDIR`.
+
+## Radix asChild triggers forward `disabled`
+
+`DropdownMenu.Trigger asChild` passes its `disabled` to the child as the native attribute. A child that must stay focusable takes the prop, maps it to `aria-disabled` and drops the native attribute (`chat/room-attach.tsx` `AttachButton`); the trigger's `disabled` still stops it opening.

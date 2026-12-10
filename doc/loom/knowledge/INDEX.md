@@ -48,14 +48,14 @@
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
 | [planner-findings-selection-and-import](architecture/planner-findings-selection-and-import.md) | Findings ledger, import, Resolves, routes, sort session, findings chat, page | 77 |
-| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 196 |
+| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 197 |
 | [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
 | [planner-presence-and-people](architecture/planner-presence-and-people.md) | Colours, pointer wire, replay, follow across features, people UI | 50 |
-| [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 33 |
-| [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 226 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 163 |
+| [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 34 |
+| [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 293 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 170 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 297 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 380 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 382 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 200 |
 | [planning-trace](architecture/planning-trace.md) |  | 135 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
@@ -120,7 +120,7 @@
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 187 |
-| [plan-web](conventions/plan-web.md) |  | 256 |
+| [plan-web](conventions/plan-web.md) |  | 260 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
 
@@ -184,6 +184,7 @@
 | [planner-redesign](mistakes/planner-redesign.md) |  | 131 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
 | [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 163 |
+| [planner-solo-chats](mistakes/planner-solo-chats.md) | Solo multi-chat: pins on teardown, shared atoms, split ownership, web tests | 75 |
 | [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 245 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
@@ -252,10 +253,10 @@
 | [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open review suggestions, recurring-slip proposals | 75 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 116 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
-| [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 233 |
+| [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 232 |
 | [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, drafts, uploads, sandbox limits | 27 |
 | [planner-live-collaboration-followups](concerns/planner-live-collaboration-followups.md) | Open items of hosted live co-editing, versions and presence | 69 |
-| [planner-rooms-and-reviews-followups](concerns/planner-rooms-and-reviews-followups.md) | Rooms, reviews, inbox: unrun checks and open review suggestions | 115 |
+| [planner-rooms-and-reviews-followups](concerns/planner-rooms-and-reviews-followups.md) | Rooms, reviews, inbox: unrun checks and open review suggestions | 174 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 215 |
 | [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 166 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 242 |

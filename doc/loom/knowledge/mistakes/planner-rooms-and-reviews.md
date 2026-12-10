@@ -4,13 +4,13 @@
 
 ## A Second Publish Stream Silenced One Mode
 
-**What happened:** a bridge consumer moved to `subscribe_chat_sessions` stopped hearing anything in solo (solo emits only `Out::Delta`), and leaving `inner.chat` unset in rooms mode blanked every `chat_session_id()` and `chat_snapshot()` reader in hosted mode. No test covered either.
+**What happened:** a bridge consumer moved to `subscribe_chat_sessions` stopped hearing anything in solo (which then published only a single-chat stream), and leaving that chat unset in hosted mode blanked every reader of it. No test covered either.
 
-**Why:** the new stream was added for one mode while its consumers serve both.
+**Why:** the new stream was added for one mode while its consumers served both.
 
-**Prevention:** when a change adds a second publish stream or a second mode, list every `subscribe_chat`, `chat_session_id` and `chat_snapshot` caller (`loom map --impact`) and give each a test in both modes.
+**Prevention:** when a change adds a second publish stream or a second mode, list every caller of the old stream and its readers (`loom map --impact`) and give each a test in both modes.
 
-**Fix:** consumers pick the stream by mode ([Chat model](../architecture/planning-session-bridge.md#chat-model)).
+**Fix:** one stream for both modes ([Chat model](../architecture/planning-session-bridge.md#chat-model)).
 
 ## A Plan Move Kept the Old Feature on Its Rows
 
