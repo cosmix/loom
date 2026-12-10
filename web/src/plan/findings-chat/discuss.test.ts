@@ -48,12 +48,12 @@ function setup() {
   return store;
 }
 
-/** A chat open on feature `beta` while the screen shows `atlas`. */
+/** A chat open on feature `beta` while the screen belongs to no feature. */
 function openElsewhere(store: ReturnType<typeof createStore>) {
   const snapshot = chatSnapshotSchema.parse(chatFixture);
   const session = { ...snapshot.session!, state: "idle" as const, feature: "beta", plan: null };
   store.set(snapshotAtom, { ...snapshot, session });
-  store.set(screenAtom, { feature: "atlas", plan: null });
+  store.set(screenAtom, { feature: null, plan: null });
 }
 
 beforeEach(() => {
@@ -165,6 +165,6 @@ describe("discussFindings", () => {
     const target = { feature: "atlas", chat: null };
     expect(roomDraft(store.get(roomDraftsAtom), target).text).toBe(PLAN_A_FIX_TEXT);
     expect(store.get(draftAtom).text).toBe("");
-    expect(store.get(pendingAttachmentsAtom)).toEqual([chip]);
+    expect(roomDraft(store.get(roomDraftsAtom), target).attachments).toEqual([chip]);
   });
 });

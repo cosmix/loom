@@ -31,6 +31,7 @@ import { snapshotAtom } from "./model";
 import { Transcript } from "./transcript";
 import { chatSheetOpenAtom } from "./sheet-state";
 import { storageFullAtom } from "./storage";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 installComposerLifecycle();
 
@@ -84,26 +85,28 @@ it("resend offered only for an unconfirmed send", async () => {
   );
   await screen.findByRole("button", { name: "Resend" });
   expect(box().value).toBe("Hello");
-  h.receive("chat", {
-    frame: "snapshot",
-    ...h.store.get(snapshotAtom),
-    turns: [
-      {
-        ...initial.turns[0],
-        items: [
-          {
-            type: "user",
-            id: "delivered",
-            text: "Hello",
-            attachments: [],
-            delivery: "delivered",
-            origin: null,
-            command: null,
-          },
-        ],
-      },
-    ],
-  });
+  h.receive(
+    "chat",
+    sessionSnapshotFrame({
+      ...h.store.get(snapshotAtom),
+      turns: [
+        {
+          ...initial.turns[0],
+          items: [
+            {
+              type: "user",
+              id: "delivered",
+              text: "Hello",
+              attachments: [],
+              delivery: "delivered",
+              origin: null,
+              command: null,
+            },
+          ],
+        },
+      ],
+    }),
+  );
   expect(screen.queryByRole("button", { name: "Resend" })).toBeNull();
 });
 it("losing authoring keeps the draft and shows the read-only line", () => {

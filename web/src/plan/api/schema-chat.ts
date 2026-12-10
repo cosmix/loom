@@ -295,7 +295,10 @@ export const chatMessageSchema = z.union([
 ]);
 
 const clientId = { client_id: z.string().nullable() };
-const chatTarget = { chat: z.string().nullish() };
+// A control names its room (`chat`) or a session that is no room (`session`), never both.
+const sessionTarget = { session: z.string().nullish() };
+const chatTarget = { chat: z.string().nullish(), ...sessionTarget };
+const promptTarget = { ...clientId, ...chatTarget, request_id: z.string() };
 const soloChatCommands = [
   z.strictObject({
     command: z.literal("start"),
@@ -309,12 +312,14 @@ const soloChatCommands = [
   z.strictObject({
     command: z.literal("send"),
     ...clientId,
+    ...sessionTarget,
     text: z.string(),
     attachments: z.array(anyAttachmentInputSchema),
   }),
   z.strictObject({
     command: z.literal("confirm_kickoff"),
     ...clientId,
+    ...sessionTarget,
     size: kickoffSizeSchema,
     name: z.string(),
   }),
@@ -345,14 +350,9 @@ const soloChatCommands = [
     allow: z.boolean(),
     note: z.string().nullable(),
   }),
-  z.strictObject({
-    command: z.literal("allow_session_fetches"),
-    ...clientId,
-    ...chatTarget,
-    request_id: z.string(),
-  }),
-  z.strictObject({ command: z.literal("allow_fetch_host"), ...clientId, request_id: z.string() }),
-  z.strictObject({ command: z.literal("ask_fetches_again"), ...clientId }),
+  z.strictObject({ command: z.literal("allow_session_fetches"), ...promptTarget }),
+  z.strictObject({ command: z.literal("allow_fetch_host"), ...promptTarget }),
+  z.strictObject({ command: z.literal("ask_fetches_again"), ...clientId, ...chatTarget }),
   z.strictObject({ command: z.literal("interrupt"), ...clientId, ...chatTarget }),
   z.strictObject({ command: z.literal("end"), ...clientId, ...chatTarget }),
 ] as const;

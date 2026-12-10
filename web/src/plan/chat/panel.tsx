@@ -15,14 +15,12 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { useReviewLive } from "@/plan/review/live";
 import { registerSendToAuthor } from "@/plan/review/send-to-author";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
-import { canAuthorAtom } from "@/plan/state/atoms";
 import { AnnouncerRegions, ChatAnnouncer } from "./announcer";
 import { useAttention } from "./attention";
 import { BriefDialogHost } from "./brief-dialog";
-import { PendingChips } from "./chips";
 import { ComposerArea } from "./composer";
 import { ConnectionBanner, useConnectionDim } from "./connection-banner";
-import { FetchGrantLine } from "./fetch-grant-line";
+import { FetchGrantLine, RoomFetchGrantLine } from "./fetch-grant-line";
 import { useChatSocket } from "./model";
 import { offerErrorAtom } from "./offer-error";
 import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
@@ -43,7 +41,12 @@ import { chooseRoomOffer, RoomOfferHost, RoomOfferStatus } from "./room-offer";
 import { RoomContentChunk } from "./room-chunk";
 import { roomFeatureAtom, roomViewAtom, useRoomPanel } from "./room-panel-state";
 import { ScreenSync } from "./screen-sync";
-import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
+import {
+  canStartChatHereAtom,
+  elsewhereSessionAtom,
+  panelSessionAtom,
+  type SessionHome,
+} from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
 import { shownSessionAtom } from "./shown-session";
 import { useQueueRefill } from "./stop-control";
@@ -199,27 +202,16 @@ function ResizeHandle() {
   );
 }
 
-/** A session this screen does not own: the empty state, and the way to where it is. */
-function ElsewhereBody({ sheet }: { sheet: boolean }) {
-  const elsewhere = useAtomValue(elsewhereSessionAtom);
-  const canAuthor = useAtomValue(canAuthorAtom);
+/** A session this screen does not own: the way to where it is. */
+function ElsewhereBody({ home, sheet }: { home: SessionHome; sheet: boolean }) {
   return (
     <div className="chat-panel-top">
       <PanelHead sheet={sheet} />
-      {elsewhere ? (
-        <p className="chat-elsewhere">
-          <Link to={elsewhere.href}>
-            A session in <Untrusted text={elsewhere.title} /> needs you
-          </Link>
-        </p>
-      ) : (
-        canAuthor && (
-          // Attaching is allowed while no chat is open; the chip would otherwise stay unseen.
-          <div className="chat-pending-chips">
-            <PendingChips />
-          </div>
-        )
-      )}
+      <p className="chat-elsewhere">
+        <Link to={home.href}>
+          A session in <Untrusted text={home.title} /> needs you
+        </Link>
+      </p>
       <OfferError />
       <ConnectionBanner />
     </div>
@@ -281,7 +273,7 @@ function SessionBody({ sheet }: { sheet: boolean }) {
   );
 }
 
-function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean }) {
+function RoomBody({ feature, sheet }: { feature: string; sheet: boolean }) {
   const dim = useConnectionDim();
   return (
     <>
@@ -289,6 +281,7 @@ function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean })
         <PanelHead sheet={sheet} />
         <OfferError />
         <RoomOfferStatus feature={feature} />
+        <RoomFetchGrantLine />
         <ConnectionBanner />
       </div>
       {dim && <p className="chat-last-update">{dim}</p>}
@@ -298,13 +291,17 @@ function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean })
 }
 
 function PanelBody({ sheet }: { sheet: boolean }) {
-  const here = useAtomValue(sessionHereAtom);
+  const session = useAtomValue(panelSessionAtom);
+  const elsewhere = useAtomValue(elsewhereSessionAtom);
   const feature = useAtomValue(roomFeatureAtom);
   const view = useAtomValue(roomViewAtom);
   if (feature !== null && view !== "session") {
-    return <HostedRoomBody sheet={sheet} feature={feature} />;
+    return <RoomBody sheet={sheet} feature={feature} />;
   }
-  return here ? <SessionBody sheet={sheet} /> : <ElsewhereBody sheet={sheet} />;
+  if (session === null && elsewhere !== null) {
+    return <ElsewhereBody home={elsewhere} sheet={sheet} />;
+  }
+  return <SessionBody sheet={sheet} />;
 }
 
 /** The portal leaves the shell's `[data-loom-plan]` root, which defines the reading face the

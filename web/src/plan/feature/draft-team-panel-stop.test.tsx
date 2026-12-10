@@ -3,14 +3,48 @@ import { createStore } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import hello from "@/plan/api/fixtures/hello.json";
-import { snapshotAtom } from "@/plan/chat/model";
+import { roomSnapshotSchema } from "@/plan/api/schema-rooms";
+import { installChatSubscription, snapshotAtom } from "@/plan/chat/model";
+import { roomSnapshotAtom } from "@/plan/chat/room-model";
 import { authoringAtom, draftTeamAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { paths, renderPanel, server, session, storeFor } from "./draft-team-panel-kit";
 
+/** The room a draft team runs in. */
+const teamRoom = roomSnapshotSchema.parse({
+  chat: {
+    id: "team-room",
+    feature: "feature",
+    name: "Draft all sections",
+    offer: "draft-all-sections",
+    state: "working",
+    people: [],
+    started_by: { id: "local", display_name: "You" },
+    started_at: session.started_at,
+    last_message_at: null,
+    last_message: null,
+    ended_by: null,
+    ended_at: null,
+  },
+  messages: [],
+  turns: [],
+  queue: [],
+  prompts: [],
+  returned: [],
+});
+
 function installSocket(store: ReturnType<typeof createStore>) {
   const fake = fakePlanSocket();
   store.set(planSocketAtom, fake.socket);
+  /** The room's own session, as its turn frames name it. */
+  const roomSession = (chat: string) =>
+    fake.receive({
+      type: "chat",
+      frame: "room",
+      room: "turn",
+      chat,
+      delta: { op: "session", session },
+    });
   const reply = (error: string | null = null) => {
     const request = fake.sent.at(-1);
     if (request?.type !== "chat") throw new Error("Expected a chat command");
@@ -22,7 +56,7 @@ function installSocket(store: ReturnType<typeof createStore>) {
       error,
     });
   };
-  return { send: fake.send, reply };
+  return { send: fake.send, reply, roomSession };
 }
 
 afterEach(() => {
@@ -47,6 +81,7 @@ describe("DraftTeamPanel", () => {
     expect(socket.send).toHaveBeenCalledExactlyOnceWith({
       type: "chat",
       command: "end",
+      session: session.id,
       client_id: expect.any(String),
     });
     expect(button.getAttribute("aria-disabled")).toBe("true");
@@ -117,6 +152,27 @@ describe("DraftTeamPanel", () => {
     expect(
       screen.getByRole("button", { name: "Stop the team" }).getAttribute("aria-disabled"),
     ).toBe("true");
+  });
+
+  it("ends a draft team's room by its chat, naming no session", () => {
+    const store = storeFor();
+    const socket = installSocket(store);
+    const uninstall = installChatSubscription(store);
+    store.set(roomSnapshotAtom, teamRoom);
+    socket.roomSession("team-room");
+    socket.send.mockClear();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPanel(store);
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop the team" }));
+
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith({
+      type: "chat",
+      command: "end",
+      chat: "team-room",
+      client_id: expect.any(String),
+    });
+    uninstall();
   });
 
   it("shows a refused stop as visible text and allows retrying", async () => {

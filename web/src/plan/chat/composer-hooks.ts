@@ -37,10 +37,12 @@ import {
   settledContext,
   withinLimit,
 } from "./context-attach";
+import { attachTo, draftAttachments } from "./attach-target";
 import { draftAtom, MAX_ATTACHMENTS } from "./drafts";
 import { messageProblem } from "./message-problem";
 import { sessionAtom, unconfirmedSendsAtom, type UnconfirmedSend } from "./model";
 import { holdNoteSeenAtom } from "./prefs";
+import type { RoomTarget } from "./room-drafts";
 import { isActiveSession, sessionHereAtom, startOwnerAtom } from "./session-home";
 import { revealChat } from "./sheet-state";
 
@@ -312,11 +314,12 @@ function attachBlock(store: Store): string | null {
 }
 
 /**
- * Uploads files into the draft's chips, whatever brought them: a drop, a paste or a file picker.
- * An upload counts toward the attachment cap, so only as many files as fit are sent; the rest are
- * named in a refusal.
+ * Uploads files into the chips of `target`'s draft (the session composer's for null), whatever
+ * brought them: a drop, a paste or a file picker. An upload counts toward the attachment cap, so
+ * only as many files as fit are sent; the rest are named in a refusal. The files stay with
+ * `target` when the reader has moved on by the time they are stored.
  */
-export function useTakeFiles(): (files: File[]) => void {
+export function useTakeFiles(target: RoomTarget | null = null): (files: File[]) => void {
   const store = useStore();
   return (files) => {
     if (files.length === 0) return;
@@ -325,8 +328,8 @@ export function useTakeFiles(): (files: File[]) => void {
       store.set(uploadStatusAtom, (status) => ({ ...status, problems: [blocked] }));
       return;
     }
-    const room = Math.max(0, MAX_ATTACHMENTS - store.get(draftAtom).attachments.length);
-    void attachFiles(store, files, room);
+    const room = Math.max(0, MAX_ATTACHMENTS - draftAttachments(store, target).length);
+    void attachFiles(store, files, room, (file) => attachTo(store, file, target));
   };
 }
 
@@ -334,8 +337,8 @@ export function useTakeFiles(): (files: File[]) => void {
  * Files dropped on the composer and images pasted into it become uploaded chips (`useTakeFiles`).
  * Spread the handlers on the composer box and draw the drop target from `dragging`.
  */
-export function useFileIntake() {
-  const take = useTakeFiles();
+export function useFileIntake(target: RoomTarget | null = null) {
+  const take = useTakeFiles(target);
   const [dragging, setDragging] = useState(false);
   return {
     dragging,

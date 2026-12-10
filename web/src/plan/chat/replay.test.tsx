@@ -33,6 +33,7 @@ import { planSocketAtom } from "@/plan/state/atoms";
 
 import { toAttachmentInput } from "./commands";
 import { applyChatFrame } from "./model";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 type Store = ReturnType<typeof createStore>;
@@ -110,14 +111,16 @@ async function mount(): Promise<Store> {
     FakeWebSocket.last!.open();
     FakeWebSocket.last!.receiveJson(hello());
   });
-  replay(store, {
-    frame: "snapshot",
-    ...recordedSnapshot,
-    session: { ...recordedSnapshot.session, state: "idle", working_since: null, queued: 0 },
-    turns: [],
-    queue: [],
-    previous: null,
-  });
+  replay(
+    store,
+    sessionSnapshotFrame({
+      ...recordedSnapshot,
+      session: { ...recordedSnapshot.session, state: "idle", working_since: null, queued: 0 },
+      turns: [],
+      queue: [],
+      previous: null,
+    }),
+  );
   return store;
 }
 
@@ -135,9 +138,19 @@ async function sendPassage(store: Store, chat: HTMLElement): Promise<void> {
   fireEvent.change(message, { target: { value: recordedSend.text } });
   fireEvent.click(within(chat).getByRole("button", { name: "Send" }));
   await waitFor(() =>
-    expect(FakeWebSocket.last!.sentJson<Obj>().filter((frame) => frame.type === "chat")).toEqual([
+    expect(
+      FakeWebSocket.last!.sentJson<Obj>().filter(
+        // `list` is the room panel's own request on a feature screen.
+        (frame) => frame.type === "chat" && frame.command !== "list",
+      ),
+    ).toEqual([
       // The passage stays first; the page being read (the fixture document) follows it.
-      { type: "chat", ...recordedSend, attachments: [passageInput, viewedInput] },
+      {
+        type: "chat",
+        ...recordedSend,
+        session: sessionId,
+        attachments: [passageInput, viewedInput],
+      },
     ]),
   );
 
@@ -152,21 +165,21 @@ async function sendPassage(store: Store, chat: HTMLElement): Promise<void> {
 
 async function replayItems(store: Store, chat: HTMLElement): Promise<void> {
   const working = deltasFixture[0];
-  replay(store, { frame: "delta", ...working, session: { ...working?.session, id: sessionId } });
-  replay(store, { frame: "delta", ...deltasFixture[1] });
+  replay(store, sessionDeltaFrame({ ...working, session: { ...working?.session, id: sessionId } }));
+  replay(store, sessionDeltaFrame({ ...deltasFixture[1] }));
   const user = recordedSnapshot.turns[0]!.items[0]!;
   const text = recordedSnapshot.turns[0]!.items.find((item) => item.type === "text")!;
-  replay(store, { frame: "delta", op: "item_added", turn_id: "t1", item: user });
+  replay(store, sessionDeltaFrame({ op: "item_added", turn_id: "t1", item: user }));
   const log = within(chat).getByRole("log");
   // An offer's prompt stays folded behind its label until Show.
   fireEvent.click(within(log).getByRole("button", { name: "Show" }));
   present(within(log).getByText("Please update the bridge plan.", { exact: true }));
-  replay(store, { frame: "delta", op: "item_added", turn_id: "t1", item: text });
+  replay(store, sessionDeltaFrame({ op: "item_added", turn_id: "t1", item: text }));
   present(within(log).getByText("I will update the plan and check the result."));
 
-  replay(store, { frame: "delta", ...deltasFixture[3] });
+  replay(store, sessionDeltaFrame({ ...deltasFixture[3] }));
   present(within(log).getByRole("button", { name: /Edit.*Update the bridge plan.*Pending/i }));
-  replay(store, framesFixture[1]);
+  replay(store, sessionDeltaFrame(deltasFixture[4]));
   const completed = within(log).getByRole("button", {
     name: /Edit.*Update the bridge plan.*\+1 −1/i,
   });
@@ -235,16 +248,14 @@ it("chat replayed session sends attachments, shows the turn footer and restores 
   await sendPassage(store, chat);
   await replayItems(store, chat);
 
-  replay(store, { frame: "delta", ...deltasFixture[2] });
+  replay(store, sessionDeltaFrame({ ...deltasFixture[2] }));
   // State fixtures describe independent sessions; retain this replay's session identity.
   const idle = deltasFixture.find(
     (delta) => delta.op === "session" && delta.session?.state === "idle",
   );
-  const idleFrame: ChatFrame = chatFrameSchema.parse({
-    frame: "delta",
-    ...idle,
-    session: { ...idle?.session, id: sessionId },
-  });
+  const idleFrame: ChatFrame = chatFrameSchema.parse(
+    sessionDeltaFrame({ ...idle, session: { ...idle?.session, id: sessionId } }),
+  );
   replay(store, idleFrame);
   await restoreFile(chat);
 });

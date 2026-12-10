@@ -36,12 +36,11 @@ it("provides the composer, conversation and background scenes and concise tips",
   for (const tip of CHAT_TIPS) expect(tip).toMatch(/^[^.!?]+[.!?]$/u);
 });
 
-it("tells a hosted reader how shared chats and attachments work", () => {
-  const shared = CHAT_TIPS.find((tip) => tip.includes("shared with others"));
-  expect(shared).toContain("Chats list");
-  expect(shared).toContain("New chat");
-  expect(shared).toContain("@claude");
-  expect(shared).not.toMatch(/switch|toggle/i);
+it("tells a reader how a feature's chats and attachments work", () => {
+  const several = CHAT_TIPS.find((tip) => tip.includes("Chats button"));
+  expect(several).toContain("New chat");
+  expect(several).toContain("others keep running");
+  expect(several).not.toMatch(/switch|toggle|@claude|everyone/i);
   const files = CHAT_TIPS.find((tip) => tip.includes("Attach adds a file from your computer"));
   expect(files).toContain("drop or paste");
 });

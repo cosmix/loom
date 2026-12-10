@@ -23,6 +23,7 @@ import {
 } from "@/plan/state/atoms";
 import { ChatPanel } from "./panel";
 import { PressureDialog } from "./pressure/pressure-dialog";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 
@@ -66,13 +67,15 @@ export function waitingSessionFrame(feature: string): Obj {
     },
   ];
   return {
-    ...base,
     type: "chat",
-    frame: "snapshot",
-    session: { ...base.session, state: "permission", feature },
-    turns: [{ ...base.turns[0], id: "t1", open: true, changed_files: [], items }],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({
+      ...base,
+
+      session: { ...base.session, state: "permission", feature },
+      turns: [{ ...base.turns[0], id: "t1", open: true, changed_files: [], items }],
+      queue: [],
+      previous: null,
+    }),
   };
 }
 

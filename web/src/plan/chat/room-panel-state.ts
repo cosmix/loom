@@ -1,23 +1,22 @@
 import { atom, useAtomValue, useStore } from "jotai";
 import { useEffect, useRef } from "react";
 
-import { connectionPhaseAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import type { Store } from "@/state/store";
+import { roomAudienceAtom } from "./room-audience";
 import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
 import { screenAtom } from "./screen";
 import { canStartChatHereAtom, panelSessionAtom } from "./session-home";
 import { chatCollapsedAtom, chatSheetOpenAtom } from "./sheet-state";
 
-export const roomFeatureAtom = atom((get) =>
-  get(serverInfoAtom)?.hosted ? (get(screenAtom)?.feature ?? null) : null,
-);
+export const roomFeatureAtom = atom((get) => get(screenAtom)?.feature ?? null);
 
 /**
  * What a feature's panel shows. `chat`: the selected chat. `list`: the feature's chats, the panel
  * with no chat open. `new`: a chat that does not exist yet, its guide over the box its first
  * message is written in. `session`: a session that is no room (a pressure run, a kickoff), which
- * the solo panel's body draws.
+ * the panel's session body draws.
  */
 export type RoomView = "chat" | "list" | "new" | "session";
 
@@ -25,10 +24,20 @@ export type RoomView = "chat" | "list" | "new" | "session";
 const lobbyAtom = atom<{ feature: string; view: "list" | "new" } | null>(null);
 
 /**
- * The view of the feature's panel, null off a hosted feature. A selected chat is the view. With
+ * The solo default, from the feature's row list: the list while it holds an open chat or has not
+ * arrived (so the new chat never flashes before it), else the new chat.
+ */
+function soloDefault(rows: ChatRow[] | undefined): "list" | "new" {
+  return rows === undefined || rows.some((row) => row.state !== "ended") ? "list" : "new";
+}
+
+/**
+ * The view of the feature's panel, null off a feature's screens. A selected chat is the view. With
  * none selected the reader's choice stands (`roomLobbyAtom`); without one, a session shown here
- * keeps the panel and everything else is the list, which says so itself when the feature has no
- * chat yet (chat-list-empty.tsx). The new chat is only ever the reader's own choice.
+ * keeps the panel. The last default follows `roomAudienceAtom`: a hosted planner shows the list,
+ * which says so itself when the feature has no chat yet (chat-list-empty.tsx), and the new chat
+ * is only ever the reader's own choice; a solo planner shows the new chat once its list holds no
+ * open one.
  */
 export const roomViewAtom = atom((get): RoomView | null => {
   const feature = get(roomFeatureAtom);
@@ -37,7 +46,9 @@ export const roomViewAtom = atom((get): RoomView | null => {
   const lobby = get(lobbyAtom);
   const stands = lobby?.view === "list" || get(canStartChatHereAtom);
   if (lobby?.feature === feature && stands) return lobby.view;
-  return get(panelSessionAtom) !== null ? "session" : "list";
+  if (get(panelSessionAtom) !== null) return "session";
+  if (get(roomAudienceAtom) === "people") return "list";
+  return soloDefault(get(roomListsAtom).get(feature));
 });
 
 /**
@@ -62,9 +73,9 @@ export const roomFocusAtom = atom<{ chat: string } | "row" | "new-chat" | null>(
 export const lastRoomAtom = atom<string | null>(null);
 
 /**
- * The chat a tab is in, as other people's tabs name it: the selected room, whose id outlives its
- * sessions (the panel session of a room is the bridge session once one starts), else the solo
- * session or kickoff the panel shows.
+ * The chat a tab is in, as other tabs name it: the selected room, whose id outlives its sessions
+ * (the panel session of a room is the bridge session once one starts), else the session that is no
+ * room (a kickoff, a pressure run) the panel shows.
  */
 export const openChatIdAtom = atom(
   (get) => get(selectRoomAtom) ?? get(panelSessionAtom)?.id ?? null,
@@ -72,7 +83,7 @@ export const openChatIdAtom = atom(
 
 /**
  * Whether `chat` is a room of `feature` as this tab knows it: listed for the feature, or open.
- * A kickoff or solo session id is none, and selecting one as a room only gets it cleared again.
+ * The id of a session that is no room is none, and selecting one as a room only gets it cleared.
  */
 export function isKnownRoom(store: Store, feature: string, chat: string): boolean {
   const listed = store
@@ -84,7 +95,7 @@ export function isKnownRoom(store: Store, feature: string, chat: string): boolea
 
 /**
  * Clears a selection that names no chat of the feature. Following a person or Go to can pass on
- * the id of a kickoff or a solo session, which no room list holds and no snapshot answers, so the
+ * the id of a session that is no room, which no room list holds and no snapshot answers, so the
  * panel would wait on "Opening chat…" for good. The list in hand can be older than the selection
  * (a chat this tab has just started), so the list is asked for again and its answer decides: a
  * chat still missing from it is no room.

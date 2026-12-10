@@ -51,12 +51,20 @@ export function sameAttachment(a: ChatAttachment, b: ChatAttachment): boolean {
   return false;
 }
 
+/**
+ * `held` with `draft` added; `held` itself when it already stands in the list, whose chip keeps
+ * the one hold on its thumbnail.
+ */
+export function withAttachment(held: ChatAttachment[], draft: ChatAttachment): ChatAttachment[] {
+  if (!held.some((existing) => sameAttachment(existing, draft))) return [...held, draft];
+  // The upload took a hold on the thumbnail for a chip that is already there.
+  if (draft.kind === "file") forgetPreview(draft.id);
+  return held;
+}
+
+/** Adds to the session composer's chips; `chat/attach-target.ts` picks that or a chat's. */
 export const addAttachmentAtom = atom(null, (get, set, draft: ChatAttachment) => {
   const pending = get(pendingAttachmentsAtom);
-  if (!pending.some((existing) => sameAttachment(existing, draft))) {
-    set(pendingAttachmentsAtom, [...pending, draft]);
-  } else if (draft.kind === "file") {
-    // The upload took a hold on the thumbnail for a chip that is already there.
-    forgetPreview(draft.id);
-  }
+  const next = withAttachment(pending, draft);
+  if (next !== pending) set(pendingAttachmentsAtom, next);
 });

@@ -284,7 +284,10 @@ function blockedReason(
 }
 
 /** The form, its start and what blocks it. */
-function useThreshold(small: boolean, onFollowUp: ((feature: string) => void) | undefined) {
+function useThreshold(
+  small: boolean,
+  onFollowUp: ((feature: string, chat: string) => void) | undefined,
+) {
   const features = followUpFeatures(useAtomValue(featuresAtom));
   const draft = useKickoffDraft(small ? "plan" : "feature");
   const { start, pending, error } = useKickoffStart(onFollowUp);
@@ -304,15 +307,15 @@ function useThreshold(small: boolean, onFollowUp: ((feature: string) => void) | 
 
 /**
  * `/new` with no session: the kind of work, the words, the documents and Start. `small` opens on
- * Standalone plan. A follow-up start is a feature chat: `onFollowUp` gets the feature once it has
- * started.
+ * Standalone plan. A follow-up start is a feature chat: `onFollowUp` gets the feature and the chat
+ * once it has started.
  */
 export function EmptyKickoff({
   small = false,
   onFollowUp,
 }: {
   small?: boolean;
-  onFollowUp?: (feature: string) => void;
+  onFollowUp?: (feature: string, chat: string) => void;
 }) {
   const form = useThreshold(small, onFollowUp);
   // The form is always empty; a kickoff still running is offered above it, never reopened here.

@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import { Dock } from "@/plan/dock";
+import { selectRoomAtom } from "@/plan/chat/room-model";
+import { screenAtom } from "@/plan/chat/screen";
 import { treeAtom } from "@/plan/files/atoms";
 import {
   atlas,
@@ -15,6 +17,7 @@ import {
   session,
 } from "@/plan/new/kickoff-route-kit";
 import { authoringAtom, kickoffAtom, projectAtom } from "@/plan/state/atoms";
+import { sessionSnapshotFrame } from "@/plan/chat/session-frames-kit";
 
 vi.mock("@/plan/chat/panel", () => ({
   ChatRegistrations: () => <span>Chat registrations</span>,
@@ -59,13 +62,13 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "Start the conversation" }));
   expect(socket.send).toHaveBeenCalledWith(expect.objectContaining({ command: "start", offer }));
   await act(async () => {
-    socket.receive({ frame: "snapshot", session, turns: [], queue: [], previous: null });
+    socket.receive(sessionSnapshotFrame({ session, turns: [], queue: [], previous: null }));
     socket.result();
   });
 });
 
 it("lands a started follow-up's chat on the feature's metaplan", async () => {
-  const { socket, router } = mount({ checklists: [atlas] });
+  const { socket, router, store } = mount({ checklists: [atlas] });
   fireEvent.click(screen.getByRole("radio", { name: "Follow-up" }));
   const picker = screen.getByRole("listbox", { name: "Which feature?" });
   fireEvent.click(within(picker).getByRole("option", { name: /atlas/ }));
@@ -74,13 +77,22 @@ it("lands a started follow-up's chat on the feature's metaplan", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Start the conversation" }));
   expect(socket.send).toHaveBeenCalledWith(
-    expect.objectContaining({ command: "start", offer: "plan-follow-ups", feature: "atlas" }),
+    expect.objectContaining({
+      command: "post",
+      chat: null,
+      offer: "plan-follow-ups",
+      feature: "atlas",
+    }),
   );
   expect(router.state.location.pathname).toBe("/new");
 
-  await act(async () => socket.result());
+  await act(async () => socket.accept("chat-1"));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/f/atlas/metaplan"));
+  // The chat is opened once the feature's screen is up: a screen change closes an open room.
+  expect(store.get(selectRoomAtom)).toBeNull();
+  act(() => store.set(screenAtom, { feature: "atlas", plan: null }));
+  expect(store.get(selectRoomAtom)).toBe("chat-1");
 });
 
 it("shows the real transcript, composer, Taking shape and an unconfirmed proposal", () => {
@@ -197,13 +209,14 @@ it("recognizes the addressed kickoff before its shape arrives and consumes live 
     screen.getByText("Nothing yet. The shape appears here as the conversation settles it."),
   ).toBeTruthy();
   act(() =>
-    socket.receive({
-      frame: "snapshot",
-      session: { ...session, state: "ended" },
-      turns: [],
-      queue: [],
-      previous: null,
-    }),
+    socket.receive(
+      sessionSnapshotFrame({
+        session: { ...session, state: "ended" },
+        turns: [],
+        queue: [],
+        previous: null,
+      }),
+    ),
   );
   // The ended kickoff is a draft now: its conversation is gone and its draft is being opened.
   expect(screen.queryByRole("log")).toBeNull();

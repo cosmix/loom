@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { Transcript } from "./transcript";
 import { toWire } from "./wire-input-test-kit";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 installComposerLifecycle();
 beforeEach(() => {
@@ -59,13 +60,15 @@ const phase = (h: Harness, value: "open" | "reconnecting") =>
 
 /** The reconnect snapshot: one working chat holding `items`. */
 function snapshot(h: Harness, items: Item[]) {
-  h.receive("chat", {
-    frame: "snapshot",
-    session: { ...initial.session!, state: "working" },
-    turns: [{ ...initial.turns[0], open: true, items }],
-    queue: [],
-    previous: null,
-  });
+  h.receive(
+    "chat",
+    sessionSnapshotFrame({
+      session: { ...initial.session!, state: "working" },
+      turns: [{ ...initial.turns[0], open: true, items }],
+      queue: [],
+      previous: null,
+    }),
+  );
 }
 
 it("a send the server accepted then marked undelivered offers one Resend and sends once", async () => {
@@ -266,12 +269,14 @@ it("a lost entry whose attachments match no undelivered item keeps the composer 
   // Resending x makes the server show 'yes' + x; that is not delivery of the lost 'yes' + y.
   fireEvent.click(resends()[0]);
   act(() =>
-    applyChatFrame(h.store, {
-      frame: "delta",
-      op: "item_added",
-      turn_id: h.store.get(snapshotAtom).turns[0]!.id,
-      item: lost({ id: "sent-x", text: "yes", attachments: [x], delivery: "sent" }),
-    }),
+    applyChatFrame(
+      h.store,
+      sessionDeltaFrame({
+        op: "item_added",
+        turn_id: h.store.get(snapshotAtom).turns[0]!.id,
+        item: lost({ id: "sent-x", text: "yes", attachments: [x], delivery: "sent" }),
+      }),
+    ),
   );
   await h.result();
   expect(h.store.get(unconfirmedSendsAtom)).toHaveLength(1);
@@ -369,16 +374,18 @@ it("an undelivered message offers Resend while nobody holds authoring, as the co
 it("no Resend on an undelivered message of the previous chat", () => {
   const h = setup("working");
   mount(h.store, panel);
-  h.receive("chat", {
-    frame: "snapshot",
-    session: null,
-    turns: [],
-    queue: [],
-    previous: {
-      session: initial.session!,
-      turns: [{ ...initial.turns[0], open: false, items: [lost()] }],
-    },
-  });
+  h.receive(
+    "chat",
+    sessionSnapshotFrame({
+      session: null,
+      turns: [],
+      queue: [],
+      previous: {
+        session: initial.session!,
+        turns: [{ ...initial.turns[0], open: false, items: [lost()] }],
+      },
+    }),
+  );
   expect(screen.getByText("Not delivered")).toBeTruthy();
   expect(resends()).toHaveLength(0);
 });

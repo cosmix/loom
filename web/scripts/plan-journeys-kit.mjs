@@ -63,23 +63,28 @@ export function shooter(outDir, id) {
   };
 }
 
-let lastSession = null;
+/** Every feature chat the server has reported, by id, with its last reported state. */
+const chatStates = new Map();
 
-/** The server reported a chat session and that session is over (`isActiveSession` in session-home.ts). */
-export const chatEnded = () => ["ended", "failed"].includes(lastSession?.state);
+/** The server reported feature chats and every one of them is over. */
+export const chatEnded = () =>
+  chatStates.size > 0 && [...chatStates.values()].every((state) => state === "ended");
 
-function noteSession(payload) {
+function noteChats(payload) {
   try {
     const frame = JSON.parse(payload);
-    if (frame?.type === "chat" && frame.session) lastSession = frame.session;
+    if (frame?.type !== "chat" || frame.frame !== "room") return;
+    if (frame.room === "list") for (const row of frame.chats) chatStates.set(row.id, row.state);
+    if (frame.room === "snapshot") chatStates.set(frame.chat.id, frame.chat.state);
+    if (frame.room === "ended") chatStates.set(frame.chat, "ended");
   } catch {
-    // A frame that is not JSON carries no session.
+    // A frame that is not JSON reports no chat.
   }
 }
 
 /**
- * Collect console and page errors, every frame the page sends over a websocket, and the chat
- * session the server last reported. Nothing is filtered: an error that fires on a clean page is a
+ * Collect console and page errors, every frame the page sends over a websocket, and the states of
+ * the feature chats the server reports. Nothing is filtered: an error that fires on a clean page is a
  * finding to report.
  */
 export function watchPage(page, errors, frames) {
@@ -92,7 +97,7 @@ export function watchPage(page, errors, frames) {
       if (typeof frame.payload === "string") frames.push(frame.payload);
     });
     ws.on("framereceived", (frame) => {
-      if (typeof frame.payload === "string") noteSession(frame.payload);
+      if (typeof frame.payload === "string") noteChats(frame.payload);
     });
   });
 }

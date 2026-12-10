@@ -1,8 +1,11 @@
+import { useAtomValue } from "jotai";
+
 import { useNow } from "@/components/hooks/use-now";
 import type { MessageView } from "@/plan/api/schema-rooms";
 import { Chip, useOpenChip } from "./chips";
 import { FileChip } from "./file-chip";
 import { MessagePassages } from "./items";
+import { roomAudienceAtom } from "./room-audience";
 import { RoomAvatar } from "./room-people";
 import { Untrusted } from "./visible-controls";
 
@@ -81,7 +84,8 @@ function MessageAttachments({ attachments }: Pick<MessageView, "attachments">) {
 /**
  * One message of a person's, hung from their avatar: the name, whom it addresses when that is
  * Claude, and the time, over the words. A message that carries on its author's entry (`continues`)
- * draws the words alone; its name stays in the markup for a screen reader.
+ * draws the words alone; its name stays in the markup for a screen reader. A solo planner has one
+ * author, so its messages carry no avatar or name.
  */
 export function RoomMessage({
   message,
@@ -93,17 +97,21 @@ export function RoomMessage({
   continues: boolean;
 }) {
   const { author, attachments, to_claude, text, note, at } = message;
+  const people = useAtomValue(roomAudienceAtom) === "people";
   return (
     <article
       className="chat-room-message"
       data-to-claude={to_claude || undefined}
       data-continues={continues || undefined}
+      data-authorless={!people || undefined}
     >
-      {!continues && <RoomAvatar person={author} feature={feature} />}
+      {people && !continues && <RoomAvatar person={author} feature={feature} />}
       <header className={continues ? "sr-only" : "chat-room-message-author"}>
-        <strong>
-          <Untrusted text={author.display_name} />
-        </strong>
+        {people && (
+          <strong>
+            <Untrusted text={author.display_name} />
+          </strong>
+        )}
         {to_claude && <span className="chat-room-address">to Claude</span>}
         {!continues && <MessageTime at={at} />}
       </header>

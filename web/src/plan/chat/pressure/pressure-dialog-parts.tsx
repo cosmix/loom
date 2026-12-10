@@ -95,13 +95,16 @@ function Fact({
 /**
  * What the run changes. The time fact names no minutes: the server sends no duration to quote.
  * `chatName` is the open authoring chat that the run ends first, or null when none is open.
+ * `pausesChats` says the feature's open chats are paused, and takes that line's place.
  */
 export function PressureConsequences({
   rounds,
   chatName,
+  pausesChats,
 }: {
   rounds: number;
   chatName: string | null;
+  pausesChats: boolean;
 }): JSX.Element {
   const chosenRounds = `${rounds} ${rounds === 1 ? "round" : "rounds"}`;
   return (
@@ -123,7 +126,15 @@ export function PressureConsequences({
           <code className="font-mono text-[13px]">planning-omissions.md</code>
         </span>
       </Fact>
-      {chatName !== null && (
+      {pausesChats && (
+        <Fact
+          icon={<TriangleAlert className="text-(--tone-warning)" />}
+          className="tone-warning text-foreground"
+        >
+          Pauses your open chats while it runs; they stay listed.
+        </Fact>
+      )}
+      {!pausesChats && chatName !== null && (
         <Fact
           icon={<TriangleAlert className="text-(--tone-warning)" />}
           className="tone-warning text-foreground"

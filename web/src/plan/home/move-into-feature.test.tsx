@@ -136,7 +136,6 @@ describe("MoveIntoFeatureDialog", () => {
       type: "chat",
       command: "start",
       offer: null,
-      feature: "search",
       text: expectedText,
       attachments: [],
       client_id: expect.any(String),
@@ -159,9 +158,11 @@ describe("MoveIntoFeatureDialog", () => {
     fireEvent.click(confirmButton());
 
     expect(h.send).toHaveBeenCalledTimes(1);
+    // A move is a session that is no room: even into an existing feature it names none.
+    expect(h.send.mock.calls[0][0]).not.toHaveProperty("feature");
     expect(h.send).toHaveBeenCalledWith(
       expect.objectContaining({
-        feature: "search",
+        command: "start",
         text:
           'Move these plans into the feature "search" with git mv into doc/plans/search/, ' +
           "keeping file names and fixing every reference to them:\n" +
@@ -211,7 +212,7 @@ describe("MoveIntoFeatureDialog", () => {
           "directory, keep file names, and fix every reference to it.",
       }),
     );
-    // The server refuses a start for a feature that does not exist yet.
+    // No move names a feature: a start that does is a room's, and this one is no room.
     expect(h.send.mock.calls[0][0]).not.toHaveProperty("feature");
     h.result();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -24,6 +24,7 @@ import {
   snapshotAtom,
   turnsAtom,
 } from "./model";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 const initial = (): ChatSnapshot => chatSnapshotSchema.parse(snapshotFixture);
 const user = (text = "New message"): Item => ({
@@ -37,7 +38,7 @@ const user = (text = "New message"): Item => ({
 });
 const turn = (items: Item[] = []): Turn => ({ ...initial().turns[0], id: "new-turn", items });
 const seed = (store: Store, snapshot = initial()): void =>
-  applyChatFrame(store, { frame: "snapshot", ...snapshot });
+  applyChatFrame(store, sessionSnapshotFrame(snapshot));
 function delta<Op extends ChatDelta["op"]>(op: Op): Extract<ChatDelta, { op: Op }> {
   return chatDeltaSchema.parse(deltasFixture.find((entry) => entry.op === op)) as Extract<
     ChatDelta,
@@ -71,7 +72,7 @@ it("session", () => {
   seed(store);
   const change = delta("session");
 
-  applyChatFrame(store, { frame: "delta", ...change });
+  applyChatFrame(store, sessionDeltaFrame(change));
 
   expect(store.get(snapshotAtom)).toEqual({ ...initial(), session: change.session });
   expect(store.get(sessionAtom)).toEqual(change.session);
@@ -82,7 +83,7 @@ it("turn_added", () => {
   seed(store);
   const added = turn();
 
-  applyChatFrame(store, { frame: "delta", op: "turn_added", turn: added });
+  applyChatFrame(store, sessionDeltaFrame({ op: "turn_added", turn: added }));
 
   expect(store.get(turnsAtom)).toEqual([...initial().turns, added]);
 });
@@ -92,7 +93,7 @@ it("turn_updated", () => {
   seed(store);
   const { op: _op, turn_id, ...fields } = delta("turn_updated");
 
-  applyChatFrame(store, { frame: "delta", op: "turn_updated", turn_id, ...fields });
+  applyChatFrame(store, sessionDeltaFrame({ op: "turn_updated", turn_id, ...fields }));
 
   expect(store.get(turnsAtom)[0]).toEqual({ ...initial().turns[0], ...fields });
 });
@@ -102,7 +103,7 @@ it("item_added", () => {
   seed(store);
   const item = user();
 
-  applyChatFrame(store, { frame: "delta", op: "item_added", turn_id: "t1", item });
+  applyChatFrame(store, sessionDeltaFrame({ op: "item_added", turn_id: "t1", item }));
 
   expect(store.get(turnsAtom)[0].items).toEqual([...initial().turns[0].items, item]);
 });
@@ -116,12 +117,10 @@ it("item_replaced", () => {
   });
   const replacement = { ...item, text: "Replaced" };
 
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "item_replaced",
-    turn_id: "new-turn",
-    item: replacement,
-  });
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({ op: "item_replaced", turn_id: "new-turn", item: replacement }),
+  );
 
   expect(store.get(turnsAtom)[0].items).toEqual([
     replacement,
@@ -133,12 +132,10 @@ it("item_removed", () => {
   const store = createStore();
   seed(store, { ...initial(), turns: [turn([user(), { ...user("Kept"), id: "other" }])] });
 
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "item_removed",
-    turn_id: "new-turn",
-    id: "new-user",
-  });
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({ op: "item_removed", turn_id: "new-turn", id: "new-user" }),
+  );
 
   expect(store.get(turnsAtom)[0].items).toEqual([{ ...user("Kept"), id: "other" }]);
 });
@@ -146,8 +143,9 @@ it("item_removed", () => {
 it("queue", () => {
   const store = createStore();
   const { queue } = delta("queue");
+  seed(store, { ...initial(), queue: [] });
 
-  applyChatFrame(store, { frame: "delta", op: "queue", queue });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue }));
 
   expect(store.get(queueAtom)).toEqual(queue);
 });
@@ -156,7 +154,7 @@ it("cleared", () => {
   const store = createStore();
   seed(store);
 
-  applyChatFrame(store, { frame: "delta", op: "cleared" });
+  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
 
   expect(store.get(snapshotAtom)).toEqual({
     session: null,
@@ -169,19 +167,18 @@ it("cleared", () => {
 it("previous kept until first item", () => {
   const store = createStore();
   seed(store);
-  applyChatFrame(store, { frame: "delta", op: "cleared" });
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "session",
-    session: { ...initial().session!, id: "next" },
-  });
-  applyChatFrame(store, { frame: "delta", op: "turn_added", turn: turn() });
+  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({ op: "session", session: { ...initial().session!, id: "next" } }),
+  );
+  applyChatFrame(store, sessionDeltaFrame({ op: "turn_added", turn: turn() }));
   expect(store.get(snapshotAtom).previous).toEqual({
     session: initial().session,
     turns: initial().turns,
   });
 
-  applyChatFrame(store, { frame: "delta", op: "item_added", turn_id: "new-turn", item: user() });
+  applyChatFrame(store, sessionDeltaFrame({ op: "item_added", turn_id: "new-turn", item: user() }));
 
   expect(store.get(snapshotAtom).previous).toBeNull();
 });
@@ -190,12 +187,11 @@ it("cleared then a new session keeps the old chat as previous", () => {
   const store = createStore();
   seed(store);
 
-  applyChatFrame(store, { frame: "delta", op: "cleared" });
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "session",
-    session: { ...initial().session!, id: "next" },
-  });
+  applyChatFrame(store, sessionDeltaFrame({ op: "cleared" }));
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({ op: "session", session: { ...initial().session!, id: "next" } }),
+  );
 
   expect(store.get(snapshotAtom)).toEqual({
     session: { ...initial().session!, id: "next" },
@@ -209,7 +205,7 @@ it("a turn arriving with its first item removes previous", () => {
   const store = createStore();
   seed(store, { ...initial(), turns: [] });
 
-  applyChatFrame(store, { frame: "delta", op: "turn_added", turn: turn([user()]) });
+  applyChatFrame(store, sessionDeltaFrame({ op: "turn_added", turn: turn([user()]) }));
 
   expect(store.get(snapshotAtom).previous).toBeNull();
 });
@@ -246,23 +242,19 @@ it("subscriptions follow socket replacement and preserve state until the resync 
   const store = createStore();
   const first = socketHarness(store);
   const dispose = installChatSubscription(store);
-  first.receive({ type: "chat", frame: "snapshot", ...initial() });
+  first.receive({ type: "chat", ...sessionSnapshotFrame(initial()) });
   const second = socketHarness(store);
-  first.receive({ type: "chat", frame: "delta", op: "cleared" });
+  first.receive({ type: "chat", ...sessionDeltaFrame({ op: "cleared" }) });
   second.resync();
   expect(store.get(snapshotAtom)).toEqual(initial());
 
   second.receive({
     type: "chat",
-    frame: "snapshot",
-    session: null,
-    turns: [],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({ session: null, turns: [], queue: [], previous: null }),
   });
 
   expect(store.get(snapshotAtom)).toEqual({ session: null, turns: [], queue: [], previous: null });
   dispose();
-  second.receive({ type: "chat", frame: "snapshot", ...initial() });
+  second.receive({ type: "chat", ...sessionSnapshotFrame(initial()) });
   expect(store.get(sessionAtom)).toBeNull();
 });

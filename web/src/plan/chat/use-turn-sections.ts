@@ -6,12 +6,19 @@ import { getTurnSections, type TurnSectionsResponse } from "@/plan/review/api";
 import { connectionEpochAtom } from "@/plan/state/atoms";
 import { snapshotAtom } from "./model";
 
-export function useTurnSections(turn: Turn) {
+type Options = {
+  /** The session that holds the turn, when the caller knows it; otherwise the snapshot decides. */
+  sessionId?: string;
+  /** False skips the request, for a caller that does not draw the files. */
+  enabled?: boolean;
+};
+
+export function useTurnSections(turn: Turn, { sessionId, enabled = true }: Options = {}) {
   const snapshot = useAtomValue(snapshotAtom);
   const epoch = useAtomValue(connectionEpochAtom);
   const matches = (entry: Turn) => entry.id === turn.id && entry.started_at === turn.started_at;
   // Turn ids and start times can repeat across sessions, so object identity decides first.
-  const session = snapshot.turns.includes(turn)
+  const snapshotSession = snapshot.turns.includes(turn)
     ? snapshot.session?.id
     : snapshot.previous?.turns.includes(turn)
       ? snapshot.previous.session.id
@@ -20,6 +27,7 @@ export function useTurnSections(turn: Turn) {
         : snapshot.previous?.turns.some(matches)
           ? snapshot.previous.session.id
           : snapshot.session?.id;
+  const session = sessionId ?? snapshotSession;
   const [result, setResult] = useState<{
     key: string;
     files?: TurnSectionsResponse["files"];
@@ -27,7 +35,7 @@ export function useTurnSections(turn: Turn) {
   } | null>(null);
   const key = `${session}/${turn.id}/${epoch}/${turn.open}`;
   useEffect(() => {
-    if (turn.open || !session) return;
+    if (!enabled || turn.open || !session) return;
     let live = true;
     void getTurnSections(session, turn.id).then((response) => {
       if (live)
@@ -38,6 +46,6 @@ export function useTurnSections(turn: Turn) {
     return () => {
       live = false;
     };
-  }, [session, turn.id, turn.open, key]);
+  }, [enabled, session, turn.id, turn.open, key]);
   return { result: result?.key === key ? result : null, session };
 }

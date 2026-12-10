@@ -8,12 +8,15 @@ import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { commentsViewSchema, type ThreadView } from "@/plan/api/schema-comments";
 import type { ChatRow } from "@/plan/api/schema-rooms";
-import { addAttachmentAtom, pendingAttachmentsAtom } from "@/plan/attachments/atoms";
+import { pendingAttachmentsAtom } from "@/plan/attachments/atoms";
 import { sourceAttachment } from "@/plan/attachments/source-attachment";
+import { attachTo } from "@/plan/chat/attach-target";
 import { installPanelLifecycle, media, storeFor } from "@/plan/chat/panel-test-kit";
 import { RoomComposer } from "@/plan/chat/room-composer";
 import { refillRoomDraftAtom } from "@/plan/chat/room-drafts";
+import { selectRoomAtom } from "@/plan/chat/room-model";
 import { receiveRoomPostFailure, settleRoomPost } from "@/plan/chat/room-posts";
+import { screenAtom } from "@/plan/chat/screen";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
 import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
@@ -46,6 +49,11 @@ function mount(role: FeatureRole, given: ThreadView, { solo = false, composer = 
   store.set(youAtom, hosted.you);
   store.set(featureRolesAtom, new Map([[thread.feature, role]]));
   store.set(planSocketAtom, fake.socket);
+  // With a composer, the screen is the thread's feature with the chat open on it.
+  if (composer) {
+    store.set(screenAtom, { feature: thread.feature, plan: null });
+    store.set(selectRoomAtom, chat.id);
+  }
   render(
     <Provider store={store}>
       <MemoryRouter>
@@ -95,7 +103,7 @@ it("test_hide_add_to_chat_for_removed_document", () => {
 });
 
 function addPlainAttachment(store: ReturnType<typeof storeFor>, name: string) {
-  act(() => store.set(addAttachmentAtom, sourceAttachment(`doc/product/alpha/${name}.md`, name)));
+  act(() => void attachTo(store, sourceAttachment(`doc/product/alpha/${name}.md`, name)));
 }
 
 function acceptPost(store: ReturnType<typeof storeFor>, client_id: string) {

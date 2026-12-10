@@ -11,6 +11,7 @@ import { installChatSubscription } from "@/plan/chat/model";
 import { KickoffHead } from "@/plan/new/kickoff-head";
 import { planSocketAtom } from "@/plan/state/atoms";
 import { FakeWebSocket } from "@/test/fake-web-socket";
+import { sessionSnapshotFrame } from "@/plan/chat/session-frames-kit";
 
 type Obj = Record<string, unknown>;
 
@@ -27,13 +28,15 @@ function chat(state: string): Obj {
   const base = structuredClone(snapshotFixture);
   const session = { ...base.session, state, holder: helloFixture.you.name, queued: 0 };
   return {
-    ...base,
     type: "chat",
-    frame: "snapshot",
-    session,
-    turns: [],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({
+      ...base,
+
+      session,
+      turns: [],
+      queue: [],
+      previous: null,
+    }),
   };
 }
 

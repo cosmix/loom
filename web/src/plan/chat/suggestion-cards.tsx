@@ -16,7 +16,6 @@ import {
   canAuthorAtom,
   isHolderAtom,
   planSocketAtom,
-  serverInfoAtom,
 } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { BusyText } from "@/plan/ui/busy-text";
@@ -24,7 +23,10 @@ import { DisabledReason } from "@/plan/ui/disabled-reason";
 import type { Store } from "@/state/store";
 import { chipLabel, summaryIdOf } from "./chips";
 import { answerSuggestion } from "./commands";
+import { attachTargetAtom, attachTo, editDraftText } from "./attach-target";
 import { ATTACHMENT_LIMIT_NOTE, draftAtom, MAX_ATTACHMENTS, mergeAttachments } from "./drafts";
+import { roomAudienceAtom } from "./room-audience";
+import type { RoomTarget } from "./room-drafts";
 import { Untrusted } from "./visible-controls";
 
 type Suggestion = Extract<ReviewMessage, { kind: "suggestion" }>;
@@ -122,19 +124,33 @@ function currentAttachment(suggestion: Suggestion, doc: DocView): AttachmentDraf
   };
 }
 
-function fillDraft(store: Store, suggestion: Suggestion, doc: DocView): void {
-  const attachment = currentAttachment(suggestion, doc);
+const appended = (request: string) => (text: string) => (text ? `${text}\n\n${request}` : request);
+
+function fillSessionDraft(store: Store, attachment: AttachmentDraft, request: string): void {
   const draft = store.get(draftAtom);
   const pending = store.get(pendingAttachmentsAtom);
   const all = mergeAttachments(draft.attachments, pending);
   if (all.length >= MAX_ATTACHMENTS) throw new Error(ATTACHMENT_LIMIT_NOTE);
   store.set(pendingAttachmentsAtom, all);
   store.set(addAttachmentAtom, attachment);
-  const request = `${suggestion.from} asks: ${suggestion.note}`;
   store.set(draftAtom, (current) => ({
-    text: current.text ? `${current.text}\n\n${request}` : request,
+    text: appended(request)(current.text),
     attachments: store.get(pendingAttachmentsAtom),
   }));
+}
+
+/** Puts the passage and the request in the draft of `target`, the session composer's for null. */
+function fillDraft(
+  store: Store,
+  suggestion: Suggestion,
+  doc: DocView,
+  target: RoomTarget | null,
+): void {
+  const attachment = currentAttachment(suggestion, doc);
+  const request = `${suggestion.from} asks: ${suggestion.note}`;
+  if (target === null) return fillSessionDraft(store, attachment, request);
+  if (!attachTo(store, attachment, target)) throw new Error(ATTACHMENT_LIMIT_NOTE);
+  editDraftText(store, target, appended(request));
 }
 
 function useSuggestionAnswer(suggestion: Suggestion) {
@@ -157,10 +173,13 @@ function useSuggestionAnswer(suggestion: Suggestion) {
     setError(null);
     try {
       if (action === "attach" && !filled.current) {
+        // Read before the fetch: the passage goes to the chat open when Attach was pressed, even
+        // when the reader has opened another by the time the document arrives.
+        const target = store.get(attachTargetAtom);
         const result = await fetchDoc(suggestion.passage.path);
-        if (!active.current || !store.get(isHolderAtom) || !store.get(canAuthorAtom)) return;
+        if (!store.get(isHolderAtom) || !store.get(canAuthorAtom)) return;
         if (!result.ok) throw new Error(result.message);
-        fillDraft(store, suggestion, result.value);
+        fillDraft(store, suggestion, result.value, target);
         filled.current = true;
       }
       await answerSuggestion(store, suggestion.id, action);
@@ -225,8 +244,8 @@ export function SuggestionCards() {
   const suggestions = useAtomValue(suggestionsAtom);
   const holder = useAtomValue(isHolderAtom);
   const canAuthor = useAtomValue(canAuthorAtom);
-  const hosted = useAtomValue(serverInfoAtom)?.hosted;
-  if (hosted || !holder || !canAuthor || suggestions.length === 0) return null;
+  const audience = useAtomValue(roomAudienceAtom);
+  if (audience === "people" || !holder || !canAuthor || suggestions.length === 0) return null;
   return (
     <details open className="min-h-0 shrink-0 text-[13px]">
       <summary className="cursor-pointer font-medium">Suggestions ({suggestions.length})</summary>

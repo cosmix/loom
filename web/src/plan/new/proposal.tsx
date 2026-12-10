@@ -3,7 +3,7 @@ import { ListPlus, Sparkles } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import type { KickoffShape, KickoffSize } from "@/plan/api/schema-kickoff";
-import { sendChatCommand, sendMessage } from "@/plan/chat/commands";
+import { panelSessionTarget, sendChatCommand, sendMessage } from "@/plan/chat/commands";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { plural } from "@/plan/ui/plural";
 import { authorBlockReasonAtom, canAuthorAtom } from "@/plan/state/atoms";
@@ -51,7 +51,9 @@ export function useProposalActions() {
     blockReason: canAuthor ? null : blockReason,
     status,
     confirm: (size: KickoffSize, name: string) => {
-      void run(() => sendChatCommand(store, { command: "confirm_kickoff", size, name }));
+      // The proposal is drawn for the kickoff session the page shows; `message` names it too.
+      const target = panelSessionTarget(store);
+      void run(() => sendChatCommand(store, { command: "confirm_kickoff", size, name, ...target }));
     },
     message: (text: string) => {
       void run(() => sendMessage(store, text));

@@ -8,7 +8,7 @@ import { traceAtom, type TraceState } from "@/plan/trace/state";
 import { composeAfterAtom, focusComposerAtom } from "./composer-hooks";
 import { draftAtom } from "./drafts";
 import { sessionAtom } from "./model";
-import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
+import { roomDraftAtom, roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { isActiveSession } from "./session-home";
 import { shownSessionAtom } from "./shown-session";
 import { contextDocumentAtom, type ViewedKind } from "./viewed-document";
@@ -59,13 +59,16 @@ function useOpenItemCount(path: string | null): number {
   return (questions[target] ?? 0) + (document?.my_calls ?? 0);
 }
 
-/** The draft a prompt goes into: the solo composer's, or a room's box when `room` is given. */
+/** What a composer with no room reads for its room draft; never set. */
+const noRoomDraftAtom = atom({ text: "" });
+
+/** The draft a prompt goes into: the session composer's, or a room's box when `room` is given. */
 function usePromptDraft(room: RoomTarget | undefined) {
   const store = useStore();
   const draft = useAtomValue(draftAtom);
-  const rooms = useAtomValue(roomDraftsAtom);
+  const own = useAtomValue(room ? roomDraftAtom(room) : noRoomDraftAtom);
   const empty = room
-    ? roomDraft(rooms, room).text.trim() === ""
+    ? own.text.trim() === ""
     : draft.text.trim() === "" && draft.attachments.length === 0;
   const put = (text: string) => {
     if (room) {

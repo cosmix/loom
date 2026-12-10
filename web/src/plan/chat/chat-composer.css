@@ -101,6 +101,13 @@
   outline: none;
 }
 
+/* A box this browser may not write in dims as every blocked control does (design.css,
+ * `.plan-button`); the reason stands under it. */
+.chat-composer-field:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* What the next message carries, as rows above the text; empty, it takes no space. The area
  * scrolls inside the box (chat-column.css). */
 .chat-composer-attached {

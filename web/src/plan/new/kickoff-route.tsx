@@ -13,6 +13,7 @@ import { useFileSocket } from "@/plan/files/api";
 import { DraftView } from "@/plan/new/draft-view";
 import { EmptyKickoff } from "@/plan/new/empty-kickoff";
 import { KickoffHead } from "@/plan/new/kickoff-head";
+import { openChatOnArrival } from "@/plan/new/kickoff-follow-up";
 import { useKickoffLanding } from "@/plan/new/kickoff-landing";
 import { isKickoffSession, kickoffHref, kickoffSessionAtom } from "@/plan/new/kickoff-state";
 import { Proposal } from "@/plan/new/proposal";
@@ -49,7 +50,8 @@ export function KickoffRoute() {
   }, [tab, session, requested, store, navigate]);
   // Leaving /new before the session arrived must not leave the start to redirect a later visit.
   useEffect(() => () => void store.set(kickoffSessionAtom, null), [store]);
-  const onFollowUp = (feature: string) => {
+  const onFollowUp = (feature: string, chat: string) => {
+    openChatOnArrival(store, feature, chat);
     void navigate(featureHref(feature, "metaplan"));
     revealChat(store);
   };

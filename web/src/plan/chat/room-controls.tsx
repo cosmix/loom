@@ -3,9 +3,10 @@ import { useEffect } from "react";
 
 import type { RoomSnapshot } from "@/plan/api/schema-rooms";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { connectionPhaseAtom, planSocketAtom, youAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { useRoomAction } from "./room-actions";
+import { readerIdAtom, roomAudienceAtom } from "./room-audience";
 import { useRoomComposerShown } from "./room-composer";
 import { forgetGiven } from "./context-attach";
 import { refillRoomDraftAtom } from "./room-drafts";
@@ -13,12 +14,13 @@ import { roomStoppedAtom } from "./room-model";
 import { RoomAvatar } from "./room-people";
 import { RoomStop } from "./room-stop";
 import { RoomTypingLine } from "./room-typing";
+import { soloReadOnlyAtom } from "./room-write";
 import { Untrusted } from "./visible-controls";
 
 type Queued = RoomSnapshot["queue"][number];
 
 /**
- * One queued message: its author and first line with the author's own two actions at the line's
+ * One queued message: its first line (after its author on a hosted planner) with the author's own two actions at the line's
  * end and, under them, what it waits for. `actions` is null for a message that is not the
  * reader's to withdraw or edit.
  */
@@ -31,13 +33,18 @@ function QueueRow({
   feature: string;
   actions: { reason: string | null; withdraw: () => void; edit: () => void } | null;
 }) {
+  const people = useAtomValue(roomAudienceAtom) === "people";
   return (
     <li className="chat-queue-row">
-      <RoomAvatar person={item.author} feature={feature} />
+      {people && <RoomAvatar person={item.author} feature={feature} />}
       <span className="chat-room-queue-line">
-        <strong>
-          <Untrusted text={item.author.display_name} />
-        </strong>{" "}
+        {people && (
+          <>
+            <strong>
+              <Untrusted text={item.author.display_name} />
+            </strong>{" "}
+          </>
+        )}
         <Untrusted text={item.first_line} />
       </span>
       {item.waiting_for_claude && (
@@ -60,8 +67,9 @@ function QueueRow({
 function RoomQueue({ room }: { room: RoomSnapshot }) {
   const store = useStore();
   const { chat, queue } = room;
-  const person = useAtomValue(youAtom)?.person?.id;
-  const mayEdit = canEditRole(useAtomValue(roleForFeatureAtom)(chat.feature));
+  const reader = useAtomValue(readerIdAtom);
+  const readOnly = useAtomValue(soloReadOnlyAtom);
+  const mayEdit = canEditRole(useAtomValue(roleForFeatureAtom)(chat.feature)) && !readOnly;
   const phase = useAtomValue(connectionPhaseAtom);
   const action = useRoomAction();
   const reason =
@@ -88,7 +96,7 @@ function RoomQueue({ room }: { room: RoomSnapshot }) {
             key={item.id}
             item={item}
             feature={chat.feature}
-            actions={mayEdit && item.author.id === person ? actionsFor(item) : null}
+            actions={mayEdit && item.author.id === reader ? actionsFor(item) : null}
           />
         ))}
       </ul>
@@ -103,16 +111,18 @@ function RoomQueue({ room }: { room: RoomSnapshot }) {
 
 function useReturnRefill(room: RoomSnapshot): void {
   const store = useStore();
-  const person = useAtomValue(youAtom)?.person?.id;
+  const reader = useAtomValue(readerIdAtom);
+  const readOnly = useAtomValue(soloReadOnlyAtom);
   const { chat, returned } = room;
   useEffect(() => {
-    if (!person || !returned.some((item) => item.person === person)) return;
-    store.set(refillRoomDraftAtom, { feature: chat.feature, chat: chat.id }, person, returned);
-  }, [store, chat.feature, chat.id, person, returned]);
+    if (readOnly || !reader || !returned.some((item) => item.person === reader)) return;
+    store.set(refillRoomDraftAtom, { feature: chat.feature, chat: chat.id }, reader, returned);
+  }, [store, chat.feature, chat.id, reader, readOnly, returned]);
 }
 
 export function RoomControls({ room }: { room: RoomSnapshot }) {
   const recentStop = useAtomValue(roomStoppedAtom);
+  const people = useAtomValue(roomAudienceAtom) === "people";
   const namedInTurn = room.turns.at(-1)?.stopped_by?.id === recentStop?.by.id;
   // Stop stands among the composer's tools; a reader with no composer still gets it, here.
   const composer = useRoomComposerShown(room.chat, room.chat.feature);
@@ -123,7 +133,7 @@ export function RoomControls({ room }: { room: RoomSnapshot }) {
       <div role="status" className="plan-fine chat-room-status">
         {recentStop && (
           <>
-            {!namedInTurn && (
+            {people && !namedInTurn && (
               <p>
                 <Untrusted text={"Stopped by " + recentStop.by.display_name} />
               </p>

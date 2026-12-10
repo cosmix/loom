@@ -1,6 +1,7 @@
 // Drive what a user does in the planner, in a real browser, against a real `loom plan` server.
 //
 // Usage: node web/scripts/plan-journeys.mjs [--strict] [--no-tmux] <token-url> <out-dir> <clone-path>
+//        ... --journey=two-chats --phase=before|after   (`two chats on one feature` alone)
 //
 // One line per journey on stdout: `PASS J1 ...`, `FAIL J1 <why>` or `PENDING J1 <what is missing>`
 // (J8 belongs to scripts/plan-journeys.sh, which also starts the server). A screenshot per step
@@ -10,13 +11,13 @@
 // own (the script sets it) or the run refuses to start. <clone-path> is the scratch clone the
 // server serves; J3 edits it.
 //
-// J1 and J2 are in plan-journeys-reading.mjs. J4 and J5 are in plan-journeys-chat.mjs, which
-// lists the selectors chat-redesign must honour.
+// J1 and J2 are in plan-journeys-reading.mjs. J4, J5 and `two chats on one feature` are in
+// plan-journeys-chat.mjs, which lists the selectors J4 reads.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { j4, j5 } from "./plan-journeys-chat.mjs";
+import { j4, j5, twoChats } from "./plan-journeys-chat.mjs";
 import { j1, j2 } from "./plan-journeys-reading.mjs";
 import {
   BUTTON_LABELS,
@@ -40,6 +41,7 @@ import {
 
 const errors = [];
 const SERVER_READY_MS = 60_000;
+const WIDE = { width: 1440, height: 900 };
 
 // J3 --------------------------------------------------------------------------------------------
 
@@ -219,19 +221,27 @@ async function wide(env, results) {
   await step("J5", j5);
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const flags = new Set(args.filter((a) => a.startsWith("--")));
+/** The journeys that run alone, on a planner of their own, in phases the shell separates. */
+const JOURNEYS = { "two-chats": { id: "two chats on one feature", run: twoChats } };
+const PHASES = ["before", "after"];
+
+const USAGE =
+  "usage: node web/scripts/plan-journeys.mjs [--strict] [--no-tmux] [--journey=two-chats --phase=before|after] <token-url> <out-dir> <clone-path>";
+
+function parseArgs(args) {
+  const flags = new Set(args.filter((a) => a.startsWith("--") && !a.includes("=")));
+  const options = Object.fromEntries(
+    args.filter((a) => a.startsWith("--") && a.includes("=")).map((a) => a.slice(2).split("=")),
+  );
   const [tokenUrl, outDir, clone] = args.filter((a) => !a.startsWith("--"));
-  if (
-    !tokenUrl ||
-    !outDir ||
-    !clone ||
-    [...flags].some((f) => !["--strict", "--no-tmux"].includes(f))
-  ) {
-    console.error(
-      "usage: node web/scripts/plan-journeys.mjs [--strict] [--no-tmux] <token-url> <out-dir> <clone-path>",
-    );
+  const known = [...flags].every((f) => ["--strict", "--no-tmux"].includes(f));
+  const keys = Object.keys(options).sort().join();
+  const alone =
+    keys === "journey,phase" &&
+    Object.hasOwn(JOURNEYS, options.journey) &&
+    PHASES.includes(options.phase);
+  if (!tokenUrl || !outDir || !clone || !known || (keys !== "" && !alone)) {
+    console.error(USAGE);
     process.exit(2);
   }
   // Without it the sockets directory is the operator's, and `killSockets` could end their chat.
@@ -241,20 +251,54 @@ async function main() {
     );
     process.exit(2);
   }
+  return { flags, options, tokenUrl, outDir, clone };
+}
+
+async function allJourneys(browser, env, tokenUrl, results) {
+  await withPage(browser, WIDE, tokenUrl, async (page) => {
+    await wide({ ...env, ...page }, results);
+  });
+  await withPage(browser, { width: 390, height: 844 }, tokenUrl, async (page) => {
+    const narrow = { ...env, ...page };
+    await results.run("J1", () => j1({ ...narrow, routes: new Set() }, 390));
+    await results.run("J7", () => j7Layout({ ...narrow, shot: shooter(env.outDir, "J7-390") }));
+  });
+}
+
+async function oneJourney(browser, env, tokenUrl, results, { journey, phase }) {
+  const { id, run } = JOURNEYS[journey];
+  const shot = shooter(env.outDir, `${journey}-${phase}`);
+  const second = (body) => withPage(browser, WIDE, tokenUrl, body);
+  await withPage(browser, WIDE, tokenUrl, async (page) => {
+    await results.run(id, () => run({ ...env, ...page, shot, second, phase }));
+  });
+}
+
+/** The browser, or null where none starts: a journey run alone is then PENDING. */
+async function launch(options, results) {
+  try {
+    return await chromium.launch({ args: ["--no-sandbox"] });
+  } catch (error) {
+    if (!options.journey) throw error;
+    const why = String(error instanceof Error ? error.message : error).split("\n")[0];
+    results.add(JOURNEYS[options.journey].id, "PENDING", `no browser can start here: ${why}`);
+    return null;
+  }
+}
+
+async function main() {
+  const { flags, options, tokenUrl, outDir, clone } = parseArgs(process.argv.slice(2));
   const results = new Results();
   const env = { outDir, clone, routes: new Set(), tmuxOk: !flags.has("--no-tmux") };
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await launch(options, results);
   try {
-    await withPage(browser, { width: 1440, height: 900 }, tokenUrl, async (page) => {
-      await wide({ ...env, ...page }, results);
-    });
-    await withPage(browser, { width: 390, height: 844 }, tokenUrl, async (page) => {
-      const narrow = { ...env, ...page };
-      await results.run("J1", () => j1({ ...narrow, routes: new Set() }, 390));
-      await results.run("J7", () => j7Layout({ ...narrow, shot: shooter(outDir, "J7-390") }));
-    });
+    if (browser && options.journey) {
+      await oneJourney(browser, env, tokenUrl, results, options);
+    } else if (browser) {
+      await allJourneys(browser, env, tokenUrl, results);
+    }
   } finally {
-    await browser.close();
+    await browser?.close();
   }
   let failed = errors.length > 0;
   for (const { status, text } of results.lines()) {

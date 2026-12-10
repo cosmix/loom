@@ -13,6 +13,7 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 import { routes } from "@/plan/router";
 import { checklistAtom, planSocketAtom } from "@/plan/state/atoms";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 type Attached = { kind: string; path: string; quote: string };
@@ -104,7 +105,7 @@ function hello(): Obj & { server: Obj } {
 function snapshot(session: Obj | null, turns: Obj[] = []): Obj {
   const base = structuredClone(snapshotFixture);
   const fields = { ...base, session, turns, queue: [], previous: null };
-  return { type: "chat", frame: "snapshot", ...fields };
+  return { type: "chat", ...sessionSnapshotFrame(fields) };
 }
 
 /** The session the server reports for a chat this feature's screen started. */
@@ -116,7 +117,7 @@ function atlasSession(state: string): Obj {
 const seed = (...frames: unknown[]): void =>
   act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
-/** Mounts the real routes and panel on `path` with no session, as a fresh page load would. */
+/** Mounts the real routes and panel on `path` beside an idle session of its feature. */
 async function mount(path: string) {
   cleanup();
   disposers.splice(0).forEach((dispose) => dispose());
@@ -131,7 +132,7 @@ async function mount(path: string) {
   render(<Provider store={store}>{<RouterProvider router={router} />}</Provider>);
   await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   act(() => FakeWebSocket.last?.open());
-  seed(hello(), snapshot(null));
+  seed(hello(), snapshot(atlasSession("idle")));
   return { store, router, chat: await panel() };
 }
 
@@ -166,14 +167,14 @@ async function sentCommand(command: string): Promise<ChatCommand> {
   return commandsNamed(command)[0]!;
 }
 
-/** Answers the start command and reports the running chat, its first message carrying `attached`. */
-function acceptStart(start: ChatCommand): void {
+/** Answers a send and reports the chat, its message carrying what was attached. */
+function acceptSend(send: ChatCommand): void {
   const attachment = snapshotFixture.turns[0]!.items[0]!.attachments![0]!;
-  const attachments = start.attachments.map((sent) => ({ ...attachment, path: sent.path }));
-  const user = { ...snapshotFixture.turns[0]!.items[0]!, text: start.text, attachments };
+  const attachments = send.attachments.map((sent) => ({ ...attachment, path: sent.path }));
+  const user = { ...snapshotFixture.turns[0]!.items[0]!, text: send.text, attachments };
   const turn = { ...snapshotFixture.turns[0]!, id: "t1", open: false, changed_files: [] };
   seed(
-    { type: "chat", frame: "result", client_id: start.client_id, ok: true, error: null },
+    { type: "chat", frame: "result", client_id: send.client_id, ok: true, error: null },
     snapshot(atlasSession("idle"), [{ ...turn, items: [user] }]),
   );
 }
@@ -211,17 +212,18 @@ it("sending attaches the viewed document", async () => {
   const { chat } = await mount(SECTION_PAGE);
   await typeAndSend(chat, TYPED);
 
-  const start = await sentCommand("start");
-  expect(start.text).toBe(TYPED);
-  expect(start.attachments.map((sent) => [sent.kind, sent.path])).toEqual([
+  const first = await sentCommand("send");
+  expect(first.text).toBe(TYPED);
+  expect(first.attachments.map((sent) => [sent.kind, sent.path])).toEqual([
     ["source", SECTION_PATH],
   ]);
-  expect(start.attachments[0]!.quote).toContain(SECTION_BODY);
+  expect(first.attachments[0]!.quote).toContain(SECTION_BODY);
 
   // The next message of the same chat, on the same page, has already told the chat all this.
-  acceptStart(start);
+  acceptSend(first);
   await typeAndSend(chat, "And what about the second part?");
-  const next = await sentCommand("send");
+  await waitFor(() => expect(commandsNamed("send")).toHaveLength(2));
+  const next = commandsNamed("send")[1]!;
   expect(next.attachments.map((sent) => sent.path)).not.toContain(SECTION_PATH);
 });
 
@@ -234,13 +236,15 @@ it("a dismissed context is not attached", async () => {
 
   await typeAndSend(chat, TYPED);
 
-  const start = await sentCommand("start");
-  expect(start.text).toBe(TYPED);
-  expect(start.attachments.map((sent) => sent.path)).not.toContain(SECTION_PATH);
+  const send = await sentCommand("send");
+  expect(send.text).toBe(TYPED);
+  expect(send.attachments.map((sent) => sent.path)).not.toContain(SECTION_PATH);
 });
 
 it("clicking a prompt fills the composer and sends nothing", async () => {
   const { chat } = await mount(SECTION_PAGE);
+  // The prompts show while no session is running: this one has concluded.
+  seed(snapshot(atlasSession("ended")));
   const list = await within(chat).findByRole("list", { name: "Suggested prompts" });
   const first = within(list).getAllByRole("button")[0]!;
   expect(text(first)).toBe(FIRST_SECTION_PROMPT);
@@ -251,7 +255,9 @@ it("clicking a prompt fills the composer and sends nothing", async () => {
   await waitFor(() => expect(box.value).toBe(FIRST_SECTION_PROMPT));
   await waitFor(() => expect(document.activeElement).toBe(box));
   await settle();
-  expect(FakeWebSocket.last?.sentJson<Obj>().filter((sent) => sent.type === "chat")).toEqual([]);
+  // `list` is the room panel's own request on a feature screen.
+  const sent = FakeWebSocket.last?.sentJson<Obj>() ?? [];
+  expect(sent.filter((frame) => frame.type === "chat" && frame.command !== "list")).toEqual([]);
 });
 
 it("the chat panel draws no workflow offer", async () => {
@@ -264,7 +270,7 @@ it("the chat panel draws no workflow offer", async () => {
 
   // A concluded chat offers New chat and the prompts, and the spine keeps the offer.
   seed(snapshot(atlasSession("ended")));
-  await within(chat).findByRole("button", { name: /new chat/i });
+  expect(await within(chat).findAllByRole("button", { name: /new chat/i })).not.toEqual([]);
   await settle();
   expect(within(chat).queryByRole("button", { name: OFFER_LABEL })).toBeNull();
   expect(text(chat)).not.toContain(OFFER_LABEL);

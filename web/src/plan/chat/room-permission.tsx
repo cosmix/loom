@@ -5,17 +5,21 @@ import { useMemo } from "react";
 import { HazardRail } from "@/aurora-ui/feedback/HazardPanel";
 import type { ChatRow, PromptView } from "@/plan/api/schema-rooms";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { connectionPhaseAtom, youAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom } from "@/plan/state/atoms";
 import { DecisionControls, PermissionBody, TimeLeft } from "./permission-card";
 import { useRoomAction } from "./room-actions";
+import { readerIdAtom, roomAudienceAtom } from "./room-audience";
+import { soloReadOnlyAtom } from "./room-write";
 import { Untrusted, visibleControls } from "./visible-controls";
 
 function RoomPermissionOutcome({ prompt }: { prompt: PromptView }) {
   const { card, answer, answered_by, note } = prompt;
+  const people = useAtomValue(roomAudienceAtom) === "people";
   const verb = answer === "allowed" ? "Allowed" : "Denied";
   let label = `${verb}: ${card.tool}`;
-  if (answered_by != null) label = `${verb} by ${answered_by.display_name}: ${card.tool}`;
-  else if (answer === "timeout") label = `Denied automatically after one hour: ${card.tool}`;
+  if (answered_by != null) {
+    if (people) label = `${verb} by ${answered_by.display_name}: ${card.tool}`;
+  } else if (answer === "timeout") label = `Denied automatically after one hour: ${card.tool}`;
   else if (answer === "stopped") label = `Denied when the turn was stopped: ${card.tool}`;
   return (
     <div
@@ -29,17 +33,19 @@ function RoomPermissionOutcome({ prompt }: { prompt: PromptView }) {
 }
 
 function usePromptControls(prompt: PromptView, chat: ChatRow) {
-  const person = useAtomValue(youAtom)?.person?.id;
+  const reader = useAtomValue(readerIdAtom);
+  const people = useAtomValue(roomAudienceAtom) === "people";
+  const readOnly = useAtomValue(soloReadOnlyAtom);
   const canEdit = canEditRole(useAtomValue(roleForFeatureAtom)(chat.feature));
   const phase = useAtomValue(connectionPhaseAtom);
   const action = useRoomAction();
   const denyOpenAtom = useMemo(() => atom(false), []);
   const [denyOpen, setDenyOpen] = useAtom(denyOpenAtom);
-  const own = prompt.asker.id === person;
+  const own = prompt.asker.id === reader;
   const present = chat.people.some(({ id }) => id === prompt.asker.id);
   const name = prompt.asker.display_name;
   const seatNote =
-    !canEdit || own
+    !people || !canEdit || own
       ? null
       : present
         ? `Waiting for ${name} to decide`
@@ -58,7 +64,7 @@ function usePromptControls(prompt: PromptView, chat: ChatRow) {
     setDenyOpen,
     answer,
     seatNote,
-    allowed: canEdit && (own || !present),
+    allowed: !readOnly && canEdit && (own || !present),
     phase,
   };
 }
@@ -73,6 +79,7 @@ function OpenRoomPermission({
   showAsker: boolean;
 }) {
   const { card } = prompt;
+  const people = useAtomValue(roomAudienceAtom) === "people";
   const { action, denyOpen, setDenyOpen, answer, seatNote, allowed, phase } = usePromptControls(
     prompt,
     chat,
@@ -85,7 +92,7 @@ function OpenRoomPermission({
     >
       <HazardRail tone="warning" className="chat-decision-rail" />
       <div className="chat-decision-body">
-        {showAsker && (
+        {showAsker && people && (
           <p className="plan-fine">
             <Untrusted text={prompt.asker.display_name + " asked"} />
           </p>

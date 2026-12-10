@@ -366,7 +366,7 @@ describe("FileDocHeading", () => {
       feature: "alpha",
     });
     store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
-    store.set(screenAtom, { feature: "beta", plan: null });
+    store.set(screenAtom, { feature: null, plan: null });
     mount(makeDoc(), store);
 
     fireEvent.click(screen.getByRole("button", { name: "Discuss" }));

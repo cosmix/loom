@@ -1,5 +1,5 @@
 import { atom, type Atom } from "jotai/vanilla";
-import { atomWithStorage } from "jotai/utils";
+import { atomWithStorage, RESET } from "jotai/utils";
 
 import { z } from "@/api/zod";
 import { findingsAttachmentInputSchema } from "@/plan/api/schema-chat";
@@ -9,7 +9,7 @@ import { storageKey, validatedStorage } from "./storage";
 
 type Draft = { text: string; attachments: ChatAttachment[] };
 
-const attachmentDraftSchema = z.discriminatedUnion("kind", [
+export const attachmentDraftSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("source"),
     path: z.string(),
@@ -62,17 +62,27 @@ export function mergeAttachments(
 }
 
 const draftStorage = validatedStorage(draftSchema);
-const drafts = new Map<string, ReturnType<typeof storedDraft>>();
+const drafts = new Map<string, ReturnType<typeof storedDraft<Draft>>>();
 
 function carriesThread(item: ChatAttachment): boolean {
   return item.kind === "source" && item.thread !== undefined;
 }
 
-function storedDraft(key: string) {
-  const saved = atomWithStorage<Draft>(key, emptyDraft, draftStorage, { getOnInit: true });
+/**
+ * A draft kept in local storage under `key`, shared with other tabs. A source attachment that
+ * carries a comment thread stays in this browser session's memory only. A value `drop` accepts
+ * removes the key instead of being written.
+ */
+export function storedDraft<Value extends { attachments: ChatAttachment[] }>(
+  key: string,
+  empty: Value,
+  storage: ReturnType<typeof validatedStorage<Value>>,
+  drop: (value: Value) => boolean = () => false,
+) {
+  const saved = atomWithStorage<Value>(key, empty, storage, { getOnInit: true });
   const held = atom<{ saved: ChatAttachment[]; full: ChatAttachment[] } | null>(null);
   return atom(
-    (get) => {
+    (get): Value => {
       const draft = get(saved);
       const overlay = get(held);
       if (!overlay) return draft;
@@ -84,16 +94,16 @@ function storedDraft(key: string) {
       });
       return { ...draft, attachments };
     },
-    (_get, set, draft: Draft) => {
+    (_get, set, draft: Value) => {
+      const write = (value: Value) => set(saved, drop(value) ? RESET : value);
       if (!draft.attachments.some(carriesThread)) {
         set(held, null);
-        set(saved, draft);
+        write(draft);
         return;
       }
-      // Keep thread attachments in this browser session's memory.
       const attachments = draft.attachments.filter((item) => !carriesThread(item));
       set(held, { saved: attachments, full: draft.attachments });
-      set(saved, { ...draft, attachments });
+      write({ ...draft, attachments });
     },
   );
 }
@@ -101,7 +111,7 @@ function storedDraft(key: string) {
 function draftFor(key: string) {
   let value = drafts.get(key);
   if (!value) {
-    value = storedDraft(key);
+    value = storedDraft(key, emptyDraft, draftStorage);
     drafts.set(key, value);
   }
   return value;

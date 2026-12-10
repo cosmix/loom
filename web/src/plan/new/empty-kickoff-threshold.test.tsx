@@ -7,6 +7,7 @@ import { checklistViewSchema, type ChecklistView } from "@/plan/api/schema";
 import { harness, installStartChatLifecycle } from "@/plan/chat/start-chat-test-kit";
 import type { StarterDocument } from "@/plan/new/document-starter";
 import { EmptyKickoff } from "@/plan/new/empty-kickoff";
+import { followUpHarness } from "@/plan/new/kickoff-follow-up-kit";
 import { projectAtom } from "@/plan/state/atoms";
 
 const { notes } = vi.hoisted(() => ({
@@ -88,8 +89,8 @@ function beacon(): ChecklistView {
   });
 }
 
-function mount(props: { onFollowUp?: (feature: string) => void } = {}) {
-  const h = harness();
+function mount(props: { onFollowUp?: (feature: string, chat: string) => void } = {}) {
+  const h = followUpHarness();
   h.store.set(projectAtom, { checklists: [atlas(), beacon()], standalone: [], moves: [] });
   h.mount(<EmptyKickoff {...props} />);
   return h;
@@ -254,16 +255,17 @@ it("starts Plan follow-ups for the picked feature and tells the route once it ha
 
   expect(h.send).toHaveBeenCalledWith(
     expect.objectContaining({
-      command: "start",
+      command: "post",
+      chat: null,
       offer: "plan-follow-ups",
       feature: "atlas",
       text: SEED,
     }),
   );
   expect(onFollowUp).not.toHaveBeenCalled();
-  h.result();
+  h.accept();
   await act(async () => {});
-  await waitFor(() => expect(onFollowUp).toHaveBeenCalledExactlyOnceWith("atlas"));
+  await waitFor(() => expect(onFollowUp).toHaveBeenCalledExactlyOnceWith("atlas", "chat-1"));
 });
 
 it("switching back to Feature brings the starters back and keeps the field's words", () => {

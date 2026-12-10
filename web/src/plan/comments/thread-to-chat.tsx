@@ -2,8 +2,8 @@ import { useAtomValue, useStore } from "jotai/react";
 import { MessageSquareShare } from "lucide-react";
 
 import type { ThreadView } from "@/plan/api/schema-comments";
-import { addAttachmentAtom } from "@/plan/attachments/atoms";
 import { sourceAttachment } from "@/plan/attachments/source-attachment";
+import { attachTo } from "@/plan/chat/attach-target";
 import { revealChat } from "@/plan/chat/sheet-state";
 import { repoRel } from "@/plan/files/address";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
@@ -32,7 +32,7 @@ export function ThreadToChat({ thread, docPath }: { thread: ThreadView; docPath?
       type="button"
       {...HEADING_BUTTON}
       onClick={() => {
-        store.set(addAttachmentAtom, { ...draft, thread: thread.id });
+        attachTo(store, { ...draft, thread: thread.id });
         revealChat(store);
       }}
     >

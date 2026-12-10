@@ -7,11 +7,19 @@ import hello from "@/plan/api/fixtures/hello.json";
 import { offerViewSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import { OfferButton } from "@/plan/offers/offer-button";
-import { authoringAtom, connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import {
+  authoringAtom,
+  connectionAtom,
+  planSocketAtom,
+  serverInfoAtom,
+  youAtom,
+} from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { endChat, startChat } from "./commands";
 import { snapshotAtom } from "./model";
 import { offerErrorAtom } from "./offer-error";
 import { ChatPanel, ChatRegistrations } from "./panel";
+import { screenAtom } from "./screen";
 import { chatSheetOpenAtom, DESKTOP } from "./sheet-state";
 import { wroteTurns } from "./start-chat-test-kit";
 
@@ -200,4 +208,59 @@ it("losing the start race after ending names the holder in the panel", async () 
   await act(async () => {});
   const panel = screen.getByRole("complementary", { name: "Chat" });
   expect(within(panel).getByRole("alert").textContent).toContain("Alex started a chat first");
+});
+
+/** A solo planner on the demo feature's screens, with the socket the post goes out on. */
+function mountSoloFeature(holder: { public_id: string; name: string }) {
+  const store = createStore();
+  const fake = fakePlanSocket();
+  store.set(serverInfoAtom, { ...hello.server, project_key: `offers-${++serial}`, read_only: [] });
+  store.set(youAtom, hello.you);
+  store.set(authoringAtom, { holder: { ...holder, away_since: null, frees_at: null } });
+  store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: Date.now() });
+  store.set(planSocketAtom, fake.socket);
+  store.set(screenAtom, { feature: "demo", plan: null });
+  const offer = {
+    ...offerView,
+    kind: "draft_all_sections" as const,
+    id: "draft-all-sections",
+    feature: "demo",
+  };
+  render(
+    <Provider store={store}>
+      <ChatRegistrations />
+      <ChatPanel />
+    </Provider>,
+  );
+  render(
+    <Provider store={store}>
+      <OfferButton offer={offer} />
+    </Provider>,
+  );
+  const commands = () => fake.sent.flatMap((message) => (message.type === "chat" ? [message] : []));
+  return { commands };
+}
+
+it("an offer on a solo feature posts a room and ends nothing", async () => {
+  media(true);
+  const { commands } = mountSoloFeature(hello.you);
+
+  await clickOffer();
+
+  const posts = commands().filter((message) => message.command === "post");
+  expect(posts).toEqual([
+    expect.objectContaining({ feature: "demo", chat: null, offer: "draft-all-sections" }),
+  ]);
+  expect(startChat).not.toHaveBeenCalled();
+  expect(endChat).not.toHaveBeenCalled();
+});
+
+it("an offer on a solo feature posts nothing while another browser holds authoring", async () => {
+  media(true);
+  const { commands } = mountSoloFeature({ public_id: "f".repeat(16), name: "Alex" });
+
+  await clickOffer();
+
+  expect(commands().filter((message) => message.command === "post")).toEqual([]);
+  expect(startChat).not.toHaveBeenCalled();
 });

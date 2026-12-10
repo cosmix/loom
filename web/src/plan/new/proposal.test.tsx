@@ -2,9 +2,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Provider, createStore } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import hello from "@/plan/api/fixtures/hello.json";
+import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { KickoffShape } from "@/plan/api/schema-kickoff";
+import { snapshotAtom } from "@/plan/chat/model";
 import { Proposal } from "@/plan/new/proposal";
+import { WriteKickoff } from "@/plan/new/write-kickoff";
 import {
   authoringAtom,
   connectionAtom,
@@ -188,4 +192,45 @@ it("shows the authoring holder's reason safely and sends nothing in read-only mo
   const reason = screen.getByText("Dana⟨U+202E⟩ holds authoring");
   expect(reason.style.unicodeBidi).toBe("isolate");
   expect(send).not.toHaveBeenCalled();
+});
+
+it("confirming a kickoff names its session", async () => {
+  const store = proposalStore();
+  const session = {
+    ...chatSnapshotSchema.parse(snapshotFixture).session!,
+    state: "idle" as const,
+    feature: null,
+    plan: null,
+  };
+  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
+  const view = (target: string | null) => (
+    <Provider store={store}>
+      <WriteKickoff size="feature" name="planner-search" target={target} />
+    </Provider>
+  );
+  const { rerender } = render(view(null));
+  const answer = async () => {
+    const sent = fake.sent.at(-1);
+    if (sent?.type !== "chat") throw new Error("Expected a chat command");
+    await act(async () => {
+      fake.receive({
+        type: "chat",
+        frame: "result",
+        client_id: sent.client_id,
+        ok: true,
+        error: null,
+      });
+    });
+  };
+
+  fireEvent.click(screen.getByRole("button", { name: "Write the vision" }));
+  expect(fake.sent.at(-1)).toMatchObject({ command: "confirm_kickoff", session: session.id });
+  await answer();
+
+  rerender(view("doc/product/planner-search/index.md"));
+  fireEvent.click(screen.getByRole("button", { name: "Write the vision" }));
+  expect(fake.sent.at(-1)).toMatchObject({ command: "send", session: session.id });
+  await answer();
 });

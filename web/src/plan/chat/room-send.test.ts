@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatRow, MessageView } from "@/plan/api/schema-rooms";
 import { sourceAttachment } from "@/plan/attachments/source-attachment";
-import { connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { authoringAtom, connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { fetchContext } from "./composer-hooks";
-import { draftAtom } from "./drafts";
-import { roomDraftsAtom, type RoomTarget } from "./room-drafts";
+import type { ChatAttachment } from "@/plan/attachments";
+import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { roomSnapshotAtom } from "./room-model";
 import { sendRoomPost } from "./room-posts";
 import { useRoomSend } from "./room-send";
@@ -89,6 +89,11 @@ function roomStore(text: string, messages: MessageView[] = [said("hello")]) {
     returned: [],
   });
   return store;
+}
+
+/** Adds `attachments` to the draft of the chat the send is from. */
+function attach(store: ReturnType<typeof roomStore>, ...attachments: ChatAttachment[]) {
+  store.set(roomDraftsAtom, target, (draft) => ({ ...draft, attachments }));
 }
 
 /** Presses send and returns what the one post was sent with. */
@@ -212,7 +217,7 @@ describe("room send attachments", () => {
 
   it("posts an uploaded file by its id, after the documents a thread index names", async () => {
     const store = roomStore("See these");
-    store.set(draftAtom, { text: "", attachments: [{ kind: "file", ...file }, passage] });
+    attach(store, { kind: "file", ...file }, passage);
     const { post, shown } = await sendFrom(store);
     expect(post.attachments).toEqual([
       expect.objectContaining({ kind: "source", quote: "A quoted passage" }),
@@ -222,7 +227,7 @@ describe("room send attachments", () => {
     // What the transcript draws until the room's record arrives: the file keeps its name and size.
     expect(shown.map((item) => item.kind)).toEqual(["source", "file"]);
     expect(shown[1].file).toEqual(file);
-    expect(store.get(draftAtom).attachments).toEqual([]);
+    expect(roomDraft(store.get(roomDraftsAtom), target).attachments).toEqual([]);
   });
 
   it("offers the page being read apart from the attachments, and only to Claude", async () => {
@@ -231,7 +236,7 @@ describe("room send attachments", () => {
     const reading = (text: string) => {
       const store = roomStore(text);
       store.set(viewedDocumentAtom, { kind: "section", path, name: "section_05" });
-      store.set(draftAtom, { text: "", attachments: [passage] });
+      attach(store, passage);
       return store;
     };
     const asked = await sendFrom(reading("@claude what does this mean?"));
@@ -248,8 +253,48 @@ describe("room send attachments", () => {
 
   it("posts a file with no words", async () => {
     const store = roomStore("");
-    store.set(draftAtom, { text: "", attachments: [{ kind: "file", ...file }] });
+    attach(store, { kind: "file", ...file });
     const { post } = await sendFrom(store);
     expect(post.attachments).toEqual([{ kind: "file", id: "f1", name: "notes.txt" }]);
+  });
+});
+
+describe("a post whose block arrives while the page is fetched", () => {
+  beforeEach(() => vi.mocked(sendRoomPost).mockClear());
+  afterEach(() => cleanup());
+
+  const path = "doc/product/plan/section_05.md";
+
+  /** Presses send, lets `during` change the world while the page is being fetched, then answers. */
+  async function sendWhile(store: ReturnType<typeof roomStore>, during: () => void) {
+    let answer: (page: Awaited<ReturnType<typeof fetchContext>>) => void = () => {};
+    vi.mocked(fetchContext).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    store.set(viewedDocumentAtom, { kind: "section", path, name: "section_05" });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(Provider, { store }, children);
+    const { result } = renderHook(() => useRoomSend(chat, target), { wrapper });
+    await act(async () => result.current.send());
+    act(during);
+    await act(async () => answer(sourceAttachment(path, "The page", { hash: "h" })));
+    expect(sendRoomPost).not.toHaveBeenCalled();
+    expect(roomDraft(store.get(roomDraftsAtom), target).text).toBe("@claude read this");
+  }
+
+  it("keeps the draft when a solo planner's authoring moved", async () => {
+    const store = roomStore("@claude read this");
+    store.set(serverInfoAtom, { ...store.get(serverInfoAtom)!, hosted: undefined });
+    const holding = { public_id: me.public_id, name: me.name, away_since: null, frees_at: null };
+    store.set(authoringAtom, { holder: holding });
+    await sendWhile(store, () =>
+      store.set(authoringAtom, { holder: { ...holding, public_id: "other", name: "Other" } }),
+    );
+  });
+
+  it("keeps the draft when the chat ended", async () => {
+    const store = roomStore("@claude read this");
+    const room = store.get(roomSnapshotAtom)!;
+    await sendWhile(store, () =>
+      store.set(roomSnapshotAtom, { ...room, chat: { ...chat, state: "ended" } }),
+    );
   });
 });

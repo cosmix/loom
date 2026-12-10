@@ -1,14 +1,14 @@
-import { useAtomValue, useSetAtom, useStore } from "jotai/react";
+import { useAtomValue, useStore } from "jotai/react";
 import { MessageSquarePlus } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 
 import type { SectionView } from "@/plan/api/schema-files";
+import { attachTargetAtom, attachTo } from "@/plan/chat/attach-target";
 import { elsewhereSessionAtom } from "@/plan/chat/session-home";
 import { revealChat } from "@/plan/chat/sheet-state";
 import { canEditRoleAtom } from "@/plan/members/role-atoms";
 import { canAuthorAtom } from "@/plan/state/atoms";
 
-import { addAttachmentAtom } from "./atoms";
 import { useFloatingPlacement } from "./floating-position";
 import { selectionSecondaries } from "./secondary";
 import type { AttachmentDraft } from "./types";
@@ -27,9 +27,11 @@ type AddToChatProps = { draft: AttachmentDraft; rect: DOMRect; onAdded: () => vo
 export function AddToChat({ draft, rect, onAdded }: AddToChatProps) {
   const holdsAuthoring = useAtomValue(canAuthorAtom);
   const elsewhere = useAtomValue(elsewhereSessionAtom);
-  // An open session on another screen has no composer here, so its draft would hold an unseen
-  // chip. A concluded one is not open: the next chat starts here, so attaching still works.
-  const canAuthor = holdsAuthoring && elsewhere === null;
+  const chat = useAtomValue(attachTargetAtom);
+  // With no chat of a feature to write to, the chip would go to the session composer, which a
+  // session open on another screen takes away: it would wait unseen. A concluded one is not
+  // open, so the next chat starts here and attaching still works.
+  const canAuthor = holdsAuthoring && (chat !== null || elsewhere === null);
   const tooLong = encoder.encode(draft.text).length > MAX_ATTACHMENT_BYTES;
   const secondaries = selectionSecondaries().flatMap((render, index) => {
     const node = render(draft);
@@ -60,14 +62,13 @@ export function AddToChat({ draft, rect, onAdded }: AddToChatProps) {
 
 /** The pill button that adds the selection: the action the selection exists for. */
 function PrimaryAction({ draft, onAdded }: { draft: AttachmentDraft; onAdded: () => void }) {
-  const add = useSetAtom(addAttachmentAtom);
   const store = useStore();
   return (
     <button
       type="button"
       className="add-to-chat__primary"
       onClick={() => {
-        add(draft);
+        attachTo(store, draft);
         // The chip lands in a composer the user can see: the panel is always shown on a wide
         // screen, and the sheet opens on a narrow one, as New chat does (chat/start-chat.tsx).
         revealChat(store);

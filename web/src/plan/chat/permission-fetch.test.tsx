@@ -1,10 +1,13 @@
-import { act, fireEvent, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { expect, it, vi } from "vitest";
 
 import hostedServer from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import type { FetchView } from "@/plan/api/schema-chat";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
+import { FetchChoices } from "./permission-fetch";
 import { harness, permission, useFakeClock } from "./permission-card-test-kit";
 
 useFakeClock();
@@ -88,6 +91,30 @@ it("the choices send their commands by request id", async () => {
   );
   await act(async () => h.reply("the web fetch settings could not be saved"));
   expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+});
+
+it("a solo chat's fetch choices name the chat", () => {
+  const fake = fakePlanSocket();
+  const store = createStore();
+  store.set(planSocketAtom, fake.socket);
+  const item = fetchCard();
+  if (item.type !== "permission") throw new Error("Expected a permission item");
+  const send = vi.fn(async (command: () => Promise<unknown>) => void command().catch(() => {}));
+  render(
+    <Provider store={store}>
+      <FetchChoices item={item} chat="c1" fetch={docs} busy={false} send={send} />
+    </Provider>,
+  );
+
+  for (const [name, command] of [
+    ["Allow this session", "allow_session_fetches"],
+    ["Always allow docs.rs", "allow_fetch_host"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    const sent = fake.sent.at(-1);
+    expect(sent).toMatchObject({ command, chat: "c1", request_id: "request-1" });
+    expect(sent).not.toHaveProperty("session");
+  }
 });
 
 it("an observer sees no fetch choices", () => {

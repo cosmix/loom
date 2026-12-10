@@ -97,7 +97,7 @@ describe("AddToChat", () => {
       feature: "alpha",
     });
     store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
-    store.set(screenAtom, { feature: "beta", plan: null });
+    store.set(screenAtom, { feature: null, plan: null });
     const { container } = mount(store);
     expect(container.textContent).toBe("");
     cleanup();
@@ -114,7 +114,7 @@ describe("AddToChat", () => {
       state: "ended",
       feature: "alpha",
     });
-    store.set(screenAtom, { feature: "beta", plan: null });
+    store.set(screenAtom, { feature: null, plan: null });
     store.set(snapshotAtom, {
       session: null,
       turns: [],

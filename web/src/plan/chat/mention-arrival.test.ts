@@ -152,7 +152,19 @@ describe("a mention that must not take the panel", () => {
     expect(store.get(mentionNoticeAtom)?.chat).toBe("c1");
   });
 
-  it("keeps a new-chat attachment", () => {
+  it("keeps a new chat that holds only an attachment", () => {
+    const { store, summary } = seat();
+    store.set(roomDraftsAtom, { feature: "alpha", chat: null }, (draft) => ({
+      ...draft,
+      attachments: [{ kind: "file", id: "f1", name: "a.txt", media_type: "text/plain", bytes: 1 }],
+    }));
+    summary([]);
+    summary([entry("c1", 1)]);
+    expect(store.get(selectRoomAtom)).toBeNull();
+    expect(store.get(mentionNoticeAtom)?.chat).toBe("c1");
+  });
+
+  it("keeps a session composer's attachment", () => {
     const { store, summary } = seat();
     store.set(draftAtom, {
       text: "",

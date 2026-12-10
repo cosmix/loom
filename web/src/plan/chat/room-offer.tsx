@@ -6,10 +6,17 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/u
 import type { ChatRow, RoomCommand } from "@/plan/api/schema-rooms";
 import { newId } from "@/plan/id";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { hostedStoppingReasonAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import {
+  authorBlockReasonAtom,
+  canAuthorAtom,
+  hostedStoppingReasonAtom,
+  planSocketAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import { offerErrorAtom } from "./offer-error";
 import type { OfferStart } from "./offer-flow";
+import { roomAudienceAtom } from "./room-audience";
 import { roomListsAtom, roomPostResultsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
 import { roomFeatureAtom } from "./room-panel-state";
 import { revealChat } from "./sheet-state";
@@ -26,14 +33,18 @@ const attemptAtom = atom<Attempt | null>(null);
 
 function sendOffer(store: Store, post: Post): void {
   if (store.get(roomFeatureAtom) !== post.feature) return;
-  const server = store.get(serverInfoAtom);
-  if (!server?.hosted || !canEditRole(store.get(roleForFeatureAtom)(post.feature))) return;
-  const blocked = store.get(hostedStoppingReasonAtom) ?? server.read_only[0]?.message;
+  if (!canEditRole(store.get(roleForFeatureAtom)(post.feature))) return;
+  // A solo planner's writes follow its authoring holder, whose block names that holder.
+  const solo = store.get(roomAudienceAtom) === "claude";
+  const blocked = solo
+    ? store.get(authorBlockReasonAtom)
+    : (store.get(hostedStoppingReasonAtom) ?? store.get(serverInfoAtom)?.read_only[0]?.message);
   if (blocked) {
     store.set(offerErrorAtom, blocked);
     revealChat(store);
     return;
   }
+  if (solo && !store.get(canAuthorAtom)) return;
   store.set(offerErrorAtom, null);
   const pending = store.get(planSocketAtom)?.send({ type: "chat", ...post }) ?? false;
   store.set(attemptAtom, { post, pending });
@@ -66,7 +77,7 @@ function startAnother(store: Store, offer: Offer): void {
   );
 }
 
-/** Returns whether this offer belongs to the hosted feature room flow. */
+/** Returns whether this offer belongs to a feature's room flow. */
 export function chooseRoomOffer(store: Store, start: OfferStart): boolean {
   const feature = store.get(roomFeatureAtom);
   if (feature === null || (start.feature !== undefined && start.feature !== feature)) return false;
@@ -93,6 +104,8 @@ function OfferChoice({ choice, dismiss }: { choice: Choice; dismiss: () => void 
   const { chat, offer } = choice;
   const role = useAtomValue(roleForFeatureAtom)(offer.feature);
   const topic = chat.name.replace(/^loom plan:\s*/i, "");
+  const solo = useAtomValue(roomAudienceAtom) === "claude";
+  const whose = solo ? "A chat" : chat.started_by.display_name + "'s chat";
   const join = () => {
     store.set(selectRoomAtom, chat.id);
     revealChat(store);
@@ -122,14 +135,7 @@ function OfferChoice({ choice, dismiss }: { choice: Choice; dismiss: () => void 
         }}
       >
         <DialogTitle>
-          <Untrusted
-            text={
-              chat.started_by.display_name +
-              "'s chat on " +
-              topic +
-              " is live. Join it, or start another?"
-            }
-          />
+          <Untrusted text={`${whose} on ${topic} is live. Join it, or start another?`} />
         </DialogTitle>
         <DialogFooter>
           {role === "commenter" && <p className="plan-fine">{ROOM_START_ROLE_NOTE}</p>}

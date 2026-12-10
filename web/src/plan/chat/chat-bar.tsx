@@ -3,9 +3,12 @@ import { ChevronLeft, SquarePen, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { Count } from "@/plan/ui/count";
 import { DisabledReason, type ButtonLook } from "@/plan/ui/disabled-reason";
-import { chatMentionsAtom, mentionCountWords, unseenMentions } from "./chat-mentions";
+import { shownMentionsAtom, mentionCountWords, unseenMentions } from "./chat-mentions";
+import { otherChatsWaitingAtom } from "./decision-counts";
 import { CollapseChatButton } from "./panel-collapse";
+import { roomAudienceAtom } from "./room-audience";
 import { selectRoomAtom } from "./room-model";
 import { OWN_CHOICE, useRoomNav } from "./room-nav";
 import { canStartChatHereAtom } from "./session-home";
@@ -36,23 +39,32 @@ export function useMayStartChat(): boolean {
   return canStart && !readOnly;
 }
 
+const waitingWords = (count: number) =>
+  count === 1 ? "1 other chat needs an answer" : `${count} other chats need an answer`;
+
 /**
  * The way to the feature's chats from anywhere else in the panel. It wears the count of the
- * mentions waiting in the other chats, the pill the header's Chat button wears, so a mention is
- * in sight from inside any chat.
+ * mentions waiting in the other chats, the pill the header's Chat button wears (on a solo planner,
+ * the count of the other chats that need an answer), so either is in sight from inside any chat.
  */
 function ChatsButton({ feature, name }: { feature: string; name: string }) {
   const nav = useRoomNav();
   const seen = useAtomValue(selectRoomAtom);
-  const count = unseenMentions(useAtomValue(chatMentionsAtom), feature, seen).reduce(
+  const count = unseenMentions(useAtomValue(shownMentionsAtom), feature, seen).reduce(
     (sum, mention) => sum + mention.count,
     0,
   );
+  const others = useAtomValue(otherChatsWaitingAtom);
+  // A hosted bar counts mentions alone; a solo one has none, and says which chats wait.
+  const waiting = useAtomValue(roomAudienceAtom) === "claude" ? others : 0;
+  const parts = [name];
+  if (count > 0) parts.push(`${mentionCountWords(count)} in other chats`);
+  if (waiting > 0) parts.push(waitingWords(waiting));
   return (
     <button
       type="button"
       className="chat-bar-back"
-      aria-label={count > 0 ? `${name}, ${mentionCountWords(count)} in other chats` : name}
+      aria-label={parts.join(", ")}
       onClick={nav.list}
     >
       <ChevronLeft aria-hidden="true" />
@@ -62,6 +74,7 @@ function ChatsButton({ feature, name }: { feature: string; name: string }) {
           {count}
         </span>
       )}
+      {waiting > 0 && <Count>{waiting}</Count>}
     </button>
   );
 }

@@ -28,11 +28,9 @@ describe("chat repair", () => {
   it("a session from another feature is not shown", async () => {
     const panel = await mountPanel("/f/beta/product", waitingSessionFrame("alpha"));
 
-    const notice = await within(panel).findByRole("link", {
-      name: "A session in alpha needs you",
-    });
-
-    expect(notice.getAttribute("href")).toMatch(/^\/f\/alpha(?:[/?]|$)/);
+    // A feature screen shows that feature's chats; a session elsewhere takes none of the panel.
+    expect(await within(panel).findByText("Chats")).toBeTruthy();
+    expect(within(panel).queryByRole("link", { name: "A session in alpha needs you" })).toBeNull();
     expect(within(panel).queryByText(TRANSCRIPT_TEXT)).toBeNull();
     expect(within(panel).queryByRole("region", { name: PERMISSION })).toBeNull();
   });

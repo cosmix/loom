@@ -15,7 +15,8 @@ import { useNow } from "@/components/hooks/use-now";
 import { pageHref } from "@/plan/api/page-key";
 import type { ConceptPage } from "@/plan/api/schema-concept";
 import type { DocView, EntryKind, PlanView, ValidationView } from "@/plan/api/schema-files";
-import { addAttachmentAtom, docAttachment } from "@/plan/attachments";
+import { docAttachment } from "@/plan/attachments";
+import { attachTargetAtom, attachTo } from "@/plan/chat/attach-target";
 import { focusComposerAtom } from "@/plan/chat/composer-hooks";
 import { offerErrorAtom } from "@/plan/chat/offer-error";
 import { elsewhereRefusal } from "@/plan/chat/offer-flow";
@@ -186,15 +187,16 @@ function EditAction({ doc, hidden }: { doc: DocView; hidden: boolean }): JSX.Ele
 
 function discussDoc(store: Store, doc: DocView): void {
   revealChat(store);
-  // An open session on another screen has no composer here: a chip added now would wait in its
-  // draft, unseen, and ride the next send into that session. Say why nothing happened instead.
+  // A feature's chat takes the chip wherever another session is. Else it goes to the session
+  // composer, which a session open on another screen takes away: say why nothing happened.
+  const target = store.get(attachTargetAtom);
   const elsewhere = store.get(elsewhereSessionAtom);
-  if (elsewhere) {
+  if (target === null && elsewhere) {
     store.set(offerErrorAtom, elsewhereRefusal(elsewhere));
     return;
   }
   store.set(offerErrorAtom, null);
-  store.set(addAttachmentAtom, docAttachment(doc));
+  attachTo(store, docAttachment(doc), target);
   store.set(focusComposerAtom, true);
 }
 

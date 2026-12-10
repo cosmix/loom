@@ -11,6 +11,7 @@ import {
   rejectAllPending,
   unconfirmedSendsAtom,
 } from "./model";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 const fileChip: Attachment = {
   kind: "file",
@@ -33,7 +34,7 @@ const send = {
 function seeded() {
   const store = createStore();
   const snapshot = chatSnapshotSchema.parse(snapshotFixture);
-  applyChatFrame(store, { frame: "snapshot", ...snapshot });
+  applyChatFrame(store, sessionSnapshotFrame(snapshot));
   return { store, turnId: snapshot.turns[0]!.id };
 }
 
@@ -56,7 +57,7 @@ it("a send carrying a file input is tracked, then confirmed by the delivered fil
     origin: null,
     command: null,
   };
-  applyChatFrame(store, { frame: "delta", op: "item_added", turn_id: turnId, item: delivered });
+  applyChatFrame(store, sessionDeltaFrame({ op: "item_added", turn_id: turnId, item: delivered }));
 
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });
@@ -77,7 +78,7 @@ it("the same words without the file are not mistaken for the file send", async (
     origin: null,
     command: null,
   };
-  applyChatFrame(store, { frame: "delta", op: "item_added", turn_id: turnId, item: plain });
+  applyChatFrame(store, sessionDeltaFrame({ op: "item_added", turn_id: turnId, item: plain }));
 
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 });

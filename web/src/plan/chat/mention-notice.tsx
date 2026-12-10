@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { openRoom } from "@/plan/live/person-actions";
-import { chatMentionsAtom, mentionNoticeAtom, type MentionNotice } from "./chat-mentions";
+import { shownMentionsAtom, mentionNoticeAtom, type MentionNotice } from "./chat-mentions";
 import { selectRoomAtom } from "./room-model";
 import { screenOfPath } from "./session-home";
 import { Untrusted } from "./visible-controls";
@@ -78,7 +78,7 @@ function NoticeCard({ notice, dismiss }: { notice: MentionNotice; dismiss: () =>
 export function MentionNoticeHost() {
   const [notice, setNotice] = useAtom(mentionNoticeAtom);
   const selected = useAtomValue(selectRoomAtom);
-  const mentions = useAtomValue(chatMentionsAtom);
+  const mentions = useAtomValue(shownMentionsAtom);
   useEffect(() => {
     if (notice === null) return;
     const unread = mentions.some(

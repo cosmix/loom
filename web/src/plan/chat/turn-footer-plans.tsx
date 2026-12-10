@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import type { TreeEntry } from "@/plan/api/schema-files";
-import { addAttachmentAtom, MAX_ATTACHMENT_BYTES, type AttachmentDraft } from "@/plan/attachments";
+import { MAX_ATTACHMENT_BYTES, type AttachmentDraft } from "@/plan/attachments";
 import { fetchDoc, fetchTree } from "@/plan/files/api";
 import { treeAtom } from "@/plan/files/atoms";
 import { docsRootPattern } from "@/plan/files/docs-root";
@@ -11,7 +11,7 @@ import { getImplementedBy, type ImplementedByResponse } from "@/plan/review/api"
 import { connectionEpochAtom, featuresAtom, isHolderAtom } from "@/plan/state/atoms";
 import { pageHref, pageKeyOfSummaryId } from "@/plan/api/page-key";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { draftAtom } from "./drafts";
+import { attachTargetAtom, attachTo, editDraftText } from "./attach-target";
 import { ErrorLine } from "./error-line";
 import { Untrusted, visibleControls } from "./visible-controls";
 
@@ -135,6 +135,8 @@ function FillPlans({ path, plans, followUp }: { path: string; plans: Plan[]; fol
     if (!store.get(isHolderAtom) || busy) return;
     setBusy(true);
     setError(null);
+    // Read before the fetch, so the plans stay with the chat they were asked for in.
+    const target = store.get(attachTargetAtom);
     try {
       const attachments = await planAttachments(store, path, plans);
       if (!store.get(isHolderAtom)) return;
@@ -142,11 +144,8 @@ function FillPlans({ path, plans, followUp }: { path: string; plans: Plan[]; fol
       const text = followUp
         ? `Plan a follow-up for the change to ${section}.`
         : `Check these plans against the change to ${section}.`;
-      store.set(draftAtom, (draft) => ({
-        ...draft,
-        text: draft.text ? `${draft.text}\n\n${text}` : text,
-      }));
-      attachments.forEach((attachment) => store.set(addAttachmentAtom, attachment));
+      editDraftText(store, target, (held) => (held ? `${held}\n\n${text}` : text));
+      attachments.forEach((attachment) => attachTo(store, attachment, target));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {

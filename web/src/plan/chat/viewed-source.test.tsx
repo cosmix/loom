@@ -14,6 +14,7 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 import { routes } from "@/plan/router";
 import { planSocketAtom } from "@/plan/state/atoms";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 type Attached = { kind: string; path: string };
@@ -97,16 +98,19 @@ async function mount(path: string) {
   );
   await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   act(() => FakeWebSocket.last!.open());
-  const empty = { session: null, turns: [], queue: [], previous: null };
+  // An idle session of the page's feature: its composer is the one that attaches what is viewed.
+  const live = { state: "idle", holder: ADA.name, queued: 0, feature: "atlas", plan: null };
+  const session = { ...structuredClone(snapshotFixture.session), ...live };
+  const empty = { session, turns: [], queue: [], previous: null };
   const snapshot = { ...structuredClone(snapshotFixture), ...empty };
-  seed(hello(), { type: "chat", frame: "snapshot", ...snapshot });
+  seed(hello(), { type: "chat", ...sessionSnapshotFrame(snapshot) });
   const chat = await screen.findByRole("complementary", { name: "Chat" });
   return { router, chat };
 }
 
-const sentStart = (): ChatCommand[] =>
+const sentMessages = (): ChatCommand[] =>
   (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
-    (sent) => sent.type === "chat" && sent.command === "start",
+    (sent) => sent.type === "chat" && sent.command === "send",
   ) as ChatCommand[];
 
 async function openSource(chat: HTMLElement) {
@@ -123,7 +127,7 @@ async function send(chat: HTMLElement): Promise<void> {
   const button = within(chat).getByRole("button", { name: "Send" });
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
   fireEvent.click(button);
-  await waitFor(() => expect(sentStart()).toHaveLength(1));
+  await waitFor(() => expect(sentMessages()).toHaveLength(1));
 }
 
 beforeEach(() => {
@@ -146,7 +150,7 @@ it("a Source page keeps the viewed document and sends it", async () => {
 
   await send(chat);
 
-  expect(sentStart()[0]!.attachments.map((sent) => [sent.kind, sent.path])).toEqual([
+  expect(sentMessages()[0]!.attachments.map((sent) => [sent.kind, sent.path])).toEqual([
     ["source", SECTION_PATH],
   ]);
 });
@@ -159,5 +163,5 @@ it("a Source page's dismissed context sends no attachment", async () => {
 
   await send(chat);
 
-  expect(sentStart()[0]!.attachments).toEqual([]);
+  expect(sentMessages()[0]!.attachments).toEqual([]);
 });

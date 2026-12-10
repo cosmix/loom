@@ -2,7 +2,7 @@ import { useAtomValue } from "jotai";
 import { AtSign } from "lucide-react";
 
 import { MentionCount } from "./chat-list-row";
-import { chatMentionsAtom, mentionedBy, unseenMentions, type ChatMention } from "./chat-mentions";
+import { shownMentionsAtom, mentionedBy, unseenMentions, type ChatMention } from "./chat-mentions";
 import { OWN_CHOICE, useRoomNav } from "./room-nav";
 import { Untrusted, visibleControls } from "./visible-controls";
 
@@ -41,7 +41,7 @@ function MentionLine({ mention, open }: { mention: ChatMention; open: () => void
  */
 export function MentionLines({ feature, seen }: { feature: string; seen: string | null }) {
   const nav = useRoomNav();
-  const mentions = unseenMentions(useAtomValue(chatMentionsAtom), feature, seen);
+  const mentions = unseenMentions(useAtomValue(shownMentionsAtom), feature, seen);
   if (!mentions.length) return null;
   const more = mentions.length - SHOWN;
   return (

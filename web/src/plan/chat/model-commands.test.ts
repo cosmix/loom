@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import {
   chatSnapshotSchema,
+  type ChatDelta,
   type ChatSnapshot,
   type Item,
   type Turn,
@@ -34,8 +35,15 @@ const user = (text = "New message"): Extract<Item, { type: "user" }> => ({
   command: null,
 });
 const turn = (items: Item[] = []): Turn => ({ ...initial().turns[0], id: "new-turn", items });
+const SESSION = initial().session!.id;
 const seed = (store: Store, snapshot = initial()): void =>
-  applyChatFrame(store, { frame: "snapshot", ...snapshot });
+  applyChatFrame(store, {
+    frame: "session_snapshot",
+    session_id: snapshot.session?.id ?? snapshot.previous?.session.id ?? SESSION,
+    snapshot,
+  });
+const change = (store: Store, delta: ChatDelta): void =>
+  applyChatFrame(store, { frame: "session", session_id: SESSION, delta });
 const queued = (text: string) => ({ id: `queue-${text}`, first_line: text, text });
 
 it("result resolves the pending command by client_id", async () => {
@@ -168,7 +176,7 @@ it("assistant text does not confirm an unconfirmed send", () => {
   store.set(unconfirmedSendsAtom, sends);
 
   seed(store, {
-    session: null,
+    session: initial().session,
     previous: null,
     turns: [turn([{ type: "text", id: "answer", markdown: "Unconfirmed" }])],
     queue: [],
@@ -237,12 +245,13 @@ it("a start that never arrived stays unconfirmed while the previous chat still s
 
 it("a queue delta confirms a send that sits in the queue", () => {
   const store = createStore();
+  seed(store);
   store.set(unconfirmedSendsAtom, [
     { client_id: "queued", text: "Queued after reconnect" },
     { client_id: "missing", text: "Missing" },
   ]);
 
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queued("Queued after reconnect")] });
+  change(store, { op: "queue", queue: [queued("Queued after reconnect")] });
 
   expect(store.get(unconfirmedSendsAtom)).toEqual([{ client_id: "missing", text: "Missing" }]);
 });
@@ -252,16 +261,14 @@ it("a user item delta confirms a send, an assistant item does not", () => {
   seed(store);
   store.set(unconfirmedSendsAtom, [{ client_id: "send", text: "Delivered late" }]);
 
-  applyChatFrame(store, {
-    frame: "delta",
+  change(store, {
     op: "item_added",
     turn_id: "t1",
     item: { type: "text", id: "answer", markdown: "Delivered late" },
   });
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 
-  applyChatFrame(store, {
-    frame: "delta",
+  change(store, {
     op: "item_added",
     turn_id: "t1",
     item: user("Delivered late"),
@@ -305,8 +312,7 @@ it("an earlier identical message does not confirm a lost later one", async () =>
   seed(store, { ...initial(), turns: [turn([{ ...user("yes"), id: "first-yes" }])] });
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 
-  applyChatFrame(store, {
-    frame: "delta",
+  change(store, {
     op: "item_added",
     turn_id: "new-turn",
     item: { ...user("yes"), id: "second-yes" },
@@ -326,15 +332,14 @@ it("a queued copy confirms a repeated message, an undelivered one does not", asy
   });
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queued("yes")] });
+  change(store, { op: "queue", queue: [queued("yes")] });
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });
 
 it("an item marked undelivered after its send was accepted leaves no unconfirmed entry", () => {
   const store = createStore();
   seed(store, { ...initial(), turns: [turn([user("Gone")])] });
-  applyChatFrame(store, {
-    frame: "delta",
+  change(store, {
     op: "item_replaced",
     turn_id: "new-turn",
     item: { ...user("Gone"), delivery: "undelivered" },

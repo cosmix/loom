@@ -14,6 +14,7 @@ import { planSocketAtom } from "@/plan/state/atoms";
 import { backgroundWord, foldBackground } from "./background-fold";
 import { installChatSubscription } from "./model";
 import { PanelHead } from "./panel-head";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 
@@ -41,13 +42,15 @@ function idleChat(): Obj {
   const base = structuredClone(snapshotFixture);
   const session = { ...base.session, state: "idle", holder: helloFixture.you.name, queued: 0 };
   return {
-    ...base,
     type: "chat",
-    frame: "snapshot",
-    session,
-    turns: [],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({
+      ...base,
+
+      session,
+      turns: [],
+      queue: [],
+      previous: null,
+    }),
   };
 }
 

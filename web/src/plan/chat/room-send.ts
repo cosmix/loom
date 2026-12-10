@@ -6,8 +6,11 @@ import type { ChatRow } from "@/plan/api/schema-rooms";
 import type { ChatAttachment, FileDraft } from "@/plan/attachments";
 import { isDocumentDraft, type FindingsDraft } from "@/plan/attachments/types";
 import { newId } from "@/plan/id";
+import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import {
+  authorBlockReasonAtom,
+  canAuthorAtom,
   connectionPhaseAtom,
   hostedStoppingReasonAtom,
   serverInfoAtom,
@@ -17,20 +20,38 @@ import { commandsAtom } from "@/plan/state/commands-atom";
 import type { Store } from "@/state/store";
 import { roomAttachmentFields, toAttachmentInput } from "./commands";
 import { asDelivered, commandsForSend, fetchContext, quoteFits } from "./composer-hooks";
+import { cappedTargetAtom } from "./attach-target";
 import { contextWish } from "./context-attach";
-import { draftAtom } from "./drafts";
 import { messageProblem } from "./message-problem";
 import { sessionAtom } from "./model";
-import { roomSnapshotAtom } from "./room-model";
+import { roomListsAtom, roomSnapshotAtom } from "./room-model";
 import { address, inConversation } from "./room-address";
-import { roomDraft, roomDraftsAtom, roomTargetKey, type RoomTarget } from "./room-drafts";
+import { readerIdAtom, roomAudienceAtom } from "./room-audience";
+import {
+  roomDraftAtom,
+  roomDraftsAtom,
+  roomTargetKey,
+  type RoomDraft,
+  type RoomTarget,
+} from "./room-drafts";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
-import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { roomPostAttemptsAtom, sendRoomPost, type RoomPost } from "./room-posts";
 
 type Reader = Pick<Store, "get">;
 
 const preparingAtom = atom<ReadonlySet<string>>(new Set<string>());
+
+/** Why this reader may not post here at all: a role among people, the holder of a solo planner. */
+function accessBlock(store: Reader, chat: ChatRow | null, feature: string): string | null {
+  if (store.get(roomAudienceAtom) === "claude") {
+    if (store.get(canAuthorAtom)) return null;
+    return store.get(authorBlockReasonAtom) ?? "Posting is unavailable";
+  }
+  const role = store.get(roleForFeatureAtom)(feature);
+  if (!store.get(serverInfoAtom)?.hosted || !(role === "commenter" || canEditRole(role)))
+    return "Posting is unavailable";
+  return chat === null && !canEditRole(role) ? ROOM_START_ROLE_NOTE : null;
+}
 
 function postBlock(
   store: Reader,
@@ -38,10 +59,8 @@ function postBlock(
   feature: string,
   addressed: boolean,
 ): string | null {
-  const role = store.get(roleForFeatureAtom)(feature);
-  if (!store.get(serverInfoAtom)?.hosted || !(role === "commenter" || canEditRole(role)))
-    return "Posting is unavailable";
-  if (chat === null && !canEditRole(role)) return ROOM_START_ROLE_NOTE;
+  const refused = accessBlock(store, chat, feature);
+  if (refused) return refused;
   // Messages to people still reach the room while it wraps up; only ones addressed to Claude wait.
   if (chat?.state === "wrapping_up" && addressed) return "This chat is ending";
   if (chat?.state === "ended") return "This chat has ended";
@@ -49,6 +68,15 @@ function postBlock(
   if (restarting) return restarting;
   if (store.get(connectionPhaseAtom) !== "open") return "Not connected; the message is kept";
   return addressed ? (store.get(serverInfoAtom)?.read_only[0]?.message ?? null) : null;
+}
+
+/** The chat as the store holds it now: the row a send was pressed on can have ended since. */
+function chatNow(store: Reader, chat: ChatRow | null): ChatRow | null {
+  if (!chat) return null;
+  const room = store.get(roomSnapshotAtom);
+  if (room?.chat.id === chat.id) return room.chat;
+  const rows = store.get(roomListsAtom).get(chat.feature);
+  return rows?.find((row) => row.id === chat.id) ?? chat;
 }
 
 /** A file or findings chip as the transcript shows it; a file's size and type stay in the draft. */
@@ -76,21 +104,31 @@ function attachmentsOf(attached: ChatAttachment[]) {
   return { attachmentFields, shown };
 }
 
-function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
-  const draft = roomDraft(store.get(roomDraftsAtom), target);
-  const attached = store.get(draftAtom).attachments;
-  const { attachmentFields, shown } = attachmentsOf(attached);
-  const docs = attachmentFields.attachments;
+/** Who the drafted words are for: every message of a solo chat is for Claude. */
+function addressing(store: Reader, chat: ChatRow | null, target: RoomTarget, text: string) {
+  const solo = store.get(roomAudienceAtom) === "claude";
   const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
-  const you = store.get(youAtom);
   const room = store.get(roomSnapshotAtom);
   const said = room !== null && room.chat.id === chat?.id ? room.messages : [];
+  const reader = store.get(readerIdAtom) ?? store.get(youAtom)?.public_id;
   // Only an explicit address reaches a Claude that is unavailable (and meets `postBlock`).
   const claudeAvailable = !store.get(serverInfoAtom)?.read_only.length;
-  const withClaude =
-    claudeAvailable && inConversation(chat, said, you?.person?.id ?? you?.public_id);
+  const withClaude = claudeAvailable && inConversation(chat, said, reader);
   // Slash commands from a commenter are ordinary people messages.
-  const { addressed, slash, clean } = address(draft.text, canAddress, withClaude);
+  const { addressed, slash, clean } = address(text, canAddress, withClaude);
+  return {
+    addressed: solo || addressed,
+    slash,
+    clean,
+    withClaude: canAddress && withClaude,
+  };
+}
+
+function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
+  const draft = store.get(roomDraftAtom(target));
+  const { attachmentFields, shown } = attachmentsOf(draft.attachments);
+  const docs = attachmentFields.attachments;
+  const { addressed, slash, clean, withClaude } = addressing(store, chat, target, draft.text);
   const commands = commandsForSend(store.get(sessionAtom), store.get(commandsAtom));
   const withDocuments = (attachments: typeof docs) =>
     messageProblem(slash ? clean : draft.text, attachments.map(asDelivered), commands, slash);
@@ -101,15 +139,48 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
       : withDocuments(docs));
   return {
     draft,
-    attached,
     attachmentFields,
     shown,
     addressed,
     reason,
     withDocuments,
     slash,
-    withClaude: canAddress && withClaude,
+    withClaude,
   };
+}
+
+/** The post of what was drafted. */
+function postOf(
+  target: RoomTarget,
+  current: ReturnType<typeof prepare>,
+  page: Awaited<ReturnType<typeof fetchContext>>,
+): RoomPost {
+  const viewed = page && quoteFits(page) ? toAttachmentInput(page) : null;
+  const { attachments } = current.attachmentFields;
+  return {
+    ...target,
+    command: "post",
+    plan: null,
+    offer: null,
+    client_id: newId(),
+    text: current.draft.text,
+    ...current.attachmentFields,
+    // The page being read is offered apart from the attachments: the room gives a session an
+    // unchanged page once, and a page nobody attached must not cost the send.
+    ...(viewed && !current.withDocuments([...attachments, viewed]) ? { viewed } : {}),
+    mentions: pickedMentionIds(current.draft.text, current.draft.mentions),
+  };
+}
+
+/** Takes what was posted out of the target's draft; what changed meanwhile stays. */
+function clearPosted(store: Store, target: RoomTarget, posted: RoomDraft): void {
+  const sent = new Set(posted.attachments.map((item) => JSON.stringify(item)));
+  store.set(roomDraftsAtom, target, (draft) => ({
+    ...draft,
+    ...(draft.text === posted.text ? { text: "", mentions: [] } : {}),
+    attachments: draft.attachments.filter((item) => !sent.has(JSON.stringify(item))),
+  }));
+  if (store.get(cappedTargetAtom) === roomTargetKey(target)) store.set(cappedTargetAtom, null);
 }
 
 async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget): Promise<void> {
@@ -117,36 +188,23 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
   const you = store.get(youAtom);
   const current = prepare(store, chat, target);
   if (!you || current.reason || store.get(preparingAtom).has(key)) return;
-  const author = you.person ?? { id: you.public_id, display_name: you.name };
+  // The server stores a solo message under the reader id, so the echo reads as the reader's.
+  const author = you.person ?? {
+    id: store.get(readerIdAtom) ?? you.public_id,
+    display_name: you.name,
+  };
   if (chat === null && pendingOpening(store, target.feature)) return;
   store.set(preparingAtom, (all) => new Set(all).add(key));
   try {
-    const wish = current.addressed && !current.slash ? contextWish(store) : null;
+    const wish =
+      current.addressed && !current.slash
+        ? contextWish(store, undefined, current.draft.attachments)
+        : null;
     const page = wish && !wish.held ? await fetchContext(wish.path) : null;
-    const viewed = page && quoteFits(page) ? toAttachmentInput(page) : null;
-    const { attachments } = current.attachmentFields;
-    const post: RoomPost = {
-      ...target,
-      command: "post",
-      plan: null,
-      offer: null,
-      client_id: newId(),
-      text: current.draft.text,
-      ...current.attachmentFields,
-      // The page being read is offered apart from the attachments: the room gives a session an
-      // unchanged page once, and a page nobody attached must not cost the send.
-      ...(viewed && !current.withDocuments([...attachments, viewed]) ? { viewed } : {}),
-      mentions: pickedMentionIds(current.draft.text, current.draft.mentions),
-    };
-    store.set(roomDraftsAtom, target, (draft) =>
-      draft === current.draft ? { ...draft, text: "", mentions: [] } : draft,
-    );
-    store.set(draftAtom, (draft) => ({
-      ...draft,
-      attachments: draft.attachments.filter(
-        (item) => !current.attached.some((sent) => sent === item),
-      ),
-    }));
+    // Authoring can move and the chat can end while the page is fetched; the draft is then kept.
+    if (postBlock(store, chatNow(store, chat), target.feature, current.addressed)) return;
+    const post = postOf(target, current, page);
+    clearPosted(store, target, current.draft);
     sendRoomPost(store, post, author, current.addressed, current.shown);
   } finally {
     store.set(preparingAtom, (all) => {

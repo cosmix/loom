@@ -12,6 +12,7 @@ import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
 import { CommandChip } from "./items";
 import { ChatPanel } from "./panel";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 // Cached before the tests run so a lazy boundary resolves on the next microtask.
 beforeAll(async () => {
@@ -39,13 +40,15 @@ function idleSnapshot(): Obj {
   const base = structuredClone(snapshotFixture);
   const session = { ...base.session, state: "idle", holder: helloFixture.you.name, queued: 0 };
   return {
-    ...base,
     type: "chat",
-    frame: "snapshot",
-    session,
-    turns: [],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({
+      ...base,
+
+      session,
+      turns: [],
+      queue: [],
+      previous: null,
+    }),
   };
 }
 
@@ -54,7 +57,10 @@ const write = (text: string) => fireEvent.change(field(), { target: { value: tex
 const press = (key: string) => fireEvent.keyDown(field(), { key });
 const send = () => screen.getByRole("button", { name: "Send" });
 const sent = (): Obj[] =>
-  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((frame) => frame.type === "chat");
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
+    // `list` is the room panel's own request on a feature screen, whatever the box holds.
+    (frame) => frame.type === "chat" && frame.command !== "list",
+  );
 const options = () => screen.queryAllByRole("option");
 const named = (option: Element) => option.querySelector(".chat-command-name")?.textContent;
 const shown = () => options().map(named);

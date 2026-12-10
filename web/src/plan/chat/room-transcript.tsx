@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { Turn } from "@/plan/api/schema-chat";
 import type { RoomSnapshot, TurnView } from "@/plan/api/schema-rooms";
 import { turnsAtom } from "./model";
+import { roomAudienceAtom } from "./room-audience";
 import { continuesEntry, RoomMessage } from "./room-message";
 import { arrange } from "./room-order";
 import { RoomPermission } from "./room-permission";
@@ -32,12 +33,16 @@ function TurnHead({ feature, asker }: { feature: string; asker: string | null })
 
 function RoomTurn({ view, room }: { view: TurnView; room: RoomSnapshot }) {
   const { turn, asker, outcome, stopped_by, turn_key } = view;
+  const people = useAtomValue(roomAudienceAtom) === "people";
   // The recorded room message is the turn's opening. Room permissions have their own cards.
   const prompts = room.prompts.filter((prompt) => prompt.turn === view.id);
 
   return (
     <section className="chat-turn chat-room-turn" aria-label="Claude turn">
-      <TurnHead feature={room.chat.feature} asker={view.message ? asker.display_name : null} />
+      <TurnHead
+        feature={room.chat.feature}
+        asker={people && view.message ? asker.display_name : null}
+      />
       <RoomReply turn={turn} room={room} />
       {prompts
         .filter(({ answer }) => answer != null)
@@ -47,7 +52,7 @@ function RoomTurn({ view, room }: { view: TurnView; room: RoomSnapshot }) {
       {outcome === "interrupted_by_restart" && (
         <p className="plan-fine">Interrupted by a restart</p>
       )}
-      {stopped_by && (
+      {people && stopped_by && (
         <p className="plan-fine">
           <Untrusted text={"Stopped by " + stopped_by.display_name} />
         </p>

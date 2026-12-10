@@ -10,6 +10,7 @@ import { initial, installComposerLifecycle, mount, send, setup, type } from "./c
 import { draftAtom } from "./drafts";
 import { unconfirmedSendsAtom } from "./model";
 import { Transcript } from "./transcript";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 installComposerLifecycle();
 beforeEach(() => {
@@ -58,13 +59,15 @@ const echo = (fields: Partial<Extract<Item, { type: "user" }>>): Item => ({
 
 function snapshot(h: Harness, items: Item[]) {
   act(() =>
-    h.receive("chat", {
-      frame: "snapshot",
-      session: { ...initial.session!, state: "working" },
-      turns: [{ ...initial.turns[0], open: true, items }],
-      queue: [],
-      previous: null,
-    }),
+    h.receive(
+      "chat",
+      sessionSnapshotFrame({
+        session: { ...initial.session!, state: "working" },
+        turns: [{ ...initial.turns[0], open: true, items }],
+        queue: [],
+        previous: null,
+      }),
+    ),
   );
 }
 

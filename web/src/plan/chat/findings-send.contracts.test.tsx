@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { toAttachmentInput } from "./commands";
-import { draftAtom } from "./drafts";
 import { roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { roomSnapshotAtom } from "./room-model";
 import { sendRoomPost } from "./room-posts";
@@ -97,7 +96,7 @@ describe("a findings chip on send", () => {
     expect(toAttachmentInput(chip)).toEqual(input);
 
     const store = hostedStore("@claude what do these have in common");
-    store.set(draftAtom, { text: "", attachments: [chip] });
+    store.set(roomDraftsAtom, target, (draft) => ({ ...draft, attachments: [chip] }));
     const post = await sendOnce(store);
     expect(post.attachments).toEqual([input]);
     expect(post.attachments.map((sent) => sent.kind)).not.toContain("summary");

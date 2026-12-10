@@ -38,19 +38,13 @@ function hello(): Obj {
   return { ...base, server: { ...base.server, read_only: [] }, authoring: { holder } };
 }
 
-/** A chat snapshot frame of the fixture's session, idle and held by the viewer. */
+/** The snapshot of a session that is no room: the fixture's, idle and held by the viewer. */
 function idleSnapshot(): Obj {
   const base = structuredClone(snapshotFixture);
-  const session = { ...base.session, state: "idle", holder: helloFixture.you.name, queued: 0 };
-  return {
-    ...base,
-    type: "chat",
-    frame: "snapshot",
-    session,
-    turns: [],
-    queue: [],
-    previous: null,
-  };
+  const held = { state: "idle", holder: helloFixture.you.name, queued: 0 };
+  const session = { ...base.session, ...held, feature: null, plan: null };
+  const snapshot = { ...base, session, turns: [], queue: [], previous: null };
+  return { type: "chat", frame: "session_snapshot", session_id: session.id, snapshot };
 }
 
 const deliver = (...frames: Obj[]): void =>
@@ -62,8 +56,11 @@ const settle = (): Promise<void> =>
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
+// A feature screen asks for its chat list on connect; that sends nothing on the person's behalf.
 const chatCommands = (): Obj[] =>
-  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((s) => s.type === "chat");
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
+    (s) => s.type === "chat" && s.command !== "list",
+  );
 
 /** Renders the chat panel, opens the socket, and delivers hello, the idle chat and its commands. */
 async function mountHolderComposer(): Promise<HTMLTextAreaElement> {

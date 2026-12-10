@@ -4,8 +4,9 @@ import { expect, it } from "vitest";
 
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import { checklistViewSchema, type ChecklistView } from "@/plan/api/schema";
-import { harness, installStartChatLifecycle } from "@/plan/chat/start-chat-test-kit";
+import { installStartChatLifecycle } from "@/plan/chat/start-chat-test-kit";
 import { EmptyKickoff } from "@/plan/new/empty-kickoff";
+import { followUpHarness } from "@/plan/new/kickoff-follow-up-kit";
 import { projectAtom } from "@/plan/state/atoms";
 
 installStartChatLifecycle();
@@ -69,7 +70,7 @@ function comet(): ChecklistView {
 }
 
 function mount() {
-  const h = harness();
+  const h = followUpHarness();
   h.store.set(projectAtom, { checklists: [atlas(), beacon(), comet()], standalone: [], moves: [] });
   h.mount(
     <MemoryRouter>
@@ -87,12 +88,6 @@ function startButton(): HTMLElement {
   return screen.getByRole("button", { name: "Start the conversation" });
 }
 
-function startFrames(h: ReturnType<typeof harness>): unknown[] {
-  return h.send.mock.calls
-    .map(([frame]) => frame)
-    .filter((frame) => (frame as { command?: unknown }).command === "start");
-}
-
 it("a follow-up starts only after a feature is picked", async () => {
   const h = mount();
   fireEvent.click(screen.getByRole("radio", { name: "Follow-up" }));
@@ -106,7 +101,7 @@ it("a follow-up starts only after a feature is picked", async () => {
   expect(startButton().getAttribute("aria-disabled")).toBe("true");
   fireEvent.keyDown(composer(), { key: "Enter" });
   await act(async () => {});
-  expect(startFrames(h)).toEqual([]);
+  expect(h.send).not.toHaveBeenCalled();
 
   const open = screen.getByRole("listbox", { name: PICKER });
   fireEvent.click(within(open).getByRole("option", { name: /atlas/ }));
@@ -117,7 +112,8 @@ it("a follow-up starts only after a feature is picked", async () => {
     expect(h.send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "chat",
-        command: "start",
+        command: "post",
+        chat: null,
         offer: "plan-follow-ups",
         feature: "atlas",
         text: "Tighten the settings dialog",

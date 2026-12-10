@@ -87,12 +87,16 @@ function samePage(a: PressedContext, b: PressedContext): boolean {
  * server accepts its path, the user has not dismissed it, and the chat was not given it already.
  * With `pressed`, only that page's document counts: a send that waited for the path while the
  * user moved on carries nothing, because the chat belongs to the screen the press was made on.
+ * `drafts` are the attachments of the message being sent: the session composer's unless given.
  */
-export function contextWish(store: Store, pressed?: PressedContext): ContextWish | null {
+export function contextWish(
+  store: Store,
+  pressed?: PressedContext,
+  drafts: ChatAttachment[] = store.get(draftAtom).attachments,
+): ContextWish | null {
   if (pressed && !samePage(pressed, pressedContext(store))) return null;
   const { path } = store.get(contextDocumentAtom);
   if (path === null || REFUSED_PATH.test(path) || alreadyGiven(store, path)) return null;
-  const drafts = store.get(draftAtom).attachments;
   const held = holdsSource(drafts, path);
   if (!held && drafts.length >= MAX_ATTACHMENTS) return null;
   return { path, held };
