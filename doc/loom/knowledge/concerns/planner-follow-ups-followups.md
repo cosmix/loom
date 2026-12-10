@@ -220,7 +220,6 @@ Two mistakes recurred in the plan-8 stages, so each gets a proposal here instead
 
 ## Chat Guidance Follow-Ups
 
-- **`PLAN-solo-multi-chat` must keep `<ContextPrompts room=...>` mounted** in whatever draws the room's new-chat view, with a wiring entry for that literal and the prompt tests passing. Applies when that plan runs.
 - **The bridge accepts any valid `loom-done` fence.** Refusing one while the named items are open was declined in favour of guidance; revisit when chats still end with work unfinished.
 - **No check compares a metaplan entry's `Covers:` with its plan's `Implements:` lines.** `loom plan refs` lists both. When the two drift apart in practice.
 - **`commands/pressure.md` explores with an agent team** instead of the delegated-`Explore` rule. When a pressure run's token cost matters.

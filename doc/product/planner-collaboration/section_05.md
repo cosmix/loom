@@ -54,8 +54,8 @@ find is not kept in any useful sense.
 The list updates live: a chat started, ended or joined by someone else shows within the latency
 target below. With no chat yet the list is an empty state for everyone on the feature: "No chats
 yet", then what chats here are: they are shared with everyone on the feature; `@name` brings a
-person in, and the message lands in their inbox; Claude answers in a chat only when a message says
-`@claude`. For an editor or owner it ends in one action, Start a chat, which opens the new chat.
+person in, and the message lands in their inbox; Claude answers the reader's messages, and in talk
+between people `@claude` asks it. For an editor or owner it ends in one action, Start a chat, which opens the new chat.
 For a commenter or a viewer it ends in "Editors and owners start chats", with what they can do
 once one exists: a commenter reads it and joins in, a viewer reads it.
 
@@ -63,9 +63,8 @@ The new chat shows one line in place of the transcript, above the box the first 
 in: "Your first message starts the chat. Everyone on this feature can read it."
 
 A passage or a file attached from a document while no chat is open waits in a tray under the list:
-how many are held, each removable, and where they can go ("Open a chat to send them there, or
-start a new one."). Opening a chat or starting one carries them into its box, and the next message
-sent there takes them.
+how many are held, each removable, and how to send them ("Start a new chat to send them."). They
+belong to the feature's new chat and go with its first message; an open chat has a draft of its own.
 
 ## Joining and leaving a room
 
@@ -123,9 +122,10 @@ permission prompts are theirs (below).
 ## Talking and addressing Claude
 
 People talk freely in a chat. A message reaches the other people in the room and nothing else
-happens. Claude answers only a message that is addressed to it: one that says `@claude` as a
-whole word, or a slash command. The same holds for the message that starts a chat. A message
-shows a "to Claude" mark when it addressed Claude.
+happens. Claude answers a message that reaches it by the rule under
+[Starting a chat](#starting-a-chat): it says `@claude` as a whole word, is a slash command, opens an
+offer, or continues the sender's conversation with Claude and names nobody. The same rule holds for
+the message that starts a chat. A message shows a "to Claude" mark when it addressed Claude.
 
 When Claude takes an addressed message, it reads the room's conversation since its last turn:
 every message, from every person, with each author's name, followed by the addressed message

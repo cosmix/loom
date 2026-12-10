@@ -4,12 +4,15 @@
 
 ## Overview
 
-A hosted planner runs several Claude chats at once as shared rooms, and keeps comments, reviews,
-settle snapshots and each person's inbox as rows in the records store. Solo mode has none of this.
-Product contract: `doc/product/planner-collaboration/section_05.md`, `section_06.md`,
-`section_08.md`. Server code is `loom/src/plan_server/collab/`; web code is `web/src/plan/chat/`
-(`room-*`), `comments/`, `reviews/` and `inbox/`. `plan_server/review/` is the solo questions and
-"Send to author" feature and is unrelated.
+Both planners run several Claude chats at once as rooms: every chat on a feature is a stored room with
+its own session, and every other chat (Home, a standalone plan, a kickoff, a pressure step) is a
+session that is no room. A hosted planner also keeps comments, reviews, settle snapshots and each
+person's inbox as rows in the records store; a solo planner has none of those and has one local
+author ([solo rooms](#rooms-on-a-solo-planner)). Product contract:
+`doc/product/planner-collaboration/section_05.md`, `section_06.md`, `section_08.md` and
+`doc/product/feat-planner/section_07.md`, `section_08.md`. Server code is `loom/src/plan_server/collab/`;
+web code is `web/src/plan/chat/` (`room-*`), `comments/`, `reviews/` and `inbox/`.
+`plan_server/review/` is the solo questions and "Send to author" feature and is unrelated.
 
 ## Module map and records
 
@@ -84,24 +87,29 @@ row's `feature` and every stored text copied from another document as well as `d
 
 ## The turn gate
 
-`Bridge::enable_rooms(plan.claude_turns)` (`bridge/gate.rs`) turns on rooms mode: any number of
-chat sessions, with a cap on turns in progress (0 runs as 1 with a warning). A slot is taken
-before each paste or opening that starts a turn, before plan 2's pre-turn write; the closing
-message and Pressure sessions take none. Waiters are served oldest first. A slot is held while a
-delivery is unconfirmed or its turn is open and freed otherwise; a turn already running in Claude
-is counted even over the cap. Session-level behaviour:
+`BridgeConfig.turn_cap` (`plan.claude_turns`, default 4, read in `plan_server/chat/room_install.rs`)
+sets the bridge's turn gate at `Bridge::new` (`plan_session/bridge/gate.rs` `TurnGate::new`) in both
+modes; zero runs as 1. Any number of chat sessions run, with a cap on turns in progress. A slot is
+taken before each paste or opening that starts a turn; the closing message and Pressure sessions take
+none. Waiters are served oldest first. A slot is held while a delivery is unconfirmed or its turn is
+open and freed otherwise. The cap bounds admissions: a turn Claude starts itself and a late-confirmed
+delivery are counted over it (`gate.rs` `settle`). Session-level behaviour:
 [Delivery](planning-session-bridge.md#delivery), [Chat model](planning-session-bridge.md#chat-model).
 
 ## Restart and stop
 
 `chat/mod.rs::install_rooms` runs `rooms::restart::recover` in one write before the room server
-subscribes and before bridge recovery: running turns become "interrupted by a restart", their
-prompts are withdrawn, messages waiting for a slot go back to queued, and every chat not ended
-goes idle with no session. Nothing is delivered at start. The next addressed message launches a
-new session whose opening carries the room's record. Recovery tears verified sessions down with no
-closing message and never passes `--resume`: the records are the source that survives. A drain
-(`EndCause::Draining`, or no cause while stopping) reaches the same dormant state and emits
-`PromptClosed`; a failed first launch also leaves the room idle.
+subscribes and before bridge recovery, in both modes: running turns become "interrupted by a restart",
+their prompts are withdrawn, messages waiting for a slot go back to queued, and every chat not ended
+goes idle with no session. Nothing is delivered at start. The next addressed message launches a new
+session whose opening carries the room's record (`compose.rs` `continuation`; no `--resume`, the
+records are the source that survives). `recover` returns the bridge session ids it made dormant and
+install passes them to `Bridge::skip_closing_write`, so those sessions are torn down. A drain
+(`EndCause::Draining`) reaches the same dormant state and emits `PromptClosed`; `install_shutdown`
+runs `rooms::flush` after the drain so the worker commits each closing turn; a failed first launch
+also leaves the room idle. On a solo planner a holder away past the grace period (`holder_away`) and a
+pressure run (`paused`) also make chats dormant, and queued messages stay stored until the chat's next
+post (`finish.rs` skips `return_on_stop` for every dormant cause).
 
 ## Comment anchors and summary placement
 
@@ -224,3 +232,62 @@ tree has:
 ## The viewed page
 
 The document the sender has open travels as `Post.viewed`, apart from the attachments the sender chose. `viewed.rs::Carried` (`carried()` for one message) derives from the rows which message carries the page: a message carries it unless the latest earlier standing message that offered the same path has the same quote and went to the same session, or is still queued ahead of it (returned and withdrawn messages gave Claude nothing). So a session is given a page once, and again when the text changed or the session was replaced. `queue_head.rs::compose_head` appends the carried page to the delivered attachments and `views.rs` draws it as the transcript chip, so the prompt and the chips every member sees agree. Explicit attachments are always sent.
+
+## Rooms on a solo planner
+
+Room code runs unchanged on a solo planner; each difference is one value handed to one function.
+
+- **Store.** `<runtime directory>/solo/records.sqlite` (`records/solo.rs`), same schema and every part
+  as hosted. Rooms and chat code read `ctx.chat_records()` (`context_solo.rs`); `Records::of(ctx)`
+  stays the hosted store and returns `None` solo, which keeps comments, reviews, inbox and live
+  versions off without auditing callers. One shared file with the hosted store would drop hosted
+  tables when opened with fewer parts. The store opens in `prepare_context` only when the runtime
+  directory exists.
+- **Acting person.** `collab/rooms/local.rs::actor(ctx, conn, Acts::{Read,Post,Control})` gives hosted
+  `conn.person` or, solo, a synthetic local `Person` after the authoring check; `conn.person` stays
+  `None` solo, because code reads a present person as "hosted". Views show the author as `Author`
+  (`unrecorded_name`). Session commands outside rooms go through `chat/dispatch/acting.rs`
+  (`take_authoring`, `start_outside`).
+- **Holder.** Authoring covers the whole planner: the holder's browser posts, withdraws, stops, ends and
+  answers prompts in every chat; other browsers read. A solo `post` takes authoring when it is free and
+  gives it back if refused or if the launch fails; every other command needs the holder. On each
+  non-background `BridgeEvent::Ended`, `chat/release.rs` frees the holder unless another such session is
+  live or a lease is held.
+- **Audience.** `rooms::address::classify` takes `Audience::{People, ClaudeOnly}`; solo is `ClaudeOnly`,
+  so every message goes to Claude and no mention is stored.
+- **One session outside a feature.** A `start`, `continue_kickoff` or kickoff start is refused while a
+  live `Authoring` session that is no room exists; a feature's chats do not count. Hosted has no such
+  limit. A `start` naming a feature or a feature's plan is refused in both modes.
+- **Wire.** Every command names a `chat` or a `session`; there is no implicit pick. A `Send` naming a
+  room's session is refused (rooms take posts), and a control naming neither is refused (hosted keeps its
+  own earlier answers: `No feature here.`, and the operator-policy refusal for fetch hosts). A send or
+  control naming an id outside the running sessions gets `NO_CHAT`, so a browser cannot name a
+  background session.
+- **Pressure run.** `ctx.refuse_claude()` refuses post, delivery, `start`, `send`, kickoff and offer
+  starts, except a `Send` naming a live `SessionKind::Pressure` session. `Bridge::pause_authoring`
+  (`bridge/pausing.rs`) orders the run against a launch: it returns the live `Authoring` ids and
+  refuses new ones until `resume_authoring`; `PressureRuns::claim`/`unclaim` call both. The run ends
+  all returned sessions with `EndCause::Paused` against one deadline and denies their prompts. A message
+  accepted just before returns to `Queued`.
+- **Records on a restart.** `InputReturned` for a room's session returns nothing to a composer (the
+  room store holds it); other sessions' texts go back to the holder's tabs.
+- **Restore across chats.** [Turns and shared marks](#turns-pins-and-restore).
+
+## Turns, pins and Restore
+
+Several turns run at once, and a turn's changes are a project-wide diff, so `files/texts.rs`
+(`texts/shared.rs`) marks a path `shared` when two overlapping turns list it; Restore refuses it in both
+modes and the web shows the reason in place of the button. An ending turn copies its changed paths into
+each still-open concurrent turn, so eviction past the 64 kept turns drops no mark. Restore is also
+refused while a turn runs, read from the bridge's open turn (`Bridge::chat_turn_open`, `turn_ending`),
+because `SessionState::Ending` hides a turn still running underneath. Every path that removes a session
+(`bridge/concluding.rs` included) ends the pins it opened. Telling the two writers apart needs a
+`PostToolUse` event, which the bridge does not receive
+([follow-ups](../concerns/planner-rooms-and-reviews-followups.md#solo-multiple-chats-open-items)).
+
+## Wiring notes for room sessions
+
+- `chat/room_start.rs` `prepare` records a room session's ownership before the guidance runs, because the bridge lists it live from reserve and the one-session-outside-a-feature check would count a preparing room session.
+- `standing_host_grants` travels on `Step` (`Step::new(chat, rooms, grants)`) to the permission card, since `close_card` has no config in reach.
+- `set_rebuilding(None)` names nothing: a rebuild is attributed to its own session.
+- The solo publisher addresses queue text by `authoring().holder_browser()`, so a holder that took authoring by a room post still receives it.
