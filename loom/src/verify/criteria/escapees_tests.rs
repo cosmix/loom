@@ -282,16 +282,31 @@ fn the_leaders_group_is_stopped_before_the_sweep() {
 
     kill_escapees(Leader::spawned(pid, None));
 
-    let state = Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .output()
-        .unwrap();
+    let state = state_once_stopped(pid);
     owner.retire();
-    let state = String::from_utf8_lossy(&state.stdout);
     assert!(
         state.trim_start().starts_with('T'),
         "the leader runs: {state:?}"
     );
+}
+
+/// `pid`'s `ps` state, polled until it reads stopped or 2 s pass. The stop
+/// is pending once `kill` returns, so the leader runs no further command, but
+/// the target applies it when it next leaves the kernel: on macOS a shell
+/// blocked in `wait4`, or not yet scheduled, still reads `S` for a moment.
+fn state_once_stopped(pid: u32) -> String {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let output = Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&output.stdout).into_owned();
+        if state.trim_start().starts_with('T') || Instant::now() >= deadline {
+            return state;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// A host job's child leads its session and runs the criterion in a group
