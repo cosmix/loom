@@ -19,6 +19,10 @@ use crate::verify::review::store::load_carried;
 /// orchestration skill's copy.
 const REVIEW_ORDER: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
 
+/// What changes in the review order of an integration-verify stage: its full
+/// `loom check` is refused until a review round is clean, so it runs last.
+const IV_REVIEW_ORDER_NOTE: &str = "Integration-verify differs in one step: it runs no full check beside the first review; after the re-review lists every finding resolved it runs `loom check integration-verify` once, then `--static`, the commit and `loom stage complete`.";
+
 /// The review gate's instruction to run the logic prober once, before the
 /// first review round.
 const LOGIC_PROBE_BULLET: &str = "- Logic probe: when the change touches a logic-risk area \
@@ -80,6 +84,9 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
     ));
     append_dispute_commands(content, stage);
     content.push_str(REVIEW_ORDER);
+    if stage.stage_type == StageType::IntegrationVerify {
+        content.push_str(&format!(" {IV_REVIEW_ORDER_NOTE}"));
+    }
     content.push('\n');
     append_carried_findings(content, &stage.id, work_dir);
 }

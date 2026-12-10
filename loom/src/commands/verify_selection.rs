@@ -55,10 +55,12 @@ pub struct CheckArgs {
     #[arg(long = "at-base")]
     pub at_base: bool,
 
-    /// Override the timing refusals of a standard stage's session: a check
-    /// while a worker is out, and a second full check once a review round is
-    /// recorded. Use it only when the named worker has returned, or the rounds
-    /// belong to an earlier attempt of the stage.
+    /// Override the timing refusals of a stage session: a check while a
+    /// worker is out; in a standard stage, a second full check once a review
+    /// round is recorded; in an integration-verify stage, a full check before
+    /// a review round is recorded with no open finding. Use it only when the
+    /// named worker has returned, the rounds belong to an earlier attempt of
+    /// the stage, or every open finding is under a filed dispute.
     #[arg(long = "force")]
     pub force: bool,
 

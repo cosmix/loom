@@ -274,16 +274,27 @@ Gates and a check must not share a worktree. `--resolved` (after its worktree re
 
 `loom knowledge sync` in a capsule can exit non-zero after writing `INDEX.md`: `--structural-only` skips only the semantic reconcile, and the catalog publish to the denied `.loom/cache` still runs and is not tolerated. `loom knowledge check`'s output is the proof there.
 
-## Check Timing Refusals in Standard Stages
+## Check Timing Refusals in Stage Sessions
 
-A standard stage runs one full `loom check <stage-id>`, beside the final review round. `commands/verify_timing.rs` refuses the other cases from a stage session, before a request ticket is written, with exit 3 and the reason on stderr:
+`commands/verify_timing.rs` refuses a mistimed `loom check` from the lead session of a standard or integration-verify stage, before a request ticket is written, with exit 3 and the reason on stderr.
+
+A standard stage runs one full `loom check <stage-id>`, beside the final review round. The other cases are refused:
 
 - **A worker is out.** Any selection except `--at-base` is refused while `subagents/<stage>/starts.jsonl` holds a start for this session whose `agent_type` is not `loom-code-reviewer` and `lifecycle.jsonl` holds no terminal record for it, or while a native Codex worker is outstanding (`native_worker/gate.rs`). A reviewer being out refuses nothing.
 - **A review round is recorded.** A full check (no `--criterion`, `--contracts`, `--at-base`) is refused once the stage holds a well-formed round with no `scope` (`verify_timing.rs::round_recorded`, `store::has_unscoped_round`); scoped and malformed rounds do not count, and an unreadable round store refuses nothing. Fix rounds use `--criterion <n>` and `--static`; the full gate then belongs to the completion, which runs again the criteria that failed or never ran, every criterion that is not a test-runner criterion, the completion checks and the test-runner criteria the impact gate does not vouch for, and accepts the check's other test-runner passes ([Kept Passes](#kept-passes-ledger-and-completion-phases)); the command is `loom stage complete`.
 
-`--force` overrides both. A call that finds its own pending request (the wait or join call) is never refused. Operator shells, integration-verify stages, knowledge stages and merge resolvers are outside the guard. After a result the check prints a `Next:` line naming the following step and, on failure, the exact `--criterion` re-check. A passing full check's line says the passes are stored for this tree and that the completion runs again what a change since can affect; the exact rule is the completion phases, where every non-test-runner criterion goes back through the runner and the pass cache decides.
+An integration-verify stage runs its full gate once, after its review, on the tree the completion verifies. It keeps no passes and its pass cache answers only an unchanged tree, so a full check before the fix round is run again. Only its full check (no `--criterion`, `--contracts`, `--at-base`) is refused, in this order (`verify_timing.rs::refusal`):
 
-Limits: a dropped stop event, an unparsable lifecycle row, or a start row of an earlier attempt under the same session id refuses a check that should run; rounds carried from an earlier attempt refuse the first full check of a retry. `--force` is the way out of each. Integration-verify has no timing guard.
+- **A worker is out**, by the rule above.
+- **A reviewer is out** (`reviewer_refusal`). Parallel reviewers each record their own round, so one clean round does not end the review.
+- **No review round is recorded** (`iv_review_refusal`), where the completion's review gate covers the stage (`gate::covers`): no well-formed round without a `scope` exists.
+- **A finding is open** (`store::open_findings`: own and carried, rulings applied). The message lists up to ten ids.
+
+Its selected runs are never refused: its subagents run `--criterion <n>` themselves, and a calling subagent counts as out, so a full check from a subagent is always refused. The round's fingerprint is not compared; the completion's review gate owns freshness. An unreadable round store refuses nothing.
+
+`--force` overrides every refusal. A call that finds its own pending request (the wait or join call) is never refused. Operator shells, knowledge stages and merge resolvers are outside the guard. After a result the check prints a `Next:` line naming the following step and, on failure, the exact `--criterion` re-check. A standard stage's passing full check's line says the passes are stored for this tree and that the completion runs again what a change since can affect; the exact rule is the completion phases, where every non-test-runner criterion goes back through the runner and the pass cache decides. An integration-verify stage's line names `--static`, the commit and `loom stage complete`.
+
+Limits: a dropped stop event, an unparsable lifecycle row, or a start row of an earlier attempt under the same session id refuses a check that should run; rounds carried from an earlier attempt refuse the first full check of a standard stage's retry; an integration-verify finding under a filed dispute stays open until its verdict and refuses the full check. `--force` is the way out of each.
 
 ## Logic Probe: Step 0 of the Review Loop
 

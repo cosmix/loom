@@ -18,10 +18,10 @@ use crate::subagent_lifecycle::{
 };
 use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 
-const STAGE: &str = "s1";
-const SESSION: &str = "session-1";
+pub(super) const STAGE: &str = "s1";
+pub(super) const SESSION: &str = "session-1";
 
-fn context(session_type: &str) -> RelayContext {
+pub(super) fn context(session_type: &str) -> RelayContext {
     RelayContext {
         session_id: SESSION.to_string(),
         scratch_dir: PathBuf::from("scratch"),
@@ -32,26 +32,26 @@ fn context(session_type: &str) -> RelayContext {
     }
 }
 
-fn stage(stage_type: StageType) -> Stage {
+pub(super) fn stage(stage_type: StageType) -> Stage {
     let mut stage = Stage::new(STAGE.to_string(), None);
     stage.id = STAGE.to_string();
     stage.stage_type = stage_type;
     stage
 }
 
-fn ledger_dir(work: &Path) -> PathBuf {
+pub(super) fn ledger_dir(work: &Path) -> PathBuf {
     let dir = work.join("subagents").join(STAGE);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn append(path: &Path, row: &serde_json::Value) {
+pub(super) fn append(path: &Path, row: &serde_json::Value) {
     let mut text = fs::read_to_string(path).unwrap_or_default();
     text.push_str(&format!("{row}\n"));
     fs::write(path, text).unwrap();
 }
 
-fn start(work: &Path, agent_type: &str, agent_id: &str, session: &str) {
+pub(super) fn start(work: &Path, agent_type: &str, agent_id: &str, session: &str) {
     let row = json!({
         "stage_id": STAGE,
         "loom_session_id": session,
@@ -62,7 +62,7 @@ fn start(work: &Path, agent_type: &str, agent_id: &str, session: &str) {
     append(&ledger_dir(work).join("starts.jsonl"), &row);
 }
 
-fn stop(work: &Path, agent_id: &str) {
+pub(super) fn stop(work: &Path, agent_id: &str) {
     let record = LifecycleRecord {
         version: LIFECYCLE_VERSION,
         event_id: format!("sha256:{agent_id}"),
@@ -248,11 +248,7 @@ fn other_stage_and_session_types_are_never_refused() {
         refusal(context, stage, work.path(), (&selection, false), || false)
     };
 
-    for stage_type in [
-        StageType::IntegrationVerify,
-        StageType::Knowledge,
-        StageType::KnowledgeDistill,
-    ] {
+    for stage_type in [StageType::Knowledge, StageType::KnowledgeDistill] {
         assert_eq!(refused_by(&context("stage"), &stage(stage_type)), None);
     }
     for session_type in ["merge", "knowledge"] {
@@ -362,9 +358,9 @@ fn no_next_step_for_other_runs_undecided_jobs_or_other_stages() {
         None
     );
     assert_eq!(step(&CheckSelection::All, JobState::Cancelled, &[]), None);
-    let integration = stage(StageType::IntegrationVerify);
+    let knowledge = stage(StageType::Knowledge);
     let line = next_step(
-        (&context("stage"), &integration),
+        (&context("stage"), &knowledge),
         &CheckSelection::All,
         JobState::Passed,
         &[],

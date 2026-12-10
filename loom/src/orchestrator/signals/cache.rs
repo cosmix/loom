@@ -73,6 +73,7 @@ pub fn compute_hash(content: &str) -> String {
 /// stage family (code-producing vs. documentation) — so the argument strings
 /// are defined once rather than repeated at each of the two call sites.
 const CODE_STAGE_GATE: &str = "the stage's one `loom check` passed, beside the final review";
+const IV_STAGE_GATE: &str = "the stage's one full `loom check integration-verify` passed, run after the review round came back with no open finding";
 const CODE_STAGE_REVIEW: &str = "The mini adversarial code review has RETURNED, every finding is FIXED, and failed criteria are re-checked with `--criterion` after those fixes.";
 const DOC_STAGE_GATE: &str = "this stage's acceptance criteria";
 const DOC_STAGE_REVIEW: &str = "You have re-read every knowledge file you wrote — nothing stale left standing, no duplicate headings — and the acceptance criteria pass AGAIN after any fix.";
@@ -113,10 +114,11 @@ const INTEGRATION_VERIFY_OVERRIDE: &str = "⚠️ **INTEGRATION-VERIFY OVERRIDE 
          Here every full run goes through \
          `loom check integration-verify [--criterion <n>]`, never a bare test runner. \
          The IV orchestrator runs `loom check integration-verify`; it carries the COMPLETE suite \
-         (every acceptance criterion the plan gives this stage: the project's own build, test, lint and format commands, in whatever language it uses). Read all \
+         (every acceptance criterion the plan gives this stage: the project's own build, test, lint and format commands, in whatever language it uses). \
+         It runs that full gate ONCE: after every reviewer and worker has returned and the review holds no open finding, so it runs on the tree the completion verifies. `loom check` refuses a full run earlier (exit 3). Until then a fix is proved with `--criterion <n>` and `--static`, and no check starts while a worker that writes files is out: an edit voids it. Read all \
          stderr per immutable tree, environment, and criterion contract. Give reviewers the check summaries \
          and evidence pointers. Reviewers inspect independently and run `loom check integration-verify` \
-         themselves, with `--criterion <n>` as needed. On one tree the first request runs; a covered \
+         themselves, always with `--criterion <n>`: a full run from a subagent is refused. On one tree the first request runs; a covered \
          request joins it; an uncovered one from the same session waits and runs with the other waiting selections, so its verdict can list criteria it did not select; later requests hit the pass cache. Add targeted checks; those are additional \
          evidence, never a substitute for the canonical gate. Record command, real exit, criterion verdict, \
          input/contract identity, elapsed time, and an evidence pointer when available. A missing receipt \
@@ -151,7 +153,7 @@ pub fn generate_integration_verify_stable_prefix() -> String {
     append_subagent_ceiling_block(&mut content);
 
     content.push_str("**Completion:**\n");
-    append_commit_timing_rules(&mut content, CODE_STAGE_GATE, CODE_STAGE_REVIEW, FILES);
+    append_commit_timing_rules(&mut content, IV_STAGE_GATE, CODE_STAGE_REVIEW, FILES);
     content.push_str(
         "- **Fix ALL issues** - do not mark complete with any warnings or errors remaining\n",
     );

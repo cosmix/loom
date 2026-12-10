@@ -1,5 +1,5 @@
-//! When a standard stage's session may run `loom check`, and what the check
-//! tells it to do next. A stage keeps one full check, run beside the final
+//! When a standard or integration-verify stage's session may run `loom check`,
+//! and what the check tells it to do next. A standard stage keeps one full check, run beside the final
 //! review round; `loom stage complete` verifies every criterion itself: it runs
 //! again what a change since that check can affect and, in a version 2 plan,
 //! keeps the test passes the impact-selected tests vouch for. Two refusals
@@ -12,6 +12,14 @@
 //! - a full check once a well-formed unscoped review round is recorded.
 //!
 //! `--static` never relays, so neither refusal applies to it.
+//!
+//! An integration-verify stage runs its full gate once, on the tree the
+//! completion verifies. Its full check (no selection flag) is refused while a
+//! worker or a reviewer is out, and, when the completion's review gate covers
+//! the stage, until a well-formed unscoped round is recorded with no open
+//! finding. Its
+//! `--criterion`, `--contracts` and `--at-base` runs are never refused: its
+//! subagents run `--criterion <n>` themselves and always count as out.
 //!
 //! The worker evidence is `starts.jsonl` against `lifecycle.jsonl` of the
 //! stage's subagent ledgers, plus the native Codex workers `native_worker::gate`
@@ -34,7 +42,7 @@ use crate::native_worker::gate::ensure_no_native_workers;
 use crate::provider_data::ledger::json_lines;
 use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{LifecycleRecord, LifecycleState, WorkerIdentity};
-use crate::verify::review::gate::REVIEWER_AGENT_TYPE;
+use crate::verify::review::gate::{self, REVIEWER_AGENT_TYPE};
 use crate::verify::review::store;
 
 /// The exit code of a timing refusal; 0, 1 and 4 are the check's own.
@@ -48,15 +56,34 @@ const FULL_PASSED: &str = "Next: these passes are stored for this tree. Do not r
 const SELECTION_PASSED: &str = "Next: selected criteria pass. Do not run a full loom check; \
      continue to the re-review, then loom stage commit and loom stage complete.";
 
-/// Whether the timing rules and next-step lines apply: the lead session of a
-/// standard stage. Knowledge, integration-verify and the other stage types,
-/// and merge-resolver and similar sessions, run `loom check` unrestricted.
-fn applies(context: &RelayContext, stage: &Stage) -> bool {
-    stage.stage_type == StageType::Standard
-        && context
-            .session_type
-            .as_deref()
-            .is_some_and(|session_type| session_type == SessionType::Stage.to_string())
+const IV_FULL_PASSED: &str = "Next: the full gate passed on this tree. Run \
+     loom check <stage> --static, then loom stage commit and loom stage complete, which \
+     verifies every criterion; its pass cache answers an unchanged tree.";
+
+const IV_SELECTION_PASSED: &str = "Next: selected criteria pass. Run the full loom check once, \
+     after every reviewer and worker has returned and the review holds no open finding; \
+     then loom stage commit and loom stage complete.";
+
+/// The stage kinds the timing rules cover.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Standard,
+    IntegrationVerify,
+}
+
+/// The timing rules that apply: the lead session of a standard or
+/// integration-verify stage. Knowledge and the other stage types, and
+/// merge-resolver and similar sessions, run `loom check` unrestricted.
+fn applies(context: &RelayContext, stage: &Stage) -> Option<Kind> {
+    let lead = context
+        .session_type
+        .as_deref()
+        .is_some_and(|session_type| session_type == SessionType::Stage.to_string());
+    match stage.stage_type {
+        StageType::Standard if lead => Some(Kind::Standard),
+        StageType::IntegrationVerify if lead => Some(Kind::IntegrationVerify),
+        _ => None,
+    }
 }
 
 /// The refusal text of a request for `selection`, or `None` when the check may
@@ -70,10 +97,19 @@ pub(super) fn refusal(
     (selection, force): (&CheckSelection, bool),
     joins_pending: impl FnOnce() -> bool,
 ) -> Option<String> {
-    if force || !applies(context, stage) || joins_pending() {
+    let kind = applies(context, stage)?;
+    if force || joins_pending() {
         return None;
     }
     let (stage_id, session_id) = (stage.id.as_str(), context.session_id.as_str());
+    if kind == Kind::IntegrationVerify {
+        if !matches!(selection, CheckSelection::All) {
+            return None;
+        }
+        return worker_refusal(work_dir, stage_id, session_id)
+            .or_else(|| reviewer_refusal(work_dir, stage_id, session_id))
+            .or_else(|| iv_review_refusal(stage, work_dir));
+    }
     // A run at the base commit never touches the worktree a worker edits.
     if !matches!(selection, CheckSelection::AtBase(_)) {
         if let Some(text) = worker_refusal(work_dir, stage_id, session_id) {
@@ -98,6 +134,45 @@ fn round_recorded(work_dir: &Path, stage_id: &str) -> bool {
     store::has_unscoped_round(work_dir, stage_id).unwrap_or(false)
 }
 
+/// The refusal of an integration-verify full check while its review is not
+/// clean, or `None`. Only a stage the completion's review gate covers needs a
+/// round, so the check never demands one the completion does not. The round's
+/// fingerprint is not compared: the completion's review gate owns freshness. An
+/// unreadable round store refuses nothing, as `round_recorded` does.
+fn iv_review_refusal(stage: &Stage, work_dir: &Path) -> Option<String> {
+    if !gate::covers(stage) {
+        return None;
+    }
+    let id = stage.id.as_str();
+    if matches!(store::has_unscoped_round(work_dir, id), Ok(false)) {
+        return Some(format!(
+            "loom check refused: no review round is recorded for stage '{id}'. An \
+             integration-verify stage runs its full gate once, after a review round has returned \
+             with no open finding, so it runs on the tree the completion verifies. Until then: \
+             loom check {id} --static, and loom check {id} --criterion <n> for a criterion a fix \
+             needs proved. If the plan runs no review, rerun with --force."
+        ));
+    }
+    let open = store::open_findings(work_dir, id).unwrap_or_default();
+    if open.is_empty() {
+        return None;
+    }
+    const LISTED: usize = 10;
+    let mut ids: Vec<String> = open.iter().take(LISTED).map(|f| f.id.clone()).collect();
+    if open.len() > LISTED {
+        ids.push(format!("and {} more", open.len() - LISTED));
+    }
+    Some(format!(
+        "loom check refused: {} finding(s) of stage '{id}' are open: {}. The fix round changes \
+         the tree, so a full gate now would run again. Fix or dispute each finding, get the \
+         re-review that lists them resolved, then run the full gate. Until then: loom check {id} \
+         --static, and loom check {id} --criterion <n>. If every open finding is under a filed \
+         dispute, rerun with --force.",
+        open.len(),
+        ids.join(", ")
+    ))
+}
+
 fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {
     let workers = outstanding_workers(work_dir, stage_id, session_id);
     let native = ensure_no_native_workers(work_dir, stage_id).err();
@@ -115,6 +190,27 @@ fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<S
         "\nA check on a tree a worker is still editing is void when the worker returns. Wait for \
          every worker (loom subagents watch), then run loom check again. If a named worker has \
          in fact returned, rerun with --force.",
+    );
+    Some(text)
+}
+
+/// The refusal of an integration-verify full check while a reviewer of the
+/// session is out, or `None`. Parallel reviewers each record a round, so a clean
+/// first round does not mean the review is over.
+fn reviewer_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {
+    let mut reviewers = unreturned_workers(work_dir, stage_id, session_id);
+    reviewers.retain(|(agent_type, _)| agent_type == REVIEWER_AGENT_TYPE);
+    if reviewers.is_empty() {
+        return None;
+    }
+    let mut text = String::from("loom check refused: a reviewer of this session has not returned.");
+    for (agent_type, agent_id) in &reviewers {
+        let _ = write!(text, "\n  {agent_type} {agent_id}");
+    }
+    text.push_str(
+        "\nAn integration-verify stage runs its full gate after the review round has returned \
+         with no open finding. Wait for every reviewer (loom subagents watch), then run loom \
+         check again. If a named reviewer has in fact returned, rerun with --force.",
     );
     Some(text)
 }
@@ -175,16 +271,17 @@ pub(super) fn next_step(
     state: JobState,
     outcomes: &[CriterionOutcome],
 ) -> Option<String> {
-    if !applies(context, stage) {
-        return None;
-    }
+    let kind = applies(context, stage)?;
     let stage_id = stage.id.as_str();
     let passed = match state {
         JobState::Passed => true,
         JobState::Failed => false,
         _ => return None,
     };
+    let iv = kind == Kind::IntegrationVerify;
     match (selection, passed) {
+        (CheckSelection::All, true) if iv => Some(IV_FULL_PASSED.replace("<stage>", stage_id)),
+        (CheckSelection::Criteria(_), true) if iv => Some(IV_SELECTION_PASSED.to_string()),
         (CheckSelection::All, true) => Some(FULL_PASSED.to_string()),
         (CheckSelection::Criteria(_), true) => Some(SELECTION_PASSED.to_string()),
         (CheckSelection::All | CheckSelection::Criteria(_), false) => {
@@ -230,6 +327,9 @@ fn failed_step(
     format!("{head} After it returns, run: {}", commands.join("; "))
 }
 
+#[cfg(test)]
+#[path = "verify_timing_iv_tests.rs"]
+mod iv_tests;
 #[cfg(test)]
 #[path = "verify_timing_tests.rs"]
 mod tests;

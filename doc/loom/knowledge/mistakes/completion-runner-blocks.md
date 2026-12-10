@@ -228,4 +228,4 @@ The unfiltered suite ran only inside host jobs.
 
 **Prevention:** one end sequence on every surface, with the three phrases retired and pinned absent (`RETIRED_PHRASES`). A timing rule that agents keep breaking gets a refusal in the command itself, with an override flag, rather than a hook that scans command text. A command whose result leaves the agent choosing prints the next step.
 
-**Fix:** [Check Timing Refusals in Standard Stages](../architecture/verification-v2-gates.md#check-timing-refusals-in-standard-stages); `loom/tests/check_timing_contracts.rs` pins the refusals.
+**Fix:** [Check Timing Refusals in Stage Sessions](../architecture/verification-v2-gates.md#check-timing-refusals-in-stage-sessions); `loom/tests/check_timing_contracts.rs` pins the refusals.

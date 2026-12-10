@@ -141,3 +141,10 @@
 **Prevention:** before changing a private item, read every use of its result in the sibling test module, assertions included. Before briefing a move, check each moved body's calls against the source module's private helpers and settle their visibility in the brief.
 
 **Fix:** kept the session-keyed map and ran it once per project; settled the helper's visibility in a new brief.
+
+## Integration-Verify Ran Four Full Gates, None on a Final Tree (2026-12-10)
+
+**What happened:** the integration-verify stage of a plan started `loom check integration-verify` at minute 3, while a spec-conformance worker edited markdown. A rerun to wait on it submitted a new request and cancelled the first job; the second passed all 11 criteria and was discarded ("worktree changed during the run"); the third passed on the tree the 14 review findings then changed; a replacement session started a fourth beside a re-review that returned open findings. Each run spent about 15 minutes on the full test suite.
+**Why:** the plan's stage description ordered the gate FIRST, the plan template said "once" with no time, and the timing guard covered standard stages only. Integration-verify keeps no passes and its pass cache answers only an unchanged tree, so every edit reran the suite.
+**Prevention:** the gate's time is enforced, as [Check Timing Refusals in Stage Sessions](../architecture/verification-v2-gates.md#check-timing-refusals-in-stage-sessions) describes: a full check in integration-verify is refused while a worker or reviewer is out, before a review round is recorded, and while a finding is open. A plan's integration-verify description never orders the gate before the review.
+**Fix:** `commands/verify_timing.rs` covers integration-verify; the plan template, the bookend reference and the integration-verify signal state the order.

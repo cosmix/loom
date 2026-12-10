@@ -20,9 +20,9 @@ Captures codebase understanding before implementation. `stage_type: knowledge`, 
 
 `stage_type: integration-verify`, defaults to opus at high effort (`SKILL.md` Section 4). The first-round reviewers run on opus at high effort and the logic prober runs on opus. Integration-verify runs AFTER all feature stages:
 
-- **Build & test** with ZERO tolerance — fix ALL warnings/lints/failures, nothing is "pre-existing."
-- **Logic probe** — before `loom check integration-verify` and the code review, one logic prober over the plan's changed files in logic-risk areas, per the orchestration skill's review-loop step 0; its `## Probe Report` goes into exactly one first-round reviewer brief, the reviewer covering those files.
+- **Logic probe** — before the code review, one logic prober over the plan's changed files in logic-risk areas, per the orchestration skill's review-loop step 0; its `## Probe Report` goes into exactly one first-round reviewer brief, the reviewer covering those files.
 - **Code review** — spawn parallel `loom-code-reviewer` subagents, one per dimension the signal injects as Review Dimension Details (security via `Skill(skill="loom-skills", args="loom-security-audit")`, architecture, build/test/sandbox, functional, performance). Route fixes to one worker per round as described in `SKILL.md` Section 4. Reviewers are read-only. (The six mini adversarial dimensions and the five parallel dimensions are already injected at the signal layer, and the spawn guard appends the stage's integrity events (and, here, the plan-wide change and briefs) to each reviewer brief; do not restate them. To require specific dimensions use plan-level `code_review` config, not prose.)
+- **Build & test** with ZERO tolerance — fix ALL warnings/lints/failures, nothing is "pre-existing." The full `loom check integration-verify` runs once, after a review round has returned with no open finding; loom refuses it earlier, and fix rounds use `--criterion <n>` and `--static`.
 - **Functional verification** — prove the feature is WIRED IN and usable: CLI command registered/callable, API endpoint mounted/reachable, UI component rendered; run a smoke test of the primary use case end-to-end.
 - Record discoveries to `loom memory` for knowledge-distill to curate. Do NOT do knowledge/docs curation here.
 

@@ -1,7 +1,9 @@
 //! Contracts for the timing rules of a standard stage's in-session `loom check`:
 //! a check while a worker is out and a second full check once a review round
 //! is recorded are refused before any request ticket is written, `--force`
-//! overrides both, and a reviewer being out does not refuse.
+//! overrides both, and a reviewer being out does not refuse. The file also
+//! covers the integration-verify refusal of a full check before a review round
+//! is recorded.
 
 #[path = "integration/helpers.rs"]
 #[allow(dead_code)]
@@ -15,6 +17,8 @@ use std::path::Path;
 use std::process::Output;
 
 use host_job_fixture::{build_fixture, Fixture, SESSION, STAGE};
+use loom::fs::stage_store::update_stage;
+use loom::models::stage::StageType;
 use loom::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 use serial_test::serial;
 
@@ -131,4 +135,31 @@ fn force_overrides_a_recorded_round() {
     record_round(&fx.work_dir);
 
     assert_requested(&check(&fx, &["--force"]));
+}
+
+/// Make the fixture's stage a version 2 integration-verify one, the kind the
+/// review gate covers.
+fn make_integration_verify(fx: &Fixture) {
+    update_stage(STAGE, &fx.work_dir, |stage| {
+        stage.stage_type = StageType::IntegrationVerify;
+        stage.plan_version = 2;
+        Ok(())
+    })
+    .expect("update stage record");
+}
+
+#[test]
+#[serial]
+fn an_integration_verify_full_check_without_a_round_is_refused_before_any_ticket() {
+    let fx = build_fixture(&["true"]);
+    make_integration_verify(&fx);
+
+    let refused = check(&fx, &[]);
+
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert_eq!(refused.status.code(), Some(REFUSED), "{stderr}");
+    assert!(stderr.contains("no review round is recorded"), "{stderr}");
+    assert_eq!(tickets(&fx), 0, "a refusal writes no ticket");
+
+    assert_requested(&check(&fx, &["--criterion", "0"]));
 }

@@ -214,6 +214,8 @@ fn integration_verify_prefix_assigns_one_canonical_gate_owner() {
         "only the repaired criteria cache decides reuse",
         "stale evidence never waives a failing gate",
         "its verdict can list criteria it did not select",
+        "It runs that full gate ONCE",
+        "refuses a full run earlier",
     ] {
         assert!(
             prefix.contains(needle),
@@ -245,7 +247,7 @@ fn subagent_preamble_routes_iv_full_runs_through_loom_check() {
     for needle in [
         "- EXCEPTION - integration-verify stages are exempt from the test rule",
         "through `loom check integration-verify [--criterion <n>]`, never as a",
-        "- A subagent never runs the stage's gate, except in integration-verify",
+        "- A subagent never runs the stage's full gate; in integration-verify stages",
     ] {
         assert!(
             HOOK_SUBAGENT_PREAMBLE.contains(needle),

@@ -30,7 +30,7 @@ const NO_SCRATCH_REFUSAL: &str =
 /// shell and for `--static`, which then run locally; any other outcome of a
 /// session ends the process here.
 /// `selection` is what the call runs; the daemon's job runs only it. `args.force`
-/// overrides the timing refusals of a standard stage (`verify_timing.rs`).
+/// overrides the timing refusals of a stage session (`verify_timing.rs`).
 pub(super) fn run(
     stage_id: &str,
     work_dir: &Path,

@@ -107,14 +107,17 @@ loom:
         CONTEXT: read the plan's Overview, any Decisions section and the
         stage sections it concerns, by line range (doc/plans/), loom memory show --all,
         doc/loom/knowledge/INDEX.md and only the relevant sections.
-        LOGIC PROBE: before loom check and the reviewers, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into exactly one first-round reviewer brief, the reviewer covering those files.
-        BUILD & TEST (zero tolerance — fix ALL warnings/errors): run
-        `loom check integration-verify` once (full suite, lint as errors,
-        build); a specific test's proof goes in stdout_contains on the
-        full-suite criterion, not a second filtered run.
+        LOGIC PROBE: before the reviewers, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into exactly one first-round reviewer brief, the reviewer covering those files.
         CODE REVIEW: spawn parallel loom-code-reviewer subagents (security,
         architecture, test coverage); fix ALL findings with an engineer agent.
         Every finding is fixed or disputed, never deferred.
+        BUILD & TEST (zero tolerance — fix ALL warnings/errors): run
+        `loom check integration-verify` once, only after a review round has
+        returned with no open finding and every worker has returned (loom
+        refuses a full run earlier); until then prove a fix with
+        --criterion <n> and --static. It carries the full suite, lint as
+        errors and the build; a specific test's proof goes in stdout_contains
+        on the full-suite criterion, not a second filtered run.
         SUGGESTIONS: weigh every pending reviewer suggestion the signal lists;
         resolve each one implemented with loom memory resolve <id>
         --outcome implemented --reason <what changed>; leave the rest pending.

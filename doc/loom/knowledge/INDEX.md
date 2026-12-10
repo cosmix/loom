@@ -75,7 +75,7 @@
 | [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 267 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 260 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 329 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 340 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 141 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
@@ -195,7 +195,7 @@
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
-| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 143 |
+| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 150 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
 | [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 391 |
 | [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist | 111 |
