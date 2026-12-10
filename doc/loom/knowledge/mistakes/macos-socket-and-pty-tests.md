@@ -29,3 +29,10 @@
 **Why:** the server reads only bytes already arrived, writes the 503 and closes; unread request bytes make the close an RST, and macOS drops the queued 503 while Linux delivers it.
 **Prevention:** a test of a reject-and-close path treats `ConnectionReset`/`BrokenPipe` as answered-and-closed or retries.
 **Fix:** `request_at_the_cap` retries; the trickler test counts a reset as answered.
+
+## Linux-Only Exec Limits and Uncanonicalized Temp Paths in Lib Tests
+
+**What happened:** two lib tests failed only in the macOS nightly. One made a criterion fail to start with a 200,000-byte argument; the other compared a resolved checkout root to the raw temp dir path.
+**Why:** the per-argument limit (`MAX_ARG_STRLEN`, 128 KiB) is Linux-only, since macOS has only the total `ARG_MAX`. And macOS's temp dir sits under the `/var` -> `/private/var` link, so a canonicalized root differs from the raw path.
+**Prevention:** make a spawn fail structurally, with a NUL byte in an argument (`Command::spawn` refuses it on every Unix); compare a resolved path with `canonicalize()` on both sides.
+**Fix:** `host_verify/tests_kept.rs` (`a_check_that_errs_after_a_failure_removes_the_failed_pass`), `map/quick/tests.rs` (`a_subdirectory_reads_the_checkout_it_is_in`).

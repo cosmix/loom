@@ -164,7 +164,7 @@
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
 | [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork bugs, merge preconditions, disk base, gate and fixture traps | 73 |
 | [live-state-pollution](mistakes/live-state-pollution.md) |  | 143 |
-| [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS setsockopt EINVAL after peer close; PTY 1 KiB reads in pacing tests | 31 |
+| [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS setsockopt EINVAL after peer close; PTY 1 KiB reads in pacing tests | 38 |
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
 | [merge-cleanup-boundary](mistakes/merge-cleanup-boundary.md) |  | 244 |
 | [merge-in-operator-checkout](mistakes/merge-in-operator-checkout.md) |  | 77 |
@@ -237,7 +237,7 @@
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 351 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
 | [claude-quota-poller](concerns/claude-quota-poller.md) | Claude quota poller: expired-token 401s, backoff after refresh, stale lock files | 21 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 342 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 346 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |

@@ -340,3 +340,7 @@ The PreToolUse control hook rejects a Bash heredoc whose quoted text only resemb
 `loom-control-complete/not-pinned`), for example a script carrying prose about that command. Work around it by writing
 the script with a file tool; the fix is to strip heredoc bodies before matching
 ([hook content stripping](../patterns/hook-content-stripping.md)).
+
+## The Pre-Commit Maintainability Gate Reads the Working Tree
+
+`loom/.githooks/pre-commit` runs `cargo test --test maintainability` against the working tree, unstaged edits included. A commit of unrelated staged files in the main checkout is refused when another session sharing that checkout has an unstaged function over the limit. The partial-staging guard covers only staged paths. Open option: run the gate on the index (a temporary checkout of the staged tree), so unstaged work outside the commit cannot block it.
