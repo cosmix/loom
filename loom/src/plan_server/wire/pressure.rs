@@ -25,6 +25,9 @@ pub struct PressureOptions {
     pub codex_models: Vec<String>,
     pub codex_efforts: Vec<String>,
     pub running: bool,
+    /// A run would pause at least one live chat of a feature (its room stays open); a session
+    /// outside a feature ends instead and does not count.
+    pub pauses_chats: bool,
     /// The persisted configuration block every planning launch waits on, for every browser.
     pub config_block: Option<PressureConfigBlock>,
 }

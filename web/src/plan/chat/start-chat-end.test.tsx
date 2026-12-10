@@ -28,7 +28,6 @@ it("a refused end keeps its reason after the chat has ended meanwhile", async ()
       session: { ...current, state: "ended" },
       turns: wroteTurns,
       queue: [],
-      previous: null,
     }),
   );
   expect(await screen.findByText("Chat is busy")).toBeTruthy();

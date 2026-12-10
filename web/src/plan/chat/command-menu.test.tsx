@@ -47,7 +47,6 @@ function idleSnapshot(): Obj {
       session,
       turns: [],
       queue: [],
-      previous: null,
     }),
   };
 }

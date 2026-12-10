@@ -1,13 +1,12 @@
 import { useAtomValue } from "jotai";
 import { memo, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
 
-import type { ChatSnapshot, EndedChat, SessionView, Turn } from "@/plan/api/schema-chat";
+import type { ChatSnapshot, SessionView, Turn } from "@/plan/api/schema-chat";
 import { plural } from "@/plan/ui/plural";
 import { closingTicks, endedByAgent, isClosingTurn, leftBehind, userWrote } from "./closing";
 import { FailureNotice } from "./failure-notice";
-import { pendingPermissionsAtom, queueAtom, sessionAtom, snapshotAtom, turnsAtom } from "./model";
+import { pendingPermissionsAtom, queueAtom, sessionAtom, turnsAtom } from "./model";
 import { PermissionCard } from "./permission-card";
-import { SessionDivider } from "./session-divider";
 import { clearedChatAtom, shownSessionAtom } from "./shown-session";
 import { TurnFooter } from "./turn-footer";
 import { TurnItems, TypingBubble } from "./turn-items";
@@ -153,43 +152,19 @@ function newestOpenId(turns: Turn[], session: SessionView | null): string | null
 }
 
 /** What New chat cleared is not drawn: the concluded chat's id is `clearedChatAtom`. */
-function TurnList({
-  turns,
-  session,
-  previous,
-}: {
-  turns: Turn[];
-  session: SessionView | null;
-  previous: EndedChat | null;
-}): JSX.Element {
+function TurnList({ turns, session }: { turns: Turn[]; session: SessionView | null }): JSX.Element {
   const cleared = useAtomValue(clearedChatAtom);
   const concluded = session?.state === "ended" || session?.state === "failed";
   const current = chronological(concluded && session?.id === cleared ? [] : turns);
-  const shownPrevious = previous && previous.session.id !== cleared ? previous : null;
-  const earlier = chronological(shownPrevious?.turns ?? []);
-  const cutoff = Math.max(0, earlier.length + current.length - 20);
+  const cutoff = Math.max(0, current.length - 20);
   return (
-    <>
-      {shownPrevious && (
-        <div aria-live="off" className="chat-transcript-flow">
-          <ChatTurns
-            turns={earlier}
-            sessionId={shownPrevious.session.id}
-            before={0}
-            cutoff={cutoff}
-            workingId={null}
-          />
-          <SessionDivider previous={shownPrevious} next={session} />
-        </div>
-      )}
-      <ChatTurns
-        turns={current}
-        sessionId={session?.id ?? ""}
-        before={earlier.length}
-        cutoff={cutoff}
-        workingId={newestOpenId(current, session)}
-      />
-    </>
+    <ChatTurns
+      turns={current}
+      sessionId={session?.id ?? ""}
+      before={0}
+      cutoff={cutoff}
+      workingId={newestOpenId(current, session)}
+    />
   );
 }
 
@@ -249,11 +224,9 @@ export function Transcript(): JSX.Element {
   const turns = useAtomValue(turnsAtom);
   const session = useAtomValue(sessionAtom);
   const queue = useAtomValue(queueAtom);
-  const { previous } = useAtomValue(snapshotAtom);
-  const scroll = useFollow(turns, previous);
+  const scroll = useFollow(turns, null);
   useFollowSends(sentCount(turns, queue), session?.id ?? null, scroll.follow);
-  // The conversation the outcome belongs to: the live session's turns, else the concluded one's.
-  const chat = chronological(session ? turns : (previous?.turns ?? []));
+  const chat = chronological(turns);
   return (
     <div className="chat-transcript-frame">
       <div
@@ -269,7 +242,7 @@ export function Transcript(): JSX.Element {
         style={{ unicodeBidi: "plaintext", direction: "ltr", overflowAnchor: "none" }}
       >
         <div ref={scroll.content} className="chat-transcript-flow">
-          <TurnList turns={turns} session={session} previous={previous} />
+          <TurnList turns={turns} session={session} />
           <PendingDecision />
           <ChatOutcome turns={chat} />
         </div>

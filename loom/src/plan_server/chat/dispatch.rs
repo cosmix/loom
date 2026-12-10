@@ -4,18 +4,19 @@
 //! that connection only; texts an interrupt or an end take off the queue go back to it as
 //! `queue_returned` (px-state-23).
 
+mod acting;
 mod outside;
 mod route;
 
 use std::sync::Arc;
 
-pub(super) use outside::refuse_second_outside;
+pub(super) use acting::start_outside;
+pub(crate) use acting::take_authoring;
 pub(super) use route::Control;
 use route::Route;
 
 use super::guidance::validate_plan;
 use super::message::{checked, checked_against, Message};
-use super::release::give_back;
 use super::{controls, draft_cmd, draft_continue, kickoff_cmd, ChatState};
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::collab::rooms;
@@ -161,8 +162,6 @@ fn start(
     inputs: Vec<AttachmentInput>,
     owner: ChatOwner,
 ) -> Outcome {
-    // A restarting hosted planner says so whatever the frame holds.
-    ctx.refuse_claude().map_err(str::to_owned)?;
     if in_a_feature(ctx, &owner) {
         return Err(ROOM_COMPOSER.into());
     }
@@ -181,12 +180,11 @@ fn start(
     let bridge = bridge(ctx)?;
     let state = ctx.services().chat_state();
     let _starting = state.starting();
-    refuse_second_outside(ctx, &bridge)?;
-    let took = take_authoring(ctx, conn)?;
-    let started = launch(ctx, conn, &bridge, state, offer, message, owner);
-    match &started {
-        Ok(id) => draft.record(ctx, state, id),
-        Err(_) => give_back(ctx, conn, &bridge, took),
+    let started = start_outside(ctx, conn, &bridge, || {
+        launch(ctx, conn, &bridge, state, offer, message, owner)
+    });
+    if let Ok(id) = &started {
+        draft.record(ctx, state, id);
     }
     started.map(|_| Vec::new())
 }
@@ -214,7 +212,6 @@ fn send(
     text: &str,
     inputs: Vec<AttachmentInput>,
 ) -> Outcome {
-    controls::refuse_room(ctx, session)?;
     refuse_new_work(ctx)?;
     // The author types into a run's own step while the run refuses every other message.
     if !pressure_step(ctx, session) {
@@ -224,7 +221,7 @@ fn send(
     let bridge = bridge(ctx)?;
     let message = checked(ctx, sender(conn), Some(session), text, inputs)?;
     // The session is live, so authoring taken here stays with it: nothing to give back.
-    take_authoring(ctx, conn)?;
+    take_authoring(ctx, conn, Take::TakeIfFree, None)?;
     let sent = bridge.send(session, message.formatted, message.attachments);
     if sent.is_ok() {
         draft_cmd::on_send(ctx, ctx.services().chat_state(), session, text);
@@ -334,18 +331,6 @@ pub(super) fn refuse_new_work(ctx: &PlanContext) -> Result<(), String> {
         true => Err(ctx.refusal_message(&Refusal::Stopping)),
         false => Ok(()),
     }
-}
-
-/// Take authoring when free; true when this call took it.
-pub(super) fn take_authoring(ctx: &PlanContext, conn: &ConnCtx) -> Result<bool, String> {
-    if ctx.is_hosted() {
-        ctx.refuse_claude().map_err(str::to_owned)?;
-        return Ok(false);
-    }
-    let held = ctx.authoring().is_holder(&conn.browser);
-    ctx.require_authoring(&conn.browser, Take::TakeIfFree)
-        .map_err(|refusal| ctx.refusal_message(&refusal))?;
-    Ok(!held)
 }
 
 pub(super) fn bridge(ctx: &PlanContext) -> Result<Arc<Bridge>, String> {

@@ -6,17 +6,15 @@ import { snapshotAtom } from "./model";
 import { screenAtom, type Screen } from "./screen";
 
 /**
- * The session the state line and the composer present. `chat_snapshot_of` sends `previous: null`
- * (bridge/publish.rs), so a browser that connects after a chat concluded receives it in `session`,
- * with its Failed or Ended state, while the bridge still holds it. It must show the same state as a
- * tab that watched the chat end, not "No chat" with an enabled composer. The web still reads
- * `previous`; no server path sends it.
+ * The session the state line and the composer present. A browser that connects after a chat
+ * concluded receives it in `session`, with its Failed or Ended state, while the bridge still holds
+ * it. It must show the same state as a tab that watched the chat end, not "No chat" with an
+ * enabled composer.
  */
 export const shownSessionAtom = atom<SessionView | null>((get) => {
-  const { session, previous } = get(snapshotAtom);
-  const shown = session ?? previous?.session ?? null;
+  const shown = get(snapshotAtom).session;
   if (!shown) return null;
-  if (!isConcluded(shown)) return session;
+  if (!isConcluded(shown)) return shown;
   if (isCleared(shown, get(clearedChatAtom))) return null;
   return concludedHere(shown, get(screenAtom)) ? shown : null;
 });

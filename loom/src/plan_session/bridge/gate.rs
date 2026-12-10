@@ -14,7 +14,6 @@ pub struct TurnSlots {
     pub waiting: Vec<String>,
 }
 
-#[derive(Default)]
 pub(super) struct TurnGate {
     turn_cap: u32,
     running: BTreeSet<String>,
@@ -28,7 +27,9 @@ impl TurnGate {
     pub(super) fn new(turn_cap: u32) -> Self {
         TurnGate {
             turn_cap: turn_cap.max(1),
-            ..TurnGate::default()
+            running: BTreeSet::new(),
+            waiting: VecDeque::new(),
+            suspended: BTreeSet::new(),
         }
     }
 

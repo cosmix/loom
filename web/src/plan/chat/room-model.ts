@@ -38,7 +38,6 @@ export const emptySnapshot = (): ChatSnapshot => ({
   session: null,
   turns: [],
   queue: [],
-  previous: null,
 });
 
 const roomsAtom = atom<ReadonlyMap<string, Room>>(new Map());
@@ -129,12 +128,11 @@ export const roomSnapshotAtom = atom(
 /** The sessions that are no room, by bridge session id. */
 export const sessionSnapshotsAtom = atom<ReadonlyMap<string, ChatSnapshot>>(new Map());
 
-/** Seeds the session snapshot a write names; a write that names no session leaves none. */
+/** Seeds the session snapshot a write names; a write that names no session changes nothing. */
 export const seedSessionSnapshotAtom = atom(null, (_get, set, snapshot: ChatSnapshot) => {
-  const id = snapshot.session?.id ?? snapshot.previous?.session.id;
-  set(sessionSnapshotsAtom, (sessions) =>
-    id === undefined ? new Map() : replace(sessions, id, snapshot),
-  );
+  const id = snapshot.session?.id;
+  if (id === undefined) return;
+  set(sessionSnapshotsAtom, (sessions) => replace(sessions, id, snapshot));
 });
 
 /** Only the selected room or the non-room session for this screen feeds the legacy chat view. */
@@ -146,14 +144,14 @@ export const screenChatSnapshotAtom = atom((get): ChatSnapshot => {
   const screen = get(screenAtom);
   let latest: ChatSnapshot | undefined;
   for (const snapshot of get(sessionSnapshotsAtom).values()) {
-    const session = snapshot.session ?? snapshot.previous?.session;
+    const { session } = snapshot;
     if (!session) continue;
     const matches =
       session.feature !== null
         ? screen?.feature === session.feature
         : session.plan === null || screen?.plan === session.plan;
     if (screen && !matches) continue;
-    const displayed = latest?.session ?? latest?.previous?.session;
+    const displayed = latest?.session;
     if (!displayed || session.started_at >= displayed.started_at) latest = snapshot;
   }
   return latest ?? emptySnapshot();

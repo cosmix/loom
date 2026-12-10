@@ -204,12 +204,10 @@ fn closing_reply(turns: &[Turn]) -> Option<String> {
 }
 
 /// The tokens of session `session`'s turns, the union of the paths they changed and its closing
-/// reply, from the chat snapshot that holds it. The `previous` arm is read too, though the server
-/// never sets `previous` (`chat_snapshot_of` sends `previous: None`).
+/// reply, from the chat snapshot that holds it.
 pub(super) fn step_usage(snapshot: &ChatSnapshot, session: &str) -> StepUsage {
-    let turns = match (&snapshot.session, &snapshot.previous) {
-        (Some(view), _) if view.id == session => &snapshot.turns,
-        (_, Some(ended)) if ended.session.id == session => &ended.turns,
+    let turns = match &snapshot.session {
+        Some(view) if view.id == session => &snapshot.turns,
         _ => return StepUsage::default(),
     };
     let mut tokens = TokenUsage::default();

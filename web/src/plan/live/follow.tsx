@@ -14,13 +14,11 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { pageKeyOfPath } from "@/plan/api/page-key";
 import { getPlanSocket } from "@/plan/api/socket";
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
-import { snapshotAtom } from "@/plan/chat/model";
 import { roomListsAtom, selectRoomAtom } from "@/plan/chat/room-model";
 import { isKnownRoom } from "@/plan/chat/room-panel-state";
 import { screenAtom } from "@/plan/chat/screen";
 import { panelSessionAtom } from "@/plan/chat/session-home";
 import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP, revealChat } from "@/plan/chat/sheet-state";
-import { clearedChatAtom } from "@/plan/chat/shown-session";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
@@ -77,13 +75,6 @@ function applyHostedChat(store: Store, chat: string, feature: string) {
 }
 
 function applyChat(store: Store, chat: string | null, feature: string) {
-  // The dock can show the current or most recently concluded session supplied by this tab's feed.
-  if (chat && store.get(clearedChatAtom) === chat) {
-    const { session, previous } = store.get(snapshotAtom);
-    if (!session && previous?.session.id === chat && previous.session.feature === feature) {
-      store.set(clearedChatAtom, null);
-    }
-  }
   const hosted = store.get(serverInfoAtom)?.hosted != null;
   if (chat && hosted) {
     applyHostedChat(store, chat, feature);

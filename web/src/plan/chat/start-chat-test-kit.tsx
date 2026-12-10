@@ -67,7 +67,7 @@ export function harness(current: SessionView | null = null, turns: Turn[] = wrot
   });
   store.set(checklistAtom, { ...hello.checklists[0], primary: offer });
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  store.set(snapshotAtom, { session: current, turns, queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns, queue: [] });
   const fake = fakePlanSocket();
   const { send } = fake;
   store.set(planSocketAtom, fake.socket);

@@ -100,22 +100,14 @@ fn room_command(
     }
 }
 
-/// A solo post takes free authoring before it stores anything and gives it back when it is
-/// refused or its launch fails. No other start's take lands in between (`chat::give_back`).
 fn post_command(
     ctx: &PlanContext,
     conn: &ConnCtx,
     post: post::Post,
 ) -> Result<Option<String>, String> {
-    let _starting = (!ctx.is_hosted()).then(|| ctx.services().chat_state().starting());
-    let actor = local::actor(ctx, conn, local::Acts::Post)?;
-    let result = post_and_hand_off(ctx, conn, &actor.person, post);
-    if actor.took && !matches!(result, Ok(Some(_))) {
-        if let Some(bridge) = ctx.services().bridge() {
-            crate::plan_server::chat::give_back(ctx, conn, &bridge, true);
-        }
-    }
-    result.map_err(|error| refusal::client_text(&error))
+    local::post_as_author(ctx, conn, |person| {
+        post_and_hand_off(ctx, conn, person, post)
+    })
 }
 
 fn post_and_hand_off(

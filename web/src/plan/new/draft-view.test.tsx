@@ -50,7 +50,7 @@ function mount(
   const store = storeFor();
   const socket = chatSocket();
   store.set(planSocketAtom, socket.socket);
-  store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns: [], queue: [] });
   store.set(kickoffSessionAtom, null);
   store.set(projectAtom, { checklists: [], standalone: [], moves: [] });
   store.set(kickoffDraftsAtom, drafts);
@@ -160,7 +160,7 @@ it("Continue this draft sends continue_kickoff and follows the new conversation"
   await act(async () => socket.result());
   // The new kickoff's session arrives; the route moves this tab to its address.
   const next = liveSession("22222222-2222-4222-8222-222222222222");
-  act(() => store.set(snapshotAtom, { session: next, turns: [], queue: [], previous: null }));
+  act(() => store.set(snapshotAtom, { session: next, turns: [], queue: [] }));
   await waitFor(() => expect(router.state.location.search).toBe(`?session=${next.id}`));
   expect(await screen.findByRole("log", { name: "Chat transcript" })).toBeTruthy();
   expect(store.get(kickoffSessionAtom)).toBeNull();
@@ -363,7 +363,7 @@ it("the open notice is a polite live region that names Stop now while setting as
   expect(screen.queryByText("Stop now skips its closing write.")).toBeNull();
 
   const ending = liveSession(ID, "ending");
-  act(() => store.set(snapshotAtom, { session: ending, turns: [], queue: [], previous: null }));
+  act(() => store.set(snapshotAtom, { session: ending, turns: [], queue: [] }));
   expect(note.textContent).toBe(`${draftTitle(running)} is being set aside…`);
   const hint = screen.getByText("Stop now skips its closing write.");
   expect(hint.getAttribute("aria-live")).toBe("polite");

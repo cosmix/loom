@@ -86,7 +86,7 @@ const seed = (...frames: unknown[]): void =>
 function snapshot(state: string | null, turns: Obj[], extra: Obj = {}): Obj {
   const base = structuredClone(snapshotFixture);
   const session = state ? { ...base.session, state, holder: holderName, queued: 0 } : null;
-  const fields = { ...base, session, turns, queue: [], previous: null, ...extra };
+  const fields = { ...base, session, turns, queue: [], ...extra };
   return { type: "chat", ...sessionSnapshotFrame(fields) };
 }
 // Mounts plan 2's real routes on `path` with a fresh store, as a fresh page load would.

@@ -48,8 +48,7 @@ function accessBlock(store: Reader, chat: ChatRow | null, feature: string): stri
     return store.get(authorBlockReasonAtom) ?? "Posting is unavailable";
   }
   const role = store.get(roleForFeatureAtom)(feature);
-  if (!store.get(serverInfoAtom)?.hosted || !(role === "commenter" || canEditRole(role)))
-    return "Posting is unavailable";
+  if (!(role === "commenter" || canEditRole(role))) return "Posting is unavailable";
   return chat === null && !canEditRole(role) ? ROOM_START_ROLE_NOTE : null;
 }
 

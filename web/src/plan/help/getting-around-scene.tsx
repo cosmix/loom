@@ -70,7 +70,7 @@ export function GettingAroundScene() {
     const sample = createStore();
     sample.set(checklistAtom, sampleChecklist());
     sample.set(serverInfoAtom, sampleServer());
-    sample.set(snapshotAtom, { session: SAMPLE_SESSION, turns: [], queue: [], previous: null });
+    sample.set(snapshotAtom, { session: SAMPLE_SESSION, turns: [], queue: [] });
     return sample;
   });
 

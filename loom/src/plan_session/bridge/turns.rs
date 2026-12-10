@@ -147,4 +147,16 @@ impl Bridge {
     pub fn turn_ending(&self) -> bool {
         self.lock().pins_ending > 0
     }
+
+    /// A chat session (`Authoring` or `Pressure`) has a turn open whatever its state, Ending
+    /// included, or a turn's pins are still being ended. Both are read under one lock: a turn
+    /// leaves `flow.turn.id` in the same step that counts it in `pins_ending`.
+    pub fn chat_turn_open(&self) -> bool {
+        let inner = self.lock();
+        inner.pins_ending > 0
+            || inner
+                .sessions
+                .values()
+                .any(|session| !session.kind.is_background() && session.flow.turn.id.is_some())
+    }
 }

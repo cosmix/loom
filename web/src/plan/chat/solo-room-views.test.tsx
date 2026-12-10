@@ -78,6 +78,7 @@ it("a solo chat draws no author, asker, typing line or mention", async () => {
   expect(await screen.findByText("first")).toBeTruthy();
   const text = (await panel()).textContent ?? "";
   expect(text).not.toMatch(/Ada|Dana|typing|replying to|mention|everyone/i);
+  expect(text).not.toMatch(/to Claude/);
 });
 
 it("a solo new chat shows the three guide points", async () => {

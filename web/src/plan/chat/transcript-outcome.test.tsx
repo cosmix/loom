@@ -1,7 +1,7 @@
 import { act, cleanup, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { ChatSnapshot, Item, Turn } from "@/plan/api/schema-chat";
+import type { ChatSnapshot, Item } from "@/plan/api/schema-chat";
 import { clearedChatAtom } from "./shown-session";
 import { fixture, item, mount, turn } from "./transcript-test-kit";
 
@@ -142,31 +142,6 @@ it("a failed chat ends with the failure notice", () => {
 
   expect(within(log).getByText("The session stopped unexpectedly")).toBeTruthy();
   expect(log.textContent).toContain("The session process exited.");
-});
-
-const ended = (id: string, turns: Turn[]): NonNullable<ChatSnapshot["previous"]> => ({
-  session: session("ended", { id }),
-  turns,
-});
-
-it("a previous chat the user cleared with New chat is not drawn, nor its divider", () => {
-  const old = turn([item("text", { id: "old", markdown: "Old chat reply" })], { open: false });
-  const { log, store } = mount([], { session: null, turns: [], previous: ended("old-id", [old]) });
-  expect(log.textContent).toContain("Old chat reply");
-
-  act(() => store.set(clearedChatAtom, "old-id"));
-
-  expect(log.textContent).not.toContain("Old chat reply");
-  expect(log.textContent).not.toMatch(/Chat ended/);
-});
-
-it("a previous chat stays when a different chat was cleared", () => {
-  const old = turn([item("text", { id: "old", markdown: "Old chat reply" })], { open: false });
-  const { log, store } = mount([], { session: null, turns: [], previous: ended("old-id", [old]) });
-
-  act(() => store.set(clearedChatAtom, "another-id"));
-
-  expect(log.textContent).toContain("Old chat reply");
 });
 
 it("the current turns of a cleared concluded chat are not drawn, a live chat's always are", () => {

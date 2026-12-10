@@ -44,7 +44,6 @@ function drawPane(run: unknown, state: "working" | "idle") {
   store.set(snapshotAtom, {
     ...chatSnapshotSchema.parse(chatFixture),
     session,
-    previous: null,
     queue: [],
     turns: [turn([], { open: state === "working" })],
   });

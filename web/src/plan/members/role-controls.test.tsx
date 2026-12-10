@@ -79,7 +79,6 @@ function workingChat(store: Store) {
     }),
     turns: [],
     queue: [],
-    previous: null,
   });
   const socket = fakePlanSocket();
   store.set(planSocketAtom, socket.socket);

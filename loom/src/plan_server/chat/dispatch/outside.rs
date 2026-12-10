@@ -8,15 +8,9 @@ use crate::plan_session::model::SessionState;
 
 const ALREADY_OPEN: &str = "A chat outside a feature is already open. End it first.";
 
-/// Refuse to start a session that is no room while one is live. A feature's chats do not count,
-/// and a hosted planner has no limit. The caller holds the start lock.
-pub(in crate::plan_server::chat) fn refuse_second_outside(
-    ctx: &PlanContext,
-    bridge: &Bridge,
-) -> Result<(), String> {
-    if ctx.is_hosted() {
-        return Ok(());
-    }
+/// Refuse to start a session that is no room while one is live. A feature's chats do not count.
+/// Reached only from the solo arm (`acting`); the caller holds the start lock.
+pub(super) fn refuse_second_outside(ctx: &PlanContext, bridge: &Bridge) -> Result<(), String> {
     let open = bridge.sessions().into_iter().any(|(id, kind, state)| {
         kind == SessionKind::Authoring
             && !matches!(state, SessionState::Ended | SessionState::Failed)

@@ -254,14 +254,6 @@ it("open turns do not fetch section status", () => {
   expect(screen.queryByText("unchanged")).toBeNull();
 });
 
-it("previous session chips use the previous session even when turn ids repeat", async () => {
-  const oldTurn = snapshot.previous!.turns[0];
-  const request = sections([]);
-  sent(setup(), [baseAttachment], oldTurn);
-  await screen.findByText("unchanged");
-  expect(String(request.mock.calls[0][0])).toContain(`session=${snapshot.previous!.session.id}`);
-});
-
 it("a failed section check is one status line in the server's words, with no box", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(JSON.stringify({ error: "unavailable", message: "Sections unavailable" }), {

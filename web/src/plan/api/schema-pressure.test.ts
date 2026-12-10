@@ -22,6 +22,12 @@ describe("pressure wire schemas", () => {
     ).toBe(false);
   });
 
+  it("requires pauses_chats", () => {
+    const { pauses_chats: _omitted, ...without } = options;
+    expect(pressureOptionsSchema.safeParse(without).success).toBe(false);
+    expect(pressureOptionsSchema.parse({ ...options, pauses_chats: true }).pauses_chats).toBe(true);
+  });
+
   it("requires config_block and parses a populated block", () => {
     const block = {
       reason: "Codex changed session configuration: AGENTS.md",

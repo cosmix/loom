@@ -48,7 +48,6 @@ function mount(run = running(), store = setupStore(), snapshot: Partial<ChatSnap
   store.set(snapshotAtom, {
     ...fixture,
     session,
-    previous: null,
     queue: [],
     turns: [],
     ...snapshot,

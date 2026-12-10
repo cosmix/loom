@@ -5,14 +5,13 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import runFixture from "@/plan/api/fixtures/pressure-run.json";
-import type { EndedChat, Item, SessionView } from "@/plan/api/schema-chat";
+import type { Item, SessionView } from "@/plan/api/schema-chat";
 import { pressureRunSchema, type PressureRunView } from "@/plan/api/schema-pressure";
 import { ComposerArea } from "../composer";
 import { composerBlock } from "../composer-gate";
 import { initial, installComposerLifecycle, setup } from "../composer-harness";
 import { snapshotAtom } from "../model";
 import { ResendControl } from "../resend-control";
-import { SessionDivider } from "../session-divider";
 import { pressureRunAtom } from "./use-pressure";
 
 const codexReason = "Codex is reviewing; send when the next Claude step starts";
@@ -22,11 +21,6 @@ const pressureSession: SessionView = {
   kind: "pressure",
   state: "working",
 };
-const previous: EndedChat = {
-  session: { ...pressureSession, id: "pressure-session", state: "ended" },
-  turns: [],
-};
-
 function addressRun(): PressureRunView {
   const run = pressureRunSchema.parse(runFixture);
   return {
@@ -59,48 +53,6 @@ function mount(children: ReactNode, store = setup("working").store) {
 installComposerLifecycle();
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(4000);
-});
-
-it("SessionDivider names the next pressure step and model", () => {
-  const { store } = setup();
-  store.set(pressureRunAtom, addressRun());
-
-  mount(<SessionDivider previous={previous} next={pressureSession} />, store);
-
-  expect(screen.getByText("/address · claude-opus")).toBeTruthy();
-  expect(screen.queryByText(/^Chat ended/)).toBeNull();
-});
-
-it.each([
-  { name: "unmapped next session", next: { ...pressureSession, id: "unmapped" }, run: true },
-  { name: "no next session", next: null, run: true },
-  { name: "normal next session", next: { ...pressureSession, kind: "authoring" }, run: true },
-  { name: "no pressure run", next: pressureSession, run: false },
-])("SessionDivider keeps the old text with $name", ({ next, run }) => {
-  const { store } = setup();
-  store.set(pressureRunAtom, run ? addressRun() : null);
-
-  mount(<SessionDivider previous={previous} next={next} />, store);
-
-  expect(screen.getByText(/^Chat ended at \d{2}:\d{2}$/)).toBeTruthy();
-});
-
-it("SessionDivider keeps the old text when the previous session is normal", () => {
-  const { store } = setup();
-  store.set(pressureRunAtom, addressRun());
-  const normal = { ...previous, session: { ...previous.session, kind: "authoring" } };
-
-  mount(<SessionDivider previous={normal} next={pressureSession} />, store);
-
-  expect(screen.getByText(/^Chat ended at \d{2}:\d{2}$/)).toBeTruthy();
-});
-
-it("SessionDivider keeps the undated fallback when no step maps", () => {
-  const undated = { ...previous, session: { ...previous.session, state_since: "unknown" } };
-
-  mount(<SessionDivider previous={undated} next={null} />);
-
-  expect(screen.getByText("Chat ended")).toBeTruthy();
 });
 
 it.each([

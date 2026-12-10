@@ -105,16 +105,11 @@ function hello(): Obj & { server: Obj } {
   return { ...base, ...fields };
 }
 
-type Previous = { session: Obj; turns: Obj[] };
-
-/**
- * The snapshot of a session that is no room: a live `session`, or a concluded one in `previous`
- * (no server path sends that shape today).
- */
-function snapshot(session: Obj | null, turns: Obj[] = [], previous: Previous | null = null): Obj {
+/** The snapshot of a session that is no room. */
+function snapshot(session: Obj, turns: Obj[] = []): Obj {
   const base = structuredClone(snapshotFixture);
-  const view = { ...base, session, turns, queue: [], previous };
-  const session_id = (session ?? previous?.session)?.id;
+  const view = { ...base, session, turns, queue: [] };
+  const session_id = session.id;
   return { type: "chat", frame: "session_snapshot", session_id, snapshot: view };
 }
 
@@ -208,7 +203,7 @@ afterEach(() => {
 
 it("New chat on an ended chat starts no session until the first send", async () => {
   const { chat } = await mount(PLAN_PAGE);
-  seed(snapshot(null, [], endedChat()));
+  seed(snapshot(endedChat().session, endedChat().turns));
   await within(chat).findByText("Earlier answer");
 
   fireEvent.click(within(chat).getByRole("button", { name: /new chat/i }));
@@ -237,7 +232,7 @@ it("New chat on a live chat ends it and starts nothing", async () => {
   expect(end).toMatchObject({ session: snapshotFixture.session.id });
   seed(
     { type: "chat", frame: "result", client_id: end.client_id, ok: true, error: null },
-    snapshot(null, [], endedChat()),
+    snapshot(endedChat().session, endedChat().turns),
   );
 
   await waitFor(() => expect(text(chat)).not.toContain("Earlier answer"));

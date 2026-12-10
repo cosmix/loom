@@ -97,5 +97,8 @@ fn open_chat_assistant_text_does_not_publish_or_replay_kickoff_shapes() {
         .end(&s.id, EndMode::Teardown, EndCause::Caller)
         .unwrap();
     wait_until("the ended ordinary chat", || !f.ended(&s.id).is_empty());
-    assert!(!lock(&state.kickoff_scopes).contains_key(&s.id));
+    // The publisher thread clears the session after the bridge's end event reaches the fixture.
+    wait_until("the ended chat's scope cleared", || {
+        !lock(&state.kickoff_scopes).contains_key(&s.id)
+    });
 }

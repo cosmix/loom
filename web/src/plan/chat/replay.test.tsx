@@ -118,7 +118,6 @@ async function mount(): Promise<Store> {
       session: { ...recordedSnapshot.session, state: "idle", working_since: null, queued: 0 },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   return store;

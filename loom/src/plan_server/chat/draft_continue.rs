@@ -4,15 +4,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::dispatch::{
-    bridge, launch, refuse_second_outside, sender, take_authoring, ChatOwner, Outcome,
-};
+use super::dispatch::{bridge, launch, sender, start_outside, ChatOwner, Outcome};
 use super::draft_cmd::{known_draft, writable, SIZE_MISMATCH};
 use super::drafts::{self, Draft, Seed};
 use super::kickoff_cmd::{check_creation, confirmation, drop_reservation, record_owner};
 use super::lock;
 use super::message::checked;
-use super::release::give_back;
 use super::ChatState;
 use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
@@ -35,14 +32,10 @@ pub(super) fn resume(ctx: &Arc<PlanContext>, conn: &ConnCtx, session: &str) -> O
     // Read under the start lock, as a discard does: whichever runs second sees the other's work.
     let _starting = state.starting();
     let draft = known_draft(ctx, state, session)?;
-    ctx.refuse_claude().map_err(str::to_owned)?;
-    refuse_second_outside(ctx, &bridge)?;
-    let took = take_authoring(ctx, conn)?;
-    let started = continue_draft(ctx, conn, &bridge, state, &draft);
-    if started.is_err() {
-        give_back(ctx, conn, &bridge, took);
-    }
-    started.map(|_| Vec::new())
+    start_outside(ctx, conn, &bridge, || {
+        continue_draft(ctx, conn, &bridge, state, &draft)
+    })
+    .map(|_| Vec::new())
 }
 
 /// Start the continuation, write its draft, then retire the old one. The old file is touched

@@ -97,6 +97,5 @@ export function projectRoom(
       first_line,
       text: messagesById.get(id)?.text ?? null,
     })),
-    previous: null,
   };
 }

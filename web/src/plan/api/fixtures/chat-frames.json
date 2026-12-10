@@ -34,8 +34,7 @@
     "snapshot": {
       "session": null,
       "turns": [],
-      "queue": [],
-      "previous": null
+      "queue": []
     }
   },
   {

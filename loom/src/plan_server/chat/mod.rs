@@ -50,7 +50,7 @@ pub(super) use access::running_ids;
 pub(crate) use access::{retained_room, session_access, SessionAccess};
 pub use dispatch::dispatch;
 pub(in crate::plan_server) use dispatch::offer_beside_chip;
-pub(crate) use dispatch::refuse;
+pub(crate) use dispatch::{refuse, take_authoring};
 pub use drafts::routes;
 pub(in crate::plan_server) use drafts::{held_by_head, starter_of};
 pub(crate) use release::give_back;

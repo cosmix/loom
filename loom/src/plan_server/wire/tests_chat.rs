@@ -320,8 +320,7 @@ fn chat_delta_variants_in_fixtures() {
             | ChatDelta::ItemAdded { .. }
             | ChatDelta::ItemReplaced { .. }
             | ChatDelta::ItemRemoved { .. }
-            | ChatDelta::Queue { .. }
-            | ChatDelta::Cleared => {}
+            | ChatDelta::Queue { .. } => {}
         }
     }
     assert_tags(
@@ -335,7 +334,6 @@ fn chat_delta_variants_in_fixtures() {
             "item_replaced",
             "item_removed",
             "queue",
-            "cleared",
         ],
     );
 }

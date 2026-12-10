@@ -39,7 +39,7 @@ const SESSION = initial().session!.id;
 const seed = (store: Store, snapshot = initial()): void =>
   applyChatFrame(store, {
     frame: "session_snapshot",
-    session_id: snapshot.session?.id ?? snapshot.previous?.session.id ?? SESSION,
+    session_id: snapshot.session?.id ?? SESSION,
     snapshot,
   });
 const change = (store: Store, delta: ChatDelta): void =>
@@ -177,7 +177,6 @@ it("assistant text does not confirm an unconfirmed send", () => {
 
   seed(store, {
     session: initial().session,
-    previous: null,
     turns: [turn([{ type: "text", id: "answer", markdown: "Unconfirmed" }])],
     queue: [],
   });
@@ -195,53 +194,6 @@ it("a snapshot listing the send in the queue confirms it", () => {
   seed(store, { ...initial(), turns: [turn()], queue: [queued("Still queued")] });
 
   expect(store.get(unconfirmedSendsAtom)).toEqual([{ client_id: "missing", text: "Missing" }]);
-});
-
-it("a snapshot listing the send in the previous chat confirms it", () => {
-  const store = createStore();
-  store.set(unconfirmedSendsAtom, [{ client_id: "old", text: "Earlier" }]);
-
-  seed(store, {
-    session: null,
-    turns: [],
-    queue: [],
-    previous: { session: initial().session!, turns: [turn([user("Earlier")])] },
-  });
-
-  expect(store.get(unconfirmedSendsAtom)).toEqual([]);
-});
-
-/** The previous chat holds "yes"; the new chat's start (or send) of "yes" is lost in transit. */
-async function loseNextToPrevious(store: Store): Promise<void> {
-  const previous = { session: initial().session!, turns: [turn([{ ...user("yes"), id: "old" }])] };
-  seed(store, { session: null, turns: [], queue: [], previous });
-  await lose(store, "again", "yes");
-}
-
-it("a start delivered while the connection dropped is confirmed once the previous chat is cleared", async () => {
-  const store = createStore();
-  await loseNextToPrevious(store);
-  expect(store.get(unconfirmedSendsAtom)).toEqual([
-    { client_id: "again", text: "yes", knownPrevious: 1 },
-  ]);
-
-  // Models a reconnect where `previous` is gone and the snapshot lists one "yes". No server path sends
-  // `previous`; the web still handles it.
-  seed(store, { ...initial(), turns: [turn([{ ...user("yes"), id: "new-yes" }])], previous: null });
-  expect(store.get(unconfirmedSendsAtom)).toEqual([]);
-});
-
-it("a start that never arrived stays unconfirmed while the previous chat still shows", async () => {
-  const store = createStore();
-  await loseNextToPrevious(store);
-
-  seed(store, {
-    session: null,
-    turns: [],
-    queue: [],
-    previous: { session: initial().session!, turns: [turn([{ ...user("yes"), id: "old" }])] },
-  });
-  expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 });
 
 it("a queue delta confirms a send that sits in the queue", () => {

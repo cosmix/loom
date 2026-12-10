@@ -52,6 +52,8 @@ fn restore_files(
     Ok(RestoreResponse { files })
 }
 
+/// A chat session is busy or still has a turn open: an Ending session keeps writing until its
+/// turn's pins are ended, and the files it changes are not marked shared before that.
 fn turn_running(bridge: &Bridge) -> bool {
     use crate::plan_session::model::SessionState;
     let active = bridge.sessions().into_iter().any(|(_, kind, state)| {
@@ -62,7 +64,7 @@ fn turn_running(bridge: &Bridge) -> bool {
             )
     });
     // Read after the states: one that reads idle has counted its turn's pins by then.
-    active || bridge.turn_ending()
+    active || bridge.chat_turn_open()
 }
 
 fn check_restore_paths(req: &ApiRequest<'_>, paths: &[String]) -> Result<(), ApiResponse> {

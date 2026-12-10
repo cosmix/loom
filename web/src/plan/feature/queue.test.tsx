@@ -219,7 +219,6 @@ describe("section queue", () => {
         session: sessionViewSchema.parse({ ...snapshotFixture.session, id: "draft", offer: null }),
         turns: [],
         queue: [],
-        previous: null,
       });
       store.set(draftTeamAtom, { session: "draft", documents: [PATH], teammates });
       return store;

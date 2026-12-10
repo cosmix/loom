@@ -132,7 +132,6 @@ impl FixtureBridge {
             session: None,
             turns: Vec::new(),
             queue: Vec::new(),
-            previous: None,
         });
         if !holder {
             snapshot

@@ -212,7 +212,6 @@ describe("the size the kickoff was offered", () => {
       session: { ...session, offer },
       turns: [],
       queue: [],
-      previous: null,
     });
     render(
       <Provider store={store}>

@@ -230,7 +230,7 @@ describe("keys", () => {
         state: "idle",
         feature: "elsewhere",
       });
-      setup.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+      setup.set(snapshotAtom, { session, turns: [], queue: [] });
       setup.set(screenAtom, { feature: "demo", plan: null });
     });
     const column = await readingColumn();

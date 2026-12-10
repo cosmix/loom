@@ -65,7 +65,7 @@ function enterText(text = "Build a project notebook") {
 }
 
 function showSession(h: ReturnType<typeof harness>, current = session) {
-  act(() => h.store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null }));
+  act(() => h.store.set(snapshotAtom, { session: current, turns: [], queue: [] }));
 }
 
 it("renders the invitation and all conversation starters", () => {

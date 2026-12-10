@@ -99,8 +99,11 @@ mod tests {
         let f = super::super::tests::Fixture::new(false);
         let (send, receive) = mpsc::channel();
         for id in ["first", "next"] {
-            send.send(Work::Delta(id.into(), Box::new(ChatDelta::Cleared)))
-                .unwrap();
+            send.send(Work::Delta(
+                id.into(),
+                Box::new(ChatDelta::Queue { queue: Vec::new() }),
+            ))
+            .unwrap();
         }
         drop(send);
         let mut published = Vec::new();

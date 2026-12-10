@@ -101,7 +101,7 @@ async function mount(path: string) {
   // An idle session of the page's feature: its composer is the one that attaches what is viewed.
   const live = { state: "idle", holder: ADA.name, queued: 0, feature: "atlas", plan: null };
   const session = { ...structuredClone(snapshotFixture.session), ...live };
-  const empty = { session, turns: [], queue: [], previous: null };
+  const empty = { session, turns: [], queue: [] };
   const snapshot = { ...structuredClone(snapshotFixture), ...empty };
   seed(hello(), { type: "chat", ...sessionSnapshotFrame(snapshot) });
   const chat = await screen.findByRole("complementary", { name: "Chat" });

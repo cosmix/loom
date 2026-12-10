@@ -106,16 +106,19 @@ function AttachMenu({
  * The quiet pill that opens the menu. The menu's trigger hands it its own props (the pointer and
  * key handlers, `aria-expanded`), so they pass through to the button. Its word gives way to the
  * glyph alone when the tools row is short of width (room.css); the title then names it on hover.
+ * The trigger's `disabled` gates opening, so the button is never natively disabled: it stays
+ * focusable and says it is off with `aria-disabled` (DESIGN.md, Buttons).
  */
-function AttachButton(props: ComponentProps<typeof Button>) {
+function AttachButton({ disabled, ...props }: ComponentProps<typeof Button>) {
   return (
     <Button
       type="button"
       variant="ghost"
       data-look="quiet"
       data-shape="pill"
-      className="plan-button chat-room-attach"
+      className="plan-button chat-room-attach aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       title="Attach a file or document"
+      aria-disabled={disabled || undefined}
       {...props}
     >
       <Paperclip aria-hidden="true" />
@@ -154,9 +157,10 @@ function FilePicker({
  * path, so the same types, size limit and chips) or a document of this project, picked from a
  * searchable list. Either adds a chip to `target`'s draft. The file input and the document list
  * stand outside the menu, so an upload or a pick outlives it. A solo browser that does not hold
- * authoring writes nothing, so its button is off.
+ * authoring writes nothing, so its button is off, and `reasonId` (the composer's foot line, which
+ * holds the reason) describes it.
  */
-export function RoomAttach({ target }: { target: RoomTarget }) {
+export function RoomAttach({ target, reasonId }: { target: RoomTarget; reasonId: string }) {
   const writes = useAtomValue(canAuthorAtom);
   const off = useAtomValue(roomAudienceAtom) === "claude" && !writes;
   const [picking, setPicking] = useState(false);
@@ -169,7 +173,7 @@ export function RoomAttach({ target }: { target: RoomTarget }) {
       <DropdownMenu.Root>
         <PopoverPrimitive.Anchor asChild>
           <DropdownMenu.Trigger asChild disabled={off}>
-            <AttachButton ref={trigger} disabled={off} />
+            <AttachButton ref={trigger} aria-describedby={off ? reasonId : undefined} />
           </DropdownMenu.Trigger>
         </PopoverPrimitive.Anchor>
         <AttachMenu

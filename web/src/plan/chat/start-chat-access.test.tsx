@@ -50,8 +50,7 @@ function conclude(h: ReturnType<typeof setup>) {
   act(() =>
     h.store.set(snapshotAtom, (snapshot) => ({
       ...snapshot,
-      session: null,
-      previous: { session: { ...session, feature: null, plan: null, state: "ended" }, turns: [] },
+      session: { ...session, feature: null, plan: null, state: "ended" },
     })),
   );
 }

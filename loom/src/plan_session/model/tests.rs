@@ -217,16 +217,11 @@ fn deltas() -> Vec<(ChatDelta, &'static str)> {
             },
             "queue",
         ),
-        (ChatDelta::Cleared, "cleared"),
     ]
 }
 
 #[test]
 fn structs_round_trip() {
-    let ended = EndedChat {
-        session: session(),
-        turns: vec![turn()],
-    };
     round_trip(&session());
     round_trip(&Failure {
         kind: FailureKind::Spawn,
@@ -236,12 +231,10 @@ fn structs_round_trip() {
     round_trip(&changed_file());
     round_trip(&turn());
     round_trip(&queue());
-    round_trip(&ended);
     round_trip(&ChatSnapshot {
         session: Some(session()),
         turns: vec![turn()],
         queue: vec![queue()],
-        previous: Some(ended),
     });
 }
 

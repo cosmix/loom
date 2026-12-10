@@ -168,12 +168,7 @@ it.each(["failed", "ended"] as const)(
   "a browser that connects after the chat %s gets New chat, not a live composer",
   (state) => {
     const h = setup(state);
-    // Models a concluded chat in `previous` with no current one. No server path sends that shape today.
-    h.store.set(snapshotAtom, (s) => ({
-      ...s,
-      session: null,
-      previous: { session: { ...s.session!, state }, turns: [] },
-    }));
+    h.store.set(snapshotAtom, (s) => ({ ...s, session: { ...s.session!, state } }));
     mount(h.store);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByRole("button", { name: "Start a new chat" })).toBeTruthy();

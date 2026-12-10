@@ -42,9 +42,10 @@ on, so the session can tell too.
 ## Taking a passage into chat
 
 Any number of passages, from either mode and from several documents, can be attached before one
-message is sent. Attaching never starts a session; sending does. When no chat is running, the
-first message with its attachments starts a refinement session with that message as its opening
-message (section 08, "Starting a chat"), and the sending browser takes authoring. A first message
+message is sent. Attaching never starts a session; sending does. Attachments join the draft of the chat the panel
+shows, or of the feature's new chat. The first message of a new chat, with its attachments, starts
+a refinement session with that message as its opening message (section 08, "Starting a chat"),
+and the sending browser takes authoring when nobody holds it. A first message
 carrying a findings chip starts a findings chat instead ("Triaging findings").
 
 The reviewer does not need to say where the passage is; the attachment says it. They write what

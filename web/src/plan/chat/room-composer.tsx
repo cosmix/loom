@@ -182,7 +182,7 @@ function RoomTools({
 }: Pick<RoomBoxProps, "chat" | "target" | "submission" | "foot"> & { asks: boolean }) {
   return (
     <div className="chat-composer-actions chat-room-tools">
-      <RoomAttach target={target} />
+      <RoomAttach target={target} reasonId={foot} />
       {chat && <RoomStop chat={chat} />}
       <DisabledReason
         reason={submission.reason}

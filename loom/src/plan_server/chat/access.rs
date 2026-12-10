@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::plan_session::bridge::Bridge;
 use crate::plan_session::kind::SessionDir;
 
 use super::{lock, starter_of, ChatState};
@@ -27,10 +28,14 @@ enum SessionTarget {
 
 /// Live chats with their own catalogues, drafts and controls.
 pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
+    ctx.services()
+        .bridge()
+        .map_or_else(Vec::new, |bridge| running_of(&bridge))
+}
+
+/// The ids of `bridge`'s chats that are reserved or run: no background session, none ended.
+pub(super) fn running_of(bridge: &Bridge) -> Vec<String> {
     use crate::plan_session::model::SessionState;
-    let Some(bridge) = ctx.services().bridge() else {
-        return Vec::new();
-    };
     bridge
         .sessions()
         .into_iter()

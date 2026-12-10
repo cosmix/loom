@@ -471,7 +471,9 @@ per turn: a second Escape at an idle prompt opens Claude Code's rewind picker.
 | First Ctrl-C or SIGTERM                 | closing write for every live session, all at once             | stays open; there after the restart        |
 | Crash, then the next `loom plan`        | a chat's session is torn down; another gets the closing write | stays open, says a restart interrupted it  |
 
-New chat and accepting an offer end no chat of a feature.
+New chat and accepting an offer end no chat of a feature. A session outside a feature's chats
+gets the same closing write at the grace period, a pressure run and a server stop, then ends:
+it has no chat to stay open.
 
 A closing write waits for any running turn to reach Idle and accepts no new message. When it
 comes from the grace period, a pressure run or a server stop, it also denies every pending and
@@ -616,9 +618,10 @@ browser may send a first message, and takes authoring by doing so (section 02).
 
 Every message and every control names its chat or its session; a kickoff's confirm names the
 kickoff's own session, which is never a chat's. A message sent by session id to a chat's session
-is refused with "Use the room's composer.". A message that names no session is refused with "This
-message names no session.", a control that names neither a chat nor a session with "no chat is
-running", and one that names both with "This command names both a chat and a session.".
+is refused with "Use the room's composer.". `session` is a required field of a message and of a
+kickoff's confirm, so a frame without it does not parse and is refused as a bad frame. A control
+that names neither a chat nor a session is refused with "no chat is running", and one that names
+both with "This command names both a chat and a session.".
 
 ## Out of scope for this section
 

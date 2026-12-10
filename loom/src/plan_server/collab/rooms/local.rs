@@ -8,9 +8,11 @@ use std::sync::Arc;
 
 use anyhow::{ensure, Result};
 
+use super::refusal::client_text;
 use super::room;
 use crate::plan_server::authoring::Take;
 use crate::plan_server::chat::guidance::validate_feature;
+use crate::plan_server::chat::{give_back, take_authoring};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::NOT_FOUND_MESSAGE;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -56,29 +58,39 @@ pub(super) struct Actor {
 /// Who acts. Hosted: the signed-in person, whose role each command checks. Solo: any browser
 /// reads, a post takes free authoring, and every other command is the holder's.
 pub(super) fn actor(ctx: &PlanContext, conn: &ConnCtx, acts: Acts) -> Result<Actor, String> {
-    if ctx.is_hosted() {
-        let person = conn.person.clone().ok_or(NOT_FOUND_MESSAGE)?;
-        return Ok(Actor {
-            person,
-            took: false,
-        });
-    }
     let take = match acts {
         Acts::Read => None,
         Acts::Post => Some(Take::TakeIfFree),
         Acts::Control => Some(Take::HolderOnly),
     };
-    let mut took = false;
-    if let Some(take) = take {
-        let held = ctx.authoring().is_holder(&conn.browser);
-        ctx.require_authoring(&conn.browser, take)
-            .map_err(|refusal| ctx.refusal_message(&refusal))?;
-        took = acts == Acts::Post && !held;
+    let took = match take {
+        Some(take) => take_authoring(ctx, conn, take, None)?,
+        None => false,
+    };
+    let person = match ctx.is_hosted() {
+        true => conn.person.clone().ok_or(NOT_FOUND_MESSAGE)?,
+        false => Arc::new(author()),
+    };
+    Ok(Actor { person, took })
+}
+
+/// Run a post as the acting person. A solo post holds the start lock and takes free authoring
+/// before `run` stores anything, and gives it back unless `run` queued a chat for the worker. No
+/// other start's take lands in between (`chat::give_back`).
+pub(super) fn post_as_author(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    run: impl FnOnce(&Person) -> Result<Option<String>>,
+) -> Result<Option<String>, String> {
+    let _starting = (!ctx.is_hosted()).then(|| ctx.services().chat_state().starting());
+    let actor = actor(ctx, conn, Acts::Post)?;
+    let result = run(&actor.person);
+    if actor.took && !matches!(result, Ok(Some(_))) {
+        if let Some(bridge) = ctx.services().bridge() {
+            give_back(ctx, conn, &bridge, true);
+        }
     }
-    Ok(Actor {
-        person: Arc::new(author()),
-        took,
-    })
+    result.map_err(|error| client_text(&error))
 }
 
 fn author() -> Person {

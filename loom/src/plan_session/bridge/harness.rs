@@ -301,7 +301,6 @@ impl Harness {
             session: None,
             turns: Vec::new(),
             queue: Vec::new(),
-            previous: None,
         })
     }
 

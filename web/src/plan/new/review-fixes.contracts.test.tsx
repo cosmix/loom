@@ -60,7 +60,7 @@ function mount({ current, view, drafts, search = "", state = null }: Seed) {
   const store = storeFor();
   const socket = chatSocket();
   store.set(atoms.planSocketAtom, socket.socket);
-  store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session: current, turns: [], queue: [] });
   store.set(atoms.kickoffAtom, view);
   store.set(kickoffSessionAtom, null);
   store.set(atoms.projectAtom, { checklists: [], standalone: [], moves: [] });

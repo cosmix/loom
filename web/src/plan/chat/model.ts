@@ -23,7 +23,6 @@ import {
 import {
   applyRoomFrame,
   applySessionFrame,
-  emptySnapshot,
   installRoomPresence,
   screenChatSnapshotAtom,
   seedSessionSnapshotAtom,
@@ -56,11 +55,8 @@ export const queueReturnedAtom = atom<string[]>([]);
 export { contentOf, type PendingSend };
 
 /**
- * `known` is how many identical messages the current chat's transcript and queue already showed
- * when the send was issued, `knownPrevious` how many the previous chat showed (absent means
- * none). The send counts as delivered once more than that are shown in either place. They are
- * tracked apart because a snapshot may carry the previous chat beside the current one. No server
- * path sends one today (`chat_snapshot_of` sets `previous: None`).
+ * `known` is how many identical messages the chat's transcript and queue already showed when the
+ * send was issued (absent means none). The send counts as delivered once more than that are shown.
  * A queue entry carries text only, so a send with attachments cannot be matched to it by
  * identity: `knownQueuedIds` are the ids of the queued messages that had the send's text when it
  * was issued, and the send is queued while a text-matching entry outside that set waits. `queued`
@@ -70,7 +66,6 @@ export { contentOf, type PendingSend };
 export type UnconfirmedSend = PendingSend & {
   client_id: string;
   known?: number;
-  knownPrevious?: number;
   knownQueuedIds?: string[];
   queued?: boolean;
 };
@@ -119,7 +114,7 @@ type Pending = {
   send?: PendingSend;
   known: Known;
 };
-type Known = { current: number; previous: number; queued: string[] };
+type Known = { current: number; queued: string[] };
 const pendingCommands = new WeakMap<Store, Map<string, Pending>>();
 const pendingInterrupts = new WeakMap<Store, Set<string>>();
 
@@ -137,7 +132,7 @@ export function registerPending(
 ): Promise<CommandResult> {
   const commands = commandsFor(store);
   if (commands.has(clientId)) throw new Error(`Command already pending: ${clientId}`);
-  const none = { current: 0, previous: 0, queued: [] };
+  const none = { current: 0, queued: [] };
   const known = send ? knownCopies(store.get(snapshotAtom), send) : none;
   return new Promise((resolve, reject) => commands.set(clientId, { resolve, reject, send, known }));
 }
@@ -163,7 +158,6 @@ function markUnconfirmed(store: Store, clientId: string, send: PendingSend, know
     ...send,
     client_id: clientId,
     ...(known.current > 0 ? { known: known.current } : {}),
-    ...(known.previous > 0 ? { knownPrevious: known.previous } : {}),
     ...(known.queued.length > 0 ? { knownQueuedIds: known.queued } : {}),
   };
   store.set(unconfirmedSendsAtom, (sends) => [
@@ -196,12 +190,6 @@ export function resolvePending(store: Store, result: CommandResult): void {
   pending?.resolve(result);
 }
 
-function previousChat(state: ChatSnapshot): ChatSnapshot["previous"] {
-  return state.session && state.turns.length
-    ? { session: state.session, turns: state.turns }
-    : state.previous;
-}
-
 function updateTurn(state: ChatSnapshot, id: string, update: (turn: Turn) => Turn): ChatSnapshot {
   return { ...state, turns: state.turns.map((turn) => (turn.id === id ? update(turn) : turn)) };
 }
@@ -212,11 +200,7 @@ function applyDelta(state: ChatSnapshot, delta: ChatDelta): ChatSnapshot {
       // A `session` delta replaces only the session; the turns are kept.
       return { ...state, session: delta.session };
     case "turn_added":
-      return {
-        ...state,
-        turns: [...state.turns, delta.turn],
-        previous: delta.turn.items.length ? null : state.previous,
-      };
+      return { ...state, turns: [...state.turns, delta.turn] };
     case "turn_updated": {
       const {
         frame: _frame,
@@ -226,15 +210,11 @@ function applyDelta(state: ChatSnapshot, delta: ChatDelta): ChatSnapshot {
       } = delta as typeof delta & { frame?: string };
       return updateTurn(state, turn_id, (turn) => ({ ...turn, ...fields }));
     }
-    case "item_added": {
-      const next = updateTurn(state, delta.turn_id, (turn) => ({
+    case "item_added":
+      return updateTurn(state, delta.turn_id, (turn) => ({
         ...turn,
         items: [...turn.items, delta.item],
       }));
-      return state.turns.some((turn) => turn.id === delta.turn_id)
-        ? { ...next, previous: null }
-        : next;
-    }
     case "item_replaced":
       return updateTurn(state, delta.turn_id, (turn) => ({
         ...turn,
@@ -247,8 +227,6 @@ function applyDelta(state: ChatSnapshot, delta: ChatDelta): ChatSnapshot {
       }));
     case "queue":
       return { ...state, queue: delta.queue };
-    case "cleared":
-      return { ...emptySnapshot(), previous: previousChat(state) };
   }
 }
 
@@ -275,7 +253,6 @@ function knownCopies(snapshot: ChatSnapshot, send: PendingSend): Known {
   const key = messageIdentity(contentOf(send));
   return {
     current: shownCounts(snapshot.turns, snapshot.queue).get(key) ?? 0,
-    previous: shownCounts(snapshot.previous?.turns ?? []).get(key) ?? 0,
     queued: queuedIds(snapshot.queue, send.text),
   };
 }
@@ -290,15 +267,9 @@ function confirmSends(store: Store): void {
   if (!store.get(unconfirmedSendsAtom).length) return;
   const snapshot = store.get(snapshotAtom);
   const current = shownCounts(snapshot.turns, snapshot.queue);
-  const previous = shownCounts(snapshot.previous?.turns ?? []);
   const settle = (send: UnconfirmedSend): UnconfirmedSend[] => {
     const key = messageIdentity(contentOf(send));
-    if (
-      (current.get(key) ?? 0) > (send.known ?? 0) ||
-      (previous.get(key) ?? 0) > (send.knownPrevious ?? 0)
-    ) {
-      return [];
-    }
+    if ((current.get(key) ?? 0) > (send.known ?? 0)) return [];
     if (isQueued(send, snapshot.queue)) return [send.queued ? send : { ...send, queued: true }];
     return send.queued ? [] : [send];
   };

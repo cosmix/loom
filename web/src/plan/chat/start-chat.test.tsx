@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import brief from "@/plan/api/fixtures/session-brief.json";
@@ -11,7 +11,6 @@ import { startChat } from "./commands";
 import { focusComposerAtom } from "./composer-hooks";
 import { snapshotAtom } from "./model";
 import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
-import { SessionDivider } from "./session-divider";
 import { chatSheetOpenAtom } from "./sheet-state";
 import { clearedChatAtom, shownSessionAtom } from "./shown-session";
 import {
@@ -110,12 +109,7 @@ it("a seeded offer start sends the seed as the text of the start", async () => {
 it("new chat on a concluded chat sends no command and asks for an empty composer", async () => {
   const ended = { ...session, state: "ended" as const };
   const h = harness();
-  h.store.set(snapshotAtom, {
-    session: null,
-    turns: [],
-    queue: [],
-    previous: { session: ended, turns: [] },
-  });
+  h.store.set(snapshotAtom, { session: ended, turns: [], queue: [] });
   h.mount(<NewChatButton variant="concluded" />);
   expect(h.store.get(shownSessionAtom)?.id).toBe(ended.id);
   fireEvent.click(screen.getByRole("button", { name: "Start a new chat" }));
@@ -138,7 +132,7 @@ it("first message start", async () => {
   );
   h.result();
   await expect(pending).resolves.toMatchObject({ ok: true });
-  act(() => h.store.set(snapshotAtom, { session, turns: [], queue: [], previous: null }));
+  act(() => h.store.set(snapshotAtom, { session, turns: [], queue: [] }));
   h.mount(<StartingBrief session={session} />);
   expect(await screen.findByText(brief.display_name)).toBeTruthy();
 });
@@ -191,7 +185,6 @@ it("new chat on a live chat ends it and starts nothing", async () => {
       session: { ...current, state: "ending" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   expect(h.store.get(clearedChatAtom)).toBeNull();
@@ -200,7 +193,6 @@ it("new chat on a live chat ends it and starts nothing", async () => {
       session: { ...current, state: "ended" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   await waitFor(() => expect(h.store.get(clearedChatAtom)).toBe(current.id));
@@ -232,7 +224,6 @@ it("end current chat first", async () => {
       session: { ...current, state: "ended" },
       turns: [],
       queue: [],
-      previous: null,
     }),
   );
   await waitFor(() => expect(h.send).toHaveBeenCalledTimes(2));
@@ -286,16 +277,6 @@ it("viewer has no New chat, brief opens", async () => {
   expect(
     await within(dialog).findByText(/Write an implementation plan for the guidance engine/),
   ).toBeTruthy();
-});
-
-it("Chat ended at HH:MM", () => {
-  const ended = {
-    ...session,
-    state: "ended" as const,
-    state_since: new Date(2026, 9, 28, 14, 7).toISOString(),
-  };
-  render(<SessionDivider previous={{ session: ended, turns: [] }} next={null} />);
-  expect(screen.getByText("Chat ended at 14:07")).toBeTruthy();
 });
 
 it("brief retry stops after 30 tries", async () => {

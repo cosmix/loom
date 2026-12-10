@@ -61,7 +61,7 @@ export function playedSession() {
       type: "chat",
       frame: "session_snapshot",
       session_id: session.id,
-      snapshot: { session, turns, queue: [], previous: null },
+      snapshot: { session, turns, queue: [] },
     },
     background,
     { type: "commands", session: session.id, ...fixture("session-commands") },

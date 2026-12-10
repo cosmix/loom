@@ -9,7 +9,6 @@ use crate::plan_server::authoring::FreeReason;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_session::bridge::Bridge;
-use crate::plan_session::model::SessionState;
 
 /// A start that failed frees the authoring it took, unless a chat is reserved or runs by then
 /// (another tab of the same browser started one in between, and that chat keeps the hold), or a
@@ -64,7 +63,5 @@ fn release_unless_open(ctx: &PlanContext, bridge: &Bridge, leases: &AuthoringLea
 /// A chat is reserved or runs: the bridge lists a reserved chat while its start still runs its
 /// guidance.
 pub(super) fn chat_open(bridge: &Bridge) -> bool {
-    bridge.sessions().iter().any(|(_, kind, state)| {
-        !kind.is_background() && !matches!(state, SessionState::Ended | SessionState::Failed)
-    })
+    !super::access::running_of(bridge).is_empty()
 }

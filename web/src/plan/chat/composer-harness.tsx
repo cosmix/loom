@@ -46,7 +46,6 @@ function seed(store: Store, state: SessionState | null, viewer: boolean) {
     session: state ? { ...initial.session!, state } : null,
     turns: [],
     queue: [],
-    previous: null,
   });
 }
 

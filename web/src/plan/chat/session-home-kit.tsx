@@ -57,7 +57,6 @@ export function setup(path: string, current: SessionView | null, selected = offe
     session: current,
     turns: current ? wroteTurns : [],
     queue: [],
-    previous: null,
   });
   const router = createMemoryRouter(
     [

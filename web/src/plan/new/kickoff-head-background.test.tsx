@@ -35,7 +35,6 @@ function chat(state: string): Obj {
       session,
       turns: [],
       queue: [],
-      previous: null,
     }),
   };
 }

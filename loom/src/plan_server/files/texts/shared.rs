@@ -1,7 +1,7 @@
 //! The `shared` mark: a turn's changes are a diff of the whole project, so two turns that were
 //! open together both list a file only one of them may have written.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::{changes, TextStore, TurnId, TurnTexts, Turns};
@@ -11,6 +11,9 @@ use super::{changes, TextStore, TurnId, TurnTexts, Turns};
 pub(super) struct Overlap {
     /// The turns that were open at any moment while this one was.
     concurrent: HashSet<TurnId>,
+    /// The changed paths of each concurrent turn that ended while this one was open, copied at
+    /// that end: the turn itself may fall out of the kept turns before this one ends.
+    ended_peers: HashMap<TurnId, BTreeSet<PathBuf>>,
     /// The changed paths of this turn that one of those turns changed too.
     shared: BTreeSet<PathBuf>,
 }
@@ -34,28 +37,28 @@ impl Turns {
         }
     }
 
-    /// `turn` has ended: mark on both sides what it and an ended concurrent turn changed. A
-    /// concurrent turn still open is compared when it ends; one no longer kept is skipped.
+    /// `turn` has ended. Every concurrent turn that ended before it did so while `turn` was
+    /// open, and left its changed paths in `ended_peers`: mark on both sides what the two
+    /// changed (a peer no longer kept keeps no marks). Every concurrent turn still open gets
+    /// `turn`'s changed paths to compare against when it ends.
     pub(super) fn mark_shared(&mut self, turn: &TurnId) {
-        let Some(texts) = self.by_id.get(turn) else {
+        let Some(texts) = self.by_id.get_mut(turn) else {
             return;
         };
         let mine = changed_paths(texts);
-        let marks: Vec<(TurnId, Vec<PathBuf>)> = texts
-            .overlap
-            .concurrent
-            .iter()
-            .filter_map(|id| {
-                let other = self.by_id.get(id).filter(|other| other.ended)?;
-                let both = changed_paths(other).intersection(&mine).cloned().collect();
-                Some((id.clone(), both))
-            })
-            .collect();
-        for (other, paths) in marks {
-            for id in [turn, &other] {
+        let peers = std::mem::take(&mut texts.overlap.ended_peers);
+        let concurrent: Vec<TurnId> = texts.overlap.concurrent.iter().cloned().collect();
+        for (peer, theirs) in peers {
+            let both: Vec<PathBuf> = theirs.intersection(&mine).cloned().collect();
+            for id in [turn, &peer] {
                 if let Some(texts) = self.by_id.get_mut(id) {
-                    texts.overlap.shared.extend(paths.iter().cloned());
+                    texts.overlap.shared.extend(both.iter().cloned());
                 }
+            }
+        }
+        for id in concurrent {
+            if let Some(open) = self.by_id.get_mut(&id).filter(|open| !open.ended) {
+                open.overlap.ended_peers.insert(turn.clone(), mine.clone());
             }
         }
     }

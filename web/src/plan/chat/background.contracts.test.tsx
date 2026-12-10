@@ -44,7 +44,7 @@ function idleSnapshot(turns: Obj[] = []): Obj {
   const session = { ...base.session, state: "idle", holder: helloFixture.you.name, queued: 0 };
   return {
     type: "chat",
-    ...sessionSnapshotFrame({ ...base, session, turns, queue: [], previous: null }),
+    ...sessionSnapshotFrame({ ...base, session, turns, queue: [] }),
   };
 }
 

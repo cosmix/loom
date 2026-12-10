@@ -59,7 +59,7 @@ function harness(store = createStore()) {
   const { send } = fake;
   store.set(planSocketAtom, fake.socket);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   const receive = (type: string, frame: object) => fake.receive({ type, ...frame });
   const result = (index: number, error: string | null = null) => {
     const message = send.mock.calls[index]?.[0];
@@ -99,7 +99,7 @@ it("send while closed rejects and keeps the draft", async () => {
 
 it("sending without a socket rejects immediately", async () => {
   const store = createStore();
-  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [] });
   await expect(sendMessage(store, "Keep this")).rejects.toThrow(
     "Not connected; the message is kept",
   );
