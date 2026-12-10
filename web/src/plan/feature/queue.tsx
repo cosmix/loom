@@ -189,7 +189,7 @@ function RowStatus({ row, doc }: { row: QueueRow; doc: TeamDocument | null }) {
 /**
  * "Next" stands in for the button of a row whose offer the pace choice already draws, either
  * card's. While authoring is blocked a row draws no button, and while a team runs no row does:
- * the team owns the documents it queued, and the server runs one chat at a time.
+ * the team owns the documents it queued.
  */
 function RowAction({ row, drawn, held }: { row: QueueRow; drawn: string[]; held: boolean }) {
   const blocked = useAtomValue(authorBlockReasonAtom) !== null;

@@ -68,28 +68,23 @@ fn test_hosted_send_checks_the_session_it_names() {
     ctx.services()
         .chat_state()
         .retain_test_room("room-session", "c1");
-    let check = |person, session: Option<&str>| {
+    let check = |person, session: &str| {
         let send = ClientMessage::Chat(ChatCommand::Send {
             client_id: None,
-            session: session.map(str::to_owned),
+            session: session.to_owned(),
             text: "hello".into(),
             attachments: vec![],
         });
         check_command(ctx, &connection(ctx, person), &send)
     };
-    assert_eq!(check("bo", Some(&own)), Ok(()));
-    assert_eq!(check("ada", Some(&own)).unwrap_err(), "No feature here.");
-    assert_eq!(
-        check("bo", Some("unknown")).unwrap_err(),
-        "No feature here."
-    );
+    assert_eq!(check("bo", &own), Ok(()));
+    assert_eq!(check("ada", &own).unwrap_err(), "No feature here.");
+    assert_eq!(check("bo", "unknown").unwrap_err(), "No feature here.");
     for person in ["bo", "ada"] {
         assert_eq!(
-            check(person, Some("room-session")).unwrap_err(),
+            check(person, "room-session").unwrap_err(),
             "Use the room's composer."
         );
-        // The dispatcher refuses a message that names no session.
-        assert_eq!(check(person, None), Ok(()));
     }
     server.stop().unwrap();
 }

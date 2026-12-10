@@ -18,12 +18,7 @@ use crate::plan_session::scope::KickoffSize;
 /// A chat update or command result sent to a browser.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "frame", rename_all = "snake_case")]
-// The snapshot is sent once per connection; boxing it would change the pinned
-// `ChatFrame::Snapshot(ChatSnapshot)` constructor the bridge uses.
-#[allow(clippy::large_enum_variant)]
 pub enum ChatFrame {
-    Snapshot(ChatSnapshot),
-    Delta(ChatDelta),
     Session {
         session_id: String,
         delta: ChatDelta,
@@ -121,14 +116,12 @@ pub enum ChatCommand {
         text: String,
         attachments: Vec<AttachmentInput>,
         /// The session that takes the message; never a room's, which takes posts.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        session: Option<String>,
+        session: String,
     },
     ConfirmKickoff {
         client_id: Option<String>,
         /// The kickoff's own session.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        session: Option<String>,
+        session: String,
         size: KickoffSize,
         name: String,
     },
@@ -249,11 +242,11 @@ mod tests {
             client_id: Some("confirm-1".into()),
             size: KickoffSize::Feature,
             name: "demo".into(),
-            session: None,
+            session: "kickoff-1".into(),
         };
         let expected = json!({
             "command": "confirm_kickoff", "client_id": "confirm-1",
-            "size": "feature", "name": "demo"
+            "session": "kickoff-1", "size": "feature", "name": "demo"
         });
 
         assert_eq!(serde_json::to_value(&command).unwrap(), expected);
@@ -266,7 +259,7 @@ mod tests {
     #[test]
     fn confirm_kickoff_allows_an_omitted_client_id() {
         let command = serde_json::from_value::<ChatCommand>(json!({
-            "command": "confirm_kickoff", "size": "plan", "name": "demo"
+            "command": "confirm_kickoff", "session": "kickoff-1", "size": "plan", "name": "demo"
         }))
         .unwrap();
 
@@ -276,7 +269,7 @@ mod tests {
                 client_id: None,
                 size: KickoffSize::Plan,
                 name: "demo".into(),
-                session: None,
+                session: "kickoff-1".into(),
             }
         );
     }
@@ -284,7 +277,8 @@ mod tests {
     #[test]
     fn confirm_kickoff_rejects_unknown_fields() {
         assert!(serde_json::from_value::<ChatCommand>(json!({
-            "command": "confirm_kickoff", "size": "feature", "name": "demo", "extra": true
+            "command": "confirm_kickoff", "session": "kickoff-1", "size": "feature",
+            "name": "demo", "extra": true
         }))
         .is_err());
     }
@@ -292,9 +286,10 @@ mod tests {
     #[test]
     fn confirm_kickoff_requires_size_and_name() {
         for invalid in [
-            json!({"command": "confirm_kickoff", "name": "demo"}),
-            json!({"command": "confirm_kickoff", "size": "feature"}),
-            json!({"command": "confirm_kickoff", "size": "Feature", "name": "demo"}),
+            json!({"command": "confirm_kickoff", "session": "k", "name": "demo"}),
+            json!({"command": "confirm_kickoff", "session": "k", "size": "feature"}),
+            json!({"command": "confirm_kickoff", "session": "k", "size": "Feature", "name": "demo"}),
+            json!({"command": "confirm_kickoff", "size": "feature", "name": "demo"}),
         ] {
             assert!(serde_json::from_value::<ChatCommand>(invalid).is_err());
         }

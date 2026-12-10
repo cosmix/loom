@@ -13,7 +13,7 @@ use crate::plan_session::state::Input;
 impl Session {
     pub(super) fn on_prompt(&mut self, at: DateTime<Utc>, prompt: Option<&str>, step: &mut Step) {
         self.confirm_prompt(prompt, step);
-        let adopt = !step.rooms || self.flow.turn.confirmed.is_none();
+        let adopt = self.flow.turn.confirmed.is_none();
         // An unprompted turn may already be open from this prompt's transcript.
         if self.flow.turn.id.is_none() || self.flow.turn.prompted || !adopt {
             self.begin_turn(at, step);
@@ -23,7 +23,7 @@ impl Session {
 
     /// A transcript can confirm the paste before its hook or first assistant record.
     pub(super) fn open_confirmed_record(&mut self, line: &str, step: &mut Step) {
-        if !step.rooms || self.flow.turn.confirmed.is_none() {
+        if self.flow.turn.confirmed.is_none() {
             return;
         }
         let stamp = super::registry::stamp_of(line);

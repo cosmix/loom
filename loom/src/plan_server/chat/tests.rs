@@ -108,7 +108,7 @@ impl std::ops::Deref for FixtureBridge {
 }
 
 impl FixtureBridge {
-    pub(super) fn chat_session_id(&self) -> Option<String> {
+    pub(super) fn sole_session_id(&self) -> Option<String> {
         let mut chats = self
             .0
             .sessions()
@@ -124,9 +124,9 @@ impl FixtureBridge {
 
     /// The sole session's snapshot as the holder sees it, or with `holder` false as a
     /// read-only tab does; empty while no session runs.
-    pub(super) fn chat_snapshot(&self, holder: bool) -> ChatSnapshot {
+    pub(super) fn sole_snapshot(&self, holder: bool) -> ChatSnapshot {
         let own = self
-            .chat_session_id()
+            .sole_session_id()
             .and_then(|id| self.0.chat_snapshot_of(&id));
         let mut snapshot = own.unwrap_or(ChatSnapshot {
             session: None,
@@ -143,7 +143,7 @@ impl FixtureBridge {
         snapshot
     }
 
-    pub(super) fn subscribe_chat(&self, listener: Box<dyn Fn(&ChatDelta) + Send + Sync>) {
+    pub(super) fn on_chat_delta(&self, listener: Box<dyn Fn(&ChatDelta) + Send + Sync>) {
         self.0
             .subscribe_chat_sessions(Box::new(move |_, delta| listener(delta)));
     }
@@ -164,6 +164,11 @@ impl Fixture {
     }
 
     pub(super) fn with_mode(read_only: bool, hosted: bool) -> Fixture {
+        Self::with_cap(read_only, hosted, None)
+    }
+
+    /// [`Fixture::with_mode`] with `cap` Claude turns at once in place of the configured number.
+    pub(super) fn with_cap(read_only: bool, hosted: bool, cap: Option<u32>) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
         let root = fixture_root(tmp.path(), hosted);
         let (message, fix) = ("tmux is missing".into(), "install tmux".into());
@@ -190,6 +195,7 @@ impl Fixture {
             config.tick = Duration::from_millis(20);
             config.identity_interval = Duration::from_millis(100);
             config.final_write_bound = Duration::from_secs(5);
+            config.turn_cap = cap.unwrap_or(config.turn_cap);
         });
         let bridge = ctx.services().bridge().unwrap();
         let events: Arc<Mutex<Vec<BridgeEvent>>> = Arc::default();
@@ -239,7 +245,7 @@ impl Fixture {
     /// Start a New chat from `tab` and wait for its launch.
     pub(super) fn start(&self, tab: &Tab) -> LaunchSpec {
         assert_eq!(self.command(tab, start()), ok_result(), "start refused");
-        let id = wait_for("the chat", || self.bridge.chat_session_id());
+        let id = wait_for("the chat", || self.bridge.sole_session_id());
         self.launched(&id)
     }
     pub(super) fn launched(&self, id: &str) -> LaunchSpec {
@@ -368,7 +374,7 @@ pub(super) fn hosted_kickoff(person: &str) -> (Fixture, Tab, LaunchSpec) {
         attachments: Vec::new(),
     };
     assert_eq!(f.command(&tab, cmd), ok_result());
-    let s = f.launched(&f.bridge.chat_session_id().unwrap());
+    let s = f.launched(&f.bridge.sole_session_id().unwrap());
     (f, tab, s)
 }
 
@@ -400,7 +406,6 @@ fn test_running_commands_require_access_before_session_publication() {
     assert!(check_chat(&f, &bo, end(None)).is_err());
     let launch = f.start(&ada);
     let state = f.ctx.services().chat_state();
-    *super::lock(&state.published_chat) = None;
     assert!(check_chat(&f, &ada, end(Some(&launch.id))).is_ok());
     assert!(check_chat(&f, &bo, end(Some(&launch.id))).is_err());
     super::lock(&state.session_access).remove(&launch.id);
@@ -435,9 +440,7 @@ fn test_withdraw_selects_callers_kickoff_with_two_running() {
     let second = small_kickoff(&f, &cy);
     for (tab, other, id) in [(&bo, &cy, first), (&cy, &bo, second)] {
         let outcome = f.bridge.send(&id, "queued".into(), Vec::new()).unwrap();
-        let SendOutcome::Queued { queue_id } = outcome else {
-            panic!("opening still pending")
-        };
+        let SendOutcome::Queued { queue_id } = outcome;
         let cmd = ChatCommand::Withdraw {
             session: Some(id.clone()),
             chat: None,
@@ -537,7 +540,7 @@ fn test_confirm_small_plan_requires_creation_level() {
     assert!(check_chat(&f, &bo, small.clone()).is_ok());
     assert_eq!(f.command(&bo, small), ok_result());
     let confirm = ChatCommand::ConfirmKickoff {
-        session: f.bridge.chat_session_id(),
+        session: f.bridge.sole_session_id().unwrap(),
         client_id: None,
         size: KickoffSize::Plan,
         name: "fresh".into(),
@@ -561,7 +564,7 @@ fn test_unwritten_plan_stays_private_until_discovery() {
         .unwrap();
     let frame = PlanMessage::Chat(Box::new(ChatFrame::SessionSnapshot {
         session_id: launch.id.clone(),
-        snapshot: Box::new(f.bridge.chat_snapshot(false)),
+        snapshot: Box::new(f.bridge.sole_snapshot(false)),
     }));
     let interrupt = || ChatCommand::Interrupt {
         session: Some(launch.id.clone()),
@@ -613,7 +616,7 @@ pub(super) fn confirm_feature(f: &Fixture, tab: &Tab, name: &str) -> Value {
     f.command(
         tab,
         ChatCommand::ConfirmKickoff {
-            session: f.bridge.chat_session_id(),
+            session: f.bridge.sole_session_id().unwrap(),
             client_id: Some("c1".into()),
             size: KickoffSize::Feature,
             name: name.into(),
@@ -652,7 +655,7 @@ fn test_confirm_reserves_before_bridge_accepts_message() {
     let (f, tab, s) = hosted_kickoff("ada");
     let ctx = Arc::downgrade(&f.ctx);
     let (seen, received) = mpsc::channel();
-    f.bridge.subscribe_chat(Box::new(move |delta| {
+    f.bridge.on_chat_delta(Box::new(move |delta| {
         if let ChatDelta::Queue { queue } = delta {
             if queue
                 .iter()
@@ -733,7 +736,7 @@ fn test_continue_reserves_again_after_set_aside() {
         session: s.id.clone(),
     };
     assert_eq!(f.command(&tab, resume), ok_result());
-    let id = f.bridge.chat_session_id().unwrap();
+    let id = f.bridge.sole_session_id().unwrap();
     assert_ne!(id, s.id);
     let resumed = f.launched(&id);
     let SessionScope::Kickoff(kickoff) = scope::load(&resumed.dir, &DocsRoot::default()).unwrap()
@@ -808,7 +811,7 @@ fn queues(frames: &[Value], frame: &str) -> Vec<Value> {
 /// A message to the session `id`.
 fn send_to(id: &str, text: &str) -> ChatCommand {
     ChatCommand::Send {
-        session: Some(id.into()),
+        session: id.into(),
         client_id: Some("c1".into()),
         text: text.into(),
         attachments: Vec::new(),
@@ -1037,7 +1040,7 @@ fn test_session_frame_keeps_kickoff_scope_after_room_publishes() {
     let ada = named_tab(&f, "ada");
     let room = start_test_room(&f, &ada);
     wait_until("the room to publish after the kickoff", || {
-        super::lock(&f.ctx.services().chat_state().published_chat).as_ref() == Some(&room)
+        super::session_access(&f.ctx, &room).is_some_and(|access| access.feature.is_some())
     });
 
     let frame = ChatFrame::Session {

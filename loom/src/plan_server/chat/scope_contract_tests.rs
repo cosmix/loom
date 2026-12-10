@@ -117,26 +117,11 @@ fn assert_room_frames_take_their_chat_feature(f: &Fixture) {
     );
 }
 
-/// Solo frames keep their wire shape: neither names a session.
-fn assert_solo_frames_name_no_session() {
-    let solo = [
-        ChatFrame::Delta(item_delta()),
-        ChatFrame::Snapshot(fixture_snapshot()),
-    ];
-    for frame in &solo {
-        assert!(
-            !has_key(frame, "session_id"),
-            "a solo frame gained session_id: {frame:?}"
-        );
-    }
-}
-
 #[test]
 fn a_chat_frame_is_scoped_by_its_own_session() {
     let config = tempfile::tempdir().unwrap();
     let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
-    let f = Fixture::with_mode(false, true);
-    f.bridge.enable_rooms(2);
+    let f = Fixture::with_cap(false, true, Some(2));
     insert_room(&f);
     let s1 = start_room_session(&f);
     let s2 = start_kickoff(&f, &s1);
@@ -168,6 +153,4 @@ fn a_chat_frame_is_scoped_by_its_own_session() {
         snapshot: Box::new(fixture_snapshot()),
     };
     assert_eq!(scope(snapshot), bo, "an ended session keeps its scope");
-
-    assert_solo_frames_name_no_session();
 }

@@ -26,7 +26,7 @@ fn pasted_then_background_turn(prompt: &str) -> (Harness, Sess) {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
     let sent = h.bridge.send(&s.id, "A".to_owned(), Vec::new()).unwrap();
-    assert!(matches!(sent, SendOutcome::Delivering { .. }), "{sent:?}");
+    assert!(matches!(sent, SendOutcome::Queued { .. }), "{sent:?}");
     wait_until("A pasted", || h.sent(&s) == ["A"]);
     h.spool(&s, "UserPromptSubmit", json!({ "prompt": prompt }));
     h.wait_state(&s, SessionState::Working);

@@ -38,7 +38,7 @@ fn context_output_after_the_window_confirms_it_late_with_its_notice() {
     let s = h.idle(Authoring);
     assert!(matches!(
         send(&h, &s, "/context"),
-        SendOutcome::Delivering { .. }
+        SendOutcome::Queued { .. }
     ));
     let undelivered = [(Delivery::Undelivered, None)];
     wait_until("timed out", || users(&h, "/context") == undelivered);
@@ -147,7 +147,7 @@ fn a_task_notification_during_a_fork_settle_cancels_its_idle_and_opens_the_main_
     listed(&h, &s, &[]);
     assert!(matches!(
         send(&h, &s, "/probe-fork"),
-        SendOutcome::Delivering { .. }
+        SendOutcome::Queued { .. }
     ));
     wait_until("pasted", || h.sent(&s) == ["/probe-fork"]);
     h.spool(&s, "UserPromptSubmit", json!({"prompt": "/probe-fork"}));
@@ -191,7 +191,7 @@ fn two_identical_context_commands_confirm_one_each_in_order() {
     let s = h.idle(Authoring);
     assert!(matches!(
         send(&h, &s, "/context"),
-        SendOutcome::Delivering { .. }
+        SendOutcome::Queued { .. }
     ));
     assert!(matches!(
         send(&h, &s, "/context"),
@@ -242,7 +242,7 @@ fn a_slash_send_the_table_refuses_now_is_never_pasted() {
     settle();
     assert!(h.sent(&s).is_empty(), "{:?}", h.sent(&s));
     let skill = send(&h, &s, "/probe-personal x");
-    assert!(matches!(skill, SendOutcome::Delivering { .. }), "{skill:?}");
+    assert!(matches!(skill, SendOutcome::Queued { .. }), "{skill:?}");
 }
 
 #[test]

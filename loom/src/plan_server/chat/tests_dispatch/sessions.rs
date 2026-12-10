@@ -135,13 +135,6 @@ fn a_kickoff_confirm_names_its_session() {
     let tab = f.connect(&browser());
     let kickoff = launch(&f, &tab, "kickoff", None);
     let room = room_session(&f, None).unwrap();
-    let unnamed = ChatCommand::ConfirmKickoff {
-        session: None,
-        client_id: Some("c1".into()),
-        size: KickoffSize::Feature,
-        name: "fresh".into(),
-    };
-    assert_eq!(f.command(&tab, unnamed), refused("no chat is running"));
     let room_scope = std::fs::read(room.dir.scope()).ok();
 
     assert_eq!(

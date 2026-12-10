@@ -17,7 +17,7 @@ fn send(h: &Harness, s: &Sess, text: &str) -> SendOutcome {
 
 /// The delivery state of the latest user item with this text.
 pub(super) fn delivery(h: &Harness, text: &str) -> Option<Delivery> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let mut found = items.filter_map(|item| match item {
         Item::User {
@@ -34,7 +34,7 @@ pub(super) fn delivery(h: &Harness, text: &str) -> Option<Delivery> {
 fn a_send_while_idle_is_pasted_once_and_confirmed() {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
-    assert!(matches!(send(&h, &s, "A"), SendOutcome::Delivering { .. }));
+    assert!(matches!(send(&h, &s, "A"), SendOutcome::Queued { .. }));
     wait_until("A pasted", || h.sent(&s) == ["A"]);
     assert_eq!(delivery(&h, "A"), Some(Delivery::Sent));
     h.working(&s);
@@ -54,7 +54,7 @@ fn queued_messages_go_out_one_per_idle() {
     for text in ["B", "C"] {
         assert!(matches!(send(&h, &s, text), SendOutcome::Queued { .. }));
     }
-    assert_eq!(h.bridge.chat_snapshot(true).queue.len(), 2);
+    assert_eq!(h.chat().queue.len(), 2);
     h.spool(&s, "Stop", json!({}));
     wait_until("B", || h.sent(&s) == ["B"]);
     settle();
@@ -62,7 +62,7 @@ fn queued_messages_go_out_one_per_idle() {
     h.working(&s);
     h.spool(&s, "Stop", json!({}));
     wait_until("C", || h.sent(&s) == ["B", "C"]);
-    assert!(h.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(h.chat().queue.is_empty());
 }
 
 #[test]
@@ -73,14 +73,14 @@ fn a_turn_ended_by_stop_failure_delivers_the_next_queued_message() {
     assert!(matches!(send(&h, &s, "B"), SendOutcome::Queued { .. }));
     h.spool(&s, "StopFailure", json!({"error": "server_error"}));
     wait_until("B", || h.sent(&s) == ["B"]);
-    assert!(h.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(h.chat().queue.is_empty());
 }
 
 #[test]
 fn an_unconfirmed_paste_turns_undelivered_and_a_late_prompt_delivers_it() {
     let h = Harness::ready(|c| c.delivery_timeout = Duration::from_millis(400));
     let s = h.idle(Authoring);
-    assert!(matches!(send(&h, &s, "A"), SendOutcome::Delivering { .. }));
+    assert!(matches!(send(&h, &s, "A"), SendOutcome::Queued { .. }));
     assert!(matches!(send(&h, &s, "B"), SendOutcome::Queued { .. }));
     wait_until("A undelivered", || {
         delivery(&h, "A") == Some(Delivery::Undelivered)
@@ -101,10 +101,7 @@ fn an_unconfirmed_paste_turns_undelivered_and_a_late_prompt_delivers_it() {
 fn a_late_prompt_in_a_pasted_content_wrapper_delivers_its_message() {
     let h = Harness::ready(|c| c.delivery_timeout = Duration::from_millis(400));
     let s = h.idle(Authoring);
-    assert!(matches!(
-        send(&h, &s, "A b"),
-        SendOutcome::Delivering { .. }
-    ));
+    assert!(matches!(send(&h, &s, "A b"), SendOutcome::Queued { .. }));
     wait_until("A b undelivered", || {
         delivery(&h, "A b") == Some(Delivery::Undelivered)
     });
@@ -122,7 +119,7 @@ fn a_typed_pasted_content_wrapper_is_queued_and_shown_as_typed() {
     let s = h.idle(Authoring);
     h.working(&s);
     assert!(matches!(send(&h, &s, typed), SendOutcome::Queued { .. }));
-    let queued = h.bridge.chat_snapshot(true).queue;
+    let queued = h.chat().queue;
     assert_eq!(queued[0].text.as_deref(), Some(typed), "the queue entry");
     h.spool(&s, "Stop", json!({}));
     wait_until("pasted", || h.sent(&s) == [typed]);
@@ -191,12 +188,8 @@ fn withdraw_takes_back_a_queued_message_but_not_one_being_delivered() {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
     h.working(&s);
-    let SendOutcome::Queued { queue_id: first } = send(&h, &s, "A") else {
-        panic!("A was not queued");
-    };
-    let SendOutcome::Queued { queue_id: second } = send(&h, &s, "B") else {
-        panic!("B was not queued");
-    };
+    let SendOutcome::Queued { queue_id: first } = send(&h, &s, "A");
+    let SendOutcome::Queued { queue_id: second } = send(&h, &s, "B");
     h.spool(&s, "Stop", json!({}));
     wait_until("A", || h.sent(&s) == ["A"]);
     let refused = h.bridge.withdraw(&s.id, &first);
@@ -205,7 +198,7 @@ fn withdraw_takes_back_a_queued_message_but_not_one_being_delivered() {
         "{refused:?}"
     );
     h.bridge.withdraw(&s.id, &second).unwrap();
-    assert!(h.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(h.chat().queue.is_empty());
     h.working(&s);
     h.spool(&s, "Stop", json!({}));
     settle();
@@ -239,10 +232,14 @@ fn interrupt_needs_a_running_turn_and_presses_once() {
     assert_eq!(h.host.count(&press), 1, "two Escapes in one turn");
     h.record(&s, interrupted());
     h.wait_state(&s, SessionState::Idle);
-    h.working(&s);
     h.bridge
         .end(&s.id, EndMode::FinalWrite, EndCause::Holder)
         .unwrap();
+    wait_until("the closing message", || {
+        h.sent(&s).last().is_some_and(|text| text == CLOSING)
+    });
+    h.spool(&s, "UserPromptSubmit", json!({"prompt": CLOSING}));
+    settle();
     let ending = h.bridge.interrupt(&s.id);
     assert!(matches!(ending, Err(BridgeError::NotRunning)), "{ending:?}");
 }
@@ -281,7 +278,7 @@ fn an_interrupt_returns_a_message_accepted_at_idle_and_not_yet_pasted() {
     });
     h.bridge.flush();
     assert!(
-        matches!(sent, Some(Ok(SendOutcome::Delivering { .. }))),
+        matches!(sent, Some(Ok(SendOutcome::Queued { .. }))),
         "{sent:?}"
     );
     h.wait_state(&s, SessionState::Working);
@@ -294,7 +291,9 @@ fn an_interrupt_returns_a_message_accepted_at_idle_and_not_yet_pasted() {
         Vec::<String>::new(),
         "A was pasted at the interrupt's idle"
     );
-    assert_eq!(delivery(&h, "A"), Some(Delivery::Undelivered));
+    // A queued message has no item until it is pasted: it only goes back to the holder.
+    assert_eq!(delivery(&h, "A"), None);
+    assert!(h.chat().queue.is_empty());
 }
 
 #[test]
@@ -302,9 +301,7 @@ fn sends_and_withdrawals_are_refused_while_ending() {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
     h.working(&s);
-    let SendOutcome::Queued { queue_id } = send(&h, &s, "A") else {
-        panic!("A was not queued");
-    };
+    let SendOutcome::Queued { queue_id } = send(&h, &s, "A");
     assert_eq!(
         h.bridge
             .end(&s.id, EndMode::FinalWrite, EndCause::Holder)
@@ -326,7 +323,7 @@ fn a_compact_confirmed_by_its_session_start_lets_the_queue_go_on() {
     let s = h.idle(Authoring);
     assert!(matches!(
         send(&h, &s, "/compact keep it"),
-        SendOutcome::Delivering { .. }
+        SendOutcome::Queued { .. }
     ));
     wait_until("the compact", || h.sent(&s) == ["/compact keep it"]);
     assert!(matches!(send(&h, &s, "next"), SendOutcome::Queued { .. }));
@@ -362,7 +359,7 @@ fn a_sent_message_is_one_item_after_delivery() {
     let text = "Make this a feature instead.";
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
-    assert!(matches!(send(&h, &s, text), SendOutcome::Delivering { .. }));
+    assert!(matches!(send(&h, &s, text), SendOutcome::Queued { .. }));
     wait_until("pasted", || h.sent(&s) == [text]);
     // The hook confirms the paste before Claude Code writes the user record.
     h.spool(&s, "UserPromptSubmit", json!({"prompt": text}));
@@ -377,11 +374,11 @@ fn a_sent_message_is_one_item_after_delivery() {
     h.record(&s, user);
     h.record(&s, reply);
     wait_until("the reply", || {
-        let turns = h.bridge.chat_snapshot(true).turns;
+        let turns = h.chat().turns;
         let mut items = turns.iter().flat_map(|turn| &turn.items);
         items.any(|item| matches!(item, Item::Text { markdown, .. } if markdown == "Done."))
     });
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let shown = turns.iter().flat_map(|turn| &turn.items);
     let users = shown.filter(|item| matches!(item, Item::User { text: t, .. } if t == text));
     assert_eq!(users.count(), 1, "the message shows once");

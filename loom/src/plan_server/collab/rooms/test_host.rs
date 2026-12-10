@@ -129,7 +129,6 @@ pub(crate) fn fixture() -> Result<Fixture> {
         .is_ok());
     let host = Arc::new(Host::default());
     let bridge = Bridge::new(bridge_config(&ctx, runtime), host.clone(), None);
-    bridge.enable_rooms(1);
     bridge.recover();
     Ok((tmp, Arc::new(ctx), bridge, host))
 }
@@ -152,6 +151,7 @@ fn bridge_config(ctx: &PlanContext, runtime: RuntimePaths) -> BridgeConfig {
         fetch_policy: Default::default(),
         closing_write_on_recovery: !ctx.is_hosted(),
         standing_host_grants: !ctx.is_hosted(),
+        turn_cap: 1,
     }
 }
 

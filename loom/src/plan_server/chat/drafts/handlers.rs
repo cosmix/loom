@@ -165,9 +165,9 @@ mod tests {
         let legacy_file: Value = serde_json::from_slice(&legacy_bytes).unwrap();
         assert!(legacy_file.get("starter").is_none());
         // The context's ChatState has no in-memory starter for either draft.
-        let access = session_access(&ctx, Some(SESSION)).unwrap();
+        let access = session_access(&ctx, SESSION).unwrap();
         assert_eq!(access.starter, Some(starter));
-        assert!(session_access(&ctx, Some(LEGACY)).is_none());
+        assert!(session_access(&ctx, LEGACY).is_none());
 
         let path = format!("{DETAIL_PREFIX}{SESSION}");
         let own = request(&ctx, "ada", &path);

@@ -30,7 +30,7 @@ fn a_start_without_a_claude_binary_is_refused_before_any_record_exists() {
 }
 
 fn notice_texts(h: &Harness) -> Vec<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     items
         .filter_map(|item| match item {

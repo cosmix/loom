@@ -62,7 +62,7 @@ fn a_scope_write_failure_refuses_kickoff_and_team_starts() {
         };
 
         assert!(error.contains("scope.json"), "{error}");
-        assert!(f.bridge.chat_session_id().is_none());
+        assert!(f.bridge.sole_session_id().is_none());
         assert!(f.ctx.authoring().holder().is_none());
         let state = f.ctx.services().chat_state();
         assert!(lock(&state.team).is_none());
@@ -171,7 +171,7 @@ fn scope_creation_waits_for_the_provider_and_precedes_launch() {
         assert_eq!(starting.join().unwrap(), ok_result());
     });
 
-    let id = wait_for("the chat", || f.bridge.chat_session_id());
+    let id = wait_for("the chat", || f.bridge.sole_session_id());
     let s = f.launched(&id);
     assert!(matches!(
         scope::load(&s.dir, &DocsRoot::default()).unwrap(),

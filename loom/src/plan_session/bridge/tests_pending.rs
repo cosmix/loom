@@ -90,7 +90,7 @@ fn a_send_that_cannot_be_saved_is_refused() {
     let sent = h.bridge.send(&s.id, TEXT.to_owned(), Vec::new());
 
     assert!(matches!(sent, Err(BridgeError::Io(_))), "{sent:?}");
-    assert!(h.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(h.chat().queue.is_empty());
 }
 
 #[test]
@@ -99,9 +99,7 @@ fn a_withdrawn_message_leaves_the_file() {
     let s = h.idle(Authoring);
     h.working(&s);
     let sent = h.bridge.send(&s.id, TEXT.to_owned(), Vec::new()).unwrap();
-    let SendOutcome::Queued { queue_id } = sent else {
-        panic!("not queued: {sent:?}");
-    };
+    let SendOutcome::Queued { queue_id } = sent;
     assert_eq!(read_pending(&s.dir), [TEXT]);
 
     h.bridge.withdraw(&s.id, &queue_id).unwrap();
@@ -117,7 +115,7 @@ fn a_pasted_but_unconfirmed_message_is_returned_too() {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
     let sent = h.bridge.send(&s.id, TEXT.to_owned(), Vec::new()).unwrap();
-    assert!(matches!(sent, SendOutcome::Delivering { .. }), "{sent:?}");
+    assert!(matches!(sent, SendOutcome::Queued { .. }), "{sent:?}");
     wait_until("the paste", || {
         h.host.delivered(&s.socket).iter().any(|text| text == TEXT)
     });

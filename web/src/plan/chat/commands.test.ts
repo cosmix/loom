@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import commandFixtures from "@/plan/api/fixtures/chat-commands.json";
 import reviewFixtures from "@/plan/api/fixtures/review-suggestion.json";
 import briefFixture from "@/plan/api/fixtures/session-brief.json";
-import { chatCommandSchema } from "@/plan/api/schema-chat";
+import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
+import { chatCommandSchema, chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { AttachmentDraft } from "@/plan/attachments/types";
 import { reviewMessageSchema, suggestedPassageSchema } from "@/plan/api/schema-review";
 import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
@@ -48,6 +49,7 @@ const summary: AttachmentDraft = {
   restsOn: [{ path: "doc/product/section_10.md", anchor: "review" }],
   hash: "summary-hash",
 };
+const session = chatSnapshotSchema.parse(snapshotFixture).session!;
 const passage = suggestedPassageSchema.parse(reviewFixtures[0].passage);
 
 function harness(store = createStore()) {
@@ -57,6 +59,7 @@ function harness(store = createStore()) {
   const { send } = fake;
   store.set(planSocketAtom, fake.socket);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
+  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
   const receive = (type: string, frame: object) => fake.receive({ type, ...frame });
   const result = (index: number, error: string | null = null) => {
     const message = send.mock.calls[index]?.[0];
@@ -95,7 +98,9 @@ it("send while closed rejects and keeps the draft", async () => {
 });
 
 it("sending without a socket rejects immediately", async () => {
-  await expect(sendMessage(createStore(), "Keep this")).rejects.toThrow(
+  const store = createStore();
+  store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
+  await expect(sendMessage(store, "Keep this")).rejects.toThrow(
     "Not connected; the message is kept",
   );
 });
@@ -197,17 +202,18 @@ it("chat helpers send all command fields and resolve results by client_id", asyn
     }),
   ).toEqual([
     { type: "chat", command: "start", offer: "offer", text: "Start here", attachments },
-    { type: "chat", command: "send", text: "Next", attachments },
-    { type: "chat", command: "withdraw", queue_id: "queue" },
+    { type: "chat", command: "send", session: session.id, text: "Next", attachments },
+    { type: "chat", command: "withdraw", session: session.id, queue_id: "queue" },
     {
       type: "chat",
       command: "permission",
+      session: session.id,
       request_id: "request",
       allow: false,
       note: "Inspect first",
     },
-    { type: "chat", command: "interrupt" },
-    { type: "chat", command: "end" },
+    { type: "chat", command: "interrupt", session: session.id },
+    { type: "chat", command: "end", session: session.id },
   ]);
   result(5);
   result(3);

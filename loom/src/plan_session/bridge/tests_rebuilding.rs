@@ -8,7 +8,7 @@ use crate::plan_session::kind::SessionKind::Authoring;
 use crate::plan_session::model::ChatDelta;
 
 fn listed(h: &Harness, turn_id: &str) -> Vec<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let found = turns.into_iter().find(|turn| turn.id == turn_id);
     found.expect("the turn").summaries_rebuilding
 }
@@ -31,14 +31,7 @@ fn rebuilt_summary_ids_survive_a_snapshot_and_a_later_update_of_the_turn() {
     let h = Harness::ready(|_| {});
     let s = h.idle(Authoring);
     h.working(&s);
-    let turn_id = h
-        .bridge
-        .chat_snapshot(true)
-        .turns
-        .last()
-        .unwrap()
-        .id
-        .clone();
+    let turn_id = h.chat().turns.last().unwrap().id.clone();
     h.bridge
         .set_rebuilding(Some((&s.id, &turn_id)), vec!["a".to_owned()]);
     assert_eq!(published(&h, &turn_id).last(), Some(&vec!["a".to_owned()]));
@@ -54,18 +47,17 @@ fn rebuilt_summary_ids_survive_a_snapshot_and_a_later_update_of_the_turn() {
     assert_eq!(
         listed(&h, &turn_id),
         ["a"],
-        "None named the single chat's turn"
+        "a call naming no turn changed one"
     );
     h.bridge
         .set_rebuilding(Some((&s.id, "t999")), vec!["c".to_owned()]);
     assert_eq!(listed(&h, &turn_id), ["a"], "an unknown turn changed one");
 }
 
-/// Rooms mode: the ids reach the named session's own stream and snapshot, and no other.
+/// The ids reach the named session's own stream and snapshot, and no other.
 #[test]
 fn a_rebuild_is_attributed_to_its_own_session_in_rooms_mode() {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(2);
+    let h = Harness::ready(|c| c.turn_cap = 2);
     let session_deltas: Arc<Mutex<Vec<(String, ChatDelta)>>> = Arc::default();
     let seen = session_deltas.clone();
     h.bridge

@@ -127,7 +127,7 @@ impl Session {
         &mut self,
         closing: Option<String>,
         step: &mut Step,
-        gate: Option<&mut TurnGate>,
+        gate: &mut TurnGate,
     ) -> Option<Paste> {
         // The next paste must not reach the pane before the last one's Enter.
         if !matches!(self.phase, Phase::Live) || self.flow.delivery.enter_due.is_some() {
@@ -150,7 +150,7 @@ impl Session {
         if delivering.sent_at.is_some() || !ready || (ending && !delivering.closing) {
             return None;
         }
-        if step.rooms && self.flow.turn.id.is_none() {
+        if self.flow.turn.id.is_none() {
             self.flow.turn.pressed = false;
         }
         delivering.sent_at = Some(Instant::now());
@@ -165,14 +165,10 @@ impl Session {
     }
 
     /// The opening first, then the queue head unless the queue waits (px-state-04, -08).
-    fn next_delivery(
-        &mut self,
-        step: &mut Step,
-        gate: Option<&mut TurnGate>,
-    ) -> Option<Delivering> {
+    fn next_delivery(&mut self, step: &mut Step, gate: &mut TurnGate) -> Option<Delivering> {
         if self.flow.ending.plan.is_some()
             || self.state() != SessionState::Idle
-            || (step.rooms && self.flow.turn.slot_required)
+            || self.flow.turn.slot_required
         {
             return None;
         }

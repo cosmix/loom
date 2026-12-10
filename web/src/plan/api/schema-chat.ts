@@ -260,12 +260,6 @@ export const commandResultSchema = z.strictObject({
 });
 
 // Rust's tagged newtype variants flatten the payload beside the frame tag.
-const [firstDelta, ...otherDeltas] = chatDeltaSchema.options;
-const deltaFrameSchema = z.discriminatedUnion("op", [
-  firstDelta.extend({ frame: z.literal("delta") }),
-  ...otherDeltas.map((schema) => schema.extend({ frame: z.literal("delta") })),
-]);
-const snapshotFrameSchema = chatSnapshotSchema.extend({ frame: z.literal("snapshot") });
 const resultFrameSchema = commandResultSchema.extend({ frame: z.literal("result") });
 const queueReturnedFrameSchema = z.strictObject({
   frame: z.literal("queue_returned"),
@@ -273,8 +267,6 @@ const queueReturnedFrameSchema = z.strictObject({
   cause: z.enum(["pressure", "recovery"]).optional(),
 });
 export const chatFrameSchema = z.discriminatedUnion("frame", [
-  snapshotFrameSchema,
-  deltaFrameSchema,
   resultFrameSchema,
   queueReturnedFrameSchema,
   z.lazy(() => hostedChatFrameSchema),
@@ -287,10 +279,8 @@ export const chatFrameSchema = z.discriminatedUnion("frame", [
  */
 const chatWire = { type: z.literal("chat") };
 export const chatMessageSchema = z.union([
-  snapshotFrameSchema.extend(chatWire),
   resultFrameSchema.extend(chatWire),
   queueReturnedFrameSchema.extend(chatWire),
-  ...deltaFrameSchema.options.map((delta) => delta.extend(chatWire)),
   z.lazy(() => hostedChatMessageSchema),
 ]);
 
@@ -312,14 +302,14 @@ const soloChatCommands = [
   z.strictObject({
     command: z.literal("send"),
     ...clientId,
-    ...sessionTarget,
+    session: z.string(),
     text: z.string(),
     attachments: z.array(anyAttachmentInputSchema),
   }),
   z.strictObject({
     command: z.literal("confirm_kickoff"),
     ...clientId,
-    ...sessionTarget,
+    session: z.string(),
     size: kickoffSizeSchema,
     name: z.string(),
   }),

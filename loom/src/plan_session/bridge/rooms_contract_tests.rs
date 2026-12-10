@@ -1,14 +1,13 @@
-//! Contracts of the bridge in rooms mode: several chat sessions at once, a turn cap counted in
+//! Contracts of the bridge: several chat sessions at once, a turn cap counted in
 //! running turns, a withdrawn waiting message that is never pasted, and every session
-//! publishing its own deltas under its id. A bridge that never called `enable_rooms` keeps
-//! today's rules.
+//! publishing its own deltas under its id. A background session publishes none.
 
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
 use super::fake_host::*;
-use super::{BridgeError, SendOutcome};
+use super::SendOutcome;
 use crate::plan_session::commands::CommandTable;
 use crate::plan_session::kind::SessionKind::{Authoring, Summary};
 use crate::plan_session::model::{ChatDelta, Item, SessionState};
@@ -23,9 +22,7 @@ const USAGE_CONTEXT: &str = include_str!(concat!(
 ));
 
 fn rooms(turn_cap: u32) -> Harness {
-    let h = Harness::ready(|_| {});
-    h.bridge.enable_rooms(turn_cap);
-    h
+    Harness::ready(|c| c.turn_cap = turn_cap)
 }
 
 fn running(h: &Harness) -> Vec<String> {
@@ -37,10 +34,9 @@ fn waiting(h: &Harness) -> Vec<String> {
 }
 
 fn send(h: &Harness, s: &Sess, text: &str) -> String {
-    match h.bridge.send(&s.id, text.to_owned(), Vec::new()).unwrap() {
-        SendOutcome::Delivering { item_id } => item_id,
-        SendOutcome::Queued { queue_id } => queue_id,
-    }
+    let outcome = h.bridge.send(&s.id, text.to_owned(), Vec::new()).unwrap();
+    let SendOutcome::Queued { queue_id } = outcome;
+    queue_id
 }
 
 /// The hook that confirms the paste of `text`: the session's turn starts.
@@ -121,22 +117,12 @@ fn say(h: &Harness, s: &Sess, message: &str, text: &str) {
 }
 
 #[test]
-fn concurrent_chats_only_in_hosted_mode() {
-    let hosted = rooms(4);
-    let (first, second) = (hosted.idle(Authoring), hosted.idle(Authoring));
+fn concurrent_chats_run_side_by_side() {
+    let h = rooms(4);
+    let (first, second) = (h.idle(Authoring), h.idle(Authoring));
     assert_ne!(first.id, second.id);
-    hosted.wait_state(&first, SessionState::Idle);
-    hosted.wait_state(&second, SessionState::Idle);
-
-    let solo = Harness::ready(|_| {});
-    solo.idle(Authoring);
-    let refused = solo
-        .bridge
-        .start_session(solo.request(Authoring, OPENING, false));
-    match refused {
-        Err(error @ BridgeError::Busy(_)) => assert_eq!(error.to_string(), "a chat is running"),
-        other => panic!("a second chat started on a solo bridge: {other:?}"),
-    }
+    h.wait_state(&first, SessionState::Idle);
+    h.wait_state(&second, SessionState::Idle);
 }
 
 #[test]
@@ -229,10 +215,10 @@ fn every_room_session_publishes_with_its_id() {
         })
         .collect();
     assert_eq!(texts, ["alpha text"]);
-    a_solo_chat_listener_hears_only_the_chat_session();
+    a_chat_listener_hears_no_background_session();
 }
 
-fn a_solo_chat_listener_hears_only_the_chat_session() {
+fn a_chat_listener_hears_no_background_session() {
     let h = Harness::ready(|_| {});
     let chat = h.idle(Authoring);
     let summary = h.start(Summary);
@@ -253,5 +239,5 @@ fn a_solo_chat_listener_hears_only_the_chat_session() {
     let leaked = deltas
         .iter()
         .any(|delta| text_of(delta) == Some("summary text"));
-    assert!(!leaked, "a solo chat listener heard a summary session");
+    assert!(!leaked, "a chat listener heard a summary session");
 }

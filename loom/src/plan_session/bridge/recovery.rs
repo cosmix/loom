@@ -255,12 +255,8 @@ impl Bridge {
         let restarted = Some((DenyReason::ServerStopping, RESTARTED));
         session.plan_end(EndMode::FinalWrite, EndCause::Draining, restarted);
         let mut inner = self.lock();
-        let chat = inner.chat.is_none() && !session.kind.is_background();
-        let rooms = inner.rooms.is_some();
-        if chat && !rooms {
-            inner.chat = Some(session.id.clone());
-        }
-        let mut step = Step::new(chat, rooms, self.config.standing_host_grants);
+        let chat = !session.kind.is_background();
+        let mut step = Step::new(chat, self.config.standing_host_grants);
         if !texts.is_empty() {
             let id = session.id.clone();
             step.event(BridgeEvent::InputReturned { id, texts });

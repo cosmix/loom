@@ -108,7 +108,7 @@ fn a_recovered_session_stays_with_its_feature_and_plan() {
     h.spool(&alive, "SessionStart", json!({"source": "startup"}));
     let report = h.bridge.recover();
     assert_eq!(report.closed.len(), 1);
-    let session = h.bridge.chat_snapshot(true).previous.unwrap().session;
+    let session = h.last_view(&alive.id).unwrap();
     assert_eq!(session.feature.as_deref(), Some("alpha"));
     assert_eq!(session.plan.as_deref(), Some("solo"));
 }
@@ -290,7 +290,7 @@ fn a_panicking_listener_stops_neither_recovery_nor_the_driver() {
 
 /// The card of `request`: its status and the rule credited with it.
 fn fetch_card(h: &Harness, request: &str) -> Option<(PermissionStatus, Option<FetchRule>)> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let mut items = turns.into_iter().flat_map(|turn| turn.items);
     items.find_map(|item| match item {
         Item::Permission {

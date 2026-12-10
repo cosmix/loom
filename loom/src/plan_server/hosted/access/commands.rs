@@ -128,9 +128,7 @@ fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
         | AllowSessionFetches { chat, session, .. }
         | AllowFetchHost { chat, session, .. }
         | AskFetchesAgain { chat, session, .. } => control(chat, session, ROOM_PROMPT, OWN_PROMPT),
-        Send { session, .. } => session
-            .as_deref()
-            .map_or(Ok(()), |id| check_send(ctx, person, id)),
+        Send { session, .. } => check_send(ctx, person, session),
         Start {
             feature,
             plan,
@@ -149,11 +147,7 @@ fn check_kickoff(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check
     use ChatCommand::*;
     let claude = |check: Check| check.and_then(|()| ctx.refuse_claude().map_err(str::to_owned));
     match cmd {
-        ConfirmKickoff { session, .. } => claude(
-            session
-                .as_deref()
-                .map_or(Ok(()), |id| check_confirm(ctx, person, id)),
-        ),
+        ConfirmKickoff { session, .. } => claude(check_confirm(ctx, person, session)),
         ContinueKickoff { session, .. } => claude(check_continue(ctx, person, session)),
         SetAsideKickoff { session, .. } => starter(person, chat::starter_of(ctx, session).as_ref()),
         DiscardKickoff {
@@ -209,7 +203,7 @@ fn require_session(
     action: Action,
     own: bool,
 ) -> Check {
-    chat::session_access(ctx, Some(id))
+    chat::session_access(ctx, id)
         .ok_or_else(missing)?
         .require(ctx, person, action, own)
         .map_err(|why| denied_text(&why).into())
@@ -224,7 +218,7 @@ fn check_send(ctx: &PlanContext, person: &Person, session: &str) -> Check {
 
 /// Only the kickoff's starter confirms it.
 fn check_confirm(ctx: &PlanContext, person: &Person, session: &str) -> Check {
-    let access = chat::session_access(ctx, Some(session)).ok_or_else(missing)?;
+    let access = chat::session_access(ctx, session).ok_or_else(missing)?;
     starter(person, access.starter.as_ref())?;
     require_creation(ctx, person)
 }

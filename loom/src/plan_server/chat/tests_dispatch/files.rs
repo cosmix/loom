@@ -57,7 +57,7 @@ fn a_file_is_delivered_by_path_and_the_chip_carries_no_path() {
     };
 
     assert_eq!(f.command(&tab, cmd), ok_result());
-    let id = super::wait_for("the typed chat", || f.bridge.chat_session_id());
+    let id = super::wait_for("the typed chat", || f.bridge.sole_session_id());
     let s = f.launched(&id);
     let item = opening(&f, &s);
     // The session reads its own staged copy; the shared store is outside its sandbox.
@@ -99,7 +99,7 @@ fn an_id_that_is_not_stored_is_refused_and_starts_nothing() {
             "{id}"
         );
     }
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }
 
 #[test]
@@ -113,5 +113,5 @@ fn files_count_toward_the_ten_attachment_cap() {
     let result = f.command(&tab, typed("look", inputs));
 
     assert_eq!(result, refused(InputRefusal::TooManyAttachments));
-    assert!(f.bridge.chat_session_id().is_none());
+    assert!(f.bridge.sole_session_id().is_none());
 }

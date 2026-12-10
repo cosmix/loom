@@ -221,9 +221,7 @@ fn assert_tags(fixture: &str, field: &str, expected: &[&str]) {
 fn chat_frame_variants_in_fixtures() {
     for frame in serde_json::from_str::<Vec<ChatFrame>>(FRAMES).unwrap() {
         match frame {
-            ChatFrame::Snapshot(_)
-            | ChatFrame::Delta(_)
-            | ChatFrame::Room(_)
+            ChatFrame::Room(_)
             | ChatFrame::Session { .. }
             | ChatFrame::SessionSnapshot { .. }
             | ChatFrame::Result(_)
@@ -234,8 +232,6 @@ fn chat_frame_variants_in_fixtures() {
         FRAMES,
         "frame",
         &[
-            "snapshot",
-            "delta",
             "session",
             "session_snapshot",
             "room",

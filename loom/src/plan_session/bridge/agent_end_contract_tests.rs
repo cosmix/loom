@@ -23,7 +23,7 @@ fn done_reply() -> String {
 }
 
 fn delivery(h: &Harness, text: &str) -> Option<Delivery> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let mut found = items.filter_map(|item| match item {
         Item::User {
@@ -51,13 +51,13 @@ fn deliver(h: &Harness, s: &Sess, text: &str) {
 
 fn user_turn(h: &Harness, s: &Sess, text: &str) {
     let sent = h.bridge.send(&s.id, text.to_owned(), Vec::new()).unwrap();
-    assert!(matches!(sent, SendOutcome::Delivering { .. }), "{sent:?}");
+    assert!(matches!(sent, SendOutcome::Queued { .. }), "{sent:?}");
     deliver(h, s, text);
 }
 
 /// The chat's assistant text items that hold `first`.
 fn shown_texts(h: &Harness, first: &str) -> usize {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.iter().flat_map(|turn| &turn.items);
     let texts = items
         .filter(|item| matches!(item, Item::Text { markdown, .. } if markdown.contains(first)));

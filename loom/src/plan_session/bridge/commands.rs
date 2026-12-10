@@ -26,7 +26,6 @@ pub(super) const PAUSING: &str = "the chat is pausing: a pressure run is startin
 /// What a step queued for the listeners, in order.
 pub(super) enum Out {
     Event(BridgeEvent),
-    Delta(Box<ChatDelta>),
     SessionDelta(String, Box<ChatDelta>),
 }
 
@@ -49,20 +48,18 @@ pub(super) enum Effect {
 pub(super) struct Step {
     pub(super) out: Vec<Out>,
     pub(super) effects: Vec<Effect>,
-    /// The session is the chat session: its deltas are published.
+    /// A chat session (no background one): its deltas are published.
     pub(super) chat: bool,
-    pub(super) rooms: bool,
     /// `BridgeConfig::standing_host_grants`: a fetch card may offer "Always allow <host>".
     pub(super) grants: bool,
 }
 
 impl Step {
-    pub(super) fn new(chat: bool, rooms: bool, grants: bool) -> Self {
+    pub(super) fn new(chat: bool, grants: bool) -> Self {
         Step {
             out: Vec::new(),
             effects: Vec::new(),
             chat,
-            rooms,
             grants,
         }
     }
@@ -141,8 +138,7 @@ impl Bridge {
             let gone = || BridgeError::Refused("the message is no longer queued".to_owned());
             let at = at.ok_or_else(gone)?;
             queue.remove(at);
-            if let Some(gate) = gate.filter(|_| at == 0 && session.flow.delivery.opening.is_none())
-            {
+            if at == 0 && session.flow.delivery.opening.is_none() {
                 gate.cancel_wait(id);
             }
             session.publish_queue(step);
@@ -298,20 +294,9 @@ impl Session {
         let busy = self.flow.delivery.delivering.is_some() || self.flow.delivery.opening.is_some();
         if idle && !waits && !busy && self.flow.delivery.queue.is_empty() {
             // Pasted at the next tick: the class check of a queued item at delivery, now.
-            let slash = match self.slash_of(&parse_unwrapped(&text).0) {
-                Some(Err(reason)) => return Err(BridgeError::Refused(reason)),
-                slash => slash.and_then(Result::ok),
-            };
-            if step.rooms {
-                return self.enqueue(text, attachments, step);
+            if let Some(Err(reason)) = self.slash_of(&parse_unwrapped(&text).0) {
+                return Err(BridgeError::Refused(reason));
             }
-            let mut delivering = self
-                .delivery(text, attachments, None, step)
-                .with_slash(slash);
-            let item_id = delivering.item_ids.first().cloned().unwrap_or_default();
-            delivering.send_id = Some(item_id.clone());
-            self.flow.delivery.delivering = Some(delivering);
-            return Ok(SendOutcome::Delivering { item_id });
         }
         self.enqueue(text, attachments, step)
     }
@@ -335,10 +320,8 @@ impl Session {
             user_text,
             attachments,
         };
-        // A room worker returns the timed-out head and explicitly hands off its successor.
-        if step.rooms {
-            self.flow.delivery.paused = false;
-        }
+        // The room worker returns the timed-out head and explicitly hands off its successor.
+        self.flow.delivery.paused = false;
         self.flow.delivery.queue.push_back(queued);
         self.publish_queue(step);
         Ok(SendOutcome::Queued { queue_id })

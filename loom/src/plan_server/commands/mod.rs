@@ -60,7 +60,7 @@ pub(super) fn check_session_read(
     let missing = || denied_response(&AccessDenied::NotFound);
     let person = req.person.as_deref().ok_or_else(missing)?;
     let id = id.ok_or_else(missing)?;
-    let session = session_access(req.ctx, Some(id)).ok_or_else(missing)?;
+    let session = session_access(req.ctx, id).ok_or_else(missing)?;
     session
         .require(req.ctx, person, Action::JoinChat, false)
         .map_err(|why| denied_response(&why))

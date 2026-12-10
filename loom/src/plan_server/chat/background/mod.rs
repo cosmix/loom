@@ -69,7 +69,7 @@ pub(super) fn published_event(ctx: &PlanContext, event: &BridgeEvent) {
     let emit = |message: &PlanMessage| ctx.hub().broadcast(message);
     match event {
         BridgeEvent::Background { id, tasks }
-            if !ctx.is_hosted() || super::session_access(ctx, Some(id)).is_some() =>
+            if !ctx.is_hosted() || super::session_access(ctx, id).is_some() =>
         {
             board.session_tasks(id, tasks.clone(), &emit);
         }

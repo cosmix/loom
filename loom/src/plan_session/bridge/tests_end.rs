@@ -20,8 +20,7 @@ use crate::process::IdentityStatus;
 mod close_bound;
 
 fn denial(h: &Harness, request: &str) -> Option<DenyReason> {
-    let previous = h.bridge.chat_snapshot(false).previous?;
-    let items = previous.turns.into_iter().flat_map(|turn| turn.items);
+    let items = h.published_items().into_iter();
     let mut reasons = items.filter_map(|item| match item {
         Item::Permission {
             request_id,
@@ -90,8 +89,7 @@ fn a_failed_record_and_teardown_after_the_spawn_keep_the_only_handle() {
     let teardowns = |h: &Harness| h.host.count(&Call::Teardown(s.socket.clone()));
     wait_until("a retry", || teardowns(&h) >= 2);
     assert_eq!(h.state(&s), Some(SessionState::Failed));
-    let previous = h.bridge.chat_snapshot(false).previous;
-    let failure = previous.and_then(|previous| previous.session.failure);
+    let failure = h.chat().session.and_then(|session| session.failure);
     assert_eq!(failure.map(|f| f.kind), Some(FailureKind::Spawn));
     let next = h.request(Authoring, OPENING, false);
     h.bridge.start_session(next).unwrap();
@@ -112,7 +110,7 @@ fn a_summary_session_ends_at_its_first_stop() {
     assert_eq!(h.host.count(&Call::Teardown(s.socket.clone())), 1);
     assert!(!s.dir.path().exists());
     assert!(
-        h.bridge.chat_snapshot(false).previous.is_none(),
+        h.deltas.lock().unwrap().is_empty(),
         "a summary showed in the chat"
     );
 }
@@ -260,14 +258,7 @@ fn a_failed_teardown_is_failed_keeps_its_files_and_retries_while_alive() {
     let teardowns = |h: &Harness| h.host.count(&Call::Teardown(s.socket.clone()));
     wait_until("a retry", || teardowns(&h) >= 2);
     assert_eq!(h.state(&s), Some(SessionState::Failed));
-    let failure = h
-        .bridge
-        .chat_snapshot(false)
-        .previous
-        .unwrap()
-        .session
-        .failure
-        .unwrap();
+    let failure = h.chat().session.unwrap().failure.unwrap();
     assert!(
         failure.message.starts_with("teardown failed"),
         "{failure:?}"
@@ -327,13 +318,7 @@ fn a_process_gone_while_ending_closes_without_a_failure() {
     h.host.set_identity(s.pid, IdentityStatus::Dead);
     wait_until("the end", || h.ended(&s.id) == Some(EndOutcome::TornDown));
     assert_eq!(h.state(&s), Some(SessionState::Ended));
-    let failure = h
-        .bridge
-        .chat_snapshot(false)
-        .previous
-        .unwrap()
-        .session
-        .failure;
+    let failure = h.last_view(&s.id).unwrap().failure;
     assert_eq!(failure, None);
 }
 
@@ -356,8 +341,7 @@ fn a_failed_opening_paste_fails_the_session_and_a_later_end_pastes_nothing() {
     wait_until("the failure", || {
         matches!(h.ended(&s.id), Some(EndOutcome::Failed(_)))
     });
-    let previous = h.bridge.chat_snapshot(false).previous;
-    let failure = previous.and_then(|previous| previous.session.failure);
+    let failure = h.chat().session.and_then(|session| session.failure);
     assert_eq!(failure.map(|f| f.kind), Some(FailureKind::Spawn));
     let end = h.bridge.end(&s.id, EndMode::FinalWrite, EndCause::Holder);
     assert!(end.is_err(), "{end:?}");
@@ -383,8 +367,7 @@ fn a_failed_spawn_fails_the_session_and_the_next_start_clears_its_directory() {
     wait_until("the failure", || {
         matches!(h.ended(&id), Some(EndOutcome::Failed(_)))
     });
-    let previous = h.bridge.chat_snapshot(false).previous;
-    let failure = previous.and_then(|previous| previous.session.failure);
+    let failure = h.chat().session.and_then(|session| session.failure);
     assert_eq!(failure.map(|f| f.kind), Some(FailureKind::Spawn));
     let dir = h.runtime.sessions.join(&id);
     assert!(dir.is_dir(), "the failed session's directory went");

@@ -6,9 +6,7 @@ use super::commands::{Out, Step};
 use super::session::{stamp, Queued, Session};
 use super::{guard, Bridge, BridgeEvent, SessionListener};
 use crate::plan_session::model::ChatSnapshot;
-use crate::plan_session::model::{
-    ChatDelta, EndedChat, QueuedMessage, SessionState, SessionView, Turn,
-};
+use crate::plan_session::model::{ChatDelta, QueuedMessage, SessionState, SessionView, Turn};
 use std::sync::Arc;
 
 /// A queued message's first line in the queue list.
@@ -111,14 +109,6 @@ impl Session {
         };
         self.flow.delivery.queue.iter().map(entry).collect()
     }
-
-    /// The chat's view of an ended authoring or pressure session.
-    pub(super) fn ended_chat(&self) -> EndedChat {
-        EndedChat {
-            session: self.view(),
-            turns: self.turns(),
-        }
-    }
 }
 
 fn first_line(text: &str) -> String {
@@ -128,12 +118,8 @@ fn first_line(text: &str) -> String {
 
 impl Step {
     fn delta(&mut self, id: &str, delta: ChatDelta) {
-        let delta = Box::new(delta);
-        self.out.push(if self.rooms {
-            Out::SessionDelta(id.to_owned(), delta)
-        } else {
-            Out::Delta(delta)
-        });
+        self.out
+            .push(Out::SessionDelta(id.to_owned(), Box::new(delta)));
     }
 }
 

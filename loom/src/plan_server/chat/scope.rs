@@ -6,25 +6,14 @@ use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::FrameScope;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::wire::chat::{ChatFrame, RoomFrame};
-use crate::plan_session::model::ChatDelta;
 
 pub(crate) fn chat_scope(ctx: &PlanContext, frame: &ChatFrame) -> FrameScope {
     match frame {
         ChatFrame::Session { session_id, .. } | ChatFrame::SessionSnapshot { session_id, .. } => {
-            session_scope(ctx, Some(session_id))
+            session_scope(ctx, session_id)
         }
         ChatFrame::Room(room) => room_scope(ctx, room),
-        ChatFrame::Snapshot(view) => match &view.session {
-            Some(session) => session_scope(ctx, Some(&session.id)),
-            // Legacy snapshots filter their previous chat separately for each viewer.
-            None if view.previous.is_some() => FrameScope::All,
-            None => FrameScope::Direct,
-        },
-        ChatFrame::Delta(ChatDelta::Cleared) => FrameScope::All,
-        ChatFrame::Delta(ChatDelta::Session { session }) => session_scope(ctx, Some(&session.id)),
-        ChatFrame::Delta(_) | ChatFrame::Result(_) | ChatFrame::QueueReturned { .. } => {
-            FrameScope::Direct
-        }
+        ChatFrame::Result(_) | ChatFrame::QueueReturned { .. } => FrameScope::Direct,
     }
 }
 
@@ -69,13 +58,11 @@ pub(crate) fn room_feature(ctx: &PlanContext, id: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn session_scope(ctx: &PlanContext, session: Option<&str>) -> FrameScope {
-    session
-        .and_then(|id| session_access(ctx, Some(id)))
-        .map_or_else(
-            || FrameScope::Paths(Vec::new()),
-            |access| access.frame_scope(ctx),
-        )
+pub(crate) fn session_scope(ctx: &PlanContext, session: &str) -> FrameScope {
+    session_access(ctx, session).map_or_else(
+        || FrameScope::Paths(Vec::new()),
+        |access| access.frame_scope(ctx),
+    )
 }
 
 pub(in crate::plan_server) fn person_scope(starter: Option<PersonId>) -> FrameScope {

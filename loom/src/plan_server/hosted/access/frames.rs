@@ -9,7 +9,6 @@ use crate::plan_server::chat;
 use crate::plan_server::concept::PageKey;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::{Person, PersonId};
-use crate::plan_server::wire::chat::ChatFrame;
 use crate::plan_server::wire::checklist::{ChecklistView, OfferView};
 use crate::plan_server::wire::concept::ConceptChanged;
 use crate::plan_server::wire::files::{FileTree, TreeEntry};
@@ -96,13 +95,13 @@ fn session_frame_scope(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
     match msg {
         Chat(frame) => chat::scope::chat_scope(ctx, frame),
         Kickoff(view) => {
-            let starter = chat::session_access(ctx, Some(&view.session)).and_then(|s| s.starter);
+            let starter = chat::session_access(ctx, &view.session).and_then(|s| s.starter);
             chat::scope::person_scope(starter)
         }
-        DraftTeam(view) => chat::scope::session_scope(ctx, Some(&view.session)),
-        SummaryTurnCost(view) => chat::scope::session_scope(ctx, Some(&view.session)),
+        DraftTeam(view) => chat::scope::session_scope(ctx, &view.session),
+        SummaryTurnCost(view) => chat::scope::session_scope(ctx, &view.session),
         Background { session, .. } | Commands { session, .. } => {
-            chat::scope::session_scope(ctx, Some(session))
+            chat::scope::session_scope(ctx, session)
         }
         // `scope_of` routes only the frames above here; anything else has no rewrite and drops.
         _ => FrameScope::PerConnection,
@@ -214,18 +213,7 @@ fn apply_scope(
     if !admitted(scope, visible, person) {
         return None;
     }
-    let mut result = msg.clone();
-    if let PlanMessage::Chat(frame) = &mut result {
-        if let ChatFrame::Snapshot(view) = &mut **frame {
-            if let Some(previous) = &view.previous {
-                let previous_scope = chat::scope::session_scope(ctx, Some(&previous.session.id));
-                if !admitted(&previous_scope, visible, person) {
-                    view.previous = None;
-                }
-            }
-        }
-    }
-    Some(result)
+    Some(msg.clone())
 }
 
 fn rewrite(

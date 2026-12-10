@@ -67,6 +67,8 @@ mod record_contract_tests;
 #[cfg(test)]
 mod rooms_contract_tests;
 #[cfg(test)]
+mod single_mode_contract_tests;
+#[cfg(test)]
 mod slash_contract_tests;
 #[cfg(test)]
 mod sort_capacity_contract_tests;
@@ -142,7 +144,7 @@ pub use self::recovery::{input_unsaved, RecoveredSession, RecoveryReport};
 use self::registry::{transcripts_of, Feeds};
 use self::session::Inner;
 use super::kind::SessionKind;
-use super::model::{ChangedFile, ChatDelta, ChatSnapshot, SessionState};
+use super::model::{ChangedFile, ChatDelta, SessionState};
 use super::web_fetch::FetchPolicyCell;
 use crate::planning::runtime::RuntimePaths;
 
@@ -172,6 +174,8 @@ pub struct BridgeConfig {
     pub closing_write_on_recovery: bool,
     /// A fetch permission card offers `Always allow <host>` (solo).
     pub standing_host_grants: bool,
+    /// Chat turns that run at once; zero is treated as one.
+    pub turn_cap: u32,
 }
 /// What subscribers hear about sessions.
 #[derive(Debug, Clone, PartialEq)]
@@ -262,7 +266,6 @@ pub enum EndCause {
 /// What `send` did with a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendOutcome {
-    Delivering { item_id: String },
     Queued { queue_id: String },
 }
 /// Turn boundaries recorded against the text store (plan 3); keys are `<session id>/<turn id>`.
@@ -291,7 +294,6 @@ pub struct Bridge {
     pins: Option<Arc<dyn TurnPins>>,
     inner: Mutex<Inner>,
     listeners: Mutex<Vec<Listener<BridgeEvent>>>,
-    chat_listeners: Mutex<Vec<Listener<ChatDelta>>>,
     session_listeners: Mutex<Vec<Arc<SessionListener>>>,
     flushing: AtomicBool,
     /// Orders `pending.json` writes; taken before the bridge lock, never inside it.
@@ -303,13 +305,13 @@ impl Bridge {
         host: Arc<dyn SessionHost>,
         pins: Option<Arc<dyn TurnPins>>,
     ) -> Arc<Bridge> {
+        let inner = Mutex::new(Inner::new(config.turn_cap));
         Arc::new(Bridge {
             config,
             host,
             pins,
-            inner: Mutex::new(Inner::new()),
+            inner,
             listeners: Mutex::default(),
-            chat_listeners: Mutex::default(),
             session_listeners: Mutex::default(),
             flushing: AtomicBool::new(false),
             pending_io: Mutex::new(()),
@@ -332,36 +334,6 @@ impl Bridge {
     /// panics misses only the event it panicked on.
     pub fn subscribe(&self, listener: Box<dyn Fn(&BridgeEvent) + Send + Sync>) {
         guard(&self.listeners).push(Arc::from(listener));
-    }
-    /// Hear every delta of the chat session. `Queue` deltas carry the queued texts: strip them
-    /// for anyone but the holder.
-    pub fn subscribe_chat(&self, listener: Box<dyn Fn(&ChatDelta) + Send + Sync>) {
-        guard(&self.chat_listeners).push(Arc::from(listener));
-    }
-    pub fn chat_snapshot(&self, for_holder: bool) -> ChatSnapshot {
-        let inner = self.lock();
-        let current = inner.chat.as_ref().and_then(|id| inner.sessions.get(id));
-        ChatSnapshot {
-            session: current.map(|session| session.view()),
-            turns: current.map(|session| session.turns()).unwrap_or_default(),
-            queue: current
-                .map(|session| session.queue_view(for_holder))
-                .unwrap_or_default(),
-            previous: inner.previous.clone(),
-        }
-    }
-    /// The authoring or pressure session shown in the chat.
-    pub fn chat_session_id(&self) -> Option<String> {
-        self.lock().chat.clone()
-    }
-    /// The chat session is Starting, Working or Permission.
-    pub fn turn_running(&self) -> bool {
-        let inner = self.lock();
-        let chat = inner.chat.as_ref().and_then(|id| inner.sessions.get(id));
-        matches!(
-            chat.map(|session| session.state()),
-            Some(SessionState::Starting | SessionState::Working | SessionState::Permission)
-        )
     }
     pub fn transcripts(&self, id: &str) -> Option<Transcripts> {
         let main = {

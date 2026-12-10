@@ -165,7 +165,8 @@ impl FakeSessions {
         found.map(|(_, kind, _)| kind.clone())
     }
 
-    /// End session `id` once: the snapshot names it as the previous chat, then `Ended`.
+    /// End session `id` once: it becomes `Ended`, and the snapshot lists it as `previous`, a shape the
+    /// real bridge never sends (`chat_snapshot_of` sets `previous: None`).
     fn finish(&self, id: &str, outcome: EndOutcome) {
         let kind = {
             let mut listed = self.listed.lock().unwrap();

@@ -88,7 +88,6 @@ pub(super) struct ChatState {
     pub(in crate::plan_server) text_pins: Slot<TextPins>,
     pub(in crate::plan_server) guidance: Slot<dyn GuidanceProvider>,
     session_access: Mutex<HashMap<String, SessionAccess>>,
-    published_chat: Mutex<Option<String>>,
     /// The bridge sessions of rooms this run's recovery made dormant: their input is already
     /// back in the room's queue.
     recovered_rooms: Mutex<HashSet<String>>,
@@ -149,11 +148,10 @@ pub(crate) fn install_with(
 ) -> bool {
     let state = Arc::clone(ctx.services().chat_state());
     state.guidance.set(guidance);
-    let mut config = bridge_config(ctx, &state);
+    let mut config = bridge_config(ctx, &state, room_install::turn_cap(ctx));
     config_overrides(&mut config);
     let runtime = config.runtime.clone();
     let bridge = Bridge::new(config, host, turn_pins(ctx));
-    bridge.enable_rooms(room_install::turn_cap(ctx));
     if !ctx.services().set_bridge(Arc::clone(&bridge)) {
         return false;
     }
@@ -198,16 +196,12 @@ fn follow_sessions(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, runtime: Runtim
             return;
         };
         lines::log_session(&bridge, &runtime, event, &descriptions);
-        let state = ctx.services().chat_state();
-        match event {
-            BridgeEvent::Ended { id, .. } => state.chat_ended(id),
-            // Inline: `input_unsaved` answers the thread that runs this listener.
-            BridgeEvent::InputReturned { id, texts }
-                if !lock(&state.recovered_rooms).contains(id) =>
-            {
+        // Inline: `input_unsaved` answers the thread that runs this listener.
+        if let BridgeEvent::InputReturned { id, texts } = event {
+            let state = ctx.services().chat_state();
+            if !lock(&state.recovered_rooms).contains(id) {
                 returned::input_returned(&ctx, state, texts);
             }
-            _ => {}
         }
     }));
 }

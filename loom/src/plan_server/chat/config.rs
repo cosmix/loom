@@ -4,7 +4,11 @@ use super::{ChatState, TextPins};
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::{BridgeConfig, TurnPins};
 
-pub(super) fn bridge_config(ctx: &PlanContext, state: &Arc<ChatState>) -> BridgeConfig {
+pub(super) fn bridge_config(
+    ctx: &PlanContext,
+    state: &Arc<ChatState>,
+    turn_cap: u32,
+) -> BridgeConfig {
     let loom_bin = std::env::current_exe().and_then(|exe| exe.canonicalize());
     let loom_bin = loom_bin.unwrap_or_else(|error| {
         tracing::warn!("chat sessions cannot run their hooks: no loom binary path: {error}");
@@ -12,6 +16,7 @@ pub(super) fn bridge_config(ctx: &PlanContext, state: &Arc<ChatState>) -> Bridge
     });
     let state = Arc::clone(state);
     BridgeConfig {
+        turn_cap,
         project_root: ctx.root().to_path_buf(),
         runtime: ctx.runtime().clone(),
         loom_bin,

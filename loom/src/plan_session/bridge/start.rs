@@ -8,7 +8,7 @@ use std::time::Instant;
 use anyhow::Context;
 use chrono::Utc;
 
-use super::commands::{Out, Step};
+use super::commands::Step;
 use super::host::{socket_name, LaunchSpec, TeardownFailed};
 use super::registry::{remove_session_dir, write_record, SessionRecord, SCHEMA};
 use super::session::{stamp, Opening, Phase, Recovery, Session};
@@ -21,7 +21,7 @@ use crate::fs::safe_fs::{
 use crate::plan_session::attachments::stage_files;
 use crate::plan_session::input::{check_delivered, sanitize};
 use crate::plan_session::kind::{SessionDir, SessionKind};
-use crate::plan_session::model::{ChatDelta, Failure, FailureKind, Origin};
+use crate::plan_session::model::{Failure, FailureKind, Origin};
 use crate::plan_session::state::Input;
 
 /// The start request's parts the session keeps.
@@ -79,7 +79,7 @@ impl Bridge {
         }
     }
 
-    /// Check the one-chat rules and insert the session as Preparing; hand back the
+    /// Check the capacity rules and insert the session as Preparing; hand back the
     /// directories of failed sessions, which a new start removes.
     fn reserve(
         &self,
@@ -147,18 +147,12 @@ impl Bridge {
         Ok(guidance)
     }
 
-    /// The session waits for the driver's launch; a chat session replaces the chat.
+    /// The session waits for the driver's launch.
     fn ready(&self, id: &str, guidance: LaunchGuidance, start: Start) {
         let mut inner = self.lock();
         let kind = inner.sessions.get(id).map(|session| session.kind.clone());
         let chat = kind.is_some_and(|kind| !kind.is_background());
-        let (rooms, grants) = (inner.rooms.is_some(), self.config.standing_host_grants);
-        let mut step = Step::new(chat, rooms, grants);
-        if chat && !step.rooms {
-            inner.previous = None;
-            inner.chat = Some(id.to_owned());
-            step.out.push(Out::Delta(Box::new(ChatDelta::Cleared)));
-        }
+        let mut step = Step::new(chat, self.config.standing_host_grants);
         if let Some(session) = inner.sessions.get_mut(id) {
             session.configure(guidance, start, &self.config);
             session.sync(&mut step);

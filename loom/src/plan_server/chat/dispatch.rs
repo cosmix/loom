@@ -37,7 +37,6 @@ const NO_MESSAGE: &str = "a chat starts with your first message";
 pub(super) const CLOSING: &str = "the chat is closing";
 /// A room takes posts and controls that name its chat, never its session.
 pub(super) const ROOM_COMPOSER: &str = "Use the room's composer.";
-const NO_SESSION: &str = "This message names no session.";
 
 /// The queued texts to hand back to the connection, or the error it is shown.
 pub(super) type Outcome = Result<Vec<String>, String>;
@@ -109,19 +108,13 @@ fn run(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) -> Outcome {
             text,
             attachments,
             ..
-        } => {
-            let session = session.ok_or(NO_SESSION)?;
-            send(ctx, conn, &session, &text, attachments)
-        }
+        } => send(ctx, conn, &session, &text, attachments),
         ChatCommand::ConfirmKickoff {
             session,
             size,
             name,
             ..
-        } => {
-            let session = session.ok_or(NO_CHAT)?;
-            kickoff_cmd::confirm(ctx, conn, &session, size, &name)
-        }
+        } => kickoff_cmd::confirm(ctx, conn, &session, size, &name),
         ChatCommand::SetAsideKickoff { session, now, .. } => {
             draft_cmd::set_aside(ctx, conn, &session, now)
         }
@@ -248,7 +241,7 @@ fn pressure_step(ctx: &PlanContext, session: &str) -> bool {
 
 /// Start an authoring chat, the provider writing its guidance into the session directory;
 /// the new session's id. The write grant is refreshed once the session runs, since a role change
-/// committed while the guidance ran found no running chat to update.
+/// committed while the guidance ran found no running session to update.
 pub(super) fn launch(
     ctx: &Arc<PlanContext>,
     conn: &ConnCtx,

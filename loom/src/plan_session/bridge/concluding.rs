@@ -10,8 +10,7 @@ use crate::plan_session::model::SessionState;
 use crate::plan_session::state::Input;
 
 impl Bridge {
-    /// Publish `Ended`, move an ended chat to `previous`; `keep` leaves the session listed in
-    /// that phase, `None` drops it. The pins of an open turn are ended after the lock, before
+    /// Publish `Ended`; `keep` leaves the session listed in that phase, `None` drops it. The pins of an open turn are ended after the lock, before
     /// the events go out: without that, the text store keeps the turn open and never marks
     /// the files it shares with an overlapping turn.
     pub(super) fn conclude(&self, id: &str, outcome: EndOutcome, keep: Option<Phase>) {
@@ -40,14 +39,10 @@ impl Bridge {
         outcome: EndOutcome,
         keep: Option<Phase>,
     ) -> Option<Option<String>> {
-        let chat = inner.chat.as_deref() == Some(id);
-        let rooms = inner.rooms.is_some();
-        if let Some(mode) = &mut inner.rooms {
-            mode.turn_gate.remove(id);
-        }
+        inner.turn_gate.remove(id);
         let session = inner.sessions.get_mut(id)?;
-        let published = chat || rooms && !session.kind.is_background();
-        let mut step = Step::new(published, rooms, self.config.standing_host_grants);
+        let chat = !session.kind.is_background();
+        let mut step = Step::new(chat, self.config.standing_host_grants);
         if !matches!(
             session.machine.state(),
             SessionState::Ended | SessionState::Failed
@@ -57,7 +52,6 @@ impl Bridge {
         }
         session.sync(&mut step);
         let open_turn = session.flow.turn.id.take();
-        let ended = chat.then(|| session.ended_chat());
         let transcript = session.transcript.clone();
         let kind = session.kind.clone();
         let cause = session.flow.ending.plan.as_ref().map(|plan| plan.cause);
@@ -72,10 +66,6 @@ impl Bridge {
             None => {
                 inner.sessions.remove(id);
             }
-        }
-        if chat {
-            inner.previous = ended;
-            inner.chat = None;
         }
         inner.remember_ended(id, transcript);
         inner.pins_ending += usize::from(open_turn.is_some());

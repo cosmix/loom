@@ -26,8 +26,8 @@ pub(super) fn write_initial(
     write_current(ctx, dir, || grant_for(ctx, starter))
 }
 
-/// Rewrite the running chat's grant from the roles and levels committed now. A chat whose
-/// starter is unknown may write nothing.
+/// `refresh` rewrites each authoring session's grant from the roles and levels committed now.
+/// A chat whose starter is unknown may write nothing.
 pub(crate) fn refresh(ctx: &PlanContext) {
     if !ctx.is_hosted() {
         return;
@@ -45,7 +45,7 @@ pub(crate) fn refresh(ctx: &PlanContext) {
 fn refresh_session(ctx: &PlanContext, id: &str) {
     let dir = SessionDir::new(ctx.runtime().sessions.join(id));
     let grant = || {
-        super::session_access(ctx, Some(id))
+        super::session_access(ctx, id)
             .and_then(|access| access.starter)
             .map_or_else(WriteGrant::default, |starter| grant_for(ctx, &starter))
     };

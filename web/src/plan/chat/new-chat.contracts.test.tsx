@@ -107,7 +107,10 @@ function hello(): Obj & { server: Obj } {
 
 type Previous = { session: Obj; turns: Obj[] };
 
-/** The snapshot of a session that is no room: a live `session`, or the concluded `previous`. */
+/**
+ * The snapshot of a session that is no room: a live `session`, or a concluded one in `previous`
+ * (no server path sends that shape today).
+ */
 function snapshot(session: Obj | null, turns: Obj[] = [], previous: Previous | null = null): Obj {
   const base = structuredClone(snapshotFixture);
   const view = { ...base, session, turns, queue: [], previous };

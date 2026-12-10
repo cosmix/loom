@@ -47,7 +47,7 @@ fn send(h: &Harness, s: &Sess, text: &str) -> SendOutcome {
 }
 
 fn info_notices(h: &Harness) -> Vec<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let notices = items.filter_map(|item| match item {
         Item::Notice {
@@ -83,7 +83,7 @@ fn a_queued_skill_whose_row_vanished_is_not_pasted() {
     wait_until("later pasted", || h.sent(&s) == ["later"]);
     settle();
     assert_eq!(h.sent(&s), ["later"], "the vanished skill was pasted");
-    assert!(h.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(h.chat().queue.is_empty());
     let notices = info_notices(&h);
     let dropped = notices.iter().any(|text| {
         text.contains("/probe-personal hi") && text.contains("Not in this session's command list")
@@ -110,10 +110,7 @@ fn a_local_command_holds_the_queue_until_it_settles() {
     let s = h.idle(Authoring);
     set_table(&h, &s, CommandTable::from_initialize(&initialize_rows(), 1));
     let context = send(&h, &s, "/context");
-    assert!(
-        matches!(context, SendOutcome::Delivering { .. }),
-        "{context:?}"
-    );
+    assert!(matches!(context, SendOutcome::Queued { .. }), "{context:?}");
     let hello = send(&h, &s, "hello");
     assert!(matches!(hello, SendOutcome::Queued { .. }), "{hello:?}");
     wait_until("/context pasted", || h.sent(&s) == ["/context"]);

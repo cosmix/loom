@@ -104,7 +104,7 @@ pub(super) fn discard_files_cmd(session: &str, delete_files: bool) -> ChatComman
 
 pub(super) fn start_kickoff(f: &Fixture, tab: &Tab, cmd: ChatCommand) -> LaunchSpec {
     assert_eq!(f.command(tab, cmd), ok_result());
-    let id = wait_for("the kickoff", || f.bridge.chat_session_id());
+    let id = wait_for("the kickoff", || f.bridge.sole_session_id());
     f.launched(&id)
 }
 
@@ -352,7 +352,7 @@ fn a_continued_draft_carries_its_name_size_and_attachments() {
 
     assert_eq!(f.command(&tab, continue_cmd(&s.id)), ok_result());
 
-    let id = wait_for("the continued kickoff", || f.bridge.chat_session_id());
+    let id = wait_for("the continued kickoff", || f.bridge.sole_session_id());
     assert_ne!(id, s.id);
     let seen = calls.calls.lock().unwrap().clone();
     assert_eq!(seen.len(), 1);

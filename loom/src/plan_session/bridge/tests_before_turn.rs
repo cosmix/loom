@@ -44,7 +44,7 @@ fn test_before_turn_allows_concurrent_bridge_calls() {
     h.spool(&s, "SessionStart", json!({"source": "startup"}));
     let feature = calls.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(feature.as_deref(), Some("alpha"));
-    assert_eq!(h.bridge.chat_session_id().as_deref(), Some(id.as_str()));
+    assert!(h.bridge.chat_snapshot_of(&id).is_some());
     release.send(()).unwrap();
     assert_eq!(result.recv_timeout(Duration::from_secs(5)).unwrap(), Ok(()));
     wait_until("opening paste", || h.host.delivered(&s.socket) == [OPENING]);

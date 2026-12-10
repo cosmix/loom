@@ -48,7 +48,7 @@ pub(super) fn send(h: &Harness, s: &Sess, text: &str) -> SendOutcome {
 
 /// Delivery and chip of every user item showing `text`.
 pub(super) fn users(h: &Harness, text: &str) -> Vec<(Delivery, Option<CommandRef>)> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let users = items.filter_map(|item| match item {
         Item::User {
@@ -69,7 +69,7 @@ pub(super) fn delivered(h: &Harness, text: &str) -> bool {
 }
 
 pub(super) fn info_notices(h: &Harness) -> Vec<String> {
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let items = turns.into_iter().flat_map(|turn| turn.items);
     let notices = items.filter_map(|item| match item {
         Item::Notice {
@@ -89,10 +89,7 @@ pub(super) fn turns_started(h: &Harness) -> usize {
 /// Paste `text` at once and wait for it in the pane.
 fn pasted(h: &Harness, s: &Sess, text: &str) {
     let outcome = send(h, s, text);
-    assert!(
-        matches!(outcome, SendOutcome::Delivering { .. }),
-        "{outcome:?}"
-    );
+    assert!(matches!(outcome, SendOutcome::Queued { .. }), "{outcome:?}");
     wait_until("the paste", || {
         h.sent(s).last().map(String::as_str) == Some(text)
     });
@@ -159,7 +156,7 @@ fn p2_skills_a_fork_skill_settles_into_idle_and_its_notification_opens_the_next_
         turns_started(&h) == before + 1
     });
     h.wait_state(&s, SessionState::Idle);
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let last = turns.last().unwrap();
     let reply = "The `/probe-fork` background agent finished and returned `FORK-OK`.";
     let answered = last
@@ -188,7 +185,7 @@ fn p2_usage_context_confirms_on_its_system_record_and_settles_its_own_turn() {
     wait_until("/context delivered", || {
         delivered(&h, "/context") && shown()
     });
-    let turns = h.bridge.chat_snapshot(true).turns;
+    let turns = h.chat().turns;
     let own = turns.last().unwrap();
     let notice = own.items.iter().find_map(|item| match item {
         Item::Notice { text, .. } if text.contains("Context Usage") => Some(text.clone()),
@@ -197,13 +194,7 @@ fn p2_usage_context_confirms_on_its_system_record_and_settles_its_own_turn() {
     let notice = notice.unwrap_or_else(|| panic!("no notice in the command's turn: {own:?}"));
     assert!(!notice.contains('\u{1b}'), "{notice:?}");
     assert!(own.open, "the command's turn closed before its settle");
-    let closed = || {
-        h.bridge
-            .chat_snapshot(true)
-            .turns
-            .last()
-            .is_some_and(|turn| !turn.open)
-    };
+    let closed = || h.chat().turns.last().is_some_and(|turn| !turn.open);
     wait_until("the settle closes the command's turn", closed);
     assert_eq!(h.state(&s), Some(SessionState::Idle));
 }

@@ -168,7 +168,7 @@ it.each(["failed", "ended"] as const)(
   "a browser that connects after the chat %s gets New chat, not a live composer",
   (state) => {
     const h = setup(state);
-    // The bridge moved the concluded chat to `previous`; a late browser receives no current one.
+    // Models a concluded chat in `previous` with no current one. No server path sends that shape today.
     h.store.set(snapshotAtom, (s) => ({
       ...s,
       session: null,

@@ -103,7 +103,7 @@ pub(super) fn within_limits(shape: &KickoffShape) -> bool {
     sanitize(shape.clone()) == *shape
 }
 
-/// Latest taking-shape state of the running chat.
+/// Latest taking-shape state of the session that last fed it.
 ///
 /// `current` holds the agent's shape as parsed, with the size the session started with written
 /// over the agent's own, so `observe` can tell a repeated block from a new one. The size is the

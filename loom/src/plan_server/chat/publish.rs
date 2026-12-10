@@ -94,7 +94,7 @@ fn session_snapshots(ctx: &PlanContext, bridge: &Bridge, browser: &BrowserId) ->
         .sessions()
         .into_iter()
         .filter(|(id, _, _)| {
-            (!ctx.is_hosted() || session_access(ctx, Some(id)).is_some())
+            (!ctx.is_hosted() || session_access(ctx, id).is_some())
                 && rooms::room_for_session(ctx, id).is_none()
         })
         .filter_map(|(id, _, _)| {

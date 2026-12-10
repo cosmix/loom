@@ -34,7 +34,7 @@ fn a_findings_chip_drops_the_offer_and_marks_the_generated_opening() {
     };
 
     assert_eq!(f.command(&tab, cmd), ok_result());
-    let id = wait_for("the findings chat", || f.bridge.chat_session_id());
+    let id = wait_for("the findings chat", || f.bridge.sole_session_id());
     let item = opening(&f, &f.launched(&id));
 
     let calls = guidance.calls.lock().unwrap().clone();

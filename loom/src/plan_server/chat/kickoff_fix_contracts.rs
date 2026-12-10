@@ -49,7 +49,7 @@ fn discard(session: &str, delete_files: bool) -> ChatCommand {
 
 fn confirm(session: &str, size: KickoffSize, name: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
-        session: Some(session.into()),
+        session: session.into(),
         client_id: Some("c1".into()),
         size,
         name: name.into(),
@@ -71,7 +71,7 @@ fn refused(error: impl ToString) -> Value {
 /// A kickoff started from `offer`; the session waits for its opening.
 fn launch(f: &Fixture, tab: &Tab, offer: &str) -> LaunchSpec {
     assert_eq!(f.command(tab, cmd_start(offer)), ok_result());
-    let id = wait_for("the chat", || f.bridge.chat_session_id());
+    let id = wait_for("the chat", || f.bridge.sole_session_id());
     f.launched(&id)
 }
 
@@ -213,7 +213,7 @@ fn set_aside_unconfirmed_ends_at_once() {
     let s = launch(&f, &tab, "kickoff");
     working(&f, &s);
     let message = ChatCommand::Send {
-        session: Some(s.id.clone()),
+        session: s.id.clone(),
         client_id: Some("c1".into()),
         text: "an idea".into(),
         attachments: Vec::new(),
@@ -282,7 +282,7 @@ fn continue_resumes_grant_for_existing_target() {
 
     assert_eq!(f.command(&tab, continue_cmd(SESSION)), ok_result());
 
-    let id = wait_for("the continuation", || f.bridge.chat_session_id());
+    let id = wait_for("the continuation", || f.bridge.sole_session_id());
     let kickoff = kickoff_scope(&f.launched(&id));
     let grant = KickoffGrant {
         size: KickoffSize::Plan,

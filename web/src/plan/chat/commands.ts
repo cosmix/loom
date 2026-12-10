@@ -7,6 +7,7 @@ import type {
   FileAttachmentInput,
   FindingsAttachmentInput,
 } from "@/plan/api/schema-chat";
+import type { KickoffSize } from "@/plan/api/schema-kickoff";
 import type { RoomCommand } from "@/plan/api/schema-rooms";
 import type { connectPlanSocket } from "@/plan/api/socket";
 import type {
@@ -208,11 +209,14 @@ export function sendChatCommand(store: Store, request: ChatRequest): Promise<Com
   return dispatch(store, { ...request, type: "chat" });
 }
 
+/** The server's wording for a command that names no session. */
+const NO_CHAT = "no chat is running";
+
 /**
  * The session the panel shows, as a session control names it. With none to name the control goes
  * unnamed and the server refuses it.
  */
-export function panelSessionTarget(store: Store): { session?: string } {
+function panelSessionTarget(store: Store): { session?: string } {
   const session = store.get(sessionAtom)?.id;
   return session === undefined ? {} : { session };
 }
@@ -221,7 +225,6 @@ type SessionControl = Extract<
   ChatRequest,
   {
     command:
-      | "send"
       | "withdraw"
       | "permission"
       | "allow_session_fetches"
@@ -234,6 +237,19 @@ type SessionControl = Extract<
 
 function sendSessionControl(store: Store, control: SessionControl): Promise<CommandResult> {
   return sendChatCommand(store, { ...control, ...panelSessionTarget(store) });
+}
+
+/**
+ * For the commands that must name a session: with none shown, nothing is sent and the command is
+ * refused here.
+ */
+function sendNamed(
+  store: Store,
+  request: (session: string) => ChatRequest,
+): Promise<CommandResult> {
+  const session = store.get(sessionAtom)?.id;
+  if (session === undefined) return Promise.reject(new Error(NO_CHAT));
+  return sendChatCommand(store, request(session));
 }
 
 export function startChat(
@@ -255,7 +271,11 @@ export function startChat(
 }
 
 export function sendMessage(store: Store, text: string, attachments: AnyAttachmentInput[] = []) {
-  return sendSessionControl(store, { command: "send", text, attachments });
+  return sendNamed(store, (session) => ({ command: "send", session, text, attachments }));
+}
+
+export function confirmKickoff(store: Store, size: KickoffSize, name: string) {
+  return sendNamed(store, (session) => ({ command: "confirm_kickoff", session, size, name }));
 }
 
 export function withdrawMessage(store: Store, queueId: string) {

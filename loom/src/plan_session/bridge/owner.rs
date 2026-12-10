@@ -23,13 +23,4 @@ impl Bridge {
         self.flush();
         set.unwrap_or(Err(BridgeError::NoSession))
     }
-
-    /// The feature and plan of the chat that ended last; both `None` once a new one started.
-    pub fn last_chat_owner(&self) -> (Option<String>, Option<String>) {
-        let inner = self.lock();
-        let ended = inner.previous.as_ref().map(|ended| &ended.session);
-        ended
-            .map(|session| (session.feature.clone(), session.plan.clone()))
-            .unwrap_or_default()
-    }
 }

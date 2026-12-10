@@ -13,7 +13,7 @@ use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope};
 
 fn confirm(session: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
-        session: Some(session.into()),
+        session: session.into(),
         client_id: Some("c1".into()),
         size: KickoffSize::Feature,
         name: "fresh".into(),

@@ -160,11 +160,8 @@ impl Worker {
             let outcome = self
                 .bridge
                 .send(session, head.text.clone(), head.attachments.clone())?;
-            let item = match outcome {
-                SendOutcome::Queued { queue_id } => queue_id,
-                SendOutcome::Delivering { item_id } => item_id,
-            };
-            return Ok((session.clone(), Some(item)));
+            let SendOutcome::Queued { queue_id } = outcome;
+            return Ok((session.clone(), Some(queue_id)));
         }
         let session = with_opening_offer(head.chat.state, head.chat.offer.as_deref(), |offer| {
             let room = ChatRecord {
