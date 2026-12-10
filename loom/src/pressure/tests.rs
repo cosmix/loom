@@ -301,3 +301,15 @@ fn review_present_finds_a_finding_after_64_kib_of_whitespace() {
     std::fs::write(&report, text).unwrap();
     assert!(review_present(&report));
 }
+
+#[test]
+fn review_present_treats_a_vertical_tab_as_blank() {
+    let dir = TempDir::new().unwrap();
+    let report = dir.path().join("codex-PLAN-test.md");
+    for blank in ["\x0b\n", " \x0b\t\n"] {
+        std::fs::write(&report, blank).unwrap();
+        assert!(!review_present(&report), "{blank:?}");
+    }
+    std::fs::write(&report, "\x0bx").unwrap();
+    assert!(review_present(&report));
+}

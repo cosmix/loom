@@ -343,10 +343,16 @@ fn classify(
         }
     };
     let model = outcome.model_used.as_str();
-    match classify_exit(outcome.status) {
-        ExitAction::Continue if crate::pressure::review_present(&report.path) => {
+    let action = classify_exit(outcome.status);
+    match action {
+        // `/address` runs whenever a review is present, so the state follows the report for a
+        // warning exit too; only the log tail differs.
+        ExitAction::Continue | ExitAction::Warn
+            if crate::pressure::review_present(&report.path) =>
+        {
+            let tail = matches!(action, ExitAction::Warn).then_some(tail).flatten();
             let path = Some(report.shown.clone());
-            (status(model, CodexState::ReviewWritten, path, None), None)
+            (status(model, CodexState::ReviewWritten, path, tail), None)
         }
         ExitAction::Continue => (status(model, CodexState::NoReview, None, None), None),
         ExitAction::Warn => (status(model, CodexState::NoReview, None, tail), None),

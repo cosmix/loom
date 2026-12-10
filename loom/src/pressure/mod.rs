@@ -168,7 +168,7 @@ fn run_step(
     }
 }
 
-/// True only for a regular file holding at least one non-whitespace byte. Reads in 8 KiB chunks and
+/// True only for a regular file holding at least one byte that is not ASCII whitespace or VT (0x0B). Reads in 8 KiB chunks and
 /// stops at the first such byte or at EOF; no size limit decides the answer. A missing path, a
 /// directory and an unreadable file are absent.
 pub(crate) fn review_present(report: &Path) -> bool {
@@ -183,7 +183,11 @@ pub(crate) fn review_present(report: &Path) -> bool {
     loop {
         match file.read(&mut chunk) {
             Ok(0) => return false,
-            Ok(read) if chunk[..read].iter().any(|byte| !byte.is_ascii_whitespace()) => {
+            Ok(read)
+                if chunk[..read]
+                    .iter()
+                    .any(|byte| !byte.is_ascii_whitespace() && *byte != 0x0b) =>
+            {
                 return true
             }
             Ok(_) => {}
