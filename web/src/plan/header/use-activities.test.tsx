@@ -20,7 +20,14 @@ import {
   useActivities,
   type ActivitiesInput,
 } from "./use-activities";
-import { codexStep, pressure, session, startedAt, startedMs } from "./use-activities-test-kit";
+import {
+  claudeStep,
+  codexStep,
+  pressure,
+  session,
+  startedAt,
+  startedMs,
+} from "./use-activities-test-kit";
 
 afterEach(cleanup);
 
@@ -378,4 +385,19 @@ it("a kickoff draft entry must name its size, and its detail lists the written f
   expect(kickoffDraftDetailSchema.safeParse(unlisted).success).toBe(false);
   const { committed: _committed, ...uncommitted } = detail;
   expect(kickoffDraftDetailSchema.safeParse(uncommitted).success).toBe(false);
+});
+
+it.each([
+  ["Claude-only", false, [claudeStep("claude_pressure", "done")], { done: 1, total: 2 }],
+  [
+    "skipped address",
+    true,
+    [claudeStep("claude_pressure", "done"), claudeStep("claude_address", "skipped")],
+    { done: 2, total: 6 },
+  ],
+] as const)("counts a %s run in the pressure row alone", (_name, codex, steps, progress) => {
+  const rows = deriveActivities({ ...empty, pressureRun: { ...pressure([...steps]), codex } });
+
+  expect(rows.map((row) => row.kind)).toEqual(["pressure"]);
+  expect(rows[0]?.progress).toEqual(progress);
 });

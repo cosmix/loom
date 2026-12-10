@@ -66,6 +66,7 @@ export function railRun(
     tokens_total: 0,
     steps,
     ended: null,
+    codex: true,
     ...more,
   };
 }

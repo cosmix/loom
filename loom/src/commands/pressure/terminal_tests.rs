@@ -39,6 +39,75 @@ fn descendant_of(repo: &Path) -> u32 {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn test_models() -> crate::pressure::models::PressureModels {
+    crate::pressure::models::PressureModels {
+        claude: "model".into(),
+        claude_effort: "high".into(),
+        codex: "codex-model".into(),
+        codex_effort: "high".into(),
+        address: "model".into(),
+        address_effort: "high".into(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_claude_only_round_starts_no_codex_process() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    // A Codex started with `/bin/sh` as its binary would run `exec`.
+    fs::write(root.join("exec"), "touch codex-ran\n").unwrap();
+    let models = test_models();
+    let mut driver = TerminalDriver {
+        claude_path: Path::new("/bin/true"),
+        codex_path: Some(Path::new("/bin/sh")),
+        repo_root: root,
+        marker: &root.join("marker"),
+        codex_log: &root.join("codex.log"),
+        report: &root.join("review.md"),
+        models: &models,
+        loom_bin: Path::new("/usr/local/bin/loom"),
+        retirement: CodexRetirement::default(),
+    };
+
+    let result = driver.run_pressure(1, "/pressure plan.md", None).unwrap();
+
+    assert_eq!(result.verdict, StepVerdict::Continue);
+    assert_eq!(result.codex_model_used, None);
+    assert!(!root.join("codex.log").exists());
+    assert!(!root.join("codex-ran").exists());
+}
+
+#[test]
+fn a_blank_review_is_not_announced_as_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = dir.path().join("review.md");
+    std::fs::write(&report, "  \n\n").unwrap();
+    let (written, line) = codex_review_line(&report, "gpt-9-x");
+    assert!(!written);
+    assert!(line.contains("wrote no review"), "{line}");
+    assert!(line.ends_with("/address is skipped"), "{line}");
+}
+
+#[cfg(unix)]
+#[test]
+fn fallback_lines_names_a_single_unavailable_model() {
+    use std::os::unix::process::ExitStatusExt;
+    let mut outcome = CodexOutcome {
+        status: std::process::ExitStatus::from_raw(256),
+        model_used: "gpt-9-x".into(),
+        notes: Vec::new(),
+        tried: vec!["gpt-9-x".into()],
+        exhausted: true,
+    };
+    let last = fallback_lines(&outcome).pop().unwrap();
+    assert!(last.contains("gpt-9-x"), "{last}");
+    assert!(last.contains("is not available to this account"), "{last}");
+    outcome.exhausted = false;
+    assert!(fallback_lines(&outcome).is_empty());
+}
+
 /// Ctrl-C at Claude's prompt is a keystroke, not a signal, so a Claude that
 /// exits 130 is the only sign of it. The run stops either way and deletes
 /// the report, so Codex has nothing left to contribute.
@@ -58,28 +127,22 @@ fn an_interrupted_claude_retires_codex_instead_of_waiting_for_it() {
     )
     .unwrap();
     fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
-    let models = crate::pressure::models::PressureModels {
-        claude: "model".into(),
-        claude_effort: "high".into(),
-        codex: "codex-model".into(),
-        codex_effort: "high".into(),
-        address: "model".into(),
-        address_effort: "high".into(),
-    };
+    let models = test_models();
     let mut driver = TerminalDriver {
         claude_path: &claude,
-        codex_path: Path::new("/bin/sh"),
+        codex_path: Some(Path::new("/bin/sh")),
         repo_root: root,
         marker: &root.join("marker"),
         codex_log: &root.join("codex.log"),
         report: &root.join("review.md"),
         models: &models,
+        loom_bin: Path::new("/usr/local/bin/loom"),
         retirement: CodexRetirement::default(),
     };
 
     let started = Instant::now();
     let result = driver
-        .run_pressure(1, "/pressure plan.md", "$pressure plan.md")
+        .run_pressure(1, "/pressure plan.md", Some("$pressure plan.md"))
         .unwrap();
 
     assert!(
@@ -102,7 +165,8 @@ const SIGNAL_REPO_ENV: &str = "LOOM_TEST_PRESSURE_SIGNAL_REPO";
 #[cfg(target_os = "linux")]
 fn await_signal_with_codex_running(repo: &Path) -> ! {
     let retirement = CodexRetirement::default();
-    let notice = interrupted_notice("doc/plans/PLAN-x.md", &repo.join("codex-PLAN-x.md"));
+    let report = repo.join("codex-PLAN-x.md");
+    let notice = interrupted_notice("doc/plans/PLAN-x.md", Some(&report));
     retire_on_signal(retirement.clone(), notice).unwrap();
     let _run = retirement
         .spawn_with_fallback(
@@ -204,6 +268,7 @@ fn foreground_error_stops_codex_descendants_before_report_cleanup() {
             &repo.path().join("marker"),
             "test",
             "high",
+            Path::new("/usr/local/bin/loom"),
         )
     })
     .err()
@@ -280,4 +345,11 @@ fn wait_for_exit(pid: u32) {
         );
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn an_interrupted_claude_only_run_names_no_codex_review() {
+    let notice = interrupted_notice("doc/plans/PLAN-x.md", None);
+    assert!(notice.contains("was not recorded"), "{notice}");
+    assert!(!notice.contains("Codex"), "{notice}");
 }

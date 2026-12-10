@@ -8,6 +8,7 @@ pub mod blocks;
 pub mod context_ceilings;
 pub mod idle_stop;
 pub mod pre_compact;
+pub mod pressure_marker;
 pub mod project_types;
 pub mod reconcile_graph;
 pub mod relay;

@@ -16,7 +16,12 @@ import { LoadState } from "@/plan/ui/load-state";
 import type { Store } from "@/state/store";
 
 import { visibleControls } from "../visible-controls";
-import { PressureConsequences, PressureHero, PressureRounds } from "./pressure-dialog-parts";
+import {
+  CodexMissingNote,
+  PressureConsequences,
+  PressureHero,
+  PressureRounds,
+} from "./pressure-dialog-parts";
 import { PressurePlanCard } from "./pressure-plan-card";
 import { RoundDiagram } from "./round-diagram";
 import {
@@ -64,7 +69,7 @@ export function PressureDialog() {
       }}
     >
       <DialogContent className="max-h-[calc(100%-8px)] gap-0 overflow-y-auto rounded-[16px] border border-border bg-card p-0 ring-0 sm:max-w-[min(660px,100%)]">
-        <PressureHero />
+        <PressureHero claudeOnly={options?.ok === true && options.value.codex_missing !== null} />
         {options?.ok && refreshed ? (
           <PressureForm
             key={dialog.plan}
@@ -109,6 +114,7 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
             setRounds={(rounds) => setSlots({ ...slots, rounds })}
           />
           <ModelRows options={options} slots={slots} setSlots={setSlots} />
+          {options.codex_missing !== null && <CodexMissingNote reason={options.codex_missing} />}
           <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <span
               aria-hidden="true"
@@ -121,6 +127,7 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
           rounds={slots.rounds}
           pausesChats={options.pauses_chats}
           chatName={isActiveSession(session) && session.kind === "authoring" ? session.name : null}
+          claudeOnly={options.codex_missing !== null}
         />
         {error !== null && <ActionError message={error} />}
       </fieldset>
@@ -261,6 +268,7 @@ function ModelRows({
   return (
     <RoundDiagram
       rounds={slots.rounds}
+      claudeOnly={options.codex_missing !== null}
       review={review}
       secondReview={secondReview}
       address={address}

@@ -83,6 +83,8 @@ fn returned(frames: &[Value]) -> Vec<Value> {
 #[serial]
 fn the_starter_keeps_authoring_through_the_chat_end_and_every_step_end() {
     let f = Fixture::new();
+    // A review, so each round has its `/address` session.
+    f.codex("report", "");
     f.fake.list("chat-1", SessionKind::Authoring);
     let seen: Arc<Mutex<Vec<(String, bool, bool)>>> = Arc::default();
     let (record, ctx) = (Arc::clone(&seen), Arc::downgrade(&f.ctx));

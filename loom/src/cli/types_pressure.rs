@@ -7,6 +7,9 @@
 
 /// Flags for `loom pressure`.
 #[derive(Debug, clap::Args)]
+#[command(
+    after_help = "The Codex review and /address are skipped when codex or its pressure skill is not installed."
+)]
 pub struct PressureArgs {
     /// Path to the plan file (repo-relative or absolute; a bare filename
     /// resolves under doc/plans/)

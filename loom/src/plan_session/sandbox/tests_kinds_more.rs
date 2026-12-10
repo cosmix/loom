@@ -124,7 +124,7 @@ fn pressure_touch_rule_is_the_exact_completion_command() {
     assert_eq!(
         touch,
         vec![&json!(format!(
-            "Bash(touch {})",
+            "Bash(touch -- {})",
             f.session.marker().display()
         ))]
     );

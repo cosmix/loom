@@ -30,6 +30,7 @@ use crate::plan_session::kind::{sort_result, SessionKind};
 use crate::plan_session::scope::SessionScope;
 use crate::planning::paths::LockReason;
 use crate::planning::slug::plan_slug;
+use crate::pressure::instruction::marker_command;
 use crate::sandbox::settings::emit::{abs_rule, command_hook, hook_entry, rule_syntax_chars};
 
 pub(super) const ASK_USER_QUESTION: &str = "AskUserQuestion";
@@ -215,8 +216,7 @@ fn pressure(build: &Build<'_>, plan: &Path, bundle: &Path) -> Result<Rules> {
         abs_rule("Edit", &root.join(plan), "")?,
         abs_rule("Edit", &root.join(bundle), "/**")?,
         abs_rule("Edit", &root.join(OMISSIONS), "")?,
-        // Exactly the command `commands/pressure/spawn.rs::completion_instruction` asks for.
-        format!("Bash(touch {})", marker.display()),
+        format!("Bash({})", marker_command(&marker)),
     ];
     allow.extend(
         AUTHORING_DOC_WRITER_BASH

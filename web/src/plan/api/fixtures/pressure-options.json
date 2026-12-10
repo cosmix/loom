@@ -1,6 +1,7 @@
 {
   "available": true,
   "disabled_reason": null,
+  "codex_missing": null,
   "plans": ["doc/plans/PLAN-example.md"],
   "defaults": {
     "rounds": 2,

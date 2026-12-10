@@ -152,7 +152,7 @@ fn pressure_settings_write_only_the_plan_its_bundle_omissions_and_marker() {
         rule("Edit", &f.at("doc/plans/PLAN-a.md"), ""),
         rule("Edit", &f.at("doc/plans/briefs/a"), "/**"),
         rule("Edit", &f.at("planning-omissions.md"), ""),
-        format!("Bash(touch {})", f.session.marker().display()),
+        format!("Bash(touch -- {})", f.session.marker().display()),
     ];
     for entry in &wanted {
         assert!(contains(&allow, entry), "{entry} missing from {allow:?}");

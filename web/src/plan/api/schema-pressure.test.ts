@@ -49,6 +49,26 @@ describe("pressure wire schemas", () => {
     ).toBe(false);
   });
 
+  it("requires codex_missing on the options, a reason or null", () => {
+    const { codex_missing: _omitted, ...without } = options;
+    expect(pressureOptionsSchema.safeParse(without).success).toBe(false);
+    const missing = "The codex CLI is not installed.";
+    expect(pressureOptionsSchema.parse({ ...options, codex_missing: missing }).codex_missing).toBe(
+      missing,
+    );
+  });
+
+  it("requires codex on the run view", () => {
+    const { codex: _omitted, ...without } = run;
+    expect(pressureRunSchema.safeParse(without).success).toBe(false);
+    expect(pressureRunSchema.parse({ ...run, codex: false }).codex).toBe(false);
+  });
+
+  it("parses a skipped step state", () => {
+    const skipped = { ...run.steps[0], kind: "claude_address", state: "skipped" };
+    expect(pressureRunSchema.safeParse({ ...run, steps: [skipped] }).success).toBe(true);
+  });
+
   it("parses the run fixture and rejects invalid nested values", () => {
     expect(pressureRunSchema.parse(run)).toEqual(run);
     expect(pressureRunSchema.safeParse({ ...run, step: "unknown" }).success).toBe(false);

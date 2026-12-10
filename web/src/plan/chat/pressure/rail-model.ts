@@ -10,8 +10,8 @@ export type RailStop = PressureStepView | QueuedStop;
 
 /**
  * A round on the rail. `ahead` is a round not yet started, one stop; `folded` is a round that is
- * over, one stop that opens into its three; `open` is drawn step by step. A stop is null when the
- * run ended before the step started.
+ * over, one stop that opens into its steps; `open` is drawn step by step. A stop is null when the
+ * run ended before the step started, or when a Claude-only run has no such step.
  */
 export type RailRound =
   | { shape: "ahead"; round: number; estimateMs: number | null }
@@ -35,6 +35,8 @@ export const WILL_TEXT: Record<PressureStepKind, string> = {
   codex: "On its own, in the background.",
   claude_address: "Folds both reviews into the plan.",
 };
+/** The whole row of an address step that did not run. */
+export const SKIPPED_TEXT = "Skipped: Codex wrote no review";
 export const RECORD_TEXT = "Log the run at the end of the plan";
 
 // The server accepts 1 to 10 rounds (the form offers 1 to 3); the cap keeps a malformed count in
@@ -46,21 +48,32 @@ export function isQueued(stop: RailStop): stop is QueuedStop {
 }
 
 function stopOf(
+  run: PressureRunView,
   steps: PressureStepView[],
   round: number,
   kind: PressureStepKind,
-  live: boolean,
 ): RailStop | null {
+  // A Claude-only run has no Codex review and so no address step.
+  if (!run.codex && kind !== "claude_pressure") return null;
+  const live = run.ended === null;
   const found = steps.findLast((step) => step.kind === kind);
   return found ?? (live ? { round, kind, state: "queued" } : null);
 }
 
-/** From the round's first start to the end of its address step; null until that step has ended. */
-function roundTook(steps: PressureStepView[]): number | null {
-  const address = steps.findLast((step) => step.kind === "claude_address");
-  if (!address || address.state !== "done" || address.ended_ms === null) return null;
+/**
+ * From the round's first start to the end of its closing step: the address step, done or skipped,
+ * or the review of a Claude-only run. Null until that step has ended.
+ */
+function roundTook(steps: PressureStepView[], codex: boolean): number | null {
+  const last = codex ? "claude_address" : "claude_pressure";
+  const closing = steps.findLast((step) => step.kind === last);
+  if (!closing || (closing.state !== "done" && closing.state !== "skipped")) return null;
+  // A skipped step has no work of its own: the round ended with the last step that did.
+  const ends = closing.state === "done" ? [closing] : steps;
+  const ended = ends.flatMap((step) => step.ended_ms ?? []);
+  if (ended.length === 0) return null;
   const started = Math.min(...steps.map((step) => step.started_ms));
-  return Math.max(0, address.ended_ms - started);
+  return Math.max(0, Math.max(...ended) - started);
 }
 
 /**
@@ -79,16 +92,16 @@ export function railRounds(run: PressureRunView): RailRound[] {
   let before: number | null = null;
   for (const round of [...numbers].sort((left, right) => left - right)) {
     const steps = run.steps.filter((step) => step.round === round);
-    const tookMs = roundTook(steps);
+    const tookMs = roundTook(steps, run.codex);
     if (steps.length === 0 && round !== run.round) {
       rounds.push({ shape: "ahead", round, estimateMs: before });
     } else {
       rounds.push({
         shape: tookMs !== null && round < run.round ? "folded" : "open",
         round,
-        review: stopOf(steps, round, "claude_pressure", live),
-        second: stopOf(steps, round, "codex", live),
-        address: stopOf(steps, round, "claude_address", live),
+        review: stopOf(run, steps, round, "claude_pressure"),
+        second: stopOf(run, steps, round, "codex"),
+        address: stopOf(run, steps, round, "claude_address"),
         tookMs,
       });
     }
@@ -109,7 +122,7 @@ export function previousTook(run: PressureRunView, stop: RailStop): number | nul
   return Math.max(0, before.ended_ms - before.started_ms);
 }
 
-/** The run's steps in the order they run: by round, the two reviews before the address step. */
+/** The run's steps in the order they run: by round, the reviews before the address step. */
 function inRunOrder(run: PressureRunView): PressureStepView[] {
   const place = (step: PressureStepView) =>
     step.round * 2 + (step.kind === "claude_address" ? 1 : 0);

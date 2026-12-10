@@ -307,3 +307,63 @@ it("shows the plan's name with control characters visible and the run's clock ti
   expect(intro.querySelector(".rail-plan")?.textContent).not.toContain("‮");
   expect(intro.querySelector(".rail-clock")?.textContent).toBe("3s · 2.5k");
 });
+
+const skippedAddress = (round: number) =>
+  railStep(round, "claude_address", "skipped", { session_id: null });
+
+it("draws a skipped address step as one quiet row with no clock, tokens or session", () => {
+  mount(railRun([railStep(1, "claude_pressure"), railStep(1, "codex"), skippedAddress(1)]));
+
+  const row = stop("Round 1 /address");
+  expect(row.getAttribute("data-state")).toBe("skipped");
+  expect(row.textContent).toBe("Skipped: Codex wrote no review skipped");
+  expect(row.querySelector(".rail-clock, .rail-meta, .rail-out, a")).toBeNull();
+});
+
+it("folds a round whose address step was skipped and keeps the review's reply", () => {
+  mount(
+    railRun([
+      railStep(1, "claude_pressure", "done", { reply: "Reviewed." }),
+      railStep(1, "codex", "failed"),
+      skippedAddress(1),
+      railStep(2, "claude_pressure", "running"),
+    ]),
+  );
+
+  const fold = within(stop("Round 1"));
+  expect(fold.getByText("Claude reviewed the plan; Codex wrote no review · 0 tokens")).toBeTruthy();
+  expect(fold.getByText("Reviewed.")).toBeTruthy();
+});
+
+it("draws a Claude-only run with no Codex or address stop", () => {
+  const { container } = mount(
+    railRun([railStep(1, "claude_pressure"), railStep(2, "claude_pressure", "running")], {
+      codex: false,
+      rounds: 3,
+    }),
+  );
+
+  expect(blocks(container).map(([name]) => name)).toEqual([
+    "intro",
+    "Round 1",
+    "round",
+    "Round 2 /pressure",
+    "Round 3",
+    "Run end",
+  ]);
+  expect(screen.getByText("Claude reviewed the plan · 0 tokens")).toBeTruthy();
+  expect(screen.getByText("The Claude review again.")).toBeTruthy();
+});
+
+it("closes a recorded Claude-only run with its record line", () => {
+  const line = "2026-12-11: Claude opus; 1 round(s), Claude review only (Codex not installed)";
+  mount(
+    railRun([railStep(1, "claude_pressure")], {
+      codex: false,
+      rounds: 1,
+      ended: { kind: "recorded", by: null, step: null, reason: null, line },
+    }),
+  );
+
+  expect(within(stop("Run end")).getByText(line)).toBeTruthy();
+});

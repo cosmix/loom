@@ -128,7 +128,7 @@ impl PressureDriver for FakeDriver {
         &mut self,
         round: u32,
         _claude: &str,
-        _codex: &str,
+        _codex: Option<&str>,
     ) -> anyhow::Result<PressureResult> {
         let call = Call::Pressure(round);
         self.calls.push(call.clone());
@@ -146,6 +146,10 @@ impl PressureDriver for FakeDriver {
         self.calls.push(call.clone());
         Ok(self.verdict(&call))
     }
+
+    fn address_skipped(&mut self, _round: u32) -> anyhow::Result<StepVerdict> {
+        Ok(StepVerdict::Continue)
+    }
 }
 
 pub fn date(year: i32, month: u32, day: u32) -> chrono::NaiveDate {
@@ -159,6 +163,7 @@ pub fn record_line(codex_models: &[&str], rounds: u32, missing_rounds: &[u32]) -
         codex_models: codex_models.iter().map(|m| m.to_string()).collect(),
         rounds,
         missing_rounds: missing_rounds.to_vec(),
+        codex: true,
     }
 }
 

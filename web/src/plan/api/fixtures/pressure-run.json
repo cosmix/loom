@@ -1,6 +1,7 @@
 {
   "plan": "doc/plans/PLAN-example.md",
   "rounds": 2,
+  "codex": true,
   "round": 2,
   "step": "codex",
   "started_ms": 1000,

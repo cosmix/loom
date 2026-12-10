@@ -15,6 +15,7 @@ pub(super) fn record_line(models: &[&str], rounds: u32, missing_rounds: &[u32]) 
         codex_models: models.iter().map(|model| (*model).into()).collect(),
         rounds,
         missing_rounds: missing_rounds.to_vec(),
+        codex: true,
     }
 }
 
@@ -374,4 +375,19 @@ fn append_record_succeeds_when_plan_directory_cannot_be_opened() -> anyhow::Resu
         format!("{END}\n## Pressure tests\n\n{RENDERED}\n")
     );
     Ok(())
+}
+
+#[test]
+fn render_without_codex_names_a_claude_only_review() {
+    let mut line = record_line(&[""], 1, &[]);
+    line.codex = false;
+    assert_eq!(
+        line.render(),
+        "- 2026-10-29: Claude sonnet; 1 round, Claude review only (Codex not installed)"
+    );
+    line.rounds = 2;
+    assert_eq!(
+        line.render(),
+        "- 2026-10-29: Claude sonnet; 2 rounds, Claude review only (Codex not installed)"
+    );
 }

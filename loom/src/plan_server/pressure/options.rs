@@ -19,6 +19,7 @@ use crate::planning::kinds::plans_dir;
 use crate::planning::project::Project;
 use crate::planning::runtime::{server_runtime_paths, RuntimePaths};
 use crate::planning::slug::{PlanEntry, PlanState};
+use crate::pressure::availability::CodexAvailability;
 use crate::pressure::models::resolve_for;
 
 /// The driver sets this from acceptance through cleanup, including the gaps between
@@ -28,35 +29,24 @@ pub struct PressureRunning(pub AtomicBool);
 
 /// Pressure availability and defaults for the requesting browser.
 pub fn options(ctx: &PlanContext, browser: &BrowserId) -> PressureOptions {
-    options_with_prerequisites(
-        ctx,
-        browser,
-        crate::codex::find_codex_path().is_ok(),
-        crate::pressure::codex_run::codex_skill_installed(),
-    )
+    options_for(ctx, browser, &CodexAvailability::detect())
 }
 
-fn options_with_prerequisites(
+fn options_for(
     ctx: &PlanContext,
     browser: &BrowserId,
-    codex: bool,
-    skill: bool,
+    codex: &CodexAvailability,
 ) -> PressureOptions {
     let running = ctx.services().pressure_running().0.load(Ordering::SeqCst);
     let other_holder = ctx
         .authoring()
         .holder_browser()
         .is_some_and(|holder| &holder != browser);
-    let reason = first_disabled_reason(
-        codex,
-        skill,
-        ctx.read_only().is_read_only(),
-        other_holder,
-        running,
-    );
+    let reason = first_disabled_reason(ctx.read_only().is_read_only(), other_holder, running);
     PressureOptions {
         available: reason.is_none(),
         disabled_reason: reason.map(str::to_owned),
+        codex_missing: codex.missing_reason().map(str::to_owned),
         plans: written_plans(&ctx.project()),
         defaults: default_slots(ctx.root()),
         claude_models: strings(CLAUDE_MODELS),
@@ -99,15 +89,11 @@ fn strings(values: &[&str]) -> Vec<String> {
 }
 
 fn first_disabled_reason(
-    codex: bool,
-    skill: bool,
     read_only: bool,
     other_holder: bool,
     running: bool,
 ) -> Option<&'static str> {
     [
-        (!codex, disabled_reason::CODEX_MISSING),
-        (!skill, disabled_reason::CODEX_SKILL_MISSING),
         (read_only, disabled_reason::READ_ONLY),
         (other_holder, disabled_reason::NOT_HOLDER),
         (running, disabled_reason::RUNNING),
@@ -218,6 +204,8 @@ fn validate_config(runtime: &RuntimePaths) -> Result<(), String> {
     }
 }
 
+#[cfg(test)]
+mod fallback_contract_tests;
 #[cfg(test)]
 mod tests;
 

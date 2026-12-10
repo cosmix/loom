@@ -43,7 +43,7 @@ pub fn assert_planning_settings_for(
 /// it off `/sandbox/enabled` equal to `false`, no `Write(` rule and no `Read(` deny, every required tool deny
 /// plus `AskUserQuestion`, no background worktree isolation, and the guard's `PreToolUse` hook.
 /// Peer-tool denies are optional for pressure sessions (inferred from their
-/// `Bash(touch <marker>)` allow) and sessions with `teammateMode` set to `"in-process"`.
+/// `Bash(touch -- <marker>)` allow) and sessions with `teammateMode` set to `"in-process"`.
 pub fn assert_planning_settings(settings: &Value, sandbox: bool) -> Result<()> {
     let mode = settings.pointer(MODE_POINTER).and_then(Value::as_str);
     if !matches!(mode, Some("auto" | "default")) {
@@ -109,7 +109,7 @@ fn check_network(settings: &Value) -> Result<()> {
 }
 
 /// No `Write(` rule anywhere, no `Read(` deny, and every required deny present. Peer-tool
-/// denies are required unless a `Bash(touch <marker>)` allow identifies a pressure session or
+/// denies are required unless a `Bash(touch -- <marker>)` allow identifies a pressure session or
 /// `teammateMode` is `"in-process"`.
 fn check_rules(settings: &Value) -> Result<()> {
     let allow = strings(settings, "/permissions/allow")?;
@@ -324,7 +324,7 @@ mod tests {
     fn pressure_settings_keep_the_peer_tools() {
         let mut settings = good();
         let allow = settings["permissions"]["allow"].as_array_mut().unwrap();
-        allow.push(json!("Bash(touch /s/done/complete)"));
+        allow.push(json!("Bash(touch -- /s/done/complete)"));
         deny_without(&mut settings, "SendMessage");
         deny_without(&mut settings, "ListAgents");
         assert_planning_settings(&settings, true).unwrap();

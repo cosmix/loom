@@ -20,6 +20,7 @@ import {
   latestWrittenReview,
   previousTook,
   ROW_TEXT,
+  SKIPPED_TEXT,
   WILL_TEXT,
   type RailStop,
 } from "./rail-model";
@@ -52,12 +53,14 @@ export function useLiveTokens(run: PressureRunView): number {
 
 // A running step is an operation that will finish: the turning arrows (ui/DESIGN.md, Status, rule
 // 2), one per running step however many run side by side. A finished step shows its done check,
-// a step ahead the dashed circle, a failed or stopped one a muted cross.
+// a step ahead or one that will not run the dashed circle, a failed or stopped one a muted cross.
 export function StopGlyph({ stop }: { stop: RailStop }): JSX.Element {
   if (stop.state === "running") {
     return <ArrowSpinner data-kind={stop.kind} size={16} className="text-(--tone-executing)" />;
   }
-  if (stop.state === "queued") return <CircleDashed aria-hidden="true" />;
+  if (stop.state === "queued" || stop.state === "skipped") {
+    return <CircleDashed aria-hidden="true" />;
+  }
   if (stop.state === "done") {
     return <OTHER_GLYPHS.stepDone aria-hidden="true" className="text-(--tone-completed)" />;
   }
@@ -283,16 +286,18 @@ export function StepStop({
   stop: RailStop;
   whole: boolean;
 }): JSX.Element {
+  // A skipped step is its one row: it has no clock, tokens, turns or session.
+  const skipped = stop.state === "skipped";
   return (
     <StopBody
       label={`Round ${stop.round} ${stepLabel(stop.kind)}`}
       state={stop.state}
       kind={stop.kind}
       glyph={<StopGlyph stop={stop} />}
-      title={ROW_TEXT[stop.kind]}
-      clock={<StopClock run={run} stop={stop} />}
+      title={skipped ? SKIPPED_TEXT : ROW_TEXT[stop.kind]}
+      clock={!skipped && <StopClock run={run} stop={stop} />}
     >
-      <StopDetail run={run} stop={stop} whole={whole} />
+      {!skipped && <StopDetail run={run} stop={stop} whole={whole} />}
     </StopBody>
   );
 }

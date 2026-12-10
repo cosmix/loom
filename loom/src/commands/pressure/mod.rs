@@ -6,7 +6,9 @@
 //! a log file). Once both finish, Claude `/address` folds Codex's written
 //! review back into the plan. The Codex report is deleted at the start of
 //! every round so a failed Codex write can never leave `/address` reading a
-//! stale review, plus once more after all rounds as cleanup.
+//! stale review, plus once more after all rounds as cleanup. A round that
+//! leaves no review skips `/address`, and a host without Codex or its
+//! pressure skill runs Claude `/pressure` alone.
 //!
 //! ## Why Claude runs in the foreground (and how it auto-exits)
 //!
@@ -33,120 +35,55 @@ use std::path::Path;
 
 use crate::claude::find_claude_path;
 use crate::cli::types_pressure::PressureArgs;
-use crate::codex::find_codex_path;
 use crate::user_config::UserConfig;
 
+mod dry_run;
+#[cfg(test)]
+mod fallback_contract_tests;
 mod paths;
 mod spawn;
 mod terminal;
 
-use crate::pressure::codex_run::{codex_args, codex_model_label, CodexRetirement};
+use crate::pressure::availability::CodexAvailability;
+use crate::pressure::codex_run::CodexRetirement;
 use crate::pressure::models::{project_pressure_config, resolve_rounds, PressureModels};
 use crate::pressure::paths::{codex_report_path, resolve_plan_path, ResolvedPlan};
-use crate::pressure::{plan_steps, PipelineInput, PipelineOutcome, Step, RECORD_STEP_LABEL};
+use crate::pressure::{plan_steps, PipelineInput, PipelineOutcome};
 use paths::{claude_marker_path, codex_log_path, resolve_repo_root};
-use spawn::{claude_args, AGENT_TEAMS_ENV};
 use terminal::{interrupted_notice, retire_on_signal, TerminalDriver};
+
+/// Everything the preview, and a run, is built from.
+pub(super) struct DryRun<'a> {
+    pub rounds: u32,
+    pub invocation: &'a str,
+    pub report: &'a Path,
+    pub repo_root: &'a Path,
+    pub marker: &'a Path,
+    pub codex_log: &'a Path,
+    pub models: &'a PressureModels,
+    pub codex: &'a CodexAvailability,
+    /// The loom binary the marker hook names in the printed claude argv.
+    pub loom_bin: &'a Path,
+}
 
 /// Render the exact commands `--dry-run` would execute.
 ///
 /// Uses the same `claude_args`/`codex_args` builders as the real spawns, so
 /// the preview can never diverge from what actually runs.
-fn render_dry_run(
-    rounds: u32,
-    invocation: &str,
-    report: &Path,
-    repo_root: &Path,
-    marker: &Path,
-    codex_log: &Path,
-    models: &PressureModels,
-) -> String {
-    let mut out = format!(
-        "Dry run: {rounds} round(s) of pressure-testing for {invocation}\n\
-         Codex report:            {}\n\
-         Codex log (captured):    {}\n\
-         Claude auto-close marker: {}\n\
-         Models:                  claude={}/{}  codex={}/{}  address={}/{}\n\n",
-        report.display(),
-        codex_log.display(),
-        marker.display(),
-        models.claude,
-        models.claude_effort,
-        codex_model_label(&models.codex),
-        models.codex_effort,
-        models.address,
-        models.address_effort
-    );
-    let steps = plan_steps(rounds, invocation, report);
+fn render_dry_run(run: &DryRun<'_>) -> String {
+    let mut out = dry_run::header(run);
+    let codex = run.codex.path().is_some();
+    let steps = plan_steps(run.rounds, run.invocation, run.report, codex);
     for (n, step) in steps.into_iter().enumerate() {
-        render_dry_run_step(&mut out, n + 1, step, invocation, repo_root, marker, models);
+        dry_run::push_step(&mut out, n + 1, step, run);
     }
     out
-}
-
-/// `args` as one shell-quoted display line: an argument holding spaces or `$` stays one word.
-fn words(args: &[String]) -> String {
-    crate::testrun::command::shell_words(args.iter().map(String::as_str))
-}
-
-/// Render the dry-run preview lines for one step (numbered `n`), appending to
-/// `out`. Split out of [`render_dry_run`] purely to keep that function under
-/// the maintainability line limit.
-fn render_dry_run_step(
-    out: &mut String,
-    n: usize,
-    step: Step,
-    invocation: &str,
-    repo_root: &Path,
-    marker: &Path,
-    models: &PressureModels,
-) {
-    match step {
-        Step::Record => out.push_str(&format!("  {n}. {RECORD_STEP_LABEL} in {invocation}\n")),
-        Step::DeleteReport(p) => {
-            out.push_str(&format!("  {n}. delete report {}\n", p.display()));
-        }
-        Step::Pressure { claude, codex } => {
-            out.push_str(&format!(
-                "  {n}. [parallel] Claude (foreground) + Codex (background → log):\n"
-            ));
-            out.push_str(&format!(
-                "       {AGENT_TEAMS_ENV}=1 claude {}\n",
-                words(&claude_args(
-                    &claude,
-                    marker,
-                    &models.claude,
-                    &models.claude_effort
-                ))
-            ));
-            out.push_str(&format!(
-                "       codex {}\n",
-                words(&codex_args(
-                    repo_root,
-                    &codex,
-                    &models.codex,
-                    &models.codex_effort
-                ))
-            ));
-        }
-        Step::Address(slash) => {
-            out.push_str(&format!(
-                "  {n}. {AGENT_TEAMS_ENV}=1 claude {}\n",
-                words(&claude_args(
-                    &slash,
-                    marker,
-                    &models.address,
-                    &models.address_effort
-                ))
-            ));
-        }
-    }
 }
 
 /// Print the pressure run's header: round count and target, then the
 /// per-role model selection. Split out of [`execute`] purely to keep that
 /// function under the maintainability line limit.
-fn print_run_header(rounds: u32, invocation: &str, models: &PressureModels) {
+fn print_run_header(rounds: u32, invocation: &str, models: &PressureModels, codex_ready: bool) {
     println!(
         "{} {} round(s) on {}",
         "→".cyan().bold(),
@@ -154,14 +91,9 @@ fn print_run_header(rounds: u32, invocation: &str, models: &PressureModels) {
         invocation.cyan()
     );
     println!(
-        "{} models: claude={}/{}  codex={}/{}  address={}/{}\n",
+        "{} models: {}\n",
         "→".cyan().bold(),
-        models.claude,
-        models.claude_effort,
-        codex_model_label(&models.codex),
-        models.codex_effort,
-        models.address,
-        models.address_effort
+        dry_run::models_line(models, codex_ready)
     );
 }
 
@@ -200,8 +132,9 @@ fn run_terminal_pipeline(
     rounds: u32,
     resolved: &ResolvedPlan,
 ) -> Result<()> {
+    let codex = driver.codex_path.is_some();
     crate::utils::print_logo_header("Pressure Test");
-    print_run_header(rounds, &resolved.invocation, driver.models);
+    print_run_header(rounds, &resolved.invocation, driver.models, codex);
     let input = PipelineInput {
         rounds,
         invocation: &resolved.invocation,
@@ -209,6 +142,7 @@ fn run_terminal_pipeline(
         plan_path: &resolved.fs_path,
         claude_model: &driver.models.claude,
         today: chrono::Local::now().date_naive(),
+        codex,
     };
     let outcome = crate::pressure::run_pipeline(driver, &input)?;
     print_outcome(&outcome, &resolved.invocation);
@@ -222,48 +156,60 @@ pub fn execute(args: PressureArgs) -> Result<()> {
     let project = project_pressure_config(&repo_root);
     let user = UserConfig::load();
     let models = PressureModels::resolve(args.models, &project, &user);
-    let rounds = resolve_rounds(args.rounds, &project, &user);
     let resolved = resolve_plan_path(&args.plan, &repo_root)?;
     let report = codex_report_path(&resolved.fs_path);
     let marker = claude_marker_path(&repo_root);
     let codex_log = codex_log_path(&repo_root);
-
-    if args.dry_run {
-        print!(
-            "{}",
-            render_dry_run(
-                rounds,
-                &resolved.invocation,
-                &report,
-                &repo_root,
-                &marker,
-                &codex_log,
-                &models
-            )
-        );
-        return Ok(());
-    }
-    if let Some(dir) = codex_log.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    }
-    let claude_path = find_claude_path()?;
-    let codex_path = find_codex_path()?;
-    let retirement = CodexRetirement::default();
-    retire_on_signal(
-        retirement.clone(),
-        interrupted_notice(&resolved.invocation, &report),
-    )?;
-    let mut driver = TerminalDriver {
-        claude_path: &claude_path,
-        codex_path: &codex_path,
+    let codex = CodexAvailability::detect();
+    let loom_bin = crate::host_verify::runner::installed_binary(
+        std::env::current_exe().context("cannot resolve the loom binary")?,
+    );
+    let run = DryRun {
+        rounds: resolve_rounds(args.rounds, &project, &user),
+        invocation: &resolved.invocation,
+        report: &report,
         repo_root: &repo_root,
         marker: &marker,
         codex_log: &codex_log,
-        report: &report,
         models: &models,
+        codex: &codex,
+        loom_bin: &loom_bin,
+    };
+
+    if args.dry_run {
+        print!("{}", render_dry_run(&run));
+        return Ok(());
+    }
+    run_live(&run, &resolved)
+}
+
+/// Spawn the sessions `run` describes.
+fn run_live(run: &DryRun<'_>, resolved: &ResolvedPlan) -> Result<()> {
+    if let Some(dir) = run.codex_log.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    }
+    let claude_path = find_claude_path()?;
+    if let Some(notice) = dry_run::codex_notice(run.codex) {
+        println!("{} {notice}", "!".yellow().bold());
+    }
+    let retirement = CodexRetirement::default();
+    let review = run.codex.path().map(|_| run.report);
+    retire_on_signal(
+        retirement.clone(),
+        interrupted_notice(&resolved.invocation, review),
+    )?;
+    let mut driver = TerminalDriver {
+        claude_path: &claude_path,
+        codex_path: run.codex.path(),
+        repo_root: run.repo_root,
+        marker: run.marker,
+        codex_log: run.codex_log,
+        report: run.report,
+        models: run.models,
+        loom_bin: run.loom_bin,
         retirement,
     };
-    run_terminal_pipeline(&mut driver, rounds, &resolved)
+    run_terminal_pipeline(&mut driver, run.rounds, resolved)
 }
 
 #[cfg(test)]

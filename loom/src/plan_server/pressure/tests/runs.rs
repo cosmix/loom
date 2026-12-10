@@ -101,6 +101,7 @@ fn assert_steps(view: &PressureRunView) {
 #[serial]
 fn each_step_starts_a_pressure_session_with_its_slots_and_marker() {
     let f = Fixture::new();
+    f.codex("report", "");
     f.start(1);
     assert_eq!(f.ended().kind, RunEndKind::Recorded);
     let started = f.fake.started.lock().unwrap();
@@ -177,6 +178,7 @@ fn a_stop_in_round_one_writes_no_record_and_deletes_the_report() {
 #[serial]
 fn a_stop_after_the_last_address_marker_writes_no_record() {
     let f = Fixture::new();
+    f.codex("report", "");
     let (ctx, holder) = (std::sync::Arc::downgrade(&f.ctx), f.holder.clone());
     // The last `/address` session (s-2) is released after its marker, before the record.
     *f.fake.on_release.lock().unwrap() = Some(Box::new(move |id: &str| {
@@ -280,6 +282,98 @@ fn an_unavailable_codex_model_without_siblings_is_tried_once_and_shown() {
         .unwrap();
     assert_eq!(codex.codex.clone().unwrap().model, "gpt-6.2-sol");
     assert!(f.plan_text().contains("gpt-6.2-sol"), "{}", f.plan_text());
+    assert!(view.codex, "{view:?}");
+    assert_address_skipped(&f, &view);
+    let line = view.ended.clone().unwrap().line.unwrap();
+    assert!(line.contains("Codex review missing in round 1"), "{line}");
+}
+
+/// The run's one `/address` is shown skipped and no session ran it.
+fn assert_address_skipped(f: &Fixture, view: &PressureRunView) {
+    let address = view
+        .steps
+        .iter()
+        .find(|step| step.kind == PressureStepKind::ClaudeAddress)
+        .unwrap();
+    assert_eq!(address.state, StepState::Skipped, "{view:?}");
+    assert_eq!(address.session_id, None);
+    assert_eq!(f.fake.started.lock().unwrap().len(), 1, "/address ran");
+}
+
+#[test]
+#[serial]
+fn a_blank_review_is_no_review_and_skips_the_address() {
+    let f = Fixture::new();
+    f.codex("blank", "");
+    f.start(1);
+    let view = f.finished();
+    let codex = view
+        .steps
+        .iter()
+        .find(|step| step.kind == PressureStepKind::Codex)
+        .unwrap();
+    assert_eq!(codex.codex.clone().unwrap().state, CodexState::NoReview);
+    assert_address_skipped(&f, &view);
+}
+
+#[test]
+#[serial]
+fn a_run_without_codex_starts_no_codex_and_no_address() {
+    let mut f = Fixture::new();
+    f.env.set("CODEX_HOME", f.root.join("empty-codex-home"));
+    let baseline = f.ctx.runtime().dir.join("config-baseline.json");
+    let sessions = f.ctx.runtime().sessions.clone();
+    // Seen while each session is released: a Codex half still has its baseline and log then.
+    let seen: std::sync::Arc<std::sync::Mutex<Vec<(bool, bool, bool)>>> = Default::default();
+    let (record, fake) = (seen.clone(), std::sync::Arc::downgrade(&f.fake));
+    *f.fake.on_release.lock().unwrap() = Some(Box::new(move |id: &str| {
+        let log = sessions.join(id).join("codex.log").exists();
+        let paused = fake.upgrade().unwrap().paused.lock().unwrap().is_some();
+        let mut record = record.lock().unwrap();
+        record.push((baseline.exists(), log, paused));
+    }));
+    f.start(2);
+    let view = f.finished();
+    assert!(!view.codex, "{view:?}");
+    let kinds: Vec<PressureStepKind> = view.steps.iter().map(|step| step.kind.clone()).collect();
+    assert_eq!(kinds, vec![PressureStepKind::ClaudePressure; 2]);
+    assert!(
+        view.steps.iter().all(|step| step.state == StepState::Done),
+        "{view:?}"
+    );
+    assert_eq!(f.fake.started.lock().unwrap().len(), 2);
+    // At each release: no baseline, no Codex log, chats paused.
+    assert_eq!(*seen.lock().unwrap(), [(false, false, true); 2]);
+    assert!(!f.bin.join("pids").exists(), "Codex was started");
+    let end = view.ended.clone().unwrap();
+    assert_eq!(end.kind, RunEndKind::Recorded, "{end:?}");
+    let line = end.line.unwrap();
+    assert!(
+        line.ends_with("Claude review only (Codex not installed)"),
+        "{line}"
+    );
+}
+
+/// The Stop is pressed after Codex ended cleanly without a review and before the skip: a Stop
+/// pressed earlier ends the run at the Codex step, which shows no `/address` at all.
+#[test]
+#[serial]
+fn a_stop_at_a_skipped_address_writes_no_record() {
+    let f = Fixture::new();
+    let (ctx, holder) = (std::sync::Arc::downgrade(&f.ctx), f.holder.clone());
+    *f.runs().before_skip.lock().unwrap() = Some(Box::new(move || {
+        let ctx = ctx.upgrade().unwrap();
+        let (status, body) = call_on(&ctx, "/api/pressure/stop", &holder, None);
+        assert_eq!(status, 202, "{body}");
+    }));
+    let before = f.plan_text();
+    f.start(1);
+    let view = f.finished();
+    let end = view.ended.clone().unwrap();
+    assert_eq!(end.kind, RunEndKind::Stopped, "{end:?}");
+    assert_eq!(end.line, None);
+    assert_address_skipped(&f, &view);
+    assert_eq!(f.plan_text(), before);
 }
 
 #[test]

@@ -8,6 +8,7 @@
 //! tests' fake.
 
 mod chat;
+mod claude_only;
 mod live;
 mod step;
 
@@ -156,7 +157,8 @@ pub(super) struct RunEnv {
     pub(super) events: Receiver<BridgeEvent>,
     pub(super) plan: ResolvedPlan,
     pub(super) slots: PressureSlots,
-    pub(super) codex_path: PathBuf,
+    /// `None` for a Claude-only run.
+    pub(super) codex_path: Option<PathBuf>,
     pub(super) models: GuidanceModels,
     /// The authoring sessions live when the run claimed its slot.
     pub(super) open_chats: Vec<String>,
@@ -191,7 +193,7 @@ pub(super) fn accept(
     browser: &BrowserId,
     starter: &PublicId,
     start: PressureStart,
-    codex_path: PathBuf,
+    codex_path: Option<PathBuf>,
 ) -> Result<PressureRunView, StartRefused> {
     let ctx = runs
         .ctx()
@@ -207,7 +209,8 @@ pub(super) fn accept(
         return Err(StartRefused::Authoring(refusal));
     }
     let holds = Holds::take(&ctx);
-    let view = RunView::new(&plan.invocation, start.slots.rounds);
+    let codex = codex_path.is_some();
+    let view = RunView::new(&plan.invocation, start.slots.rounds, codex);
     let run = Arc::new(Run::new(starter.clone(), browser.clone(), view));
     let env = RunEnv {
         events: runs.begin(Arc::clone(&run)),
@@ -276,6 +279,7 @@ fn execute(env: &RunEnv) -> PressureEnd {
         plan_path: &env.plan.fs_path,
         claude_model: &env.slots.claude_model,
         today: chrono::Local::now().date_naive(),
+        codex: env.codex_path.is_some(),
     };
     let mut driver = AppDriver(env);
     let outcome = run_pipeline(&mut driver, &input);
@@ -317,12 +321,19 @@ impl PressureDriver for AppDriver<'_> {
         &mut self,
         round: u32,
         _claude: &str,
-        codex: &str,
+        codex: Option<&str>,
     ) -> anyhow::Result<PressureResult> {
-        Ok(self.0.pressure_step(round, codex))
+        Ok(match (codex, self.0.codex_path.as_deref()) {
+            (Some(skill), Some(path)) => self.0.pressure_step(round, skill, path),
+            _ => self.0.claude_only_step(round),
+        })
     }
 
     fn run_address(&mut self, round: u32, _slash: &str) -> anyhow::Result<StepVerdict> {
         Ok(self.0.address_step(round))
+    }
+
+    fn address_skipped(&mut self, round: u32) -> anyhow::Result<StepVerdict> {
+        Ok(self.0.skip_address_step(round))
     }
 }

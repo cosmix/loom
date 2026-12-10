@@ -60,6 +60,10 @@ pub struct PressureRuns {
     current: Mutex<Option<Arc<Run>>>,
     events: Mutex<Option<Sender<BridgeEvent>>>,
     last: Mutex<Option<PressureRunView>>,
+    /// Run once at the next skipped `/address`: no session call happens between Codex's end
+    /// and the skip, so a test has no other place to press Stop there.
+    #[cfg(test)]
+    pub(super) before_skip: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl PressureRuns {
@@ -177,6 +181,8 @@ pub(crate) fn install_with(
         current: Mutex::new(None),
         events: Mutex::new(None),
         last: Mutex::new(None),
+        #[cfg(test)]
+        before_skip: Mutex::default(),
     });
     // Set before anything registers: a refused install must leave no listener or hook behind.
     if !ctx.services().set_pressure_runs(Arc::clone(&runs)) {

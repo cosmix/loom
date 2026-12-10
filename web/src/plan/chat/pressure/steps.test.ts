@@ -8,7 +8,15 @@ import {
   type PressureStepView,
 } from "@/plan/api/schema-pressure";
 
-import { codexRunsAlone, endWords, runEndMs, stepForSession, stepLabel } from "./steps";
+import { railRun, railStep } from "./pressure-test-harness";
+import {
+  codexRunsAlone,
+  endWords,
+  pressureProgress,
+  runEndMs,
+  stepForSession,
+  stepLabel,
+} from "./steps";
 
 const run = pressureRunSchema.parse(fixture);
 const codex = run.steps[1]!;
@@ -114,4 +122,9 @@ it.each<[PressureEnd, string, string | null]>([
   [{ ...ended, kind: "interrupted" }, "Interrupted", expect.any(String)],
 ])("words the end %j", (end, title, detail) => {
   expect(endWords(end)).toEqual({ title, detail });
+});
+
+it("counts one step a round for a Claude-only run", () => {
+  const steps = [railStep(1, "claude_pressure"), railStep(2, "claude_pressure")];
+  expect(pressureProgress(railRun(steps, { codex: false }))).toEqual({ done: 2, total: 2 });
 });

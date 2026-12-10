@@ -108,7 +108,11 @@ fn enum_values_are_in_schema() {
         | PressureStepKind::ClaudeAddress => {}
     }
     match StepState::Running {
-        StepState::Running | StepState::Done | StepState::Failed | StepState::Stopped => {}
+        StepState::Running
+        | StepState::Done
+        | StepState::Failed
+        | StepState::Stopped
+        | StepState::Skipped => {}
     }
     match CodexState::Running {
         CodexState::Running
@@ -132,6 +136,7 @@ fn enum_values_are_in_schema() {
         StepState::Done,
         StepState::Failed,
         StepState::Stopped,
+        StepState::Skipped,
     ]);
     assert_all_in_schema(&[
         CodexState::Running,

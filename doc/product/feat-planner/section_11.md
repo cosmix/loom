@@ -35,11 +35,13 @@ Running, done and retired plans are locked (vision, Decisions, "Locked plans"). 
 
 The offer is disabled, with the reason, when:
 
-- the `codex` CLI is missing (`find_codex_path`, `loom/src/codex.rs`) or Codex's `pressure` skill is not installed under
-  `$CODEX_HOME/skills/pressure/` (default `~/.codex`): `loom pressure` needs both lanes, and the app does the same
-  (`loom/src/commands/pressure/mod.rs:349`). (My call: a Claude-only test is a different, weaker test, and the record would have to say so.)
 - the server is in read-only mode (section 02, "Missing prerequisites");
 - the browser does not hold authoring, or another browser does (section 02).
+
+A missing `codex` CLI (`find_codex_path`, `loom/src/codex.rs`) or a missing Codex `pressure` skill under
+`$CODEX_HOME/skills/pressure/` (default `~/.codex`) does not disable the offer. The run is then the Claude review
+only: each round is Claude `/pressure` alone, with no Codex step and no `/address`, and its record line reads
+"Claude review only (Codex not installed)". `loom pressure` does the same in the terminal.
 
 ### The dialog
 
@@ -53,6 +55,9 @@ Below it, a dashed "Each round, N times" frame draws one round: Review (Claude `
 effort pickers, set to the values `[pressure]` configuration resolves (`loom/src/commands/pressure/models.rs:44`) and
 changeable for this run from the same vocabularies the CLI flags accept. A note below the frame says "The record line is
 written at the end." (My call: the CLI exposes these as flags, so the app exposes them per run.)
+
+When Codex is missing, the dialog says why and adds "This run is the Claude review only: no second review and no
+address step."; the Second review and Address nodes are drawn as steps that will not run, and Start stays enabled.
 
 The consequences sit in two columns: estimated time grows with the chosen rounds, with no minute figure; the run edits
 the plan and its briefs; it writes `planning-omissions.md` at the repository root; and, when any feature's chat
@@ -76,6 +81,9 @@ Claude `/address`; after the last round, write the record, then delete the repor
 the model resolution, the report path and the record writer move out of `commands/pressure/` into
 a module both drivers use; each driver keeps only its way of running a Claude step. (My call:
 one pipeline, so the app and the terminal cannot drift.)
+
+Without Codex a round is the report deletion and Claude `/pressure` alone. With Codex, `/address` runs only when
+the round's review exists and holds text; otherwise that step is skipped and the run goes on.
 
 | Step               | Terminal driver (unchanged)                     | App driver                                                     |
 | ------------------ | ----------------------------------------------- | -------------------------------------------------------------- |
@@ -133,7 +141,8 @@ then Claude `/address`; the record line follows the last round:
 - each Claude step is a run of turns rendered like any session's (section 08), with its tool activity and its permission requests;
 - the Codex step is one status item, whose tile is a still magnifier while it reviews: the model actually
   running (after any fallback, `loom/src/commands/pressure/fallback.rs:54`), the elapsed time, and on finish either
-  "Review written" with a link to the `codex-<plan file>` report or "No review", with the log's tail on a failure, labelled "Codex failed";
+  "Review written" with a link to the `codex-<plan file>` report or "No review", with the log's tail on a failure, labelled "Codex failed".
+  When Codex leaves no review, the round's `/address` does not run and its row reads "Skipped: Codex wrote no review".
 - each step lists the plan edits it made with their diffs (section 07's changed-file list);
 - token counts per Claude step come from the transcripts, as for any session, and include the step's teammates: the bridge
   reads each teammate's transcript for its token counts only and renders none of its messages; Codex tokens are not shown.
@@ -191,10 +200,12 @@ A run that stops early writes nothing.
 - `Codex <model>`: the model that ran after fallback (`model_used`); when rounds ran different
   models, each in round order, joined with ` / `;
 - `<n> round` or `<n> rounds`;
-- the outcome: `review addressed` when every round's Codex report existed when its `/address` ran;
-  otherwise `Codex review missing in round <k>` (comma-separated when several), since `/address`
-  changes nothing without a report (`commands/address.md:8`) and that round's only review was
-  Claude's.
+- the outcome: `review addressed` when every round's Codex review existed, with text in it, when its
+  `/address` was due; otherwise `Codex review missing in round <k>` (comma-separated when several):
+  that round's `/address` did not run and its only review was Claude's.
+
+A run without Codex writes `- <date>: Claude <model>; <n> round(s), Claude review only (Codex not installed)`:
+no Codex model and no outcome.
 
 Section 01's examples use this format. Detection needs only a line under the heading, so the
 round count and the outcome add information without changing the rule.

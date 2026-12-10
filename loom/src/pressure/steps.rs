@@ -15,8 +15,9 @@ pub enum Step {
     Pressure {
         /// Full positional slash invocation, e.g. `/pressure doc/plans/PLAN-foo.md`.
         claude: String,
-        /// Full positional skill invocation, e.g. `$pressure doc/plans/PLAN-foo.md`.
-        codex: String,
+        /// Full positional skill invocation, e.g. `$pressure doc/plans/PLAN-foo.md`;
+        /// `None` on a Claude-only run.
+        codex: Option<String>,
     },
     /// Run Claude `/address` in the foreground to fold the review into the plan.
     Address(String),
@@ -29,16 +30,19 @@ pub enum Step {
 /// Each round: delete the report (so a failed Codex write can't leave
 /// `/address` reading the previous round's report) → run Claude `/pressure` and
 /// Codex `$pressure` concurrently → Claude `/address`. After all rounds, one
-/// record writing, then final report deletion as cleanup.
-pub fn plan_steps(rounds: u32, invocation: &str, report: &Path) -> Vec<Step> {
+/// record writing, then final report deletion as cleanup. With `codex` false the
+/// rounds have no Codex invocation and no `/address` step.
+pub fn plan_steps(rounds: u32, invocation: &str, report: &Path, codex: bool) -> Vec<Step> {
     let mut steps = Vec::new();
     for _ in 0..rounds {
         steps.push(Step::DeleteReport(report.to_path_buf()));
         steps.push(Step::Pressure {
             claude: format!("/pressure {invocation}"),
-            codex: format!("$pressure {invocation}"),
+            codex: codex.then(|| format!("$pressure {invocation}")),
         });
-        steps.push(Step::Address(format!("/address {invocation}")));
+        if codex {
+            steps.push(Step::Address(format!("/address {invocation}")));
+        }
     }
     steps.push(Step::Record);
     steps.push(Step::DeleteReport(report.to_path_buf()));

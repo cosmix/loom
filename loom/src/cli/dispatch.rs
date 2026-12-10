@@ -123,6 +123,7 @@ fn dispatch_hook(command: HookCommands) -> Result<()> {
         HookCommands::WorkerBrief => hook::worker_brief::worker_brief(),
         HookCommands::ReviewerModel => hook::reviewer_model::reviewer_model(),
         HookCommands::ReviewerBrief => emit_reviewer_brief(),
+        HookCommands::PressureMarker { marker } => hook::pressure_marker::pressure_marker(&marker),
         HookCommands::IdleStop => emit_idle_stop(),
         HookCommands::ProjectTypes => hook::project_types::execute(),
         HookCommands::Relay { allowed_kinds } => hook::relay::relay(&allowed_kinds),

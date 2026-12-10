@@ -18,8 +18,15 @@ pub(super) const TAIL_BYTES: usize = 2000;
 /// slash invocation; `marker` is injected into the appended system prompt so
 /// the agent can signal completion; `model` and `effort` are the resolved
 /// [`crate::pressure::models::PressureModels`] slots for this step — the same
-/// `--model`/`--effort` pair the daemon's own Claude launcher uses.
-pub(super) fn claude_args(slash: &str, marker: &Path, model: &str, effort: &str) -> Vec<String> {
+/// `--model`/`--effort` pair the daemon's own Claude launcher uses. `loom_bin`
+/// is the binary the marker hook in `--settings` runs.
+pub(super) fn claude_args(
+    slash: &str,
+    marker: &Path,
+    model: &str,
+    effort: &str,
+    loom_bin: &Path,
+) -> Vec<String> {
     vec![
         "--permission-mode".to_string(),
         "auto".to_string(),
@@ -29,8 +36,30 @@ pub(super) fn claude_args(slash: &str, marker: &Path, model: &str, effort: &str)
         effort.to_string(),
         "--append-system-prompt".to_string(),
         crate::pressure::completion_instruction(marker, crate::pressure::MarkerHome::Workspace),
+        "--settings".to_string(),
+        marker_hook_settings(marker, loom_bin),
         slash.to_string(),
     ]
+}
+
+/// A settings value registering the PreToolUse hook that allows exactly the
+/// marker command; these entries merge with the user's hooks.
+fn marker_hook_settings(marker: &Path, loom_bin: &Path) -> String {
+    // Claude Code runs a hook command through `sh -c`.
+    let command = format!(
+        "{} hook pressure-marker {}",
+        shell_escape::escape(loom_bin.to_string_lossy()),
+        shell_escape::escape(marker.to_string_lossy())
+    );
+    serde_json::json!({
+        "hooks": {
+            "PreToolUse": [{
+                "matcher": "Bash",
+                "hooks": [{"type": "command", "command": command}],
+            }]
+        }
+    })
+    .to_string()
 }
 
 /// Print the last `max_bytes` of a log file to stderr (for surfacing failures).
@@ -52,8 +81,9 @@ pub(super) fn run_claude_foreground(
     marker: &Path,
     model: &str,
     effort: &str,
+    loom_bin: &Path,
 ) -> Result<ClaudeOutcome> {
-    let args = claude_args(slash, marker, model, effort);
+    let args = claude_args(slash, marker, model, effort, loom_bin);
     crate::claude::run_foreground(claude_path, repo_root, &args, marker)
 }
 

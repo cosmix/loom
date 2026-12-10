@@ -57,11 +57,16 @@ function SummaryActions({ plan }: { plan: string }): JSX.Element {
 /** What a recorded run came to, under the rail: the count, the files and what to do next. */
 function RecordedSummary({ run }: { run: PressureRunView }): JSX.Element {
   const paths = editedPaths(run.steps);
-  const addressed =
-    run.rounds === 2 ? "Both rounds addressed" : `${plural(run.rounds, "round")} addressed`;
+  // A Claude-only run, or a round whose address step was skipped, was reviewed and no more.
+  const verb =
+    run.codex && run.steps.every((step) => step.kind !== "claude_address" || step.state === "done")
+      ? "addressed"
+      : "reviewed";
+  const heading =
+    run.rounds === 2 ? `Both rounds ${verb}` : `${plural(run.rounds, "round")} ${verb}`;
   return (
     <section role="region" aria-label="Pressure test summary" className="rail-close">
-      <h3>{addressed}</h3>
+      <h3>{heading}</h3>
       <p className="rail-meta">
         <RunElapsed run={run} /> · {compactTokens(run.tokens_total)} tokens ·{" "}
         {plural(paths.length, "file")} edited
