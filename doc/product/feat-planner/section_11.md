@@ -55,15 +55,18 @@ changeable for this run from the same vocabularies the CLI flags accept. A note 
 written at the end." (My call: the CLI exposes these as flags, so the app exposes them per run.)
 
 The consequences sit in two columns: estimated time grows with the chosen rounds, with no minute figure; the run edits
-the plan and its briefs; it writes `planning-omissions.md` at the repository root; and, when a chat of the feature
-is not ended, "Pauses your open chats while it runs; they stay listed.", in the warning tone. The footer says "Holds authoring until
+the plan and its briefs; it writes `planning-omissions.md` at the repository root; and, when any feature's chat
+is not ended on this planner (the options say so as `pauses_chats`, whatever feature is on screen),
+"Pauses your open chats while it runs; they stay listed.", in the warning tone; when
+only a session outside a feature's chats is open, "Ends '<name>' first, with its closing write." in
+its place. The footer says "Holds authoring until
 it finishes", followed by "Cancel" and "Start pressure test".
 
 A pressure run edits the plan, so it takes authoring (vision, Decisions, "One session per open
 chat") and holds it until the run ends; a step's session ending does not release it. Starting
 pauses every open chat: each live authoring session gets its closing write at once (section 09),
-with its pending and new permission prompts denied, the chats stay open, and every message to a
-chat is refused with "A pressure run is in progress." until the run ends. (My call.)
+with its pending and new permission prompts denied, the chats stay open (a session outside a
+feature's chats ends), and every message to a chat is refused with "A pressure run is in progress." until the run ends. (My call.)
 
 ### How the server runs it
 

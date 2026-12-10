@@ -6,10 +6,11 @@ Part of the [Planner Collaboration — Product Vision](index.md).
 
 This section covers chats in hosted mode: the feature's chat list, joining a chat as a room,
 talking to people and addressing Claude, the queue of messages waiting for Claude, permission
-prompts and who answers them, stopping a turn, and how a chat ends. It refines the single-author
-chat of feat-planner [section 07](../feat-planner/section_07.md) (session bridge) and
-[section 08](../feat-planner/section_08.md) (chat interface), which keep describing solo mode.
-Everything not changed here works as those sections describe. It leans on
+prompts and who answers them, stopping a turn, and how a chat ends. It refines the chats of
+feat-planner [section 07](../feat-planner/section_07.md) (session bridge) and
+[section 08](../feat-planner/section_08.md) (chat interface), which describe solo mode, where
+a feature's chats are rooms of one local author. Everything not stated here works as those
+sections describe. It leans on
 [section 01](section_01.md) for identity, names and avatars, [section 02](section_02.md#role-permissions) for
 what each role may do, [section 03](section_03.md) for presence, [section 04](section_04.md) for
 how Claude's edits reach open documents, [section 07](section_07.md) for the versions a turn
@@ -41,14 +42,14 @@ Each feature has a chat list, opened from the chat panel's head. It shows the fe
 first, then its ended chats, newest first. Each row shows:
 
 - the chat's name (from its offer, as today: `loom plan: section 05`);
-- its state in words (Starting, Idle, Working, Needs an answer, Wrapping up, Ended, Stopped);
+- its state in words when the state has something to say (Starting, Working, Needs an answer,
+  Wrapping up, Stopped), else the last message's words (an idle chat), or who ended the chat (an ended one under Ended);
 - the avatars of the people who have it open now;
 - who started it and when, and the time of its last message.
 
 Choosing a row opens that chat in the panel. Ended chats stay in the list, readable, for as long as
-the feature exists, replacing today's rule that an ended conversation is visible only until the
-next chat starts. The vision keeps chats for the life of the feature, and a record nobody can find
-is not kept in any useful sense.
+the feature exists. The vision keeps chats for the life of the feature, and a record nobody can
+find is not kept in any useful sense.
 
 The list updates live: a chat started, ended or joined by someone else shows within the latency
 target below. With no chat yet the list is an empty state for everyone on the feature: "No chats
@@ -224,8 +225,8 @@ The room shows "Stopped by Priya", and any open prompt collapses as denied by th
 Stopping a turn returns queued messages to their authors instead of delivering them: each queued
 message goes back into its author's composer for that chat, and the room shows "2 queued messages
 returned to their authors". An author not in the room finds the text in that chat's composer when
-they next open it. Today the holder gets the whole queue back because a stop usually means a
-redirect; in a room, each person decides about their own message.
+they next open it. On a solo planner the holder gets the whole queue back, because a stop usually
+means a redirect; in a hosted room, each person decides about their own message.
 
 ## How a chat ends
 
