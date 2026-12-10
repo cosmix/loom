@@ -35,11 +35,25 @@ pub struct RecordLine {
     pub rounds: u32,
     /// One-based rounds whose Codex report was absent at `/address`.
     pub missing_rounds: Vec<u32>,
+    /// Whether Codex took part; false renders the Claude-only line.
+    pub codex: bool,
 }
 
 impl RecordLine {
     /// Render the Markdown list item, without its terminating newline.
     pub fn render(&self) -> String {
+        let unit = if self.rounds == 1 { "round" } else { "rounds" };
+        let head = format!(
+            "- {}: Claude {}",
+            self.date.format("%Y-%m-%d"),
+            self.claude_model
+        );
+        if !self.codex {
+            return format!(
+                "{head}; {} {unit}, Claude review only (Codex not installed)",
+                self.rounds
+            );
+        }
         let models: Vec<&str> = self
             .codex_models
             .iter()
@@ -61,13 +75,7 @@ impl RecordLine {
                 .join(", ");
             format!("Codex review missing in round {rounds}")
         };
-        let unit = if self.rounds == 1 { "round" } else { "rounds" };
-        format!(
-            "- {}: Claude {}, Codex {codex}; {} {unit}, {outcome}",
-            self.date.format("%Y-%m-%d"),
-            self.claude_model,
-            self.rounds
-        )
+        format!("{head}, Codex {codex}; {} {unit}, {outcome}", self.rounds)
     }
 }
 

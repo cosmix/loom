@@ -185,7 +185,7 @@ fn pressure_whole_json_snapshot() {
         format!("Edit(/{}/doc/plans/PLAN-a.md)", f.root.display()),
         format!("Edit(/{}/doc/plans/briefs/a/**)", f.root.display()),
         format!("Edit(/{}/planning-omissions.md)", f.root.display()),
-        format!("Bash(touch {})", f.session.marker().display()),
+        format!("Bash(touch -- {})", f.session.marker().display()),
         "Bash(loom knowledge *)",
         "Bash(loom plan summary *)",
         "Bash(loom plan verify *)",

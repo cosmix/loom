@@ -217,3 +217,15 @@ it("shows control characters in who stopped the run as markers", () => {
 
   expect(within(lastStop()).getByText("Stopped by Da⟨U+202E⟩na")).toBeTruthy();
 });
+
+it("the summary says reviewed when an address step did not run", () => {
+  const recorded = { ended: end("recorded", { line: "logged" }), rounds: 2 };
+  const reviews = [railStep(1, "claude_pressure"), railStep(2, "claude_pressure")];
+  mount(railRun(reviews, { ...recorded, codex: false }));
+  expect(screen.getByRole("heading", { name: "Both rounds reviewed" })).toBeTruthy();
+  cleanup();
+
+  const steps = [...finishedRound(1, "One."), railStep(2, "claude_address", "skipped")];
+  mount(railRun(steps, recorded));
+  expect(screen.getByRole("heading", { name: "Both rounds reviewed" })).toBeTruthy();
+});

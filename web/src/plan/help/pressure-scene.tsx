@@ -70,6 +70,7 @@ function runningStore() {
   const now = Date.now();
   return seededStore({
     plan: samplePath("plans/PLAN-atlas.md"),
+    codex: true,
     rounds: 2,
     round: 1,
     step: "claude_pressure",
@@ -145,7 +146,7 @@ export const PRESSURE_SCENES: readonly PlannerHelpScene[] = [
 ];
 
 export const PRESSURE_TIPS: readonly string[] = [
-  "Each pressure round runs two reviews in parallel before an address step edits the plan and its briefs.",
+  "A pressure round is a Claude review of the plan and its briefs; with Codex installed, a second review runs beside it and an address step then folds both in.",
   "A finished run summarizes the edited files and links to the diff of the changes.",
   "A test starts from the Pressure test button on a written plan's page, and it ends an open authoring chat with its closing write.",
 ];

@@ -1,5 +1,6 @@
+use super::spawn::claude_args;
 use super::*;
-use crate::pressure::codex_run::{spawn_codex_with_fallback, CodexOutcome};
+use crate::pressure::codex_run::{codex_args, spawn_codex_with_fallback, CodexOutcome};
 use crate::pressure::{completion_instruction, MarkerHome};
 use std::{fs, path::PathBuf};
 use tempfile::TempDir;
@@ -110,18 +111,24 @@ fn default_models() -> PressureModels {
     )
 }
 
+/// A one-round preview of `doc/plans/PLAN-foo.md` with Codex ready.
+fn dry_run_of(models: &PressureModels, codex_log: &str) -> String {
+    render_dry_run(&DryRun {
+        rounds: 1,
+        invocation: "doc/plans/PLAN-foo.md",
+        report: Path::new("/repo/doc/plans/codex-PLAN-foo.md"),
+        repo_root: Path::new("/repo"),
+        marker: Path::new("/repo/.loom/work/pressure/claude-1.done"),
+        codex_log: Path::new(codex_log),
+        models,
+        codex: &CodexAvailability::Ready("/usr/bin/codex".into()),
+        loom_bin: Path::new("/usr/local/bin/loom"),
+    })
+}
+
 #[test]
 fn test_render_dry_run_quotes_arguments_with_spaces() {
-    let repo = Path::new("/repo");
-    let out = render_dry_run(
-        1,
-        "doc/plans/PLAN-foo.md",
-        &PathBuf::from("/repo/doc/plans/codex-PLAN-foo.md"),
-        repo,
-        &PathBuf::from("/repo/.loom/work/pressure/claude-1.done"),
-        &PathBuf::from("/repo/.loom/work/pressure/codex-1.log"),
-        &default_models(),
-    );
+    let out = dry_run_of(&default_models(), "/repo/.loom/work/pressure/codex-1.log");
     let codex = out
         .lines()
         .find(|line| line.trim_start().starts_with("codex "))
@@ -134,19 +141,7 @@ fn test_render_dry_run_quotes_arguments_with_spaces() {
 
 #[test]
 fn test_render_dry_run_shows_real_argv() {
-    let report = PathBuf::from("/repo/doc/plans/codex-PLAN-foo.md");
-    let repo = Path::new("/repo");
-    let marker = PathBuf::from("/repo/.loom/work/pressure/claude-1.done");
-    let codex_log = PathBuf::from("/tmp/loom-pressure-codex-1.log");
-    let out = render_dry_run(
-        1,
-        "doc/plans/PLAN-foo.md",
-        &report,
-        repo,
-        &marker,
-        &codex_log,
-        &default_models(),
-    );
+    let out = dry_run_of(&default_models(), "/tmp/loom-pressure-codex-1.log");
     assert!(out.contains("Dry run: 1 round"));
     assert!(out.contains("  4. write the ## Pressure tests record in doc/plans/PLAN-foo.md\n"));
     assert!(out.ends_with("  5. delete report /repo/doc/plans/codex-PLAN-foo.md\n"));
@@ -173,10 +168,6 @@ fn test_render_dry_run_shows_real_argv() {
 fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
     // A non-default, all-distinct selection must reach the right step's argv -
     // this is the whole point of three independently-resolved slots.
-    let report = PathBuf::from("/repo/doc/plans/codex-PLAN-foo.md");
-    let repo = Path::new("/repo");
-    let marker = PathBuf::from("/repo/.loom/work/pressure/claude-1.done");
-    let codex_log = PathBuf::from("/tmp/loom-pressure-codex-1.log");
     let models = PressureModels {
         claude: "fable".to_string(),
         claude_effort: "low".to_string(),
@@ -185,15 +176,7 @@ fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
         address: "sonnet".to_string(),
         address_effort: "max".to_string(),
     };
-    let out = render_dry_run(
-        1,
-        "doc/plans/PLAN-foo.md",
-        &report,
-        repo,
-        &marker,
-        &codex_log,
-        &models,
-    );
+    let out = dry_run_of(&models, "/tmp/loom-pressure-codex-1.log");
     // The header shows model AND effort for all three slots.
     assert!(out.contains(
         "Models:                  claude=fable/low  codex=gpt-6.2-astra/medium  address=sonnet/max"
@@ -207,7 +190,9 @@ fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
 #[test]
 fn test_claude_args_shape() {
     let marker = PathBuf::from("/repo/.loom/work/pressure/claude-1.done");
-    let args = claude_args("/pressure doc/plans/PLAN-foo.md", &marker, "opus", "xhigh");
+    let loom_bin = Path::new("/usr/local/bin/loom");
+    let slash = "/pressure doc/plans/PLAN-foo.md";
+    let args = claude_args(slash, &marker, "opus", "xhigh", loom_bin);
     assert!(!args.iter().any(|a| a == "-p" || a == "--print"));
     assert_eq!(args[0], "--permission-mode");
     assert_eq!(args[1], "auto");
@@ -221,6 +206,8 @@ fn test_claude_args_shape() {
     let joined = args.join(" ");
     assert!(joined.contains("--append-system-prompt"));
     assert!(joined.contains("/repo/.loom/work/pressure/claude-1.done"));
+    assert!(joined.contains("--settings"));
+    assert!(joined.contains("/usr/local/bin/loom hook pressure-marker"));
 }
 
 /// Fake codex for the runner tests: accepts only `gpt-9-good`, fails
@@ -360,6 +347,7 @@ fn test_completion_instruction_workspace_preserves_original_text() {
     let expected = format!(
         "AUTONOMOUS RUN: this Claude session was launched by `loom pressure`; no human will end it for you. \
          When the task is FULLY complete and the plan file is fully updated (after every subagent has finished), \
+         or when your command finds nothing to do or tells you to stop without changing anything, \
          your FINAL action MUST be to run exactly this shell command and nothing after it: touch -- {}. \
          Do not run it earlier. That path is inside the repo's gitignored `.loom/work/` because the agent sandbox \
          mounts /tmp read-only; creating this one marker is the sanctioned exception to the rule against \

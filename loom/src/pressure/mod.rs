@@ -3,19 +3,24 @@
 //! Drivers run Claude `/pressure`, Codex `$pressure`, and Claude `/address`;
 //! this module orders rounds, records their results, and coordinates cleanup.
 
+use std::io::Read;
 use std::path::Path;
 
 use anyhow::Result;
 
+pub mod availability;
 #[cfg(test)]
 mod codex_log_contract_tests;
 pub mod codex_run;
+#[cfg(test)]
+mod fallback_contract_tests;
 pub mod instruction;
 pub mod models;
 pub mod paths;
 pub mod record;
 pub mod steps;
 
+pub use availability::{CodexAvailability, MissingCodex};
 pub use instruction::{completion_instruction, MarkerHome};
 pub use steps::{plan_steps, Step, RECORD_STEP_LABEL};
 
@@ -38,9 +43,18 @@ pub trait PressureDriver {
     /// Delete `report` if present (each driver may log it).
     fn delete_report(&mut self, report: &Path) -> Result<()>;
     /// Run Claude `/pressure` and Codex `$pressure` concurrently; return when both ended.
-    fn run_pressure(&mut self, round: u32, claude: &str, codex: &str) -> Result<PressureResult>;
+    /// `codex` is None on a Claude-only run: the driver runs Claude `/pressure` alone.
+    fn run_pressure(
+        &mut self,
+        round: u32,
+        claude: &str,
+        codex: Option<&str>,
+    ) -> Result<PressureResult>;
     /// Run Claude `/address`.
     fn run_address(&mut self, round: u32, slash: &str) -> Result<StepVerdict>;
+    /// The round's Codex review is absent or blank, so `/address` does not run. Returns the
+    /// verdict the pipeline acts on, so a Stop already accepted can still end the run.
+    fn address_skipped(&mut self, round: u32) -> Result<StepVerdict>;
 }
 
 /// The plan, models, and date fixed at the start of a pipeline run.
@@ -53,6 +67,8 @@ pub struct PipelineInput<'a> {
     /// The model assigned to the `/pressure` slot.
     pub claude_model: &'a str,
     pub today: chrono::NaiveDate,
+    /// Whether the Codex review runs. False makes every round Claude `/pressure` alone.
+    pub codex: bool,
 }
 
 /// The completed record or the first step that stopped the pipeline.
@@ -81,7 +97,7 @@ pub fn run_pipeline(
     );
     let mut results = RoundResults::default();
     let mut record_result = None;
-    for step in plan_steps(input.rounds, input.invocation, input.report) {
+    for step in plan_steps(input.rounds, input.invocation, input.report, input.codex) {
         let verdict = match step {
             Step::Record => {
                 record_result = Some(write_record(input, std::mem::take(&mut results)));
@@ -134,19 +150,46 @@ fn run_step(
         }
         Step::Pressure { claude, codex } => {
             results.round += 1;
-            let result = driver.run_pressure(results.round, &claude, &codex)?;
+            let result = driver.run_pressure(results.round, &claude, codex.as_deref())?;
             results
                 .codex_models
                 .push(result.codex_model_used.unwrap_or_default());
             Ok(result.verdict)
         }
         Step::Address(slash) => {
-            if !report.is_file() {
+            if review_present(report) {
+                driver.run_address(results.round, &slash)
+            } else {
                 results.missing_rounds.push(results.round);
+                driver.address_skipped(results.round)
             }
-            driver.run_address(results.round, &slash)
         }
         Step::Record => unreachable!("record is handled by run_pipeline"),
+    }
+}
+
+/// True only for a regular file holding at least one non-whitespace byte. Reads in 8 KiB chunks and
+/// stops at the first such byte or at EOF; no size limit decides the answer. A missing path, a
+/// directory and an unreadable file are absent.
+pub(crate) fn review_present(report: &Path) -> bool {
+    // Checked before opening: a FIFO at this path would block the open.
+    if !report.is_file() {
+        return false;
+    }
+    let Ok(mut file) = std::fs::File::open(report) else {
+        return false;
+    };
+    let mut chunk = [0u8; 8 * 1024];
+    loop {
+        match file.read(&mut chunk) {
+            Ok(0) => return false,
+            Ok(read) if chunk[..read].iter().any(|byte| !byte.is_ascii_whitespace()) => {
+                return true
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
     }
 }
 
@@ -157,6 +200,7 @@ fn write_record(input: &PipelineInput<'_>, results: RoundResults) -> Result<Pipe
         codex_models: results.codex_models,
         rounds: input.rounds,
         missing_rounds: results.missing_rounds,
+        codex: input.codex,
     };
     let rendered = line.render();
     let outcome = match record::append_record(input.plan_path, &line)? {

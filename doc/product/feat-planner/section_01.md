@@ -144,7 +144,7 @@ and "Move plan". The shelf has no per-plan workflow offers.
 `loom pressure` deletes its `codex-<plan file name>` review report when it finishes, so no
 file beside the plan survives to show a test happened. The record goes into the plan itself.
 
-When a pressure run completes (both reviews and the address step), the `loom pressure` driver
+When a pressure run completes, the `loom pressure` driver
 appends one line to a `## Pressure tests` section at the very end of the plan file, after the
 `<!-- END loom METADATA -->` marker, creating the section on the first run:
 
@@ -153,9 +153,10 @@ appends one line to a `## Pressure tests` section at the very end of the plan fi
 
 - 2026-10-26: Claude opus, Codex gpt-6.1-sol; 2 rounds, review addressed
 - 2026-11-02: Claude opus, Codex gpt-6-sol; 1 round, Codex review missing in round 1
+- 2026-11-09: Claude opus; 1 round, Claude review only (Codex not installed)
 ```
 
-Each line gives the date, the `/pressure` model, the Codex model that ran after any fallback, the
+Each line gives the date, the `/pressure` model, the Codex model that ran after any fallback (a run without Codex names none and says so), the
 round count, and the outcome; section 11 owns the exact format. The driver
 writes the line, not the agents, so a run that fails or is interrupted leaves no line. A plan
 is pressure-tested when this section has at least one line. (My call: the date and the models

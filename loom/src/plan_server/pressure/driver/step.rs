@@ -48,11 +48,11 @@ pub(super) enum Waited {
 }
 
 /// One Claude step's command, slots and labels.
-struct ClaudeStep<'a> {
+pub(super) struct ClaudeStep<'a> {
     round: u32,
     command: PressureCommand,
     kind: PressureStepKind,
-    label: String,
+    pub(super) label: String,
     model: &'a str,
     effort: &'a str,
 }
@@ -82,13 +82,13 @@ impl Every {
 
 impl RunEnv {
     /// Claude `/pressure` as a pressure session with Codex `$pressure` beside it.
-    pub(super) fn pressure_step(&self, round: u32, skill: &str) -> PressureResult {
+    pub(super) fn pressure_step(&self, round: u32, skill: &str, path: &Path) -> PressureResult {
         let step = self.claude_step(round, PressureCommand::Pressure);
         let (id, dir) = match self.start_claude(&step) {
             Ok(started) => started,
             Err(verdict) => return no_codex(verdict),
         };
-        let mut codex = match CodexHalf::start(self, round, &id, &dir, skill) {
+        let mut codex = match CodexHalf::start(self, round, &id, &dir, skill, path) {
             Ok(codex) => codex,
             Err(reason) => {
                 self.end_claude(&step, &id, StepState::Stopped);
@@ -106,31 +106,7 @@ impl RunEnv {
         }
     }
 
-    /// Claude `/address` as a pressure session.
-    pub(super) fn address_step(&self, round: u32) -> StepVerdict {
-        let step = self.claude_step(round, PressureCommand::Address);
-        let (id, dir) = match self.start_claude(&step) {
-            Ok(started) => started,
-            Err(verdict) => return verdict,
-        };
-        let waited = self.wait_claude(&id, &dir, None);
-        self.end_claude(&step, &id, state_of(&waited));
-        match waited {
-            Waited::Marker => {
-                self.release_marker_session();
-                // A Stop pressed after the marker still writes no record: the pipeline's next
-                // act after the last `/address` is the record.
-                if self.stopping() {
-                    self.stop_verdict(&step.label)
-                } else {
-                    StepVerdict::Continue
-                }
-            }
-            other => self.failed_verdict(&step.label, other),
-        }
-    }
-
-    fn claude_step(&self, round: u32, command: PressureCommand) -> ClaudeStep<'_> {
+    pub(super) fn claude_step(&self, round: u32, command: PressureCommand) -> ClaudeStep<'_> {
         let (kind, slash, model, effort) = match command {
             PressureCommand::Pressure => (
                 PressureStepKind::ClaudePressure,
@@ -155,7 +131,10 @@ impl RunEnv {
         }
     }
 
-    fn start_claude(&self, step: &ClaudeStep<'_>) -> Result<(String, SessionDir), StepVerdict> {
+    pub(super) fn start_claude(
+        &self,
+        step: &ClaudeStep<'_>,
+    ) -> Result<(String, SessionDir), StepVerdict> {
         if self.stopping() {
             return Err(self.stop_verdict(&step.label));
         }
@@ -216,7 +195,12 @@ impl RunEnv {
 
     /// Wait for the session's end, polling Codex's pid, the teammate transcripts and the
     /// session's tmux panes meanwhile.
-    fn wait_claude(&self, id: &str, dir: &SessionDir, mut codex: Option<&mut CodexHalf>) -> Waited {
+    pub(super) fn wait_claude(
+        &self,
+        id: &str,
+        dir: &SessionDir,
+        mut codex: Option<&mut CodexHalf>,
+    ) -> Waited {
         let mut pid = Every::new(PID_POLL);
         let mut found = Every::new(TEAMMATE_POLL);
         let mut panes = Every::new(self.runs.tools.pane_check);
@@ -290,7 +274,7 @@ impl RunEnv {
 
     /// Show the step's end with its tokens and edits; a step that did not finish is torn
     /// down, Codex with it.
-    fn end_claude(&self, step: &ClaudeStep<'_>, id: &str, state: StepState) {
+    pub(super) fn end_claude(&self, step: &ClaudeStep<'_>, id: &str, state: StepState) {
         let sessions = &self.runs.sessions;
         // Read before the teardown, which removes the session.
         let usage = sessions
@@ -318,7 +302,7 @@ impl RunEnv {
         stop(label.to_owned(), STOPPED.to_owned())
     }
 
-    fn failed_verdict(&self, label: &str, waited: Waited) -> StepVerdict {
+    pub(super) fn failed_verdict(&self, label: &str, waited: Waited) -> StepVerdict {
         match waited {
             Waited::Ended(reason) => stop(label.to_owned(), reason),
             Waited::Marker | Waited::Stopped | Waited::TimedOut => self.stop_verdict(label),
@@ -335,7 +319,7 @@ fn standalone_slug(path: &Path) -> Option<String> {
     plan_slug(path.file_name()?.to_str()?)
 }
 
-fn state_of(waited: &Waited) -> StepState {
+pub(super) fn state_of(waited: &Waited) -> StepState {
     match waited {
         Waited::Marker => StepState::Done,
         Waited::Stopped => StepState::Stopped,

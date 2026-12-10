@@ -188,6 +188,13 @@
   font-weight: 500;
 }
 
+/* A step that will not run is as quiet as one ahead; its line stays solid, the round is past it. */
+.rail-body[data-state="skipped"] .rail-title {
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+
 .rail-clock {
   display: inline-flex;
   flex: none;

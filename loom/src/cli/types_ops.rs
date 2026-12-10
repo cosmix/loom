@@ -336,6 +336,10 @@ pub enum HookCommands {
     #[command(hide = true)]
     ReviewerBrief,
 
+    /// Allow exactly a pressure session's completion-marker command (PreToolUse hook)
+    #[command(hide = true)]
+    PressureMarker { marker: std::path::PathBuf },
+
     /// Decide whether a stage session's stop is an unattended idle stop (the Stop hook calls this)
     #[command(hide = true)]
     IdleStop,

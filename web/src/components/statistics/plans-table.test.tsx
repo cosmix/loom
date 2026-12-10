@@ -92,21 +92,30 @@ describe("PlansTable", () => {
     const { onParams, chosen } = mount();
 
     const button = screen.getByRole("button", { name: "Plan 12" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(button);
 
-    expect(onParams).toHaveBeenCalledWith({ ...chosen, plan: "p12" });
+    expect(onParams.mock.calls).toEqual([[{ ...chosen, plan: "p12" }]]);
   });
 
-  it("closes the open plan from its name or its breakdown", () => {
+  it("opens a plan from a cell of its row", () => {
+    const { onParams, chosen } = mount();
+
+    const planRow = screen.getByRole("button", { name: "Plan 12" }).closest("tr");
+    if (!planRow) throw new Error("the plan's name is not inside a table row");
+    fireEvent.click(within(planRow).getByText("alpha"));
+
+    expect(onParams.mock.calls).toEqual([[{ ...chosen, plan: "p12" }]]);
+    expect(screen.getByText(/Select a plan for its statistics\./)).toBeTruthy();
+  });
+
+  it("shows the open plan in a dialog that Close dismisses", () => {
     const { onParams, chosen } = mount({ plan: "p12" });
-    const button = screen.getByRole("button", { name: "Plan 12" });
-    expect(button.getAttribute("aria-expanded")).toBe("true");
 
-    fireEvent.click(button);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
 
-    expect(onParams.mock.calls).toEqual([[{ ...chosen, plan: null }], [{ ...chosen, plan: null }]]);
-    expect(document.activeElement).toBe(button);
+    expect(onParams.mock.calls).toEqual([[{ ...chosen, plan: null }]]);
   });
 });

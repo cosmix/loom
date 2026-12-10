@@ -10,16 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import { ModelsTable } from "./models-table";
-import { PlanFooter } from "./plan-footer";
 import { countsText, stageCounts } from "./plan-math";
-import { PlanTimeline } from "./plan-timeline";
-import { PlanKpis, TokenMix } from "./plan-totals";
-import "./plan-overview.css";
-import "./plan-overview-data.css";
-
-const FRAME =
-  "plan-overview max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-[980px]";
+import { OVERVIEW_FRAME, PlanOverviewSections } from "./plan-overview-sections";
 
 /// The locked end-of-plan overview. It has no way out: no close control, and Escape and outside
 /// events are swallowed. It goes away only when the plan record does (`loom clean --state`, `loom init`).
@@ -45,7 +37,7 @@ export function PlanOverviewDialog({ record }: { record: PlanStats }) {
         role="alertdialog"
         aria-modal="true"
         showCloseButton={false}
-        className={FRAME}
+        className={OVERVIEW_FRAME}
         onEscapeKeyDown={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
         onFocusOutside={(event) => {
@@ -69,13 +61,7 @@ export function PlanOverviewDialog({ record }: { record: PlanStats }) {
             {countsText(record)}
           </span>
         </header>
-        <div className="po-body" tabIndex={0} role="region" aria-label="Plan statistics">
-          <PlanKpis record={record} />
-          <TokenMix record={record} />
-          <PlanTimeline record={record} />
-          <ModelsTable record={record} />
-        </div>
-        <PlanFooter record={record} />
+        <PlanOverviewSections record={record} />
       </DialogContent>
     </Dialog>
   );

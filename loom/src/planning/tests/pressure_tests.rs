@@ -60,6 +60,7 @@ fn records_read_what_the_pressure_pipeline_writes() {
         codex_models: vec!["gpt-6.2-astra".into()],
         rounds: 1,
         missing_rounds: Vec::new(),
+        codex: true,
     };
     let plan = "# Plan\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  stages:\n    - id: a\n      \
 description: |\n        ## Pressure tests\n        - 2026-01-01: inside YAML\n```\n\n\

@@ -4,7 +4,7 @@ const u32 = z.number().int().min(0).max(4294967295);
 const u64 = z.number().int().min(0);
 
 export const pressureStepKindSchema = z.enum(["claude_pressure", "codex", "claude_address"]);
-export const stepStateSchema = z.enum(["running", "done", "failed", "stopped"]);
+export const stepStateSchema = z.enum(["running", "done", "failed", "stopped", "skipped"]);
 export const codexStateSchema = z.enum(["running", "review_written", "no_review", "failed"]);
 export const runEndKindSchema = z.enum(["recorded", "stopped", "failed", "interrupted"]);
 
@@ -24,6 +24,8 @@ export const configBlockSchema = z.strictObject({
 export const pressureOptionsSchema = z.strictObject({
   available: z.boolean(),
   disabled_reason: z.string().nullable(),
+  /** Why Codex cannot run, or null: the run is then the Claude review only. */
+  codex_missing: z.string().nullable(),
   plans: z.array(z.string()),
   defaults: pressureSlotsSchema,
   claude_models: z.array(z.string()),
@@ -75,6 +77,8 @@ export const pressureRunSchema = z.strictObject({
   started_ms: u64,
   tokens_total: u64,
   steps: z.array(pressureStepViewSchema),
+  /** Whether the Codex review is part of this run. */
+  codex: z.boolean(),
   ended: pressureEndSchema.nullable(),
 });
 export const pressureMessageSchemas = [

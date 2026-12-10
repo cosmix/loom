@@ -58,8 +58,10 @@ export function endWords(end: PressureEnd): { title: string; detail: string | nu
   }
 }
 
-/** Every round runs /pressure, Codex and /address once. */
-const STEPS_PER_ROUND = 3;
+/** A round is /pressure, Codex and /address; a Claude-only run's round is /pressure alone. */
+function stepsPerRound(run: PressureRunView): number {
+  return run.codex ? 3 : 1;
+}
 
 /** The plan's file name, the way a run names its plan. */
 export function planFileName(plan: string): string {
@@ -68,7 +70,7 @@ export function planFileName(plan: string): string {
 
 /** Counted work: the steps that stopped running out of every step the rounds will run. */
 export function pressureProgress(run: PressureRunView): { done: number; total: number } {
-  const total = Math.max(1, run.rounds * STEPS_PER_ROUND);
+  const total = Math.max(1, run.rounds * stepsPerRound(run));
   const done = Math.min(total, run.steps.filter((step) => step.state !== "running").length);
   return { done, total };
 }

@@ -88,13 +88,25 @@ function AheadRound({ run, round }: { run: PressureRunView; round: RailRound }):
         title={`Round ${round.round} of ${run.rounds}`}
         clock={estimate !== null && <span className="rail-clock">~{took(estimate)}</span>}
       >
-        <p className="rail-meta">Both reviews again, then Claude addresses them.</p>
+        <p className="rail-meta">
+          {run.codex
+            ? "Both reviews again, then Claude addresses them."
+            : "The Claude review again."}
+        </p>
       </StopBody>
     </RailBlock>
   );
 }
 
-/** A round that is over, as one stop: what its address step settled and the files it touched. */
+/** What a round that is over came to, by whether its address step ran. */
+function foldWords(round: DrawnRound): string {
+  if (round.address === null) return "Claude reviewed the plan";
+  return round.address.state === "skipped"
+    ? "Claude reviewed the plan; Codex wrote no review"
+    : "Both reviews addressed";
+}
+
+/** A round that is over, as one stop: what its last step settled and the files it touched. */
 function FoldedRound({
   round,
   onOpen,
@@ -105,7 +117,8 @@ function FoldedRound({
   focusToggle: boolean;
 }): JSX.Element {
   const steps = [round.review, round.address].filter(
-    (stop): stop is PressureStepView => stop !== null && !isQueued(stop),
+    (stop): stop is PressureStepView =>
+      stop !== null && !isQueued(stop) && stop.state !== "skipped",
   );
   const tokens = steps.reduce((total, step) => total + sumTokens(step.tokens), 0);
   const reply = steps.at(-1)?.reply ?? null;
@@ -128,7 +141,9 @@ function FoldedRound({
           </span>
         }
       >
-        <p className="rail-meta">Both reviews addressed · {compactTokens(tokens)} tokens</p>
+        <p className="rail-meta">
+          {foldWords(round)} · {compactTokens(tokens)} tokens
+        </p>
         <div className="rail-out">
           {reply !== null && <StepReply markdown={reply} clamp more={false} />}
           <StepFiles paths={editedPaths(steps)} diffOf={(path) => openDiff("head", path)} />
@@ -164,8 +179,8 @@ function RoundName({
 }
 
 /**
- * The two reviews run side by side, so the line splits for them and joins before the address
- * step. A run that ended before one of them started draws the other on the line alone.
+ * Two reviews run side by side, so the line splits for them and joins before the address step. A
+ * Claude-only run's one review, or the one that started before a run ended, is on the line alone.
  */
 function Reviews({
   run,

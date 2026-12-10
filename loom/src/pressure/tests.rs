@@ -16,6 +16,8 @@ struct RecordingDriver {
     record_visible_at_deletes: Vec<bool>,
     /// `run_pressure` fails (Codex did not start) after recording its call.
     fail_pressure: bool,
+    /// Where `run_pressure` writes a finding when Codex takes part.
+    report: Option<PathBuf>,
 }
 
 fn input<'a>(rounds: u32, plan: &'a Path, report: &'a Path) -> PipelineInput<'a> {
@@ -26,6 +28,7 @@ fn input<'a>(rounds: u32, plan: &'a Path, report: &'a Path) -> PipelineInput<'a>
         plan_path: plan,
         claude_model: "opus",
         today: chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
+        codex: true,
     }
 }
 
@@ -39,11 +42,19 @@ impl PressureDriver for RecordingDriver {
         Ok(())
     }
 
-    fn run_pressure(&mut self, round: u32, claude: &str, codex: &str) -> Result<PressureResult> {
+    fn run_pressure(
+        &mut self,
+        round: u32,
+        claude: &str,
+        codex: Option<&str>,
+    ) -> Result<PressureResult> {
         assert_eq!(claude, "/pressure PLAN-test.md");
-        assert_eq!(codex, "$pressure PLAN-test.md");
+        assert_eq!(codex, Some("$pressure PLAN-test.md"));
         self.calls.push(Call::Pressure(round));
         anyhow::ensure!(!self.fail_pressure, "codex did not start");
+        if let Some(report) = &self.report {
+            std::fs::write(report, "1. a finding")?;
+        }
         Ok(PressureResult {
             verdict: StepVerdict::Continue,
             codex_model_used: Some("gpt-6.2-sol".into()),
@@ -53,6 +64,10 @@ impl PressureDriver for RecordingDriver {
     fn run_address(&mut self, round: u32, slash: &str) -> Result<StepVerdict> {
         assert_eq!(slash, "/address PLAN-test.md");
         self.calls.push(Call::Address(round));
+        Ok(StepVerdict::Continue)
+    }
+
+    fn address_skipped(&mut self, _round: u32) -> Result<StepVerdict> {
         Ok(StepVerdict::Continue)
     }
 }
@@ -65,6 +80,7 @@ fn test_pipeline_two_rounds_driver_call_order() {
     std::fs::write(&plan, "# Test plan\n\n<!-- END loom METADATA -->\n").unwrap();
     let mut driver = RecordingDriver {
         plan_to_check: Some(plan.clone()),
+        report: Some(report.clone()),
         ..RecordingDriver::default()
     };
     let input = PipelineInput {
@@ -74,6 +90,7 @@ fn test_pipeline_two_rounds_driver_call_order() {
         plan_path: &plan,
         claude_model: "opus",
         today: chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
+        codex: true,
     };
 
     run_pipeline(&mut driver, &input).unwrap();
@@ -99,7 +116,10 @@ fn test_record_failure_still_deletes_report_and_returns_error() {
     let plan = dir.path().join("PLAN-test.md");
     let report = dir.path().join("codex-PLAN-test.md");
     std::fs::write(&plan, b"# Plan \xff\xfe not utf-8\n").unwrap();
-    let mut driver = RecordingDriver::default();
+    let mut driver = RecordingDriver {
+        report: Some(report.clone()),
+        ..RecordingDriver::default()
+    };
 
     let result = run_pipeline(&mut driver, &input(1, &plan, &report));
 
@@ -179,7 +199,7 @@ fn test_zero_rounds_is_rejected_before_any_step() {
 #[test]
 fn test_plan_steps_order_and_count() {
     let report = PathBuf::from("/repo/doc/plans/codex-PLAN-foo.md");
-    let steps = plan_steps(2, "doc/plans/PLAN-foo.md", &report);
+    let steps = plan_steps(2, "doc/plans/PLAN-foo.md", &report, true);
     // 3 steps per round, then record before final deletion.
     assert_eq!(steps.len(), 2 * 3 + 2);
     assert_eq!(steps[0], Step::DeleteReport(report.clone()));
@@ -187,7 +207,7 @@ fn test_plan_steps_order_and_count() {
         steps[1],
         Step::Pressure {
             claude: "/pressure doc/plans/PLAN-foo.md".into(),
-            codex: "$pressure doc/plans/PLAN-foo.md".into(),
+            codex: Some("$pressure doc/plans/PLAN-foo.md".into()),
         }
     );
     assert_eq!(
@@ -203,7 +223,7 @@ fn test_plan_steps_order_and_count() {
 #[test]
 fn test_plan_steps_single_round() {
     let report = PathBuf::from("/r/codex-P.md");
-    let steps = plan_steps(1, "P.md", &report);
+    let steps = plan_steps(1, "P.md", &report, true);
     assert_eq!(steps.len(), 5);
 }
 
@@ -213,6 +233,7 @@ fn test_completion_instruction_workspace_preserves_original_text() {
     let expected = format!(
         "AUTONOMOUS RUN: this Claude session was launched by `loom pressure`; no human will end it for you. \
          When the task is FULLY complete and the plan file is fully updated (after every subagent has finished), \
+         or when your command finds nothing to do or tells you to stop without changing anything, \
          your FINAL action MUST be to run exactly this shell command and nothing after it: {}. \
          Do not run it earlier. That path is inside the repo's gitignored `.loom/work/` because the agent sandbox \
          mounts /tmp read-only; creating this one marker is the sanctioned exception to the rule against \
@@ -238,4 +259,45 @@ fn test_completion_instruction_plan_session_uses_session_marker_home() {
         "That path is this session's completion-marker directory, the one place outside the plan this session may write; \
          creating this one marker is the only write it is for."
     ));
+}
+
+#[test]
+fn plan_steps_without_codex_drops_only_address() {
+    let report = PathBuf::from("/r/codex-P.md");
+    let pressure = Step::Pressure {
+        claude: "/pressure P.md".into(),
+        codex: None,
+    };
+    assert_eq!(
+        plan_steps(1, "P.md", &report, false),
+        [
+            Step::DeleteReport(report.clone()),
+            pressure,
+            Step::Record,
+            Step::DeleteReport(report),
+        ]
+    );
+}
+
+#[test]
+fn review_present_requires_a_non_blank_regular_file() {
+    let dir = TempDir::new().unwrap();
+    let report = dir.path().join("codex-PLAN-test.md");
+    assert!(!review_present(&report), "missing file");
+    assert!(!review_present(dir.path()), "directory");
+    std::fs::write(&report, "").unwrap();
+    assert!(!review_present(&report), "empty file");
+    std::fs::write(&report, " \n\t\r\n").unwrap();
+    assert!(!review_present(&report), "whitespace only");
+    std::fs::write(&report, "1. a finding").unwrap();
+    assert!(review_present(&report), "text");
+}
+
+#[test]
+fn review_present_finds_a_finding_after_64_kib_of_whitespace() {
+    let dir = TempDir::new().unwrap();
+    let report = dir.path().join("codex-PLAN-test.md");
+    let text = format!("{}1. a finding", " \n".repeat(35 * 1024));
+    std::fs::write(&report, text).unwrap();
+    assert!(review_present(&report));
 }

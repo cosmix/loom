@@ -4,14 +4,17 @@
 #[path = "pressure_pipeline_contracts/support.rs"]
 mod support;
 
+use loom::pressure::instruction::is_marker_command;
 use loom::pressure::record::{append_record, append_to_text, RecordWrite};
 use loom::pressure::{
     completion_instruction, run_pipeline, MarkerHome, PipelineInput, PipelineOutcome,
 };
 use loom::process::sandbox_probe::skip_without_plan_locks;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use support::{
     date, git_repo_with_plan, record_line, run_loom, Call, FakeDriver, END_MARKER, MINIMAL_PLAN,
 };
@@ -145,6 +148,7 @@ fn input<'a>(rounds: u32, report: &'a Path, plan: &'a Path) -> PipelineInput<'a>
         plan_path: plan,
         claude_model: "opus",
         today: date(2026, 10, 26),
+        codex: true,
     }
 }
 
@@ -271,4 +275,41 @@ fn dry_run_lists_the_record_step() {
         first_delete < record && record < last_delete,
         "record step is not between initial and final report cleanup: {stdout}"
     );
+}
+
+/// Run `loom hook pressure-marker <marker>` with `input` on stdin.
+fn run_marker_hook(marker: &Path, input: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_loom"))
+        .args(["hook", "pressure-marker"])
+        .arg(marker)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn loom");
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    stdin.write_all(input.as_bytes()).expect("write the event");
+    drop(stdin);
+    child.wait_with_output().expect("wait for loom")
+}
+
+#[test]
+fn the_marker_hook_allows_only_the_marker_command() {
+    let marker = Path::new("/w with space/claude-1.done");
+    let command = "touch -- '/w with space/claude-1.done'";
+    assert!(is_marker_command(command, marker));
+    let event = |command: &str| {
+        serde_json::json!({"tool_name": "Bash", "tool_input": {"command": command}}).to_string()
+    };
+
+    let allowed = run_marker_hook(marker, &event(command));
+    assert_eq!(allowed.status.code(), Some(0));
+    let value: serde_json::Value = serde_json::from_slice(&allowed.stdout).expect("JSON answer");
+    assert_eq!(value["hookSpecificOutput"]["permissionDecision"], "allow");
+
+    for input in [event(&format!("{command}; id")), "not json".to_string()] {
+        let refused = run_marker_hook(marker, &input);
+        assert_eq!(refused.status.code(), Some(0), "{input}");
+        assert!(refused.stdout.is_empty(), "answered {input}");
+    }
 }

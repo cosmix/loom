@@ -53,6 +53,7 @@ impl CodexHalf {
         session: &str,
         dir: &SessionDir,
         skill: &str,
+        codex_path: &Path,
     ) -> Result<CodexHalf, String> {
         let root = env.ctx.root();
         let before = snapshot(root).map_err(|error| {
@@ -68,7 +69,7 @@ impl CodexHalf {
             .collect();
         let log = dir.codex_log();
         let run = spawn_codex_with_fallback(
-            &env.codex_path,
+            codex_path,
             root,
             skill,
             &log,
@@ -343,7 +344,7 @@ fn classify(
     };
     let model = outcome.model_used.as_str();
     match classify_exit(outcome.status) {
-        ExitAction::Continue if report.path.is_file() => {
+        ExitAction::Continue if crate::pressure::review_present(&report.path) => {
             let path = Some(report.shown.clone());
             (status(model, CodexState::ReviewWritten, path, None), None)
         }

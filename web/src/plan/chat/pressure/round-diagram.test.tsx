@@ -5,10 +5,11 @@ import { RoundDiagram } from "./round-diagram";
 
 afterEach(cleanup);
 
-function mount(rounds = 1) {
+function mount(rounds = 1, claudeOnly = false) {
   return render(
     <RoundDiagram
       rounds={rounds}
+      claudeOnly={claudeOnly}
       review={<span>Review picker</span>}
       secondReview={<span>Second review picker</span>}
       address={<span>Address picker</span>}
@@ -92,4 +93,17 @@ it.each([
 
   const node = screen.getByRole("region", { name: title });
   expect(within(node).getByText(slot)).toBe(screen.getByText(slot));
+});
+
+it("draws a Claude-only round's second review and address as steps that will not run", () => {
+  mount(1, true);
+
+  expect(screen.getByText("Review picker")).toBeTruthy();
+  for (const name of ["Second review", "Address"]) {
+    const node = within(screen.getByRole("region", { name }));
+    expect(node.getByText("will not run")).toBeTruthy();
+  }
+  expect(screen.queryByText("Second review picker")).toBeNull();
+  expect(screen.queryByText("Address picker")).toBeNull();
+  expect(screen.queryByText("background")).toBeNull();
 });

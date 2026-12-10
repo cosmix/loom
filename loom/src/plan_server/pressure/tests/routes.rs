@@ -20,6 +20,7 @@ use crate::plan_server::wire::pressure::disabled_reason;
 use crate::plan_session::bridge::RecoveryReport;
 use crate::plan_session::kind::SessionKind;
 use crate::planning::guidance::StartBlocks;
+use crate::pressure::availability::MissingCodex;
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::auth::Auth;
 use crate::web_server::http::parse_head;
@@ -88,9 +89,9 @@ fn options_say_codex_is_missing_without_codex_on_path() {
         .collect();
     f.env.set("PATH", std::env::join_paths(kept).unwrap());
     f.env.set("HOME", f.root.join("no-home"));
-    let missing = reason(&f, &f.holder);
+    let body = options(&f, &f.holder);
     drop(f.env);
-    assert_eq!(missing.as_deref(), Some(disabled_reason::CODEX_MISSING));
+    assert_offered_without_codex(&body, MissingCodex::Binary);
 }
 
 #[test]
@@ -98,10 +99,23 @@ fn options_say_codex_is_missing_without_codex_on_path() {
 fn options_say_the_skill_is_missing_with_an_empty_codex_home() {
     let mut f = Fixture::new();
     f.env.set("CODEX_HOME", f.root.join("empty-codex-home"));
-    assert_eq!(
-        reason(&f, &f.holder).as_deref(),
-        Some(disabled_reason::CODEX_SKILL_MISSING)
-    );
+    assert_offered_without_codex(&options(&f, &f.holder), MissingCodex::Skill);
+}
+
+fn assert_offered_without_codex(body: &Value, missing: MissingCodex) {
+    assert_eq!(body["available"], true, "{body}");
+    assert!(body["disabled_reason"].is_null(), "{body}");
+    assert_eq!(body["codex_missing"], missing.reason(), "{body}");
+}
+
+#[test]
+#[serial]
+fn start_accepts_a_run_with_an_empty_codex_home() {
+    let mut f = Fixture::new();
+    f.env.set("CODEX_HOME", f.root.join("empty-codex-home"));
+    let view = f.start(1);
+    assert_eq!(view["codex"], false, "{view}");
+    f.finished();
 }
 
 #[test]
@@ -179,7 +193,8 @@ fn options_give_the_first_reason_in_order() {
     f.env.set("CODEX_HOME", f.root.join("empty-codex-home"));
     assert_eq!(
         reason(&f, &watcher).as_deref(),
-        Some(disabled_reason::CODEX_SKILL_MISSING)
+        Some(disabled_reason::NOT_HOLDER),
+        "a missing skill took over the reason"
     );
     stop(&f);
 }

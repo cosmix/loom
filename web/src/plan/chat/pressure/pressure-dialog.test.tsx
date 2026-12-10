@@ -379,3 +379,25 @@ it("refetches options on every open so a newly written plan becomes selectable",
   });
   await waitFor(() => expect(callsTo(fetchSpy, "/api/pressure/options")).toHaveLength(2));
 });
+
+it("says a run without Codex is the Claude review only and keeps Start enabled", async () => {
+  const value = { ...options, codex_missing: "The codex CLI is not installed." };
+  stubFetch({ options: () => jsonReply(value) });
+  await mount(holderStore(value));
+
+  expect(screen.getByText(/The codex CLI is not installed\./).closest("p")?.textContent).toBe(
+    "The codex CLI is not installed. This run is the Claude review only: no second review and no address step.",
+  );
+  expect(screen.getByText("Claude reviews the plan and edits it.")).toBeTruthy();
+  expect(screen.getByText(/each round running one Claude review\./)).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Codex model" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "/address model" })).toBeNull();
+  const start = screen.getByRole("button", { name: "Start pressure test" });
+  expect(start.getAttribute("aria-disabled")).not.toBe("true");
+});
+
+it("shows no Claude-only note when Codex is ready", async () => {
+  await mount();
+
+  expect(screen.queryByText(/Claude review only/)).toBeNull();
+});

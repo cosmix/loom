@@ -14,6 +14,9 @@ fi
 if [ -f "$d/report" ]; then
   echo "# Review" > "$root/$(dirname "$plan")/codex-$(basename "$plan")"
 fi
+if [ -f "$d/blank" ]; then
+  printf '  \n' > "$root/$(dirname "$plan")/codex-$(basename "$plan")"
+fi
 if [ -f "$d/config" ]; then
   mkdir -p "$root/.claude"
   echo '{}' > "$root/.claude/settings.local.json"

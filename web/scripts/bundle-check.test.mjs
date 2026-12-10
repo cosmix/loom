@@ -42,7 +42,11 @@ const manifest = {
 
 const clean = {
   "assets/shared.js": ["node_modules/react/index.js"],
-  "assets/index.js": ["src/main.tsx"],
+  "assets/index.js": [
+    "src/main.tsx",
+    "src/components/statistics/plans-table.tsx",
+    "src/components/plan-overview/plan-math.ts",
+  ],
   "assets/plan.js": [PLAN_SHELL],
   "assets/xterm.js": [
     XTERM,

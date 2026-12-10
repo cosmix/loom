@@ -17,6 +17,11 @@ pub(crate) fn marker_command(marker: &Path) -> String {
     )
 }
 
+/// True only for the exact text `marker_command(marker)` renders, surrounding whitespace aside.
+pub fn is_marker_command(command: &str, marker: &Path) -> bool {
+    command.trim() == marker_command(marker)
+}
+
 /// Instruct Claude to create `marker` as its final action.
 pub fn completion_instruction(marker: &Path, home: MarkerHome) -> String {
     let location = match home {
@@ -33,6 +38,7 @@ pub fn completion_instruction(marker: &Path, home: MarkerHome) -> String {
     format!(
         "AUTONOMOUS RUN: this Claude session was launched by `loom pressure`; no human will end it for you. \
          When the task is FULLY complete and the plan file is fully updated (after every subagent has finished), \
+         or when your command finds nothing to do or tells you to stop without changing anything, \
          your FINAL action MUST be to run exactly this shell command and nothing after it: {}. \
          Do not run it earlier. {location} Once that file exists the driver closes this session.",
         marker_command(marker)

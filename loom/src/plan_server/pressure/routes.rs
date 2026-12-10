@@ -1,6 +1,8 @@
 //! The pressure routes: the dialog's options, start, stop and the confirmation of a Codex
 //! configuration change.
 
+use std::path::Path;
+
 use serde_json::json;
 
 use super::driver::{accept, announce_options_changed, StartRefused};
@@ -14,7 +16,7 @@ use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::pressure::{disabled_reason, PressureRunView, PressureStart};
 use crate::planning::guidance::StartBlocks;
-use crate::pressure::codex_run::codex_skill_installed;
+use crate::pressure::availability::CodexAvailability;
 
 pub fn all() -> Vec<RouteSpec> {
     vec![
@@ -78,12 +80,6 @@ fn start_route(req: &ApiRequest<'_>) -> ApiResponse {
 fn start(req: &ApiRequest<'_>) -> Result<PressureRunView, ApiResponse> {
     let runs = runs(req.ctx)?;
     let start: PressureStart = req.json()?;
-    let codex_path = crate::codex::find_codex_path()
-        .map_err(|_| refuse(409, "codex_missing", disabled_reason::CODEX_MISSING))?;
-    if !codex_skill_installed() {
-        let reason = disabled_reason::CODEX_SKILL_MISSING;
-        return Err(refuse(409, "codex_skill_missing", reason));
-    }
     if req.ctx.read_only().is_read_only() {
         return Err(refuse(409, "read_only", disabled_reason::READ_ONLY));
     }
@@ -92,6 +88,8 @@ fn start(req: &ApiRequest<'_>) -> Result<PressureRunView, ApiResponse> {
     }
     let checked = validate_start(&req.ctx.project(), &start);
     checked.map_err(|code| invalid(req.ctx, &code))?;
+    // Without Codex the run is Claude-only.
+    let codex_path = CodexAvailability::detect().path().map(Path::to_owned);
     let accepted = accept(&runs, req.browser, req.public_id, start, codex_path);
     accepted.map_err(|refused| start_refused(req.ctx, refused))
 }

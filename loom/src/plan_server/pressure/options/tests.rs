@@ -8,6 +8,7 @@ use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
 use crate::planning::runtime::runtime_paths_under;
 use crate::planning::watch::OwnWrites;
+use crate::pressure::availability::CodexAvailability;
 use tempfile::TempDir;
 
 type SlotField = fn(&mut PressureSlots) -> &mut String;
@@ -86,23 +87,38 @@ fn assert_disabled(result: PressureOptions, reason: &str) {
     );
 }
 
-#[test]
-#[serial_test::serial]
-fn codex_missing_precedes_every_other_reason() {
-    let (_temp, ctx, browser) = context(true);
-    assert_disabled(
-        options_with_prerequisites(&ctx, &browser, false, false),
-        disabled_reason::CODEX_MISSING,
-    );
+fn ready() -> CodexAvailability {
+    CodexAvailability::from_parts(Some("/usr/bin/codex".into()), true)
 }
 
 #[test]
 #[serial_test::serial]
-fn codex_skill_missing_precedes_read_only_and_running() {
+fn a_missing_codex_binary_leaves_read_only_to_disable() {
     let (_temp, ctx, browser) = context(true);
+    let none = CodexAvailability::from_parts(None, false);
+    let result = options_for(&ctx, &browser, &none);
+    assert_eq!(result.codex_missing.as_deref(), none.missing_reason());
+    assert!(result.codex_missing.is_some());
+    assert_disabled(result, disabled_reason::READ_ONLY);
+}
+
+#[test]
+#[serial_test::serial]
+fn a_missing_skill_leaves_read_only_and_running_to_disable() {
+    let skill_missing = CodexAvailability::from_parts(Some("/usr/bin/codex".into()), false);
+    let (_temp, ctx, browser) = context(true);
+    let result = options_for(&ctx, &browser, &skill_missing);
+    assert_eq!(
+        result.codex_missing.as_deref(),
+        skill_missing.missing_reason()
+    );
+    assert_disabled(result, disabled_reason::READ_ONLY);
+
+    let (_temp, ctx, browser) = context(false);
+    ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
     assert_disabled(
-        options_with_prerequisites(&ctx, &browser, true, false),
-        disabled_reason::CODEX_SKILL_MISSING,
+        options_for(&ctx, &browser, &skill_missing),
+        disabled_reason::RUNNING,
     );
 }
 
@@ -111,7 +127,7 @@ fn codex_skill_missing_precedes_read_only_and_running() {
 fn read_only_precedes_running() {
     let (_temp, ctx, browser) = context(true);
     assert_disabled(
-        options_with_prerequisites(&ctx, &browser, true, true),
+        options_for(&ctx, &browser, &ready()),
         disabled_reason::READ_ONLY,
     );
 }
@@ -123,7 +139,7 @@ fn another_holder_precedes_running() {
     ctx.require_authoring(&holder, Take::TakeIfFree).unwrap();
     let viewer = BrowserId::parse(&"b".repeat(32)).unwrap();
     assert_disabled(
-        options_with_prerequisites(&ctx, &viewer, true, true),
+        options_for(&ctx, &viewer, &ready()),
         disabled_reason::NOT_HOLDER,
     );
 }
@@ -134,7 +150,7 @@ fn running_disables_the_holder() {
     let (_temp, ctx, browser) = context(false);
     ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
     assert_disabled(
-        options_with_prerequisites(&ctx, &browser, true, true),
+        options_for(&ctx, &browser, &ready()),
         disabled_reason::RUNNING,
     );
 }
@@ -151,7 +167,7 @@ fn available_with_free_authoring_or_the_requesters_lease() {
         if held {
             ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
         }
-        let result = options_with_prerequisites(&ctx, &browser, true, true);
+        let result = options_for(&ctx, &browser, &ready());
         assert!(result.available);
         assert_eq!(result.disabled_reason, None);
         assert!(!result.running);

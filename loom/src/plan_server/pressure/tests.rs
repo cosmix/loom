@@ -47,7 +47,8 @@ pub(super) const REPORT: &str = "doc/plans/codex-PLAN-a.md";
 const PLAN_TEXT: &str = "# Plan A\n\nBody.\n\n<!-- END loom METADATA -->\n";
 
 /// The fake `codex exec`: records `<pid> <model>` per attempt, then acts on the files beside
-/// it: `unavailable-<model>` (an account error, exit 1), `report` (write the review), `config`
+/// it: `unavailable-<model>` (an account error, exit 1), `report` (write the review), `blank` (a
+/// review of whitespace only), `config`
 /// (edit `.claude/settings.local.json`), `stubborn` (seconds, ignoring TERM), `sleep` (seconds,
 /// TERM-aware), `exit` (the code). Any other invocation exits at once unrecorded: `PATH` is
 /// process-wide, so the quota poller of a concurrently running test's planning server runs

@@ -77,7 +77,7 @@ However you wrote it, validate the plan file before you spend anything on it:
 loom plan verify doc/plans/PLAN-<name>.md
 ```
 
-Then read it yourself and check that it captured your intent in enough detail. For longer plans, `loom pressure doc/plans/PLAN-<name>.md` has two model families (Claude and Codex) review it adversarially and harden it. Without the `codex` CLI, run `/pressure doc/plans/PLAN-<name>.md` inside a Claude Code session for a Claude-only pressure test.
+Then read it yourself and check that it captured your intent in enough detail. For longer plans, `loom pressure doc/plans/PLAN-<name>.md` has two model families (Claude and Codex) review it adversarially and harden it. Without the `codex` CLI or its pressure skill, `loom pressure` runs the Claude review alone and says so.
 
 ### 3. Run it
 
@@ -581,17 +581,17 @@ Loom is under active development. Signed binaries are published for Linux x86_64
 
 ### Prerequisites
 
-| Tool                       | Needed for                                                        | Required?                                                                               |
-| -------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Rust toolchain (`cargo`)   | building the `loom` binary                                        | only when building from source                                                          |
-| `git`                      | worktrees, merges, crash reports                                  | yes, 2.40 or newer; `loom run` refuses older versions                                   |
-| `claude` (Claude Code CLI) | every orchestrated session                                        | yes                                                                                     |
-| `jq`                       | loom's shell hooks parse the Claude Code hook payload with it     | yes; `install.sh` and `loom run` refuse to proceed without it, `loom repair` reports it |
-| `minisign`                 | verifies downloaded release binaries before execution             | required for release downloads; install with `brew install minisign` or `sudo apt install minisign` |
-| `rg` (ripgrep) and `fd`    | the installed CLAUDE.md steers agents to these over `grep`/`find` | recommended; `install.sh` and `loom run` warn when missing                              |
-| `tmux`                     | every orchestrated session runs in a detached tmux server         | yes; `loom run` refuses to start without it, `loom init <plan>` warns                   |
-| `sccache`                  | shared dependency compiles across stage worktrees                 | optional                                                                                |
-| `codex` CLI                | the codex implementer lane and `loom pressure`                    | optional                                                                                |
+| Tool                       | Needed for                                                          | Required?                                                                               |
+| -------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Rust toolchain (`cargo`)   | building the `loom` binary                                          | only when building from source                                                          |
+| `git`                      | worktrees, merges, crash reports                                    | yes, 2.40 or newer; `loom run` refuses older versions                                   |
+| `claude` (Claude Code CLI) | every orchestrated session                                          | yes                                                                                     |
+| `jq`                       | loom's shell hooks parse the Claude Code hook payload with it       | yes; `install.sh` and `loom run` refuse to proceed without it, `loom repair` reports it |
+| `minisign`                 | verifies downloaded release binaries before execution               | required for release downloads; install with `brew install minisign` or `sudo apt install minisign` |
+| `rg` (ripgrep) and `fd`    | the installed CLAUDE.md steers agents to these over `grep`/`find`   | recommended; `install.sh` and `loom run` warn when missing                              |
+| `tmux`                     | every orchestrated session runs in a detached tmux server           | yes; `loom run` refuses to start without it, `loom init <plan>` warns                   |
+| `sccache`                  | shared dependency compiles across stage worktrees                   | optional                                                                                |
+| `codex` CLI                | the codex implementer lane and the second review of `loom pressure` | optional                                                                                |
 
 ### Install script
 
@@ -667,13 +667,13 @@ loom pressure <plan-path> [--rounds N] [--claude-model M] [--claude-effort E] [-
 
 When `loom run` stops — every stage settled, or interrupted by `loom stop` — it prints stages by outcome: `Completed`; `Failed` (`Blocked`, `MergeConflict`, `CompletedWithFailures`, `MergeBlocked`, `NeedsHumanReview` — terminal, needing intervention); `Unfinished` (`WaitingForDeps`, `Queued`, `Executing`, `WaitingForInput`, `NeedsAdjudication` — still in progress when the run stopped); and `Needs Handoff`. The run succeeds only when `Failed`, `Unfinished`, and `Needs Handoff` are all empty.
 
-`loom pressure` hardens a plan before you run it by combining two external agents over `--rounds` rounds (default 1, or `pressure.rounds`). Each round runs both pressure-tests in parallel: Claude `/pressure` edits the plan in place in the foreground (you watch it live), while Codex `$pressure` writes an independent review next to it (`codex-<plan>.md`) in the background (its output is captured to a temp log to keep the terminal clean). Once both finish, Claude `/address` folds the review back in. Claude stays interactive and auto-closes when done; Codex runs from the repo root. Requires both the `claude` and `codex` CLIs on PATH. `--dry-run` prints the exact commands without spawning anything.
+`loom pressure` hardens a plan before you run it by combining two external agents over `--rounds` rounds (default 1, or `pressure.rounds`). Each round runs both pressure-tests in parallel: Claude `/pressure` edits the plan in place in the foreground (you watch it live), while Codex `$pressure` writes an independent review next to it (`codex-<plan>.md`) in the background (its output is captured to a temp log to keep the terminal clean). Once both finish, Claude `/address` folds the review back in. Claude stays interactive and auto-closes when done; Codex runs from the repo root. Requires the `claude` CLI on PATH. When the `codex` CLI or its pressure skill (`~/.codex/skills/pressure/`) is missing, the run is Claude-only: each round is `/pressure` alone, no `/address` runs, and the terminal, the dry run and the record say so. When Codex runs but leaves no review, for example because its model is unavailable to the account, that round's `/address` is skipped and the record names the round. `--dry-run` prints the exact commands without spawning anything.
 
 Each of the three steps spawns with an independently selectable model and reasoning effort: `--claude-model`/`--claude-effort` for `/pressure` (model accepts `haiku`, `sonnet`, `opus`, or `fable`; effort accepts `low`, `medium`, `high`, `xhigh`, or `max`), `--address-model`/`--address-effort` for `/address` (same value sets), and `--codex-model`/`--codex-effort` for `$pressure` (model accepts `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, or `gpt-6-luna`; effort accepts `low`, `medium`, `high`, or `xhigh` — no `max`, that value is Claude-only). Absent a flag, each key falls back independently: the project config's `.loom/work/config.toml` `[pressure]` section first (if it sets that key), then `~/.loom/config.toml` (`loom config -k pressure.claude_model <value>`), then its built-in default. Both pressure review steps default to effort `high`. `--rounds` resolves the same way: the flag, then the project `[pressure] rounds`, then `~/.loom/config.toml` (`loom config -k pressure.rounds <n>`, at least 1), then 1. `[pressure]` resolves per key, so a project section that sets only `claude_model` still lets `codex_effort` fall through to your user config.
 
-When the codex model is unavailable to the account (codex rejects it as not supported or not found), `loom pressure` retries with the same family's nearest newer version first and then the nearest older one, never another tier; every listed family currently has one model, so no fallback is tried. The fallback notice prints after the Claude session ends. When every model in the family is unavailable the run fails and shows the codex error.
+When the codex model is unavailable to the account (codex rejects it as not supported or not found), `loom pressure` retries with the same family's nearest newer version first and then the nearest older one, never another tier; every listed family currently has one model, so no fallback is tried. The fallback notice prints after the Claude session ends. When no model in the family is available, the terminal names the model, the round continues without a Codex review and its `/address` is skipped.
 
-A run that finishes all its rounds appends one line to a `## Pressure tests` section of the plan (created after the plan's `END loom METADATA` marker when missing): the date, the Claude model, the Codex model that wrote each round's review, the round count, and whether the review was addressed. A stopped or failed run writes no record, and neither does a run whose plan moved or was replaced while it ran. The planning app's pressure dialog runs the same pipeline and writes the same record.
+A run that finishes all its rounds appends one line to a `## Pressure tests` section of the plan (created after the plan's `END loom METADATA` marker when missing): the date, the Claude model, the Codex model that wrote each round's review, the round count, and whether the review was addressed. A Claude-only run records `Claude review only (Codex not installed)` in place of the Codex model. A stopped or failed run writes no record, and neither does a run whose plan moved or was replaced while it ran. The planning app's pressure dialog runs the same pipeline and writes the same record.
 
 | Key                       | Default       |
 | ------------------------- | ------------- |

@@ -88,8 +88,12 @@
 .st-plan-name:hover {
   text-decoration: underline;
 }
-.st-plan-name[aria-expanded="true"] {
-  color: var(--accent-ink);
+/* The whole row opens the plan's dialog. */
+.st-plans tbody tr {
+  cursor: pointer;
+}
+.st-plans tbody tr:hover {
+  background: color-mix(in oklch, var(--foreground) 5%, transparent);
 }
 .st-sort:focus-visible,
 .st-plan-name:focus-visible,
@@ -130,37 +134,29 @@
   }
 }
 
-/* One plan's breakdown */
-.st-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  margin-top: 18px;
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--popover);
+/* One plan's dialog: the overview's frame with a closable header */
+.st-dialog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
 }
-.st-detail-name {
-  margin: 2px 0 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+.st-dialog-actions .po-pill {
+  margin-top: 0;
 }
-.st-detail-error {
+.po-head .st-mono {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+.st-dialog-error {
   display: grid;
   justify-items: start;
   gap: 8px;
 }
-.st-detail-error p {
+.st-dialog-error p {
   margin: 0;
   color: var(--tone-blocked);
-}
-.st-detail-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
 }
 
 /* Planner upkeep */

@@ -55,5 +55,14 @@ export function pressure(steps: PressureStepView[] = []): PressureRunView {
     tokens_total: 0,
     steps,
     ended: null,
+    codex: true,
   };
+}
+
+/** A Claude `/pressure` or `/address` step of the run. */
+export function claudeStep(
+  kind: "claude_pressure" | "claude_address",
+  state: PressureStepView["state"],
+): PressureStepView {
+  return { ...codexStep(1, startedMs), kind, state, model: "claude", codex: null };
 }

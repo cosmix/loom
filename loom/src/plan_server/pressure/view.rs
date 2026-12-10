@@ -49,10 +49,11 @@ pub(super) struct RunView(PressureRunView);
 
 impl RunView {
     /// A run that has started no step yet (the open chat may still be closing).
-    pub(super) fn new(plan: &str, rounds: u32) -> Self {
+    pub(super) fn new(plan: &str, rounds: u32, codex: bool) -> Self {
         RunView(PressureRunView {
             plan: plan.to_owned(),
             rounds,
+            codex,
             round: 1,
             step: PressureStepKind::ClaudePressure,
             started_ms: now_ms(),
@@ -78,6 +79,17 @@ impl RunView {
         self.0.round = round;
         self.0.step = kind.clone();
         let step = running_step(round, kind, Some(session.to_owned()), model, effort);
+        self.0.steps.push(step);
+    }
+
+    /// Round `round`'s `/address` does not run: it ends where it starts, with no session.
+    pub(super) fn skip_address(&mut self, round: u32, model: &str, effort: &str) {
+        let kind = PressureStepKind::ClaudeAddress;
+        self.0.round = round;
+        self.0.step = kind.clone();
+        let mut step = running_step(round, kind, None, model, effort);
+        step.state = StepState::Skipped;
+        step.ended_ms = Some(step.started_ms);
         self.0.steps.push(step);
     }
 
