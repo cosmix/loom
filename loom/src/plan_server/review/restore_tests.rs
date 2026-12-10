@@ -5,6 +5,7 @@ use crate::fs::docs_root::DocsRoot;
 
 fn existing_pin() -> PinnedFile {
     PinnedFile {
+        shared: false,
         start_text: Some("old".to_owned()),
         end_hash: Some("sha256:e".to_owned()),
     }
@@ -13,6 +14,7 @@ fn existing_pin() -> PinnedFile {
 #[test]
 fn deleted_file_refused_without_save() {
     let pin = PinnedFile {
+        shared: false,
         start_text: Some("old".to_owned()),
         end_hash: None,
     };
@@ -147,6 +149,7 @@ fn running_turn_refusal_precedes_missing_pin() {
 #[test]
 fn force_forwarded_with_empty_start_text() {
     let pin = PinnedFile {
+        shared: false,
         start_text: Some(String::new()),
         end_hash: Some("sha256:e".to_owned()),
     };

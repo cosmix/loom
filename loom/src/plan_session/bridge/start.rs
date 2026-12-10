@@ -152,7 +152,8 @@ impl Bridge {
         let mut inner = self.lock();
         let kind = inner.sessions.get(id).map(|session| session.kind.clone());
         let chat = kind.is_some_and(|kind| !kind.is_background());
-        let mut step = Step::new(chat, inner.rooms.is_some());
+        let (rooms, grants) = (inner.rooms.is_some(), self.config.standing_host_grants);
+        let mut step = Step::new(chat, rooms, grants);
         if chat && !step.rooms {
             inner.previous = None;
             inner.chat = Some(id.to_owned());

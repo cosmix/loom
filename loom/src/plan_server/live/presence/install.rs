@@ -150,27 +150,18 @@ impl Update {
     }
 }
 
+/// The name of the room `chat`, or of the session it is when it is no room.
 fn chat_name(ctx: &PlanContext, chat: &str) -> String {
-    if let Some(hosted) = ctx.hosted() {
-        use crate::plan_server::collab::rooms::records;
-        if let Ok(Some(row)) = hosted.records.read(|db| records::chat(db, chat)) {
-            return row.name;
-        }
-        return ctx
-            .services()
-            .bridge()
-            .and_then(|bridge| bridge.chat_snapshot_of(chat)?.session)
-            .map_or_else(|| chat.to_owned(), |session| session.name);
+    use crate::plan_server::collab::rooms::records;
+    let row = ctx
+        .chat_records()
+        .and_then(|store| store.read(|db| records::chat(db, chat)).ok().flatten());
+    if let Some(row) = row {
+        return row.name;
     }
-    let Some(bridge) = ctx.services().bridge() else {
-        return chat.to_owned();
-    };
-    let snapshot = bridge.chat_snapshot(false);
-    snapshot
-        .session
-        .into_iter()
-        .chain(snapshot.previous.map(|previous| previous.session))
-        .find(|session| session.id == chat)
+    ctx.services()
+        .bridge()
+        .and_then(|bridge| bridge.chat_snapshot_of(chat)?.session)
         .map_or_else(|| chat.to_owned(), |session| session.name)
 }
 
@@ -209,6 +200,30 @@ mod tests {
             .unwrap();
         assert_eq!(chat_name(&server.ctx, &room.id), room.name);
         server.stop().unwrap();
+    }
+
+    #[test]
+    fn test_chat_name_reads_solo_room_without_session() {
+        use crate::plan_server::collab::rooms::local::LOCAL_AUTHOR;
+        use crate::plan_server::collab::rooms::records::{insert_chat, NewChat};
+        let root = tempfile::tempdir().unwrap();
+        let ctx = PlanContext::for_test(root.path());
+        crate::planning::runtime::create_runtime_dir(ctx.runtime()).unwrap();
+        ctx.open_solo_records().unwrap();
+        let room = NewChat {
+            id: "room-id".into(),
+            feature: "alpha".into(),
+            plan: None,
+            name: "Release planning".into(),
+            offer: None,
+            started_by: person(LOCAL_AUTHOR),
+            started_at: chrono::Utc::now().to_rfc3339(),
+            start_client_id: None,
+        };
+        let store = ctx.chat_records().unwrap();
+        store.write(|tx| insert_chat(tx, &room)).unwrap();
+        assert_eq!(chat_name(&ctx, &room.id), room.name);
+        assert_eq!(chat_name(&ctx, "no-room"), "no-room");
     }
 
     #[test]

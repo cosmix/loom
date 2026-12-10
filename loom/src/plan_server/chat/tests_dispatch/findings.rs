@@ -1,11 +1,10 @@
 //! A start whose first message carries a findings chip: no offer reaches the session.
 
 use super::recording::record_guidance;
+use super::sessions::room_record;
 use super::{fixture, opening};
 use crate::plan_server::chat::room_start;
 use crate::plan_server::chat::tests::{browser, ok_result, wait_for};
-use crate::plan_server::collab::rooms::records::{ChatRecord, ChatState};
-use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::attachments::{AttachmentInput, FindingsAttachmentInput};
 use crate::plan_session::kind::SessionDir;
@@ -28,7 +27,7 @@ fn a_findings_chip_drops_the_offer_and_marks_the_generated_opening() {
     let cmd = ChatCommand::Start {
         client_id: Some("c1".into()),
         offer: Some("plan-follow-ups".into()),
-        feature: Some("demo".into()),
+        feature: None,
         plan: None,
         text: Some("Fix it.".into()),
         attachments: vec![AttachmentInput::Findings(chip)],
@@ -48,29 +47,15 @@ fn a_findings_chip_drops_the_offer_and_marks_the_generated_opening() {
             ..
         }
     ));
-    assert_eq!(f.bridge.chat_snapshot(true).session.unwrap().offer, None);
-}
-
-/// A room that has no session yet, created with `offer`.
-fn room_with_offer(offer: &str) -> ChatRecord {
-    ChatRecord {
-        id: "room".into(),
-        feature: "demo".into(),
-        plan: None,
-        name: "room".into(),
-        offer: Some(offer.into()),
-        started_by: PersonId("ada".into()),
-        started_at: String::new(),
-        state: ChatState::Starting,
-        session: None,
-        ended_by: None,
-        ended_at: None,
-        end_cause: None,
-        last_message_at: None,
-        last_reply_at: None,
-        last_reply_excerpt: None,
-        start_client_id: None,
-    }
+    assert_eq!(
+        f.bridge
+            .chat_snapshot_of(&id)
+            .unwrap()
+            .session
+            .unwrap()
+            .offer,
+        None
+    );
 }
 
 #[test]
@@ -81,7 +66,7 @@ fn a_room_start_with_a_findings_chip_drops_the_offer_and_its_team() {
         [1] findings doc/plans/demo/findings.md F-1 \"F-1\"\n> F-1 One thing.\n\
         </loom-attachments>";
 
-    let room = room_with_offer("draft-all-sections");
+    let room = room_record(Some("draft-all-sections"));
     let request = room_start::request(&f.ctx, &room, opening.to_owned()).unwrap();
 
     assert_eq!(request.offer, None);

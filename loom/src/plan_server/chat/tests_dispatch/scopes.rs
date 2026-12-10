@@ -12,10 +12,12 @@ use super::super::tests::{browser, wait_for};
 use super::kickoff::offer;
 use super::ok_result;
 use super::recording::RecordingGuidance;
+use super::sessions::room_session;
 use super::team::team_fixture;
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::LaunchGuidance;
 use crate::plan_session::kind::SessionDir;
+use crate::plan_session::model::SessionState;
 use crate::plan_session::scope::{self, SessionScope};
 
 struct ScopeObstacle(RecordingGuidance);
@@ -50,10 +52,16 @@ fn a_scope_write_failure_refuses_kickoff_and_team_starts() {
             .guidance
             .replace(Arc::new(ScopeObstacle(RecordingGuidance::default())));
 
-        let result = f.command(&tab, offer(id, Some("demo")));
+        // A team run belongs to a feature, so it launches as a room's session.
+        let error = if id == "kickoff" {
+            let result = f.command(&tab, offer(id, None));
+            assert_eq!(result["ok"], false);
+            result["error"].as_str().unwrap().to_owned()
+        } else {
+            room_session(&f, Some(id)).unwrap_err()
+        };
 
-        assert_eq!(result["ok"], false);
-        assert!(result["error"].as_str().unwrap().contains("scope.json"));
+        assert!(error.contains("scope.json"), "{error}");
         assert!(f.bridge.chat_session_id().is_none());
         assert!(f.ctx.authoring().holder().is_none());
         let state = f.ctx.services().chat_state();
@@ -90,7 +98,6 @@ impl GuidanceProvider for ScopedGuidance {
 #[test]
 fn the_team_scope_the_guidance_wrote_is_kept() {
     let f = team_fixture();
-    let tab = f.connect(&browser());
     let documents = vec!["doc/product/demo/section_01.md".into()];
     let written = SessionScope::team(documents, Vec::new(), &DocsRoot::default()).unwrap();
     f.ctx
@@ -102,15 +109,8 @@ fn the_team_scope_the_guidance_wrote_is_kept() {
             written.clone(),
         )));
 
-    assert_eq!(
-        f.command(&tab, offer("draft-all-sections", Some("demo"))),
-        ok_result()
-    );
-    let id = wait_for("the chat", || f.bridge.chat_session_id());
-    assert_eq!(
-        scope::load(&f.launched(&id).dir, &DocsRoot::default()).unwrap(),
-        written
-    );
+    let s = room_session(&f, Some("draft-all-sections")).unwrap();
+    assert_eq!(scope::load(&s.dir, &DocsRoot::default()).unwrap(), written);
 }
 
 struct GatedGuidance {
@@ -165,7 +165,8 @@ fn scope_creation_waits_for_the_provider_and_precedes_launch() {
         let starting = threads.spawn(|| f.command(&tab, offer("kickoff-small", None)));
         let dir = entered.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(!dir.scope().exists());
-        assert!(f.bridge.chat_session_id().is_none());
+        let sessions = f.bridge.sessions();
+        assert!(sessions.iter().all(|(.., s)| *s == SessionState::Starting));
         release.send(()).unwrap();
         assert_eq!(starting.join().unwrap(), ok_result());
     });

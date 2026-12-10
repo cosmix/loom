@@ -48,3 +48,12 @@ mod isolation;
 mod last_line;
 mod late_items;
 mod recovery_delivery;
+#[cfg(test)]
+mod session_send_contracts;
+mod solo_authoring;
+#[cfg(test)]
+mod solo_contracts;
+mod solo_frames;
+mod solo_pressure;
+mod solo_restart;
+mod solo_twins;

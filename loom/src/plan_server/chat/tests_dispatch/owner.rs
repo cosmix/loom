@@ -1,67 +1,41 @@
 //! What a chat belongs to: the plan a start names, and what a send's fallback start keeps.
 
-use super::super::tests::{browser, ok_result, wait_for, wait_until, Fixture, Tab};
+use super::super::tests::{browser, ok_result, wait_until, Fixture};
 use super::{fixture, refused, send};
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::planning::project::Project;
 
-/// A chat started for `feature` or `plan`, ended at once, then a send with no chat running.
-fn send_after_chat_with(f: &Fixture, tab: &Tab, feature: Option<&str>, plan: Option<&str>) {
-    let cmd = ChatCommand::Start {
-        client_id: Some("c1".into()),
-        offer: None,
-        feature: feature.map(str::to_owned),
-        plan: plan.map(str::to_owned),
-        text: Some("Plan the next step.".into()),
-        attachments: Vec::new(),
-    };
-    assert_eq!(f.command(tab, cmd), ok_result());
-    let first = wait_for("the chat", || f.bridge.chat_session_id());
-    f.launched(&first);
-    let ended = f.bridge.end(&first, EndMode::Teardown, EndCause::Caller);
-    assert!(ended.is_ok(), "{ended:?}");
-    wait_until("the end", || f.bridge.chat_session_id().is_none());
-    assert_eq!(f.command(tab, send("Carry on", Vec::new())), ok_result());
-    wait_for("the replacement", || f.bridge.chat_session_id());
-}
-
-#[test]
-fn a_send_after_a_chat_died_keeps_its_feature() {
-    let f = fixture(false);
-    let tab = f.connect(&browser());
-    send_after_chat_with(&f, &tab, Some("demo"), None);
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
-    assert_eq!(session.feature.as_deref(), Some("demo"));
-    assert_eq!(session.plan, None);
-}
-
-#[test]
-fn a_send_after_a_chat_died_keeps_its_plan() {
+/// A chat given `feature` or `plan`, ended, then a send that names it.
+fn send_after_chat_with(feature: Option<&str>, plan: Option<&str>) {
     let f = with_standalone_plan();
     let tab = f.connect(&browser());
-    send_after_chat_with(&f, &tab, None, Some("solo"));
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
-    assert_eq!(session.plan.as_deref(), Some("solo"));
-    assert_eq!(session.feature, None);
-}
-
-/// A kickoff names its feature before it writes it: the send must not be refused over that.
-#[test]
-fn a_send_after_a_chat_died_drops_an_owner_the_project_does_not_have() {
-    let f = fixture(false);
-    let tab = f.connect(&browser());
     let first = f.start(&tab);
-    f.bridge
-        .set_owner(&first.id, Some("not-written-yet".into()), None)
-        .unwrap();
+    let (feature, plan) = (feature.map(str::to_owned), plan.map(str::to_owned));
+    f.bridge.set_owner(&first.id, feature, plan).unwrap();
     let ended = f.bridge.end(&first.id, EndMode::Teardown, EndCause::Caller);
     assert!(ended.is_ok(), "{ended:?}");
-    wait_until("the end", || f.bridge.chat_session_id().is_none());
-    assert_eq!(f.command(&tab, send("Carry on", Vec::new())), ok_result());
-    wait_for("the replacement", || f.bridge.chat_session_id());
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
-    assert_eq!(session.feature, None);
+    wait_until("the session gone", || f.bridge.sessions().is_empty());
+
+    let late = send(&first.id, "Carry on", Vec::new());
+    assert_eq!(f.command(&tab, late), refused("no chat is running"));
+    assert!(f.bridge.sessions().is_empty(), "no replacement started");
+}
+
+#[test]
+fn a_send_to_a_dead_chat_of_a_feature_starts_no_replacement() {
+    send_after_chat_with(Some("demo"), None);
+}
+
+#[test]
+fn a_send_to_a_dead_chat_of_a_plan_starts_no_replacement() {
+    send_after_chat_with(None, Some("solo"));
+}
+
+/// A kickoff names its feature before it writes it.
+#[test]
+fn a_send_to_a_dead_chat_of_an_unwritten_feature_starts_no_replacement() {
+    send_after_chat_with(Some("not-written-yet"), None);
 }
 
 fn with_standalone_plan() -> Fixture {
@@ -122,9 +96,6 @@ fn a_start_naming_both_a_feature_and_a_plan_is_refused() {
         text: Some("Plan the next step.".into()),
         attachments: Vec::new(),
     };
-    assert_eq!(
-        f.command(&tab, cmd),
-        refused("a chat belongs to a feature or a plan, not both")
-    );
+    assert_eq!(f.command(&tab, cmd), refused("Use the room's composer."));
     assert!(f.bridge.chat_session_id().is_none());
 }

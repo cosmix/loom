@@ -164,7 +164,7 @@ impl Session {
             return;
         }
         let status = PermissionStatus::Pending;
-        let card = card(&request_id, &request, status, None, None, step.rooms);
+        let card = card(&request_id, &request, status, None, None, step.grants);
         let deltas = self.mapper.add_server_item(card);
         self.emit(deltas, step);
         self.flow.requests.by_id.insert(request_id.clone(), request);
@@ -283,7 +283,7 @@ impl Session {
         request.open = false;
         let (status, reason) = shown_status(answer);
         let note = answer.message.clone();
-        let card = card(request_id, request, status, reason, note, step.rooms);
+        let card = card(request_id, request, status, reason, note, step.grants);
         let deltas = self.mapper.replace_server_item(card);
         self.emit(deltas, step);
     }
@@ -311,11 +311,11 @@ pub(super) fn card(
     status: PermissionStatus,
     deny_reason: Option<DenyReason>,
     note: Option<String>,
-    rooms: bool,
+    grants: bool,
 ) -> Item {
     let mut fetch = request.fetch.clone();
     if let Some(view) = &mut fetch {
-        view.listable &= !rooms;
+        view.listable &= grants;
     }
     Item::Permission {
         id: format!("p-{request_id}"),

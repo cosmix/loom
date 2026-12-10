@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use rusqlite::Transaction;
 
 use super::{
+    local,
     records::{self, MessageRow, MessageState, ReturnedRow},
     room,
     worker::{now, Worker},
@@ -13,7 +14,6 @@ use crate::plan_server::{
     hosted::{
         access::Action,
         identity::{Person, PersonId},
-        push,
     },
     wire::chat::RoomFrame,
 };
@@ -110,7 +110,7 @@ pub(super) fn returned(ctx: &PlanContext, chat: &str, texts: Vec<ReturnedText>) 
             chat: chat.into(),
             texts,
         });
-        push::to_person(ctx, &author, &frame);
+        local::send_to_author(ctx, &author, &frame);
     }
     room::publish_queue(ctx, chat);
 }

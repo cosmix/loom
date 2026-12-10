@@ -5,7 +5,6 @@ use std::path::Path;
 
 use super::restore::{restore_file, save_path_of, PinnedFile, RestoreResult, SaveResult};
 use super::sections;
-use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::diff::{check_turn_visibility, unknown_turn};
 use crate::plan_server::files::doc::{respond, text_store};
 use crate::plan_server::files::save::{save_document, SaveOutcome, SaveRefusal, SaveRequest};
@@ -43,9 +42,7 @@ fn restore_files(
         .iter()
         .map(|path| {
             // Sampled per file: a turn starting mid-request must not be written under.
-            let running = bridge
-                .as_ref()
-                .is_some_and(|bridge| turn_running(req.ctx, bridge));
+            let running = bridge.as_deref().is_some_and(turn_running);
             RestoreFile {
                 path: path.clone(),
                 result: restore_path(req, &store, &key, path, running, body.force),
@@ -55,18 +52,17 @@ fn restore_files(
     Ok(RestoreResponse { files })
 }
 
-fn turn_running(ctx: &PlanContext, bridge: &Bridge) -> bool {
+fn turn_running(bridge: &Bridge) -> bool {
     use crate::plan_session::model::SessionState;
-    if !ctx.is_hosted() {
-        return bridge.turn_running();
-    }
-    bridge.sessions().into_iter().any(|(_, kind, state)| {
+    let active = bridge.sessions().into_iter().any(|(_, kind, state)| {
         !kind.is_background()
             && matches!(
                 state,
                 SessionState::Starting | SessionState::Working | SessionState::Permission
             )
-    })
+    });
+    // Read after the states: one that reads idle has counted its turn's pins by then.
+    active || bridge.turn_ending()
 }
 
 fn check_restore_paths(req: &ApiRequest<'_>, paths: &[String]) -> Result<(), ApiResponse> {
@@ -114,6 +110,7 @@ fn restore_path(
             .turn_pin(key, Path::new(path))
             .map(|pin| pin.text.to_string()),
         end_hash: store.turn_end(key, Path::new(path)).map(|pin| pin.hash),
+        shared: store.turn_shared(key, Path::new(path)),
     };
     // A running turn keeps its own refusal from `restore_file`.
     if !running && store.turn_ended(key) && pin.start_text.is_none() && pin.end_hash.is_none() {
@@ -245,6 +242,7 @@ fn turn_sections_response(req: &ApiRequest<'_>) -> Result<TurnSectionsResponse, 
             let start = store.turn_pin(&key, &change.path);
             let end = store.turn_end(&key, &change.path);
             Some(TurnSectionsFile {
+                shared: store.turn_shared(&key, &change.path),
                 path: path.to_owned(),
                 anchors: sections::turn_sections(
                     start.as_ref().map_or("", |pin| pin.text.as_ref()),

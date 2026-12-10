@@ -24,6 +24,7 @@ fn pinned(start_text: Option<&str>, end_hash: Option<&str>) -> PinnedFile {
     PinnedFile {
         start_text: start_text.map(String::from),
         end_hash: end_hash.map(String::from),
+        shared: false,
     }
 }
 

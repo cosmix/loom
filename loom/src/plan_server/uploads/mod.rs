@@ -163,9 +163,7 @@ fn check_upload_access<'a>(req: &'a ApiRequest<'_>) -> Result<&'a Person, Access
     // A running session the person may address grants the upload. Any other answer (none, a
     // room's, another person's kickoff, two addressable chats) falls to the role checks below:
     // an upload is owned by its uploader and resolves only for them, so it grants nothing more.
-    if let Ok(Some(_)) =
-        SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false)))
-    {
+    if SessionAccess::sole_addressable(req.ctx, person, Action::AddressClaude) {
         return Ok(person);
     }
     if creation::may_create(req.ctx, person) {

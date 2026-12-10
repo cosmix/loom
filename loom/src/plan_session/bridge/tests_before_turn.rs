@@ -6,6 +6,7 @@ use serde_json::json;
 use super::fake_host::{wait_until, Harness, CLOSING, OPENING};
 use super::{EndCause, EndMode};
 use crate::plan_session::kind::SessionKind::Authoring;
+use crate::plan_session::model::SessionState;
 
 #[test]
 fn test_before_turn_skips_closing_message() {
@@ -47,4 +48,22 @@ fn test_before_turn_allows_concurrent_bridge_calls() {
     release.send(()).unwrap();
     assert_eq!(result.recv_timeout(Duration::from_secs(5)).unwrap(), Ok(()));
     wait_until("opening paste", || h.host.delivered(&s.socket) == [OPENING]);
+}
+
+/// The session reads as idle before its pins are ended: the bridge still reports the turn.
+#[test]
+fn test_turn_is_ending_until_its_pins_are() {
+    let h = Harness::ready(|_| {});
+    let s = h.idle(Authoring);
+    assert!(!h.bridge.turn_ending());
+    h.working(&s);
+    let (release, gate) = mpsc::channel();
+    *h.pins.end_gate.lock().unwrap() = Some(gate);
+    h.spool(&s, "Stop", json!({}));
+    h.wait_state(&s, SessionState::Idle);
+
+    assert!(h.bridge.turn_ending());
+
+    release.send(()).unwrap();
+    wait_until("the pins to end", || !h.bridge.turn_ending());
 }

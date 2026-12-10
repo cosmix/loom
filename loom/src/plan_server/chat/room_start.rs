@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::{ensure, Context, Result};
 
 use super::dispatch::offer_and_origin;
-use super::{guidance::validate_feature, lock, team, write_grant, SessionAccess};
+use super::{guidance::validate_feature, lock, team, write_grant, ChatState, SessionAccess};
 use crate::plan_server::{collab::rooms::records::ChatRecord, context::PlanContext};
 use crate::plan_session::attachments::parse_unwrapped;
 use crate::plan_session::bridge::{LaunchGuidance, StartRequest};
@@ -51,6 +51,19 @@ fn prepare(
         }
     }
     let state = ctx.services().chat_state();
+    let id = dir
+        .path()
+        .file_name()
+        .and_then(|id| id.to_str())
+        .context("missing room session id")?;
+    // Recorded before the guidance runs: the session is live already, and must read as a room's.
+    let access = SessionAccess {
+        feature: Some(room.feature.clone()),
+        plan: room.plan.clone(),
+        starter: Some(room.started_by.clone()),
+        room: Some(room.id.clone()),
+    };
+    state.retain_room(id, access);
     let provider = state
         .guidance
         .get()
@@ -59,18 +72,23 @@ fn prepare(
     let feature = Some(room.feature.as_str());
     let guidance = provider.authoring(ctx, dir, offer, Some(opening), feature)?;
     team::prepare_scope(ctx, dir, offer, feature, None)?;
-    let id = dir
-        .path()
-        .file_name()
-        .and_then(|id| id.to_str())
-        .context("missing room session id")?;
-    let access = SessionAccess {
-        feature: Some(room.feature),
-        plan: room.plan,
-        starter: Some(room.started_by.clone()),
-        room: Some(room.id),
-    };
-    lock(&state.session_access).insert(id.into(), access);
     write_grant::write_initial(ctx, dir, Some(&room.started_by))?;
     Ok(guidance)
+}
+
+impl ChatState {
+    /// Keep the ownership of a room's session.
+    fn retain_room(&self, session: &str, access: SessionAccess) {
+        lock(&self.session_access).insert(session.into(), access);
+    }
+
+    /// A room's session as a launch records it, for access tests outside the chat.
+    #[cfg(test)]
+    pub(in crate::plan_server) fn retain_test_room(&self, session: &str, room: &str) {
+        let access = SessionAccess {
+            room: Some(room.into()),
+            ..SessionAccess::default()
+        };
+        self.retain_room(session, access);
+    }
 }

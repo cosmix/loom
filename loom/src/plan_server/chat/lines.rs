@@ -12,16 +12,13 @@ pub(super) fn log_session(
     bridge: &Bridge,
     runtime: &RuntimePaths,
     event: &BridgeEvent,
-    hosted: bool,
     descriptions: &Mutex<HashMap<String, (String, String)>>,
 ) {
     match event {
         BridgeEvent::Started { id, kind } => {
             let (name, socket) = describe(bridge, runtime, id, kind);
             lifecycle::line(&started_line(kind, &name, &socket));
-            if hosted {
-                super::lock(descriptions).insert(id.clone(), (name, socket));
-            }
+            super::lock(descriptions).insert(id.clone(), (name, socket));
         }
         BridgeEvent::Ended {
             id, kind, outcome, ..
@@ -41,15 +38,9 @@ fn describe(
     id: &str,
     kind: &SessionKind,
 ) -> (String, String) {
-    let snapshot = bridge
+    if let Some(view) = bridge
         .chat_snapshot_of(id)
-        .unwrap_or_else(|| bridge.chat_snapshot(false));
-    let previous = snapshot.previous.map(|ended| ended.session);
-    if let Some(view) = snapshot
-        .session
-        .into_iter()
-        .chain(previous)
-        .find(|v| v.id == id)
+        .and_then(|snapshot| snapshot.session)
     {
         return (view.name, view.socket);
     }

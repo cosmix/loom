@@ -62,7 +62,7 @@ fn fail_ended_turn(tx: &Transaction<'_>, chat: &str, key: &str, items_json: &str
 impl Worker {
     pub(super) fn deliver(&self, ctx: &Arc<PlanContext>, id: &str) -> Result<()> {
         ctx.refuse_if_stopping().map_err(anyhow::Error::msg)?;
-        ctx.refuse_claude().map_err(anyhow::Error::msg)?;
+        self.require_claude(ctx, id)?;
         let room = self
             .store
             .read(|db| chat(db, id))?
@@ -89,6 +89,26 @@ impl Worker {
         // Launch with the offer reserved in the paste budget. The room keeps its stored offer.
         head.chat.offer = opening.offer;
         self.send_reserved(ctx, head)
+    }
+
+    /// A new solo chat that may not launch waits as Idle with its message queued, as one whose
+    /// launch the bridge refused does.
+    fn require_claude(&self, ctx: &PlanContext, id: &str) -> Result<()> {
+        let Err(why) = ctx.refuse_claude() else {
+            return Ok(());
+        };
+        if !ctx.is_hosted() {
+            self.store.write(|tx| -> Result<_> {
+                tx.execute(
+                    "UPDATE chats SET state='idle'
+                     WHERE id=?1 AND session IS NULL AND state='starting'",
+                    [id],
+                )?;
+                Ok(())
+            })?;
+            let _ = room::changed(ctx, id);
+        }
+        Err(anyhow::Error::msg(why))
     }
 
     fn send_reserved(&self, ctx: &Arc<PlanContext>, head: Head) -> Result<()> {
@@ -247,7 +267,7 @@ impl Worker {
         let turn = self.store.write(|tx| {
             super::local_delivery::record_turn(tx, chat_id, session, key, item, live)
         })?;
-        oplog::started(&turn);
+        oplog::started(ctx, &turn);
         if !turn.message.is_empty() {
             room::message_state(ctx, chat_id, &turn.message, MessageState::Delivered);
         }
@@ -296,6 +316,34 @@ impl Worker {
         Ok(())
     }
 
+    pub(super) fn state(
+        &self,
+        ctx: &Arc<PlanContext>,
+        chat: &str,
+        state: SessionState,
+    ) -> Result<()> {
+        let value = match state {
+            SessionState::Starting => ChatState::Starting,
+            SessionState::Idle => ChatState::Idle,
+            SessionState::Working => ChatState::Working,
+            SessionState::Permission => ChatState::NeedsAnswer,
+            SessionState::Ending => ChatState::WrappingUp,
+            _ => return Ok(()),
+        };
+        self.store.write(|tx| -> Result<_> {
+            tx.execute(
+                "UPDATE chats SET state=?2 WHERE id=?1 AND state NOT IN ('ended','wrapping_up')",
+                [chat, value.as_str()],
+            )?;
+            Ok(())
+        })?;
+        room::changed(ctx, chat)?;
+        if state == SessionState::Idle && !ctx.is_stopping() {
+            self.deliver(ctx, chat)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn ended(
         &self,
         ctx: &Arc<PlanContext>,
@@ -328,7 +376,7 @@ impl Worker {
             Ok(Some((row, outcome, prompts)))
         })?;
         if let Some((turn, outcome, prompts)) = record {
-            oplog::ended(&turn, &at, outcome);
+            oplog::ended(ctx, &turn, &at, outcome);
             if !turn.message.is_empty() {
                 self.attribute(session, chat, None);
             }

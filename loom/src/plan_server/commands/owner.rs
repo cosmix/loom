@@ -251,12 +251,7 @@ impl Owner {
         let Some(spec) = live.bridge.launch_spec(id) else {
             return;
         };
-        let is_chat = if live.ctx.is_hosted() {
-            !spec.kind.is_background()
-        } else {
-            live.bridge.chat_session_id().as_deref() == Some(id)
-        };
-        if !is_chat {
+        if spec.kind.is_background() {
             return;
         }
         if !live.catalogue.claim(id) {

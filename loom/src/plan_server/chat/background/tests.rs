@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 use serde_json::{json, Value};
 
-use super::groups::chat_groups;
+use super::groups::session_groups;
 use super::state::Board;
 use super::{frame, PlanMessage};
-use crate::plan_server::chat::tests::{browser, Fixture};
+use crate::plan_server::chat::tests::{browser, named_tab, wait_until, Fixture};
 use crate::plan_session::bridge::background::{BackgroundTask, TaskKind, TaskState};
 use crate::tokens::{AgentFlow, AgentKind, TokenUsage};
 
@@ -100,15 +100,15 @@ fn a_task_takes_the_fresh_figures_of_the_row_with_its_id_and_a_shell_none() {
 fn repeating_the_last_tasks_broadcasts_nothing() {
     let (board, sent) = (Board::default(), Sent::default());
     let tasks = vec![agent("a1")];
-    board.tasks("s1", tasks.clone(), &sent.emit());
-    board.tasks("s1", tasks, &sent.emit());
+    board.session_tasks("s1", tasks.clone(), &sent.emit());
+    board.session_tasks("s1", tasks, &sent.emit());
     assert_eq!(sent.all().len(), 1, "{:?}", sent.all());
 }
 
 #[test]
 fn a_chat_with_no_tasks_says_nothing_until_it_has_some() {
     let (board, sent) = (Board::default(), Sent::default());
-    board.tasks("s1", Vec::new(), &sent.emit());
+    board.session_tasks("s1", Vec::new(), &sent.emit());
     assert!(sent.all().is_empty());
     assert!(board.replay().is_none());
 }
@@ -116,7 +116,7 @@ fn a_chat_with_no_tasks_says_nothing_until_it_has_some() {
 #[test]
 fn an_ended_chat_broadcasts_the_empty_frame_and_is_forgotten() {
     let (board, sent) = (Board::default(), Sent::default());
-    board.tasks("s1", vec![agent("a1")], &sent.emit());
+    board.session_tasks("s1", vec![agent("a1")], &sent.emit());
     board.ended("other", &sent.emit());
     assert_eq!(sent.all().len(), 1, "another session's end is not ours");
     board.ended("s1", &sent.emit());
@@ -131,7 +131,7 @@ fn an_ended_chat_broadcasts_the_empty_frame_and_is_forgotten() {
 #[test]
 fn a_pass_that_moves_only_an_active_total_broadcasts_the_same_table() {
     let (board, sent) = (Board::default(), Sent::default());
-    board.tasks("s1", vec![agent("a1")], &sent.emit());
+    board.session_tasks("s1", vec![agent("a1")], &sent.emit());
     board.flows(pass("s1", vec![flow("a1", 40, true)]), &sent.emit());
     board.flows(pass("s1", vec![flow("a1", 40, true)]), &sent.emit());
     board.flows(pass("s1", vec![flow("a1", 90, true)]), &sent.emit());
@@ -147,7 +147,7 @@ fn a_pass_that_moves_only_an_active_total_broadcasts_the_same_table() {
 fn a_pass_over_an_empty_table_broadcasts_nothing() {
     let (board, sent) = (Board::default(), Sent::default());
     board.flows(pass("s1", vec![flow("a1", 40, true)]), &sent.emit());
-    board.tasks("s1", Vec::new(), &sent.emit());
+    board.session_tasks("s1", Vec::new(), &sent.emit());
     board.flows(pass("s1", vec![flow("a1", 90, true)]), &sent.emit());
     assert!(sent.all().is_empty());
 }
@@ -156,30 +156,36 @@ fn a_pass_over_an_empty_table_broadcasts_nothing() {
 fn rows_read_before_the_first_table_are_joined_when_it_arrives() {
     let (board, sent) = (Board::default(), Sent::default());
     board.flows(pass("s1", vec![flow("a1", 40, false)]), &sent.emit());
-    board.tasks("s1", vec![agent("a1")], &sent.emit());
+    board.session_tasks("s1", vec![agent("a1")], &sent.emit());
     assert_eq!(sent.all()[0]["tasks"][0]["total"], 150);
 }
 
 #[test]
-fn a_new_chat_session_empties_the_old_sessions_frame_first() {
+fn a_second_sessions_table_leaves_the_first_sessions_in_place() {
     let (board, sent) = (Board::default(), Sent::default());
-    board.tasks("s1", vec![agent("a1")], &sent.emit());
+    board.session_tasks("s1", vec![agent("a1")], &sent.emit());
     board.flows(pass("s1", vec![flow("a1", 40, true)]), &sent.emit());
-    board.tasks("s2", vec![agent("b1")], &sent.emit());
+    board.session_tasks("s2", vec![agent("b1")], &sent.emit());
     let frames = sent.all();
-    let [.., emptied, fresh] = frames.as_slice() else {
-        panic!("{frames:?}")
-    };
-    assert_eq!(
-        emptied,
-        &json!({"type": "background", "session": "s1", "tasks": []})
+    assert!(
+        frames
+            .iter()
+            .all(|frame| !frame["tasks"].as_array().unwrap().is_empty()),
+        "no table is emptied: {frames:?}"
     );
+    let fresh = frames.last().unwrap();
     assert_eq!(fresh["session"], "s2");
     assert_eq!(
         fresh["tasks"][0]["total"],
         Value::Null,
         "s1's rows are not s2's"
     );
+    let kept = serde_json::to_value(board.snapshots()).unwrap();
+    let mut sessions: Vec<&str> = (kept.as_array().unwrap().iter())
+        .map(|frame| frame["session"].as_str().unwrap())
+        .collect();
+    sessions.sort_unstable();
+    assert_eq!(sessions, ["s1", "s2"]);
 }
 
 #[test]
@@ -192,7 +198,7 @@ fn a_new_tab_gets_the_replay_of_the_last_frame() {
         .iter()
         .all(|frame| frame["type"] != "background"));
     let ctx = f.ctx.clone();
-    board.tasks("s1", vec![agent("a1")], &|m| ctx.hub().broadcast(m));
+    board.session_tasks("s1", vec![agent("a1")], &|m| ctx.hub().broadcast(m));
     let later = f.connect(&browser());
     let replay: Vec<&Value> = later
         .opened
@@ -207,7 +213,7 @@ fn a_new_tab_gets_the_replay_of_the_last_frame() {
 #[test]
 fn the_group_holds_the_chat_alone_with_its_teammates_and_takes_the_metas_agent_type() {
     let f = Fixture::new(false);
-    assert!(chat_groups(&f.bridge).is_empty(), "no chat, no group");
+    assert!(session_groups(&f.bridge).is_empty(), "no chat, no group");
     let s = f.idle_chat(&f.connect(&browser()));
     let main = f.bridge.transcripts(&s.id).and_then(|t| t.main).unwrap();
     let dir = main.with_extension("").join("subagents");
@@ -227,7 +233,7 @@ fn the_group_holds_the_chat_alone_with_its_teammates_and_takes_the_metas_agent_t
         fs::write(dir.join(format!("agent-{id}.meta.json")), meta.to_string()).unwrap();
         fs::write(dir.join(format!("agent-{id}.jsonl")), "").unwrap();
     }
-    let groups = chat_groups(&f.bridge);
+    let groups = session_groups(&f.bridge);
     assert_eq!(groups.len(), 1);
     assert_eq!(
         (groups[0].id.as_str(), &groups[0].main),
@@ -265,4 +271,29 @@ fn test_background_snapshots_retain_each_hosted_session() {
     let remaining = serde_json::to_value(board.snapshots()).unwrap();
     assert_eq!(remaining[0]["session"], "s1");
     assert_eq!(remaining[0]["tasks"][0]["id"], "a1");
+}
+
+#[test]
+#[serial_test::serial]
+fn a_hosted_session_that_is_no_room_has_its_table_published_and_grouped() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let tab = named_tab(&f, "ada");
+    let s = f.idle_chat(&tab);
+    f.spool(
+        &s,
+        "SubagentStart",
+        json!({"agent_id": "a1", "agent_type": "Explore"}),
+    );
+    wait_until("the session's table", || {
+        tab.frames().iter().any(|frame| {
+            frame["type"] == "background"
+                && frame["session"] == s.id.as_str()
+                && frame["tasks"][0]["id"] == "a1"
+        })
+    });
+    let groups = session_groups(&f.bridge);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].id, s.id);
 }

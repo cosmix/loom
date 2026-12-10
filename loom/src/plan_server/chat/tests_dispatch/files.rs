@@ -4,7 +4,7 @@
 use std::fs;
 
 use super::super::tests::{browser, ok_result};
-use super::{attachment, opening, refused, send, Fixture};
+use super::{attachment, opening, refused, typed, Fixture};
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::attachments::stored::Sidecar;
 use crate::plan_session::attachments::{
@@ -92,7 +92,7 @@ fn an_id_that_is_not_stored_is_refused_and_starts_nothing() {
     let tab = f.connect(&browser());
     store_file(&f);
     for id in ["ffffffffffffffff", "../../etc/passwd", "0123456789ABCDEF"] {
-        let result = f.command(&tab, send("look", vec![file_input(id)]));
+        let result = f.command(&tab, typed("look", vec![file_input(id)]));
         assert_eq!(
             result,
             refused(AttachmentError::UnknownFile(id.into())),
@@ -110,7 +110,7 @@ fn files_count_toward_the_ten_attachment_cap() {
     let mut inputs = vec![file_input(ID); 5];
     inputs.extend(vec![attachment("doc/product/demo/index.md"); 6]);
 
-    let result = f.command(&tab, send("look", inputs));
+    let result = f.command(&tab, typed("look", inputs));
 
     assert_eq!(result, refused(InputRefusal::TooManyAttachments));
     assert!(f.bridge.chat_session_id().is_none());

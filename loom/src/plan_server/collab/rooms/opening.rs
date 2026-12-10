@@ -3,6 +3,7 @@ use anyhow::Result;
 
 use super::compose::{Delivery, RoomLine};
 use super::records::{ChatRecord, ChatState};
+use super::restart::{HOLDER_AWAY_CAUSE, PAUSED_CAUSE, RESTART_CAUSE};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::guidance::hosted_findings_bytes;
 use crate::plan_session::attachments::{format_message, Attachment};
@@ -14,6 +15,8 @@ pub(super) struct OpeningBudget {
     pub(super) offer: Option<String>,
     pub(super) offer_bytes: usize,
     pub(super) continuing: bool,
+    /// The session ended with the planner still running: an away holder or a pause.
+    pub(super) paused: bool,
     /// What a launch sizes a findings opening from; `None` once the chat has a session.
     launch: Option<Project>,
 }
@@ -71,6 +74,7 @@ impl OpeningBudget {
         let reserved = Self {
             offer_bytes: self.findings_bytes(attachments).unwrap_or(self.offer_bytes),
             continuing: self.continuing,
+            paused: self.paused,
             ..Self::default()
         };
         reserved.delivery(lines, addressed, block)
@@ -89,7 +93,9 @@ impl OpeningBudget {
             return Ok(Self::default());
         }
         let mut opening = Self::new(ctx, &chat.feature, chat.offer.as_deref(), chat.state)?;
-        opening.continuing = chat.end_cause.as_deref() == Some(super::restart::RESTART_CAUSE);
+        let cause = chat.end_cause.as_deref();
+        opening.paused = matches!(cause, Some(HOLDER_AWAY_CAUSE | PAUSED_CAUSE));
+        opening.continuing = opening.paused || cause == Some(RESTART_CAUSE);
         Ok(opening)
     }
 }

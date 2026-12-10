@@ -7,6 +7,8 @@
 //! ended it keeps only the documents it changed, and the store keeps the newest `MAX_TURNS`
 //! turns. Every path is repo-relative (`doc/...`); the summary store is never held.
 
+mod shared;
+
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -63,6 +65,7 @@ struct TurnTexts {
     pins: Texts,
     end: Texts,
     ended: bool,
+    overlap: shared::Overlap,
 }
 
 impl TurnTexts {
@@ -173,8 +176,11 @@ impl TextStore {
             pins,
             end: Texts::new(),
             ended: false,
+            overlap: shared::Overlap::default(),
         };
-        self.turns().begin(turn, texts);
+        let mut turns = self.turns();
+        turns.begin(turn, texts);
+        turns.overlap_open(turn);
     }
 
     /// Re-read every document now (those of `project.tree` and any discovery lists that the
@@ -190,10 +196,13 @@ impl TextStore {
         let mut paths = listed_paths(root);
         paths.extend(project.tree.docs.iter().map(|d| d.path.clone()));
         let end = read_all(root, paths);
-        match self.turns().by_id.get_mut(turn) {
-            Some(texts) => texts.finish(end),
-            None => Vec::new(),
-        }
+        let mut turns = self.turns();
+        let Some(texts) = turns.by_id.get_mut(turn) else {
+            return Vec::new();
+        };
+        let changed = texts.finish(end);
+        turns.mark_shared(turn);
+        changed
     }
 
     /// Whether `turn` has ended (`false` for a turn that was never begun).

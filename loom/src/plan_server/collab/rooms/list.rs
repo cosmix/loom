@@ -1,7 +1,8 @@
 use super::{
+    local,
     post::Post,
     records,
-    room::{broadcast, conversation, direct, frame, join, people, require},
+    room::{broadcast, conversation, direct, frame, join, require},
     views,
 };
 use crate::plan_server::collab::events::{CollabEvent, CollabEvents, CollabKind};
@@ -9,7 +10,6 @@ use crate::plan_server::{
     context::PlanContext,
     hosted::{access::Action, identity::Person, push},
     ids::{ConnCtx, ConnId},
-    records::Records,
     wire::chat::{MessageView, RoomFrame},
 };
 use anyhow::{Context, Result};
@@ -21,12 +21,19 @@ pub(super) fn list(ctx: &PlanContext, conn: ConnId, person: &Person, feature: &s
 }
 
 pub(super) fn refresh_list(ctx: &PlanContext, feature: &str) -> Result<()> {
-    push::to_members(ctx, feature, &frame(list_frame(ctx, feature)?));
+    let message = frame(list_frame(ctx, feature)?);
+    if ctx.is_hosted() {
+        push::to_members(ctx, feature, &message);
+    } else {
+        ctx.hub().broadcast(&message);
+    }
     Ok(())
 }
 
 fn list_frame(ctx: &PlanContext, feature: &str) -> Result<RoomFrame> {
-    let store = Records::of(ctx).context("Room lists require a hosted planner.")?;
+    let store = ctx
+        .chat_records()
+        .context("Room lists require a records store.")?;
     let mut chats = store.read(|db| {
         records::chats_of(db, feature)?
             .into_iter()
@@ -34,7 +41,7 @@ fn list_frame(ctx: &PlanContext, feature: &str) -> Result<RoomFrame> {
             .collect::<Result<Vec<_>>>()
     })?;
     for chat in &mut chats {
-        chat.people = people(ctx, &chat.id);
+        chat.people = local::shown_people(ctx, &chat.id);
     }
     Ok(RoomFrame::List {
         feature: feature.into(),
@@ -51,7 +58,7 @@ pub(super) fn install(ctx: &PlanContext) {
 }
 
 pub(super) fn publish_queue(ctx: &PlanContext, chat: &str) {
-    let Some(store) = Records::of(ctx) else {
+    let Some(store) = ctx.chat_records() else {
         return;
     };
     match store.read(|db| views::queue(db, chat)) {

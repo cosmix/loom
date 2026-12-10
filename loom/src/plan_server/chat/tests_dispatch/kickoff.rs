@@ -28,8 +28,9 @@ pub(super) fn offer(id: &str, feature: Option<&str>) -> ChatCommand {
     }
 }
 
-pub(super) fn confirm(size: KickoffSize, name: &str) -> ChatCommand {
+pub(super) fn confirm(session: &str, size: KickoffSize, name: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
+        session: Some(session.into()),
         client_id: Some("c1".into()),
         size,
         name: name.into(),
@@ -126,7 +127,7 @@ fn an_ordinary_offer_writes_no_scope_and_sets_no_team_environment() {
     let f = fixture(false);
     let tab = f.connect(&browser());
     record_guidance(&f);
-    let s = launch(&f, &tab, "refine:doc/product/demo/index.md", Some("demo"));
+    let s = launch(&f, &tab, "refine:doc/product/demo/index.md", None);
 
     assert!(!s.dir.scope().exists());
     assert_eq!(
@@ -143,10 +144,13 @@ fn confirming_before_a_chat_exists_refuses_without_starting_one() {
     let tab = f.connect(&holder);
     f.ctx.require_authoring(&holder, Take::TakeIfFree).unwrap();
 
-    assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
-        refused("no chat is running")
-    );
+    let unnamed = ChatCommand::ConfirmKickoff {
+        session: None,
+        client_id: Some("c1".into()),
+        size: KickoffSize::Feature,
+        name: "fresh".into(),
+    };
+    assert_eq!(f.command(&tab, unnamed), refused("no chat is running"));
     assert!(f.bridge.chat_session_id().is_none());
 }
 
@@ -161,7 +165,7 @@ fn a_non_holder_cannot_confirm_the_kickoff() {
     });
 
     assert_eq!(
-        f.command(&observer, confirm(KickoffSize::Feature, "fresh")),
+        f.command(&observer, confirm(&s.id, KickoffSize::Feature, "fresh")),
         refused(error)
     );
     let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
@@ -189,7 +193,7 @@ fn confirmation_arms_one_target_sends_one_message_and_publishes_the_target() {
     let expected = "The user confirmed the feature \"fresh\" and asked you to write it now. You may now create doc/product/fresh/index.md";
 
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
         ok_result()
     );
 
@@ -211,7 +215,7 @@ fn confirmation_arms_one_target_sends_one_message_and_publishes_the_target() {
         frame["type"] == "kickoff" && frame["target"] == "doc/product/fresh/index.md"
     }));
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "another")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "another")),
         refused("This kickoff already has a confirmed target.")
     );
     assert_eq!(f.host.delivered_to(&s.socket).len(), 2);
@@ -227,9 +231,9 @@ fn confirmation_makes_the_named_feature_or_plan_the_sessions_owner() {
         let tab = f.connect(&browser());
         let s = ready_proposal(&f, &tab, offer);
 
-        assert_eq!(f.command(&tab, confirm(size, "fresh")), ok_result());
+        assert_eq!(f.command(&tab, confirm(&s.id, size, "fresh")), ok_result());
 
-        let session = f.bridge.chat_snapshot(true).session.unwrap();
+        let session = f.bridge.chat_snapshot_of(&s.id).unwrap().session.unwrap();
         assert_eq!(session.feature.as_deref(), feature);
         assert_eq!(session.plan.as_deref(), plan);
         wait_until("the rewritten record", || {
@@ -238,9 +242,10 @@ fn confirmation_makes_the_named_feature_or_plan_the_sessions_owner() {
         });
         wait_until("the published view", || {
             received_frames(&f, &tab).iter().any(|frame| {
-                frame["op"] == "session"
-                    && frame["session"]["feature"].as_str() == feature
-                    && frame["session"]["plan"].as_str() == plan
+                let delta = &frame["delta"];
+                delta["op"] == "session"
+                    && delta["session"]["feature"].as_str() == feature
+                    && delta["session"]["plan"].as_str() == plan
             })
         });
     }
@@ -253,7 +258,7 @@ fn a_standalone_plan_confirmation_names_its_document_and_brief_bundle() {
     let s = ready_proposal(&f, &tab, "kickoff-small");
 
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Plan, "fresh")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Plan, "fresh")),
         ok_result()
     );
 
@@ -280,7 +285,7 @@ fn an_existing_feature_cannot_be_confirmed() {
     let s = launch(&f, &tab, "kickoff", None);
 
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "demo")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "demo")),
         refused("The target already exists at doc/product/demo.")
     );
     let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
@@ -294,10 +299,10 @@ fn an_existing_feature_cannot_be_confirmed() {
 fn confirmation_in_an_ordinary_chat_is_refused() {
     let f = fixture(false);
     let tab = f.connect(&browser());
-    f.start(&tab);
+    let s = f.start(&tab);
 
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
         refused("This session is not a kickoff session.")
     );
 }
@@ -315,7 +320,7 @@ fn confirmation_is_refused_when_read_only_or_stopping() {
         };
 
         assert_eq!(
-            f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
+            f.command(&tab, confirm("a-kickoff", KickoffSize::Feature, "fresh")),
             refused(expected)
         );
         assert!(f.bridge.chat_session_id().is_none());
@@ -334,9 +339,12 @@ fn text_proposals_are_broadcast_replayed_on_open_and_cleared_at_session_end() {
     let view = shape(&f, &s, &tab, "First proposal");
     assert_eq!(view["session"], s.id);
     assert!(view["target"].is_null());
-    assert!(received_frames(&f, &tab).iter().any(|frame| {
-        frame["type"] == "chat" && frame["op"] == "item_added" && frame["item"]["type"] == "text"
-    }));
+    wait_until("the text item", || {
+        tab.frames().iter().any(|frame| {
+            let delta = &frame["delta"];
+            delta["op"] == "item_added" && delta["item"]["type"] == "text"
+        })
+    });
     let opened = f.connect(&browser()).opened;
     assert!(opened.iter().any(|frame| frame == &view));
     let updated = shape(&f, &s, &tab, "Updated proposal");
@@ -362,7 +370,8 @@ fn replacing_a_text_item_publishes_the_latest_kickoff_shape() {
     let state = f.ctx.services().chat_state();
     let turn_id = f
         .bridge
-        .chat_snapshot(true)
+        .chat_snapshot_of(&s.id)
+        .unwrap()
         .turns
         .last()
         .unwrap()
@@ -376,7 +385,7 @@ fn replacing_a_text_item_publishes_the_latest_kickoff_shape() {
         },
     };
 
-    publish::delta(&f.ctx, state, &f.bridge, &delta);
+    publish::delta(&f.ctx, state, &s.id, &delta);
 
     let frames = received_frames(&f, &tab);
     assert!(frames.iter().any(|frame| {
@@ -386,7 +395,7 @@ fn replacing_a_text_item_publishes_the_latest_kickoff_shape() {
     }));
     assert!(frames.iter().any(|frame| {
         frame["type"] == "chat"
-            && frame["op"] == "item_replaced"
-            && frame["item"]["id"] == "replacement"
+            && frame["delta"]["op"] == "item_replaced"
+            && frame["delta"]["item"]["id"] == "replacement"
     }));
 }

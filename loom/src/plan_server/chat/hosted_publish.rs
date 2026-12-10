@@ -1,4 +1,5 @@
-//! Hosted frame scoping can read records. Keep those reads off the bridge flush thread.
+//! The one chat publisher of both modes. Frame scoping can read records, so those reads stay off
+//! the bridge flush thread.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,8 +8,9 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use super::{background, session_event, team};
-use crate::plan_server::{context::PlanContext, wire::chat::ChatFrame, wire::message::PlanMessage};
+use super::{background, publish::delta as send_delta, session_event};
+use crate::plan_server::collab::rooms;
+use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::{Bridge, BridgeEvent};
 use crate::plan_session::model::ChatDelta;
 
@@ -25,8 +27,8 @@ pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) -> Result<()
     let handle = std::thread::Builder::new()
         .name("loom-chat-publisher".into())
         .spawn(move || run(weak, receive, stopping, publish))
-        .context("start hosted chat publisher")?;
-    ctx.own_worker("hosted chat publisher", handle, Some(stop));
+        .context("start chat publisher")?;
+    ctx.own_worker("chat publisher", handle, Some(stop));
 
     let events = send.clone();
     bridge.subscribe(Box::new(move |event| {
@@ -44,7 +46,7 @@ pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) -> Result<()
         if let ChatDelta::Session { session } = change {
             ctx.services().chat_state().chat_published(session);
         }
-        if super::rooms::room_for_session(&ctx, id).is_none() {
+        if rooms::room_for_session(&ctx, id).is_none() {
             let _ = send.send(Work::Delta(id.into(), Box::new(change.clone())));
         }
     }));
@@ -63,7 +65,7 @@ fn run(
         match next {
             Ok(work) => {
                 if catch_unwind(AssertUnwindSafe(|| publish(&ctx, work))).is_err() {
-                    tracing::warn!("hosted chat publisher panicked while publishing a frame");
+                    tracing::warn!("chat publisher panicked while publishing a frame");
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -76,19 +78,13 @@ fn run(
 fn publish(ctx: &Arc<PlanContext>, work: Work) {
     match work {
         Work::Delta(id, delta) => {
-            let state = ctx.services().chat_state();
-            let frame = ChatFrame::Session {
-                session_id: id.clone(),
-                delta: (*delta).clone(),
-            };
-            ctx.hub().broadcast(&PlanMessage::Chat(Box::new(frame)));
-            team::observe_kickoff(ctx, state, Some(&id), &delta);
+            send_delta(ctx, ctx.services().chat_state(), &id, &delta);
         }
         Work::Event(event) => {
             if let Some(bridge) = ctx.services().bridge() {
                 session_event(ctx, &bridge, &event);
             }
-            background::hosted_event(ctx, &event);
+            background::published_event(ctx, &event);
         }
     }
 }

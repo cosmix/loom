@@ -83,6 +83,11 @@ impl PlanHub {
         *lock(&self.filter) = Some(filter);
     }
 
+    /// Every registered connection, signed in or not.
+    pub fn connections(&self) -> Vec<ConnId> {
+        lock(&self.conns).keys().copied().collect()
+    }
+
     pub fn signed_in_connections(&self) -> Vec<ConnId> {
         lock(&self.conns)
             .iter()

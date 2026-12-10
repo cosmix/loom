@@ -14,6 +14,7 @@ use crate::plan_session::input::{
 const OPEN: &str = "```loom-room\n[";
 const CLOSE: &str = "]\n```";
 const CONTINUING: &str = "This conversation continues after a planner restart. The block below contains the room's earlier messages and Claude's final replies.\n\n";
+const CONTINUING_PAUSED: &str = "This conversation continues after a pause. The block below contains the room's earlier messages and Claude's final replies.\n\n";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct RoomLine {
@@ -43,6 +44,7 @@ pub fn conversation_block(lines: &[RoomLine], addressed: &RoomLine, cap_bytes: u
 pub struct ContinuationBudget<'a> {
     pub addressed: Option<&'a RoomLine>,
     pub cap_bytes: usize,
+    pub paused: bool,
 }
 
 impl From<&ChatRow> for ContinuationBudget<'_> {
@@ -50,6 +52,7 @@ impl From<&ChatRow> for ContinuationBudget<'_> {
         Self {
             addressed: None,
             cap_bytes: MAX_DELIVERED_BYTES,
+            paused: false,
         }
     }
 }
@@ -66,13 +69,18 @@ pub fn continuation<'a>(
         .iter()
         .map(encode_line)
         .chain(finals.iter().map(|text| encode("Claude", false, text)));
+    let opening = if budget.paused {
+        CONTINUING_PAUSED
+    } else {
+        CONTINUING
+    };
     let block = room_block(
         history,
         lines.len() + finals.len(),
         budget.addressed.map(encode_line),
-        budget.cap_bytes.saturating_sub(CONTINUING.len()),
+        budget.cap_bytes.saturating_sub(opening.len()),
     );
-    format!("{CONTINUING}{block}")
+    format!("{opening}{block}")
 }
 
 /// The attachment block is supplied without the blank line that separates it from the room block.
@@ -109,6 +117,7 @@ impl OpeningBudget {
             let budget = ContinuationBudget {
                 addressed: Some(addressed),
                 cap_bytes: cap,
+                paused: self.paused,
             };
             continuation(budget, lines, &[])
         } else {

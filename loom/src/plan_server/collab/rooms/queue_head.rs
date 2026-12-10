@@ -33,7 +33,7 @@ fn line(db: &Connection, message: &MessageRow) -> Result<RoomLine> {
             |r| r.get(0),
         )
         .optional()?
-        .unwrap_or_else(|| message.author.0.clone());
+        .unwrap_or_else(|| super::local::unrecorded_name(&message.author.0, &message.author.0));
     Ok(RoomLine {
         from: name,
         text: message.text.clone(),

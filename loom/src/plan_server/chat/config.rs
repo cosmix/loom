@@ -33,6 +33,8 @@ pub(super) fn bridge_config(ctx: &PlanContext, state: &Arc<ChatState>) -> Bridge
         identity_interval: Duration::from_secs(2),
         tick: Duration::from_millis(200),
         fetch_policy: crate::plan_server::web_fetch::policy(ctx),
+        closing_write_on_recovery: !ctx.is_hosted(),
+        standing_host_grants: !ctx.is_hosted(),
     }
 }
 

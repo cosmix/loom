@@ -12,6 +12,7 @@
 pub mod background;
 mod catalogue;
 mod commands;
+mod concluding;
 mod confirm;
 mod denied;
 mod done_fence;
@@ -30,6 +31,7 @@ mod launch;
 mod local;
 mod opening;
 mod owner;
+mod pausing;
 mod pending;
 mod publish;
 mod rebuilding;
@@ -94,6 +96,8 @@ mod tests_lifecycle;
 mod tests_match_key;
 #[cfg(test)]
 mod tests_opening;
+#[cfg(test)]
+mod tests_options;
 #[cfg(test)]
 mod tests_paste_enter;
 #[cfg(test)]
@@ -164,6 +168,10 @@ pub struct BridgeConfig {
     pub tick: Duration,
     /// The project's fetch policy, read at each `WebFetch` request.
     pub fetch_policy: FetchPolicyCell,
+    /// Crash recovery gives each recovered session the closing write before teardown (solo).
+    pub closing_write_on_recovery: bool,
+    /// A fetch permission card offers `Always allow <host>` (solo).
+    pub standing_host_grants: bool,
 }
 /// What subscribers hear about sessions.
 #[derive(Debug, Clone, PartialEq)]
@@ -238,8 +246,8 @@ pub enum EndMode {
     /// Deny what is pending and tear down now.
     Teardown,
 }
-/// Who asked for the end. `GraceExpired` and `Draining` deny every pending and new permission
-/// request at once; `Holder`, `Caller` and `Agent` keep them answerable.
+/// Who asked for the end. `GraceExpired`, `Draining` and `Paused` deny every pending and new
+/// permission request at once; `Holder`, `Caller` and `Agent` keep them answerable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndCause {
     Holder,
@@ -248,6 +256,8 @@ pub enum EndCause {
     Caller,
     /// The authoring turn's final reply carries a valid `loom-done` fence.
     Agent,
+    /// A pressure run is starting (`Bridge::pause_authoring`).
+    Paused,
 }
 /// What `send` did with a message.
 #[derive(Debug, Clone, PartialEq, Eq)]

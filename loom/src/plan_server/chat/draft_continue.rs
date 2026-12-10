@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::dispatch::{bridge, launch, sender, take_authoring, ChatOwner, Outcome};
+use super::dispatch::{
+    bridge, launch, refuse_second_outside, sender, take_authoring, ChatOwner, Outcome,
+};
 use super::draft_cmd::{known_draft, writable, SIZE_MISMATCH};
 use super::drafts::{self, Draft, Seed};
 use super::kickoff_cmd::{check_creation, confirmation, drop_reservation, record_owner};
@@ -33,6 +35,8 @@ pub(super) fn resume(ctx: &Arc<PlanContext>, conn: &ConnCtx, session: &str) -> O
     // Read under the start lock, as a discard does: whichever runs second sees the other's work.
     let _starting = state.starting();
     let draft = known_draft(ctx, state, session)?;
+    ctx.refuse_claude().map_err(str::to_owned)?;
+    refuse_second_outside(ctx, &bridge)?;
     let took = take_authoring(ctx, conn)?;
     let started = continue_draft(ctx, conn, &bridge, state, &draft);
     if started.is_err() {
@@ -66,12 +70,8 @@ fn continue_draft(
         &unavailable,
         attachment_bytes,
     );
-    let current = if ctx.is_hosted() {
-        None
-    } else {
-        bridge.chat_session_id()
-    };
-    let message = checked(ctx, sender(conn), current.as_deref(), &text, inputs.clone())?;
+    // The new session does not exist yet: its command list is still loading.
+    let message = checked(ctx, sender(conn), None, &text, inputs.clone())?;
     let mut owner = ChatOwner::default();
     owner.resume = grant.cloned();
     owner.reserve_feature = needs_creation;

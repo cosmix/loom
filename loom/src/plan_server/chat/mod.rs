@@ -1,6 +1,7 @@
 //! Chat wiring of the planning server: installs the bridge, dispatches browser chat commands and publishes chat frames.
 
 mod access;
+mod authoring_follow;
 pub(super) mod background;
 mod config;
 mod controls;
@@ -20,6 +21,7 @@ pub mod pins;
 mod publish;
 mod release;
 mod returned;
+mod room_install;
 mod room_start;
 pub(crate) mod scope;
 mod team;
@@ -51,30 +53,21 @@ pub(in crate::plan_server) use dispatch::offer_beside_chip;
 pub(crate) use dispatch::refuse;
 pub use drafts::routes;
 pub(in crate::plan_server) use drafts::{held_by_head, starter_of};
+pub(crate) use release::give_back;
 pub(crate) use write_grant::refresh as refresh_write_grant;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
-use std::thread;
 
 use self::config::{bridge_config, turn_pins};
 use self::guidance::GuidanceProvider;
 use self::pins::TextPins;
-use super::authoring::{AuthoringEvent, FreeReason};
-use super::collab::rooms;
 use super::context::PlanContext;
-use super::ids::{BrowserId, PublicId};
-use super::lifecycle;
 use super::services::Slot;
-use super::shutdown::ShutdownHook;
 use super::wire::team::DraftTeamView;
 use crate::plan_session::bridge::host::SessionHost;
-use crate::plan_session::bridge::{
-    input_unsaved, Bridge, BridgeConfig, BridgeEvent, EndCause, EndMode,
-};
-use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::{ChatDelta, SessionView};
+use crate::plan_session::bridge::{input_unsaved, Bridge, BridgeConfig, BridgeEvent, EndCause};
 use crate::plan_session::scope::KickoffSize;
 use crate::plan_session::tmux_host::TmuxHost;
 use crate::planning::runtime::RuntimePaths;
@@ -94,12 +87,11 @@ pub(super) struct ChatState {
     pub(crate) rooms: crate::plan_server::collab::rooms::room::Membership,
     pub(in crate::plan_server) text_pins: Slot<TextPins>,
     pub(in crate::plan_server) guidance: Slot<dyn GuidanceProvider>,
-    /// The browser that started each authoring chat, by session id (px-state-R02).
-    starters: Mutex<HashMap<String, PublicId>>,
     session_access: Mutex<HashMap<String, SessionAccess>>,
     published_chat: Mutex<Option<String>>,
-    /// The last browser seen holding authoring: the hub addresses the holder by browser.
-    holder: Mutex<Option<BrowserId>>,
+    /// The bridge sessions of rooms this run's recovery made dormant: their input is already
+    /// back in the room's queue.
+    recovered_rooms: Mutex<HashSet<String>>,
     /// Held by a start from its take of authoring to its give-back, so another start's take,
     /// reserve and listing check cannot fall in between (`release::give_back`).
     starting: Mutex<()>,
@@ -117,7 +109,7 @@ pub(super) struct ChatState {
 
 impl ChatState {
     /// Never taken by the guidance or a bridge listener, which run inside a start.
-    fn starting(&self) -> MutexGuard<'_, ()> {
+    pub(in crate::plan_server) fn starting(&self) -> MutexGuard<'_, ()> {
         lock(&self.starting)
     }
 
@@ -128,24 +120,6 @@ impl ChatState {
             Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             Err(TryLockError::WouldBlock) => None,
         }
-    }
-
-    fn started(&self, id: String, by: PublicId) {
-        lock(&self.starters).insert(id, by);
-    }
-
-    fn take_starter(&self, id: &str) -> Option<PublicId> {
-        lock(&self.starters).remove(id)
-    }
-
-    fn remember_holder(&self, browser: &BrowserId) {
-        *lock(&self.holder) = Some(browser.clone());
-    }
-
-    /// The remembered browser while it still holds authoring.
-    fn holder(&self, ctx: &PlanContext) -> Option<BrowserId> {
-        let remembered = lock(&self.holder).clone();
-        remembered.filter(|browser| ctx.authoring().is_holder(browser))
     }
 }
 
@@ -179,124 +153,39 @@ pub(crate) fn install_with(
     config_overrides(&mut config);
     let runtime = config.runtime.clone();
     let bridge = Bridge::new(config, host, turn_pins(ctx));
-    if let Some(hosted) = ctx.hosted() {
-        bridge.enable_rooms(hosted.config.claude_turns);
-    }
+    bridge.enable_rooms(room_install::turn_cap(ctx));
     if !ctx.services().set_bridge(Arc::clone(&bridge)) {
         return false;
     }
-    if let Err(error) = install_rooms(ctx, &bridge) {
+    if let Err(error) = room_install::install(ctx, &bridge) {
         tracing::error!(%error, "chat room installation failed");
         return false;
     }
     *lock(&state.returned) = returned::load(ctx);
     drafts::sweep(ctx);
-    if let Err(error) = publish::subscribe(ctx, &bridge, &state) {
+    if let Err(error) = publish::subscribe(ctx, &bridge) {
         tracing::error!(%error, "chat publisher installation failed");
         return false;
     }
     returned::follow_holder(ctx);
     publish::open_snapshots(ctx, &bridge, &state);
     if !ctx.is_hosted() {
-        follow_authoring(ctx, &bridge);
+        authoring_follow::install(ctx, &bridge);
     }
     follow_sessions(ctx, &bridge, runtime);
     background::install(ctx, &bridge);
     super::commands::install(ctx, &bridge);
-    install_shutdown(ctx, &bridge);
+    room_install::install_shutdown(ctx, &bridge);
     let stop = Arc::new(AtomicBool::new(false));
     let driver = bridge.run(Arc::clone(&stop));
     ctx.own_worker("chat driver", driver, Some(Arc::clone(&stop)));
     ctx.services().set_driver_stop(stop);
-    spawn_recovery(ctx, &bridge);
+    room_install::spawn_recovery(ctx, &bridge);
     true
 }
 
-fn install_shutdown(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
-    let (drain, abort) = (Arc::clone(bridge), Arc::clone(bridge));
-    let weak = Arc::downgrade(ctx);
-    ctx.shutdown().register(ShutdownHook {
-        name: "chat sessions",
-        drain: Box::new(move || {
-            drain.drain();
-            if let Some(ctx) = weak.upgrade().filter(|ctx| ctx.is_hosted()) {
-                if let Err(error) = rooms::flush(&ctx) {
-                    tracing::warn!(%error, "could not finish room updates during shutdown");
-                }
-            }
-        }),
-        abort: Box::new(move || abort.abort()),
-    });
-}
-
-fn install_rooms(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) -> anyhow::Result<()> {
-    let Some(hosted) = ctx.hosted() else {
-        return Ok(());
-    };
-    let now = chrono::Utc::now().to_rfc3339();
-    hosted
-        .records
-        .write(|tx| rooms::restart::recover(tx, &now))?;
-    let start: rooms::RoomStart = room_start::request;
-    rooms::install(ctx, bridge, start)?;
-    if let Some(pins) = ctx.services().chat_state().text_pins.get() {
-        let weak = Arc::downgrade(ctx);
-        pins.set_turn_context(Box::new(move |id| {
-            weak.upgrade()
-                .and_then(|ctx| rooms::turn_context(&ctx, id))
-                .unwrap_or_else(|| (id.to_owned(), None))
-        }));
-    }
-    Ok(())
-}
-
-/// The bridge leaves the holder out of the view; it comes from authoring and presence.
-fn with_holder(ctx: &PlanContext, mut session: SessionView) -> SessionView {
-    let holder = ctx.authoring().view(ctx.presence()).holder;
-    session.holder = holder.as_ref().map(|holder| holder.name.clone());
-    session.away_until = holder.and_then(|holder| holder.frees_at);
-    session
-}
-
-fn follow_authoring(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
-    let (weak, bridge) = (Arc::downgrade(ctx), Arc::clone(bridge));
-    ctx.authoring().subscribe(Box::new(move |event| {
-        let Some(ctx) = weak.upgrade() else {
-            return;
-        };
-        if matches!(
-            event,
-            AuthoringEvent::Freed {
-                reason: FreeReason::GraceExpired
-            }
-        ) {
-            end_abandoned_chat(&bridge);
-        }
-        // The session view names the holder: every tab hears when that changes.
-        if let Some(session) = bridge.chat_snapshot(false).session {
-            let session = with_holder(&ctx, session);
-            let delta = ChatDelta::Session { session };
-            ctx.hub().broadcast(&publish::delta_message(delta));
-        }
-    }));
-}
-
-/// Grace expiry ends an authoring chat with a final write; a pressure run is plan 11's to end.
-fn end_abandoned_chat(bridge: &Bridge) {
-    let Some(id) = bridge.chat_session_id() else {
-        return;
-    };
-    let mut sessions = bridge.sessions().into_iter();
-    if !sessions.any(|(listed, kind, _)| listed == id && kind == SessionKind::Authoring) {
-        return;
-    }
-    if let Err(error) = bridge.end(&id, EndMode::FinalWrite, EndCause::GraceExpired) {
-        tracing::debug!(session = %id, %error, "grace expiry did not end the chat");
-    }
-}
-
 fn follow_sessions(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, runtime: RuntimePaths) {
-    // A hosted end has already removed its session from the bridge.
+    // An end has already removed its session from the bridge.
     let descriptions = Mutex::new(HashMap::new());
     let (weak, events) = (Arc::downgrade(ctx), Arc::downgrade(bridge));
     bridge.subscribe(Box::new(move |event| {
@@ -308,16 +197,22 @@ fn follow_sessions(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, runtime: Runtim
             }
             return;
         };
-        lines::log_session(&bridge, &runtime, event, ctx.is_hosted(), &descriptions);
-        if let BridgeEvent::Ended { id, .. } = event {
-            ctx.services().chat_state().chat_ended(id);
-        }
-        if !ctx.is_hosted() {
-            session_event(&ctx, &bridge, event);
+        lines::log_session(&bridge, &runtime, event, &descriptions);
+        let state = ctx.services().chat_state();
+        match event {
+            BridgeEvent::Ended { id, .. } => state.chat_ended(id),
+            // Inline: `input_unsaved` answers the thread that runs this listener.
+            BridgeEvent::InputReturned { id, texts }
+                if !lock(&state.recovered_rooms).contains(id) =>
+            {
+                returned::input_returned(&ctx, state, texts);
+            }
+            _ => {}
         }
     }));
 }
 
+/// Runs on the chat publisher's thread.
 fn session_event(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, event: &BridgeEvent) {
     let state = ctx.services().chat_state();
     match event {
@@ -326,12 +221,10 @@ fn session_event(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, event: &BridgeEve
             id, kind, cause, ..
         } => {
             clear_session(ctx, state, id, *cause);
-            let starter = state.take_starter(id);
-            if let Some(starter) = starter.filter(|_| *kind == SessionKind::Authoring) {
-                release::release_ended(ctx, state, bridge, ctx.services().leases(), starter);
+            if !ctx.is_hosted() && !kind.is_background() {
+                release::release_ended(ctx, state, bridge, ctx.services().leases());
             }
         }
-        BridgeEvent::InputReturned { texts, .. } => returned::input_returned(ctx, state, texts),
         _ => {}
     }
 }
@@ -342,26 +235,6 @@ fn clear_session(ctx: &PlanContext, state: &ChatState, id: &str, cause: Option<E
     }
     team::clear(state, id);
     draft_cmd::ended(ctx, state, id, cause);
-}
-
-/// Recovery runs before the first chat can start (the bridge refuses starts until it ends).
-fn spawn_recovery(ctx: &PlanContext, bridge: &Arc<Bridge>) {
-    let bridge = Arc::clone(bridge);
-    let spawned = thread::Builder::new()
-        .name("loom-plan-recover".into())
-        .spawn(move || {
-            for (id, socket, why) in bridge.recover().left_alone {
-                let (id, socket) = (lifecycle::safe(&id), lifecycle::safe(&socket));
-                let why = lifecycle::safe(&why);
-                lifecycle::line(&format!("left alone: session {id}, socket {socket}: {why}"));
-            }
-        });
-    match spawned {
-        Ok(worker) => ctx.own_worker("chat recovery", worker, None),
-        Err(error) => {
-            tracing::warn!("chats stay unavailable: session recovery could not start: {error}")
-        }
-    }
 }
 
 /// Every mutation is a single insert, remove or store (`starting` guards no data), so a

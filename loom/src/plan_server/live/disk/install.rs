@@ -71,25 +71,7 @@ pub(crate) fn subscribe_chat(ctx: &PlanContext, turns: Arc<TurnFiles>) {
         }
         _ => {}
     };
-    if bridge.turn_slots().cap.is_some() {
-        bridge.subscribe_chat_sessions(Box::new(observe));
-    } else {
-        let current = Mutex::new(bridge.chat_session_id());
-        bridge.subscribe_chat(Box::new(move |delta| {
-            let mut session = current.lock().unwrap_or_else(PoisonError::into_inner);
-            match delta {
-                ChatDelta::Session { session: view } => *session = Some(view.id.clone()),
-                ChatDelta::Cleared => *session = None,
-                _ => {
-                    let id = session.clone();
-                    drop(session);
-                    if let Some(id) = id {
-                        observe(&id, delta);
-                    }
-                }
-            }
-        }));
-    }
+    bridge.subscribe_chat_sessions(Box::new(observe));
 }
 
 fn name_tool(turns: &TurnFiles, turn: &str, item: &Item, root: &Path) {

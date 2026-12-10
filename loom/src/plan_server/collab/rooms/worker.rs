@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     list, presence,
-    records::{ChatRecord, ChatState, MessageState},
+    records::{ChatRecord, MessageState},
     room,
 };
 use crate::plan_server::{
@@ -18,7 +18,7 @@ use crate::plan_server::{
 };
 use crate::plan_session::{
     bridge::{Bridge, BridgeEvent, StartRequest},
-    model::{ChatDelta, SessionState},
+    model::ChatDelta,
 };
 use anyhow::{ensure, Context, Result};
 
@@ -100,8 +100,12 @@ pub(super) fn handoff(ctx: &PlanContext, chat: String) -> Result<()> {
     request(ctx, |reply| Work::Deliver(chat, reply))
 }
 
-pub(super) fn command(ctx: &PlanContext, conn: &ConnCtx, cmd: ChatCommand) -> Result<()> {
-    let person = conn.person.clone().context("Sign in first.")?;
+pub(super) fn command(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    person: Arc<Person>,
+    cmd: ChatCommand,
+) -> Result<()> {
     request(ctx, |reply| Work::Command(conn.id, person, cmd, reply))
 }
 
@@ -110,7 +114,9 @@ pub(crate) fn install(
     bridge: &Arc<Bridge>,
     start: RoomStart,
 ) -> Result<()> {
-    let store = Records::of(ctx).context("Room worker requires a hosted planner.")?;
+    let store = ctx
+        .chat_records()
+        .context("Room worker requires a records store.")?;
     let (tx, rx) = mpsc::channel();
     let attribution = Attribution::default();
     let lists = PendingLists::default();
@@ -142,6 +148,15 @@ pub(crate) fn install(
             .is_ok(),
         "Room worker already installed."
     );
+    follow_bridge(bridge, tx);
+    room::install_shutdown(ctx);
+    room::install_feature_hook(ctx);
+    list::install(ctx);
+    Ok(())
+}
+
+/// Queue what the bridge reports for the worker, which handles it off the bridge's threads.
+fn follow_bridge(bridge: &Bridge, tx: mpsc::Sender<Work>) {
     let events = tx.clone();
     bridge.subscribe(Box::new(move |event| {
         let _ = events.send(Work::Event(event.clone()));
@@ -149,10 +164,6 @@ pub(crate) fn install(
     bridge.subscribe_chat_sessions(Box::new(move |session, delta| {
         let _ = tx.send(Work::Delta(session.into(), delta.clone()));
     }));
-    room::install_shutdown(ctx);
-    room::install_feature_hook(ctx);
-    list::install(ctx);
-    Ok(())
 }
 
 pub(super) struct Worker {
@@ -359,29 +370,6 @@ impl Worker {
                 self.publish_end(ctx, &chat)?;
             }
             _ => {}
-        }
-        Ok(())
-    }
-
-    fn state(&self, ctx: &Arc<PlanContext>, chat: &str, state: SessionState) -> Result<()> {
-        let value = match state {
-            SessionState::Starting => ChatState::Starting,
-            SessionState::Idle => ChatState::Idle,
-            SessionState::Working => ChatState::Working,
-            SessionState::Permission => ChatState::NeedsAnswer,
-            SessionState::Ending => ChatState::WrappingUp,
-            _ => return Ok(()),
-        };
-        self.store.write(|tx| -> Result<_> {
-            tx.execute(
-                "UPDATE chats SET state=?2 WHERE id=?1 AND state NOT IN ('ended','wrapping_up')",
-                [chat, value.as_str()],
-            )?;
-            Ok(())
-        })?;
-        room::changed(ctx, chat)?;
-        if state == SessionState::Idle && !ctx.is_stopping() {
-            self.deliver(ctx, chat)?;
         }
         Ok(())
     }

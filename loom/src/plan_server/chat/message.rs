@@ -19,8 +19,7 @@ pub(super) struct Message {
     pub(super) attachments: Vec<Attachment>,
 }
 
-/// The chat session's command table now; a send with no chat session yet starts one, whose
-/// list is still loading.
+/// The named session's command table now; one that is not started yet is still loading its list.
 fn chat_table(ctx: &PlanContext, session: Option<&str>) -> Arc<CommandTable> {
     let bridge = ctx.services().bridge();
     let cell = bridge.and_then(|bridge| bridge.command_cell(session?));
@@ -28,7 +27,7 @@ fn chat_table(ctx: &PlanContext, session: Option<&str>) -> Arc<CommandTable> {
     table.unwrap_or_else(|| Arc::new(CommandTable::loading()))
 }
 
-/// [`checked_against`] the chat session's command table now.
+/// [`checked_against`] the named session's command table now.
 pub(super) fn checked(
     ctx: &PlanContext,
     sender: Option<&PersonId>,

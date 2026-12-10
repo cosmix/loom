@@ -59,16 +59,15 @@ impl Rebuilds {
         }
     }
 
-    /// The authoring session went Idle or Ended: end its turn if one is still open.
+    /// An authoring session went Idle or Ended: its turns are no longer open.
     fn chat_idle(&self, id: &str) {
-        let holds = |state: &State| {
-            let open = state.open_turn.as_ref();
-            open.is_some_and(|(session, _)| session == id)
-        };
-        let fresh = self.to_rebuild_now(holds);
+        let closes = |(session, _): &(String, String)| session == id;
+        let releases = |state: &State| state.releases_turns(closes);
+        let fresh = self.to_rebuild_now(releases);
         self.run(|state, spawner, now| {
-            if holds(state) {
-                state.open_turn = None;
+            let release = releases(state);
+            state.open_turns.retain(|open| !closes(open));
+            if release {
                 let to_rebuild = fresh.unwrap_or_else(|| state.to_rebuild());
                 state
                     .scheduler
@@ -88,23 +87,24 @@ impl Rebuilds {
         }
         if kind == Some(SessionKind::Authoring) {
             self.run(|state, _, _| {
-                state.open_turn = Some((id.to_owned(), turn.to_owned()));
+                state.open_turns.insert((id.to_owned(), turn.to_owned()));
+                // The scheduler ignores a start while its turn suspension is held.
                 state.scheduler.turn_started();
             });
         }
     }
 
-    /// The turn that holds the suspension ended; any chat's turn names what it rebuilt.
+    /// A turn ended: the last open authoring turn releases the suspension; any chat's turn
+    /// names what it rebuilt.
     fn turn_ended(&self, bridge: &Bridge, id: &str, turn: &str) {
-        let holds = |state: &State| {
-            let open = state.open_turn.as_ref();
-            open.is_some_and(|(session, open)| session == id && open == turn)
-        };
+        let closes = |(session, open): &(String, String)| session == id && open == turn;
+        let releases = |state: &State| state.releases_turns(closes);
         self.settle_team(id, Lead::TurnEnded(turn));
-        let fresh = self.to_rebuild_now(holds);
+        let fresh = self.to_rebuild_now(releases);
         self.run(|state, spawner, now| {
-            if holds(state) {
-                state.open_turn = None;
+            let release = releases(state);
+            state.open_turns.retain(|open| !closes(open));
+            if release {
                 let to_rebuild = fresh.unwrap_or_else(|| state.to_rebuild());
                 state.scheduler.turn_ended(&to_rebuild, now, spawner);
             }

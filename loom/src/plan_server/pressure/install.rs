@@ -21,6 +21,9 @@ use crate::plan_server::wire::pressure::PressureRunView;
 use crate::plan_session::bridge::BridgeEvent;
 use crate::plan_session::kind::SessionKind;
 
+/// What a refused authoring start says while a run holds the slot.
+pub(super) const PAUSE_REASON: &str = "A pressure run is in progress.";
+
 /// How long the shutdown drain waits for a stopped run to finish.
 const DRAIN_WAIT: Duration = Duration::from_secs(30);
 
@@ -73,7 +76,8 @@ impl PressureRuns {
         lock(&self.current).clone()
     }
 
-    /// Claim the one run slot; false when a run holds it.
+    /// Claim the one run slot: `false` when a run holds it. The claimer pauses authoring;
+    /// releasing the claim resumes it.
     pub(super) fn claim(&self) -> bool {
         let flag = &self.running.0;
         flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -81,6 +85,8 @@ impl PressureRuns {
     }
 
     pub(super) fn unclaim(&self) {
+        // Resume first: once the slot is free a new claim pauses, and must keep its pause.
+        self.sessions.resume_authoring();
         self.running.0.store(false, Ordering::SeqCst);
     }
 

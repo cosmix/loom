@@ -25,10 +25,27 @@ pub enum Standing {
     AmongPeople,
 }
 
+/// Who a room's messages can be for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// A hosted room: people talk to each other and to Claude.
+    People,
+    /// A solo planner has one author, so every message is for Claude.
+    ClaudeOnly,
+}
+
 /// `@claude`, a slash command and an offer opening address Claude outright; a commenter or
 /// viewer who does so is told why Claude stays silent. An untagged message reaches Claude
 /// when the sender is in conversation with Claude and the words name no one else.
-pub fn classify(text: &str, standing: Standing, role: FeatureRole) -> Addressing {
+pub fn classify(
+    text: &str,
+    standing: Standing,
+    role: FeatureRole,
+    audience: Audience,
+) -> Addressing {
+    if audience == Audience::ClaudeOnly {
+        return Addressing::ToClaude;
+    }
     let directed = standing == Standing::Offer
         || claude_mentions(text).next().is_some()
         || slash_line(&sanitize(text)).is_some();
@@ -123,7 +140,9 @@ mod tests {
     #[test]
     fn test_untagged_message_reaches_claude_only_in_conversation() {
         use FeatureRole::{Commenter, Editor};
-        let to = |text, standing, role| classify(text, standing, role) == Addressing::ToClaude;
+        let to = |text, standing, role| {
+            classify(text, standing, role, Audience::People) == Addressing::ToClaude
+        };
         assert!(to("what is left to do?", Standing::WithClaude, Editor));
         assert!(to("write to me@example.com", Standing::WithClaude, Editor));
         assert!(!to("what is left to do?", Standing::AmongPeople, Editor));
@@ -132,7 +151,12 @@ mod tests {
         }
         assert!(to("@dana and @claude, look", Standing::AmongPeople, Editor));
         assert_eq!(
-            classify("what is left to do?", Standing::WithClaude, Commenter),
+            classify(
+                "what is left to do?",
+                Standing::WithClaude,
+                Commenter,
+                Audience::People
+            ),
             Addressing::ToPeople { note: None }
         );
     }

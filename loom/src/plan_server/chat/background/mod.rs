@@ -58,45 +58,19 @@ fn view(task: &BackgroundTask, flow: Option<&AgentFlow>) -> BackgroundTaskView {
 /// Publish the chat's background frames and run the planner token pass behind them.
 pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
     let board = Arc::clone(ctx.services().board());
-    if !ctx.is_hosted() {
-        follow_bridge(ctx, bridge, &board);
-    }
     replay_to_new_tabs(ctx, &board);
     spawn_tokens(ctx, bridge, &board);
 }
 
-/// A bridge listener runs after the bridge's lock is released, so `chat_session_id` is safe
-/// here; it must never wait on the bridge for anything else.
-fn follow_bridge(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, board: &Arc<Board>) {
-    let (weak, bridge_weak, board) = (
-        Arc::downgrade(ctx),
-        Arc::downgrade(bridge),
-        Arc::downgrade(board),
-    );
-    bridge.subscribe(Box::new(move |event| {
-        let (Some(ctx), Some(bridge), Some(board)) =
-            (weak.upgrade(), bridge_weak.upgrade(), board.upgrade())
-        else {
-            return;
-        };
-        let emit = |message: &PlanMessage| ctx.hub().broadcast(message);
-        match event {
-            BridgeEvent::Background { id, tasks } => {
-                if bridge.chat_session_id().as_deref() == Some(id.as_str()) {
-                    board.tasks(id, tasks.clone(), &emit);
-                }
-            }
-            BridgeEvent::Ended { id, .. } => board.ended(id, &emit),
-            _ => {}
-        }
-    }));
-}
-
-pub(super) fn hosted_event(ctx: &PlanContext, event: &BridgeEvent) {
+/// A background event, on the chat publisher's thread. A hosted planner shows only the tables of
+/// sessions it knows the owner of.
+pub(super) fn published_event(ctx: &PlanContext, event: &BridgeEvent) {
     let board = ctx.services().board();
     let emit = |message: &PlanMessage| ctx.hub().broadcast(message);
     match event {
-        BridgeEvent::Background { id, tasks } if super::session_access(ctx, Some(id)).is_some() => {
+        BridgeEvent::Background { id, tasks }
+            if !ctx.is_hosted() || super::session_access(ctx, Some(id)).is_some() =>
+        {
             board.session_tasks(id, tasks.clone(), &emit);
         }
         BridgeEvent::Ended { id, .. } => board.ended(id, &emit),
@@ -114,7 +88,7 @@ fn replay_to_new_tabs(ctx: &Arc<PlanContext>, board: &Arc<Board>) {
     }));
 }
 
-/// The `planner-tokens` thread: it reads the chat session's transcripts every pass and hands
+/// The `planner-tokens` thread: it reads each chat session's transcripts every pass and hands
 /// the rows to the board. Its closures hold weak references, so it ends on its own when the
 /// context and bridge drop; the context also stops and joins it at shutdown.
 fn spawn_tokens(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, board: &Arc<Board>) {
@@ -125,11 +99,11 @@ fn spawn_tokens(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, board: &Arc<Board>
         Arc::downgrade(ctx),
         Arc::downgrade(board),
     );
-    let hosted = ctx.is_hosted();
-    let groups = Box::new(move || match bridge_weak.upgrade() {
-        Some(bridge) if hosted => groups::session_groups(&bridge),
-        Some(bridge) => groups::chat_groups(&bridge),
-        None => Vec::new(),
+    let groups = Box::new(move || {
+        bridge_weak
+            .upgrade()
+            .map(|bridge| groups::session_groups(&bridge))
+            .unwrap_or_default()
     });
     let sink = Box::new(move |passes| {
         if let (Some(ctx), Some(board)) = (ctx_weak.upgrade(), board_weak.upgrade()) {

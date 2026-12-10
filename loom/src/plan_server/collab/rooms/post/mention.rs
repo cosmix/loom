@@ -94,7 +94,8 @@ pub fn mentions(text: &str, picked: &[PersonId], people: &[PersonView]) -> Vec<P
 }
 
 /// The people the message mentions among those who can see `feature`: a person outside it
-/// neither receives a mention nor makes a member's name ambiguous.
+/// neither receives a mention nor makes a member's name ambiguous. A solo planner has nobody to
+/// mention.
 pub(in super::super) fn mentioned(
     ctx: &PlanContext,
     store: &Records,
@@ -102,7 +103,7 @@ pub(in super::super) fn mentioned(
     text: &str,
     picked: &[PersonId],
 ) -> Result<Vec<PersonId>> {
-    if !text.contains('@') {
+    if !ctx.is_hosted() || !text.contains('@') {
         return Ok(Vec::new());
     }
     let lowered = text.to_lowercase();

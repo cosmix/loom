@@ -31,21 +31,6 @@ struct Inner {
 }
 
 impl Board {
-    /// Solo replaces the previous chat as soon as the next one publishes.
-    pub(super) fn tasks(&self, session: &str, tasks: Vec<BackgroundTask>, emit: Emit<'_>) {
-        self.update(emit, |inner| {
-            let replaced = inner
-                .sessions
-                .keys()
-                .find(|id| id.as_str() != session)
-                .cloned();
-            if let Some(old) = replaced {
-                inner.end(&old);
-            }
-            inner.set_tasks(session, tasks);
-        });
-    }
-
     pub(super) fn session_tasks(&self, session: &str, tasks: Vec<BackgroundTask>, emit: Emit<'_>) {
         self.update(emit, |inner| inner.set_tasks(session, tasks));
     }

@@ -56,21 +56,40 @@ fn test_unscoped_start_checks_offer_and_planner_level() {
 }
 
 #[test]
-fn test_send_on_hosted_planner_refers_to_room_composer() {
-    if skip("test_send_on_hosted_planner_refers_to_room_composer") {
+fn test_hosted_send_checks_the_session_it_names() {
+    if skip("test_hosted_send_checks_the_session_it_names") {
         return;
     }
     let config = tempfile::tempdir().unwrap();
     let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
     let server = serve_hosted_with("ada", &[]);
-    let send = ClientMessage::Chat(ChatCommand::Send {
-        client_id: None,
-        text: "hello".into(),
-        attachments: vec![],
-    });
-    let check = |id| check_command(&server.ctx, &connection(&server.ctx, id), &send);
-    for id in ["bo", "ada"] {
-        assert_eq!(check(id).unwrap_err(), "Use the room's composer.");
+    let ctx = &server.ctx;
+    let own = saved_draft(ctx, "plan", None);
+    ctx.services()
+        .chat_state()
+        .retain_test_room("room-session", "c1");
+    let check = |person, session: Option<&str>| {
+        let send = ClientMessage::Chat(ChatCommand::Send {
+            client_id: None,
+            session: session.map(str::to_owned),
+            text: "hello".into(),
+            attachments: vec![],
+        });
+        check_command(ctx, &connection(ctx, person), &send)
+    };
+    assert_eq!(check("bo", Some(&own)), Ok(()));
+    assert_eq!(check("ada", Some(&own)).unwrap_err(), "No feature here.");
+    assert_eq!(
+        check("bo", Some("unknown")).unwrap_err(),
+        "No feature here."
+    );
+    for person in ["bo", "ada"] {
+        assert_eq!(
+            check(person, Some("room-session")).unwrap_err(),
+            "Use the room's composer."
+        );
+        // The dispatcher refuses a message that names no session.
+        assert_eq!(check(person, None), Ok(()));
     }
     server.stop().unwrap();
 }

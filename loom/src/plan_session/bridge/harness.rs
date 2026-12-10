@@ -26,6 +26,12 @@ use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, RuntimeP
 pub(super) const OPENING: &str = "OPEN";
 pub(super) const CLOSING: &str = "CLOSE";
 
+/// A hosted planner's options: no closing write at recovery, no standing host grants.
+pub(super) fn hosted(config: &mut BridgeConfig) {
+    config.closing_write_on_recovery = false;
+    config.standing_host_grants = false;
+}
+
 /// One session as a test sees it.
 pub(super) struct Sess {
     pub(super) id: String,
@@ -70,6 +76,8 @@ impl Harness {
             identity_interval: Duration::from_millis(100),
             tick: Duration::from_millis(20),
             fetch_policy: Default::default(),
+            closing_write_on_recovery: true,
+            standing_host_grants: true,
         };
         tweak(&mut config);
         let (host, pins) = (Arc::new(FakeHost::default()), Arc::new(FakePins::default()));

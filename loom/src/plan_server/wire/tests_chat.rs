@@ -378,6 +378,7 @@ fn a_chat_command_with_a_misspelt_field_is_refused() {
     assert_eq!(
         parsed,
         ClientMessage::Chat(ChatCommand::Permission {
+            session: None,
             chat: None,
             client_id: None,
             request_id: "r1".into(),

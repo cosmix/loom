@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use crate::plan_server::ids::PublicId;
 use crate::plan_session::kind::SessionDir;
 
 use super::{lock, starter_of, ChatState};
@@ -32,9 +31,6 @@ pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
     let Some(bridge) = ctx.services().bridge() else {
         return Vec::new();
     };
-    if !ctx.is_hosted() {
-        return bridge.chat_session_id().into_iter().collect();
-    }
     bridge
         .sessions()
         .into_iter()
@@ -46,41 +42,16 @@ pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
 }
 
 impl SessionAccess {
-    /// Resolve a hosted control against the sessions this caller may operate.
-    /// A starter-only command passes no role. Rooms always require an explicit chat id.
-    pub(crate) fn running(
-        ctx: &PlanContext,
-        person: &Person,
-        role: Option<(Action, bool)>,
-    ) -> Result<Option<String>, AccessDenied> {
-        let mut selected = None;
-        let mut denied = None;
-        for id in running_ids(ctx) {
-            let access = session_access(ctx, Some(&id));
-            let check = access.ok_or(AccessDenied::NotFound).and_then(|access| {
-                if access.room.is_some()
-                    || crate::plan_server::collab::rooms::room_for_session(ctx, &id).is_some()
-                {
-                    return Err(AccessDenied::NotFound);
-                }
-                match role {
-                    Some((action, own)) => access.require(ctx, person, action, own),
-                    None if access.starter.as_ref() == Some(&person.id) => Ok(()),
-                    None => Err(AccessDenied::NotFound),
-                }
-            });
-            match check {
-                Err(why) => {
-                    denied = Some(why);
-                }
-                Ok(()) if selected.is_some() => return Err(AccessDenied::NotFound),
-                Ok(()) => selected = Some(id),
-            }
-        }
-        match (selected, denied) {
-            (None, Some(why)) => Err(why),
-            (id, _) => Ok(id),
-        }
+    /// Whether exactly one live session that is no room lets `person` take `action`.
+    pub(crate) fn sole_addressable(ctx: &PlanContext, person: &Person, action: Action) -> bool {
+        let addressable = running_ids(ctx).into_iter().filter(|id| {
+            session_access(ctx, Some(id)).is_some_and(|access| {
+                access.room.is_none()
+                    && crate::plan_server::collab::rooms::room_for_session(ctx, id).is_none()
+                    && access.require(ctx, person, action, false).is_ok()
+            })
+        });
+        addressable.take(2).count() == 1
     }
 
     fn target(&self, ctx: &PlanContext) -> SessionTarget {
@@ -177,25 +148,20 @@ impl ChatState {
     pub(super) fn record_start(
         &self,
         dir: &SessionDir,
-        browser: PublicId,
         person: Option<&Person>,
         feature: Option<String>,
         plan: Option<String>,
     ) {
-        let Some(id) = dir.path().file_name() else {
+        let (Some(id), Some(person)) = (dir.path().file_name(), person) else {
             return;
         };
-        let id = id.to_string_lossy();
-        if let Some(person) = person {
-            let access = SessionAccess {
-                feature,
-                plan,
-                starter: Some(person.id.clone()),
-                room: None,
-            };
-            lock(&self.session_access).insert(id.to_string(), access);
-        }
-        self.started(id.into_owned(), browser);
+        let access = SessionAccess {
+            feature,
+            plan,
+            starter: Some(person.id.clone()),
+            room: None,
+        };
+        lock(&self.session_access).insert(id.to_string_lossy().into_owned(), access);
     }
 
     #[cfg(test)]

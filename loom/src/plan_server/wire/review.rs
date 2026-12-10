@@ -133,6 +133,9 @@ pub struct TurnSectionsFile {
     /// Repository-relative path starting with `doc/`.
     pub path: String,
     pub anchors: Vec<String>,
+    /// The turn shares this file with another, which turns Restore off for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

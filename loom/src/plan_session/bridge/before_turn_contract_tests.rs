@@ -81,6 +81,8 @@ impl Rig {
             identity_interval: Duration::from_millis(100),
             tick: Duration::from_millis(20),
             fetch_policy: Default::default(),
+            closing_write_on_recovery: true,
+            standing_host_grants: true,
         };
         let (host, pins) = (
             Arc::new(FakeHost::default()),

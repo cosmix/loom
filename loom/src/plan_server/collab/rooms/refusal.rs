@@ -4,7 +4,7 @@
 //! logged and replaced by one generic text, so internal error text never reaches a browser.
 
 use super::thread_lines::PostRefusal;
-use crate::plan_server::context_hosted::{CLAUDE_UNAVAILABLE, RESTARTING};
+use crate::plan_server::context_hosted::{CLAUDE_UNAVAILABLE, PRESSURE_RUNNING, RESTARTING};
 use crate::plan_server::hosted::access::NOT_FOUND_MESSAGE;
 use crate::plan_session::attachments::AttachmentError;
 use crate::plan_session::bridge::BridgeError;
@@ -21,7 +21,6 @@ const REFUSALS: &[&str] = &[
     READ_ONLY_DOCUMENT,
     RESTARTING,
     CLAUDE_UNAVAILABLE,
-    "Sign in first.",
     "Open the room first.",
     "Unknown room command.",
     "Use the kickoff composer.",
@@ -34,6 +33,8 @@ const REFUSALS: &[&str] = &[
     "Only a web fetch can be allowed this way.",
     "already answered",
     "This message is too long for Claude.",
+    PRESSURE_RUNNING,
+    super::room_commands::HOST_IS_THE_OPERATORS,
 ];
 
 fn typed_refusal(error: &(dyn std::error::Error + 'static)) -> bool {
