@@ -5,10 +5,10 @@ use super::super::{
     test_host::{seed, until},
 };
 use super::{
-    harness::{context, Fixture, Tab},
+    harness::{Fixture, Tab, HOLDS},
     post, room,
 };
-use crate::plan_server::{hosted::identity::PersonId, tests::support::project};
+use crate::plan_server::hosted::identity::PersonId;
 
 const ROLE: &str = "Your role in this feature does not allow this.";
 
@@ -106,15 +106,20 @@ fn test_post_after_demotion_stays_in_room_and_addresses_people() {
     assert!(f.bridge.sessions().is_empty());
 }
 
+/// A solo planner takes posts; the one it refuses is a browser that does not hold authoring.
 #[test]
+#[serial_test::serial]
 fn test_post_refused_in_solo_mode() {
-    let tmp = project();
-    let ctx = context(tmp.path(), false);
-    let tab = Tab::new(&ctx, "ada");
-    assert_eq!(
-        tab.refused(&ctx, post(None, "solo", "hello", false)),
-        "the chat is not available"
-    );
+    let solo = Fixture::solo();
+    let holder = Tab::solo(&solo.ctx);
+    holder.accepted(&solo.ctx, post(None, "c1", "hello", false));
+    let session = solo.session_of(&solo.chats()[0].id);
+
+    let reader = Tab::solo(&solo.ctx);
+    let refusal = reader.refused(&solo.ctx, post(None, "r1", "me too", false));
+    assert!(refusal.starts_with(HOLDS), "{refusal}");
+    assert_eq!(solo.chats().len(), 1);
+    assert_eq!(solo.session_ids(), [session]);
 }
 
 fn prompt(f: &Fixture, session: &str) -> String {

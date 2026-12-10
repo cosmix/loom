@@ -5,7 +5,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::address::{classify, Addressing, Standing};
+use super::address::{classify, Addressing, Audience, Standing};
 use super::compose::{conversation_block, delivery, Delivery, RoomLine};
 use super::post::mentions;
 use super::prompts::{answerer, Answerer};
@@ -158,7 +158,7 @@ fn a_commenter_mention_of_claude_reaches_people_only() {
         ("mail@claude.dev", people, Editor, quiet),
     ];
     for (text, standing, role, want) in cases {
-        let got = people_note(classify(text, standing, role));
+        let got = people_note(classify(text, standing, role, Audience::People));
         assert_eq!(
             got.as_ref().map(Option::as_deref),
             want,

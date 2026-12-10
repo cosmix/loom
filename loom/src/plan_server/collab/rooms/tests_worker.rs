@@ -34,6 +34,16 @@ fn paused_worker(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, store: Arc<Record
     (requests, reserved, release, thread)
 }
 
+fn ada() -> Arc<Person> {
+    Arc::new(Person {
+        id: PersonId("ada".into()),
+        display_name: "Ada".into(),
+        email: None,
+        avatar: None,
+        groups: Vec::new(),
+    })
+}
+
 #[test]
 #[serial_test::serial]
 fn test_stop_after_commit_before_send_withdraws_without_paste() -> Result<()> {
@@ -41,13 +51,7 @@ fn test_stop_after_commit_before_send_withdraws_without_paste() -> Result<()> {
     let _config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
     let session = idle(&ctx, &bridge)?;
     let store = Records::of(&ctx).unwrap();
-    let by = Arc::new(Person {
-        id: PersonId("ada".into()),
-        display_name: "Ada".into(),
-        email: None,
-        avatar: None,
-        groups: Vec::new(),
-    });
+    let by = ada();
     let mut conn = ctx.conn_ctx(BrowserId::mint()?);
     conn.person = Some(by.clone());
     let _frames = ctx.hub().register(&conn);
@@ -67,6 +71,7 @@ fn test_stop_after_commit_before_send_withdraws_without_paste() -> Result<()> {
     let (stopped, result) = mpsc::channel();
     let stop = ChatCommand::Interrupt {
         chat: Some(row.chat.clone()),
+        session: None,
         client_id: None,
     };
     requests

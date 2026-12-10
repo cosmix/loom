@@ -103,8 +103,12 @@ fn prepare_context(
         }
     };
     let mut ctx = PlanContext::unloaded(root, runtime, bind, OwnWrites::default())?;
-    if let Some(hosted) = hosted {
-        ctx.hosted = hosted.into();
+    match hosted {
+        Some(hosted) => ctx.hosted = hosted.into(),
+        // `loom plan` makes the runtime directory before it launches. [`super::start`] touches
+        // none, so a server embedded without one keeps no chats.
+        None if ctx.runtime().dir.is_dir() => ctx.open_solo_records()?,
+        None => {}
     }
     Ok((Arc::new(ctx), token))
 }
@@ -199,6 +203,8 @@ fn spawn_accept_loop(
         .context("cannot start the loom plan accept loop")
 }
 
+#[cfg(test)]
+mod solo_contract_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

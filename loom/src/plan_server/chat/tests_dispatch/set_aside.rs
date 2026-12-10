@@ -27,7 +27,7 @@ fn set_aside_of_an_unconfirmed_kickoff_in_a_running_turn_ends_the_draft_at_once(
     idle(&f, &s);
     // The user's message is delivered and its turn is still running when the kickoff is set aside.
     let typed = "one more thought";
-    assert_eq!(f.command(&tab, send(typed, Vec::new())), ok_result());
+    assert_eq!(f.command(&tab, send(&s.id, typed, Vec::new())), ok_result());
     let pasted = wait_for("the message paste", || {
         let delivered = f.host.delivered_to(&s.socket).into_iter();
         delivered.rev().find(|pasted| pasted.contains(typed))
@@ -62,7 +62,7 @@ fn confirmed_and_working(f: &Fixture, tab: &Tab) -> LaunchSpec {
     block(f, &s, tab, json!({"name": "fresh", "problem": "P"}));
     idle(f, &s);
     assert_eq!(
-        f.command(tab, confirm(KickoffSize::Feature, "fresh")),
+        f.command(tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
         ok_result()
     );
     let pasted = wait_for("the confirmation paste", || {

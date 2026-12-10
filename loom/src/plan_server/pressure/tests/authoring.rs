@@ -10,9 +10,10 @@ use serde_json::{json, Value};
 use serial_test::serial;
 
 use super::fake::{Call, Script};
-use super::{wait_until, Fixture};
+use super::{start_body, wait_until, Fixture, PLAN};
 use crate::plan_server::authoring::{Take, GRACE};
 use crate::plan_server::ids::BrowserId;
+use crate::plan_server::pressure::run_active;
 use crate::plan_server::pressure::view::HOLDER_AWAY;
 use crate::plan_server::wire::pressure::RunEndKind;
 use crate::plan_session::bridge::{EndCause, EndMode};
@@ -40,7 +41,7 @@ fn the_open_chat_ends_first_and_its_queue_returns_to_the_holder() {
     *f.fake.end_delay.lock().unwrap() = Duration::from_millis(300);
     f.start(1);
     assert_eq!(f.ended().kind, RunEndKind::Recorded);
-    let closing = Call::End("chat-1".into(), EndMode::FinalWrite, EndCause::Holder);
+    let closing = Call::End("chat-1".into(), EndMode::FinalWrite, EndCause::Paused);
     assert_eq!(f.fake.calls().first(), Some(&closing));
     let chat_ended = {
         let ended = f.fake.ended.lock().unwrap();
@@ -188,4 +189,89 @@ fn no_summary_session_starts_from_acceptance_to_the_run_end() {
         "the closing write's end started one"
     );
     assert_eq!(f.press_rebuild(), 1, "the suspension outlived the run");
+}
+
+#[test]
+#[serial]
+fn a_room_queue_stays_with_its_room_and_is_not_returned_to_the_composer() {
+    let f = Fixture::new();
+    let tab = f.connect(&f.holder);
+    f.fake.list("chat-1", SessionKind::Authoring);
+    let state = f.ctx.services().chat_state();
+    state.retain_test_room("chat-1", "room-1");
+    *f.fake.end_texts.lock().unwrap() = vec!["queued in the room".into()];
+    f.start(1);
+    assert_eq!(f.ended().kind, RunEndKind::Recorded);
+    let frames = tab.frames();
+    let returned = frames.iter().any(|v| v["frame"] == "queue_returned");
+    assert!(!returned, "{frames:?}");
+}
+
+#[test]
+#[serial]
+fn close_chat_pauses_every_open_session() {
+    let f = Fixture::new();
+    f.fake.list("chat-1", SessionKind::Authoring);
+    f.fake.list("chat-2", SessionKind::Authoring);
+    // The second outlasts a bound of its own measured from the first one's end, so only one
+    // deadline for the whole set (5 s) fails it.
+    *f.fake.end_delays.lock().unwrap() = [
+        ("chat-1".to_owned(), Duration::from_secs(3)),
+        ("chat-2".to_owned(), Duration::from_secs(7)),
+    ]
+    .into();
+    let early: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let (seen, fake) = (Arc::clone(&early), Arc::downgrade(&f.fake));
+    *f.fake.on_end.lock().unwrap() = Some(Box::new(move |_: &str| {
+        let ended = fake.upgrade().unwrap().ended.lock().unwrap().len();
+        seen.lock().unwrap().push(ended);
+    }));
+    f.start(1);
+    assert!(f.fake.paused.lock().unwrap().is_some());
+    let end = f.ended();
+    assert_eq!(end.kind, RunEndKind::Failed, "{end:?}");
+    assert_eq!(
+        end.reason.as_deref(),
+        Some("the open chat did not end within its closing write's bound")
+    );
+    assert_eq!(*early.lock().unwrap(), [0, 0], "ended before awaiting");
+    let paused = |id: &str| Call::End(id.into(), EndMode::FinalWrite, EndCause::Paused);
+    assert_eq!(f.fake.calls(), [paused("chat-1"), paused("chat-2")]);
+    assert_eq!(*f.fake.paused.lock().unwrap(), None);
+}
+
+#[test]
+#[serial]
+fn authoring_stays_paused_from_the_claim_to_the_run_end() {
+    let f = Fixture::new();
+    let during: Arc<Mutex<Option<(bool, bool)>>> = Arc::default();
+    let (seen, fake, ctx) = (
+        Arc::clone(&during),
+        Arc::downgrade(&f.fake),
+        Arc::downgrade(&f.ctx),
+    );
+    *f.fake.after_ended.lock().unwrap() = Some(Box::new(move |_: &str| {
+        let (fake, ctx) = (fake.upgrade().unwrap(), ctx.upgrade().unwrap());
+        let paused = fake.paused.lock().unwrap().is_some();
+        *seen.lock().unwrap() = Some((paused, run_active(&ctx)));
+    }));
+    assert!(!run_active(&f.ctx));
+    f.start(1);
+    assert_eq!(f.ended().kind, RunEndKind::Recorded);
+    assert_eq!(*during.lock().unwrap(), Some((true, true)));
+    assert_eq!(*f.fake.paused.lock().unwrap(), None);
+    assert!(!run_active(&f.ctx));
+}
+
+#[test]
+#[serial]
+fn a_refused_start_leaves_authoring_resumed() {
+    let f = Fixture::new();
+    let other = BrowserId::mint().unwrap();
+    f.ctx.require_authoring(&other, Take::TakeIfFree).unwrap();
+    let body = Some(start_body(PLAN, 1));
+    let (status, body) = f.call("/api/pressure/start", &f.holder, body);
+    assert_ne!(status, 202, "{body}");
+    assert_eq!(*f.fake.paused.lock().unwrap(), None);
+    assert!(!run_active(&f.ctx));
 }

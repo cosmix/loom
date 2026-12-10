@@ -11,14 +11,17 @@ use crate::plan_session::model::{Item, SessionState};
 use crate::process::IdentityStatus;
 
 fn rooms(cap: u32) -> Harness {
-    let h = Harness::ready(|_| {});
+    let h = Harness::ready(hosted);
     h.bridge.enable_rooms(cap);
     h
 }
 
 #[test]
 fn test_recover_verified_room_without_closing_message() {
-    let h = Harness::new(|c| c.final_write_bound = Duration::from_secs(1));
+    let h = Harness::new(|c| {
+        hosted(c);
+        c.final_write_bound = Duration::from_secs(1);
+    });
     h.bridge.enable_rooms(2);
     let alive = super::tests_recovery::recorded(&h, Authoring, Some(3_800_201));
     let unsure = super::tests_recovery::recorded(&h, Authoring, Some(3_800_202));
@@ -411,4 +414,49 @@ fn test_room_delivery_stop_cancels_record_observed_after_escape() {
             "message": {"role":"user", "content":"still in transit"}}),
         );
     });
+}
+
+/// Two rooms with overlapping open turns; the key of the first one's pins.
+fn overlapping_turns(h: &Harness) -> (Sess, String) {
+    let (a, b) = (h.idle(Authoring), h.idle(Authoring));
+    h.working(&a);
+    h.working(&b);
+    let prefix = format!("{}/", a.id);
+    let key = super::tests::wait_for("the open turn's pins", || {
+        let begins = h.pins.begins.lock().unwrap();
+        let open = begins.iter().rfind(|key| key.starts_with(&prefix));
+        open.filter(|key| !h.pins.ends.lock().unwrap().contains(key))
+            .cloned()
+    });
+    (a, key)
+}
+
+fn assert_pins_ended_once(h: &Harness, s: &Sess, key: &str) {
+    wait_until("the session to end", || h.ended(&s.id).is_some());
+    wait_until("the pins to end", || !h.bridge.turn_ending());
+    let ends = h.pins.ends.lock().unwrap();
+    assert_eq!(ends.iter().filter(|ended| *ended == key).count(), 1);
+}
+
+#[test]
+fn test_teardown_mid_turn_ends_the_turn_pins() {
+    let h = rooms(2);
+    let (a, key) = overlapping_turns(&h);
+    h.bridge
+        .end(&a.id, EndMode::Teardown, EndCause::Caller)
+        .unwrap();
+    assert_pins_ended_once(&h, &a, &key);
+}
+
+#[test]
+fn test_process_death_mid_turn_ends_the_turn_pins() {
+    let h = Harness::ready(|c| {
+        hosted(c);
+        c.identity_interval = Duration::from_millis(20);
+    });
+    h.bridge.enable_rooms(2);
+    let (a, key) = overlapping_turns(&h);
+    let pid = h.host.spec(&a.id).unwrap().1;
+    h.host.set_identity(pid, IdentityStatus::Dead);
+    assert_pins_ended_once(&h, &a, &key);
 }

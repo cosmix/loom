@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 
 use super::commands::{Effect, Step};
 use super::session::Session;
+use super::Bridge;
 use super::BridgeEvent;
 use crate::plan_session::model::{ChangedFile, ChatDelta};
 use crate::plan_session::state::Input;
@@ -137,5 +138,13 @@ impl Session {
             turn_id,
             changed,
         });
+    }
+}
+
+impl Bridge {
+    /// A turn ended and its pins are still being ended: its session may already read as idle,
+    /// but what the turn changed is not recorded yet.
+    pub fn turn_ending(&self) -> bool {
+        self.lock().pins_ending > 0
     }
 }

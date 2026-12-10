@@ -14,12 +14,16 @@ use crate::plan_server::{
     hosted::identity::{Person, PersonId},
     ids::ConnId,
     records::{people, Records},
+    web_fetch,
     wire::{
         chat::{PromptView, RoomFrame},
         hosted::PersonView,
     },
 };
-use crate::plan_session::model::{DenyReason, Item, PermissionStatus};
+use crate::plan_session::{
+    bridge::BridgeError,
+    model::{DenyReason, Item, PermissionStatus},
+};
 
 pub(super) fn profile(store: &Records, id: &PersonId) -> Result<PersonView> {
     Ok(people::get(store, id)?
@@ -27,7 +31,7 @@ pub(super) fn profile(store: &Records, id: &PersonId) -> Result<PersonView> {
         .map(PersonView::from)
         .unwrap_or_else(|| PersonView {
             id: id.0.clone(),
-            display_name: people::UNNAMED.into(),
+            display_name: super::local::unrecorded_name(&id.0, people::UNNAMED),
             email: None,
             avatar: None,
         }))
@@ -237,10 +241,20 @@ pub(super) fn close_turn(tx: &Transaction<'_>, turn: &TurnRow, at: &str) -> Resu
     Ok(closed)
 }
 
+/// How far an allowed prompt reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Grant {
+    Once,
+    /// The session's later fetches too.
+    SessionFetches,
+    /// The card's host goes on the allowlist (a solo planner's "Always allow").
+    Host,
+}
+
 pub(super) struct Answer {
     pub id: String,
     pub allow: bool,
-    pub session_fetches: bool,
+    pub grant: Grant,
     pub note: Option<String>,
 }
 
@@ -273,7 +287,7 @@ impl Worker {
                 "You cannot answer this prompt."
             );
             ensure!(
-                !answer.session_fetches || row.tool == "WebFetch",
+                answer.grant == Grant::Once || row.tool == "WebFetch",
                 "Only a web fetch can be allowed this way."
             );
             ensure!(
@@ -292,16 +306,24 @@ impl Worker {
             row.note = answer.note.clone();
             Ok(row)
         })?;
-        self.send_answer(session, &row.id, answer)?;
+        self.send_answer(ctx, session, &row.id, answer)?;
         publish(ctx, &self.store, &row, false)
     }
 
-    fn send_answer(&self, session: &str, request_id: &str, answer: Answer) -> Result<()> {
-        let result = if answer.session_fetches {
-            self.bridge.grant_fetches(session, request_id)
-        } else {
-            self.bridge
-                .answer_permission(session, request_id, answer.allow, answer.note)
+    fn send_answer(
+        &self,
+        ctx: &PlanContext,
+        session: &str,
+        request_id: &str,
+        answer: Answer,
+    ) -> Result<()> {
+        let result = match answer.grant {
+            Grant::SessionFetches => self.bridge.grant_fetches(session, request_id),
+            Grant::Host => self.allow_host(ctx, session, request_id),
+            Grant::Once => {
+                self.bridge
+                    .answer_permission(session, request_id, answer.allow, answer.note)
+            }
         };
         if let Err(error) = result {
             // The bridge may have timed out the card while this request was in the channel.
@@ -314,5 +336,20 @@ impl Worker {
             return Err(error.into());
         }
         Ok(())
+    }
+
+    /// The host the server reads from the card's URL goes on the allowlist, then every open
+    /// fetch card the rules now cover is answered, this one included.
+    fn allow_host(
+        &self,
+        ctx: &PlanContext,
+        session: &str,
+        request_id: &str,
+    ) -> Result<(), BridgeError> {
+        let host = self.bridge.fetch_host(session, request_id)?;
+        web_fetch::settings(ctx)
+            .allow_host(&host)
+            .map_err(BridgeError::Refused)?;
+        self.bridge.answer_fetches(session)
     }
 }

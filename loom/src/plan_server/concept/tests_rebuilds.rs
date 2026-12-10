@@ -77,6 +77,8 @@ fn bridge(fixture: &Fixture) -> Arc<Bridge> {
         identity_interval: Duration::from_secs(2),
         tick: Duration::from_millis(200),
         fetch_policy: Default::default(),
+        closing_write_on_recovery: true,
+        standing_host_grants: true,
     };
     Bridge::new(config, Arc::new(TmuxHost { sandbox: true }), None)
 }

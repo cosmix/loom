@@ -76,6 +76,9 @@ pub(super) struct Fixture {
     _tmp: TempDir,
 }
 
+/// What a solo browser that does not hold authoring is told.
+pub(super) const HOLDS: &str = "Another browser holds authoring";
+
 pub(super) fn project_with_alpha() -> TempDir {
     let tmp = project();
     let dir = tmp.path().join("doc/product/alpha");
@@ -87,6 +90,16 @@ pub(super) fn project_with_alpha() -> TempDir {
 impl Fixture {
     pub fn new() -> Self {
         Self::install(project_with_alpha())
+    }
+
+    /// A solo planner, whose browsers have no person.
+    pub fn solo() -> Self {
+        Self::solo_in(project_with_alpha())
+    }
+
+    pub fn solo_in(tmp: TempDir) -> Self {
+        let none = ReadOnly::from_problems(Vec::new());
+        Self::install_in(tmp, None, (false, none), |_| Arc::new(FixedGuidance))
     }
 
     pub fn install(tmp: TempDir) -> Self {
@@ -107,7 +120,7 @@ impl Fixture {
             fix: "install Claude".into(),
         }];
         let read_only = ReadOnly::from_problems(problems);
-        Self::install_in(project_with_alpha(), None, read_only, |_| {
+        Self::install_in(project_with_alpha(), None, (true, read_only), |_| {
             Arc::new(FixedGuidance)
         })
     }
@@ -117,18 +130,22 @@ impl Fixture {
         timeout: Option<Duration>,
         guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
     ) -> Self {
-        Self::install_in(tmp, timeout, ReadOnly::from_problems(Vec::new()), guidance)
+        let none = ReadOnly::from_problems(Vec::new());
+        Self::install_in(tmp, timeout, (true, none), guidance)
     }
 
     fn install_in(
         tmp: TempDir,
         timeout: Option<Duration>,
-        read_only: ReadOnly,
+        (hosted, read_only): (bool, ReadOnly),
         guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
     ) -> Self {
         let config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
-        let ctx = context_checked(tmp.path(), true, read_only);
+        let ctx = context_checked(tmp.path(), hosted, read_only);
         crate::plan_server::hosted::access::FrameFilter::install_if_hosted(&ctx);
+        if !hosted {
+            ctx.open_solo_records().unwrap();
+        }
         ctx.services().set_text_store(Default::default());
         let host = Arc::new(Host::default());
         assert!(chat::install_with(
@@ -150,7 +167,7 @@ impl Fixture {
             let _ = done.send(());
         }));
         ready.recv_timeout(Duration::from_secs(5)).unwrap();
-        let store = Records::of(&ctx).unwrap();
+        let store = ctx.chat_records().unwrap();
         Self {
             ctx,
             host,
@@ -159,6 +176,71 @@ impl Fixture {
             _tmp: tmp,
             _config: config,
         }
+    }
+
+    pub fn chats(&self) -> Vec<records::ChatRecord> {
+        let read = self.store.read(|db| records::chats_of(db, "alpha"));
+        read.unwrap()
+    }
+
+    pub fn chat(&self, id: &str) -> records::ChatRecord {
+        let read = self.store.read(|db| records::chat(db, id));
+        read.unwrap().unwrap()
+    }
+
+    pub fn messages(&self, id: &str) -> Vec<records::MessageRow> {
+        self.store.read(|db| records::messages(db, id)).unwrap()
+    }
+
+    /// Waits until the chat has a session, and returns it.
+    pub fn session_of(&self, id: &str) -> String {
+        until(|| self.chat(id).session.is_some());
+        self.chat(id).session.unwrap()
+    }
+
+    pub fn session_ids(&self) -> Vec<String> {
+        self.bridge.sessions().into_iter().map(|s| s.0).collect()
+    }
+
+    /// Reports the session started and returns the first paste that holds `needle`.
+    pub fn pasted(&self, session: &str, needle: &str) -> String {
+        self.event(session, "SessionStart", json!({"source":"startup"}));
+        self.paste_with(needle)
+    }
+
+    pub fn paste_with(&self, needle: &str) -> String {
+        let found = || {
+            let pastes = self.host.0.lock().unwrap();
+            pastes.iter().find(|text| text.contains(needle)).cloned()
+        };
+        until(|| found().is_some());
+        found().unwrap()
+    }
+
+    /// The tab's post starts a new chat whose first turn runs; returns the chat and its session.
+    pub fn started_chat(&self, tab: &Tab, client: &str, text: &str) -> (String, String) {
+        let id = tab.accepted(&self.ctx, super::post(None, client, text, false));
+        let session = self.session_of(&id);
+        let paste = self.pasted(&session, text);
+        self.submit(&id, &session, &paste);
+        (id, session)
+    }
+
+    /// Reports `paste` submitted and waits for the chat's turn.
+    pub fn submit(&self, chat: &str, session: &str, paste: &str) {
+        let before = self.turns(chat).len();
+        self.event(session, "UserPromptSubmit", json!({"prompt":paste}));
+        until(|| self.turns(chat).len() > before);
+    }
+
+    pub fn turns(&self, chat: &str) -> Vec<records::TurnRow> {
+        self.store.read(|db| records::turns(db, chat)).unwrap()
+    }
+
+    pub fn stored_chats(&self) -> i64 {
+        let count = "SELECT COUNT(*) FROM chats";
+        let read = self.store.read(|db| db.query_row(count, [], |r| r.get(0)));
+        read.unwrap()
     }
 
     pub fn role(&self, who: &str, role: &str) {
@@ -250,6 +332,33 @@ impl Tab {
             frames: ctx.hub().register(&conn),
             conn,
         }
+    }
+
+    /// A solo browser tab: its person stays None.
+    pub fn solo(ctx: &PlanContext) -> Self {
+        let conn = ctx.conn_ctx(BrowserId::mint().unwrap());
+        Self {
+            frames: ctx.hub().register(&conn),
+            conn,
+        }
+    }
+
+    /// Sends a post, waits for its accepted frame and returns the chat that took it.
+    pub fn accepted(&self, ctx: &Arc<PlanContext>, command: Value) -> String {
+        let client = command["client_id"].clone();
+        self.send(ctx, command);
+        let frame = self.frame(|f| f["room"] == "accepted" && f["client_id"] == client);
+        frame["chat"].as_str().unwrap().to_owned()
+    }
+
+    pub fn result(&self, client: &str) -> Value {
+        self.frame(|f| f["frame"] == "result" && f["client_id"] == client)
+    }
+
+    /// Every frame queued for this tab now.
+    pub fn queued(&self) -> Vec<Value> {
+        let frames = std::iter::from_fn(|| self.frames.try_recv().ok());
+        frames.map(|f| serde_json::from_str(&f).unwrap()).collect()
     }
 
     pub fn send(&self, ctx: &Arc<PlanContext>, command: Value) {

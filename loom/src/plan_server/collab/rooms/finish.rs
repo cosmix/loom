@@ -21,12 +21,14 @@ impl Worker {
         cause: Option<EndCause>,
     ) -> Result<()> {
         let drain = cause == Some(EndCause::Draining) || (cause.is_none() && ctx.is_stopping());
+        let dormant = super::restart::leaves_dormant(cause, ctx.is_stopping());
         let at = now();
         let snapshot = self.bridge.chat_snapshot_of(session);
         let (finished, prompts, returned) = self.store.write(|tx| -> Result<_> {
             let (finished, mut closed) =
                 finish_session_turns(tx, chat, session, snapshot.as_ref(), drain, &at)?;
-            let returned = if drain {
+            // A chat left dormant keeps its queue for its next post.
+            let returned = if dormant {
                 Vec::new()
             } else {
                 super::queue::return_on_stop(tx, chat, &at)?
@@ -40,7 +42,7 @@ impl Worker {
             room::refresh_snapshot(ctx, chat)?;
         }
         for (row, outcome) in finished {
-            oplog::ended(&row, &at, outcome);
+            oplog::ended(ctx, &row, &at, outcome);
         }
         for row in prompts {
             presence::publish(ctx, &self.store, &row, false)?;

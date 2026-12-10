@@ -143,12 +143,15 @@ The reviewer can reject an edit two ways.
 - **Restore.** The turn diff of a file the turn modified has a **Restore** action for the holding
   browser: it writes the file's text from before the turn. A turn footer with several modified
   files has **Restore all**, which asks first and lists the files. Undoing a wrong edit should
-  cost no tokens and depend on no session.
+  cost no tokens and depend on no session. Nothing stops two chats from editing at once, so a
+  file that two overlapping turns both list as changed offers no Restore (section 08, "What a
+  turn changed").
 
 Restore goes through file mode's save path (section 06, "What the server does on save") with the
 file's hash at the end of the turn as the opened hash. If the file changed since the turn ended,
 the restore is refused and section 06's merge view opens with the turn's starting text on the
-right, so the reviewer chooses chunk by chunk. Restore is offered only while no turn is running,
+right, so the reviewer chooses chunk by chunk. Restore is offered only while no turn of an
+authoring or pressure session runs,
 so it never races a session's edit, and not for created or deleted files, since file mode never
 creates or deletes (section 06). A plan restored to text with validation errors gets section 06's
 "Save with errors" confirmation.
@@ -387,8 +390,8 @@ Selecting text in a read-only browser shows **Send to author** where the holder 
 chat". It opens a small form for a note of at most 1,000 characters and sends the passage, its
 provenance, the note, and the sender's browser name to the server. The holder's chat panel shows
 it as a suggestion card above the composer: "Sam suggests: section_02.md › Port", the note, and
-two actions, **Attach** (adds the chip and puts the note in the composer, prefixed with "Sam
-asks:") and **Dismiss**. Nothing reaches the session unless the holder sends it. Section 12
+two actions, **Attach** (adds the chip and puts the note in the composer of the chat the holder
+has open, prefixed with "Sam asks:") and **Dismiss**. Nothing reaches the session unless the holder sends it. Section 12
 ("Suggestions and restores") sets the route's access rules.
 
 - Suggestions live in the server's memory, at most 20 pending, and are lost on restart; the

@@ -21,7 +21,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::thread;
 
-use super::install::PressureRuns;
+use super::install::{PressureRuns, PAUSE_REASON};
 use super::view::{self, RunView, StopCause};
 use crate::fs::work_dir::PlanConfig;
 use crate::plan_server::authoring::{FreeReason, Refusal, Take};
@@ -59,15 +59,10 @@ pub trait PressureSessions: Send + Sync {
         child: ProcessIdentity,
     ) -> Result<(), BridgeError>;
     fn sessions(&self) -> Vec<(String, SessionKind, SessionState)>;
-    fn chat_snapshot(&self, for_holder: bool) -> ChatSnapshot;
-    fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
-        let snapshot = self.chat_snapshot(false);
-        snapshot
-            .session
-            .as_ref()
-            .is_some_and(|view| view.id == session)
-            .then_some(snapshot)
-    }
+    fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot>;
+    /// Refuse new authoring sessions and return the ids of the live ones.
+    fn pause_authoring(&self, reason: &'static str) -> Vec<String>;
+    fn resume_authoring(&self);
     fn release_session(&self, id: &str) -> Result<(), BridgeError>;
     fn add_token_transcript(&self, id: &str, path: PathBuf) -> Result<(), BridgeError>;
     fn transcripts(&self, id: &str) -> Option<Transcripts>;
@@ -98,11 +93,14 @@ impl PressureSessions for Bridge {
     fn sessions(&self) -> Vec<(String, SessionKind, SessionState)> {
         Bridge::sessions(self)
     }
-    fn chat_snapshot(&self, for_holder: bool) -> ChatSnapshot {
-        Bridge::chat_snapshot(self, for_holder)
-    }
     fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
         Bridge::chat_snapshot_of(self, session)
+    }
+    fn pause_authoring(&self, reason: &'static str) -> Vec<String> {
+        Bridge::pause_authoring(self, reason)
+    }
+    fn resume_authoring(&self) {
+        Bridge::resume_authoring(self);
     }
     fn release_session(&self, id: &str) -> Result<(), BridgeError> {
         Bridge::release_session(self, id)
@@ -155,6 +153,8 @@ pub(super) struct RunEnv {
     pub(super) slots: PressureSlots,
     pub(super) codex_path: PathBuf,
     pub(super) models: GuidanceModels,
+    /// The authoring sessions live when the run claimed its slot.
+    pub(super) open_chats: Vec<String>,
 }
 
 impl RunEnv {
@@ -195,6 +195,8 @@ pub(super) fn accept(
     if !runs.claim() {
         return Err(StartRefused::Running);
     }
+    // Paused before `close_chat` reads the list, so no session starts behind it.
+    let open_chats = runs.sessions.pause_authoring(PAUSE_REASON);
     if let Err(refusal) = ctx.require_authoring(browser, Take::TakeIfFree) {
         runs.unclaim();
         return Err(StartRefused::Authoring(refusal));
@@ -211,6 +213,7 @@ pub(super) fn accept(
         plan,
         slots: start.slots,
         codex_path,
+        open_chats,
     };
     let view = run.view();
     runs.publish(&view);

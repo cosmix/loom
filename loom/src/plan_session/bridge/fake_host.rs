@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub(super) use super::harness::{Harness, Sess, CLOSING, OPENING};
+pub(super) use super::harness::{hosted, Harness, Sess, CLOSING, OPENING};
 use super::host::{LaunchSpec, SessionHost, Spawned, TeardownFailed};
 pub(super) use super::tests::{
     append_record, assistant_tools, interrupted, pressure, record_line, settle, tool_result,
@@ -188,6 +188,8 @@ pub(super) struct FakePins {
     pub(super) begins: Mutex<Vec<String>>,
     pub(super) ends: Mutex<Vec<String>>,
     pub(super) changes: Mutex<Vec<(String, Option<String>)>>,
+    /// While set, `end_turn` returns only once this channel is released.
+    pub(super) end_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
 }
 
 type BeforeTurn = dyn Fn(&str, Option<&str>) + Send;
@@ -205,6 +207,10 @@ impl TurnPins for FakePins {
 
     fn end_turn(&self, turn: &str) -> Vec<(String, Option<String>)> {
         self.ends.lock().unwrap().push(turn.to_owned());
+        if let Some(gate) = self.end_gate.lock().unwrap().take() {
+            // Bounded so a failing test cannot hang the driver.
+            let _ = gate.recv_timeout(Duration::from_secs(5));
+        }
         self.changes.lock().unwrap().clone()
     }
 }

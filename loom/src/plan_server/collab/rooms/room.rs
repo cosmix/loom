@@ -8,13 +8,12 @@ use anyhow::{ensure, Context, Result};
 
 use super::list::refresh_list;
 pub(super) use super::list::{changed, message_state, publish, publish_queue};
-use super::{records, views};
+use super::{local, records, views};
 use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{denied_text, Action};
 use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::ids::{ConnCtx, ConnId};
-use crate::plan_server::records::Records;
 use crate::plan_server::wire::chat::{ChatFrame, RoomFrame};
 use crate::plan_server::wire::hosted::PersonView;
 use crate::plan_server::wire::message::PlanMessage;
@@ -115,6 +114,9 @@ pub(super) fn reading(ctx: &PlanContext, chat: &str) -> HashSet<String> {
 }
 
 fn people_changed(ctx: &PlanContext, chat: &str) {
+    if !ctx.is_hosted() {
+        return;
+    }
     broadcast(
         ctx,
         chat,
@@ -190,16 +192,24 @@ fn allow_join(ctx: &PlanContext, person: &Person, chat: &str) -> Result<()> {
 
 pub(super) fn open(ctx: &PlanContext, conn: &ConnCtx, person: &Person, chat: &str) -> Result<()> {
     allow_join(ctx, person, chat)?;
-    let store = Records::of(ctx).context("Room snapshots require a hosted planner.")?;
+    let store = ctx
+        .chat_records()
+        .context("Room snapshots require a records store.")?;
     join(ctx, conn.id, chat, person);
+    // A solo reader must not take the text returned to the holder.
+    let hosted = ctx.is_hosted();
+    let takes_returned = ctx.acts_as_holder(&conn.browser);
     let (snapshot, session, cleared) = store.write(|tx| -> Result<_> {
         let (mut snapshot, session) = views::snapshot(tx, chat)?;
-        snapshot.returned = records::take_returned(tx, chat, &person.id)?
-            .into_iter()
-            .map(Into::into)
-            .collect();
+        if takes_returned {
+            snapshot.returned = records::take_returned(tx, chat, &person.id)?
+                .into_iter()
+                .map(Into::into)
+                .collect();
+        }
         // Opening the room is reading what mentioned the person there.
-        let cleared = inbox::read::mark_chat_read(tx, &person.id, &snapshot.chat.feature, chat)?;
+        let feature = &snapshot.chat.feature;
+        let cleared = hosted && inbox::read::mark_chat_read(tx, &person.id, feature, chat)?;
         Ok((snapshot, session, cleared))
     })?;
     direct(ctx, conn.id, snapshot_frame(ctx, chat, snapshot, session));
@@ -210,7 +220,9 @@ pub(super) fn open(ctx: &PlanContext, conn: &ConnCtx, person: &Person, chat: &st
 }
 
 pub(super) fn refresh_snapshot(ctx: &PlanContext, chat: &str) -> Result<()> {
-    let store = Records::of(ctx).context("Room snapshots require a hosted planner.")?;
+    let store = ctx
+        .chat_records()
+        .context("Room snapshots require a records store.")?;
     let (snapshot, session) = store.read(|db| views::snapshot(db, chat))?;
     broadcast(ctx, chat, snapshot_frame(ctx, chat, snapshot, session));
     Ok(())
@@ -222,7 +234,7 @@ fn snapshot_frame(
     mut snapshot: crate::plan_server::wire::chat::RoomSnapshot,
     session: Option<String>,
 ) -> RoomFrame {
-    snapshot.chat.people = people(ctx, chat);
+    snapshot.chat.people = local::shown_people(ctx, chat);
     if let Some((id, live)) = session
         .as_deref()
         .and_then(|id| Some((id, ctx.services().bridge()?.chat_snapshot_of(id)?)))
@@ -275,6 +287,9 @@ pub(super) fn close(ctx: &PlanContext, conn: ConnId, person: &Person, chat: &str
 }
 
 fn typing_changed(ctx: &PlanContext, chat: &str) {
+    if !ctx.is_hosted() {
+        return;
+    }
     let now = Instant::now();
     let (to, typing) = {
         let members = members(ctx);
@@ -309,6 +324,9 @@ fn typing_changed(ctx: &PlanContext, chat: &str) {
 
 pub(super) fn typing(ctx: &PlanContext, conn: ConnId, person: &Person, chat: &str) -> Result<()> {
     allow_join(ctx, person, chat)?;
+    if !ctx.is_hosted() {
+        return Ok(());
+    }
     {
         let mut members = members(ctx);
         let member = members.get_mut(&conn).context("Open the room first.")?;
@@ -321,7 +339,7 @@ pub(super) fn typing(ctx: &PlanContext, conn: ConnId, person: &Person, chat: &st
 
 /// Called by the room worker on its one-second tick.
 pub fn tick(ctx: &PlanContext, now: Instant) {
-    let connected: HashSet<_> = ctx.hub().signed_in_connections().into_iter().collect();
+    let connected = local::connections(ctx);
     let mut leaves = HashSet::new();
     let mut expired = HashSet::new();
     members(ctx).retain(|id, member| {

@@ -19,6 +19,7 @@ mod deliver;
 mod excerpt;
 mod finish;
 mod list;
+pub(crate) mod local;
 mod local_delivery;
 pub mod post;
 mod presence;
@@ -34,8 +35,9 @@ mod worker;
 
 pub(crate) use worker::{flush, install, room_for_session, turn_context, RoomStart};
 
+use std::sync::Arc;
+
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::access::NOT_FOUND_MESSAGE;
 use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::ChatCommand;
@@ -46,11 +48,7 @@ pub fn handle(
     conn: &ConnCtx,
     cmd: ChatCommand,
 ) -> Result<Option<String>, String> {
-    if !ctx.is_hosted() {
-        return Err("Chat rooms require a hosted planner.".into());
-    }
-    let person = conn.person.as_deref().ok_or(NOT_FOUND_MESSAGE)?;
-    let result = match cmd {
+    match cmd {
         ChatCommand::Post {
             chat,
             feature,
@@ -62,10 +60,9 @@ pub fn handle(
             threads,
             mentions,
             viewed,
-        } => post_and_hand_off(
+        } => post_command(
             ctx,
             conn,
-            person,
             post::Post {
                 chat,
                 feature,
@@ -79,12 +76,45 @@ pub fn handle(
                 viewed,
             },
         ),
-        ChatCommand::Open { chat } => room::open(ctx, conn, person, &chat).map(|()| None),
-        ChatCommand::Close { chat } => room::close(ctx, conn.id, person, &chat).map(|()| None),
-        ChatCommand::Typing { chat } => room::typing(ctx, conn.id, person, &chat).map(|()| None),
-        ChatCommand::List { feature } => list::list(ctx, conn.id, person, &feature).map(|()| None),
-        command => worker::command(ctx, conn, command).map(|()| None),
-    };
+        command => {
+            let actor = local::actor(ctx, conn, local::Acts::of(&command))?;
+            room_command(ctx, conn, actor.person, command)
+                .map(|()| None)
+                .map_err(|error| refusal::client_text(&error))
+        }
+    }
+}
+
+fn room_command(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    person: Arc<Person>,
+    cmd: ChatCommand,
+) -> anyhow::Result<()> {
+    match cmd {
+        ChatCommand::Open { chat } => room::open(ctx, conn, &person, &chat),
+        ChatCommand::Close { chat } => room::close(ctx, conn.id, &person, &chat),
+        ChatCommand::Typing { chat } => room::typing(ctx, conn.id, &person, &chat),
+        ChatCommand::List { feature } => list::list(ctx, conn.id, &person, &feature),
+        command => worker::command(ctx, conn, person, command),
+    }
+}
+
+/// A solo post takes free authoring before it stores anything and gives it back when it is
+/// refused or its launch fails. No other start's take lands in between (`chat::give_back`).
+fn post_command(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    post: post::Post,
+) -> Result<Option<String>, String> {
+    let _starting = (!ctx.is_hosted()).then(|| ctx.services().chat_state().starting());
+    let actor = local::actor(ctx, conn, local::Acts::Post)?;
+    let result = post_and_hand_off(ctx, conn, &actor.person, post);
+    if actor.took && !matches!(result, Ok(Some(_))) {
+        if let Some(bridge) = ctx.services().bridge() {
+            crate::plan_server::chat::give_back(ctx, conn, &bridge, true);
+        }
+    }
     result.map_err(|error| refusal::client_text(&error))
 }
 

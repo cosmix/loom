@@ -3,10 +3,10 @@
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
-use super::address::{classify, in_conversation, Addressing, Standing};
+use super::address::{classify, in_conversation, Addressing, Audience, Standing};
 use super::compose::RoomLine;
 use super::records::{self, ChatRecord, ChatState, MessageState, NewChat, NewMessage};
-use super::{room, thread_lines, viewed, views};
+use super::{local, room, thread_lines, viewed, views};
 use crate::plan_server::chat::offer_beside_chip;
 use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
@@ -282,10 +282,16 @@ fn authorize(
     let standing = match standing(store, person, post, chat)? {
         // Nobody can answer, so an untagged message is for the people. An explicit address
         // still meets `refuse_claude` below.
-        Standing::WithClaude if ctx.refuse_claude().is_err() => Standing::AmongPeople,
+        Standing::WithClaude if ctx.is_hosted() && ctx.refuse_claude().is_err() => {
+            Standing::AmongPeople
+        }
         other => other,
     };
-    let addressing = classify(&post.text, standing, role);
+    let audience = match ctx.is_hosted() {
+        true => Audience::People,
+        false => Audience::ClaudeOnly,
+    };
+    let addressing = classify(&post.text, standing, role, audience);
     let start = if post.chat.is_none() {
         room::require(ctx, person, &post.feature, Action::StartChat)?;
         let now = chrono::Utc::now().to_rfc3339();
@@ -339,7 +345,9 @@ pub(super) fn post(
     mut post: Post,
 ) -> Result<Option<String>> {
     ctx.refuse_if_stopping().map_err(anyhow::Error::msg)?;
-    let store = Records::of(ctx).context("Room posts require a hosted planner.")?;
+    let store = ctx
+        .chat_records()
+        .context("Room posts require a records store.")?;
     let existing = if let Some(chat) = &post.chat {
         let row = store
             .read(|db| records::chat(db, chat))?
@@ -350,6 +358,7 @@ pub(super) fn post(
         None
     };
     room::require(ctx, person, &post.feature, Action::PostToPeople)?;
+    local::require_feature(ctx, &post.feature)?;
     post.drop_offer_beside_chip();
     if let Some((chat, id)) = store.read(|db| accepted(db, &post, &person.id))? {
         acknowledge(ctx, conn, chat, id, post.client_id);

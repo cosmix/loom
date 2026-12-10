@@ -16,6 +16,7 @@ use super::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use super::loading::Loading;
 use super::prereq::ReadOnly;
 use super::presence::Presence;
+use super::records::Records;
 use super::services::Services;
 use super::shutdown::Shutdown;
 use super::wire::checklist::ProjectChecklistView;
@@ -59,6 +60,7 @@ pub struct PlanContext {
     runtime: RuntimePaths,
     loading: Loading,
     pub(super) hosted: OnceLock<Hosted>,
+    pub(super) solo_records: OnceLock<Arc<Records>>,
     loaded: OnceLock<Loaded>,
     presence: Presence,
     hub: PlanHub,
@@ -101,6 +103,7 @@ impl PlanContext {
             runtime,
             loading: Loading::default(),
             hosted: OnceLock::new(),
+            solo_records: OnceLock::new(),
             loaded: OnceLock::new(),
             presence: Presence::new(),
             hub: PlanHub::new(),

@@ -135,9 +135,8 @@ impl Rebuilds {
     pub(super) fn settle_team(&self, session: &str, lead: Lead<'_>) {
         let due = {
             let mut state = self.lock();
-            let open = state.open_turn.as_ref().filter(|(id, _)| id == session);
-            let lead_turn_open = open.is_some_and(|(_, turn)| match lead {
-                Lead::TurnEnded(ended) => turn != ended,
+            let lead_turn_open = state.open_turns.iter().any(|(id, turn)| match lead {
+                Lead::TurnEnded(ended) => id == session && turn != ended,
                 Lead::Idle | Lead::Ended => false,
             });
             let ended = matches!(lead, Lead::Ended);

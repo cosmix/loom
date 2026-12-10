@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use super::commands::Step;
 use super::registry::{remove_session_dir, terminate_children, ChildRecord};
 use super::requests::GONE;
-use super::session::{Closing, Phase, Session, ENDED_KEPT};
-use super::{Bridge, BridgeError, BridgeEvent, EndOutcome};
+use super::session::{Closing, Phase, Session};
+use super::{Bridge, BridgeError, EndOutcome};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{DenyReason, Failure, FailureKind, SessionState};
 use crate::plan_session::state::Input;
@@ -204,56 +204,6 @@ impl Bridge {
             tracing::warn!(session = %id, %error, "cannot remove the session directory");
         }
         self.lock().sessions.remove(id);
-    }
-
-    /// Publish `Ended`, move an ended chat to `previous`; `keep` leaves the session listed in
-    /// that phase, `None` drops it.
-    pub(super) fn conclude(&self, id: &str, outcome: EndOutcome, keep: Option<Phase>) {
-        let mut inner = self.lock();
-        let chat = inner.chat.as_deref() == Some(id);
-        let rooms = inner.rooms.is_some();
-        if let Some(mode) = &mut inner.rooms {
-            mode.turn_gate.remove(id);
-        }
-        let Some(session) = inner.sessions.get_mut(id) else {
-            return;
-        };
-        let mut step = Step::new(chat || rooms && !session.kind.is_background(), rooms);
-        if !matches!(
-            session.machine.state(),
-            SessionState::Ended | SessionState::Failed
-        ) {
-            session.machine.apply(Input::EndRequested);
-            session.machine.apply(Input::ProcessGone);
-        }
-        session.sync(&mut step);
-        let ended = chat.then(|| session.ended_chat());
-        let transcript = session.transcript.clone();
-        let kind = session.kind.clone();
-        let cause = session.flow.ending.plan.as_ref().map(|plan| plan.cause);
-        step.event(BridgeEvent::Ended {
-            id: id.to_owned(),
-            kind,
-            outcome,
-            cause,
-        });
-        match keep {
-            Some(phase) => session.phase = phase,
-            None => {
-                inner.sessions.remove(id);
-            }
-        }
-        if chat {
-            inner.previous = ended;
-            inner.chat = None;
-        }
-        inner.ended.push_back((id.to_owned(), transcript));
-        if inner.ended.len() > ENDED_KEPT {
-            inner.ended.pop_front();
-        }
-        inner.outbox.append(&mut step.out);
-        drop(inner);
-        self.flush();
     }
 
     /// After a marker end: terminate the children still verified and remove the directory.

@@ -47,8 +47,9 @@ fn discard(session: &str, delete_files: bool) -> ChatCommand {
     }
 }
 
-fn confirm(size: KickoffSize, name: &str) -> ChatCommand {
+fn confirm(session: &str, size: KickoffSize, name: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
+        session: Some(session.into()),
         client_id: Some("c1".into()),
         size,
         name: name.into(),
@@ -113,7 +114,10 @@ fn confirmed(f: &Fixture, tab: &Tab, offer: &str, size: KickoffSize) -> LaunchSp
     working(f, &s);
     block(f, &s, tab, json!({"name": "demo-work", "problem": "P"}));
     idle(f, &s);
-    assert_eq!(f.command(tab, confirm(size, "demo-work")), ok_result());
+    assert_eq!(
+        f.command(tab, confirm(&s.id, size, "demo-work")),
+        ok_result()
+    );
     s
 }
 
@@ -193,7 +197,7 @@ fn confirm_refuses_other_size() {
     let tab = f.connect(&browser());
     let s = launch(&f, &tab, "kickoff");
 
-    let result = f.command(&tab, confirm(KickoffSize::Plan, "demo-work"));
+    let result = f.command(&tab, confirm(&s.id, KickoffSize::Plan, "demo-work"));
 
     assert_eq!(result, refused(ArmRefusal::WrongSize(KickoffSize::Feature)));
     assert_eq!(kickoff_scope(&s).grant, None);
@@ -209,6 +213,7 @@ fn set_aside_unconfirmed_ends_at_once() {
     let s = launch(&f, &tab, "kickoff");
     working(&f, &s);
     let message = ChatCommand::Send {
+        session: Some(s.id.clone()),
         client_id: Some("c1".into()),
         text: "an idea".into(),
         attachments: Vec::new(),

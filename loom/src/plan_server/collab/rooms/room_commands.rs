@@ -5,7 +5,7 @@ use anyhow::{bail, ensure, Context, Result};
 
 use super::{
     post::Post,
-    presence::Answer,
+    presence::{Answer, Grant},
     records::{self, ChatRecord, ChatState, NewChat},
     room::{broadcast, changed, in_room, require},
     worker::{now, Worker},
@@ -13,14 +13,26 @@ use super::{
 use crate::plan_server::{
     context::PlanContext,
     hosted::{
-        access::{Action, Target},
+        access::{denied_text, Action, Target},
         identity::Person,
     },
     ids::ConnId,
     wire::chat::{ChatCommand, RoomFrame},
 };
-use crate::plan_session::bridge::{EndCause, EndMode};
+use crate::plan_session::bridge::{BridgeError, EndCause, EndMode};
 use crate::planning::guidance::{opening::display_name, AuthoringStart};
+
+/// Also in `refusal::REFUSALS`.
+pub(super) const HOST_IS_THE_OPERATORS: &str = "Chosen by whoever runs this planner.";
+
+fn fetch_answer(request_id: String, grant: Grant) -> Answer {
+    Answer {
+        id: request_id,
+        allow: true,
+        note: None,
+        grant,
+    }
+}
 
 fn control_chat(cmd: &ChatCommand) -> Result<&str> {
     use ChatCommand::*;
@@ -39,6 +51,12 @@ fn control_chat(cmd: &ChatCommand) -> Result<&str> {
             chat: Some(chat), ..
         }
         | AllowSessionFetches {
+            chat: Some(chat), ..
+        }
+        | AllowFetchHost {
+            chat: Some(chat), ..
+        }
+        | AskFetchesAgain {
             chat: Some(chat), ..
         } => Ok(chat),
         _ => bail!("Unknown room command."),
@@ -78,14 +96,16 @@ impl Worker {
                 id: request_id,
                 allow,
                 note: note.map(|text| crate::plan_session::input::sanitize(&text)),
-                session_fetches: false,
+                grant: Grant::Once,
             },
-            AllowSessionFetches { request_id, .. } => Answer {
-                id: request_id,
-                allow: true,
-                note: None,
-                session_fetches: true,
-            },
+            AllowSessionFetches { request_id, .. } => {
+                fetch_answer(request_id, Grant::SessionFetches)
+            }
+            AllowFetchHost { request_id, .. } => {
+                ensure!(!ctx.is_hosted(), HOST_IS_THE_OPERATORS);
+                fetch_answer(request_id, Grant::Host)
+            }
+            AskFetchesAgain { .. } => return self.ask_again(ctx, by, &room),
             _ => bail!("Unknown room command."),
         };
         if answer.allow {
@@ -116,6 +136,15 @@ impl Worker {
             );
         }
         changed(ctx, chat)
+    }
+
+    /// "Ask again": the session's fetch grant ends.
+    fn ask_again(&self, ctx: &PlanContext, by: &Person, room: &ChatRecord) -> Result<()> {
+        ctx.access()
+            .require_for_id(by, Some(&room.feature), Action::AnswerOwnPrompt, true)
+            .map_err(|why| anyhow::anyhow!(denied_text(&why)))?;
+        let session = room.session.as_deref().ok_or(BridgeError::NoSession)?;
+        Ok(self.bridge.revoke_fetches(session)?)
     }
 
     fn end_room(&self, ctx: &PlanContext, by: &Person, room: &ChatRecord) -> Result<()> {

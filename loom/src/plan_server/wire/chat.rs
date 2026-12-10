@@ -120,9 +120,15 @@ pub enum ChatCommand {
         client_id: Option<String>,
         text: String,
         attachments: Vec<AttachmentInput>,
+        /// The session that takes the message; never a room's, which takes posts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
     },
     ConfirmKickoff {
         client_id: Option<String>,
+        /// The kickoff's own session.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         size: KickoffSize,
         name: String,
     },
@@ -145,15 +151,20 @@ pub enum ChatCommand {
         session: String,
         delete_files: bool,
     },
+    /// A control names its room (`chat`) or a session that is no room (`session`), never both.
     Withdraw {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
         queue_id: String,
     },
     Permission {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
         request_id: String,
         allow: bool,
@@ -163,26 +174,40 @@ pub enum ChatCommand {
     AllowSessionFetches {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
         request_id: String,
     },
     /// `"Always allow <host>"` on a `WebFetch` card: list its host in Settings and allow it.
     AllowFetchHost {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
         request_id: String,
     },
     /// "Ask again": the session's later fetches show a card again.
     AskFetchesAgain {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
     },
     Interrupt {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
     },
     End {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
         client_id: Option<String>,
     },
 }
@@ -206,7 +231,7 @@ impl ChatCommand {
             | Self::Permission { client_id, .. }
             | Self::AllowSessionFetches { client_id, .. }
             | Self::AllowFetchHost { client_id, .. }
-            | Self::AskFetchesAgain { client_id }
+            | Self::AskFetchesAgain { client_id, .. }
             | Self::Interrupt { client_id, .. }
             | Self::End { client_id, .. } => client_id.clone(),
         }
@@ -224,6 +249,7 @@ mod tests {
             client_id: Some("confirm-1".into()),
             size: KickoffSize::Feature,
             name: "demo".into(),
+            session: None,
         };
         let expected = json!({
             "command": "confirm_kickoff", "client_id": "confirm-1",
@@ -250,6 +276,7 @@ mod tests {
                 client_id: None,
                 size: KickoffSize::Plan,
                 name: "demo".into(),
+                session: None,
             }
         );
     }

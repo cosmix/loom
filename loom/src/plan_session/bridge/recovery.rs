@@ -1,8 +1,9 @@
 //! Recovery: what a server finds in the sessions directory when it starts. A record whose
 //! process cannot be verified, or that names another session's socket, is left alone; a dead
-//! or provisional one is cleaned. Verified live sessions are torn down in rooms mode or for
-//! pressure. Other live sessions get a final write. The driver runs final writes concurrently
-//! and keeps each live session's record current for a later recovery.
+//! or provisional one is cleaned. Verified live sessions get a final write when
+//! `closing_write_on_recovery` is set; pressure sessions, sessions named to
+//! `skip_closing_write` and every session without the option are torn down. The driver runs
+//! final writes concurrently and keeps each live session's record current for a later recovery.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -171,7 +172,8 @@ impl Bridge {
             .identity()
             .map(|identity| self.host.identity(identity));
         let pressure = matches!(record.kind, SessionKind::Pressure { .. });
-        let final_write = !pressure && self.lock().rooms.is_none();
+        let skipped = self.lock().skip_closing.contains(&record.id);
+        let final_write = !pressure && self.config.closing_write_on_recovery && !skipped;
         match status {
             Some(IdentityStatus::Unverifiable) => {
                 let why = "process identity cannot be verified".to_owned();
@@ -258,7 +260,7 @@ impl Bridge {
         if chat && !rooms {
             inner.chat = Some(session.id.clone());
         }
-        let mut step = Step::new(chat, rooms);
+        let mut step = Step::new(chat, rooms, self.config.standing_host_grants);
         if !texts.is_empty() {
             let id = session.id.clone();
             step.event(BridgeEvent::InputReturned { id, texts });

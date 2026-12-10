@@ -114,13 +114,14 @@ fn a_restart_returns_the_queued_send_to_the_holder_with_the_recovery_cause() {
     f.spool(&s, "UserPromptSubmit", json!({"prompt": "go on"}));
     f.wait_state(&s, SessionState::Working);
     let send = ChatCommand::Send {
+        session: Some(s.id.clone()),
         client_id: Some("c1".into()),
         text: KEPT.into(),
         attachments: Vec::new(),
     };
     assert_eq!(f.command(&tab, send), ok_result(), "the send was refused");
     wait_until("the queued send", || {
-        f.bridge.chat_snapshot(true).queue.len() == 1
+        f.bridge.chat_snapshot_of(&s.id).unwrap().queue.len() == 1
     });
 
     let second = restart(&f);

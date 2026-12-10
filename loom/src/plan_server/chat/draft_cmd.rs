@@ -3,8 +3,9 @@
 
 use std::time::Duration;
 
-use super::controls::on_chat;
-use super::dispatch::{refuse_new_work, Outcome, CLOSING};
+use super::access::running_ids;
+use super::controls::on_session;
+use super::dispatch::{refuse_new_work, Outcome, CLOSING, NO_CHAT};
 use super::drafts::{self, Draft, Seed};
 use super::team::offer_size;
 use super::ChatState;
@@ -17,6 +18,7 @@ use crate::plan_session::attachments::{AttachmentInput, MAX_ATTACHMENTS};
 use crate::plan_session::bridge::{BridgeError, EndCause, EndMode};
 use crate::plan_session::input::sanitize;
 
+const NOT_OPEN: &str = "That kickoff is not open";
 const UNKNOWN: &str = "There is no such unfinished kickoff";
 const WROTE_FILES: &str = "This draft wrote files; delete them too or keep the draft";
 const NOT_REMOVED: &str = "The draft could not be deleted; try again";
@@ -115,16 +117,20 @@ pub(super) fn set_aside(ctx: &PlanContext, conn: &ConnCtx, session: &str, now: b
     let state = ctx.services().chat_state();
     let _starting = ctx.is_hosted().then(|| state.starting());
     let draft = known_draft(ctx, state, session)?;
-    on_chat(ctx, conn, CLOSING, None, |bridge, id| {
-        if id != draft.session {
-            return Err(BridgeError::Refused("That kickoff is not open".to_owned()));
-        }
+    on_session(ctx, conn, &draft.session, CLOSING, |bridge, id| {
         drop_pending(ctx, &draft).map_err(BridgeError::Refused)?;
         match now || draft.target.is_none() {
             true => bridge.end(id, EndMode::Teardown, EndCause::Holder),
             false => bridge.close_within(id, EndCause::Holder, SET_ASIDE_BOUND),
         }
     })
+    // Another session is open: say that this kickoff is not, rather than that none is.
+    .map_err(
+        |error| match error == NO_CHAT && !running_ids(ctx).is_empty() {
+            true => NOT_OPEN.to_owned(),
+            false => error,
+        },
+    )
 }
 
 /// `discard_kickoff`: delete the draft of an ended kickoff, and with `delete_files` the files its

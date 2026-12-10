@@ -14,10 +14,12 @@ use serde_json::{json, Value};
 
 use super::super::tests::{browser, wait_until, Tab};
 use super::fixture;
+use super::sessions::bridge_session;
 use crate::plan_server::commands::tests::call_route;
 use crate::plan_server::commands::Builder;
 use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::plan_session::commands::{CatalogueState, SideSpec};
+use crate::plan_session::kind::SessionKind;
 
 const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -201,4 +203,40 @@ fn a_session_whose_settings_cannot_be_read_gets_an_unavailable_list() {
     assert!(unavailable);
     let catalogue = f.ctx.services().catalogue();
     assert!(catalogue.pids().is_empty());
+}
+
+#[test]
+fn each_of_two_live_solo_sessions_has_its_own_side_process() {
+    let false =
+        skip_without_group_signals("each_of_two_live_solo_sessions_has_its_own_side_process")
+    else {
+        return;
+    };
+    let f = fixture(false);
+    let base = tempfile::tempdir().unwrap();
+    let catalogue = f.ctx.services().catalogue();
+    catalogue.set_builder(builder(base.path(), &answering_body(base.path())));
+    let tab = f.connect(&browser());
+    let first = f.start(&tab);
+    let second = bridge_session(&f, SessionKind::Authoring);
+
+    wait_until("both lists", || {
+        [&first, &second]
+            .iter()
+            .all(|s| state_of(&f, &s.id) == CatalogueState::Ready { generation: 2 })
+    });
+    let pids = catalogue.pids();
+    assert_eq!(pids.len(), 2, "{pids:?}");
+
+    f.bridge
+        .end(&first.id, EndMode::Teardown, EndCause::Caller)
+        .unwrap();
+    wait_until("the first side process to stop", || {
+        catalogue.pids().len() == 1
+    });
+    assert!(alive(catalogue.pids()[0]));
+    assert_eq!(
+        state_of(&f, &second.id),
+        CatalogueState::Ready { generation: 2 }
+    );
 }

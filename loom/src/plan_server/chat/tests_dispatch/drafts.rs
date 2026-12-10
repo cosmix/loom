@@ -163,7 +163,7 @@ fn a_started_kickoff_writes_its_draft() {
     idle(&f, &s);
 
     assert_eq!(
-        f.command(&tab, send("second thought", Vec::new())),
+        f.command(&tab, send(&s.id, "second thought", Vec::new())),
         ok_result()
     );
     assert_eq!(
@@ -204,7 +204,7 @@ fn a_kickoff_the_agent_finished_leaves_the_drafts() {
     block(&f, &s, &tab, shape);
     idle(&f, &s);
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
         ok_result()
     );
     assert_eq!(stored(&f, &s.id)["target"], "doc/product/fresh/index.md");
@@ -286,7 +286,7 @@ fn every_spelling_of_a_landed_plan_counts() {
 /// submits a paste: one left waiting for its prompt holds the closing message of a later final
 /// write back until the delivery timeout, past the fixture's final-write bound.
 fn user_turn(f: &Fixture, tab: &Tab, s: &LaunchSpec, text: &str) {
-    assert_eq!(f.command(tab, send(text, Vec::new())), ok_result());
+    assert_eq!(f.command(tab, send(&s.id, text, Vec::new())), ok_result());
     let notice = wait_for("the message paste", || {
         let delivered = f.host.delivered_to(&s.socket).into_iter();
         delivered.rev().find(|pasted| pasted.contains(text))
@@ -319,7 +319,7 @@ fn set_aside_small_kickoff(f: &Fixture, tab: &Tab) -> LaunchSpec {
     block(f, &s, tab, shape);
     idle(f, &s);
     assert_eq!(
-        f.command(tab, confirm(KickoffSize::Plan, "my-plan")),
+        f.command(tab, confirm(&s.id, KickoffSize::Plan, "my-plan")),
         ok_result()
     );
     confirmation_turn(f, &s);

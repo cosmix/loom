@@ -13,15 +13,16 @@ section 10's.
 
 ## The model in one paragraph
 
-The chat panel docks on the right of every page except `/new` (vision, "The screen"). It shows one
-conversation, the project's authoring session (section 07), as a list of turns; each turn is the
-user's message, then the session's reply rendered one transcript block at a time, then a footer
-with what the turn changed. The head's sub-line says in a few words what the session is doing
-and what it needs; an idle chat has no words there. Before the first message the panel shows a
-greeting and the composer, and no session exists. Only the browser holding authoring has a
-composer; every other browser sees the same conversation live with no input box. Nothing in the
-panel is stored on the server beyond section 07's model: drafts, panel width, and scroll
-position live in the browser.
+The chat panel docks on the right of every page except `/new` (vision, "The screen"). A feature
+has any number of chats, each with its own Claude session (section 07), and the panel shows one
+view at a time: the feature's chat list, one chat, a new chat, or a session outside the
+feature's chats. A conversation is a list of turns; each turn is the user's message, then the
+session's reply rendered one transcript block at a time, then a footer with what the turn
+changed. The head's sub-line says in a few words what the session is doing and what it needs; an
+idle chat has no words there. A new chat shows a greeting and the composer, and no session
+exists until its first message. Only the browser holding authoring has a composer; every other
+browser reads the same chats live with no input box. A feature's chats are stored on the server
+(section 07); drafts, panel width, and scroll position live in the browser.
 
 ## Layout
 
@@ -43,6 +44,23 @@ position live in the browser.
 └────────────────────────────────────────────────┘
 ```
 
+- **Views.** The four views are those of
+  [planner-collaboration section 05](../planner-collaboration/section_05.md), without the people:
+  a solo panel shows no stack of people, typing line, mention list, mention notice or count,
+  author name, "Everyone ..." line, follower or nickname.
+  - **The chat list** shows the feature's open chats first, then its ended ones under Ended,
+    newest first. Each row has the chat's name, its state in words (Starting, Idle, Working,
+    Needs answer, Wrapping up, Ended, Stopped) and the time of its last message. Choosing a row
+    opens the chat; an ended one opens read-only.
+  - **A chat** shows one chat's conversation, its queue and its composer.
+  - **A new chat** shows the composer and a guide: "Your first message starts the chat.",
+    "Every message goes to Claude." and "Your other chats on this feature keep running.".
+  - **A session outside a feature's chats** (section 07) shows that session's conversation.
+
+  The panel shows the chat the reader opened, else the view the reader chose, else the session
+  outside the feature's chats when the screen has one (live, or concluded in this tab), else the
+  list when the feature has a chat that is not ended, else a new chat. While the list has not
+  arrived it shows the list, so a new chat never flashes before it.
 - **Width.** 40rem when the window has the room, resizable by dragging its left edge between
   20rem and 40rem (a double-click returns to 40rem). The reading column and the spine keep 61rem,
   and the panel takes what is left of the window, never under 20rem: 29rem at 1440px, 35rem at
@@ -54,7 +72,9 @@ position live in the browser.
   discuss a passage should never have to find the panel first.)
 - **Narrow screens.** Under 81rem the panel leaves the layout and becomes a sheet over the
   reading column (at most 40rem wide, with a strip of the page left visible), opened from the header's Chat button, which carries the state glyph and the
-  permission badge. The button shows on every route that has a chat panel; where the panel docks it
+  permission badge. The badge reads "N decisions waiting", and the button's accessible name
+  carries the same number: the pending prompts of the chat shown plus one for every other chat of
+  the feature that needs an answer. Answering a prompt lowers both. The button shows on every route that has a chat panel; where the panel docks it
   toggles the side panel instead (pressed while the panel is open). Selecting "Add to chat" in the reading column (sections 05, 06) adds the
   chip without opening the sheet; the button shows the attachment count. (My call: on a phone
   the reader collects passages first and writes once.)
@@ -76,13 +96,14 @@ position live in the browser.
   plan it belongs to, else the document being read): Starting, Working, "Needs your answer",
   Wrapping up, Ended or Stopped. An idle chat and an empty panel show no state words. The head
   has no menu, no run line and no relative time. **New chat** is the head's round, icon-only
-  button, drawn only while a chat is live and this browser holds authoring; Close sits beside it
-  in the sheet. Another browser sees "Read-only · Dana is authoring" in place of the composer
+  button, which opens a new chat and ends none (on a session outside a feature's chats it asks
+  first, "Starting a chat"); Close sits beside it in the sheet. A live chat's head has **End
+  chat** ("Ending a chat"). Another browser sees "Read-only · Dana is authoring" in place of the composer
   (below), and the header's presence list shows an away holder and when authoring frees (section
   02). The context row (below) is the first attachment row of the composer, not part of the head.
 - **No offers.** The panel draws no offer to start a step. Offers sit in the feature's spine and
   on the pages that own them (section 01), so no screen shows one offer twice. The panel offers
-  New chat (while a chat is live) and the context prompts only.
+  New chat and the context prompts only.
 
 On `/new`, an active kickoff conversation puts the transcript and composer in the main column,
 with **Taking shape** in place of the chat dock. The transcript uses the selected reading face;
@@ -101,7 +122,7 @@ runtime directory (`kickoffs/<session id>.json`): the user's typed texts (at mos
 the agent's last shape, the start's attachments, the user's rename and the confirmed target. The
 draft is written at start and on every shape change, send and confirmation, and it
 survives the session and a server restart. Home lists drafts under "Unfinished", titled by name,
-else "Untitled · <date>". A draft is live only while its session is the running chat; after a
+else "Untitled · <date>". A draft is live only while its session runs; after a
 restart every draft reads as ended.
 
 - **Naming.** The user names or renames the work in the conversation and the agent writes the name
@@ -278,8 +299,10 @@ tool summary or subagent count; the running tool's row says what is happening.
 evening, by the browser's clock), then "I'll read the documents beside you and write down what we
 settle. Your first message starts the session." Below it the context prompts (below) show as
 pills above the composer. The panel carries no offer from section 01. New chat starts nothing: it
-clears the concluded chat from the panel, and the composer takes focus. The user's first message,
-with its attachments, starts the chat.
+opens a new chat, and the composer takes focus. The user's first message, with its attachments,
+starts the chat. An open chat with no session (after the grace period, a pressure run or a
+restart) shows as idle and takes a message, which starts a new session (section 07). A chat whose
+turn a restart cut off says it was interrupted by a restart.
 
 **Header glyphs.** The sheet-opening Chat button uses `ChatGlyph`: a turning arrow while the
 chat starts (an operation that finishes), the green pulsing status dot for Working and Ending
@@ -293,11 +316,13 @@ for those states. The glyphs freeze under `prefers-reduced-motion`.
   "The session stopped unexpectedly" with the time of its last transcript activity. Both add:
   "The documents keep what the session recorded as it went. A new chat starts fresh." (section
   07, "Crashes and kills").
-- **Ended** keeps the conversation readable until the next chat starts in this server (section
-  07, "Reattaching and resume"). **Start a new chat** clears it from the panel at once. A
-  message sent from the composer after a clicked prompt starts the next chat without clearing it:
-  the ended conversation stays above the new one's starting state, under a divider with the end
-  time ("Chat ended at 14:32"), and leaves the panel when the new session writes its first item.
+- **Ended.** A feature's chat stays listed and readable, after a restart too (section 07,
+  "Reattaching and resume"), and **Start a new chat** opens a new one. A session outside a
+  feature's chats stays readable in the tabs open at its end: **Start a new chat** clears it from
+  the panel at once, and a message sent from the composer after a clicked prompt starts the next
+  session without clearing it, the ended conversation staying above the new one's starting state,
+  under a divider with the end time ("Chat ended at 14:32"), until the new session writes its
+  first item.
 
 The browser tab's title names the place and carries the state when it needs the user. On
 `/f/<feature>/...` it reads `<slug> · loom plan`, elsewhere `<project> · loom plan`. A `(!)`
@@ -309,7 +334,9 @@ dashboard's opt-in notifications (`web/src/state/notifications.ts`), off by defa
 
 A permission request (section 07, "Permission prompts") renders as a card in the transcript at
 the point it arose, and the same card is pinned above the composer while it is pending, so the
-holder sees it wherever the transcript is scrolled.
+holder sees it wherever the transcript is scrolled. A prompt is answered in the chat that raised
+it, by the holder; every browser sees it pending. A chat that waits shows "Needs answer" in the
+list and counts on the Chat button.
 
 In auto mode (section 07) a card appears only for a call that matches an `ask` rule in the
 session's settings: `WebFetch` when no standing rule answers it, and the `loom knowledge` and
@@ -367,11 +394,16 @@ The composer is a plain textarea that grows to eight lines, then scrolls. `Enter
 joins the `?` help dialog (`web/src/routes/shell.tsx:26-31`) beside section 05's keys. (My call.)
 
 **Drafts.** The unsent text and its attachments are kept in the browser's local storage, so a
-reload, a dropped connection, or a crashed tab keeps them. (My call, matching section 06's editor
-drafts.)
+reload, a dropped connection, or a crashed tab keeps them. A draft belongs to one chat, or to the
+feature's new chat: its text, mentions and attachments stay with the chat they were written in,
+and a post takes that chat's attachments and clears only those. An attachment added from a
+document while its fetch runs goes to the chat that was open when it was pressed. A source
+attachment that carries a thread is kept in memory only. The composer of a session outside a
+feature's chats has its own draft. (My call, matching section 06's editor drafts.)
 
-**What sending does.** Send issues section 07's "send a message" command with the text and the
-attachments' structured form. The message appears in the transcript as soon as the server
+**What sending does.** Every message on a solo planner goes to Claude, one that names a person
+included. Send issues section 07's command with the text and the attachments' structured form,
+naming the chat or the session. The message appears in the transcript as soon as the server
 accepts it, marked by its delivery state:
 
 | Delivery state | Shows                                                          |
@@ -389,16 +421,18 @@ and one line. The server refuses both as well (section 07).
 
 ### Queued messages
 
-A message sent while the session is Starting, Working, or waiting on a permission decision is
-queued in the server and shown in a strip above the composer: "Queued (2)", each with its first
-line. The server delivers them one at a time at the next Idle (section 07). Before delivery the
-holder can remove a queued message or take it back into the composer to edit, which removes it
-from the queue through section 07's "withdraw a queued message" command. Read-only browsers see
-the count only.
+A message sent while the session is Starting, Working, or waiting on a permission decision, or
+while the planner runs its full number of turns, is queued in the server and shown in a strip
+above the composer: "Queued (2)", each with its first line. The server delivers them one at a time
+(section 07). A queued message is part of its chat, and every browser sees it. Before delivery
+only the holder can remove it or take it back into the composer to edit, which removes it from
+the queue through section 07's "withdraw a queued message" command, and the returned text goes to
+the holder's tabs. For a session outside a feature's chats, other browsers see the count only. A
+chat that loses its session keeps its queue, and its next message delivers it.
 
 ### Interrupt
 
-While the session works or waits on a permission, a **Stop** button sits in the composer's action
+While the session works or waits on a permission, the holder's **Stop** button sits in the composer's action
 row immediately before Send, at Send's size; it is absent otherwise. Send stays enabled, because a
 message sent then is queued. Stop sends
 section 07's interrupt. The transcript then shows "Stopped by Dana" as a notice, and any
@@ -415,8 +449,8 @@ want.)
 Selecting text in the reading column and choosing "Add to chat" (sections 05, 06), or pressing
 `a` on a focused sentence (section 05), adds an attachment row inside the composer box, above the field. **Discuss**
 in a document header attaches the whole document, opens the panel or sheet and focuses the
-composer. Its quote previews the first 2,000 characters of the document. Sending starts a chat
-if none runs. The chip labels the document and any passage, line range or stage:
+composer. Its quote previews the first 2,000 characters of the document. Sending from a new chat
+starts it. The chip labels the document and any passage, line range or stage:
 
 | Origin                      | Chip label                                     |
 | --------------------------- | ---------------------------------------------- |
@@ -466,9 +500,10 @@ repository-relative source path to attach. The pressure page has no path. The pa
    accessible name "Viewing section_05" and a "Dismiss context" button. It follows navigation
    immediately, whether or not a chat runs; while one does, it reads "Now viewing section_05".
    Dismissing clears the context for that document until the reader opens another.
-2. **Composer placeholder.** "Ask about section_05, or say what to change"; with no context, "Ask
-   about this feature".
-3. **Prompts.** While no chat runs and the draft is empty, the composer area shows the prompts
+2. **Composer placeholder.** A feature chat's field reads "Message Claude". The composer of a
+   session outside a feature's chats reads "Ask about section_05, or say what to change"; with no
+   context, "Ask about this feature".
+3. **Prompts.** In a new chat, and where no session runs, while the draft is empty, the composer area shows the prompts
    for the kind as a row of suggestion pills above the box, in a list named "Suggested prompts".
    A click fills the composer, focuses it and sends nothing, so no click spends tokens.
 
@@ -485,8 +520,9 @@ repository-relative source path to attach. The pressure page has no path. The pa
 
    On a section or a plan with open items (list items under `## Open questions` or My call
    markers), the row starts with "Address all open items in this section" or
-   "Address all open items in this plan"; with none, the row is the table's. On a hosted feature
-   the same row stands above the box of a new chat, and a click fills that box.
+   "Address all open items in this plan"; with none, the row is the table's. The same row stands
+   above the box of a feature's new chat, and a click fills that chat's draft and no other. The
+   open-items pill shows there while another chat of the feature works.
 
 4. **Sending.** When the viewed document has a path that differs from the last one attached in
    this session, the message carries a source attachment for it, built the way **Discuss** builds
@@ -527,6 +563,12 @@ their state; section 10 says what that list is for.
 
 A turn that changed no file shows no list.
 
+**Restore** (section 10) is offered while no turn of an authoring or pressure session runs. A
+file that two turns overlapping in time both list as changed is marked shared, even though only
+one of them may have written it: its row shows "Another chat's turn ran while this file changed.
+Restore is not available for it." in place of the button, and the server refuses the restore. A
+file that no overlapping turn changed restores.
+
 **Rebuilt summaries.** Section 07's `summaries_rebuilding`, one row per summary with a link to its
 summary page (section 05). It names the summaries the chat session itself claims during the turn,
 which is the correction rebuild of section 10 ("When the summary is wrong"); an authoring turn
@@ -550,14 +592,15 @@ A chat starts in one of two ways, all from the browser that will hold authoring:
 1. **An offer** (section 01) on the page that owns it: a missing document's page, a queue row on the
    product or metaplan page, the Pressure test page, an empty state's offer (section
    05), or a missing entry in file mode's tree (section 06). The panel offers none.
-2. **Sending a message** when no chat runs: a new refinement session whose opening message is
+2. **Sending a message** in a new chat: a new refinement session whose opening message is
    the composer's text and attachments, the viewed document included (below), with the brief of
    a message start (section 09 owns it). (My call: a reviewer who selected a passage and typed
    a question should not need a separate start step.)
 
-**New chat** is not a way to start. It starts no session: it clears the concluded chat from the
-panel and focuses the composer, and the user's first message then starts the chat as above. While
-a chat is live the head's New chat button ends it first, after the confirmation below.
+**New chat** is not a way to start. It starts no session and ends no other chat: it opens a new
+chat and focuses the composer, and the user's first message then starts it. Accepting an offer
+while other chats of the feature are live starts the chat beside them, with no question about
+ending one.
 
 Starting shows the Starting state with the session's name
 (section 07's display name, `loom plan: section 08`), its model and effort (section 09), and a
@@ -565,24 +608,24 @@ Starting shows the Starting state with the session's name
 user can see what the session was told. (My call.) The opening message appears as the first user
 message, labelled with the offer.
 
-When a chat is already running and the holder accepts another offer, the app asks: "End the
-current chat first? It will write its open questions into the documents before it stops." On
-confirmation the current session goes through Ending, and the new one starts when it has ended.
-There is one authoring session at a time (vision, Decisions). (My call.)
+A session outside a feature's chats (section 07) is the exception. New chat on one that is live
+asks: "End the current chat first? It will write its open questions into the documents before it
+stops." On confirmation it goes through Ending, and the new one starts when it has ended. A solo
+planner runs one such session at a time, so another start, continued kickoff or kickoff is refused
+with "A chat outside a feature is already open. End it first.". (My call.)
 
-When two browsers start a chat at the same moment, the server grants the first; the second sees
-"Dana started a chat first" and becomes read-only.
+When two browsers start a chat at the same moment while nobody holds authoring, the server grants
+the first; the second sees "Dana started a chat first" and becomes read-only.
 
 ## Ending a chat
 
-The panel has no End chat control. The agent ends a finished chat after recording its decisions
-and open questions in the documents (section 09), without a closing write. A queued or delivering
-user message cancels that end; background agents drain before the chat closes. A user also ends a
-chat by starting a new chat, opening another
-offer, or leaving the planner (the holder's grace period, below). Starting a new chat or opening
-an offer while a chat is live asks first (see "Starting a chat"). The session then shows Ending
-until it reaches Ended (section 07). The closing write runs only when the user sent at least one
-message (section 07); a chat without one ends at once, with no Ending card.
+A live chat's head has **End chat**, for the holder. It runs the closing write (section 07). The
+agent also ends a finished chat after recording its decisions and open questions in the documents
+(section 09), without a closing write; a queued or delivering user message cancels that end, and
+background agents drain before the chat closes. Either way the chat stays in the list under Ended
+and opens read-only. The closing write runs only when the user sent at least one message (section
+07); a chat without one ends at once, with no Ending card. A holder who leaves the planner past
+the grace period ends the sessions and leaves the chats open.
 
 Closing the tab or the browser needs no action. A note under the composer says so the first time
 a browser holds authoring: "Closing this tab keeps the session for 10 minutes. After that it
@@ -592,13 +635,17 @@ would teach users to dismiss it.)
 
 While the holding browser is away, every other browser sees in the header's presence list that Dana is
 away and that authoring "frees at 14:32" (section 02), from section 07's `away_until`. When the holder
-returns within the grace period the list returns to normal. When it runs out, the session goes through Ending, and
-any browser can start the next chat.
+returns within the grace period the list returns to normal. When it runs out, each live session
+goes through Ending, and any browser can send the next message.
 
 ## Pressure runs
 
-A pressure run (section 11) occupies the panel the way an authoring session does. Starting one
-takes authoring like starting a chat (section 02).
+A pressure run (section 11) shows in the panel as a session outside a feature's chats. Starting
+one takes authoring like starting a chat (section 02) and pauses every open chat: each live
+session gets its closing write, its pending and new permission prompts are denied, and the chat
+stays open. A message to a chat is refused with "A pressure run is in progress." until the run
+ends. A message accepted just before the run stays queued in its chat, and the chat's next
+message after the run delivers it first.
 
 - **Run header.** Under the head, a header names the plan,
   the round, and the step: "Pressure test · `PLAN-foo.md` · round 2 of 3 · /address", with the
@@ -623,20 +670,22 @@ takes authoring like starting a chat (section 02).
   discards its progress.)
 - **The end.** The header's last line says how the run ended: "Pressure test recorded", "Stopped
   by Dana", or "Step 3 failed" with the reason section 11 gives. The run's turns stay readable
-  like an ended chat until the next chat or run starts.
+  in the tabs open at its end.
 
 Read-only browsers watch the same panel without the composer and without Stop.
 
 ## Read-only browsers
 
-A browser that does not hold authoring (section 02, "Several people, one author") sees the
-panel exactly as the holder does, live, with these differences:
+A browser that does not hold authoring (section 02, "Several people, one author") sees the chat
+list and every chat exactly as the holder does, live, with these differences:
 
 - no composer while another browser holds authoring: in its place a muted line, "Read-only ·
   Dana is authoring". When nobody holds authoring there is no read-only browser: every browser
   gets the composer, and the first to send takes authoring (section 02);
-- no Allow or Deny on permission cards, no Stop, no New chat (the Brief link still opens);
-- queued messages as a count only;
+- no Allow or Deny on permission cards, no Stop, no New chat, no End chat (the Brief link still
+  opens);
+- queued messages without withdraw or edit controls; for a session outside a feature's chats, the
+  count only;
 - no "Add to chat" in the reading column (section 05); in its place "Send to author", whose
   suggestions reach the holder's panel as cards above the composer (section 10, "Read-only
   viewers").

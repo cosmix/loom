@@ -71,6 +71,8 @@ impl Rig {
             identity_interval: Duration::from_secs(2),
             tick: Duration::from_millis(20),
             fetch_policy: Default::default(),
+            closing_write_on_recovery: true,
+            standing_host_grants: true,
         };
         let bridge = Bridge::new(config, host, None);
         let probe = Arc::new(Probe::default());
@@ -383,4 +385,22 @@ fn an_unsubmitted_opening_requeues_once_then_fails_with_its_reason() {
     }];
     assert_eq!(rig.rebuilds.panel().failed, failed);
     assert_eq!(rig.starts().len(), 2, "no third session");
+}
+
+#[test]
+fn rebuilds_wait_for_every_open_authoring_turn() {
+    for order in [["a", "b"], ["b", "a"]] {
+        let rig = Rig::new(false);
+        for id in ["a", "b"] {
+            rig.event(started(id, SessionKind::Authoring));
+            let kind = Some(SessionKind::Authoring);
+            rig.rebuilds.turn_started(kind, id, "t1");
+        }
+        rig.report_missing();
+        rig.event(turn_ended(order[0], "t1"));
+        rig.event(state(order[0], SessionState::Idle));
+        assert!(rig.starts().is_empty(), "{order:?}: a turn is still open");
+        rig.event(turn_ended(order[1], "t1"));
+        assert_eq!(rig.starts(), vec![owned(&[ID])], "{order:?}");
+    }
 }

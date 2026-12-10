@@ -98,15 +98,19 @@ Editors and owners start chats, from the same offers as today (feat-planner sect
 "Starting a chat") or by sending a first message when no chat is open in the panel. A commenter
 sees the offers without the button, with "Editors and owners start chats", and cannot start a chat.
 
-A first message that says `@claude` (or is a slash command) starts the chat with Claude, and
-Claude answers it. A first message that does not says nothing to Claude: the chat exists, the
-message shows in it for the people who open it, and the chat runs with Claude idle and no session.
-The first message that does say `@claude` starts Claude's session, which reads everything said in
-the room so far. Accepting an offer starts the chat with Claude, as the offer's opening addresses
-it. Discussion that Claude need not see can also go in comments ([section 06](section_06.md)).
+A message reaches Claude when it says `@claude`, is a slash command, opens an offer, or
+continues the sender's conversation with Claude and names nobody. The sender is in conversation
+with Claude while nobody else has written in the chat, and right after their own message to
+Claude, so an editor's or owner's first message starts Claude's session unless it names a person.
+A message that names a person goes to people: the chat exists, the message shows in it for the
+people who open it, and Claude stays idle. A commenter's `@claude` goes to people with the note
+"Only editors and owners can address Claude." The first message that reaches Claude starts its
+session, which reads everything said in the room so far. Accepting an offer starts the chat with
+Claude, as the offer's opening addresses it. Discussion that Claude need not see can also go in
+comments ([section 06](section_06.md)).
 
-Accepting an offer while another chat is live no longer asks to end it: the new chat starts
-alongside, and several chats can be live in one feature at once. When a live chat was started from
+Accepting an offer while another chat is live starts the new chat
+alongside it, and several chats can be live in one feature at once. When a live chat was started from
 the same offer (the same document's offer), the app asks first: "Dana's chat on section 05 is
 live. Join it, or start another?" with **Join** as the primary. Two chats rewriting the same
 section at once is rarely intended, but co-editing ([section 04](section_04.md)) makes it safe, so

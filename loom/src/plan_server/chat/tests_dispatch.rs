@@ -28,6 +28,7 @@ mod owner;
 mod recording;
 mod regressions;
 mod scopes;
+mod sessions;
 mod set_aside;
 mod start;
 mod team;
@@ -62,10 +63,23 @@ fn attachment(path: &str) -> AttachmentInput {
     })
 }
 
-fn send(text: &str, attachments: Vec<AttachmentInput>) -> ChatCommand {
+fn send(session: &str, text: &str, attachments: Vec<AttachmentInput>) -> ChatCommand {
     ChatCommand::Send {
+        session: Some(session.into()),
         client_id: Some("c1".into()),
         text: text.into(),
+        attachments,
+    }
+}
+
+/// A start with the user's own text and no owner: the message checks before any session exists.
+fn typed(text: &str, attachments: Vec<AttachmentInput>) -> ChatCommand {
+    ChatCommand::Start {
+        client_id: Some("c1".into()),
+        offer: None,
+        feature: None,
+        plan: None,
+        text: Some(text.into()),
         attachments,
     }
 }
@@ -79,7 +93,8 @@ fn opening(f: &Fixture, s: &LaunchSpec) -> Item {
     f.spool(s, "SessionStart", json!({"source": "startup"}));
     let item = wait_for("the opening user item", || {
         f.bridge
-            .chat_snapshot(true)
+            .chat_snapshot_of(&s.id)
+            .unwrap()
             .turns
             .into_iter()
             .flat_map(|turn| turn.items)
@@ -120,8 +135,9 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
         holder: holder.conn.public_id.clone(),
     });
     let commands = [
-        send("observer message", Vec::new()),
+        send(&s.id, "observer message", Vec::new()),
         ChatCommand::Permission {
+            session: Some(s.id.clone()),
             chat: None,
             client_id: Some("c1".into()),
             request_id: "unknown".into(),
@@ -129,10 +145,12 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
             note: None,
         },
         ChatCommand::Interrupt {
+            session: Some(s.id.clone()),
             chat: None,
             client_id: Some("c1".into()),
         },
         ChatCommand::End {
+            session: Some(s.id.clone()),
             chat: None,
             client_id: Some("c1".into()),
         },
@@ -142,8 +160,8 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
         assert_eq!(f.command(&observer, command), refused(&error));
     }
     assert!(f.ctx.authoring().is_holder(&holder.conn.browser));
-    assert_eq!(f.bridge.chat_session_id(), Some(s.id));
-    assert!(f.bridge.chat_snapshot(true).queue.is_empty());
+    assert_eq!(f.bridge.chat_session_id(), Some(s.id.clone()));
+    assert!(f.bridge.chat_snapshot_of(&s.id).unwrap().queue.is_empty());
     assert!(!received_frames(&f, &holder)
         .iter()
         .any(|frame| { frame["frame"] == "result" && frame["ok"] == false }));
@@ -153,14 +171,14 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
 fn a_slash_command_is_refused_with_the_input_refusal_text() {
     let f = fixture(false);
     let tab = f.connect(&browser());
-    let result = f.command(&tab, send("\0  /help", Vec::new()));
+    let result = f.command(&tab, typed("\0  /help", Vec::new()));
 
     assert_eq!(result, refused(InputRefusal::Command(DIALOG.into())));
     assert!(f.bridge.chat_session_id().is_none());
     // No session exists, so a name only the session could list is still loading.
-    let result = f.command(&tab, send("/simplify", Vec::new()));
+    let result = f.command(&tab, typed("/simplify", Vec::new()));
     assert_eq!(result, refused(InputRefusal::Command(LOADING.into())));
-    let result = f.command(&tab, send("/compact\nmore", Vec::new()));
+    let result = f.command(&tab, typed("/compact\nmore", Vec::new()));
     assert_eq!(result, refused(InputRefusal::Command(ALONE.into())));
     assert!(f.bridge.chat_session_id().is_none());
 }
@@ -171,7 +189,7 @@ fn a_slash_command_with_an_attachment_is_refused() {
     let tab = f.connect(&browser());
     let result = f.command(
         &tab,
-        send("/compact", vec![attachment("doc/product/index.md")]),
+        typed("/compact", vec![attachment("doc/product/index.md")]),
     );
 
     assert_eq!(result, refused(InputRefusal::Command(ALONE.into())));
@@ -183,7 +201,7 @@ fn a_message_over_100_kb_is_refused_with_the_input_refusal_text() {
     let f = fixture(false);
     let tab = f.connect(&browser());
 
-    let result = f.command(&tab, send(&"x".repeat(100_001), Vec::new()));
+    let result = f.command(&tab, typed(&"x".repeat(100_001), Vec::new()));
 
     assert_eq!(
         result,
@@ -201,7 +219,7 @@ fn eleven_attachments_are_refused() {
     let tab = f.connect(&browser());
     let inputs = vec![attachment("doc/product/demo/index.md"); 11];
 
-    let result = f.command(&tab, send("review", inputs));
+    let result = f.command(&tab, typed("review", inputs));
 
     assert_eq!(result, refused(InputRefusal::TooManyAttachments));
     assert!(f.bridge.chat_session_id().is_none());
@@ -213,7 +231,7 @@ fn an_attachment_with_a_parent_path_is_refused() {
     let tab = f.connect(&browser());
     let path = "doc/product/demo/../demo/index.md";
 
-    let result = f.command(&tab, send("review", vec![attachment(path)]));
+    let result = f.command(&tab, typed("review", vec![attachment(path)]));
 
     assert_eq!(result, refused(AttachmentError::Path(path.into())));
     assert!(f.bridge.chat_session_id().is_none());
@@ -278,25 +296,23 @@ fn start_with_a_current_offer_marks_the_opening_as_offer() {
             .expect("the fixture has an offered step")
             .id()
     };
-    let cmd = ChatCommand::Start {
-        client_id: Some("c1".into()),
-        offer: Some(offer.clone()),
-        feature: Some("demo".into()),
-        plan: None,
-        text: None,
-        attachments: Vec::new(),
-    };
+    let in_demo = kickoff::offer(&offer, Some("demo"));
+    assert_eq!(
+        f.command(&tab, in_demo),
+        refused("Use the room's composer.")
+    );
+    assert!(f.bridge.sessions().is_empty());
 
-    assert_eq!(f.command(&tab, cmd), ok_result());
+    assert_eq!(f.command(&tab, kickoff::offer(&offer, None)), ok_result());
     let id = wait_for("the offered chat", || f.bridge.chat_session_id());
     let item = opening(&f, &f.launched(&id));
 
     assert_eq!(
         *guidance.calls.lock().unwrap(),
-        vec![(Some(offer.clone()), None, Some("demo".into()))]
+        vec![(Some(offer.clone()), None, None)]
     );
-    let session = f.bridge.chat_snapshot(true).session.unwrap();
-    assert_eq!(session.feature.as_deref(), Some("demo"));
+    let session = f.bridge.chat_snapshot_of(&id).unwrap().session.unwrap();
+    assert_eq!(session.feature, None);
     assert!(matches!(
         item,
         Item::User {
@@ -304,10 +320,7 @@ fn start_with_a_current_offer_marks_the_opening_as_offer() {
             ..
         }
     ));
-    assert_eq!(
-        f.bridge.chat_snapshot(true).session.unwrap().offer,
-        Some(offer)
-    );
+    assert_eq!(session.offer, Some(offer));
 }
 
 #[test]
@@ -351,15 +364,16 @@ fn queue_returned_reaches_only_the_interrupting_connection() {
     f.spool(&s, "UserPromptSubmit", json!({"prompt": "active turn"}));
     f.wait_state(&s, SessionState::Working);
     assert_eq!(
-        f.command(&tab, send("first queued", Vec::new())),
+        f.command(&tab, send(&s.id, "first queued", Vec::new())),
         ok_result()
     );
     assert_eq!(
-        f.command(&second, send("second queued", Vec::new())),
+        f.command(&second, send(&s.id, "second queued", Vec::new())),
         ok_result()
     );
 
     let stop = ChatCommand::Interrupt {
+        session: Some(s.id.clone()),
         chat: None,
         client_id: Some("c1".into()),
     };
@@ -385,11 +399,29 @@ fn queue_returned_reaches_only_the_interrupting_connection() {
             "{frames:?}"
         );
     }
-    assert!(f.bridge.chat_snapshot(true).queue.is_empty());
+    assert!(f.bridge.chat_snapshot_of(&s.id).unwrap().queue.is_empty());
 }
 
 #[test]
-fn test_solo_post_is_refused_with_its_client_id() {
+fn a_send_to_a_live_session_gets_the_input_refusals() {
+    let f = fixture(false);
+    let tab = f.connect(&browser());
+    let s = f.idle_chat(&tab);
+    let long = "x".repeat(100_001);
+    let too_long = InputRefusal::TooLong {
+        bytes: 100_001,
+        limit: 100_000,
+    };
+    for (text, refusal) in [(" ", InputRefusal::Empty), (long.as_str(), too_long)] {
+        let result = f.command(&tab, send(&s.id, text, Vec::new()));
+        assert_eq!(result, refused(refusal));
+    }
+    assert!(f.bridge.chat_snapshot_of(&s.id).unwrap().queue.is_empty());
+    assert_eq!(f.host.delivered_to(&s.socket).len(), 1, "only the opening");
+}
+
+#[test]
+fn test_post_without_a_chat_store_is_refused_with_its_client_id() {
     let f = Fixture::new(false);
     let tab = f.connect(&browser());
     let post = ChatCommand::Post {
@@ -404,6 +436,9 @@ fn test_solo_post_is_refused_with_its_client_id() {
         mentions: Vec::new(),
         viewed: None,
     };
-    assert_eq!(f.command(&tab, post), refused("the chat is not available"));
+    assert_eq!(
+        f.command(&tab, post),
+        refused("Could not complete the chat request.")
+    );
     assert!(f.bridge.sessions().is_empty());
 }

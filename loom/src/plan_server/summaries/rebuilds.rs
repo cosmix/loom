@@ -13,6 +13,7 @@ mod evaluation;
 mod panel;
 mod publish;
 mod session;
+mod state;
 mod team;
 #[cfg(test)]
 mod tests;
@@ -27,11 +28,9 @@ mod tests_ordering;
 #[cfg(test)]
 mod tests_press;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Instant;
-
-use chrono::{SecondsFormat, Utc};
 
 use super::attribution::{Attributed, Attribution};
 use super::scheduler::{Scheduler, SchedulerConfig, SchedulerEvent, SessionSpawner};
@@ -85,8 +84,9 @@ struct State {
     sizes: BTreeMap<String, u64>,
     /// The file of each running id at the start or its last seal.
     baselines: BTreeMap<String, Option<SummaryFile>>,
-    /// The authoring turn holding the scheduler's turn suspension: `(session, turn)`.
-    open_turn: Option<(String, String)>,
+    /// The open turns of authoring sessions, `(session, turn)`: the scheduler's turn
+    /// suspension holds while any is open.
+    open_turns: BTreeSet<(String, String)>,
     /// The suspension token of each live pressure session.
     pressure: HashMap<String, u64>,
     team: team::TeamRuns,
@@ -97,39 +97,6 @@ struct State {
     tick_gone: Option<String>,
     /// Summary session ends that arrived while a start was settling, kept for that start.
     ended_early: Vec<(String, EndOutcome)>,
-}
-
-impl State {
-    /// Every id the latest evaluation finds stale or missing ([`evaluation::to_rebuild`]).
-    fn to_rebuild(&self) -> Vec<String> {
-        self.latest
-            .as_deref()
-            .map(evaluation::to_rebuild)
-            .unwrap_or_default()
-    }
-
-    /// The running session once its start settled.
-    fn running_session(&self) -> Option<String> {
-        let session = self.scheduler.running_session();
-        session
-            .filter(|session| *session != PENDING)
-            .map(str::to_owned)
-    }
-
-    /// A start settled: take the files of its ids as the seal baselines.
-    fn begin_session(&mut self) {
-        self.started_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-        self.tick_claims = None;
-        self.baselines.clear();
-        let (Some(latest), Some((_, ids))) = (&self.latest, self.scheduler.panel_state().running)
-        else {
-            return;
-        };
-        for id in ids {
-            let file = latest.summaries.get(&id).and_then(|eval| eval.file.clone());
-            self.baselines.insert(id, file);
-        }
-    }
 }
 
 /// The production half: the context and its runtime directory.
@@ -237,7 +204,7 @@ impl Rebuilds {
             inputs: None,
             sizes: BTreeMap::new(),
             baselines: BTreeMap::new(),
-            open_turn: None,
+            open_turns: BTreeSet::new(),
             pressure: HashMap::new(),
             team: team::TeamRuns::default(),
             started_at: None,

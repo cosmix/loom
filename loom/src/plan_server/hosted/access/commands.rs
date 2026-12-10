@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use super::{denied_text, AccessDenied, Action, FeatureRole, Target, NOT_FOUND_MESSAGE};
-use crate::plan_server::chat::{self, SessionAccess};
+use crate::plan_server::chat;
+use crate::plan_server::collab::rooms::room_for_session;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::hosted::membership::creation;
@@ -100,11 +101,9 @@ fn check_presence(
 fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
     use ChatCommand::*;
     let room = |id: &str, action, own| require_room(ctx, person, id, action, own);
-    let control = |chat: &Option<String>, action, own| match chat {
-        Some(chat) => room(chat, action, own),
-        None => check_running(ctx, person, action, own),
+    let control = |chat: &Option<String>, session: &Option<String>, in_room, alone| {
+        check_control(ctx, person, (chat, session), in_room, alone)
     };
-    let claude = |check: Check| check.and_then(|()| ctx.refuse_claude().map_err(str::to_owned));
     if matches!(cmd, Start { .. } | Send { .. }) {
         ctx.refuse_claude().map_err(str::to_owned)?;
     }
@@ -116,24 +115,45 @@ fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
             None => require_feature(ctx, person, feature, Action::PostToPeople),
         },
         Reclaim { chat, .. } => room(chat, Action::AddressClaude, true),
-        Withdraw { chat, .. } => control(chat, Action::AddressClaude, true),
-        End { chat, .. } => control(chat, Action::EndChat, false),
-        Interrupt { chat, .. } => match chat {
-            Some(chat) => room(chat, Action::JoinChat, false),
-            None => check_running(ctx, person, Action::StopTurn, false),
-        },
-        Permission { chat, .. } | AllowSessionFetches { chat, .. } => {
-            check_prompt_control(ctx, person, chat.as_deref())
-        }
-        AllowFetchHost { .. } | AskFetchesAgain { .. } => check_prompt_control(ctx, person, None),
-        Send { .. } => Err("Use the room's composer.".into()),
+        Withdraw { chat, session, .. } => control(chat, session, OWN_MESSAGE, OWN_MESSAGE),
+        End { chat, session, .. } => control(chat, session, END, END),
+        // The host list is the operator's whatever the command names.
+        AllowFetchHost {
+            chat: None,
+            session: None,
+            ..
+        } => Err("Chosen by whoever runs this planner.".into()),
+        Interrupt { chat, session, .. } => control(chat, session, WATCH, STOP),
+        Permission { chat, session, .. }
+        | AllowSessionFetches { chat, session, .. }
+        | AllowFetchHost { chat, session, .. }
+        | AskFetchesAgain { chat, session, .. } => control(chat, session, ROOM_PROMPT, OWN_PROMPT),
+        Send { session, .. } => session
+            .as_deref()
+            .map_or(Ok(()), |id| check_send(ctx, person, id)),
         Start {
             feature,
             plan,
             offer,
             ..
         } => check_start(ctx, person, feature, plan, offer),
-        ConfirmKickoff { .. } => claude(check_confirm(ctx, person)),
+        ConfirmKickoff { .. }
+        | ContinueKickoff { .. }
+        | SetAsideKickoff { .. }
+        | DiscardKickoff { .. } => check_kickoff(ctx, person, cmd),
+    }
+}
+
+/// The check of a command on a kickoff; any other command is refused.
+fn check_kickoff(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
+    use ChatCommand::*;
+    let claude = |check: Check| check.and_then(|()| ctx.refuse_claude().map_err(str::to_owned));
+    match cmd {
+        ConfirmKickoff { session, .. } => claude(
+            session
+                .as_deref()
+                .map_or(Ok(()), |id| check_confirm(ctx, person, id)),
+        ),
         ContinueKickoff { session, .. } => claude(check_continue(ctx, person, session)),
         SetAsideKickoff { session, .. } => starter(person, chat::starter_of(ctx, session).as_ref()),
         DiscardKickoff {
@@ -141,13 +161,33 @@ fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
             delete_files,
             ..
         } => check_discard(ctx, person, session, *delete_files),
+        _ => Err(missing()),
     }
 }
 
-fn check_prompt_control(ctx: &PlanContext, person: &Person, chat: Option<&str>) -> Check {
-    match chat {
-        Some(chat) => require_room(ctx, person, chat, Action::AddressClaude, false),
-        None => check_running(ctx, person, Action::AnswerOwnPrompt, true),
+/// What a control asks of the person: the action, and whether it is on their own resource.
+type Rule = (Action, bool);
+const OWN_MESSAGE: Rule = (Action::AddressClaude, true);
+const END: Rule = (Action::EndChat, false);
+const WATCH: Rule = (Action::JoinChat, false);
+const STOP: Rule = (Action::StopTurn, false);
+const ROOM_PROMPT: Rule = (Action::AddressClaude, false);
+const OWN_PROMPT: Rule = (Action::AnswerOwnPrompt, true);
+
+/// A control of a room follows `in_room`, one of a session that is no room `alone`. One that
+/// names neither finds nothing; the dispatcher refuses one that names both.
+fn check_control(
+    ctx: &PlanContext,
+    person: &Person,
+    named: (&Option<String>, &Option<String>),
+    in_room: Rule,
+    alone: Rule,
+) -> Check {
+    match named {
+        (Some(chat), None) => require_room(ctx, person, chat, in_room.0, in_room.1),
+        (None, Some(id)) => require_session(ctx, person, id, alone.0, alone.1),
+        (None, None) => Err(missing()),
+        (Some(_), Some(_)) => Ok(()),
     }
 }
 
@@ -162,20 +202,31 @@ fn require_feature(ctx: &PlanContext, person: &Person, feature: &str, action: Ac
     require(ctx, person, &Target::Feature(feature.into()), action, false)
 }
 
-fn check_running(ctx: &PlanContext, person: &Person, action: Action, own: bool) -> Check {
-    SessionAccess::running(ctx, person, Some((action, own)))
-        .map(|_| ())
+fn require_session(
+    ctx: &PlanContext,
+    person: &Person,
+    id: &str,
+    action: Action,
+    own: bool,
+) -> Check {
+    chat::session_access(ctx, Some(id))
+        .ok_or_else(missing)?
+        .require(ctx, person, action, own)
         .map_err(|why| denied_text(&why).into())
 }
 
-fn check_confirm(ctx: &PlanContext, person: &Person) -> Check {
-    if SessionAccess::running(ctx, person, None)
-        .map_err(|why| denied_text(&why))?
-        .is_some()
-    {
-        require_creation(ctx, person)?;
+fn check_send(ctx: &PlanContext, person: &Person, session: &str) -> Check {
+    if room_for_session(ctx, session).is_some() {
+        return Err("Use the room's composer.".into());
     }
-    Ok(())
+    require_session(ctx, person, session, Action::AddressClaude, false)
+}
+
+/// Only the kickoff's starter confirms it.
+fn check_confirm(ctx: &PlanContext, person: &Person, session: &str) -> Check {
+    let access = chat::session_access(ctx, Some(session)).ok_or_else(missing)?;
+    starter(person, access.starter.as_ref())?;
+    require_creation(ctx, person)
 }
 
 fn check_start(

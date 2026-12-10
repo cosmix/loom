@@ -125,7 +125,7 @@ pub const HOSTED_KEYS: &[KeySpec] = &[
     plan_key!(
         "claude_turns",
         ValueKind::Number,
-        "Maximum concurrent Claude turns on the hosted planner"
+        "Maximum concurrent Claude turns on the planner"
     ),
     plan_key!(
         "web_fetch_mode",

@@ -187,6 +187,8 @@ fn config(
         identity_interval: Duration::from_millis(200),
         tick: Duration::from_millis(50),
         fetch_policy: Default::default(),
+        closing_write_on_recovery: true,
+        standing_host_grants: true,
     }
 }
 

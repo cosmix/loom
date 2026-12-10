@@ -32,7 +32,10 @@ fn profile(db: &Connection, id: &str) -> Result<PersonView> {
         .context("read room participant")?;
     Ok(person.unwrap_or_else(|| PersonView {
         id: id.into(),
-        display_name: crate::plan_server::records::people::UNNAMED.into(),
+        display_name: super::local::unrecorded_name(
+            id,
+            crate::plan_server::records::people::UNNAMED,
+        ),
         email: None,
         avatar: None,
     }))

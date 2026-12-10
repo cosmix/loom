@@ -127,7 +127,8 @@ states, in this order:
 3. **The documents are the truth, and the next session starts cold.** Record each decision in the
    document it affects as soon as the user settles it, in the section that covers the topic.
    Nothing a later session needs may live only in this conversation (vision, "Sessions start
-   cold"). The body also covers the stub and link-line duties of "Stubs, link lines and settled
+   cold"). Another chat may change the same documents while this one works, so the session reads a
+   document again before changing it. The body also covers the stub and link-line duties of "Stubs, link lines and settled
    documents" below. After a turn that changes what a document decides, it asks for a dependents
    check: `loom plan refs` for each changed heading, `loom plan check` after a heading is renamed
    or removed, a search of the feature's documents for plain-text mentions, every hit read and
@@ -309,7 +310,7 @@ The skill states the app conventions and then loads loom's own plan-writing skil
 Several missing plans can be written in one chat. The session may hand each plan to its own
 subagent with the metaplan entry, the conventions above, and the decisions the chat made; it
 reviews each plan when the subagent returns. A draft-all opening instead uses the section and
-plan skills' team mode: one authoring session leads one team of at most five teammates, fewer
+plan skills' team mode: the session of one chat leads one team of at most five teammates, fewer
 when fewer documents are missing. Other authoring sessions use guided mode.
 
 The shared team procedure:
@@ -462,6 +463,10 @@ lists the remaining ids for the session to read in the ledger.
 
 New chat starts no session. The user's first message starts it, with the common brief of a
 message start (`Step: any, Refine`, skill `loom-plan:refine`) and that message as the opening.
+
+The next session of a chat that lost its own (section 07) opens with the earlier messages and
+Claude's final replies, cut to the opening's size budget, and a first sentence saying that the
+conversation continues after a planner restart or after a pause.
 
 ## Recording as you go, and the closing write
 

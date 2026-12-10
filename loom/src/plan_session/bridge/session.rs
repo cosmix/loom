@@ -1,7 +1,7 @@
 //! One session's bookkeeping behind the bridge's lock: its record, state machine, mapper,
 //! queue, permission requests and timers. `publish.rs` holds how a step publishes it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{atomic::AtomicBool, Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -49,14 +49,22 @@ pub(super) struct Inner {
     pub(super) recovery: Recovery,
     pub(super) waiting: Vec<RecoveryWaiter>,
     pub(super) stopping: bool,
+    /// Turns that ended whose pins are not ended yet.
+    pub(super) pins_ending: usize,
     /// `(id, main transcript)` of the latest ended sessions.
     pub(super) ended: VecDeque<(String, Option<PathBuf>)>,
     pub(super) stall_budget: Duration,
+    /// Set by `Bridge::pause_authoring`: an `Authoring` start is refused with this reason.
+    pub(super) authoring_pause: Option<&'static str>,
+    /// Sessions crash recovery tears down without a closing write (`skip_closing_write`).
+    pub(super) skip_closing: BTreeSet<String>,
 }
 
 impl Inner {
     pub(super) fn new() -> Self {
         Inner {
+            authoring_pause: None,
+            skip_closing: BTreeSet::new(),
             rooms: None,
             sessions: BTreeMap::new(),
             chat: None,
@@ -65,6 +73,7 @@ impl Inner {
             recovery: Recovery::NotRun,
             waiting: Vec::new(),
             stopping: false,
+            pins_ending: 0,
             ended: VecDeque::new(),
             stall_budget: STALL_BUDGET,
         }

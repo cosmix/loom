@@ -1,7 +1,7 @@
 //! A fake session bridge: records every call and runs each started session by a script on a
 //! thread of its own, as the bridge's driver would; its events reach the subscribers.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, DirBuilder};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
@@ -83,6 +83,10 @@ pub(in crate::plan_server::pressure) struct FakeSessions {
     pub(in crate::plan_server::pressure) end_texts: Mutex<Vec<String>>,
     /// How long an `end` takes to produce its `Ended`.
     pub(in crate::plan_server::pressure) end_delay: Mutex<Duration>,
+    /// Overrides `end_delay` for one session.
+    pub(in crate::plan_server::pressure) end_delays: Mutex<HashMap<String, Duration>>,
+    /// The reason authoring is paused with, while it is.
+    pub(in crate::plan_server::pressure) paused: Mutex<Option<&'static str>>,
     pub(in crate::plan_server::pressure) transcripts: Mutex<Option<Transcripts>>,
     pub(in crate::plan_server::pressure) recovery: Mutex<RecoveryReport>,
     /// Run inside `end`, with the session id.
@@ -108,6 +112,8 @@ impl FakeSessions {
             snapshot: Mutex::new(empty_snapshot()),
             end_texts: Mutex::default(),
             end_delay: Mutex::new(Duration::from_millis(30)),
+            end_delays: Mutex::default(),
+            paused: Mutex::default(),
             transcripts: Mutex::default(),
             recovery: Mutex::default(),
             on_end: Mutex::default(),
@@ -169,6 +175,8 @@ impl FakeSessions {
             let Some(entry) = entry else {
                 return;
             };
+            let when = (id.to_owned(), outcome.clone(), Instant::now());
+            self.ended.lock().unwrap().push(when);
             entry.2 = SessionState::Ended;
             entry.1.clone()
         };
@@ -180,11 +188,6 @@ impl FakeSessions {
             previous: Some(ended),
             ..empty_snapshot()
         };
-        let when = Instant::now();
-        self.ended
-            .lock()
-            .unwrap()
-            .push((id.to_owned(), outcome.clone(), when));
         let event = BridgeEvent::Ended {
             id: id.to_owned(),
             kind,
@@ -281,7 +284,9 @@ impl PressureSessions for FakeSessions {
         if let Some(hook) = self.on_end.lock().unwrap().as_ref() {
             hook(id);
         }
-        let (ended, delay) = (id.to_owned(), *self.end_delay.lock().unwrap());
+        let own = self.end_delays.lock().unwrap().get(id).copied();
+        let delay = own.unwrap_or_else(|| *self.end_delay.lock().unwrap());
+        let ended = id.to_owned();
         let outcome = match kind {
             SessionKind::Authoring => EndOutcome::Closed,
             _ => EndOutcome::TornDown,
@@ -307,8 +312,22 @@ impl PressureSessions for FakeSessions {
         self.listed.lock().unwrap().clone()
     }
 
-    fn chat_snapshot(&self, _for_holder: bool) -> ChatSnapshot {
-        self.snapshot.lock().unwrap().clone()
+    fn chat_snapshot_of(&self, _session: &str) -> Option<ChatSnapshot> {
+        Some(self.snapshot.lock().unwrap().clone())
+    }
+
+    fn pause_authoring(&self, reason: &'static str) -> Vec<String> {
+        *self.paused.lock().unwrap() = Some(reason);
+        let listed = self.listed.lock().unwrap();
+        let live = listed.iter().filter(|(_, kind, state)| {
+            *kind == SessionKind::Authoring
+                && !matches!(state, SessionState::Ended | SessionState::Failed)
+        });
+        live.map(|(id, ..)| id.clone()).collect()
+    }
+
+    fn resume_authoring(&self) {
+        *self.paused.lock().unwrap() = None;
     }
 
     fn release_session(&self, id: &str) -> Result<(), BridgeError> {

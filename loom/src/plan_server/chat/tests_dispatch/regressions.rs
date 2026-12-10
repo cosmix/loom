@@ -11,8 +11,9 @@ use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::plan_session::model::SessionState;
 use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope};
 
-fn confirm() -> ChatCommand {
+fn confirm(session: &str) -> ChatCommand {
     ChatCommand::ConfirmKickoff {
+        session: Some(session.into()),
         client_id: Some("c1".into()),
         size: KickoffSize::Feature,
         name: "fresh".into(),
@@ -31,7 +32,7 @@ fn a_failed_confirmation_send_restores_the_scope_and_can_be_confirmed_again() {
     }
 
     assert_eq!(
-        f.command(&tab, confirm()),
+        f.command(&tab, confirm(&s.id)),
         refused("at most 20 messages can wait")
     );
     assert_eq!(scope::load(&s.dir, &DocsRoot::default()).unwrap(), previous);
@@ -39,9 +40,11 @@ fn a_failed_confirmation_send_restores_the_scope_and_can_be_confirmed_again() {
         .iter()
         .any(|frame| frame["type"] == "kickoff"));
 
-    let queued = f.bridge.chat_snapshot(true).queue[0].id.clone();
+    let queued = f.bridge.chat_snapshot_of(&s.id).unwrap().queue[0]
+        .id
+        .clone();
     f.bridge.withdraw(&s.id, &queued).unwrap();
-    assert_eq!(f.command(&tab, confirm()), ok_result());
+    assert_eq!(f.command(&tab, confirm(&s.id)), ok_result());
     let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
@@ -75,9 +78,8 @@ fn open_chat_assistant_text_does_not_publish_or_replay_kickoff_shapes() {
     );
     wait_until("the ordinary text delta", || {
         tab.frames().iter().any(|frame| {
-            frame["type"] == "chat"
-                && frame["op"] == "item_added"
-                && frame["item"]["markdown"] == markdown
+            let delta = &frame["delta"];
+            delta["op"] == "item_added" && delta["item"]["markdown"] == markdown
         })
     });
 

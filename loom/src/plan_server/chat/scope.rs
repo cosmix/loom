@@ -5,7 +5,6 @@ use crate::plan_server::collab::rooms::records;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::FrameScope;
 use crate::plan_server::hosted::identity::PersonId;
-use crate::plan_server::records::Records;
 use crate::plan_server::wire::chat::{ChatFrame, RoomFrame};
 use crate::plan_session::model::ChatDelta;
 
@@ -57,7 +56,7 @@ pub(crate) fn room_feature(ctx: &PlanContext, id: &str) -> Option<String> {
     if let Some(feature) = rooms.known_feature(id) {
         return Some(feature);
     }
-    let store = Records::of(ctx)?;
+    let store = ctx.chat_records()?;
     match store.read(|db| records::chat(db, id)) {
         Ok(row) => row.map(|chat| {
             rooms.remember_feature(id, &chat.feature);

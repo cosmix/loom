@@ -1,14 +1,20 @@
 //! Room turns in the operator log.
 
 use super::records::{NewTurn, TurnOutcome, TurnRow};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::oplog::{emit, OpEvent};
 
-pub(super) fn started(turn: &NewTurn) {
-    emit(&started_event(turn));
+/// A solo planner writes no operator log: its standard output is the user's terminal.
+pub(super) fn started(ctx: &PlanContext, turn: &NewTurn) {
+    if ctx.is_hosted() {
+        emit(&started_event(turn));
+    }
 }
 
-pub(super) fn ended(turn: &TurnRow, ended_at: &str, outcome: TurnOutcome) {
-    emit(&ended_event(turn, ended_at, outcome));
+pub(super) fn ended(ctx: &PlanContext, turn: &TurnRow, ended_at: &str, outcome: TurnOutcome) {
+    if ctx.is_hosted() {
+        emit(&ended_event(turn, ended_at, outcome));
+    }
 }
 
 pub(super) fn started_event(turn: &NewTurn) -> OpEvent {

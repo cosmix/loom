@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, ensure, Context, Result};
 use loom::plan_server::files::texts::TurnId;
 use loom::plan_server::ids::PublicId;
-use loom::plan_server::wire::chat::{ChatCommand, ChatFrame};
+use loom::plan_server::wire::chat::{ChatCommand, ChatFrame, RoomFrame};
 use loom::plan_server::wire::message::PlanMessage;
 use loom::plan_server::wire::review::{RestoreFileResult, RestoreRequest, RestoreResponse};
 use loom::plan_server::RunningServer;
@@ -71,17 +71,21 @@ fn operator() -> Result<()> {
     let you = hello(&mut socket)?;
     send(
         &mut socket,
-        ChatCommand::Start {
-            client_id: Some("operator-start".into()),
-            offer: None,
-            feature: Some("demo".into()),
+        ChatCommand::Post {
+            chat: None,
+            feature: "demo".into(),
             plan: None,
-            text: Some(format!(
+            offer: None,
+            client_id: "operator-post".into(),
+            text: format!(
                 "Read the attached source. Immediately append the exact sentence \
             'Operator attachment verified.' as a new paragraph to {TARGET}, preserving its \
             existing text. Edit only that file, do not run git, ask no questions, then stop."
-            )),
+            ),
             attachments: vec![attachment()],
+            threads: Vec::new(),
+            mentions: Vec::new(),
+            viewed: None,
         },
     )?;
     let (session, turn) = wait_turn(server, &bridge, &mut socket, &you)?;
@@ -94,7 +98,8 @@ fn operator() -> Result<()> {
 #[derive(Default)]
 struct Seen {
     holder: bool,
-    accepted: bool,
+    /// The room the post was accepted into.
+    chat: Option<String>,
     approved: BTreeSet<String>,
 }
 
@@ -104,12 +109,15 @@ impl Seen {
             Some(PlanMessage::Authoring(view)) => {
                 self.holder = view.holder.is_some_and(|holder| holder.public_id == *you);
             }
-            Some(PlanMessage::Chat(frame)) => {
-                if let ChatFrame::Result(result) = *frame {
+            Some(PlanMessage::Chat(frame)) => match *frame {
+                ChatFrame::Result(result) => {
                     ensure!(result.ok, "chat command refused: {:?}", result.error);
-                    self.accepted |= result.client_id.as_deref() == Some("operator-start");
                 }
-            }
+                ChatFrame::Room(RoomFrame::Accepted {
+                    chat, client_id, ..
+                }) if client_id == "operator-post" => self.chat = Some(chat),
+                _ => {}
+            },
             Some(PlanMessage::Refused(refusal)) => bail!("WebSocket refused: {refusal:?}"),
             _ => {}
         }
@@ -127,31 +135,39 @@ fn wait_turn(
     let mut seen = Seen::default();
     loop {
         seen.observe(next(socket)?, you)?;
-        let snapshot = bridge.chat_snapshot(true);
-        if let Some(done) = completed_turn(server, bridge, socket, &snapshot, &mut seen)? {
+        let snapshot = room_snapshot(bridge);
+        if let Some(done) = completed_turn(server, socket, snapshot.as_ref(), &mut seen)? {
             return Ok(done);
         }
         ensure!(
             Instant::now() < deadline,
             "no completed changed-files turn with main Stop within 10 minutes; \
-             accepted={}, holder={}, session={:?}, turns={:?}; \
+             chat={:?}, holder={}, snapshot={:?}; \
              in-process hooks currently use current_exe(), the test binary",
-            seen.accepted,
+            seen.chat,
             seen.holder,
-            snapshot.session,
-            snapshot.turns
+            snapshot
         );
     }
+}
+
+/// The snapshot of the one chat session a solo planner runs for the post, once it exists.
+fn room_snapshot(bridge: &Bridge) -> Option<ChatSnapshot> {
+    let mut sessions = bridge.sessions().into_iter();
+    let (id, ..) = sessions.find(|(_, kind, _)| !kind.is_background())?;
+    bridge.chat_snapshot_of(&id)
 }
 
 /// Answers pending permissions and returns the first finished turn that changed files.
 fn completed_turn(
     server: &RunningServer,
-    bridge: &Bridge,
     socket: &mut Socket,
-    snapshot: &ChatSnapshot,
+    snapshot: Option<&ChatSnapshot>,
     seen: &mut Seen,
 ) -> Result<Option<(String, Turn)>> {
+    let (Some(snapshot), Some(chat)) = (snapshot, seen.chat.clone()) else {
+        return Ok(None);
+    };
     let Some(session) = &snapshot.session else {
         return Ok(None);
     };
@@ -160,14 +176,14 @@ fn completed_turn(
         "chat failed: {:?}",
         session.failure
     );
+    let turn_running = snapshot.turns.iter().any(|turn| turn.open);
     for turn in &snapshot.turns {
-        approve_permissions(socket, turn, &mut seen.approved)?;
-        if seen.accepted
-            && seen.holder
+        approve_permissions(socket, &chat, turn, &mut seen.approved)?;
+        if seen.holder
             && !turn.open
             && !turn.changed_files.is_empty()
             && session.state == SessionState::Idle
-            && !bridge.turn_running()
+            && !turn_running
             && has_stop(server, &session.id, turn)?
         {
             return Ok(Some((session.id.clone(), turn.clone())));
@@ -178,6 +194,7 @@ fn completed_turn(
 
 fn approve_permissions(
     socket: &mut Socket,
+    chat: &str,
     turn: &Turn,
     approved: &mut BTreeSet<String>,
 ) -> Result<()> {
@@ -192,7 +209,8 @@ fn approve_permissions(
                 send(
                     socket,
                     ChatCommand::Permission {
-                        chat: None,
+                        chat: Some(chat.to_owned()),
+                        session: None,
                         client_id: Some(format!("operator-permit-{request_id}")),
                         request_id: request_id.clone(),
                         allow: true,

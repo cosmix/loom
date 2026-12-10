@@ -15,6 +15,7 @@ use super::wire::server::{HostedView, MissingPrereq, PrereqKind, ServerInfo};
 use crate::web_server::interfaces::matching_addresses;
 
 pub(crate) const RESTARTING: &str = "The planner is restarting";
+pub(crate) const PRESSURE_RUNNING: &str = "A pressure run is in progress.";
 pub(crate) const CLAUDE_UNAVAILABLE: &str =
     "Claude is not available on this planner. Contact your administrator.";
 
@@ -122,6 +123,9 @@ impl PlanContext {
         self.refuse_if_stopping()?;
         if self.is_hosted() && self.read_only().is_read_only() {
             return Err(CLAUDE_UNAVAILABLE);
+        }
+        if !self.is_hosted() && super::pressure::run_active(self) {
+            return Err(PRESSURE_RUNNING);
         }
         Ok(())
     }

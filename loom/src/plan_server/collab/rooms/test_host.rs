@@ -16,7 +16,7 @@ use crate::plan_session::{
     spool::append_event,
 };
 use crate::{
-    planning::runtime::{create_runtime_dir, runtime_paths_under},
+    planning::runtime::{create_runtime_dir, runtime_paths_under, RuntimePaths},
     process::{IdentityStatus, ProcessIdentity},
 };
 use anyhow::Result;
@@ -127,29 +127,32 @@ pub(crate) fn fixture() -> Result<Fixture> {
             leases: Default::default()
         })
         .is_ok());
-    let timeout = Duration::from_secs(5);
     let host = Arc::new(Host::default());
-    let bridge = Bridge::new(
-        BridgeConfig {
-            runtime,
-            project_root: root.into(),
-            home: root.into(),
-            loom_bin: "loom".into(),
-            claude_bin: "claude".into(),
-            closing_message: Arc::new(String::new),
-            delivery_timeout: timeout,
-            final_write_bound: timeout,
-            permission_deny_after: timeout,
-            identity_interval: timeout,
-            tick: Duration::from_millis(10),
-            fetch_policy: Default::default(),
-        },
-        host.clone(),
-        None,
-    );
+    let bridge = Bridge::new(bridge_config(&ctx, runtime), host.clone(), None);
     bridge.enable_rooms(1);
     bridge.recover();
     Ok((tmp, Arc::new(ctx), bridge, host))
+}
+
+fn bridge_config(ctx: &PlanContext, runtime: RuntimePaths) -> BridgeConfig {
+    let root = ctx.root();
+    let timeout = Duration::from_secs(5);
+    BridgeConfig {
+        runtime,
+        project_root: root.into(),
+        home: root.into(),
+        loom_bin: "loom".into(),
+        claude_bin: "claude".into(),
+        closing_message: Arc::new(String::new),
+        delivery_timeout: timeout,
+        final_write_bound: timeout,
+        permission_deny_after: timeout,
+        identity_interval: timeout,
+        tick: Duration::from_millis(10),
+        fetch_policy: Default::default(),
+        closing_write_on_recovery: !ctx.is_hosted(),
+        standing_host_grants: !ctx.is_hosted(),
+    }
 }
 
 pub(crate) fn until(mut done: impl FnMut() -> bool) {

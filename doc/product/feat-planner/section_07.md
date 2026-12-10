@@ -10,13 +10,42 @@ vision's Decisions ("Bridge", "Sessions start cold") fix the frame.
 
 ## Session kinds
 
-| Kind          | What it is                                                       | How many                     | Who drives it                         |
-| ------------- | ---------------------------------------------------------------- | ---------------------------- | ------------------------------------- |
-| Authoring     | The chat session that writes documents under `doc/`              | At most one per project      | The browser holding authoring         |
-| Summary       | A background session that rebuilds summaries (section 04)        | One at a time; later work batched | The server; no browser                |
-| Findings sort | A background session that sorts a findings ledger (section 04)   | One at a time; features queue | The server; no browser                |
-| Refinement    | Subagents the authoring session spawns to rebuild summaries      | Inside the authoring session | The authoring session                 |
-| Pressure      | A Claude step of a pressure run (section 11)                     | One run per project, one step at a time | The server's pressure driver; the holder answers its prompts |
+| Kind          | What it is                                                              | How many                                  | Who drives it                                                |
+| ------------- | ----------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| Authoring     | A session that writes documents under `doc/`, for a chat or outside one | One per open chat, any number per project | The browser holding authoring                                |
+| Summary       | A background session that rebuilds summaries (section 04)               | One at a time; later work batched         | The server; no browser                                       |
+| Findings sort | A background session that sorts a findings ledger (section 04)          | One at a time; features queue             | The server; no browser                                       |
+| Refinement    | Subagents an authoring session spawns to rebuild summaries              | Inside the authoring session              | The authoring session                                        |
+| Pressure      | A Claude step of a pressure run (section 11)                            | One run per project, one step at a time   | The server's pressure driver; the holder answers its prompts |
+
+**Chats and sessions outside them.** A chat that starts on a feature's screens (the feature's
+routes and its documents) belongs to the feature. A feature has any number of chats, each with
+its own session, started by its first message. A session started anywhere else (Home, a
+standalone plan, Files outside a feature, a kickoff, a move into a feature), and each step of a
+pressure run, is a session outside a feature's chats: it is in no chat list, it is not stored, it
+is gone after a restart, and the panel shows the latest one that belongs to the screen. It stays
+readable after its end only in the tabs that were open then. (My call: a stored chat needs a
+feature to list it under.) A start that names a feature, or a plan that belongs to a feature, is
+refused with "Use the room's composer.", since a feature's chat starts from its composer. A solo
+planner runs one session outside a feature's chats at a time: while one is live, a start, a
+continued kickoff and a new kickoff are refused with "A chat outside a feature is already open.
+End it first." A feature's chats do not count and are not blocked by it, and a hosted planner has
+no such limit. New chat on such a session asks, ends the live session, then starts.
+
+**The turn cap.** `plan.claude_turns` (default 4) bounds how many turns run at once. A message is
+delivered to an idle session only while fewer turns than that run, so an idle chat costs nothing
+and a waiting one takes its turn when one ends. The cap limits delivery: a turn Claude starts by
+itself and a delivery confirmed late are counted even when the cap is reached. A session outside
+a feature's chats takes a slot like a chat, and its waiting message shows as queued. A closing
+write takes no slot, a pressure step takes none, and summary sessions run one at a time. A stored
+value that is not a valid count reads as the default. (My call: a cap on delivery bounds what a
+subscription spends at once without refusing work.)
+
+Each rule acts on the sessions of the kinds it names. The grace period, a pressure run's pause,
+the one-session rule above, a hosted planner's write grant and the wait of summary rebuilds act
+on authoring sessions. Releasing authoring, refusing Restore while a turn runs, cost grouping and
+access to a session act on authoring and pressure sessions. The turn cap acts on every kind but
+pressure. Summary rebuilds wait until every open authoring turn has ended.
 
 Every authoring session also carries a scope: Open, Kickoff or Team. Kickoff and draft-all
 keep the Authoring kind. The scope lives in `scope.json` in the session's runtime directory;
@@ -31,10 +60,10 @@ bridge reads the same way as the main transcript.
 
 Section 04 decides which summaries a summary session rebuilds and when; work that arrives while
 one runs forms its next batch. One summary session runs at a time, so a rebuild after a
-`git pull` does not compete with the authoring session for the user's subscription limits.
+`git pull` does not compete with the chat sessions for the user's subscription limits.
 
 The two background kinds, summary and findings sort, share one slot on the bridge: neither takes
-the authoring session's place, and each waits while the other holds the slot.
+an authoring session's place, and each waits while the other holds the slot.
 
 ## Prerequisites
 
@@ -131,8 +160,8 @@ server may exist tears it down before reporting the error (`mistakes/tmux-backen
 
 ### Kickoff
 
-A kickoff starts from `/new` with an optional first message and attachments, and no target
-file. The authoring session emits a fenced `loom-kickoff` block with the taking-shape state:
+A kickoff is a session outside a feature's chats. It starts from `/new` with an optional first
+message and attachments, and no target file. The authoring session emits a fenced `loom-kickoff` block with the taking-shape state:
 size, name, problem, decisions, open questions and sections, with entries marked `settled`,
 `wording` or `open`. The server parses the block and sends a `kickoff` message to the browser.
 
@@ -159,7 +188,7 @@ a draft lands only when the agent's done signal ended its session (section 08, "
 
 ### Draft-all team
 
-A draft-all team is one authoring session leading up to five in-process teammates, launched
+A draft-all team is one chat's session leading up to five in-process teammates, launched
 with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` added to the launch environment. It writes only
 the missing documents its run was started for and their brief bundles. The bridge reads
 teammate transcripts for tokens and each teammate's assigned documents, and sends them as
@@ -291,9 +320,9 @@ plan-<kind>` (bracketed paste, so newlines do not submit), then `send-keys Enter
 `load-buffer -w`, which reaches the clipboard and crashes tmux 3.6a with a client attached
 (`mistakes/tmux-backend.md`).
 
-The server delivers only while the session is Idle. A message sent while the session works is
-queued in the server, shown in the chat as queued, and delivered at the next Idle; queued
-messages go in one at a time. An interrupt (below) is the exception: it discards the queue. Typing into the pane mid-turn would race Claude Code's own
+The server delivers only while the session is Idle and the turn cap allows it ("Session
+kinds"). A message sent otherwise is queued in the server, shown in the chat as queued, and
+delivered when both hold; queued messages go in one at a time. An interrupt (below) is the exception: it discards the queue. Typing into the pane mid-turn would race Claude Code's own
 input handling, which the bridge cannot observe without reading the pane.
 
 A delivery counts once a `UserPromptSubmit` event arrives within 10 seconds. Without one the
@@ -303,8 +332,10 @@ server builds it. The WebSocket command that carries a message is bounded separa
 12's 256 KiB inbound limit, which leaves room for the attachments' structured fields and JSON
 escaping. (My call.)
 
-A queued message can be withdrawn by the holder until its delivery starts; it leaves the queue
-and the chat.
+A queued message in a feature's chat is part of the chat: it is stored, and every browser sees
+it. Only the holder can withdraw it, until its delivery starts; it leaves the queue and the
+chat, and a returned text goes to the holder's tabs. For a session outside a feature's chats the
+queue's text stays with the holder's tabs.
 
 Chat messages that start with `/` run as they do in the terminal, except the commands the planner
 marks terminal only. The composer lists the session's skills and commands when a message starts
@@ -412,6 +443,8 @@ Deny: the session has already been told, and the holder can answer by messaging 
 The hook is registered with a one-hour timeout. The answer is deny, with a message saying why,
 when the request is unanswered after one hour, the session ends, the server is stopping, or the
 hook cannot reach its directory, so a session never waits on a dialog in a pane nobody watches.
+A pressure run that starts denies every pending and new request of the authoring sessions it
+pauses, with "the chat is pausing: a pressure run is starting".
 The chat shows that reason on the permission item.
 Background sessions (summary and findings sort) have no one to ask and no classifier: they run
 in `default` mode, and a request is denied at once and logged, since such a session needing a
@@ -426,20 +459,31 @@ the queued texts to the holder's composer (section 08); nothing is delivered at 
 interrupt causes. Stop does nothing while the session is idle, and it sends at most one Escape
 per turn: a second Escape at an idle prompt opens Claude Code's rewind picker.
 
-**End.** A session ends with a final write when:
+**End.** What ends a session, and what happens to its chat:
 
-- the user starts a new chat or opens another offer from the authoring browser;
-- the authoring browser has been gone for the grace period;
-- `loom plan` gets its first Ctrl-C or SIGTERM.
+| Event                                   | Session                                                       | Chat                                       |
+| --------------------------------------- | ------------------------------------------------------------- | ------------------------------------------ |
+| End chat                                | closing write                                                 | ended, listed, readable                    |
+| Claude ends the chat                    | ends without a closing write (section 09)                     | ended, listed, readable                    |
+| New chat on a session outside a feature | closing write                                                 | none; readable in the tabs open at its end |
+| Holder away past the grace period       | closing write for every live authoring session                | stays open, with no session                |
+| A pressure run starts                   | closing write for every live authoring session                | stays open, with no session                |
+| First Ctrl-C or SIGTERM                 | closing write for every live session, all at once             | stays open; there after the restart        |
+| Crash, then the next `loom plan`        | a chat's session is torn down; another gets the closing write | stays open, says a restart interrupted it  |
 
-The server waits for any running turn to reach Idle, returns any queued messages to the composer
-of the tab that asked, accepts no new message, and, when the end comes from the grace period or a
-server stop, denies every pending and new permission request so the final write never waits on an
-answer nobody can give, delivers the closing message (wording from
-section 09: record the remaining open questions and anything pending into the documents), waits
-for that turn's `Stop` with no subagent running, then tears the session down. The final write
-is bounded at 10 minutes, after which the session is torn down as it stands. (My call: decisions
-are recorded as they are made, so the bound loses at most the open-questions pass.)
+New chat and accepting an offer end no chat of a feature.
+
+A closing write waits for any running turn to reach Idle and accepts no new message. When it
+comes from the grace period, a pressure run or a server stop, it also denies every pending and
+new permission request, so it never waits on an answer nobody can give. It delivers the closing
+message (wording from section 09: record the remaining open questions and anything pending into
+the documents), waits for that turn's `Stop` with no subagent running, then tears the session
+down. It is bounded at 10 minutes, after which the session is torn down as it stands. (My call:
+decisions are recorded as they are made, so the bound loses at most the open-questions pass.)
+When a chat ends, its queued messages go back to the holder's composer. When a chat only loses
+its session, they stay stored and queued, and the chat's next message delivers them oldest first,
+then itself; nothing else delivers them. For a session outside a feature's chats they go back to
+the composer of the tab that asked.
 
 A session whose user sent no message is torn down at once, without the closing message: there is
 nothing to write, so no model turn is spent on it.
@@ -449,42 +493,55 @@ enough for a reload, a network switch, or a short laptop sleep with the server o
 machine; short enough that a person who walked away does not hold authoring for an afternoon.)
 Read-only browsers see that the holder is away and when authoring frees up.
 
-**Stopping `loom plan`.** On the first Ctrl-C the authoring session gets the final write,
-the running summary session finishes its current task within the same bound, and queued summary
-sessions are dropped. On the second Ctrl-C the server tears down every tmux server it started
-and exits. (My call: tearing down is fast, and leaving sessions running after the server has
-gone would leave processes nobody owns.)
+**Stopping `loom plan`.** On the first Ctrl-C every live session gets its closing write at once,
+all inside one bound of about 10 minutes, taking no turn slot; the running summary session
+finishes its current task within the same bound, and queued summary sessions are dropped. Chats
+stay open. On the second Ctrl-C the server tears down every tmux server it started and exits at
+once. A solo planner sets no deadline on the first stop. (My call: tearing down is fast, and
+leaving sessions running after the server has gone would leave processes nobody owns.)
 
 Summary sessions end the same way without a closing message: the server tears one down at its
 first main-agent `Stop` with no subagent running.
 
 ## Reattaching and resume
 
-Sessions start cold: a new `loom plan` never resumes an earlier conversation, and the bridge
-never uses `claude --resume`. "Resume" in this product means a browser reattaching to a session
-that is still running in the same server:
+Sessions start cold: a new `loom plan` never resumes an earlier conversation inside Claude, and
+the bridge never uses `claude --resume`. "Resume" in this product means a browser reattaching to
+a session that is still running in the same server:
 
 - A reload or reconnect from the holding browser (identified by its browser id, section 12)
   within the grace period gets the full chat model back, then live updates, and keeps
   authoring.
 - A read-only browser that connects at any time gets the same model, read-only.
-- After the authoring session ends, its conversation stays visible read-only until the next
-  chat starts in this server. A server restart shows none of it.
+- A feature's chats are stored and come back after a restart, ended ones included.
+- A session outside a feature's chats stays readable after its end only in the tabs that were
+  open then, and a server restart shows none of it.
 
-The model is rebuilt from the transcript, the source of truth; the server keeps it in memory
-only as a cache.
+A chat with no session stays open. Its next message starts a new Claude session whose opening
+carries the earlier messages and Claude's final replies, cut to the opening's size budget, and
+says that the conversation continues after a planner restart, or after a pause when the grace
+period or a pressure run took the session.
+
+A live session's model is rebuilt from the transcript, the source of truth; the server keeps it
+in memory as a cache. A feature's chat also has its record in `solo/records.sqlite` (section 02),
+which is what an ended chat, and a chat after a restart, show.
 
 ## Crashes and kills
 
 - **The session process dies** outside Ending: the session goes Failed, the chat says so with
-  the last transcript activity, authoring is released only if the browser that started the chat
-  still holds it, and never while a pressure run holds it, and the documents keep what the session
-  recorded as it went. Nothing restarts automatically; the user starts a new chat, cold. A
-  failed summary session is reported to section 04's engine, which decides on a retry.
+  the last transcript activity, authoring is released when no session other than a background
+  session is live, and never while a pressure run holds it, and the documents keep what the
+  session recorded as it went. Nothing restarts automatically; the user's next message starts a
+  new session. A failed summary session is reported to section 04's engine, which decides on a
+  retry.
 - **The `loom plan` server dies** (a crash or `kill -9`): its sessions keep running in their own
   tmux servers. The next `loom plan` on the project reads `sessions/`, and for each record whose
-  process identity verifies as alive it delivers the closing message, waits within the same
-  10-minute bound, and tears the session down, before accepting any new chat. A record whose
+  process identity verifies as alive it tears a chat's session down at once, since the chat is
+  stored and its next message continues it; the chat says a restart interrupted it. It gives
+  every other such session the closing message, waits within the same 10-minute bound, and tears
+  it down. Until recovery returns, a message that needs a new session is refused as busy.
+  Undelivered messages of a chat are queued in it again and never also returned to a composer;
+  those of another session go back to the holder's composer. A record whose
   identity cannot be verified is left alone and its socket name printed; a destructive sweep
   reads missing evidence as "do not destroy" (`mistakes/tmux-backend.md`). (My call.) A
   pressure session gets no closing message: it is torn down at once, and the run is handled as
@@ -551,11 +608,17 @@ The server also sends these messages:
 | `kickoff`    | Taking-shape state parsed from the session's fenced `loom-kickoff` block           |
 | `draft_team` | Teammate tokens and assigned documents read from transcripts; no teammate chat    |
 
-Only the holding browser's connection may send the commands the bridge accepts: start a chat,
-send a message, withdraw a queued message, answer a permission request, interrupt, end the
-chat, confirm a kickoff name. The server rejects them from any other connection, except that while nobody holds
-authoring any browser may start a chat or send a message, and takes authoring by doing so
-(section 02).
+Only the holding browser's connection may send the commands the bridge accepts: post a message
+to a chat, start a session outside a feature's chats, send to it, withdraw a queued message,
+answer a permission request and its fetch choices, interrupt, end, confirm a kickoff name. The
+server rejects them from any other connection, except that while nobody holds authoring any
+browser may send a first message, and takes authoring by doing so (section 02).
+
+Every message and every control names its chat or its session; a kickoff's confirm names the
+kickoff's own session, which is never a chat's. A message sent by session id to a chat's session
+is refused with "Use the room's composer.". A message that names no session is refused with "This
+message names no session.", a control that names neither a chat nor a session with "no chat is
+running", and one that names both with "This command names both a chat and a session.".
 
 ## Out of scope for this section
 

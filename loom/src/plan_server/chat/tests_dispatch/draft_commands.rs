@@ -6,9 +6,7 @@ use std::fs;
 use serde_json::json;
 
 use super::super::drafts;
-use super::super::tests::{
-    browser, confirm_feature, hosted_kickoff, ok_result, wait_for, wait_until, Fixture,
-};
+use super::super::tests::{browser, hosted_kickoff, ok_result, wait_for, wait_until, Fixture};
 use super::super::ChatState;
 use super::drafts::{
     continue_cmd, discard_cmd, discard_files_cmd, draft_file, end_now, idle, set_aside_cmd,
@@ -101,8 +99,10 @@ fn continue_is_refused_while_another_chat_is_open_and_keeps_the_old_draft() {
 
     let result = f.command(&tab, continue_cmd(OLD));
 
-    assert_eq!(result["ok"], false, "{result}");
-    assert!(!result["error"].as_str().unwrap().is_empty());
+    assert_eq!(
+        result,
+        refused("A chat outside a feature is already open. End it first.")
+    );
     assert_eq!(
         fs::read(&old).unwrap(),
         before,
@@ -256,7 +256,10 @@ fn discard_of_a_draft_with_a_committed_file_removes_only_the_draft() {
 #[test]
 fn a_refused_delete_keeps_the_feature_reservation() {
     let (f, tab, s) = hosted_kickoff("ada");
-    assert_eq!(confirm_feature(&f, &tab, "fresh"), ok_result());
+    assert_eq!(
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
+        ok_result()
+    );
     f.bridge
         .end(&s.id, EndMode::Teardown, EndCause::Caller)
         .unwrap();
@@ -328,7 +331,7 @@ fn an_ended_session_is_finished_only_when_the_agent_asked() {
     block(&f, &s, &tab, json!({"name": "fresh", "problem": "P"}));
     idle(&f, &s);
     assert_eq!(
-        f.command(&tab, confirm(KickoffSize::Feature, "fresh")),
+        f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh")),
         ok_result()
     );
     let document = f.ctx.root().join("doc/product/fresh/index.md");
@@ -441,7 +444,7 @@ fn a_second_kickoff_cannot_confirm_a_name_another_draft_holds() {
     );
     let s = ready_proposal(&f, &tab, "kickoff");
 
-    let refusal = f.command(&tab, confirm(KickoffSize::Feature, "fresh"));
+    let refusal = f.command(&tab, confirm(&s.id, KickoffSize::Feature, "fresh"));
 
     assert_eq!(
         refusal,

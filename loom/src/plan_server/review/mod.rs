@@ -34,4 +34,6 @@ mod sections_tests;
 #[cfg(test)]
 mod setup_tests;
 #[cfg(test)]
+mod shared_tests;
+#[cfg(test)]
 mod suggest_tests;

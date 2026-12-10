@@ -11,7 +11,13 @@ pub struct PinnedFile {
     pub start_text: Option<String>,
     /// `None` when the turn deleted the file.
     pub end_hash: Option<String>,
+    /// A turn that ran beside this one changed the file too.
+    pub shared: bool,
 }
+
+/// Why a file two overlapping turns changed is not restored.
+const SHARED: &str =
+    "Another chat's turn ran while this file changed. Restore is not available for it.";
 
 /// The save boundary's result for the pinned text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +59,9 @@ pub fn restore_file(
 ) -> RestoreResult {
     if turn_running {
         return RestoreResult::Refused("a turn is running".to_owned());
+    }
+    if pin.is_some_and(|pin| pin.shared) {
+        return RestoreResult::Refused(SHARED.to_owned());
     }
     let texts = pin.and_then(|pin| pin.start_text.as_deref().zip(pin.end_hash.as_deref()));
     let Some((start_text, end_hash)) = texts else {

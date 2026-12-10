@@ -292,16 +292,14 @@ impl RunEnv {
     /// down, Codex with it.
     fn end_claude(&self, step: &ClaudeStep<'_>, id: &str, state: StepState) {
         let sessions = &self.runs.sessions;
-        let hosted = self.ctx.is_hosted().then(|| {
-            sessions
-                .chat_snapshot_of(id)
-                .map(|s| step_usage(&s, id))
-                .unwrap_or_default()
-        });
+        // Read before the teardown, which removes the session.
+        let usage = sessions
+            .chat_snapshot_of(id)
+            .map(|s| step_usage(&s, id))
+            .unwrap_or_default();
         if state != StepState::Done {
             self.teardown();
         }
-        let usage = hosted.unwrap_or_else(|| step_usage(&sessions.chat_snapshot(false), id));
         let (round, kind) = (step.round, &step.kind);
         self.publish(|view| view.finish_claude(round, kind, state, usage));
     }

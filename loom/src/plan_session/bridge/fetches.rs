@@ -121,7 +121,7 @@ impl Session {
             status,
             reason,
             answer.message.clone(),
-            step.rooms,
+            step.grants,
         );
         let deltas = self.mapper.add_server_item(shown);
         self.emit(deltas, step);

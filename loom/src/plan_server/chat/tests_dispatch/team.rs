@@ -10,7 +10,8 @@ use serde_json::{json, Value};
 use super::super::guidance::{FixedGuidance, GuidanceProvider};
 use super::super::lock;
 use super::super::tests::{browser, wait_for, wait_until, Fixture};
-use super::kickoff::{launch, offer};
+use super::kickoff::offer;
+use super::sessions::room_session;
 use super::{fixture, opening, received_frames, record_guidance, refused};
 use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::bridge::{BridgeEvent, EndCause, EndMode, StartRequest};
@@ -59,8 +60,7 @@ fn settle_metaplan(root: &std::path::Path) {
 #[test]
 fn draft_all_sections_scopes_only_the_missing_sections_and_enables_teams() {
     let f = team_fixture();
-    let tab = f.connect(&browser());
-    let s = launch(&f, &tab, "draft-all-sections", Some("demo"));
+    let s = room_session(&f, Some("draft-all-sections")).unwrap();
 
     assert_eq!(
         scope::load(&s.dir, &DocsRoot::default()).unwrap(),
@@ -82,8 +82,7 @@ fn draft_all_sections_scopes_only_the_missing_sections_and_enables_teams() {
 #[test]
 fn draft_all_plans_scopes_the_missing_plans_and_their_bundles() {
     let f = team_fixture();
-    let tab = f.connect(&browser());
-    let s = launch(&f, &tab, "draft-all-plans", Some("demo"));
+    let s = room_session(&f, Some("draft-all-plans")).unwrap();
 
     assert_eq!(
         scope::load(&s.dir, &DocsRoot::default()).unwrap(),
@@ -123,12 +122,11 @@ fn draft_all_requires_an_explicit_feature() {
 #[test]
 fn a_provider_accepting_an_unoffered_team_run_cannot_bypass_draft_run() {
     let f = fixture(false);
-    let tab = f.connect(&browser());
     record_guidance(&f);
 
-    let result = f.command(&tab, offer("draft-all-sections", Some("demo")));
+    let result = room_session(&f, Some("draft-all-sections"));
 
-    assert_eq!(result["ok"], false);
+    assert!(result.is_err());
     assert!(f.bridge.chat_session_id().is_none());
     assert!(f.ctx.authoring().holder().is_none());
 }
@@ -169,7 +167,7 @@ fn assert_team_replayed_after_chat(f: &Fixture, view: &Value) {
 fn team_events_publish_run_documents_replay_on_open_and_clear_with_the_session() {
     let f = team_fixture();
     let tab = f.connect(&browser());
-    let s = launch(&f, &tab, "draft-all-sections", Some("demo"));
+    let s = room_session(&f, Some("draft-all-sections")).unwrap();
     opening(&f, &s);
     f.spool(&s, "UserPromptSubmit", json!({"prompt": "opening"}));
     f.wait_state(&s, SessionState::Working);
@@ -196,7 +194,8 @@ fn team_events_publish_run_documents_replay_on_open_and_clear_with_the_session()
         .unwrap()
         .iter()
         .any(|event| { matches!(event, BridgeEvent::Team { id, .. } if *id == s.id) }));
-    assert_team_replayed_after_chat(&f, &view);
+    // A room's session replays no chat frame for the team view to follow.
+    assert!(f.connect(&browser()).opened.contains(&view));
 
     f.bridge
         .end(&s.id, EndMode::Teardown, EndCause::Caller)

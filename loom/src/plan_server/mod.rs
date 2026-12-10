@@ -16,6 +16,7 @@ pub mod concept;
 pub mod context;
 mod context_docs;
 mod context_hosted;
+mod context_solo;
 pub mod features;
 pub mod files;
 mod findings_sort;

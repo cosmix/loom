@@ -6,8 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use super::super::guidance::{FixedGuidance, GuidanceProvider};
-use super::super::tests::{browser, ok_result, start, wait_for, wait_until, Fixture, Tab};
+use super::super::tests::{browser, ok_result, start, wait_for, wait_until, Fixture};
 use super::refused;
+use crate::plan_server::authoring::Take;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::wire::chat::ChatCommand;
@@ -95,12 +96,16 @@ fn a_start_with_blank_text_and_no_offer_is_refused_and_launches_nothing() {
         );
     }
     let send = ChatCommand::Send {
+        session: None,
         client_id: Some("c1".into()),
         text: " ".into(),
         attachments: Vec::new(),
     };
-    // A send that would start a chat is refused too: `check_delivered` rejects a blank message.
-    assert_eq!(f.command(&tab, send), refused(InputRefusal::Empty));
+    // A send starts no chat: one that names no session is refused.
+    assert_eq!(
+        f.command(&tab, send),
+        refused("This message names no session.")
+    );
     assert!(f.ctx.authoring().holder().is_none());
     assert!(f.bridge.chat_session_id().is_none());
 }
@@ -133,21 +138,13 @@ fn a_replaced_provider_decides_which_offer_ids_start_a_chat() {
 
 /// A chat `other` reserved through the bridge, its guidance closure (the one `launch` builds)
 /// held inside the provider: the receiver hears it entered, the sender releases it.
-fn reserve_held(f: &Fixture, other: &Tab) -> (mpsc::Receiver<()>, mpsc::Sender<()>, Preparing) {
+fn reserve_held(f: &Fixture) -> (mpsc::Receiver<()>, mpsc::Sender<()>, Preparing) {
     let (entered_tx, entered) = mpsc::channel();
     let (release, release_rx) = mpsc::channel::<()>();
-    let (ctx, starter) = (Arc::clone(&f.ctx), other.conn.public_id.clone());
+    let ctx = Arc::clone(&f.ctx);
     let guidance = Box::new(move |dir: &SessionDir| {
         entered_tx.send(()).unwrap();
         release_rx.recv().unwrap();
-        let state = ctx.services().chat_state();
-        let id = dir
-            .path()
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        state.started(id, starter);
         FixedGuidance.authoring(&ctx, dir, None, None, None)
     });
     let request = StartRequest {
@@ -164,20 +161,22 @@ fn reserve_held(f: &Fixture, other: &Tab) -> (mpsc::Receiver<()>, mpsc::Sender<(
     (entered, release, preparing)
 }
 
-/// The finding's race, made deterministic: another tab of the same browser has reserved its
-/// chat and runs its guidance (the bridge does not name it the chat yet) while authoring is
-/// free, so this tab's start takes authoring and is refused. The refusal must not free the
-/// hold the preparing chat keeps until it ends.
+/// Another tab of the same browser has reserved its chat and runs its guidance: this tab's
+/// start is refused, and the refusal must not free the hold the browser has.
 #[test]
 fn a_start_refused_while_another_tabs_chat_prepares_keeps_authoring() {
     let f = Fixture::new(false);
     let holder = browser();
-    let (tab, other) = (f.connect(&holder), f.connect(&holder));
-    let (entered, release, preparing) = reserve_held(&f, &other);
+    let (tab, _other) = (f.connect(&holder), f.connect(&holder));
+    let (entered, release, preparing) = reserve_held(&f);
     entered.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert!(f.bridge.chat_session_id().is_none());
+    f.ctx.require_authoring(&holder, Take::TakeIfFree).unwrap();
 
-    assert_eq!(f.command(&tab, start()), refused("a chat is running"));
+    assert_eq!(
+        f.command(&tab, start()),
+        refused("A chat outside a feature is already open. End it first.")
+    );
+    assert_eq!(f.bridge.sessions().len(), 1, "no second session");
     assert!(
         f.ctx.authoring().is_holder(&holder),
         "the refusal freed authoring"
@@ -291,14 +290,14 @@ fn hold_flush(f: &Fixture, id: &str) -> (mpsc::Sender<()>, thread::JoinHandle<()
 fn a_chat_ending_while_its_browsers_next_chat_prepares_keeps_authoring() {
     let f = Fixture::new(false);
     let holder = browser();
-    let (tab, other) = (f.connect(&holder), f.connect(&holder));
+    let (tab, _other) = (f.connect(&holder), f.connect(&holder));
     let first = f.start(&tab);
     let (unflush, flushing) = hold_flush(&f, &first.id);
     let ended = f.bridge.end(&first.id, EndMode::Teardown, EndCause::Caller);
     assert!(ended.is_ok(), "{ended:?}");
     let listed = |id: &str| f.bridge.sessions().iter().any(|(listed, ..)| listed == id);
     wait_until("the first chat dropped", || !listed(&first.id));
-    let (entered, release, preparing) = reserve_held(&f, &other);
+    let (entered, release, preparing) = reserve_held(&f);
     entered.recv_timeout(Duration::from_secs(5)).unwrap();
 
     unflush.send(()).unwrap();

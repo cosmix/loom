@@ -1,8 +1,8 @@
-//! Hosted turn reservations. Queue claims, cancellations and slot changes share the session lock.
+//! Turn reservations in rooms mode. Queue claims, cancellations and slot changes share the session lock.
 
 use std::collections::{BTreeSet, VecDeque};
 
-use super::commands::Step;
+use super::commands::{Effect, Step};
 use super::session::{Inner, Phase, Session};
 use super::{Bridge, BridgeError, BridgeEvent};
 use crate::plan_server::hosted::oplog::{emit, OpEvent};
@@ -108,6 +108,12 @@ impl Session {
 
 impl Inner {
     pub(super) fn check_capacity(&self, kind: &SessionKind) -> Result<(), BridgeError> {
+        if let Some(reason) = self
+            .authoring_pause
+            .filter(|_| *kind == SessionKind::Authoring)
+        {
+            return Err(BridgeError::Busy(reason));
+        }
         let background = kind.is_background();
         if !background && self.rooms.is_some() {
             return Ok(());
@@ -184,7 +190,7 @@ impl Bridge {
             } else {
                 inner.chat.as_deref() == Some(id)
             };
-            let mut step = Step::new(chat, rooms);
+            let mut step = Step::new(chat, rooms, self.config.standing_host_grants);
             let mut gate = inner.rooms.as_mut().map(|rooms| &mut rooms.turn_gate);
             let result = f(session, &mut step, gate.as_deref_mut());
             session.settle(&mut step);
@@ -192,6 +198,8 @@ impl Bridge {
                 gate.settle(session);
             }
             inner.outbox.append(&mut step.out);
+            let ends = step.effects.iter();
+            inner.pins_ending += ends.filter(|e| matches!(e, Effect::EndPins { .. })).count();
             (result, step.effects)
         };
         Some((result, self.run_effects(id, effects)))

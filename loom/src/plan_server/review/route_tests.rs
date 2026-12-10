@@ -49,7 +49,7 @@ pub(super) fn served(files: &[(&str, &str)]) -> Result<(TempDir, RunningServer)>
     Ok((dir, server))
 }
 
-fn take_authoring(server: &RunningServer, cookie: &str) -> Result<()> {
+pub(super) fn take_authoring(server: &RunningServer, cookie: &str) -> Result<()> {
     let name = browser_cookie_name(server.local.port());
     let pair = cookie_pair(cookie, &name).context("bootstrap supplied a browser cookie")?;
     let (_, value) = pair.split_once('=').context("cookie has a value")?;

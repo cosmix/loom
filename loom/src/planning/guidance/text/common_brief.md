@@ -53,6 +53,9 @@ under the heading that covers the topic, as soon as the user settles it. Use pla
 words a reader without the chat understands; give the reason when it is not obvious.
 Leave nothing a later session needs only in this conversation.
 
+Another chat may change the same documents while this one works, so read a document again
+before changing it.
+
 A correction about the product is a decision: record it in the document it affects, even
 where another instruction says to record corrections as knowledge. The knowledge base takes
 facts about the code only.

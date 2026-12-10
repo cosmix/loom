@@ -1,4 +1,4 @@
-//! The hosted planner's SQLite records store.
+//! The planner's SQLite records store: the hosted one, and the solo planner's chats (`solo`).
 
 use std::fs;
 use std::io::ErrorKind;
@@ -20,6 +20,7 @@ pub mod deletion;
 pub mod nicknames;
 pub mod people;
 pub mod schema;
+pub(crate) mod solo;
 
 const DATABASE: &str = "records.sqlite";
 type Hook<T> = dyn Fn(&PlanContext, &T) + Send + Sync;
@@ -116,7 +117,7 @@ impl Records {
 }
 
 pub fn on_feature_deleted(ctx: &PlanContext, name: &'static str, hook: Box<Hook<str>>) {
-    if let Some(records) = Records::of(ctx) {
+    if let Some(records) = ctx.chat_records() {
         let mut hooks = records
             .feature_deleted_hooks
             .lock()
@@ -234,3 +235,5 @@ mod nicknames_tests;
 mod people_tests;
 #[cfg(test)]
 mod records_tests;
+#[cfg(test)]
+mod solo_contract_tests;

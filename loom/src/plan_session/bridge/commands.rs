@@ -20,6 +20,8 @@ use crate::process::ProcessIdentity;
 const MAX_QUEUED: usize = 20;
 const HOLDER_GONE: &str = "the chat is closing: its holder is away";
 const STOPPING: &str = "the server is stopping";
+/// The holder is present when a pressure run pauses the chats: never the holder-away text.
+pub(super) const PAUSING: &str = "the chat is pausing: a pressure run is starting";
 
 /// What a step queued for the listeners, in order.
 pub(super) enum Out {
@@ -50,15 +52,18 @@ pub(super) struct Step {
     /// The session is the chat session: its deltas are published.
     pub(super) chat: bool,
     pub(super) rooms: bool,
+    /// `BridgeConfig::standing_host_grants`: a fetch card may offer "Always allow <host>".
+    pub(super) grants: bool,
 }
 
 impl Step {
-    pub(super) fn new(chat: bool, rooms: bool) -> Self {
+    pub(super) fn new(chat: bool, rooms: bool, grants: bool) -> Self {
         Step {
             out: Vec::new(),
             effects: Vec::new(),
             chat,
             rooms,
+            grants,
         }
     }
 
@@ -117,6 +122,7 @@ impl Bridge {
                     let key = format!("{id}/{turn}");
                     let pinned = self.pins.as_ref().map(|pins| pins.end_turn(&key));
                     let pinned = pinned.unwrap_or_default();
+                    self.lock().pins_ending -= 1;
                     self.with_session(id, |session, step| session.finish_turn(&turn, pinned, step));
                 }
             }
@@ -345,12 +351,15 @@ impl Session {
         step: &mut Step,
     ) -> Result<Vec<String>, BridgeError> {
         let ended = matches!(self.state(), SessionState::Ended | SessionState::Failed);
-        if ended || !self.active() || matches!(self.phase, Phase::Preparing | Phase::TearingDown) {
+        // A preparing session takes the plan now; its launch is skipped and the driver tears
+        // it down once `ready` hands it over (`end_due` on an unlaunched session).
+        if ended || !self.active() || matches!(self.phase, Phase::TearingDown) {
             return Err(BridgeError::NotRunning);
         }
         let deny_new = match cause {
             EndCause::GraceExpired => Some((DenyReason::Holder, HOLDER_GONE)),
             EndCause::Draining => Some((DenyReason::ServerStopping, STOPPING)),
+            EndCause::Paused => Some((DenyReason::SessionEnded, PAUSING)),
             EndCause::Holder | EndCause::Caller | EndCause::Agent => None,
         };
         // A pressure session never gets a closing message: its final write is a teardown.
