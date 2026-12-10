@@ -170,7 +170,7 @@
 | [merge-in-operator-checkout](mistakes/merge-in-operator-checkout.md) |  | 77 |
 | [model-routing-delivery](mistakes/model-routing-delivery.md) | git private-index rebuild and ls-tree cwd gotchas from the index-only merge | 28 |
 | [native-macos-delivery](mistakes/native-macos-delivery.md) | macOS boundary delivery slips: lint scope, pinned fields, shared TMPDIR | 67 |
-| [parallel-worktree-shared-state](mistakes/parallel-worktree-shared-state.md) | Shared | 368 |
+| [parallel-worktree-shared-state](mistakes/parallel-worktree-shared-state.md) | Shared | 375 |
 | [phantom-merges](mistakes/phantom-merges.md) | Merges | 347 |
 | [pinned-literals-ledgers-and-wiring](mistakes/pinned-literals-ledgers-and-wiring.md) | Pins | 370 |
 | [plan-authoring](mistakes/plan-authoring.md) |  | 394 |

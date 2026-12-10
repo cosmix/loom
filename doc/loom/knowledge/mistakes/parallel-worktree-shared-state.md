@@ -366,3 +366,10 @@ One question catches the class: **was this path resolved through `main_project_r
 **Why:** the hook classifies a session by its working directory (`loom_cwd_worktree`), and an agent shell keeps the directory a compound command ends in.
 **Prevention:** an operator session inspects a stage worktree from a subshell, `(cd .worktrees/<stage-id> && <command>)`, or by path, and never ends a command inside it. `loom stage amend` and `loom stage retry` resolve the plan and stage files through the shared `.loom/work`, so they are correct from either directory; `loom knowledge` and anything else relative to the working directory are not.
 **Fix:** none in the tree. The session regained the main checkout when the merged stage's worktree was removed.
+
+## Committing Another Session's Edits Without Its Untracked Files
+
+**What happened:** to unblock a commit, the operator session committed another session's tracked edits to `loom/src/commands/verify_timing.rs`, which declares `mod verify_timing_iv_tests`. The module's file was still untracked, so main did not build until that session committed it. A plan started in between branched from the broken commit, and its stage blocked at the contract freeze.
+**Why:** the commit took the paths from `git status --short | rg -v '^\?\?'`, which hides untracked files, and the Linux build passed because the untracked file was present on disk.
+**Prevention:** before committing someone else's work, list untracked files beside the modified ones (`git status --short`) and check each new `mod` declaration against `git ls-files`. Never start `loom run` until a clean clone of HEAD builds, or until every untracked source file is accounted for.
+**Fix:** merge main into the stage branch once the file is committed, then `loom stage retry <stage> --context ...`.
