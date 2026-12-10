@@ -20,3 +20,13 @@
   height: 16px;
   margin-block-start: calc((var(--type-body) * var(--leading-body) - 16px) / 2);
 }
+
+/* A solo chat's three points stand in the line's place. */
+.chat-room-guide-points {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}

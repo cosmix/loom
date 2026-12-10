@@ -1,9 +1,11 @@
+import { useAtomValue } from "jotai";
 import { AtSign, PenLine } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { modifiedLabel } from "@/plan/home/standalone-order";
 import { mentionCountWords, mentionedBy, type ChatMention } from "./chat-mentions";
+import { roomAudienceAtom } from "./room-audience";
 import { RoomPeople } from "./room-people";
 import { RoomStateLabel } from "./room-state";
 import { Untrusted, visibleControls } from "./visible-controls";
@@ -48,17 +50,25 @@ const SENT_WORDS: Partial<Record<string, string>> = { file: "a file", findings: 
 /**
  * The quiet line of a row with no state to say: who ended an ended chat, else who spoke last and
  * what they said ("Dana: Can we split it?", "Claude: Done, see section 2"), else who started it.
- * A message of attachments only says what was sent, since it has no words.
+ * A message of attachments only says what was sent, since it has no words. A solo chat
+ * (`claude`) names no person: its own words stand alone, and a row with none has no line.
  */
-export function quietLine(row: ChatRow): string {
-  if (row.state === "ended" && row.ended_by) return "Ended by " + row.ended_by.display_name;
+export function quietLine(row: ChatRow, audience: "people" | "claude" = "people"): string {
+  const people = audience === "people";
+  if (people && row.state === "ended" && row.ended_by) {
+    return "Ended by " + row.ended_by.display_name;
+  }
   const said = row.last_message;
   if (said) {
-    const who = said.by_claude ? "Claude" : (said.author?.display_name ?? "Someone");
-    if (said.excerpt) return `${who}: ${said.excerpt}`;
-    if (said.attachment) return `${who} sent ${SENT_WORDS[said.attachment] ?? "a passage"}`;
+    const person = people ? (said.author?.display_name ?? "Someone") : null;
+    const who = said.by_claude ? "Claude" : person;
+    if (said.excerpt) return who === null ? said.excerpt : `${who}: ${said.excerpt}`;
+    if (said.attachment) {
+      const sent = SENT_WORDS[said.attachment] ?? "a passage";
+      return who === null ? `Sent ${sent}` : `${who} sent ${sent}`;
+    }
   }
-  return "Started by " + row.started_by.display_name;
+  return people ? "Started by " + row.started_by.display_name : "";
 }
 
 /**
@@ -68,18 +78,20 @@ export function quietLine(row: ChatRow): string {
  * named for a screen reader, whose row has no chat head beside it to name them.
  */
 function RowStatus({ row, grouped }: { row: ChatRow; grouped: boolean }) {
+  const audience = useAtomValue(roomAudienceAtom);
   const quiet = row.state === "idle" || (row.state === "ended" && grouped);
-  const names = row.people.map((person) => visibleControls(person.display_name));
+  const people = audience === "people" ? row.people : [];
+  const names = people.map((person) => visibleControls(person.display_name));
   return (
     <span className="chat-room-row-line chat-room-row-status">
       {quiet ? (
         <span className="chat-room-row-by">
-          <Untrusted text={quietLine(row)} />
+          <Untrusted text={quietLine(row, audience)} />
         </span>
       ) : (
         <RoomStateLabel state={row.state} />
       )}
-      <RoomPeople people={row.people} feature={row.feature} decorative />
+      <RoomPeople people={people} feature={row.feature} decorative />
       {names.length > 0 && <span className="sr-only">Here now: {listed.format(names)}</span>}
     </span>
   );
@@ -135,6 +147,8 @@ export function ChatListRow({
   grouped?: boolean;
   open: () => void;
 }) {
+  const people = useAtomValue(roomAudienceAtom) === "people";
+  const startedBy = "Started by " + visibleControls(row.started_by.display_name);
   return (
     <li
       className="chat-room-row"
@@ -146,7 +160,7 @@ export function ChatListRow({
         type="button"
         className="chat-room-row-choice"
         data-chat-row={row.id}
-        title={"Started by " + visibleControls(row.started_by.display_name)}
+        title={people ? startedBy : undefined}
         onClick={open}
       >
         <span className="chat-room-row-line">

@@ -56,17 +56,16 @@ function moveText(paths: string[], name: string, standalone: boolean): string {
 
 /**
  * Starts the move's chat and returns the route where its session shows: `/` mounts no chat panel,
- * so the dialog closing would otherwise leave nothing visibly changed. The chat belongs to the
- * destination feature when it exists, else to the whole project, which every panel shows, so the
- * first moved plan's page is where it is reached. Any other source is reached at its own document.
+ * so the dialog closing would otherwise leave nothing visibly changed. A move is a session that is
+ * no room: it names no feature and belongs to the whole project, which every panel shows. It is
+ * reached on the destination feature's page when that exists, else on the first moved plan's page;
+ * any other source is reached at its own document.
  */
 async function beginMove(store: Store, paths: string[], name: string, signal: AbortSignal) {
-  // The chat belongs to its destination. A new feature's name is refused as a start's owner until
-  // the move has written it, so that chat starts for the whole project.
   const known = store.get(featuresAtom).some((item) => item.feature === name);
   const plans = store.get(standaloneAtom);
   const standalone = paths.every((path) => plans.some((item) => item.path === path));
-  await startChat(store, null, moveText(paths, name, standalone), [], known ? name : undefined);
+  await startChat(store, null, moveText(paths, name, standalone));
   if (signal.aborted) return null;
   revealChat(store);
   if (known) return `/f/${encodeURIComponent(name)}`;

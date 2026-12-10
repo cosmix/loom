@@ -54,12 +54,20 @@ export function FetchChoices({
   const explained = useId();
   // A hosted planner's list belongs to its operator (`loom config`), so the card never edits it.
   const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
-  const host = chat === undefined && fetch.listable && !hosted ? fetch.host : null;
+  const host = fetch.listable && !hosted ? fetch.host : null;
   const allow = () =>
     chat === undefined
       ? allowSessionFetches(store, item.request_id)
       : sendChatCommand(store, {
           command: "allow_session_fetches",
+          chat,
+          request_id: item.request_id,
+        });
+  const allowHost = () =>
+    chat === undefined
+      ? allowFetchHost(store, item.request_id)
+      : sendChatCommand(store, {
+          command: "allow_fetch_host",
           chat,
           request_id: item.request_id,
         });
@@ -81,7 +89,7 @@ export function FetchChoices({
             busy={busy}
             shape="pill"
             describedBy={explained}
-            onClick={() => void send(() => allowFetchHost(store, item.request_id))}
+            onClick={() => void send(allowHost)}
           >
             Always allow <Untrusted text={host} />
           </DisabledReason>

@@ -14,6 +14,7 @@ import {
 } from "./model";
 import { item, mount } from "./transcript-test-kit";
 import { toWire } from "./wire-input-test-kit";
+import { sessionDeltaFrame } from "./session-frames-kit";
 
 const me = { public_id: "me", name: "Me" };
 const attachment: Attachment = {
@@ -67,12 +68,14 @@ function arrive(
       );
       rejectAllPending(h.store, CONNECTION_LOST, true);
     }
-    applyChatFrame(h.store, {
-      frame: "delta",
-      op: "item_replaced",
-      turn_id: h.store.get(snapshotAtom).turns[0]!.id,
-      item: { ...user, delivery },
-    });
+    applyChatFrame(
+      h.store,
+      sessionDeltaFrame({
+        op: "item_replaced",
+        turn_id: h.store.get(snapshotAtom).turns[0]!.id,
+        item: { ...user, delivery },
+      }),
+    );
   });
   return { ...h, sent: fake.sent };
 }

@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { startChat } from "@/plan/chat/commands";
 import { sessionAtom } from "@/plan/chat/model";
 import { noPanelRefusal, startError } from "@/plan/chat/offer-flow";
-import { isActiveSession } from "@/plan/chat/session-home";
+import type { RoomPost } from "@/plan/chat/room-posts";
+import { followUpPost, postFollowUp } from "@/plan/new/kickoff-follow-up";
 import { kickoffSessionAtom, waitForKickoffSession } from "@/plan/new/kickoff-state";
-import { PLAN_FOLLOW_UPS_ID } from "@/plan/new/follow-up-features";
 import { canAuthorAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import type { StarterDocument } from "./document-starter";
@@ -45,36 +45,55 @@ async function beginKickoff(
 }
 
 /**
- * A follow-up is a feature chat, not a kickoff: it never sets `kickoffSessionAtom` and waits for no
- * kickoff session, because `KickoffRoute` would move the tab to `/new?session=`.
+ * Why a kickoff is refused with a chat open, as the message to show; null when it may start. The
+ * form shows only while the route shows no session, so a chat open now is not on this screen and is
+ * not this screen's to end. The exception is this tab's own kickoff, whose snapshot has arrived and
+ * is about to replace the form: it is refused without a message.
  */
-async function beginWork(
-  store: Store,
-  work: Work,
-  text: string,
-  documents: PickedDocument[],
-  signal: AbortSignal,
-  onTimeout: () => void,
-) {
-  if (work.kind !== "follow-up") {
-    await beginKickoff(store, work.kind, text, documents, signal, onTimeout);
-    return;
-  }
-  const attachments = documents.map((document) => document.attachment);
-  await startChat(store, PLAN_FOLLOW_UPS_ID, text, attachments, work.feature);
+function kickoffRefusal(store: Store): { message: string | null } | null {
+  const message = noPanelRefusal(store);
+  if (message === null) return null;
+  const shown = store.get(sessionAtom)?.id;
+  const own = shown !== undefined && shown === store.get(kickoffSessionAtom);
+  return { message: own ? null : message };
 }
 
 /**
  * Starts a kickoff (`feature`, `plan`) or a Plan follow-ups chat for a picked feature. A follow-up
- * without a feature starts nothing; once its start command resolves `onFollowUp` gets the feature.
+ * is a feature chat, so it is a room post: it never sets `kickoffSessionAtom` and waits for no
+ * kickoff session, because `KickoffRoute` would move the tab to `/new?session=`. A session open
+ * elsewhere does not refuse it. A follow-up without a feature starts nothing; once the server
+ * accepts its post `onFollowUp` gets the feature and the chat.
  */
-export function useKickoffStart(onFollowUp?: (feature: string) => void) {
+export function useKickoffStart(onFollowUp?: (feature: string, chat: string) => void) {
   const store = useStore();
   const request = useRef<AbortController | null>(null);
   const sessionWait = useRef<AbortController | null>(null);
+  const followUp = useRef<RoomPost | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => () => sessionWait.current?.abort(), []);
+  const begin = async (
+    work: Work,
+    text: string,
+    documents: PickedDocument[],
+    signal: AbortSignal,
+  ) => {
+    if (work.kind !== "follow-up") {
+      await beginKickoff(store, work.kind, text, documents, signal, () => {
+        if (signal.aborted) return;
+        request.current = null;
+        setPending(false);
+        setError("The conversation did not start. Please try again.");
+      });
+      if (!signal.aborted) setError(null);
+      return;
+    }
+    const attachments = documents.map((document) => document.attachment);
+    followUp.current = followUpPost(followUp.current, work.feature, text, attachments);
+    const chat = await postFollowUp(store, followUp.current, signal);
+    if (chat !== null && !signal.aborted) onFollowUp?.(work.feature, chat);
+  };
   const start = async (
     kind: WorkKind,
     text: string,
@@ -84,12 +103,9 @@ export function useKickoffStart(onFollowUp?: (feature: string) => void) {
     const work = workOf(kind, feature);
     if (!work || request.current || !store.get(canAuthorAtom)) return;
     if (!text.trim() && !documents.length) return;
-    const current = store.get(sessionAtom);
-    if (isActiveSession(current)) {
-      // This form shows only while the route shows no session, so a chat open now is not on this
-      // screen and is not this screen's to end. The exception is this tab's own kickoff, whose
-      // snapshot has arrived and is about to replace the form.
-      if (current.id !== store.get(kickoffSessionAtom)) setError(noPanelRefusal(store));
+    const refusal = work.kind === "follow-up" ? null : kickoffRefusal(store);
+    if (refusal) {
+      if (refusal.message !== null) setError(refusal.message);
       return;
     }
     sessionWait.current?.abort();
@@ -99,15 +115,7 @@ export function useKickoffStart(onFollowUp?: (feature: string) => void) {
     setPending(true);
     setError(null);
     try {
-      await beginWork(store, work, text, documents, controller.signal, () => {
-        if (controller.signal.aborted) return;
-        request.current = null;
-        setPending(false);
-        setError("The conversation did not start. Please try again.");
-      });
-      if (controller.signal.aborted) return;
-      setError(null);
-      if (work.kind === "follow-up") onFollowUp?.(work.feature);
+      await begin(work, text, documents, controller.signal);
     } catch (cause) {
       if (!controller.signal.aborted) setError(startError(store, cause));
     } finally {

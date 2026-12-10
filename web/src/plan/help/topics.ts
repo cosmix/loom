@@ -105,10 +105,10 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
   {
     id: "chat",
     label: "Chat and sessions",
-    description: "Talk to a session, attach passages or files and answer permission requests.",
+    description: "Talk with Claude, attach passages or files and answer permission requests.",
     Icon: MessagesSquareIcon,
     intro:
-      "Sessions work on your documents while you chat; their tool use and changes appear inline. The chat panel stays beside the page on wide screens and opens from the header's Chat button on narrow ones. New chat starts nothing until you send your first message, a chat ends when you start another or leave the planner, and Stop sits beside Send while a turn runs. On a planner shared with others the chats on a feature are shared; Working together covers them.",
+      "Claude works on your documents while you chat, and its tool use and changes appear inline. The chat panel stays beside the page on wide screens and opens from the header's Chat button on narrow ones. A feature has several chats, each its own conversation with Claude. New chat starts nothing until you send your first message and leaves the other chats running, the Chats button lists them, an ended one stays readable, they come back after loom plan restarts, and Stop sits beside Send while a turn runs. Outside a feature, New chat asks to end a session you have written in before it starts another. On a planner shared with others the chats on a feature are shared; Working together covers them.",
     scenes: CHAT_SCENES,
     tips: CHAT_TIPS,
   },

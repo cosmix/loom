@@ -144,6 +144,11 @@
 
 /* ── Claude's turn ──────────────────────────────────────────────────────── */
 
+/* A solo message has no avatar, so no thread line hangs from one. */
+.chat-room-message[data-authorless][data-to-claude]:has(+ .chat-room-turn)::before {
+  content: none;
+}
+
 /* Claude's mark and name on the avatar's centre line; the reply under them. */
 .chat-room-turn-head {
   align-items: center;

@@ -137,5 +137,71 @@
     "client_id": "confirm-1",
     "size": "feature",
     "name": "alpha"
+  },
+  {
+    "command": "send",
+    "client_id": "session-1",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "text": "Keep the queue behavior.",
+    "attachments": []
+  },
+  {
+    "command": "confirm_kickoff",
+    "client_id": "session-2",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "size": "plan",
+    "name": "alpha"
+  },
+  {
+    "command": "withdraw",
+    "client_id": "session-3",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "queue_id": "5d879c71-ec7a-43a0-9905-2e12f28c4ecf"
+  },
+  {
+    "command": "permission",
+    "client_id": "session-4",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3",
+    "allow": true,
+    "note": null
+  },
+  {
+    "command": "allow_session_fetches",
+    "client_id": "session-5",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3"
+  },
+  {
+    "command": "allow_fetch_host",
+    "client_id": "session-6",
+    "session": "22222222-2222-4222-8222-222222222222",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3"
+  },
+  {
+    "command": "allow_fetch_host",
+    "client_id": "session-7",
+    "chat": "c1",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3"
+  },
+  {
+    "command": "ask_fetches_again",
+    "client_id": "session-8",
+    "session": "22222222-2222-4222-8222-222222222222"
+  },
+  {
+    "command": "ask_fetches_again",
+    "client_id": "session-9",
+    "chat": "c1"
+  },
+  {
+    "command": "interrupt",
+    "client_id": "session-10",
+    "session": "22222222-2222-4222-8222-222222222222"
+  },
+  {
+    "command": "end",
+    "client_id": "session-11",
+    "session": "22222222-2222-4222-8222-222222222222"
   }
 ]

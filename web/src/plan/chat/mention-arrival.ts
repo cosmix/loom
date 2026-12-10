@@ -52,6 +52,7 @@ function composing(store: Store, feature: string): boolean {
   return (
     draft.text !== "" ||
     draft.mentions.length > 0 ||
+    draft.attachments.length > 0 ||
     solo.text !== "" ||
     solo.attachments.length > 0
   );

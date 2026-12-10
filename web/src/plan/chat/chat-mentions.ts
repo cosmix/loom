@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 
 import type { Store } from "@/state/store";
+import { roomAudienceAtom } from "./room-audience";
 
 /**
  * The unread mentions of the signed-in person in one chat: how many, who wrote them and when the
@@ -17,6 +18,13 @@ export type ChatMention = {
 
 /** Every chat that holds an unread mention of the signed-in person. Fed by the inbox's data. */
 export const chatMentionsAtom = atom<ChatMention[]>([]);
+
+const NO_MENTIONS: ChatMention[] = [];
+
+/** The mentions the panel draws: none on a solo planner, whose chats name nobody. */
+export const shownMentionsAtom = atom((get) =>
+  get(roomAudienceAtom) === "people" ? get(chatMentionsAtom) : NO_MENTIONS,
+);
 
 /** How many unread mentions a feature's chats hold together: the Chat button's count. */
 export const mentionCountForFeatureAtom = atom((get) => {

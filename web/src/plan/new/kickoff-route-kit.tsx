@@ -82,7 +82,13 @@ export function chatSocket() {
     if (sent?.type !== "chat") throw new Error("Expected a chat command");
     receive({ frame: "result", client_id: sent.client_id, ok: error === null, error });
   };
-  return { socket: fake.socket, send: fake.send, receive, result };
+  const accept = (chat: string) => {
+    const sent = fake.sent.at(-1);
+    if (sent?.type !== "chat" || sent.command !== "post") throw new Error("Expected a room post");
+    const { client_id } = sent;
+    receive({ frame: "room", room: "accepted", chat, client_id, id: "message-1" });
+  };
+  return { socket: fake.socket, send: fake.send, receive, result, accept };
 }
 
 export function mount({

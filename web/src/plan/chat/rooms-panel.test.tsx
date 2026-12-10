@@ -162,11 +162,12 @@ it("asks before ending a room and names the person who ended it", () => {
   expect(screen.getByText("Ended by Dana")).toBeTruthy();
 });
 
-it("keeps room controls out of the solo panel", () => {
+it("draws the open chat's room panel on a solo planner too", async () => {
   const { fake } = seat("editor", false, room);
-  expect(screen.queryByText("Chats")).toBeNull();
-  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
-  expect(fake.sent).toEqual([]);
+  expect(await screen.findByText("Chats")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: row.name })).toBeTruthy();
+  expect(fake.sent).toContainEqual({ type: "chat", command: "open", chat: row.id });
+  expect(fake.sent).toContainEqual({ type: "chat", command: "list", feature: row.feature });
 });
 
 it("shows recorded messages by author and omits withdrawn and returned messages", async () => {

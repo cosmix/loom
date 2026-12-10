@@ -15,8 +15,10 @@ import { UPLOAD_ACCEPT } from "@/plan/attachments/upload";
 import { Popover, PopoverContent } from "@/plan/header/popover";
 import { canAuthorAtom, hostedStoppingReasonAtom } from "@/plan/state/atoms";
 import { useTakeFiles } from "./composer-hooks";
-import { ATTACHMENT_LIMIT_NOTE, draftAtom, MAX_ATTACHMENTS } from "./drafts";
+import { ATTACHMENT_LIMIT_NOTE, MAX_ATTACHMENTS } from "./drafts";
 import { RoomDocumentPicker } from "./room-attach-document";
+import { roomAudienceAtom } from "./room-audience";
+import { roomDraftAtom, type RoomTarget } from "./room-drafts";
 
 const UPLOAD_LIMITS = "PNG, JPEG, GIF, WebP, PDF, text or Markdown, up to 10 MiB each";
 const UPLOAD_ROLE_NOTE = "Editors and owners can upload files";
@@ -55,10 +57,12 @@ function AttachChoice({
 
 /** The menu's two choices. At the attachment cap both are off and say so. */
 function AttachMenu({
+  target,
   onUpload,
   onDocuments,
   onCloseAutoFocus,
 }: {
+  target: RoomTarget;
   onUpload: () => void;
   onDocuments: () => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -67,7 +71,7 @@ function AttachMenu({
   // Not only a role: the hosted server stopping turns uploads off too. That reason, not
   // authorBlockReasonAtom's generic role sentence, which would hide this note's role names.
   const uploadOff = useAtomValue(hostedStoppingReasonAtom) ?? UPLOAD_ROLE_NOTE;
-  const full = useAtomValue(draftAtom).attachments.length >= MAX_ATTACHMENTS;
+  const full = useAtomValue(roomDraftAtom(target)).attachments.length >= MAX_ATTACHMENTS;
   return (
     <DropdownMenu.Portal>
       <DropdownMenu.Content
@@ -121,8 +125,14 @@ function AttachButton(props: ComponentProps<typeof Button>) {
 }
 
 /** The hidden file input the upload choice opens: the solo composer's types, several at once. */
-function FilePicker({ ref }: { ref: RefObject<HTMLInputElement | null> }) {
-  const take = useTakeFiles();
+function FilePicker({
+  ref,
+  target,
+}: {
+  ref: RefObject<HTMLInputElement | null>;
+  target: RoomTarget;
+}) {
+  const take = useTakeFiles(target);
   return (
     <input
       ref={ref}
@@ -142,10 +152,13 @@ function FilePicker({ ref }: { ref: RefObject<HTMLInputElement | null> }) {
 /**
  * The room composer's Attach button and its menu: a file from this computer (the solo upload
  * path, so the same types, size limit and chips) or a document of this project, picked from a
- * searchable list. Either adds a chip to the draft. The file input and the document list stand
- * outside the menu, so an upload or a pick outlives it.
+ * searchable list. Either adds a chip to `target`'s draft. The file input and the document list
+ * stand outside the menu, so an upload or a pick outlives it. A solo browser that does not hold
+ * authoring writes nothing, so its button is off.
  */
-export function RoomAttach() {
+export function RoomAttach({ target }: { target: RoomTarget }) {
+  const writes = useAtomValue(canAuthorAtom);
+  const off = useAtomValue(roomAudienceAtom) === "claude" && !writes;
   const [picking, setPicking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -155,11 +168,12 @@ export function RoomAttach() {
     <Popover open={picking} onOpenChange={setPicking}>
       <DropdownMenu.Root>
         <PopoverPrimitive.Anchor asChild>
-          <DropdownMenu.Trigger asChild>
-            <AttachButton ref={trigger} />
+          <DropdownMenu.Trigger asChild disabled={off}>
+            <AttachButton ref={trigger} disabled={off} />
           </DropdownMenu.Trigger>
         </PopoverPrimitive.Anchor>
         <AttachMenu
+          target={target}
           onUpload={() => input.current?.click()}
           onDocuments={() => {
             toPicker.current = true;
@@ -182,9 +196,9 @@ export function RoomAttach() {
           trigger.current?.focus();
         }}
       >
-        <RoomDocumentPicker onDone={() => setPicking(false)} />
+        <RoomDocumentPicker target={target} onDone={() => setPicking(false)} />
       </PopoverContent>
-      <FilePicker ref={input} />
+      <FilePicker ref={input} target={target} />
     </Popover>
   );
 }

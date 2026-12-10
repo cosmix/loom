@@ -42,14 +42,20 @@ export async function uploadFiles(files: File[], room: number): Promise<UploadBa
   return batch;
 }
 
-/** Uploads into the chat's chip list and records progress and refusals in `uploadStatusAtom`. */
-export async function attachFiles(store: Store, files: File[], room: number): Promise<void> {
+/**
+ * Uploads into a chip list and records progress and refusals in `uploadStatusAtom`. `add` puts
+ * each stored file where the caller chose before the upload began; the session composer's list
+ * otherwise.
+ */
+export async function attachFiles(
+  store: Store,
+  files: File[],
+  room: number,
+  add: (file: FileDraft) => void = (file) => store.set(addAttachmentAtom, file),
+): Promise<void> {
   store.set(uploadStatusAtom, (status) => ({ busy: status.busy + files.length, problems: [] }));
   const { uploaded, problems } = await uploadFiles(files, room);
-  for (const file of uploaded) {
-    const draft: FileDraft = { kind: "file", ...file };
-    store.set(addAttachmentAtom, draft);
-  }
+  for (const file of uploaded) add({ kind: "file", ...file });
   store.set(uploadStatusAtom, (status) => ({ busy: status.busy - files.length, problems }));
 }
 

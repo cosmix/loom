@@ -8,14 +8,14 @@ import { MentionList } from "@/plan/mentions/mention-list";
 import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { useMentions } from "@/plan/mentions/use-mentions";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { canAuthorAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { PendingChips } from "./chips";
 import { useClearFocusRequest, useComposerBox, useFileIntake } from "./composer-hooks";
 import { ContextLine } from "./context-line";
-import { draftAtom } from "./drafts";
-import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
+import { roomAudienceAtom } from "./room-audience";
 import { RoomAttach } from "./room-attach";
+import { RoomChips } from "./room-chips";
+import { roomDraftAtom, roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { useRoomSend } from "./room-send";
 import { RoomStop } from "./room-stop";
 import { reportRoomTyping } from "./room-typing";
@@ -27,6 +27,8 @@ const PLACEHOLDER = {
   claude: "Message Claude. @name writes to a person instead",
   people: "Message everyone here. @claude asks Claude, @name mentions a person",
 };
+/** A solo chat has one author, and every message of it is for Claude. */
+const SOLO_PLACEHOLDER = "Message Claude";
 const CLAUDE_WILL_ANSWER = "Claude will answer in this chat";
 
 type Submission = ReturnType<typeof useRoomSend>;
@@ -40,7 +42,7 @@ type RoomBoxProps = RoomInputProps & {
 /** The draft's words and the two ways they change: typing, and a mention picked from the list. */
 function useDraftText(target: RoomTarget) {
   const store = useStore();
-  const { text } = roomDraft(useAtomValue(roomDraftsAtom), target);
+  const { text } = useAtomValue(roomDraftAtom(target));
   return {
     text,
     /** A picked person whose name left the text is no longer mentioned. */
@@ -66,21 +68,27 @@ function RoomMessageBox({ chat, canAddress, target, submission, foot }: RoomBoxP
   const { text } = draft;
   const field = useComposerBox(text);
   useClearFocusRequest();
+  // A solo chat has no people to name and none to tell that its author types.
+  const solo = useAtomValue(roomAudienceAtom) === "claude";
+  const writes = useAtomValue(canAuthorAtom);
   const mentions = useMentions({
     field,
     text,
     claude: canAddress,
+    disabled: solo,
     side: "top",
     onPick: draft.mention,
   });
+  const hosted = submission.withClaude ? PLACEHOLDER.claude : PLACEHOLDER.people;
   return (
     <div className="chat-composer-line chat-room-field">
       <textarea
         ref={field}
         aria-label="Message"
-        placeholder={submission.withClaude ? PLACEHOLDER.claude : PLACEHOLDER.people}
+        placeholder={solo ? SOLO_PLACEHOLDER : hosted}
         aria-describedby={foot}
-        {...mentions.fieldProps}
+        disabled={solo && !writes}
+        {...(solo ? {} : mentions.fieldProps)}
         className="chat-composer-field font-sans"
         rows={2}
         value={text}
@@ -88,7 +96,7 @@ function RoomMessageBox({ chat, canAddress, target, submission, foot }: RoomBoxP
           const { value } = event.currentTarget;
           draft.type(value);
           mentions.sync(event.currentTarget);
-          if (chat && value.trim()) reportRoomTyping(store, chat.id);
+          if (!solo && chat && value.trim()) reportRoomTyping(store, chat.id);
         }}
         onKeyDown={(event) => {
           if (mentions.onKeyDown(event)) return;
@@ -97,7 +105,7 @@ function RoomMessageBox({ chat, canAddress, target, submission, foot }: RoomBoxP
           if (!submission.reason) submission.send();
         }}
       />
-      <MentionList menu={mentions} />
+      {!solo && <MentionList menu={mentions} />}
     </div>
   );
 }
@@ -125,11 +133,24 @@ function RoomRetries({ submission }: { submission: Submission }) {
 }
 
 /**
- * The fine lines under the box. The first is Send's reason while it is blocked; else, when the
- * message is for Claude, that Claude will answer; else the keys. Then what the message shares.
+ * The fine lines under the box. The first is Send's reason while it is blocked; else, when a
+ * message among people is for Claude, that Claude will answer; else the keys. Then what the message
+ * shares with the chat's people.
  */
-function RoomFoot({ id, reason, asks }: { id: string; reason: string | null; asks: boolean }) {
-  const sharesFiles = useAtomValue(draftAtom).attachments.some((item) => item.kind === "file");
+function RoomFoot({
+  id,
+  target,
+  reason,
+  asks,
+}: {
+  id: string;
+  target: RoomTarget;
+  reason: string | null;
+  asks: boolean;
+}) {
+  const solo = useAtomValue(roomAudienceAtom) === "claude";
+  const attached = useAtomValue(roomDraftAtom(target)).attachments;
+  const sharesFiles = !solo && attached.some((item) => item.kind === "file");
   return (
     <div className="chat-composer-foot">
       <p
@@ -146,21 +167,22 @@ function RoomFoot({ id, reason, asks }: { id: string; reason: string | null; ask
 }
 
 /**
- * The tools under the text: Attach at the start and Send at the end, with Stop for everyone right
- * before Send while the chat's turn runs. Send says what pressing it
- * does: "Ask Claude" when the message is for Claude (`asks`: it says `@claude`, is a slash
- * command, or continues the sender's conversation with Claude), "Send" for a message to the people
- * here. Its reason, when blocked, is the foot line.
+ * The tools under the text: Attach at the start and Send at the end, with the Stop button right
+ * before Send while the chat's turn runs. Among people Send says what pressing it does: "Ask
+ * Claude" when the message is for Claude (`asks`: it says `@claude`, is a slash command, or
+ * continues the sender's conversation with Claude), "Send" for a message to the people here.
+ * Where every message is for Claude it says "Send". Its reason, when blocked, is the foot line.
  */
 function RoomTools({
   chat,
+  target,
   submission,
   foot,
   asks,
-}: Pick<RoomBoxProps, "chat" | "submission" | "foot"> & { asks: boolean }) {
+}: Pick<RoomBoxProps, "chat" | "target" | "submission" | "foot"> & { asks: boolean }) {
   return (
     <div className="chat-composer-actions chat-room-tools">
-      <RoomAttach />
+      <RoomAttach target={target} />
       {chat && <RoomStop chat={chat} />}
       <DisabledReason
         reason={submission.reason}
@@ -182,9 +204,11 @@ function RoomTools({
  */
 function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
   const submission = useRoomSend(chat, target);
-  const { dragging, ...intake } = useFileIntake();
+  const { dragging, ...intake } = useFileIntake(target);
   const foot = useId();
-  const { asks } = submission;
+  // Where every message is for Claude, saying so on Send and under the box adds nothing.
+  const solo = useAtomValue(roomAudienceAtom) === "claude";
+  const asks = !solo && submission.asks;
   return (
     <div className="chat-composer-input">
       <div
@@ -194,7 +218,7 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
       >
         <div className="chat-composer-attached">
           <ContextLine />
-          <PendingChips />
+          <RoomChips target={target} />
         </div>
         <RoomMessageBox
           chat={chat}
@@ -203,7 +227,7 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
           submission={submission}
           foot={foot}
         />
-        <RoomTools chat={chat} submission={submission} foot={foot} asks={asks} />
+        <RoomTools chat={chat} target={target} submission={submission} foot={foot} asks={asks} />
         {dragging && (
           <p className="chat-drop-target">
             <Paperclip size={16} aria-hidden="true" />
@@ -211,21 +235,21 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
           </p>
         )}
       </div>
-      <RoomFoot id={foot} reason={submission.reason} asks={asks} />
+      <RoomFoot id={foot} target={target} reason={submission.reason} asks={asks} />
       <RoomRetries submission={submission} />
     </div>
   );
 }
 
-/** Whether the reader gets a composer here: a hosted chat that has not ended, for a role that may post. */
+/**
+ * Whether the reader gets a composer here: for a chat that has not ended. Among people it needs a
+ * role that may post; a solo browser always gets one, off while another holds authoring.
+ */
 export function useRoomComposerShown(chat: ChatRow | null, feature: string): boolean {
-  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  const solo = useAtomValue(roomAudienceAtom) === "claude";
   const role = useAtomValue(roleForFeatureAtom)(feature);
-  return (
-    Boolean(hosted) &&
-    chat?.state !== "ended" &&
-    (canEditRole(role) || (chat !== null && role === "commenter"))
-  );
+  if (chat?.state === "ended") return false;
+  return solo || canEditRole(role) || (chat !== null && role === "commenter");
 }
 
 export function RoomComposer({ chat, feature }: { chat: ChatRow | null; feature: string }) {

@@ -11,6 +11,7 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
 import { ChatPanel } from "./panel";
+import { sessionSnapshotFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 
@@ -41,7 +42,10 @@ function hello(): Obj {
 function idleSnapshot(turns: Obj[] = []): Obj {
   const base = structuredClone(snapshotFixture);
   const session = { ...base.session, state: "idle", holder: helloFixture.you.name, queued: 0 };
-  return { ...base, type: "chat", frame: "snapshot", session, turns, queue: [], previous: null };
+  return {
+    type: "chat",
+    ...sessionSnapshotFrame({ ...base, session, turns, queue: [], previous: null }),
+  };
 }
 
 /** A background frame of the fixture, its tasks replaced when `tasks` is given. */

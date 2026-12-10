@@ -8,7 +8,7 @@ import { LoadState } from "@/plan/ui/load-state";
 import { ChatListEmpty } from "./chat-list-empty";
 import { ChatListRow, DraftLine, PlaceRow } from "./chat-list-row";
 import { PendingTray } from "./chat-list-tray";
-import { chatMentionsAtom, unseenMentions, type ChatMention } from "./chat-mentions";
+import { shownMentionsAtom, unseenMentions, type ChatMention } from "./chat-mentions";
 import { STATE_NAME } from "./chat-state-glyph";
 import { focusComposerAtom } from "./composer-hooks";
 import { useSessionTitle } from "./panel-head";
@@ -196,7 +196,7 @@ function ListFoot(props: { feature: string; rows: ChatRow[] | undefined; explain
  */
 export function ChatList({ feature }: { feature: string }) {
   const rows = useAtomValue(roomListsAtom).get(feature);
-  const mentions = unseenMentions(useAtomValue(chatMentionsAtom), feature, null);
+  const mentions = unseenMentions(useAtomValue(shownMentionsAtom), feature, null);
   const outranked = !canEditRole(useAtomValue(roleForFeatureAtom)(feature));
   const root = useRef<HTMLDivElement>(null);
   useListFocus(root);

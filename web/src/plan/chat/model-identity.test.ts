@@ -22,6 +22,7 @@ import {
 } from "./model";
 import { sameMessage } from "./model-identity";
 import { toWire } from "./wire-input-test-kit";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 const initial = chatSnapshotSchema.parse(snapshotFixture);
 type UserItem = Extract<Item, { type: "user" }>;
@@ -56,15 +57,13 @@ const queuedYes = { id: "q", first_line: "yes", text: "yes" };
 function seed(store: Store, items: Item[]): void {
   const turn = { ...initial.turns[0], items };
   const snapshot = { ...initial, turns: [turn], queue: [], previous: null };
-  applyChatFrame(store, { frame: "snapshot", ...snapshot });
+  applyChatFrame(store, sessionSnapshotFrame(snapshot));
 }
 function deliver(store: Store, item: UserItem): void {
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "item_added",
-    turn_id: initial.turns[0].id,
-    item,
-  });
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({ op: "item_added", turn_id: initial.turns[0].id, item }),
+  );
 }
 function lose(store: Store, text: string, attachments: AttachmentInput[] = []): void {
   registerPending(store, "lost", { text, attachments }).catch(() => {});
@@ -115,7 +114,7 @@ it("a delivered message with other attachments does not confirm an entry", () =>
 
   deliver(store, user({ attachments: [attached({ path: "doc/x.md" })] }));
   deliver(store, user({ id: "v", attachments: [attached({ path: "doc/y.md", lines: [8, 9] })] }));
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
 
   deliver(store, user({ id: "w", attachments: [attached({ path: "doc/y.md" })] }));
@@ -126,7 +125,7 @@ it("a queued message confirms an entry without attachments only", () => {
   const store = createStore();
   seed(store, []);
   lose(store, "yes");
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });
 
@@ -209,7 +208,7 @@ it("a lost send the server queued is listed in the queue strip only", () => {
   lostWithAttachment(store);
   expect(store.get(composerUnconfirmedAtom)).toHaveLength(1);
 
-  applyChatFrame(store, { frame: "snapshot", ...initial, turns: [], queue: [queuedYes] });
+  applyChatFrame(store, sessionSnapshotFrame({ ...initial, turns: [], queue: [queuedYes] }));
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
   expect(store.get(composerUnconfirmedAtom)).toEqual([]);
 });
@@ -217,7 +216,7 @@ it("a lost send the server queued is listed in the queue strip only", () => {
 it("a queued text that was already waiting when the send was issued does not hide it", () => {
   const store = createStore();
   seed(store, []);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   lose(store, "yes", [wire(attached())]);
   expect(store.get(composerUnconfirmedAtom)).toHaveLength(1);
 });
@@ -225,17 +224,17 @@ it("a queued text that was already waiting when the send was issued does not hid
 it("withdrawing a queued lost send drops its entry", () => {
   const store = createStore();
   lostWithAttachment(store);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });
 
 it("a queue returned by an interrupt drops the entry and refills the composer", () => {
   const store = createStore();
   lostWithAttachment(store);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   markInterruptPending(store, "stop");
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [] }));
   applyChatFrame(store, { frame: "queue_returned", texts: ["yes"] });
   expect(store.get(queueReturnedAtom)).toEqual(["yes"]);
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
@@ -244,19 +243,19 @@ it("a queue returned by an interrupt drops the entry and refills the composer", 
 it("the sent item of a queued lost send confirms its entry", () => {
   const store = createStore();
   lostWithAttachment(store);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   expect(store.get(composerUnconfirmedAtom)).toEqual([]);
 
   deliver(store, user({ id: "s-1", attachments: [attached()] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
 });
 
 it("a lost send that was never queued stays when the queue is empty", () => {
   const store = createStore();
   lostWithAttachment(store);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [] }));
   expect(store.get(composerUnconfirmedAtom)).toHaveLength(1);
 });
 
@@ -319,20 +318,24 @@ it("the raw, server-resolved and delivered forms of a quote are one message", ()
 it("an earlier copy leaving the queue does not make a queued lost send look unqueued", () => {
   const store = createStore();
   seed(store, []);
-  applyChatFrame(store, {
-    frame: "delta",
-    op: "queue",
-    queue: [{ id: "q1", first_line: "continue", text: "continue" }],
-  });
+  applyChatFrame(
+    store,
+    sessionDeltaFrame({
+      op: "queue",
+      queue: [{ id: "q1", first_line: "continue", text: "continue" }],
+    }),
+  );
   lose(store, "continue", [wire(attached())]);
 
   // The first 'continue' is delivered during the outage; the server queued the send as q2.
-  applyChatFrame(store, {
-    frame: "snapshot",
-    ...initial,
-    turns: [],
-    queue: [{ id: "q2", first_line: "continue", text: "continue" }],
-  });
+  applyChatFrame(
+    store,
+    sessionSnapshotFrame({
+      ...initial,
+      turns: [],
+      queue: [{ id: "q2", first_line: "continue", text: "continue" }],
+    }),
+  );
   expect(store.get(unconfirmedSendsAtom)).toHaveLength(1);
   expect(store.get(composerUnconfirmedAtom)).toEqual([]);
 });
@@ -340,11 +343,11 @@ it("an earlier copy leaving the queue does not make a queued lost send look unqu
 it("a queued lost send delivered in the server's order leaves no entry behind", () => {
   const store = createStore();
   lostWithAttachment(store);
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [queuedYes] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [queuedYes] }));
   expect(store.get(composerUnconfirmedAtom)).toEqual([]);
 
   // next_delivery publishes the queue pop before it adds the s- item.
-  applyChatFrame(store, { frame: "delta", op: "queue", queue: [] });
+  applyChatFrame(store, sessionDeltaFrame({ op: "queue", queue: [] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);
   deliver(store, user({ id: "s-1", attachments: [attached()] }));
   expect(store.get(unconfirmedSendsAtom)).toEqual([]);

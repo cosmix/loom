@@ -56,9 +56,9 @@ export function elsewhereRefusal(home: SessionHome): string {
  * reads as here on every screen that has a panel.
  */
 export function noPanelRefusal(store: Store): string | null {
-  if (!isActiveSession(store.get(sessionAtom))) return null;
   const elsewhere = store.get(elsewhereSessionAtom);
-  return elsewhere ? elsewhereRefusal(elsewhere) : "Finish the open chat first.";
+  if (elsewhere) return elsewhereRefusal(elsewhere);
+  return isActiveSession(store.get(sessionAtom)) ? "Finish the open chat first." : null;
 }
 
 /**
@@ -126,7 +126,7 @@ export function startError(store: Store, error: unknown): string {
 }
 
 /**
- * Starts a chat from an offer for every registered offer handler. With a chat running on this
+ * Starts a chat from an offer that is no feature room's (`chooseRoomOffer` takes those). With a chat running on this
  * screen it asks first, ends it and waits for it to be over; with one running elsewhere it refuses
  * without asking. A refusal is shown in the panel; where there is no side panel a start opens the
  * sheet so the message is never hidden. One start runs at a time.

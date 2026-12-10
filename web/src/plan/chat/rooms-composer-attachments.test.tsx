@@ -11,7 +11,7 @@ import { treeAtom } from "@/plan/files/atoms";
 import { featureRolesAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import { planSocketAtom, serverInfoAtom, stoppingAtom, youAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
-import { draftAtom } from "./drafts";
+import { roomDraft, roomDraftsAtom } from "./room-drafts";
 import { ChatPanel } from "./panel";
 import { installPanelLifecycle, storeFor } from "./panel-test-kit";
 import { roomSnapshotAtom } from "./room-model";
@@ -62,6 +62,10 @@ const room: RoomSnapshot = {
 };
 
 installPanelLifecycle();
+
+/** The attachments of the open chat's draft: what its next post carries. */
+const drafted = (store: ReturnType<typeof storeFor>) =>
+  roomDraft(store.get(roomDraftsAtom), { feature: "demo", chat: "room" }).attachments;
 
 /** Dana, an editor of demo, on a hosted server. */
 function hostedStore() {
@@ -129,9 +133,7 @@ it("uploads the files picked from this computer and says the chat can open them"
 
   const file = new File(["hello"], "notes.txt", { type: "text/plain" });
   fireEvent.change(picker, { target: { files: [file] } });
-  await waitFor(() =>
-    expect(store.get(draftAtom).attachments).toEqual([{ kind: "file", ...upload }]),
-  );
+  await waitFor(() => expect(drafted(store)).toEqual([{ kind: "file", ...upload }]));
   expect(String(fetchMock.mock.calls.at(-1)?.[0])).toBe("/api/attachments?name=notes.txt");
   const pending = within(panel.getByRole("group", { name: "Pending attachments" }));
   expect(pending.getByText("notes.txt")).toBeTruthy();
@@ -148,7 +150,7 @@ it("refuses a file over the upload limit before sending it", async () => {
   Object.defineProperty(big, "size", { value: 10 * 1024 * 1024 + 1 });
   fireEvent.change(picker, { target: { files: [big] } });
   expect(await panel.findByText("big.pdf is over the 10 MiB limit.")).toBeTruthy();
-  expect(store.get(draftAtom).attachments).toEqual([]);
+  expect(drafted(store)).toEqual([]);
   expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/attachments"))).toBe(
     false,
   );
@@ -177,9 +179,9 @@ it("attaches a project document picked from the searchable list", async () => {
   expect(match.textContent).toContain("doc/notes.md");
 
   fireEvent.click(match);
-  await waitFor(() => expect(store.get(draftAtom).attachments).toHaveLength(1));
+  await waitFor(() => expect(drafted(store)).toHaveLength(1));
   expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("/api/doc?path=");
-  expect(store.get(draftAtom).attachments[0].kind).toBe("source");
+  expect(drafted(store)[0].kind).toBe("source");
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Attach a project document" })).toBeNull(),
   );
@@ -224,7 +226,7 @@ it("drops a document still loading when the picker is closed, and adds no chip",
     finish(Response.json(docFixture));
     await slow;
   });
-  expect(store.get(draftAtom).attachments).toEqual([]);
+  expect(drafted(store)).toEqual([]);
 });
 
 it("tells a commenter why the upload choice is off and keeps the document choice", async () => {

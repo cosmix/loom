@@ -3,6 +3,7 @@ import { useId } from "react";
 
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { StartChatButton, useMayStartChat } from "./chat-bar";
+import { roomAudienceAtom } from "./room-audience";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
 import { ClaudeAvatar } from "./room-people";
 import "./chat-list-empty.css";
@@ -63,6 +64,7 @@ function NextStep({ feature }: { feature: string }) {
  */
 export function ChatListEmpty({ feature }: { feature: string }) {
   const heading = useId();
+  const people = useAtomValue(roomAudienceAtom) === "people";
   return (
     <section className="chat-list-empty" aria-labelledby={heading}>
       <div className="chat-list-empty-stop">
@@ -70,16 +72,23 @@ export function ChatListEmpty({ feature }: { feature: string }) {
         <h3 id={heading} className="chat-empty-title">
           No chats yet
         </h3>
-        <p>
-          Chats here are shared with everyone on this feature. <strong>@name</strong> brings a
-          person in.
-        </p>
+        {people && (
+          <p>
+            Chats here are shared with everyone on this feature. <strong>@name</strong> brings a
+            person in.
+          </p>
+        )}
       </div>
       <div className="chat-list-empty-stop">
         <ClaudeAvatar feature={feature} />
         <p>
-          Claude answers your messages. In talk between people, <strong>@claude</strong> asks
-          Claude.
+          Claude answers your messages.
+          {people && (
+            <>
+              {" "}
+              In talk between people, <strong>@claude</strong> asks Claude.
+            </>
+          )}
         </p>
       </div>
       <div className="chat-list-empty-next">

@@ -1,14 +1,15 @@
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { apiGet } from "@/plan/api/client";
 import { docViewSchema, type TreeEntry } from "@/plan/api/schema-files";
-import { addAttachmentAtom } from "@/plan/attachments";
 import { docAttachment } from "@/plan/attachments/doc-attachment";
 import { docRel } from "@/plan/files/address";
 import { treeAtom } from "@/plan/files/atoms";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { BusyText } from "@/plan/ui/busy-text";
+import { attachTo } from "./attach-target";
+import type { RoomTarget } from "./room-drafts";
 import { Untrusted, visibleControls } from "./visible-controls";
 
 type ProjectDocument = TreeEntry & { path: string };
@@ -60,12 +61,12 @@ function DocumentRow({
 }
 
 /**
- * Fetches the picked document and adds it to the draft as a chip, then calls `onDone`. Closing the
+ * Fetches the picked document and adds it to `target`'s draft as a chip, then calls `onDone`. Closing the
  * picker (it unmounts) aborts a fetch still in flight, so a document the reader gave up on never
  * turns up as a chip. Local, not `fetchDoc`: that one takes no abort signal (files/api.ts).
  */
-function usePick(onDone: () => void) {
-  const add = useSetAtom(addAttachmentAtom);
+function usePick(target: RoomTarget, onDone: () => void) {
+  const store = useStore();
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -85,7 +86,7 @@ function usePick(onDone: () => void) {
       setState({ busy: false, error: result.message });
       return;
     }
-    add(docAttachment(result.value));
+    attachTo(store, docAttachment(result.value), target);
     setState({ busy: false });
     onDone();
   };
@@ -96,10 +97,10 @@ function usePick(onDone: () => void) {
  * The project's documents as a list narrowed by what is typed: a title or a path, every word of
  * it. Enter in the search field picks the first match.
  */
-export function RoomDocumentPicker({ onDone }: { onDone: () => void }) {
+export function RoomDocumentPicker({ target, onDone }: { target: RoomTarget; onDone: () => void }) {
   const documents = useProjectDocuments();
   const [query, setQuery] = useState("");
-  const { busy, error, pick } = usePick(onDone);
+  const { busy, error, pick } = usePick(target, onDone);
   const shown = documents.filter((entry) => matches(entry, query));
   return (
     <div className="chat-room-documents">

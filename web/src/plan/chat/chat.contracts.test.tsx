@@ -22,6 +22,7 @@ import { routes } from "@/plan/router";
 import { planSocketAtom } from "@/plan/state/atoms";
 
 import * as fmt from "./format-attachments";
+import { sessionSnapshotFrame, sessionDeltaFrame } from "./session-frames-kit";
 
 type Obj = Record<string, unknown>;
 type Store = ReturnType<typeof createStore>;
@@ -86,7 +87,7 @@ function snapshot(state: string | null, turns: Obj[], extra: Obj = {}): Obj {
   const base = structuredClone(snapshotFixture);
   const session = state ? { ...base.session, state, holder: holderName, queued: 0 } : null;
   const fields = { ...base, session, turns, queue: [], previous: null, ...extra };
-  return { type: "chat", frame: "snapshot", ...fields };
+  return { type: "chat", ...sessionSnapshotFrame(fields) };
 }
 // Mounts plan 2's real routes on `path` with a fresh store, as a fresh page load would.
 async function mount(path: string, viewer = false): Promise<Store> {
@@ -130,7 +131,10 @@ const text = (element: Element): string => (element.textContent ?? "").replace(/
 const disabled = (element: HTMLElement): boolean =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true";
 const chatCommands = (): Obj[] =>
-  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((m) => m.type === "chat");
+  // `list` is the room panel's own request on a feature screen, whatever the box holds.
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
+    (m) => m.type === "chat" && m.command !== "list",
+  );
 const addDraft = (store: Store, added: AttachmentDraft) =>
   act(() => store.set(addAttachmentAtom, added));
 const stored = (): string =>
@@ -189,7 +193,7 @@ it("chat assistant markdown with raw html renders no html elements", async () =>
   const { chat } = await start("working", [tool("Read")]);
   const markdown = "<script>x()</script><img src=x onerror=y()>\n\nSee [a](javascript:alert(1)).";
   const added = structuredClone(deltasFixture.find((delta) => delta.op === "item_added"));
-  seed({ type: "chat", frame: "delta", ...added, item: item("text", { markdown }) });
+  seed({ type: "chat", ...sessionDeltaFrame({ ...added, item: item("text", { markdown }) }) });
   const log = await logOf(chat);
   await within(log).findByText(/See/);
   expect(log.querySelector("script, img")).toBeNull();

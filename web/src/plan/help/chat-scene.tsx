@@ -322,7 +322,7 @@ export const CHAT_SCENES: readonly PlannerHelpScene[] = [
       },
       {
         target: ".chat-composer-send button",
-        text: "Send submits your text and attached passages to the session.",
+        text: "Send submits your text and attached passages to Claude.",
       },
       {
         target: ".chat-composer-actions .chat-composer-stop button",

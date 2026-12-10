@@ -35,6 +35,8 @@ describe("a chat that belongs to another screen", () => {
       setup.set(screenAtom, { feature: "demo", plan: null });
     });
     const column = await readingColumn();
+    // Off a feature's screens the chip would go to the session composer, which that chat takes.
+    act(() => store.set(screenAtom, { feature: null, plan: null }));
     column.focus();
     await waitFor(() => expect(column.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(column, { key: "a" });

@@ -3,7 +3,8 @@ import { atom } from "jotai";
 import type { SessionView } from "@/plan/api/schema-chat";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { featuresAtom, serverInfoAtom, standaloneAtom } from "@/plan/state/atoms";
-import { sessionAtom } from "./model";
+import { roomAudienceAtom } from "./room-audience";
+import { sessionSnapshotsAtom } from "./room-model";
 import { screenAtom, type Screen } from "./screen";
 import { shownSessionAtom } from "./shown-session";
 
@@ -77,30 +78,43 @@ export type SessionHome = {
   href: string;
 };
 
+type Standalone = ReadonlyArray<{ slug: string; title: string }>;
+
 /**
  * The feature or standalone plan a session belongs to. Null for a chat started with neither (a
  * kickoff before its confirmation, a New chat off those routes): it belongs to the whole project,
  * so it stays on every screen.
  */
-export const sessionHomeAtom = atom<SessionHome | null>((get) => {
-  const session = get(shownSessionAtom);
-  if (!session) return null;
+function homeOf(session: SessionView, standalone: Standalone): SessionHome | null {
   if (session.feature !== null) {
     const { feature } = session;
     return { feature, plan: null, title: feature, href: `/f/${encodeURIComponent(feature)}` };
   }
   const { plan } = session;
   if (plan === null) return null;
-  const title = get(standaloneAtom).find((item) => item.slug === plan)?.title ?? plan;
+  const title = standalone.find((item) => item.slug === plan)?.title ?? plan;
   return { feature: null, plan, title, href: `/plans/${encodeURIComponent(plan)}` };
-});
+}
 
-/** Whether this screen shows the session: its feature's routes and documents, or its plan's. */
-export const sessionHereAtom = atom((get) => {
-  const home = get(sessionHomeAtom);
-  const screen = get(screenAtom);
+/** Whether `screen` shows a session of `home`: its feature's routes and documents, or its plan's. */
+function isShownOn(home: SessionHome | null, screen: Screen | null): boolean {
   if (home === null || screen === null) return true;
   return home.feature !== null ? screen.feature === home.feature : screen.plan === home.plan;
+}
+
+export const sessionHomeAtom = atom<SessionHome | null>((get) => {
+  const session = get(shownSessionAtom);
+  return session ? homeOf(session, get(standaloneAtom)) : null;
+});
+
+/**
+ * Whether the panel here is this screen's own. With a session to show, its home decides. With
+ * none, a feature's screen draws that feature's chats, and any other screen is taken by the way to
+ * a session that is open elsewhere: it has no composer then.
+ */
+export const sessionHereAtom = atom((get) => {
+  if (get(shownSessionAtom)) return isShownOn(get(sessionHomeAtom), get(screenAtom));
+  return get(screenAtom)?.feature != null || get(elsewhereSessionAtom) === null;
 });
 
 export function isActiveSession(session: SessionView | null): session is SessionView {
@@ -108,13 +122,20 @@ export function isActiveSession(session: SessionView | null): session is Session
 }
 
 /**
- * The open session this screen does not show. The server runs one chat at a time, so a start from
- * here cannot succeed; ending a session the user cannot see is not a question to ask them here.
- * A concluded session (a `previous` one still shown) is not open, so it is never elsewhere.
+ * The live session that is no room and whose home is another screen. A solo planner runs one such
+ * session at a time, so a start of one from here cannot succeed. A hosted planner has no such
+ * limit, so it is always null there. A concluded session is not open, so it is never elsewhere.
  */
-export const elsewhereSessionAtom = atom<SessionHome | null>((get) =>
-  isActiveSession(get(sessionAtom)) && !get(sessionHereAtom) ? get(sessionHomeAtom) : null,
-);
+export const elsewhereSessionAtom = atom<SessionHome | null>((get) => {
+  if (get(roomAudienceAtom) === "people") return null;
+  const screen = get(screenAtom);
+  for (const { session } of get(sessionSnapshotsAtom).values()) {
+    if (!isActiveSession(session)) continue;
+    const home = homeOf(session, get(standaloneAtom));
+    if (!isShownOn(home, screen)) return home;
+  }
+  return null;
+});
 
 /** The session the panel presents here; a session that belongs elsewhere reads as no session. */
 export const panelSessionAtom = atom((get) =>

@@ -15,8 +15,9 @@ import type {
   RoomState,
   ReturnedText,
 } from "@/plan/api/schema-rooms";
-import { connectionPhaseAtom, planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
+import { readerIdAtom } from "./room-audience";
 import { clearRecordedPosts, settleRoomPost } from "./room-posts";
 import { projectRoom, upsert } from "./room-projection";
 import { screenAtom } from "./screen";
@@ -41,7 +42,8 @@ export const emptySnapshot = (): ChatSnapshot => ({
 });
 
 const roomsAtom = atom<ReadonlyMap<string, Room>>(new Map());
-const roomSelectionAtom = atom<string | null>(null);
+/** The room the panel has open, by room id. */
+export const selectRoomAtom = atom<string | null>(null);
 export const roomListsAtom = atom<ReadonlyMap<string, ChatRow[]>>(new Map());
 export const roomPostResultsAtom = atom<ReadonlyMap<string, PostResult>>(new Map());
 
@@ -54,26 +56,16 @@ function emptyRoom(): Room {
 }
 
 const selectedRoomAtom = atom((get) => {
-  const id = get(roomSelectionAtom);
+  const id = get(selectRoomAtom);
   return id === null ? undefined : get(roomsAtom).get(id);
 });
 
-export const selectRoomAtom = atom(
-  (get) => get(roomSelectionAtom),
-  (get, set, chat: string | null) => {
-    if (!get(serverInfoAtom)?.hosted) return;
-    set(roomSelectionAtom, chat);
-  },
-);
-
 export function installRoomPresence(store: Store): () => void {
-  let previous = store.get(roomSelectionAtom);
+  let previous = store.get(selectRoomAtom);
   const open = () => sendRoomPresence(store, "open");
-  const stopSelection = store.sub(roomSelectionAtom, () => {
-    const chat = store.get(roomSelectionAtom);
+  const stopSelection = store.sub(selectRoomAtom, () => {
     const closed = previous;
-    previous = chat;
-    if (!store.get(serverInfoAtom)?.hosted) return;
+    previous = store.get(selectRoomAtom);
     const socket = store.get(planSocketAtom);
     if (closed !== null) socket?.send({ type: "chat", command: "close", chat: closed });
     open();
@@ -92,8 +84,7 @@ export function installRoomPresence(store: Store): () => void {
 }
 
 function sendRoomPresence(store: Store, command: "open" | "close"): void {
-  if (!store.get(serverInfoAtom)?.hosted) return;
-  const chat = store.get(roomSelectionAtom);
+  const chat = store.get(selectRoomAtom);
   if (chat !== null) store.get(planSocketAtom)?.send({ type: "chat", command, chat });
 }
 
@@ -135,14 +126,22 @@ export const roomSnapshotAtom = atom(
   },
 );
 
-const sessionSnapshotsAtom = atom<ReadonlyMap<string, ChatSnapshot>>(new Map());
+/** The sessions that are no room, by bridge session id. */
+export const sessionSnapshotsAtom = atom<ReadonlyMap<string, ChatSnapshot>>(new Map());
+
+/** Seeds the session snapshot a write names; a write that names no session leaves none. */
+export const seedSessionSnapshotAtom = atom(null, (_get, set, snapshot: ChatSnapshot) => {
+  const id = snapshot.session?.id ?? snapshot.previous?.session.id;
+  set(sessionSnapshotsAtom, (sessions) =>
+    id === undefined ? new Map() : replace(sessions, id, snapshot),
+  );
+});
 
 /** Only the selected room or the non-room session for this screen feeds the legacy chat view. */
-export const hostedChatSnapshotAtom = atom((get) => {
-  if (!get(serverInfoAtom)?.hosted) return undefined;
-  if (get(roomSelectionAtom) !== null) {
+export const screenChatSnapshotAtom = atom((get): ChatSnapshot => {
+  if (get(selectRoomAtom) !== null) {
     const room = get(selectedRoomAtom);
-    return room ? projectRoom(room.snapshot, room.live, get(youAtom)?.person?.id) : emptySnapshot();
+    return room ? projectRoom(room.snapshot, room.live, get(readerIdAtom)) : emptySnapshot();
   }
   const screen = get(screenAtom);
   let latest: ChatSnapshot | undefined;
@@ -157,7 +156,7 @@ export const hostedChatSnapshotAtom = atom((get) => {
     const displayed = latest?.session ?? latest?.previous?.session;
     if (!displayed || session.started_at >= displayed.started_at) latest = snapshot;
   }
-  return latest;
+  return latest ?? emptySnapshot();
 });
 
 export function applySessionFrame(
@@ -355,7 +354,7 @@ function receiveReceipt(store: Store, frame: PostResult): void {
   const room = store.get(roomsAtom).get(frame.chat);
   clearRecordedPosts(store, frame.chat, room?.snapshot?.messages ?? []);
   if (post.chat != null) return;
-  const selected = store.get(roomSelectionAtom);
+  const selected = store.get(selectRoomAtom);
   if (selected === null && store.get(screenAtom)?.feature === post.feature) {
     store.set(selectRoomAtom, frame.chat);
   } else if (selected !== frame.chat) {

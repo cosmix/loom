@@ -24,7 +24,8 @@ type ChatCommand = Obj & {
   attachments: Attached[];
 };
 
-const SECTION_PAGE = "/f/atlas/product/section_05";
+// A feature's chats are rooms; a session that is no room shows on a screen without one.
+const PLAN_PAGE = "/plans/session-bridge";
 const SECTION_BODY = "Operators review one section at a time.";
 const OFFER_LABEL = "Write section 06";
 const ADA = { public_id: "0123456789abcdef", name: "Ada" };
@@ -104,15 +105,19 @@ function hello(): Obj & { server: Obj } {
   return { ...base, ...fields };
 }
 
-function snapshot(session: Obj | null, turns: Obj[] = []): Obj {
+type Previous = { session: Obj; turns: Obj[] };
+
+/** The snapshot of a session that is no room: a live `session`, or the concluded `previous`. */
+function snapshot(session: Obj | null, turns: Obj[] = [], previous: Previous | null = null): Obj {
   const base = structuredClone(snapshotFixture);
-  const fields = { ...base, session, turns, queue: [], previous: null };
-  return { type: "chat", frame: "snapshot", ...fields };
+  const view = { ...base, session, turns, queue: [], previous };
+  const session_id = (session ?? previous?.session)?.id;
+  return { type: "chat", frame: "session_snapshot", session_id, snapshot: view };
 }
 
-/** The session the server reports for a chat this feature's screen started. */
-function atlasSession(state: string): Obj {
-  const fields = { state, holder: ADA.name, queued: 0, feature: "atlas", plan: null };
+/** The session the server reports for a chat started off a feature. */
+function bareSession(state: string): Obj {
+  const fields = { state, holder: ADA.name, queued: 0, feature: null, plan: null };
   return { ...structuredClone(snapshotFixture.session), ...fields };
 }
 
@@ -129,7 +134,7 @@ function endedChat(): { session: Obj; turns: Obj[] } {
   const reply = base.items.find((entry) => entry.type === "text")!;
   const answer = { ...reply, id: "a-earlier", markdown: "Earlier answer" };
   const earlier = { ...base, id: "t1", open: false, changed_files: [], items: [question, answer] };
-  return { session: atlasSession("ended"), turns: [earlier] };
+  return { session: bareSession("ended"), turns: [earlier] };
 }
 
 const seed = (...frames: unknown[]): void =>
@@ -150,7 +155,7 @@ async function mount(path: string) {
   render(<Provider store={store}>{<RouterProvider router={router} />}</Provider>);
   await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   act(() => FakeWebSocket.last?.open());
-  seed(hello(), snapshot(null));
+  seed(hello());
   return { store, router, chat: await panel() };
 }
 
@@ -199,8 +204,8 @@ afterEach(() => {
 });
 
 it("New chat on an ended chat starts no session until the first send", async () => {
-  const { chat } = await mount(SECTION_PAGE);
-  seed({ ...snapshot(null), previous: endedChat() });
+  const { chat } = await mount(PLAN_PAGE);
+  seed(snapshot(null, [], endedChat()));
   await within(chat).findByText("Earlier answer");
 
   fireEvent.click(within(chat).getByRole("button", { name: /new chat/i }));
@@ -219,16 +224,17 @@ it("New chat on an ended chat starts no session until the first send", async () 
 });
 
 it("New chat on a live chat ends it and starts nothing", async () => {
-  const { chat } = await mount(SECTION_PAGE);
-  seed(snapshot(atlasSession("idle"), [endedChat().turns[0]!]));
+  const { chat } = await mount(PLAN_PAGE);
+  seed(snapshot(bareSession("idle"), [endedChat().turns[0]!]));
   await within(chat).findByText("Earlier answer");
   vi.spyOn(window, "confirm").mockReturnValue(true);
 
   fireEvent.click(within(chat).getByRole("button", { name: "New chat" }));
   const end = await sentCommand("end");
+  expect(end).toMatchObject({ session: snapshotFixture.session.id });
   seed(
     { type: "chat", frame: "result", client_id: end.client_id, ok: true, error: null },
-    { ...snapshot(null), previous: endedChat() },
+    snapshot(null, [], endedChat()),
   );
 
   await waitFor(() => expect(text(chat)).not.toContain("Earlier answer"));

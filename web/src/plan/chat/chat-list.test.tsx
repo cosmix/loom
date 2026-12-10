@@ -8,19 +8,19 @@ import hello from "@/plan/api/fixtures/hello.json";
 import { checklistViewSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { ChatRow, RoomSnapshot } from "@/plan/api/schema-rooms";
-import { addAttachmentAtom, type ChatAttachment } from "@/plan/attachments";
+import type { ChatAttachment } from "@/plan/attachments";
 import { watchFollowInput } from "@/plan/live/follow-input";
 import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
 import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
+import { attachTo } from "./attach-target";
 import { orderChats } from "./chat-list";
 import { heldWords, nextWords } from "./chat-list-tray";
 import { chatMentionsAtom, type ChatMention } from "./chat-mentions";
 import { focusComposerAtom } from "./composer-hooks";
-import { draftAtom } from "./drafts";
 import { ChatPanel, ChatRegistrations } from "./panel";
 import { installPanelLifecycle, media, storeFor } from "./panel-test-kit";
-import { roomDraftsAtom } from "./room-drafts";
+import { roomDraftAtom, roomDraftsAtom } from "./room-drafts";
 import { applySessionFrame, roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
 import { roomViewAtom } from "./room-panel-state";
 import { chatSheetOpenAtom } from "./sheet-state";
@@ -152,8 +152,17 @@ const file: ChatAttachment = {
   media_type: "application/pdf",
   bytes: 48_213,
 };
+const NEW_CHAT = { feature: "demo", chat: null };
+/** Puts attachments in the new chat's draft and leaves the view where it is. */
 const hold = (store: ReturnType<typeof storeFor>, ...held: ChatAttachment[]) =>
-  act(() => held.forEach((item) => store.set(addAttachmentAtom, item)));
+  act(() =>
+    store.set(roomDraftsAtom, NEW_CHAT, (draft) => ({
+      ...draft,
+      attachments: [...draft.attachments, ...held],
+    })),
+  );
+const newChatHolds = (store: ReturnType<typeof storeFor>) =>
+  store.get(roomDraftAtom(NEW_CHAT)).attachments;
 /** The attachments in the box of the chat on screen. */
 const boxed = () =>
   within(document.querySelector<HTMLElement>(".chat-composer")!).getByRole("group", {
@@ -576,14 +585,14 @@ describe("a feature with no chat yet", () => {
     const { store } = seat({ rows: [] });
     await state();
     act(() => {
-      store.set(addAttachmentAtom, passage);
+      attachTo(store, passage);
       store.set(focusComposerAtom, true);
     });
     const box = await screen.findByRole("textbox", { name: "Message" });
     expect(store.get(roomViewAtom)).toBe("new");
     expect(document.activeElement).toBe(box);
     expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
-    expect(store.get(draftAtom).attachments).toEqual([passage]);
+    expect(newChatHolds(store)).toEqual([passage]);
   });
 
   it.each<[FeatureRole, string]>([
@@ -627,6 +636,14 @@ describe("the attachments a reader holds with no chat open", () => {
     fireEvent.keyDown(box, { key: "Enter" });
   };
 
+  it("keeps the list when something is attached, and its tray shows it", async () => {
+    const { store } = seat();
+    await list();
+    act(() => void attachTo(store, passage));
+    expect(store.get(roomViewAtom)).toBe("list");
+    expect(tray().getByRole("heading").textContent).toBe("1 passage ready to send");
+  });
+
   it("draws no tray while nothing is held", async () => {
     seat();
     await list();
@@ -641,39 +658,39 @@ describe("the attachments a reader holds with no chat open", () => {
     await list();
     hold(store, file, passage);
     expect(tray().getByRole("heading").textContent).toBe("2 attachments ready to send");
-    expect(tray().getByText("Open a chat to send them there, or start a new one.")).toBeTruthy();
+    expect(tray().getByText("Start a new chat to send them.")).toBeTruthy();
     // The list has no box, so nothing here is a "next message".
     expect(screen.queryByText(/next message/)).toBeNull();
     expect(tray().getByRole("button", { name: "New chat" }).dataset.look).toBe("secondary");
     fireEvent.click(tray().getByRole("button", { name: "Remove review-notes.pdf" }));
     expect(tray().getByRole("heading").textContent).toBe("1 passage ready to send");
-    expect(tray().getByText("Open a chat to send it there, or start a new one.")).toBeTruthy();
-    expect(store.get(draftAtom).attachments).toEqual([passage]);
+    expect(tray().getByText("Start a new chat to send it.")).toBeTruthy();
+    expect(newChatHolds(store)).toEqual([passage]);
     fireEvent.click(tray().getByRole("button", { name: /^Remove / }));
     expect(tray().queryByRole("heading")).toBeNull();
     expect(tray().queryByRole("button")).toBeNull();
   });
 
-  it("carries them into the box of the chat a row opens, and sends them there", async () => {
+  it("keeps them with the new chat when a row opens another, whose post takes none", async () => {
     const { store, fake } = seat();
     await list();
     hold(store, passage);
     fireEvent.click(rowOf(idle));
     act(() => store.set(roomSnapshotAtom, room(idle)));
     await screen.findByRole("textbox", { name: "Message" });
-    expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
-    send("About this passage");
+    expect(screen.queryByRole("group", { name: "Pending attachments" })).toBeNull();
+    send("About something else");
     await waitFor(() =>
       expect(fake.sent).toContainEqual(
         expect.objectContaining({
           command: "post",
           chat: idle.id,
-          text: "About this passage",
-          attachments: [expect.objectContaining({ path: passage.path, anchor: "roles" })],
+          text: "About something else",
+          attachments: [],
         }),
       ),
     );
-    expect(store.get(draftAtom).attachments).toEqual([]);
+    expect(newChatHolds(store)).toEqual([passage]);
   });
 
   it("carries them into New chat, whose first message takes them", async () => {
@@ -722,11 +739,14 @@ describe("the attachments a reader holds with no chat open", () => {
     expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
   });
 
-  it("tells a commenter to open a chat, beside who starts one", async () => {
+  it("tells a commenter who starts the chat that would take it", async () => {
     const { store } = seat({ role: "commenter" });
     await list();
     hold(store, passage);
-    expect(tray().getByText("Open a chat to send it there.")).toBeTruthy();
+    expect(tray().getByRole("heading").textContent).toBe("1 passage held");
+    expect(
+      tray().getByText("It waits for a new chat, which editors and owners start."),
+    ).toBeTruthy();
     expect(tray().queryByRole("button", { name: "New chat" })).toBeNull();
     expect(screen.getByText("Editors and owners start chats")).toBeTruthy();
   });
@@ -735,7 +755,7 @@ describe("the attachments a reader holds with no chat open", () => {
     const { store } = seat({ readOnly: true });
     await list();
     hold(store, passage);
-    expect(tray().getByText("Open a chat to send it there.")).toBeTruthy();
+    expect(tray().getByText("You can send it once a chat can be started.")).toBeTruthy();
     expect(tray().queryByRole("button", { name: "New chat" })).toBeNull();
   });
 
@@ -756,25 +776,13 @@ describe("the attachments a reader holds with no chat open", () => {
   });
 
   it("says a way forward that exists for the reader's role and the chats there are", () => {
-    const ways = {
-      count: 2,
-      mayStart: true,
-      paused: false,
-      writes: true,
-      listed: true,
-      live: true,
-    };
-    expect(nextWords(ways)).toBe("Open a chat to send them there, or start a new one.");
-    expect(nextWords({ ...ways, live: false })).toBe("Start a new chat to send them.");
-    expect(nextWords({ ...ways, live: false, listed: false })).toBe("Start a chat to send them.");
-    expect(nextWords({ ...ways, mayStart: false })).toBe("Open a chat to send them there.");
-    expect(nextWords({ ...ways, mayStart: false, live: false })).toBe(
-      "You can send them once a chat is open.",
+    const ways = { count: 2, mayStart: true, paused: false, writes: true, listed: true };
+    expect(nextWords(ways)).toBe("Start a new chat to send them.");
+    expect(nextWords({ ...ways, listed: false })).toBe("Start a chat to send them.");
+    expect(nextWords({ ...ways, mayStart: false })).toBe(
+      "They wait for a new chat, which editors and owners start.",
     );
     expect(nextWords({ ...ways, mayStart: false, paused: true })).toBe(
-      "Open a chat to send them there.",
-    );
-    expect(nextWords({ ...ways, mayStart: false, paused: true, live: false })).toBe(
       "You can send them once a chat can be started.",
     );
     expect(nextWords({ ...ways, mayStart: false, writes: false })).toBe(

@@ -27,6 +27,7 @@ import {
   rejectAllPending,
   rejectPending,
   resolvePending,
+  sessionAtom,
 } from "./model";
 
 export { getSessionBrief } from "@/plan/api/schema-session-brief";
@@ -207,6 +208,34 @@ export function sendChatCommand(store: Store, request: ChatRequest): Promise<Com
   return dispatch(store, { ...request, type: "chat" });
 }
 
+/**
+ * The session the panel shows, as a session control names it. With none to name the control goes
+ * unnamed and the server refuses it.
+ */
+export function panelSessionTarget(store: Store): { session?: string } {
+  const session = store.get(sessionAtom)?.id;
+  return session === undefined ? {} : { session };
+}
+
+type SessionControl = Extract<
+  ChatRequest,
+  {
+    command:
+      | "send"
+      | "withdraw"
+      | "permission"
+      | "allow_session_fetches"
+      | "allow_fetch_host"
+      | "ask_fetches_again"
+      | "interrupt"
+      | "end";
+  }
+>;
+
+function sendSessionControl(store: Store, control: SessionControl): Promise<CommandResult> {
+  return sendChatCommand(store, { ...control, ...panelSessionTarget(store) });
+}
+
 export function startChat(
   store: Store,
   offer: string | null = null,
@@ -226,11 +255,11 @@ export function startChat(
 }
 
 export function sendMessage(store: Store, text: string, attachments: AnyAttachmentInput[] = []) {
-  return sendChatCommand(store, { command: "send", text, attachments });
+  return sendSessionControl(store, { command: "send", text, attachments });
 }
 
 export function withdrawMessage(store: Store, queueId: string) {
-  return sendChatCommand(store, { command: "withdraw", queue_id: queueId });
+  return sendSessionControl(store, { command: "withdraw", queue_id: queueId });
 }
 
 export function answerPermission(
@@ -239,22 +268,23 @@ export function answerPermission(
   allow: boolean,
   note: string | null = null,
 ) {
-  return sendChatCommand(store, { command: "permission", request_id: requestId, allow, note });
+  return sendSessionControl(store, { command: "permission", request_id: requestId, allow, note });
 }
 
 /** "Allow this session" on a WebFetch card. */
 export function allowSessionFetches(store: Store, requestId: string) {
-  return sendChatCommand(store, { command: "allow_session_fetches", request_id: requestId });
+  return sendSessionControl(store, { command: "allow_session_fetches", request_id: requestId });
 }
 
 /** "Always allow <host>" on a WebFetch card: the server reads the host from the request. */
 export function allowFetchHost(store: Store, requestId: string) {
-  return sendChatCommand(store, { command: "allow_fetch_host", request_id: requestId });
+  return sendSessionControl(store, { command: "allow_fetch_host", request_id: requestId });
 }
 
 /** "Ask again": the session's web fetches show a card again. */
-export function askFetchesAgain(store: Store) {
-  return sendChatCommand(store, { command: "ask_fetches_again" });
+export function askFetchesAgain(store: Store, chat?: string) {
+  if (chat === undefined) return sendSessionControl(store, { command: "ask_fetches_again" });
+  return sendChatCommand(store, { command: "ask_fetches_again", chat });
 }
 
 /** `now` is "Stop now": it tears the session down even while an earlier set-aside is closing. */
@@ -271,11 +301,11 @@ export function discardKickoff(store: Store, session: string, deleteFiles: boole
 }
 
 export function interruptChat(store: Store) {
-  return sendChatCommand(store, { command: "interrupt" });
+  return sendSessionControl(store, { command: "interrupt" });
 }
 
 export function endChat(store: Store) {
-  return sendChatCommand(store, { command: "end" });
+  return sendSessionControl(store, { command: "end" });
 }
 
 export function sendReviewCommand(store: Store, request: ReviewCommand): Promise<CommandResult> {

@@ -22,10 +22,13 @@ import {
 } from "./turn-footer-plans";
 import { RebuiltSummaries } from "./turn-footer-rebuilt";
 import { useTurnTexts, type TurnRow } from "./use-turn-texts";
+import { useTurnSections } from "./use-turn-sections";
 import { Untrusted, visibleControls } from "./visible-controls";
 
 type File = Turn["changed_files"][number];
 const displayStyle = { unicodeBidi: "plaintext", direction: "ltr" } as const;
+const sharedNote =
+  "Another chat's turn ran while this file changed. Restore is not available for it.";
 
 function changedDocKind(path: string): DocKind | null {
   const root = docsRootPattern();
@@ -55,9 +58,11 @@ type RowProps = {
   turn: Turn;
   sessionId?: string;
   turnKey: string | null;
+  /** Another chat's turn ran while this file changed (D9): no Restore for it. */
+  shared: boolean;
 };
 
-function RowActions({ file, row, rows, turn, sessionId, turnKey }: RowProps) {
+function RowActions({ file, row, rows, turn, sessionId, turnKey, shared }: RowProps) {
   if (turn.open || turnKey === null)
     return (
       <DisabledReason
@@ -80,9 +85,14 @@ function RowActions({ file, row, rows, turn, sessionId, turnKey }: RowProps) {
       >
         Diff
       </Link>
-      {sessionId !== undefined && file.before_hash !== null && row?.texts?.after !== null && (
-        <RestoreButton sessionId={sessionId} turn={turn} path={file.path} texts={rows} />
-      )}
+      {sessionId !== undefined &&
+        file.before_hash !== null &&
+        row?.texts?.after !== null &&
+        (shared ? (
+          <span className="text-[13px] text-muted-foreground">{sharedNote}</span>
+        ) : (
+          <RestoreButton sessionId={sessionId} turn={turn} path={file.path} texts={rows} />
+        ))}
     </>
   );
 }
@@ -136,11 +146,13 @@ function ChangedFiles({
   sessionId,
   turnKey,
   rows,
+  shared,
 }: {
   turn: Turn;
   sessionId?: string;
   turnKey: string | null;
   rows: TurnRow[];
+  shared: ReadonlySet<string>;
 }) {
   const byPath = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
   // One request for the whole turn, however many section files changed.
@@ -164,6 +176,7 @@ function ChangedFiles({
               turn={turn}
               sessionId={sessionId}
               turnKey={turnKey}
+              shared={shared.has(file.path)}
             />
             {sectionFile().test(file.path) && (
               <ImplementingPlans path={file.path} loaded={implemented} />
@@ -176,12 +189,13 @@ function ChangedFiles({
   );
 }
 
-function modifiedPaths(turn: Turn, rows: TurnRow[]): string[] {
+function modifiedPaths(turn: Turn, rows: TurnRow[], shared: ReadonlySet<string>): string[] {
   const byPath = new Map(rows.map((row) => [row.path, row.texts]));
   return turn.changed_files
     .filter((file) => {
       const texts = byPath.get(file.path);
       return (
+        !shared.has(file.path) &&
         inDocsRoot(file.path) &&
         file.before_hash !== null &&
         texts?.before !== null &&
@@ -196,10 +210,23 @@ type FooterProps = { turn: Turn } & (
   | { sessionId?: never; turnKey: string | null }
 );
 
+/** The changed paths another chat's turn ran alongside; the server refuses their Restore. */
+function useSharedPaths(turn: Turn, sessionId: string | undefined): ReadonlySet<string> {
+  const { result } = useTurnSections(turn, {
+    sessionId,
+    enabled: turn.changed_files.length > 0,
+  });
+  return useMemo(
+    () => new Set((result?.files ?? []).filter((file) => file.shared).map((file) => file.path)),
+    [result],
+  );
+}
+
 function TurnFooterView({ turn, sessionId, turnKey }: FooterProps): JSX.Element {
   const key = sessionId === undefined ? (turnKey ?? null) : [sessionId, turn.id].join("/");
   const rows = useTurnTexts(turn, key);
-  const modified = useMemo(() => modifiedPaths(turn, rows), [turn, rows]);
+  const shared = useSharedPaths(turn, sessionId);
+  const modified = useMemo(() => modifiedPaths(turn, rows, shared), [turn, rows, shared]);
   const number = turn.id.replace(/^t/, "");
   return (
     <div
@@ -208,7 +235,7 @@ function TurnFooterView({ turn, sessionId, turnKey }: FooterProps): JSX.Element 
       className="chat-turn-footer"
       style={displayStyle}
     >
-      <ChangedFiles turn={turn} sessionId={sessionId} turnKey={key} rows={rows} />
+      <ChangedFiles turn={turn} sessionId={sessionId} turnKey={key} rows={rows} shared={shared} />
       {sessionId !== undefined && modified.length >= 2 && (
         <RestoreAll sessionId={sessionId} turn={turn} paths={modified} texts={rows} />
       )}

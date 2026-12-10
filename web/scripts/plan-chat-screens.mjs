@@ -7,11 +7,12 @@
 // server: scripts/plan-screens.sh --driver=web/scripts/plan-chat-screens.mjs <loom-binary>
 // <out-dir> /files. A real server has no session to show, so the page's plan socket is played
 // here (Playwright's routeWebSocket, as chat-layout-kit.mjs does) from src/plan/api/fixtures:
-// hello, the chat snapshot with its session idle and one closed turn that launched the fixture's
-// running agent, background.json and a commands frame of session-commands.json. Every REST route
+// hello, the session snapshot with its session idle and one closed turn that launched the fixture's
+// running agent, background.json and a commands frame of session-commands.json. On a feature route
+// (/f/<slug>) the socket plays that feature's chats as rooms instead. Every REST route
 // but the session's brief, its turn's sections and the auto-rebuild switch (playSession) is the
 // real server's, and hello names the fixture's project, so shoot a route that reads no feature of
-// its own: /files.
+// its own for the session shots: /files.
 //
 // Each route is shot at 1440x900 and 390x844, in Ledger and Graphite unless --themes names others
 // from THEMES, to <out-dir>/<route-slug>-chat-<shot>-<width>-<theme>.png. The shots, in order:
@@ -20,14 +21,23 @@
 //   open-list  the panel with the background list open
 //   agent-row  the panel with the running Agent row, which stands outside the tool fold
 //   slash      the panel with "/" typed and the command list open
+// A feature route is shot as solo-list, solo-new and solo-chat instead.
 // Exit 1 on a console error, a page error, an HTTP status >= 400 on a route, a step whose element
 // never shows, or a command list whose box is not inside the viewport; the shot is still taken, so
 // the failure can be seen.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox } from "playwright-core";
+
+import {
+  featureOf,
+  fixture,
+  playRooms,
+  playedSession,
+  shootRooms,
+} from "./plan-chat-screens-frames.mjs";
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -109,78 +119,17 @@ function takeFlags(args) {
   return flags;
 }
 
-// The played session ------------------------------------------------------------------------------
-
-const fixture = (name) =>
-  JSON.parse(
-    readFileSync(new URL(`../src/plan/api/fixtures/${name}.json`, import.meta.url), "utf8"),
-  );
-
-/**
- * One closed turn: the user's message, two Read rows that fold, the done launch row of the
- * fixture's running agent (its `tool_use_id` is the task's, so the row reads the task's state),
- * and the reply. Each item is a fixture item with its text replaced, so it keeps the wire's keys.
- */
-function agentTurn(snapshot, agent) {
-  const [base] = snapshot.turns;
-  const like = (type, fields) => ({ ...base.items.find((item) => item.type === type), ...fields });
-  const tool = (id, fields) => like("tool", { id, status: "done", ...fields });
-  const read = (n) =>
-    tool(`read-${n}`, { tool_use_id: `toolu_read${n}`, summary: `Read doc/plans/p${n}.md` });
-  const launch = tool("agent-1", {
-    tool_use_id: agent.tool_use_id,
-    name: "Agent",
-    summary: agent.label,
-    input: JSON.stringify({ description: agent.label, run_in_background: true }),
-    result: "Async agent launched",
-  });
-  const text = "Survey the session bridge in the background while I read the plan.";
-  const user = like("user", {
-    id: "u1",
-    text,
-    attachments: [],
-    origin: null,
-    command: null,
-    delivery: "delivered",
-  });
-  const markdown = "The survey runs in the background. I will report when it ends.";
-  const items = [user, read(1), read(2), launch, like("text", { id: "a1", markdown })];
-  return { ...base, id: "t1", open: false, changed_files: [], summaries_rebuilding: [], items };
-}
-
-/** What the socket plays and the label of the agent row the shots look for. */
-function playedSession() {
-  const hello = fixture("hello");
-  const snapshot = fixture("chat-snapshot");
-  const background = fixture("background");
-  const agent = background.tasks.find((task) => task.kind === "agent" && task.state === "running");
-  // Held by the viewer, with nothing read-only, so the composer takes the "/".
-  const session = { ...snapshot.session, state: "idle", holder: hello.you.name, queued: 0 };
-  const turns = [agentTurn(snapshot, agent)];
-  const frames = [
-    {
-      ...hello,
-      server: { ...hello.server, read_only: [] },
-      presence: { entries: [] },
-      authoring: { holder: { ...hello.you, away_since: null, frees_at: null } },
-    },
-    { type: "chat", frame: "snapshot", session, turns, queue: [], previous: null },
-    background,
-    { type: "commands", session: session.id, ...fixture("session-commands") },
-  ];
-  const brief = { ...fixture("session-brief"), session_id: session.id };
-  return { frames, brief, agentLabel: agent.label };
-}
-
 /**
  * Plays the plan socket and answers the REST routes the real server cannot: the session's brief
  * and its turn's sections (the server knows no such session), and the auto-rebuild switch the
  * page posts as the authoring holder that the played hello makes it.
  */
-async function playSession(context, played) {
+async function playSession(context, page, played) {
   await context.routeWebSocket(
     (url) => url.pathname === "/ws",
     (socket) => {
+      const feature = featureOf(page.url());
+      if (feature !== null) return playRooms(socket, feature, played.frames[0]);
       for (const frame of played.frames) socket.send(JSON.stringify(frame));
     },
   );
@@ -267,15 +216,20 @@ async function openPanel(page, errors) {
   return panel;
 }
 
-/** The four panel shots, in the order the header comment lists them. */
-async function shootPanel(page, panel, agentLabel, fileFor, errors) {
-  const wait = { timeout: STEP_TIMEOUT_MS };
-  const shot = async (name) => {
+/** Captures the panel once it has settled, as the shot `name`. */
+function panelShot(page, panel, fileFor) {
+  return async (name) => {
     await page.waitForTimeout(SETTLE_MS);
     // A panel that never showed has no box to shoot; the page says why.
     if (await panel.isVisible()) await panel.screenshot({ path: fileFor(name) });
     else await page.screenshot({ path: fileFor(name) });
   };
+}
+
+/** The four panel shots, in the order the header comment lists them. */
+async function shootPanel(page, panel, agentLabel, fileFor, errors) {
+  const wait = { timeout: STEP_TIMEOUT_MS };
+  const shot = panelShot(page, panel, fileFor);
   const disclosure = panel.getByRole("button", { name: "Background tasks", exact: true });
 
   await step(errors, "the idle line never showed", () =>
@@ -325,6 +279,21 @@ async function shootPanel(page, panel, agentLabel, fileFor, errors) {
   await shot("slash");
 }
 
+async function shootRoute(page, route, fileFor, ctx, errors) {
+  if (featureOf(page.url()) === null) {
+    await shootActivity(page, fileFor("activity"), errors);
+    const panel = await openPanel(page, errors);
+    await shootPanel(page, panel, ctx.played.agentLabel, fileFor, errors);
+    return;
+  }
+  const panel = await openPanel(page, errors);
+  await shootRooms(panel, {
+    step: (label, run) => step(errors, `${route}: ${label}`, run),
+    shot: panelShot(page, panel, fileFor),
+    wait: { timeout: STEP_TIMEOUT_MS },
+  });
+}
+
 async function shootTheme(browser, theme, viewport, ctx) {
   const context = await browser.newContext({ viewport });
   await context.addInitScript(themeInitScript(theme));
@@ -334,16 +303,14 @@ async function shootTheme(browser, theme, viewport, ctx) {
   const origin = await bootstrap(page, ctx.tokenUrl);
   // Played only after the token page: its `/` follows the played hello's project to a feature
   // the real server lacks, and the 404s of that page would fail the run.
-  await playSession(context, ctx.played);
+  await playSession(context, page, ctx.played);
   for (const route of ctx.routes) {
     const fileFor = (shot) =>
       join(ctx.outDir, `${routeSlug(route)}-chat-${shot}-${viewport.width}-${theme.name}.png`);
     const before = errors.length;
     await page.setViewportSize(viewport);
     await open(page, origin + route, errors);
-    await shootActivity(page, fileFor("activity"), errors);
-    const panel = await openPanel(page, errors);
-    await shootPanel(page, panel, ctx.played.agentLabel, fileFor, errors);
+    await shootRoute(page, route, fileFor, ctx, errors);
     console.log(`${errors.length === before ? "ok  " : "FAIL"} ${fileFor("*")}`);
   }
   await context.close();

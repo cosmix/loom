@@ -264,7 +264,7 @@ it("states the current planner behavior in the notes, tips and intros", () => {
     /Start a conversation.*unfinished conversations.*feature cards.*standalone plans/,
   );
   expect(chat!.intro).toMatch(
-    /Chat button.*New chat starts nothing until you send.*ends when you start another or leave.*Stop sits beside Send/,
+    /Chat button.*several chats.*New chat starts nothing until you send.*leaves the other chats running.*Chats button.*stays readable.*after loom plan restarts.*Stop sits beside Send/,
   );
   expect(chat!.intro).not.toContain("End chat");
   expect((pressure!.tips ?? []).join(" ")).toContain("Pressure test button");

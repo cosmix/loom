@@ -30,7 +30,12 @@ async function connect() {
   socket.receiveJson(hello);
   const session = { ...snapshot.session, state: "idle", queued: 0 };
   const idle = { ...snapshot, session, turns: [], queue: [], previous: null };
-  socket.receiveJson({ ...idle, type: "chat", frame: "snapshot" });
+  socket.receiveJson({
+    type: "chat",
+    frame: "session_snapshot",
+    session_id: session.id,
+    snapshot: idle,
+  });
   return { store, socket };
 }
 

@@ -24,15 +24,20 @@ import {
   applyRoomFrame,
   applySessionFrame,
   emptySnapshot,
-  hostedChatSnapshotAtom,
   installRoomPresence,
+  screenChatSnapshotAtom,
+  seedSessionSnapshotAtom,
 } from "./room-model";
 import { receiveRoomPostFailure } from "./room-posts";
-const soloSnapshotAtom = atom<ChatSnapshot>(emptySnapshot());
+
+/** The screen's chat. A write seeds the session snapshot of the session it names. */
 export const snapshotAtom = atom(
-  (get) => get(hostedChatSnapshotAtom) ?? get(soloSnapshotAtom),
-  (_get, set, update: ChatSnapshot | ((state: ChatSnapshot) => ChatSnapshot)) =>
-    set(soloSnapshotAtom, update),
+  (get) => get(screenChatSnapshotAtom),
+  (get, set, update: ChatSnapshot | ((state: ChatSnapshot) => ChatSnapshot)) =>
+    set(
+      seedSessionSnapshotAtom,
+      typeof update === "function" ? update(get(screenChatSnapshotAtom)) : update,
+    ),
 );
 export const sessionAtom = atom((get) => get(snapshotAtom).session);
 export const turnsAtom = atom((get) => get(snapshotAtom).turns);
@@ -309,14 +314,6 @@ function confirmSends(store: Store): void {
 
 export function applyChatFrame(store: Store, frame: ChatFrame): void {
   switch (frame.frame) {
-    case "snapshot": {
-      const { session, turns, queue, previous } = frame;
-      store.set(snapshotAtom, { session, turns, queue, previous });
-      return confirmSends(store);
-    }
-    case "delta":
-      store.set(snapshotAtom, (state) => applyDelta(state, frame));
-      return confirmSends(store);
     case "room": {
       const { frame: _frame, ...room } = frame;
       return applyRoomFrame(store, room, applyDelta);

@@ -16,9 +16,10 @@ use crate::plan_server::hosted::access::NOT_FOUND_MESSAGE;
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::hosted::push;
 use crate::plan_server::ids::{ConnCtx, ConnId};
-use crate::plan_server::wire::chat::ChatCommand;
+use crate::plan_server::wire::chat::{ChatCommand, RoomFrame};
 use crate::plan_server::wire::hosted::PersonView;
 use crate::plan_server::wire::message::PlanMessage;
+use crate::plan_session::model::ChatDelta;
 
 /// The one author of a solo planner. Every solo chat and message is stored under this id.
 pub(crate) const LOCAL_AUTHOR: &str = "local";
@@ -126,6 +127,24 @@ pub(super) fn shown_people(ctx: &PlanContext, chat: &str) -> Vec<PersonView> {
     } else {
         Vec::new()
     }
+}
+
+/// A solo tab that opens a room hears its session's view at once. The snapshot carries none, and
+/// what only the view holds (the standing fetch grant) would otherwise wait for the next change.
+pub(super) fn send_session_view(ctx: &PlanContext, conn: ConnId, chat: &str, session: &str) {
+    if ctx.is_hosted() {
+        return;
+    }
+    let live = ctx
+        .services()
+        .bridge()
+        .and_then(|bridge| bridge.chat_snapshot_of(session));
+    let Some(session) = live.and_then(|live| live.session) else {
+        return;
+    };
+    let delta = ChatDelta::Session { session };
+    let chat = chat.to_owned();
+    room::direct(ctx, conn, RoomFrame::Turn { chat, delta });
 }
 
 /// A frame addressed to one person. Solo's one author is the holder, and nobody else.

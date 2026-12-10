@@ -48,7 +48,7 @@ function projectTurn(view: TurnView, prompts: PromptView[]): Turn {
 export function projectRoom(
   snapshot: RoomSnapshot | null,
   live: ChatSnapshot,
-  viewer: string | undefined,
+  viewer: string | null,
 ): ChatSnapshot {
   if (!snapshot) return live;
   const { chat, queue, messages } = snapshot;

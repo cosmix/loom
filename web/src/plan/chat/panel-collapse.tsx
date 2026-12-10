@@ -8,7 +8,8 @@ import { Count } from "@/plan/ui/count";
 import { mentionCountForFeatureAtom, mentionCountWords } from "./chat-mentions";
 import { ChatGlyph, STATE_NAME } from "./chat-state-glyph";
 import { MentionNoticeHost } from "./mention-notice";
-import { pendingPermissionsAtom } from "./model";
+import { roomAudienceAtom } from "./room-audience";
+import { waitingDecisionsAtom } from "./decision-counts";
 import { roomFeatureAtom } from "./room-panel-state";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
 import { shownSessionAtom } from "./shown-session";
@@ -19,8 +20,15 @@ const COLLAPSE = "[data-chat-collapse]";
 
 /** The count is drawn for sight; the button's accessible name carries it for everyone else. */
 function PermissionCount() {
-  const count = useAtomValue(pendingPermissionsAtom).length;
+  const count = useAtomValue(waitingDecisionsAtom);
   return count ? <Count>{count}</Count> : null;
+}
+
+/** The mentions the button counts: none on a solo planner, whose chats name nobody. */
+function useMentionCount(): number {
+  const people = useAtomValue(roomAudienceAtom) === "people";
+  const count = useAtomValue(mentionCountForFeatureAtom)(useAtomValue(roomFeatureAtom));
+  return people ? count : 0;
 }
 
 /**
@@ -28,15 +36,15 @@ function PermissionCount() {
  * at-sign setting it apart from the decisions count beside it. Drawn for sight, as that count is.
  */
 function MentionCount() {
-  const count = useAtomValue(mentionCountForFeatureAtom)(useAtomValue(roomFeatureAtom));
+  const count = useMentionCount();
   return count ? <Count prefix="@">{count}</Count> : null;
 }
 
 /** An aria-label replaces a button's contents, so the state and counts are spelled into the name. */
 function useChatButtonName(verb: string): string {
   const session = useAtomValue(shownSessionAtom);
-  const decisions = useAtomValue(pendingPermissionsAtom).length;
-  const mentions = useAtomValue(mentionCountForFeatureAtom)(useAtomValue(roomFeatureAtom));
+  const decisions = useAtomValue(waitingDecisionsAtom);
+  const mentions = useMentionCount();
   const parts = [verb];
   if (decisions > 0) parts.push(`${decisions} decision${decisions === 1 ? "" : "s"} waiting`);
   else if (session) parts.push(STATE_NAME[session.state]);

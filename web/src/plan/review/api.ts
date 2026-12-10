@@ -51,7 +51,12 @@ const builtNoteSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("running"), slug: z.string() }),
 ]);
 const builtResponseSchema = z.object({ notes: z.array(builtNoteSchema) });
-const turnSectionsFileSchema = z.object({ path: z.string(), anchors: z.array(z.string()) });
+// The server omits `shared` unless it is true (`skip_serializing_if`); absent means false.
+const turnSectionsFileSchema = z.object({
+  path: z.string(),
+  anchors: z.array(z.string()),
+  shared: z.boolean().optional(),
+});
 const turnSectionsResponseSchema = z.object({
   turn: z.string(),
   files: z.array(turnSectionsFileSchema),

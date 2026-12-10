@@ -13,7 +13,9 @@ import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { conceptPageSchema } from "@/plan/api/schema-concept";
 import { pendingAttachmentsAtom } from "@/plan/attachments";
 import { snapshotAtom } from "@/plan/chat/model";
+import { roomDraft, roomDraftsAtom } from "@/plan/chat/room-drafts";
 import { screenAtom } from "@/plan/chat/screen";
+import type { Store } from "@/state/store";
 import { PLANNER_SHORTCUT_GROUPS } from "@/plan/help/shortcuts";
 import { activeFeatureAtom } from "@/plan/state/atoms";
 
@@ -33,6 +35,9 @@ import { conceptPageAtom } from "./page-state";
 import { openRunsAtom } from "./view-state";
 
 const HINT = /adds the sentence to chat/;
+/** The chips of the new chat of `demo`, where a feature screen with no chat open attaches. */
+const newChatChips = (store: Store) =>
+  roomDraft(store.get(roomDraftsAtom), { feature: "demo", chat: null }).attachments;
 let pages: Record<string, unknown> = {};
 const fetched: string[] = [];
 const requested = (prefix: string) => fetched.filter((url) => url.startsWith(prefix));
@@ -132,9 +137,9 @@ describe("selection spanning sentences", () => {
     const column = await readingColumn();
     selectSentences(column, "s1", "s3");
     fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
-    const sentences = store
-      .get(pendingAttachmentsAtom)
-      .map((draft) => (draft.kind === "summary" ? draft.sentence : draft.kind));
+    const sentences = newChatChips(store).map((draft) =>
+      draft.kind === "summary" ? draft.sentence : draft.kind,
+    );
     expect(sentences).toEqual(["s1", "s2", "s3"]);
     // The opened chat sheet moves focus to a button, and jsdom parks a collapsed range there.
     expect(window.getSelection()?.toString()).toBe("");
@@ -194,10 +199,7 @@ describe("a selection whose later part is over the attachment limit", () => {
     const store = await selectSentenceAndPassage("Stages list their files.", /^Stages list/);
     fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
     await waitFor(() => expect(window.getSelection()?.toString()).toBe(""));
-    expect(store.get(pendingAttachmentsAtom).map((draft) => draft.kind)).toEqual([
-      "summary",
-      "source",
-    ]);
+    expect(newChatChips(store).map((draft) => draft.kind)).toEqual(["summary", "source"]);
   });
 
   it("shows the over-limit note and adds nothing when a passage is over 16 KiB", async () => {
@@ -217,7 +219,7 @@ describe("keys", () => {
     column.focus();
     await waitFor(() => expect(column.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(column, { key: "a" });
-    await waitFor(() => expect(store.get(pendingAttachmentsAtom)).toHaveLength(1));
+    await waitFor(() => expect(newChatChips(store)).toHaveLength(1));
   });
   it("a does nothing while the open session belongs to another screen", async () => {
     serveOverview();
@@ -232,6 +234,8 @@ describe("keys", () => {
       setup.set(screenAtom, { feature: "demo", plan: null });
     });
     const column = await readingColumn();
+    // Off a feature's screens the chip would go to the session composer, which that chat takes.
+    act(() => store.set(screenAtom, { feature: null, plan: null }));
     column.focus();
     await waitFor(() => expect(column.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(column, { key: "a" });

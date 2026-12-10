@@ -15,7 +15,8 @@ import {
   parsePageKey,
 } from "@/plan/api/page-key";
 import type { ConceptPage } from "@/plan/api/schema-concept";
-import { AddToChat, addAttachmentAtom, useSelectionAttachment } from "@/plan/attachments";
+import { AddToChat, useSelectionAttachment } from "@/plan/attachments";
+import { attachTargetAtom, attachTo } from "@/plan/chat/attach-target";
 import type { AttachmentDraft } from "@/plan/attachments/types";
 import { elsewhereSessionAtom } from "@/plan/chat/session-home";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
@@ -179,17 +180,18 @@ function Column({
   dropTitle: boolean;
 }) {
   const canAuthor = useAtomValue(canAuthorAtom);
-  const add = useSetAtom(addAttachmentAtom);
   const columnRef = useRef<HTMLDivElement>(null);
   const store = useStore();
   const selection = useSelectionAttachment(columnRef, (sel) =>
     attachmentFromSelection(sel, sentenceResolver(store, page, pageKey)),
   );
-  // An open session that belongs to another screen leaves the panel with no composer, so a draft
-  // added now would carry a chip nobody sees. A concluded one is not open: the next chat starts
-  // here, so attaching still works.
+  // With no chat of a feature to write to, an open session that belongs to another screen leaves
+  // the panel with no composer, so a draft added now would carry a chip nobody sees. A concluded
+  // one is not open: the next chat starts here, so attaching still works.
   const attachHere = (draft: AttachmentDraft) => {
-    if (store.get(elsewhereSessionAtom) === null) add(draft);
+    if (store.get(attachTargetAtom) !== null || store.get(elsewhereSessionAtom) === null) {
+      attachTo(store, draft);
+    }
   };
   // `addRest` re-reads the live selection, so it holds the others to the limit itself.
   const addRest = () => {
@@ -198,7 +200,7 @@ function Column({
     parts
       .slice(1)
       .filter((draft) => !overLimit(draft))
-      .forEach((draft) => add(draft));
+      .forEach((draft) => attachTo(store, draft));
     selection.clear();
   };
   return (
@@ -226,11 +228,12 @@ const ATTACH_HINT = { keys: "a", text: "adds the sentence to chat" };
 
 /** The keys of the reading column, under it; `a` only where the column can attach. */
 function KeyHints() {
-  // `a` is a no-op while an open session belongs to another screen (`attachHere`).
-  // Both atoms are read unconditionally: a hook behind `&&` changes the hook count with authoring.
+  // `a` is a no-op where `attachHere` drops the draft.
+  // Every atom is read unconditionally: a hook behind `&&` changes the hook count with authoring.
   const canAuthor = useAtomValue(canAuthorAtom);
   const elsewhere = useAtomValue(elsewhereSessionAtom);
-  const canAttach = canAuthor && elsewhere === null;
+  const chat = useAtomValue(attachTargetAtom);
+  const canAttach = canAuthor && (chat !== null || elsewhere === null);
   const hints = canAttach ? [...HINTS, ATTACH_HINT] : HINTS;
   return (
     <div

@@ -6,7 +6,8 @@ import { expect, it, vi } from "vitest";
 import hello from "@/plan/api/fixtures/hello.json";
 import { offerViewSchema } from "@/plan/api/schema";
 import { addAttachmentAtom, pendingAttachmentsAtom } from "@/plan/attachments";
-import { activeFeatureAtom, authoringAtom } from "@/plan/state/atoms";
+import { activeFeatureAtom, authoringAtom, planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { endChat, startChat } from "./commands";
 import { focusComposerAtom } from "./composer-hooks";
 import { snapshotAtom } from "./model";
@@ -83,7 +84,22 @@ it.each(["/f/alpha/product", "/f/alpha", "/files/product/alpha/section_01.md"])(
   },
 );
 
-it.each(["/f/beta/product", "/files/product/beta/section_01.md", "/plans/solo", "/files"])(
+/** A feature's screen draws that feature's chats: the bar, and no way to a session elsewhere. */
+function expectFeatureChats(): void {
+  expect(within(panel()).getByText("Chats")).toBeTruthy();
+  expect(within(panel()).queryByRole("log")).toBeNull();
+  expect(within(panel()).queryByRole("link")).toBeNull();
+}
+
+it.each(["/f/beta/product", "/files/product/beta/section_01.md"])(
+  "on %s the panel is that feature's chats, whatever is open elsewhere",
+  (path) => {
+    setup(path, session());
+    expectFeatureChats();
+  },
+);
+
+it.each(["/plans/solo", "/files"])(
   "on %s the panel is the empty state with a link to the session",
   (path) => {
     setup(path, session());
@@ -100,6 +116,8 @@ it("navigating between a session's feature and another moves it in and out of th
   const { router } = setup("/f/alpha/product", session());
   expect(within(panel()).getByRole("log")).toBeTruthy();
   await act(() => router.navigate("/f/beta/product"));
+  expectFeatureChats();
+  await act(() => router.navigate("/plans/solo"));
   expect(within(panel()).queryByRole("log")).toBeNull();
   expect(notice("alpha")).toBeTruthy();
   await act(() => router.navigate("/f/alpha/product"));
@@ -113,14 +131,14 @@ it.each([
     session({ kind: "pressure", feature: null, plan: "solo", state: "ended" }),
   ],
 ])("a concluded session from %s leaves a fresh chat with a composer and no notice", (_, ended) => {
-  setup("/f/beta/product", ended);
+  setup("/files", ended);
   expect(within(panel()).queryByRole("log")).toBeNull();
   expect(within(panel()).queryByRole("link")).toBeNull();
   expect(within(panel()).getByText("Composer")).toBeTruthy();
 });
 
 it("a pressure test concluded into `previous` leaves another plan's screen a composer", () => {
-  const { store } = setup("/f/beta/product", null);
+  const { store } = setup("/files", null);
   const ended = session({ kind: "pressure", feature: null, plan: "solo", state: "ended" });
   act(() =>
     store.set(snapshotAtom, {
@@ -158,12 +176,15 @@ it("a pressure test of a standalone plan belongs to that plan", () => {
   expect(within(panel()).getByRole("log")).toBeTruthy();
   cleanup();
   setup("/f/beta/product", pressure);
+  expectFeatureChats();
+  cleanup();
+  setup("/files", pressure);
   expect(within(panel()).queryByRole("log")).toBeNull();
   expect(notice("Solo")?.getAttribute("href")).toBe("/plans/solo");
 });
 
 it("another session's screen offers neither End chat nor New chat; its own screen offers New chat only", () => {
-  setup("/f/beta/product", session());
+  setup("/files", session());
   expect(within(panel()).queryByRole("button", { name: "End chat" })).toBeNull();
   expect(within(panel()).queryByRole("button", { name: "New chat" })).toBeNull();
   expect(within(panel()).queryByLabelText("Chat menu")).toBeNull();
@@ -174,7 +195,7 @@ it("another session's screen offers neither End chat nor New chat; its own scree
 });
 
 it("the c key does nothing while the panel has no composer to focus", () => {
-  const away = setup("/f/beta/product", session());
+  const away = setup("/files", session());
   fireEvent.keyDown(document.body, { key: "c" });
   expect(away.store.get(focusComposerAtom)).toBe(false);
   cleanup();
@@ -257,11 +278,20 @@ it("a refusal goes with the screen it was raised on", async () => {
 
 // New chat starts nothing; the first Send starts the chat for the owner read here.
 it.each([
-  ["/f/beta/product", "beta", undefined],
+  ["/f/beta/product", "beta"],
+  // Names no feature exists for: the server would refuse it as a start's owner.
+  ["/f/ghost", undefined],
+])("on %s a start names feature %s, and the panel draws the feature's chats", (path, feature) => {
+  const { store } = setup(path, null);
+  expect(store.get(startOwnerAtom)).toEqual({ feature, plan: undefined });
+  expectFeatureChats();
+  expect(startChat).not.toHaveBeenCalled();
+});
+
+it.each([
   ["/plans/solo", undefined, "solo"],
   ["/files/plans/briefs/solo/common.md", undefined, "solo"],
-  // Names no feature or plan exists for: the server would refuse them as a start's owner.
-  ["/f/ghost", undefined, undefined],
+  // Names no plan exists for: the server would refuse them as a start's owner.
   ["/plans/ghost", undefined, undefined],
   ["/files/plans/briefs/ghost/common.md", undefined, undefined],
 ])("a first send on %s starts the chat for feature %s, plan %s", (path, feature, plan) => {
@@ -290,8 +320,14 @@ it.each([["plan_follow_ups", "plan-follow-ups", "Plan follow-ups"]] as const)(
   async (kind, id, label) => {
     const wire = offerViewSchema.parse({ id, kind, label, target: null });
     const { store } = setup("/f/alpha", null, wire);
+    const fake = fakePlanSocket();
+    act(() => store.set(planSocketAtom, fake.socket));
     await clickOffer(wire);
-    expect(startChat).toHaveBeenCalledWith(store, id, undefined, undefined, "alpha", undefined);
+    // A feature's offer starts a chat of the feature: a room post, never a `start`.
+    expect(fake.sent).toContainEqual(
+      expect.objectContaining({ command: "post", chat: null, feature: "alpha", offer: id }),
+    );
+    expect(startChat).not.toHaveBeenCalled();
   },
 );
 
@@ -312,7 +348,7 @@ it.each([
 });
 
 it("the head reads New chat when empty, and the state line with a session", () => {
-  setup("/f/beta/product", null);
+  setup("/plans/solo", null);
   const head = () => within(panel()).getAllByRole("banner", { hidden: true })[0]!;
   const title = within(head()).getByRole("heading", { name: "New chat" });
   expect(title.hasAttribute("data-new")).toBe(true);
@@ -322,8 +358,8 @@ it("the head reads New chat when empty, and the state line with a session", () =
   const line = head().querySelector(".chat-state-line")!;
   expect(line.getAttribute("data-state")).toBe("permission");
   expect(within(head()).getByText("Needs your answer")).toBeTruthy();
-  // The head offers New chat beside a running chat, and no menu: New chat ends it first.
-  expect(within(head()).getByRole("button", { name: "New chat" })).toBeTruthy();
+  // The feature's bar over the head offers New chat, and there is no menu: New chat ends it first.
+  expect(within(panel()).getByRole("button", { name: "New chat" })).toBeTruthy();
   expect(within(head()).queryByLabelText("Chat menu")).toBeNull();
 });
 

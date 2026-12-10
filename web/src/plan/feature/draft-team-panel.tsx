@@ -5,8 +5,9 @@ import { Link } from "react-router";
 
 import { compactTokens, sumTokens } from "@/lib/tokens";
 import type { DraftTeamView } from "@/plan/api/schema-kickoff";
-import { endChat } from "@/plan/chat/commands";
+import { endChat, sendChatCommand } from "@/plan/chat/commands";
 import { sessionAtom } from "@/plan/chat/model";
+import { roomSnapshotAtom } from "@/plan/chat/room-model";
 import { isActiveSession } from "@/plan/chat/session-home";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { plural } from "@/plan/ui/plural";
@@ -18,6 +19,7 @@ import { authorBlockReasonAtom, canAuthorAtom } from "@/plan/state/atoms";
 import { StateMark } from "@/plan/ui/activity-glyphs";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { DocMark } from "@/plan/ui/doc-mark";
+import type { Store } from "@/state/store";
 
 import "./team.css";
 
@@ -42,6 +44,16 @@ function DocumentRow({ path, team }: { path: string; team: DraftTeamView }) {
   );
 }
 
+/**
+ * Ends the team's chat. A draft team on a feature runs in a room, which its end names: the panel
+ * shows only while the screen's session is the team's, so a room open then is the team's room.
+ * With no room open the team is a session that is no room, which `endChat` names.
+ */
+function endTeam(store: Store) {
+  const chat = store.get(roomSnapshotAtom)?.chat.id;
+  return chat === undefined ? endChat(store) : sendChatCommand(store, { command: "end", chat });
+}
+
 function StopTeam({ sessionId }: { sessionId: string }) {
   const store = useStore();
   const canAuthor = useAtomValue(canAuthorAtom);
@@ -58,7 +70,7 @@ function StopTeam({ sessionId }: { sessionId: string }) {
     if (!canStop()) return;
     setPending(true);
     setError(null);
-    void endChat(store)
+    void endTeam(store)
       .catch((error: unknown) => setError(error instanceof Error ? error.message : String(error)))
       .finally(() => setPending(false));
   };

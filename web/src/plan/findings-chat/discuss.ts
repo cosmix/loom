@@ -1,21 +1,16 @@
-import {
-  addAttachmentAtom,
-  pendingAttachmentsAtom,
-  sameAttachment,
-} from "@/plan/attachments/atoms";
+import { sameAttachment } from "@/plan/attachments/atoms";
 import type { FindingsDraft } from "@/plan/attachments/types";
-import { focusComposerAtom } from "@/plan/chat/composer-hooks";
 import {
-  ATTACHMENT_LIMIT_NOTE,
-  draftAtom,
-  MAX_ATTACHMENTS,
-  mergeAttachments,
-} from "@/plan/chat/drafts";
+  attachTargetAtom,
+  attachTo,
+  draftAttachments,
+  editDraftText,
+} from "@/plan/chat/attach-target";
+import { focusComposerAtom } from "@/plan/chat/composer-hooks";
+import { ATTACHMENT_LIMIT_NOTE, MAX_ATTACHMENTS } from "@/plan/chat/drafts";
 import { offerErrorAtom } from "@/plan/chat/offer-error";
 import { elsewhereRefusal } from "@/plan/chat/offer-flow";
-import { roomDraftsAtom } from "@/plan/chat/room-drafts";
-import { selectRoomAtom } from "@/plan/chat/room-model";
-import { roomFeatureAtom, roomViewAtom } from "@/plan/chat/room-panel-state";
+import type { RoomTarget } from "@/plan/chat/room-drafts";
 import { elsewhereSessionAtom } from "@/plan/chat/session-home";
 import { revealChat } from "@/plan/chat/sheet-state";
 import { plural } from "@/plan/ui/plural";
@@ -37,36 +32,15 @@ export function scopeLabel(ids: readonly string[], group: string | null): string
 }
 
 /**
- * Adds the chip unless the message already holds it. False when the message is full, since
- * pending-draft.ts would cut the new chip without a word. What a send will hold is the saved draft
- * joined with the pending chips, the join pending-draft.ts makes when the composer mounts.
+ * Adds the chip unless the message already holds it. False when the message is full: a chat takes
+ * no more, and in the session composer pending-draft.ts would cut the new chip without a word.
  */
-function addScope(store: Store, chip: FindingsDraft): boolean {
-  const held = mergeAttachments(
-    store.get(draftAtom).attachments,
-    store.get(pendingAttachmentsAtom),
-  );
+function addScope(store: Store, chip: FindingsDraft, target: RoomTarget | null): boolean {
+  const held = draftAttachments(store, target);
   if (held.some((item) => sameAttachment(item, chip))) return true;
-  if (held.length >= MAX_ATTACHMENTS) return false;
-  store.set(addAttachmentAtom, chip);
-  return true;
-}
-
-/**
- * Puts `text` in the box the panel shows, unless something is typed there. A hosted chat's box
- * keeps its words per room (room-drafts.ts); a solo chat's, and a hosted panel showing a solo
- * session, keep them in the draft.
- */
-function prefillComposer(store: Store, text: string): void {
-  const fill = <Draft extends { text: string }>(draft: Draft): Draft =>
-    draft.text === "" ? { ...draft, text } : draft;
-  const feature = store.get(roomFeatureAtom);
-  if (feature === null || store.get(roomViewAtom) === "session") {
-    // Writing an unchanged draft would still save it again.
-    if (store.get(draftAtom).text === "") store.set(draftAtom, fill);
-    return;
-  }
-  store.set(roomDraftsAtom, { feature, chat: store.get(selectRoomAtom) }, fill);
+  // The session composer is not written when full; a chat refuses on its own and says so.
+  if (target === null && held.length >= MAX_ATTACHMENTS) return false;
+  return attachTo(store, chip, target);
 }
 
 /** Opens the chat with the scope preloaded as one chip; nothing is sent. */
@@ -76,19 +50,23 @@ export function discussFindings(
   options: { prefill?: string } = {},
 ): void {
   revealChat(store);
-  // A chip added while the open session is on another screen would wait unseen and ride the next
-  // send into that session (as for Discuss on a document, files/doc-heading-view.tsx).
+  const target = store.get(attachTargetAtom);
+  // With no chat of a feature to write to, a chip added while the open session is on another
+  // screen would wait unseen and ride the next send into that session (as for Discuss on a
+  // document, files/doc-heading-view.tsx).
   const elsewhere = store.get(elsewhereSessionAtom);
-  if (elsewhere) {
+  if (target === null && elsewhere) {
     store.set(offerErrorAtom, elsewhereRefusal(elsewhere));
     return;
   }
   const { feature, ids, group, label } = scope;
-  if (!addScope(store, { kind: "findings", feature, ids: [...ids], group, label })) {
+  if (!addScope(store, { kind: "findings", feature, ids: [...ids], group, label }, target)) {
     store.set(offerErrorAtom, ATTACHMENT_LIMIT_NOTE);
     return;
   }
   store.set(offerErrorAtom, null);
-  if (options.prefill !== undefined) prefillComposer(store, options.prefill);
+  // The prefill never overwrites words already typed.
+  const { prefill } = options;
+  if (prefill !== undefined) editDraftText(store, target, (text) => text || prefill);
   store.set(focusComposerAtom, true);
 }

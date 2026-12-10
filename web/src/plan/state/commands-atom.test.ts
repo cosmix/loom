@@ -10,6 +10,7 @@ import { installChatSubscription } from "@/plan/chat/model";
 import { planSocketAtom } from "@/plan/state/atoms";
 import { commandsAtom } from "@/plan/state/commands-atom";
 import { FakeWebSocket } from "@/test/fake-web-socket";
+import { sessionSnapshotFrame } from "@/plan/chat/session-frames-kit";
 
 type Obj = Record<string, unknown>;
 
@@ -34,13 +35,15 @@ const asked = (): string[] =>
 function chat(id: string): Obj {
   const session = { ...snapshot.session, id, state: "idle", queued: 0 };
   return {
-    ...snapshot,
     type: "chat",
-    frame: "snapshot",
-    session,
-    turns: [],
-    queue: [],
-    previous: null,
+    ...sessionSnapshotFrame({
+      ...snapshot,
+
+      session,
+      turns: [],
+      queue: [],
+      previous: null,
+    }),
   };
 }
 

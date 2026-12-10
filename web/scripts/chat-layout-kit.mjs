@@ -96,7 +96,7 @@ function pendingPermission() {
 }
 
 /**
- * The chat frames the layout is checked against: a long idle transcript, a session waiting on a
+ * The chat state the layout is checked against: a long idle transcript, a session waiting on a
  * permission with a queue, no session at all (the empty state), and a pressure run (`run`, sent
  * as its own `pressure_run` frame) whose feed stands in the transcript's place.
  */
@@ -160,6 +160,11 @@ export function launchBrowser() {
   });
 }
 
+function sessionFrame(chat) {
+  const snapshot = { ...chat, previous: null };
+  return { type: "chat", frame: "session_snapshot", session_id: chat.session.id, snapshot };
+}
+
 async function mockServer(page, origin, frames, { rest, hello }) {
   const { run = null, ...chat } = frames;
   // Vite's fallback page is the dashboard; the planner server answers every route with plan.html,
@@ -187,7 +192,8 @@ async function mockServer(page, origin, frames, { rest, hello }) {
     (url) => url.pathname === "/ws",
     (socket) => {
       socket.send(JSON.stringify(helloFrame(hello)));
-      socket.send(JSON.stringify({ type: "chat", frame: "snapshot", previous: null, ...chat }));
+      // A scenario with no session plays no frame: the panel starts with none.
+      if (chat.session) socket.send(JSON.stringify(sessionFrame(chat)));
       if (run) socket.send(JSON.stringify({ type: "pressure_run", ...run }));
     },
   );
