@@ -308,7 +308,7 @@ Each becomes `doc/product/<feature>/section_NN.md`. Order is a first proposal fo
   that wrote uncommitted files is deleted together with exactly those files, and committed files
   are never deleted. A draft leaves Unfinished on its own when its session finished with the
   document written, or when its document is committed.
-- **Draft all (09; D10).** One authoring session leads an agent team of up to five to draft all
+- **Draft all (09; D10).** The session of one chat leads an agent team of up to five to draft all
   sections or plans. The drafters coordinate so the documents stay consistent.
 - **Reading face (05, 06, 08; D7).** Source Serif 4 is the default body face; Settings offers
   Literata and Piazzolla. Inter sets chrome and every title; Commit Mono Cosmix sets code,
@@ -409,13 +409,16 @@ Each becomes `doc/product/<feature>/section_NN.md`. Order is a first proposal fo
   before starting the rebuild sessions. A press on Rebuild or "Rebuild all" starts at once. Turning off Settings' "Rebuild summaries automatically" in the
   holder's browser sends `POST /api/summaries/auto` and sets the threshold to 0, so every batch
   asks first.
-- **One authoring session per project (07, 08).** At most one session can edit a project's
-  documents at a time. A project has one `loom plan` server; a second `loom plan` refuses to
+- **One session per open chat (07, 08).** A feature has any number of chats, and each chat that
+  is working has its own Claude session. `plan.claude_turns` bounds how many turns run at once
+  (default 4). A project has one `loom plan` server; a second `loom plan` refuses to
   start and prints the running server's URL. Several people can open that URL. While nobody
-  holds authoring, any browser that starts a chat, sends a message, saves a file, or starts a
-  pressure run takes it; every other browser is read-only: it can read, expand and browse, sees who else is connected and who holds authoring, and can send a passage with a
-  note to the holder (section 10), but cannot chat or save.
-  Summary sessions run alongside the authoring session.
+  holds authoring, any browser that sends a message, saves a file, or starts a
+  pressure run takes it. The holder writes in every chat; every other browser is read-only: it
+  can read every chat live, expand and browse, sees who else is connected and who holds
+  authoring, and can send a passage with a note to the holder (section 10), but cannot chat or
+  save. Nothing locks a document between two sessions (section 12). Summary sessions run
+  alongside the chat sessions.
 - **Locked plans (01, 06, 11).** Plan files with the `IN_PROGRESS-`, `DONE-` or `RETIRED-`
   prefix, everything under `doc/plans/<feature>/archive/` or `doc/plans/archive/`,
   run reviews (`REVIEW-*.md`), and the brief

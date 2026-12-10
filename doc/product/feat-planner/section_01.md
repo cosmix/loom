@@ -265,7 +265,7 @@ sections, `DraftAllSections` follows the first `WriteSection` offer; with two or
 plans, `DraftAllPlans` follows the first `WritePlan` offer. Each drafts all missing documents
 of that kind in the feature.
 
-**Draft all, with a team** runs one authoring session leading up to five teammates, fewer when
+**Draft all, with a team** runs in one chat, whose session leads up to five teammates, fewer when
 fewer documents are missing. The lead shares a brief and assigns each file one owner;
 teammates coordinate while drafting. The lead checks consistency and hands the user a review
 queue in document order, the order the sidebar uses. The cost line shows assignments and model before launch;
@@ -346,7 +346,7 @@ the headings and tables named above). The server recomputes the checklists at st
 the file watcher the summary engine uses (section 04) reports a change, and pushes them to every
 open tab. An edit from an editor, another session, or a `git pull` moves the spine without a reload.
 
-Read-only tabs (vision, Decisions, "One authoring session per project") see the same feature
+Read-only tabs (vision, Decisions, "One session per open chat") see the same feature
 checklists but no offers.
 
 ## Open questions

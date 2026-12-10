@@ -94,15 +94,22 @@ is released with its process, so a crashed server leaves no stale lock to clean 
 
 ## Several people, one author
 
-Any number of people can open the server's URL. At most one browser holds authoring; every
-other browser is read-only: it reads, expands, and browses, but cannot chat or save. While
-nobody holds authoring, any browser that starts a chat, sends a message, saves a file, or starts
-a pressure run takes it. Authoring frees on the events section 07 lists, among them the end of
-the grace period after the holder's browser closes.
+Any number of people can open the server's URL. At most one browser holds authoring, and it
+holds it for the whole planner: with all its tabs it writes in every chat, posting, withdrawing,
+stopping, ending and answering permission prompts. Every other browser is read-only: it reads
+every chat live, expands, and browses, but cannot chat, stop a turn or save. A solo planner has
+one local author, and every chat and message is that author's, whichever browser holds
+authoring. (My call: a solo planner has no sign-in, so there is nobody to name.)
+
+While nobody holds authoring, any browser that sends the first message, saves a file, or starts
+a pressure run takes it. Authoring frees when no session other than a background session
+(summary or findings sort) is live, or after the 10 minute grace period once the holder's
+browser has closed. A live idle session holds authoring; a chat with no session holds nothing.
+A message names a feature of the project; any other name is refused with "No feature here."
 
 Every browser sees who else is connected: a presence list in the header names each connected
 browser, marks the one holding authoring, and shows the document each is reading. Read-only
-browsers see the authoring chat as it happens, without an input box. There are no accounts:
+browsers see every chat as it happens, without an input box. There are no accounts:
 a browser names itself on first open (kept in that browser), else it shows as "Viewer N".
 (My call.) Sections 07 and 08 own the chat side of this; section 12 owns how a person reaches
 the server from another machine.
@@ -129,6 +136,7 @@ write there). Its runtime state lives in a per-user directory:
   claims/             one claim file per summary being rebuilt (section 04)
   summaries.lock      the summary store's write lock (section 04)
   summary-cost.jsonl  one line per finished summary rebuild (section 04)
+  solo/records.sqlite a solo planner's chats and their messages (section 07; `solo/` is mode 0700)
   sessions/<id>/      one directory per session (section 07):
     session.json      registry record
     launch.sh         launch script
@@ -196,14 +204,16 @@ dashboard's rules. Section 12 owns the details and may tighten viewing.
 ## Lifetime
 
 `loom plan` runs in the foreground until stopped. Closing every browser tab does not stop it;
-it ends the authoring session after the grace period (vision, "Sessions start cold"; section
-07) and keeps serving, so the user can reopen the URL.
+it ends the live authoring sessions after the grace period, each with its closing write, and
+leaves their chats open (vision, "Sessions start cold"; section 07). The server keeps serving,
+so the user can reopen the URL.
 
 Stopping follows the vision:
 
 1. First Ctrl-C (or SIGTERM): the server stops accepting new sessions and chat messages, asks
-   every running session to write its final state into the documents, prints which sessions it
-   is waiting on, and exits when they finish.
+   every running session at once to write its final state into the documents, all inside one
+   bound (section 07), prints which sessions it is waiting on, and exits when they finish.
+   Chats stay open and are there after the next start.
 2. Second Ctrl-C: exits at once, leaving whatever the sessions had written.
 
 While running, the terminal prints one line per lifecycle event (a session started or ended, a

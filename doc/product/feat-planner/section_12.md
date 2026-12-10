@@ -119,7 +119,8 @@ mark the holder without telling anyone the value that would let them claim to be
 browser that has the access cookie but no browser cookie (it was cleared) gets a new one on
 its next request, which makes it a new browser.
 
-A read-only browser cannot take authoring while it is held, including while the holder is
+The holder writes in every chat of the planner, and every other browser reads every chat. A
+read-only browser cannot take authoring while it is held, including while the holder is
 away within the grace period: the server compares the requesting connection's browser id with
 the recorded one. Authoring frees only on the events section 07 lists. Display names are
 only labels: a browser that names itself the same as the holder gains nothing.
@@ -135,9 +136,11 @@ Two routes from section 10 sit on this model:
   the message. The server refuses it while nobody holds authoring, keeps at most 20 pending in
   memory, and sends it only to the holder's connections. A suggestion reaches no session: the
   holder's **Attach** builds an ordinary attachment from the document as the server reads it,
-  and the text is delivered only when the holder sends a message. The passage and the note are
+  in the chat the holder has open, and the text is delivered only when the holder sends a message. The passage and the note are
   untrusted and render as text (below, "Untrusted content in the browser").
-- **Restore** and **Restore all** are saves: holder only, refused while a turn runs, each file
+- **Restore** and **Restore all** are saves: holder only, refused while any turn of an authoring
+  or pressure session runs and for a file that two overlapping turns both list as changed
+  (section 08, "What a turn changed"), each file
   through the save route below with the turn-end hash as the opened hash, so the shared path
   predicate refuses a locked plan, a path outside the write table, and a symlink exactly as it
   refuses a typed save. The server takes the text to restore from the pin section 06 takes when the
@@ -194,6 +197,12 @@ The locked set covers both, including each home's archive, run reviews and locke
 | `~/.loom/plan/<key>/` elsewhere (`lock`, `sessions/`)                                                                                       | no                                    | no                               |
 | Anything else in the repository: code, `.git`, `.claude`, `.loom`, root files                                                               | no                                    | no                               |
 | The per-user temporary directory Claude Code grants                                                                                         | yes                                   | yes                              |
+
+Several sessions write under this one table, and nothing locks a document between them. Each
+turn records the hash of every file that changed while it ran, so "What a turn changed" and
+Restore show an overwrite; Restore is refused while any turn of an authoring or pressure session
+runs; Save keeps its opened-hash check and merge view; and the session brief tells the session to
+read a document again before changing it. Only a hosted planner grants writes per session.
 
 Briefs of a locked plan follow section 06's reasoning: `loom run` reads briefs from the
 committed tree. Code is not writable at all: planning changes documents, and code changes go
@@ -690,7 +699,7 @@ sandbox is built in.
 
 `plan.sandbox` (default `true`; the `[plan]` table of `~/.loom/config.toml` and the `[planning]`
 table of `.loom/work/config.toml`, project over user) turns layer 1 off for every planning
-session: the authoring chat, summary runs and pressure runs. The settings then carry
+session: authoring sessions, summary runs and pressure runs. The settings then carry
 `"sandbox": {"enabled": false}` and no other sandbox key, since filesystem and network blocks
 would be dead config. Layer 2 (permission rules, `disableBypassPermissionsMode: "disable"`, the
 mode per kind) and layer 3 (the `PreToolUse` guard hook and `guard.json`) are unchanged, and the
