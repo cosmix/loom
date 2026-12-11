@@ -61,3 +61,10 @@
 **Prevention:** Before building on a claim about another program's process layout, read its source for the order of `setsid`, `setpgid` and `fork`, and pin the claim with a test that runs in CI (here `/proc/1/stat` inside the sandbox). Make an incomplete-capture failure name its cause, so a recurrence identifies itself.
 
 **Fix:** A finished confined command waits for end of file up to 10 s (`CleanupDeadline::contained`); failure texts carry the stream, the wait, and the writer and group state.
+
+## A Child's Argv Is Not in /proc When Command::spawn Returns
+
+**What happened**: `commands::hook::reconcile_graph::cancel::tests::a_late_child_is_the_reconciler_once_it_restamps_the_epoch` failed once in the release workflow's Test job on a tagged commit and blocked the release. It spawned a stand-in and read `/proc/<pid>/cmdline` at once; under load the child was still inside `execve`, the cmdline was empty or still the test binary's, and `is_reconciler` answered `Some(false)`. Its `before` assertion expected `Some(false)` and so passed for the wrong reason on almost every run.
+**Why**: `Command::spawn` returns when the kernel releases the parent during the child's `execve`, before the new image's argv is readable. A probe read an empty cmdline right after spawn in 1991 of 2000 runs. The diagnosis first assumed spawn returns only after the argv is in place, which sent it to the timing path.
+**Prevention**: A test that reads a child's `/proc` identity polls until the argv it depends on appears, and fails with the child's exit state and last argv when it never does. Reuse `tests_wants_rebuild::fake_reconciler` for a stand-in reconciler. An assertion that expects the negative answer needs the positive precondition proven first, or it cannot tell a real negative from a child that is not ready.
+**Fix**: `fake_reconciler` waits for both `hook` and `reconcile-graph` in the argv and panics with the child's state otherwise; the cancel test uses it and asserts the stand-in is still alive.
