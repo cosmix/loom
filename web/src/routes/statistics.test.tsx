@@ -264,6 +264,7 @@ describe("statistics page", () => {
 
     await waitFor(() => expect(query().has("plan")).toBe(false));
     expect(router.state.location.pathname).toBe("/statistics");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("orders the sections from the selection down to the notes", async () => {

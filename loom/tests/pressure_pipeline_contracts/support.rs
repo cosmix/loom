@@ -179,9 +179,9 @@ pub fn git_repo_with_plan(plan: &str) -> (TempDir, PathBuf, PathBuf) {
     (temp, root, plan_path)
 }
 
-/// Run the loom binary in `root` with no inherited `LOOM_*` variable, so a real
-/// session's identity never reaches the child.
-pub fn run_loom(root: &Path, args: &[&str]) -> Output {
+/// The loom binary with no inherited `LOOM_*` variable, so a real session's
+/// identity never reaches the child.
+pub fn loom_command() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_loom"));
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("LOOM_") {
@@ -190,6 +190,11 @@ pub fn run_loom(root: &Path, args: &[&str]) -> Output {
     }
     isolate(&mut command);
     command
+}
+
+/// Run the loom binary in `root` through [`loom_command`].
+pub fn run_loom(root: &Path, args: &[&str]) -> Output {
+    loom_command()
         .args(args)
         .current_dir(root)
         .output()

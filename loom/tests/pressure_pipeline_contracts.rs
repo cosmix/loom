@@ -14,7 +14,7 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use support::{
     date, git_repo_with_plan, record_line, run_loom, Call, FakeDriver, END_MARKER, MINIMAL_PLAN,
 };
@@ -279,7 +279,7 @@ fn dry_run_lists_the_record_step() {
 
 /// Run `loom hook pressure-marker <marker>` with `input` on stdin.
 fn run_marker_hook(marker: &Path, input: &str) -> std::process::Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_loom"))
+    let mut child = support::loom_command()
         .args(["hook", "pressure-marker"])
         .arg(marker)
         .stdin(Stdio::piped())

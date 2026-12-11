@@ -16,20 +16,19 @@ pub(super) fn codex_notice(codex: &CodexAvailability) -> Option<String> {
     ))
 }
 
-/// The per-role model selection, naming Codex as absent when it is.
+/// The per-role model selection, naming Codex as absent when it is. A run without Codex runs no
+/// `/address`, so it names no address model.
 pub(super) fn models_line(models: &PressureModels, codex_ready: bool) -> String {
-    let codex = if codex_ready {
-        format!(
-            "{}/{}",
-            codex_model_label(&models.codex),
-            models.codex_effort
-        )
-    } else {
-        "not installed".to_string()
-    };
+    let claude = format!("claude={}/{}", models.claude, models.claude_effort);
+    if !codex_ready {
+        return format!("{claude}  codex=not installed");
+    }
     format!(
-        "claude={}/{}  codex={codex}  address={}/{}",
-        models.claude, models.claude_effort, models.address, models.address_effort
+        "{claude}  codex={}/{}  address={}/{}",
+        codex_model_label(&models.codex),
+        models.codex_effort,
+        models.address,
+        models.address_effort
     )
 }
 

@@ -316,6 +316,45 @@ fn a_blank_review_is_no_review_and_skips_the_address() {
     assert_address_skipped(&f, &view);
 }
 
+/// Codex exits 1 (a warning, not an abort) and the run's `/address` is judged by the report.
+fn warn_exit_view(f: &Fixture) -> PressureRunView {
+    f.codex("exit", "1");
+    f.start(1);
+    f.finished()
+}
+
+#[test]
+#[serial]
+fn a_warn_exit_with_a_review_shows_the_review() {
+    let f = Fixture::new();
+    f.codex("report", "");
+    let view = warn_exit_view(&f);
+    let codex = view
+        .steps
+        .iter()
+        .find(|step| step.kind == PressureStepKind::Codex)
+        .unwrap();
+    assert_eq!(
+        codex.codex.clone().unwrap().state,
+        CodexState::ReviewWritten
+    );
+    assert_eq!(f.fake.started.lock().unwrap().len(), 2, "/address missing");
+}
+
+#[test]
+#[serial]
+fn a_warn_exit_without_a_review_shows_no_review_and_skips_the_address() {
+    let f = Fixture::new();
+    let view = warn_exit_view(&f);
+    let codex = view
+        .steps
+        .iter()
+        .find(|step| step.kind == PressureStepKind::Codex)
+        .unwrap();
+    assert_eq!(codex.codex.clone().unwrap().state, CodexState::NoReview);
+    assert_address_skipped(&f, &view);
+}
+
 #[test]
 #[serial]
 fn a_run_without_codex_starts_no_codex_and_no_address() {

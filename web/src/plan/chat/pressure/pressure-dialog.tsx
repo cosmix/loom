@@ -84,6 +84,11 @@ export function PressureDialog() {
               options?.ok === false ? "Could not load pressure options" : "Loading pressure options"
             }
             message={options?.ok === false ? visibleControls(options.message) : undefined}
+            action={
+              options?.ok === false
+                ? { label: "Retry", onClick: () => void refreshPressureOptions(store) }
+                : undefined
+            }
           />
         )}
       </DialogContent>

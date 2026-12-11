@@ -326,8 +326,12 @@ it("preselects and posts the clicked plan when only the refetched options list i
 });
 
 it("renders a failed options response through LoadState", async () => {
+  let healthy = false;
   stubFetch({
-    options: () => jsonReply({ error: "unavailable", message: "Try again later" }, 503),
+    options: () =>
+      healthy
+        ? jsonReply(optionsFixture)
+        : jsonReply({ error: "unavailable", message: "Try again later" }, 503),
   });
   const store = holderStore();
   store.set(pressureOptionsAtom, {
@@ -342,6 +346,11 @@ it("renders a failed options response through LoadState", async () => {
   expect(screen.getByText("Could not load pressure options")).toBeTruthy();
   expect(screen.getByText("Try again later")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Start pressure test" })).toBeNull();
+
+  healthy = true;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByRole("button", { name: "Start pressure test" });
+  expect(screen.queryByText("Could not load pressure options")).toBeNull();
 });
 
 it("resets form defaults when reopened and cancels without posting", async () => {

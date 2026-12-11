@@ -368,3 +368,12 @@ fn test_outcome_lines_stopped_is_silent() {
     };
     assert!(outcome_lines(&outcome, "doc/plans/PLAN-foo.md").is_empty());
 }
+
+#[test]
+fn models_line_names_no_address_model_without_codex() {
+    let models = default_models();
+    let without = super::dry_run::models_line(&models, false);
+    assert_eq!(without, "claude=opus/high  codex=not installed");
+    assert!(!without.contains("address="));
+    assert!(super::dry_run::models_line(&models, true).contains("address=opus/high"));
+}

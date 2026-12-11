@@ -17,9 +17,11 @@ pub(crate) fn marker_command(marker: &Path) -> String {
     )
 }
 
-/// True only for the exact text `marker_command(marker)` renders, surrounding whitespace aside.
+/// True only for the exact text `marker_command(marker)` renders, surrounding shell blanks aside.
+/// Only space, tab and newline are trimmed: `str::trim` also strips `\r`, VT, NBSP and other
+/// Unicode whitespace that bash keeps as part of the last word.
 pub fn is_marker_command(command: &str, marker: &Path) -> bool {
-    command.trim() == marker_command(marker)
+    command.trim_matches(|c| matches!(c, ' ' | '\t' | '\n')) == marker_command(marker)
 }
 
 /// Instruct Claude to create `marker` as its final action.
@@ -64,5 +66,19 @@ mod tests {
             assert!(output.status.success());
             assert_eq!(output.stdout, format!("--\0{path}\0").as_bytes());
         }
+    }
+
+    #[test]
+    fn is_marker_command_trims_only_shell_blanks() {
+        let marker = Path::new("/repo/.loom/work/pressure/claude-1.done");
+        let command = marker_command(marker);
+        for suffix in ["\r", "\u{b}", "\u{a0}", "\u{85}", "\u{2028}"] {
+            assert!(
+                !is_marker_command(&format!("{command}{suffix}"), marker),
+                "{suffix:?}"
+            );
+        }
+        assert!(is_marker_command(&format!("  {command}\n"), marker));
+        assert!(is_marker_command(&format!("\t{command} \n"), marker));
     }
 }
