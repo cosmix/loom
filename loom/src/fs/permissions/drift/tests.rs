@@ -236,9 +236,13 @@ fn ensure_loom_hooks_local_heals_a_non_object_env_and_worktree() {
 
 /// The property the defect violated: whatever `ensure_loom_hooks_local`
 /// writes must satisfy `settings_local_hook_drift`, or `repair --fix` loops
-/// forever reporting the same issue.
+/// forever reporting the same issue. Both resolve the hooks directory from
+/// `HOME`, which serial tests repoint, so this one is serial and pins it.
 #[test]
+#[serial_test::serial]
 fn repair_converges_on_a_malformed_hooks_block() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(home.path());
     let temp_dir = tempfile::TempDir::new().unwrap();
     let repo_root = temp_dir.path();
     let claude_dir = repo_root.join(".claude");

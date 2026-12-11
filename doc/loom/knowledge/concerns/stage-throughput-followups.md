@@ -43,7 +43,6 @@
 
 - Vitest 1.3.1 prefixes the full test name, so any anchored `-t` pattern selects nothing (`testrun/command.rs`).
 - `subagent-verify-guard` blocks `vitest run <file>` without `-t`, and `vitest --version`, even in a scratch package.
-- `fs::permissions::drift::tests::repair_converges_on_a_malformed_hooks_block` failed once in a parallel lib run and passes alone (undiagnosed flake).
 - No test pins a literal `--` before a help word (`loom stage block s1 -- -h`) in `relay_guard/help_tests.rs`.
 
 ## Guards and Completion

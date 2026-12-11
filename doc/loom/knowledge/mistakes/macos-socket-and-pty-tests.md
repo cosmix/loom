@@ -36,3 +36,10 @@
 **Why:** the per-argument limit (`MAX_ARG_STRLEN`, 128 KiB) is Linux-only, since macOS has only the total `ARG_MAX`. And macOS's temp dir sits under the `/var` -> `/private/var` link, so a canonicalized root differs from the raw path.
 **Prevention:** make a spawn fail structurally, with a NUL byte in an argument (`Command::spawn` refuses it on every Unix); compare a resolved path with `canonicalize()` on both sides.
 **Fix:** `host_verify/tests_kept.rs` (`a_check_that_errs_after_a_failure_removes_the_failed_pass`), `map/quick/tests.rs` (`a_subdirectory_reads_the_checkout_it_is_in`).
+
+## Load-Sensitive macOS Test Assumptions: Deadline Headroom, HOME Races, One-Shot Census Reads
+
+**What happened:** three lib tests failed in one macOS nightly and passed in the run before. `late_blocked_hook_shares_original_deadline` left about 125 ms of headroom for scheduler delay. `repair_converges_on_a_malformed_hooks_block` was not serial and read `HOME` twice while serial siblings repointed it. `native_macos_quiescence_finds_and_kills_a_fresh_session_and_its_children` called the host confined after one `Denied` census read of a child that was still in `execve`.
+**Why:** a loaded runner stretches every wake-up and start-up window. `Denied` from `macos_procs.rs` also covers transient `KERN_PROCARGS2` failures.
+**Prevention:** measure a deadline from the instant the test controls and leave headroom of the same order as the budget. Any test that reads `HOME`-derived paths is `#[serial]` and isolates `HOME`. Poll a census until a bound before calling a host refused, since a real confinement refuses for the whole bound.
+**Fix:** `plan_server/shutdown_tests.rs`, `fs/permissions/drift/tests.rs`, `native_worker/boundary/quiescence_tests.rs` (`census_refused` polls up to `SETTLE`).

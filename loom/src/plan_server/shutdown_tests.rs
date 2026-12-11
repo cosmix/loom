@@ -389,9 +389,13 @@ fn panicking_abort_allows_later_abort_and_exit() {
     observed.try_recv().unwrap();
 }
 
+/// A deadline counted from the late registration ends the join no earlier
+/// than `registered + budget`; the original one ends it about `budget / 2`
+/// sooner. The join is compared with that instant, never timed from the
+/// release, so scheduler delay counts against the margin only once.
 #[test]
 fn late_blocked_hook_shares_original_deadline() {
-    let budget = Duration::from_millis(500);
+    let budget = Duration::from_secs(1);
     let shutdown = Shutdown::with_budgets([Some(budget), None, None, None]);
     let (finish, running, release) = blocking_hook("finish");
     shutdown.register(finish);
@@ -400,10 +404,16 @@ fn late_blocked_hook_shares_original_deadline() {
     // Announce has already ended. Spend part of its original budget in FinishTurns.
     thread::sleep(budget / 2);
     let (late, started, _hold) = blocking_hook("late");
+    let registered = Instant::now();
     shutdown.register_step(ShutdownStep::Announce, late);
     started.recv_timeout(WAIT).unwrap();
     release.send(()).unwrap();
-    joined
-        .recv_timeout(budget * 3 / 4)
-        .expect("late hook extended its step deadline");
+    let joined = joined
+        .recv_timeout(WAIT)
+        .expect("the shutdown never joined");
+    assert!(
+        joined < registered + budget,
+        "late hook extended its step deadline: joined {:?} after registering",
+        joined - registered
+    );
 }

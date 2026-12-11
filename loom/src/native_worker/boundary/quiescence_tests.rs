@@ -46,6 +46,12 @@ mod macos {
     use crate::process::{process_is_zombie, process_start_time};
     use crate::test_stand_in::StandIn;
 
+    /// How long a poll of the fresh session may wait for it to settle. Both
+    /// polls end as soon as their condition holds; under a loaded suite a
+    /// fresh child's start-up has taken 5 to 10 s, and the bound stays under
+    /// the stand-in's 30 s `sleep` so the session is still alive at its end.
+    const SETTLE: Duration = Duration::from_secs(20);
+
     /// Runs unconfined only, like every `native_macos_*` kernel test: a
     /// sandboxed host hides other processes' environments, so its census is
     /// never conclusive. Skips (or fails under
@@ -72,7 +78,7 @@ mod macos {
             return;
         }
         let mac = identity_of(child.id(), invocation);
-        let members = members_within(&mac.mark(), Duration::from_secs(5));
+        let members = members_within(&mac.mark(), SETTLE);
         assert!(members.len() >= 2, "the scan found {members:?}");
         assert!(members.contains(&mac.session), "the leader is not a member");
         let identity = BoundaryIdentity {
@@ -95,14 +101,30 @@ mod macos {
         drop(child);
     }
 
-    /// Whether the census cannot read the environment of `leader`, a
-    /// process of this test; a confined host refuses it (`EINVAL`).
+    /// Whether the census still cannot read the environment of `leader`, a
+    /// process of this test, after [`SETTLE`]. A confined host refuses every
+    /// read (`EINVAL`), so a refusal that lasts the bound is the host's. One
+    /// refused read proves nothing: `spawn` returns once the child's
+    /// close-on-exec pipe closes, which can precede the kernel's copy of the
+    /// new image's argument area, and a loaded host stretches that window.
     fn census_refused(name: &str, marker: &str, leader: u32) -> bool {
-        let refused = census(marker)
-            .records
-            .iter()
-            .any(|record| record.pid == leader && matches!(record.env, EnvRead::Denied(_)));
-        skip_unless(!refused, name, "the process census is refused on this host")
+        let started = Instant::now();
+        let refusal = loop {
+            let refusal = census(marker)
+                .records
+                .into_iter()
+                .find(|record| record.pid == leader)
+                .and_then(|record| match record.env {
+                    EnvRead::Denied(why) => Some(why),
+                    _ => None,
+                });
+            if refusal.is_none() || started.elapsed() > SETTLE {
+                break refusal;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let why = format!("the process census is refused on this host: {refusal:?}");
+        skip_unless(refusal.is_none(), name, &why)
     }
 
     fn identity_of(session: u32, invocation: String) -> MacIdentity {
