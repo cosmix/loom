@@ -163,3 +163,10 @@
 **Prevention**: A control whose hit area is a stretched `::after` must reset `transform` and `translate` on `:active`. Check the component's own utility classes as well as the project stylesheets.
 
 **Fix**: `transform: none; translate: none` on `.trace-menu__item .plan-button:active` and `a.invitation__cta:active`; `settle-menu-press.test.tsx` and `invitation-press.test.ts` assert them.
+
+## Hosted mode and the plan commands belong to the Feature Planner
+
+**What happened**: A changelog draft listed the hosted planner and the `loom plan check|refs|summary|findings` commands as two features beside the Feature Planner.
+**Why**: The README gives the hosted planner its own top-level section and the commands their own table rows, and the draft copied that split.
+**Prevention**: In release notes and other product-level writing, the Feature Planner is one feature; hosted mode (`loom plan --hosted`) and the plan subcommands are parts of it and sit under its entry.
+**Fix**: Fold both under the Feature Planner bullet as sub-bullets.
