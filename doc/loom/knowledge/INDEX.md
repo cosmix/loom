@@ -152,7 +152,7 @@
 | [dispute-guards-delivery](mistakes/dispute-guards-delivery.md) | host-job hangs, parallel worker collisions, scaffold wording, hook quirks | 141 |
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs | 62 |
 | [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 399 |
-| [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits on state already held or on any answer race async writes | 18 |
+| [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits on state already held or on any answer race async writes | 25 |
 | [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | Kept-pass invalidation, background restore, HOME race, zero-test filters | 83 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |

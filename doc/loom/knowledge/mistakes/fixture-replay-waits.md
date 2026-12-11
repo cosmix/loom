@@ -16,3 +16,10 @@
 **Why:** versions are made asynchronously after the emit; any 200 did not mean the second version existed.
 **Prevention:** when an async stage produces ordered versions, wait for the exact expected content.
 **Fix:** the loop waits until `before` is the second merge base.
+
+## Bridge Tests Kept the Deleted Solo Path's Queue Semantics
+
+**What happened:** two `plan_session/bridge/tests_slash_more.rs` tests sent a message after a local command timed out and expected the queue to stay paused. Since the solo single-chat path was deleted, `enqueue` clears the pause unconditionally (the room worker's hand-off after a timed-out head). The tests passed only when their transcript records reached the bridge in the same 20 ms tick as the send, and failed on a loaded macOS runner.
+**Why:** dropping the `step.rooms` condition changed what a send does after a timeout, and no test exercised the gap between the send and the next tick.
+**Prevention:** a test that needs a paused queue queues its message before the timeout. When a mode branch is deleted, check the tests that relied on the dropped branch.
+**Fix:** `time_out_with_one_queued` and `assert_pasted_a_settle_after` in `tests_slash_more.rs`.

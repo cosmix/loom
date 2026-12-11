@@ -52,28 +52,47 @@ fn context_output_after_the_window_confirms_it_late_with_its_notice() {
     assert_eq!(h.sent(&s), ["/context"], "the late paste was resent");
 }
 
+/// Paste `command`, queue `next` behind it, and let the paste time out: the timeout pauses the
+/// queue with `next` still in it. `next` goes in with `command`, ahead of the paste, because a
+/// send hands off (`enqueue` clears the pause, as the room worker sends a successor after a
+/// timed-out head), so one sent after the timeout is pasted at the next tick.
+fn time_out_with_one_queued(h: &Harness, s: &Sess, command: &str, next: &str) {
+    send(h, s, command);
+    let queued = send(h, s, next);
+    assert!(matches!(queued, SendOutcome::Queued { .. }), "{queued:?}");
+    wait_until("pasted", || h.sent(s) == [command]);
+    let undelivered = [(Delivery::Undelivered, None)];
+    wait_until("timed out", || users(h, command) == undelivered);
+    settle();
+    assert_eq!(h.sent(s), [command], "the timeout did not pause the queue");
+}
+
+/// Wait for `next` to follow `command`, and assert it came at least a settle window after
+/// `wrote`, the instant before the late records were written. The bridge reads them after it,
+/// so a correct paste is `COMPACT_SETTLE` (2 s) past it on any runner; one released at the
+/// confirmation comes a driver tick or two after it.
+fn assert_pasted_a_settle_after(h: &Harness, s: &Sess, wrote: Instant, sent: [&str; 2]) {
+    wait_until("the queued message pasted after the settle", || {
+        h.sent(s) == sent
+    });
+    let waited = wrote.elapsed();
+    assert!(
+        waited >= Duration::from_millis(1500),
+        "pasted before the late one settled: {waited:?}"
+    );
+}
+
 #[test]
 fn a_late_local_confirmation_settles_and_releases_the_paused_queue_without_an_idle() {
     let h = Harness::ready(|c| c.delivery_timeout = Duration::from_millis(400));
     let s = h.idle(Authoring);
-    send(&h, &s, "/context");
-    let undelivered = [(Delivery::Undelivered, None)];
-    wait_until("timed out", || users(&h, "/context") == undelivered);
-    let queued = send(&h, &s, "after the context");
-    assert!(matches!(queued, SendOutcome::Queued { .. }), "{queued:?}");
+    time_out_with_one_queued(&h, &s, "/context", "after the context");
+    let wrote = Instant::now();
     for record in context_records(&s) {
         h.record(&s, record);
     }
     wait_until("confirmed late", || delivered(&h, "/context"));
-    settle();
-    assert_eq!(
-        h.sent(&s),
-        ["/context"],
-        "pasted before the late one settled"
-    );
-    wait_until("the queued message pasted after the settle", || {
-        h.sent(&s) == ["/context", "after the context"]
-    });
+    assert_pasted_a_settle_after(&h, &s, wrote, ["/context", "after the context"]);
 }
 
 /// A `/compact` that failed: Claude Code writes the error as a `<local-command-stderr>` record
@@ -118,10 +137,7 @@ fn a_compact_that_fails_after_its_pre_compact_settles_on_its_stderr_and_frees_th
 fn a_compact_that_failed_before_its_pre_compact_settles_on_its_late_output() {
     let h = Harness::ready(|c| c.delivery_timeout = Duration::from_millis(400));
     let s = h.idle(Authoring);
-    send(&h, &s, "/compact");
-    let undelivered = [(Delivery::Undelivered, None)];
-    wait_until("timed out", || users(&h, "/compact") == undelivered);
-    assert!(matches!(send(&h, &s, "next"), SendOutcome::Queued { .. }));
+    time_out_with_one_queued(&h, &s, "/compact", "next");
     let mut output = compact_stderr();
     output["type"] = json!("system");
     output["subtype"] = json!("local_command");
@@ -130,14 +146,7 @@ fn a_compact_that_failed_before_its_pre_compact_settles_on_its_late_output() {
     let wrote = Instant::now();
     h.record(&s, output);
     wait_until("confirmed late", || delivered(&h, "/compact"));
-    wait_until("next after the settle", || {
-        h.sent(&s) == ["/compact", "next"]
-    });
-    assert!(
-        wrote.elapsed() >= Duration::from_millis(1500),
-        "{:?}",
-        wrote.elapsed()
-    );
+    assert_pasted_a_settle_after(&h, &s, wrote, ["/compact", "next"]);
 }
 
 #[test]

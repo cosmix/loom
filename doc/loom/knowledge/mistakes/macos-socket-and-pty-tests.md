@@ -27,8 +27,8 @@
 
 **What happened:** `socket_edges` tests read `Connection reset by peer` instead of the 503 from `reject_unavailable`.
 **Why:** the server reads only bytes already arrived, writes the 503 and closes; unread request bytes make the close an RST, and macOS drops the queued 503 while Linux delivers it.
-**Prevention:** a test of a reject-and-close path treats `ConnectionReset`/`BrokenPipe` as answered-and-closed or retries.
-**Fix:** `request_at_the_cap` retries; the trickler test counts a reset as answered.
+**Prevention:** a test of a reject-and-close path that rejects at accept sends nothing and reads the answer, so nothing is unread and the close is a FIN; a test that must send a request first counts `ConnectionReset`/`BrokenPipe` as answered-and-closed. Retrying does not help: a loaded runner loses the race on every attempt.
+**Fix:** `socket_edges.rs::answer_at_the_cap` sends nothing; the trickler test counts a reset as answered.
 
 ## Linux-Only Exec Limits and Uncanonicalized Temp Paths in Lib Tests
 
