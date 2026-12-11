@@ -26,18 +26,36 @@ pub(super) fn seed(lock_path: &Path, epoch: u64, pid: u32, failures: u32, pendin
     update_lock(lock_path, |_| (Some(state), ())).expect("seed the lock");
 }
 
-fn fake_reconciler() -> StandIn {
-    let child = StandIn::direct(
+/// A live child whose argv reads `sh -c "read line" hook reconcile-graph`.
+///
+/// `Command::spawn` returns once the kernel releases the parent inside the
+/// child's `execve`, before the new image's argv is in place: until then
+/// `/proc/<pid>/cmdline` reads empty (or the parent's argv), which the identity
+/// check takes for an unrelated process. This waits for the argv, and panics
+/// with the child's state when it never appears.
+pub(super) fn fake_reconciler() -> StandIn {
+    let mut child = StandIn::direct(
         Command::new("sh")
             .args(["-c", "read line", "hook", "reconcile-graph"])
             .stdin(Stdio::piped()),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let execed = |pid| cancel::process_argv(pid).is_some_and(|a| a.contains(&"hook".into()));
-    while !execed(child.id()) && std::time::Instant::now() < deadline {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let wanted = ["hook", "reconcile-graph"];
+    loop {
+        let argv = cancel::process_argv(child.id());
+        if argv
+            .as_ref()
+            .is_some_and(|argv| wanted.iter().all(|word| argv.iter().any(|arg| arg == word)))
+        {
+            return child;
+        }
+        let exited = child.child().try_wait().expect("poll the stand-in");
+        assert!(
+            exited.is_none() && std::time::Instant::now() < deadline,
+            "the stand-in never showed its argv: exited={exited:?}, last argv={argv:?}"
+        );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    child
 }
 
 fn lock_in(temp: &TempDir) -> PathBuf {

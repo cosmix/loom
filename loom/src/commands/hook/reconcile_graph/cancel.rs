@@ -144,10 +144,14 @@ fn parse_etime(text: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bounded_stdout, cancel_holder_with, is_reconciler, parse_etime, START_SKEW_SECS};
+    use super::{
+        bounded_stdout, cancel_holder_with, is_reconciler, parse_etime, process_argv,
+        START_SKEW_SECS,
+    };
     use crate::commands::hook::reconcile_graph::lock::{
         begin_run, read_lock, unix_now, update_lock, LockState,
     };
+    use crate::commands::hook::reconcile_graph::tests_wants_rebuild::fake_reconciler;
     use std::process::Command;
     use std::time::{Duration, Instant};
 
@@ -200,12 +204,7 @@ mod tests {
         );
         let temp = tempfile::TempDir::new().unwrap();
         let path = temp.path().join("reconcile.lock");
-        // `read` is a builtin, so this argv stays in place until the drop below.
-        let child = crate::test_stand_in::StandIn::direct(
-            Command::new("bash")
-                .args(["-c", "read -r _", "hook", "reconcile-graph"])
-                .stdin(std::process::Stdio::piped()),
-        );
+        let mut child = fake_reconciler();
         let pid = child.id();
         let now = unix_now();
         let claimed_at = now - START_SKEW_SECS - 30;
@@ -221,15 +220,16 @@ mod tests {
         let before = is_reconciler(pid, read_lock(&path).unwrap().epoch, now);
         let began = begin_run(&path, pid, 7, unix_now());
         let after = is_reconciler(pid, read_lock(&path).unwrap().epoch, unix_now());
-        drop(child);
+        let exited = child.child().try_wait().expect("poll the stand-in");
 
+        assert_eq!(exited, None, "the stand-in exited during the test");
         assert_eq!(
             before,
             Some(false),
             "the premise: the claim's epoch is too old"
         );
         assert!(began);
-        assert_eq!(after, Some(true));
+        assert_eq!(after, Some(true), "argv now: {:?}", process_argv(pid));
     }
 
     #[test]
