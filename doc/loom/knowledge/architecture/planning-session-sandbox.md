@@ -49,7 +49,7 @@ them and writes `settings.json` and `guard.json` (0600, no-follow) into the sess
 | --- | --- | --- |
 | authoring | `doc/` except the locked set and `doc/loom/`; runtime `drafts/` | `Edit(doc/product/**)`, `doc/plans/**`, one `Edit(doc/<d>/**)` per existing other directory of `doc/`, one literal `Edit` per top-level regular file of `doc/` |
 | summary | runtime `drafts/` only; `loom plan summary seal` writes `doc/loom/summaries` | layer 1 denies every `doc/` entry but the path down to `doc/loom/summaries`; no file-tool rule reaches `doc/`; `WebSearch` and `WebFetch` denied |
-| pressure | the plan under test, its brief bundle, the omissions file (`OMISSIONS`); `Bash(touch <marker>)` writes the session's `done/` marker | layer 1 denies every `doc/` entry but `doc/plans` and, inside it, all but the plan and `briefs/<slug>`; `Bash(touch <marker>)`; keeps `SendMessage` and `ListAgents` for `/pressure`'s teammates |
+| pressure | the plan under test, its brief bundle, the omissions file (`OMISSIONS`); `Bash(touch -- <marker>)` writes the session's `done/` marker | layer 1 denies every `doc/` entry but `doc/plans` and, inside it, all but the plan and `briefs/<slug>`; the exact allow rule `Bash(touch -- <marker>)`, rendered by `pressure/instruction.rs::marker_command` like the instruction's command; keeps `SendMessage` and `ListAgents` for `/pressure`'s teammates |
 | findings sort | its own result file only | `Read`, `Grep`, `Glob` and a `Read` on the session's files directory allowed; `Bash`, `WebSearch` and `WebFetch` denied |
 
 **Command rules of authoring, by scope** (`permissions.rs::authoring`). Every scope allows

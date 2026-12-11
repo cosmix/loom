@@ -207,7 +207,7 @@ Measured on a fixture clone (debug build): CLS 0.11 at 1440 and 0.18 at 390 read
 
 ## Bundle budget
 
-`plan.js` is 451 kB, held under the 500 kB warning by lazy Coverage, Findings and handoff-dialog chunks. The app code is the weight: chat 150 kB, trace 59, concept 59 and files 51 of `src/plan`'s 575 kB. Route-level lazy for `/new`, `/changes`, home and concept and a lazy settings dialog in `shell.tsx` need their synchronous test asserts (`router.test.tsx`, `shell.test.tsx:111`) rewritten first.
+`plan.js` is about 566 kB, over the 500 kB warning, with Coverage, Findings and handoff-dialog chunks already lazy. The app code is the weight. Route-level lazy for `/new`, `/changes`, home and concept and a lazy settings dialog in `shell.tsx` need their synchronous test asserts (`router.test.tsx`, `shell.test.tsx:111`) rewritten first.
 
 ## Socket Client Follow-Ups
 

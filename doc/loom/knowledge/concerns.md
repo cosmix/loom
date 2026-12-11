@@ -100,9 +100,7 @@ Open and fixed reviewer findings on the host-verification code, one bullet per d
 
 ## Pressure Gaps
 
-`loom pressure`'s two real-invocation smokes are manual-only, its dry-run argv is not shell-quoted so it cannot be
-pasted into a shell, and repo-root resolution is duplicated in two places. The app pressure and run-lane backlog is in
-[Handoff Follow-ups](concerns/runtime-and-session-safety.md#run-lane-backlog-server).
+`loom pressure`'s real-invocation smokes are manual-only, its dry-run argv is not shell-quoted, repo-root resolution is duplicated, Claude steps have no timeout and the marker command is the only completion route. [Run-lane backlog](concerns/runtime-and-session-safety.md#run-lane-backlog-server); [fallback items](concerns/runtime-and-session-safety.md#pressure-fallback-open-items).
 
 ## Deferred Worktree Cleanup Has Two Residual Edge Cases
 

@@ -171,7 +171,7 @@ Open items on `loom/src/pressure/` and `loom/src/plan_server/pressure/`.
 - **Defect risk:** `codex.rs` reads the Codex start time on the first poll, up to 500 ms after spawn; capture the `ProcessIdentity` at spawn in `CodexRun` so an attempt reaped before the poll cannot be recorded against a reused pid.
 - **Defect risk:** Codex runs in loom's process group; commands it starts in the background survive its exit and SIGTERM and can write configuration after the after-step snapshot. A process group per Codex run, signalled through the verified leader identity, or a re-compare at the next launch would close it. A failed `StartBlocks::block` write (ENOSPC) is only logged while `current()` still returns `Ok(None)`, so launches stay allowed; keep an in-memory block on `PlanContext` as a fail-closed fallback.
 - **Defect risk:** `record.rs` `replace_plan` re-resolves the parent path components at rename time: a `doc/plans` symlink planted during the run redirects the rename (only onto an existing file of the same name). A dirfd-anchored `renameat` through `safe_fs` closes it. The inode re-check misses same-inode in-place edits during the write window; also compare length and mtime from the read-time metadata.
-- The dialog's default rounds is hardcoded to 2 and ignores `[pressure] rounds`, which the terminal resolves through `resolve_rounds` (default 1).
+- The dialog's default rounds is a fixed 1 and ignores `[pressure] rounds`, which the terminal resolves through `resolve_rounds` (default 1).
 - `commands/pressure/mod.rs` dry run lists the record step after the final report deletion; `finish_pipeline` writes the record first (section 11 says so). The frozen contract `pressure_pipeline_contracts.rs` pins the dry-run order, so contract and spec disagree.
 - `record_offset` uses the last END marker line while the plan parser (`plan/parser/extraction.rs`) uses the first one after START; section-ending headings must start at column 0 with a space while the reader's `atx_heading` accepts up to three leading spaces and a bare `##`. Apply the same rules in both.
 - A Stop pressed between the last `/address` marker and `finish_pipeline` is handled by `stopping()` checks in `driver/step.rs`; verify the window stays closed when changing that file.
@@ -226,3 +226,16 @@ Open items from the code-quality remediation reviews.
 
 - `orchestrator/terminal/launch/mod.rs` falls back to the `loom-{stage}` tracking key when none is set; production callers assign the stage id, so the fallback can go if nothing else needs it.
 - `orchestrator/adjudication/prompt.rs::draft_location` names `$LOOM_SCRATCH_DIR/verdict-<n>.json`; a judge without scratch would expand it to `/verdict-<n>.json`.
+
+## Pressure Fallback Open Items
+
+- Claude pressure steps have no timeout; add one if a hang recurs with the marker allowed and the review check in place.
+- The marker command is the session's only completion route, allowed by a hook in the terminal and a rule in the app. A host whose settings disable hooks, or an app marker path that needs shell quoting, leaves it to the classifier; add a second route if either is seen.
+- Claude Code documents that an allow rule is decided before the auto-mode classifier and does not state it for a hook's allow on a Bash call, so the terminal rests on this repository's precedent.
+- The app shows an unavailable Codex model only through the log tail.
+- `loom hook pressure-marker` runs on every Bash call of a terminal pressure session (`commands/pressure/spawn.rs`), and a loom binary replaced mid-run by one without that subcommand exits 2, which blocks every Bash call. `|| true` on the hook command would prevent the block; revisit the cost if loom's startup grows.
+- When only the Codex skill is missing, the record says `Codex not installed` (`pressure/record.rs`). The text is fixed by the plan decision; change it with one.
+- `review_present` follows symlinks (`pressure/mod.rs`), so a symlink to a non-blank file counts as a review; document the intent or refuse links.
+- Web: after the last round of a skipped `/address`, `run.step` reads `claude_address` (`plan_server/pressure/view.rs::skip_address`), so the header says `/address` until the record arrives; a skipped rail row reads `skipped` twice to screen readers (`rail-step.tsx`); Claude-only mode is stated in four places in `pressure-dialog-parts.tsx`.
+- Web tests: `holderStore`, `mount`, `jsonReply` and `stubFetch` are duplicated in `pressure-dialog.test.tsx` and `pressure-dialog-untrusted.test.tsx`; moving them into `pressure-test-harness.ts` moves an assertion out of each file (a test-integrity count drop) and loads the dialog module graph into the other harness importers.
+- Not exercised in a browser or live: the Claude-only dialog and run view (skipped rows, themes, widths), and a real Claude session accepting the marker command through the hook or the app rule.

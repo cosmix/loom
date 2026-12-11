@@ -212,13 +212,13 @@ The unfiltered suite ran only inside host jobs.
 
 ## The Exact Pinned Completion Was Left to the Auto-Mode Classifier
 
-**What happened:** the hook-guards stage session typed the pinned `/home/<user>/.local/bin/loom stage complete hook-guards`; Claude Code's auto-mode classifier refused it as "Production Deploy" and the session stopped before completion.
+**What happened:** the hook-guards stage session typed the pinned absolute-path completion command; Claude Code's auto-mode classifier refused it as "Production Deploy" and the session stopped before completion.
 
-**Why:** `loom-control-complete` returned its own allow only for the plain spelling it rewrites; for the exact pinned form it wrote the heartbeat and exited 0 with no decision. No permission rule matches the absolute path (sessions grant `Bash(loom *)`), so the classifier decided.
+**Why:** the completion pin hook returned its own allow only for the plain spelling it rewrites; for the exact pinned form it wrote the heartbeat and exited 0 with no decision. No permission rule matches the absolute path (sessions grant `Bash(loom *)`), so the classifier decided.
 
 **Prevention:** a command a guard hook pins gets the hook's own `permissionDecision: "allow"`. A settings allow rule for it would be a second source that drifts from `resolve_trusted_loom`'s fallback.
 
-**Fix:** `emit_pinned_allow` serves the exact pinned command and the rewritten plain spelling for a main agent; `loom-hooks/tests/loom-control-complete-rewrite.sh` asserts the allow, the carried `timeout`, the dropped `run_in_background`, and no allow for a subagent.
+**Fix:** `pinned_allow`, rendered by `pinned_output` (`loom/src/hooks/guard/entry.rs`), serves the exact pinned command and the rewritten plain spelling for a main agent; the rewrite hook test under `loom-hooks/tests/` asserts the allow, the carried `timeout`, the dropped `run_in_background`, and no allow for a subagent.
 
 ## Guidance Asked for the Gate Three Times and Guarded None of Them (2026-11-25)
 
@@ -229,3 +229,23 @@ The unfiltered suite ran only inside host jobs.
 **Prevention:** one end sequence on every surface, with the three phrases retired and pinned absent (`RETIRED_PHRASES`). A timing rule that agents keep breaking gets a refusal in the command itself, with an override flag, rather than a hook that scans command text. A command whose result leaves the agent choosing prints the next step.
 
 **Fix:** [Check Timing Refusals in Stage Sessions](../architecture/verification-v2-gates.md#check-timing-refusals-in-stage-sessions); `loom/tests/check_timing_contracts.rs` pins the refusals.
+
+## A Pressure Run Waited Forever on a Session That Had Nothing to Do
+
+**What happened:** with the Codex model unavailable, the pipeline still started Claude `/address`; the command told the session to stop and change nothing, the session never wrote its marker, and both drivers waited with no timeout.
+
+**Why:** the completion instruction covered only full completion, and no step checked that the review `/address` consumes existed.
+
+**Prevention:** a driver that waits on a marker never starts a session whose command can end without it, and the completion instruction names every end, early stops included.
+
+**Fix:** `run_step` skips `/address` unless `review_present`, and `completion_instruction` covers a command that stops early.
+
+## The App's Marker Allow Rule Never Matched the Command
+
+**What happened:** the app allowed `Bash(touch <marker>)` while the instruction asked for `touch -- <marker>`, so the exact rule matched nothing and the auto-mode classifier decided, sometimes refusing.
+
+**Why:** the rule and the prompt's command were two separate strings.
+
+**Prevention:** render a permission rule for a command a prompt dictates with the function that renders the prompt's command, and compare the two in a test.
+
+**Fix:** both use `pressure/instruction.rs::marker_command`; the terminal grants it with a PreToolUse hook.

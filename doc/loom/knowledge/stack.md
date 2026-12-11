@@ -59,9 +59,9 @@
 
 ## External Agent Binaries (`loom pressure`)
 
-- `codex` CLI — required at runtime by `loom pressure` for the Codex review rounds. Resolved by `loom/src/codex.rs::find_codex_path` (`which::which`, then `~/.bun/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.cargo/bin`, `/usr/local/bin`, `/opt/homebrew/bin`). Typically installed via bun/npm.
+- `codex` CLI: optional. With it and its pressure skill (`~/.codex/skills/pressure/`), `loom pressure` runs the Codex review; without either, the run is Claude-only. Resolved by `loom/src/codex.rs::find_codex_path` (`which::which`, then `~/.bun/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.cargo/bin`, `/usr/local/bin`, `/opt/homebrew/bin`). Typically installed via bun/npm.
 - `sccache` — optional; when installed, loom exports `RUSTC_WRAPPER` into every session and acceptance run so dependency compiles are shared across worktrees (`orchestrator/terminal/launch/build_cache.rs`).
-- `claude` CLI — likewise required by `loom pressure` (resolved by `find_claude_path`).
+- `claude` CLI — required by `loom pressure` (resolved by `find_claude_path`).
 
 - `tmux` — required: every session runs in tmux. `loom run` refuses to start without `tmux` on PATH (`TMUX_MISSING_MESSAGE`, `orchestrator/terminal/backend.rs`), `loom init <plan>` only prints an advisory warning, and a spawn with no tmux on PATH or a tmux spawn failure returns `Err` and blocks the stage (see [Terminal Backends](architecture/terminal-backends.md) § Tmux Unavailable or Failing). No Rust crates were added for the backend: it shells out to `tmux` and reuses `which`, `libc` (`getuid()` for the `tmux-<uid>` socket directory) and `sha2` (the per-repo overview viewer socket name). The overview's nested-attach and layout behaviour was verified against tmux 3.7b.
 

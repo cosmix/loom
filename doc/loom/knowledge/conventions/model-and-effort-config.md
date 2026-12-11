@@ -142,8 +142,10 @@ triggers a retry. The first attempt spawns on the caller's thread, so a spawn fa
 before Claude starts; the runner thread then retries silently while the Claude TUI owns the
 terminal, carrying each failed attempt's matched error line into a note because every attempt
 recreates the log. The terminal driver prints the notes after Claude ends and names the model
-that wrote the review. When the family is exhausted it prints the models tried, and the last
-status flows into `should_stop`, which prints the codex log tail.
+that wrote the review. When the candidates are exhausted, one-model families included, it
+prints the models tried and says the round has no Codex review (`commands/pressure/terminal.rs::fallback_lines`);
+the round then has no report, so `/address` is skipped. The app shows an unavailable model only
+through the log tail.
 
 Model-family fallback applies to `loom pressure`. Stage Codex workers launch the requested model. Lane availability checks cover CLI discovery and boundary qualification.
 

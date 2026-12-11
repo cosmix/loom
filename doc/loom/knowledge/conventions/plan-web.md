@@ -94,7 +94,7 @@ Every worker brief names its design files. Visual and layout stages run on Claud
 - **Mocks in shell contracts.** `shell.test.tsx` and the footer contracts mock `PlanHeader` and the help and settings dialogs, so the footer's quota meters must come from the shell-owned summary feed (`SummaryFeedHost`), never from the header pill. The changes-page contract renders the real routes and header unmocked. The pill's frozen contract tests mount it without a Router, so a control that navigates guards on `useInRouterContext`.
 - **Distinct ids in send tests.** `proposal.test`'s `beforeEach` mocks `crypto.randomUUID` to one value, which makes a doubled send fail inside `registerPending` and hide the double; a regression test for a double dispatch uses distinct ids.
 - **Feature names.** `isFeatureName` (`new/feature-name.ts`) rejects spaces, so a `/f/<feature>/…` test with an encoded space never reaches a document.
-- **Bundle size.** `plan.js` (451 kB) must stay under vite's 500 kB chunk warning; help, edit mode, the Coverage and Findings pages and the pressure, run and abandon handoff dialogs (`run/handoff-mounts.tsx` through `ui/optional-chunk.tsx`) are lazy chunks for that reason ([the shell](../architecture/planner-web-shell.md#header-and-dock), [the editor rules](#live-preview-editor-rules)).
+- **Bundle size.** `plan.js` (about 566 kB) is over vite's 500 kB chunk warning; keep help, edit mode, the Coverage and Findings pages and the pressure, run and abandon handoff dialogs (`run/handoff-mounts.tsx` through `ui/optional-chunk.tsx`) lazy so it does not grow ([the shell](../architecture/planner-web-shell.md#header-and-dock), [the editor rules](#live-preview-editor-rules)).
 - **Wiring checks match text.** Keep each wired call in code, not a comment ([the mistake](../mistakes/planner-review-fixes.md#a-fix-worker-satisfied-a-text-wiring-check-with-a-comment)).
 - **Chat fixtures.** A chat test that sends and then asks for a final write runs the pasted message's turn to Idle first ([the mistake](../mistakes/planner-review-fixes.md#a-chat-test-sent-a-message-and-asked-for-a-final-write-without-finishing-the-turn)).
 
@@ -258,3 +258,8 @@ A UI job brief names `lucide-react` (`web/package.json`) for any icon it asks fo
 ## Radix asChild triggers forward `disabled`
 
 `DropdownMenu.Trigger asChild` passes its `disabled` to the child as the native attribute. A child that must stay focusable takes the prop, maps it to `aria-disabled` and drops the native attribute (`chat/room-attach.tsx` `AttachButton`); the trigger's `disabled` still stops it opening.
+
+## Statistics Dialog and Bundle-Rule Test Gotchas
+
+- A modal Radix dialog dismisses on an outside press only after the following click: a test fires `pointerDown` and then `click` on the overlay (`plan-dialog.test.tsx`).
+- `web/scripts/bundle-check.test.mjs` runs the real `bundle-rules.json` against a synthetic module map, and a `forbidModules` glob that matches no module there is a violation; adding a glob adds a matching module to that fixture.

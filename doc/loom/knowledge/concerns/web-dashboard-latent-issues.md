@@ -93,7 +93,7 @@ The conflicted card prints the word once: `ActivityLine` (the first line of the 
 
 ## The Bundle Is Over 500 kB and the Gate Hides the Warning
 
-The dashboard bundle is split: `web/vite.config.ts` `codeSplitting` groups (`react`, `zod`, `router`, `flow`, `markdown`, `cm-view`, `cm-lang`) keep `web/dist/assets/index.js` near 190 kB, and `loom/src/web_server/assets.rs` serves any `web/dist` path, so a new chunk needs no server change. `plan.js` is the chunk that sits near the 500 kB warning (about 412 kB with edit mode lazy); the rule that keeps it there is in [Plan Web](../conventions/plan-web.md#live-preview-editor-rules). The dist criterion runs vite with `--logLevel error`, so the gate never prints the warning; raising `build.chunkSizeWarningLimit` would only hide it.
+The dashboard bundle is split: `web/vite.config.ts` `codeSplitting` groups (`react`, `zod`, `router`, `flow`, `markdown`, `cm-view`, `cm-lang`) keep `web/dist/assets/index.js` near 190 kB, and `loom/src/web_server/assets.rs` serves any `web/dist` path, so a new chunk needs no server change. `plan.js` is about 566 kB, over the 500 kB warning, as are a shared chunk (about 629 kB) and `elk` (1.5 MB); the lazy-loading rule that limits `plan.js` is in [Plan Web](../conventions/plan-web.md#live-preview-editor-rules). The dist criterion runs vite with `--logLevel error`, so the gate never prints the warning; raising `build.chunkSizeWarningLimit` would only hide it.
 
 ## The PTY Master Has a Close-on-Exec Window Outside Linux
 

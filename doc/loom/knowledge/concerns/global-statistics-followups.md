@@ -13,7 +13,8 @@
 
 ## Page Follow-Ups
 
-- An open plan breakdown adds a second group named "Totals" inside the "Plan breakdown" region; a label prop on `plan-totals.tsx` would separate them.
+- The stage-count pill markup in `plan-dialog.tsx` repeats the one in `plan-overview-dialog.tsx`; a shared `PlanPill` beside `PlanOverviewSections` would keep the two headers in step.
+- A drag-select of row text in `plans-table.tsx` also opens the plan dialog; ignore the click while `window.getSelection()` is non-empty if operators report it.
 - Unlayered `.st-table td` padding and `.st-num` alignment in `statistics-charts.css` override the folded `.ledger` cards below 900px for the plans table; `statistics-selection.css` resets this for the day table and `statistics-insights.css` for the Model and effort table.
 - The metric-row bars carry figures only in hover titles; days outside the window have no text equivalent.
 - Below 900px an hour bar is narrower than 24px; the grips and the keyboard are the equivalent control (comment in `statistics-panel.css`).
@@ -33,3 +34,7 @@ Each recurred although a prose rule exists:
 - **A `web/src` change reaches the target branch without a rebuilt `web/dist`** ([web dashboard](../mistakes/web-dashboard.md#web-src-fixes-committed-without-rebuilding-web-dist)); a later integration-verify fails on a sibling's stale bundle. Proposal: the commit hook refuses staged non-test `web/src` changes with no staged `web/dist` change.
 - **A lazy route's first import runs inside the first test's `findBy` window** ([planner rooms](../mistakes/planner-rooms-and-reviews.md#a-lazy-boundary-outran-findby-under-load)). Proposal: the shared vitest setup preloads the lazy routes, which also covers the frozen `routes/statistics.contract.test.tsx`.
 - **A plan names files that were never committed** (the statistics design boards under `doc/plans/mockups/`; [plan authoring](../mistakes/plan-authoring.md)). Proposal: `loom plan verify` fails on a repository path in a plan or brief that `HEAD` lacks and no stage declares as output.
+
+## Terminal UI Has No Archived Plan View
+
+The terminal UI shows the finished-plan overview of the current run only; archived statistics open per plan in the web view alone. Add a terminal view if an operator asks.
