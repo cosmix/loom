@@ -77,7 +77,7 @@ A directory a test creates takes `0o777 & !umask` from `tempfile::tempdir()` and
 - A cross check (`cargo check --target aarch64-apple-darwin --all-targets`) finds helpers a Linux-only change stranded; gate them, never `allow`.
 - Run the maintainability test after `rustfmt`: formatting a long table can push a test function past 50 lines.
 - `cargo check --all-targets --no-default-features` reports unused-import warnings in `context/refresh` and `verify` tests.
-- `bun run build` in `web/` prints an over-500 kB chunk warning for the `elk` chunks and exits 0.
+- `bun run build` in `web/` prints an over-500 kB chunk warning for `plan.js`, a shared chunk and `elk`, and exits 0.
 
 ## A Host-Job Test's Acceptance Writes Nothing Into the Worktree
 

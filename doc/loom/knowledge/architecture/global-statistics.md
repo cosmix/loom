@@ -23,7 +23,7 @@ The dashboard's third view, `/statistics`, shows loom usage across every project
 
 ## Routes and Access
 
-`GET /api/statistics` returns the dataset; `GET /api/statistics/plans/<plan_id>` returns one full `PlanStatsRecord` (404 with a JSON error when absent), which the plan breakdown renders with the finished-plan overview sections. `statistics_api.rs::gate` allows a missing `Origin` but refuses a disallowed one (403), and on a non-loopback bind requires the dashboard cookie (401). Statistics name every project and plan on the machine, so unlike `/api/status` they are not served to an unauthenticated remote reader. No body or warning names a path.
+`GET /api/statistics` returns the dataset; `GET /api/statistics/plans/<plan_id>` returns one full `PlanStatsRecord` (404 with a JSON error when absent), which `PlanDialog` (`components/statistics/plan-dialog.tsx`) renders with the finished-plan overview sections. A click anywhere on a plan's row sets the `plan` URL parameter; Close, Escape, an outside press and Back return focus to the plan's name button, or to the Plans heading when its row is not shown. `statistics_api.rs::gate` allows a missing `Origin` but refuses a disallowed one (403), and on a non-loopback bind requires the dashboard cookie (401). Statistics name every project and plan on the machine, so unlike `/api/status` they are not served to an unauthenticated remote reader. No body or warning names a path.
 
 ## Test Seam: Injected Statistics Home
 

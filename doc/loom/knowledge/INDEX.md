@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 248 |
 
 ## Tier 2 — Topics
 
@@ -54,12 +54,12 @@
 | [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 34 |
 | [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 293 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 170 |
-| [planning-document-model](architecture/planning-document-model.md) | Docs | 297 |
+| [planning-document-model](architecture/planning-document-model.md) | Docs | 303 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 382 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 200 |
 | [planning-trace](architecture/planning-trace.md) |  | 135 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
-| [remote-control](architecture/remote-control.md) |  | 80 |
+| [remote-control](architecture/remote-control.md) |  | 82 |
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 203 |
 | [signal-generation](architecture/signal-generation.md) |  | 261 |
@@ -119,8 +119,8 @@
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 242 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
-| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 187 |
-| [plan-web](conventions/plan-web.md) |  | 260 |
+| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 189 |
+| [plan-web](conventions/plan-web.md) |  | 265 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
 
@@ -140,12 +140,12 @@
 | [codex-navigation](mistakes/codex-navigation.md) | Reader | 212 |
 | [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 290 |
 | [completion-broker-credential](mistakes/completion-broker-credential.md) |  | 225 |
-| [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 231 |
+| [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 251 |
 | [completion-runtime](mistakes/completion-runtime.md) | Churn | 134 |
 | [computed-values-and-hidden-couplings](mistakes/computed-values-and-hidden-couplings.md) | Values | 304 |
 | [concurrency-and-locking](mistakes/concurrency-and-locking.md) |  | 227 |
 | [consolidation-drift](mistakes/consolidation-drift.md) |  | 139 |
-| [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 137 |
+| [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 147 |
 | [daemon-singleton](mistakes/daemon-singleton.md) |  | 176 |
 | [detached-spawn-in-tests](mistakes/detached-spawn-in-tests.md) |  | 95 |
 | [dev-install](mistakes/dev-install.md) | Daemon | 75 |
@@ -195,7 +195,7 @@
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
-| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 150 |
+| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 160 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
 | [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 391 |
 | [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist | 111 |
@@ -240,10 +240,10 @@
 | [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 346 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
-| [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
+| [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 22 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
 | [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items after the pass reuse plan | 35 |
-| [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 35 |
+| [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 40 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
 | [knowledge-retrieval-reach](concerns/knowledge-retrieval-reach.md) | Lookup guidance per agent surface, how adoption is measured, remaining gaps | 61 |
@@ -262,9 +262,9 @@
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 242 |
 | [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 223 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 111 |
-| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 228 |
+| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 241 |
 | [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 373 |
-| [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
+| [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 98 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 80 |
 | [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 99 |

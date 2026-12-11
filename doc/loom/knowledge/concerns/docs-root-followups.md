@@ -16,3 +16,7 @@ Open items after the docs-root plan ([Docs Root](../architecture/docs-root.md)).
 - **`loom check --static` fails `test-integrity` inside a stage sandbox** (no orchestrator socket answers), and `loom stage review status` cannot fingerprint there; the host-job `loom check` and stage finish run both. Dispute it as environment-only rather than chasing it.
 
 Proposed check: a `loom plan verify` lint that flags a plan whose stages add an integration target spawning `CARGO_BIN_EXE_loom` without listing it in `SANCTIONED_SPAWNERS` (`loom/tests/integration/binary_spawn_guard.rs`), the failure class in [Docs Root Delivery](../mistakes/docs-root-delivery.md).
+
+## Binary Spawn Guard Keeps Failing Late
+
+A new test that spawns `CARGO_BIN_EXE_loom` directly, outside the file's scrubbing helper, passes a stage that runs only targeted tests and fails `binary_spawn_guard` in the full suite. The pressure-fallback plan hit it again (`support::loom_command` is the helper there). The `loom plan verify` lint proposed above would catch it; running `cargo test --test integration binary_spawn_guard` in any stage that adds an integration test is the cheaper gate.

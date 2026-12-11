@@ -135,3 +135,13 @@
 **Prevention:** confirm each name with `bunx vitest run <file> -t '^<name>$'` and see it run before freezing.
 
 **Fix:** names passed in the runner's form.
+
+## A Stage Base Declared a Module File It Did Not Hold
+
+**What happened:** the base had a `#[path]` declaration whose file arrived in a later commit that was not an ancestor of the stage branch, so `cargo fmt --check` and every lib test build failed on the base and the contract freeze was disputed.
+
+**Why:** the declaration and the file it names were committed separately.
+
+**Prevention:** commit a `mod` or `#[path]` declaration together with its file, and compile the commit a run will branch from before `loom run`.
+
+**Fix:** merge or restore the file on the stage branch.

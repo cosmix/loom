@@ -148,3 +148,13 @@
 **Why:** the plan's stage description ordered the gate FIRST, the plan template said "once" with no time, and the timing guard covered standard stages only. Integration-verify keeps no passes and its pass cache answers only an unchanged tree, so every edit reran the suite.
 **Prevention:** the gate's time is enforced, as [Check Timing Refusals in Stage Sessions](../architecture/verification-v2-gates.md#check-timing-refusals-in-stage-sessions) describes: a full check in integration-verify is refused while a worker or reviewer is out, before a review round is recorded, and while a finding is open. A plan's integration-verify description never orders the gate before the review.
 **Fix:** `commands/verify_timing.rs` covers integration-verify; the plan template, the bookend reference and the integration-verify signal state the order.
+
+## A Script That Cut a Test File After One Test Deleted the Next One
+
+**What happened:** a rewrite script sliced off everything after one appended test, deleting the test that followed it.
+
+**Why:** it assumed the target test was last in the file.
+
+**Prevention:** replace only the exact block, or check which items follow the cut.
+
+**Fix:** the file was restored from HEAD.
