@@ -2,11 +2,18 @@
 //! detection, and idle-session teardown. Shared by `loom pressure` and
 //! `loom knowledge bootstrap`.
 
+mod bound;
+#[cfg(test)]
+mod stall_tests;
+
 use anyhow::{Context, Result};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
+
+use super::idle::StepStalled;
+use bound::StepBound;
 
 /// Environment variable enabling Claude Code's agent-teams feature.
 pub(crate) const AGENT_TEAMS_ENV: &str = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS";
@@ -79,16 +86,25 @@ pub(crate) fn remove_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-/// Spawn `claude_path` with `args` in the foreground (inherited stdin/stdout/stderr,
-/// `AGENT_TEAMS_ENV=1`, cwd = `cwd`), clear any stale `marker` first (creating its
-/// parent dir), and return `Completed` once `marker` appears (after SIGTERM then
-/// SIGKILL teardown). If the child has already exited, return `Completed` when the
-/// marker exists and `Exited(status)` otherwise. Deletes the marker before returning.
-pub(crate) fn run_foreground(
+/// [`super::run_foreground`] once the configured `limit` has been read.
+pub(super) fn run_foreground_within(
     claude_path: &Path,
     cwd: &Path,
     args: &[String],
     marker: &Path,
+    limit: Duration,
+) -> Result<ClaudeOutcome> {
+    let bound = StepBound::for_claude_session(limit, cwd);
+    run_foreground_with(claude_path, cwd, args, marker, &bound)
+}
+
+/// [`super::run_foreground`] under an explicit `bound`.
+fn run_foreground_with(
+    claude_path: &Path,
+    cwd: &Path,
+    args: &[String],
+    marker: &Path,
+    bound: &StepBound,
 ) -> Result<ClaudeOutcome> {
     // Clear any stale marker from a previous step before spawning. The
     // marker's parent dir may not exist yet; this driver runs unsandboxed,
@@ -96,15 +112,9 @@ pub(crate) fn run_foreground(
     ensure_marker_dir(marker)?;
     remove_if_exists(marker)?;
 
-    let mut cmd = Command::new(claude_path);
-    cmd.args(args);
-    cmd.env(AGENT_TEAMS_ENV, "1");
-    cmd.current_dir(cwd);
-    cmd.stdin(Stdio::inherit());
-    cmd.stdout(Stdio::inherit());
-    cmd.stderr(Stdio::inherit());
-    let mut child =
-        crate::process::spawn_retrying_text_busy(&mut cmd).context("failed to spawn claude")?;
+    let spawned_at = SystemTime::now();
+    let mut child = spawn_foreground(claude_path, cwd, args)?;
+    let mut probe = bound.start(Instant::now(), spawned_at);
 
     let outcome = loop {
         // The agent exited on its own (manual exit, crash, or Ctrl-C) — but
@@ -122,6 +132,17 @@ pub(crate) fn run_foreground(
             terminate_idle_session(&mut child)?;
             break ClaudeOutcome::Completed;
         }
+        if let Some(idle) = probe.poll(Instant::now()) {
+            terminate_idle_session(&mut child)?;
+            // The session may have signalled completion while it was being stopped.
+            if marker.exists() {
+                break ClaudeOutcome::Completed;
+            }
+            return Err(anyhow::Error::new(StepStalled {
+                step: "the claude session".to_owned(),
+                idle,
+            }));
+        }
         thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
     };
 
@@ -129,10 +150,22 @@ pub(crate) fn run_foreground(
     Ok(outcome)
 }
 
+/// Spawn the session with inherited stdio, `AGENT_TEAMS_ENV=1` and cwd `cwd`.
+fn spawn_foreground(claude_path: &Path, cwd: &Path, args: &[String]) -> Result<Child> {
+    let mut cmd = Command::new(claude_path);
+    cmd.args(args);
+    cmd.env(AGENT_TEAMS_ENV, "1");
+    cmd.current_dir(cwd);
+    cmd.stdin(Stdio::inherit());
+    cmd.stdout(Stdio::inherit());
+    cmd.stderr(Stdio::inherit());
+    crate::process::spawn_retrying_text_busy(&mut cmd).context("failed to spawn claude")
+}
+
 /// Terminate an idle child: SIGTERM, then poll for up to [`TERM_GRACE_MS`] for
 /// it to exit on its own, falling back to SIGKILL — mirroring how the loom
 /// daemon terminates a session whose stage has completed. Split out of
-/// [`run_foreground`] purely to keep that function under the maintainability
+/// [`run_foreground_with`] purely to keep that function under the maintainability
 /// line limit.
 fn terminate_idle_session(child: &mut Child) -> Result<()> {
     send_sigterm(child.id());
@@ -149,6 +182,7 @@ fn terminate_idle_session(child: &mut Child) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claude::run_foreground;
     use std::path::PathBuf;
     use tempfile::TempDir;
 

@@ -22,6 +22,7 @@ pub(super) struct PressureSection {
     address_model: Option<String>,
     address_effort: Option<String>,
     rounds: Option<u32>,
+    step_timeout_secs: Option<u32>,
 }
 
 impl PressureSection {
@@ -57,6 +58,7 @@ impl PressureSection {
             )?,
             address_effort: parse::get_enum(doc, "pressure", "address_effort", claude_efforts)?,
             rounds: parse::get_u32(doc, "pressure", "rounds")?,
+            step_timeout_secs: parse::get_u32(doc, "pressure", "step_timeout_secs")?,
         })
     }
 }
@@ -130,6 +132,14 @@ impl UserConfig {
             .unwrap_or(crate::claude::DEFAULT_PRESSURE_ROUNDS)
     }
 
+    /// Seconds a pressure step may show no progress before it is stopped.
+    /// Default: [`crate::claude::DEFAULT_PRESSURE_STEP_TIMEOUT_SECS`].
+    pub fn pressure_step_timeout_secs(&self) -> u32 {
+        self.pressure
+            .step_timeout_secs
+            .unwrap_or(crate::claude::DEFAULT_PRESSURE_STEP_TIMEOUT_SECS)
+    }
+
     /// The typed value and origin for a `pressure.*` key, or `None` when
     /// `spec` is not one — the arm `UserConfig::value_of` delegates to.
     pub(super) fn pressure_value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {
@@ -162,6 +172,10 @@ impl UserConfig {
                 ConfigValue::Number(self.pressure_rounds()),
                 self.origin_of(self.pressure.rounds),
             ),
+            "pressure.step_timeout_secs" => (
+                ConfigValue::Number(self.pressure_step_timeout_secs()),
+                self.origin_of(self.pressure.step_timeout_secs),
+            ),
             _ => return None,
         })
     }
@@ -171,7 +185,7 @@ impl UserConfig {
     /// the blank line separating sections.
     pub(super) fn pressure_toml(&self) -> String {
         format!(
-            "[pressure]\nclaude_model = {}\nclaude_effort = {}\ncodex_model = {}\ncodex_effort = {}\naddress_model = {}\naddress_effort = {}\nrounds = {}\n",
+            "[pressure]\nclaude_model = {}\nclaude_effort = {}\ncodex_model = {}\ncodex_effort = {}\naddress_model = {}\naddress_effort = {}\nrounds = {}\nstep_timeout_secs = {}\n",
             ConfigValue::Text(self.pressure_claude_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_claude_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_codex_model().to_string()).to_toml_literal(),
@@ -179,6 +193,7 @@ impl UserConfig {
             ConfigValue::Text(self.pressure_address_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_address_effort().to_string()).to_toml_literal(),
             ConfigValue::Number(self.pressure_rounds()).to_toml_literal(),
+            ConfigValue::Number(self.pressure_step_timeout_secs()).to_toml_literal(),
         )
     }
 }

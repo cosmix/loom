@@ -14,6 +14,7 @@ mod queue_cause_contract_tests;
 mod recovery_baseline;
 mod routes;
 mod runs;
+mod stalls;
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -123,14 +124,19 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new() -> Fixture {
-        Fixture::build(false)
+        Fixture::build(false, None)
+    }
+
+    /// A fixture whose Claude steps are stopped after `limit` without progress.
+    pub(super) fn stopping_idle_after(limit: Duration) -> Fixture {
+        Fixture::build(false, Some(limit))
     }
 
     pub(super) fn read_only() -> Fixture {
-        Fixture::build(true)
+        Fixture::build(true, None)
     }
 
-    fn build(read_only: bool) -> Fixture {
+    fn build(read_only: bool, step_idle: Option<Duration>) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let (bin, tools, root) = (base.join("bin"), base.join("tools"), base.join("project"));
@@ -153,7 +159,11 @@ impl Fixture {
         let rebuilds = Rebuilds::new_for_test(summaries.clone(), None, broadcast);
         ctx.services().set_rebuilds(Arc::clone(&rebuilds));
         let fake = FakeSessions::new(ctx.runtime().sessions.clone());
-        install_with(&ctx, fake.clone(), tools_at(&tools));
+        let replaced = Tools {
+            step_idle,
+            ..tools_at(&tools)
+        };
+        install_with(&ctx, fake.clone(), replaced);
         let holder = BrowserId::mint().unwrap();
         Fixture {
             ctx,
@@ -284,6 +294,7 @@ fn tools_at(dir: &Path) -> Tools {
         pane_check: Duration::from_millis(150),
         chat_close: Duration::from_secs(5),
         codex_exit_grace: Duration::from_secs(2),
+        step_idle: None,
     }
 }
 

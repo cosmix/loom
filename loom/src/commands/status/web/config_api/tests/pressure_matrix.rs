@@ -1,7 +1,7 @@
 use super::*;
 use crate::fs::work_dir::{read_pressure_config, PressureConfig};
 
-fn pressure_values(config: &PressureConfig) -> [(&'static str, Option<ConfigValue>); 7] {
+fn pressure_values(config: &PressureConfig) -> [(&'static str, Option<ConfigValue>); 8] {
     let text = |value: Option<&str>| value.map(|value| ConfigValue::Text(value.to_owned()));
     [
         ("pressure.claude_model", text(config.claude_model())),
@@ -11,7 +11,24 @@ fn pressure_values(config: &PressureConfig) -> [(&'static str, Option<ConfigValu
         ("pressure.address_model", text(config.address_model())),
         ("pressure.address_effort", text(config.address_effort())),
         ("pressure.rounds", config.rounds().map(ConfigValue::Number)),
+        (
+            "pressure.step_timeout_secs",
+            config.step_timeout_secs().map(ConfigValue::Number),
+        ),
     ]
+}
+
+fn set_user_values() {
+    for (name, value) in [
+        (
+            "pressure.claude_model",
+            ConfigValue::Text("haiku".to_owned()),
+        ),
+        ("pressure.rounds", ConfigValue::Number(2)),
+        ("pressure.step_timeout_secs", ConfigValue::Number(2)),
+    ] {
+        crate::user_config::set(spec(name).unwrap(), value).unwrap();
+    }
 }
 
 #[test]
@@ -25,14 +42,14 @@ fn pressure_projection_matches_runtime_for_invalid_and_valid_sections() {
         ("sonnet", 0, false),
     ] {
         let scratch = scratch();
-        crate::user_config::set(
-            spec("pressure.claude_model").unwrap(),
-            ConfigValue::Text("haiku".to_owned()),
-        )
-        .unwrap();
-        crate::user_config::set(spec("pressure.rounds").unwrap(), ConfigValue::Number(2)).unwrap();
+        set_user_values();
         scratch.write_project("pressure", "claude_model", toml_edit::Value::from(model));
         scratch.write_project("pressure", "rounds", toml_edit::Value::from(rounds));
+        scratch.write_project(
+            "pressure",
+            "step_timeout_secs",
+            toml_edit::Value::from(rounds),
+        );
         if unknown {
             scratch.write_project("pressure", "unexpected", toml_edit::Value::from("value"));
         }

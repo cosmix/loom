@@ -216,6 +216,27 @@
       }
     },
     {
+      "name": "pressure.step_timeout_secs",
+      "help": "Seconds a Claude or Codex step of loom pressure or loom knowledge bootstrap may show no progress before it is stopped (at least 1)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 1800,
+      "user": {
+        "value": 1800,
+        "set": false
+      },
+      "project": {
+        "value": 1800,
+        "set": false
+      },
+      "effective": {
+        "value": 1800,
+        "source": "default"
+      }
+    },
+    {
       "name": "models.standard_model",
       "help": "Stage orchestrator model for standard (implementation) stages",
       "kind": {

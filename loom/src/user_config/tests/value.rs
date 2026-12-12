@@ -289,3 +289,27 @@ fn pressure_rounds_rejects_zero_through_every_entry_point() {
     // Other number keys still accept zero.
     assert!(ConfigValue::parse(&ValueKind::Number, NUMBER_KEY, "0").is_ok());
 }
+
+#[test]
+fn pressure_step_timeout_rejects_zero_through_every_entry_point() {
+    let key = "pressure.step_timeout_secs";
+    let err = ConfigValue::parse(&ValueKind::Number, key, "0")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("below the minimum of 1"), "{err}");
+    assert!(ConfigValue::Number(0)
+        .checked(&ValueKind::Number, key)
+        .is_err());
+    assert!(
+        ConfigValue::from_toml_value(&ValueKind::Number, key, &toml::Value::Integer(0)).is_err()
+    );
+    assert!(crate::user_config::parse_document("[pressure]\nstep_timeout_secs = 0\n").is_err());
+    assert_eq!(
+        crate::user_config::parse_document("[pressure]\nstep_timeout_secs = 3\n")
+            .unwrap()
+            .pressure_step_timeout_secs(),
+        3
+    );
+    // Other number keys still accept zero.
+    assert!(ConfigValue::parse(&ValueKind::Number, NUMBER_KEY, "0").is_ok());
+}

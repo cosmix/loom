@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,9 +14,7 @@ use crate::claude::AGENT_TEAMS_ENV;
 use crate::orchestrator::terminal::tmux::tmux_control_command_at;
 use crate::plan_server::wire::pressure::{PressureStepKind, StepState};
 use crate::plan_session::bridge::registry::read_record;
-use crate::plan_session::bridge::{
-    BridgeEvent, EndOutcome, GuidanceFn, LaunchGuidance, StartRequest,
-};
+use crate::plan_session::bridge::{EndOutcome, GuidanceFn, LaunchGuidance, StartRequest};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::Origin;
 use crate::planning::guidance::{render_session_guidance, PressureCommand, SessionGuidanceKind};
@@ -25,6 +22,10 @@ use crate::planning::project::Project;
 use crate::planning::slug::plan_slug;
 use crate::pressure::{completion_instruction, MarkerHome, PressureResult, StepVerdict};
 use crate::process::run_bounded_output;
+
+mod idle;
+
+use idle::{stall_reason, StepWatch};
 
 /// How long one wait for a bridge event lasts before the run looks at its other duties.
 pub(super) const TICK: Duration = Duration::from_millis(100);
@@ -45,6 +46,8 @@ pub(super) enum Waited {
     Ended(String),
     Stopped,
     TimedOut,
+    /// The session made no progress for this long.
+    Stalled(Duration),
 }
 
 /// One Claude step's command, slots and labels.
@@ -205,8 +208,9 @@ impl RunEnv {
         let mut found = Every::new(TEAMMATE_POLL);
         let mut panes = Every::new(self.runs.tools.pane_check);
         let mut teammates = Teammates::default();
+        let mut watch = StepWatch::new(self.step_idle, Instant::now());
         loop {
-            if let Some(waited) = self.next_end(id) {
+            if let Some(waited) = self.next_end(id, &mut watch) {
                 return waited;
             }
             if self.stopping() {
@@ -218,20 +222,15 @@ impl RunEnv {
             }
             if found.due(now) {
                 teammates.register_new(&*self.runs.sessions, id);
+                watch.feed_transcripts(&*self.runs.sessions, id, now);
             }
             if panes.due(now) && self.extra_panes(dir) {
                 return Waited::Ended(TEAMMATE_PANES.to_owned());
             }
-        }
-    }
-
-    fn next_end(&self, id: &str) -> Option<Waited> {
-        match self.events.recv_timeout(TICK) {
-            Ok(BridgeEvent::Ended {
-                id: ended, outcome, ..
-            }) if ended == id => Some(self.step_ended(outcome)),
-            Ok(_) | Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => Some(Waited::Ended(ENDED_EARLY.to_owned())),
+            // Last: an end or a Stop seen in the same tick wins over the bound.
+            if let Some(idle) = watch.expired(&*self.runs.sessions, id, now) {
+                return Waited::Stalled(idle);
+            }
         }
     }
 
@@ -305,6 +304,7 @@ impl RunEnv {
     pub(super) fn failed_verdict(&self, label: &str, waited: Waited) -> StepVerdict {
         match waited {
             Waited::Ended(reason) => stop(label.to_owned(), reason),
+            Waited::Stalled(idle) => stop(label.to_owned(), stall_reason(idle)),
             Waited::Marker | Waited::Stopped | Waited::TimedOut => self.stop_verdict(label),
         }
     }
@@ -323,7 +323,7 @@ pub(super) fn state_of(waited: &Waited) -> StepState {
     match waited {
         Waited::Marker => StepState::Done,
         Waited::Stopped => StepState::Stopped,
-        Waited::Ended(_) | Waited::TimedOut => StepState::Failed,
+        Waited::Ended(_) | Waited::TimedOut | Waited::Stalled(_) => StepState::Failed,
     }
 }
 

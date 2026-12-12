@@ -1,13 +1,36 @@
 //! Shared Claude binary resolution and foreground-session driving.
 
 use anyhow::{bail, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub mod auth;
+pub(crate) mod idle;
 mod session;
 pub(crate) use session::{
-    classify_exit, remove_if_exists, run_foreground, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV,
+    classify_exit, remove_if_exists, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV,
 };
+
+/// Spawn `claude_path` with `args` in the foreground (inherited stdin/stdout/stderr,
+/// `AGENT_TEAMS_ENV=1`, cwd = `cwd`), clear any stale `marker` first (creating its
+/// parent dir), and return `Completed` once `marker` appears (after SIGTERM then
+/// SIGKILL teardown). If the child has already exited, return `Completed` when the
+/// marker exists and `Exited(status)` otherwise. Deletes the marker before returning.
+///
+/// A session that makes no progress (no transcript growth, no keystroke) for
+/// `pressure.step_timeout_secs` is terminated and reported as an
+/// [`idle::StepStalled`] error.
+///
+/// Defined here, not re-exported from `session`: the source graph does not follow
+/// that re-export, and a plan's `reachable` checks walk the graph to this function.
+pub(crate) fn run_foreground(
+    claude_path: &Path,
+    cwd: &Path,
+    args: &[String],
+    marker: &Path,
+) -> Result<ClaudeOutcome> {
+    let limit = crate::pressure::models::step_timeout_for(cwd);
+    session::run_foreground_within(claude_path, cwd, args, marker, limit)
+}
 
 /// Claude model aliases `loom pressure` accepts for its foreground steps,
 /// cheapest tier first (mirrors loom-hooks/spawn-guard.sh's tier ranking). The
@@ -30,6 +53,11 @@ pub const DEFAULT_PRESSURE_ADDRESS_EFFORT: &str = "high";
 /// Built-in number of pressure/address rounds `loom pressure` runs absent a
 /// `--rounds` flag or a `pressure.rounds` setting.
 pub const DEFAULT_PRESSURE_ROUNDS: u32 = 1;
+
+/// Built-in number of seconds a step of `loom pressure`, `loom knowledge
+/// bootstrap` or the planner's pressure run may show no progress before it is
+/// stopped.
+pub const DEFAULT_PRESSURE_STEP_TIMEOUT_SECS: u32 = 1800;
 
 /// Built-in model the `loom-code-reviewer` subagent runs on absent a
 /// `models.code_reviewer_model` setting.

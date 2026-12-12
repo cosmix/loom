@@ -113,6 +113,7 @@ fn defaults_when_the_file_is_absent() {
     assert_eq!(config.contract_writer_model(), "opus");
     assert_eq!(config.contract_writer_effort(), "high");
     assert_eq!(config.pressure_rounds(), 1);
+    assert_eq!(config.pressure_step_timeout_secs(), 1800);
     assert_eq!(config.stage_model(StageType::Knowledge), "opus");
     assert_eq!(
         config.stage_reasoning_effort(StageType::Knowledge),
@@ -334,10 +335,8 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "context.ceiling_tokens" => {
             assert_eq!(value, DEFAULT_CONTEXT_CEILING_TOKENS.to_string())
         }
-        "plan.document_summary_model" => assert_eq!(value, "haiku"),
-        "plan.document_summary_effort" => assert_eq!(value, "high"),
-        "plan.overview_model" => assert_eq!(value, "haiku"),
-        "plan.overview_effort" => assert_eq!(value, "high"),
+        "plan.document_summary_model" | "plan.overview_model" => assert_eq!(value, "haiku"),
+        "plan.document_summary_effort" | "plan.overview_effort" => assert_eq!(value, "high"),
         name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
         "plan.spec_authoring_model" => assert_eq!(value, "opus"),
         "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
@@ -366,6 +365,7 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "models.merge_effort" => assert_eq!(value, "medium"),
         "models.standard_code_reviewer_model" => assert_eq!(value, "opus"),
         "pressure.rounds" => assert_eq!(value, "1"),
+        "pressure.step_timeout_secs" => assert_eq!(value, "1800"),
         "models.knowledge_model" => assert_eq!(value, "opus"),
         "models.knowledge_effort" => assert_eq!(value, "medium"),
         "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
