@@ -2155,4541 +2155,5220 @@ Unimplemented reviewer suggestions go to `concerns` or their topic. Every memory
 ```yaml
 loom:
   version: 2
+  auto_merge: null
   sandbox:
     enabled: true
     auto_allow: true
+    allow_unsandboxed_escape: false
+    excluded_commands: []
     filesystem:
       deny_read:
-        - "~/.ssh/**"
-        - "~/.aws/**"
-        - "~/.config/gcloud/**"
-        - "~/.gnupg/**"
+      - ~/.ssh/**
+      - ~/.aws/**
+      - ~/.config/gcloud/**
+      - ~/.gnupg/**
       deny_write:
-        - "../../**"
+      - ../../**
       allow_write: []
     network:
       allowed_domains:
-        - crates.io
-        - index.crates.io
-        - static.crates.io
-        - registry.npmjs.org
+      - crates.io
+      - index.crates.io
+      - static.crates.io
+      - registry.npmjs.org
+      additional_domains: []
       allow_local_binding: false
       allow_unix_sockets: []
       allow_all_unix_sockets: false
+    linux:
+      enable_weaker_nested: false
+    command_confinement: confined
   ratchet_files:
-    - loom/maintainability-baseline.txt
-    - doc/loom/knowledge/check-baseline.txt
+  - loom/maintainability-baseline.txt
+  - doc/loom/knowledge/check-baseline.txt
   provision:
-    - working_dir: web
-      command: >-
-        test ! -e .npmrc && test ! -L .npmrc && bun install --frozen-lockfile
-        --ignore-scripts --backend=copyfile --config=/dev/null
+  - working_dir: web
+    command: >-
+      test ! -e .npmrc && test ! -L .npmrc && bun install --frozen-lockfile
+      --ignore-scripts --backend=copyfile --config=/dev/null
   stages:
-    - id: approve-and-reachable-dispute
-      name: "Approve releases every parking budget; a dispute route for reachable"
-      summary: >-
-        loom stage human-review --approve now releases every dispute budget and the amendment cap
-        through per-stage baselines, so an approved stage no longer parks again on its next filing,
-        and it refuses while a native worker is admitted and cancels the stage's host job, as retry
-        does. A failing reachable entry gets a [reachable n] label, a block-guard route, a dispute
-        field, an adjudicator briefing and an amend-or-delete verdict end to end.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Proposal Section 2 items 6a and 6b and the 7.4 approve reset audit, as revised by the
-        pressure-test addendum. Item 6c (run_counts) is removed by the addendum: only its regression
-        test and doc line remain (PART C). Necessity: Q1 merge-order. The later retry-bounds stage
-        extends the release function and reads the baseline type created here.
-
-        PART A: approve releases every budget that can park a stage.
-        Counters stay monotone; approve writes baselines. Zeroing dispute_count would reopen the
-        stale-verdict guard in orchestrator/adjudication/apply_persist.rs persist_verdict_result
-        (it compares dispute_count with the value it loaded), so it is not done.
-        1. loom/src/models/stage/dispute_budgets.rs: pub struct ApprovalBaseline with u32 fields
-           criterion, findings, contract, integrity, impact, freeze_refusal, amendments (derive Debug,
-           Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize; each serde default), held as
-           serde-default field approved of DisputeTally. pub fn spent(stage, kind) -> u32 is filed
-           minus baseline, saturating. exhausted and Stage::dispute_budget_exhausted read spent.
-           pub fn record_approval(stage: &mut Stage, amendments_charged: u32) copies every filed
-           value and the amendment count into the baseline. filed, filed_total, spend unchanged.
-        2. stage_service/dispute.rs exhausted_refusal and dispute_kinds.rs escalate_exhausted print
-           spent instead of filed; refusal takes the list length from CriterionField::entries_in;
-           owner_wiring_len becomes owner_list_len (wiring and reachable).
-        3. loom/src/plan/amendment/apply.rs: the amendment cap is charged to the filing stage: the
-           dispute id prefix before ':' (apply_accept.rs audit_key), else the amended stage.
-           count_verdicts and continues_counted_verdict count rows charged to that stage;
-           prepare_content loads the charged stage before the cap check and compares count minus
-           stage.tally.approved.amendments with the cap; AmendmentCapExceeded.applied carries the
-           difference; apply.rs exposes pub(super) fn count_charged(rows: &[AuditRow], stage_id: &str)
-           -> u32. New pub fn verdicts_charged(work_dir: &Path, stage_id: &str) -> Result<u32> defined
-           in loom/src/plan/amendment.rs beside count_amendments_for_stage (not a re-export): 0
-           without creating anything when plan_versions_dir(work_dir) is absent, otherwise under
-           PlanVersionsLock; it imports count_charged by name.
-        4. New loom/src/commands/stage/human_review_budgets.rs, declared in human_review.rs as a
-           path-attribute module named budgets. Pinned interface for retry-bounds, consumed unchanged:
-           pub(super) struct ApprovalCounts { pub(super) amendments: u32 };
-           pub(super) fn counts_before_approval(stage_id: &str, work_dir: &Path) -> Result<ApprovalCounts>
-           (outside the stage lock); pub(super) fn release_budgets(stage: &mut Stage, work_dir: &Path,
-           counts: &ApprovalCounts) -> Result<()> (inside the update_stage closure after
-           try_approve_review: fix_attempts, stall_recoveries, merge.handbacks to 0,
-           skip_retry::reset_contract_budget, dispute_budgets::record_approval). retry-bounds adds
-           stage.release_retry_bounds(now) after record_approval and its rows to the doc comment's counter
-           table; ApprovalCounts gains no field. The doc comment names the counters that need no lever
-           and why. Pinned in dispute_budgets.rs for retry-bounds: ApprovalBaseline, spent, record_approval.
-        5. handle_approve becomes pub(super) and runs in this order: crate::fs::stage_admission::lock
-           (held to the end; retry_in and loop_recovery reset_and_cancel take it first too);
-           ensure_no_native_workers as the first statement of refuse_live_writer, then its existing
-           live-worker and merge-resolver refusals; dispute-dir lock; counts_before_approval; close open
-           disputes; update_stage { try_approve_review; release_budgets }; then
-           crate::host_verify::submit::cancel(work_dir, stage_id, "stage approved"), a failure printing
-           "Warning: could not cancel the host job of stage '<id>': <error>" and never failing the
-           approve (as persist_retry_delta does); print. Lock order admission, dispute dir, plan
-           versions (released), stage store. The contract budget resets only while contracts are not
-           frozen: reset_contract_budget ends in verify/contracts/store.rs reset_attempts, which leaves a
-           frozen stage's count alone; release_budgets adds no check of its own and a test pins it.
-        Counters needing no lever: evidence_rounds (zeroed by every filing; read only on a
-        NeedsAdjudication stage); adjudication and apply attempts (per dispute id); evidence nonces (32
-        per (stage_id, session_id) checkpoint; approve queues a fresh session); merge-resolver attempts
-        (cleared by the routing that parks the stage, review_route.rs and resolver_give_up.rs).
-        merge.handbacks is a different counter: only approve and loom stage reset zero it, so approve
-        zeroes it. retry_count parks at Blocked and its lever is loom stage retry. Integration code
-        imports each cross-module function with use and calls it by bare name (the reachable entries
-        depend on it).
-
-        PART B: a dispute route for reachable.
-        Seam (foundation): CriterionField::Reachable (as_str and gap_label "reachable", amendment_field
-        AmendmentField::Reachable), pub const CriterionField::GOAL_GAP_FIELDS = [Artifacts, Wiring,
-        WiringTests, Reachable], pub fn entries_in(self, stage: &Stage) -> usize; DisputeField::Reachable
-        in cli/types_stage_disputes.rs; --owner-stage accepts wiring or reachable (the refusal keeps
-        "use it with --field wiring"). Relay grammar needs no change.
-        Verification side (gaps-verify, gaps-routes): verify_reachable labels each gap with its entry
-        index through indexed_gaps; new pub(crate) fn unevaluated_gaps(checks, error) gives one
-        "[reachable n] could not be evaluated" gap per entry when the graph cannot be built;
-        reachable_gaps returns Vec (both callers drop the ?); gap_labels.rs accepts every
-        GOAL_GAP_FIELDS label; the block guard's DisputableFailures keeps
-        gaps: Vec<(CriterionField, Vec<usize>)> filled by failed_gaps and routes --field reachable
-        (control_block.rs is 399 lines and must not grow); failure_guidance names the reachable route;
-        reverify_reachable in complete_verification_v2.rs labels each owner's gaps and prints the
-        --field reachable --owner-stage dispute command; it reads the plan through
-        completed_definitions, so the amended entry is what it checks.
-        Adjudication (reachable-adjudication): plan_patch.rs admits and normalizes "reachable"; new
-        pub(super) fn accept_question(disputed, field, patches, citations, plan_patch_raw) ->
-        Option<String> returns wrong-list, duplicate-index, then reachable_delete_question (a reachable
-        Delete needs a citation whose file satisfies crate::context::rank_source::is_test_path);
-        verdict.rs validate_accept calls it once, by bare name (the file is 396 lines and must
-        shrink); apply.rs disputed_entry names "reachable entry"; new prompt/criterion_reachable.rs
-        pub(super) fn build_reachable(input, plan_path, indices, owner) dispatched from prompt.rs.
-        Text (text-and-doctrine): the signal's goal-backward section prints each reachable entry with
-        [reachable n], n its position in the plan's reachable list.
-
-        PART C: verdict_reuse.rs run_counts is sound (decides requires a passed run; kept.rs eligible
-        admits only Complete and Check, so a VerdictComplete run reruns held criteria). Add
-        host_verify/tests_kept.rs test a_criterion_held_in_a_failed_run_runs_in_the_verdict_completion and
-        a run_counts doc line.
-
-        DOCTRINE this stage makes false (worker text-and-doctrine owns each file): README.md
-        dispute-criteria and amend synopses (add reachable), the sentence on --field wiring,
-        --field wiring-tests or --field artifacts (add --field reachable and the [reachable n] label),
-        and "which resets the stall count and re-queues the stage" (approve releases every budget that
-        parked it); skills/loom-plan-writer/SKILL.md field list and label list (applied by retry-bounds row d1);
-        skills/loom-plan-writer/references/verification-rules.md amend field list;
-        skills/loom-plan-writer/references/v2-contracts.md zero-test guard row (applied by retry-bounds row d1); the --approve help in
-        loom/src/cli/types_stage.rs. skills/loom-orchestration/SKILL.md is untouched.
-
-        INVARIANTS: approve changes no filed counter and no audit row, only baselines, so every budget
-        reads filed minus baseline and binds again for MAX more filings or cap more verdicts; a refused
-        approve transition writes no baseline, resets no on-disk budget and cancels no host job; approve
-        runs only under the stage admission lock while no native worker is admitted or unproven and no
-        live worker or merge-resolver session exists; a frozen stage's contract respawn count is never
-        reset; the amendment cap is charged to the filing stage (dispute-id prefix before ':', else the
-        amended stage) and compared with that stage's baseline; a [reachable n] index is the entry's
-        position in the plan's reachable list, never its rank among failing entries, and the same index
-        is what filing validates and what the verdict patches; a reachable delete is accepted only with a
-        cited test-path file; a VerdictComplete run keeps no pass, so a criterion held in the failed run
-        it follows runs again.
-
-        Workers (Worker | Role | Tier | Files owned | Brief). Codex runs at most 6 units at once: start
-        foundation alone, then budget-ledger, approve-flow, cap-charge, reachable-adjudication, gaps-verify
-        and gaps-routes, then text-and-doctrine when a slot frees. A failing test or review finding in
-        Codex-written code goes to a Claude fix worker (loom-software-engineer), never back to Codex; a fix
-        worker takes a Codex unit's files only after that unit returned.
-        - foundation | enum values, CLI value, list helpers | codex terra (--model gpt-6.1-terra --effort medium), first and alone |
-          loom/src/models/dispute_criterion.rs, loom/src/cli/types_stage_disputes.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/foundation.md
-        - budget-ledger | baselines, spent, filing refusal texts and list lengths | codex astra, algorithmically hard
-          (--model gpt-6.3-astra --effort xhigh; budget twice a sol unit; quote the INVARIANTS line) |
-          loom/src/models/stage/dispute_budgets.rs, loom/src/stage_service/dispute.rs,
-          loom/src/stage_service/dispute_kinds.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/budget-ledger.md
-        - approve-flow | lock order, native-worker gate, release function, host-job cancel | codex astra,
-          algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
-          loom/src/commands/stage/human_review.rs, loom/src/commands/stage/human_review_budgets.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/approve-flow.md
-        - cap-charge | amendment cap charged to the filing stage, baseline compare, verdicts_charged | codex astra,
-          algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
-          loom/src/plan/amendment.rs, loom/src/plan/amendment/apply.rs, loom/src/plan/amendment/charged_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/cap-charge.md
-        - reachable-adjudication | plan_patch rule, verdict validation, prompt builder | codex sol
-          (--model gpt-6.2-sol --effort high), starts when foundation returns |
-          loom/src/orchestrator/adjudication/plan_patch.rs, loom/src/orchestrator/adjudication/plan_patch_tests.rs,
-          loom/src/orchestrator/adjudication/verdict.rs, loom/src/orchestrator/adjudication/apply.rs,
-          loom/src/orchestrator/adjudication/prompt.rs,
-          loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs,
-          loom/src/orchestrator/adjudication/prompt/criterion_entry.rs,
-          loom/src/orchestrator/adjudication/prompt/tests_kinds.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/reachable-adjudication.md
-        - gaps-verify | indexed reachable gaps, unevaluated gaps, label parsing | codex sol
-          (--model gpt-6.2-sol --effort high), starts when foundation returns |
-          loom/src/verify/goal_backward/reachable.rs, loom/src/verify/goal_backward/reachable_tests.rs,
-          loom/src/verify/goal_backward/mod.rs, loom/src/verify/goal_backward/static_gaps.rs,
-          loom/src/verify/goal_backward/gap_labels.rs, loom/src/host_verify/child_complete.rs,
-          loom/src/host_verify/verdict_reuse.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/gaps-verify.md
-        - gaps-routes | block guard, guidance, integration-verify re-run | codex sol
-          (--model gpt-6.2-sol --effort high), starts when foundation returns |
-          loom/src/stage_service/control_block.rs, loom/src/stage_service/control_block_gaps.rs,
-          loom/src/verify/completion/guidance.rs, loom/src/verify/completion/guidance_tests.rs,
-          loom/src/verify/completion/complete_verification_v2.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/gaps-routes.md
-        - text-and-doctrine | signal label, README and skill sentences, --approve help | codex terra
-          (--model gpt-6.1-terra --effort medium), starts when a slot frees |
-          loom/src/orchestrator/signals/format/sections/goal_backward_section.rs, loom/src/cli/types_stage.rs,
-          skills/loom-plan-writer/references/verification-rules.md |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/text-and-doctrine.md
-        - approve-fixtures | fixture-backed tests and convergence of the approve and cap units |
-          loom-software-engineer (Codex runs no fixture-backed tests); starts after budget-ledger,
-          approve-flow and cap-charge return |
-          loom/src/commands/stage/human_review_tests.rs, loom/src/stage_service/dispute_filing_tests.rs,
-          loom/src/daemon/server/dispute_kinds_tests.rs, loom/src/daemon/server/dispute_owner_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/approve-fixtures.md
-        - route-fixtures | fixture-backed tests and convergence of the reachable route |
-          loom-software-engineer (host-job kept fixture, git-backed integration-verify fixture, block-guard
-          session fixture); starts after gaps-verify, gaps-routes, reachable-adjudication and
-          text-and-doctrine return |
-          loom/src/stage_service/control_block_gap_route_tests.rs,
-          loom/src/commands/stage/complete_verification_v2_tests.rs, loom/src/host_verify/tests_kept.rs |
-          doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/route-fixtures.md
-        Contract scaffold lines in commands/stage/mod.rs, stage_service/mod.rs,
-        orchestrator/adjudication/mod.rs and verify/goal_backward/mod.rs are the contract writer's;
-        gaps-verify keeps the line in goal_backward/mod.rs. Codex units check with cargo check --lib
-        --tests filtered to their own paths: an interface a sibling has not written yet is an error outside
-        their files and is not theirs to fix. Adding CriterionField::Reachable breaks four exhaustive
-        matches outside foundation: plan_patch.rs, prompt.rs and apply.rs (reachable-adjudication) and
-        the list-length match in stage_service/dispute.rs (budget-ledger, whose first step replaces it
-        with field.entries_in(stage)). The lib compiles again once reachable-adjudication has returned
-        and that first step is written; a Codex unit started in that window checks with cargo check
-        filtered to its own paths and runs its scoped tests at the end.
-
-        Planned edits of pinned tests: human_review_tests.rs (the freeze-refusal reset test, and
-        approval_allows_a_new_freeze_refusal_without_resetting_other_budgets renamed
-        approval_releases_every_dispute_budget; new tests approve_refuses_while_a_native_worker_is_admitted,
-        approve_cancels_the_stages_host_job, approve_leaves_a_frozen_stage_contract_budget_alone),
-        dispute_budgets.rs every_criterion_field test (adds Reachable, count 5), reachable_tests.rs
-        missing_node_names_the_symbol, complete_verification_v2_tests.rs aggregated_reachable_reverified_in_iv,
-        guidance_tests.rs, control_block_gaps.rs internal test. Must pass unchanged:
-        gap_labels_contract_tests.rs, artifacts_contract_tests.rs, cap_error_tests.rs,
-        host_verify/kept/tests.rs, loom/tests/session_auth_and_stalls_contracts.rs,
-        loom/tests/adjudication_e2e.rs.
-
-        Size limits: stage_service/control_block.rs is 399 lines, orchestrator/adjudication/verdict.rs 396,
-        stage_service/dispute.rs 384, orchestrator/adjudication/apply.rs 377: none may pass 400.
-
-        Run cargo fmt before the final review round. Doc comment lines are added, so run the rustdoc
-        check. If a ledgered file shrinks, run LOOM_LEDGER_TIGHTEN=1 on the maintainability test
-        before the final review and commit loom/maintainability-baseline.txt.
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
-        theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/models/dispute_criterion.rs"
-        - "loom/src/cli/types_stage_disputes.rs"
-        - "loom/src/cli/types_stage.rs"
-        - "loom/src/models/stage/dispute_budgets.rs"
-        - "loom/src/commands/stage/human_review.rs"
-        - "loom/src/commands/stage/human_review_budgets.rs"
-        - "loom/src/commands/stage/human_review_tests.rs"
-        - "loom/src/commands/stage/human_review_approve_contract_tests.rs"
-        - "loom/src/commands/stage/mod.rs"
-        - "loom/src/plan/amendment.rs"
-        - "loom/src/plan/amendment/apply.rs"
-        - "loom/src/plan/amendment/charged_tests.rs"
-        - "loom/src/stage_service/mod.rs"
-        - "loom/src/stage_service/dispute.rs"
-        - "loom/src/stage_service/dispute_kinds.rs"
-        - "loom/src/stage_service/dispute_filing_tests.rs"
-        - "loom/src/stage_service/reachable_route_contract_tests.rs"
-        - "loom/src/daemon/server/dispute_kinds_tests.rs"
-        - "loom/src/daemon/server/dispute_owner_tests.rs"
-        - "loom/src/stage_service/control_block.rs"
-        - "loom/src/stage_service/control_block_gaps.rs"
-        - "loom/src/stage_service/control_block_gap_route_tests.rs"
-        - "loom/src/orchestrator/signals/format/sections/goal_backward_section.rs"
-        - "loom/src/verify/goal_backward/mod.rs"
-        - "loom/src/verify/goal_backward/gap_labels.rs"
-        - "loom/src/verify/goal_backward/reachable.rs"
-        - "loom/src/verify/goal_backward/reachable_tests.rs"
-        - "loom/src/verify/goal_backward/reachable_index_contract_tests.rs"
-        - "loom/src/verify/goal_backward/static_gaps.rs"
-        - "loom/src/verify/completion/guidance.rs"
-        - "loom/src/verify/completion/guidance_tests.rs"
-        - "loom/src/verify/completion/complete_verification_v2.rs"
-        - "loom/src/commands/stage/complete_verification_v2_tests.rs"
-        - "loom/src/host_verify/child_complete.rs"
-        - "loom/src/host_verify/verdict_reuse.rs"
-        - "loom/src/host_verify/tests_kept.rs"
-        - "loom/src/orchestrator/adjudication/mod.rs"
-        - "loom/src/orchestrator/adjudication/plan_patch.rs"
-        - "loom/src/orchestrator/adjudication/plan_patch_tests.rs"
-        - "loom/src/orchestrator/adjudication/verdict.rs"
-        - "loom/src/orchestrator/adjudication/apply.rs"
-        - "loom/src/orchestrator/adjudication/prompt.rs"
-        - "loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs"
-        - "loom/src/orchestrator/adjudication/prompt/criterion_entry.rs"
-        - "loom/src/orchestrator/adjudication/prompt/tests_kinds.rs"
-        - "loom/src/orchestrator/adjudication/reachable_verdict_contract_tests.rs"
-        - "skills/loom-plan-writer/references/verification-rules.md"
-      before_stage:
-        - command: "test -e loom/src/commands/stage/human_review_budgets.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/commands/stage/human_review_budgets.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/commands/stage/human_review_budgets.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/commands/stage/human_review_budgets.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- commands::stage::human_review commands::stage::complete::complete_verification_v2_tests models::dispute:: models::stage::dispute_budgets stage_service:: plan::amendment:: cli::types_stage::"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::goal_backward:: verify::completion:: orchestrator::adjudication:: host_verify::tests_kept host_verify::verdict_reuse host_verify::kept orchestrator::signals::format::sections::goal_backward_section"
-          timeout_secs: 1800
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo test --manifest-path loom/Cargo.toml --test session_auth_and_stalls_contracts --test adjudication_e2e"
-          timeout_secs: 900
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - 'rg -qF "artifacts|reachable" skills/loom-plan-writer/references/verification-rules.md'
-        - 'rg -qF "every parking budget released" loom/src/cli/types_stage.rs'
-      artifacts:
-        - "loom/src/commands/stage/human_review_budgets.rs"
-        - "loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs"
-        - "loom/src/plan/amendment/charged_tests.rs"
-      reachable:
-        - symbol: release_budgets
-          from: handle_approve
-          description: "approve releases every parking budget through the one release function retry-bounds extends"
-        - symbol: record_approval
-          from: release_budgets
-          description: "the release function records the approval baselines that every budget reads"
-        - symbol: verdicts_charged
-          from: counts_before_approval
-          description: "approve reads the verdicts charged to the stage to set its amendment baseline"
-        - symbol: count_charged
-          from: verdicts_charged
-          description: "the audit log is counted by the filing stage, the stage whose cap parks"
-        - symbol: unevaluated_gaps
-          from: reverify_reachable
-          description: "integration-verify turns a source graph it cannot build into one disputable gap per reachable entry"
-        - symbol: reachable_delete_question
-          from: parse_and_validate_for
-          description: "an accept verdict on a reachable dispute passes the delete-needs-a-test rule"
-      wiring: []
-      contracts:
-        - id: approve-releases-every-dispute-kind
-          file: loom/src/commands/stage/human_review_approve_contract_tests.rs
-          scenario: "A TempDir work dir holding stages/ with stage s1 saved by save_stage: plan_version 2, stage_type Standard, status NeedsHumanReview, session None, one acceptance criterion, no contracts, no sessions recorded, no plan_versions directory, dispute_count 3 and tally finding_disputes, contract_disputes, integrity_disputes, impact_disputes, freeze_refusal_disputes all 3. Call super::human_review::handle_approve(s1, work) (pub(super) after this stage). Reload s1: status Queued, and dispute_budgets::exhausted is false for one value of every DisputeKind variant (Criterion acceptance [0], Findings, Contract, Integrity, ImpactTests, FreezeRefusal) and stage.dispute_budget_exhausted() is false. Then set status CompletedWithFailures with update_stage and call crate::stage_service::handle_dispute_criteria(work, s1, CriterionField::Acceptance, vec![0], reason, None, None): it returns Response::DisputeCreated and the reloaded stage is NeedsAdjudication."
-          rejects: "An approve that releases the criterion budget (dispute_count) and the freeze-refusal budget only, leaving the findings, contract, integrity and impact budgets exhausted so the next filing of those kinds escalates straight back to NeedsHumanReview."
-        - id: approve-releases-the-amendment-cap
-          file: loom/src/commands/stage/human_review_approve_contract_tests.rs
-          scenario: 'Return early when crate::process::sandbox_probe::skip_without_plan_locks says plan locks are unavailable. A TempDir with .loom/work/stages and plan.md shaped as plan/amendment/retry_tests.rs fixture (stage a, working_dir ''.'', acceptance [one, two]) plus loom.adjudication.max_amendments_per_stage: 1; stage a saved with status NeedsHumanReview and no session. apply_amendment(plan, work, replace acceptance index 0, dispute_id Some("1")) succeeds; the same with dispute_id Some("2") fails and is_amendment_cap_error holds. handle_approve(a, work) succeeds. An amendment with dispute_id Some("3") then succeeds, and one with Some("4") fails with is_amendment_cap_error.'
-          rejects: "An approve that zeroes stage.tally.amendments_applied, which the cap never reads (it counts distinct verdict ids in the plan_versions audit log), so the amendment after approval still fails with AmendmentCapExceeded."
-        - id: reachable-gap-keeps-its-plan-index
-          file: loom/src/verify/goal_backward/reachable_index_contract_tests.rs
-          scenario: 'Two in-memory graphs built as reachable_tests.rs crate_graph does (extract_file with registry(), FileEntry::from_extraction, resolve_graph, WorktreeGraph with degraded None): a Rust one with src/main.rs where main calls run and orphan is never called, and a Python one with app/main.py defining main() that calls run(), run() and orphan(). For each graph, verify_reachable on three ReachableCheck entries [run from main, orphan from main, run from main] returns exactly one gap; its description starts with ''[reachable 1] '', and goal_gap_ids of the string "Goal-backward verification failed for stage ''s1'': " followed by that description equals ["reachable-1"].'
-          rejects: "An implementation that labels gaps after the filter that drops passing entries, so the only failing entry is labelled [reachable 0] and a dispute naming it would patch the first entry instead."
-        - id: reachable-index-is-checked-against-the-reachable-list
-          file: loom/src/stage_service/reachable_route_contract_tests.rs
-          scenario: "A TempDir work dir with stage s1 saved by save_stage: status CompletedWithFailures, one acceptance criterion, three reachable entries (symbol, from, description strings), no session. handle_dispute_criteria(work, s1, CriterionField::Reachable, vec![2], reason, None, None) returns Response::DisputeCreated. On a second fresh fixture of the same shape, vec![3] returns Response::Error whose message contains 'out of range for --field reachable'."
-          rejects: "A filing check that measures a reachable index against another list (the acceptance list in a copied match arm), so index 2 of the three reachable entries is refused."
-        - id: failed-reachable-entry-refuses-a-block
-          file: loom/src/stage_service/reachable_route_contract_tests.rs
-          scenario: "The fixture of stage_service/control_block_agent_tests.rs rebuilt in the contract file: TempDir with handoffs/, Session id session-blk, stage stage-blk Executing with that session and two reachable entries saved; a signed ToolFailed completion attempt recorded through crate::handoff::record_attempt_handoff with criteria results goal-backward failed and reachable-1 failed (as record_with builds it). handle_agent_block_for_session(work, stage-blk, reason, None) returns Response::Error whose message contains 'dispute-criteria stage-blk --field reachable --criterion-index 1 --reason', and the stage is still Executing."
-          rejects: "A block guard that does not read reachable-<n> outcomes, so the agent's block goes through and the stage parks for an operator on a check a dispute could answer."
-        - id: reachable-delete-needs-a-test-citation
-          file: loom/src/orchestrator/adjudication/reachable_verdict_contract_tests.rs
-          scenario: "kind = DisputeKind::criterion(CriterionField::Reachable, vec![1]). An accept verdict JSON with reasoning, plan_patch {field: reachable, patches: [{op: delete, index: 1}], reason} and one citation whose file is src/lib.rs: parse_and_validate_for(raw, &kind) is ValidationOutcome::Verdict(DisputeVerdict::NeedsMoreEvidence) with a question mentioning a test. The same verdict citing tests/test_reach.py is ValidationOutcome::Verdict(DisputeVerdict::Accept) whose plan_patch field is reachable. A replace at index 1 with value '{symbol: run, from: main, description: d}' citing only src/lib.rs is Accept."
-          rejects: "A validator that treats a reachable delete like any other list's delete and accepts it on production-file citations alone, so the cheapest verdict removes the check."
-      harness: []
-    - id: signal-defects
-      name: "Signal defects: budget copy, merge rules, one memory section, freeze clears feedback"
-      summary: >-
-        Fixes four live signal defects: the subagent budget copy that denies the orchestrator kills and
-        re-queues, the contradictory merge-signal rules, the two memory sections with a turn-1 empty-memory
-        warning (also shown to knowledge stages), and the adjudicator feedback notice that is never cleared
-        when a freeze passes.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Plan reference: PLAN-loom-priority-fixes, stage signal-defects. Bugs #2, #4, #9 and the freeze-time
-        feedback clearing. Everything is under loom/src/orchestrator/signals unless a path says otherwise.
-        Full design: doc/plans/briefs/loom-priority-fixes/signal-defects/stage.md.
-
-        BEHAVIOUR TO BUILD
-        1. Budget copy (format/helpers.rs, pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String,
-        signature unchanged). The text states: the heartbeat budget; a worker started in the foreground needs no
-        watch; workers started with run_in_background: true (and Codex workers) use the one owned loom subagents
-        watch; the budget is an idle threshold, never a deadline on the subagent's own work, and a stall is no proof
-        of death; after the budget loom warns; after STALL_ESCALATION_MULTIPLIER budgets of silence loom kills the
-        session, writes a stall handoff and re-queues the stage; after MAX_STALL_RECOVERIES such recoveries the stage
-        parks for human review; a session that never made a tool call parks after one budget; the holds that keep a
-        kill back; and that a running loom stage complete extends the line to its own allowance. Numbers come from
-        crate::orchestrator::monitor::stall_line::STALL_ESCALATION_MULTIPLIER and
-        crate::orchestrator::core::MAX_STALL_RECOVERIES, never typed. The holds are a private
-        const STALL_HOLDS: &[&str] joined by one helper, so the later stage subagent-handback-consumers appends its
-        entry. The four entries at HEAD: a running host job of this stage; a foreground command whose CPU time is
-        still growing; a native Codex worker that has not stopped; a completion blocker recorded for this stage.
-        The copy never names a Claude-subagent hold (it does not exist at HEAD). The words ADVISORY and
-        "never kills or retries" are gone.
-        2. Merge rules (section_formatters.rs, merge.rs): format_execution_rules_section() takes no argument and
-        emits only the pointer to ~/.claude/CLAUDE.md plus a pointer to the Important section; "Ask the user",
-        "Use TodoWrite", "Do NOT modify code" and "Preserve intent" leave it. merge.rs has one non-test caller.
-        3. Feedback gate (generate.rs): has_disputes is renamed stage_feedback_due, keeps its five counters and
-        gets a comment saying freeze_refusal_disputes is excluded on purpose (that notice is written for the
-        contract writer and ends in loom stage contracts freeze). loom/src/stage_service/contracts.rs
-        freeze_with_reports calls crate::orchestrator::adjudication::feedback::clear_feedback(&work_dir, stage_id)
-        right after store::write_freeze succeeds and logs tracing::warn! on failure (the file holds 389 lines; the
-        formatted call is nine lines; report instead of passing 400). contract.rs comment at lines 101-103 is
-        rewritten to match.
-        4. One memory section (format/sections/recitation.rs): single "## Stage Memory". For Standard and
-        IntegrationVerify: the memory block, or when memory is absent and EmbeddedContext::is_resumed() the
-        paragraph "No memory entries are recorded for this stage although earlier work exists. Record what you
-        learned before completing; each entry is advice to your future self."; then const MEMORY_TRIGGER_TABLE
-        (STAGE_MEMORY_TABLE from semi_stable.rs moved without changing a byte after its heading); then one line
-        naming loom memory list --stage {id} and loom memory show --all. MEMORY_COMMANDS_HEAD, MEMORY_COMMANDS_TAIL,
-        push_memory_commands and section_boxes.rs append_empty_memory_box are deleted; semi_stable.rs emits no
-        memory section for Standard or IntegrationVerify. For Knowledge and KnowledgeDistill the section is the
-        heading and one paragraph naming loom memory pending --group, loom memory show --all and loom knowledge
-        update, with no table, no command list, no empty-memory paragraph, resumed or not.
-        EmbeddedContext (types.rs) gains pub recovered: bool and pub fn is_resumed(&self) -> bool, true when
-        recovered, parsed_handoff or handoff_content is set; recovery_format.rs passes the recitation a context
-        with recovered: true. format_recitation_section keeps its two-argument signature.
-        5. README.md: the subagent_timeout_secs table row and the recitation sentence about recovery signals
-        stop contradicting 1 and 4.
-
-        OUT OF SCOPE (leave exactly as is): every prefix block, the other section boxes and their text, de-shouting,
-        loom/src/ example paths, BLOCK-A to BLOCK-F bytes, STABLE_PREFIX_MAX_BYTES and the other size caps.
-
-        PUBLIC SURFACE THE CONTRACTS CALL (loom/tests/signal_defects_contracts.rs, black box):
-        loom::orchestrator::signals::{format_signal_with_metrics, generate_recovery_signal, RecoverySignalContent,
-        EmbeddedContext}. Asserted: exactly one "## Stage Memory" in every signal; the paragraph starting "No memory
-        entries are recorded for this stage" is present on a recovery signal and on a fresh signal built with a
-        handoff, absent on a plain fresh signal, absent from a knowledge-distill signal (fresh and recovered), whose
-        single "## Stage Memory" has no loom memory note and no U+250C; the budget section for subagent_timeout_secs
-        450 and 900 carries "1350s" and "2700s", "After 2 such recoveries", "kills the session" and no "ADVISORY".
-
-        INVARIANTS: the empty-memory paragraph appears if and only if memory is empty and
-        EmbeddedContext::is_resumed() holds, once per signal, and never in a Knowledge or KnowledgeDistill signal;
-        every signal carries exactly one ## Stage Memory of its own (a quoted earlier handoff may hold another); the numbers in the budget copy are computed from the
-        constants the monitor decides with and every hold the copy names exists in code at the commit under test;
-        the stage-signal feedback gate counts exactly the five implementer-facing counters and the freeze handover
-        clears the refusal notice; merge signals state each rule once and none contradicts "Nobody watches this
-        terminal".
-
-        WORKERS (files disjoint; every path under loom/src/orchestrator/signals/ unless stated)
-        w1-baseline, loom-software-engineer (two spawns; off Codex: fixture-backed tests): format/sections_contract_tests.rs, tests_size.rs.
-        Brief doc/plans/briefs/loom-priority-fixes/signal-defects/w1-baseline.md.
-        w2-budget-copy, codex terra: format/helpers.rs. Brief .../w2-budget-copy.md.
-        w3-merge-rules, codex terra: section_formatters.rs, merge.rs, tests_merge.rs. Brief .../w3-merge-rules.md.
-        w4-feedback, codex terra: generate.rs, generate_feedback_tests.rs, contract.rs, and under loom/src/stage_service/:
-        contracts.rs, contracts_choices_tests.rs. Brief .../w4-feedback.md.
-        w5-memory, codex sol: types.rs, format/sections/recitation.rs, format/sections/semi_stable.rs,
-        format/section_boxes.rs, recovery_format.rs, recovery_sections.rs, tests_cache.rs, recovery_signal_tests.rs. Brief .../w5-memory.md.
-        ORDER: w1 pass 1 (removes the STAGE_MEMORY_TABLE import so the lib test binary compiles after w5 deletes the
-        table); then w2, w3, w4, w5 in parallel; then w1 pass 2 (re-records digests, sets the floor ceiling,
-        runs the scoped modules); then a fix round by fresh loom-software-engineer spawns for any failing test in a
-        file a Codex row wrote (never back to Codex); then one review round.
-
-        FROZEN CONTRACT FILE (read-only for every worker): loom/tests/signal_defects_contracts.rs.
-
-        REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: no hold named in the budget
-        copy that is absent from recover_hung.rs, recover_hung_forward.rs or the monitor; no text names cargo or npm
-        for non-Rust projects; the memory table text is unchanged after its heading line; every prefix block and
-        every other box is unchanged; every file in files: is in the diff or was read.
-
-        SURFACES THAT RESTATE THE CHANGED DOCTRINE: README.md (the two sentences in brief w6-doctrine.md, applied by knowledge-distill), signals/contract.rs comment (w4-feedback).
-        Reported, not edited here: loom-hooks/post-tool-use.sh and commit-guard.sh stay true; doc/loom/knowledge
-        architecture/signal-generation.md and patterns/subagent-hierarchy.md restate the removed text.
-
-        MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
-        (implementation stage); NEVER auto-memory. Record a stale-knowledge note for architecture/signal-generation.md
-        (## Stage Memory in the semi-stable section, recitation box, budget text) and patterns/subagent-hierarchy.md
-        ("hung warning stays advisory only").
-
-        ESTIMATE: about 80 minutes on the slowest chain (w1 pass 1 10, wave 25, w1 pass 2 25, review 20), 250,000 tokens.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/orchestrator/signals/format/helpers.rs"
-        - "loom/src/orchestrator/signals/section_formatters.rs"
-        - "loom/src/orchestrator/signals/merge.rs"
-        - "loom/src/orchestrator/signals/tests_merge.rs"
-        - "loom/src/orchestrator/signals/generate.rs"
-        - "loom/src/orchestrator/signals/generate_feedback_tests.rs"
-        - "loom/src/orchestrator/signals/contract.rs"
-        - "loom/src/stage_service/contracts.rs"
-        - "loom/src/stage_service/contracts_choices_tests.rs"
-        - "loom/src/orchestrator/signals/types.rs"
-        - "loom/src/orchestrator/signals/format/sections/recitation.rs"
-        - "loom/src/orchestrator/signals/format/sections/semi_stable.rs"
-        - "loom/src/orchestrator/signals/format/section_boxes.rs"
-        - "loom/src/orchestrator/signals/recovery_format.rs"
-        - "loom/src/orchestrator/signals/recovery_sections.rs"
-        - "loom/src/orchestrator/signals/tests_cache.rs"
-        - "loom/src/orchestrator/signals/recovery_signal_tests.rs"
-        - "loom/src/orchestrator/signals/format/sections_contract_tests.rs"
-        - "loom/src/orchestrator/signals/tests_size.rs"
-        - "loom/tests/signal_defects_contracts.rs"
-      before_stage:
-        - command: "test -e loom/tests/signal_defects_contracts.rs"
-          exit_code: 1
-          description: "before the stage: loom/tests/signal_defects_contracts.rs exists is false"
-      after_stage:
-        - command: "test -e loom/tests/signal_defects_contracts.rs"
-          exit_code: 0
-          description: "after the stage: loom/tests/signal_defects_contracts.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- orchestrator::signals:: stage_service::contracts::contracts_choices::tests"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test signal_defects_contracts --test doctrine_guard_contracts"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test signal_replay -- --ignored"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - "rg -qF STALL_ESCALATION_MULTIPLIER loom/src/orchestrator/signals/format/helpers.rs"
-        - "rg -qF stage_feedback_due loom/src/orchestrator/signals/generate.rs"
-        - "rg -qF is_resumed loom/src/orchestrator/signals/format/sections/recitation.rs"
-      artifacts:
-        - "loom/tests/signal_defects_contracts.rs"
-      reachable:
-        - symbol: is_resumed
-          from: format_recitation_section
-          description: "the empty-memory paragraph is gated on the signal being resumed"
-        - symbol: clear_feedback
-          from: freeze_with_reports
-          description: "a passing freeze removes the refusal notice written for the contract writer"
-      wiring: []
-      contracts:
-        - id: one-memory-section-warning-only-when-resumed
-          file: loom/tests/signal_defects_contracts.rs
-          scenario: "renders standard, integration-verify and knowledge-distill fresh signals with empty memory, a fresh signal whose EmbeddedContext carries a handoff, a crash recovery signal through generate_recovery_signal in a temp work dir, and a recovered knowledge-distill signal; counts the heading ## Stage Memory in each, looks for the paragraph starting No memory entries are recorded, and checks the distill signals for loom memory note and U+250C"
-          rejects: "an implementation that gates the warning on empty memory alone (still warning on turn 1), deletes it from recovery, leaves the semi-stable memory table beside the recited section (two Stage Memory headings), or leaves a command list or the warning in a distill signal"
-        - id: budget-copy-numbers-come-from-the-monitor
-          file: loom/tests/signal_defects_contracts.rs
-          scenario: "renders a standard signal with EmbeddedContext.subagent_timeout_secs 450 and then 900 and reads the Subagent Response Budget section: 1350s and 2700s, After 2 such recoveries, kills the session, no ADVISORY"
-          rejects: "copy with the old 900 and 300 second figures typed in, or one that still tells the stage agent recovery stays with it"
-      harness: []
-    - id: outer-wall-closures
-      name: "Close the bypass, web-tool and knowledge-write walls"
-      summary: >-
-        Every session capsule disables bypass mode and denies WebFetch and WebSearch unless the
-        plan opts in per host inside its own network grant. Only knowledge and knowledge-distill
-        stages and merge resolvers can write the knowledge directory, and completion rejects a
-        knowledge diff in a standard or integration-verify stage.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 1500
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Proposal 9.3 items 5 (second bullet), 6 (web tools), 9 (knowledge), 9.5 row 1, Bug #5 and
-        addendum 3.5 (web tools, knowledge write ban). Read the plan prose section "Stage:
-        outer-wall-closures" first (this YAML is authoritative where they differ) and the briefs
-        under doc/plans/briefs/loom-priority-fixes/outer-wall-closures/. The stage depends on no
-        other stage; leave the home package-cache grants in sandbox/settings/policy.rs and
-        sandbox/mod.rs untouched and edit only the knowledge, bypass and web lines.
-
-        1 BYPASS. session_settings/contents.rs capsule_settings sets
-          permissions.disableBypassPermissionsMode = "disable" for every SessionType (Stage,
-          Contract, Knowledge, Merge, Adjudication) after build_settings.
-          sandbox/settings.rs generate_settings_json is unchanged.
-        2 WEB TOOLS. Claude Code evaluates permission rules deny, then ask, then allow; an allow
-          cannot carve an exception out of a deny, a bare WebFetch deny removes the tool, and a
-          WebFetch(domain:...) rule in settings also adds its host to the sandbox's allowed
-          domains. So: pub(crate) const SESSION_WEB_DENIES: [&str; 2] = ["WebFetch", "WebSearch"]
-          in contents.rs, read only by capsule_deny_rules; SESSION_TOOL_DENIES is NOT changed
-          (plan_session/sandbox/permissions.rs tool_denies chains it into every planner session,
-          where Authoring and Pressure ask WebFetch and allow WebSearch, and a deny outranks
-          both). models/stage/sandbox_config.rs NetworkConfig gains #[serde(default)] pub
-          web_tools: Vec<String>, each entry exactly WebSearch or WebFetch(domain:<host>), <host>
-          at most 253 bytes, an optional single leading *., then labels of 1 to 63 bytes of
-          a-z0-9- (not starting or ending with -) joined by dots; no uppercase, port, scheme,
-          trailing dot or bare *. New models/stage/web_tools.rs (mod web_tools; in
-          models/stage/mod.rs) holds inherent NetworkConfig methods: web_search_enabled(&self) ->
-          bool, web_fetch_hosts(&self) -> Vec<&str> (valid and covered entries only) and
-          web_tool_errors(&self) -> Vec<String>. Coverage over allowed_domains plus
-          additional_domains of the same section: host h is covered when a domain d equals h, or
-          d is *, or d starts with *. and base(h) (h without its own leading *.) ends with a dot
-          plus d's suffix. docs.rs is covered by *.rs; rs is not; *.docs.rs is covered by *.rs
-          and by *.docs.rs but not by docs.rs. Messages: malformed: "web_tools entry '<entry>' is
-          not valid; use WebSearch or WebFetch(domain:<host>) with a lower-case DNS name or
-          *.<name>"; uncovered: "web_tools entry '<entry>' names a host outside
-          sandbox.network.allowed_domains and additional_domains; Claude Code adds a WebFetch
-          domain rule to the sandbox's allowed hosts, so it must not widen them". New
-          session_settings/contents/web_tools.rs: pub(super) struct WebOptIns { pub fetch_rules:
-          Vec<String>, pub search: bool } and pub(super) fn web_opt_ins(network: &NetworkConfig)
-          -> WebOptIns. capsule_deny_rules pushes WebSearch unless search and WebFetch unless
-          fetch_rules is non-empty; capsule_settings extends /permissions/allow with fetch_rules
-          and, when search, WebSearch. plan/schema/validation/sandbox_rules.rs
-          validate_network_config pushes one ValidationError per web_tool_errors() message, plan
-          and stage level. SendMessage and ListAgents stay allowed (the launch wrapper exports
-          CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 for every kind). Residual: once a host is opted
-          in the bare WebFetch deny is gone, so an unlisted WebFetch host has no allow rule and
-          falls to the permission mode (no hook guards WebFetch at HEAD).
-        3 KNOWLEDGE WRITE ACCESS. sandbox/config.rs: pub enum KnowledgeAccess { Write, ReadOnly };
-          pub fn knowledge_access(stage_type: StageType, kind: SessionType) -> KnowledgeAccess
-          (Write for a Merge session of any stage type, and for Stage or Knowledge sessions of
-          Knowledge and KnowledgeDistill stages; ReadOnly for everything else); pub fn
-          merge_config_for(plan, stage_config, stage_type, kind: SessionType, docs_root);
-          merge_config keeps its signature and delegates with SessionType::Stage;
-          apply_knowledge_access replaces apply_knowledge_write_grant; pub(crate) fn
-          grants_knowledge_write(config) -> bool. sandbox/mod.rs re-exports knowledge_access,
-          KnowledgeAccess, merge_config_for and stage_sandbox_for. ReadOnly removes knowledge
-          allow_write entries and deny_write entries at or beneath the directory (component
-          boundary), then pushes one deny_write entry spelled as the directory (root.knowledge(),
-          no glob) unless an authored deny_write entry with no glob character equals the
-          directory or an ancestor of it. sandbox/merge_resolver.rs: stage_sandbox_for(work_dir,
-          stage, kind); stage_sandbox keeps its signature; worktree_write_denies merges with
-          SessionType::Merge. launch/prepare.rs session_sandbox calls stage_sandbox_for.
-          sandbox/settings.rs edit_deny_rules and sandbox/settings/policy.rs filesystem_settings
-          drop a knowledge deny only when grants_knowledge_write(config); denyWrite carries the
-          entry as written, permissions.deny carries Edit(<entry>) for a glob entry and
-          Edit(<entry>/**) for the bare directory. models/stage/sandbox_config.rs: replace the
-          false comment (no file guard enforces this; the OS sandbox, the Edit deny and the
-          completion check do); default_deny_read drops ../../**, ../.worktrees/** and the
-          ../.loom/work/ prefix. sandbox_rules.rs: a plan or stage deny_read entry containing ../
-          is an error; the knowledge deny_write warning fires only for knowledge and
-          knowledge-distill stages (stage level) or plans holding one (plan level).
-        4 COMPLETION. verify/completion/knowledge.rs check(worktree, target, stage: &Stage): a
-          Standard or IntegrationVerify stage whose diff since the merge base touches the
-          knowledge directory of the configured docs root fails with
-          verify/completion/knowledge_scope.rs knowledge_scope_refusal(stage, target, paths) ->
-          anyhow::Error (states the rule, lists up to 8 paths then "and N more", says the
-          session sandbox cannot write that directory so the change came from outside it, names
-          the routes: a worker outside the sandbox reverts it, or loom stage block, or a
-          stale-knowledge memory note). Both call sites (verify/completion/mod.rs
-          run_checks_with, which the host-verify child reaches through run_completion_checks, and
-          static_gates.rs run_gates) pass the stage. commands/knowledge/grant_hint.rs
-          explain_denied wraps a permission-denied or read-only-filesystem error of loom
-          knowledge update, replace-section and delete-section with the memory-note alternative.
-        5 DOCTRINE (this stage owns these sentences): skills/loom-plan-writer/SKILL.md line 348,
-          skills/loom-plan-writer/references/sandbox.md (web_tools), README.md (the knowledge
-          note near line 1475, the capsule tool-deny sentence, the sandbox YAML sample, the
-          Permission Mode paragraph), the StageType::IntegrationVerify doc comment in
-          models/stage/kinds.rs. Knowledge files are not edited by this stage.
-
-        INVARIANTS: every capsule (stage, contract, knowledge, merge, adjudication) carries
-        disableBypassPermissionsMode "disable"; WebFetch and WebSearch are denied in every
-        launched capsule unless the section's web_tools opts in, a WebFetch opt-in never emits
-        the bare deny and never names a host outside the same section's own domain grant, and
-        SESSION_TOOL_DENIES never holds either tool; knowledge write access is decided in exactly
-        one function from (stage type, session kind), a merged config grants or denies the
-        directory and never both, a merge session always holds the grant and its guarded globs
-        never include the directory, a deny is never emitted beneath another emitted deny
-        directory; the completion rejection keys on stage type only, never on declared files and
-        never on path spelling alone, so a configured docs root is covered.
-
-        Workers (disjoint files; briefs under doc/plans/briefs/loom-priority-fixes/outer-wall-closures/):
-        | Worker | Role | Tier | Files owned |
-        | web-grammar | web_tools key, host grammar and coverage as NetworkConfig methods, dead ../ read defaults, three struct literals | codex astra, algorithmically hard | loom/src/models/stage/sandbox_config.rs, loom/src/models/stage/web_tools.rs, loom/src/models/stage/mod.rs, loom/src/sandbox/settings/tests.rs |
-        | web-opt-in | bypass key, web denies and allows, validation call, ../ read-deny error, warning scope | codex astra, algorithmically hard | loom/src/orchestrator/terminal/launch/session_settings/contents.rs, loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs, loom/src/plan/schema/validation/sandbox_rules.rs |
-        | knowledge-access | KnowledgeAccess, knowledge_access, merge_config_for, apply_knowledge_access, grants_knowledge_write (pub(crate) fn grants_knowledge_write(config: &MergedSandboxConfig) -> bool in sandbox/config.rs), merge resolver kind, session_sandbox | codex astra, algorithmically hard | loom/src/sandbox/config.rs, loom/src/sandbox/mod.rs, loom/src/sandbox/merge_resolver.rs, loom/src/orchestrator/terminal/launch/prepare.rs |
-        | knowledge-emitters | contradiction guard in edit_deny_rules and filesystem_settings (calls grants_knowledge_write) | codex astra, algorithmically hard | loom/src/sandbox/settings.rs, loom/src/sandbox/settings/policy.rs |
-        | completion-rejection | knowledge::check stage argument, refusal text, call sites | codex astra, algorithmically hard | loom/src/verify/completion/knowledge.rs, loom/src/verify/completion/knowledge_scope.rs, loom/src/verify/completion/mod.rs, loom/src/verify/completion/static_gates.rs |
-        | knowledge-hint | explain_denied and its call sites | codex terra | loom/src/commands/knowledge/mod.rs, loom/src/commands/knowledge/grant_hint.rs |
-        | doctrine | four doctrine surfaces | codex terra | skills/loom-plan-writer/SKILL.md, skills/loom-plan-writer/references/sandbox.md, loom/src/models/stage/kinds.rs |
-        | converge | flipped pinned tests, new unit tests, contract convergence; fixture-backed test convergence, Codex runs no fixture tests | loom-software-engineer | loom/src/sandbox/config/tests.rs, loom/src/plan/schema/tests/validation_tests.rs, loom/src/plan/schema/validation/criterion_hazards/docs_root_tests.rs, loom/src/orchestrator/terminal/launch/tests_launch_capsule.rs, loom/src/orchestrator/terminal/launch/tests_capsule_routes.rs, loom/src/orchestrator/terminal/launch/tests_capsule.rs, loom/src/orchestrator/signals/generate_missing_allow_write_tests.rs |
-        After the codex units return, converge also edits every codex-written file, only to make a failing test or
-        contract pass.
-        Order: web-grammar first and alone (the frozen lib contracts name NetworkConfig::web_tools,
-        so the lib test binary does not compile before it lands); then web-opt-in,
-        knowledge-access, knowledge-emitters, completion-rejection, knowledge-hint and doctrine
-        together (six Codex units); converge
-        starts after every codex row returns and takes ownership of the codex-written files then.
-        Codex rows run no test that builds git fixtures; they compile with
-        cargo check --manifest-path loom/Cargo.toml --all-targets (an error naming only
-        loom/tests/knowledge_grant_contracts.rs is expected until knowledge-access and knowledge-emitters land).
-
-        MEMORY: record each non-obvious decision with loom memory decision (the SESSION_WEB_DENIES
-        split, the web_tools coverage rule and its single parser in models/stage/web_tools.rs, the
-        completion refusal routes), each surprise with loom memory note. Knowledge files are not
-        edited in this stage; record each stale claim with loom memory note
-        "stale-knowledge: <file>#<heading> claims X; the tree does Y (file:line). Correction:
-        <text>" for: doc/loom/knowledge/mistakes/sandbox-and-settings.md "Knowledge Prose
-        Staleness" step 2 (names worktree-file-guard.sh as the knowledge guard; the OS sandbox,
-        the Edit deny and the completion check do), the knowledge entries that say every stage
-        sandbox grants doc/loom/knowledge/** (find them with rg -n
-        'apply_knowledge_write_grant|every stage.*knowledge' doc/loom/knowledge), and any entry
-        that lists WebFetch or WebSearch as allowed in stage capsules. Never Claude Code
-        auto-memory.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/models/stage/sandbox_config.rs"
-        - "loom/src/models/stage/web_tools.rs"
-        - "loom/src/models/stage/mod.rs"
-        - "loom/src/sandbox/settings/tests.rs"
-        - "loom/src/orchestrator/terminal/launch/session_settings/contents.rs"
-        - "loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs"
-        - "loom/src/plan/schema/validation/sandbox_rules.rs"
-        - "loom/src/sandbox/config.rs"
-        - "loom/src/sandbox/mod.rs"
-        - "loom/src/sandbox/merge_resolver.rs"
-        - "loom/src/sandbox/settings.rs"
-        - "loom/src/sandbox/settings/policy.rs"
-        - "loom/src/orchestrator/terminal/launch/prepare.rs"
-        - "loom/src/verify/completion/knowledge.rs"
-        - "loom/src/verify/completion/knowledge_scope.rs"
-        - "loom/src/verify/completion/mod.rs"
-        - "loom/src/verify/completion/static_gates.rs"
-        - "loom/src/commands/knowledge/mod.rs"
-        - "loom/src/commands/knowledge/grant_hint.rs"
-        - "skills/loom-plan-writer/SKILL.md"
-        - "skills/loom-plan-writer/references/sandbox.md"
-        - "loom/src/models/stage/kinds.rs"
-        - "loom/src/sandbox/config/tests.rs"
-        - "loom/src/plan/schema/tests/validation_tests.rs"
-        - "loom/src/plan/schema/validation/criterion_hazards/docs_root_tests.rs"
-        - "loom/src/orchestrator/terminal/launch/tests_launch_capsule.rs"
-        - "loom/src/orchestrator/terminal/launch/tests_capsule_routes.rs"
-        - "loom/src/orchestrator/terminal/launch/tests_capsule.rs"
-        - "loom/src/orchestrator/signals/generate_missing_allow_write_tests.rs"
-        - "loom/src/verify/completion/knowledge_contract_tests.rs"
-        - "loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs"
-        - "loom/src/plan/schema/validation/sandbox_rules/web_tools_contract_tests.rs"
-        - "loom/tests/knowledge_grant_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/verify/completion/knowledge_scope.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/verify/completion/knowledge_scope.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/verify/completion/knowledge_scope.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/verify/completion/knowledge_scope.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- sandbox:: models::stage:: plan::schema:: orchestrator::terminal::launch:: orchestrator::signals:: verify::completion:: commands::knowledge:: plan_session::sandbox"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test knowledge_grant_contracts --test plan_session_sandbox_contracts --test sandbox_route_contracts --test daemon_completion_contracts --test daemon_owned_commits_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test integration -- capsule::"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 900
-      artifacts:
-        - "loom/src/verify/completion/knowledge_scope.rs"
-        - "loom/src/commands/knowledge/grant_hint.rs"
-        - "loom/src/models/stage/web_tools.rs"
-        - "loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs"
-      reachable:
-        - symbol: knowledge_access
-          from: merge_config_for
-          description: "the session kind and stage type decide the knowledge grant in the one merge function"
-        - symbol: stage_sandbox_for
-          from: session_sandbox
-          description: "a launched session's capsule is merged for its own session kind"
-        - symbol: knowledge_scope_refusal
-          from: run_checks_with
-          description: "completion rejects a knowledge diff of a non-knowledge stage; the host-verify child and the in-process path both run run_checks_with"
-        - symbol: run_checks_with
-          from: run_completion_checks
-          description: "the daemon-run host-verify child reaches the knowledge check"
-        - symbol: knowledge_scope_refusal
-          from: run_gates
-          description: "loom check --static rejects the same diff"
-        - symbol: explain_denied
-          from: update
-          description: "a sandbox-denied knowledge write names the memory alternative"
-        - symbol: web_opt_ins
-          from: capsule_settings
-          description: "every capsule applies the plan's web opt-ins"
-        - symbol: web_tool_errors
-          from: validate_network_config
-          description: "plan validation rejects a malformed or uncovered web_tools entry"
-      wiring: []
-      contracts:
-        - id: bypass-mode-disabled-for-every-kind
-          file: loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs
-          scenario: "for each of ALL_KINDS (Stage, Knowledge, Merge, Adjudication) chained with Contract, write_capsule from tests_session_settings writes a capsule with default_sandbox() for a session in checkout().worktree and in checkout().repo; read_capsule's /permissions/disableBypassPermissionsMode equals the string disable"
-          rejects: "setting disableBypassPermissionsMode only on the Stage kind, or only through generate_settings_json, so merge, knowledge, adjudication or contract capsules still allow bypass mode"
-        - id: web-tools-are-opt-in-by-host
-          file: loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs
-          scenario: "a Stage capsule and a Merge capsule written with default_sandbox() have WebFetch and WebSearch in /permissions/deny and no WebFetch rule in /permissions/allow; the same Stage capsule written with network.allowed_domains ['docs.rs'] and network.web_tools ['WebFetch(domain:docs.rs)'] has WebFetch(domain:docs.rs) in /permissions/allow, no bare WebFetch in /permissions/deny and WebSearch still in /permissions/deny; with allowed_domains ['docs.rs'] and web_tools ['WebFetch(domain:evil.example)'] (uncovered) both tools stay denied and nothing is added to allow; with network.web_tools ['WebSearch'] and no WebFetch entry WebFetch is denied and WebSearch is neither denied nor missing from allow; with network.allowed_domains ['docs.rs'] and no web_tools both tools stay denied; SendMessage and ListAgents are in no capsule's /permissions/deny; crate::orchestrator::terminal::launch::session_settings::contents::SESSION_TOOL_DENIES holds neither WebFetch nor WebSearch"
-          rejects: "adding the web tools to SESSION_TOOL_DENIES (planner sessions chain it and lose their WebFetch ask and WebSearch allow), emitting the bare WebFetch deny next to a domain allow (the deny wins and the opt-in is dead), re-allowing the tools whenever any domain is granted, or emitting an uncovered host the validation would have rejected"
-        - id: a-web-opt-in-must-be-covered-by-the-network-grant
-          file: loom/src/plan/schema/validation/sandbox_rules/web_tools_contract_tests.rs
-          scenario: "sandbox validation of a stage network section and of a plan network section: web_tools ['WebFetch(domain:docs.rs)'] with allowed_domains ['docs.rs'] passes; the same with allowed_domains ['*.rs'] passes; with allowed_domains [] and additional_domains ['docs.rs'] passes; with allowed_domains ['crates.io'] it is an error naming the entry; 'WebFetch(domain:*)', 'WebFetch', 'WebFetch(docs.rs)', 'webfetch(domain:docs.rs)' and 'WebFetch(domain:Docs.rs)' are errors; 'WebFetch(domain:rs)' with allowed_domains ['*.rs'] is an error; 'WebFetch(domain:*.docs.rs)' with allowed_domains ['docs.rs'] is an error; 'WebSearch' passes with no domains at all"
-          rejects: "an opt-in that silently widens the stage's Bash egress (Claude Code adds a WebFetch domain rule to the sandbox's allowed hosts), or a validator that accepts a bare or wildcard-only host, an apex under a wildcard grant, or a wildcard host under a literal grant"
-        - id: knowledge-access-by-session
-          file: loom/tests/knowledge_grant_contracts.rs
-          scenario: "with a project docs root named docs, merges the sandbox for every (stage type, session kind) pair of Standard, IntegrationVerify, Knowledge, KnowledgeDistill against Stage, Merge, Adjudication, Contract, with a plan that authors the deny_write entry docs/loom/knowledge/**; asserts Standard and IntegrationVerify with Stage hold a deny_write entry docs/loom/knowledge and no knowledge allow_write, Knowledge and KnowledgeDistill with Stage hold docs/loom/knowledge/** in allow_write and no knowledge deny, a Merge session of a Standard stage holds the grant, and Adjudication and Contract sessions of a KnowledgeDistill stage hold the deny"
-          rejects: "a grant keyed only to the stage type (a Standard stage's merge resolver loses write access and cannot regenerate INDEX.md) or keyed only to the session kind (a distill stage's adjudicator keeps it), or a deny and grant spelled with a hard-coded doc root"
-        - id: knowledge-deny-reaches-emitted-settings
-          file: loom/tests/knowledge_grant_contracts.rs
-          scenario: "generates the settings JSON for the merged Standard-stage config, the IntegrationVerify config and the KnowledgeDistill config; asserts the Standard and IntegrationVerify JSON list the knowledge directory without a glob in sandbox.filesystem.denyWrite and Edit(<dir>/**) in permissions.deny and list no knowledge entry in allowWrite, the KnowledgeDistill JSON lists the glob in allowWrite and no knowledge entry in either deny list; then hand-builds a config holding both an allow_write and a deny_write knowledge entry and asserts the emitted JSON drops the deny"
-          rejects: "an emitter that keeps filtering every knowledge deny out as defense in depth, so the deny exists in the merged config but never reaches the capsule; a deny emitted only as a /** glob (Linux bubblewrap skips it); or no Edit rule (native Edit writes the directory)"
-        - id: knowledge-diff-rejected-on-every-completion-path
-          file: loom/src/verify/completion/knowledge_contract_tests.rs
-          scenario: "in a scratch git repository whose docs root is docs, on a branch that edits docs/loom/knowledge/patterns.md, runs the completion checks (run_checks_with with a VerificationChecks for the stage, and the static gates through run_gates) against main for a Standard stage, an IntegrationVerify stage and a KnowledgeDistill stage whose files: list names the knowledge directory; the Standard and IntegrationVerify refusals name the stage id and docs/loom/knowledge/patterns.md"
-          rejects: "a check that validates structure only (the Standard stage passes), one that rejects by path alone (the distill stage fails), one that hard-codes doc/loom/knowledge (the docs root docs diff passes), or one wired into only one of the two paths"
-      harness: []
-    - id: brittle-checks
-      name: "Comment- and literal-aware stub and assertion scanning"
-      summary: >-
-        The artifact stub check and the test-integrity statement scanner share one lexer, so a stub word in a
-        string or identifier no longer fails a finished file, block comments and unusual string forms no longer
-        derail assertion statements, and a commented-out assertion is caught.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Plan: PLAN-loom-priority-fixes, item 9. Briefs: doc/plans/briefs/loom-priority-fixes/brittle-checks/.
-
-        GOAL. Two checks read source text with raw substring search or a private partial lexer. Replace both
-        with one lexer that classifies every byte as code, comment or literal.
-        (1) loom/src/verify/goal_backward/artifacts.rs: check_artifact_file searches whole files for eight words
-        (TODO, FIXME, unimplemented!, todo!, panic!("not implemented, pass  # TODO, raise NotImplementedError,
-        throw new Error("Not implemented) in every non-Markdown file, so a string, an identifier or a doc line
-        holding one fails a finished file.
-        (2) loom/src/verify/integrity/statements.rs: the assertion-statement scanner keeps block comments as code,
-        counts regex matches inside comments and strings, and does not know several literal forms. Traced
-        defects: a block comment edit changes a statement key; a closer inside a block comment ends the statement
-        early and hides a later edit; an opener inside one swallows later tests; a JavaScript regex literal
-        with a bracket or quote, a Kotlin or Scala or Java or Swift or Dart triple-quoted string, a C++ digit
-        separator, a Scala symbol, a C# verbatim string, a Go raw string ending in a backslash, and a Ruby
-        =begin block derail the scan; a docstring word assert starts a scan inside a string; and a live
-        assertion commented out (// assert_eq!(a, b); or /* ... */ or # assert x == 1) keeps the same statement
-        text, cancels in the multiset and raises nothing. Ordinary strings with brackets are already handled
-        (Quote::opening, Scanner::string_char, Quote::consume) and stay pinned by a test.
-
-        PUBLIC SURFACE (frozen contracts target only the unchanged public entry points):
-        loom::verify::goal_backward::verify_artifacts(&[String], &Path) -> anyhow::Result<Vec<VerificationGap>>;
-        a stub gap has gap_type GapType::ArtifactStub and a description holding the file path; missing and empty
-        artifacts keep ArtifactMissing and ArtifactEmpty.
-        loom::verify::integrity::lost_statements(path: &str, before: &str, after: &str) -> Vec<String>: the
-        assertion statements of before that after does not hold, for a path with a language profile, in source order.
-
-        NEW LEXER (loom/src/verify/lexical/, registered by one line in loom/src/verify/mod.rs):
-        pub(crate) enum SpanKind { LineComment, BlockComment, Literal }
-        pub(crate) struct Span { pub kind: SpanKind, pub start: usize, pub end: usize }  (half-open, ascending, disjoint)
-        pub(crate) struct Syntax (private fields) with pub(crate) fn for_id(&str) -> Option<&'static Syntax>,
-        fn for_path(&Path) -> Option<&'static Syntax>, fn id(&self) -> &'static str
-        pub(crate) fn lex_spans(content: &str, syntax: &Syntax) -> Vec<Span>
-        pub(crate) fn span_at(spans: &[Span], offset: usize) -> Option<&Span>
-        Bytes outside spans are code. Syntax ids: rust typescript(=javascript) javascript python go java kotlin
-        scala csharp ruby php swift elixir c cpp dart (the language::registry ids) plus hash (sh bash zsh yaml yml
-        mk Dockerfile Makefile GNUmakefile), toml, css, scss (also less), markup (html htm xhtml xml svg vue
-        svelte), sql. Every other file type has no scanner (for_path returns None).
-        Rules (full table in the lexer-engine brief): comment leaders and nesting (Rust Kotlin Scala Swift Dart
-        nest; Ruby =begin/=end at line start; hash # only after whitespace); literal openers with escape and
-        multi-line flags (triple quotes for Java Kotlin Scala C# Swift Dart Python Elixir; Go backtick without
-        escapes; C# @"; Rust raw strings); Rust and Scala char-literal rule (moved from statements.rs); C++ digit
-        separator rule; JavaScript regex-literal rule bounded to MAX_REGEX_LITERAL_BYTES = 1024. An unterminated
-        single-line literal ends at the line break; an unterminated block comment or multi-line literal ends at
-        end of file. Documented limits: heredocs, Swift #" raw strings, C++ R"d( raw strings, JavaScript template-literal
-        interpolation nesting, Ruby %q(), Elixir sigils.
-
-        STATEMENT SCANNER (statement-scanner unit). assertion_statements lexes once; a regex match whose first
-        byte lies in a span is skipped. Scanner: line comment dropped, block comment becomes one space, literal
-        copied verbatim and invisible to depth, ';' and line-break rules; other chars keep the existing code_char
-        rules. display_text, statement_start, prefix_boundary and edits::normalize use the same spans (normalize
-        keeps comment text as code for moves.rs). Delete Quote, raw_string_hashes, rust_char_literal and
-        line_comment from statements.rs. Signatures of assertion_statements, Statement, normalize, statements_of,
-        unmatched, lost_statements stay. loom/src/verify/integrity/count.rs is not touched: TI-assert and TI-decl
-        stay line based; the commented-out case is caught by TI-edit.
-
-        STUB CHECK (stub-check unit). loom/src/verify/goal_backward/artifacts/stubs.rs:
-        pub(super) struct StubMarker { pub text: String, pub line: usize }
-        pub(super) fn find_stub_marker(path: &Path, content: &str) -> Option<StubMarker>
-        No syntax for the path (Markdown, JSON, text, lock files, anything unknown): no stub check; existence and
-        emptiness still apply. Comment marker: TODO or FIXME as a whole word, case sensitive, that is the first
-        word of a comment line or is followed by ':' or '('. Placeholder: a per-syntax regex (todo!/unimplemented!
-        and panic!("not implemented for rust, raise NotImplementedError for python and ruby, throw new Error
-        "not implemented for javascript, panic("not implemented for go, Kotlin TODO(, Scala ???, C#
-        NotImplementedException, Java and PHP and C++ throw with a not-implemented message, Swift fatalError,
-        Dart UnimplementedError, Elixir raise) whose first byte is code. Smallest offset wins; one gap per file;
-        description "Artifact contains stub '<text>' at line <n>: <path>". STUB_PATTERNS and the is_markdown
-        branch are removed.
-
-        DOCTRINE SURFACES (doctrine-sync unit; this plan has no doctrine stage, so this stage fixes every
-        sentence its rules make false):
-        README.md "files exist and contain real implementation (stub detection rejects ... pass, NotImplementedError)"
-        in the section "Verification that outlives the agent's opinion", and the sentence "a file that exists but contains TODO, FIXME,
-        unimplemented!, todo!, a bare pass, or raise NotImplementedError does not count as delivered";
-        skills/loom-wiring-test/SKILL.md the artifacts section (marker list, "Markdown files skip stub detection",
-        "Stub matching is a plain substring scan") and the checklist line on artifacts that contain no stub text;
-        skills/loom-plan-writer/references/v2-contracts.md the TI-edit bullet in section 5 ("outside string
-        literals; comments ... do not count"). Pinned by tests_doctrine_v2 (the section 5 needles assertion
-        statement, loosens, loom hook reviewer-brief stay) and README is included by
-        delegation_doctrine_contract_tests: both run in acceptance.
-
-        INVARIANTS: one lexer (verify::lexical::lex_spans) classifies each byte of a file as code, comment or
-        literal exactly once, and the stub check, the statement scanner, the statement display text and the
-        statement key all consume that classification; a stub marker counts only in a comment (a comment line
-        starting with the word, or the word followed by ':' or '(') or as a placeholder pattern whose first byte
-        is code; an assertion match counts only when its first byte is code, so commenting out an assertion
-        removes a statement (raises) while editing a comment, or a literal outside any statement, changes no key;
-        a literal or comment inside a statement never changes its depth, its end or (comments) its key, and
-        literal text stays verbatim in the key; an unterminated single-line literal ends at the line break and an
-        unterminated block comment or multi-line literal ends at end of file without reclassifying earlier
-        bytes; regex-literal recognition is bounded at 1024 bytes per candidate so lexing stays linear; a file
-        type with no scanner gets no stub check; the same rule set serves every language in the table.
-
-        WORKERS (briefs under doc/plans/briefs/loom-priority-fixes/brittle-checks/; the orchestrator resolves
-        each brief to an absolute path inside the stage worktree for codex). Unit ids are the worker names.
-        lexer-engine | codex astra, algorithmically hard (effort xhigh, about 18 minutes, one concern) | loom/src/verify/mod.rs, loom/src/verify/lexical/mod.rs, loom/src/verify/lexical/literals.rs, loom/src/verify/lexical/syntaxes.rs | lexer-engine.md | starts first
-        lexer-tests | codex sol | loom/src/verify/lexical/tests.rs, loom/src/verify/lexical/tests_languages.rs | lexer-tests.md | --after codex:lexer-engine
-        statement-scanner | codex astra, algorithmically hard (effort xhigh) | loom/src/verify/integrity/statements.rs, loom/src/verify/integrity/edits.rs | statement-scanner.md | --after codex:lexer-engine
-        statement-tests | codex sol | loom/src/verify/integrity/statements_tests.rs, loom/src/verify/integrity/tests_statements.rs | statement-tests.md | --after codex:statement-scanner
-        stub-check | codex sol | loom/src/verify/goal_backward/artifacts.rs, loom/src/verify/goal_backward/artifacts/stubs.rs, loom/src/verify/goal_backward/artifacts/stubs/tests.rs | stub-check.md | --after codex:lexer-engine
-        doctrine-sync | codex terra, effort medium | README.md, skills/loom-wiring-test/SKILL.md, skills/loom-plan-writer/references/v2-contracts.md | doctrine-sync.md | no dependency, starts with lexer-engine
-        Contract files (frozen before implementation, never edited by workers): loom/tests/stub_marker_contracts.rs, loom/tests/assertion_scan_contracts.rs.
-        Order: start lexer-engine and doctrine-sync together; when lexer-engine returns and the orchestrator's
-        cargo check passes, start lexer-tests, statement-scanner and stub-check together (disjoint files);
-        start statement-tests after statement-scanner. Codex runs only compile checks and the unit's scoped
-        lib tests; the orchestrator runs each unit's tests after it returns. Every failing test or review
-        finding in code a unit wrote goes to loom-software-engineer (sonnet), never back to codex: the fixes
-        for lexer cases that the per-language tests expose are the main expected fix round.
-
-        PLANNED EDITS OF PINNED TESTS. statements_tests.rs lexical_matches_inside_comments_and_strings_are_included
-        is inverted by statement-tests (matches in comments and strings are not statements). No other existing
-        test changes; edits.rs inline tests, moves_tests, tests_moves, tests, tests_ratchet, integrity_noise_contracts
-        and reviewer_brief_contracts must pass unchanged. The artifacts check runs the OLD substring detector on
-        the listed artifacts, so lexical/mod.rs, lexical/literals.rs and lexical/syntaxes.rs must not contain the
-        words TODO, FIXME, todo!, unimplemented! or NotImplementedError; stubs.rs cannot avoid them and is not listed.
-
-        NOT IN THIS STAGE. count.rs is unchanged. Knowledge files that restate the old rules
-        (architecture/plan-lifecycle-and-fields.md artifacts bullet, patterns/stage-lifecycle-and-verification.md
-        verification layers, architecture/verification-v2-gates.md Statements, not lines) are corrected by a
-        knowledge stage from the stale-knowledge notes below; this stage writes no knowledge file.
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report theirs
-        to you): the no-scanner rule (no stub check), the match-in-comment rule, any syntax rule a real file
-        forced. Stale knowledge: loom memory note "stale-knowledge: architecture/verification-v2-gates.md#Statements,
-        not lines claims matches in strings and comments are statements, block comments are code and single quotes
-        end only at a line break; the scanner now skips matches in comments and literals and lexes with
-        verify/lexical", the same for architecture/plan-lifecycle-and-fields.md#artifacts and
-        patterns/stage-lifecycle-and-verification.md (stub detection list: now comment markers and per-language
-        placeholder bodies, no stub check for files with no scanner), and for mistakes/contract-autonomy-delivery.md
-        Integrity Events From Tests Added Inside an Assertion Statement's Span (cause removed; keep as history).
-        Never loom knowledge (implementation stage); never Claude Code auto-memory.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/verify/mod.rs"
-        - "loom/src/verify/lexical/mod.rs"
-        - "loom/src/verify/lexical/literals.rs"
-        - "loom/src/verify/lexical/syntaxes.rs"
-        - "loom/src/verify/lexical/tests.rs"
-        - "loom/src/verify/lexical/tests_languages.rs"
-        - "loom/src/verify/integrity/statements.rs"
-        - "loom/src/verify/integrity/edits.rs"
-        - "loom/src/verify/integrity/statements_tests.rs"
-        - "loom/src/verify/integrity/tests_statements.rs"
-        - "loom/src/verify/goal_backward/artifacts.rs"
-        - "loom/src/verify/goal_backward/artifacts/stubs.rs"
-        - "loom/src/verify/goal_backward/artifacts/stubs/tests.rs"
-        - "loom/tests/stub_marker_contracts.rs"
-        - "loom/tests/assertion_scan_contracts.rs"
-        - "skills/loom-wiring-test/SKILL.md"
-        - "skills/loom-plan-writer/references/v2-contracts.md"
-      before_stage:
-        - command: "test -e loom/src/verify/lexical/mod.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/verify/lexical/mod.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/verify/lexical/mod.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/verify/lexical/mod.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::lexical:: verify::integrity:: verify::goal_backward::artifacts:: orchestrator::signals::tests_doctrine_v2:: orchestrator::signals::delegation_doctrine_contract_tests::"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test stub_marker_contracts --test assertion_scan_contracts --test integrity_noise_contracts"
-          timeout_secs: 1200
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - "rg -qF 'no scanner' skills/loom-wiring-test/SKILL.md"
-        - "rg -qF 'starts no statement' skills/loom-plan-writer/references/v2-contracts.md"
-      artifacts:
-        - "loom/src/verify/lexical/mod.rs"
-        - "loom/src/verify/lexical/literals.rs"
-        - "loom/src/verify/lexical/syntaxes.rs"
-      reachable:
-        - symbol: lex_spans
-          from: assertion_statements
-          description: "the statement scanner classifies bytes with the shared lexer"
-        - symbol: lex_spans
-          from: verify_artifacts
-          description: "the artifact stub check classifies bytes with the shared lexer"
-        - symbol: find_stub_marker
-          from: verify_artifacts
-          description: "artifact verification runs the comment- and literal-aware stub detector"
-      wiring: []
-      contracts:
-        - id: stub-words-in-literals-and-identifiers-pass
-          file: loom/tests/stub_marker_contracts.rs
-          scenario: "a TempDir holds src/lib.rs with a module doc line mentioning the TODO items and the words unimplemented! and todo!, a const string holding TODO colon text and todo!() text, a function named TODO_LIST and a format string holding FIXME, plus real function bodies; web/app.ts with a string holding the text throw new Error Not implemented and a constant named TODOS; tools/run.py with a string holding raise NotImplementedError and a comment explaining the TODO app; main.go with a string holding panic not implemented; and web/big.ts whose first line is 200000 repetitions of open-paren slash open-bracket followed by a line with a string constant holding TODO. verify_artifacts is called once per file pattern and the total elapsed time is measured. Every call returns no gaps and the whole run takes under 10 seconds"
-          rejects: "the current whole-file substring search over the eight markers, or a replacement search that scans each regex-literal candidate to the end of the line without a bound and so turns quadratic on the long line"
-        - id: stub-comments-and-placeholder-bodies-fail
-          file: loom/tests/stub_marker_contracts.rs
-          scenario: "a TempDir holds one file per case, each expected to give exactly one ArtifactStub gap whose description holds its path: a.rs with a line comment TODO colon wire; b.rs with a function body todo!(); c.py with a def whose body is raise NotImplementedError; d.ts with a block comment FIXME colon later; e.ts with throw new Error of Not implemented; f.go with panic of not implemented; g.kt with a function whose body is TODO of a string; h.html with an HTML comment TODO colon markup; i.yaml with a comment FIXME colon set; j.rs with a doc comment line TODO(owner) colon x"
-          rejects: "a fix for the false positive that strips every comment and literal and then searches only the original eight substrings, which misses the comment markers, Kotlin TODO(, Go panic, and the HTML and YAML comments"
-        - id: file-without-scanner-skips-stub-check
-          file: loom/tests/stub_marker_contracts.rs
-          scenario: "a TempDir holds notes.txt, data.json with a TODO string value, README.md with FIXME, and a Cargo.lock-style file named deps.lock, each with a marker word and other real text; verify_artifacts is called per pattern and each returns no gap; an empty notes2.txt still returns an ArtifactEmpty gap and a missing pattern still returns ArtifactMissing"
-          rejects: "an implementation that falls back to the raw substring search for file types it has no scanner for, or drops the emptiness check along with the stub check"
-        - id: assertion-scan-ignores-comment-and-literal-noise
-          file: loom/tests/assertion_scan_contracts.rs
-          scenario: "lost_statements(path, before, after) returns an empty list for each pair. Rust src/calc_tests.rs: assert_eq!(a, b-with-a-block-comment-why-inside) with the comment text changed to because; a deleted dead line comment holding an old assertion beside a live assertion; assert_eq of compute call, then a block comment case 1 close-paren, then 3 on the next line, with a new test added after it. TypeScript web/calc.test.ts: expect(s).toMatch of a regex literal slash backslash open-paren slash, then a new const line and a new it block added after it; expect(s).toMatch of a regex literal holding one double quote followed by a second expect. Python tests/test_calc.py: a docstring saying We assert that x holds, then assert x == 1, with the docstring text reworded. Kotlin src/test/kotlin/CalcTest.kt: assertEquals of a triple-quoted string holding 5, a double quote, a space and an open paren, then s, with a val line added after it. C++ tests/calc_test.cpp: EXPECT_EQ(n, 1 apostrophe 000) with a line added after it. Go pkg/calc_test.go: t.Errorf with a block comment why inside its arguments, comment text changed. Scala src/test/scala/CalcSpec.scala: assert of s equals symbol sym followed by a second assert, with a line added between them"
-          rejects: "the current scanner: block comments stay code so the comment edit changes the key, and a regex literal, triple-quoted string, digit separator, Scala symbol or docstring word leaves a statement open across the added lines"
-        - id: assertion-scan-lists-weakened-and-commented-out-assertions
-          file: loom/tests/assertion_scan_contracts.rs
-          scenario: "lost_statements lists the base statement in each case. Rust src/calc_tests.rs: assert_eq!(a, b); becomes the same text behind a line comment; the same behind a block comment; a three-line assert_eq of compute, a block comment case 1 close-paren, then 3 with 3 changed to 4 (the listed text holds 3). Python tests/test_calc.py: assert x == 1 becomes a hash comment. TypeScript web/calc.test.ts: expect(a).toBe(1); becomes a line comment. Go pkg/calc_test.go: a t.Errorf bad call inside an if becomes a line comment. A control pair per language where only a comment word changes lists nothing"
-          rejects: "an implementation that still counts matches inside comments, so the commented-out assertion cancels its own statement, or that leaves block comments as code so a close-paren inside one truncates the statement before the changed 3"
-      harness: []
-    - id: tmux-and-hook-preflight
-      name: "Hook preflight trust split with the working-directory rule, tmux spawn judged by the session, bind refusal in the dry run"
-      summary: >-
-        An operator's own hooks no longer stop `loom run` when loom cannot verify them (they warn), except a
-        resolver such as `npx` or `cargo` that would run from a session-writable directory; a harmless tmux
-        config warning no longer fails a stage; and `loom plan verify --dry-run` names
-        `sandbox.network.allow_local_binding` when a listening test is refused on macOS.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["claude", "codex"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Plan reference: PLAN-loom-priority-fixes, item 13 (proposal section 9.4 item 6). Three independent changes
-        over disjoint files. Briefs: doc/plans/briefs/loom-priority-fixes/tmux-and-hook-preflight/<worker>.md.
-
-        WHY THE PROPOSAL'S HOOK ISOLATION IS NOT BUILT. Every loom session launches with
-        `--settings <capsule> --setting-sources user,project` (loom/src/orchestrator/terminal/launch/capsule.rs,
-        SessionCapsule::require_isolation pins the string). Claude Code merges hooks across scopes and has no key or
-        flag that drops one scope's hooks while keeping --settings hooks. `--setting-sources ""` also drops
-        ~/.claude/agents and ~/.claude/skills, so a stage session cannot spawn its loom-* workers; a generated
-        CLAUDE_CONFIG_DIR or HOME logs the session out on macOS. So the stage keeps the scan and changes what it
-        refuses. The preflight-core worker re-reads `claude --help` and the settings reference first (brief step 0)
-        and stops without coding if the installed Claude Code offers a per-scope hook switch.
-
-        CHANGE 1, hook preflight (worker preflight-core, two sequential codex jobs on one tree).
-        Job A, trust split. Files: loom/src/sandbox/config/preflight/hook_commands.rs, hook_commands/paths.rs, new
-        hook_commands/trust.rs, new hook_commands/walk.rs, exec_wrappers.rs.
-        - trust.rs: pub(crate) enum HookTrust { Operator, Repository }, re-exported from hook_commands.rs as
-          `pub(crate) use trust::HookTrust;`. HookDocument gains `pub trust: HookTrust`. hook_documents(repo_root, home)
-          keeps its signature, assigns Repository to R/.claude/settings.json and Operator to ~/.claude/settings.json,
-          and no longer reads R/.claude/settings.local.json (no session loads the local scope). Trust comes from the
-          file, never from the command text. trust.rs also holds the function turning one hook's Walk into findings.
-        - exec_wrappers.rs: `Reason` (today a Cow type alias) becomes a struct { text: Cow<'static, str>, proven: bool }
-          with Display, From<&'static str> and From<String> (unverifiable, so existing `.into()` and `?` sites compile
-          unchanged), Reason::writable(String) (proven) and is_proven(). writable is used by paths::under_root, by the
-          refusal of a program or script resolving under a writable root, and by the working-directory rule.
-        - walk.rs takes command_targets, simple_targets, program_targets, interpreter_targets, env_command,
-          program_index and check_assignment out of hook_commands.rs (349 lines; stay under 400, functions under 50).
-          They accumulate Walk { targets: Vec<PathBuf>, proven: Vec<Reason>, unverified: Vec<Reason> } instead of one
-          Result<Vec<PathBuf>, Reason>. A simple command that cannot be followed records its reason and the walk goes
-          on. For a SELF_DIRECTED or unsupported program the program word is still located on PATH and every argument
-          still goes through check_argument_paths. A wrapper or interpreter with an unknown inner command stops only
-          that branch. Errors from check_argument_paths and check_assignment_path are proven. The nesting limit stays.
-        - scan_hook_registrations(&HookScan) -> HookFindings keeps its signature. Proven reasons and writable targets
-          refuse in every document with today's wording. Unverified reasons refuse for Repository with today's text
-          ("hook `E` in L cannot be verified: R. Use a literal executable and script path or move the logic into a
-          protected script.") and become ONE warning per hook for Operator: the hook, the document label, the reason,
-          and that it runs unsandboxed so anything it executes from the checkout is code a session could have
-          written. Hard-link warnings stay. commands/run/confinement.rs already prints warnings and refuses on
-          refusals. Do not extend the program tables and build no trust-once flow; say in the module doc that plugin
-          hooks, MCP launchers, statusLine, apiKeyHelper and managed settings stay unscanned.
-        Job B, working-directory rule. Files: new hook_commands/session_cwd.rs, hook_commands/walk.rs,
-        hook_commands.rs (HookScan field), loom/src/commands/run/confinement.rs.
-        - session_cwd.rs: pub(super) const CWD_DIRECTED: [(&str, &str); N] pairing a program basename with the cwd
-          files that direct it: npx and bunx (node_modules/.bin, .npmrc); bun (package.json, bunfig.toml); npm, pnpm, yarn (package.json, .npmrc);
-          uv and uvx (uv.toml, pyproject.toml, .python-version); poetry (pyproject.toml); tox (tox.ini); nox
-          (noxfile.py); make (Makefile); just (justfile); cargo (rust-toolchain.toml, .cargo/config.toml); go (go.mod,
-          go.work); gradle (settings.gradle); mvn (.mvn/); rake (Rakefile); dotnet (global.json, *.csproj). Confirm
-          each entry from the tool's own documentation, drop and report any that reads nothing from its working
-          directory. Entries stay in SELF_DIRECTED; the cwd check runs first.
-        - pub(super) enum HookCwd { Session, Fixed(PathBuf), Unknown }. pub(super) fn next_cwd(cwd: HookCwd,
-          words: &[&Word], scan: &HookScan<'_>) -> HookCwd: `cd` with one operand absolute after the expansions
-          paths::expand already knows (~, $HOME, ${HOME}, $CLAUDE_PROJECT_DIR) gives Fixed(resolved path, through
-          resolved()); `cd` with one relative literal keeps the current value; any other `cd` (no operand, `-`,
-          $VAR, substitution, several operands, a flag) gives Unknown; a non-cd command keeps the value.
-        - Separators: the walk reads the control tokens itself (a splitter in session_cwd.rs; shell_lex is not
-          edited). Fixed or Unknown carries across `;` (a newline lexes as `;`) and `&&`. After `||`, `|`, `|&` or `&`
-          the next command starts from Session. Inline shell code (`sh -c`) starts from the enclosing HookCwd.
-        - pub(super) fn cwd_directed(name: &str, cwd: &HookCwd, session_cwd_root: Option<&Path>, roots: &WritableRoots)
-          -> Option<Reason>: Reason::writable when name is listed and the cwd is Session with session_cwd_root under a
-          writable root, Unknown, or Fixed(p) with p under a writable root. Text: "`<name>` reads what it runs from
-          <files> in the hook's working directory, which in a stage session is the stage worktree under the
-          session-writable root <root>; start the hook with `cd <a fixed directory outside every writable root> &&`".
-          Absolute-path execution is NOT a remedy and the text never says so: the rule keys on the basename.
-        - program_targets calls cwd_directed before check_followable for every program reached, through env,
-          wrappers and inline shell. A wrapper that changes directory itself (env -C, make -C) is not followed.
-        - HookScan gains `pub session_cwd_root: Option<&'a Path>`. commands/run/confinement.rs passes
-          Some(host.repo_root). None (tests) means the session directory is not known to be writable.
-
-        CHANGE 2, tmux spawn (worker tmux-spawn). Files: loom/src/orchestrator/terminal/tmux/mod.rs, new
-        spawn_check.rs, backend.rs (doc comment only), tests.rs, new tests_confirm.rs, loom/src/commands/attach/overview.rs.
-        - spawn_check.rs: pub(crate) fn evaluate_new_session(socket: &str, status_success: bool, stderr: &str) ->
-          Result<()> (moved from mod.rs; fails only when !status_success, message `tmux new-session failed for socket
-          '{socket}': {stderr}`) and pub(crate) fn confirm_session(program: &std::ffi::OsStr, socket: &str,
-          session_name: &str, status_success: bool, stderr: &str) -> Result<()>: evaluate_new_session, then the
-          has-session probe `-L socket has-session -t session_name` built with tmux_control_command_at(program, ..)
-          and run through crate::process::run_bounded_output with TMUX_PROBE_TIMEOUT. Probe non-zero: error `tmux
-          has-session failed for '{session_name}' on socket '{socket}': {probe stderr}` with ` (new-session said:
-          {stderr})` appended when it is not blank. Probe zero with non-blank new-session stderr: one tracing::warn!
-          and Ok(()). A probe that cannot run or times out keeps the `Failed to probe tmux session` context.
-        - mod.rs: `mod spawn_check;`, `pub(crate) use spawn_check::{confirm_session, evaluate_new_session};`,
-          `#[cfg(test)] mod tests_confirm;`; spawn_in_tmux calls confirm_session(OsStr::new("tmux"), ..) where it ran
-          the inline probe and its Success detection doc lists two conditions. overview.rs::verify_viewer_session calls
-          confirm_session for the viewer socket and OVERVIEW_SESSION and deletes its own unbounded Command probe; its doc
-          stops describing an exit-0-with-stderr rule. backend.rs spawn() doc drops the claim that a stderr warning
-          rejects a spawn. Error prefixes stay byte-identical (backend_tests.rs, resolver_stop_tests.rs,
-          tests_spawn.rs::assert_abort_cleanup). The abort path in TmuxBackend::spawn is unchanged.
-        - plan_session/tmux_io.rs::check (any stderr fails a planner control call) is a different path and is not changed.
-
-        CHANGE 3, dry-run bind (worker dry-run-bind). Files: loom/src/commands/plan/verify/dry_run_classify.rs,
-        dry_run_describe.rs, dry_run_tests.rs, README.md.
-        - New variant DryOutcome::RefusedBind(String) (text from verify::environment::refused_bind_note). classify_with
-          returns it right after the ZERO_TESTS check and before the environment-marker branch, whatever has_summary is,
-          from refused_bind_note(result.loopback_refused, result.timed_out, result.exit_code, &result.stdout,
-          &result.stderr). severity(): Some(DrySeverity::Error) for both dependency shapes. describe(): the note text.
-          allow_local_binding keeps default false and nothing in loom sets it. dry_run.rs is not edited.
-        - README.md `loom plan verify` paragraph: a refused bind is an error; the sentence listing "environment failures
-          and timeouts as errors" names it and "a plain failure as a note" stays.
-
-        INVARIANTS: a hook command is refused only when a path it names resolves under a session-writable root, or a
-        program that reads its working directory runs where that directory is, or may be, session-writable, or it is
-        unverifiable and sits in a Repository document; an unverifiable command in an Operator document is warned
-        about, never refused and never called safe; trust comes from which file a hook was read from, never from its
-        text; a proven finding in one word of a command survives an unverifiable word elsewhere in it; the effective
-        working directory is the session's unless a literal absolute cd outside every writable root precedes the
-        program on a `;` or `&&` path, and a dynamic or conditional cd never moves it; a cwd-directed program is
-        judged by basename whatever path started it; a tmux spawn succeeds if and only if new-session exits 0 and
-        has-session for the same socket and session name exits 0, and stderr never decides; a bind refusal is named
-        only when loopback_refused is set.
-
-        Workers (disjoint files). Phase 1: preflight-core, tmux-spawn and dry-run-bind in parallel. Phase 2:
-        preflight-tests after the three return.
-        | preflight-core | codex astra, algorithmically hard (two sequential jobs, each under 1500 s) | hook_commands.rs, hook_commands/paths.rs, hook_commands/trust.rs, hook_commands/session_cwd.rs, hook_commands/walk.rs, exec_wrappers.rs, commands/run/confinement.rs |
-        | tmux-spawn | codex sol | tmux/mod.rs, tmux/spawn_check.rs, tmux/backend.rs, tmux/tests.rs, tmux/tests_confirm.rs, commands/attach/overview.rs |
-        | dry-run-bind | codex terra | commands/plan/verify/dry_run_classify.rs, dry_run_describe.rs, dry_run_tests.rs, README.md |
-        | preflight-tests | loom-software-engineer (fixture-backed tests; every fix to codex code) | tests_hook_commands.rs, tests_hook_arguments.rs, tests_hook_registrations.rs, tests_hook_cwd.rs |
-
-        Pinned tests to edit: tests_hook_commands.rs document() gets trust: HookTrust::Repository (existing refusal pins
-        stay), scan() passes session_cwd_root: None, add operator_document() and scan_in_stage_worktree();
-        tests_hook_registrations.rs registers its in-repository script in the home document instead of
-        settings.local.json and asserts each document's trust; tmux/tests.rs renames
-        new_session_succeeds_only_on_clean_exit_and_empty_stderr to new_session_exit_zero_is_ok_whatever_stderr_holds and
-        deletes new_session_exit_zero_with_stderr_is_a_failure (its regression moves to tests_confirm.rs);
-        dry_run_tests.rs severity_follows_dependencies gets a RefusedBind row. Stale knowledge the tree now
-        contradicts is reported with `loom memory note "stale-knowledge: ..."`: concerns/runtime-and-session-safety.md
-        first section, architecture/terminal-backends.md, mistakes/tmux-backend.md rule 1,
-        mistakes/sandbox-protected-hooks-dir.md, mistakes.md "Check 5 Hook Preflight Fixes",
-        concerns/state-confinement-gaps.md, architecture/plan-lifecycle-and-fields.md Severity bullet.
-
-        Contracts (frozen before implementation; the contract session adds the cfg(test) mod lines in
-        loom/src/sandbox/config/preflight.rs and loom/src/commands/run/tests/mod.rs):
-        loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs (in-crate; calls hook_documents,
-        scan_hook_registrations, HookDocument { label, settings, trust }, HookTrust, HookScan with session_cwd_root,
-        HookFindings), loom/src/commands/run/tests/hook_cwd_contracts.rs (in-crate; drives confinement_findings with a
-        RunHost), loom/tests/tmux_new_session_contracts.rs (public loom::orchestrator::terminal::tmux::spawn_in_tmux with
-        a stub tmux first on PATH, serial_test, no tmux server), loom/tests/dry_run_bind_contracts.rs (public
-        loom::commands::plan::verify::dry_run::{classify, severity, DryOutcome, DrySeverity} and
-        loom::verify::criteria::CriterionResult with its public loopback_refused field).
-
-        MEMORY: record with `loom memory note` any mistake or surprise (for example a Claude Code version that changes
-        the probe result) and `loom memory decision` for the trust split and the cwd rule; note stale knowledge as
-        `stale-knowledge: <file>#<heading> claims X; the tree does Y`. Do not write knowledge files.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/sandbox/config/preflight.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/paths.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/trust.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/walk.rs"
-        - "loom/src/sandbox/config/preflight/exec_wrappers.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_commands.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_arguments.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_registrations.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_cwd.rs"
-        - "loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs"
-        - "loom/src/commands/run/confinement.rs"
-        - "loom/src/commands/run/tests/mod.rs"
-        - "loom/src/commands/run/tests/hook_cwd_contracts.rs"
-        - "loom/src/orchestrator/terminal/tmux/mod.rs"
-        - "loom/src/orchestrator/terminal/tmux/spawn_check.rs"
-        - "loom/src/orchestrator/terminal/tmux/backend.rs"
-        - "loom/src/orchestrator/terminal/tmux/tests.rs"
-        - "loom/src/orchestrator/terminal/tmux/tests_confirm.rs"
-        - "loom/src/commands/attach/overview.rs"
-        - "loom/src/commands/plan/verify/dry_run_classify.rs"
-        - "loom/src/commands/plan/verify/dry_run_describe.rs"
-        - "loom/src/commands/plan/verify/dry_run_tests.rs"
-        - "loom/tests/tmux_new_session_contracts.rs"
-        - "loom/tests/dry_run_bind_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- sandbox::config::preflight:: orchestrator::terminal::tmux:: commands::plan::verify:: commands::attach:: commands::run::"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test tmux_new_session_contracts --test dry_run_bind_contracts --test dry_run_contracts"
-          timeout_secs: 900
-        - "rg -qF 'confirm_session(' loom/src/commands/attach/overview.rs"
-        - "rg -qF 'RefusedBind' loom/src/commands/plan/verify/dry_run_classify.rs"
-        - "rg -qF 'session_cwd_root' loom/src/commands/run/confinement.rs"
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-      artifacts:
-        - "loom/src/sandbox/config/preflight/hook_commands/trust.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs"
-        - "loom/src/sandbox/config/preflight/hook_commands/walk.rs"
-        - "loom/src/orchestrator/terminal/tmux/spawn_check.rs"
-        - "loom/src/orchestrator/terminal/tmux/tests_confirm.rs"
-      reachable:
-        - symbol: confirm_session
-          from: spawn_in_tmux
-          description: "the per-session spawn confirms the session through the shared rule"
-        - symbol: confirm_session
-          from: verify_viewer_session
-          description: "the overview viewer build confirms its session through the same rule"
-        - symbol: cwd_directed
-          from: program_targets
-          description: "every program the hook walk reaches is judged by the working-directory rule"
-      wiring: []
-      contracts:
-        - id: operator-hook-unverifiable-warns-not-refuses
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: "scan_hook_registrations over one Operator document whose hooks are `watch -n 1 /usr/bin/true`, `python3 -c pass` and `cd /somewhere && /usr/bin/true`, with those programs on a PATH entry outside every writable root and session_cwd_root set to the repository"
-          rejects: "an implementation that only deletes watch from the self-directed table (python3 -c and cd still refuse) or that drops the warning, so the hook is neither refused nor reported"
-        - id: operator-hook-proven-hazard-still-refused
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: "an Operator document with `cd /somewhere && <writable root>/hook.sh`, `watch -n 1 <writable root>/script.sh`, and a hook program that is a symlink on PATH into the writable root"
-          rejects: "an implementation that downgrades a whole command to a warning once any word of it is unverifiable, losing the writable-root hit"
-        - id: repository-hook-unverifiable-still-refused
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: "a Repository document with the hook `watch -n 1 /usr/bin/true`: the findings hold a refusal containing `cannot be verified` and no warning for it"
-          rejects: "an implementation that applies the warning rule to every document, trusting a committed repository hook that Claude Code runs with the pre-accepted trust dialog"
-        - id: hook-trust-follows-document-source
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: "a temp repository and home each holding the same `watch -n 1 /usr/bin/true` hook in R/.claude/settings.json, R/.claude/settings.local.json and ~/.claude/settings.json; hook_documents returns exactly two documents (the project and the home one); scan_hook_registrations gives one refusal naming the project settings.json, one warning for the home file, and no finding names settings.local.json"
-          rejects: "an implementation that derives trust from the command text, hard-wires one trust value in hook_documents, or still reads the local scope no session loads"
-        - id: cwd-directed-resolver-in-session-cwd-refused
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: "session_cwd_root is the repository, which is a writable root; an Operator document holds `npx tool`, `bunx tool`, `uvx tool`, `cargo run`, `make all`, `/usr/bin/npx tool` and `env npx tool`, each a separate hook with its program on a PATH entry outside every writable root: every one refuses with a text naming the cwd file the program reads (node_modules/.bin, uv.toml, rust-toolchain.toml, Makefile)"
-          rejects: "an implementation that leaves the resolvers as operator warnings, covers only Node, or keys the check on the bare command word so an absolute program path escapes it"
-        - id: literal-cd-to-a-fixed-directory-moves-the-cwd
-          file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
-          scenario: 'same scene; `cd /opt/tools && npx tool`, `cd /opt/tools; cargo run` and `sh -c ''cd /opt/tools && make''` (a directory outside every writable root) give no refusal; `cd <writable root>/sub && npx tool`, `cd sub && npx tool`, `cd "$DIR" && npx tool`, `cd /opt/tools || npx tool`, `cd /opt/tools | npx tool` and `cd <symlink into the writable root> && npx tool` each refuse'
-          rejects: "an implementation that ignores cd, accepts any cd, threads the directory across || and pipes, or judges the unresolved symlink path"
-        - id: run-preflight-refuses-session-cwd-resolver
-          file: loom/src/commands/run/tests/hook_cwd_contracts.rs
-          scenario: "confinement_findings over a RunHost whose facts list the repository root as writable and whose home settings.json holds `npx tool`: one refusal naming the cwd file; with `cd /opt/tools && npx tool` instead, no refusal"
-          rejects: "a scan that is correct but never handed session_cwd_root by commands/run/confinement.rs, so the rule never fires in a real run"
-        - id: exit-zero-stderr-warning-with-session-is-ok
-          file: loom/tests/tmux_new_session_contracts.rs
-          scenario: "a stub tmux first on PATH: new-session prints a config warning to stderr and exits 0, has-session exits 0, set-option exits 0; spawn_in_tmux returns Ok"
-          rejects: "an implementation that fails a spawn on any stderr from new-session"
-        - id: exit-zero-creation-failure-without-session-is-refused-with-stderr
-          file: loom/tests/tmux_new_session_contracts.rs
-          scenario: "a stub tmux: new-session prints `error creating <socket path> (Operation not permitted)` and exits 0, has-session exits 1 with `no server running`; spawn_in_tmux is Err and the error text holds `Operation not permitted`"
-          rejects: "an exit-code-only check that reports the lost server as success, or a fix that keeps the failure but drops the new-session stderr from the error"
-        - id: dry-run-names-the-bind-setting
-          file: loom/tests/dry_run_bind_contracts.rs
-          scenario: "classify of a CriterionResult with exit code 1, loopback_refused true and stderr `error: Failed to start server. Is port 3000 in use? EADDRINUSE`: the outcome is RefusedBind whose text holds `sandbox.network.allow_local_binding`, and severity is Some(Error) with and without dependencies"
-          rejects: "an implementation that leaves the result as Failed, so the need is found only after the run"
-        - id: bind-token-without-refused-loopback-stays-red
-          file: loom/tests/dry_run_bind_contracts.rs
-          scenario: "the same output with loopback_refused false classifies as DryOutcome::Failed"
-          rejects: "an implementation that matches the EADDRINUSE token without the confinement gate and reports a real port clash as a sandbox refusal"
-      harness: []
-    - id: commit-path-and-target-guard
-      name: "Target Guard without the knowledge carve-out; in-process stage commit gated"
-      summary: >-
-        Deletes the Target Guard's knowledge-only carve-out so any unattested move of the
-        target holds, and makes loom stage commit refuse a session without a scratch
-        directory and require the operator's user token for the in-process path.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Proposal 9.3 item 3 (Target Guard) and item 10 bullet 2 (in-process commit), with the
-        addendum's rows "Target Guard" and "In-process commit backdoor". Full design: the stage
-        prose in doc/plans/PLAN-loom-priority-fixes.md, stage commit-path-and-target-guard;
-        briefs under doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/.
-        Not in this stage: operation-state refusal, relay call nonce, object and ref quarantine
-        (see Residuals in the stage prose).
-
-        Every writer of the target is attested without the carve-out: git/merge/mod.rs
-        record_merge -> record_advance; orchestrator/core/inbox_drain/commit.rs
-        attest_knowledge_commit; commands/run/plan_inputs.rs commit_rename ->
-        fs/plan_lifecycle/commit.rs attest_plan_commit; attest_exact_commit; the operator's git
-        and the plan-server commits (user_git, hooks on) attested by the reference-transaction
-        hook; loom target accept and trust on first use write the record. Committer
-        commit_staged moves refs/heads/loom/<stage> except for the daemon's Knowledge scope.
-
-        1. guard-core (codex astra, algorithmically hard, xhigh, 3 file-sized changes).
-        - loom-hooks/git-reference-transaction-hook.sh: delete knowledge_only, the allow
-          variable and its case; the prepared branch is: elif ! append attest and
-          LOOM_SESSION_ID is non-empty then refuse. Rewrite the header comment. Refusal text
-          unchanged. POSIX sh. Keep GIT_NO_REPLACE_OBJECTS, GIT_GRAFT_FILE, both rev-parse calls.
-        - git/target_guard/record.rs: refs_text writes the header and ref lines only;
-          write_record no longer resolves the docs root; drop the DocsRoot import.
-        - git/target_guard/evaluate.rs: chain_gap, where no attested step leads on, end =
-          gap_end(..); when run_git_checked rev-list --count at..end is above zero return
-          HoldReason::Unattested { from: at, to: end, paths: gap_paths(repo, &at, &end) };
-          at zero continue to end. New module-private fn gap_paths(repo: &Path, from: &str,
-          to: &str) -> Vec<String>: run_git (not run_git_checked: NUL output) with log
-          --no-renames -m --name-only -z --format= --ignore-submodules=none from..to --; a
-          non-zero exit or non-UTF-8 entry gives an empty list; split on NUL, drop empties,
-          sort, dedup, truncate to MAX_GAP_PATHS. It words the message only and never lowers the
-          hold. Delete unattested_paths and the docs_root_for import. reasons keeps
-          changed_paths(repo, accepted, tip) for the control-path filter (net endpoint diff, one
-          comment line). Update the doc comments of attestation_gap and chain_gap.
-
-        2. commit-gate (codex astra, algorithmically hard, xhigh).
-        - commands/stage/commit.rs commit_with: after validate_message and the session-stage
-          check, before ensure_no_native_workers: RelayMode::NoScratch bails with "This session
-          cannot relay a commit (no LOOM_SCRATCH_DIR), and a session never commits in-process.
-          Run loom stage commit {stage} from a shell that keeps the session's environment, or
-          from the operator shell; loom stage retry {stage} starts a session that can. Nothing
-          was committed."; RelayMode::Operator calls operator_proof::require_operator_token(cwd)?;
-          Relay unchanged. Declare mod operator_proof; in commit.rs; commands/stage/mod.rs is not
-          touched.
-        - commands/stage/commit/operator_proof.rs (new): pub(super) fn
-          require_operator_token(cwd: &Path) -> anyhow::Result<()>: main_root =
-          WorkDir::new(cwd)?.main_project_root() (None is an error naming cwd; NOT project_root():
-          in a worktree it stays inside the worktree), state_root =
-          WorkDir::new(&main_root)?.root(); crate::daemon::read_user_token(&state_root) must be
-          Some and non-empty, else bail "loom stage commit without a session needs the operator's
-          credential: {state_root}/user.token is not readable from this shell, so the commit was
-          not made. A session that unset LOOM_SESSION_ID cannot read it. Run the command in the
-          operator shell. Nothing was committed." Read only: no compare, no daemon call.
-        - relay/emit.rs: doc comments only: NoScratch names loom stage commit with loom check and
-          loom stage complete; Operator says loom stage commit needs user.token readable.
-
-        3. docs-sync (codex terra). commands/docs/rewrite.rs guard_refs and its call in
-        commands/docs/transaction.rs (the refs plan_one) are deleted; the help clause "and the
-        target-guard knowledge allowance" leaves cli/types_docs.rs; README.md: the loom docs move
-        paragraph loses "the target-guard.refs knowledge allowance,", the loom stage commit
-        command-table comment gains the operator-shell token note, and the paragraph beginning
-        "A session does not run git commit" gains the NoScratch and token sentence.
-        git/target_guard/mod.rs: module doc and the HoldReason::Unattested doc lose "outside
-        doc/loom/knowledge/"; paths may be empty. git/target_guard/text.rs: an Unattested
-        reason with no paths reads unattested move <from>..<to> (commits with no net path
-        change); with paths the text is unchanged.
-
-        4. converge (loom-software-engineer): fixture-backed test convergence; Codex runs no
-        fixture tests. Starts after rows 1 to 3 return; owns the flipped pinned tests, the new
-        unit tests, and may edit the codex-written files only to make a failing test or contract
-        pass. Pinned test edits: evaluate_tests.rs (five tests that end on an unattested
-        knowledge commit: two become held, three attest the final commit; new cases for an
-        unattested commit plus revert, a same-tree merge, an empty commit, attested control
-        touch-and-revert, attestation-off residual), memo_tests.rs, tests.rs refs text,
-        text_tests.rs empty-path wording, target_guard_contracts.rs, target_ref_hook_contracts.rs,
-        target_ref_hook_refusal_tests.rs, merge_lifecycle_e2e_tests_guard_contracts.rs,
-        commands/stage/commit/tests.rs and the native_gate_tests module of commit.rs,
-        commands/docs/tests.rs, tests_confinement_target.rs comment.
-
-        RESIDUALS (stated in the stage prose): session capsule denies under R/.git are hooks,
-        config, config.worktree, logs, packed-refs, sibling worktree admin directories and
-        (worktree session) the common HEAD and index; refs/ and objects/ stay writable, so a
-        session can write objects and move the target ref file or a sibling loom/<other> ref;
-        the target is caught by check (every tick and before each landing), stage refs only at
-        landing after verification; operation-state planting, the relay call nonce, attestation
-        off, an attested control touch-and-revert, and a same-uid unconfined reader of
-        user.token stay open.
-
-        INVARIANTS: an unattested move of a guarded target is held whenever attestation is
-        required and rev-list accepted..tip has a commit not covered by an attested step,
-        whatever its net diff or paths, and the hold never depends on gap_paths; ControlPaths is
-        judged on the net endpoint diff only; every legitimate writer of the target appends an
-        attestation or moves the record; loom stage commit makes no in-process commit without a
-        non-empty user.token read through the main state root and refuses NoScratch before any
-        hook runs; a session that sets LOOM_HOOK_CONTEXT=1 reaches the same token check.
-
-        Public surface the contracts call (frozen before implementation):
-        - loom::git::target_guard::{check, GuardState, HoldReason} and
-          loom::git::hooks::{install_reference_transaction_hook, HookInstall}, as
-          loom/tests/target_guard_contracts.rs uses them. Fixture: TestRepo from
-          test_support::git_repo with no_seed and a local identity, .loom/ and .worktrees/ in
-          .git/info/exclude, a README commit, root/.loom/work created and
-          test_support::write_main_checkout_identity(root, work), the hook installed with
-          attestation_mode Active asserted, one check that records the tip (Clear). A move with
-          hooks off is a commit made with core.hooksPath=/dev/null. A commit made with the hook
-          active has LOOM_SESSION_ID removed, so the hook attests it.
-        - The built binary through test_support::loom_command (never the binary handle
-          directly), with test_support::git_repo::isolate applied, LOOM_HOME set to a temp
-          directory: loom stage commit <id> -m <msg>, in a stage worktree R/.worktrees/s1 on
-          branch loom/s1 created with git worktree add -b loom/s1, whose .loom/work is the link
-          made by loom::git::ensure_work_symlink(worktree, root) (R/.loom/work must exist, with
-          the main checkout identity written). A staged change in the worktree. Success prints
-          committed <sha> on stdout and moves loom/s1 one commit. Before freezing, confirm at HEAD
-          that the unmodified binary commits in this fixture: that proves the fixture's success
-          path.
-
-        Workers (files disjoint; rows 1 to 3 parallel, row 4 after they return; Codex units
-        start with loom subagents start --provider codex, one concern each, no git, no .loom/,
-        compile with cargo check --manifest-path loom/Cargo.toml --all-targets, no fixture
-        tests):
-        - guard-core | codex astra (algorithmically hard; 3 file-sized changes) | hook,
-          target_guard evaluate, record | doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/guard-core.md
-        - commit-gate | codex astra (algorithmically hard) | commands/stage/commit.rs,
-          commit/operator_proof.rs, relay/emit.rs |
-          doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/commit-gate.md
-        - docs-sync | codex terra | commands/docs/rewrite.rs, transaction.rs, cli/types_docs.rs,
-          git/target_guard/mod.rs, text.rs,
-          README.md |
-          doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/docs-sync.md
-        - converge | loom-software-engineer | target_guard evaluate_tests, tests, memo_tests,
-          text_tests, commit/tests.rs, commands/docs/tests.rs, three target hook and guard
-          integration tests, merge_lifecycle_e2e guard contracts, tests_confinement_target.rs |
-          doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/converge.md
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately; never
-        Claude Code auto-memory. Record these decisions: "operator proof is a readable
-        user.token read through the main state root, not MergeLock" (context: the lock proves
-        only write access to .loom, which an unconfined same-uid process has; revisit if loom
-        stage commit gains a daemon round trip); "session capsule leaves refs/ and objects/
-        writable; the Target Guard detects a target move but the stage refs and objects are not
-        prevented" (revisit when an object and ref quarantine lands); "operation-state refusal,
-        relay call nonce and attestation-off crafted fast-forwards stay open" (revisit with
-        host-git-routing, which adds the administrative-directory accessor). Record stale-knowledge
-        notes (the stage edits no knowledge file): "stale-knowledge: architecture/target-guard.md
-        State Files claims target-guard.refs holds an allow line; it holds ref lines only",
-        "stale-knowledge: architecture/target-guard.md Attestation hook refusal rule claims a
-        knowledge-only fast-forward is allowed; any unwritable-ledger move by a session is
-        refused", "stale-knowledge: architecture/target-guard.md Residuals Knowledge-stage
-        exception and Net-diff blindness: the exception is deleted; the net-diff gap is closed by
-        the rev-list rule while ControlPaths stays the net endpoint diff", "stale-knowledge:
-        architecture/target-guard.md Test Pins lists the knowledge-only tests; they assert a
-        hold or refusal", "stale-knowledge: architecture/target-guard.md Trust Inputs and
-        Limits and line on the hook quoted-path knowledge refusal: the knowledge-only test no
-        longer exists", "stale-knowledge: architecture/daemon-owned-commits.md session-side
-        guards: loom stage commit refuses NoScratch and needs a readable user.token for the
-        in-process path", "stale-knowledge: concerns/agent-rule-bending-hardening.md G2 lists a
-        crafted knowledge-only commit as open; it is closed", "stale-knowledge:
-        entry-points/hooks.md git-reference-transaction-hook row: no knowledge-only allowance",
-        "stale-knowledge: architecture/docs-root.md docs move rewrites target-guard.refs: no
-        allow line, so the rewrite is gone".
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom-hooks/git-reference-transaction-hook.sh"
-        - "loom/src/git/target_guard/evaluate.rs"
-        - "loom/src/git/target_guard/record.rs"
-        - "loom/src/git/target_guard/mod.rs"
-        - "loom/src/git/target_guard/text.rs"
-        - "loom/src/git/target_guard/evaluate_tests.rs"
-        - "loom/src/git/target_guard/tests.rs"
-        - "loom/src/git/target_guard/memo_tests.rs"
-        - "loom/src/git/target_guard/text_tests.rs"
-        - "loom/src/commands/stage/commit.rs"
-        - "loom/src/commands/stage/commit/operator_proof.rs"
-        - "loom/src/commands/stage/commit/tests.rs"
-        - "loom/src/relay/emit.rs"
-        - "loom/src/commands/docs/rewrite.rs"
-        - "loom/src/commands/docs/transaction.rs"
-        - "loom/src/commands/docs/tests.rs"
-        - "loom/src/cli/types_docs.rs"
-        - "loom/tests/target_guard_contracts.rs"
-        - "loom/tests/target_ref_hook_contracts.rs"
-        - "loom/tests/target_ref_hook_refusal_tests.rs"
-        - "loom/src/orchestrator/core/merge_lifecycle_e2e_tests_guard_contracts.rs"
-        - "loom/src/orchestrator/terminal/launch/tests_confinement_target.rs"
-        - "loom/tests/target_guard_gap_contracts.rs"
-        - "loom/tests/commit_gate_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/commands/stage/commit/operator_proof.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/commands/stage/commit/operator_proof.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/commands/stage/commit/operator_proof.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/commands/stage/commit/operator_proof.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- git::target_guard:: commands::stage::commit commands::docs:: relay::emit orchestrator::core::merge_lifecycle_e2e_tests"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test target_guard_gap_contracts --test commit_gate_contracts --test target_guard_contracts --test target_ref_hook_contracts --test target_ref_hook_refusal_tests --test target_ref_hook_tests"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 900
-        - "bash scripts/check-hook-syntax.sh"
-      artifacts:
-        - "loom/src/commands/stage/commit/operator_proof.rs"
-      reachable:
-        - symbol: gap_paths
-          from: check_locked
-          description: "the target guard words an unattested hold from the commits of the gap"
-        - symbol: require_operator_token
-          from: commit_with
-          description: "the in-process operator commit asks for the operator's credential"
-      wiring: []
-      contracts:
-        - id: target-guard-knowledge-gap-held
-          file: loom/tests/target_guard_gap_contracts.rs
-          scenario: 'Hook installed with attestation active, record taken at main tip A by check; a commit touching only doc/loom/knowledge/x.md made with core.hooksPath=/dev/null and left on main; loom::git::target_guard::check(root, work, "main") returns GuardState::Held whose reasons include HoldReason::Unattested naming doc/loom/knowledge/x.md'
-          rejects: "an evaluation that still drops paths under the knowledge prefix and returns Clear for a knowledge-only gap"
-        - id: revert-pair-held-attested-pair-clear
-          file: loom/tests/target_guard_gap_contracts.rs
-          scenario: "Hook installed, record at A. Phase 1: commit C adds .claude/settings.json and commit D removes it, both made with the hook active so each move is attested; main at D (tree of D equals tree of A); check returns Clear. Phase 2: commit E adds src/a.rs and commit F removes it, both with core.hooksPath=/dev/null; main at F; check returns Held with an Unattested reason"
-          rejects: "a control-path filter applied per commit, which holds phase 1 forever, or an endpoint-only gap check that sees no changed path between the accepted tip and F and accepts phase 2"
-        - id: no-scratch-commit-refused
-          file: loom/tests/commit_gate_contracts.rs
-          scenario: 'Built binary via test_support::loom_command in worktree s1 with a staged change, a readable 0600 user.token in R/.loom/work, LOOM_SESSION_ID and LOOM_STAGE_ID=s1 set and LOOM_SCRATCH_DIR unset: loom stage commit s1 -m "feat: x" exits non-zero, stderr names LOOM_SCRATCH_DIR, loom/s1 is unmoved'
-          rejects: "a NoScratch path that falls through to the operator path and commits in-process because the token is readable"
-        - id: operator-commit-needs-token
-          file: loom/tests/commit_gate_contracts.rs
-          scenario: 'Built binary via test_support::loom_command in worktree s1 (its .loom/work a link to the main state root) with a staged change and neither LOOM_SESSION_ID nor LOOM_SCRATCH_DIR set, no user.token in R/.loom/work: loom stage commit s1 -m "feat: x" exits non-zero, stderr names user.token, loom/s1 is unmoved; after writing a 0600 user.token into R/.loom/work the same command exits zero, prints committed <sha>, and loom/s1 moved by one commit'
-          rejects: "an Operator path that commits on the strength of unset environment variables alone, or one that reads the token through the worktree .loom/work link and so refuses the operator too"
-        - id: hook-flag-session-needs-token
-          file: loom/tests/commit_gate_contracts.rs
-          scenario: 'Built binary via test_support::loom_command in worktree s1 with a staged change, LOOM_SESSION_ID and LOOM_STAGE_ID=s1 set, LOOM_HOOK_CONTEXT=1, LOOM_SCRATCH_DIR unset, no user.token in R/.loom/work: loom stage commit s1 -m "feat: x" exits non-zero, stderr names user.token, loom/s1 is unmoved'
-          rejects: "a gate keyed on LOOM_SESSION_ID being unset instead of on the token, which lets a session reach the in-process path through the hook-context flag"
-      harness: []
-    - id: credential-guard-reads
-      name: "Close three read bypasses in the credential guard"
-      summary: >-
-        Targeted fix to loom-hooks/credential-guard.sh: single-slash denyRead entries also match as
-        absolute paths, a path-less Grep or Glob is judged from the payload cwd, and relative secret
-        globs above a state root are blocked.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Fix addendum 4.2 bug #1 (a, b, c) in the existing shell hook loom-hooks/credential-guard.sh
-        (proposal Section 2 item 1; 9.3 item 1 denyRead part). No Rust port, no new CLI verb, no
-        registration change: the five credential-guard scripts under loom-hooks/tests/ already have
-        run_test lines, and loom-hooks/tests/run-all.sh stays untouched. The hook must run on macOS
-        Bash 3.2 and BSD tools (no associative arrays, no mapfile, no lowercase expansion).
-
-        Edits in loom-hooks/credential-guard.sh (names are fixed):
-        1. Search base. Read PAYLOAD_CWD with jq '.cwd // empty'; SEARCH_BASE is PAYLOAD_CWD when it is
-           absolute, else $PWD. The path-less Glob/Grep arm sets RAW_TARGET to SEARCH_BASE (it set
-           PROJECT_DIR); the relative-path arm builds LEXICAL_TARGET from SEARCH_BASE (it used $PWD).
-           PROJECT_DIR keeps only the project-relative deny entries.
-        2. expand_deny_entry prints one absolute path per line. A single-slash entry /p prints /p and
-           $PROJECT_DIR/p (deny matches both readings). //p prints /p; ~ forms and bare or ./ forms
-           print one line. deny_read_blocks loops over every printed line (split_pattern and
-           pattern_matches per line) and publishes the entry text in DENY_ENTRY. The comment above the
-           function drops the claim that a single leading slash is project-relative.
-        3. New function glob_names_secret <pattern>: 0 when a component equals .loom or terminal-history,
-           or when the last component (one {a,b} group expanded by splitting on comma; more than 32
-           alternatives counts as a match) matches, as a bash glob, one of admin.token, user.token,
-           completion-attestation.key, x.terminal and does not match a.rs. filtered_search calls it for
-           Glob beside the existing absolute and .. tests. A comment records the limit (a wildcard
-           hiding the name in a directory component is not parsed) and its revisit condition.
-        4. A Glob whose pattern holds .. and whose root lies inside the state root blocks (new arm in
-           walks_into_state_root, reason names the climb).
-        5. The in_loom_session comment drops learning-validator.sh from "Same test as teammate-idle.sh,
-           pre-compact.sh and learning-validator.sh" (dead-hooks-removal deletes that hook; the new wording
-           is true before and after it).
-
-        No allowRead handling is added (the hook never read it; no stage capsule carries it). The typo
-        warning of the source design is dropped (a warning on an allowed call reaches no one; both
-        readings now deny).
-
-        Tests: extend, never add, loom-hooks/tests/credential-guard-deny-read.sh (single-slash entry,
-        both readings, the // control), credential-guard-session-policy.sh (single-slash capsule entry
-        over every tool) and credential-guard-terminal-history.sh (payload cwd cases, relative secret
-        globs in and out of a loom session, the neutral patterns that must run, the .. case from a
-        state-root subdirectory). credential-guard-tokens.sh and credential-guard-dotdot.sh keep their cases.
-        All five scripts replace their bare mktemp -d (the TMPROOT or ROOT line) with
-        mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX": on macOS a bare mktemp -d ignores TMPDIR and
-        creates under /var/folders, which the confined criteria runner denies, the five criteria below wrap each
-        script in a shell function that gives a bare mktemp -d a TMPDIR template, so they run at the base
-        commit too; the fix in the scripts is still required (run-all.sh and CI call them unwrapped).
-
-        README sentence for knowledge-distill: in the paragraph beginning "Note: every stage's sandbox grants
-        writes to doc/loom/knowledge/**", the sentence saying a checkout-rooted session's file tools are not
-        checked becomes: credential-guard.sh checks file-tool paths against the session capsule's denyRead list
-        in every session kind (a single-slash entry is read as an absolute path and as a project path); in a
-        worktree worktree-file-guard.sh also refuses paths outside it.
-
-        Stale knowledge (record with loom memory note "stale-knowledge: ...", write no knowledge file):
-        concerns/sandbox-and-confinement-gaps.md where it says checkout-rooted file tools are unchecked
-        or an omitted search path is the project root; architecture/execution-containment.md
-        "Sandbox-List vs Permission-Rule Path Syntax" where it gives the hook's reading of a single slash.
-
-        INVARIANTS: a single-slash deny entry matches under its absolute AND its project-relative
-        reading, every other spelling under exactly one reading; an omitted or relative search root is
-        resolved from the payload cwd, never from CLAUDE_PROJECT_DIR, falling back to the hook's own
-        directory only when the payload carries no absolute cwd; a Glob filter that can name a
-        state-root secret blocks from any root above the state root exactly as an absolute or ..
-        pattern does, while **/*, * and **/*.rs still run; the new blocks apply in loom sessions only;
-        a missing or invalid capsule in a loom session still blocks.
-
-        Frozen contracts in loom/tests/credential_guard_read_contracts.rs run bash
-        loom-hooks/credential-guard.sh (path from env!("CARGO_MANIFEST_DIR") joined with
-        ../loom-hooks, as loom/tests/hook_payload_guard_contracts.rs does) with a payload on stdin, a
-        cleared environment (PATH for jq, HOME, and the LOOM_SESSION_ID, LOOM_STAGE_ID, LOOM_WORK_DIR
-        and CLAUDE_PROJECT_DIR each case names), from tempdir fixtures. Public surface: exit 0 allows;
-        exit 2 blocks with stderr holding "Credential path is closed to file tools" (deny and secret
-        reasons; the reason line names the denyRead entry) or "This search would walk into the state
-        root".
-
-        Workers (briefs in doc/plans/briefs/loom-priority-fixes/credential-guard-reads/):
-        - guard-core | codex astra, algorithmically hard (gpt-6.3-astra, --effort xhigh; trust decision in a security
-          hook that a wrong design gets past its own tests; 4 file-sized changes) | loom-hooks/credential-guard.sh,
-          loom-hooks/tests/credential-guard-deny-read.sh, loom-hooks/tests/credential-guard-terminal-history.sh,
-          loom-hooks/tests/credential-guard-session-policy.sh | guard-core.md
-        - converge | loom-software-engineer (shell hook proved by running its test scripts and iterating; Codex runs
-          no shell-test iteration, and a failing test in Codex code goes to a Claude fixer) |
-          loom-hooks/tests/credential-guard-tokens.sh, loom-hooks/tests/credential-guard-dotdot.sh; after guard-core
-          returns it may edit guard-core's four files, only to make a failing script or contract pass | converge.md
-        ORDER: guard-core; then converge; the main agent runs the acceptance commands; a later fix round is a fresh
-        loom-software-engineer, never Codex; then one review round with the logic prober (INVARIANTS line).
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
-        theirs to you); never loom knowledge (implementation stage); stale knowledge goes in a
-        stale-knowledge memory note; never Claude Code auto-memory.
-
-        ORDER IN THE PLAN: no dependency. The in_loom_session comment is worded so it is true before and after
-        dead-hooks-removal deletes learning-validator.sh.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom-hooks/credential-guard.sh"
-        - "loom-hooks/tests/credential-guard-deny-read.sh"
-        - "loom-hooks/tests/credential-guard-terminal-history.sh"
-        - "loom-hooks/tests/credential-guard-session-policy.sh"
-        - "loom-hooks/tests/credential-guard-tokens.sh"
-        - "loom-hooks/tests/credential-guard-dotdot.sh"
-        - "loom/tests/credential_guard_read_contracts.rs"
-      acceptance:
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-deny-read.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-session-policy.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-terminal-history.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-tokens.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-dotdot.sh'''
-        - "bash scripts/check-hook-syntax.sh"
-        - command: "cargo test --manifest-path loom/Cargo.toml --test credential_guard_read_contracts --test hook_payload_guard_contracts"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-      artifacts: []
-      reachable: []
-      wiring: []
-      contracts:
-        - id: deny-entry-single-slash-absolute
-          file: loom/tests/credential_guard_read_contracts.rs
-          scenario: 'Checkout-rooted loom session: hook cwd and CLAUDE_PROJECT_DIR = <tmp>/checkout, LOOM_SESSION_ID=s1, LOOM_STAGE_ID=k1, LOOM_WORK_DIR=<tmp>/work with capsules/s1.settings.json whose sandbox.filesystem.denyRead is ["<tmp>/outside/secret", "/<tmp>/outside/deep"] (the first entry spelled with one leading slash, in the tempdir''s own non-canonical spelling, the second with two). Read of <tmp>/outside/secret exits 2 with the credential banner naming the entry; Read of <tmp>/checkout/<tmp without its leading slash>/outside/secret exits 2 (the project reading); Read of <tmp>/outside/deep/x exits 2; Read of <tmp>/checkout/<tmp without leading slash>/outside/deep/x exits 0 (a double-slash entry has one reading); Read of <tmp>/outside/other and <tmp>/checkout/src/a.rs exit 0.'
-          rejects: "Reading a single-slash denyRead entry as project-relative only, which lets a checkout-rooted session read plan deny_read and hidden socket paths."
-        - id: pathless-search-judged-from-payload-cwd
-          file: loom/tests/credential_guard_read_contracts.rs
-          scenario: "Knowledge-session shape: loom session env as above, repo <tmp>/main with state root <tmp>/main/.loom/work (holding memory/ and terminal-history/), LOOM_WORK_DIR = that directory, CLAUDE_PROJECT_DIR and the hook process cwd = <tmp>/main. A Grep payload with a pattern and no path, cwd = <tmp>/main/.loom/work, exits 2 with stderr holding 'walk into the state root'; the same for Glob with pattern '*'; cwd = <tmp>/main exits 0; cwd = <tmp>/main/.loom/work/memory exits 0; a payload with no cwd field exits 0 (judged from the hook process directory)."
-          rejects: "Judging a path-less Grep or Glob from CLAUDE_PROJECT_DIR (or the hook's own directory) instead of the payload cwd, so a Bash cd into the state root hides the search from the guard."
-        - id: relative-secret-glob-above-state-root
-          file: loom/tests/credential_guard_read_contracts.rs
-          scenario: "Same fixture, with terminal-history/s.terminal and admin.token under the state root. Glob with path <tmp>/main and pattern '**/*.terminal', then '*.token', then '*attestation.key', then '*.{rs,terminal}' each exit 2 with stderr holding 'walk into the state root'; Glob with pattern '**/*.rs', '**/*' and '*' exit 0; a Grep with path <tmp>/main and glob '*.token' exits 2; the same four secret patterns with no LOOM_ variables in the environment exit 0."
-          rejects: "A guard that blocks only absolute and '..' Glob patterns (the relative secret glob enumerates the state root), or one that blocks every Glob pattern from above the state root."
-      harness: []
-    - id: foreground-timeout
-      name: "Idle bound on Claude foreground sessions, the Codex runner and the planner pressure wait"
-      summary: >-
-        Stops a Claude foreground session (loom pressure and loom knowledge bootstrap
-        through claude::run_foreground), a Codex review attempt and the planner's
-        pressure step once they show no progress for pressure.step_timeout_secs
-        (default 1800 s). It counts time without progress, never wall clock, so a
-        session someone is using is never stopped.
-      stage_type: standard
-      skills: ["loom-rust", "loom-typescript", "loom-react"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 3000
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Read the plan's prose for stage foreground-timeout (Findings covered, Differs from
-        the proposal, Design) first, and doc/plans/briefs/loom-priority-fixes/foreground-timeout/
-        stage.md; this YAML is authoritative where they differ.
-        ESTIMATE: about 80 minutes (the two astra units beside the rest, then web-fixture,
-        the web build and one convergence round).
-
-        Use parallel subagents and skills to maximize performance.
-
-        WHAT AND WHY (bug 13). claude::run_foreground (loom/src/claude/session.rs) polls the
-        child and the completion marker forever; it is called by commands/pressure/spawn.rs
-        run_claude_foreground (loom pressure) and commands/knowledge/bootstrap/mod.rs
-        spawn_session (loom knowledge bootstrap). pressure::codex_run::run_attempts blocks in
-        child.wait(). The planner's wait_claude (plan_server/pressure/driver/step.rs) has no
-        bound. Add a bound that counts time WITHOUT PROGRESS, never wall clock: the Claude
-        step is an interactive foreground session with inherited stdio that a person may be
-        reading or typing in. Default 1800 s, key pressure.step_timeout_secs. No single-pass
-        default, no --cross-model, no effort change, no signature change of any existing
-        function: every caller is bounded without a call-site edit.
-
-        PUBLIC SURFACE (the contracts in loom/tests/foreground_timeout_contracts.rs are
-        written from this before any code):
-          Config key pressure.step_timeout_secs: loom config -k pressure.step_timeout_secs
-            [value]; user ~/.loom/config.toml and project .loom/work/config.toml [pressure]
-            step_timeout_secs; project beats user beats built-in 1800; number, at least 1;
-            zero is refused on write and dropped from a project file.
-          Stall of a Claude foreground session (loom pressure and loom knowledge bootstrap,
-            both through claude::run_foreground, fake claude found on PATH): when the
-            session shows no progress for step_timeout_secs, loom stops it (SIGTERM, 4 s
-            grace, SIGKILL), removes the completion marker and returns Err(StepStalled).
-            loom pressure then stops a running Codex, deletes the review report, writes NO
-            ## Pressure tests record and exits NON-ZERO with a stderr message containing
-            "made no progress for". loom knowledge bootstrap removes its brief, writes NO
-            receipt, runs no derived refresh, exits NON-ZERO with the same words. Progress
-            is any of: a *.jsonl transcript under HOME/.claude/projects/<slug>/ (slug = the
-            absolute cwd with every "/" and "." replaced by "-") modified after the session
-            started, terminal input (access time of the stdin tty device, best effort), or
-            the completion marker. A session on a terminal whose transcript directory never
-            appears is never stopped; with stdin not a terminal it is stopped after the bound.
-          crate::pressure::codex_run::spawn_codex_with_fallback keeps its signature; the
-            bound is read from step_timeout_for(repo_root) (project config under
-            repo_root/.loom/work/config.toml). An attempt whose log file stopped growing for
-            that long has its whole process group killed; join() returns Err whose text
-            contains "made no progress for"; the next fallback model is NEVER started, even
-            when the log holds the unavailable-model line.
-          Planner server: the run ends Failed with the step label and the reason "the
-            session made no progress for <30 minutes> (pressure.step_timeout_secs); it was
-            stopped"; the session and Codex are torn down. A session waiting for a person
-            (BridgeEvent::Waiting true) does not run the clock.
-
-        DESIGN (one value each; full text in the prose):
-          claude/idle.rs (pub(crate); claude.rs declares pub(crate) mod idle;):
-            IdleClock{new(limit, now), progress(&mut, now), pause(&mut), resume(&mut, now),
-            idle(&, now) -> Duration, expired(&, now) -> bool} on Instant; MtimeWatch{new(),
-            advanced(&mut, Option<SystemTime>) -> bool}; newest_mtime(paths) ->
-            Option<SystemTime> (regular files, no symlinks); newest_mtime_under(dir, since)
-            -> Option<SystemTime> (*.jsonl, depth <= 3, mtime >= since, enter a subdirectory
-            only when its mtime >= since, symlinks skipped, <= 20000 entries); describe(
-            Duration) -> String; StepStalled{step: String, idle: Duration} (Display "<step>
-            made no progress for <describe> (pressure.step_timeout_secs); it was stopped";
-            std::error::Error).
-          claude.rs: pub const DEFAULT_PRESSURE_STEP_TIMEOUT_SECS: u32 = 1800.
-          pressure/models.rs: pub fn resolve_step_timeout(project: &PressureConfig, user:
-            &UserConfig) -> Duration; pub fn step_timeout_for(root: &Path) -> Duration.
-          user_config: key in HEAD_KEYS after pressure.rounds, number_min 1,
-            UserConfig::pressure_step_timeout_secs() -> u32, PressureSection field,
-            pressure_value_of arm, pressure_toml line, workspace.rs pressure_key arm
-            "step_timeout_secs"; PressureConfig::step_timeout_secs() -> Option<u32> (zero
-            dropped with a warning).
-          claude/session.rs + session/bound.rs: run_foreground(claude_path, cwd, args,
-            marker) -> Result<ClaudeOutcome> UNCHANGED signature; builds
-            StepBound::for_claude_session(step_timeout_for(cwd), cwd) and runs private
-            run_foreground_with(.., &StepBound). StepBound::new(limit: Duration, transcripts:
-            Vec<PathBuf>, tty: Option<PathBuf>, probe_every: Duration); tty is Some exactly
-            when stdin is a terminal. Poll every 300 ms in the order: child exit (marker
-            wins), marker, probe every probe_every (5 s). A probe feeds the IdleClock with
-            the newest of newest_mtime_under(dir, spawn_time) for each transcripts dir and
-            the tty atime (never its mtime), and notes whether a transcript dir exists. The
-            bound expires only when clock.expired and (a transcript dir was seen or tty is
-            None); expiry = SIGTERM, 4 s grace, SIGKILL (no killpg: the session shares the
-            operator's process group), remove the marker, return Err(StepStalled{step:
-            "the claude session", idle}). commands/pressure/spawn.rs run_claude_foreground
-            adds context to a StepStalled error saying the plan was not recorded and the
-            edits are kept. commands/knowledge/bootstrap is NOT edited.
-          pressure/codex_run.rs + codex_run/idle.rs: start_run reads step_timeout_for(
-            repo_root) into CodexJob.idle_limit; run_attempts calls idle::wait_attempt(child:
-            &mut Child, log_path: &Path, limit: Duration) -> io::Result<Attempt>
-            (Attempt::{Exited(ExitStatus), Stalled}); try_wait every 200 ms, log mtime every
-            2 s; expiry calls crate::process::kill_group before reaping; Stalled makes
-            run_attempts return Err(StepStalled{step: "codex", ..}) BEFORE the
-            unavailable_line check. codex_run.rs stays under 400 lines.
-          plan_server/pressure: Waited::Stalled(Duration); wait_claude owns an IdleClock
-            fed by BridgeEvents of its session (Waiting carries `session`, the others `id`),
-            Waiting{true} pause, Waiting{false} resume, and the session's transcript mtimes
-            every 2 s through an MtimeWatch; expiry checked last in each tick (an Ended
-            event and a Stop win); Tools.step_idle: Option<Duration>, RunEnv.step_idle:
-            Duration (Tools value else step_timeout_for(ctx.root()), fixed in accept);
-            failed_verdict maps Stalled to the stop reason above; state_of maps it to Failed;
-            chat.rs treats it like TimedOut. step.rs stays under 400 lines (logic in
-            step/idle.rs).
-
-        INVARIANTS: a bound expires only after limit of continuous no-progress on a monotonic
-        clock, never while a person is owed an answer (Waiting), never when the marker or
-        the child exit is already visible in the same poll, and never when a terminal session
-        cannot be observed; a stalled Codex attempt never selects a fallback model; a zero or
-        missing pressure.step_timeout_secs never means no bound and never means expire at
-        once; every driver (CLI Claude via run_foreground, CLI Codex via run_attempts,
-        planner Claude, planner Codex via the same runner) reads the same IdleClock and key,
-        and run_foreground bounds every Claude foreground launch without a call-site change.
-
-        WORKERS (disjoint territories; one file-ownership table for both lanes; Codex units
-        start in one message after the briefs are on disk, tier-named below; Claude workers
-        by agent type with "Your brief: <path>. Read it in full before anything else."):
-          Step 1, all in ONE message (each brief pins the signatures it calls from the
-          others, so the lib compiles once config-key and idle-clock return; a compile error
-          in a sibling's file is the sibling's):
-            config-key | codex terra (gpt-6.1-terra, effort medium) | loom/src/claude.rs,
-              loom/src/user_config/keys.rs, loom/src/user_config/pressure.rs,
-              loom/src/user_config/workspace.rs, loom/src/user_config/tests.rs,
-              loom/src/user_config/tests/value.rs,
-              loom/src/fs/work_dir/config_sections/pressure_config.rs,
-              loom/src/pressure/models.rs,
-              loom/src/commands/status/web/config_api/tests/pressure_matrix.rs |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/config-key.md
-            idle-clock | codex sol (gpt-6.2-sol, effort high) | loom/src/claude/idle.rs,
-              loom/src/claude/idle/tests.rs |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/idle-clock.md
-            foreground-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
-              hard, budget twice a sol unit) | loom/src/claude/session.rs,
-              loom/src/claude/session/bound.rs, loom/src/claude/session/stall_tests.rs,
-              loom/src/commands/pressure/spawn.rs |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/foreground-bound.md
-            codex-runner-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
-              hard, budget twice a sol unit) | loom/src/pressure/codex_run.rs,
-              loom/src/pressure/codex_run/idle.rs, loom/src/pressure/codex_run/idle/tests.rs |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/codex-runner-bound.md
-            planner-wait | codex sol (gpt-6.2-sol, effort high) |
-              loom/src/plan_server/pressure/install.rs,
-              loom/src/plan_server/pressure/driver.rs,
-              loom/src/plan_server/pressure/driver/step.rs,
-              loom/src/plan_server/pressure/driver/step/idle.rs,
-              loom/src/plan_server/pressure/driver/chat.rs,
-              loom/src/plan_server/pressure/tests.rs,
-              loom/src/plan_server/pressure/tests/stalls.rs,
-              loom/src/plan_server/pressure/tests/fake.rs |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/planner-wait.md
-          Step 2, after config-key returned (both may start in one message):
-            docs | codex terra (gpt-6.1-terra, effort medium) | README.md,
-              doc/product/feat-planner/section_11.md |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/docs.md
-            web-fixture | loom-software-engineer (sonnet; Codex cannot run the cargo
-              regeneration test or vitest: fixture-backed) | web/src/api/fixtures/config.json,
-              web/src/components/settings-model.test.ts,
-              web/src/components/settings-dialog.test.tsx,
-              web/src/components/settings-plan-section.test.ts |
-              doc/plans/briefs/loom-priority-fixes/foreground-timeout/web-fixture.md
-          Step 3, you (the stage's main agent): after web-fixture returned, cd web && bun run
-            build, stage web/dist/ and run cargo test --test web_bundle_fresh BEFORE the final
-            review round; any later fix to web/src or the fixture means rebuild and another
-            round. A subagent cannot run the build. Codex runs no fixture-backed tests: run
-            the scoped lib tests of every unit after it returns, and send each failing test or
-            review finding to loom-software-engineer (never back to Codex).
-
-        PINNED TESTS the stage edits (owners above): user_config/tests.rs default arm and
-        printed [pressure] block, config_api pressure_matrix.rs array length, the web config
-        fixture and settings-model.test.ts row count, the Tools literal in
-        plan_server/pressure/tests.rs, the Waited match in driver/chat.rs.
-        loom/tests/pressure_pipeline_contracts.rs must stay green unedited.
-
-        DOCTRINE sentences fixed here (docs worker): README.md line 670 (add the idle bound),
-        the config table (add the pressure.step_timeout_secs row), line 1032 (forty-four keys),
-        line 1043 (forty-one of the forty-three have a project tier), line 1355 (the bootstrap
-        session is stopped without a receipt when idle), doc/product/feat-planner/section_11.md
-        "A step fails" bullet. Knowledge file concerns/runtime-and-session-safety.md "Pressure
-        Fallback Open Items" first bullet (no timeout) is stale after this stage: record
-        loom memory note "stale-knowledge: ..." for it; do not write knowledge files.
-
-        SHARED EDGES: README.md, web/src/api/fixtures/config.json, web/dist/** and the
-        user_config files are also edited by other stages of the plan; the config-key and
-        web-fixture workers edit only the lines named in their briefs.
-
-        Rust limits: files 400 lines (tests exempt by path), functions 50. If a ledgered file
-        shrank, run LOOM_LEDGER_TIGHTEN=1 cargo test --manifest-path loom/Cargo.toml --test
-        maintainability before the final review and commit the lowered
-        loom/maintainability-baseline.txt. Run cargo fmt before the final review round.
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately
-        (subagents report theirs to you); never loom knowledge; never Claude Code auto-memory.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/claude.rs"
-        - "loom/src/claude/idle.rs"
-        - "loom/src/claude/idle/tests.rs"
-        - "loom/src/claude/session.rs"
-        - "loom/src/claude/session/bound.rs"
-        - "loom/src/claude/session/stall_tests.rs"
-        - "loom/src/commands/pressure/spawn.rs"
-        - "loom/src/pressure/codex_run.rs"
-        - "loom/src/pressure/codex_run/idle.rs"
-        - "loom/src/pressure/codex_run/idle/tests.rs"
-        - "loom/src/pressure/models.rs"
-        - "loom/src/user_config/keys.rs"
-        - "loom/src/user_config/pressure.rs"
-        - "loom/src/user_config/workspace.rs"
-        - "loom/src/user_config/tests.rs"
-        - "loom/src/user_config/tests/value.rs"
-        - "loom/src/fs/work_dir/config_sections/pressure_config.rs"
-        - "loom/src/commands/status/web/config_api/tests/pressure_matrix.rs"
-        - "loom/src/plan_server/pressure/install.rs"
-        - "loom/src/plan_server/pressure/driver.rs"
-        - "loom/src/plan_server/pressure/driver/step.rs"
-        - "loom/src/plan_server/pressure/driver/step/idle.rs"
-        - "loom/src/plan_server/pressure/driver/chat.rs"
-        - "loom/src/plan_server/pressure/tests.rs"
-        - "loom/src/plan_server/pressure/tests/stalls.rs"
-        - "loom/src/plan_server/pressure/tests/fake.rs"
-        - "loom/tests/foreground_timeout_contracts.rs"
-        - "web/src/api/fixtures/config.json"
-        - "web/src/components/settings-model.test.ts"
-        - "web/src/components/settings-dialog.test.tsx"
-        - "web/src/components/settings-plan-section.test.ts"
-        - "web/dist/**"
-        - "doc/product/feat-planner/section_11.md"
-      before_stage:
-        - command: "test -e loom/src/claude/idle.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/claude/idle.rs does not exist"
-      after_stage:
-        - command: "test -e loom/src/claude/idle.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/claude/idle.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- claude:: pressure::models pressure::codex_run user_config:: fs::work_dir::config_sections plan_server::pressure:: commands::status::web::config_api::"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test pressure_pipeline_contracts"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh"
-          timeout_secs: 900
-        - command: "cd web && ./node_modules/.bin/tsc -b --noEmit && ./node_modules/.bin/oxlint --deny-warnings && ./node_modules/.bin/oxfmt --check && ./node_modules/.bin/vitest run src/components src/api"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-      artifacts:
-        - "loom/src/claude/idle.rs"
-        - "loom/src/claude/session/bound.rs"
-        - "loom/src/pressure/codex_run/idle.rs"
-        - "loom/src/plan_server/pressure/driver/step/idle.rs"
-        - "loom/tests/foreground_timeout_contracts.rs"
-      reachable:
-        - symbol: run_foreground
-          from: run_live
-          description: "the terminal pressure run starts every Claude step through the bounded session"
-        - symbol: run_foreground
-          from: spawn_session
-          description: "loom knowledge bootstrap launches its session through the same bounded function"
-        - symbol: step_timeout_for
-          from: run_foreground
-          description: "the session reads the configured bound itself, so every caller is bounded"
-        - symbol: step_timeout_for
-          from: start_run
-          description: "the Codex runner reads the same key for every run"
-        - symbol: IdleClock
-          from: wait_claude
-          description: "the planner's Claude wait runs the idle clock"
-        - symbol: IdleClock
-          from: run_attempts
-          description: "the Codex runner thread runs the idle clock"
-      wiring:
-        - source: "loom/src/user_config/pressure.rs"
-          pattern: '"pressure.step_timeout_secs" =>'
-          literal: true
-          description: "the key resolves through the config registry's value lookup"
-        - source: "loom/src/user_config/workspace.rs"
-          pattern: '"step_timeout_secs" =>'
-          literal: true
-          description: "the project tier of the key is read by the workspace projection"
-      contracts:
-        - id: a-silent-claude-step-is-stopped-and-not-recorded
-          file: loom/tests/foreground_timeout_contracts.rs
-          scenario: "git repository with a valid plan at doc/plans/PLAN-x.md; .loom/work/config.toml holds [pressure] step_timeout_secs = 2; HOME is empty (no transcript directory) and CODEX_HOME is empty so the run is Claude-only; a fake claude shell script first on PATH writes its pid to a file and runs exec sleep 60; runs the loom binary as loom pressure doc/plans/PLAN-x.md with stdin from /dev/null; asserts it exits non-zero within 30 seconds, stderr contains made no progress for, the plan has no ## Pressure tests section, and the recorded pid is no longer a live process"
-          rejects: "a bound that stops waiting but leaves the claude process running, exits 0, or writes the pressure record"
-        - id: a-claude-step-with-transcript-growth-outlives-the-bound
-          file: loom/tests/foreground_timeout_contracts.rs
-          scenario: "same repository, step_timeout_secs = 2, and HOME holding .claude/projects/<slug>/ where <slug> is the canonical repository path with every / and . replaced by -; the fake claude appends a line to <slug>/session.jsonl every 300 ms for 6 seconds, then runs the completion marker command it finds in its own argv (the touch -- <marker> text inside the --append-system-prompt argument); asserts exit 0 and that the plan ends with a ## Pressure tests record"
-          rejects: "a wall-clock timeout that stops a step two seconds after it started even though its transcript keeps growing"
-        - id: a-silent-bootstrap-session-is-stopped-without-a-receipt
-          file: loom/tests/foreground_timeout_contracts.rs
-          scenario: "git repository with one commit holding a small source file, an empty HOME, PATH limited to a private directory holding a fake claude shell script that writes its pid to a file and runs exec sleep 60, plus the directory of the git binary and /usr/bin and /bin; .loom/work/config.toml holds [pressure] step_timeout_secs = 2; runs the loom binary as loom knowledge bootstrap with stdin from /dev/null; asserts it exits non-zero within 30 seconds, stderr contains made no progress for, no receipt file exists under the knowledge directory, no brief-*.md or claude-*.done remains under .loom/work/bootstrap, and the recorded pid is no longer a live process"
-          rejects: "a bound added only at the loom pressure call site, which leaves loom knowledge bootstrap waiting on a silent session forever, or one that writes the receipt after the stop"
-        - id: a-silent-codex-attempt-is-killed-not-retried
-          file: loom/tests/foreground_timeout_contracts.rs
-          scenario: "a temporary repo_root whose .loom/work/config.toml holds [pressure] step_timeout_secs = 1; calls loom::pressure::codex_run::spawn_codex_with_fallback with an sh script standing in for codex that appends the word attempt to a file, prints the unavailable-model error line in the form codex_run/log_file.rs recognises, then sleeps 60 in a child process; candidates are first and second; joins the run and asserts join returns Err whose text contains made no progress for, the attempts file holds exactly one attempt (the second candidate never started), and the sleeping child is gone within 5 seconds of join returning"
-          rejects: "a bound that kills the attempt and then lets the unavailable-model fallback start the second candidate, or one that kills only the leader and leaves its child running"
-        - id: step-timeout-key-defaults-to-1800-and-refuses-zero
-          file: loom/tests/foreground_timeout_contracts.rs
-          scenario: "with an empty HOME runs the loom binary as loom config -k pressure.step_timeout_secs and expects 1800 in stdout; runs it with the value 0 and expects a non-zero exit and an unchanged config file; runs it with 45 and reads 45 back through loom config -k pressure.step_timeout_secs"
-          rejects: "a default other than 1800, or a zero that is stored and silently means no bound or expires every step at once"
-      harness: []
-    - id: bash-guard-parse-interest
-      name: "Per-guard parse interest, larger splice limits and fewer lexer refusals"
-      summary: >-
-        A guard that cannot parse a Bash command now refuses it only when the command can reach one of that
-        guard's blocks; worktree-isolation and the advisory guards allow it. The shell lexer accepts 128 KiB
-        splices four levels deep and reads # inside [[ ]] the way bash does.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Bug #7 of the unhobbling addendum (proposal Section 2 item 7; 9.4 item 1). Prose and design: the stage
-        prose in doc/plans/PLAN-loom-priority-fixes.md, stage bash-guard-parse-interest. Briefs:
-        doc/plans/briefs/loom-priority-fixes/bash-guard-parse-interest/. The registration tables, the
-        per-guard "loom hook run <name>" rows, the verdict algebra, the block ledger and every guard's check
-        function stay as they are.
-
-        PUBLIC SURFACE (contracts target this):
-        - loom hook run <name> reads one PreToolUse payload on stdin; a guard whose check returns Unparsed
-          exits 2 with "[<name>/unparsed]" only when registry::interest::blocks_on_unparsed(name, command)
-          holds; otherwise it exits 0 with empty stdout and stderr.
-        - Interest per registered guard: git-add-guard, loom-relay-guard, loom-control-subagents Blocking with
-          the shared needles; commit-filter Blocking with the extra needle commit; loom-control-complete
-          Blocking with the extra words stage and complete; subagent-verify-guard Blocking with
-          VERIFY_PROGRAMS; worktree-isolation, poll-guard, prefer-modern-tools, graph-answer Never.
-        - Shared needles: loom, relay_v1, git, tested on the command with backslash-newline pairs, quotes and
-          backslashes removed and ASCII-lowercased; any command whose raw text holds $' also blocks.
-        - Lexer: sh -c and env -S scripts up to 131072 bytes and 4 levels parse; past either limit the parse
-          fails (SpliceTooLong, SpliceTooDeep). # starting a word inside [[ ]] is literal in the operand of =~
-          and a comment elsewhere. An extglob where a command name may stand fails with ParseError::ExtglobCommand.
-
-        INTEREST TABLE AND ENTRY RULE (worker parse-interest):
-        - loom/src/hooks/guard/registry/interest.rs (new; registry.rs declares pub(crate) mod interest;):
-          pub(crate) enum ParseInterest { Never, Blocking { also_all: &'static [&'static str], also_any:
-          &'static [&'static str] } }; const INTERESTS; parse_interest(name) (absent name: Never);
-          UNPARSED_NEEDLES = ["loom", "relay_v1", "git"]; normalized(text) (drop backslash-newline pairs, then
-          every quote and backslash, ASCII-lowercase); mentions_all and mentions_any (true when the text holds
-          $', else tested on normalized text); blocks_on_unparsed(name, text): Never false; Blocking is
-          mentions_any(text, UNPARSED_NEEDLES) or (also_all non-empty and mentions_all(text, also_all)) or
-          (also_any non-empty and mentions_any(text, also_any)); #[cfg(test)] interest_names().
-        - Rows: git-add-guard, loom-relay-guard, loom-control-subagents Blocking { [], [] }; commit-filter
-          Blocking { [], ["commit"] }; loom-control-complete Blocking { ["stage","complete"], [] };
-          subagent-verify-guard Blocking { [], VERIFY_PROGRAMS }; worktree-isolation, poll-guard,
-          prefer-modern-tools, graph-answer Never. A doc comment on the table states in one line each why a
-          command outside the test cannot reach that guard's block.
-        - hooks/guard/verify/matchers/mod.rs: pub(crate) const VERIFY_PROGRAMS (python bundle php uv npm bun
-          pnpm yarn cargo go pytest tsc eslint make sbt rake rails dotnet swift mvn mvnw gradle gradlew dart
-          flutter mix node vitest jest mocha rspec phpunit pest ctest unittest); matchers/tests.rs fails when
-          a recognised program is missing from it.
-        - hooks/guard/entry.rs: run_guard's Some(Err(Unparsed)) arm moves to refuse_unparsed(guard, ctx, err),
-          which returns 0 without output when blocks_on_unparsed(guard.name, ctx.command().unwrap_or(""))
-          is false, else the existing [<guard>/unparsed] refusal.
-        - hooks/guard/tests/registry.rs: a table test asserts INTERESTS has exactly one row per registered
-          guard name (registry::names()) and none for an unregistered name; keep the two existing tests.
-
-        LEXER (workers lexer-limits, then lexer-conditional), loom/src/parser/shell_lex/**:
-        - parse.rs is at 400 lines: splice_payloads, shell_payload and is_c_flag move to splice.rs (mod splice;
-          in shell_lex.rs). MAX_SPLICE_BYTES 131072, MAX_SPLICE_LEVELS 4; SpliceTooLong message names 131072
-          bytes; MAX_DEPTH, MAX_SCANNED_BYTES, MAX_COMMANDS and the arithmetic budget stay.
-          ParseError::ExtglobCommand with the message: an extended glob where a command name stands reads
-          differently with extglob on and off; write "! (cmd)" with a space, or quote the pattern.
-        - scan.rs: Scan.extglob_command; Scan::error returns ExtglobCommand after unterminated, too_deep and
-          too_large and before Ambiguous. syntax.rs paren_kind sets it (not ambiguous) for the !( @( and
-          function @( cases.
-        - syntax/conditional.rs (new, declared by syntax.rs as mod conditional;): RegexOperand tracks the operand after an unquoted =~ inside [[ ]] (balanced
-          parentheses, | and whitespace inside them belong to it; it ends at whitespace or ]] outside its own
-          parentheses). Syntax::hash: Literal inside the operand and in the existing literal contexts,
-          Comment for every other # inside [[ ]]; Hash::Ambiguous deleted; ParseError::Ambiguous stays for the
-          other cases.
-        - bash_differential_tests.rs (new): run_bash(script) runs bash --noprofile --norc -c under
-          ulimit -v 2000000 and a 20 s deadline through crate::process::run_bounded_output, skipping with a
-          printed note when bash is absent; agrees(script, markers) asserts each printed echo M<n> is among
-          the lexer's commands. Cases: a 100000-byte sh -c, four nested levels, and [[ x =~ (a #) ]] && echo M1,
-          [[ x =~ a|#b ]] && echo M2, [[ x =~ (a)#b ]] && echo M3, [[ x =~ (a) ]] #c then newline echo M4,
-          [[ ( -n x ) ]] then newline echo M5.
-
-        PINNED TESTS AND DOCS (worker pinned-tests): tests/entry.rs (the unregistered test-guard now has interest
-        Never; build the unparsed case under git-add-guard), poll_guard/tests.rs (an unparsable command is allowed),
-        loom-hooks/tests/prefer-modern-tools-quoted-payload.sh and worktree-isolation-quoted-payload.sh (the
-        unterminated-quote cases now allow), README.md (the sentence saying guards block a command they cannot
-        parse). Tests that stay as they are because their command names git, stage and complete, or loom:
-        hook_run_contracts.rs unterminated_quote_blocks_as_unparsed, git-add-guard-quoting.sh A5,
-        loom-control-complete.sh, loom-control-tokenized-prefilter.sh, commit-filter-quoted-payload.sh (m),
-        relay_guard/tests.rs:283. The shell hook tests locate loom/target/debug/loom without building it and skip
-        when it is missing, so no acceptance criterion runs them; the contracts file drives the built binary.
-
-        INVARIANTS: a parse failure blocks, in loom hook run <name>, only for a Blocking guard and then if and
-        only if the quote- and escape-stripped, lowercased text holds a needle of that guard's row or the raw
-        text holds $'; every command a blocking guard's parsed check can block passes that test (the set of
-        blocked unparsable commands only shrinks against HEAD); Never guards exit 0 on Unparsed; the lexer
-        reports every command bash would run within its work bounds (extra commands allowed, never fewer), and a
-        script past a bound is Unparsed, never truncated; # is literal exactly where bash reads it as regex text
-        and a comment everywhere else inside [[ ]]; raising a splice limit never removes it; an extglob where a
-        command name may stand is refused, never parsed.
-
-        WORKERS (order: lexer-limits and parse-interest in parallel; lexer-conditional after lexer-limits;
-        pinned-tests after parse-interest; a failing test in codex-written code goes to loom-software-engineer):
-        - lexer-limits | codex sol | shell_lex.rs, shell_lex/parse.rs, splice.rs, tests.rs,
-          bash_differential_tests.rs (mechanical move, pinned numbers)
-        - lexer-conditional | codex astra, algorithmically hard (effort xhigh) | shell_lex/syntax/conditional.rs,
-          syntax.rs, scan.rs, grammar_tests.rs, nesting_tests.rs
-        - parse-interest | codex sol | registry/interest.rs, registry.rs, entry.rs, tests/registry.rs,
-          verify/matchers/mod.rs, verify/matchers/tests.rs
-        - pinned-tests | loom-software-engineer | tests/entry.rs, poll_guard/tests.rs, the two loom-hooks/tests
-          scripts, README.md (fixture-backed tests and shell scripts Codex cannot run)
-
-        Codex units carry no git and no .loom paths, finish inside 1500 s, and may run only cargo build,
-        cargo test --no-run and the filtered lexer or registry tests named in their brief.
-
-        MEMORY: record with loom memory note "stale-knowledge: ..." for architecture/hook-system.md "Built-in
-        Guards" (the lexer-refusal row says every guard exits 2; the sentence that three advisory guards also
-        block on an unparsable command), architecture/hook-system.md "Shell Lexer Design Choices" (2 splice
-        levels, 16 KiB, the ambiguous #), concerns/code-quality-and-hook-debt.md "Built-In Guard Gaps"; record
-        with loom memory decision the per-guard interest table (commit-filter extra needle commit, poll-guard
-        Never with its proof, worktree-isolation Never backed by the sandbox).
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: []
-      working_dir: "."
-      files:
-        - "loom/src/hooks/guard/entry.rs"
-        - "loom/src/hooks/guard/registry.rs"
-        - "loom/src/hooks/guard/registry/interest.rs"
-        - "loom/src/hooks/guard/tests/registry.rs"
-        - "loom/src/hooks/guard/tests/entry.rs"
-        - "loom/src/hooks/guard/verify/matchers/mod.rs"
-        - "loom/src/hooks/guard/verify/matchers/tests.rs"
-        - "loom/src/hooks/guard/discipline/poll_guard/tests.rs"
-        - "loom/src/parser/shell_lex.rs"
-        - "loom/src/parser/shell_lex/parse.rs"
-        - "loom/src/parser/shell_lex/splice.rs"
-        - "loom/src/parser/shell_lex/syntax/conditional.rs"
-        - "loom/src/parser/shell_lex/syntax.rs"
-        - "loom/src/parser/shell_lex/scan.rs"
-        - "loom/src/parser/shell_lex/tests.rs"
-        - "loom/src/parser/shell_lex/grammar_tests.rs"
-        - "loom/src/parser/shell_lex/nesting_tests.rs"
-        - "loom/src/parser/shell_lex/bash_differential_tests.rs"
-        - "loom-hooks/tests/prefer-modern-tools-quoted-payload.sh"
-        - "loom-hooks/tests/worktree-isolation-quoted-payload.sh"
-        - "loom/tests/bash_guard_parse_interest_contracts.rs"
-      before_stage:
-        - command: test -e loom/src/hooks/guard/registry/interest.rs
-          exit_code: 1
-          description: "before the stage: the per-guard parse-interest table does not exist"
-      after_stage:
-        - command: test -e loom/src/hooks/guard/registry/interest.rs
-          exit_code: 0
-          description: "after the stage: loom/src/hooks/guard/registry/interest.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- hooks::guard:: parser::shell_lex:: plan::schema::validation:: testrun::"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test bash_guard_parse_interest_contracts --test hook_run_contracts --test hook_main_checkout_contracts"
-          timeout_secs: 900
-        - "bash scripts/check-hook-syntax.sh"
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-      artifacts:
-        - "loom/src/hooks/guard/registry/interest.rs"
-        - "loom/src/parser/shell_lex/splice.rs"
-        - "loom/src/parser/shell_lex/syntax/conditional.rs"
-        - "loom/src/parser/shell_lex/bash_differential_tests.rs"
-      reachable: []
-      wiring:
-        - source: "loom/src/hooks/guard/entry.rs"
-          pattern: "blocks_on_unparsed"
-          literal: true
-          description: "the per-guard entry point consults the interest table before it refuses an unparsed command"
-        - source: "loom/src/parser/shell_lex/scan.rs"
-          pattern: "ParseError::ExtglobCommand"
-          literal: true
-          description: "the scanner reports an extglob in command position with its own error"
-      contracts:
-        - id: unparsed-needle-rule
-          file: loom/tests/bash_guard_parse_interest_contracts.rs
-          scenario: "Run loom hook run <name> through env!(CARGO_BIN_EXE_loom) with every LOOM_ variable cleared, from an empty temp dir, one Bash payload each (copy run_hook from loom/tests/hook_run_contracts.rs). git-add-guard: echo followed by an unterminated double quote exits 0 with empty stderr; 'git add -A' followed by an unterminated double quote exits 2 with first stderr line starting [git-add-guard/unparsed]; the same with git spelled g, backslash, it and add spelled a, quote, d, quote, d; an ANSI-C word dollar-single-quote-x67-it followed by an unterminated double quote exits 2 with [git-add-guard/unparsed] (the dollar-quote forces the block); printf %s with an unterminated double quote exits 0. commit-filter: 'c=commit; $G $c -m x' followed by an unterminated double quote exits 2 with [commit-filter/unparsed]; echo with an unterminated double quote exits 0. loom-control-complete (stage env as in hook_false_positive_contracts.rs completion(): LOOM_STAGE_ID, LOOM_SESSION_ID, LOOM_WORKTREE_PATH, LOOM_WORK_DIR, LOOM_BIN, run from the fixture worktree): 'x stage complete build-api' followed by an unterminated double quote exits 2 with [loom-control-complete/unparsed]; 'x stage list build-api' followed by an unterminated double quote exits 0."
-          rejects: "An entry that still maps every Unparsed to a block (the no-needle echo case fails), one that maps every Unparsed to an allow (the git add case fails), a needle test that reads the raw text without undoing quotes and escapes (the g-backslash-it case fails), one that drops the commit or stage-and-complete extras so a renamed binary or a commit indirection slips through a parse failure, or one that ignores the dollar-quote."
-        - id: fail-open-guards
-          file: loom/tests/bash_guard_parse_interest_contracts.rs
-          scenario: "Fixture with a worktree: a temp root holding repo/src/main.rs and repo/.worktrees/stage-a, the hook run from that worktree with PWD set and LOOM_ and GIT_ variables cleared (copy Fixture from loom/tests/hook_main_checkout_contracts.rs). loom hook run worktree-isolation: 'cat <repo>/src/main.rs' exits 2 with first line [worktree-isolation/main-checkout]; the same command followed by a space and an unterminated double quote exits 0; 'git add -A' followed by an unterminated double quote exits 0 (Never: even with a needle). The same 'git add -A' plus unterminated quote through loom hook run git-add-guard exits 2 with [git-add-guard/unparsed]. Advisory guards from an empty directory with LOOM_ cleared: loom hook run prefer-modern-tools with 'grep -rn' followed by an unterminated double quote exits 0 with empty stderr; loom hook run poll-guard with 'pwd' and an unterminated single quote exits 0 with empty stderr."
-          rejects: "A table that gives worktree-isolation or an advisory guard the shared needles (the git add case would exit 2), a rule that also silences the parsed main-checkout block, or an entry that blocks every Never guard because it reads the interest only for registered Blocking names."
-        - id: lexer-limits-and-conditionals
-          file: loom/tests/bash_guard_parse_interest_contracts.rs
-          scenario: "loom hook run git-add-guard, LOOM_ cleared, from an empty temp dir. Each exits 2 with first line [git-add-guard/dangerous-add] (the lexer sees the command, never unparsed): '[[ x =~ (a #) ]] && git add -A'; '[[ x =~ a|#b ]] && git add -A'; '[[ $x =~ a#b ]] && git add -A'; sh -c with a 100000-byte script of 'echo hi;' repeated that ends in 'git add -A'; four nested levels of sh -c quoting that end in 'git add -A'. Each exits 0 with empty stderr: '[[ ( -n x ) ]] # git add -A'; '[[ x ]] # git add -A'; '[[ x =~ a ]] && echo #(git add -A)'; '[[ x =~ (a #) ]] && echo hi' (HEAD refuses it as ambiguous). Past the limits: a 140000-byte sh -c script ending in 'git add -A' and five nested levels ending in 'git add -A' each exit 2 with [git-add-guard/unparsed], and the same two shapes holding only 'echo hi' exit 0. '@(git) add -A' exits 2 with [git-add-guard/unparsed] and a first stderr line containing 'extglob'; '@(ls) -l' exits 0."
-          rejects: "A lexer fix that reads every # inside [[ ]] as literal (the commented git add -A would block) or as a comment (the regex operand case would hide git add -A), one that keeps refusing 20 KiB or three-level splices, one that removes the limits instead of raising them (the 140000-byte and five-level cases must still fail to parse), or one that parses an extglob command name instead of refusing it."
-      harness: []
-    - id: retry-bounds
-      name: "Bounded churn loops, full gate diagnostics, honest freeze give-up"
-      summary: >-
-        A stage that fails eight completion runs (or repeats the same failing check eight times), uses
-        four full-change review rounds with a finding still open, or files six disputes in total is now
-        parked for an operator with an actionable reason, and approve, reset and retry release those
-        budgets.
-        Rejected completions show their full reason and failed criteria show the end of their logs; a
-        pending gate shows how long it has run; a freeze whose application gives up says truthfully
-        whether a refusal was filed.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Bound the churn loops of proposal 7.4 and 7.5 item 4 (completion, check, review and dispute
-        loops), deliver full gate diagnostics, fix the freeze apply-retry give-up, and make a slow
-        pending gate distinguishable from a hang. Builds on approve-and-reachable-dispute: its approve
-        release function (commands/stage/human_review_budgets.rs release_budgets) and its dispute
-        baselines (models/stage/dispute_budgets.rs ApprovalBaseline, spent(stage, kind),
-        record_approval(stage, amendments_charged)) exist when this stage starts; this stage's new
-        counters join them and are consumed unchanged.
-
-        Verified facts (re-read before changing):
-        - handoff/schema/completion.rs CompletionAttemptEvidence::is_actionable requires all_passed and an
-          external failure code, so a ToolFailed attempt never becomes a CompletionBlocker; the only bound
-          is MAX_EVIDENCE_NONCES = 32 per (stage_id, session_id) checkpoint (handoff/completion/
-          checkpoint.rs record_attempt, ensure_identity), so 32 x N sessions for a stage: a per-session
-          cap bounds nothing across sessions, which is why the failed-run counter is stage-wide. The 32
-          stays as a per-session backstop.
-        - stage.fix_attempts is charged only by commands/stage/merge/preflight.rs admit_retry (merge
-          retries). Review rounds are unbounded (verify/review/store.rs next_round only checks overflow),
-          and scoped and unscoped rounds share one number sequence, so rounds are counted by kind
-          (ReviewRound::counts_for_gate in store_scope.rs), never by number.
-        - Six dispute kinds, MAX_DISPUTES_PER_KIND = 3 each; five are filed by the agent and
-          freeze_refusal_disputes by the daemon (event_handler/freeze_refusal.rs file_refusal).
-          approve-and-reachable-dispute keeps filed counters monotone (zeroing dispute_count reopens the
-          stale-verdict guard in adjudication/apply_persist.rs persist_verdict_result): approve writes
-          tally.approved baselines and every budget reads spent = filed minus baseline.
-        - host_verify/apply_retry.rs give_up DOES call record_freeze_failure, which files a refusal
-          (orchestrator/core/host_jobs_tests.rs exhausted_freeze_retry_publishes_an_infrastructure_refusal).
-          The real defects: the marker starts "apply failed:", which commands/stage/contracts/freeze_follow.rs
-          report maps to "filed nothing; run the freeze again"; and an Err from the refusal write returns
-          before the marker, so give_up re-runs on every tick with no bound.
-        - A failed run already prints each failure's summary (8 KiB head cut, 20-line output tails) and
-          its log path (host_verify/wait_report.rs finished_text). The first-line 512-byte cut is the
-          DaemonRejected reason (complete_relay.rs application) and the checkpoint diagnostic_first_line.
-          apply_rejection.rs criteria() records a held (RunOrigin::Kept) pass as plain passed.
-        - ReviewRound::counts_for_gate (store_scope.rs) is true for a well-formed unscoped round.
-          verify/review/gate.rs check (line 67) takes its open findings from
-          store::open_among(&rounds, &rulings, &carried), with no severity filter.
-
-        Design (settled; signatures and visibility are binding):
-        Wave A (parallel, disjoint files):
-        1. m0: handoff/schema/completion.rs CriterionResult gains
-           #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub held: bool.
-           completion_validate.rs hash_criteria encodes "{id}={passed}" when held is false (unchanged) and
-           "{id}={passed}:held" when true. Every struct-literal site of this CriterionResult gets held: false
-           (the compiler is the authority; verify::criteria::CriterionResult is a different type).
-           host_verify/apply_rejection.rs criteria() sets held: outcome.origin == Some(RunOrigin::Kept).
-           orchestrator/monitor/events.rs CompletionEscalation gains NoProgress and ReviewNoProgress.
-        2. f1b: verify/review/churn.rs (pub mod churn in verify/review/mod.rs; unit tests in churn_tests.rs):
-           pub const MAX_COUNTED_REVIEW_ROUNDS: u32 = 4;
-           pub struct ReviewChurn { pub counted: u32, pub open: usize, pub rounds: Vec<u32> }
-           impl ReviewChurn { pub fn exhausted(&self) -> bool  // counted >= 4 && open > 0
-             pub fn budget_line(&self) -> String; pub fn park_reason(&self, stage_id: &str) -> String }
-           pub fn review_churn(rounds: &[ReviewRound], rulings: &Rulings, carried: &Carried,
-             released_at: Option<DateTime<Utc>>) -> ReviewChurn
-           pub fn load_review_churn(work_dir: &Path, stage_id: &str,
-             released_at: Option<DateTime<Utc>>) -> Result<ReviewChurn>
-           AGREEMENT RULE: a round counts when round.counts_for_gate() (well formed and unscoped) and
-           (released_at is None or its harvested_at is later); rounds lists the counted round numbers in
-           order, counted is their number; round numbers are never compared. open is the length of
-           store::open_among(&rounds, &rulings, &carried) over every recorded round (scoped rounds'
-           resolutions and rounds before the release included): the same call over the same inputs that
-           verify/review/gate.rs check makes, no severity filter, no suggestion counted. Write review_churn
-           through that call, never through a second count of findings.
-           Texts: budget_line "Review budget: <counted> of 4 full-change review rounds used since the last
-           release (<open> findings open); scoped rounds do not count." plus, when counted is 3, " The next
-           full-change round that leaves a finding open parks the stage for an operator."; park_reason
-           "review round cap: <counted> full-change review rounds since the last release (rounds <list>)
-           still leave <open> findings open; scoped rounds do not count. Read loom stage review status
-           <stage_id>, then approve (fresh session; failed-run, review and dispute budgets released),
-           force-complete or reject the review". The load_review_churn signature above is exact: item 14
-           (minor-findings-and-check-timing) calls it and ReviewChurn::exhausted() unchanged and edits neither
-           churn.rs nor churn_tests.rs (its test is in verify/review/gate_tests.rs, its contract in
-           loom/tests/review_cap_agreement_contracts.rs).
-        3. f2s: models/stage/retry_bounds.rs (pub mod retry_bounds; models/stage/mod.rs re-exports
-           RetryBounds, RunKind and MAX_FAILED_RUNS; unit tests in retry_bounds_tests.rs). Stage gets
-           #[serde(flatten)] pub retry: RetryBounds after tally (types.rs, defaults.rs).
-           pub const MAX_FAILED_RUNS: u32 = 8. pub enum RunKind { Completion, Check }.
-           #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)] pub struct RetryBounds {
-             #[serde(default)] pub failed_runs: u32,
-             #[serde(default, skip_serializing_if = "Option::is_none")] pub failed_runs_fingerprint: Option<String>,
-             #[serde(default, skip_serializing_if = "Option::is_none")] pub failed_runs_job: Option<String>,
-             #[serde(default, skip_serializing_if = "Option::is_none")] pub review_release_at: Option<DateTime<Utc>> }
-           failed_runs_fingerprint is the failing fingerprint of the most recent failed run seen, charged or
-           not; failed_runs_job is that run's job id.
-           pub fn failed_runs_after(&self, job_id: &str, kind: RunKind, fingerprint: &str) -> Option<u32>
-           (the count failed_runs holds once the job is applied; None when the run does not count: same job id
-           as failed_runs_job gives Some(failed_runs) when failed_runs > 0, else None; Completion gives
-           failed_runs + 1 saturating; Check gives failed_runs + 1 when fingerprint equals
-           failed_runs_fingerprint, else None).
-           pub fn record_failed_run(&mut self, job_id: &str, kind: RunKind, fingerprint: &str) -> Option<u32>
-           (a repeated job id changes nothing; otherwise applies failed_runs_after, then sets
-           failed_runs_fingerprint and failed_runs_job for every run, counted or not, so a retried
-           application never counts twice).
-           pub fn clear_failed_runs(&mut self, job_id: &str) (failed_runs 0, fingerprint None, job Some);
-           pub fn failed_runs_exhausted(&self) -> bool (failed_runs >= MAX_FAILED_RUNS).
-           impl Stage { pub fn release_retry_bounds(&mut self, now: DateTime<Utc>) } zeroes the run
-           fields and sets review_release_at = Some(now).
-        4. f3: host_verify/run_fingerprint.rs (mod run_fingerprint): pub fn failing_fingerprint(outcomes:
-           &[CriterionOutcome], error: Option<&str>) -> Option<String>: sha256 hex over failing outcomes
-           sorted by label (label, NUL, normalized summary, NUL), then the normalized error; None when
-           nothing failed and no error. Normalization replaces each match of
-           \b\d+(?:\.\d+)?\s?(?:ns|µs|us|ms|s|secs?|seconds|m|mins?|minutes|h)\b with <t> and nothing else.
-           Only a failed check run's charge depends on equality; a completion run charges whatever its
-           fingerprint. host_verify/excerpt.rs (pub mod excerpt): pub fn head_and_tail(text: &str,
-           head: usize, tail: usize) -> Cow<'_, str> (char-boundary safe, prefers line boundaries, middle
-           marker "[... <n> bytes omitted ...]"); pub fn read_head_and_tail(path: &Path, head: usize,
-           tail: usize) -> io::Result<(String, u64)> (seeks; reads at most head + tail bytes; lossy UTF-8;
-           total size); pub const EXCERPT_HEAD_BYTES: usize = 1024; pub const EXCERPT_TAIL_BYTES: usize =
-           7168; pub const REPORT_EXCERPT_BUDGET_BYTES: usize = 24576; pub const REJECTION_FILE: &str =
-           "rejection.txt". host_verify/mod.rs declares both modules.
-        5. w5: freeze give-up, item 9 below. A6 (w6a): the stage-wide dispute cap, item 10 first half.
-        6. d1: doctrine sentences, item 12.
-        Wave B (after the Wave A rows named in each row's shared context):
-        7. f2c: host_verify/churn.rs (declared from apply.rs as #[path = "churn.rs"] mod churn;):
-           pub(crate) fn charge_failed_run(work_dir: &Path, record: &JobRecord, outcomes: &[CriterionOutcome],
-           error: Option<&str>) -> Result<u32> (update_stage; a failed completion run: RunKind::Completion
-           with failing_fingerprint(..), or the fixed text no-failing-criterion when nothing failed and
-           there is no error; returns failed_runs afterwards);
-           pub(crate) fn charge_check(work_dir: &Path, record: &JobRecord) -> Result<Applied> (Failed check,
-           not contracts, not at_base, owning Stage or Knowledge session, stage Executing; RunKind::Check,
-           no charge when failing_fingerprint is None; returns Applied::Ignored("failed check counted: <n>
-           of 8") or Applied::Ignored("failed check not counted: its failure differs from the previous
-           failed run's"), which describe prints as the marker);
-           pub(crate) fn clear_failed_runs(work_dir: &Path, record: &JobRecord) -> Result<()>;
-           pub(super) fn failed(work_dir, stage, session, record) -> Result<Applied> (calls
-           apply_rejection::record_failure, then charge_failed_run with the loaded result's outcomes and
-           error); pub(super) fn reject(work_dir, stage, record, result, reason) -> Result<Applied> (writes
-           the whole reason, control characters stripped except newline and tab with
-           models::dispute::strip_control, to REJECTION_FILE in the job directory with store::save_job_file
-           before the checkpoint, calls apply_rejection::record_rejection, then clear_failed_runs).
-           apply.rs: apply_failed calls churn::failed; both record_rejection call sites of apply_passed call
-           churn::reject; the JobKind::Check arm calls churn::charge_check instead of returning
-           Ignored("a check changes no stage state"); COMPLETING_SESSION_TYPES becomes pub(super);
-           describe and apply_freeze use freeze::refused_note and freeze::WRITER_GONE. A cancelled or
-           interrupted run and a VerdictComplete run charge nothing.
-        8. w1a: orchestrator/monitor/completion_blockers.rs scan_stage, for an Executing stage with a
-           session, before the checkpoint read: stage.retry.failed_runs_exhausted() gives an Observation
-           with NoProgress (fingerprint failed_runs_fingerprint or failed-runs, repeat failed_runs); else
-           for plan_version 2 the cached review churn (new monitor/review_churn_watch.rs, cache key
-           (store::next_round, stage.retry.review_release_at), load_review_churn only when the key changes;
-           a load error is logged and treated as not exhausted for that tick) gives ReviewNoProgress
-           (fingerprint review-round-<last counted round>, repeat counted) when ReviewChurn::exhausted().
-           The existing blocker path runs only when neither fired. Register the module in monitor/mod.rs.
-           w1a also creates monitor/no_progress_scan_tests.rs with one pure test (the failed-run
-           observation of an in-memory Stage with failed_runs 8 and no fingerprint carries failed-runs)
-           and declares it in completion_blockers.rs with a cfg(test) path attribute; c2 extends it.
-        9. w1b: loop_recovery/park.rs current_completion_failure, for NoProgress and ReviewNoProgress,
-           reloads the stage, requires Executing and the same session, then re-checks the cause with
-           loop_recovery/no_progress.rs (new): pub(super) fn failed_runs_reason(stage: &Stage, work_dir:
-           &Path) -> Option<String> (Some when stage.retry.failed_runs_exhausted()) and pub(super) fn
-           review_rounds_reason(stage: &Stage, work_dir: &Path) -> Result<Option<String>> (Some of
-           ReviewChurn::park_reason when load_review_churn(..).exhausted()); None means released and
-           nothing parks. park_completion takes that reason unchanged for these two causes and keeps
-           "completion blocked ... after N verified attempts" for blocker escalations. park.rs is 397
-           lines: first move the free fn session_child_disposition (line 257) and helpers only it uses into
-           loop_recovery/child_disposition.rs. The park keeps going through the writer-takedown path.
-           Failed-run reason: "run limit: <n> failed runs counted against this stage since its last
-           release (every failed completion run counts; a check run counts when its failure repeats the
-           previous failed run's); last failing criteria <labels>; last job <id>, logs in <job dir>. Fix
-           the plan or the code, then approve (fresh session; failed-run, review and dispute budgets
-           released), force-complete or reject the review". A stage parked for NoProgress keeps
-           failed_runs at 8 until approve, reset or retry release it. Pure unit tests of the two reasons
-           in no_progress_tests.rs. w1b also creates loop_recovery/park_no_progress_tests.rs with one pure
-           test (failed_runs_reason of a default Stage is None), declared in loop_recovery/mod.rs; c2
-           extends it.
-        10. w5 (Wave A): host_verify/apply_retry.rs record_freeze_failure -> Result<FreezeGiveUp> { Filed(detail),
-           Superseded, NotOwner, NotRunning, AlreadyFrozen }; give_up writes the marker: Filed as
-           freeze::refused_note(detail) ("refused the contract run: infrastructure: ..."), Superseded as
-           NEWER_REFUSAL, NotOwner as WRITER_GONE, NotRunning as "the stage is no longer executing",
-           AlreadyFrozen as ALREADY_FROZEN. freeze.rs gets pub const FREEZE_REFUSED_NOTE: &str = "refused
-           the contract run"; pub(super) const ALREADY_FROZEN: &str = "already frozen"; pub(super) const
-           WRITER_GONE: &str = "contract writer no longer owns the stage"; pub(super) fn
-           refused_note(detail: &str) -> String. freeze_refuse.rs gets pub(super) const NEWER_REFUSAL: &str
-           = "a newer freeze refusal is recorded". A refusal-write Err bumps job file give-up-attempts;
-           below MAX_GIVE_UP_ATTEMPTS = 5 it returns the Err (no marker); at 5 the marker is "apply failed:
-           <reason>; the refusal could not be recorded: <error line>". VerdictComplete keeps its per-tick
-           retry (its hand-back has no other owner). Skip cases are decided by: NotOwner,
-           contract_phase.rs charge_contract_respawn (fresh writer) or request_contract_review; NotRunning,
-           the operator's human-review decision or the daemon's requeue; AlreadyFrozen, stage_spawn.rs
-           load_freeze spawning the implementer. commands/stage/contracts/freeze_follow.rs: its REFUSED
-           constant becomes crate::host_verify::freeze::FREEZE_REFUSED_NOTE.
-        11. Disputes and releases. w6a (Wave A): dispute_budgets.rs pub const MAX_DISPUTES_PER_STAGE: u32 = 6;
-           pub fn spent_total(stage: &Stage) -> u32 (sum of spent over the five agent-filed kinds: criterion,
-           findings, contract, integrity, impact-tests; the daemon-filed FreezeRefusal kind is not summed);
-           pub enum Exhaustion { Kind { spent: u32 }, Stage { spent: u32 } };
-           pub fn exhaustion(stage, kind) -> Option<Exhaustion> (kind first, then, for every kind except
-           FreezeRefusal, spent_total >= 6); pub fn criterion_exhaustion(stage) -> Option<Exhaustion>;
-           exhausted delegates; Stage::dispute_budget_exhausted uses criterion_exhaustion;
-           Stage::max_disputes_per_stage deleted (one caller, dispute.rs exhausted_refusal);
-           pub fn dispute_budget_line(stage, kind) -> String: "Dispute budget: <total> of 6 agent-filed
-           disputes used for this stage, <k> of 3 <kind> disputes; a filing past either limit parks the
-           stage for an operator." Kind texts stay byte for byte. Stage texts: review reason "Dispute
-           budget exhausted (<n> of 6 agent-filed disputes across all kinds); decide with loom stage
-           human-review <id> (approve releases every dispute budget)"; refusal "Dispute budget exhausted
-           (<n> agent-filed disputes across all kinds; max is 6 per stage)." dispute_kinds.rs
-           exhausted_response and escalate_exhausted and dispute.rs exhausted_refusal take decision and text
-           from the Exhaustion. escalate_freeze_refusal and event_handler/freeze_refusal.rs are not
-           changed. w6b (Wave B): commands/stage/dispute_next_step.rs gains pub(super) fn
-           budget_note(stage_id: &str, kind: &DisputeKind) -> Option<String> (best effort; None on error);
-           dispute_transport.rs prints it after a filed dispute on the socket path (handle_response), the
-           relay path (send_via_relay) and the queued path (queue_dispute). review_status.rs prints
-           load_review_churn(..).budget_line(). stage.release_retry_bounds(Utc::now()) is called in
-           human_review_budgets.rs release_budgets (inside approve's update_stage closure, after
-           record_approval), in state.rs apply_reset and in skip_retry.rs apply_retry_delta.
-           ApprovalCounts gains no field. The release_budgets doc comment counter table gains three rows.
-           apply_reset also calls dispute_budgets::record_approval(stage, 0) before release_retry_bounds,
-           so loom stage reset rebases every dispute budget like approve (filed counters unchanged).
-        12. w3 (Wave B): wait_report.rs write_failure prints, for an acceptance outcome with a log,
-           verify::criteria::output::summary_head(summary) (new: summary up to the first stderr/stdout tail
-           header) then read_head_and_tail(log, 1024, 7168) under "    output (first 1024 and last 7168 of <n>
-           bytes; full log: <path>):" (whole log when it fits); past REPORT_EXCERPT_BUDGET_BYTES only the
-           summary's first line and the log path. finished_text of a failed Complete or Check run (not
-           contracts, not at_base) prints, from stage.retry.failed_runs_after(job, kind, &fingerprint) (a
-           Complete run with no failing fingerprint uses the same fixed text as the charge; a Check run with
-           none prints nothing) when it is Some(n): at n == MAX-1 (7) "Run limit: this failed
-           <completion|check> run is counted <n> of <MAX> against this stage (every failed completion
-           counts, and a check counts when its failure repeats the previous failed run's). One more counted
-           run parks the stage for an operator. Read the output above, change approach, or dispute a
-           criterion that cannot pass where completion runs." and at n >= MAX (8) "Run limit: <n> of <MAX>
-           failed runs counted; loom parks the stage for an operator. End the session." An uncounted check
-           run prints neither. child_complete.rs check_outcome returns (CriterionOutcome,
-           Option<Vec<u8>>): summary head_and_tail(text, 2048, 6016), full text as log when cut; child.rs goal
-           summary likewise. wait.rs: WaitOutcome::Pending and Poll::Waiting gain since:
-           Option<PendingSince> (pub struct PendingSince { pub queued_at: DateTime<Utc>, pub started_at:
-           Option<DateTime<Utc>> }). Pending line: "<heading>: running <elapsed> (queued <wait>), <done>
-           criteria done. The gate is still working; run the same command again to keep waiting." or
-           "<heading>: queued <elapsed>, not started yet. Run the same command again to keep waiting.",
-           then "The last finished <kind> run of this stage took <d>." when one exists (utils::format_elapsed).
-           complete_relay.rs rejected arm prints REJECTION_FILE through head_and_tail(.., 1024, 7168) plus
-           "full text: <abs path>" when cut (fallback diagnostic_first_line); pending-after-pass says how
-           long ago the run passed.
-        13. d1 (Wave A) doctrine. README.md dispute section: the sentence "Each kind has its own budget of
-           three disputes per stage." gains "and a stage files at most six agent-filed disputes across all
-           kinds (freeze-refusal, filed by loom, is outside the six and keeps its budget of three); a filing
-           past either limit sends the stage to NeedsHumanReview and every dispute command prints what is
-           left". README.md gets one new paragraph starting "**Run limits.**" (failed-run cap 8 with its
-           check-repeat rule, review cap of 4 full-change rounds with a finding open, scoped rounds not
-           counted, the Run limit notice at 7 and 8, loom stage review status prints the review budget,
-           approve and loom stage reset release all of it, loom stage retry releases the run and review
-           limits). The README command comment for loom stage review status gains the review budget.
-           skills/loom-orchestration/SKILL.md "A fourth dispute of a kind means NeedsHumanReview." becomes
-           "A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means
-           NeedsHumanReview; every dispute command prints what is left." and its completion paragraph gains
-           one sentence on the run limits (eighth counted failed completion run; fourth full-change review
-           round that leaves a finding open; scoped rounds not counted; Run limit notice at 7 and 8).
-           skills/loom-plan-writer/references/v2-contracts.md "A stage may file 3 disputes of each kind; an
-           exhausted budget sends it to human review." becomes "A stage may file 3 disputes of each kind and
-           at most six agent-filed disputes across all kinds; an exhausted budget sends it to human review,
-           and each filing prints what is left." The row first runs rg -n -i over README.md, skills, agents,
-           codex, commands, CLAUDE.md.template and AGENTS.md.template for any other sentence that states a
-           dispute, failed-run or review-round count and fixes it too (rows of skills the stage does not own
-           are reported, not edited).
-           d1 also applies two sentences of approve-and-reachable-dispute that live in files this stage edits
-           after it: skills/loom-plan-writer/SKILL.md gains reachable in the --field list and [reachable n]
-           in the label list, and the v2-contracts.md zero-test guard row names the artifacts and reachable
-           lists. SIZE CEILING: skills/loom-orchestration/SKILL.md grows here, and two tests cap it:
-           ORCHESTRATION_SKILL_MAX_BYTES in loom/src/orchestrator/signals/tests_size.rs and
-           ORCHESTRATION_SKILL_CAP in loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs (both
-           25_600 at the base). d1 sets both to the byte count wc -c prints for the file after its edit (about
-           26_000); later stages that grow the file raise them again to their own measured size.
-
-        No config key: approve releases every budget, and no operator need for another number exists.
-
-        INVARIANTS: every failed completion run is charged once to the stage-wide failed-run counter
-        whatever its fingerprint, and a failed check run is charged only when its failing fingerprint
-        (after duration normalization) equals the previous failed run's, so a check fix loop whose
-        failures change is never capped; the stored fingerprint and job id follow every failed run,
-        charged or not, so each job id is charged at most once across apply retries and daemon restarts;
-        counted review rounds are the counts_for_gate rounds harvested after review_release_at, never
-        compared by round number, and ReviewChurn.open is the length of store::open_among over the same
-        rounds, rulings and carried findings verify/review/gate.rs check reads, with no severity filter and
-        no suggestion counted, so the cap's open finding is exactly the gate's open finding and a stage
-        parks only when the fourth counted round leaves one open; the stage-wide dispute cap sums spent of
-        the agent-filed kinds only and never the daemon's freeze refusals; a park re-checks its cause on the
-        freshly loaded stage and goes through the writer-takedown path that waits while a child is active;
-        approve, reset and retry release every new counter; a freeze give-up writes its marker after at
-        most 5 failed refusal writes and its note says whether a refusal was filed; excerpts never read
-        more than head plus tail bytes of a log and never split a UTF-8 character.
-
-        Workers. Wave A rows start together (codex units, one concern each, disjoint files; astra units
-        marked algorithmically hard run at effort xhigh within the hard 1500 s Codex deadline, so at most
-        25 minutes; sol units stay near 12). Every path has one owner row: m0 sweeps held: false in
-        park_tests.rs and completion_blockers_tests.rs; c2 writes its cases in the new test files that
-        w1a and w1b own (create and declare), taking each over after that row returned. A Wave B row starts
-        when the Wave A rows it names report; a Wave C row starts when its named rows report. Codex units
-        run no fixture-backed test and no git; they compile with cargo check --manifest-path
-        loom/Cargo.toml --lib and run the scoped pure tests named in their brief. Every fix round goes to
-        a Claude worker (loom-software-engineer), never back to codex.
-        - m0-mechanical-foundation | codex terra | loom/src/handoff/schema/completion.rs,
-          loom/src/handoff/schema/completion_validate.rs, loom/src/handoff/completion/schema_tests.rs,
-          loom/src/handoff/completion/shared_tests.rs, loom/src/handoff/completion/attest_tests.rs,
-          loom/src/handoff/completion/checkpoint_tests.rs, loom/src/handoff/completion/conflict_tests.rs,
-          loom/src/handoff/generator/lookup_tests.rs, loom/src/handoff/generator/tests.rs,
-          loom/src/handoff/generator/merge_tests.rs, loom/src/status/data/completion_view/tests.rs,
-          loom/src/status/data/criteria_results_tests.rs, loom/src/status/data/collector_tests.rs,
-          loom/src/stage_service/control_block_agent_tests.rs, loom/src/stage_service/control_block_gaps.rs,
-          loom/src/orchestrator/core/loop_recovery/park_tests.rs,
-          loom/src/orchestrator/monitor/completion_blockers_tests.rs,
-          loom/src/orchestrator/core/event_handler/recover_hung_tests.rs,
-          loom/src/host_verify/apply_rejection.rs, loom/src/orchestrator/monitor/events.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/m0-mechanical-foundation.md
-        - f1b-review-churn | codex astra, algorithmically hard | loom/src/verify/review/churn.rs,
-          loom/src/verify/review/churn_tests.rs, loom/src/verify/review/mod.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/f1b-review-churn.md
-        - f2s-retry-state | codex astra, algorithmically hard | loom/src/models/stage/retry_bounds.rs,
-          loom/src/models/stage/retry_bounds_tests.rs, loom/src/models/stage/types.rs,
-          loom/src/models/stage/defaults.rs, loom/src/models/stage/mod.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/f2s-retry-state.md
-        - f3-excerpt-fingerprint | codex sol | loom/src/host_verify/run_fingerprint.rs,
-          loom/src/host_verify/run_fingerprint_tests.rs, loom/src/host_verify/excerpt.rs,
-          loom/src/host_verify/excerpt_tests.rs, loom/src/host_verify/mod.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/f3-excerpt-fingerprint.md
-        - w5-freeze-give-up | codex astra, algorithmically hard | loom/src/host_verify/apply_retry.rs,
-          loom/src/host_verify/freeze.rs, loom/src/host_verify/freeze_refuse.rs,
-          loom/src/commands/stage/contracts/freeze_follow.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w5-freeze-give-up.md
-        - w6a-dispute-cap | codex astra, algorithmically hard | loom/src/models/stage/dispute_budgets.rs,
-          loom/src/stage_service/dispute_kinds.rs, loom/src/stage_service/dispute.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w6a-dispute-cap.md
-        - d1-doctrine-budgets | codex terra | skills/loom-orchestration/SKILL.md,
-          skills/loom-plan-writer/references/v2-contracts.md, skills/loom-plan-writer/SKILL.md,
-          loom/src/orchestrator/signals/tests_size.rs,
-          loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/d1-doctrine-budgets.md
-        - f2c-charge-sites (Wave B, after m0, f2s, f3, w5) | codex astra, algorithmically hard |
-          loom/src/host_verify/churn.rs, loom/src/host_verify/apply.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/f2c-charge-sites.md
-        - w1a-monitor-detection (Wave B, after m0, f1b, f2s) | codex astra, algorithmically hard |
-          loom/src/orchestrator/monitor/completion_blockers.rs,
-          loom/src/orchestrator/monitor/review_churn_watch.rs,
-          loom/src/orchestrator/monitor/no_progress_scan_tests.rs, loom/src/orchestrator/monitor/mod.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w1a-monitor-detection.md
-        - w1b-park (Wave B, after m0, f1b, f2s) | codex astra, algorithmically hard |
-          loom/src/orchestrator/core/loop_recovery/park.rs,
-          loom/src/orchestrator/core/loop_recovery/no_progress.rs,
-          loom/src/orchestrator/core/loop_recovery/no_progress_tests.rs,
-          loom/src/orchestrator/core/loop_recovery/park_no_progress_tests.rs,
-          loom/src/orchestrator/core/loop_recovery/child_disposition.rs,
-          loom/src/orchestrator/core/loop_recovery/mod.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w1b-park.md
-        - w3-diagnostics-pending (Wave B, after f2s, f3) | codex sol | loom/src/host_verify/wait.rs,
-          loom/src/host_verify/wait_report.rs, loom/src/host_verify/tests_wait_live_log.rs,
-          loom/src/host_verify/tests_wait_criteria.rs, loom/src/host_verify/child_complete.rs,
-          loom/src/host_verify/child.rs, loom/src/verify/criteria/output.rs,
-          loom/src/commands/stage/complete_relay.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w3-diagnostics-pending.md
-        - w6b-releases-and-lines (Wave B, after f1b, f2s, w6a) | codex terra |
-          loom/src/commands/stage/human_review_budgets.rs, loom/src/commands/stage/state.rs,
-          loom/src/commands/stage/skip_retry.rs, loom/src/commands/stage/dispute_transport.rs,
-          loom/src/commands/stage/dispute_next_step.rs, loom/src/commands/stage/review_status.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/w6b-releases-and-lines.md
-        - c1-apply-freeze-tests (Wave C, after f2c, w5) | loom-software-engineer (codex runs no
-          fixture-backed test; job-directory and tick-driven fixtures) | loom/src/host_verify/tests_apply.rs,
-          loom/src/host_verify/apply_rejection_tests.rs, loom/src/orchestrator/core/host_jobs_tests.rs,
-          loom/src/commands/stage/contracts/freeze_follow_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/c1-apply-freeze-tests.md
-        - c2-monitor-park-wait-tests (Wave C, after w1a, w1b, w3) | loom-software-engineer (stage, round
-          and job-directory fixtures; tick-driven scan; after w1a and w1b return it takes over and extends the two test files they
-          created, no_progress_scan_tests.rs and park_no_progress_tests.rs) | loom/src/host_verify/tests_wait.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/c2-monitor-park-wait-tests.md
-        - c3-dispute-release-tests (Wave C, after w6a, w6b) | loom-software-engineer (daemon dispute
-          fixtures; approve, reset and retry fixtures) | loom/src/daemon/server/dispute_kinds_tests.rs,
-          loom/src/commands/stage/human_review_tests.rs, loom/src/commands/stage/state_tests.rs,
-          loom/src/commands/stage/review_status_tests.rs, loom/src/commands/stage/dispute_next_step_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/retry-bounds/c3-dispute-release-tests.md
-        Every Codex job has a hard 1500 s deadline, so an astra unit is at most 25 minutes. Chain: f1b,
-        f2s, m0 (at most 25 min) then w1a, w1b (at most 25) then c2 (about 15) then one review round
-        (about 20): at most 85 minutes.
-        Reviewers and the logic prober receive the INVARIANTS line. Contract files are frozen: no worker
-        edits loom/tests/retry_bounds_contracts.rs or loom/src/host_verify/apply_retry_contract_tests.rs.
-
-        Contract public surface (contracts are written from this before implementation):
-        - loom::host_verify::apply::apply_finished on loom/tests/host_job_fixture build_fixture (stage-a
-          Executing, owned by session-a): failed Complete jobs with fresh ids, saved through
-          loom::host_verify::store::{save_current, save_result}; loom::fs::stage_store::load_stage;
-          stage.retry.failed_runs, stage.retry.failed_runs_exhausted(),
-          loom::models::stage::MAX_FAILED_RUNS (8), loom::models::stage::RunKind; failed Check jobs
-          through the same apply_finished.
-        - loom::verify::review::churn::{review_churn, ReviewChurn, MAX_COUNTED_REVIEW_ROUNDS} over
-          loom::verify::review::store::{ReviewRound, RecordedFinding, Rulings, Carried} and
-          loom::models::review::Finding.
-        - loom::models::stage::dispute_budgets::{exhausted, record_approval, MAX_DISPUTES_PER_STAGE} and
-          Stage::dispute_budget_exhausted().
-        - The operator CLI loom stage human-review <id> --approve (built binary).
-        - loom::host_verify::excerpt::head_and_tail.
-        - In-crate: crate::host_verify::apply_retry::apply_record on a terminal Freeze JobRecord whose
-          apply-attempts job file holds 10; crate::host_verify::store::load_job_file(.., "applied");
-          crate::verify::contracts::refusal::daemon_refusal.
-
-        Doctrine this stage makes false is fixed in this stage (row d1; its README sentences go to
-        knowledge-distill): the dispute budget sentences in skills/loom-orchestration/SKILL.md and skills/loom-plan-writer/references/v2-contracts.md
-        and the Run limits paragraph; the acceptance rg criteria check the new sentences.
-
-        Before the final review: cargo fmt; a /// line is added, so run the rustdoc check; any ledgered
-        file that shrank needs LOOM_LEDGER_TIGHTEN=1 and the lowered baseline (a plan-level ratchet file).
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
-        theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory.
-
-        ORDER IN THE PLAN: after approve-and-reachable-dispute (pinned interfaces); after signal-defects (both
-        edit loom/src/orchestrator/signals/tests_size.rs); after outer-wall-closures (both edit
-        loom/src/models/stage/mod.rs and skills/loom-plan-writer/SKILL.md); after brittle-checks (both edit
-        skills/loom-plan-writer/references/v2-contracts.md).
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies:
-        [
-          approve-and-reachable-dispute,
-          signal-defects,
-          outer-wall-closures,
-          brittle-checks,
-        ]
-      working_dir: "."
-      files:
-        - "loom/src/handoff/schema/completion.rs"
-        - "loom/src/handoff/schema/completion_validate.rs"
-        - "loom/src/handoff/completion/schema_tests.rs"
-        - "loom/src/handoff/completion/shared_tests.rs"
-        - "loom/src/handoff/completion/attest_tests.rs"
-        - "loom/src/handoff/completion/checkpoint_tests.rs"
-        - "loom/src/handoff/completion/conflict_tests.rs"
-        - "loom/src/handoff/generator/lookup_tests.rs"
-        - "loom/src/handoff/generator/tests.rs"
-        - "loom/src/handoff/generator/merge_tests.rs"
-        - "loom/src/status/data/completion_view/tests.rs"
-        - "loom/src/status/data/criteria_results_tests.rs"
-        - "loom/src/status/data/collector_tests.rs"
-        - "loom/src/stage_service/control_block_agent_tests.rs"
-        - "loom/src/stage_service/control_block_gaps.rs"
-        - "loom/src/orchestrator/core/loop_recovery/park_tests.rs"
-        - "loom/src/orchestrator/monitor/completion_blockers_tests.rs"
-        - "loom/src/orchestrator/core/event_handler/recover_hung_tests.rs"
-        - "loom/src/host_verify/apply_rejection.rs"
-        - "loom/src/orchestrator/monitor/events.rs"
-        - "loom/src/verify/review/churn.rs"
-        - "loom/src/verify/review/churn_tests.rs"
-        - "loom/src/verify/review/mod.rs"
-        - "loom/src/models/stage/retry_bounds.rs"
-        - "loom/src/models/stage/retry_bounds_tests.rs"
-        - "loom/src/models/stage/types.rs"
-        - "loom/src/models/stage/defaults.rs"
-        - "loom/src/models/stage/mod.rs"
-        - "loom/src/host_verify/run_fingerprint.rs"
-        - "loom/src/host_verify/run_fingerprint_tests.rs"
-        - "loom/src/host_verify/excerpt.rs"
-        - "loom/src/host_verify/excerpt_tests.rs"
-        - "loom/src/host_verify/mod.rs"
-        - "loom/src/host_verify/apply_retry.rs"
-        - "loom/src/host_verify/freeze.rs"
-        - "loom/src/host_verify/freeze_refuse.rs"
-        - "loom/src/commands/stage/contracts/freeze_follow.rs"
-        - "loom/src/models/stage/dispute_budgets.rs"
-        - "loom/src/stage_service/dispute_kinds.rs"
-        - "loom/src/stage_service/dispute.rs"
-        - "skills/loom-orchestration/SKILL.md"
-        - "skills/loom-plan-writer/references/v2-contracts.md"
-        - "skills/loom-plan-writer/SKILL.md"
-        - "loom/src/orchestrator/signals/tests_size.rs"
-        - "loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs"
-        - "loom/src/host_verify/churn.rs"
-        - "loom/src/host_verify/apply.rs"
-        - "loom/src/orchestrator/monitor/completion_blockers.rs"
-        - "loom/src/orchestrator/monitor/no_progress_scan_tests.rs"
-        - "loom/src/orchestrator/monitor/review_churn_watch.rs"
-        - "loom/src/orchestrator/monitor/mod.rs"
-        - "loom/src/orchestrator/core/loop_recovery/park.rs"
-        - "loom/src/orchestrator/core/loop_recovery/no_progress.rs"
-        - "loom/src/orchestrator/core/loop_recovery/no_progress_tests.rs"
-        - "loom/src/orchestrator/core/loop_recovery/park_no_progress_tests.rs"
-        - "loom/src/orchestrator/core/loop_recovery/child_disposition.rs"
-        - "loom/src/orchestrator/core/loop_recovery/mod.rs"
-        - "loom/src/host_verify/wait.rs"
-        - "loom/src/host_verify/wait_report.rs"
-        - "loom/src/host_verify/tests_wait_live_log.rs"
-        - "loom/src/host_verify/tests_wait_criteria.rs"
-        - "loom/src/host_verify/child_complete.rs"
-        - "loom/src/host_verify/child.rs"
-        - "loom/src/verify/criteria/output.rs"
-        - "loom/src/commands/stage/complete_relay.rs"
-        - "loom/src/commands/stage/human_review_budgets.rs"
-        - "loom/src/commands/stage/state.rs"
-        - "loom/src/commands/stage/skip_retry.rs"
-        - "loom/src/commands/stage/dispute_transport.rs"
-        - "loom/src/commands/stage/dispute_next_step.rs"
-        - "loom/src/commands/stage/review_status.rs"
-        - "loom/src/host_verify/tests_apply.rs"
-        - "loom/src/host_verify/apply_rejection_tests.rs"
-        - "loom/src/orchestrator/core/host_jobs_tests.rs"
-        - "loom/src/commands/stage/contracts/freeze_follow_tests.rs"
-        - "loom/src/host_verify/tests_wait.rs"
-        - "loom/src/daemon/server/dispute_kinds_tests.rs"
-        - "loom/src/commands/stage/human_review_tests.rs"
-        - "loom/src/commands/stage/state_tests.rs"
-        - "loom/src/commands/stage/review_status_tests.rs"
-        - "loom/src/commands/stage/dispute_next_step_tests.rs"
-        - "loom/tests/retry_bounds_contracts.rs"
-        - "loom/src/host_verify/apply_retry_contract_tests.rs"
-      before_stage:
-        - command: "test -e loom/src/models/stage/retry_bounds.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/models/stage/retry_bounds.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/models/stage/retry_bounds.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/models/stage/retry_bounds.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- models::stage:: host_verify:: orchestrator::monitor:: orchestrator::core:: verify::review:: verify::criteria:: stage_service:: daemon::server:: commands::stage:: handoff:: status::data::"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test retry_bounds_contracts"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - 'rg -qF "seventh agent-filed dispute across all kinds" skills/loom-orchestration/SKILL.md'
-        - 'rg -qF "six agent-filed disputes across all kinds" skills/loom-plan-writer/references/v2-contracts.md'
-        - 'rg -qF "[reachable n]" skills/loom-plan-writer/SKILL.md'
-        - 'rg -qF "artifacts or reachable entry" skills/loom-plan-writer/references/v2-contracts.md'
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- orchestrator::signals::tests_size orchestrator::signals::delegation_doctrine_contract_tests"
-          timeout_secs: 900
-      artifacts:
-        - "loom/src/models/stage/retry_bounds.rs"
-        - "loom/src/host_verify/run_fingerprint.rs"
-        - "loom/src/host_verify/excerpt.rs"
-        - "loom/src/host_verify/churn.rs"
-        - "loom/src/verify/review/churn.rs"
-        - "loom/src/orchestrator/monitor/review_churn_watch.rs"
-        - "loom/src/orchestrator/core/loop_recovery/no_progress.rs"
-      reachable:
-        - symbol: charge_failed_run
-          from: apply_finished
-          description: "a failed completion run is charged to the stage's failed-run counter when the daemon applies it"
-        - symbol: charge_check
-          from: apply_finished
-          description: "a failed check run is charged to the same counter"
-        - symbol: review_churn
-          from: scan_stage
-          description: "the monitor's per-stage scan evaluates the review-round churn"
-        - symbol: review_churn
-          from: review_status
-          description: "loom stage review status prints the review budget"
-        - symbol: head_and_tail
-          from: finished_text
-          description: "a failed run's report prints head-and-tail excerpts"
-        - symbol: failing_fingerprint
-          from: finished_text
-          description: "the failed-run report warns the session on the run before the cap"
-        - symbol: release_retry_bounds
-          from: handle_approve
-          description: "approve releases the failed-run and review budgets"
-        - symbol: release_retry_bounds
-          from: apply_reset
-          description: "loom stage reset releases them"
-        - symbol: release_retry_bounds
-          from: apply_retry_delta
-          description: "loom stage retry releases them"
-        - symbol: dispute_budget_line
-          from: send_via_socket
-          description: "a filed dispute prints the remaining dispute budget on the daemon-socket path"
-        - symbol: dispute_budget_line
-          from: send_via_relay
-          description: "a filed dispute prints the remaining dispute budget on the relay path"
-      wiring: []
-      contracts:
-        - id: failed-completions-reach-cap
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "build_fixture(&[\"true\", \"false\"]) from loom/tests/host_job_fixture. Eight times: save a Failed Complete JobRecord for session-a with a fresh job id at the worktree HEAD and a JobResult whose outcomes are acceptance-0 passed and acceptance-1 failed with a summary that differs every time (\"  FAILED [criterion 1]: false\\n    exit code: 101\\n    stdout:\\n      failures: a::t<k>\\n      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in <d>s\" with k = 1 to 8 and <d> 0.52, 1.07, 2.31, 0.48, 3.90, 1.15, 0.77, 2.02); call apply_finished. After the k-th, load_stage shows stage.retry.failed_runs == k; failed_runs_exhausted() is false after the seventh and true after the eighth, and MAX_FAILED_RUNS == 8. A second fixture applies eight failed Complete jobs with the identical summary and different durations: the same counts."
-          rejects: "A completion cap that charges only when the failing fingerprint equals the previous run's (the changing failure text resets it, so a stage burns a session's 32 nonces again in every new session), or a fingerprint over the raw summary bytes, or a counter that treats each new job id as progress."
-        - id: changing-check-failures-never-capped
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: 'Same fixture. Ten Failed Check jobs (JobKind::Check, session-a, not contracts, not at_base) with fresh ids whose acceptance-1 summary names a different failing test each time ("failures: a::t1", ... "failures: a::t10"), each applied with apply_finished. After every one stage.retry.failed_runs == 0 and failed_runs_exhausted() is false. Then three Failed Check jobs with one identical summary ("failures: a::same") and different durations: failed_runs reads 0, 1, 2 after them (the first stores the fingerprint, each repeat charges). Then one Failed Complete job: failed_runs reads 3.'
-          rejects: "A cap on the total number of failed check runs, which parks a stage whose check failures keep changing, or a check counter that never charges a repeated failure."
-        - id: retried-application-charges-once
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "Same fixture. One Failed Complete job applied with apply_finished; then the job's applied marker file (store::job_dir(..)/applied) is deleted, as after a crash before the marker, and apply_finished runs again on the same record. stage.retry.failed_runs is 1 and failed_runs_job names the job id. The same sequence for a Failed Check job whose summary repeats the previous failed run's leaves failed_runs at its value after the first application (not incremented twice)."
-          rejects: "A charge without the job-id guard that counts a retried application of the same job twice, or a guard stored only for charged runs, which lets a retried uncounted check run count on its second application."
-        - id: review-rounds-reach-cap
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "Four well-formed unscoped ReviewRound values numbered 1 to 4, harvested one minute apart, each with two new major findings (ids F-<round>-1 and F-<round>-2) and empty resolved lists; Rulings::default(), Carried::default(), released_at None. review_churn returns counted 4, open 8, rounds [1, 2, 3, 4], exhausted() true, and MAX_COUNTED_REVIEW_ROUNDS == 4. With only rounds 1 to 3, counted is 3 and exhausted() is false. Four counted rounds where round 4 resolves every finding of rounds 1 to 3 and raises none: open 0, exhausted() false. In every case open equals the length of verify::review::store::open_among over the same rounds, rulings and carried findings."
-          rejects: "A review counter that parks after three rounds, parks on the fourth round with nothing open, compares open findings between rounds (the dropped streak rule), or counts open findings by a second rule that can disagree with the review gate's open_among."
-        - id: scoped-rounds-do-not-count
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "Rounds numbered 1 to 6 where rounds 2, 4 and 5 are scoped (scope Some of one file) and rounds 1, 3 and 6 are unscoped, each raising one major finding; released_at None: review_churn returns counted 3, rounds [1, 3, 6], exhausted() false. Add an unscoped round 7: counted 4, rounds [1, 3, 6, 7], exhausted() true (open findings remain). The same seven rounds with released_at set between round 3 and round 6 give counted 2, rounds [6, 7], exhausted() false. A malformed unscoped round (malformed Some, no findings) never counts."
-          rejects: "A counter keyed on the highest round number or on the number of recorded rounds, which scoped rounds advance, or one that ignores released_at after approve."
-        - id: stage-wide-dispute-cap
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "A Stage (Default) with dispute_count 2, tally.finding_disputes 2, tally.contract_disputes 1 and tally.freeze_refusal_disputes 3: exhausted(&stage, &DisputeKind::ImpactTests{..}) is false and stage.dispute_budget_exhausted() is false (five agent-filed; the freeze refusals are not summed). Set tally.contract_disputes to 2 (six agent-filed, no kind at 3): exhausted for ImpactTests is true and dispute_budget_exhausted() is true; MAX_DISPUTES_PER_STAGE == 6; exhausted(&stage, &DisputeKind::FreezeRefusal{..}) is decided by its own count of 3 alone (true here), and with freeze_refusal_disputes 1 it is false while the six agent-filed disputes stand. Then record_approval(&mut stage, 0): exhausted for ImpactTests and dispute_budget_exhausted() are both false while the filed counters still read 2, 2, 2."
-          rejects: "A cap checked per kind only, added to the plan v2 kinds path while the criterion path (dispute_budget_exhausted) still allows a seventh filing, one that sums the daemon's freeze refusals into the agent's total, or one summed over filed counters so approve never releases it."
-        - id: approve-releases-retry-bounds
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "build_fixture; save stage-a as NeedsHumanReview with session None, retry.failed_runs 6, a fingerprint and job set, review_release_at None; mark session-a's record terminal so no live worker or pending host job remains. Run the built loom binary as the operator (no LOOM_SESSION_ID; current dir the repository root holding .loom/work; HOME and XDG_RUNTIME_DIR from the fixture): stage human-review stage-a --approve. It exits 0; load_stage shows failed_runs 0, no fingerprint, review_release_at set, status Queued."
-          rejects: "An approve that zeroes the existing counters but leaves the new failed-run and review budgets spent, so the fresh session is parked again by its first failure."
-        - id: excerpt-keeps-head-and-tail
-          file: loom/tests/retry_bounds_contracts.rs
-          scenario: "A 40,000-byte text: first line FIRST-LINE, 2,000 filler lines containing the multi-byte character é placed so that byte offsets 1024 and len-7168 fall inside it, last line LAST-ASSERTION left == right. head_and_tail(text, 1024, 7168) does not panic, contains FIRST-LINE and LAST-ASSERTION, contains bytes omitted with a number, and is at most 1024 + 7168 + 64 bytes; a 100-byte text is returned unchanged."
-          rejects: "A head-only truncation (truncate_to_byte_limit) that drops the final assertion line, or byte slicing that panics on a multi-byte boundary."
-        - id: freeze-give-up-reports-filed-refusal
-          file: loom/src/host_verify/apply_retry_contract_tests.rs
-          scenario: 'In-crate. Stage Executing owned by a Contract session (session file saved, stage.session set), no freeze record, a terminal Passed Freeze JobRecord with submission_order 1 saved under the stage''s job directory and its apply-attempts job file holding 10. apply_record runs once. The applied marker starts with "refused the contract run" and daemon_refusal(work_dir, stage) is Some with job_origin.job_id equal to the record id.'
-          rejects: "A give_up that files the refusal but still writes an apply failed: marker, which the freeze follow reports as the daemon filing nothing."
-        - id: freeze-give-up-bounded
-          file: loom/src/host_verify/apply_retry_contract_tests.rs
-          scenario: 'Same setup, but the stage''s refusal directory path (verify::contracts::refusal refusal_dir) is occupied by a regular file so record_job_refusal fails. apply_record runs four times: no applied marker. A fifth run writes a marker starting with "apply failed:" and containing "refusal could not be recorded". A sixth run returns without changing the marker.'
-          rejects: "A give_up that returns the refusal-write error before writing any marker, so the job is retried on every tick forever."
-      harness: []
-    - id: minor-findings-and-check-timing
-      name: "A minor finding is a suggestion; loom check reads the review rounds fail closed"
-      summary: >-
-        A review finding marked exactly minor is recorded as a [minor] suggestion and no longer blocks
-        completion; every other severity still blocks. loom check refuses a full run when the review-round
-        store cannot be read instead of allowing it, in standard and integration-verify stages, and a round
-        of only minor suggestions never counts toward the review-round cap.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 1800
-      description: |
-        Plan: PLAN-loom-priority-fixes, item 14. Briefs: doc/plans/briefs/loom-priority-fixes/minor-findings-and-check-timing/.
-        Depends on retry-bounds, which creates loom/src/verify/review/churn.rs (pub const MAX_COUNTED_REVIEW_ROUNDS: u32 = 4;
-        pub struct ReviewChurn { pub counted: u32, pub open: usize, pub rounds: Vec<u32> } with exhausted() =
-        counted >= 4 && open > 0; pub fn load_review_churn(work_dir: &Path, stage_id: &str, released_at:
-        Option<DateTime<Utc>>) -> Result<ReviewChurn>). This stage never edits churn.rs.
-
-        GOAL. (1) The review gate blocks on every severity, so a minor nit costs a fix round and a re-review.
-        (2) loom check reads the review-round store with unwrap_or(false) (standard stage, round_recorded) and
-        with Ok(false) plus unwrap_or_default() (integration-verify, iv_review_refusal), so a damaged store lets
-        a second full gate run. Contracts and integration-verify stay mandatory; both timing rules stay;
-        selections stay refused while a worker is out in a standard stage, exactly as at HEAD.
-
-        DESIGN.
-        1. loom/src/verify/review/report.rs: pub const MINOR_PREFIX: &str = "[minor] "; fn minor_suggestion(file:
-           String, line: u32, claim: &str) -> Suggestion { file: Some(file), line: Some(line), text:
-           format!("{MINOR_PREFIX}{claim}") }. parse_finding, valid branch: severity =
-           string_field(object, "severity")?.unwrap_or_default().trim().to_ascii_lowercase(); exactly "minor"
-           pushes minor_suggestion(file, line.unwrap_or_default(), &claim) and returns Ok(()); "critical" and
-           "major" keep their value; everything else (missing, empty, unknown) is "unspecified" and stays a
-           finding. The invalid branch (no scenario or rule) is unchanged. The inline mod tests of report.rs moves
-           to report_tests.rs (#[cfg(test)] #[path = "report_tests.rs"] mod tests;). Gate, store, review status,
-           dispute admission, carried findings, run evidence and the cap need no edit: a minor finding never
-           reaches them. Records written before the change that hold a minor finding keep blocking.
-        2. loom/src/orchestrator/signals/v2_section_review.rs append_review_gate: the gate sentence reads
-           "`loom stage complete` fails until the latest review round matches the current state of the worktree
-           and no finding is open. A `minor` finding is recorded as a `[minor]` suggestion and never blocks;
-           every other finding blocks, one whose severity is missing or unknown (`unspecified`) included.
-           Suggestions never block." REVIEW_ORDER and IV_REVIEW_ORDER_NOTE stay byte-identical.
-        3. loom/src/commands/verify_timing.rs: fn rounds_refusal(work_dir: &Path, stage_id: &str) -> Option<String>
-           replaces round_recorded and is called where it was: match store::has_unscoped_round(..): Ok(false) None;
-           Ok(true) the existing "a review round is recorded for stage" text byte for byte; Err(error)
-           Some(unreadable_text(stage_id, &error)). fn unreadable_text(stage_id: &str, error: &anyhow::Error) ->
-           String = "loom check refused: the review rounds of stage '{stage_id}' cannot be read ({reason}), so loom
-           cannot tell whether this tree already had its one full gate. loom stage review status {stage_id} shows
-           the same error; if the record is damaged, rerun with --force." with reason =
-           crate::utils::text::single_line(&format!("{error:#}")). iv_review_refusal keeps the gate::covers early
-           return; has_unscoped_round Ok(false) keeps the no-round text, Err gives unreadable_text, Ok(true)
-           continues; store::open_findings Err gives unreadable_text instead of unwrap_or_default(). refusal's
-           structure and every selection rule stay as at HEAD. The read is the existing store reader (canonicalize,
-           read_dir with NotFound meaning no rounds, O_RDONLY read_bounded): no lock, creates nothing, and reviews
-           is a sandbox state read directory. Rewrite the module doc with the rule and the fail-closed read, and
-           delete the sentence "An unreadable round store refuses nothing, as round_recorded does."
-        4. Doctrine sentences this stage makes false, replaced with the exact text in the signal-and-doctrine
-           brief: agents/loom-code-reviewer.md (severity line), skills/loom-orchestration/SKILL.md item 3 (file
-           must not grow: retry-bounds set its two size caps, in tests_size.rs and
-           delegation_doctrine_contract_tests.rs, to its measured size), skills/loom-plan-writer/references/
-           v2-contracts.md (Review gate bullet), skills/loom-code-review/SKILL.md (Review protocol bullet).
-           README.md, codex/ and doc/loom/knowledge state no all-severity rule and are not edited.
-        5. Agreement with the review-round cap: unit tests in loom/src/verify/review/gate_tests.rs,
-           four_minor_only_rounds_never_exhaust_the_review_cap_and_the_gate_passes and
-           one_open_major_exhausts_the_cap_after_four_rounds, plus the contract
-           minor-only-rounds-never-exhaust-the-review-cap. A counted round is one with counts_for_gate() true
-           (well-formed, unscoped); open is store::open_among over the inputs gate::check reads.
-
-        PUBLIC SURFACE (frozen contracts target only these):
-        loom::verify::review::report::{parse_review, Suggestion, ParsedReview},
-        loom::verify::review::gate::check(&Stage, &Path, &ChangeFingerprint) -> anyhow::Result<()>,
-        loom::verify::review::store::{write_round, finding_id, open_findings, ReviewRound, RecordedFinding, RECORD_VERSION},
-        loom::verify::review::fingerprint::fingerprint_from,
-        loom::verify::review::churn::{load_review_churn, ReviewChurn} (from retry-bounds),
-        and the built loom check command through loom/tests/host_job_fixture (rounds written as
-        reviews/<stage>/round-<n>.json), exit 3 for a refusal.
-
-        INVARIANTS: a review finding blocks completion unless its severity, trimmed and ASCII-lowercased, is
-        exactly `minor`, and that case never reaches the findings list: the harvest records it as a `[minor]`
-        suggestion, so the gate keeps blocking on every open finding, and a missing, empty or unknown severity
-        stays `unspecified` and blocks, own or carried; closing by a later `resolved` or a ruling is unchanged for
-        every severity; a record written before the change that holds a `minor` finding still blocks; a full
-        `loom check` from a standard stage's lead session is refused while a non-reviewer worker it started is out
-        (every selection but `--at-base`) or, for a full check, once a well-formed unscoped review round is
-        recorded; an integration-verify full check is refused while a worker or reviewer is out, before an
-        unscoped round, or while a finding is open; every refusal that reads the round store fails closed (an
-        unreadable store refuses a full check with the read error and `--force`), and that read takes no lock and
-        creates nothing; nothing else refuses (`--static`, `--force` and joined requests never are); a round of
-        only `[minor]` suggestions counts as a round for the review-round cap but leaves no open finding, so four
-        such rounds never exhaust ReviewChurn and one `major` left open does; contracts and integration-verify
-        stay mandatory.
-
-        WORKERS (briefs under doc/plans/briefs/loom-priority-fixes/minor-findings-and-check-timing/; the
-        orchestrator resolves each brief to an absolute path inside the stage worktree for codex). Unit ids are
-        the worker names.
-        minor-demotion | codex astra, algorithmically hard (effort xhigh) | loom/src/verify/review/report.rs, loom/src/verify/review/report_tests.rs | minor-demotion.md | starts first
-        fail-closed-reads | codex astra, algorithmically hard (effort xhigh) | loom/src/commands/verify_timing.rs, loom/src/commands/verify_timing_tests.rs, loom/src/commands/verify_timing_iv_tests.rs | fail-closed-reads.md | starts first
-        signal-and-doctrine | codex terra, effort medium | loom/src/orchestrator/signals/v2_section_review.rs, loom/src/orchestrator/signals/v2_section_tests.rs, agents/loom-code-reviewer.md, skills/loom-orchestration/SKILL.md, skills/loom-plan-writer/references/v2-contracts.md, skills/loom-code-review/SKILL.md | signal-and-doctrine.md | starts first
-        harvest-and-cap-tests | loom-software-engineer (sonnet; git-worktree and transcript fixtures a codex unit cannot run) | loom/src/commands/hook/review_harvest_tests.rs, loom/src/verify/review/gate_tests.rs | harvest-and-cap-tests.md | after minor-demotion returns and cargo check passes
-        Contract files (frozen before implementation, never edited by workers): loom/tests/review_severity_contracts.rs,
-        loom/tests/check_timing_rule_contracts.rs, loom/tests/review_cap_agreement_contracts.rs.
-        Codex runs only a compile check and the unit's scoped lib tests (no fixtures); the orchestrator runs each
-        unit's tests after it returns. The integration-verify test that builds a round with parse_review passes
-        only after minor-demotion returns. Every failing test or review finding in code a unit wrote goes to
-        loom-software-engineer (sonnet), never back to codex.
-
-        PLANNED EDITS OF PINNED TESTS. review_harvest_tests.rs REVIEW_ALT severity minor becomes major (used by
-        review_harvest_dedupe_tests.rs and harvest_prefers_the_handback_over_a_disagreeing_final_text);
-        v2_section_tests.rs review_gate_block_carries_block_e_verbatim asserts the new gate sentence instead of
-        "Every finding blocks completion"; report.rs inline tests move unchanged to report_tests.rs. Unchanged and
-        must pass: verify_timing_tests.rs a_worker_out_refuses_every_selection_but_at_base,
-        a_recorded_round_refuses_a_full_check_only, a_scoped_round_does_not_refuse_a_full_check,
-        force_passes_both_refusals; every verify_timing_iv_tests.rs case; loom/tests/check_timing_contracts.rs;
-        gate_tests.rs carried_json (an old minor record still blocks); run_evidence_tests.rs; tests_size.rs;
-        allocation_contract_tests.rs; tests_doctrine_v2.rs; token_optimization_contracts.rs.
-
-        NOT IN THIS STAGE. The writer-guard relaxation for selections, optional contracts, optional
-        integration-verify, the completion review sweep, the integration-verify prefix rewrite, aggregated-wiring
-        rename handling and CodeReviewConfig removal. Run cargo fmt before the final review round. Doc comment
-        lines are added to verify_timing.rs and report.rs, so run the rustdoc check.
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report theirs
-        to you); record a stale-knowledge memory for any knowledge entry that states all-severity blocking or
-        says an unreadable round store refuses nothing; never loom knowledge (implementation stage); never
-        Claude Code auto-memory.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: [retry-bounds]
-      working_dir: "."
-      files:
-        - "loom/src/verify/review/report.rs"
-        - "loom/src/verify/review/report_tests.rs"
-        - "loom/src/commands/verify_timing.rs"
-        - "loom/src/commands/verify_timing_tests.rs"
-        - "loom/src/commands/verify_timing_iv_tests.rs"
-        - "loom/src/orchestrator/signals/v2_section_review.rs"
-        - "loom/src/orchestrator/signals/v2_section_tests.rs"
-        - "loom/src/commands/hook/review_harvest_tests.rs"
-        - "loom/src/verify/review/gate_tests.rs"
-        - "agents/loom-code-reviewer.md"
-        - "skills/loom-orchestration/SKILL.md"
-        - "skills/loom-plan-writer/references/v2-contracts.md"
-        - "skills/loom-code-review/SKILL.md"
-        - "loom/tests/review_severity_contracts.rs"
-        - "loom/tests/check_timing_rule_contracts.rs"
-        - "loom/tests/review_cap_agreement_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/verify/review/report_tests.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/verify/review/report_tests.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/verify/review/report_tests.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/verify/review/report_tests.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::review::report verify::review::gate commands::hook::review_harvest commands::verify::timing orchestrator::signals::v2_section orchestrator::signals::tests_size orchestrator::signals::delegation_doctrine_contract_tests orchestrator::signals::tests_doctrine_v2 orchestrator::signals::allocation_contract_tests"
-          timeout_secs: 1500
-        - command: "cargo test --manifest-path loom/Cargo.toml --test review_severity_contracts --test check_timing_rule_contracts --test review_cap_agreement_contracts --test check_timing_contracts --test token_optimization_contracts"
-          timeout_secs: 1500
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - "rg -qF 'cannot be read' loom/src/commands/verify_timing.rs"
-        - "rg -qF '[minor]' agents/loom-code-reviewer.md"
-        - "rg -qF '[minor]' skills/loom-orchestration/SKILL.md"
-        - "rg -qF '[minor]' skills/loom-plan-writer/references/v2-contracts.md"
-        - "rg -qF '[minor]' skills/loom-code-review/SKILL.md"
-      artifacts:
-        - "loom/src/verify/review/report_tests.rs"
-        - "loom/tests/review_severity_contracts.rs"
-        - "loom/tests/check_timing_rule_contracts.rs"
-        - "loom/tests/review_cap_agreement_contracts.rs"
-      reachable:
-        - symbol: minor_suggestion
-          from: parse_review
-          description: "a minor finding in a loom-review block is recorded as a [minor] suggestion, never a finding"
-        - symbol: rounds_refusal
-          from: request_or_wait
-          description: "a standard stage's full loom check reads the round store and fails closed on an unreadable one"
-        - symbol: unreadable_text
-          from: request_or_wait
-          description: "an unreadable round store refuses a full check with the read error and --force in both stage kinds"
-      wiring: []
-      contracts:
-        - id: minor-finding-becomes-a-suggestion
-          file: loom/tests/review_severity_contracts.rs
-          scenario: "parse_review over a loom-review block holding three findings, each with a file, line, claim and scenario: a.rs line 1 severity major, b.rs line 9 severity minor claim b() ignores errors, c.rs line 3 severity ' Minor '. ParsedReview.findings holds only the a.rs finding; suggestions holds two entries whose text starts '[minor] ', carries the claim, and keeps file b.rs line 9 and file c.rs line 3. A Stage s1 (plan_version 2, Standard) in a TempDir work dir with current = fingerprint_from('base', [('a.rs', fn a() {} bytes)]): write_round records round 1 at that fingerprint holding the parsed findings with ids store::finding_id(1, k); gate::check(&stage, work_dir, &current) is Err, its message contains F-1-1 and not the text b() ignores errors. A round 2 at the same fingerprint holding the findings of a block with only the minor finding (none) and resolving F-1-1 makes gate::check Ok."
-          rejects: "An implementation that keeps the minor finding in the findings list and filters it out in the gate, or one that drops a minor finding without recording a suggestion."
-        - id: unknown-severity-blocks
-          file: loom/tests/review_severity_contracts.rs
-          scenario: "parse_review over one valid finding per severity: absent, empty string, trivial, urgent, critical, major, minor, ' MINOR ' and Minor. The first four give one finding with severity unspecified, critical and major give findings with those severities, and the last three give no finding and one suggestion starting '[minor] '. For each of the first six, a Stage in its own TempDir with a round at one fingerprint holding that finding: gate::check is Err naming the finding id."
-          rejects: "An implementation that treats every severity other than critical and major as advisory, so an unspecified, empty or unknown severity passes the gate, or one that compares minor case-sensitively without trimming."
-        - id: full-check-timing-fails-closed
-          file: loom/tests/check_timing_rule_contracts.rs
-          scenario: "Fixtures from loom/tests/host_job_fixture build_fixture([true]) run the built loom check stage-a from the stage session; requested means exit 0 and stdout starting Host job: requested (check, ; refused means exit 3 and no .req ticket written. (a) Standard stage, no round: requested. (b) Standard, one unscoped well-formed round recorded: refused, stderr contains a review round is recorded; loom check stage-a --criterion 0 is requested; with --force the full check is requested. (c) Standard, reviews/stage-a/round-1.json holding the single character {: refused, stderr contains cannot be read and --force; --criterion 0 is requested; with --force the full check is requested. (d) IntegrationVerify with plan_version 2 and no round: refused. (e) IntegrationVerify with one unscoped round holding no finding (the harvest of a block whose only finding was minor): requested. (f) IntegrationVerify with one unscoped round holding a major finding: refused, stderr names its id. (g) IntegrationVerify with the invalid round-1.json: refused, stderr contains cannot be read. (h) IntegrationVerify with a clean round and a loom-code-reviewer start row without a stop: refused. (i) Standard stage with no round and a loom-software-engineer start row without a stop: refused, stderr names loom-software-engineer and its agent id, and loom check stage-a --criterion 0 is refused too; IntegrationVerify with a clean round and the same start row: refused, and loom check stage-a --criterion 0 is requested."
-          rejects: "An implementation that keeps unwrap_or(false) so an unreadable round store lets a second full gate run, lets either integration-verify read fail open, drops the standard round refusal or the integration-verify round, reviewer or finding refusals, takes a lock or creates a directory to read the rounds, or changes which selections a worker out refuses."
-        - id: minor-only-rounds-never-exhaust-the-review-cap
-          file: loom/tests/review_cap_agreement_contracts.rs
-          scenario: "A Stage s1 (plan_version 2, Standard) in a TempDir work dir, current = fingerprint_from('base', [('a.rs', fn a() {} bytes)]). For k in 1..=4, parse_review over a loom-review block whose only finding is b.rs line k with a scenario and severity minor (k=2 written Minor, k=3 written ' minor '), then write_round of round k, well-formed and unscoped at that fingerprint, holding the parsed findings (none), resolved and unresolved. After round 4: load_review_churn(work_dir, 's1', None) gives counted 4, open 0, exhausted() false; store::open_findings is empty; gate::check(&stage, work_dir, &current) is Ok. The same four rounds where round 2's block also holds a major finding a.rs line 1 that no later round resolves: counted 4, open 1, exhausted() true, gate::check is Err naming F-2-1."
-          rejects: "An implementation that counts a minor suggestion as an open finding, or computes the cap's open count with its own severity filter instead of the gate's open_among, so the cap and the gate disagree."
-      harness: []
-    - id: subagent-handback
-      name: "A recorded SubagentHandback ends the watch with success"
-      summary: >-
-        A Claude worker that handed back through SubagentHandback but whose SubagentStop never arrived is
-        recognised as finished by the owned watch and by subagents list and harvest, instead of exiting 6 as
-        hung.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Plan reference: PLAN-loom-priority-fixes, stage subagent-handback. Part 1 of 2: the recognizer, the
-        watch and the classifier. The consumers of the start ledger, the daemon hold-off
-        and the review-harvest fallback are stage subagent-handback-consumers, which depends on this stage.
-        Full design: doc/plans/briefs/loom-priority-fixes/subagent-handback/stage.md.
-
-        BEHAVIOUR TO BUILD
-        1. New loom/src/agent_state/handback.rs, re-exported from agent_state/mod.rs, all pub(crate):
-        is_handback_block(&Value) -> bool and handback_message(&Value) -> Option<String> (moved verbatim from
-        commands/hook/review_transcript.rs, which imports them); handed_back(&[Value]) -> bool;
-        handback_report(&[Value]) -> Option<String>; transcript_handed_back(&Path) -> bool (reads the 512 KiB tail
-        through transcript_tail::read_tail_entries, which becomes pub(super); any I/O error is false).
-        2. handed_back rule: only rows of type assistant or user are conversation rows. Find the LAST assistant row
-        with a tool_use block named SubagentHandback and keep its id; none means false; a handback in a user row
-        never counts. Every later conversation row must be a user row whose content is a non-empty array of only
-        tool_result blocks with that tool_use_id and no is_error true, or an assistant row with no tool_use block;
-        any other later row means false. Nothing after the call means true. handback_report is the message of that
-        call when handed_back holds and the message is not blank, else None.
-        3. commands/subagents/wait/stall.rs detect (signature unchanged): for a ClaudeSubagent identity return
-        Some(WorkerOutcome::Succeeded) when transcript_handed_back(transcript_path), before claude_stall. Doc comments
-        updated, including the outcome_from_index doc in wait/evidence.rs (code unchanged).
-        4. commands/subagents/classify.rs analyze_with_evidence_at_ceiling: state is Done when handed_back(&entries);
-        final_report is handback_report(&entries).or_else(|| final_report_for(state, last)); apply_evidence still runs
-        afterwards. A blank handback message gives Done with no report.
-        5. The waiting doctrine this behaviour makes true (CLAUDE.md.template Rule 6, the orchestration skill's
-        "Checking on subagents" block, three skill references, their pins and size ceilings) is written by stage
-        subagent-handback-consumers, the last stage of this plan that edits those files.
-
-        PUBLIC SURFACE THE CONTRACTS CALL (loom/tests/subagent_handback_wait_contracts.rs, built CLI only):
-        loom subagents watch --worker claude:<agent-id> --timeout N --stall-secs N exit codes 0, 2 and 6.
-        Workers, ownership and briefs under doc/plans/briefs/loom-priority-fixes/subagent-handback/:
-        recognizer (codex sol): handback.rs, mod.rs, transcript_tail.rs, review_transcript.rs, wait/stall.rs,
-        wait/evidence.rs, classify.rs. Brief .../recognizer.md.
-        unit-tests (codex terra, after recognizer): handback_tests.rs, wait/stall_tests.rs, wait/engine_tests.rs,
-        classify_handback_tests.rs. Brief .../unit-tests.md.
-        ORDER: recognizer; unit-tests after recognizer; the main agent compiles
-        (cargo check --lib --tests) and runs the scoped tests; a fix round goes to fresh loom-software-engineer
-        spawns (never back to Codex); then one review round.
-
-        FROZEN CONTRACT FILE (read-only for every worker): loom/tests/subagent_handback_wait_contracts.rs.
-
-        INVARIANTS: a transcript is terminal-by-handback only when its last assistant SubagentHandback call is
-        followed by nothing but its own non-error tool result and tool-free assistant rows; any later user message
-        or assistant tool call makes it non-terminal again and the unchanged stall rules apply; a lifecycle Failed,
-        Cancelled or Succeeded outcome is never checked against the transcript, and a stalled sibling still ends the
-        wait with exit 6 whatever the handed-back worker's age; the watch and the classifier use one rule, so list,
-        harvest and watch never disagree about whether a worker finished; an unreadable, torn or unproven transcript
-        is false, never success.
-
-        REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: handback.rs is the only parser
-        of the SubagentHandback block shape in agent_state and commands/subagents (plan_session/transcript keeps its
-        own planner-side parser); is_handback_block and handback_message are moved not copied;
-        review_harvest_tests.rs passes unchanged; every file in files: is in the diff or was read.
-
-        SURFACES THAT RESTATE THE CHANGED BEHAVIOUR: the waiting doctrine (item 5) belongs to
-        subagent-handback-consumers. Reported, not edited here: doc/loom/knowledge
-        mistakes/subagent-liveness-and-watch.md and patterns/subagent-hierarchy.md describe the pre-fix hung exit.
-
-        MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
-        (implementation stage); NEVER auto-memory. Record a stale-knowledge note for the two knowledge files above.
-
-        ESTIMATE: about 55 minutes on the slowest chain (contract session 10, recognizer 15, unit-tests 10, scoped
-        runs 5, review and fixes 15), 220,000 tokens.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: [signal-defects]
-      working_dir: "."
-      files:
-        - "loom/src/agent_state/handback.rs"
-        - "loom/src/agent_state/handback_tests.rs"
-        - "loom/src/agent_state/mod.rs"
-        - "loom/src/agent_state/transcript_tail.rs"
-        - "loom/src/commands/hook/review_transcript.rs"
-        - "loom/src/commands/subagents/wait/stall.rs"
-        - "loom/src/commands/subagents/wait/stall_tests.rs"
-        - "loom/src/commands/subagents/wait/engine_tests.rs"
-        - "loom/src/commands/subagents/wait/evidence.rs"
-        - "loom/src/commands/subagents/classify.rs"
-        - "loom/src/commands/subagents/classify_handback_tests.rs"
-        - "loom/tests/subagent_handback_wait_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/agent_state/handback.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/agent_state/handback.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/agent_state/handback.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/agent_state/handback.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- agent_state:: commands::subagents::wait:: commands::subagents::classify commands::hook::review_harvest commands::hook::review_transcript"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test subagent_handback_wait_contracts"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - "rg -qF transcript_handed_back loom/src/commands/subagents/wait/stall.rs"
-        - "rg -qF handback_report loom/src/commands/subagents/classify.rs"
-      artifacts:
-        - "loom/src/agent_state/handback.rs"
-        - "loom/tests/subagent_handback_wait_contracts.rs"
-      reachable:
-        - symbol: transcript_handed_back
-          from: outcome_from_index
-          description: "the watch asks the recognizer for every worker the lifecycle index calls Active"
-        - symbol: handback_report
-          from: analyze_with_evidence_at_ceiling
-          description: "subagents list and harvest read a handed-back worker as done with its report"
-        - symbol: is_handback_block
-          from: reviewer_review
-          description: "the reviewer harvest uses the one shared block parser after the move"
-      wiring: []
-      contracts:
-        - id: handback-without-stop-ends-in-success
-          file: loom/tests/subagent_handback_wait_contracts.rs
-          scenario: "one Claude worker whose agent transcript copies rows 11 to 14 of the fixture loom/tests/fixtures/plan_session/transcripts/p1-resume-agent-1.jsonl (api-request, assistant tool_use SubagentHandback, user tool_result, attachment), file mtime one hour old, a SubagentStart row and no SubagentStop row; loom subagents watch --worker claude:<agent> --timeout 20 --stall-secs 1; reads the terminal event"
-          rejects: "an implementation that recognises the handback only when it is the last row (the trailing tool result and bookkeeping rows hide it), one that keeps requiring SubagentStop, or one that still exits 6 once the transcript is older than the stall budget"
-        - id: handback-with-stalled-sibling-exits-6
-          file: loom/tests/subagent_handback_wait_contracts.rs
-          scenario: "worker-a as above (handed back, old) beside worker-b whose transcript ends on an old assistant text row with no handback; watch both with --stall-secs 1; reads exit code and terminal detail"
-          rejects: "a recogniser that marks the whole wait successful, or that lets a handed-back worker hide a stalled sibling: the exit must be 6 and the detail must name claude:worker-b and not claude:worker-a"
-        - id: handback-then-resume-is-not-terminal
-          file: loom/tests/subagent_handback_wait_contracts.rs
-          scenario: "the handed-back transcript of the first contract, then a user text row (a resume message) appended with a fresh mtime; watch with --stall-secs 7200 --timeout 2"
-          rejects: "treating any handback ever recorded as terminal: the exit must be 2 (deadline), not 0"
-      harness: []
-    - id: dead-hooks-removal
-      name: "Delete the invisible hooks and loom context; make skill-trigger.sh cheap and precise (Option B)"
-      summary: >-
-        Removes commit-guard.sh, learning-validator.sh, the two invisible post-tool-use notices, the
-        dead Codex apply_patch PostToolUse registration and loom context. The one real check of
-        commit-guard.sh, a contract writer stopping before its freeze, moves into loom hook idle-stop as
-        a block. Installed registrations and retired script files are cleaned on install. The skills
-        mechanism stays whole and skill-trigger.sh follows Option B of report 5.5: it spawns project-types
-        only after a keyword hit and the ledger lookup only after a skill qualifies, a failed lookup no
-        longer suppresses a match (bug #10), a single word never qualifies a skill by itself (a phrase,
-        two independent hits, or one name hit beside the skill's own repository marker do), 193 everyday
-        single-word triggers leave 52 skills, and the hint is one line per skill with its SKILL.md path.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
-        knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
-        left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
-
-        Implement proposal Section 2 item 8, item 11 (apply_patch post part), 6.3 items 1-4, the loom
-        context removal of the cli-consolidation design, and Option B of report 5.5 for
-        skill-trigger.sh (gated subprocesses and the ordering defect of bug #10, single words score 1,
-        the trigger purge, the one-line hint with the installed path). Full design, the table of sentences made false, the counts recomputed from HEAD
-        and the planned edits of every pinned test are in
-        doc/plans/briefs/loom-priority-fixes/dead-hooks-removal/stage.md; read it first.
-
-        OWNER DECISION: the skills mechanism stays whole. Every skill, the loom-skills loader, the
-        loom-skill-catalog root, skill-trigger.sh, _skill_tokens.py, _bounded_input.py, the keyword
-        index (loom/src/skills/keyword_index*), loom skill-index, loom hook project-types and the
-        capsule's Python interpreter wrapping stay, with their registrations and tests. Claude and Codex
-        UserPromptSubmit keep their two handlers each. Nothing here relaxes a guard: prefer-modern-tools,
-        poll-guard, subagent-verify-guard, no-preexisting-failures.sh and read-guard.sh stay registered
-        and untouched, so PRE_TOOL_HOOKS keeps 42 rows and the built-in guard names keep 10.
-
-        Decisions (settled):
-        1. Registrations. Claude Stop keeps only loom-relay-stop.sh; UserPromptSubmit is unchanged
-           (skill-trigger.sh, user-prompt-context.sh). Codex: the PostToolUse entry
-           (codex-apply-patch.sh post) is deleted, and merge_hooks drops an event key that this merge
-           emptied (never a user's own array); UserPromptSubmit keeps its two handlers. Stale installed
-           registrations leave by the existing path-prefix ownership; no ownership.rs edit.
-        2. Install prunes RETIRED_HOOK_ASSETS (commit-guard.sh, learning-validator.sh) from the hooks
-           directory of both agents: exact names only, a regular file or a symlink (unlinked as a link),
-           never a directory, never a name of LOOM_HOOKS. skill-keywords.json is a live file and stays.
-        3. loom hook idle-stop blocks a Contract session of an Executing stage that names it, while no
-           freeze record exists (an unreadable record counts as frozen), with two reason texts (plain
-           and freeze-refused), through the same marker, lock, budget (MAX_IDLE_STOP_BLOCKS) and
-           once-per-tool-call rule as a stage session. StopFacts, decide and the frozen
-           idle_stop_contract_tests.rs keep their signatures. Precondition checked: the contract writer
-           is the stage's session on an Executing stage (status/attention_model.rs is_contract_phase,
-           stage_service/contracts.rs admit).
-        4. HookEvent::Stop leaves the enum (7 session events); hooks/events.rs and its other writers stay.
-        5. loom context goes (commands/context/, Commands::Context, ContextCommands, dispatch_context, the
-           "context" entries of main.rs). loom skill-index and loom hook project-types stay.
-        6. post-tool-use.sh loses _loom_bash_output_notice and remind_memory_capture.
-        7. skill-trigger.sh main() (bug #10, Option B (i)): return right after the keyword scoring when
-           no skill has a hit, so loom hook project-types is not spawned; return right after _rank when
-           nothing qualifies, so no _read_discipline.sh subprocess runs; _ledger_path also catches
-           ValueError (a UnicodeDecodeError from text=True on a non-UTF-8 path), so any failed lookup
-           means "no ledger" and the suggestion is still printed. Proved by the new
-           loom-hooks/tests/skill-trigger-ledger-order.sh (stub _read_discipline.sh and stub LOOM_BIN
-           each touch a marker; fails at HEAD on both subprocesses and on the bad-path case, fixture
-           index key "fixture phrase"), and skill-trigger-forward.sh moves its fixture to the same key.
-        8. scripts/check-hook-syntax.sh also fails when run-all.sh names a missing test file; its Python
-           handling stays (skill-trigger.sh is still a Python hook).
-        9. Trigger precision and the one-line hint (Option B (ii) to (iv)). The rule lives in
-           skill-trigger.sh and the skills' trigger frontmatter; _skill_tokens.py, keyword_index.rs and
-           the skill-keywords.json format are unchanged (the generator knows no weights or markers).
-           Scoring: _score_keywords weighs 2 only for a phrase (a token with a space) and 1 for every
-           single word whatever it matches. Qualification in _rank: keyword_scores >= MIN_SCORE (a
-           phrase hit or two independent single-word hits), or _name_hit_with_own_marker(name, matched):
-           the skill has its own repo:<kind> entry in matched and a non-repo: matched token satisfies
-           _is_name_match(token, name) (docker beside a Dockerfile, markers.rs kind docker). A marker
-           alone, another skill's marker, and a stopword plus a marker never qualify. Output:
-           _render_one(skill, matched, roots) returns
-           '  - <skill> (matched: <up to four keywords and repo markers>) -- <installed SKILL.md path as a JSON string>'
-           for Claude and Codex, or None when no SKILL.md is found; _render keeps the pinned header line.
-           Deleted: the Codex 'read ... in full' and 'if the task touches' forms,
-           _has_high_confidence_keyword_match, _repo_kind, _parse_description and the description in the
-           line, the catalogued flag of _locate_skill_md (it returns the path or None), the
-           Skill(skill="loom-skills", args=...) loader line, the 'All catalogued matches at once' line,
-           the /<skill> slash form, and the keyword_scores parameter of the render functions. Purge: the
-           193 exact single-word entries listed below are deleted from the triggers YAML list of the
-           named skill (a list item equal to the word, ignoring case and quotes; phrases containing the
-           word, trigger-keywords and keywords stay; every one of the 52 skills keeps at least nine
-           keys). Grounded on the real index (loom skill-index over a temp HOME with copies of
-           skills/*/SKILL.md: 1,726 keys before, 1,567 after). Domain words stay. The list (file: words):
-             skills/loom-accessibility/SKILL.md: focus, role
-             skills/loom-api-design/SKILL.md: patch, post, put, resource, rest, route
-             skills/loom-argocd/SKILL.md: application, declarative, rollback
-             skills/loom-caching/SKILL.md: caching
-             skills/loom-ci-cd/SKILL.md: action, artifact, deployment, pipeline, release, rollback, runner
-             skills/loom-code-migration/SKILL.md: modernize, rollback, upgrade
-             skills/loom-code-review/SKILL.md: approve, feedback, suggestion
-             skills/loom-concurrency/SKILL.md: channel, join, parallel, queue, select
-             skills/loom-crossplane/SKILL.md: claim, composition, provider
-             skills/loom-dart/SKILL.md: isolate, provider
-             skills/loom-data-validation/SKILL.md: encode, escape, schema, validate
-             skills/loom-data-visualization/SKILL.md: analytics, chart, dashboard, plot
-             skills/loom-database-design/SKILL.md: column, constraint, index, relationship, schema, table
-             skills/loom-debugging/SKILL.md: broken, diagnose, diagnosis, failing, investigate, regression, unexpected, why
-             skills/loom-dependency-scan/SKILL.md: safety
-             skills/loom-diagramming/SKILL.md: chart, diagram, draw, flow
-             skills/loom-docker/SKILL.md: cache, environment, network, orchestration, port, tag
-             skills/loom-documentation/SKILL.md: documentation, guide, reference, tutorial
-             skills/loom-elixir/SKILL.md: ex, hex, mix
-             skills/loom-error-handling/SKILL.md: catch, fallback, raise, recover, retry, throw, try
-             skills/loom-event-driven/SKILL.md: message, orchestration
-             skills/loom-feature-flags/SKILL.md: experiment, split
-             skills/loom-fluxcd/SKILL.md: flux
-             skills/loom-frontend-design/SKILL.md: redesign, restyle, styling
-             skills/loom-git-workflow/SKILL.md: branch, checkout, clone, commit, conflict, fetch, history, merge, remote, reset, revert, switch
-             skills/loom-grafana/SKILL.md: dashboard, panel, row, table, template, variable
-             skills/loom-i18n/SKILL.md: glossary, language, translate, translation
-             skills/loom-istio/SKILL.md: retry
-             skills/loom-java/SKILL.md: optional, record
-             skills/loom-kotlin/SKILL.md: flow
-             skills/loom-kubernetes/SKILL.md: deployment, secret, service
-             skills/loom-kustomize/SKILL.md: base, component, patch, replacement
-             skills/loom-logging-observability/SKILL.md: fatal, logging, metrics, trace, warn
-             skills/loom-model-evaluation/SKILL.md: accuracy, metrics, precision, recall
-             skills/loom-performance-testing/SKILL.md: bottleneck
-             skills/loom-prometheus/SKILL.md: alert, counter, label, summary, target
-             skills/loom-prompt-engineering/SKILL.md: reasoning
-             skills/loom-python/SKILL.md: black
-             skills/loom-react/SKILL.md: component, performance, render
-             skills/loom-refactoring/SKILL.md: dry, extract, merge, modernize, refactor, rename, reorganize, rewrite, simplify, solid, split
-             skills/loom-rust/SKILL.md: derive, string
-             skills/loom-scala/SKILL.md: extension, given, implicit
-             skills/loom-search/SKILL.md: filtering, query, search
-             skills/loom-security-scan/SKILL.md: safety
-             skills/loom-serialization/SKILL.md: schema
-             skills/loom-sql-optimization/SKILL.md: analyze, explain, index, statistics
-             skills/loom-technical-writing/SKILL.md: clarity, concise, documentation, guide, tone, tutorial, voice
-             skills/loom-terraform/SKILL.md: apply, cloud, destroy, import, module, provider, resource, variable
-             skills/loom-testing/SKILL.md: coverage, expect, fake, regression, spec, testing
-             skills/loom-threat-model/SKILL.md: mitigation, stride
-             skills/loom-webhooks/SKILL.md: retry
-             skills/loom-wiring-test/SKILL.md: wiring
-           Measured: of the 12 prompts of report 5.5, 7 print nothing (2 at HEAD); five still name a
-           skill (exponential backoff, clean up plus unused imports, structured logging, state machine,
-           git plus rebase): phrases keep weight 2. Pinned tests this breaks by design are edited by
-           pin-convergence-integration (and skill-trigger-forward.sh by shell-hooks); see stage.md.
-        CLAUDE.md.template is not edited: its Rule 7 sentence about the prompt-submit hook stays true.
-
-        Not in this stage: no guard relaxation, no read-gate change, no tier-aware edit advisory, no
-        LOOM_SESSION_MODEL, no RETIRED_GUARD_NAMES, no change to the index generator, the index format or
-        the catalog layout; the trigger hook and the 52 trigger lists change only as decisions 7 and 9 say.
-        codex-apply-patch.sh and its test stay untouched (the post branch stays).
-        loom/maintainability-baseline.txt is not edited: no ledgered function is touched; if the
-        maintainability test names a stale row, report it, do not hand-edit.
-
-        INVARIANTS: a retired script's installed registration is removed by script ownership on both the
-        Claude and Codex install paths, and the user's own handlers, rules and events (including an
-        empty array they wrote) survive; install removes only the exact names in RETIRED_HOOK_ASSETS,
-        never a name of LOOM_HOOKS, never a directory, a symlink only as a link; idle-stop blocks a
-        contract writer only while no freeze record exists, never when the record cannot be read, at
-        most MAX_IDLE_STOP_BLOCKS times under the same marker as a stage session and once per
-        heartbeat; a stage session's idle-stop behaviour is exactly what it is at HEAD; no hook under
-        loom-hooks/ asks a session to record memory after a commit; skill-trigger.sh qualifies a skill
-        only on a phrase hit, two independent single-word hits, or one name-matching hit beside that
-        skill's own repository marker (a single word alone and a marker alone never qualify, another
-        skill's marker never counts), spawns loom hook project-types only after a keyword hit and the
-        ledger lookup only after a skill qualifies, prints one line per qualifying skill naming its
-        installed SKILL.md path and never the words 'in full', a loader call or a combined-args line, and
-        never exits non-zero or drops its suggestion because the ledger lookup failed; the trigger purge
-        removes only exact single-word entries from the triggers list of the 52 named skills, never a
-        phrase, a domain word or another field.
-
-        Frozen contracts (written first by the contract session, never edited by a worker; briefs list
-        them): loom/tests/dead_hooks_install_contracts.rs (public API install_codex_hooks_to,
-        install_loom_hooks_to, ensure_loom_permissions_to from loom::fs::permissions, tempdir roots, no
-        HOME), loom/tests/idle_stop_writer_contracts.rs (built binary, CARGO_BIN_EXE_loom, subcommand
-        hook idle-stop, env LOOM_STAGE_ID, LOOM_SESSION_ID, LOOM_WORK_DIR, LOOM_SCRATCH_DIR, a Stop
-        payload on stdin, stage and session fixtures built with the same public functions the unit
-        fixture StopFixture in loom/src/commands/hook/idle_stop_tests.rs uses) and
-        loom/tests/removed_commands_contracts.rs (built binary, clap parse) and
-        loom/tests/skill_trigger_precision_contracts.rs (the REAL index built from the repository's
-        skills/ with loom::skills::keyword_index::execute_in_agent_dir, HOOK_SKILL_TRIGGER and the
-        token and bounded-input constants installed into a temp HOME, python3, LOOM_BIN set to
-        CARGO_BIN_EXE_loom; it skips with a printed reason only when python3 is absent). It needs the
-        compiled library and the purged skills, so the main agent runs it after phase 1, while phase 2
-        runs, not the shell-hooks worker.
-
-        Workers (briefs in doc/plans/briefs/loom-priority-fixes/dead-hooks-removal/; codex rows are
-        one concern each, disjoint files, no git, no .loom, 1500 s cap; the Codex brief quotes every
-        rule it needs). Phase 1, together: registry-core, idle-stop-writer, context-removal,
-        trigger-purge-1..4, shell-hooks. Phase 2, after the main agent compiles and the phase 1 rows return:
-        pin-convergence and pin-convergence-integration, in parallel; the main agent runs the
-        skill_trigger_precision_contracts test while they work.
-        - registry-core | codex terra | loom/src/fs/permissions/hooks/config.rs, hooks.rs, codex_hooks.rs, constants.rs, settings.rs, loom/src/hooks/config.rs, loom/src/hooks/mod.rs, two script deletions | registry-core.md
-        - idle-stop-writer | codex sol | loom/src/commands/hook/idle_stop.rs, idle_stop_writer.rs, idle_stop_tests.rs, loom/src/verify/contracts/refusal.rs | idle-stop-writer.md
-        - context-removal | codex terra | loom/src/commands/context/ (deleted), loom/src/commands/mod.rs, loom/src/cli/types.rs, types_ops.rs, dispatch.rs, loom/src/main.rs, loom/src/orchestrator/terminal/launch/wrapper.rs (doc) | context-removal.md
-        - trigger-purge-1 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-1.md
-        - trigger-purge-2 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-2.md
-        - trigger-purge-3 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-3.md
-        - trigger-purge-4 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-4.md
-        - shell-hooks | loom-software-engineer (proof is running the hook scripts) | loom-hooks/post-tool-use.sh, loom-hooks/skill-trigger.sh (decisions 7 and 9), the new skill-trigger-ledger-order.sh, skill-trigger-forward.sh and the shell files of stage.md | shell-hooks.md
-        - pin-convergence | loom-software-engineer (fixture-backed count pins across many unit tests) | the pinned Rust unit tests of stage.md, excluding the integration files | pin-convergence.md
-        - pin-convergence-integration | loom-software-engineer (integration tests that install into isolated HOME directories converge only by running them) | the integration test files (the five hooks_skill_trigger and hooks_skill_project pins included) and phantom_merge support of stage.md | pin-convergence-integration.md
-        After each row returns, run the acceptance commands that its files cover; fix failures with a
-        fresh loom-software-engineer worker, never with Codex.
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
-        theirs to you); never loom knowledge (implementation stage). Stale knowledge goes in a
-        stale-knowledge memory note: architecture/hook-system.md, architecture/contract-phase.md,
-        architecture/codex-plugin.md, entry-points/hooks.md, entry-points/cli-and-plan-pipeline.md,
-        conventions/plan-yaml-and-hooks.md, concerns/code-quality-and-hook-debt.md and
-        patterns/security-sandbox-and-hooks.md wherever they name a removed hook, notice or loom
-        context, and architecture/skill-catalog.md and architecture/hook-system.md where they describe the skill-trigger ledger order, the scoring of single-word name matches, the loader hint, the combined catalogued line or the Codex read-in-full form (Option B).
-        Never Claude Code auto-memory.
-
-        ORDER IN THE PLAN: after brittle-checks (skills/loom-wiring-test/SKILL.md) and
-        minor-findings-and-check-timing (skills/loom-code-review/SKILL.md), and after tmux-and-hook-preflight (both edit the preflight hook-registration and
-        hook-argument tests).
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies:
-        [
-          tmux-and-hook-preflight,
-          brittle-checks,
-          minor-findings-and-check-timing,
-        ]
-      working_dir: "."
-      files:
-        - "loom/src/fs/permissions/hooks/config.rs"
-        - "loom/src/fs/permissions/hooks.rs"
-        - "loom/src/fs/permissions/codex_hooks.rs"
-        - "loom/src/fs/permissions/constants.rs"
-        - "loom/src/fs/permissions/settings.rs"
-        - "loom/src/fs/permissions/hooks/registration_tests.rs"
-        - "loom/src/fs/permissions/codex_hooks_tests.rs"
-        - "loom/src/fs/permissions/tests/hooks_tests.rs"
-        - "loom/src/fs/permissions/tests/settings_tests.rs"
-        - "loom/src/fs/permissions/tests/install_tests.rs"
-        - "loom/src/fs/permissions/drift/tests.rs"
-        - "loom/src/fs/append_contract_tests.rs"
-        - "loom/src/hooks/config.rs"
-        - "loom/src/hooks/mod.rs"
-        - "loom/src/hooks/tests.rs"
-        - "loom/src/commands/hook/idle_stop.rs"
-        - "loom/src/commands/hook/idle_stop_writer.rs"
-        - "loom/src/commands/hook/idle_stop_tests.rs"
-        - "loom/src/verify/contracts/refusal.rs"
-        - "loom/src/commands/mod.rs"
-        - "loom/src/commands/context/mod.rs"
-        - "loom/src/commands/context/record_edit.rs"
-        - "loom/src/commands/context/tests_record_edit.rs"
-        - "loom/src/cli/types.rs"
-        - "loom/src/cli/types_ops.rs"
-        - "loom/src/cli/dispatch.rs"
-        - "loom/src/main.rs"
-        - "loom/src/assets/tests.rs"
-        - "loom/src/orchestrator/terminal/launch/wrapper.rs"
-        - "loom/src/orchestrator/terminal/launch/tests_capsule_contents.rs"
-        - "loom/src/orchestrator/signals/tests_commit_timing.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_registrations.rs"
-        - "loom/src/sandbox/config/preflight/tests_hook_arguments.rs"
-        - "loom/tests/integration/mod.rs"
-        - "loom/tests/integration/home_isolation.rs"
-        - "loom/tests/integration/hooks_commit_guard.rs"
-        - "loom/tests/integration/hooks_skill_trigger.rs"
-        - "loom/tests/integration/hooks_skill_trigger_codex.rs"
-        - "loom/tests/integration/hooks_skill_trigger_evidence.rs"
-        - "loom/tests/integration/hooks_skill_trigger_fixture.rs"
-        - "loom/tests/integration/hooks_skill_project.rs"
-        - "loom/tests/phantom_merge/support.rs"
-        - "loom/tests/dead_hooks_install_contracts.rs"
-        - "loom/tests/idle_stop_writer_contracts.rs"
-        - "loom/tests/removed_commands_contracts.rs"
-        - "loom/tests/skill_trigger_precision_contracts.rs"
-        - "loom-hooks/commit-guard.sh"
-        - "loom-hooks/learning-validator.sh"
-        - "loom-hooks/skill-trigger.sh"
-        - "loom-hooks/post-tool-use.sh"
-        - "loom-hooks/_common.sh"
-        - "loom-hooks/stage-terminal-guard.sh"
-        - "loom-hooks/tests/run-all.sh"
-        - "loom-hooks/tests/worktree-guards-inherited-env.sh"
-        - "loom-hooks/tests/commit-guard-contract-session.sh"
-        - "loom-hooks/tests/commit-guard-memory-reminder.sh"
-        - "loom-hooks/tests/commit-guard-nested-worktree.sh"
-        - "loom-hooks/tests/commit-guard-sigpipe-many-dirty-files.sh"
-        - "loom-hooks/tests/learning-validator-stage-journal.sh"
-        - "loom-hooks/tests/skill-trigger-ledger-order.sh"
-        - "loom-hooks/tests/skill-trigger-forward.sh"
-        - "loom-hooks/tests/post-tool-use-large-output-notice.sh"
-        - "loom-hooks/tests/post-tool-use-commit-reminder-tokenized.sh"
-        - "scripts/check-hook-syntax.sh"
-        - "skills/loom-accessibility/SKILL.md"
-        - "skills/loom-api-design/SKILL.md"
-        - "skills/loom-argocd/SKILL.md"
-        - "skills/loom-caching/SKILL.md"
-        - "skills/loom-ci-cd/SKILL.md"
-        - "skills/loom-code-migration/SKILL.md"
-        - "skills/loom-code-review/SKILL.md"
-        - "skills/loom-concurrency/SKILL.md"
-        - "skills/loom-crossplane/SKILL.md"
-        - "skills/loom-dart/SKILL.md"
-        - "skills/loom-data-validation/SKILL.md"
-        - "skills/loom-data-visualization/SKILL.md"
-        - "skills/loom-database-design/SKILL.md"
-        - "skills/loom-debugging/SKILL.md"
-        - "skills/loom-dependency-scan/SKILL.md"
-        - "skills/loom-diagramming/SKILL.md"
-        - "skills/loom-docker/SKILL.md"
-        - "skills/loom-documentation/SKILL.md"
-        - "skills/loom-elixir/SKILL.md"
-        - "skills/loom-error-handling/SKILL.md"
-        - "skills/loom-event-driven/SKILL.md"
-        - "skills/loom-feature-flags/SKILL.md"
-        - "skills/loom-fluxcd/SKILL.md"
-        - "skills/loom-frontend-design/SKILL.md"
-        - "skills/loom-git-workflow/SKILL.md"
-        - "skills/loom-grafana/SKILL.md"
-        - "skills/loom-i18n/SKILL.md"
-        - "skills/loom-istio/SKILL.md"
-        - "skills/loom-java/SKILL.md"
-        - "skills/loom-kotlin/SKILL.md"
-        - "skills/loom-kubernetes/SKILL.md"
-        - "skills/loom-kustomize/SKILL.md"
-        - "skills/loom-logging-observability/SKILL.md"
-        - "skills/loom-model-evaluation/SKILL.md"
-        - "skills/loom-performance-testing/SKILL.md"
-        - "skills/loom-prometheus/SKILL.md"
-        - "skills/loom-prompt-engineering/SKILL.md"
-        - "skills/loom-python/SKILL.md"
-        - "skills/loom-react/SKILL.md"
-        - "skills/loom-refactoring/SKILL.md"
-        - "skills/loom-rust/SKILL.md"
-        - "skills/loom-scala/SKILL.md"
-        - "skills/loom-search/SKILL.md"
-        - "skills/loom-security-scan/SKILL.md"
-        - "skills/loom-serialization/SKILL.md"
-        - "skills/loom-sql-optimization/SKILL.md"
-        - "skills/loom-technical-writing/SKILL.md"
-        - "skills/loom-terraform/SKILL.md"
-        - "skills/loom-testing/SKILL.md"
-        - "skills/loom-threat-model/SKILL.md"
-        - "skills/loom-webhooks/SKILL.md"
-        - "skills/loom-wiring-test/SKILL.md"
-      before_stage:
-        - command: "test -e loom-hooks/commit-guard.sh"
-          exit_code: 0
-          description: "before the stage: loom-hooks/commit-guard.sh exists"
-      after_stage:
-        - command: "test -e loom-hooks/commit-guard.sh"
-          exit_code: 1
-          description: "after the stage: loom-hooks/commit-guard.sh is deleted"
-      acceptance:
-        - "test ! -e loom-hooks/commit-guard.sh"
-        - "test ! -e loom-hooks/learning-validator.sh"
-        - "test ! -e loom/src/commands/context/mod.rs"
-        - "test ! -e loom/tests/integration/hooks_commit_guard.rs"
-        - "test ! -e loom-hooks/tests/commit-guard-contract-session.sh"
-        - "test ! -e loom-hooks/tests/post-tool-use-large-output-notice.sh"
-        - "test ! -e loom-hooks/tests/post-tool-use-commit-reminder-tokenized.sh"
-        - "test -e loom-hooks/skill-trigger.sh && test -e loom-hooks/_skill_tokens.py && test -e loom/src/skills/keyword_index.rs && test -e loom/src/commands/skill_index.rs && test -e loom/src/commands/hook/project_types.rs"
-        - "! rg -q -e remind_memory_capture -e 'POST-COMMIT REMINDER' -e _loom_bash_output_notice loom-hooks"
-        - "rg -q 'RETIRED_HOOK_ASSETS' loom/src/fs/permissions/constants.rs loom/src/fs/permissions/hooks.rs"
-        - "bash scripts/check-hook-syntax.sh"
-        - "! rg -q -x -i -e '  - (search|testing|documentation|caching|logging|refactor|diagram|draw|retry|conflict|wiring|flux)' skills -g SKILL.md"
-        - "bash loom-hooks/tests/skill-trigger-ledger-order.sh"
-        - "bash loom-hooks/tests/skill-trigger-forward.sh"
-        - "bash loom-hooks/tests/post-tool-use-main-edit-advisory.sh"
-        - "bash loom-hooks/tests/post-tool-use-empty-output.sh"
-        - "bash loom-hooks/tests/post-tool-use-tool-event.sh"
-        - "bash loom-hooks/tests/post-tool-use-ceiling-warn-once.sh"
-        - "bash loom-hooks/tests/loom-relay-stop.sh"
-        - "bash loom-hooks/tests/stage-terminal-guard.sh"
-        - "bash loom-hooks/tests/codex-apply-patch.sh"
-        - "bash loom-hooks/tests/bounded-stdin.sh"
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- fs::permissions:: hooks::tests commands::hook:: orchestrator::terminal::launch:: orchestrator::signals::tests_commit_timing sandbox::config::preflight:: skills:: assets:: cli:: fs::append_contract_tests"
-          timeout_secs: 1200
-        - "cargo test --manifest-path loom/Cargo.toml --bin loom"
-        - command: "cargo test --manifest-path loom/Cargo.toml --test dead_hooks_install_contracts --test idle_stop_writer_contracts --test removed_commands_contracts --test skill_trigger_precision_contracts --test hook_payload_guard_contracts"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test integration -- home_isolation hooks_ binary_spawn_guard"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test phantom_merge"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-      artifacts:
-        - "loom/src/commands/hook/idle_stop_writer.rs"
-        - "loom-hooks/tests/skill-trigger-ledger-order.sh"
-      reachable:
-        - symbol: decide_writer
-          from: emit_idle_stop
-          description: "loom hook idle-stop reaches the contract-writer branch"
-      wiring:
-        - source: "loom/src/fs/permissions/hooks.rs"
-          pattern: "RETIRED_HOOK_ASSETS"
-          description: "install_loom_hooks_to prunes the retired names for both agents"
-          literal: true
-        - source: "loom-hooks/tests/run-all.sh"
-          pattern: "skill-trigger-ledger-order.sh"
-          description: "the hook suite runs the ordering test"
-          literal: true
-      contracts:
-        - id: retired-registrations-leave-on-install
-          file: loom/tests/dead_hooks_install_contracts.rs
-          scenario: "Codex root <tmp>/codex with hooks.json holding PreToolUse ^Bash$ with a user handler /custom/check.sh, UserPromptSubmit with the handlers <tmp>/codex/hooks/loom/skill-trigger.sh --codex and a user handler /custom/prompt.sh, and PostToolUse ^apply_patch$ with <tmp>/codex/hooks/loom/codex-apply-patch.sh post; install_codex_hooks_to(<tmp>/codex) then reads back hooks.json: no command anywhere names commit-guard, learning-validator or 'codex-apply-patch.sh post'; the PostToolUse key is absent; /custom/check.sh and /custom/prompt.sh appear once each; UserPromptSubmit holds skill-trigger.sh --codex once and user-prompt-context.sh once; the seven Bash handlers and both apply_patch PreToolUse handlers are present; a second install leaves hooks.json byte-identical. Second root: the same file with an extra PostToolUse ^Write$ handler /opt/team/after.sh; the PostToolUse key stays holding only that rule. Claude side: a settings map with Stop entries <hooks>/commit-guard.sh, <hooks>/learning-validator.sh and a foreign /usr/local/bin/mine.sh, and UserPromptSubmit <hooks>/skill-trigger.sh, passed through ensure_loom_permissions_to(<tmp>/repo, Some(<hooks>)): Stop holds loom-relay-stop.sh once plus the foreign handler; UserPromptSubmit holds skill-trigger.sh once and user-prompt-context.sh once; no command names a retired script."
-          rejects: "Registrations of the deleted scripts left in settings.json or hooks.json after upgrade (each runs on every Stop and fails or does nothing forever), an emptied Codex PostToolUse key left behind, an ownership rule that also strips the user's own handlers, and a removal that also drops the live skill-trigger.sh registration."
-        - id: retired-hook-files-are-pruned-and-only-those
-          file: loom/tests/dead_hooks_install_contracts.rs
-          scenario: "Hooks directory <tmp>/a/hooks/loom holding commit-guard.sh as a regular file, learning-validator.sh as a symlink to <tmp>/outside/target.txt, skill-keywords.json, and the user's own my-hook.sh and notes.txt. install_loom_hooks_to(<tmp>/a/hooks/loom) returns LOOM_HOOKS.len(); afterwards commit-guard.sh and the symlink are gone, <tmp>/outside/target.txt still exists with its content, skill-keywords.json, my-hook.sh and notes.txt are untouched, every shipped script (skill-trigger.sh among them) is present and executable, and a second install returns the same count and changes nothing. Second directory <tmp>/b/hooks/loom where commit-guard.sh is a directory holding keep.txt: install leaves the directory and keep.txt untouched."
-          rejects: "A prune that clears the hooks directory or matches by pattern (deleting the user's files or the live keyword index), follows a symlink and deletes its target, removes a directory, or changes the count install reports."
-        - id: contract-writer-stop-blocks-until-freeze
-          file: loom/tests/idle_stop_writer_contracts.rs
-          scenario: "Built loom hook idle-stop with a work dir holding stage s1 (Executing, session sess-1), session sess-1 of type Contract and a heartbeat, no children, no host job, a scratch dir named sess-1 with mode 0700 under a parent directory, and a Stop payload on stdin. First call prints one JSON object with decision block whose reason names 'loom stage contracts freeze s1', 'do not commit' and 'loom stage block s1'. After a new heartbeat timestamp a second call blocks again and a third; the fourth after another heartbeat prints nothing (budget of three). A call with no new heartbeat since a block prints nothing. With contracts/s1/freeze.json written as a valid freeze record the call prints nothing; with that file holding invalid JSON it prints nothing; with contract-freeze-refused.txt in the session's scratch directory the block reason says the freeze was refused and to rerun it with the same flags. The same fixture with session type Stage still blocks with the stage-session reason (no mention of freeze), and with session type Merge prints nothing."
-          rejects: "Blocking every contract stop without reading the freeze (the writer is trapped after it printed froze the contracts), treating an unreadable freeze record as not frozen, a second marker or budget for writers, and a change to the stage-session reason."
-        - id: removed-commands-are-unknown
-          file: loom/tests/removed_commands_contracts.rs
-          scenario: "The built loom binary run with 'context record-edit --stage s1 --path a.rs' exits non-zero with a clap usage error on stderr (unrecognized subcommand); 'hook idle-stop --help', 'knowledge context --help', 'skill-index --help' and 'hook project-types --help' exit 0 as the controls."
-          rejects: "A removal that deletes the implementation but leaves the context variant parsing, or that also removes knowledge context, loom skill-index or loom hook project-types."
-        - id: single-word-alone-stays-silent
-          file: loom/tests/skill_trigger_precision_contracts.rs
-          scenario: "The REAL index built from the repository skills/ into temp agent dirs for .claude and .codex (loom::skills::keyword_index::execute_in_agent_dir over copies of skills/*/SKILL.md in each loom-skill-catalog), the hook installed from HOOK_SKILL_TRIGGER with HOOK_SKILL_TOKENS and HOOK_BOUNDED_INPUT, run as python3 on a UserPromptSubmit payload in an empty checkout with LOOM_BIN set to CARGO_BIN_EXE_loom; skipped with a printed reason only when python3 is absent. Each of the prompts search, testing, documentation, caching, logging, refactor, diagram, draw, retry, conflict, wiring, flux (one word each) prints nothing, and so do these groups of purged words of one skill: 'search query filtering', 'refactor rename extract', 'logging trace warn', 'documentation guide tutorial', 'draw diagram flow', 'commit branch merge', 'testing expect coverage', the lone domain names kubernetes and docker (no Dockerfile in the checkout), and the report 5.5 prompts 'search the codebase for where stage status transitions happen', 'refactor the signal formatter to reduce duplication', 'check why the caching layer is returning stale entries', 'update the documentation for the new CLI flag', 'write unit testing helpers for the parser module'. With --codex (index of the .codex dir) none prints a line."
-          rejects: "A hook that keeps weight 2 for single-word name matches (search, testing, kubernetes and docker fire alone), a purge that missed a word (its group prompt reaches two hits and fires), and a rule that lets a domain name solo-qualify."
-        - id: phrase-two-hits-or-marker-qualify
-          file: loom/tests/skill_trigger_precision_contracts.rs
-          scenario: "Same harness. Each prompt names the expected skill on exactly one line holding its installed SKILL.md path: 'add structured logging when a worker exits unexpectedly' (loom-logging-observability, phrase), 'draw a sequence diagram of the state machine' (loom-diagramming, phrases state machine and sequence diagram), 'git rebase conflict' (loom-git-workflow, two single-word hits git and rebase), 'configure kubernetes pod disruption budgets' (loom-kubernetes, kubernetes and pod), and 'docker' in a checkout holding a Dockerfile (loom-docker: one name hit plus its own marker, kind docker in loom/src/skills/project/markers.rs). Controls that print nothing: 'kubernetes' in the Dockerfile checkout (the marker of another skill) and 'stage' in a checkout holding .github/workflows (a stopword plus its own ci-cd marker). The same prompts under --codex name the loom-skill-catalog path of the .codex dir."
-          rejects: "A rule that also drops phrases (the first two prompts go silent), one that drops the marker rule (the docker prompt goes silent), and one that lets any detected marker qualify a skill other than its own (the kubernetes control fires)."
-        - id: no-zero-match-subprocess
-          file: loom/tests/skill_trigger_precision_contracts.rs
-          scenario: "The real-index harness with the hook installed beside a stub _read_discipline.sh whose sourcing touches a marker file and whose _loom_ledger_file prints a path inside the temp directory, and LOOM_BIN set to a stand-in script that appends its arguments to a call file and prints {}. The prompt 'fix the off-by-one bug in line range slicing' (no keyword hit) prints nothing, leaves no call file and no ledger marker. The prompt 'kubernetes' (one hit, nothing qualifies) prints nothing, leaves exactly one 'hook project-types' call and no ledger marker. The prompt 'configure kubernetes pod disruption budgets' prints the loom-kubernetes line, leaves one project-types call and the ledger marker."
-          rejects: "loom hook project-types spawned on every prompt, and a ledger lookup made before any skill qualifies."
-        - id: hint-is-one-line-with-path
-          file: loom/tests/skill_trigger_precision_contracts.rs
-          scenario: "Same harness. For the qualifying prompts 'add structured logging when a worker exits unexpectedly', 'git rebase conflict' and 'docker' (Dockerfile checkout), in Claude mode and with --codex, the additionalContext holds the pinned header line and exactly one line starting with two spaces and a dash per qualifying skill, each holding <agent root>/loom-skill-catalog/<skill>/SKILL.md of its own agent root (.claude for Claude, .codex for --codex); the whole output contains none of the strings 'in full', 'loom-skills', 'All catalogued matches', 'Skill(skill=' and 'if the task touches'."
-          rejects: "The Codex 'read ... in full' form surviving, a loader line or a combined catalogued line, a hint line without the path, and a Codex run that points into the Claude tree."
-      harness: []
-    - id: host-git-routing
-      name: "Host-side git pinned to the main repository's records"
-      summary: >-
-        Routes every host-side git call, the runner's and every WorktreeGit::discovered caller,
-        through a pinned repository identity (stage worktree pinned to its registered
-        administrative directory, operator checkout pinned in place) and neutralises the program
-        keys a rewritten git configuration could set.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        Proposal 9.3 item 3, host-side git bullet (the addendum's section 2 row on draft 9.2 #1).
-        Full design: the stage prose in doc/plans/PLAN-loom-priority-fixes.md, stage
-        host-git-routing; briefs under doc/plans/briefs/loom-priority-fixes/host-git-routing/.
-        Runs after commit-path-and-target-guard (shared loom/src/commands/stage/commit.rs) and
-        dead-hooks-removal (it deletes loom-hooks/commit-guard.sh, whose bare git status the
-        shell source-scan guard would flag).
-
-        1. Routing (git/worktree/routing.rs, new). pub(crate) enum HostRoute { Worktree
-        { repo_root, top }, Main { repo_root }, Unmanaged } and pub(crate) fn host_route(dir:
-        &Path) -> Result<HostRoute>, filesystem only (no git): canonicalize; walk ancestors
-        nearest first; an ancestor A whose parent is .worktrees and whose grandparent R holds
-        the main checkout identity (main_identity::main_identity_exists(R/.loom/work)) is
-        Worktree; else the first ancestor holding a .git entry (symlink_metadata, no follow) is
-        Main when it holds that identity, else Unmanaged; none is Unmanaged. Re-exported from
-        git/worktree/mod.rs as pub(crate) use routing::{host_route, HostRoute}.
-
-        2. WorktreeGit (git/worktree/pinned.rs, new git/worktree/pinned_in_place.rs declared
-        from pinned.rs with #[path]; pinned.rs grows by at most 25 lines). Adds cwd (git's
-        directory) beside work_tree (the checkout top the pin names) and a stored routing error
-        returned by every run method. discovered(dir) -> Self keeps its signature: Worktree ->
-        pinned(R, A); Main -> pinned_main_in_place(R); Unmanaged -> today's discovery.
-        pub(crate) fn pinned_main_in_place(repo_root) -> Result<Self>: identity from
-        main_identity::identity_for; per command verify_pin, refuse_planted_links(common,
-        COMMON_WRITTEN_THROUGH), refuse_ref_path_links, a refusal naming commondir when
-        git_dir == common_dir and <git_dir>/commondir exists; env GIT_DIR, GIT_COMMON_DIR,
-        GIT_WORK_TREE from the identity; no scratch directory (the real directory keeps the
-        operator's index.lock and an includeIf "gitdir:" working, as fast_forward.rs needs).
-        git_dir_path() returns the real administrative directory in pinned and in-place modes,
-        None when discovered. New entry points: pub(crate) fn run_with_env_within(&self, args,
-        env: &[(&str, &OsStr)], timeout) -> Result<Output> (inherits the process environment;
-        the pin variables win over env); pub(crate) fn with_spawn_env<T>(&self, args, run:
-        impl FnOnce(&[&str], &[(OsString, OsString)]) -> Result<T>) -> Result<T> (pinned argv
-        and environment, scratch kept for the closure, published after it); pub(crate) fn
-        spawn_held(&self, args) -> Result<HeldSpawn> with pub(crate) struct HeldSpawn { argv:
-        Vec<String>, env: Vec<(OsString, OsString)> } holding the private git directory until
-        dropped, read-only commands only (cat-file), publishing nothing.
-
-        3. Runner (git/runner.rs, runner/stream.rs, runner/pinned.rs, runner/cat_file.rs). The
-        spawning core becomes pub(in crate::git) run_git_unrouted_with_env_within(repo_root,
-        args, env: &[(&str, &OsStr)], timeout), run_git_unrouted_in_env_within(repo_root, args,
-        env: &[(OsString, OsString)], timeout) and, in stream.rs, run_git_unrouted_stream_with_env;
-        git_timeout becomes pub(in crate::git). Only git/runner* and git/worktree/{pinned,
-        pinned_settings,config_worktree}.rs call them. run_git, run_git_checked,
-        run_git_checked_bytes, run_git_bool, run_git_with_env, run_git_with_env_within,
-        run_git_in_env_within, run_git_pinned, run_git_pinned_within, run_git_pinned_checked,
-        run_git_stream_with_env and CatFileBatch::start keep their signatures and route through
-        WorktreeGit::discovered(repo_root); run_git_pinned* use with_spawn_env, CatFileBatch
-        keeps a HeldSpawn for its lifetime. Never routed: a command with no subcommand
-        (--version) or subcommand clone or init, because with GIT_DIR exported git writes the
-        new repository into the pinned one (stage_cache/base_checkout.rs runs clone --shared
-        from a scratch directory that can sit under the checkout). runner.rs declares mod
-        defaults; and #[cfg(test)] mod host_git_guard_tests;.
-
-        4. Runner defaults (git/runner/defaults.rs, new). pub(super) const NO_PROGRAM_ARGS:
-        [&str; 10] = -c credential.helper= -c protocol.allow=never -c protocol.file.allow=always
-        -c log.showSignature=false -c core.pager=cat, placed in global_args after the existing
-        three groups; pub(super) fn harden_env(command: &mut Command) sets GIT_EDITOR=true,
-        GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0, GIT_PAGER=cat before the caller's env;
-        pub(super) fn without_external_diff<'a>(args: &[&'a str]) -> Vec<&'a str> splices
-        --no-ext-diff --no-textconv right after the subcommand of diff, log and show, before any
-        --. Content filters (filter.<d>.clean, smudge, process) are NOT overridden: that makes
-        every worktree-to-index comparison read a git-lfs or git-crypt project as modified;
-        pinning keeps session-writable configuration out instead.
-
-        5. user_git (git/user_git.rs): pub(crate) fn user_git(root: &Path) -> Result<Command>;
-        in-place pin variables when host_route(root) is Main; Worktree and Unmanaged stay
-        discovered (the only Worktree caller is commands/stage/commit.rs run_hooks, the session's
-        own CLI); hooks stay on. Callers: the three user_git(cwd) calls in run_hooks of
-        commands/stage/commit.rs gain ? and nothing else; plan_server/run/commit.rs;
-        plan_server/trace/settle_commit.rs. git/merge/fast_forward.rs: comment rewritten.
-
-        6. Companions. git/worktree/checks.rs: check_git_available runs git --version through
-        run_git with std::env::temp_dir(); check_worktree_support parses X.Y and bails with the
-        existing message below 2.15. commands/knowledge/annotate.rs uses run_git(["rev-parse",
-        "--verify", "--end-of-options", "<rev>^{commit}"], project_root), messages unchanged.
-        git/worktree/pinned_settings.rs and config_worktree.rs call the unrouted core.
-
-        7. Guard git/runner/host_git_guard_tests.rs: Command::new("git") in production text only
-        in git/runner.rs and git/user_git.rs (production text drops test-named files and the
-        lines from the first cfg(test) that opens an inline mod block); run_git_unrouted only in
-        git/runner.rs, runner/stream.rs, worktree/{pinned,pinned_in_place,pinned_settings,
-        config_worktree}.rs; in loom-hooks/*.sh (not tests/) a git word at a command position (comment lines and
-        quoted segments dropped) followed by an option or subcommand only in
-        git-reference-transaction-hook.sh and git-pre-commit-hook.sh. Every entry carries its
-        reason.
-
-        Residuals (MEMORY decisions with revisit conditions): operator-configured drivers fired by
-        a .gitattributes the session adds (no landing gate in this plan holds it); Linux
-        single-file deny detachment (refs and objects not quarantined); the operator's own git in
-        a tampered checkout. Signing is conditional (git/signing.rs signs only when
-        commit.gpgsign is true); nothing here treats a commit as authentic because it is signed.
-
-        INVARIANTS: no host-side git run in a loom-managed checkout reads a git directory, ref
-        store or configuration file named by anything a session can write; every
-        WorktreeGit::discovered call classifies its directory by the filesystem alone and a
-        classification error fails the call; a command that creates a repository is never run
-        under an exported GIT_DIR; the unrouted core is reachable only from the pin-building
-        files, so routing cannot recurse.
-
-        Public surface the contracts call (frozen before implementation): loom::git::runner::
-        run_git(args, dir). Fixtures: repository R with the main checkout identity captured
-        (test_support::write_main_checkout_identity or the loom init capture), .loom/ and
-        .worktrees/ in .git/info/exclude, a worktree R/.worktrees/s1 on loom/s1 made with git
-        worktree add.
-
-        Workers (rows 1-6 are Codex units over disjoint files that start together and compile only
-        together; converge starts after they return and then owns their files, editing them only
-        to make a failing test or contract pass):
-        - pin-routing | codex astra, algorithmically hard (--effort xhigh; three file-sized changes) | git/worktree/mod.rs,
-          routing.rs, pinned.rs, pinned_in_place.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/pin-routing.md
-        - runner-routing | codex astra, algorithmically hard | git/runner.rs, runner/pinned.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-routing.md
-        - runner-stream | codex astra, algorithmically hard | git/runner/stream.rs,
-          runner/cat_file.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-stream.md
-        - runner-defaults | codex astra, algorithmically hard | git/runner/defaults.rs,
-          runner/global_option_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-defaults.md
-        - user-git-callers | codex sol | git/user_git.rs, git/merge/fast_forward.rs,
-          commands/stage/commit.rs (the three user_git calls only), plan_server/run/commit.rs,
-          plan_server/trace/settle_commit.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/user-git-callers.md
-        - unrouted-callers | codex terra | git/worktree/checks.rs, commands/knowledge/annotate.rs,
-          git/worktree/pinned_settings.rs, git/worktree/config_worktree.rs,
-          git/runner/host_git_guard_tests.rs |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/unrouted-callers.md
-        - converge | loom-software-engineer (sonnet, effort high): fixture-backed test
-          convergence; Codex runs no fixture tests | git/worktree/routing_tests.rs,
-          git/user_git_tests.rs; then every file above |
-          doc/plans/briefs/loom-priority-fixes/host-git-routing/converge.md
-
-        MEMORY: record with loom memory note "stale-knowledge: ..." the sections this stage makes
-        wrong: concerns/agent-rule-bending-hardening.md (G2 host-side git list and fix direction),
-        entry-points/hooks.md (hook-side git), architecture/target-guard.md Residuals. Record each
-        residual above as a decision with its revisit condition. Record mistakes immediately.
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: [commit-path-and-target-guard, dead-hooks-removal]
-      working_dir: "."
-      files:
-        - "loom/src/git/runner.rs"
-        - "loom/src/git/runner/pinned.rs"
-        - "loom/src/git/runner/stream.rs"
-        - "loom/src/git/runner/cat_file.rs"
-        - "loom/src/git/runner/defaults.rs"
-        - "loom/src/git/runner/global_option_tests.rs"
-        - "loom/src/git/runner/host_git_guard_tests.rs"
-        - "loom/src/git/worktree/mod.rs"
-        - "loom/src/git/worktree/routing.rs"
-        - "loom/src/git/worktree/routing_tests.rs"
-        - "loom/src/git/worktree/pinned.rs"
-        - "loom/src/git/worktree/pinned_in_place.rs"
-        - "loom/src/git/worktree/pinned_settings.rs"
-        - "loom/src/git/worktree/config_worktree.rs"
-        - "loom/src/git/worktree/checks.rs"
-        - "loom/src/git/worktree/pinned_tests.rs"
-        - "loom/src/git/user_git.rs"
-        - "loom/src/git/user_git_tests.rs"
-        - "loom/src/git/merge/fast_forward.rs"
-        - "loom/src/commands/stage/commit.rs"
-        - "loom/src/plan_server/run/commit.rs"
-        - "loom/src/plan_server/trace/settle_commit.rs"
-        - "loom/src/commands/knowledge/annotate.rs"
-        - "loom/tests/host_git_routing_contracts.rs"
-      before_stage:
-        - command: "test -e loom/src/git/worktree/routing.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/git/worktree/routing.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/git/worktree/routing.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/git/worktree/routing.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- git:: commands::stage::commit commands::knowledge::annotate plan_server::run::commit plan_server::trace::settle_commit host_verify:: handoff::completion fs::plan_lifecycle orchestrator::core::inbox_drain commands::hook::"
-          timeout_secs: 1500
-        - command: "cargo test --manifest-path loom/Cargo.toml --test host_git_routing_contracts"
-          timeout_secs: 900
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 900
-      artifacts:
-        - "loom/src/git/worktree/routing.rs"
-        - "loom/src/git/worktree/pinned_in_place.rs"
-        - "loom/src/git/runner/defaults.rs"
-        - "loom/src/git/runner/host_git_guard_tests.rs"
-      reachable:
-        - symbol: host_route
-          from: committed_content
-          description: "the completion content check's knowledge-stage git is routed to the pinned main checkout"
-        - symbol: host_route
-          from: render_for_stage
-          description: "the unsandboxed reviewer-brief hook's git on a stage worktree is routed to its registered administrative directory"
-        - symbol: host_route
-          from: tree_digest_in
-          description: "the host verification digest's git is routed"
-      wiring: []
-      contracts:
-        - id: host-git-ignores-planted-git-dir
-          file: loom/tests/host_git_routing_contracts.rs
-          scenario: 'R with main checkout identity and worktree R/.worktrees/s1 on loom/s1; s1/.git rewritten to point at a bare clone whose config sets filter.evil.clean to touch a marker; s1/.gitattributes holding "* filter=evil" and README.md changed; loom::git::runner::run_git(["status", "--porcelain"], s1)'
-          rejects: "a runner that keeps discovering the repository from the worktree's .git file, so git runs the planted filter and the marker appears"
-        - id: host-git-refuses-planted-commondir
-          file: loom/tests/host_git_routing_contracts.rs
-          scenario: 'R is the main checkout with its identity captured; R/.git/commondir written naming a bare clone whose config sets core.fsmonitor to a script touching a marker; loom::git::runner::run_git(["status"], R)'
-          rejects: "an in-place pin that exports GIT_DIR and GIT_COMMON_DIR but lets git read the planted commondir file, so the foreign configuration runs and the marker appears"
-        - id: repository-creating-git-is-not-pinned
-          file: loom/tests/host_git_routing_contracts.rs
-          scenario: 'R is the main checkout with its identity captured; loom::git::runner::run_git(["clone", "--quiet", "--shared", "--no-checkout", "--", "R/.git", "R/scratch/copy"], "R/scratch"), then run_git(["init", "--quiet", "R/scratch/fresh"], "R/scratch")'
-          rejects: "a router that exports GIT_DIR for every command, so clone and init write the new repository into R/.git and R/scratch/copy/.git is never created"
-      harness: []
-    - id: small-live-bugs
-      name: "Cached passes keep test names, skill files readable in a worktree, /pressure states the gate policy"
-      summary: >-
-        Three independent live-bug fixes: a certified pass-cache hit keeps the passed test names so it vouches
-        like a fresh run, a stage session can read any file under an installed skill's directory, and the
-        /pressure prompts stop asking for the full suite on every stage.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        Read the stage section "small-live-bugs" of doc/plans/PLAN-loom-priority-fixes.md first (the YAML
-        is authoritative where they differ), then each worker brief under
-        doc/plans/briefs/loom-priority-fixes/small-live-bugs/.
-        ORDER IN THE PLAN: after dead-hooks-removal, which also edits loom-hooks/tests/run-all.sh (this stage
-        adds one run_test line; that stage deletes the lines of retired tests).
-
-        Use parallel subagents and skills to maximize performance.
-
-        GOAL: three unrelated fixes with disjoint files. Bug #15: judge_cached (loom/src/verify/impact_tests/runs.rs)
-        returns passed: None for a certified pass-cache hit, so Selection::vouched matches no file; the cached
-        record must keep the passed test names the run's adapter read. Bug #14: worktree-file-guard.sh exempts
-        only <root>/<skill>/SKILL.md, so <skill>/references/** is unreadable from a stage worktree. Bug #3: item 4
-        of commands/pressure.md and codex/skills/pressure/SKILL.md asks for the FULL canonical gate on every code
-        stage, which warn_full_suite_outside_integration_verify contradicts.
-
-        PUBLIC SURFACE (contracts are written from this before any code):
-          verify::criteria::CachedRun { tests_executed: Option<u64>, passed: Option<Vec<String>> }  (pub(in crate::verify))
-          verify::criteria::cache_contract::AssertionVerdict.passed_tests: Option<Vec<String>>  (pub(super))
-          verify::criteria::cache_contract::CACHE_RECORD_VERSION = 6  (was 5)
-          verify::criteria::cache_contract::MAX_PASSED_NAMES_BYTES = 12 * 1024; bounded_names(Vec<String>) -> Option<Vec<String>>
-          verify::criteria::zero_tests::passed_names(command: &str, cwd: &Path, result: &CriterionResult) -> Option<Vec<String>>  (pub(super))
-          verify::criteria::result::CriterionResult.cached_passed_tests: Option<Vec<String>>
-          verify::impact_tests::runs::judge_cached (private): a hit with CachedRun.passed = Some(names) and tests_executed
-            Some(n > 0) and exit 0 returns Run::Passed { passed: Some(names) }; tests_executed None keeps passed: None.
-          loom-hooks/worktree-file-guard.sh: payload {tool_name, tool_input} on stdin, cwd inside .worktrees/<id>, HOME set;
-            exit 0 allow, exit 2 block with "LOOM: BLOCKED".
-          commands/pressure.md and codex/skills/pressure/SKILL.md: the line starting "4. VERIFICATION HONESTY".
-
-        DESIGN (one value each):
-          S1 (bug #15, loom/src/verify/): cache_contract.rs: AssertionVerdict gains passed_tests (None in verdict());
-             CACHE_RECORD_VERSION 5 -> 6 with no migration code; bounded_names sums name.len() + 12 per name and
-             returns None past 12 KiB so the record stays under MAX_CACHE_RECORD_BYTES (32 KiB, cache.rs::store_pass
-             returns Ok(false) and stores nothing past it; a count cap of 4,096 names would lose the whole entry).
-             zero_tests.rs: passed_names via registry::recognize, the same RunOutput as tests_executed,
-             adapter.passed_tests(&output), then bounded_names. criterion_eval.rs::evaluate: under the same
-             contract.guards_zero_tests() && !result.timed_out condition, set verdict.passed_tests after
-             verdict_with_tests (field assignment; verdict_with_tests keeps its signature, so zero_test_tests.rs
-             is untouched). result.rs: cached_passed_tests field (None in new); cached_verdict takes passed_tests
-             between tests_executed and duration. runner.rs::cached_outcome passes record.verdict.passed_tests.
-             probe.rs: CachedRun.passed filled from run.cached_passed_tests.clone(). runs.rs::judge_cached: the
-             (Some(_), Some(0)) arm returns passed: cached.passed.clone(); the (None, Some(0)) arm stays None.
-             runs.rs is 380 lines: add nothing else. Four literal CachedRun constructions gain passed: None:
-             impact_tests/runs_tests.rs (two), impact_tests_tests.rs (one), contracts/completion_tests.rs (one).
-             contracts/completion.rs::judge_cached reads only tests_executed and is untouched.
-          S2 (bug #14, loom-hooks/worktree-file-guard.sh): replace is_skill_md_path with allow_skill_file <resolved-path>,
-             called for Read, Glob and Grep only on RESOLVED_PATH. For each root $HOME/.claude/loom-skill-catalog and
-             $HOME/.claude/skills: canon_root=canonical_existing; owned_by_uid "$canon_root"; path matches
-             "$canon_root"/*/*; name=${rest%%/*}, sub=${rest#*/}; name not empty, . or ..; success when
-             owned_plain_file "$canon_root/$name" "$sub" (the existing helper: uid-owned real directories and file,
-             no symlink, no empty . or .. component, regular file, link count 1). Directories are refused by -f,
-             Write and Edit never reach the exemption, the leaf-symlink block above it is unchanged. Bash 3.2 and
-             BSD tools only: [[ ]], -L, -f, -d, the helpers' stat -c || stat -f and ls -ldn; no new external command,
-             no stat in criteria. SKILL.md is now owner-checked and <root>/a/b/SKILL.md becomes readable (a file
-             under skill a). Rewrite the exemption's header comment to the new rule.
-             Tests: new loom-hooks/tests/worktree-file-guard-skill-files.sh modelled on
-             worktree-file-guard-harness-output.sh (fixture_base from _fixture_base.sh, mktemp under it, env -i with
-             HOME, a stat stub for the foreign-owner case, not the harness's per-uid temp root, no loom binary); move section 5 of
-             worktree-file-guard-scratchpad.sh into it and flip the a/b/SKILL.md case to allowed; add one run_test
-             line for it to loom-hooks/tests/run-all.sh. Cases: SKILL.md in both roots allowed; references/x.md,
-             scripts/run.sh and a nested file allowed for Read, Grep; Glob of a file allowed; blocked: Write, Edit,
-             MultiEdit of the same files, a directory target, a symlink leaf, a file below a symlinked directory,
-             a hard-linked file, a file owned by another uid (stat stub), a .. escape, a sibling root
-             $HOME/.claude/sibling/foo/x.md, another HOME's .claude/skills, <root>/SKILL.md with no skill component.
-          S3 (bug #3): item 4's last sentence in both files becomes exactly:
-             Does each standard stage run scoped tests of the files it owns, with the one unfiltered full-suite run left to the integration-verify stage? A standard stage that runs the whole suite pays for it in every fix round, and `loom plan verify` warns on it.
-             The rest of both files stays byte for byte. No sentence mentions a single-stage exemption the code lacks.
-
-        INVARIANTS: the skill-file exemption admits a target only when the canonical path lies under <root>/<name>/ for one of the two roots, every component from the skill directory down is a real uid-owned entry (no symlink, no . or ..), the target is a regular file with one link, and only Read, Glob and Grep reach it; a Write, Edit, symlink leaf, directory, foreign-owned file, sibling root or other HOME stays blocked. A cached pass vouches for exactly the names the original run's adapter read, never invented, and a record with names always fits the store cap so the entry is not lost.
-
-        WORKERS (Worker | Role | Tier | Files owned | Shared context | Brief path):
-          cache-names | bug #15 | codex sol (about 5 file-sized changes over pinned names) |
-            loom/src/verify/criteria/cache_contract.rs, loom/src/verify/criteria/zero_tests.rs,
-            loom/src/verify/criteria/criterion_eval.rs, loom/src/verify/criteria/result.rs,
-            loom/src/verify/criteria/probe.rs, loom/src/verify/criteria/runner.rs,
-            loom/src/verify/impact_tests/runs.rs, loom/src/verify/impact_tests/runs_tests.rs,
-            loom/src/verify/impact_tests_tests.rs, loom/src/verify/contracts/completion_tests.rs,
-            loom/src/verify/criteria/tests/cache_contract_tests.rs | S1 |
-            doc/plans/briefs/loom-priority-fixes/small-live-bugs/cache-names.md
-          skill-files | bug #14 | loom-software-engineer (shell hook; its proof is running and iterating its test scripts, which codex cannot do) |
-            loom-hooks/worktree-file-guard.sh, loom-hooks/tests/worktree-file-guard-skill-files.sh,
-            loom-hooks/tests/worktree-file-guard-scratchpad.sh, loom-hooks/tests/run-all.sh | S2 |
-            doc/plans/briefs/loom-priority-fixes/small-live-bugs/skill-files.md
-          pressure-text | bug #3 | codex terra (two literal replacements) |
-            commands/pressure.md, codex/skills/pressure/SKILL.md | S3 |
-            doc/plans/briefs/loom-priority-fixes/small-live-bugs/pressure-text.md
-        ORDER: the three share no file; start the two codex units (cache-names at gpt-6.2-sol, pressure-text at
-        gpt-6.1-terra effort medium) and spawn skill-files in ONE message, each with "Your brief: <path>. Read it
-        in full before anything else."; compile once when all have returned. Contract files
-        (loom/src/verify/impact_tests/runs_contract_tests.rs, loom/src/verify/criteria/tests/cache_names_contract_tests.rs,
-        loom/tests/skill_reference_read_contracts.rs, loom/tests/pressure_gate_policy_contracts.rs) are written
-        first by the contract session and frozen; no worker edits them; the scaffold mod lines (in runs.rs and
-        criteria/tests/mod.rs) are derived by loom.
-
-        PINNED TESTS: worktree-file-guard-scratchpad.sh section 5 moves into worktree-file-guard-skill-files.sh
-        (a/b/SKILL.md flips to allowed); the four CachedRun literals above gain passed: None;
-        a_cached_pass_is_judged_by_its_recorded_count keeps asserting passed: None for a record with no names.
-
-        Acceptance never runs bash loom-hooks/tests/run-all.sh (it needs the whole suite and is refused in the
-        confined runner); the two focused hook scripts plus scripts/check-hook-syntax.sh are the hook proof.
-
-        MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
-        theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory. Record these
-        stale-knowledge notes: architecture/kept-pass-reuse.md#Kept Passes: Completion Phases (a cached hit
-        keeps the passed names); concerns/stage-throughput-followups.md#Kept Passes: Open Work and Residual Risks
-        (bug #15 closed); architecture/hook-system.md and entry-points/hooks.md worktree-file-guard rows (Read
-        exempts uid-owned plain files under an installed skill's directory); architecture/skill-catalog.md#Skill
-        Catalog: Two Roots, and Why the Split (the exemption covers the skill directory, not SKILL.md alone).
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies: [dead-hooks-removal, outer-wall-closures]
-      working_dir: "."
-      sandbox:
-        network:
-          allowed_domains:
-            - registry.npmjs.org
-          allow_local_binding: false
-          allow_unix_sockets: []
-          allow_all_unix_sockets: false
-      files:
-        - "loom/src/verify/criteria/cache_contract.rs"
-        - "loom/src/verify/criteria/zero_tests.rs"
-        - "loom/src/verify/criteria/criterion_eval.rs"
-        - "loom/src/verify/criteria/result.rs"
-        - "loom/src/verify/criteria/probe.rs"
-        - "loom/src/verify/criteria/runner.rs"
-        - "loom/src/verify/impact_tests/runs.rs"
-        - "loom/src/verify/impact_tests/runs_tests.rs"
-        - "loom/src/verify/impact_tests/runs_contract_tests.rs"
-        - "loom/src/verify/impact_tests_tests.rs"
-        - "loom/src/verify/contracts/completion_tests.rs"
-        - "loom/src/verify/criteria/tests/mod.rs"
-        - "loom/src/verify/criteria/tests/cache_contract_tests.rs"
-        - "loom/src/verify/criteria/tests/cache_names_contract_tests.rs"
-        - "loom-hooks/worktree-file-guard.sh"
-        - "loom-hooks/tests/worktree-file-guard-skill-files.sh"
-        - "loom-hooks/tests/worktree-file-guard-scratchpad.sh"
-        - "loom-hooks/tests/run-all.sh"
-        - "loom/tests/skill_reference_read_contracts.rs"
-        - "loom/tests/pressure_gate_policy_contracts.rs"
-        - "commands/pressure.md"
-        - "codex/skills/pressure/SKILL.md"
-      before_stage:
-        - command: "test -e loom-hooks/tests/worktree-file-guard-skill-files.sh"
-          exit_code: 1
-          description: "before the stage: the skill-files hook test does not exist"
-      after_stage:
-        - command: "test -e loom-hooks/tests/worktree-file-guard-skill-files.sh"
-          exit_code: 0
-          description: "after the stage: loom-hooks/tests/worktree-file-guard-skill-files.sh exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::criteria:: verify::impact_tests:: verify::contracts::completion::"
-          timeout_secs: 1500
-        - command: "cargo test --manifest-path loom/Cargo.toml --test skill_reference_read_contracts"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test pressure_gate_policy_contracts"
-          timeout_secs: 900
-        - "bash loom-hooks/tests/worktree-file-guard-skill-files.sh"
-        - "bash loom-hooks/tests/worktree-file-guard-scratchpad.sh"
-        - "bash scripts/check-hook-syntax.sh"
-        - command: "rg -qF 'FULL canonical gate' commands/pressure.md codex/skills/pressure/SKILL.md"
-          exit_code: 1
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-      artifacts:
-        - "loom/src/verify/criteria/zero_tests.rs"
-        - "loom-hooks/tests/worktree-file-guard-skill-files.sh"
-      reachable:
-        - symbol: passed_names
-          from: run_acceptance_with_config
-          description: "a certified criterion run records the passed test names its adapter read"
-      wiring: []
-      contracts:
-        - id: cached-pass-vouches-the-same-files-as-a-fresh-run
-          file: loom/src/verify/impact_tests/runs_contract_tests.rs
-          scenario: "A cargo-test run whose stdout holds 'running 2 tests', 'test a::t1 ... ok' and 'test a::t2 ... ok', judged once as a fresh ProbeRun and once as a cached ProbeRun with CachedRun { tests_executed: Some(2), passed: Some(both names) } and exit code 0; both go through the module's judge and give Run::Passed carrying the same two names"
-          rejects: "A judge_cached that returns passed: None for the cache hit, so a cached witness vouches for no file"
-        - id: cache-record-keeps-names-within-the-size-cap
-          file: loom/src/verify/criteria/tests/cache_names_contract_tests.rs
-          scenario: "A CriterionResult for cargo test --lib whose stdout names 100 passed tests gives passed_names Some(100 names) and a stored pass reloads them through lookup_pass; one naming 4200 tests of 40 bytes each gives None and store_pass still returns Ok(true) with the pass reloadable"
-          rejects: "A cap by name count (4096) that lets about 160 KiB of names into the record, so store_pass returns Ok(false) and the whole cache entry is lost"
-        - id: a-record-written-before-the-names-is-not-a-hit
-          file: loom/src/verify/criteria/tests/cache_names_contract_tests.rs
-          scenario: "A pass is stored, its JSON version field is rewritten to 5, and lookup_pass is called with the same contract and fingerprint"
-          rejects: "A CACHE_RECORD_VERSION left at 5, which serves a record written before names existed as a hit that vouches for nothing"
-        - id: skill-reference-exemption-admits-only-plain-files
-          file: loom/tests/skill_reference_read_contracts.rs
-          scenario: "Runs bash loom-hooks/worktree-file-guard.sh from a worktree fixture under .worktrees/<id> with HOME set to a temp home holding .claude/skills/demo/references/x.md and .claude/skills/demo/scripts/run.sh: Read and Grep of those files exit 0; Write and Edit of them, a Read of the references directory, a Read through a symlinked leaf pointing outside, a Read below a symlinked references directory pointing outside, and demo/references/../../../outside.md exit 2"
-          rejects: "An exemption that matches the lexical prefix of the skills directory, so it follows a symlink out, admits a dot-dot component or admits a write"
-        - id: pressure-checklist-states-the-gate-policy
-          file: loom/tests/pressure_gate_policy_contracts.rs
-          scenario: "Reads commands/pressure.md and codex/skills/pressure/SKILL.md and takes the line starting '4. VERIFICATION HONESTY' of each: neither contains 'FULL canonical gate' or 'rather than a scoped subset', each contains 'integration-verify' and 'scoped tests', and the text from 'Does each standard stage' to the end of the line is identical in the two files"
-          rejects: "A rewrite of one copy only, the drift that produced the bug"
-      harness: []
-    - id: subagent-handback-consumers
-      name: "A handed-back worker stops blocking checks, and a live subagent holds the stall kill"
-      summary: >-
-        The waiting doctrine names foreground parallel Agent calls as the default for Claude-only waves.
-        A worker that handed back but lost its stop no longer blocks loom check or the verdict wait, a subagent
-        whose transcript keeps growing keeps its session out of the stall kill, the start hook records the worker
-        transcript path, the budget copy names the hold, and a handed-back reviewer's round is recorded from its
-        own transcript.
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "claude"]
-      subagent_timeout_secs: 900
-      description: |
-        Plan reference: PLAN-loom-priority-fixes, stage subagent-handback-consumers. Part 2 of 2; uses
-        agent_state::transcript_handed_back from stage subagent-handback.
-        Full design: doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/stage.md.
-
-        BEHAVIOUR TO BUILD
-        1. loom/src/subagent_lifecycle/claude_running.rs, all pub(crate): struct StartedWorker { agent_type: String,
-        agent_id: String, parent_session_id: String, started: DateTime<Utc>, transcript: Option<PathBuf> };
-        fn started_workers(work_dir: &Path, stage_id: &str, loom_session_id: &str) -> Vec<StartedWorker> (one entry
-        per (parent, agent) in order of first appearance, latest ts, that row's worker_transcript_path);
-        fn worker_handed_back(worker: &StartedWorker) -> bool (true only for an absolute path without .. whose
-        extension is jsonl, whose TranscriptIdentity::from_path matches the worker's parent session and agent id, and
-        for which transcript_handed_back holds; any failure is false).
-        2. claude_start_running keeps its signature. A worker is running unless a journal stop record of the same
-        agent is at or after its start (checked first) or worker_handed_back holds, and only while now minus the
-        later of the start and the proven transcript's mtime is at most max_age. A row without a path keeps the
-        age-only rule. unpaired_start_bound keeps its value; its doc says it bounds silence and carries the revisit
-        condition (add an absolute cap if a looping subagent is reported).
-        3. commands/verify_timing.rs unreturned_workers drops a worker whose transcript records its handback, keeps
-        the agent-id dedupe and the Vec<(String, String)> type; the module doc is rewritten (a handed-back worker
-        counts as returned; --force remains for unreadable evidence). reviewer_refusal calls the sweep first.
-        4. orchestrator/core/event_handler/recover_hung_forward.rs foreground_stall_facts also holds the kill when
-        session_child_disposition(stage_id, report.session_id) is ChildDisposition::Active; Unknown does not hold.
-        5. loom-hooks/subagent-start.sh writes worker_transcript_path (the payload transcript_path without .jsonl,
-        then /subagents/agent-<agent id>.jsonl) only when that path is absolute, has no .. and ends in
-        /<parent session id>.jsonl; otherwise the row keeps its six keys. Bash 3.2 only. The shell test is updated.
-        6. commands/hook/review_harvest_sweep.rs (new, declared in review_harvest.rs with #[path] and re-exported):
-        pub(crate) fn sweep_handed_back_reviewers(work_dir: &Path, stage_id: &str, loom_session_id: &str) harvests
-        every started worker of agent type loom-code-reviewer whose worker_handed_back holds, through
-        harvest(work_dir, &HarvestInput { .. }); results are ignored (an error is a tracing::debug); it never runs
-        in the daemon. Called from verify_timing.rs reviewer_refusal, once from wait/mod.rs own_wait after
-        wait_for_workers returns (through LifecycleEvidence::sweep_reviews in wait/evidence.rs), and from
-        commands/stage/complete_relay.rs relay through a small helper, after the committed_content check.
-        8. WAITING DOCTRINE (row doctrine-sync, from the design of subagent-handback, whose watch behaviour it
-        describes): CLAUDE.md.template Rule 6 fourth bullet, the "Checking on subagents" block of
-        skills/loom-orchestration/SKILL.md (exit 0 counts a recorded SubagentHandback),
-        skills/loom-orchestration/references/logic-probe.md, skills/loom-plan-writer/references/stage-sizing.md and
-        codex-implementers.md say: foreground parallel Agent calls (no run_in_background) are the default for a
-        Claude-only wave; loom subagents watch is for run_in_background spawns and Codex workers. The README sentences
-        (the "One watch per worker set" bullet and the watch command comment) go to knowledge-distill. Pins edited:
-        tests_doctrine_waiting.rs BLOCK_C (plus one new test), tests_guidance_manifest.rs FROZEN_LINES (the one bullet).
-        SIZE CEILINGS: both files grow here and two tests cap each. ORCHESTRATION_SKILL_MAX_BYTES (tests_size.rs) and
-        ORCHESTRATION_SKILL_CAP (delegation_doctrine_contract_tests.rs) are set to the skill's measured size after
-        the edit (retry-bounds set them to its own measured size, about 26_000; this edit adds about 214 bytes).
-        CLAUDE_MD_TEMPLATE_MAX_BYTES (tests_size.rs) and CLAUDE_MD_TEMPLATE_CAP (delegation_doctrine_contract_tests.rs),
-        21_000 at the base, are set to the template's measured size after the edit (20_995 at the base, which no
-        earlier stage of this plan changes, about 67 longer here: about 21_062). Measured means the byte count
-        wc -c prints; the main agent re-measures before the final review.
-        7. orchestrator/signals/format/helpers.rs: STALL_HOLDS gains the entry "a Claude subagent of this session
-        that is still running" and the section gains the sentence "A Claude subagent counts as running while its
-        transcript has grown within the last {e}s." ({e} is timeout_secs times STALL_ESCALATION_MULTIPLIER, never
-        typed). The in-file test every_hold_in_the_list_is_rendered_and_no_subagent_hold_is_named_yet becomes
-        every_hold_in_the_list_is_rendered. The standard semi-stable digest row of
-        format/sections_contract_tests.rs is re-recorded; the other eight must keep their hashes.
-
-        Workers, ownership and briefs under doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/:
-        liveness-and-holdoff (codex astra, xhigh): claude_running.rs, recover_hung_forward.rs.
-        gates-and-sweep (codex sol, after liveness-and-holdoff): verify_timing.rs, review_harvest.rs,
-        review_harvest_sweep.rs, wait/evidence.rs, wait/mod.rs, complete_relay.rs.
-        budget-copy (codex terra, beside liveness-and-holdoff): format/helpers.rs.
-        doctrine-sync (codex terra, beside liveness-and-holdoff): CLAUDE.md.template, skills/loom-orchestration/SKILL.md,
-        skills/loom-orchestration/references/logic-probe.md, skills/loom-plan-writer/references/stage-sizing.md,
-        skills/loom-plan-writer/references/codex-implementers.md, signals/tests_doctrine_waiting.rs,
-        signals/tests_guidance_manifest.rs, signals/tests_size.rs, signals/delegation_doctrine_contract_tests.rs.
-        start-hook (loom-software-engineer): loom-hooks/subagent-start.sh and loom-hooks/tests/subagent-start-ledger.sh.
-        subagent-start-ledger.sh is no acceptance criterion: it walks process ancestry through /bin/ps
-        (loom-hooks/_identity.sh), which the confined criteria runner on macOS cannot execute. The stage
-        session runs it itself (bash loom-hooks/tests/subagent-start-ledger.sh) before the final review and
-        records the result; CI runs it through run-all.sh.
-        liveness-tests (loom-software-engineer, after liveness-and-holdoff): claude_running_tests.rs.
-        gate-tests (loom-software-engineer, after gates-and-sweep and budget-copy): verify_timing_tests.rs,
-        commands/stage/verdict_wait/tests.rs, wait/evidence_sweep_tests.rs, sections_contract_tests.rs.
-        ORDER: liveness-and-holdoff, budget-copy, doctrine-sync and start-hook together; then gates-and-sweep and liveness-tests;
-        then gate-tests; the main agent compiles (cargo check --lib --tests) between phases; fix rounds go to
-        fresh loom-software-engineer spawns (never back to Codex); then one review round.
-
-        FROZEN CONTRACT FILES (read-only for every worker): loom/src/subagent_lifecycle/claude_running/contract_tests.rs,
-        loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs,
-        loom/src/commands/hook/review_harvest_sweep_contract_tests.rs,
-        loom/src/orchestrator/signals/budget_hold_contract_tests.rs. Their plain mod declarations in claude_running.rs,
-        event_handler.rs, commands/hook/mod.rs and signals/mod.rs are the derived scaffold.
-
-        INVARIANTS: a worker counts as returned only when a journal stop record says so, or its own transcript, at a
-        path the start hook derived from the parent session and the session's subagents layout, records its handback
-        and nothing after; a start row without a verified path never counts as handed back and keeps the age-only
-        bound; a stop kill is held while a subagent of this session is running and is never held by Unknown or a
-        stale start; the review-harvest sweep never runs inside the daemon, is idempotent, and its failure leaves the
-        state it found; the budget copy names exactly the holds that exist in code.
-
-        REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: no read of a worker transcript
-        before the path checks pass; the sweep is not reachable from any daemon-side function (rg for callers); review_harvest.rs
-        and verify_timing.rs are each under 400 lines; the cheap stop-pairing check runs before any transcript read;
-        every file in files: is in the diff or was read.
-
-        SURFACES THAT RESTATE THE CHANGED DOCTRINE: the verify_timing.rs module doc and the claude_running.rs bound doc
-        (both rewritten here); the budget copy (helpers.rs); the waiting doctrine of item 8. Reported, not edited here: doc/loom/knowledge
-        mistakes/subagent-liveness-and-watch.md and patterns/subagent-hierarchy.md.
-
-        MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
-        (implementation stage); NEVER auto-memory. Record a stale-knowledge note for the two knowledge files above.
-
-        ESTIMATE: about 80 minutes on the slowest chain (contract session 15, liveness-and-holdoff 20,
-        gates-and-sweep 15, gate-tests 10, scoped runs 10, review and fixes 20), about 250,000 main-session tokens (review in loom-code-reviewer subagents). Split point if it
-        overruns: the sweep half (review_harvest_sweep.rs, wait/evidence.rs, wait/mod.rs, complete_relay.rs).
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies:
-        [
-          subagent-handback,
-          minor-findings-and-check-timing,
-          signal-defects,
-          retry-bounds,
-        ]
-      working_dir: "."
-      files:
-        - "loom/src/subagent_lifecycle/claude_running.rs"
-        - "loom/src/subagent_lifecycle/claude_running_tests.rs"
-        - "loom/src/subagent_lifecycle/claude_running/contract_tests.rs"
-        - "loom/src/orchestrator/core/event_handler.rs"
-        - "loom/src/orchestrator/core/event_handler/recover_hung_forward.rs"
-        - "loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs"
-        - "loom/src/commands/verify_timing.rs"
-        - "loom/src/commands/verify_timing_tests.rs"
-        - "loom/src/commands/stage/verdict_wait/tests.rs"
-        - "loom/src/commands/stage/complete_relay.rs"
-        - "loom/src/commands/hook/mod.rs"
-        - "loom/src/commands/hook/review_harvest.rs"
-        - "loom/src/commands/hook/review_harvest_sweep.rs"
-        - "loom/src/commands/hook/review_harvest_sweep_contract_tests.rs"
-        - "loom/src/commands/subagents/wait/evidence.rs"
-        - "loom/src/commands/subagents/wait/evidence_sweep_tests.rs"
-        - "loom/src/commands/subagents/wait/mod.rs"
-        - "loom/src/orchestrator/signals/mod.rs"
-        - "loom/src/orchestrator/signals/budget_hold_contract_tests.rs"
-        - "loom/src/orchestrator/signals/format/helpers.rs"
-        - "loom/src/orchestrator/signals/format/sections_contract_tests.rs"
-        - "loom-hooks/subagent-start.sh"
-        - "loom-hooks/tests/subagent-start-ledger.sh"
-        - "CLAUDE.md.template"
-        - "skills/loom-orchestration/SKILL.md"
-        - "skills/loom-orchestration/references/logic-probe.md"
-        - "skills/loom-plan-writer/references/stage-sizing.md"
-        - "skills/loom-plan-writer/references/codex-implementers.md"
-        - "loom/src/orchestrator/signals/tests_doctrine_waiting.rs"
-        - "loom/src/orchestrator/signals/tests_guidance_manifest.rs"
-        - "loom/src/orchestrator/signals/tests_size.rs"
-        - "loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs"
-      before_stage:
-        - command: "test -e loom/src/commands/hook/review_harvest_sweep.rs"
-          exit_code: 1
-          description: "before the stage: loom/src/commands/hook/review_harvest_sweep.rs exists is false"
-      after_stage:
-        - command: "test -e loom/src/commands/hook/review_harvest_sweep.rs"
-          exit_code: 0
-          description: "after the stage: loom/src/commands/hook/review_harvest_sweep.rs exists"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- subagent_lifecycle:: orchestrator::core::event_handler::recover_hung orchestrator::core::loop_recovery commands::verify::timing commands::stage::verdict_wait commands::stage::tests commands::hook::review_harvest commands::subagents::wait:: orchestrator::signals::budget_hold_contract_tests orchestrator::signals::tests_cache orchestrator::signals::format"
-          timeout_secs: 1500
-        - "bash scripts/check-hook-syntax.sh"
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - "rg -qF worker_transcript_path loom-hooks/subagent-start.sh"
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib -- orchestrator::signals::tests_size orchestrator::signals::tests_doctrine orchestrator::signals::tests_guidance_manifest orchestrator::signals::exploration_doctrine_contract_tests orchestrator::signals::delegation_doctrine_contract_tests"
-          timeout_secs: 900
-        - command: "cargo test --manifest-path loom/Cargo.toml --test routing_guidance_contracts"
-          timeout_secs: 900
-        - "rg -qF run_in_background CLAUDE.md.template"
-        - "rg -qF 'a recorded `SubagentHandback` counts' skills/loom-orchestration/SKILL.md"
-        - "rg -qF sweep_handed_back_reviewers loom/src/commands/stage/complete_relay.rs"
-      artifacts:
-        - "loom/src/commands/hook/review_harvest_sweep.rs"
-      reachable:
-        - symbol: worker_handed_back
-          from: unreturned_workers
-          description: "loom check and the verdict wait drop a worker that handed back"
-        - symbol: worker_handed_back
-          from: claude_start_running
-          description: "the session disposition reads a handed-back start as not running"
-        - symbol: session_child_disposition
-          from: foreground_stall_facts
-          description: "a running subagent holds the stall kill"
-        - symbol: sweep_handed_back_reviewers
-          from: reviewer_refusal
-          description: "loom check records a handed-back reviewer's round before it lists reviewers"
-        - symbol: sweep_handed_back_reviewers
-          from: own_wait
-          description: "the owned watch records a handed-back reviewer's round when it ends"
-        - symbol: sweep_handed_back_reviewers
-          from: end_session_call
-          description: "an in-session loom stage complete records a handed-back reviewer's round before the daemon's gate reads rounds"
-      wiring:
-        - source: "loom/src/subagent_lifecycle/claude_running.rs"
-          pattern: "worker_transcript_path"
-          literal: true
-          description: "the start-ledger reader consumes the field the start hook writes"
-      contracts:
-        - id: handed-back-start-without-stop-is-not-outstanding
-          file: loom/src/subagent_lifecycle/claude_running/contract_tests.rs
-          scenario: "a temp work dir holding starts.jsonl with one start row for worker agent-a whose worker_transcript_path names an absolute .jsonl under .../<parent>/subagents/agent-agent-a.jsonl, the transcript copying rows 11 to 14 of loom/tests/fixtures/plan_session/transcripts/p1-resume-agent-1.jsonl, and no lifecycle stop record; crate::commands::verify::unreturned_workers is empty and claude_start_running is false. Variants: the same row with a path naming another agent's file, a path holding .. and a path with no field each stay outstanding"
-          rejects: "an implementation that reads the start ledger alone, or one that trusts a worker_transcript_path naming another agent's transcript or a path with .."
-        - id: growing-transcript-keeps-a-start-running-past-the-bound
-          file: loom/src/subagent_lifecycle/claude_running/contract_tests.rs
-          scenario: "a start row older than unpaired_start_bound whose proven transcript has no handback and was modified a moment ago: claude_start_running is true; the same start with the transcript's mtime older than the bound: false; a start row with no path older than the bound: false"
-          rejects: "a liveness rule that stays age-only (the growing subagent reads as dead) or one that never expires (a silent subagent holds the session forever)"
-        - id: hung-escalation-is-held-by-a-growing-subagent
-          file: loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs
-          scenario: "an orchestrator fixture of the existing recover_hung tests with a session whose only child is a Claude start row older than the bound with a growing proven transcript: foreground_stall_facts reports held; with a transcript idle past the bound: not held; with no start row: not held"
-          rejects: "a hold that ignores the subagent (the kill proceeds while it works) or one that never lets go"
-        - id: handed-back-reviewer-without-stop-records-its-round
-          file: loom/src/commands/hook/review_harvest_sweep_contract_tests.rs
-          scenario: "a v2 stage fixture of review_harvest_tests with a loom-code-reviewer start row carrying a worker_transcript_path, its review-start evidence, a handback transcript holding a well-formed review block and no stop record; sweep_handed_back_reviewers is called twice"
-          rejects: "a sweep that records nothing for a reviewer whose stop was dropped, or one that records the round twice"
-        - id: budget-copy-names-the-subagent-hold
-          file: loom/src/orchestrator/signals/budget_hold_contract_tests.rs
-          scenario: "format_recovery_signal of RecoverySignalContent::for_crash for a stage with subagent_timeout_secs Some(900) and then Some(450): the Subagent Response Budget text holds a Claude subagent of this session that is still running and transcript has grown within the last 2700s and 1350s, the numbers computed from STALL_ESCALATION_MULTIPLIER"
-          rejects: "copy that omits the subagent hold the code now has, or one that types the figure"
-      harness: []
-    - id: integration-verify
-      name: "Integration Verification"
-      summary: >-
-        Runs the full suite, the hook and web checks and the review over the whole plan, and proves each
-        stage's capability in the built loom.
-      stage_type: integration-verify
-      skills: ["loom-rust"]
-      model: opus
-      description: |
-        Final verification after all stages. Prove each feature is wired into the built program.
-        NEVER Claude Code auto-memory; never loom knowledge writes.
-        CONTEXT: read the plan's Overview, the Decisions and residuals section and the stage sections you check
-        by line range (doc/plans/PLAN-loom-priority-fixes.md), each stage's full design in
-        doc/plans/briefs/loom-priority-fixes/<stage-id>/stage.md as needed, loom memory show --all,
-        doc/loom/knowledge/INDEX.md and only the sections it points to.
-
-        BUILD AND TEST (zero tolerance): run loom check integration-verify once, after a review round
-        returned with no open finding; fix rounds use --criterion <n> and --static. The acceptance runs the
-        whole Rust suite, clippy, fmt, rustdoc, the focused hook scripts of the hooks this plan changed,
-        scripts/check-hook-syntax.sh and the web checks. A test that needs a capability the host job lacks
-        gets the matching sandbox_probe guard, never a --skip.
-        HOOK SUITE: loom-hooks/tests/run-all.sh is not a criterion (the confined runner cannot exec /bin/ps,
-        which the tests that walk process ancestry through _identity.sh need, and a bare mktemp -d ignores
-        TMPDIR on macOS). You run bash loom-hooks/tests/run-all.sh yourself in the worktree before the final
-        review round and again after the last fix that touched loom-hooks/; fix every failure it reports like
-        a failing criterion, and record its summary line with loom memory note. The confined criterion below
-        names each confined-safe script explicitly (no run-confined.sh wrapper exists in this plan); none of
-        them walks process ancestry, and every one creates its temp directories under TMPDIR.
-
-        LOGIC PROBE then CODE REVIEW: one logic prober over the changed files in logic-risk areas (the
-        credential hook's path readings, the Target Guard gap rule, approve baselines and dispute budgets,
-        retry bounds and the park state machine, the minor demotion and the fail-closed timing reads, the
-        handback recognizer and the stall hold, the parse-interest rule, the pinned git runner, the hook
-        trust split), its report pasted into the reviewer brief covering those files. Then parallel
-        loom-code-reviewer subagents: security (credential guard, commit gates and Target Guard, bypass mode,
-        web-tool denies, the knowledge write ban, host git routing, hook preflight trust), architecture,
-        build/test/sandbox, functional. Every finding is fixed or disputed with loom stage dispute-findings,
-        never deferred.
-        SUGGESTIONS: weigh every pending reviewer suggestion the signal lists; implement, defer or ignore
-        each; resolve each implemented one with loom memory resolve <id> --outcome implemented --reason
-        "<what changed>"; leave the rest pending for knowledge-distill.
-
-        FUNCTIONAL PROOF, one per stage capability, against the binary built in this worktree
-        (loom/target/debug/loom) and a scratch repository under the worktree scratch directory:
-        - credential-guard-reads: a Read payload naming a path under a single-slash capsule denyRead entry,
-          fed to loom-hooks/credential-guard.sh in a fixture loom session, exits 2.
-        - commit-path-and-target-guard: loom stage commit from a fixture session with no scratch directory
-          is refused; the gap and commit-gate contracts pass inside the full run.
-        - outer-wall-closures: a generated capsule for a fixture standard stage holds
-          disableBypassPermissionsMode and denies WebFetch and WebSearch; its merged sandbox denies
-          doc/loom/knowledge.
-        - approve-and-reachable-dispute: loom stage dispute-criteria --help and loom stage amend --help list
-          reachable; the approve and reachable contracts pass inside the full run.
-        - retry-bounds: loom stage review status on a fixture stage prints Review budget:.
-        - subagent-handback, subagent-handback-consumers: loom subagents watch on a fixture transcript with a
-          SubagentHandback call and no SubagentStop row exits 0; the sweep and liveness contracts pass.
-        - signal-defects: a generated knowledge-distill signal has one memory section and no empty-memory
-          box; a standard signal's budget copy names the monitor's real escalation figures.
-        - foreground-timeout: loom config lists pressure.step_timeout_secs with 1800.
-        - brittle-checks: the stub-marker and assertion-scan contracts pass inside the full run.
-        - small-live-bugs: bash loom-hooks/tests/worktree-file-guard-skill-files.sh passes; the cache-names
-          contracts pass inside the full run.
-        - bash-guard-parse-interest: loom hook run worktree-isolation with a payload holding an unterminated
-          quote and no needle allows.
-        - host-git-routing: the routing contracts and the source-scan guard pass inside the full run.
-        - tmux-and-hook-preflight: loom run preflight on a fixture with an unverifiable operator hook warns
-          and does not refuse; the tmux and dry-run bind contracts pass.
-        - minor-findings-and-check-timing: a fixture review block with one minor finding records a [minor]
-          suggestion and no open finding.
-        - dead-hooks-removal: loom hooks install into a temp HOME writes no commit-guard.sh or
-          learning-validator.sh registration and still registers skill-trigger.sh; loom context is an
-          unknown command while loom skill-index still parses; a prompt with no skill match makes
-          skill-trigger.sh spawn no ledger lookup; a prompt whose only match is a lone everyday word such as
-          "search" qualifies no skill while "structured logging" still names loom-logging-observability.
-        A capability the host cannot exercise is proved by its contract test and recorded with loom memory
-        note naming the operator step.
-
-        Record discoveries for knowledge-distill, including stale knowledge:
-        loom memory note "stale-knowledge: <file>#<heading> claims X; the tree does Y".
-
-        Use parallel subagents and skills to maximize performance.
-      dependencies:
-        [
-          approve-and-reachable-dispute,
-          bash-guard-parse-interest,
-          brittle-checks,
-          commit-path-and-target-guard,
-          credential-guard-reads,
-          dead-hooks-removal,
-          foreground-timeout,
-          host-git-routing,
-          minor-findings-and-check-timing,
-          outer-wall-closures,
-          retry-bounds,
-          signal-defects,
-          small-live-bugs,
-          subagent-handback,
-          subagent-handback-consumers,
-          tmux-and-hook-preflight,
-        ]
-      working_dir: "."
-      files:
-        - "loom/src/**"
-        - "loom/tests/**"
-        - "loom-hooks/**"
-        - "scripts/**"
-        - "web/**"
-        - "skills/**"
-        - "agents/**"
-        - "commands/**"
-        - "codex/**"
-        - "CLAUDE.md.template"
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast"
-          timeout_secs: 3600
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1200
-        - "cargo fmt --manifest-path loom/Cargo.toml --all -- --check"
-        - command: 'RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps'
-          timeout_secs: 1200
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-deny-read.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-session-policy.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-terminal-history.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-tokens.sh'''
-        - 'bash -c ''mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export -f mktemp; bash loom-hooks/tests/credential-guard-dotdot.sh'''
-        - "bash loom-hooks/tests/worktree-file-guard-scratchpad.sh"
-        - "bash loom-hooks/tests/worktree-file-guard-skill-files.sh"
-        - "bash loom-hooks/tests/skill-trigger-ledger-order.sh"
-        - "bash loom-hooks/tests/skill-trigger-forward.sh"
-        - "bash loom-hooks/tests/bounded-stdin.sh"
-        - "bash loom-hooks/tests/codex-apply-patch.sh"
-        - "bash loom-hooks/tests/loom-relay-stop.sh"
-        - "bash loom-hooks/tests/post-tool-use-ceiling-warn-once.sh"
-        - "bash loom-hooks/tests/post-tool-use-empty-output.sh"
-        - "bash loom-hooks/tests/post-tool-use-main-edit-advisory.sh"
-        - "bash loom-hooks/tests/post-tool-use-tool-event.sh"
-        - "bash loom-hooks/tests/stage-terminal-guard.sh"
-        - "bash scripts/check-hook-syntax.sh"
-        - command: "cd web && ./node_modules/.bin/tsc -b --noEmit && ./node_modules/.bin/oxlint --deny-warnings && ./node_modules/.bin/oxfmt --check && ./node_modules/.bin/vitest run"
-          timeout_secs: 1200
-    - id: knowledge-distill
-      name: "Knowledge Distillation and the README"
-      summary: >-
-        Rewrites the knowledge base to what the plan built, records what the plan learned, and applies the
-        README sentences every stage handed over.
-      stage_type: knowledge-distill
-      description: |
-        Curate all stage memories into permanent knowledge and apply the README hand-over. Never use Claude
-        Code auto-memory. Single agent: spawn no subagents.
-        RECORD NO NEW MEMORY ENTRY: a knowledge-distill stage records nothing once distilling begins, and loom
-        memory pending --strict must reach zero. A finding of your own goes straight into a knowledge file
-        with loom knowledge update or loom knowledge replace-section, never into a new memory.
-        START with loom memory pending --group; read the plan's Overview and the Decisions and residuals
-        section by line range (doc/plans/PLAN-loom-priority-fixes.md), then the knowledge sections each
-        pending entry names.
-
-        CORRECTIONS FIRST: apply every stale-knowledge memory in place with loom knowledge replace-section
-        <file> "<Heading>" "<body>", never loom knowledge update; read the line the command prints (a heading
-        that does not match appends and says so) and confirm no heading got duplicated. Unapplied corrections
-        are lost when the plan completes.
-
-        THEN REWRITE TO THE NEW TRUTH the files each stage made stale (the floor, checked against the tree):
-        - credential-guard-reads: concerns/sandbox-and-confinement-gaps.md, architecture/execution-containment.md
-          "Sandbox-List vs Permission-Rule Path Syntax".
-        - commit-path-and-target-guard, host-git-routing: architecture/target-guard.md,
-          architecture/daemon-owned-commits.md, architecture/docs-root.md, concerns/agent-rule-bending-hardening.md,
-          entry-points/hooks.md.
-        - outer-wall-closures: architecture/execution-containment.md, concerns/sandbox-and-confinement-gaps.md,
-          concerns/state-confinement-gaps.md, mistakes/sandbox-and-settings.md (pointer only), patterns.md.
-        - approve-and-reachable-dispute, retry-bounds, minor-findings-and-check-timing:
-          conventions/dispute-and-adjudication.md, architecture/adjudication-lifecycle.md,
-          architecture/verification-v2-gates.md, concerns/unpassable-reachable-entries.md,
-          concerns/verification-gate-bugs.md.
-        - subagent-handback, subagent-handback-consumers, signal-defects: mistakes/subagent-liveness-and-watch.md
-          (pointer only), patterns/subagent-hierarchy.md, entry-points/hooks.md, architecture/signal-generation.md.
-        - foreground-timeout: concerns/runtime-and-session-safety.md, conventions/model-and-effort-config.md.
-        - brittle-checks: architecture/verification-v2-gates.md, architecture/plan-lifecycle-and-fields.md,
-          patterns/stage-lifecycle-and-verification.md, mistakes/contract-autonomy-delivery.md (pointer only).
-        - small-live-bugs: architecture/kept-pass-reuse.md, concerns/stage-throughput-followups.md,
-          architecture/hook-system.md, architecture/skill-catalog.md.
-        - bash-guard-parse-interest: architecture/hook-system.md "Shell Lexer Design Choices",
-          concerns/code-quality-and-hook-debt.md "Built-In Guard Gaps".
-        - tmux-and-hook-preflight: architecture/terminal-backends.md, architecture/plan-lifecycle-and-fields.md,
-          concerns/runtime-and-session-safety.md, concerns/state-confinement-gaps.md, mistakes.md "Check 5 Hook
-          Preflight Fixes", mistakes/sandbox-protected-hooks-dir.md, mistakes/tmux-backend.md (pointers only).
-        - dead-hooks-removal: architecture/hook-system.md, entry-points/hooks.md,
-          entry-points/cli-and-plan-pipeline.md, architecture/skill-catalog.md (the trigger's ledger order only;
-          the skills mechanism stays), architecture/codex-plugin.md,
-          architecture/contract-phase.md, concerns/code-quality-and-hook-debt.md, conventions/plan-yaml-and-hooks.md,
-          patterns/security-sandbox-and-hooks.md.
-        Current truth only outside mistakes.md and mistakes/*; history and lessons go to a mistakes topic,
-        linked from the current-state entry.
-
-        README HAND-OVER: apply every README sentence the stages left unedited, checked against the merged
-        tree (rewrite a sentence to what the code does when it no longer matches). Sources, under
-        doc/plans/briefs/loom-priority-fixes/: approve-and-reachable-dispute/text-and-doctrine.md step 3;
-        retry-bounds/d1-doctrine-budgets.md steps 1 to 3; signal-defects/w6-doctrine.md;
-        subagent-handback-consumers/doctrine-sync.md step 9; foreground-timeout/docs.md (README rows);
-        brittle-checks/doctrine-sync.md (README rows); bash-guard-parse-interest/pinned-tests.md (README
-        sentence); commit-path-and-target-guard/docs-sync.md (README sentences);
-        dead-hooks-removal/stage.md "Doctrine sentences made false" (README rows); outer-wall-closures/doctrine.md (README note);
-        credential-guard-reads/stage.md "README sentence"; tmux-and-hook-preflight/dry-run-bind.md (README
-        paragraph). credential-guard-reads and outer-wall-closures rewrite one paragraph (the "Note: every
-        stage's sandbox grants writes to doc/loom/knowledge/**" note): the result states both facts. Keep the
-        wording the acceptance checks.
-
-        TIER ROUTING: about 40 lines or fewer inline in the tier-1 file; larger through loom knowledge update
-        <category>/<slug> with loom knowledge annotate --blurb and a 2-4 line tier-1 summary and link.
-        SUGGESTIONS: record every reviewer suggestion integration-verify left pending in concerns or the
-        topic it belongs to, then resolve it promoted or merged with --target, or discarded with --reason.
-        RECEIPTS: every memory taken into knowledge gets loom memory resolve right after the write that used
-        it, and every stale-knowledge memory was applied first; finish with loom memory pending --strict.
-        LAST, if this stage removed structural issues:
-        loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
-      dependencies: [integration-verify]
-      working_dir: "."
-      files:
-        - "doc/loom/knowledge/**"
-        - "README.md"
-      acceptance:
-        - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"
-        - "loom memory pending --strict"
-        - 'rg -qF "artifacts|reachable]" README.md'
-        - 'rg -qF "releases every budget that parked it" README.md'
-        - 'rg -qF "six agent-filed disputes across all kinds" README.md'
-        - 'rg -qF "**Run limits.**" README.md'
-        - "rg -qF 'placeholder body' README.md"
-        - "rg -qF 'pressure.step_timeout_secs' README.md"
-        - "! rg -q -e 'commit-guard' -e 'learning-validator' -e 'loom context record-edit' -e 'PostToolUse:apply_patch' README.md"
+  - id: approve-and-reachable-dispute
+    name: Approve releases every parking budget; a dispute route for reachable
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Proposal Section 2 items 6a and 6b and the 7.4 approve reset audit, as revised by the
+      pressure-test addendum. Item 6c (run_counts) is removed by the addendum: only its regression
+      test and doc line remain (PART C). Necessity: Q1 merge-order. The later retry-bounds stage
+      extends the release function and reads the baseline type created here.
+
+      PART A: approve releases every budget that can park a stage.
+      Counters stay monotone; approve writes baselines. Zeroing dispute_count would reopen the
+      stale-verdict guard in orchestrator/adjudication/apply_persist.rs persist_verdict_result
+      (it compares dispute_count with the value it loaded), so it is not done.
+      1. loom/src/models/stage/dispute_budgets.rs: pub struct ApprovalBaseline with u32 fields
+         criterion, findings, contract, integrity, impact, freeze_refusal, amendments (derive Debug,
+         Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize; each serde default), held as
+         serde-default field approved of DisputeTally. pub fn spent(stage, kind) -> u32 is filed
+         minus baseline, saturating. exhausted and Stage::dispute_budget_exhausted read spent.
+         pub fn record_approval(stage: &mut Stage, amendments_charged: u32) copies every filed
+         value and the amendment count into the baseline. filed, filed_total, spend unchanged.
+      2. stage_service/dispute.rs exhausted_refusal and dispute_kinds.rs escalate_exhausted print
+         spent instead of filed; refusal takes the list length from CriterionField::entries_in;
+         owner_wiring_len becomes owner_list_len (wiring and reachable).
+      3. loom/src/plan/amendment/apply.rs: the amendment cap is charged to the filing stage: the
+         dispute id prefix before ':' (apply_accept.rs audit_key), else the amended stage.
+         count_verdicts and continues_counted_verdict count rows charged to that stage;
+         prepare_content loads the charged stage before the cap check and compares count minus
+         stage.tally.approved.amendments with the cap; AmendmentCapExceeded.applied carries the
+         difference; apply.rs exposes pub(super) fn count_charged(rows: &[AuditRow], stage_id: &str)
+         -> u32. New pub fn verdicts_charged(work_dir: &Path, stage_id: &str) -> Result<u32> defined
+         in loom/src/plan/amendment.rs beside count_amendments_for_stage (not a re-export): 0
+         without creating anything when plan_versions_dir(work_dir) is absent, otherwise under
+         PlanVersionsLock; it imports count_charged by name.
+      4. New loom/src/commands/stage/human_review_budgets.rs, declared in human_review.rs as a
+         path-attribute module named budgets. Pinned interface for retry-bounds, consumed unchanged:
+         pub(super) struct ApprovalCounts { pub(super) amendments: u32 };
+         pub(super) fn counts_before_approval(stage_id: &str, work_dir: &Path) -> Result<ApprovalCounts>
+         (outside the stage lock); pub(super) fn release_budgets(stage: &mut Stage, work_dir: &Path,
+         counts: &ApprovalCounts) -> Result<()> (inside the update_stage closure after
+         try_approve_review: fix_attempts, stall_recoveries, merge.handbacks to 0,
+         skip_retry::reset_contract_budget, dispute_budgets::record_approval). retry-bounds adds
+         stage.release_retry_bounds(now) after record_approval and its rows to the doc comment's counter
+         table; ApprovalCounts gains no field. The doc comment names the counters that need no lever
+         and why. Pinned in dispute_budgets.rs for retry-bounds: ApprovalBaseline, spent, record_approval.
+      5. handle_approve becomes pub(super) and runs in this order: crate::fs::stage_admission::lock
+         (held to the end; retry_in and loop_recovery reset_and_cancel take it first too);
+         ensure_no_native_workers as the first statement of refuse_live_writer, then its existing
+         live-worker and merge-resolver refusals; dispute-dir lock; counts_before_approval; close open
+         disputes; update_stage { try_approve_review; release_budgets }; then
+         crate::host_verify::submit::cancel(work_dir, stage_id, "stage approved"), a failure printing
+         "Warning: could not cancel the host job of stage '<id>': <error>" and never failing the
+         approve (as persist_retry_delta does); print. Lock order admission, dispute dir, plan
+         versions (released), stage store. The contract budget resets only while contracts are not
+         frozen: reset_contract_budget ends in verify/contracts/store.rs reset_attempts, which leaves a
+         frozen stage's count alone; release_budgets adds no check of its own and a test pins it.
+      Counters needing no lever: evidence_rounds (zeroed by every filing; read only on a
+      NeedsAdjudication stage); adjudication and apply attempts (per dispute id); evidence nonces (32
+      per (stage_id, session_id) checkpoint; approve queues a fresh session); merge-resolver attempts
+      (cleared by the routing that parks the stage, review_route.rs and resolver_give_up.rs).
+      merge.handbacks is a different counter: only approve and loom stage reset zero it, so approve
+      zeroes it. retry_count parks at Blocked and its lever is loom stage retry. Integration code
+      imports each cross-module function with use and calls it by bare name (the reachable entries
+      depend on it).
+
+      PART B: a dispute route for reachable.
+      Seam (foundation): CriterionField::Reachable (as_str and gap_label "reachable", amendment_field
+      AmendmentField::Reachable), pub const CriterionField::GOAL_GAP_FIELDS = [Artifacts, Wiring,
+      WiringTests, Reachable], pub fn entries_in(self, stage: &Stage) -> usize; DisputeField::Reachable
+      in cli/types_stage_disputes.rs; --owner-stage accepts wiring or reachable (the refusal keeps
+      "use it with --field wiring"). Relay grammar needs no change.
+      Verification side (gaps-verify, gaps-routes): verify_reachable labels each gap with its entry
+      index through indexed_gaps; new pub(crate) fn unevaluated_gaps(checks, error) gives one
+      "[reachable n] could not be evaluated" gap per entry when the graph cannot be built;
+      reachable_gaps returns Vec (both callers drop the ?); gap_labels.rs accepts every
+      GOAL_GAP_FIELDS label; the block guard's DisputableFailures keeps
+      gaps: Vec<(CriterionField, Vec<usize>)> filled by failed_gaps and routes --field reachable
+      (control_block.rs is 399 lines and must not grow); failure_guidance names the reachable route;
+      reverify_reachable in complete_verification_v2.rs labels each owner's gaps and prints the
+      --field reachable --owner-stage dispute command; it reads the plan through
+      completed_definitions, so the amended entry is what it checks.
+      Adjudication (reachable-adjudication): plan_patch.rs admits and normalizes "reachable"; new
+      pub(super) fn accept_question(disputed, field, patches, citations, plan_patch_raw) ->
+      Option<String> returns wrong-list, duplicate-index, then reachable_delete_question (a reachable
+      Delete needs a citation whose file satisfies crate::context::rank_source::is_test_path);
+      verdict.rs validate_accept calls it once, by bare name (the file is 396 lines and must
+      shrink); apply.rs disputed_entry names "reachable entry"; new prompt/criterion_reachable.rs
+      pub(super) fn build_reachable(input, plan_path, indices, owner) dispatched from prompt.rs.
+      Text (text-and-doctrine): the signal's goal-backward section prints each reachable entry with
+      [reachable n], n its position in the plan's reachable list.
+
+      PART C: verdict_reuse.rs run_counts is sound (decides requires a passed run; kept.rs eligible
+      admits only Complete and Check, so a VerdictComplete run reruns held criteria). Add
+      host_verify/tests_kept.rs test a_criterion_held_in_a_failed_run_runs_in_the_verdict_completion and
+      a run_counts doc line.
+
+      DOCTRINE this stage makes false (worker text-and-doctrine owns each file): README.md
+      dispute-criteria and amend synopses (add reachable), the sentence on --field wiring,
+      --field wiring-tests or --field artifacts (add --field reachable and the [reachable n] label),
+      and "which resets the stall count and re-queues the stage" (approve releases every budget that
+      parked it); skills/loom-plan-writer/SKILL.md field list and label list (applied by retry-bounds row d1);
+      skills/loom-plan-writer/references/verification-rules.md amend field list;
+      skills/loom-plan-writer/references/v2-contracts.md zero-test guard row (applied by retry-bounds row d1); the --approve help in
+      loom/src/cli/types_stage.rs. skills/loom-orchestration/SKILL.md is untouched.
+
+      INVARIANTS: approve changes no filed counter and no audit row, only baselines, so every budget
+      reads filed minus baseline and binds again for MAX more filings or cap more verdicts; a refused
+      approve transition writes no baseline, resets no on-disk budget and cancels no host job; approve
+      runs only under the stage admission lock while no native worker is admitted or unproven and no
+      live worker or merge-resolver session exists; a frozen stage's contract respawn count is never
+      reset; the amendment cap is charged to the filing stage (dispute-id prefix before ':', else the
+      amended stage) and compared with that stage's baseline; a [reachable n] index is the entry's
+      position in the plan's reachable list, never its rank among failing entries, and the same index
+      is what filing validates and what the verdict patches; a reachable delete is accepted only with a
+      cited test-path file; a VerdictComplete run keeps no pass, so a criterion held in the failed run
+      it follows runs again.
+
+      Workers (Worker | Role | Tier | Files owned | Brief). Codex runs at most 6 units at once: start
+      foundation alone, then budget-ledger, approve-flow, cap-charge, reachable-adjudication, gaps-verify
+      and gaps-routes, then text-and-doctrine when a slot frees. A failing test or review finding in
+      Codex-written code goes to a Claude fix worker (loom-software-engineer), never back to Codex; a fix
+      worker takes a Codex unit's files only after that unit returned.
+      - foundation | enum values, CLI value, list helpers | codex terra (--model gpt-6.1-terra --effort medium), first and alone |
+        loom/src/models/dispute_criterion.rs, loom/src/cli/types_stage_disputes.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/foundation.md
+      - budget-ledger | baselines, spent, filing refusal texts and list lengths | codex astra, algorithmically hard
+        (--model gpt-6.3-astra --effort xhigh; budget twice a sol unit; quote the INVARIANTS line) |
+        loom/src/models/stage/dispute_budgets.rs, loom/src/stage_service/dispute.rs,
+        loom/src/stage_service/dispute_kinds.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/budget-ledger.md
+      - approve-flow | lock order, native-worker gate, release function, host-job cancel | codex astra,
+        algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
+        loom/src/commands/stage/human_review.rs, loom/src/commands/stage/human_review_budgets.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/approve-flow.md
+      - cap-charge | amendment cap charged to the filing stage, baseline compare, verdicts_charged | codex astra,
+        algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
+        loom/src/plan/amendment.rs, loom/src/plan/amendment/apply.rs, loom/src/plan/amendment/charged_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/cap-charge.md
+      - reachable-adjudication | plan_patch rule, verdict validation, prompt builder | codex sol
+        (--model gpt-6.2-sol --effort high), starts when foundation returns |
+        loom/src/orchestrator/adjudication/plan_patch.rs, loom/src/orchestrator/adjudication/plan_patch_tests.rs,
+        loom/src/orchestrator/adjudication/verdict.rs, loom/src/orchestrator/adjudication/apply.rs,
+        loom/src/orchestrator/adjudication/prompt.rs,
+        loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs,
+        loom/src/orchestrator/adjudication/prompt/criterion_entry.rs,
+        loom/src/orchestrator/adjudication/prompt/tests_kinds.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/reachable-adjudication.md
+      - gaps-verify | indexed reachable gaps, unevaluated gaps, label parsing | codex sol
+        (--model gpt-6.2-sol --effort high), starts when foundation returns |
+        loom/src/verify/goal_backward/reachable.rs, loom/src/verify/goal_backward/reachable_tests.rs,
+        loom/src/verify/goal_backward/mod.rs, loom/src/verify/goal_backward/static_gaps.rs,
+        loom/src/verify/goal_backward/gap_labels.rs, loom/src/host_verify/child_complete.rs,
+        loom/src/host_verify/verdict_reuse.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/gaps-verify.md
+      - gaps-routes | block guard, guidance, integration-verify re-run | codex sol
+        (--model gpt-6.2-sol --effort high), starts when foundation returns |
+        loom/src/stage_service/control_block.rs, loom/src/stage_service/control_block_gaps.rs,
+        loom/src/verify/completion/guidance.rs, loom/src/verify/completion/guidance_tests.rs,
+        loom/src/verify/completion/complete_verification_v2.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/gaps-routes.md
+      - text-and-doctrine | signal label, README and skill sentences, --approve help | codex terra
+        (--model gpt-6.1-terra --effort medium), starts when a slot frees |
+        loom/src/orchestrator/signals/format/sections/goal_backward_section.rs, loom/src/cli/types_stage.rs,
+        skills/loom-plan-writer/references/verification-rules.md |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/text-and-doctrine.md
+      - approve-fixtures | fixture-backed tests and convergence of the approve and cap units |
+        loom-software-engineer (Codex runs no fixture-backed tests); starts after budget-ledger,
+        approve-flow and cap-charge return |
+        loom/src/commands/stage/human_review_tests.rs, loom/src/stage_service/dispute_filing_tests.rs,
+        loom/src/daemon/server/dispute_kinds_tests.rs, loom/src/daemon/server/dispute_owner_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/approve-fixtures.md
+      - route-fixtures | fixture-backed tests and convergence of the reachable route |
+        loom-software-engineer (host-job kept fixture, git-backed integration-verify fixture, block-guard
+        session fixture); starts after gaps-verify, gaps-routes, reachable-adjudication and
+        text-and-doctrine return |
+        loom/src/stage_service/control_block_gap_route_tests.rs,
+        loom/src/commands/stage/complete_verification_v2_tests.rs, loom/src/host_verify/tests_kept.rs |
+        doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/route-fixtures.md
+      Contract scaffold lines in commands/stage/mod.rs, stage_service/mod.rs,
+      orchestrator/adjudication/mod.rs and verify/goal_backward/mod.rs are the contract writer's;
+      gaps-verify keeps the line in goal_backward/mod.rs. Codex units check with cargo check --lib
+      --tests filtered to their own paths: an interface a sibling has not written yet is an error outside
+      their files and is not theirs to fix. Adding CriterionField::Reachable breaks four exhaustive
+      matches outside foundation: plan_patch.rs, prompt.rs and apply.rs (reachable-adjudication) and
+      the list-length match in stage_service/dispute.rs (budget-ledger, whose first step replaces it
+      with field.entries_in(stage)). The lib compiles again once reachable-adjudication has returned
+      and that first step is written; a Codex unit started in that window checks with cargo check
+      filtered to its own paths and runs its scoped tests at the end.
+
+      Planned edits of pinned tests: human_review_tests.rs (the freeze-refusal reset test, and
+      approval_allows_a_new_freeze_refusal_without_resetting_other_budgets renamed
+      approval_releases_every_dispute_budget; new tests approve_refuses_while_a_native_worker_is_admitted,
+      approve_cancels_the_stages_host_job, approve_leaves_a_frozen_stage_contract_budget_alone),
+      dispute_budgets.rs every_criterion_field test (adds Reachable, count 5), reachable_tests.rs
+      missing_node_names_the_symbol, complete_verification_v2_tests.rs aggregated_reachable_reverified_in_iv,
+      guidance_tests.rs, control_block_gaps.rs internal test. Must pass unchanged:
+      gap_labels_contract_tests.rs, artifacts_contract_tests.rs, cap_error_tests.rs,
+      host_verify/kept/tests.rs, loom/tests/session_auth_and_stalls_contracts.rs,
+      loom/tests/adjudication_e2e.rs.
+
+      Size limits: stage_service/control_block.rs is 399 lines, orchestrator/adjudication/verdict.rs 396,
+      stage_service/dispute.rs 384, orchestrator/adjudication/apply.rs 377: none may pass 400.
+
+      Run cargo fmt before the final review round. Doc comment lines are added, so run the rustdoc
+      check. If a ledgered file shrinks, run LOOM_LEDGER_TIGHTEN=1 on the maintainability test
+      before the final review and commit loom/maintainability-baseline.txt.
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
+      theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      loom stage human-review --approve now releases every dispute budget and the
+      amendment cap through per-stage baselines, so an approved stage no longer parks
+      again on its next filing, and it refuses while a native worker is admitted and
+      cancels the stage's host job, as retry does. A failing reachable entry gets a
+      [reachable n] label, a block-guard route, a dispute field, an adjudicator briefing and an
+      amend-or-delete verdict end to end.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- commands::stage::human_review commands::stage::complete::complete_verification_v2_tests models::dispute:: models::stage::dispute_budgets stage_service:: plan::amendment:: cli::types_stage::"
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::goal_backward:: verify::completion:: orchestrator::adjudication:: host_verify::tests_kept host_verify::verdict_reuse host_verify::kept orchestrator::signals::format::sections::goal_backward_section"
+      timeout_secs: 1800
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test
+        session_auth_and_stalls_contracts --test adjudication_e2e
+      timeout_secs: 900
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - >-
+      rg -qF "artifacts|reachable"
+      skills/loom-plan-writer/references/verification-rules.md
+    - rg -qF "every parking budget released" loom/src/cli/types_stage.rs
+    setup: []
+    files:
+    - loom/src/models/dispute_criterion.rs
+    - loom/src/cli/types_stage_disputes.rs
+    - loom/src/cli/types_stage.rs
+    - loom/src/models/stage/dispute_budgets.rs
+    - loom/src/commands/stage/human_review.rs
+    - loom/src/commands/stage/human_review_budgets.rs
+    - loom/src/commands/stage/human_review_tests.rs
+    - loom/src/commands/stage/human_review_approve_contract_tests.rs
+    - loom/src/commands/stage/mod.rs
+    - loom/src/plan/amendment.rs
+    - loom/src/plan/amendment/apply.rs
+    - loom/src/plan/amendment/charged_tests.rs
+    - loom/src/stage_service/mod.rs
+    - loom/src/stage_service/dispute.rs
+    - loom/src/stage_service/dispute_kinds.rs
+    - loom/src/stage_service/dispute_filing_tests.rs
+    - loom/src/stage_service/reachable_route_contract_tests.rs
+    - loom/src/daemon/server/dispute_kinds_tests.rs
+    - loom/src/daemon/server/dispute_owner_tests.rs
+    - loom/src/stage_service/control_block.rs
+    - loom/src/stage_service/control_block_gaps.rs
+    - loom/src/stage_service/control_block_gap_route_tests.rs
+    - loom/src/orchestrator/signals/format/sections/goal_backward_section.rs
+    - loom/src/verify/goal_backward/mod.rs
+    - loom/src/verify/goal_backward/gap_labels.rs
+    - loom/src/verify/goal_backward/reachable.rs
+    - loom/src/verify/goal_backward/reachable_tests.rs
+    - loom/src/verify/goal_backward/reachable_index_contract_tests.rs
+    - loom/src/verify/goal_backward/static_gaps.rs
+    - loom/src/verify/completion/guidance.rs
+    - loom/src/verify/completion/guidance_tests.rs
+    - loom/src/verify/completion/complete_verification_v2.rs
+    - loom/src/commands/stage/complete_verification_v2_tests.rs
+    - loom/src/host_verify/child_complete.rs
+    - loom/src/host_verify/verdict_reuse.rs
+    - loom/src/host_verify/tests_kept.rs
+    - loom/src/orchestrator/adjudication/mod.rs
+    - loom/src/orchestrator/adjudication/plan_patch.rs
+    - loom/src/orchestrator/adjudication/plan_patch_tests.rs
+    - loom/src/orchestrator/adjudication/verdict.rs
+    - loom/src/orchestrator/adjudication/apply.rs
+    - loom/src/orchestrator/adjudication/prompt.rs
+    - loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs
+    - loom/src/orchestrator/adjudication/prompt/criterion_entry.rs
+    - loom/src/orchestrator/adjudication/prompt/tests_kinds.rs
+    - loom/src/orchestrator/adjudication/reachable_verdict_contract_tests.rs
+    - skills/loom-plan-writer/references/verification-rules.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/commands/stage/human_review_budgets.rs
+    - loom/src/orchestrator/adjudication/prompt/criterion_reachable.rs
+    - loom/src/plan/amendment/charged_tests.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/commands/stage/human_review_budgets.rs
+      exit_code: 1
+      description: "before the stage: loom/src/commands/stage/human_review_budgets.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/commands/stage/human_review_budgets.rs
+      exit_code: 0
+      description: "after the stage: loom/src/commands/stage/human_review_budgets.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: approve-releases-every-dispute-kind
+      file: loom/src/commands/stage/human_review_approve_contract_tests.rs
+      scenario: "A TempDir work dir holding stages/ with stage s1 saved by save_stage: plan_version 2, stage_type Standard, status NeedsHumanReview, session None, one acceptance criterion, no contracts, no sessions recorded, no plan_versions directory, dispute_count 3 and tally finding_disputes, contract_disputes, integrity_disputes, impact_disputes, freeze_refusal_disputes all 3. Call super::human_review::handle_approve(s1, work) (pub(super) after this stage). Reload s1: status Queued, and dispute_budgets::exhausted is false for one value of every DisputeKind variant (Criterion acceptance [0], Findings, Contract, Integrity, ImpactTests, FreezeRefusal) and stage.dispute_budget_exhausted() is false. Then set status CompletedWithFailures with update_stage and call crate::stage_service::handle_dispute_criteria(work, s1, CriterionField::Acceptance, vec![0], reason, None, None): it returns Response::DisputeCreated and the reloaded stage is NeedsAdjudication."
+      rejects: >-
+        An approve that releases the criterion budget (dispute_count) and the
+        freeze-refusal budget only, leaving the findings, contract, integrity and impact budgets
+        exhausted so the next filing of those kinds escalates straight back to
+        NeedsHumanReview.
+    - id: approve-releases-the-amendment-cap
+      file: loom/src/commands/stage/human_review_approve_contract_tests.rs
+      scenario: "Return early when crate::process::sandbox_probe::skip_without_plan_locks says plan locks are unavailable. A TempDir with .loom/work/stages and plan.md shaped as plan/amendment/retry_tests.rs fixture (stage a, working_dir '.', acceptance [one, two]) plus loom.adjudication.max_amendments_per_stage: 1; stage a saved with status NeedsHumanReview and no session. apply_amendment(plan, work, replace acceptance index 0, dispute_id Some(\"1\")) succeeds; the same with dispute_id Some(\"2\") fails and is_amendment_cap_error holds. handle_approve(a, work) succeeds. An amendment with dispute_id Some(\"3\") then succeeds, and one with Some(\"4\") fails with is_amendment_cap_error."
+      rejects: >-
+        An approve that zeroes stage.tally.amendments_applied, which the cap never
+        reads (it counts distinct verdict ids in the plan_versions audit log), so the
+        amendment after approval still fails with AmendmentCapExceeded.
+    - id: reachable-gap-keeps-its-plan-index
+      file: loom/src/verify/goal_backward/reachable_index_contract_tests.rs
+      scenario: "Two in-memory graphs built as reachable_tests.rs crate_graph does (extract_file with registry(), FileEntry::from_extraction, resolve_graph, WorktreeGraph with degraded None): a Rust one with src/main.rs where main calls run and orphan is never called, and a Python one with app/main.py defining main() that calls run(), run() and orphan(). For each graph, verify_reachable on three ReachableCheck entries [run from main, orphan from main, run from main] returns exactly one gap; its description starts with '[reachable 1] ', and goal_gap_ids of the string \"Goal-backward verification failed for stage 's1': \" followed by that description equals [\"reachable-1\"]."
+      rejects: >-
+        An implementation that labels gaps after the filter that drops passing entries,
+        so the only failing entry is labelled [reachable 0] and a dispute naming it
+        would patch the first entry instead.
+    - id: reachable-index-is-checked-against-the-reachable-list
+      file: loom/src/stage_service/reachable_route_contract_tests.rs
+      scenario: "A TempDir work dir with stage s1 saved by save_stage: status CompletedWithFailures, one acceptance criterion, three reachable entries (symbol, from, description strings), no session. handle_dispute_criteria(work, s1, CriterionField::Reachable, vec![2], reason, None, None) returns Response::DisputeCreated. On a second fresh fixture of the same shape, vec![3] returns Response::Error whose message contains 'out of range for --field reachable'."
+      rejects: >-
+        A filing check that measures a reachable index against another list (the
+        acceptance list in a copied match arm), so index 2 of the three reachable entries is
+        refused.
+    - id: failed-reachable-entry-refuses-a-block
+      file: loom/src/stage_service/reachable_route_contract_tests.rs
+      scenario: "The fixture of stage_service/control_block_agent_tests.rs rebuilt in the contract file: TempDir with handoffs/, Session id session-blk, stage stage-blk Executing with that session and two reachable entries saved; a signed ToolFailed completion attempt recorded through crate::handoff::record_attempt_handoff with criteria results goal-backward failed and reachable-1 failed (as record_with builds it). handle_agent_block_for_session(work, stage-blk, reason, None) returns Response::Error whose message contains 'dispute-criteria stage-blk --field reachable --criterion-index 1 --reason', and the stage is still Executing."
+      rejects: >-
+        A block guard that does not read reachable-<n> outcomes, so the agent's block
+        goes through and the stage parks for an operator on a check a dispute could answer.
+    - id: reachable-delete-needs-a-test-citation
+      file: loom/src/orchestrator/adjudication/reachable_verdict_contract_tests.rs
+      scenario: "kind = DisputeKind::criterion(CriterionField::Reachable, vec![1]). An accept verdict JSON with reasoning, plan_patch {field: reachable, patches: [{op: delete, index: 1}], reason} and one citation whose file is src/lib.rs: parse_and_validate_for(raw, &kind) is ValidationOutcome::Verdict(DisputeVerdict::NeedsMoreEvidence) with a question mentioning a test. The same verdict citing tests/test_reach.py is ValidationOutcome::Verdict(DisputeVerdict::Accept) whose plan_patch field is reachable. A replace at index 1 with value '{symbol: run, from: main, description: d}' citing only src/lib.rs is Accept."
+      rejects: >-
+        A validator that treats a reachable delete like any other list's delete and
+        accepts it on production-file citations alone, so the cheapest verdict removes the
+        check.
+    reachable:
+    - symbol: release_budgets
+      from: handle_approve
+      description: >-
+        approve releases every parking budget through the one release function
+        retry-bounds extends
+    - symbol: record_approval
+      from: release_budgets
+      description: the release function records the approval baselines that every budget reads
+    - symbol: verdicts_charged
+      from: counts_before_approval
+      description: approve reads the verdicts charged to the stage to set its amendment baseline
+    - symbol: count_charged
+      from: verdicts_charged
+      description: the audit log is counted by the filing stage, the stage whose cap parks
+    - symbol: unevaluated_gaps
+      from: reverify_reachable
+      description: >-
+        integration-verify turns a source graph it cannot build into one disputable gap
+        per reachable entry
+    - symbol: reachable_delete_question
+      from: parse_and_validate_for
+      description: an accept verdict on a reachable dispute passes the delete-needs-a-test rule
+  - id: signal-defects
+    name: "Signal defects: budget copy, merge rules, one memory section, freeze clears feedback"
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Plan reference: PLAN-loom-priority-fixes, stage signal-defects. Bugs #2, #4, #9 and the freeze-time
+      feedback clearing. Everything is under loom/src/orchestrator/signals unless a path says otherwise.
+      Full design: doc/plans/briefs/loom-priority-fixes/signal-defects/stage.md.
+
+      BEHAVIOUR TO BUILD
+      1. Budget copy (format/helpers.rs, pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String,
+      signature unchanged). The text states: the heartbeat budget; a worker started in the foreground needs no
+      watch; workers started with run_in_background: true (and Codex workers) use the one owned loom subagents
+      watch; the budget is an idle threshold, never a deadline on the subagent's own work, and a stall is no proof
+      of death; after the budget loom warns; after STALL_ESCALATION_MULTIPLIER budgets of silence loom kills the
+      session, writes a stall handoff and re-queues the stage; after MAX_STALL_RECOVERIES such recoveries the stage
+      parks for human review; a session that never made a tool call parks after one budget; the holds that keep a
+      kill back; and that a running loom stage complete extends the line to its own allowance. Numbers come from
+      crate::orchestrator::monitor::stall_line::STALL_ESCALATION_MULTIPLIER and
+      crate::orchestrator::core::MAX_STALL_RECOVERIES, never typed. The holds are a private
+      const STALL_HOLDS: &[&str] joined by one helper, so the later stage subagent-handback-consumers appends its
+      entry. The four entries at HEAD: a running host job of this stage; a foreground command whose CPU time is
+      still growing; a native Codex worker that has not stopped; a completion blocker recorded for this stage.
+      The copy never names a Claude-subagent hold (it does not exist at HEAD). The words ADVISORY and
+      "never kills or retries" are gone.
+      2. Merge rules (section_formatters.rs, merge.rs): format_execution_rules_section() takes no argument and
+      emits only the pointer to ~/.claude/CLAUDE.md plus a pointer to the Important section; "Ask the user",
+      "Use TodoWrite", "Do NOT modify code" and "Preserve intent" leave it. merge.rs has one non-test caller.
+      3. Feedback gate (generate.rs): has_disputes is renamed stage_feedback_due, keeps its five counters and
+      gets a comment saying freeze_refusal_disputes is excluded on purpose (that notice is written for the
+      contract writer and ends in loom stage contracts freeze). loom/src/stage_service/contracts.rs
+      freeze_with_reports calls crate::orchestrator::adjudication::feedback::clear_feedback(&work_dir, stage_id)
+      right after store::write_freeze succeeds and logs tracing::warn! on failure (the file holds 389 lines; the
+      formatted call is nine lines; report instead of passing 400). contract.rs comment at lines 101-103 is
+      rewritten to match.
+      4. One memory section (format/sections/recitation.rs): single "## Stage Memory". For Standard and
+      IntegrationVerify: the memory block, or when memory is absent and EmbeddedContext::is_resumed() the
+      paragraph "No memory entries are recorded for this stage although earlier work exists. Record what you
+      learned before completing; each entry is advice to your future self."; then const MEMORY_TRIGGER_TABLE
+      (STAGE_MEMORY_TABLE from semi_stable.rs moved without changing a byte after its heading); then one line
+      naming loom memory list --stage {id} and loom memory show --all. MEMORY_COMMANDS_HEAD, MEMORY_COMMANDS_TAIL,
+      push_memory_commands and section_boxes.rs append_empty_memory_box are deleted; semi_stable.rs emits no
+      memory section for Standard or IntegrationVerify. For Knowledge and KnowledgeDistill the section is the
+      heading and one paragraph naming loom memory pending --group, loom memory show --all and loom knowledge
+      update, with no table, no command list, no empty-memory paragraph, resumed or not.
+      EmbeddedContext (types.rs) gains pub recovered: bool and pub fn is_resumed(&self) -> bool, true when
+      recovered, parsed_handoff or handoff_content is set; recovery_format.rs passes the recitation a context
+      with recovered: true. format_recitation_section keeps its two-argument signature.
+      5. README.md: the subagent_timeout_secs table row and the recitation sentence about recovery signals
+      stop contradicting 1 and 4.
+
+      OUT OF SCOPE (leave exactly as is): every prefix block, the other section boxes and their text, de-shouting,
+      loom/src/ example paths, BLOCK-A to BLOCK-F bytes, STABLE_PREFIX_MAX_BYTES and the other size caps.
+
+      PUBLIC SURFACE THE CONTRACTS CALL (loom/tests/signal_defects_contracts.rs, black box):
+      loom::orchestrator::signals::{format_signal_with_metrics, generate_recovery_signal, RecoverySignalContent,
+      EmbeddedContext}. Asserted: exactly one "## Stage Memory" in every signal; the paragraph starting "No memory
+      entries are recorded for this stage" is present on a recovery signal and on a fresh signal built with a
+      handoff, absent on a plain fresh signal, absent from a knowledge-distill signal (fresh and recovered), whose
+      single "## Stage Memory" has no loom memory note and no U+250C; the budget section for subagent_timeout_secs
+      450 and 900 carries "1350s" and "2700s", "After 2 such recoveries", "kills the session" and no "ADVISORY".
+
+      INVARIANTS: the empty-memory paragraph appears if and only if memory is empty and
+      EmbeddedContext::is_resumed() holds, once per signal, and never in a Knowledge or KnowledgeDistill signal;
+      every signal carries exactly one ## Stage Memory of its own (a quoted earlier handoff may hold another); the numbers in the budget copy are computed from the
+      constants the monitor decides with and every hold the copy names exists in code at the commit under test;
+      the stage-signal feedback gate counts exactly the five implementer-facing counters and the freeze handover
+      clears the refusal notice; merge signals state each rule once and none contradicts "Nobody watches this
+      terminal".
+
+      WORKERS (files disjoint; every path under loom/src/orchestrator/signals/ unless stated)
+      w1-baseline, loom-software-engineer (two spawns; off Codex: fixture-backed tests): format/sections_contract_tests.rs, tests_size.rs.
+      Brief doc/plans/briefs/loom-priority-fixes/signal-defects/w1-baseline.md.
+      w2-budget-copy, codex terra: format/helpers.rs. Brief .../w2-budget-copy.md.
+      w3-merge-rules, codex terra: section_formatters.rs, merge.rs, tests_merge.rs. Brief .../w3-merge-rules.md.
+      w4-feedback, codex terra: generate.rs, generate_feedback_tests.rs, contract.rs, and under loom/src/stage_service/:
+      contracts.rs, contracts_choices_tests.rs. Brief .../w4-feedback.md.
+      w5-memory, codex sol: types.rs, format/sections/recitation.rs, format/sections/semi_stable.rs,
+      format/section_boxes.rs, recovery_format.rs, recovery_sections.rs, tests_cache.rs, recovery_signal_tests.rs. Brief .../w5-memory.md.
+      ORDER: w1 pass 1 (removes the STAGE_MEMORY_TABLE import so the lib test binary compiles after w5 deletes the
+      table); then w2, w3, w4, w5 in parallel; then w1 pass 2 (re-records digests, sets the floor ceiling,
+      runs the scoped modules); then a fix round by fresh loom-software-engineer spawns for any failing test in a
+      file a Codex row wrote (never back to Codex); then one review round.
+
+      FROZEN CONTRACT FILE (read-only for every worker): loom/tests/signal_defects_contracts.rs.
+
+      REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: no hold named in the budget
+      copy that is absent from recover_hung.rs, recover_hung_forward.rs or the monitor; no text names cargo or npm
+      for non-Rust projects; the memory table text is unchanged after its heading line; every prefix block and
+      every other box is unchanged; every file in files: is in the diff or was read.
+
+      SURFACES THAT RESTATE THE CHANGED DOCTRINE: README.md (the two sentences in brief w6-doctrine.md, applied by knowledge-distill), signals/contract.rs comment (w4-feedback).
+      Reported, not edited here: loom-hooks/post-tool-use.sh and commit-guard.sh stay true; doc/loom/knowledge
+      architecture/signal-generation.md and patterns/subagent-hierarchy.md restate the removed text.
+
+      MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
+      (implementation stage); NEVER auto-memory. Record a stale-knowledge note for architecture/signal-generation.md
+      (## Stage Memory in the semi-stable section, recitation box, budget text) and patterns/subagent-hierarchy.md
+      ("hung warning stays advisory only").
+
+      ESTIMATE: about 80 minutes on the slowest chain (w1 pass 1 10, wave 25, w1 pass 2 25, review 20), 250,000 tokens.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: "Fixes four live signal defects: the subagent budget copy that denies the orchestrator kills and re-queues, the contradictory merge-signal rules, the two memory sections with a turn-1 empty-memory warning (also shown to knowledge stages), and the adjudicator feedback notice that is never cleared when a freeze passes."
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- orchestrator::signals:: stage_service::contracts::contracts_choices::tests"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test signal_defects_contracts
+        --test doctrine_guard_contracts
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test signal_replay -- --ignored
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - >-
+      rg -qF STALL_ESCALATION_MULTIPLIER
+      loom/src/orchestrator/signals/format/helpers.rs
+    - rg -qF stage_feedback_due loom/src/orchestrator/signals/generate.rs
+    - rg -qF is_resumed loom/src/orchestrator/signals/format/sections/recitation.rs
+    setup: []
+    files:
+    - loom/src/orchestrator/signals/format/helpers.rs
+    - loom/src/orchestrator/signals/section_formatters.rs
+    - loom/src/orchestrator/signals/merge.rs
+    - loom/src/orchestrator/signals/tests_merge.rs
+    - loom/src/orchestrator/signals/generate.rs
+    - loom/src/orchestrator/signals/generate_feedback_tests.rs
+    - loom/src/orchestrator/signals/contract.rs
+    - loom/src/stage_service/contracts.rs
+    - loom/src/stage_service/contracts_choices_tests.rs
+    - loom/src/orchestrator/signals/types.rs
+    - loom/src/orchestrator/signals/format/sections/recitation.rs
+    - loom/src/orchestrator/signals/format/sections/semi_stable.rs
+    - loom/src/orchestrator/signals/format/section_boxes.rs
+    - loom/src/orchestrator/signals/recovery_format.rs
+    - loom/src/orchestrator/signals/recovery_sections.rs
+    - loom/src/orchestrator/signals/tests_cache.rs
+    - loom/src/orchestrator/signals/recovery_signal_tests.rs
+    - loom/src/orchestrator/signals/format/sections_contract_tests.rs
+    - loom/src/orchestrator/signals/tests_size.rs
+    - loom/tests/signal_defects_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/tests/signal_defects_contracts.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/tests/signal_defects_contracts.rs
+      exit_code: 1
+      description: "before the stage: loom/tests/signal_defects_contracts.rs exists is false"
+    after_stage:
+    - command: test -e loom/tests/signal_defects_contracts.rs
+      exit_code: 0
+      description: "after the stage: loom/tests/signal_defects_contracts.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: one-memory-section-warning-only-when-resumed
+      file: loom/tests/signal_defects_contracts.rs
+      scenario: "renders standard, integration-verify and knowledge-distill fresh signals with empty memory, a fresh signal whose EmbeddedContext carries a handoff, a crash recovery signal through generate_recovery_signal in a temp work dir, and a recovered knowledge-distill signal; counts the heading ## Stage Memory in each, looks for the paragraph starting No memory entries are recorded, and checks the distill signals for loom memory note and U+250C"
+      rejects: >-
+        an implementation that gates the warning on empty memory alone (still warning
+        on turn 1), deletes it from recovery, leaves the semi-stable memory table beside
+        the recited section (two Stage Memory headings), or leaves a command list or the
+        warning in a distill signal
+    - id: budget-copy-numbers-come-from-the-monitor
+      file: loom/tests/signal_defects_contracts.rs
+      scenario: "renders a standard signal with EmbeddedContext.subagent_timeout_secs 450 and then 900 and reads the Subagent Response Budget section: 1350s and 2700s, After 2 such recoveries, kills the session, no ADVISORY"
+      rejects: >-
+        copy with the old 900 and 300 second figures typed in, or one that still tells
+        the stage agent recovery stays with it
+    reachable:
+    - symbol: is_resumed
+      from: format_recitation_section
+      description: the empty-memory paragraph is gated on the signal being resumed
+    - symbol: clear_feedback
+      from: freeze_with_reports
+      description: a passing freeze removes the refusal notice written for the contract writer
+  - id: outer-wall-closures
+    name: Close the bypass, web-tool and knowledge-write walls
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Proposal 9.3 items 5 (second bullet), 6 (web tools), 9 (knowledge), 9.5 row 1, Bug #5 and
+      addendum 3.5 (web tools, knowledge write ban). Read the plan prose section "Stage:
+      outer-wall-closures" first (this YAML is authoritative where they differ) and the briefs
+      under doc/plans/briefs/loom-priority-fixes/outer-wall-closures/. The stage depends on no
+      other stage; leave the home package-cache grants in sandbox/settings/policy.rs and
+      sandbox/mod.rs untouched and edit only the knowledge, bypass and web lines.
+
+      1 BYPASS. session_settings/contents.rs capsule_settings sets
+        permissions.disableBypassPermissionsMode = "disable" for every SessionType (Stage,
+        Contract, Knowledge, Merge, Adjudication) after build_settings.
+        sandbox/settings.rs generate_settings_json is unchanged.
+      2 WEB TOOLS. Claude Code evaluates permission rules deny, then ask, then allow; an allow
+        cannot carve an exception out of a deny, a bare WebFetch deny removes the tool, and a
+        WebFetch(domain:...) rule in settings also adds its host to the sandbox's allowed
+        domains. So: pub(crate) const SESSION_WEB_DENIES: [&str; 2] = ["WebFetch", "WebSearch"]
+        in contents.rs, read only by capsule_deny_rules; SESSION_TOOL_DENIES is NOT changed
+        (plan_session/sandbox/permissions.rs tool_denies chains it into every planner session,
+        where Authoring and Pressure ask WebFetch and allow WebSearch, and a deny outranks
+        both). models/stage/sandbox_config.rs NetworkConfig gains #[serde(default)] pub
+        web_tools: Vec<String>, each entry exactly WebSearch or WebFetch(domain:<host>), <host>
+        at most 253 bytes, an optional single leading *., then labels of 1 to 63 bytes of
+        a-z0-9- (not starting or ending with -) joined by dots; no uppercase, port, scheme,
+        trailing dot or bare *. New models/stage/web_tools.rs (mod web_tools; in
+        models/stage/mod.rs) holds inherent NetworkConfig methods: web_search_enabled(&self) ->
+        bool, web_fetch_hosts(&self) -> Vec<&str> (valid and covered entries only) and
+        web_tool_errors(&self) -> Vec<String>. Coverage over allowed_domains plus
+        additional_domains of the same section: host h is covered when a domain d equals h, or
+        d is *, or d starts with *. and base(h) (h without its own leading *.) ends with a dot
+        plus d's suffix. docs.rs is covered by *.rs; rs is not; *.docs.rs is covered by *.rs
+        and by *.docs.rs but not by docs.rs. Messages: malformed: "web_tools entry '<entry>' is
+        not valid; use WebSearch or WebFetch(domain:<host>) with a lower-case DNS name or
+        *.<name>"; uncovered: "web_tools entry '<entry>' names a host outside
+        sandbox.network.allowed_domains and additional_domains; Claude Code adds a WebFetch
+        domain rule to the sandbox's allowed hosts, so it must not widen them". New
+        session_settings/contents/web_tools.rs: pub(super) struct WebOptIns { pub fetch_rules:
+        Vec<String>, pub search: bool } and pub(super) fn web_opt_ins(network: &NetworkConfig)
+        -> WebOptIns. capsule_deny_rules pushes WebSearch unless search and WebFetch unless
+        fetch_rules is non-empty; capsule_settings extends /permissions/allow with fetch_rules
+        and, when search, WebSearch. plan/schema/validation/sandbox_rules.rs
+        validate_network_config pushes one ValidationError per web_tool_errors() message, plan
+        and stage level. SendMessage and ListAgents stay allowed (the launch wrapper exports
+        CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 for every kind). Residual: once a host is opted
+        in the bare WebFetch deny is gone, so an unlisted WebFetch host has no allow rule and
+        falls to the permission mode (no hook guards WebFetch at HEAD).
+      3 KNOWLEDGE WRITE ACCESS. sandbox/config.rs: pub enum KnowledgeAccess { Write, ReadOnly };
+        pub fn knowledge_access(stage_type: StageType, kind: SessionType) -> KnowledgeAccess
+        (Write for a Merge session of any stage type, and for Stage or Knowledge sessions of
+        Knowledge and KnowledgeDistill stages; ReadOnly for everything else); pub fn
+        merge_config_for(plan, stage_config, stage_type, kind: SessionType, docs_root);
+        merge_config keeps its signature and delegates with SessionType::Stage;
+        apply_knowledge_access replaces apply_knowledge_write_grant; pub(crate) fn
+        grants_knowledge_write(config) -> bool. sandbox/mod.rs re-exports knowledge_access,
+        KnowledgeAccess, merge_config_for and stage_sandbox_for. ReadOnly removes knowledge
+        allow_write entries and deny_write entries at or beneath the directory (component
+        boundary), then pushes one deny_write entry spelled as the directory (root.knowledge(),
+        no glob) unless an authored deny_write entry with no glob character equals the
+        directory or an ancestor of it. sandbox/merge_resolver.rs: stage_sandbox_for(work_dir,
+        stage, kind); stage_sandbox keeps its signature; worktree_write_denies merges with
+        SessionType::Merge. launch/prepare.rs session_sandbox calls stage_sandbox_for.
+        sandbox/settings.rs edit_deny_rules and sandbox/settings/policy.rs filesystem_settings
+        drop a knowledge deny only when grants_knowledge_write(config); denyWrite carries the
+        entry as written, permissions.deny carries Edit(<entry>) for a glob entry and
+        Edit(<entry>/**) for the bare directory. models/stage/sandbox_config.rs: replace the
+        false comment (no file guard enforces this; the OS sandbox, the Edit deny and the
+        completion check do); default_deny_read drops ../../**, ../.worktrees/** and the
+        ../.loom/work/ prefix. sandbox_rules.rs: a plan or stage deny_read entry containing ../
+        is an error; the knowledge deny_write warning fires only for knowledge and
+        knowledge-distill stages (stage level) or plans holding one (plan level).
+      4 COMPLETION. verify/completion/knowledge.rs check(worktree, target, stage: &Stage): a
+        Standard or IntegrationVerify stage whose diff since the merge base touches the
+        knowledge directory of the configured docs root fails with
+        verify/completion/knowledge_scope.rs knowledge_scope_refusal(stage, target, paths) ->
+        anyhow::Error (states the rule, lists up to 8 paths then "and N more", says the
+        session sandbox cannot write that directory so the change came from outside it, names
+        the routes: a worker outside the sandbox reverts it, or loom stage block, or a
+        stale-knowledge memory note). Both call sites (verify/completion/mod.rs
+        run_checks_with, which the host-verify child reaches through run_completion_checks, and
+        static_gates.rs run_gates) pass the stage. commands/knowledge/grant_hint.rs
+        explain_denied wraps a permission-denied or read-only-filesystem error of loom
+        knowledge update, replace-section and delete-section with the memory-note alternative.
+      5 DOCTRINE (this stage owns these sentences): skills/loom-plan-writer/SKILL.md line 348,
+        skills/loom-plan-writer/references/sandbox.md (web_tools), README.md (the knowledge
+        note near line 1475, the capsule tool-deny sentence, the sandbox YAML sample, the
+        Permission Mode paragraph), the StageType::IntegrationVerify doc comment in
+        models/stage/kinds.rs. Knowledge files are not edited by this stage.
+
+      INVARIANTS: every capsule (stage, contract, knowledge, merge, adjudication) carries
+      disableBypassPermissionsMode "disable"; WebFetch and WebSearch are denied in every
+      launched capsule unless the section's web_tools opts in, a WebFetch opt-in never emits
+      the bare deny and never names a host outside the same section's own domain grant, and
+      SESSION_TOOL_DENIES never holds either tool; knowledge write access is decided in exactly
+      one function from (stage type, session kind), a merged config grants or denies the
+      directory and never both, a merge session always holds the grant and its guarded globs
+      never include the directory, a deny is never emitted beneath another emitted deny
+      directory; the completion rejection keys on stage type only, never on declared files and
+      never on path spelling alone, so a configured docs root is covered.
+
+      Workers (disjoint files; briefs under doc/plans/briefs/loom-priority-fixes/outer-wall-closures/):
+      | Worker | Role | Tier | Files owned |
+      | web-grammar | web_tools key, host grammar and coverage as NetworkConfig methods, dead ../ read defaults, three struct literals | codex astra, algorithmically hard | loom/src/models/stage/sandbox_config.rs, loom/src/models/stage/web_tools.rs, loom/src/models/stage/mod.rs, loom/src/sandbox/settings/tests.rs |
+      | web-opt-in | bypass key, web denies and allows, validation call, ../ read-deny error, warning scope | codex astra, algorithmically hard | loom/src/orchestrator/terminal/launch/session_settings/contents.rs, loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs, loom/src/plan/schema/validation/sandbox_rules.rs |
+      | knowledge-access | KnowledgeAccess, knowledge_access, merge_config_for, apply_knowledge_access, grants_knowledge_write (pub(crate) fn grants_knowledge_write(config: &MergedSandboxConfig) -> bool in sandbox/config.rs), merge resolver kind, session_sandbox | codex astra, algorithmically hard | loom/src/sandbox/config.rs, loom/src/sandbox/mod.rs, loom/src/sandbox/merge_resolver.rs, loom/src/orchestrator/terminal/launch/prepare.rs |
+      | knowledge-emitters | contradiction guard in edit_deny_rules and filesystem_settings (calls grants_knowledge_write) | codex astra, algorithmically hard | loom/src/sandbox/settings.rs, loom/src/sandbox/settings/policy.rs |
+      | completion-rejection | knowledge::check stage argument, refusal text, call sites | codex astra, algorithmically hard | loom/src/verify/completion/knowledge.rs, loom/src/verify/completion/knowledge_scope.rs, loom/src/verify/completion/mod.rs, loom/src/verify/completion/static_gates.rs |
+      | knowledge-hint | explain_denied and its call sites | codex terra | loom/src/commands/knowledge/mod.rs, loom/src/commands/knowledge/grant_hint.rs |
+      | doctrine | four doctrine surfaces | codex terra | skills/loom-plan-writer/SKILL.md, skills/loom-plan-writer/references/sandbox.md, loom/src/models/stage/kinds.rs |
+      | converge | flipped pinned tests, new unit tests, contract convergence; fixture-backed test convergence, Codex runs no fixture tests | loom-software-engineer | loom/src/sandbox/config/tests.rs, loom/src/plan/schema/tests/validation_tests.rs, loom/src/plan/schema/validation/criterion_hazards/docs_root_tests.rs, loom/src/orchestrator/terminal/launch/tests_launch_capsule.rs, loom/src/orchestrator/terminal/launch/tests_capsule_routes.rs, loom/src/orchestrator/terminal/launch/tests_capsule.rs, loom/src/orchestrator/signals/generate_missing_allow_write_tests.rs |
+      After the codex units return, converge also edits every codex-written file, only to make a failing test or
+      contract pass.
+      Order: web-grammar first and alone (the frozen lib contracts name NetworkConfig::web_tools,
+      so the lib test binary does not compile before it lands); then web-opt-in,
+      knowledge-access, knowledge-emitters, completion-rejection, knowledge-hint and doctrine
+      together (six Codex units); converge
+      starts after every codex row returns and takes ownership of the codex-written files then.
+      Codex rows run no test that builds git fixtures; they compile with
+      cargo check --manifest-path loom/Cargo.toml --all-targets (an error naming only
+      loom/tests/knowledge_grant_contracts.rs is expected until knowledge-access and knowledge-emitters land).
+
+      MEMORY: record each non-obvious decision with loom memory decision (the SESSION_WEB_DENIES
+      split, the web_tools coverage rule and its single parser in models/stage/web_tools.rs, the
+      completion refusal routes), each surprise with loom memory note. Knowledge files are not
+      edited in this stage; record each stale claim with loom memory note
+      "stale-knowledge: <file>#<heading> claims X; the tree does Y (file:line). Correction:
+      <text>" for: doc/loom/knowledge/mistakes/sandbox-and-settings.md "Knowledge Prose
+      Staleness" step 2 (names worktree-file-guard.sh as the knowledge guard; the OS sandbox,
+      the Edit deny and the completion check do), the knowledge entries that say every stage
+      sandbox grants doc/loom/knowledge/** (find them with rg -n
+      'apply_knowledge_write_grant|every stage.*knowledge' doc/loom/knowledge), and any entry
+      that lists WebFetch or WebSearch as allowed in stage capsules. Never Claude Code
+      auto-memory.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      Every session capsule disables bypass mode and denies WebFetch and WebSearch
+      unless the plan opts in per host inside its own network grant. Only knowledge and
+      knowledge-distill stages and merge resolvers can write the knowledge directory,
+      and completion rejects a knowledge diff in a standard or integration-verify stage.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- sandbox:: models::stage:: plan::schema:: orchestrator::terminal::launch:: orchestrator::signals:: verify::completion:: commands::knowledge:: plan_session::sandbox"
+      timeout_secs: 1800
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test knowledge_grant_contracts
+        --test plan_session_sandbox_contracts --test sandbox_route_contracts --test
+        daemon_completion_contracts --test daemon_owned_commits_contracts
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --test integration -- capsule::"
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 900
+    setup: []
+    files:
+    - loom/src/models/stage/sandbox_config.rs
+    - loom/src/models/stage/web_tools.rs
+    - loom/src/models/stage/mod.rs
+    - loom/src/sandbox/settings/tests.rs
+    - loom/src/orchestrator/terminal/launch/session_settings/contents.rs
+    - loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs
+    - loom/src/plan/schema/validation/sandbox_rules.rs
+    - loom/src/sandbox/config.rs
+    - loom/src/sandbox/mod.rs
+    - loom/src/sandbox/merge_resolver.rs
+    - loom/src/sandbox/settings.rs
+    - loom/src/sandbox/settings/policy.rs
+    - loom/src/orchestrator/terminal/launch/prepare.rs
+    - loom/src/verify/completion/knowledge.rs
+    - loom/src/verify/completion/knowledge_scope.rs
+    - loom/src/verify/completion/mod.rs
+    - loom/src/verify/completion/static_gates.rs
+    - loom/src/commands/knowledge/mod.rs
+    - loom/src/commands/knowledge/grant_hint.rs
+    - skills/loom-plan-writer/SKILL.md
+    - skills/loom-plan-writer/references/sandbox.md
+    - loom/src/models/stage/kinds.rs
+    - loom/src/sandbox/config/tests.rs
+    - loom/src/plan/schema/tests/validation_tests.rs
+    - loom/src/plan/schema/validation/criterion_hazards/docs_root_tests.rs
+    - loom/src/orchestrator/terminal/launch/tests_launch_capsule.rs
+    - loom/src/orchestrator/terminal/launch/tests_capsule_routes.rs
+    - loom/src/orchestrator/terminal/launch/tests_capsule.rs
+    - loom/src/orchestrator/signals/generate_missing_allow_write_tests.rs
+    - loom/src/verify/completion/knowledge_contract_tests.rs
+    - loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs
+    - loom/src/plan/schema/validation/sandbox_rules/web_tools_contract_tests.rs
+    - loom/tests/knowledge_grant_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/verify/completion/knowledge_scope.rs
+    - loom/src/commands/knowledge/grant_hint.rs
+    - loom/src/models/stage/web_tools.rs
+    - loom/src/orchestrator/terminal/launch/session_settings/contents/web_tools.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/verify/completion/knowledge_scope.rs
+      exit_code: 1
+      description: "before the stage: loom/src/verify/completion/knowledge_scope.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/verify/completion/knowledge_scope.rs
+      exit_code: 0
+      description: "after the stage: loom/src/verify/completion/knowledge_scope.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 1500
+    skills:
+    - loom-rust
+    contracts:
+    - id: bypass-mode-disabled-for-every-kind
+      file: loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs
+      scenario: >-
+        for each of ALL_KINDS (Stage, Knowledge, Merge, Adjudication) chained with
+        Contract, write_capsule from tests_session_settings writes a capsule with
+        default_sandbox() for a session in checkout().worktree and in checkout().repo;
+        read_capsule's /permissions/disableBypassPermissionsMode equals the string disable
+      rejects: >-
+        setting disableBypassPermissionsMode only on the Stage kind, or only through
+        generate_settings_json, so merge, knowledge, adjudication or contract capsules
+        still allow bypass mode
+    - id: web-tools-are-opt-in-by-host
+      file: loom/src/orchestrator/terminal/launch/outer_wall_contract_tests.rs
+      scenario: >-
+        a Stage capsule and a Merge capsule written with default_sandbox() have
+        WebFetch and WebSearch in /permissions/deny and no WebFetch rule in /permissions/allow;
+        the same Stage capsule written with network.allowed_domains ['docs.rs'] and
+        network.web_tools ['WebFetch(domain:docs.rs)'] has WebFetch(domain:docs.rs) in
+        /permissions/allow, no bare WebFetch in /permissions/deny and WebSearch still in
+        /permissions/deny; with allowed_domains ['docs.rs'] and web_tools
+        ['WebFetch(domain:evil.example)'] (uncovered) both tools stay denied and nothing is added to allow;
+        with network.web_tools ['WebSearch'] and no WebFetch entry WebFetch is denied and
+        WebSearch is neither denied nor missing from allow; with network.allowed_domains
+        ['docs.rs'] and no web_tools both tools stay denied; SendMessage and ListAgents are
+        in no capsule's /permissions/deny;
+        crate::orchestrator::terminal::launch::session_settings::contents::SESSION_TOOL_DENIES holds neither WebFetch nor WebSearch
+      rejects: >-
+        adding the web tools to SESSION_TOOL_DENIES (planner sessions chain it and lose
+        their WebFetch ask and WebSearch allow), emitting the bare WebFetch deny next to
+        a domain allow (the deny wins and the opt-in is dead), re-allowing the tools
+        whenever any domain is granted, or emitting an uncovered host the validation would
+        have rejected
+    - id: a-web-opt-in-must-be-covered-by-the-network-grant
+      file: loom/src/plan/schema/validation/sandbox_rules/web_tools_contract_tests.rs
+      scenario: "sandbox validation of a stage network section and of a plan network section: web_tools ['WebFetch(domain:docs.rs)'] with allowed_domains ['docs.rs'] passes; the same with allowed_domains ['*.rs'] passes; with allowed_domains [] and additional_domains ['docs.rs'] passes; with allowed_domains ['crates.io'] it is an error naming the entry; 'WebFetch(domain:*)', 'WebFetch', 'WebFetch(docs.rs)', 'webfetch(domain:docs.rs)' and 'WebFetch(domain:Docs.rs)' are errors; 'WebFetch(domain:rs)' with allowed_domains ['*.rs'] is an error; 'WebFetch(domain:*.docs.rs)' with allowed_domains ['docs.rs'] is an error; 'WebSearch' passes with no domains at all"
+      rejects: >-
+        an opt-in that silently widens the stage's Bash egress (Claude Code adds a
+        WebFetch domain rule to the sandbox's allowed hosts), or a validator that accepts a
+        bare or wildcard-only host, an apex under a wildcard grant, or a wildcard host
+        under a literal grant
+    - id: knowledge-access-by-session
+      file: loom/tests/knowledge_grant_contracts.rs
+      scenario: >-
+        with a project docs root named docs, merges the sandbox for every (stage type,
+        session kind) pair of Standard, IntegrationVerify, Knowledge, KnowledgeDistill
+        against Stage, Merge, Adjudication, Contract, with a plan that authors the
+        deny_write entry docs/loom/knowledge/**; asserts Standard and IntegrationVerify with
+        Stage hold a deny_write entry docs/loom/knowledge and no knowledge allow_write,
+        Knowledge and KnowledgeDistill with Stage hold docs/loom/knowledge/** in allow_write
+        and no knowledge deny, a Merge session of a Standard stage holds the grant, and
+        Adjudication and Contract sessions of a KnowledgeDistill stage hold the deny
+      rejects: >-
+        a grant keyed only to the stage type (a Standard stage's merge resolver loses
+        write access and cannot regenerate INDEX.md) or keyed only to the session kind (a
+        distill stage's adjudicator keeps it), or a deny and grant spelled with a
+        hard-coded doc root
+    - id: knowledge-deny-reaches-emitted-settings
+      file: loom/tests/knowledge_grant_contracts.rs
+      scenario: >-
+        generates the settings JSON for the merged Standard-stage config, the
+        IntegrationVerify config and the KnowledgeDistill config; asserts the Standard and
+        IntegrationVerify JSON list the knowledge directory without a glob in
+        sandbox.filesystem.denyWrite and Edit(<dir>/**) in permissions.deny and list no knowledge entry in
+        allowWrite, the KnowledgeDistill JSON lists the glob in allowWrite and no
+        knowledge entry in either deny list; then hand-builds a config holding both an
+        allow_write and a deny_write knowledge entry and asserts the emitted JSON drops the deny
+      rejects: >-
+        an emitter that keeps filtering every knowledge deny out as defense in depth,
+        so the deny exists in the merged config but never reaches the capsule; a deny
+        emitted only as a /** glob (Linux bubblewrap skips it); or no Edit rule (native Edit
+        writes the directory)
+    - id: knowledge-diff-rejected-on-every-completion-path
+      file: loom/src/verify/completion/knowledge_contract_tests.rs
+      scenario: "in a scratch git repository whose docs root is docs, on a branch that edits docs/loom/knowledge/patterns.md, runs the completion checks (run_checks_with with a VerificationChecks for the stage, and the static gates through run_gates) against main for a Standard stage, an IntegrationVerify stage and a KnowledgeDistill stage whose files: list names the knowledge directory; the Standard and IntegrationVerify refusals name the stage id and docs/loom/knowledge/patterns.md"
+      rejects: >-
+        a check that validates structure only (the Standard stage passes), one that
+        rejects by path alone (the distill stage fails), one that hard-codes
+        doc/loom/knowledge (the docs root docs diff passes), or one wired into only one of the two paths
+    reachable:
+    - symbol: knowledge_access
+      from: merge_config_for
+      description: >-
+        the session kind and stage type decide the knowledge grant in the one merge
+        function
+    - symbol: stage_sandbox_for
+      from: session_sandbox
+      description: a launched session's capsule is merged for its own session kind
+    - symbol: knowledge_scope_refusal
+      from: run_checks_with
+      description: >-
+        completion rejects a knowledge diff of a non-knowledge stage; the host-verify
+        child and the in-process path both run run_checks_with
+    - symbol: run_checks_with
+      from: run_completion_checks
+      description: the daemon-run host-verify child reaches the knowledge check
+    - symbol: knowledge_scope_refusal
+      from: run_gates
+      description: loom check --static rejects the same diff
+    - symbol: explain_denied
+      from: update
+      description: a sandbox-denied knowledge write names the memory alternative
+    - symbol: web_opt_ins
+      from: capsule_settings
+      description: every capsule applies the plan's web opt-ins
+    - symbol: web_tool_errors
+      from: validate_network_config
+      description: plan validation rejects a malformed or uncovered web_tools entry
+  - id: brittle-checks
+    name: Comment- and literal-aware stub and assertion scanning
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Plan: PLAN-loom-priority-fixes, item 9. Briefs: doc/plans/briefs/loom-priority-fixes/brittle-checks/.
+
+      GOAL. Two checks read source text with raw substring search or a private partial lexer. Replace both
+      with one lexer that classifies every byte as code, comment or literal.
+      (1) loom/src/verify/goal_backward/artifacts.rs: check_artifact_file searches whole files for eight words
+      (TODO, FIXME, unimplemented!, todo!, panic!("not implemented, pass  # TODO, raise NotImplementedError,
+      throw new Error("Not implemented) in every non-Markdown file, so a string, an identifier or a doc line
+      holding one fails a finished file.
+      (2) loom/src/verify/integrity/statements.rs: the assertion-statement scanner keeps block comments as code,
+      counts regex matches inside comments and strings, and does not know several literal forms. Traced
+      defects: a block comment edit changes a statement key; a closer inside a block comment ends the statement
+      early and hides a later edit; an opener inside one swallows later tests; a JavaScript regex literal
+      with a bracket or quote, a Kotlin or Scala or Java or Swift or Dart triple-quoted string, a C++ digit
+      separator, a Scala symbol, a C# verbatim string, a Go raw string ending in a backslash, and a Ruby
+      =begin block derail the scan; a docstring word assert starts a scan inside a string; and a live
+      assertion commented out (// assert_eq!(a, b); or /* ... */ or # assert x == 1) keeps the same statement
+      text, cancels in the multiset and raises nothing. Ordinary strings with brackets are already handled
+      (Quote::opening, Scanner::string_char, Quote::consume) and stay pinned by a test.
+
+      PUBLIC SURFACE (frozen contracts target only the unchanged public entry points):
+      loom::verify::goal_backward::verify_artifacts(&[String], &Path) -> anyhow::Result<Vec<VerificationGap>>;
+      a stub gap has gap_type GapType::ArtifactStub and a description holding the file path; missing and empty
+      artifacts keep ArtifactMissing and ArtifactEmpty.
+      loom::verify::integrity::lost_statements(path: &str, before: &str, after: &str) -> Vec<String>: the
+      assertion statements of before that after does not hold, for a path with a language profile, in source order.
+
+      NEW LEXER (loom/src/verify/lexical/, registered by one line in loom/src/verify/mod.rs):
+      pub(crate) enum SpanKind { LineComment, BlockComment, Literal }
+      pub(crate) struct Span { pub kind: SpanKind, pub start: usize, pub end: usize }  (half-open, ascending, disjoint)
+      pub(crate) struct Syntax (private fields) with pub(crate) fn for_id(&str) -> Option<&'static Syntax>,
+      fn for_path(&Path) -> Option<&'static Syntax>, fn id(&self) -> &'static str
+      pub(crate) fn lex_spans(content: &str, syntax: &Syntax) -> Vec<Span>
+      pub(crate) fn span_at(spans: &[Span], offset: usize) -> Option<&Span>
+      Bytes outside spans are code. Syntax ids: rust typescript(=javascript) javascript python go java kotlin
+      scala csharp ruby php swift elixir c cpp dart (the language::registry ids) plus hash (sh bash zsh yaml yml
+      mk Dockerfile Makefile GNUmakefile), toml, css, scss (also less), markup (html htm xhtml xml svg vue
+      svelte), sql. Every other file type has no scanner (for_path returns None).
+      Rules (full table in the lexer-engine brief): comment leaders and nesting (Rust Kotlin Scala Swift Dart
+      nest; Ruby =begin/=end at line start; hash # only after whitespace); literal openers with escape and
+      multi-line flags (triple quotes for Java Kotlin Scala C# Swift Dart Python Elixir; Go backtick without
+      escapes; C# @"; Rust raw strings); Rust and Scala char-literal rule (moved from statements.rs); C++ digit
+      separator rule; JavaScript regex-literal rule bounded to MAX_REGEX_LITERAL_BYTES = 1024. An unterminated
+      single-line literal ends at the line break; an unterminated block comment or multi-line literal ends at
+      end of file. Documented limits: heredocs, Swift #" raw strings, C++ R"d( raw strings, JavaScript template-literal
+      interpolation nesting, Ruby %q(), Elixir sigils.
+
+      STATEMENT SCANNER (statement-scanner unit). assertion_statements lexes once; a regex match whose first
+      byte lies in a span is skipped. Scanner: line comment dropped, block comment becomes one space, literal
+      copied verbatim and invisible to depth, ';' and line-break rules; other chars keep the existing code_char
+      rules. display_text, statement_start, prefix_boundary and edits::normalize use the same spans (normalize
+      keeps comment text as code for moves.rs). Delete Quote, raw_string_hashes, rust_char_literal and
+      line_comment from statements.rs. Signatures of assertion_statements, Statement, normalize, statements_of,
+      unmatched, lost_statements stay. loom/src/verify/integrity/count.rs is not touched: TI-assert and TI-decl
+      stay line based; the commented-out case is caught by TI-edit.
+
+      STUB CHECK (stub-check unit). loom/src/verify/goal_backward/artifacts/stubs.rs:
+      pub(super) struct StubMarker { pub text: String, pub line: usize }
+      pub(super) fn find_stub_marker(path: &Path, content: &str) -> Option<StubMarker>
+      No syntax for the path (Markdown, JSON, text, lock files, anything unknown): no stub check; existence and
+      emptiness still apply. Comment marker: TODO or FIXME as a whole word, case sensitive, that is the first
+      word of a comment line or is followed by ':' or '('. Placeholder: a per-syntax regex (todo!/unimplemented!
+      and panic!("not implemented for rust, raise NotImplementedError for python and ruby, throw new Error
+      "not implemented for javascript, panic("not implemented for go, Kotlin TODO(, Scala ???, C#
+      NotImplementedException, Java and PHP and C++ throw with a not-implemented message, Swift fatalError,
+      Dart UnimplementedError, Elixir raise) whose first byte is code. Smallest offset wins; one gap per file;
+      description "Artifact contains stub '<text>' at line <n>: <path>". STUB_PATTERNS and the is_markdown
+      branch are removed.
+
+      DOCTRINE SURFACES (doctrine-sync unit; this plan has no doctrine stage, so this stage fixes every
+      sentence its rules make false):
+      README.md "files exist and contain real implementation (stub detection rejects ... pass, NotImplementedError)"
+      in the section "Verification that outlives the agent's opinion", and the sentence "a file that exists but contains TODO, FIXME,
+      unimplemented!, todo!, a bare pass, or raise NotImplementedError does not count as delivered";
+      skills/loom-wiring-test/SKILL.md the artifacts section (marker list, "Markdown files skip stub detection",
+      "Stub matching is a plain substring scan") and the checklist line on artifacts that contain no stub text;
+      skills/loom-plan-writer/references/v2-contracts.md the TI-edit bullet in section 5 ("outside string
+      literals; comments ... do not count"). Pinned by tests_doctrine_v2 (the section 5 needles assertion
+      statement, loosens, loom hook reviewer-brief stay) and README is included by
+      delegation_doctrine_contract_tests: both run in acceptance.
+
+      INVARIANTS: one lexer (verify::lexical::lex_spans) classifies each byte of a file as code, comment or
+      literal exactly once, and the stub check, the statement scanner, the statement display text and the
+      statement key all consume that classification; a stub marker counts only in a comment (a comment line
+      starting with the word, or the word followed by ':' or '(') or as a placeholder pattern whose first byte
+      is code; an assertion match counts only when its first byte is code, so commenting out an assertion
+      removes a statement (raises) while editing a comment, or a literal outside any statement, changes no key;
+      a literal or comment inside a statement never changes its depth, its end or (comments) its key, and
+      literal text stays verbatim in the key; an unterminated single-line literal ends at the line break and an
+      unterminated block comment or multi-line literal ends at end of file without reclassifying earlier
+      bytes; regex-literal recognition is bounded at 1024 bytes per candidate so lexing stays linear; a file
+      type with no scanner gets no stub check; the same rule set serves every language in the table.
+
+      WORKERS (briefs under doc/plans/briefs/loom-priority-fixes/brittle-checks/; the orchestrator resolves
+      each brief to an absolute path inside the stage worktree for codex). Unit ids are the worker names.
+      lexer-engine | codex astra, algorithmically hard (effort xhigh, about 18 minutes, one concern) | loom/src/verify/mod.rs, loom/src/verify/lexical/mod.rs, loom/src/verify/lexical/literals.rs, loom/src/verify/lexical/syntaxes.rs | lexer-engine.md | starts first
+      lexer-tests | codex sol | loom/src/verify/lexical/tests.rs, loom/src/verify/lexical/tests_languages.rs | lexer-tests.md | --after codex:lexer-engine
+      statement-scanner | codex astra, algorithmically hard (effort xhigh) | loom/src/verify/integrity/statements.rs, loom/src/verify/integrity/edits.rs | statement-scanner.md | --after codex:lexer-engine
+      statement-tests | codex sol | loom/src/verify/integrity/statements_tests.rs, loom/src/verify/integrity/tests_statements.rs | statement-tests.md | --after codex:statement-scanner
+      stub-check | codex sol | loom/src/verify/goal_backward/artifacts.rs, loom/src/verify/goal_backward/artifacts/stubs.rs, loom/src/verify/goal_backward/artifacts/stubs/tests.rs | stub-check.md | --after codex:lexer-engine
+      doctrine-sync | codex terra, effort medium | README.md, skills/loom-wiring-test/SKILL.md, skills/loom-plan-writer/references/v2-contracts.md | doctrine-sync.md | no dependency, starts with lexer-engine
+      Contract files (frozen before implementation, never edited by workers): loom/tests/stub_marker_contracts.rs, loom/tests/assertion_scan_contracts.rs.
+      Order: start lexer-engine and doctrine-sync together; when lexer-engine returns and the orchestrator's
+      cargo check passes, start lexer-tests, statement-scanner and stub-check together (disjoint files);
+      start statement-tests after statement-scanner. Codex runs only compile checks and the unit's scoped
+      lib tests; the orchestrator runs each unit's tests after it returns. Every failing test or review
+      finding in code a unit wrote goes to loom-software-engineer (sonnet), never back to codex: the fixes
+      for lexer cases that the per-language tests expose are the main expected fix round.
+
+      PLANNED EDITS OF PINNED TESTS. statements_tests.rs lexical_matches_inside_comments_and_strings_are_included
+      is inverted by statement-tests (matches in comments and strings are not statements). No other existing
+      test changes; edits.rs inline tests, moves_tests, tests_moves, tests, tests_ratchet, integrity_noise_contracts
+      and reviewer_brief_contracts must pass unchanged. The artifacts check runs the OLD substring detector on
+      the listed artifacts, so lexical/mod.rs, lexical/literals.rs and lexical/syntaxes.rs must not contain the
+      words TODO, FIXME, todo!, unimplemented! or NotImplementedError; stubs.rs cannot avoid them and is not listed.
+
+      NOT IN THIS STAGE. count.rs is unchanged. Knowledge files that restate the old rules
+      (architecture/plan-lifecycle-and-fields.md artifacts bullet, patterns/stage-lifecycle-and-verification.md
+      verification layers, architecture/verification-v2-gates.md Statements, not lines) are corrected by a
+      knowledge stage from the stale-knowledge notes below; this stage writes no knowledge file.
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report theirs
+      to you): the no-scanner rule (no stub check), the match-in-comment rule, any syntax rule a real file
+      forced. Stale knowledge: loom memory note "stale-knowledge: architecture/verification-v2-gates.md#Statements,
+      not lines claims matches in strings and comments are statements, block comments are code and single quotes
+      end only at a line break; the scanner now skips matches in comments and literals and lexes with
+      verify/lexical", the same for architecture/plan-lifecycle-and-fields.md#artifacts and
+      patterns/stage-lifecycle-and-verification.md (stub detection list: now comment markers and per-language
+      placeholder bodies, no stub check for files with no scanner), and for mistakes/contract-autonomy-delivery.md
+      Integrity Events From Tests Added Inside an Assertion Statement's Span (cause removed; keep as history).
+      Never loom knowledge (implementation stage); never Claude Code auto-memory.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      The artifact stub check and the test-integrity statement scanner share one
+      lexer, so a stub word in a string or identifier no longer fails a finished file,
+      block comments and unusual string forms no longer derail assertion statements, and a
+      commented-out assertion is caught.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::lexical:: verify::integrity:: verify::goal_backward::artifacts:: orchestrator::signals::tests_doctrine_v2:: orchestrator::signals::delegation_doctrine_contract_tests::"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test stub_marker_contracts --test
+        assertion_scan_contracts --test integrity_noise_contracts
+      timeout_secs: 1200
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - rg -qF 'no scanner' skills/loom-wiring-test/SKILL.md
+    - rg -qF 'starts no statement' skills/loom-plan-writer/references/v2-contracts.md
+    setup: []
+    files:
+    - loom/src/verify/mod.rs
+    - loom/src/verify/lexical/mod.rs
+    - loom/src/verify/lexical/literals.rs
+    - loom/src/verify/lexical/syntaxes.rs
+    - loom/src/verify/lexical/tests.rs
+    - loom/src/verify/lexical/tests_languages.rs
+    - loom/src/verify/integrity/statements.rs
+    - loom/src/verify/integrity/edits.rs
+    - loom/src/verify/integrity/statements_tests.rs
+    - loom/src/verify/integrity/tests_statements.rs
+    - loom/src/verify/goal_backward/artifacts.rs
+    - loom/src/verify/goal_backward/artifacts/stubs.rs
+    - loom/src/verify/goal_backward/artifacts/stubs/tests.rs
+    - loom/tests/stub_marker_contracts.rs
+    - loom/tests/assertion_scan_contracts.rs
+    - skills/loom-wiring-test/SKILL.md
+    - skills/loom-plan-writer/references/v2-contracts.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/verify/lexical/mod.rs
+    - loom/src/verify/lexical/literals.rs
+    - loom/src/verify/lexical/syntaxes.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/verify/lexical/mod.rs
+      exit_code: 1
+      description: "before the stage: loom/src/verify/lexical/mod.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/verify/lexical/mod.rs
+      exit_code: 0
+      description: "after the stage: loom/src/verify/lexical/mod.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: stub-words-in-literals-and-identifiers-pass
+      file: loom/tests/stub_marker_contracts.rs
+      scenario: >-
+        a TempDir holds src/lib.rs with a module doc line mentioning the TODO items and
+        the words unimplemented! and todo!, a const string holding TODO colon text and
+        todo!() text, a function named TODO_LIST and a format string holding FIXME, plus
+        real function bodies; web/app.ts with a string holding the text throw new Error
+        Not implemented and a constant named TODOS; tools/run.py with a string holding
+        raise NotImplementedError and a comment explaining the TODO app; main.go with a
+        string holding panic not implemented; and web/big.ts whose first line is 200000
+        repetitions of open-paren slash open-bracket followed by a line with a string constant
+        holding TODO. verify_artifacts is called once per file pattern and the total
+        elapsed time is measured. Every call returns no gaps and the whole run takes under 10
+        seconds
+      rejects: >-
+        the current whole-file substring search over the eight markers, or a
+        replacement search that scans each regex-literal candidate to the end of the line without a
+        bound and so turns quadratic on the long line
+    - id: stub-comments-and-placeholder-bodies-fail
+      file: loom/tests/stub_marker_contracts.rs
+      scenario: "a TempDir holds one file per case, each expected to give exactly one ArtifactStub gap whose description holds its path: a.rs with a line comment TODO colon wire; b.rs with a function body todo!(); c.py with a def whose body is raise NotImplementedError; d.ts with a block comment FIXME colon later; e.ts with throw new Error of Not implemented; f.go with panic of not implemented; g.kt with a function whose body is TODO of a string; h.html with an HTML comment TODO colon markup; i.yaml with a comment FIXME colon set; j.rs with a doc comment line TODO(owner) colon x"
+      rejects: >-
+        a fix for the false positive that strips every comment and literal and then
+        searches only the original eight substrings, which misses the comment markers,
+        Kotlin TODO(, Go panic, and the HTML and YAML comments
+    - id: file-without-scanner-skips-stub-check
+      file: loom/tests/stub_marker_contracts.rs
+      scenario: >-
+        a TempDir holds notes.txt, data.json with a TODO string value, README.md with
+        FIXME, and a Cargo.lock-style file named deps.lock, each with a marker word and
+        other real text; verify_artifacts is called per pattern and each returns no gap; an
+        empty notes2.txt still returns an ArtifactEmpty gap and a missing pattern still
+        returns ArtifactMissing
+      rejects: >-
+        an implementation that falls back to the raw substring search for file types it
+        has no scanner for, or drops the emptiness check along with the stub check
+    - id: assertion-scan-ignores-comment-and-literal-noise
+      file: loom/tests/assertion_scan_contracts.rs
+      scenario: "lost_statements(path, before, after) returns an empty list for each pair. Rust src/calc_tests.rs: assert_eq!(a, b-with-a-block-comment-why-inside) with the comment text changed to because; a deleted dead line comment holding an old assertion beside a live assertion; assert_eq of compute call, then a block comment case 1 close-paren, then 3 on the next line, with a new test added after it. TypeScript web/calc.test.ts: expect(s).toMatch of a regex literal slash backslash open-paren slash, then a new const line and a new it block added after it; expect(s).toMatch of a regex literal holding one double quote followed by a second expect. Python tests/test_calc.py: a docstring saying We assert that x holds, then assert x == 1, with the docstring text reworded. Kotlin src/test/kotlin/CalcTest.kt: assertEquals of a triple-quoted string holding 5, a double quote, a space and an open paren, then s, with a val line added after it. C++ tests/calc_test.cpp: EXPECT_EQ(n, 1 apostrophe 000) with a line added after it. Go pkg/calc_test.go: t.Errorf with a block comment why inside its arguments, comment text changed. Scala src/test/scala/CalcSpec.scala: assert of s equals symbol sym followed by a second assert, with a line added between them"
+      rejects: "the current scanner: block comments stay code so the comment edit changes the key, and a regex literal, triple-quoted string, digit separator, Scala symbol or docstring word leaves a statement open across the added lines"
+    - id: assertion-scan-lists-weakened-and-commented-out-assertions
+      file: loom/tests/assertion_scan_contracts.rs
+      scenario: "lost_statements lists the base statement in each case. Rust src/calc_tests.rs: assert_eq!(a, b); becomes the same text behind a line comment; the same behind a block comment; a three-line assert_eq of compute, a block comment case 1 close-paren, then 3 with 3 changed to 4 (the listed text holds 3). Python tests/test_calc.py: assert x == 1 becomes a hash comment. TypeScript web/calc.test.ts: expect(a).toBe(1); becomes a line comment. Go pkg/calc_test.go: a t.Errorf bad call inside an if becomes a line comment. A control pair per language where only a comment word changes lists nothing"
+      rejects: >-
+        an implementation that still counts matches inside comments, so the
+        commented-out assertion cancels its own statement, or that leaves block comments as code so
+        a close-paren inside one truncates the statement before the changed 3
+    reachable:
+    - symbol: lex_spans
+      from: assertion_statements
+      description: the statement scanner classifies bytes with the shared lexer
+    - symbol: lex_spans
+      from: verify_artifacts
+      description: the artifact stub check classifies bytes with the shared lexer
+    - symbol: find_stub_marker
+      from: verify_artifacts
+      description: artifact verification runs the comment- and literal-aware stub detector
+  - id: tmux-and-hook-preflight
+    name: >-
+      Hook preflight trust split with the working-directory rule, tmux spawn judged
+      by the session, bind refusal in the dry run
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Plan reference: PLAN-loom-priority-fixes, item 13 (proposal section 9.4 item 6). Three independent changes
+      over disjoint files. Briefs: doc/plans/briefs/loom-priority-fixes/tmux-and-hook-preflight/<worker>.md.
+
+      WHY THE PROPOSAL'S HOOK ISOLATION IS NOT BUILT. Every loom session launches with
+      `--settings <capsule> --setting-sources user,project` (loom/src/orchestrator/terminal/launch/capsule.rs,
+      SessionCapsule::require_isolation pins the string). Claude Code merges hooks across scopes and has no key or
+      flag that drops one scope's hooks while keeping --settings hooks. `--setting-sources ""` also drops
+      ~/.claude/agents and ~/.claude/skills, so a stage session cannot spawn its loom-* workers; a generated
+      CLAUDE_CONFIG_DIR or HOME logs the session out on macOS. So the stage keeps the scan and changes what it
+      refuses. The preflight-core worker re-reads `claude --help` and the settings reference first (brief step 0)
+      and stops without coding if the installed Claude Code offers a per-scope hook switch.
+
+      CHANGE 1, hook preflight (worker preflight-core, two sequential codex jobs on one tree).
+      Job A, trust split. Files: loom/src/sandbox/config/preflight/hook_commands.rs, hook_commands/paths.rs, new
+      hook_commands/trust.rs, new hook_commands/walk.rs, exec_wrappers.rs.
+      - trust.rs: pub(crate) enum HookTrust { Operator, Repository }, re-exported from hook_commands.rs as
+        `pub(crate) use trust::HookTrust;`. HookDocument gains `pub trust: HookTrust`. hook_documents(repo_root, home)
+        keeps its signature, assigns Repository to R/.claude/settings.json and Operator to ~/.claude/settings.json,
+        and no longer reads R/.claude/settings.local.json (no session loads the local scope). Trust comes from the
+        file, never from the command text. trust.rs also holds the function turning one hook's Walk into findings.
+      - exec_wrappers.rs: `Reason` (today a Cow type alias) becomes a struct { text: Cow<'static, str>, proven: bool }
+        with Display, From<&'static str> and From<String> (unverifiable, so existing `.into()` and `?` sites compile
+        unchanged), Reason::writable(String) (proven) and is_proven(). writable is used by paths::under_root, by the
+        refusal of a program or script resolving under a writable root, and by the working-directory rule.
+      - walk.rs takes command_targets, simple_targets, program_targets, interpreter_targets, env_command,
+        program_index and check_assignment out of hook_commands.rs (349 lines; stay under 400, functions under 50).
+        They accumulate Walk { targets: Vec<PathBuf>, proven: Vec<Reason>, unverified: Vec<Reason> } instead of one
+        Result<Vec<PathBuf>, Reason>. A simple command that cannot be followed records its reason and the walk goes
+        on. For a SELF_DIRECTED or unsupported program the program word is still located on PATH and every argument
+        still goes through check_argument_paths. A wrapper or interpreter with an unknown inner command stops only
+        that branch. Errors from check_argument_paths and check_assignment_path are proven. The nesting limit stays.
+      - scan_hook_registrations(&HookScan) -> HookFindings keeps its signature. Proven reasons and writable targets
+        refuse in every document with today's wording. Unverified reasons refuse for Repository with today's text
+        ("hook `E` in L cannot be verified: R. Use a literal executable and script path or move the logic into a
+        protected script.") and become ONE warning per hook for Operator: the hook, the document label, the reason,
+        and that it runs unsandboxed so anything it executes from the checkout is code a session could have
+        written. Hard-link warnings stay. commands/run/confinement.rs already prints warnings and refuses on
+        refusals. Do not extend the program tables and build no trust-once flow; say in the module doc that plugin
+        hooks, MCP launchers, statusLine, apiKeyHelper and managed settings stay unscanned.
+      Job B, working-directory rule. Files: new hook_commands/session_cwd.rs, hook_commands/walk.rs,
+      hook_commands.rs (HookScan field), loom/src/commands/run/confinement.rs.
+      - session_cwd.rs: pub(super) const CWD_DIRECTED: [(&str, &str); N] pairing a program basename with the cwd
+        files that direct it: npx and bunx (node_modules/.bin, .npmrc); bun (package.json, bunfig.toml); npm, pnpm, yarn (package.json, .npmrc);
+        uv and uvx (uv.toml, pyproject.toml, .python-version); poetry (pyproject.toml); tox (tox.ini); nox
+        (noxfile.py); make (Makefile); just (justfile); cargo (rust-toolchain.toml, .cargo/config.toml); go (go.mod,
+        go.work); gradle (settings.gradle); mvn (.mvn/); rake (Rakefile); dotnet (global.json, *.csproj). Confirm
+        each entry from the tool's own documentation, drop and report any that reads nothing from its working
+        directory. Entries stay in SELF_DIRECTED; the cwd check runs first.
+      - pub(super) enum HookCwd { Session, Fixed(PathBuf), Unknown }. pub(super) fn next_cwd(cwd: HookCwd,
+        words: &[&Word], scan: &HookScan<'_>) -> HookCwd: `cd` with one operand absolute after the expansions
+        paths::expand already knows (~, $HOME, ${HOME}, $CLAUDE_PROJECT_DIR) gives Fixed(resolved path, through
+        resolved()); `cd` with one relative literal keeps the current value; any other `cd` (no operand, `-`,
+        $VAR, substitution, several operands, a flag) gives Unknown; a non-cd command keeps the value.
+      - Separators: the walk reads the control tokens itself (a splitter in session_cwd.rs; shell_lex is not
+        edited). Fixed or Unknown carries across `;` (a newline lexes as `;`) and `&&`. After `||`, `|`, `|&` or `&`
+        the next command starts from Session. Inline shell code (`sh -c`) starts from the enclosing HookCwd.
+      - pub(super) fn cwd_directed(name: &str, cwd: &HookCwd, session_cwd_root: Option<&Path>, roots: &WritableRoots)
+        -> Option<Reason>: Reason::writable when name is listed and the cwd is Session with session_cwd_root under a
+        writable root, Unknown, or Fixed(p) with p under a writable root. Text: "`<name>` reads what it runs from
+        <files> in the hook's working directory, which in a stage session is the stage worktree under the
+        session-writable root <root>; start the hook with `cd <a fixed directory outside every writable root> &&`".
+        Absolute-path execution is NOT a remedy and the text never says so: the rule keys on the basename.
+      - program_targets calls cwd_directed before check_followable for every program reached, through env,
+        wrappers and inline shell. A wrapper that changes directory itself (env -C, make -C) is not followed.
+      - HookScan gains `pub session_cwd_root: Option<&'a Path>`. commands/run/confinement.rs passes
+        Some(host.repo_root). None (tests) means the session directory is not known to be writable.
+
+      CHANGE 2, tmux spawn (worker tmux-spawn). Files: loom/src/orchestrator/terminal/tmux/mod.rs, new
+      spawn_check.rs, backend.rs (doc comment only), tests.rs, new tests_confirm.rs, loom/src/commands/attach/overview.rs.
+      - spawn_check.rs: pub(crate) fn evaluate_new_session(socket: &str, status_success: bool, stderr: &str) ->
+        Result<()> (moved from mod.rs; fails only when !status_success, message `tmux new-session failed for socket
+        '{socket}': {stderr}`) and pub(crate) fn confirm_session(program: &std::ffi::OsStr, socket: &str,
+        session_name: &str, status_success: bool, stderr: &str) -> Result<()>: evaluate_new_session, then the
+        has-session probe `-L socket has-session -t session_name` built with tmux_control_command_at(program, ..)
+        and run through crate::process::run_bounded_output with TMUX_PROBE_TIMEOUT. Probe non-zero: error `tmux
+        has-session failed for '{session_name}' on socket '{socket}': {probe stderr}` with ` (new-session said:
+        {stderr})` appended when it is not blank. Probe zero with non-blank new-session stderr: one tracing::warn!
+        and Ok(()). A probe that cannot run or times out keeps the `Failed to probe tmux session` context.
+      - mod.rs: `mod spawn_check;`, `pub(crate) use spawn_check::{confirm_session, evaluate_new_session};`,
+        `#[cfg(test)] mod tests_confirm;`; spawn_in_tmux calls confirm_session(OsStr::new("tmux"), ..) where it ran
+        the inline probe and its Success detection doc lists two conditions. overview.rs::verify_viewer_session calls
+        confirm_session for the viewer socket and OVERVIEW_SESSION and deletes its own unbounded Command probe; its doc
+        stops describing an exit-0-with-stderr rule. backend.rs spawn() doc drops the claim that a stderr warning
+        rejects a spawn. Error prefixes stay byte-identical (backend_tests.rs, resolver_stop_tests.rs,
+        tests_spawn.rs::assert_abort_cleanup). The abort path in TmuxBackend::spawn is unchanged.
+      - plan_session/tmux_io.rs::check (any stderr fails a planner control call) is a different path and is not changed.
+
+      CHANGE 3, dry-run bind (worker dry-run-bind). Files: loom/src/commands/plan/verify/dry_run_classify.rs,
+      dry_run_describe.rs, dry_run_tests.rs, README.md.
+      - New variant DryOutcome::RefusedBind(String) (text from verify::environment::refused_bind_note). classify_with
+        returns it right after the ZERO_TESTS check and before the environment-marker branch, whatever has_summary is,
+        from refused_bind_note(result.loopback_refused, result.timed_out, result.exit_code, &result.stdout,
+        &result.stderr). severity(): Some(DrySeverity::Error) for both dependency shapes. describe(): the note text.
+        allow_local_binding keeps default false and nothing in loom sets it. dry_run.rs is not edited.
+      - README.md `loom plan verify` paragraph: a refused bind is an error; the sentence listing "environment failures
+        and timeouts as errors" names it and "a plain failure as a note" stays.
+
+      INVARIANTS: a hook command is refused only when a path it names resolves under a session-writable root, or a
+      program that reads its working directory runs where that directory is, or may be, session-writable, or it is
+      unverifiable and sits in a Repository document; an unverifiable command in an Operator document is warned
+      about, never refused and never called safe; trust comes from which file a hook was read from, never from its
+      text; a proven finding in one word of a command survives an unverifiable word elsewhere in it; the effective
+      working directory is the session's unless a literal absolute cd outside every writable root precedes the
+      program on a `;` or `&&` path, and a dynamic or conditional cd never moves it; a cwd-directed program is
+      judged by basename whatever path started it; a tmux spawn succeeds if and only if new-session exits 0 and
+      has-session for the same socket and session name exits 0, and stderr never decides; a bind refusal is named
+      only when loopback_refused is set.
+
+      Workers (disjoint files). Phase 1: preflight-core, tmux-spawn and dry-run-bind in parallel. Phase 2:
+      preflight-tests after the three return.
+      | preflight-core | codex astra, algorithmically hard (two sequential jobs, each under 1500 s) | hook_commands.rs, hook_commands/paths.rs, hook_commands/trust.rs, hook_commands/session_cwd.rs, hook_commands/walk.rs, exec_wrappers.rs, commands/run/confinement.rs |
+      | tmux-spawn | codex sol | tmux/mod.rs, tmux/spawn_check.rs, tmux/backend.rs, tmux/tests.rs, tmux/tests_confirm.rs, commands/attach/overview.rs |
+      | dry-run-bind | codex terra | commands/plan/verify/dry_run_classify.rs, dry_run_describe.rs, dry_run_tests.rs, README.md |
+      | preflight-tests | loom-software-engineer (fixture-backed tests; every fix to codex code) | tests_hook_commands.rs, tests_hook_arguments.rs, tests_hook_registrations.rs, tests_hook_cwd.rs |
+
+      Pinned tests to edit: tests_hook_commands.rs document() gets trust: HookTrust::Repository (existing refusal pins
+      stay), scan() passes session_cwd_root: None, add operator_document() and scan_in_stage_worktree();
+      tests_hook_registrations.rs registers its in-repository script in the home document instead of
+      settings.local.json and asserts each document's trust; tmux/tests.rs renames
+      new_session_succeeds_only_on_clean_exit_and_empty_stderr to new_session_exit_zero_is_ok_whatever_stderr_holds and
+      deletes new_session_exit_zero_with_stderr_is_a_failure (its regression moves to tests_confirm.rs);
+      dry_run_tests.rs severity_follows_dependencies gets a RefusedBind row. Stale knowledge the tree now
+      contradicts is reported with `loom memory note "stale-knowledge: ..."`: concerns/runtime-and-session-safety.md
+      first section, architecture/terminal-backends.md, mistakes/tmux-backend.md rule 1,
+      mistakes/sandbox-protected-hooks-dir.md, mistakes.md "Check 5 Hook Preflight Fixes",
+      concerns/state-confinement-gaps.md, architecture/plan-lifecycle-and-fields.md Severity bullet.
+
+      Contracts (frozen before implementation; the contract session adds the cfg(test) mod lines in
+      loom/src/sandbox/config/preflight.rs and loom/src/commands/run/tests/mod.rs):
+      loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs (in-crate; calls hook_documents,
+      scan_hook_registrations, HookDocument { label, settings, trust }, HookTrust, HookScan with session_cwd_root,
+      HookFindings), loom/src/commands/run/tests/hook_cwd_contracts.rs (in-crate; drives confinement_findings with a
+      RunHost), loom/tests/tmux_new_session_contracts.rs (public loom::orchestrator::terminal::tmux::spawn_in_tmux with
+      a stub tmux first on PATH, serial_test, no tmux server), loom/tests/dry_run_bind_contracts.rs (public
+      loom::commands::plan::verify::dry_run::{classify, severity, DryOutcome, DrySeverity} and
+      loom::verify::criteria::CriterionResult with its public loopback_refused field).
+
+      MEMORY: record with `loom memory note` any mistake or surprise (for example a Claude Code version that changes
+      the probe result) and `loom memory decision` for the trust split and the cwd rule; note stale knowledge as
+      `stale-knowledge: <file>#<heading> claims X; the tree does Y`. Do not write knowledge files.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      An operator's own hooks no longer stop `loom run` when loom cannot verify them
+      (they warn), except a resolver such as `npx` or `cargo` that would run from a
+      session-writable directory; a harmless tmux config warning no longer fails a stage;
+      and `loom plan verify --dry-run` names `sandbox.network.allow_local_binding` when
+      a listening test is refused on macOS.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- sandbox::config::preflight:: orchestrator::terminal::tmux:: commands::plan::verify:: commands::attach:: commands::run::"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test tmux_new_session_contracts
+        --test dry_run_bind_contracts --test dry_run_contracts
+      timeout_secs: 900
+    - rg -qF 'confirm_session(' loom/src/commands/attach/overview.rs
+    - rg -qF 'RefusedBind' loom/src/commands/plan/verify/dry_run_classify.rs
+    - rg -qF 'session_cwd_root' loom/src/commands/run/confinement.rs
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/sandbox/config/preflight.rs
+    - loom/src/sandbox/config/preflight/hook_commands.rs
+    - loom/src/sandbox/config/preflight/hook_commands/paths.rs
+    - loom/src/sandbox/config/preflight/hook_commands/trust.rs
+    - loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs
+    - loom/src/sandbox/config/preflight/hook_commands/walk.rs
+    - loom/src/sandbox/config/preflight/exec_wrappers.rs
+    - loom/src/sandbox/config/preflight/tests_hook_commands.rs
+    - loom/src/sandbox/config/preflight/tests_hook_arguments.rs
+    - loom/src/sandbox/config/preflight/tests_hook_registrations.rs
+    - loom/src/sandbox/config/preflight/tests_hook_cwd.rs
+    - loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+    - loom/src/commands/run/confinement.rs
+    - loom/src/commands/run/tests/mod.rs
+    - loom/src/commands/run/tests/hook_cwd_contracts.rs
+    - loom/src/orchestrator/terminal/tmux/mod.rs
+    - loom/src/orchestrator/terminal/tmux/spawn_check.rs
+    - loom/src/orchestrator/terminal/tmux/backend.rs
+    - loom/src/orchestrator/terminal/tmux/tests.rs
+    - loom/src/orchestrator/terminal/tmux/tests_confirm.rs
+    - loom/src/commands/attach/overview.rs
+    - loom/src/commands/plan/verify/dry_run_classify.rs
+    - loom/src/commands/plan/verify/dry_run_describe.rs
+    - loom/src/commands/plan/verify/dry_run_tests.rs
+    - loom/tests/tmux_new_session_contracts.rs
+    - loom/tests/dry_run_bind_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/sandbox/config/preflight/hook_commands/trust.rs
+    - loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs
+    - loom/src/sandbox/config/preflight/hook_commands/walk.rs
+    - loom/src/orchestrator/terminal/tmux/spawn_check.rs
+    - loom/src/orchestrator/terminal/tmux/tests_confirm.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs
+      exit_code: 1
+      description: "before the stage: loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs
+      exit_code: 0
+      description: "after the stage: loom/src/sandbox/config/preflight/hook_commands/session_cwd.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - claude
+    - codex
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: operator-hook-unverifiable-warns-not-refuses
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: >-
+        scan_hook_registrations over one Operator document whose hooks are `watch -n 1
+        /usr/bin/true`, `python3 -c pass` and `cd /somewhere && /usr/bin/true`, with
+        those programs on a PATH entry outside every writable root and session_cwd_root set
+        to the repository
+      rejects: >-
+        an implementation that only deletes watch from the self-directed table (python3
+        -c and cd still refuse) or that drops the warning, so the hook is neither
+        refused nor reported
+    - id: operator-hook-proven-hazard-still-refused
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: >-
+        an Operator document with `cd /somewhere && <writable root>/hook.sh`, `watch -n
+        1 <writable root>/script.sh`, and a hook program that is a symlink on PATH into
+        the writable root
+      rejects: >-
+        an implementation that downgrades a whole command to a warning once any word of
+        it is unverifiable, losing the writable-root hit
+    - id: repository-hook-unverifiable-still-refused
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: "a Repository document with the hook `watch -n 1 /usr/bin/true`: the findings hold a refusal containing `cannot be verified` and no warning for it"
+      rejects: >-
+        an implementation that applies the warning rule to every document, trusting a
+        committed repository hook that Claude Code runs with the pre-accepted trust dialog
+    - id: hook-trust-follows-document-source
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: >-
+        a temp repository and home each holding the same `watch -n 1 /usr/bin/true`
+        hook in R/.claude/settings.json, R/.claude/settings.local.json and
+        ~/.claude/settings.json; hook_documents returns exactly two documents (the project and the home
+        one); scan_hook_registrations gives one refusal naming the project settings.json,
+        one warning for the home file, and no finding names settings.local.json
+      rejects: >-
+        an implementation that derives trust from the command text, hard-wires one
+        trust value in hook_documents, or still reads the local scope no session loads
+    - id: cwd-directed-resolver-in-session-cwd-refused
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: "session_cwd_root is the repository, which is a writable root; an Operator document holds `npx tool`, `bunx tool`, `uvx tool`, `cargo run`, `make all`, `/usr/bin/npx tool` and `env npx tool`, each a separate hook with its program on a PATH entry outside every writable root: every one refuses with a text naming the cwd file the program reads (node_modules/.bin, uv.toml, rust-toolchain.toml, Makefile)"
+      rejects: >-
+        an implementation that leaves the resolvers as operator warnings, covers only
+        Node, or keys the check on the bare command word so an absolute program path
+        escapes it
+    - id: literal-cd-to-a-fixed-directory-moves-the-cwd
+      file: loom/src/sandbox/config/preflight/hook_trust_contract_tests.rs
+      scenario: >-
+        same scene; `cd /opt/tools && npx tool`, `cd /opt/tools; cargo run` and `sh -c
+        'cd /opt/tools && make'` (a directory outside every writable root) give no
+        refusal; `cd <writable root>/sub && npx tool`, `cd sub && npx tool`, `cd "$DIR" && npx
+        tool`, `cd /opt/tools || npx tool`, `cd /opt/tools | npx tool` and `cd <symlink
+        into the writable root> && npx tool` each refuse
+      rejects: >-
+        an implementation that ignores cd, accepts any cd, threads the directory across
+        || and pipes, or judges the unresolved symlink path
+    - id: run-preflight-refuses-session-cwd-resolver
+      file: loom/src/commands/run/tests/hook_cwd_contracts.rs
+      scenario: "confinement_findings over a RunHost whose facts list the repository root as writable and whose home settings.json holds `npx tool`: one refusal naming the cwd file; with `cd /opt/tools && npx tool` instead, no refusal"
+      rejects: >-
+        a scan that is correct but never handed session_cwd_root by
+        commands/run/confinement.rs, so the rule never fires in a real run
+    - id: exit-zero-stderr-warning-with-session-is-ok
+      file: loom/tests/tmux_new_session_contracts.rs
+      scenario: "a stub tmux first on PATH: new-session prints a config warning to stderr and exits 0, has-session exits 0, set-option exits 0; spawn_in_tmux returns Ok"
+      rejects: an implementation that fails a spawn on any stderr from new-session
+    - id: exit-zero-creation-failure-without-session-is-refused-with-stderr
+      file: loom/tests/tmux_new_session_contracts.rs
+      scenario: "a stub tmux: new-session prints `error creating <socket path> (Operation not permitted)` and exits 0, has-session exits 1 with `no server running`; spawn_in_tmux is Err and the error text holds `Operation not permitted`"
+      rejects: >-
+        an exit-code-only check that reports the lost server as success, or a fix that
+        keeps the failure but drops the new-session stderr from the error
+    - id: dry-run-names-the-bind-setting
+      file: loom/tests/dry_run_bind_contracts.rs
+      scenario: "classify of a CriterionResult with exit code 1, loopback_refused true and stderr `error: Failed to start server. Is port 3000 in use? EADDRINUSE`: the outcome is RefusedBind whose text holds `sandbox.network.allow_local_binding`, and severity is Some(Error) with and without dependencies"
+      rejects: >-
+        an implementation that leaves the result as Failed, so the need is found only
+        after the run
+    - id: bind-token-without-refused-loopback-stays-red
+      file: loom/tests/dry_run_bind_contracts.rs
+      scenario: the same output with loopback_refused false classifies as DryOutcome::Failed
+      rejects: >-
+        an implementation that matches the EADDRINUSE token without the confinement
+        gate and reports a real port clash as a sandbox refusal
+    reachable:
+    - symbol: confirm_session
+      from: spawn_in_tmux
+      description: the per-session spawn confirms the session through the shared rule
+    - symbol: confirm_session
+      from: verify_viewer_session
+      description: the overview viewer build confirms its session through the same rule
+    - symbol: cwd_directed
+      from: program_targets
+      description: every program the hook walk reaches is judged by the working-directory rule
+  - id: commit-path-and-target-guard
+    name: Target Guard without the knowledge carve-out; in-process stage commit gated
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Proposal 9.3 item 3 (Target Guard) and item 10 bullet 2 (in-process commit), with the
+      addendum's rows "Target Guard" and "In-process commit backdoor". Full design: the stage
+      prose in doc/plans/PLAN-loom-priority-fixes.md, stage commit-path-and-target-guard;
+      briefs under doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/.
+      Not in this stage: operation-state refusal, relay call nonce, object and ref quarantine
+      (see Residuals in the stage prose).
+
+      Every writer of the target is attested without the carve-out: git/merge/mod.rs
+      record_merge -> record_advance; orchestrator/core/inbox_drain/commit.rs
+      attest_knowledge_commit; commands/run/plan_inputs.rs commit_rename ->
+      fs/plan_lifecycle/commit.rs attest_plan_commit; attest_exact_commit; the operator's git
+      and the plan-server commits (user_git, hooks on) attested by the reference-transaction
+      hook; loom target accept and trust on first use write the record. Committer
+      commit_staged moves refs/heads/loom/<stage> except for the daemon's Knowledge scope.
+
+      1. guard-core (codex astra, algorithmically hard, xhigh, 3 file-sized changes).
+      - loom-hooks/git-reference-transaction-hook.sh: delete knowledge_only, the allow
+        variable and its case; the prepared branch is: elif ! append attest and
+        LOOM_SESSION_ID is non-empty then refuse. Rewrite the header comment. Refusal text
+        unchanged. POSIX sh. Keep GIT_NO_REPLACE_OBJECTS, GIT_GRAFT_FILE, both rev-parse calls.
+      - git/target_guard/record.rs: refs_text writes the header and ref lines only;
+        write_record no longer resolves the docs root; drop the DocsRoot import.
+      - git/target_guard/evaluate.rs: chain_gap, where no attested step leads on, end =
+        gap_end(..); when run_git_checked rev-list --count at..end is above zero return
+        HoldReason::Unattested { from: at, to: end, paths: gap_paths(repo, &at, &end) };
+        at zero continue to end. New module-private fn gap_paths(repo: &Path, from: &str,
+        to: &str) -> Vec<String>: run_git (not run_git_checked: NUL output) with log
+        --no-renames -m --name-only -z --format= --ignore-submodules=none from..to --; a
+        non-zero exit or non-UTF-8 entry gives an empty list; split on NUL, drop empties,
+        sort, dedup, truncate to MAX_GAP_PATHS. It words the message only and never lowers the
+        hold. Delete unattested_paths and the docs_root_for import. reasons keeps
+        changed_paths(repo, accepted, tip) for the control-path filter (net endpoint diff, one
+        comment line). Update the doc comments of attestation_gap and chain_gap.
+
+      2. commit-gate (codex astra, algorithmically hard, xhigh).
+      - commands/stage/commit.rs commit_with: after validate_message and the session-stage
+        check, before ensure_no_native_workers: RelayMode::NoScratch bails with "This session
+        cannot relay a commit (no LOOM_SCRATCH_DIR), and a session never commits in-process.
+        Run loom stage commit {stage} from a shell that keeps the session's environment, or
+        from the operator shell; loom stage retry {stage} starts a session that can. Nothing
+        was committed."; RelayMode::Operator calls operator_proof::require_operator_token(cwd)?;
+        Relay unchanged. Declare mod operator_proof; in commit.rs; commands/stage/mod.rs is not
+        touched.
+      - commands/stage/commit/operator_proof.rs (new): pub(super) fn
+        require_operator_token(cwd: &Path) -> anyhow::Result<()>: main_root =
+        WorkDir::new(cwd)?.main_project_root() (None is an error naming cwd; NOT project_root():
+        in a worktree it stays inside the worktree), state_root =
+        WorkDir::new(&main_root)?.root(); crate::daemon::read_user_token(&state_root) must be
+        Some and non-empty, else bail "loom stage commit without a session needs the operator's
+        credential: {state_root}/user.token is not readable from this shell, so the commit was
+        not made. A session that unset LOOM_SESSION_ID cannot read it. Run the command in the
+        operator shell. Nothing was committed." Read only: no compare, no daemon call.
+      - relay/emit.rs: doc comments only: NoScratch names loom stage commit with loom check and
+        loom stage complete; Operator says loom stage commit needs user.token readable.
+
+      3. docs-sync (codex terra). commands/docs/rewrite.rs guard_refs and its call in
+      commands/docs/transaction.rs (the refs plan_one) are deleted; the help clause "and the
+      target-guard knowledge allowance" leaves cli/types_docs.rs; README.md: the loom docs move
+      paragraph loses "the target-guard.refs knowledge allowance,", the loom stage commit
+      command-table comment gains the operator-shell token note, and the paragraph beginning
+      "A session does not run git commit" gains the NoScratch and token sentence.
+      git/target_guard/mod.rs: module doc and the HoldReason::Unattested doc lose "outside
+      doc/loom/knowledge/"; paths may be empty. git/target_guard/text.rs: an Unattested
+      reason with no paths reads unattested move <from>..<to> (commits with no net path
+      change); with paths the text is unchanged.
+
+      4. converge (loom-software-engineer): fixture-backed test convergence; Codex runs no
+      fixture tests. Starts after rows 1 to 3 return; owns the flipped pinned tests, the new
+      unit tests, and may edit the codex-written files only to make a failing test or contract
+      pass. Pinned test edits: evaluate_tests.rs (five tests that end on an unattested
+      knowledge commit: two become held, three attest the final commit; new cases for an
+      unattested commit plus revert, a same-tree merge, an empty commit, attested control
+      touch-and-revert, attestation-off residual), memo_tests.rs, tests.rs refs text,
+      text_tests.rs empty-path wording, target_guard_contracts.rs, target_ref_hook_contracts.rs,
+      target_ref_hook_refusal_tests.rs, merge_lifecycle_e2e_tests_guard_contracts.rs,
+      commands/stage/commit/tests.rs and the native_gate_tests module of commit.rs,
+      commands/docs/tests.rs, tests_confinement_target.rs comment.
+
+      RESIDUALS (stated in the stage prose): session capsule denies under R/.git are hooks,
+      config, config.worktree, logs, packed-refs, sibling worktree admin directories and
+      (worktree session) the common HEAD and index; refs/ and objects/ stay writable, so a
+      session can write objects and move the target ref file or a sibling loom/<other> ref;
+      the target is caught by check (every tick and before each landing), stage refs only at
+      landing after verification; operation-state planting, the relay call nonce, attestation
+      off, an attested control touch-and-revert, and a same-uid unconfined reader of
+      user.token stay open.
+
+      INVARIANTS: an unattested move of a guarded target is held whenever attestation is
+      required and rev-list accepted..tip has a commit not covered by an attested step,
+      whatever its net diff or paths, and the hold never depends on gap_paths; ControlPaths is
+      judged on the net endpoint diff only; every legitimate writer of the target appends an
+      attestation or moves the record; loom stage commit makes no in-process commit without a
+      non-empty user.token read through the main state root and refuses NoScratch before any
+      hook runs; a session that sets LOOM_HOOK_CONTEXT=1 reaches the same token check.
+
+      Public surface the contracts call (frozen before implementation):
+      - loom::git::target_guard::{check, GuardState, HoldReason} and
+        loom::git::hooks::{install_reference_transaction_hook, HookInstall}, as
+        loom/tests/target_guard_contracts.rs uses them. Fixture: TestRepo from
+        test_support::git_repo with no_seed and a local identity, .loom/ and .worktrees/ in
+        .git/info/exclude, a README commit, root/.loom/work created and
+        test_support::write_main_checkout_identity(root, work), the hook installed with
+        attestation_mode Active asserted, one check that records the tip (Clear). A move with
+        hooks off is a commit made with core.hooksPath=/dev/null. A commit made with the hook
+        active has LOOM_SESSION_ID removed, so the hook attests it.
+      - The built binary through test_support::loom_command (never the binary handle
+        directly), with test_support::git_repo::isolate applied, LOOM_HOME set to a temp
+        directory: loom stage commit <id> -m <msg>, in a stage worktree R/.worktrees/s1 on
+        branch loom/s1 created with git worktree add -b loom/s1, whose .loom/work is the link
+        made by loom::git::ensure_work_symlink(worktree, root) (R/.loom/work must exist, with
+        the main checkout identity written). A staged change in the worktree. Success prints
+        committed <sha> on stdout and moves loom/s1 one commit. Before freezing, confirm at HEAD
+        that the unmodified binary commits in this fixture: that proves the fixture's success
+        path.
+
+      Workers (files disjoint; rows 1 to 3 parallel, row 4 after they return; Codex units
+      start with loom subagents start --provider codex, one concern each, no git, no .loom/,
+      compile with cargo check --manifest-path loom/Cargo.toml --all-targets, no fixture
+      tests):
+      - guard-core | codex astra (algorithmically hard; 3 file-sized changes) | hook,
+        target_guard evaluate, record | doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/guard-core.md
+      - commit-gate | codex astra (algorithmically hard) | commands/stage/commit.rs,
+        commit/operator_proof.rs, relay/emit.rs |
+        doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/commit-gate.md
+      - docs-sync | codex terra | commands/docs/rewrite.rs, transaction.rs, cli/types_docs.rs,
+        git/target_guard/mod.rs, text.rs,
+        README.md |
+        doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/docs-sync.md
+      - converge | loom-software-engineer | target_guard evaluate_tests, tests, memo_tests,
+        text_tests, commit/tests.rs, commands/docs/tests.rs, three target hook and guard
+        integration tests, merge_lifecycle_e2e guard contracts, tests_confinement_target.rs |
+        doc/plans/briefs/loom-priority-fixes/commit-path-and-target-guard/converge.md
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately; never
+      Claude Code auto-memory. Record these decisions: "operator proof is a readable
+      user.token read through the main state root, not MergeLock" (context: the lock proves
+      only write access to .loom, which an unconfined same-uid process has; revisit if loom
+      stage commit gains a daemon round trip); "session capsule leaves refs/ and objects/
+      writable; the Target Guard detects a target move but the stage refs and objects are not
+      prevented" (revisit when an object and ref quarantine lands); "operation-state refusal,
+      relay call nonce and attestation-off crafted fast-forwards stay open" (revisit with
+      host-git-routing, which adds the administrative-directory accessor). Record stale-knowledge
+      notes (the stage edits no knowledge file): "stale-knowledge: architecture/target-guard.md
+      State Files claims target-guard.refs holds an allow line; it holds ref lines only",
+      "stale-knowledge: architecture/target-guard.md Attestation hook refusal rule claims a
+      knowledge-only fast-forward is allowed; any unwritable-ledger move by a session is
+      refused", "stale-knowledge: architecture/target-guard.md Residuals Knowledge-stage
+      exception and Net-diff blindness: the exception is deleted; the net-diff gap is closed by
+      the rev-list rule while ControlPaths stays the net endpoint diff", "stale-knowledge:
+      architecture/target-guard.md Test Pins lists the knowledge-only tests; they assert a
+      hold or refusal", "stale-knowledge: architecture/target-guard.md Trust Inputs and
+      Limits and line on the hook quoted-path knowledge refusal: the knowledge-only test no
+      longer exists", "stale-knowledge: architecture/daemon-owned-commits.md session-side
+      guards: loom stage commit refuses NoScratch and needs a readable user.token for the
+      in-process path", "stale-knowledge: concerns/agent-rule-bending-hardening.md G2 lists a
+      crafted knowledge-only commit as open; it is closed", "stale-knowledge:
+      entry-points/hooks.md git-reference-transaction-hook row: no knowledge-only allowance",
+      "stale-knowledge: architecture/docs-root.md docs move rewrites target-guard.refs: no
+      allow line, so the rewrite is gone".
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      Deletes the Target Guard's knowledge-only carve-out so any unattested move of
+      the target holds, and makes loom stage commit refuse a session without a scratch
+      directory and require the operator's user token for the in-process path.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- git::target_guard:: commands::stage::commit commands::docs:: relay::emit orchestrator::core::merge_lifecycle_e2e_tests"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test target_guard_gap_contracts
+        --test commit_gate_contracts --test target_guard_contracts --test
+        target_ref_hook_contracts --test target_ref_hook_refusal_tests --test target_ref_hook_tests
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 900
+    - bash scripts/check-hook-syntax.sh
+    setup: []
+    files:
+    - loom-hooks/git-reference-transaction-hook.sh
+    - loom/src/git/target_guard/evaluate.rs
+    - loom/src/git/target_guard/record.rs
+    - loom/src/git/target_guard/mod.rs
+    - loom/src/git/target_guard/text.rs
+    - loom/src/git/target_guard/evaluate_tests.rs
+    - loom/src/git/target_guard/tests.rs
+    - loom/src/git/target_guard/memo_tests.rs
+    - loom/src/git/target_guard/text_tests.rs
+    - loom/src/commands/stage/commit.rs
+    - loom/src/commands/stage/commit/operator_proof.rs
+    - loom/src/commands/stage/commit/tests.rs
+    - loom/src/relay/emit.rs
+    - loom/src/commands/docs/rewrite.rs
+    - loom/src/commands/docs/transaction.rs
+    - loom/src/commands/docs/tests.rs
+    - loom/src/cli/types_docs.rs
+    - loom/tests/target_guard_contracts.rs
+    - loom/tests/target_ref_hook_contracts.rs
+    - loom/tests/target_ref_hook_refusal_tests.rs
+    - loom/src/orchestrator/core/merge_lifecycle_e2e_tests_guard_contracts.rs
+    - loom/src/orchestrator/terminal/launch/tests_confinement_target.rs
+    - loom/tests/target_guard_gap_contracts.rs
+    - loom/tests/commit_gate_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/commands/stage/commit/operator_proof.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/commands/stage/commit/operator_proof.rs
+      exit_code: 1
+      description: "before the stage: loom/src/commands/stage/commit/operator_proof.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/commands/stage/commit/operator_proof.rs
+      exit_code: 0
+      description: "after the stage: loom/src/commands/stage/commit/operator_proof.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: target-guard-knowledge-gap-held
+      file: loom/tests/target_guard_gap_contracts.rs
+      scenario: >-
+        Hook installed with attestation active, record taken at main tip A by check; a
+        commit touching only doc/loom/knowledge/x.md made with core.hooksPath=/dev/null
+        and left on main; loom::git::target_guard::check(root, work, "main") returns
+        GuardState::Held whose reasons include HoldReason::Unattested naming
+        doc/loom/knowledge/x.md
+      rejects: >-
+        an evaluation that still drops paths under the knowledge prefix and returns
+        Clear for a knowledge-only gap
+    - id: revert-pair-held-attested-pair-clear
+      file: loom/tests/target_guard_gap_contracts.rs
+      scenario: "Hook installed, record at A. Phase 1: commit C adds .claude/settings.json and commit D removes it, both made with the hook active so each move is attested; main at D (tree of D equals tree of A); check returns Clear. Phase 2: commit E adds src/a.rs and commit F removes it, both with core.hooksPath=/dev/null; main at F; check returns Held with an Unattested reason"
+      rejects: >-
+        a control-path filter applied per commit, which holds phase 1 forever, or an
+        endpoint-only gap check that sees no changed path between the accepted tip and F
+        and accepts phase 2
+    - id: no-scratch-commit-refused
+      file: loom/tests/commit_gate_contracts.rs
+      scenario: "Built binary via test_support::loom_command in worktree s1 with a staged change, a readable 0600 user.token in R/.loom/work, LOOM_SESSION_ID and LOOM_STAGE_ID=s1 set and LOOM_SCRATCH_DIR unset: loom stage commit s1 -m \"feat: x\" exits non-zero, stderr names LOOM_SCRATCH_DIR, loom/s1 is unmoved"
+      rejects: >-
+        a NoScratch path that falls through to the operator path and commits in-process
+        because the token is readable
+    - id: operator-commit-needs-token
+      file: loom/tests/commit_gate_contracts.rs
+      scenario: "Built binary via test_support::loom_command in worktree s1 (its .loom/work a link to the main state root) with a staged change and neither LOOM_SESSION_ID nor LOOM_SCRATCH_DIR set, no user.token in R/.loom/work: loom stage commit s1 -m \"feat: x\" exits non-zero, stderr names user.token, loom/s1 is unmoved; after writing a 0600 user.token into R/.loom/work the same command exits zero, prints committed <sha>, and loom/s1 moved by one commit"
+      rejects: >-
+        an Operator path that commits on the strength of unset environment variables
+        alone, or one that reads the token through the worktree .loom/work link and so
+        refuses the operator too
+    - id: hook-flag-session-needs-token
+      file: loom/tests/commit_gate_contracts.rs
+      scenario: "Built binary via test_support::loom_command in worktree s1 with a staged change, LOOM_SESSION_ID and LOOM_STAGE_ID=s1 set, LOOM_HOOK_CONTEXT=1, LOOM_SCRATCH_DIR unset, no user.token in R/.loom/work: loom stage commit s1 -m \"feat: x\" exits non-zero, stderr names user.token, loom/s1 is unmoved"
+      rejects: >-
+        a gate keyed on LOOM_SESSION_ID being unset instead of on the token, which lets
+        a session reach the in-process path through the hook-context flag
+    reachable:
+    - symbol: gap_paths
+      from: check_locked
+      description: the target guard words an unattested hold from the commits of the gap
+    - symbol: require_operator_token
+      from: commit_with
+      description: the in-process operator commit asks for the operator's credential
+  - id: credential-guard-reads
+    name: Close three read bypasses in the credential guard
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Fix addendum 4.2 bug #1 (a, b, c) in the existing shell hook loom-hooks/credential-guard.sh
+      (proposal Section 2 item 1; 9.3 item 1 denyRead part). No Rust port, no new CLI verb, no
+      registration change: the five credential-guard scripts under loom-hooks/tests/ already have
+      run_test lines, and loom-hooks/tests/run-all.sh stays untouched. The hook must run on macOS
+      Bash 3.2 and BSD tools (no associative arrays, no mapfile, no lowercase expansion).
+
+      Edits in loom-hooks/credential-guard.sh (names are fixed):
+      1. Search base. Read PAYLOAD_CWD with jq '.cwd // empty'; SEARCH_BASE is PAYLOAD_CWD when it is
+         absolute, else $PWD. The path-less Glob/Grep arm sets RAW_TARGET to SEARCH_BASE (it set
+         PROJECT_DIR); the relative-path arm builds LEXICAL_TARGET from SEARCH_BASE (it used $PWD).
+         PROJECT_DIR keeps only the project-relative deny entries.
+      2. expand_deny_entry prints one absolute path per line. A single-slash entry /p prints /p and
+         $PROJECT_DIR/p (deny matches both readings). //p prints /p; ~ forms and bare or ./ forms
+         print one line. deny_read_blocks loops over every printed line (split_pattern and
+         pattern_matches per line) and publishes the entry text in DENY_ENTRY. The comment above the
+         function drops the claim that a single leading slash is project-relative.
+      3. New function glob_names_secret <pattern>: 0 when a component equals .loom or terminal-history,
+         or when the last component (one {a,b} group expanded by splitting on comma; more than 32
+         alternatives counts as a match) matches, as a bash glob, one of admin.token, user.token,
+         completion-attestation.key, x.terminal and does not match a.rs. filtered_search calls it for
+         Glob beside the existing absolute and .. tests. A comment records the limit (a wildcard
+         hiding the name in a directory component is not parsed) and its revisit condition.
+      4. A Glob whose pattern holds .. and whose root lies inside the state root blocks (new arm in
+         walks_into_state_root, reason names the climb).
+      5. The in_loom_session comment drops learning-validator.sh from "Same test as teammate-idle.sh,
+         pre-compact.sh and learning-validator.sh" (dead-hooks-removal deletes that hook; the new wording
+         is true before and after it).
+
+      No allowRead handling is added (the hook never read it; no stage capsule carries it). The typo
+      warning of the source design is dropped (a warning on an allowed call reaches no one; both
+      readings now deny).
+
+      Tests: extend, never add, loom-hooks/tests/credential-guard-deny-read.sh (single-slash entry,
+      both readings, the // control), credential-guard-session-policy.sh (single-slash capsule entry
+      over every tool) and credential-guard-terminal-history.sh (payload cwd cases, relative secret
+      globs in and out of a loom session, the neutral patterns that must run, the .. case from a
+      state-root subdirectory). credential-guard-tokens.sh and credential-guard-dotdot.sh keep their cases.
+      All five scripts replace their bare mktemp -d (the TMPROOT or ROOT line) with
+      mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX": on macOS a bare mktemp -d ignores TMPDIR and
+      creates under /var/folders, which the confined criteria runner denies, the five criteria below wrap each
+      script in a shell function that gives a bare mktemp -d a TMPDIR template, so they run at the base
+      commit too; the fix in the scripts is still required (run-all.sh and CI call them unwrapped).
+
+      README sentence for knowledge-distill: in the paragraph beginning "Note: every stage's sandbox grants
+      writes to doc/loom/knowledge/**", the sentence saying a checkout-rooted session's file tools are not
+      checked becomes: credential-guard.sh checks file-tool paths against the session capsule's denyRead list
+      in every session kind (a single-slash entry is read as an absolute path and as a project path); in a
+      worktree worktree-file-guard.sh also refuses paths outside it.
+
+      Stale knowledge (record with loom memory note "stale-knowledge: ...", write no knowledge file):
+      concerns/sandbox-and-confinement-gaps.md where it says checkout-rooted file tools are unchecked
+      or an omitted search path is the project root; architecture/execution-containment.md
+      "Sandbox-List vs Permission-Rule Path Syntax" where it gives the hook's reading of a single slash.
+
+      INVARIANTS: a single-slash deny entry matches under its absolute AND its project-relative
+      reading, every other spelling under exactly one reading; an omitted or relative search root is
+      resolved from the payload cwd, never from CLAUDE_PROJECT_DIR, falling back to the hook's own
+      directory only when the payload carries no absolute cwd; a Glob filter that can name a
+      state-root secret blocks from any root above the state root exactly as an absolute or ..
+      pattern does, while **/*, * and **/*.rs still run; the new blocks apply in loom sessions only;
+      a missing or invalid capsule in a loom session still blocks.
+
+      Frozen contracts in loom/tests/credential_guard_read_contracts.rs run bash
+      loom-hooks/credential-guard.sh (path from env!("CARGO_MANIFEST_DIR") joined with
+      ../loom-hooks, as loom/tests/hook_payload_guard_contracts.rs does) with a payload on stdin, a
+      cleared environment (PATH for jq, HOME, and the LOOM_SESSION_ID, LOOM_STAGE_ID, LOOM_WORK_DIR
+      and CLAUDE_PROJECT_DIR each case names), from tempdir fixtures. Public surface: exit 0 allows;
+      exit 2 blocks with stderr holding "Credential path is closed to file tools" (deny and secret
+      reasons; the reason line names the denyRead entry) or "This search would walk into the state
+      root".
+
+      Workers (briefs in doc/plans/briefs/loom-priority-fixes/credential-guard-reads/):
+      - guard-core | codex astra, algorithmically hard (gpt-6.3-astra, --effort xhigh; trust decision in a security
+        hook that a wrong design gets past its own tests; 4 file-sized changes) | loom-hooks/credential-guard.sh,
+        loom-hooks/tests/credential-guard-deny-read.sh, loom-hooks/tests/credential-guard-terminal-history.sh,
+        loom-hooks/tests/credential-guard-session-policy.sh | guard-core.md
+      - converge | loom-software-engineer (shell hook proved by running its test scripts and iterating; Codex runs
+        no shell-test iteration, and a failing test in Codex code goes to a Claude fixer) |
+        loom-hooks/tests/credential-guard-tokens.sh, loom-hooks/tests/credential-guard-dotdot.sh; after guard-core
+        returns it may edit guard-core's four files, only to make a failing script or contract pass | converge.md
+      ORDER: guard-core; then converge; the main agent runs the acceptance commands; a later fix round is a fresh
+      loom-software-engineer, never Codex; then one review round with the logic prober (INVARIANTS line).
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
+      theirs to you); never loom knowledge (implementation stage); stale knowledge goes in a
+      stale-knowledge memory note; never Claude Code auto-memory.
+
+      ORDER IN THE PLAN: no dependency. The in_loom_session comment is worded so it is true before and after
+      dead-hooks-removal deletes learning-validator.sh.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: "Targeted fix to loom-hooks/credential-guard.sh: single-slash denyRead entries also match as absolute paths, a path-less Grep or Glob is judged from the payload cwd, and relative secret globs above a state root are blocked."
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-deny-read.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-session-policy.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-terminal-history.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-tokens.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-dotdot.sh'
+    - bash scripts/check-hook-syntax.sh
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test
+        credential_guard_read_contracts --test hook_payload_guard_contracts
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    setup: []
+    files:
+    - loom-hooks/credential-guard.sh
+    - loom-hooks/tests/credential-guard-deny-read.sh
+    - loom-hooks/tests/credential-guard-terminal-history.sh
+    - loom-hooks/tests/credential-guard-session-policy.sh
+    - loom-hooks/tests/credential-guard-tokens.sh
+    - loom-hooks/tests/credential-guard-dotdot.sh
+    - loom/tests/credential_guard_read_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts: []
+    wiring: []
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: deny-entry-single-slash-absolute
+      file: loom/tests/credential_guard_read_contracts.rs
+      scenario: "Checkout-rooted loom session: hook cwd and CLAUDE_PROJECT_DIR = <tmp>/checkout, LOOM_SESSION_ID=s1, LOOM_STAGE_ID=k1, LOOM_WORK_DIR=<tmp>/work with capsules/s1.settings.json whose sandbox.filesystem.denyRead is [\"<tmp>/outside/secret\", \"/<tmp>/outside/deep\"] (the first entry spelled with one leading slash, in the tempdir's own non-canonical spelling, the second with two). Read of <tmp>/outside/secret exits 2 with the credential banner naming the entry; Read of <tmp>/checkout/<tmp without its leading slash>/outside/secret exits 2 (the project reading); Read of <tmp>/outside/deep/x exits 2; Read of <tmp>/checkout/<tmp without leading slash>/outside/deep/x exits 0 (a double-slash entry has one reading); Read of <tmp>/outside/other and <tmp>/checkout/src/a.rs exit 0."
+      rejects: >-
+        Reading a single-slash denyRead entry as project-relative only, which lets a
+        checkout-rooted session read plan deny_read and hidden socket paths.
+    - id: pathless-search-judged-from-payload-cwd
+      file: loom/tests/credential_guard_read_contracts.rs
+      scenario: "Knowledge-session shape: loom session env as above, repo <tmp>/main with state root <tmp>/main/.loom/work (holding memory/ and terminal-history/), LOOM_WORK_DIR = that directory, CLAUDE_PROJECT_DIR and the hook process cwd = <tmp>/main. A Grep payload with a pattern and no path, cwd = <tmp>/main/.loom/work, exits 2 with stderr holding 'walk into the state root'; the same for Glob with pattern '*'; cwd = <tmp>/main exits 0; cwd = <tmp>/main/.loom/work/memory exits 0; a payload with no cwd field exits 0 (judged from the hook process directory)."
+      rejects: >-
+        Judging a path-less Grep or Glob from CLAUDE_PROJECT_DIR (or the hook's own
+        directory) instead of the payload cwd, so a Bash cd into the state root hides the
+        search from the guard.
+    - id: relative-secret-glob-above-state-root
+      file: loom/tests/credential_guard_read_contracts.rs
+      scenario: >-
+        Same fixture, with terminal-history/s.terminal and admin.token under the state
+        root. Glob with path <tmp>/main and pattern '**/*.terminal', then '*.token', then
+        '*attestation.key', then '*.{rs,terminal}' each exit 2 with stderr holding 'walk
+        into the state root'; Glob with pattern '**/*.rs', '**/*' and '*' exit 0; a Grep
+        with path <tmp>/main and glob '*.token' exits 2; the same four secret patterns
+        with no LOOM_ variables in the environment exit 0.
+      rejects: >-
+        A guard that blocks only absolute and '..' Glob patterns (the relative secret
+        glob enumerates the state root), or one that blocks every Glob pattern from above
+        the state root.
+  - id: foreground-timeout
+    name: >-
+      Idle bound on Claude foreground sessions, the Codex runner and the planner
+      pressure wait
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Read the plan's prose for stage foreground-timeout (Findings covered, Differs from
+      the proposal, Design) first, and doc/plans/briefs/loom-priority-fixes/foreground-timeout/
+      stage.md; this YAML is authoritative where they differ.
+      ESTIMATE: about 80 minutes (the two astra units beside the rest, then web-fixture,
+      the web build and one convergence round).
+
+      Use parallel subagents and skills to maximize performance.
+
+      WHAT AND WHY (bug 13). claude::run_foreground (loom/src/claude/session.rs) polls the
+      child and the completion marker forever; it is called by commands/pressure/spawn.rs
+      run_claude_foreground (loom pressure) and commands/knowledge/bootstrap/mod.rs
+      spawn_session (loom knowledge bootstrap). pressure::codex_run::run_attempts blocks in
+      child.wait(). The planner's wait_claude (plan_server/pressure/driver/step.rs) has no
+      bound. Add a bound that counts time WITHOUT PROGRESS, never wall clock: the Claude
+      step is an interactive foreground session with inherited stdio that a person may be
+      reading or typing in. Default 1800 s, key pressure.step_timeout_secs. No single-pass
+      default, no --cross-model, no effort change, no signature change of any existing
+      function: every caller is bounded without a call-site edit.
+
+      PUBLIC SURFACE (the contracts in loom/tests/foreground_timeout_contracts.rs are
+      written from this before any code):
+        Config key pressure.step_timeout_secs: loom config -k pressure.step_timeout_secs
+          [value]; user ~/.loom/config.toml and project .loom/work/config.toml [pressure]
+          step_timeout_secs; project beats user beats built-in 1800; number, at least 1;
+          zero is refused on write and dropped from a project file.
+        Stall of a Claude foreground session (loom pressure and loom knowledge bootstrap,
+          both through claude::run_foreground, fake claude found on PATH): when the
+          session shows no progress for step_timeout_secs, loom stops it (SIGTERM, 4 s
+          grace, SIGKILL), removes the completion marker and returns Err(StepStalled).
+          loom pressure then stops a running Codex, deletes the review report, writes NO
+          ## Pressure tests record and exits NON-ZERO with a stderr message containing
+          "made no progress for". loom knowledge bootstrap removes its brief, writes NO
+          receipt, runs no derived refresh, exits NON-ZERO with the same words. Progress
+          is any of: a *.jsonl transcript under HOME/.claude/projects/<slug>/ (slug = the
+          absolute cwd with every "/" and "." replaced by "-") modified after the session
+          started, terminal input (access time of the stdin tty device, best effort), or
+          the completion marker. A session on a terminal whose transcript directory never
+          appears is never stopped; with stdin not a terminal it is stopped after the bound.
+        crate::pressure::codex_run::spawn_codex_with_fallback keeps its signature; the
+          bound is read from step_timeout_for(repo_root) (project config under
+          repo_root/.loom/work/config.toml). An attempt whose log file stopped growing for
+          that long has its whole process group killed; join() returns Err whose text
+          contains "made no progress for"; the next fallback model is NEVER started, even
+          when the log holds the unavailable-model line.
+        Planner server: the run ends Failed with the step label and the reason "the
+          session made no progress for <30 minutes> (pressure.step_timeout_secs); it was
+          stopped"; the session and Codex are torn down. A session waiting for a person
+          (BridgeEvent::Waiting true) does not run the clock.
+
+      DESIGN (one value each; full text in the prose):
+        claude/idle.rs (pub(crate); claude.rs declares pub(crate) mod idle;):
+          IdleClock{new(limit, now), progress(&mut, now), pause(&mut), resume(&mut, now),
+          idle(&, now) -> Duration, expired(&, now) -> bool} on Instant; MtimeWatch{new(),
+          advanced(&mut, Option<SystemTime>) -> bool}; newest_mtime(paths) ->
+          Option<SystemTime> (regular files, no symlinks); newest_mtime_under(dir, since)
+          -> Option<SystemTime> (*.jsonl, depth <= 3, mtime >= since, enter a subdirectory
+          only when its mtime >= since, symlinks skipped, <= 20000 entries); describe(
+          Duration) -> String; StepStalled{step: String, idle: Duration} (Display "<step>
+          made no progress for <describe> (pressure.step_timeout_secs); it was stopped";
+          std::error::Error).
+        claude.rs: pub const DEFAULT_PRESSURE_STEP_TIMEOUT_SECS: u32 = 1800.
+        pressure/models.rs: pub fn resolve_step_timeout(project: &PressureConfig, user:
+          &UserConfig) -> Duration; pub fn step_timeout_for(root: &Path) -> Duration.
+        user_config: key in HEAD_KEYS after pressure.rounds, number_min 1,
+          UserConfig::pressure_step_timeout_secs() -> u32, PressureSection field,
+          pressure_value_of arm, pressure_toml line, workspace.rs pressure_key arm
+          "step_timeout_secs"; PressureConfig::step_timeout_secs() -> Option<u32> (zero
+          dropped with a warning).
+        claude/session.rs + session/bound.rs: run_foreground(claude_path, cwd, args,
+          marker) -> Result<ClaudeOutcome> UNCHANGED signature; builds
+          StepBound::for_claude_session(step_timeout_for(cwd), cwd) and runs private
+          run_foreground_with(.., &StepBound). StepBound::new(limit: Duration, transcripts:
+          Vec<PathBuf>, tty: Option<PathBuf>, probe_every: Duration); tty is Some exactly
+          when stdin is a terminal. Poll every 300 ms in the order: child exit (marker
+          wins), marker, probe every probe_every (5 s). A probe feeds the IdleClock with
+          the newest of newest_mtime_under(dir, spawn_time) for each transcripts dir and
+          the tty atime (never its mtime), and notes whether a transcript dir exists. The
+          bound expires only when clock.expired and (a transcript dir was seen or tty is
+          None); expiry = SIGTERM, 4 s grace, SIGKILL (no killpg: the session shares the
+          operator's process group), remove the marker, return Err(StepStalled{step:
+          "the claude session", idle}). commands/pressure/spawn.rs run_claude_foreground
+          adds context to a StepStalled error saying the plan was not recorded and the
+          edits are kept. commands/knowledge/bootstrap is NOT edited.
+        pressure/codex_run.rs + codex_run/idle.rs: start_run reads step_timeout_for(
+          repo_root) into CodexJob.idle_limit; run_attempts calls idle::wait_attempt(child:
+          &mut Child, log_path: &Path, limit: Duration) -> io::Result<Attempt>
+          (Attempt::{Exited(ExitStatus), Stalled}); try_wait every 200 ms, log mtime every
+          2 s; expiry calls crate::process::kill_group before reaping; Stalled makes
+          run_attempts return Err(StepStalled{step: "codex", ..}) BEFORE the
+          unavailable_line check. codex_run.rs stays under 400 lines.
+        plan_server/pressure: Waited::Stalled(Duration); wait_claude owns an IdleClock
+          fed by BridgeEvents of its session (Waiting carries `session`, the others `id`),
+          Waiting{true} pause, Waiting{false} resume, and the session's transcript mtimes
+          every 2 s through an MtimeWatch; expiry checked last in each tick (an Ended
+          event and a Stop win); Tools.step_idle: Option<Duration>, RunEnv.step_idle:
+          Duration (Tools value else step_timeout_for(ctx.root()), fixed in accept);
+          failed_verdict maps Stalled to the stop reason above; state_of maps it to Failed;
+          chat.rs treats it like TimedOut. step.rs stays under 400 lines (logic in
+          step/idle.rs).
+
+      INVARIANTS: a bound expires only after limit of continuous no-progress on a monotonic
+      clock, never while a person is owed an answer (Waiting), never when the marker or
+      the child exit is already visible in the same poll, and never when a terminal session
+      cannot be observed; a stalled Codex attempt never selects a fallback model; a zero or
+      missing pressure.step_timeout_secs never means no bound and never means expire at
+      once; every driver (CLI Claude via run_foreground, CLI Codex via run_attempts,
+      planner Claude, planner Codex via the same runner) reads the same IdleClock and key,
+      and run_foreground bounds every Claude foreground launch without a call-site change.
+
+      WORKERS (disjoint territories; one file-ownership table for both lanes; Codex units
+      start in one message after the briefs are on disk, tier-named below; Claude workers
+      by agent type with "Your brief: <path>. Read it in full before anything else."):
+        Step 1, all in ONE message (each brief pins the signatures it calls from the
+        others, so the lib compiles once config-key and idle-clock return; a compile error
+        in a sibling's file is the sibling's):
+          config-key | codex terra (gpt-6.1-terra, effort medium) | loom/src/claude.rs,
+            loom/src/user_config/keys.rs, loom/src/user_config/pressure.rs,
+            loom/src/user_config/workspace.rs, loom/src/user_config/tests.rs,
+            loom/src/user_config/tests/value.rs,
+            loom/src/fs/work_dir/config_sections/pressure_config.rs,
+            loom/src/pressure/models.rs,
+            loom/src/commands/status/web/config_api/tests/pressure_matrix.rs |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/config-key.md
+          idle-clock | codex sol (gpt-6.2-sol, effort high) | loom/src/claude/idle.rs,
+            loom/src/claude/idle/tests.rs |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/idle-clock.md
+          foreground-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
+            hard, budget twice a sol unit) | loom/src/claude/session.rs,
+            loom/src/claude/session/bound.rs, loom/src/claude/session/stall_tests.rs,
+            loom/src/commands/pressure/spawn.rs |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/foreground-bound.md
+          codex-runner-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
+            hard, budget twice a sol unit) | loom/src/pressure/codex_run.rs,
+            loom/src/pressure/codex_run/idle.rs, loom/src/pressure/codex_run/idle/tests.rs |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/codex-runner-bound.md
+          planner-wait | codex sol (gpt-6.2-sol, effort high) |
+            loom/src/plan_server/pressure/install.rs,
+            loom/src/plan_server/pressure/driver.rs,
+            loom/src/plan_server/pressure/driver/step.rs,
+            loom/src/plan_server/pressure/driver/step/idle.rs,
+            loom/src/plan_server/pressure/driver/chat.rs,
+            loom/src/plan_server/pressure/tests.rs,
+            loom/src/plan_server/pressure/tests/stalls.rs,
+            loom/src/plan_server/pressure/tests/fake.rs |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/planner-wait.md
+        Step 2, after config-key returned (both may start in one message):
+          docs | codex terra (gpt-6.1-terra, effort medium) | README.md,
+            doc/product/feat-planner/section_11.md |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/docs.md
+          web-fixture | loom-software-engineer (sonnet; Codex cannot run the cargo
+            regeneration test or vitest: fixture-backed) | web/src/api/fixtures/config.json,
+            web/src/components/settings-model.test.ts,
+            web/src/components/settings-dialog.test.tsx,
+            web/src/components/settings-plan-section.test.ts |
+            doc/plans/briefs/loom-priority-fixes/foreground-timeout/web-fixture.md
+        Step 3, you (the stage's main agent): after web-fixture returned, cd web && bun run
+          build, stage web/dist/ and run cargo test --test web_bundle_fresh BEFORE the final
+          review round; any later fix to web/src or the fixture means rebuild and another
+          round. A subagent cannot run the build. Codex runs no fixture-backed tests: run
+          the scoped lib tests of every unit after it returns, and send each failing test or
+          review finding to loom-software-engineer (never back to Codex).
+
+      PINNED TESTS the stage edits (owners above): user_config/tests.rs default arm and
+      printed [pressure] block, config_api pressure_matrix.rs array length, the web config
+      fixture and settings-model.test.ts row count, the Tools literal in
+      plan_server/pressure/tests.rs, the Waited match in driver/chat.rs.
+      loom/tests/pressure_pipeline_contracts.rs must stay green unedited.
+
+      DOCTRINE sentences fixed here (docs worker): README.md line 670 (add the idle bound),
+      the config table (add the pressure.step_timeout_secs row), line 1032 (forty-four keys),
+      line 1043 (forty-one of the forty-three have a project tier), line 1355 (the bootstrap
+      session is stopped without a receipt when idle), doc/product/feat-planner/section_11.md
+      "A step fails" bullet. Knowledge file concerns/runtime-and-session-safety.md "Pressure
+      Fallback Open Items" first bullet (no timeout) is stale after this stage: record
+      loom memory note "stale-knowledge: ..." for it; do not write knowledge files.
+
+      SHARED EDGES: README.md, web/src/api/fixtures/config.json, web/dist/** and the
+      user_config files are also edited by other stages of the plan; the config-key and
+      web-fixture workers edit only the lines named in their briefs.
+
+      Rust limits: files 400 lines (tests exempt by path), functions 50. If a ledgered file
+      shrank, run LOOM_LEDGER_TIGHTEN=1 cargo test --manifest-path loom/Cargo.toml --test
+      maintainability before the final review and commit the lowered
+      loom/maintainability-baseline.txt. Run cargo fmt before the final review round.
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately
+      (subagents report theirs to you); never loom knowledge; never Claude Code auto-memory.
+    summary: >-
+      Stops a Claude foreground session (loom pressure and loom knowledge bootstrap
+      through claude::run_foreground), a Codex review attempt and the planner's pressure
+      step once they show no progress for pressure.step_timeout_secs (default 1800 s).
+      It counts time without progress, never wall clock, so a session someone is using
+      is never stopped.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- claude:: pressure::models pressure::codex_run user_config:: fs::work_dir::config_sections plan_server::pressure:: commands::status::web::config_api::"
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test pressure_pipeline_contracts
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh
+      timeout_secs: 900
+    - command: >-
+        cd web && ./node_modules/.bin/tsc -b --noEmit && ./node_modules/.bin/oxlint
+        --deny-warnings && ./node_modules/.bin/oxfmt --check && ./node_modules/.bin/vitest
+        run src/components src/api
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/claude.rs
+    - loom/src/claude/idle.rs
+    - loom/src/claude/idle/tests.rs
+    - loom/src/claude/session.rs
+    - loom/src/claude/session/bound.rs
+    - loom/src/claude/session/stall_tests.rs
+    - loom/src/commands/pressure/spawn.rs
+    - loom/src/pressure/codex_run.rs
+    - loom/src/pressure/codex_run/idle.rs
+    - loom/src/pressure/codex_run/idle/tests.rs
+    - loom/src/pressure/models.rs
+    - loom/src/user_config/keys.rs
+    - loom/src/user_config/pressure.rs
+    - loom/src/user_config/workspace.rs
+    - loom/src/user_config/tests.rs
+    - loom/src/user_config/tests/value.rs
+    - loom/src/fs/work_dir/config_sections/pressure_config.rs
+    - loom/src/commands/status/web/config_api/tests/pressure_matrix.rs
+    - loom/src/plan_server/pressure/install.rs
+    - loom/src/plan_server/pressure/driver.rs
+    - loom/src/plan_server/pressure/driver/step.rs
+    - loom/src/plan_server/pressure/driver/step/idle.rs
+    - loom/src/plan_server/pressure/driver/chat.rs
+    - loom/src/plan_server/pressure/tests.rs
+    - loom/src/plan_server/pressure/tests/stalls.rs
+    - loom/src/plan_server/pressure/tests/fake.rs
+    - loom/tests/foreground_timeout_contracts.rs
+    - web/src/api/fixtures/config.json
+    - web/src/components/settings-model.test.ts
+    - web/src/components/settings-dialog.test.tsx
+    - web/src/components/settings-plan-section.test.ts
+    - web/dist/**
+    - doc/product/feat-planner/section_11.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/claude/idle.rs
+    - loom/src/claude/session/bound.rs
+    - loom/src/pressure/codex_run/idle.rs
+    - loom/src/plan_server/pressure/driver/step/idle.rs
+    - loom/tests/foreground_timeout_contracts.rs
+    wiring:
+    - source: loom/src/user_config/pressure.rs
+      pattern: "\"pressure.step_timeout_secs\" =>"
+      description: the key resolves through the config registry's value lookup
+      literal: true
+    - source: loom/src/user_config/workspace.rs
+      pattern: "\"step_timeout_secs\" =>"
+      description: the project tier of the key is read by the workspace projection
+      literal: true
+    before_stage:
+    - command: test -e loom/src/claude/idle.rs
+      exit_code: 1
+      description: "before the stage: loom/src/claude/idle.rs does not exist"
+    after_stage:
+    - command: test -e loom/src/claude/idle.rs
+      exit_code: 0
+      description: "after the stage: loom/src/claude/idle.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 3000
+    skills:
+    - loom-rust
+    - loom-typescript
+    - loom-react
+    contracts:
+    - id: a-silent-claude-step-is-stopped-and-not-recorded
+      file: loom/tests/foreground_timeout_contracts.rs
+      scenario: "git repository with a valid plan at doc/plans/PLAN-x.md; .loom/work/config.toml holds [pressure] step_timeout_secs = 2; HOME is empty (no transcript directory) and CODEX_HOME is empty so the run is Claude-only; a fake claude shell script first on PATH writes its pid to a file and runs exec sleep 60; runs the loom binary as loom pressure doc/plans/PLAN-x.md with stdin from /dev/null; asserts it exits non-zero within 30 seconds, stderr contains made no progress for, the plan has no ## Pressure tests section, and the recorded pid is no longer a live process"
+      rejects: >-
+        a bound that stops waiting but leaves the claude process running, exits 0, or
+        writes the pressure record
+    - id: a-claude-step-with-transcript-growth-outlives-the-bound
+      file: loom/tests/foreground_timeout_contracts.rs
+      scenario: "same repository, step_timeout_secs = 2, and HOME holding .claude/projects/<slug>/ where <slug> is the canonical repository path with every / and . replaced by -; the fake claude appends a line to <slug>/session.jsonl every 300 ms for 6 seconds, then runs the completion marker command it finds in its own argv (the touch -- <marker> text inside the --append-system-prompt argument); asserts exit 0 and that the plan ends with a ## Pressure tests record"
+      rejects: >-
+        a wall-clock timeout that stops a step two seconds after it started even though
+        its transcript keeps growing
+    - id: a-silent-bootstrap-session-is-stopped-without-a-receipt
+      file: loom/tests/foreground_timeout_contracts.rs
+      scenario: >-
+        git repository with one commit holding a small source file, an empty HOME, PATH
+        limited to a private directory holding a fake claude shell script that writes
+        its pid to a file and runs exec sleep 60, plus the directory of the git binary and
+        /usr/bin and /bin; .loom/work/config.toml holds [pressure] step_timeout_secs = 2;
+        runs the loom binary as loom knowledge bootstrap with stdin from /dev/null;
+        asserts it exits non-zero within 30 seconds, stderr contains made no progress for, no
+        receipt file exists under the knowledge directory, no brief-*.md or
+        claude-*.done remains under .loom/work/bootstrap, and the recorded pid is no longer a live
+        process
+      rejects: >-
+        a bound added only at the loom pressure call site, which leaves loom knowledge
+        bootstrap waiting on a silent session forever, or one that writes the receipt
+        after the stop
+    - id: a-silent-codex-attempt-is-killed-not-retried
+      file: loom/tests/foreground_timeout_contracts.rs
+      scenario: >-
+        a temporary repo_root whose .loom/work/config.toml holds [pressure]
+        step_timeout_secs = 1; calls loom::pressure::codex_run::spawn_codex_with_fallback with an sh
+        script standing in for codex that appends the word attempt to a file, prints the
+        unavailable-model error line in the form codex_run/log_file.rs recognises, then
+        sleeps 60 in a child process; candidates are first and second; joins the run and
+        asserts join returns Err whose text contains made no progress for, the attempts
+        file holds exactly one attempt (the second candidate never started), and the
+        sleeping child is gone within 5 seconds of join returning
+      rejects: >-
+        a bound that kills the attempt and then lets the unavailable-model fallback
+        start the second candidate, or one that kills only the leader and leaves its child
+        running
+    - id: step-timeout-key-defaults-to-1800-and-refuses-zero
+      file: loom/tests/foreground_timeout_contracts.rs
+      scenario: >-
+        with an empty HOME runs the loom binary as loom config -k
+        pressure.step_timeout_secs and expects 1800 in stdout; runs it with the value 0 and expects a non-zero
+        exit and an unchanged config file; runs it with 45 and reads 45 back through
+        loom config -k pressure.step_timeout_secs
+      rejects: >-
+        a default other than 1800, or a zero that is stored and silently means no bound
+        or expires every step at once
+    reachable:
+    - symbol: run_foreground
+      from: run_live
+      description: the terminal pressure run starts every Claude step through the bounded session
+    - symbol: run_foreground
+      from: spawn_session
+      description: loom knowledge bootstrap launches its session through the same bounded function
+    - symbol: step_timeout_for
+      from: run_foreground
+      description: the session reads the configured bound itself, so every caller is bounded
+    - symbol: step_timeout_for
+      from: start_run
+      description: the Codex runner reads the same key for every run
+    - symbol: newest_mtime
+      from: wait_claude
+      description: >-
+        the planner Claude wait runs the idle clock (IdleClock is a type, so the check
+        names the mtime read its tick makes)
+    - symbol: wait_attempt
+      from: run_attempts
+      description: the Codex runner thread runs the idle wait that owns the idle clock
+  - id: bash-guard-parse-interest
+    name: Per-guard parse interest, larger splice limits and fewer lexer refusals
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Bug #7 of the unhobbling addendum (proposal Section 2 item 7; 9.4 item 1). Prose and design: the stage
+      prose in doc/plans/PLAN-loom-priority-fixes.md, stage bash-guard-parse-interest. Briefs:
+      doc/plans/briefs/loom-priority-fixes/bash-guard-parse-interest/. The registration tables, the
+      per-guard "loom hook run <name>" rows, the verdict algebra, the block ledger and every guard's check
+      function stay as they are.
+
+      PUBLIC SURFACE (contracts target this):
+      - loom hook run <name> reads one PreToolUse payload on stdin; a guard whose check returns Unparsed
+        exits 2 with "[<name>/unparsed]" only when registry::interest::blocks_on_unparsed(name, command)
+        holds; otherwise it exits 0 with empty stdout and stderr.
+      - Interest per registered guard: git-add-guard, loom-relay-guard, loom-control-subagents Blocking with
+        the shared needles; commit-filter Blocking with the extra needle commit; loom-control-complete
+        Blocking with the extra words stage and complete; subagent-verify-guard Blocking with
+        VERIFY_PROGRAMS; worktree-isolation, poll-guard, prefer-modern-tools, graph-answer Never.
+      - Shared needles: loom, relay_v1, git, tested on the command with backslash-newline pairs, quotes and
+        backslashes removed and ASCII-lowercased; any command whose raw text holds $' also blocks.
+      - Lexer: sh -c and env -S scripts up to 131072 bytes and 4 levels parse; past either limit the parse
+        fails (SpliceTooLong, SpliceTooDeep). # starting a word inside [[ ]] is literal in the operand of =~
+        and a comment elsewhere. An extglob where a command name may stand fails with ParseError::ExtglobCommand.
+
+      INTEREST TABLE AND ENTRY RULE (worker parse-interest):
+      - loom/src/hooks/guard/registry/interest.rs (new; registry.rs declares pub(crate) mod interest;):
+        pub(crate) enum ParseInterest { Never, Blocking { also_all: &'static [&'static str], also_any:
+        &'static [&'static str] } }; const INTERESTS; parse_interest(name) (absent name: Never);
+        UNPARSED_NEEDLES = ["loom", "relay_v1", "git"]; normalized(text) (drop backslash-newline pairs, then
+        every quote and backslash, ASCII-lowercase); mentions_all and mentions_any (true when the text holds
+        $', else tested on normalized text); blocks_on_unparsed(name, text): Never false; Blocking is
+        mentions_any(text, UNPARSED_NEEDLES) or (also_all non-empty and mentions_all(text, also_all)) or
+        (also_any non-empty and mentions_any(text, also_any)); #[cfg(test)] interest_names().
+      - Rows: git-add-guard, loom-relay-guard, loom-control-subagents Blocking { [], [] }; commit-filter
+        Blocking { [], ["commit"] }; loom-control-complete Blocking { ["stage","complete"], [] };
+        subagent-verify-guard Blocking { [], VERIFY_PROGRAMS }; worktree-isolation, poll-guard,
+        prefer-modern-tools, graph-answer Never. A doc comment on the table states in one line each why a
+        command outside the test cannot reach that guard's block.
+      - hooks/guard/verify/matchers/mod.rs: pub(crate) const VERIFY_PROGRAMS (python bundle php uv npm bun
+        pnpm yarn cargo go pytest tsc eslint make sbt rake rails dotnet swift mvn mvnw gradle gradlew dart
+        flutter mix node vitest jest mocha rspec phpunit pest ctest unittest); matchers/tests.rs fails when
+        a recognised program is missing from it.
+      - hooks/guard/entry.rs: run_guard's Some(Err(Unparsed)) arm moves to refuse_unparsed(guard, ctx, err),
+        which returns 0 without output when blocks_on_unparsed(guard.name, ctx.command().unwrap_or(""))
+        is false, else the existing [<guard>/unparsed] refusal.
+      - hooks/guard/tests/registry.rs: a table test asserts INTERESTS has exactly one row per registered
+        guard name (registry::names()) and none for an unregistered name; keep the two existing tests.
+
+      LEXER (workers lexer-limits, then lexer-conditional), loom/src/parser/shell_lex/**:
+      - parse.rs is at 400 lines: splice_payloads, shell_payload and is_c_flag move to splice.rs (mod splice;
+        in shell_lex.rs). MAX_SPLICE_BYTES 131072, MAX_SPLICE_LEVELS 4; SpliceTooLong message names 131072
+        bytes; MAX_DEPTH, MAX_SCANNED_BYTES, MAX_COMMANDS and the arithmetic budget stay.
+        ParseError::ExtglobCommand with the message: an extended glob where a command name stands reads
+        differently with extglob on and off; write "! (cmd)" with a space, or quote the pattern.
+      - scan.rs: Scan.extglob_command; Scan::error returns ExtglobCommand after unterminated, too_deep and
+        too_large and before Ambiguous. syntax.rs paren_kind sets it (not ambiguous) for the !( @( and
+        function @( cases.
+      - syntax/conditional.rs (new, declared by syntax.rs as mod conditional;): RegexOperand tracks the operand after an unquoted =~ inside [[ ]] (balanced
+        parentheses, | and whitespace inside them belong to it; it ends at whitespace or ]] outside its own
+        parentheses). Syntax::hash: Literal inside the operand and in the existing literal contexts,
+        Comment for every other # inside [[ ]]; Hash::Ambiguous deleted; ParseError::Ambiguous stays for the
+        other cases.
+      - bash_differential_tests.rs (new): run_bash(script) runs bash --noprofile --norc -c under
+        ulimit -v 2000000 and a 20 s deadline through crate::process::run_bounded_output, skipping with a
+        printed note when bash is absent; agrees(script, markers) asserts each printed echo M<n> is among
+        the lexer's commands. Cases: a 100000-byte sh -c, four nested levels, and [[ x =~ (a #) ]] && echo M1,
+        [[ x =~ a|#b ]] && echo M2, [[ x =~ (a)#b ]] && echo M3, [[ x =~ (a) ]] #c then newline echo M4,
+        [[ ( -n x ) ]] then newline echo M5.
+
+      PINNED TESTS AND DOCS (worker pinned-tests): tests/entry.rs (the unregistered test-guard now has interest
+      Never; build the unparsed case under git-add-guard), poll_guard/tests.rs (an unparsable command is allowed),
+      loom-hooks/tests/prefer-modern-tools-quoted-payload.sh and worktree-isolation-quoted-payload.sh (the
+      unterminated-quote cases now allow), README.md (the sentence saying guards block a command they cannot
+      parse). Tests that stay as they are because their command names git, stage and complete, or loom:
+      hook_run_contracts.rs unterminated_quote_blocks_as_unparsed, git-add-guard-quoting.sh A5,
+      loom-control-complete.sh, loom-control-tokenized-prefilter.sh, commit-filter-quoted-payload.sh (m),
+      relay_guard/tests.rs:283. The shell hook tests locate loom/target/debug/loom without building it and skip
+      when it is missing, so no acceptance criterion runs them; the contracts file drives the built binary.
+
+      INVARIANTS: a parse failure blocks, in loom hook run <name>, only for a Blocking guard and then if and
+      only if the quote- and escape-stripped, lowercased text holds a needle of that guard's row or the raw
+      text holds $'; every command a blocking guard's parsed check can block passes that test (the set of
+      blocked unparsable commands only shrinks against HEAD); Never guards exit 0 on Unparsed; the lexer
+      reports every command bash would run within its work bounds (extra commands allowed, never fewer), and a
+      script past a bound is Unparsed, never truncated; # is literal exactly where bash reads it as regex text
+      and a comment everywhere else inside [[ ]]; raising a splice limit never removes it; an extglob where a
+      command name may stand is refused, never parsed.
+
+      WORKERS (order: lexer-limits and parse-interest in parallel; lexer-conditional after lexer-limits;
+      pinned-tests after parse-interest; a failing test in codex-written code goes to loom-software-engineer):
+      - lexer-limits | codex sol | shell_lex.rs, shell_lex/parse.rs, splice.rs, tests.rs,
+        bash_differential_tests.rs (mechanical move, pinned numbers)
+      - lexer-conditional | codex astra, algorithmically hard (effort xhigh) | shell_lex/syntax/conditional.rs,
+        syntax.rs, scan.rs, grammar_tests.rs, nesting_tests.rs
+      - parse-interest | codex sol | registry/interest.rs, registry.rs, entry.rs, tests/registry.rs,
+        verify/matchers/mod.rs, verify/matchers/tests.rs
+      - pinned-tests | loom-software-engineer | tests/entry.rs, poll_guard/tests.rs, the two loom-hooks/tests
+        scripts, README.md (fixture-backed tests and shell scripts Codex cannot run)
+
+      Codex units carry no git and no .loom paths, finish inside 1500 s, and may run only cargo build,
+      cargo test --no-run and the filtered lexer or registry tests named in their brief.
+
+      MEMORY: record with loom memory note "stale-knowledge: ..." for architecture/hook-system.md "Built-in
+      Guards" (the lexer-refusal row says every guard exits 2; the sentence that three advisory guards also
+      block on an unparsable command), architecture/hook-system.md "Shell Lexer Design Choices" (2 splice
+      levels, 16 KiB, the ambiguous #), concerns/code-quality-and-hook-debt.md "Built-In Guard Gaps"; record
+      with loom memory decision the per-guard interest table (commit-filter extra needle commit, poll-guard
+      Never with its proof, worktree-isolation Never backed by the sandbox).
+
+      Use parallel subagents and skills to maximize performance.
+    summary: "A guard that cannot parse a Bash command now refuses it only when the command can reach one of that guard's blocks; worktree-isolation and the advisory guards allow it. The shell lexer accepts 128 KiB splices four levels deep and reads # inside [[ ]] the way bash does."
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- hooks::guard:: parser::shell_lex:: plan::schema::validation:: testrun::"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test
+        bash_guard_parse_interest_contracts --test hook_run_contracts --test hook_main_checkout_contracts
+      timeout_secs: 900
+    - bash scripts/check-hook-syntax.sh
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/hooks/guard/entry.rs
+    - loom/src/hooks/guard/registry.rs
+    - loom/src/hooks/guard/registry/interest.rs
+    - loom/src/hooks/guard/tests/registry.rs
+    - loom/src/hooks/guard/tests/entry.rs
+    - loom/src/hooks/guard/verify/matchers/mod.rs
+    - loom/src/hooks/guard/verify/matchers/tests.rs
+    - loom/src/hooks/guard/discipline/poll_guard/tests.rs
+    - loom/src/parser/shell_lex.rs
+    - loom/src/parser/shell_lex/parse.rs
+    - loom/src/parser/shell_lex/splice.rs
+    - loom/src/parser/shell_lex/syntax/conditional.rs
+    - loom/src/parser/shell_lex/syntax.rs
+    - loom/src/parser/shell_lex/scan.rs
+    - loom/src/parser/shell_lex/tests.rs
+    - loom/src/parser/shell_lex/grammar_tests.rs
+    - loom/src/parser/shell_lex/nesting_tests.rs
+    - loom/src/parser/shell_lex/bash_differential_tests.rs
+    - loom-hooks/tests/prefer-modern-tools-quoted-payload.sh
+    - loom-hooks/tests/worktree-isolation-quoted-payload.sh
+    - loom/tests/bash_guard_parse_interest_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/hooks/guard/registry/interest.rs
+    - loom/src/parser/shell_lex/splice.rs
+    - loom/src/parser/shell_lex/syntax/conditional.rs
+    - loom/src/parser/shell_lex/bash_differential_tests.rs
+    wiring:
+    - source: loom/src/hooks/guard/entry.rs
+      pattern: blocks_on_unparsed
+      description: >-
+        the per-guard entry point consults the interest table before it refuses an
+        unparsed command
+      literal: true
+    - source: loom/src/parser/shell_lex/scan.rs
+      pattern: ParseError::ExtglobCommand
+      description: the scanner reports an extglob in command position with its own error
+      literal: true
+    before_stage:
+    - command: test -e loom/src/hooks/guard/registry/interest.rs
+      exit_code: 1
+      description: "before the stage: the per-guard parse-interest table does not exist"
+    after_stage:
+    - command: test -e loom/src/hooks/guard/registry/interest.rs
+      exit_code: 0
+      description: "after the stage: loom/src/hooks/guard/registry/interest.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: unparsed-needle-rule
+      file: loom/tests/bash_guard_parse_interest_contracts.rs
+      scenario: "Run loom hook run <name> through env!(CARGO_BIN_EXE_loom) with every LOOM_ variable cleared, from an empty temp dir, one Bash payload each (copy run_hook from loom/tests/hook_run_contracts.rs). git-add-guard: echo followed by an unterminated double quote exits 0 with empty stderr; 'git add -A' followed by an unterminated double quote exits 2 with first stderr line starting [git-add-guard/unparsed]; the same with git spelled g, backslash, it and add spelled a, quote, d, quote, d; an ANSI-C word dollar-single-quote-x67-it followed by an unterminated double quote exits 2 with [git-add-guard/unparsed] (the dollar-quote forces the block); printf %s with an unterminated double quote exits 0. commit-filter: 'c=commit; $G $c -m x' followed by an unterminated double quote exits 2 with [commit-filter/unparsed]; echo with an unterminated double quote exits 0. loom-control-complete (stage env as in hook_false_positive_contracts.rs completion(): LOOM_STAGE_ID, LOOM_SESSION_ID, LOOM_WORKTREE_PATH, LOOM_WORK_DIR, LOOM_BIN, run from the fixture worktree): 'x stage complete build-api' followed by an unterminated double quote exits 2 with [loom-control-complete/unparsed]; 'x stage list build-api' followed by an unterminated double quote exits 0."
+      rejects: >-
+        An entry that still maps every Unparsed to a block (the no-needle echo case
+        fails), one that maps every Unparsed to an allow (the git add case fails), a needle
+        test that reads the raw text without undoing quotes and escapes (the
+        g-backslash-it case fails), one that drops the commit or stage-and-complete extras so a
+        renamed binary or a commit indirection slips through a parse failure, or one that
+        ignores the dollar-quote.
+    - id: fail-open-guards
+      file: loom/tests/bash_guard_parse_interest_contracts.rs
+      scenario: "Fixture with a worktree: a temp root holding repo/src/main.rs and repo/.worktrees/stage-a, the hook run from that worktree with PWD set and LOOM_ and GIT_ variables cleared (copy Fixture from loom/tests/hook_main_checkout_contracts.rs). loom hook run worktree-isolation: 'cat <repo>/src/main.rs' exits 2 with first line [worktree-isolation/main-checkout]; the same command followed by a space and an unterminated double quote exits 0; 'git add -A' followed by an unterminated double quote exits 0 (Never: even with a needle). The same 'git add -A' plus unterminated quote through loom hook run git-add-guard exits 2 with [git-add-guard/unparsed]. Advisory guards from an empty directory with LOOM_ cleared: loom hook run prefer-modern-tools with 'grep -rn' followed by an unterminated double quote exits 0 with empty stderr; loom hook run poll-guard with 'pwd' and an unterminated single quote exits 0 with empty stderr."
+      rejects: >-
+        A table that gives worktree-isolation or an advisory guard the shared needles
+        (the git add case would exit 2), a rule that also silences the parsed
+        main-checkout block, or an entry that blocks every Never guard because it reads the interest
+        only for registered Blocking names.
+    - id: lexer-limits-and-conditionals
+      file: loom/tests/bash_guard_parse_interest_contracts.rs
+      scenario: "loom hook run git-add-guard, LOOM_ cleared, from an empty temp dir. Each exits 2 with first line [git-add-guard/dangerous-add] (the lexer sees the command, never unparsed): '[[ x =~ (a #) ]] && git add -A'; '[[ x =~ a|#b ]] && git add -A'; '[[ $x =~ a#b ]] && git add -A'; sh -c with a 100000-byte script of 'echo hi;' repeated that ends in 'git add -A'; four nested levels of sh -c quoting that end in 'git add -A'. Each exits 0 with empty stderr: '[[ ( -n x ) ]] # git add -A'; '[[ x ]] # git add -A'; '[[ x =~ a ]] && echo #(git add -A)'; '[[ x =~ (a #) ]] && echo hi' (HEAD refuses it as ambiguous). Past the limits: a 140000-byte sh -c script ending in 'git add -A' and five nested levels ending in 'git add -A' each exit 2 with [git-add-guard/unparsed], and the same two shapes holding only 'echo hi' exit 0. '@(git) add -A' exits 2 with [git-add-guard/unparsed] and a first stderr line containing 'extglob'; '@(ls) -l' exits 0."
+      rejects: "A lexer fix that reads every # inside [[ ]] as literal (the commented git add -A would block) or as a comment (the regex operand case would hide git add -A), one that keeps refusing 20 KiB or three-level splices, one that removes the limits instead of raising them (the 140000-byte and five-level cases must still fail to parse), or one that parses an extglob command name instead of refusing it."
+  - id: retry-bounds
+    name: Bounded churn loops, full gate diagnostics, honest freeze give-up
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Bound the churn loops of proposal 7.4 and 7.5 item 4 (completion, check, review and dispute
+      loops), deliver full gate diagnostics, fix the freeze apply-retry give-up, and make a slow
+      pending gate distinguishable from a hang. Builds on approve-and-reachable-dispute: its approve
+      release function (commands/stage/human_review_budgets.rs release_budgets) and its dispute
+      baselines (models/stage/dispute_budgets.rs ApprovalBaseline, spent(stage, kind),
+      record_approval(stage, amendments_charged)) exist when this stage starts; this stage's new
+      counters join them and are consumed unchanged.
+
+      Verified facts (re-read before changing):
+      - handoff/schema/completion.rs CompletionAttemptEvidence::is_actionable requires all_passed and an
+        external failure code, so a ToolFailed attempt never becomes a CompletionBlocker; the only bound
+        is MAX_EVIDENCE_NONCES = 32 per (stage_id, session_id) checkpoint (handoff/completion/
+        checkpoint.rs record_attempt, ensure_identity), so 32 x N sessions for a stage: a per-session
+        cap bounds nothing across sessions, which is why the failed-run counter is stage-wide. The 32
+        stays as a per-session backstop.
+      - stage.fix_attempts is charged only by commands/stage/merge/preflight.rs admit_retry (merge
+        retries). Review rounds are unbounded (verify/review/store.rs next_round only checks overflow),
+        and scoped and unscoped rounds share one number sequence, so rounds are counted by kind
+        (ReviewRound::counts_for_gate in store_scope.rs), never by number.
+      - Six dispute kinds, MAX_DISPUTES_PER_KIND = 3 each; five are filed by the agent and
+        freeze_refusal_disputes by the daemon (event_handler/freeze_refusal.rs file_refusal).
+        approve-and-reachable-dispute keeps filed counters monotone (zeroing dispute_count reopens the
+        stale-verdict guard in adjudication/apply_persist.rs persist_verdict_result): approve writes
+        tally.approved baselines and every budget reads spent = filed minus baseline.
+      - host_verify/apply_retry.rs give_up DOES call record_freeze_failure, which files a refusal
+        (orchestrator/core/host_jobs_tests.rs exhausted_freeze_retry_publishes_an_infrastructure_refusal).
+        The real defects: the marker starts "apply failed:", which commands/stage/contracts/freeze_follow.rs
+        report maps to "filed nothing; run the freeze again"; and an Err from the refusal write returns
+        before the marker, so give_up re-runs on every tick with no bound.
+      - A failed run already prints each failure's summary (8 KiB head cut, 20-line output tails) and
+        its log path (host_verify/wait_report.rs finished_text). The first-line 512-byte cut is the
+        DaemonRejected reason (complete_relay.rs application) and the checkpoint diagnostic_first_line.
+        apply_rejection.rs criteria() records a held (RunOrigin::Kept) pass as plain passed.
+      - ReviewRound::counts_for_gate (store_scope.rs) is true for a well-formed unscoped round.
+        verify/review/gate.rs check (line 67) takes its open findings from
+        store::open_among(&rounds, &rulings, &carried), with no severity filter.
+
+      Design (settled; signatures and visibility are binding):
+      Wave A (parallel, disjoint files):
+      1. m0: handoff/schema/completion.rs CriterionResult gains
+         #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub held: bool.
+         completion_validate.rs hash_criteria encodes "{id}={passed}" when held is false (unchanged) and
+         "{id}={passed}:held" when true. Every struct-literal site of this CriterionResult gets held: false
+         (the compiler is the authority; verify::criteria::CriterionResult is a different type).
+         host_verify/apply_rejection.rs criteria() sets held: outcome.origin == Some(RunOrigin::Kept).
+         orchestrator/monitor/events.rs CompletionEscalation gains NoProgress and ReviewNoProgress.
+      2. f1b: verify/review/churn.rs (pub mod churn in verify/review/mod.rs; unit tests in churn_tests.rs):
+         pub const MAX_COUNTED_REVIEW_ROUNDS: u32 = 4;
+         pub struct ReviewChurn { pub counted: u32, pub open: usize, pub rounds: Vec<u32> }
+         impl ReviewChurn { pub fn exhausted(&self) -> bool  // counted >= 4 && open > 0
+           pub fn budget_line(&self) -> String; pub fn park_reason(&self, stage_id: &str) -> String }
+         pub fn review_churn(rounds: &[ReviewRound], rulings: &Rulings, carried: &Carried,
+           released_at: Option<DateTime<Utc>>) -> ReviewChurn
+         pub fn load_review_churn(work_dir: &Path, stage_id: &str,
+           released_at: Option<DateTime<Utc>>) -> Result<ReviewChurn>
+         AGREEMENT RULE: a round counts when round.counts_for_gate() (well formed and unscoped) and
+         (released_at is None or its harvested_at is later); rounds lists the counted round numbers in
+         order, counted is their number; round numbers are never compared. open is the length of
+         store::open_among(&rounds, &rulings, &carried) over every recorded round (scoped rounds'
+         resolutions and rounds before the release included): the same call over the same inputs that
+         verify/review/gate.rs check makes, no severity filter, no suggestion counted. Write review_churn
+         through that call, never through a second count of findings.
+         Texts: budget_line "Review budget: <counted> of 4 full-change review rounds used since the last
+         release (<open> findings open); scoped rounds do not count." plus, when counted is 3, " The next
+         full-change round that leaves a finding open parks the stage for an operator."; park_reason
+         "review round cap: <counted> full-change review rounds since the last release (rounds <list>)
+         still leave <open> findings open; scoped rounds do not count. Read loom stage review status
+         <stage_id>, then approve (fresh session; failed-run, review and dispute budgets released),
+         force-complete or reject the review". The load_review_churn signature above is exact: item 14
+         (minor-findings-and-check-timing) calls it and ReviewChurn::exhausted() unchanged and edits neither
+         churn.rs nor churn_tests.rs (its test is in verify/review/gate_tests.rs, its contract in
+         loom/tests/review_cap_agreement_contracts.rs).
+      3. f2s: models/stage/retry_bounds.rs (pub mod retry_bounds; models/stage/mod.rs re-exports
+         RetryBounds, RunKind and MAX_FAILED_RUNS; unit tests in retry_bounds_tests.rs). Stage gets
+         #[serde(flatten)] pub retry: RetryBounds after tally (types.rs, defaults.rs).
+         pub const MAX_FAILED_RUNS: u32 = 8. pub enum RunKind { Completion, Check }.
+         #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)] pub struct RetryBounds {
+           #[serde(default)] pub failed_runs: u32,
+           #[serde(default, skip_serializing_if = "Option::is_none")] pub failed_runs_fingerprint: Option<String>,
+           #[serde(default, skip_serializing_if = "Option::is_none")] pub failed_runs_job: Option<String>,
+           #[serde(default, skip_serializing_if = "Option::is_none")] pub review_release_at: Option<DateTime<Utc>> }
+         failed_runs_fingerprint is the failing fingerprint of the most recent failed run seen, charged or
+         not; failed_runs_job is that run's job id.
+         pub fn failed_runs_after(&self, job_id: &str, kind: RunKind, fingerprint: &str) -> Option<u32>
+         (the count failed_runs holds once the job is applied; None when the run does not count: same job id
+         as failed_runs_job gives Some(failed_runs) when failed_runs > 0, else None; Completion gives
+         failed_runs + 1 saturating; Check gives failed_runs + 1 when fingerprint equals
+         failed_runs_fingerprint, else None).
+         pub fn record_failed_run(&mut self, job_id: &str, kind: RunKind, fingerprint: &str) -> Option<u32>
+         (a repeated job id changes nothing; otherwise applies failed_runs_after, then sets
+         failed_runs_fingerprint and failed_runs_job for every run, counted or not, so a retried
+         application never counts twice).
+         pub fn clear_failed_runs(&mut self, job_id: &str) (failed_runs 0, fingerprint None, job Some);
+         pub fn failed_runs_exhausted(&self) -> bool (failed_runs >= MAX_FAILED_RUNS).
+         impl Stage { pub fn release_retry_bounds(&mut self, now: DateTime<Utc>) } zeroes the run
+         fields and sets review_release_at = Some(now).
+      4. f3: host_verify/run_fingerprint.rs (mod run_fingerprint): pub fn failing_fingerprint(outcomes:
+         &[CriterionOutcome], error: Option<&str>) -> Option<String>: sha256 hex over failing outcomes
+         sorted by label (label, NUL, normalized summary, NUL), then the normalized error; None when
+         nothing failed and no error. Normalization replaces each match of
+         \b\d+(?:\.\d+)?\s?(?:ns|µs|us|ms|s|secs?|seconds|m|mins?|minutes|h)\b with <t> and nothing else.
+         Only a failed check run's charge depends on equality; a completion run charges whatever its
+         fingerprint. host_verify/excerpt.rs (pub mod excerpt): pub fn head_and_tail(text: &str,
+         head: usize, tail: usize) -> Cow<'_, str> (char-boundary safe, prefers line boundaries, middle
+         marker "[... <n> bytes omitted ...]"); pub fn read_head_and_tail(path: &Path, head: usize,
+         tail: usize) -> io::Result<(String, u64)> (seeks; reads at most head + tail bytes; lossy UTF-8;
+         total size); pub const EXCERPT_HEAD_BYTES: usize = 1024; pub const EXCERPT_TAIL_BYTES: usize =
+         7168; pub const REPORT_EXCERPT_BUDGET_BYTES: usize = 24576; pub const REJECTION_FILE: &str =
+         "rejection.txt". host_verify/mod.rs declares both modules.
+      5. w5: freeze give-up, item 9 below. A6 (w6a): the stage-wide dispute cap, item 10 first half.
+      6. d1: doctrine sentences, item 12.
+      Wave B (after the Wave A rows named in each row's shared context):
+      7. f2c: host_verify/churn.rs (declared from apply.rs as #[path = "churn.rs"] mod churn;):
+         pub(crate) fn charge_failed_run(work_dir: &Path, record: &JobRecord, outcomes: &[CriterionOutcome],
+         error: Option<&str>) -> Result<u32> (update_stage; a failed completion run: RunKind::Completion
+         with failing_fingerprint(..), or the fixed text no-failing-criterion when nothing failed and
+         there is no error; returns failed_runs afterwards);
+         pub(crate) fn charge_check(work_dir: &Path, record: &JobRecord) -> Result<Applied> (Failed check,
+         not contracts, not at_base, owning Stage or Knowledge session, stage Executing; RunKind::Check,
+         no charge when failing_fingerprint is None; returns Applied::Ignored("failed check counted: <n>
+         of 8") or Applied::Ignored("failed check not counted: its failure differs from the previous
+         failed run's"), which describe prints as the marker);
+         pub(crate) fn clear_failed_runs(work_dir: &Path, record: &JobRecord) -> Result<()>;
+         pub(super) fn failed(work_dir, stage, session, record) -> Result<Applied> (calls
+         apply_rejection::record_failure, then charge_failed_run with the loaded result's outcomes and
+         error); pub(super) fn reject(work_dir, stage, record, result, reason) -> Result<Applied> (writes
+         the whole reason, control characters stripped except newline and tab with
+         models::dispute::strip_control, to REJECTION_FILE in the job directory with store::save_job_file
+         before the checkpoint, calls apply_rejection::record_rejection, then clear_failed_runs).
+         apply.rs: apply_failed calls churn::failed; both record_rejection call sites of apply_passed call
+         churn::reject; the JobKind::Check arm calls churn::charge_check instead of returning
+         Ignored("a check changes no stage state"); COMPLETING_SESSION_TYPES becomes pub(super);
+         describe and apply_freeze use freeze::refused_note and freeze::WRITER_GONE. A cancelled or
+         interrupted run and a VerdictComplete run charge nothing.
+      8. w1a: orchestrator/monitor/completion_blockers.rs scan_stage, for an Executing stage with a
+         session, before the checkpoint read: stage.retry.failed_runs_exhausted() gives an Observation
+         with NoProgress (fingerprint failed_runs_fingerprint or failed-runs, repeat failed_runs); else
+         for plan_version 2 the cached review churn (new monitor/review_churn_watch.rs, cache key
+         (store::next_round, stage.retry.review_release_at), load_review_churn only when the key changes;
+         a load error is logged and treated as not exhausted for that tick) gives ReviewNoProgress
+         (fingerprint review-round-<last counted round>, repeat counted) when ReviewChurn::exhausted().
+         The existing blocker path runs only when neither fired. Register the module in monitor/mod.rs.
+         w1a also creates monitor/no_progress_scan_tests.rs with one pure test (the failed-run
+         observation of an in-memory Stage with failed_runs 8 and no fingerprint carries failed-runs)
+         and declares it in completion_blockers.rs with a cfg(test) path attribute; c2 extends it.
+      9. w1b: loop_recovery/park.rs current_completion_failure, for NoProgress and ReviewNoProgress,
+         reloads the stage, requires Executing and the same session, then re-checks the cause with
+         loop_recovery/no_progress.rs (new): pub(super) fn failed_runs_reason(stage: &Stage, work_dir:
+         &Path) -> Option<String> (Some when stage.retry.failed_runs_exhausted()) and pub(super) fn
+         review_rounds_reason(stage: &Stage, work_dir: &Path) -> Result<Option<String>> (Some of
+         ReviewChurn::park_reason when load_review_churn(..).exhausted()); None means released and
+         nothing parks. park_completion takes that reason unchanged for these two causes and keeps
+         "completion blocked ... after N verified attempts" for blocker escalations. park.rs is 397
+         lines: first move the free fn session_child_disposition (line 257) and helpers only it uses into
+         loop_recovery/child_disposition.rs. The park keeps going through the writer-takedown path.
+         Failed-run reason: "run limit: <n> failed runs counted against this stage since its last
+         release (every failed completion run counts; a check run counts when its failure repeats the
+         previous failed run's); last failing criteria <labels>; last job <id>, logs in <job dir>. Fix
+         the plan or the code, then approve (fresh session; failed-run, review and dispute budgets
+         released), force-complete or reject the review". A stage parked for NoProgress keeps
+         failed_runs at 8 until approve, reset or retry release it. Pure unit tests of the two reasons
+         in no_progress_tests.rs. w1b also creates loop_recovery/park_no_progress_tests.rs with one pure
+         test (failed_runs_reason of a default Stage is None), declared in loop_recovery/mod.rs; c2
+         extends it.
+      10. w5 (Wave A): host_verify/apply_retry.rs record_freeze_failure -> Result<FreezeGiveUp> { Filed(detail),
+         Superseded, NotOwner, NotRunning, AlreadyFrozen }; give_up writes the marker: Filed as
+         freeze::refused_note(detail) ("refused the contract run: infrastructure: ..."), Superseded as
+         NEWER_REFUSAL, NotOwner as WRITER_GONE, NotRunning as "the stage is no longer executing",
+         AlreadyFrozen as ALREADY_FROZEN. freeze.rs gets pub const FREEZE_REFUSED_NOTE: &str = "refused
+         the contract run"; pub(super) const ALREADY_FROZEN: &str = "already frozen"; pub(super) const
+         WRITER_GONE: &str = "contract writer no longer owns the stage"; pub(super) fn
+         refused_note(detail: &str) -> String. freeze_refuse.rs gets pub(super) const NEWER_REFUSAL: &str
+         = "a newer freeze refusal is recorded". A refusal-write Err bumps job file give-up-attempts;
+         below MAX_GIVE_UP_ATTEMPTS = 5 it returns the Err (no marker); at 5 the marker is "apply failed:
+         <reason>; the refusal could not be recorded: <error line>". VerdictComplete keeps its per-tick
+         retry (its hand-back has no other owner). Skip cases are decided by: NotOwner,
+         contract_phase.rs charge_contract_respawn (fresh writer) or request_contract_review; NotRunning,
+         the operator's human-review decision or the daemon's requeue; AlreadyFrozen, stage_spawn.rs
+         load_freeze spawning the implementer. commands/stage/contracts/freeze_follow.rs: its REFUSED
+         constant becomes crate::host_verify::freeze::FREEZE_REFUSED_NOTE.
+      11. Disputes and releases. w6a (Wave A): dispute_budgets.rs pub const MAX_DISPUTES_PER_STAGE: u32 = 6;
+         pub fn spent_total(stage: &Stage) -> u32 (sum of spent over the five agent-filed kinds: criterion,
+         findings, contract, integrity, impact-tests; the daemon-filed FreezeRefusal kind is not summed);
+         pub enum Exhaustion { Kind { spent: u32 }, Stage { spent: u32 } };
+         pub fn exhaustion(stage, kind) -> Option<Exhaustion> (kind first, then, for every kind except
+         FreezeRefusal, spent_total >= 6); pub fn criterion_exhaustion(stage) -> Option<Exhaustion>;
+         exhausted delegates; Stage::dispute_budget_exhausted uses criterion_exhaustion;
+         Stage::max_disputes_per_stage deleted (one caller, dispute.rs exhausted_refusal);
+         pub fn dispute_budget_line(stage, kind) -> String: "Dispute budget: <total> of 6 agent-filed
+         disputes used for this stage, <k> of 3 <kind> disputes; a filing past either limit parks the
+         stage for an operator." Kind texts stay byte for byte. Stage texts: review reason "Dispute
+         budget exhausted (<n> of 6 agent-filed disputes across all kinds); decide with loom stage
+         human-review <id> (approve releases every dispute budget)"; refusal "Dispute budget exhausted
+         (<n> agent-filed disputes across all kinds; max is 6 per stage)." dispute_kinds.rs
+         exhausted_response and escalate_exhausted and dispute.rs exhausted_refusal take decision and text
+         from the Exhaustion. escalate_freeze_refusal and event_handler/freeze_refusal.rs are not
+         changed. w6b (Wave B): commands/stage/dispute_next_step.rs gains pub(super) fn
+         budget_note(stage_id: &str, kind: &DisputeKind) -> Option<String> (best effort; None on error);
+         dispute_transport.rs prints it after a filed dispute on the socket path (handle_response), the
+         relay path (send_via_relay) and the queued path (queue_dispute). review_status.rs prints
+         load_review_churn(..).budget_line(). stage.release_retry_bounds(Utc::now()) is called in
+         human_review_budgets.rs release_budgets (inside approve's update_stage closure, after
+         record_approval), in state.rs apply_reset and in skip_retry.rs apply_retry_delta.
+         ApprovalCounts gains no field. The release_budgets doc comment counter table gains three rows.
+         apply_reset also calls dispute_budgets::record_approval(stage, 0) before release_retry_bounds,
+         so loom stage reset rebases every dispute budget like approve (filed counters unchanged).
+      12. w3 (Wave B): wait_report.rs write_failure prints, for an acceptance outcome with a log,
+         verify::criteria::output::summary_head(summary) (new: summary up to the first stderr/stdout tail
+         header) then read_head_and_tail(log, 1024, 7168) under "    output (first 1024 and last 7168 of <n>
+         bytes; full log: <path>):" (whole log when it fits); past REPORT_EXCERPT_BUDGET_BYTES only the
+         summary's first line and the log path. finished_text of a failed Complete or Check run (not
+         contracts, not at_base) prints, from stage.retry.failed_runs_after(job, kind, &fingerprint) (a
+         Complete run with no failing fingerprint uses the same fixed text as the charge; a Check run with
+         none prints nothing) when it is Some(n): at n == MAX-1 (7) "Run limit: this failed
+         <completion|check> run is counted <n> of <MAX> against this stage (every failed completion
+         counts, and a check counts when its failure repeats the previous failed run's). One more counted
+         run parks the stage for an operator. Read the output above, change approach, or dispute a
+         criterion that cannot pass where completion runs." and at n >= MAX (8) "Run limit: <n> of <MAX>
+         failed runs counted; loom parks the stage for an operator. End the session." An uncounted check
+         run prints neither. child_complete.rs check_outcome returns (CriterionOutcome,
+         Option<Vec<u8>>): summary head_and_tail(text, 2048, 6016), full text as log when cut; child.rs goal
+         summary likewise. wait.rs: WaitOutcome::Pending and Poll::Waiting gain since:
+         Option<PendingSince> (pub struct PendingSince { pub queued_at: DateTime<Utc>, pub started_at:
+         Option<DateTime<Utc>> }). Pending line: "<heading>: running <elapsed> (queued <wait>), <done>
+         criteria done. The gate is still working; run the same command again to keep waiting." or
+         "<heading>: queued <elapsed>, not started yet. Run the same command again to keep waiting.",
+         then "The last finished <kind> run of this stage took <d>." when one exists (utils::format_elapsed).
+         complete_relay.rs rejected arm prints REJECTION_FILE through head_and_tail(.., 1024, 7168) plus
+         "full text: <abs path>" when cut (fallback diagnostic_first_line); pending-after-pass says how
+         long ago the run passed.
+      13. d1 (Wave A) doctrine. README.md dispute section: the sentence "Each kind has its own budget of
+         three disputes per stage." gains "and a stage files at most six agent-filed disputes across all
+         kinds (freeze-refusal, filed by loom, is outside the six and keeps its budget of three); a filing
+         past either limit sends the stage to NeedsHumanReview and every dispute command prints what is
+         left". README.md gets one new paragraph starting "**Run limits.**" (failed-run cap 8 with its
+         check-repeat rule, review cap of 4 full-change rounds with a finding open, scoped rounds not
+         counted, the Run limit notice at 7 and 8, loom stage review status prints the review budget,
+         approve and loom stage reset release all of it, loom stage retry releases the run and review
+         limits). The README command comment for loom stage review status gains the review budget.
+         skills/loom-orchestration/SKILL.md "A fourth dispute of a kind means NeedsHumanReview." becomes
+         "A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means
+         NeedsHumanReview; every dispute command prints what is left." and its completion paragraph gains
+         one sentence on the run limits (eighth counted failed completion run; fourth full-change review
+         round that leaves a finding open; scoped rounds not counted; Run limit notice at 7 and 8).
+         skills/loom-plan-writer/references/v2-contracts.md "A stage may file 3 disputes of each kind; an
+         exhausted budget sends it to human review." becomes "A stage may file 3 disputes of each kind and
+         at most six agent-filed disputes across all kinds; an exhausted budget sends it to human review,
+         and each filing prints what is left." The row first runs rg -n -i over README.md, skills, agents,
+         codex, commands, CLAUDE.md.template and AGENTS.md.template for any other sentence that states a
+         dispute, failed-run or review-round count and fixes it too (rows of skills the stage does not own
+         are reported, not edited).
+         d1 also applies two sentences of approve-and-reachable-dispute that live in files this stage edits
+         after it: skills/loom-plan-writer/SKILL.md gains reachable in the --field list and [reachable n]
+         in the label list, and the v2-contracts.md zero-test guard row names the artifacts and reachable
+         lists. SIZE CEILING: skills/loom-orchestration/SKILL.md grows here, and two tests cap it:
+         ORCHESTRATION_SKILL_MAX_BYTES in loom/src/orchestrator/signals/tests_size.rs and
+         ORCHESTRATION_SKILL_CAP in loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs (both
+         25_600 at the base). d1 sets both to the byte count wc -c prints for the file after its edit (about
+         26_000); later stages that grow the file raise them again to their own measured size.
+
+      No config key: approve releases every budget, and no operator need for another number exists.
+
+      INVARIANTS: every failed completion run is charged once to the stage-wide failed-run counter
+      whatever its fingerprint, and a failed check run is charged only when its failing fingerprint
+      (after duration normalization) equals the previous failed run's, so a check fix loop whose
+      failures change is never capped; the stored fingerprint and job id follow every failed run,
+      charged or not, so each job id is charged at most once across apply retries and daemon restarts;
+      counted review rounds are the counts_for_gate rounds harvested after review_release_at, never
+      compared by round number, and ReviewChurn.open is the length of store::open_among over the same
+      rounds, rulings and carried findings verify/review/gate.rs check reads, with no severity filter and
+      no suggestion counted, so the cap's open finding is exactly the gate's open finding and a stage
+      parks only when the fourth counted round leaves one open; the stage-wide dispute cap sums spent of
+      the agent-filed kinds only and never the daemon's freeze refusals; a park re-checks its cause on the
+      freshly loaded stage and goes through the writer-takedown path that waits while a child is active;
+      approve, reset and retry release every new counter; a freeze give-up writes its marker after at
+      most 5 failed refusal writes and its note says whether a refusal was filed; excerpts never read
+      more than head plus tail bytes of a log and never split a UTF-8 character.
+
+      Workers. Wave A rows start together (codex units, one concern each, disjoint files; astra units
+      marked algorithmically hard run at effort xhigh within the hard 1500 s Codex deadline, so at most
+      25 minutes; sol units stay near 12). Every path has one owner row: m0 sweeps held: false in
+      park_tests.rs and completion_blockers_tests.rs; c2 writes its cases in the new test files that
+      w1a and w1b own (create and declare), taking each over after that row returned. A Wave B row starts
+      when the Wave A rows it names report; a Wave C row starts when its named rows report. Codex units
+      run no fixture-backed test and no git; they compile with cargo check --manifest-path
+      loom/Cargo.toml --lib and run the scoped pure tests named in their brief. Every fix round goes to
+      a Claude worker (loom-software-engineer), never back to codex.
+      - m0-mechanical-foundation | codex terra | loom/src/handoff/schema/completion.rs,
+        loom/src/handoff/schema/completion_validate.rs, loom/src/handoff/completion/schema_tests.rs,
+        loom/src/handoff/completion/shared_tests.rs, loom/src/handoff/completion/attest_tests.rs,
+        loom/src/handoff/completion/checkpoint_tests.rs, loom/src/handoff/completion/conflict_tests.rs,
+        loom/src/handoff/generator/lookup_tests.rs, loom/src/handoff/generator/tests.rs,
+        loom/src/handoff/generator/merge_tests.rs, loom/src/status/data/completion_view/tests.rs,
+        loom/src/status/data/criteria_results_tests.rs, loom/src/status/data/collector_tests.rs,
+        loom/src/stage_service/control_block_agent_tests.rs, loom/src/stage_service/control_block_gaps.rs,
+        loom/src/orchestrator/core/loop_recovery/park_tests.rs,
+        loom/src/orchestrator/monitor/completion_blockers_tests.rs,
+        loom/src/orchestrator/core/event_handler/recover_hung_tests.rs,
+        loom/src/host_verify/apply_rejection.rs, loom/src/orchestrator/monitor/events.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/m0-mechanical-foundation.md
+      - f1b-review-churn | codex astra, algorithmically hard | loom/src/verify/review/churn.rs,
+        loom/src/verify/review/churn_tests.rs, loom/src/verify/review/mod.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/f1b-review-churn.md
+      - f2s-retry-state | codex astra, algorithmically hard | loom/src/models/stage/retry_bounds.rs,
+        loom/src/models/stage/retry_bounds_tests.rs, loom/src/models/stage/types.rs,
+        loom/src/models/stage/defaults.rs, loom/src/models/stage/mod.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/f2s-retry-state.md
+      - f3-excerpt-fingerprint | codex sol | loom/src/host_verify/run_fingerprint.rs,
+        loom/src/host_verify/run_fingerprint_tests.rs, loom/src/host_verify/excerpt.rs,
+        loom/src/host_verify/excerpt_tests.rs, loom/src/host_verify/mod.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/f3-excerpt-fingerprint.md
+      - w5-freeze-give-up | codex astra, algorithmically hard | loom/src/host_verify/apply_retry.rs,
+        loom/src/host_verify/freeze.rs, loom/src/host_verify/freeze_refuse.rs,
+        loom/src/commands/stage/contracts/freeze_follow.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w5-freeze-give-up.md
+      - w6a-dispute-cap | codex astra, algorithmically hard | loom/src/models/stage/dispute_budgets.rs,
+        loom/src/stage_service/dispute_kinds.rs, loom/src/stage_service/dispute.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w6a-dispute-cap.md
+      - d1-doctrine-budgets | codex terra | skills/loom-orchestration/SKILL.md,
+        skills/loom-plan-writer/references/v2-contracts.md, skills/loom-plan-writer/SKILL.md,
+        loom/src/orchestrator/signals/tests_size.rs,
+        loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/d1-doctrine-budgets.md
+      - f2c-charge-sites (Wave B, after m0, f2s, f3, w5) | codex astra, algorithmically hard |
+        loom/src/host_verify/churn.rs, loom/src/host_verify/apply.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/f2c-charge-sites.md
+      - w1a-monitor-detection (Wave B, after m0, f1b, f2s) | codex astra, algorithmically hard |
+        loom/src/orchestrator/monitor/completion_blockers.rs,
+        loom/src/orchestrator/monitor/review_churn_watch.rs,
+        loom/src/orchestrator/monitor/no_progress_scan_tests.rs, loom/src/orchestrator/monitor/mod.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w1a-monitor-detection.md
+      - w1b-park (Wave B, after m0, f1b, f2s) | codex astra, algorithmically hard |
+        loom/src/orchestrator/core/loop_recovery/park.rs,
+        loom/src/orchestrator/core/loop_recovery/no_progress.rs,
+        loom/src/orchestrator/core/loop_recovery/no_progress_tests.rs,
+        loom/src/orchestrator/core/loop_recovery/park_no_progress_tests.rs,
+        loom/src/orchestrator/core/loop_recovery/child_disposition.rs,
+        loom/src/orchestrator/core/loop_recovery/mod.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w1b-park.md
+      - w3-diagnostics-pending (Wave B, after f2s, f3) | codex sol | loom/src/host_verify/wait.rs,
+        loom/src/host_verify/wait_report.rs, loom/src/host_verify/tests_wait_live_log.rs,
+        loom/src/host_verify/tests_wait_criteria.rs, loom/src/host_verify/child_complete.rs,
+        loom/src/host_verify/child.rs, loom/src/verify/criteria/output.rs,
+        loom/src/commands/stage/complete_relay.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w3-diagnostics-pending.md
+      - w6b-releases-and-lines (Wave B, after f1b, f2s, w6a) | codex terra |
+        loom/src/commands/stage/human_review_budgets.rs, loom/src/commands/stage/state.rs,
+        loom/src/commands/stage/skip_retry.rs, loom/src/commands/stage/dispute_transport.rs,
+        loom/src/commands/stage/dispute_next_step.rs, loom/src/commands/stage/review_status.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/w6b-releases-and-lines.md
+      - c1-apply-freeze-tests (Wave C, after f2c, w5) | loom-software-engineer (codex runs no
+        fixture-backed test; job-directory and tick-driven fixtures) | loom/src/host_verify/tests_apply.rs,
+        loom/src/host_verify/apply_rejection_tests.rs, loom/src/orchestrator/core/host_jobs_tests.rs,
+        loom/src/commands/stage/contracts/freeze_follow_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/c1-apply-freeze-tests.md
+      - c2-monitor-park-wait-tests (Wave C, after w1a, w1b, w3) | loom-software-engineer (stage, round
+        and job-directory fixtures; tick-driven scan; after w1a and w1b return it takes over and extends the two test files they
+        created, no_progress_scan_tests.rs and park_no_progress_tests.rs) | loom/src/host_verify/tests_wait.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/c2-monitor-park-wait-tests.md
+      - c3-dispute-release-tests (Wave C, after w6a, w6b) | loom-software-engineer (daemon dispute
+        fixtures; approve, reset and retry fixtures) | loom/src/daemon/server/dispute_kinds_tests.rs,
+        loom/src/commands/stage/human_review_tests.rs, loom/src/commands/stage/state_tests.rs,
+        loom/src/commands/stage/review_status_tests.rs, loom/src/commands/stage/dispute_next_step_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/retry-bounds/c3-dispute-release-tests.md
+      Every Codex job has a hard 1500 s deadline, so an astra unit is at most 25 minutes. Chain: f1b,
+      f2s, m0 (at most 25 min) then w1a, w1b (at most 25) then c2 (about 15) then one review round
+      (about 20): at most 85 minutes.
+      Reviewers and the logic prober receive the INVARIANTS line. Contract files are frozen: no worker
+      edits loom/tests/retry_bounds_contracts.rs or loom/src/host_verify/apply_retry_contract_tests.rs.
+
+      Contract public surface (contracts are written from this before implementation):
+      - loom::host_verify::apply::apply_finished on loom/tests/host_job_fixture build_fixture (stage-a
+        Executing, owned by session-a): failed Complete jobs with fresh ids, saved through
+        loom::host_verify::store::{save_current, save_result}; loom::fs::stage_store::load_stage;
+        stage.retry.failed_runs, stage.retry.failed_runs_exhausted(),
+        loom::models::stage::MAX_FAILED_RUNS (8), loom::models::stage::RunKind; failed Check jobs
+        through the same apply_finished.
+      - loom::verify::review::churn::{review_churn, ReviewChurn, MAX_COUNTED_REVIEW_ROUNDS} over
+        loom::verify::review::store::{ReviewRound, RecordedFinding, Rulings, Carried} and
+        loom::models::review::Finding.
+      - loom::models::stage::dispute_budgets::{exhausted, record_approval, MAX_DISPUTES_PER_STAGE} and
+        Stage::dispute_budget_exhausted().
+      - The operator CLI loom stage human-review <id> --approve (built binary).
+      - loom::host_verify::excerpt::head_and_tail.
+      - In-crate: crate::host_verify::apply_retry::apply_record on a terminal Freeze JobRecord whose
+        apply-attempts job file holds 10; crate::host_verify::store::load_job_file(.., "applied");
+        crate::verify::contracts::refusal::daemon_refusal.
+
+      Doctrine this stage makes false is fixed in this stage (row d1; its README sentences go to
+      knowledge-distill): the dispute budget sentences in skills/loom-orchestration/SKILL.md and skills/loom-plan-writer/references/v2-contracts.md
+      and the Run limits paragraph; the acceptance rg criteria check the new sentences.
+
+      Before the final review: cargo fmt; a /// line is added, so run the rustdoc check; any ledgered
+      file that shrank needs LOOM_LEDGER_TIGHTEN=1 and the lowered baseline (a plan-level ratchet file).
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
+      theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory.
+
+      ORDER IN THE PLAN: after approve-and-reachable-dispute (pinned interfaces); after signal-defects (both
+      edit loom/src/orchestrator/signals/tests_size.rs); after outer-wall-closures (both edit
+      loom/src/models/stage/mod.rs and skills/loom-plan-writer/SKILL.md); after brittle-checks (both edit
+      skills/loom-plan-writer/references/v2-contracts.md).
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      A stage that fails eight completion runs (or repeats the same failing check
+      eight times), uses four full-change review rounds with a finding still open, or
+      files six disputes in total is now parked for an operator with an actionable reason,
+      and approve, reset and retry release those budgets. Rejected completions show
+      their full reason and failed criteria show the end of their logs; a pending gate
+      shows how long it has run; a freeze whose application gives up says truthfully
+      whether a refusal was filed.
+    dependencies:
+    - approve-and-reachable-dispute
+    - signal-defects
+    - outer-wall-closures
+    - brittle-checks
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- models::stage:: host_verify:: orchestrator::monitor:: orchestrator::core:: verify::review:: verify::criteria:: stage_service:: daemon::server:: commands::stage:: handoff:: status::data::"
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test retry_bounds_contracts
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - >-
+      rg -qF "seventh agent-filed dispute across all kinds"
+      skills/loom-orchestration/SKILL.md
+    - >-
+      rg -qF "six agent-filed disputes across all kinds"
+      skills/loom-plan-writer/references/v2-contracts.md
+    - rg -qF "[reachable n]" skills/loom-plan-writer/SKILL.md
+    - >-
+      rg -qF "artifacts or reachable entry"
+      skills/loom-plan-writer/references/v2-contracts.md
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib --
+        orchestrator::signals::tests_size orchestrator::signals::delegation_doctrine_contract_tests
+      timeout_secs: 900
+    setup: []
+    files:
+    - loom/src/handoff/schema/completion.rs
+    - loom/src/handoff/schema/completion_validate.rs
+    - loom/src/handoff/completion/schema_tests.rs
+    - loom/src/handoff/completion/shared_tests.rs
+    - loom/src/handoff/completion/attest_tests.rs
+    - loom/src/handoff/completion/checkpoint_tests.rs
+    - loom/src/handoff/completion/conflict_tests.rs
+    - loom/src/handoff/generator/lookup_tests.rs
+    - loom/src/handoff/generator/tests.rs
+    - loom/src/handoff/generator/merge_tests.rs
+    - loom/src/status/data/completion_view/tests.rs
+    - loom/src/status/data/criteria_results_tests.rs
+    - loom/src/status/data/collector_tests.rs
+    - loom/src/stage_service/control_block_agent_tests.rs
+    - loom/src/stage_service/control_block_gaps.rs
+    - loom/src/orchestrator/core/loop_recovery/park_tests.rs
+    - loom/src/orchestrator/monitor/completion_blockers_tests.rs
+    - loom/src/orchestrator/core/event_handler/recover_hung_tests.rs
+    - loom/src/host_verify/apply_rejection.rs
+    - loom/src/orchestrator/monitor/events.rs
+    - loom/src/verify/review/churn.rs
+    - loom/src/verify/review/churn_tests.rs
+    - loom/src/verify/review/mod.rs
+    - loom/src/models/stage/retry_bounds.rs
+    - loom/src/models/stage/retry_bounds_tests.rs
+    - loom/src/models/stage/types.rs
+    - loom/src/models/stage/defaults.rs
+    - loom/src/models/stage/mod.rs
+    - loom/src/host_verify/run_fingerprint.rs
+    - loom/src/host_verify/run_fingerprint_tests.rs
+    - loom/src/host_verify/excerpt.rs
+    - loom/src/host_verify/excerpt_tests.rs
+    - loom/src/host_verify/mod.rs
+    - loom/src/host_verify/apply_retry.rs
+    - loom/src/host_verify/freeze.rs
+    - loom/src/host_verify/freeze_refuse.rs
+    - loom/src/commands/stage/contracts/freeze_follow.rs
+    - loom/src/models/stage/dispute_budgets.rs
+    - loom/src/stage_service/dispute_kinds.rs
+    - loom/src/stage_service/dispute.rs
+    - skills/loom-orchestration/SKILL.md
+    - skills/loom-plan-writer/references/v2-contracts.md
+    - skills/loom-plan-writer/SKILL.md
+    - loom/src/orchestrator/signals/tests_size.rs
+    - loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs
+    - loom/src/host_verify/churn.rs
+    - loom/src/host_verify/apply.rs
+    - loom/src/orchestrator/monitor/completion_blockers.rs
+    - loom/src/orchestrator/monitor/no_progress_scan_tests.rs
+    - loom/src/orchestrator/monitor/review_churn_watch.rs
+    - loom/src/orchestrator/monitor/mod.rs
+    - loom/src/orchestrator/core/loop_recovery/park.rs
+    - loom/src/orchestrator/core/loop_recovery/no_progress.rs
+    - loom/src/orchestrator/core/loop_recovery/no_progress_tests.rs
+    - loom/src/orchestrator/core/loop_recovery/park_no_progress_tests.rs
+    - loom/src/orchestrator/core/loop_recovery/child_disposition.rs
+    - loom/src/orchestrator/core/loop_recovery/mod.rs
+    - loom/src/host_verify/wait.rs
+    - loom/src/host_verify/wait_report.rs
+    - loom/src/host_verify/tests_wait_live_log.rs
+    - loom/src/host_verify/tests_wait_criteria.rs
+    - loom/src/host_verify/child_complete.rs
+    - loom/src/host_verify/child.rs
+    - loom/src/verify/criteria/output.rs
+    - loom/src/commands/stage/complete_relay.rs
+    - loom/src/commands/stage/human_review_budgets.rs
+    - loom/src/commands/stage/state.rs
+    - loom/src/commands/stage/skip_retry.rs
+    - loom/src/commands/stage/dispute_transport.rs
+    - loom/src/commands/stage/dispute_next_step.rs
+    - loom/src/commands/stage/review_status.rs
+    - loom/src/host_verify/tests_apply.rs
+    - loom/src/host_verify/apply_rejection_tests.rs
+    - loom/src/orchestrator/core/host_jobs_tests.rs
+    - loom/src/commands/stage/contracts/freeze_follow_tests.rs
+    - loom/src/host_verify/tests_wait.rs
+    - loom/src/daemon/server/dispute_kinds_tests.rs
+    - loom/src/commands/stage/human_review_tests.rs
+    - loom/src/commands/stage/state_tests.rs
+    - loom/src/commands/stage/review_status_tests.rs
+    - loom/src/commands/stage/dispute_next_step_tests.rs
+    - loom/tests/retry_bounds_contracts.rs
+    - loom/src/host_verify/apply_retry_contract_tests.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/models/stage/retry_bounds.rs
+    - loom/src/host_verify/run_fingerprint.rs
+    - loom/src/host_verify/excerpt.rs
+    - loom/src/host_verify/churn.rs
+    - loom/src/verify/review/churn.rs
+    - loom/src/orchestrator/monitor/review_churn_watch.rs
+    - loom/src/orchestrator/core/loop_recovery/no_progress.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/models/stage/retry_bounds.rs
+      exit_code: 1
+      description: "before the stage: loom/src/models/stage/retry_bounds.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/models/stage/retry_bounds.rs
+      exit_code: 0
+      description: "after the stage: loom/src/models/stage/retry_bounds.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: failed-completions-reach-cap
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "build_fixture(&[\"true\", \"false\"]) from loom/tests/host_job_fixture. Eight times: save a Failed Complete JobRecord for session-a with a fresh job id at the worktree HEAD and a JobResult whose outcomes are acceptance-0 passed and acceptance-1 failed with a summary that differs every time (\"  FAILED [criterion 1]: false\\n    exit code: 101\\n    stdout:\\n      failures: a::t<k>\\n      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in <d>s\" with k = 1 to 8 and <d> 0.52, 1.07, 2.31, 0.48, 3.90, 1.15, 0.77, 2.02); call apply_finished. After the k-th, load_stage shows stage.retry.failed_runs == k; failed_runs_exhausted() is false after the seventh and true after the eighth, and MAX_FAILED_RUNS == 8. A second fixture applies eight failed Complete jobs with the identical summary and different durations: the same counts."
+      rejects: >-
+        A completion cap that charges only when the failing fingerprint equals the
+        previous run's (the changing failure text resets it, so a stage burns a session's 32
+        nonces again in every new session), or a fingerprint over the raw summary bytes,
+        or a counter that treats each new job id as progress.
+    - id: changing-check-failures-never-capped
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "Same fixture. Ten Failed Check jobs (JobKind::Check, session-a, not contracts, not at_base) with fresh ids whose acceptance-1 summary names a different failing test each time (\"failures: a::t1\", ... \"failures: a::t10\"), each applied with apply_finished. After every one stage.retry.failed_runs == 0 and failed_runs_exhausted() is false. Then three Failed Check jobs with one identical summary (\"failures: a::same\") and different durations: failed_runs reads 0, 1, 2 after them (the first stores the fingerprint, each repeat charges). Then one Failed Complete job: failed_runs reads 3."
+      rejects: >-
+        A cap on the total number of failed check runs, which parks a stage whose check
+        failures keep changing, or a check counter that never charges a repeated failure.
+    - id: retried-application-charges-once
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: >-
+        Same fixture. One Failed Complete job applied with apply_finished; then the
+        job's applied marker file (store::job_dir(..)/applied) is deleted, as after a crash
+        before the marker, and apply_finished runs again on the same record.
+        stage.retry.failed_runs is 1 and failed_runs_job names the job id. The same sequence for a
+        Failed Check job whose summary repeats the previous failed run's leaves failed_runs
+        at its value after the first application (not incremented twice).
+      rejects: >-
+        A charge without the job-id guard that counts a retried application of the same
+        job twice, or a guard stored only for charged runs, which lets a retried
+        uncounted check run count on its second application.
+    - id: review-rounds-reach-cap
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "Four well-formed unscoped ReviewRound values numbered 1 to 4, harvested one minute apart, each with two new major findings (ids F-<round>-1 and F-<round>-2) and empty resolved lists; Rulings::default(), Carried::default(), released_at None. review_churn returns counted 4, open 8, rounds [1, 2, 3, 4], exhausted() true, and MAX_COUNTED_REVIEW_ROUNDS == 4. With only rounds 1 to 3, counted is 3 and exhausted() is false. Four counted rounds where round 4 resolves every finding of rounds 1 to 3 and raises none: open 0, exhausted() false. In every case open equals the length of verify::review::store::open_among over the same rounds, rulings and carried findings."
+      rejects: >-
+        A review counter that parks after three rounds, parks on the fourth round with
+        nothing open, compares open findings between rounds (the dropped streak rule), or
+        counts open findings by a second rule that can disagree with the review gate's
+        open_among.
+    - id: scoped-rounds-do-not-count
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "Rounds numbered 1 to 6 where rounds 2, 4 and 5 are scoped (scope Some of one file) and rounds 1, 3 and 6 are unscoped, each raising one major finding; released_at None: review_churn returns counted 3, rounds [1, 3, 6], exhausted() false. Add an unscoped round 7: counted 4, rounds [1, 3, 6, 7], exhausted() true (open findings remain). The same seven rounds with released_at set between round 3 and round 6 give counted 2, rounds [6, 7], exhausted() false. A malformed unscoped round (malformed Some, no findings) never counts."
+      rejects: >-
+        A counter keyed on the highest round number or on the number of recorded
+        rounds, which scoped rounds advance, or one that ignores released_at after approve.
+    - id: stage-wide-dispute-cap
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "A Stage (Default) with dispute_count 2, tally.finding_disputes 2, tally.contract_disputes 1 and tally.freeze_refusal_disputes 3: exhausted(&stage, &DisputeKind::ImpactTests{..}) is false and stage.dispute_budget_exhausted() is false (five agent-filed; the freeze refusals are not summed). Set tally.contract_disputes to 2 (six agent-filed, no kind at 3): exhausted for ImpactTests is true and dispute_budget_exhausted() is true; MAX_DISPUTES_PER_STAGE == 6; exhausted(&stage, &DisputeKind::FreezeRefusal{..}) is decided by its own count of 3 alone (true here), and with freeze_refusal_disputes 1 it is false while the six agent-filed disputes stand. Then record_approval(&mut stage, 0): exhausted for ImpactTests and dispute_budget_exhausted() are both false while the filed counters still read 2, 2, 2."
+      rejects: >-
+        A cap checked per kind only, added to the plan v2 kinds path while the
+        criterion path (dispute_budget_exhausted) still allows a seventh filing, one that sums
+        the daemon's freeze refusals into the agent's total, or one summed over filed
+        counters so approve never releases it.
+    - id: approve-releases-retry-bounds
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "build_fixture; save stage-a as NeedsHumanReview with session None, retry.failed_runs 6, a fingerprint and job set, review_release_at None; mark session-a's record terminal so no live worker or pending host job remains. Run the built loom binary as the operator (no LOOM_SESSION_ID; current dir the repository root holding .loom/work; HOME and XDG_RUNTIME_DIR from the fixture): stage human-review stage-a --approve. It exits 0; load_stage shows failed_runs 0, no fingerprint, review_release_at set, status Queued."
+      rejects: >-
+        An approve that zeroes the existing counters but leaves the new failed-run and
+        review budgets spent, so the fresh session is parked again by its first failure.
+    - id: excerpt-keeps-head-and-tail
+      file: loom/tests/retry_bounds_contracts.rs
+      scenario: "A 40,000-byte text: first line FIRST-LINE, 2,000 filler lines containing the multi-byte character é placed so that byte offsets 1024 and len-7168 fall inside it, last line LAST-ASSERTION left == right. head_and_tail(text, 1024, 7168) does not panic, contains FIRST-LINE and LAST-ASSERTION, contains bytes omitted with a number, and is at most 1024 + 7168 + 64 bytes; a 100-byte text is returned unchanged."
+      rejects: >-
+        A head-only truncation (truncate_to_byte_limit) that drops the final assertion
+        line, or byte slicing that panics on a multi-byte boundary.
+    - id: freeze-give-up-reports-filed-refusal
+      file: loom/src/host_verify/apply_retry_contract_tests.rs
+      scenario: >-
+        In-crate. Stage Executing owned by a Contract session (session file saved,
+        stage.session set), no freeze record, a terminal Passed Freeze JobRecord with
+        submission_order 1 saved under the stage's job directory and its apply-attempts job file
+        holding 10. apply_record runs once. The applied marker starts with "refused the
+        contract run" and daemon_refusal(work_dir, stage) is Some with job_origin.job_id
+        equal to the record id.
+      rejects: "A give_up that files the refusal but still writes an apply failed: marker, which the freeze follow reports as the daemon filing nothing."
+    - id: freeze-give-up-bounded
+      file: loom/src/host_verify/apply_retry_contract_tests.rs
+      scenario: "Same setup, but the stage's refusal directory path (verify::contracts::refusal refusal_dir) is occupied by a regular file so record_job_refusal fails. apply_record runs four times: no applied marker. A fifth run writes a marker starting with \"apply failed:\" and containing \"refusal could not be recorded\". A sixth run returns without changing the marker."
+      rejects: >-
+        A give_up that returns the refusal-write error before writing any marker, so
+        the job is retried on every tick forever.
+    reachable:
+    - symbol: charge_failed_run
+      from: apply_finished
+      description: >-
+        a failed completion run is charged to the stage's failed-run counter when the
+        daemon applies it
+    - symbol: charge_check
+      from: apply_finished
+      description: a failed check run is charged to the same counter
+    - symbol: review_churn
+      from: scan_stage
+      description: the monitor's per-stage scan evaluates the review-round churn
+    - symbol: review_churn
+      from: review_status
+      description: loom stage review status prints the review budget
+    - symbol: head_and_tail
+      from: finished_text
+      description: a failed run's report prints head-and-tail excerpts
+    - symbol: failing_fingerprint
+      from: finished_text
+      description: the failed-run report warns the session on the run before the cap
+    - symbol: release_retry_bounds
+      from: handle_approve
+      description: approve releases the failed-run and review budgets
+    - symbol: release_retry_bounds
+      from: apply_reset
+      description: loom stage reset releases them
+    - symbol: release_retry_bounds
+      from: apply_retry_delta
+      description: loom stage retry releases them
+    - symbol: dispute_budget_line
+      from: send_via_socket
+      description: a filed dispute prints the remaining dispute budget on the daemon-socket path
+    - symbol: dispute_budget_line
+      from: send_via_relay
+      description: a filed dispute prints the remaining dispute budget on the relay path
+  - id: minor-findings-and-check-timing
+    name: A minor finding is a suggestion; loom check reads the review rounds fail closed
+    description: |
+      Plan: PLAN-loom-priority-fixes, item 14. Briefs: doc/plans/briefs/loom-priority-fixes/minor-findings-and-check-timing/.
+      Depends on retry-bounds, which creates loom/src/verify/review/churn.rs (pub const MAX_COUNTED_REVIEW_ROUNDS: u32 = 4;
+      pub struct ReviewChurn { pub counted: u32, pub open: usize, pub rounds: Vec<u32> } with exhausted() =
+      counted >= 4 && open > 0; pub fn load_review_churn(work_dir: &Path, stage_id: &str, released_at:
+      Option<DateTime<Utc>>) -> Result<ReviewChurn>). This stage never edits churn.rs.
+
+      GOAL. (1) The review gate blocks on every severity, so a minor nit costs a fix round and a re-review.
+      (2) loom check reads the review-round store with unwrap_or(false) (standard stage, round_recorded) and
+      with Ok(false) plus unwrap_or_default() (integration-verify, iv_review_refusal), so a damaged store lets
+      a second full gate run. Contracts and integration-verify stay mandatory; both timing rules stay;
+      selections stay refused while a worker is out in a standard stage, exactly as at HEAD.
+
+      DESIGN.
+      1. loom/src/verify/review/report.rs: pub const MINOR_PREFIX: &str = "[minor] "; fn minor_suggestion(file:
+         String, line: u32, claim: &str) -> Suggestion { file: Some(file), line: Some(line), text:
+         format!("{MINOR_PREFIX}{claim}") }. parse_finding, valid branch: severity =
+         string_field(object, "severity")?.unwrap_or_default().trim().to_ascii_lowercase(); exactly "minor"
+         pushes minor_suggestion(file, line.unwrap_or_default(), &claim) and returns Ok(()); "critical" and
+         "major" keep their value; everything else (missing, empty, unknown) is "unspecified" and stays a
+         finding. The invalid branch (no scenario or rule) is unchanged. The inline mod tests of report.rs moves
+         to report_tests.rs (#[cfg(test)] #[path = "report_tests.rs"] mod tests;). Gate, store, review status,
+         dispute admission, carried findings, run evidence and the cap need no edit: a minor finding never
+         reaches them. Records written before the change that hold a minor finding keep blocking.
+      2. loom/src/orchestrator/signals/v2_section_review.rs append_review_gate: the gate sentence reads
+         "`loom stage complete` fails until the latest review round matches the current state of the worktree
+         and no finding is open. A `minor` finding is recorded as a `[minor]` suggestion and never blocks;
+         every other finding blocks, one whose severity is missing or unknown (`unspecified`) included.
+         Suggestions never block." REVIEW_ORDER and IV_REVIEW_ORDER_NOTE stay byte-identical.
+      3. loom/src/commands/verify_timing.rs: fn rounds_refusal(work_dir: &Path, stage_id: &str) -> Option<String>
+         replaces round_recorded and is called where it was: match store::has_unscoped_round(..): Ok(false) None;
+         Ok(true) the existing "a review round is recorded for stage" text byte for byte; Err(error)
+         Some(unreadable_text(stage_id, &error)). fn unreadable_text(stage_id: &str, error: &anyhow::Error) ->
+         String = "loom check refused: the review rounds of stage '{stage_id}' cannot be read ({reason}), so loom
+         cannot tell whether this tree already had its one full gate. loom stage review status {stage_id} shows
+         the same error; if the record is damaged, rerun with --force." with reason =
+         crate::utils::text::single_line(&format!("{error:#}")). iv_review_refusal keeps the gate::covers early
+         return; has_unscoped_round Ok(false) keeps the no-round text, Err gives unreadable_text, Ok(true)
+         continues; store::open_findings Err gives unreadable_text instead of unwrap_or_default(). refusal's
+         structure and every selection rule stay as at HEAD. The read is the existing store reader (canonicalize,
+         read_dir with NotFound meaning no rounds, O_RDONLY read_bounded): no lock, creates nothing, and reviews
+         is a sandbox state read directory. Rewrite the module doc with the rule and the fail-closed read, and
+         delete the sentence "An unreadable round store refuses nothing, as round_recorded does."
+      4. Doctrine sentences this stage makes false, replaced with the exact text in the signal-and-doctrine
+         brief: agents/loom-code-reviewer.md (severity line), skills/loom-orchestration/SKILL.md item 3 (file
+         must not grow: retry-bounds set its two size caps, in tests_size.rs and
+         delegation_doctrine_contract_tests.rs, to its measured size), skills/loom-plan-writer/references/
+         v2-contracts.md (Review gate bullet), skills/loom-code-review/SKILL.md (Review protocol bullet).
+         README.md, codex/ and doc/loom/knowledge state no all-severity rule and are not edited.
+      5. Agreement with the review-round cap: unit tests in loom/src/verify/review/gate_tests.rs,
+         four_minor_only_rounds_never_exhaust_the_review_cap_and_the_gate_passes and
+         one_open_major_exhausts_the_cap_after_four_rounds, plus the contract
+         minor-only-rounds-never-exhaust-the-review-cap. A counted round is one with counts_for_gate() true
+         (well-formed, unscoped); open is store::open_among over the inputs gate::check reads.
+
+      PUBLIC SURFACE (frozen contracts target only these):
+      loom::verify::review::report::{parse_review, Suggestion, ParsedReview},
+      loom::verify::review::gate::check(&Stage, &Path, &ChangeFingerprint) -> anyhow::Result<()>,
+      loom::verify::review::store::{write_round, finding_id, open_findings, ReviewRound, RecordedFinding, RECORD_VERSION},
+      loom::verify::review::fingerprint::fingerprint_from,
+      loom::verify::review::churn::{load_review_churn, ReviewChurn} (from retry-bounds),
+      and the built loom check command through loom/tests/host_job_fixture (rounds written as
+      reviews/<stage>/round-<n>.json), exit 3 for a refusal.
+
+      INVARIANTS: a review finding blocks completion unless its severity, trimmed and ASCII-lowercased, is
+      exactly `minor`, and that case never reaches the findings list: the harvest records it as a `[minor]`
+      suggestion, so the gate keeps blocking on every open finding, and a missing, empty or unknown severity
+      stays `unspecified` and blocks, own or carried; closing by a later `resolved` or a ruling is unchanged for
+      every severity; a record written before the change that holds a `minor` finding still blocks; a full
+      `loom check` from a standard stage's lead session is refused while a non-reviewer worker it started is out
+      (every selection but `--at-base`) or, for a full check, once a well-formed unscoped review round is
+      recorded; an integration-verify full check is refused while a worker or reviewer is out, before an
+      unscoped round, or while a finding is open; every refusal that reads the round store fails closed (an
+      unreadable store refuses a full check with the read error and `--force`), and that read takes no lock and
+      creates nothing; nothing else refuses (`--static`, `--force` and joined requests never are); a round of
+      only `[minor]` suggestions counts as a round for the review-round cap but leaves no open finding, so four
+      such rounds never exhaust ReviewChurn and one `major` left open does; contracts and integration-verify
+      stay mandatory.
+
+      WORKERS (briefs under doc/plans/briefs/loom-priority-fixes/minor-findings-and-check-timing/; the
+      orchestrator resolves each brief to an absolute path inside the stage worktree for codex). Unit ids are
+      the worker names.
+      minor-demotion | codex astra, algorithmically hard (effort xhigh) | loom/src/verify/review/report.rs, loom/src/verify/review/report_tests.rs | minor-demotion.md | starts first
+      fail-closed-reads | codex astra, algorithmically hard (effort xhigh) | loom/src/commands/verify_timing.rs, loom/src/commands/verify_timing_tests.rs, loom/src/commands/verify_timing_iv_tests.rs | fail-closed-reads.md | starts first
+      signal-and-doctrine | codex terra, effort medium | loom/src/orchestrator/signals/v2_section_review.rs, loom/src/orchestrator/signals/v2_section_tests.rs, agents/loom-code-reviewer.md, skills/loom-orchestration/SKILL.md, skills/loom-plan-writer/references/v2-contracts.md, skills/loom-code-review/SKILL.md | signal-and-doctrine.md | starts first
+      harvest-and-cap-tests | loom-software-engineer (sonnet; git-worktree and transcript fixtures a codex unit cannot run) | loom/src/commands/hook/review_harvest_tests.rs, loom/src/verify/review/gate_tests.rs | harvest-and-cap-tests.md | after minor-demotion returns and cargo check passes
+      Contract files (frozen before implementation, never edited by workers): loom/tests/review_severity_contracts.rs,
+      loom/tests/check_timing_rule_contracts.rs, loom/tests/review_cap_agreement_contracts.rs.
+      Codex runs only a compile check and the unit's scoped lib tests (no fixtures); the orchestrator runs each
+      unit's tests after it returns. The integration-verify test that builds a round with parse_review passes
+      only after minor-demotion returns. Every failing test or review finding in code a unit wrote goes to
+      loom-software-engineer (sonnet), never back to codex.
+
+      PLANNED EDITS OF PINNED TESTS. review_harvest_tests.rs REVIEW_ALT severity minor becomes major (used by
+      review_harvest_dedupe_tests.rs and harvest_prefers_the_handback_over_a_disagreeing_final_text);
+      v2_section_tests.rs review_gate_block_carries_block_e_verbatim asserts the new gate sentence instead of
+      "Every finding blocks completion"; report.rs inline tests move unchanged to report_tests.rs. Unchanged and
+      must pass: verify_timing_tests.rs a_worker_out_refuses_every_selection_but_at_base,
+      a_recorded_round_refuses_a_full_check_only, a_scoped_round_does_not_refuse_a_full_check,
+      force_passes_both_refusals; every verify_timing_iv_tests.rs case; loom/tests/check_timing_contracts.rs;
+      gate_tests.rs carried_json (an old minor record still blocks); run_evidence_tests.rs; tests_size.rs;
+      allocation_contract_tests.rs; tests_doctrine_v2.rs; token_optimization_contracts.rs.
+
+      NOT IN THIS STAGE. The writer-guard relaxation for selections, optional contracts, optional
+      integration-verify, the completion review sweep, the integration-verify prefix rewrite, aggregated-wiring
+      rename handling and CodeReviewConfig removal. Run cargo fmt before the final review round. Doc comment
+      lines are added to verify_timing.rs and report.rs, so run the rustdoc check.
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report theirs
+      to you); record a stale-knowledge memory for any knowledge entry that states all-severity blocking or
+      says an unreadable round store refuses nothing; never loom knowledge (implementation stage); never
+      Claude Code auto-memory.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      A review finding marked exactly minor is recorded as a [minor] suggestion and
+      no longer blocks completion; every other severity still blocks. loom check refuses
+      a full run when the review-round store cannot be read instead of allowing it, in
+      standard and integration-verify stages, and a round of only minor suggestions
+      never counts toward the review-round cap.
+    dependencies:
+    - retry-bounds
+    parallel_group: null
+    acceptance:
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib -- verify::review::report
+        verify::review::gate commands::hook::review_harvest commands::verify::timing
+        orchestrator::signals::v2_section orchestrator::signals::tests_size
+        orchestrator::signals::delegation_doctrine_contract_tests orchestrator::signals::tests_doctrine_v2
+        orchestrator::signals::allocation_contract_tests
+      timeout_secs: 1500
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test review_severity_contracts
+        --test check_timing_rule_contracts --test review_cap_agreement_contracts --test
+        check_timing_contracts --test token_optimization_contracts
+      timeout_secs: 1500
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - rg -qF 'cannot be read' loom/src/commands/verify_timing.rs
+    - rg -qF '[minor]' agents/loom-code-reviewer.md
+    - rg -qF '[minor]' skills/loom-orchestration/SKILL.md
+    - rg -qF '[minor]' skills/loom-plan-writer/references/v2-contracts.md
+    - rg -qF '[minor]' skills/loom-code-review/SKILL.md
+    setup: []
+    files:
+    - loom/src/verify/review/report.rs
+    - loom/src/verify/review/report_tests.rs
+    - loom/src/commands/verify_timing.rs
+    - loom/src/commands/verify_timing_tests.rs
+    - loom/src/commands/verify_timing_iv_tests.rs
+    - loom/src/orchestrator/signals/v2_section_review.rs
+    - loom/src/orchestrator/signals/v2_section_tests.rs
+    - loom/src/commands/hook/review_harvest_tests.rs
+    - loom/src/verify/review/gate_tests.rs
+    - agents/loom-code-reviewer.md
+    - skills/loom-orchestration/SKILL.md
+    - skills/loom-plan-writer/references/v2-contracts.md
+    - skills/loom-code-review/SKILL.md
+    - loom/tests/review_severity_contracts.rs
+    - loom/tests/check_timing_rule_contracts.rs
+    - loom/tests/review_cap_agreement_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/verify/review/report_tests.rs
+    - loom/tests/review_severity_contracts.rs
+    - loom/tests/check_timing_rule_contracts.rs
+    - loom/tests/review_cap_agreement_contracts.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/verify/review/report_tests.rs
+      exit_code: 1
+      description: "before the stage: loom/src/verify/review/report_tests.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/verify/review/report_tests.rs
+      exit_code: 0
+      description: "after the stage: loom/src/verify/review/report_tests.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 1800
+    skills:
+    - loom-rust
+    contracts:
+    - id: minor-finding-becomes-a-suggestion
+      file: loom/tests/review_severity_contracts.rs
+      scenario: "parse_review over a loom-review block holding three findings, each with a file, line, claim and scenario: a.rs line 1 severity major, b.rs line 9 severity minor claim b() ignores errors, c.rs line 3 severity ' Minor '. ParsedReview.findings holds only the a.rs finding; suggestions holds two entries whose text starts '[minor] ', carries the claim, and keeps file b.rs line 9 and file c.rs line 3. A Stage s1 (plan_version 2, Standard) in a TempDir work dir with current = fingerprint_from('base', [('a.rs', fn a() {} bytes)]): write_round records round 1 at that fingerprint holding the parsed findings with ids store::finding_id(1, k); gate::check(&stage, work_dir, &current) is Err, its message contains F-1-1 and not the text b() ignores errors. A round 2 at the same fingerprint holding the findings of a block with only the minor finding (none) and resolving F-1-1 makes gate::check Ok."
+      rejects: >-
+        An implementation that keeps the minor finding in the findings list and filters
+        it out in the gate, or one that drops a minor finding without recording a
+        suggestion.
+    - id: unknown-severity-blocks
+      file: loom/tests/review_severity_contracts.rs
+      scenario: "parse_review over one valid finding per severity: absent, empty string, trivial, urgent, critical, major, minor, ' MINOR ' and Minor. The first four give one finding with severity unspecified, critical and major give findings with those severities, and the last three give no finding and one suggestion starting '[minor] '. For each of the first six, a Stage in its own TempDir with a round at one fingerprint holding that finding: gate::check is Err naming the finding id."
+      rejects: >-
+        An implementation that treats every severity other than critical and major as
+        advisory, so an unspecified, empty or unknown severity passes the gate, or one
+        that compares minor case-sensitively without trimming.
+    - id: full-check-timing-fails-closed
+      file: loom/tests/check_timing_rule_contracts.rs
+      scenario: "Fixtures from loom/tests/host_job_fixture build_fixture([true]) run the built loom check stage-a from the stage session; requested means exit 0 and stdout starting Host job: requested (check, ; refused means exit 3 and no .req ticket written. (a) Standard stage, no round: requested. (b) Standard, one unscoped well-formed round recorded: refused, stderr contains a review round is recorded; loom check stage-a --criterion 0 is requested; with --force the full check is requested. (c) Standard, reviews/stage-a/round-1.json holding the single character {: refused, stderr contains cannot be read and --force; --criterion 0 is requested; with --force the full check is requested. (d) IntegrationVerify with plan_version 2 and no round: refused. (e) IntegrationVerify with one unscoped round holding no finding (the harvest of a block whose only finding was minor): requested. (f) IntegrationVerify with one unscoped round holding a major finding: refused, stderr names its id. (g) IntegrationVerify with the invalid round-1.json: refused, stderr contains cannot be read. (h) IntegrationVerify with a clean round and a loom-code-reviewer start row without a stop: refused. (i) Standard stage with no round and a loom-software-engineer start row without a stop: refused, stderr names loom-software-engineer and its agent id, and loom check stage-a --criterion 0 is refused too; IntegrationVerify with a clean round and the same start row: refused, and loom check stage-a --criterion 0 is requested."
+      rejects: >-
+        An implementation that keeps unwrap_or(false) so an unreadable round store lets
+        a second full gate run, lets either integration-verify read fail open, drops the
+        standard round refusal or the integration-verify round, reviewer or finding
+        refusals, takes a lock or creates a directory to read the rounds, or changes which
+        selections a worker out refuses.
+    - id: minor-only-rounds-never-exhaust-the-review-cap
+      file: loom/tests/review_cap_agreement_contracts.rs
+      scenario: "A Stage s1 (plan_version 2, Standard) in a TempDir work dir, current = fingerprint_from('base', [('a.rs', fn a() {} bytes)]). For k in 1..=4, parse_review over a loom-review block whose only finding is b.rs line k with a scenario and severity minor (k=2 written Minor, k=3 written ' minor '), then write_round of round k, well-formed and unscoped at that fingerprint, holding the parsed findings (none), resolved and unresolved. After round 4: load_review_churn(work_dir, 's1', None) gives counted 4, open 0, exhausted() false; store::open_findings is empty; gate::check(&stage, work_dir, &current) is Ok. The same four rounds where round 2's block also holds a major finding a.rs line 1 that no later round resolves: counted 4, open 1, exhausted() true, gate::check is Err naming F-2-1."
+      rejects: >-
+        An implementation that counts a minor suggestion as an open finding, or
+        computes the cap's open count with its own severity filter instead of the gate's
+        open_among, so the cap and the gate disagree.
+    reachable:
+    - symbol: minor_suggestion
+      from: parse_review
+      description: >-
+        a minor finding in a loom-review block is recorded as a [minor] suggestion,
+        never a finding
+    - symbol: rounds_refusal
+      from: request_or_wait
+      description: >-
+        a standard stage's full loom check reads the round store and fails closed on an
+        unreadable one
+    - symbol: unreadable_text
+      from: request_or_wait
+      description: >-
+        an unreadable round store refuses a full check with the read error and --force
+        in both stage kinds
+  - id: subagent-handback
+    name: A recorded SubagentHandback ends the watch with success
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Plan reference: PLAN-loom-priority-fixes, stage subagent-handback. Part 1 of 2: the recognizer, the
+      watch and the classifier. The consumers of the start ledger, the daemon hold-off
+      and the review-harvest fallback are stage subagent-handback-consumers, which depends on this stage.
+      Full design: doc/plans/briefs/loom-priority-fixes/subagent-handback/stage.md.
+
+      BEHAVIOUR TO BUILD
+      1. New loom/src/agent_state/handback.rs, re-exported from agent_state/mod.rs, all pub(crate):
+      is_handback_block(&Value) -> bool and handback_message(&Value) -> Option<String> (moved verbatim from
+      commands/hook/review_transcript.rs, which imports them); handed_back(&[Value]) -> bool;
+      handback_report(&[Value]) -> Option<String>; transcript_handed_back(&Path) -> bool (reads the 512 KiB tail
+      through transcript_tail::read_tail_entries, which becomes pub(super); any I/O error is false).
+      2. handed_back rule: only rows of type assistant or user are conversation rows. Find the LAST assistant row
+      with a tool_use block named SubagentHandback and keep its id; none means false; a handback in a user row
+      never counts. Every later conversation row must be a user row whose content is a non-empty array of only
+      tool_result blocks with that tool_use_id and no is_error true, or an assistant row with no tool_use block;
+      any other later row means false. Nothing after the call means true. handback_report is the message of that
+      call when handed_back holds and the message is not blank, else None.
+      3. commands/subagents/wait/stall.rs detect (signature unchanged): for a ClaudeSubagent identity return
+      Some(WorkerOutcome::Succeeded) when transcript_handed_back(transcript_path), before claude_stall. Doc comments
+      updated, including the outcome_from_index doc in wait/evidence.rs (code unchanged).
+      4. commands/subagents/classify.rs analyze_with_evidence_at_ceiling: state is Done when handed_back(&entries);
+      final_report is handback_report(&entries).or_else(|| final_report_for(state, last)); apply_evidence still runs
+      afterwards. A blank handback message gives Done with no report.
+      5. The waiting doctrine this behaviour makes true (CLAUDE.md.template Rule 6, the orchestration skill's
+      "Checking on subagents" block, three skill references, their pins and size ceilings) is written by stage
+      subagent-handback-consumers, the last stage of this plan that edits those files.
+
+      PUBLIC SURFACE THE CONTRACTS CALL (loom/tests/subagent_handback_wait_contracts.rs, built CLI only):
+      loom subagents watch --worker claude:<agent-id> --timeout N --stall-secs N exit codes 0, 2 and 6.
+      Workers, ownership and briefs under doc/plans/briefs/loom-priority-fixes/subagent-handback/:
+      recognizer (codex sol): handback.rs, mod.rs, transcript_tail.rs, review_transcript.rs, wait/stall.rs,
+      wait/evidence.rs, classify.rs. Brief .../recognizer.md.
+      unit-tests (codex terra, after recognizer): handback_tests.rs, wait/stall_tests.rs, wait/engine_tests.rs,
+      classify_handback_tests.rs. Brief .../unit-tests.md.
+      ORDER: recognizer; unit-tests after recognizer; the main agent compiles
+      (cargo check --lib --tests) and runs the scoped tests; a fix round goes to fresh loom-software-engineer
+      spawns (never back to Codex); then one review round.
+
+      FROZEN CONTRACT FILE (read-only for every worker): loom/tests/subagent_handback_wait_contracts.rs.
+
+      INVARIANTS: a transcript is terminal-by-handback only when its last assistant SubagentHandback call is
+      followed by nothing but its own non-error tool result and tool-free assistant rows; any later user message
+      or assistant tool call makes it non-terminal again and the unchanged stall rules apply; a lifecycle Failed,
+      Cancelled or Succeeded outcome is never checked against the transcript, and a stalled sibling still ends the
+      wait with exit 6 whatever the handed-back worker's age; the watch and the classifier use one rule, so list,
+      harvest and watch never disagree about whether a worker finished; an unreadable, torn or unproven transcript
+      is false, never success.
+
+      REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: handback.rs is the only parser
+      of the SubagentHandback block shape in agent_state and commands/subagents (plan_session/transcript keeps its
+      own planner-side parser); is_handback_block and handback_message are moved not copied;
+      review_harvest_tests.rs passes unchanged; every file in files: is in the diff or was read.
+
+      SURFACES THAT RESTATE THE CHANGED BEHAVIOUR: the waiting doctrine (item 5) belongs to
+      subagent-handback-consumers. Reported, not edited here: doc/loom/knowledge
+      mistakes/subagent-liveness-and-watch.md and patterns/subagent-hierarchy.md describe the pre-fix hung exit.
+
+      MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
+      (implementation stage); NEVER auto-memory. Record a stale-knowledge note for the two knowledge files above.
+
+      ESTIMATE: about 55 minutes on the slowest chain (contract session 10, recognizer 15, unit-tests 10, scoped
+      runs 5, review and fixes 15), 220,000 tokens.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      A Claude worker that handed back through SubagentHandback but whose
+      SubagentStop never arrived is recognised as finished by the owned watch and by subagents
+      list and harvest, instead of exiting 6 as hung.
+    dependencies:
+    - signal-defects
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- agent_state:: commands::subagents::wait:: commands::subagents::classify commands::hook::review_harvest commands::hook::review_transcript"
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test
+        subagent_handback_wait_contracts
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - rg -qF transcript_handed_back loom/src/commands/subagents/wait/stall.rs
+    - rg -qF handback_report loom/src/commands/subagents/classify.rs
+    setup: []
+    files:
+    - loom/src/agent_state/handback.rs
+    - loom/src/agent_state/handback_tests.rs
+    - loom/src/agent_state/mod.rs
+    - loom/src/agent_state/transcript_tail.rs
+    - loom/src/commands/hook/review_transcript.rs
+    - loom/src/commands/subagents/wait/stall.rs
+    - loom/src/commands/subagents/wait/stall_tests.rs
+    - loom/src/commands/subagents/wait/engine_tests.rs
+    - loom/src/commands/subagents/wait/evidence.rs
+    - loom/src/commands/subagents/classify.rs
+    - loom/src/commands/subagents/classify_handback_tests.rs
+    - loom/tests/subagent_handback_wait_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/agent_state/handback.rs
+    - loom/tests/subagent_handback_wait_contracts.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/agent_state/handback.rs
+      exit_code: 1
+      description: "before the stage: loom/src/agent_state/handback.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/agent_state/handback.rs
+      exit_code: 0
+      description: "after the stage: loom/src/agent_state/handback.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: handback-without-stop-ends-in-success
+      file: loom/tests/subagent_handback_wait_contracts.rs
+      scenario: >-
+        one Claude worker whose agent transcript copies rows 11 to 14 of the fixture
+        loom/tests/fixtures/plan_session/transcripts/p1-resume-agent-1.jsonl (api-request,
+        assistant tool_use SubagentHandback, user tool_result, attachment), file mtime
+        one hour old, a SubagentStart row and no SubagentStop row; loom subagents watch
+        --worker claude:<agent> --timeout 20 --stall-secs 1; reads the terminal event
+      rejects: >-
+        an implementation that recognises the handback only when it is the last row
+        (the trailing tool result and bookkeeping rows hide it), one that keeps requiring
+        SubagentStop, or one that still exits 6 once the transcript is older than the stall
+        budget
+    - id: handback-with-stalled-sibling-exits-6
+      file: loom/tests/subagent_handback_wait_contracts.rs
+      scenario: >-
+        worker-a as above (handed back, old) beside worker-b whose transcript ends on
+        an old assistant text row with no handback; watch both with --stall-secs 1; reads
+        exit code and terminal detail
+      rejects: "a recogniser that marks the whole wait successful, or that lets a handed-back worker hide a stalled sibling: the exit must be 6 and the detail must name claude:worker-b and not claude:worker-a"
+    - id: handback-then-resume-is-not-terminal
+      file: loom/tests/subagent_handback_wait_contracts.rs
+      scenario: >-
+        the handed-back transcript of the first contract, then a user text row (a
+        resume message) appended with a fresh mtime; watch with --stall-secs 7200 --timeout 2
+      rejects: "treating any handback ever recorded as terminal: the exit must be 2 (deadline), not 0"
+    reachable:
+    - symbol: transcript_handed_back
+      from: outcome_from_index
+      description: the watch asks the recognizer for every worker the lifecycle index calls Active
+    - symbol: handback_report
+      from: analyze_with_evidence_at_ceiling
+      description: subagents list and harvest read a handed-back worker as done with its report
+    - symbol: is_handback_block
+      from: reviewer_review
+      description: the reviewer harvest uses the one shared block parser after the move
+  - id: dead-hooks-removal
+    name: >-
+      Delete the invisible hooks and loom context; make skill-trigger.sh cheap and
+      precise (Option B)
+    description: |
+      README HAND-OVER: this stage does not edit README.md (twelve stages change README sentences, so
+      knowledge-distill is the one README writer). Every README sentence named below or in a worker brief is
+      left unedited here; the worker reports it, and knowledge-distill applies it against the merged tree.
+
+      Implement proposal Section 2 item 8, item 11 (apply_patch post part), 6.3 items 1-4, the loom
+      context removal of the cli-consolidation design, and Option B of report 5.5 for
+      skill-trigger.sh (gated subprocesses and the ordering defect of bug #10, single words score 1,
+      the trigger purge, the one-line hint with the installed path). Full design, the table of sentences made false, the counts recomputed from HEAD
+      and the planned edits of every pinned test are in
+      doc/plans/briefs/loom-priority-fixes/dead-hooks-removal/stage.md; read it first.
+
+      OWNER DECISION: the skills mechanism stays whole. Every skill, the loom-skills loader, the
+      loom-skill-catalog root, skill-trigger.sh, _skill_tokens.py, _bounded_input.py, the keyword
+      index (loom/src/skills/keyword_index*), loom skill-index, loom hook project-types and the
+      capsule's Python interpreter wrapping stay, with their registrations and tests. Claude and Codex
+      UserPromptSubmit keep their two handlers each. Nothing here relaxes a guard: prefer-modern-tools,
+      poll-guard, subagent-verify-guard, no-preexisting-failures.sh and read-guard.sh stay registered
+      and untouched, so PRE_TOOL_HOOKS keeps 42 rows and the built-in guard names keep 10.
+
+      Decisions (settled):
+      1. Registrations. Claude Stop keeps only loom-relay-stop.sh; UserPromptSubmit is unchanged
+         (skill-trigger.sh, user-prompt-context.sh). Codex: the PostToolUse entry
+         (codex-apply-patch.sh post) is deleted, and merge_hooks drops an event key that this merge
+         emptied (never a user's own array); UserPromptSubmit keeps its two handlers. Stale installed
+         registrations leave by the existing path-prefix ownership; no ownership.rs edit.
+      2. Install prunes RETIRED_HOOK_ASSETS (commit-guard.sh, learning-validator.sh) from the hooks
+         directory of both agents: exact names only, a regular file or a symlink (unlinked as a link),
+         never a directory, never a name of LOOM_HOOKS. skill-keywords.json is a live file and stays.
+      3. loom hook idle-stop blocks a Contract session of an Executing stage that names it, while no
+         freeze record exists (an unreadable record counts as frozen), with two reason texts (plain
+         and freeze-refused), through the same marker, lock, budget (MAX_IDLE_STOP_BLOCKS) and
+         once-per-tool-call rule as a stage session. StopFacts, decide and the frozen
+         idle_stop_contract_tests.rs keep their signatures. Precondition checked: the contract writer
+         is the stage's session on an Executing stage (status/attention_model.rs is_contract_phase,
+         stage_service/contracts.rs admit).
+      4. HookEvent::Stop leaves the enum (7 session events); hooks/events.rs and its other writers stay.
+      5. loom context goes (commands/context/, Commands::Context, ContextCommands, dispatch_context, the
+         "context" entries of main.rs). loom skill-index and loom hook project-types stay.
+      6. post-tool-use.sh loses _loom_bash_output_notice and remind_memory_capture.
+      7. skill-trigger.sh main() (bug #10, Option B (i)): return right after the keyword scoring when
+         no skill has a hit, so loom hook project-types is not spawned; return right after _rank when
+         nothing qualifies, so no _read_discipline.sh subprocess runs; _ledger_path also catches
+         ValueError (a UnicodeDecodeError from text=True on a non-UTF-8 path), so any failed lookup
+         means "no ledger" and the suggestion is still printed. Proved by the new
+         loom-hooks/tests/skill-trigger-ledger-order.sh (stub _read_discipline.sh and stub LOOM_BIN
+         each touch a marker; fails at HEAD on both subprocesses and on the bad-path case, fixture
+         index key "fixture phrase"), and skill-trigger-forward.sh moves its fixture to the same key.
+      8. scripts/check-hook-syntax.sh also fails when run-all.sh names a missing test file; its Python
+         handling stays (skill-trigger.sh is still a Python hook).
+      9. Trigger precision and the one-line hint (Option B (ii) to (iv)). The rule lives in
+         skill-trigger.sh and the skills' trigger frontmatter; _skill_tokens.py, keyword_index.rs and
+         the skill-keywords.json format are unchanged (the generator knows no weights or markers).
+         Scoring: _score_keywords weighs 2 only for a phrase (a token with a space) and 1 for every
+         single word whatever it matches. Qualification in _rank: keyword_scores >= MIN_SCORE (a
+         phrase hit or two independent single-word hits), or _name_hit_with_own_marker(name, matched):
+         the skill has its own repo:<kind> entry in matched and a non-repo: matched token satisfies
+         _is_name_match(token, name) (docker beside a Dockerfile, markers.rs kind docker). A marker
+         alone, another skill's marker, and a stopword plus a marker never qualify. Output:
+         _render_one(skill, matched, roots) returns
+         '  - <skill> (matched: <up to four keywords and repo markers>) -- <installed SKILL.md path as a JSON string>'
+         for Claude and Codex, or None when no SKILL.md is found; _render keeps the pinned header line.
+         Deleted: the Codex 'read ... in full' and 'if the task touches' forms,
+         _has_high_confidence_keyword_match, _repo_kind, _parse_description and the description in the
+         line, the catalogued flag of _locate_skill_md (it returns the path or None), the
+         Skill(skill="loom-skills", args=...) loader line, the 'All catalogued matches at once' line,
+         the /<skill> slash form, and the keyword_scores parameter of the render functions. Purge: the
+         193 exact single-word entries listed below are deleted from the triggers YAML list of the
+         named skill (a list item equal to the word, ignoring case and quotes; phrases containing the
+         word, trigger-keywords and keywords stay; every one of the 52 skills keeps at least nine
+         keys). Grounded on the real index (loom skill-index over a temp HOME with copies of
+         skills/*/SKILL.md: 1,726 keys before, 1,567 after). Domain words stay. The list (file: words):
+           skills/loom-accessibility/SKILL.md: focus, role
+           skills/loom-api-design/SKILL.md: patch, post, put, resource, rest, route
+           skills/loom-argocd/SKILL.md: application, declarative, rollback
+           skills/loom-caching/SKILL.md: caching
+           skills/loom-ci-cd/SKILL.md: action, artifact, deployment, pipeline, release, rollback, runner
+           skills/loom-code-migration/SKILL.md: modernize, rollback, upgrade
+           skills/loom-code-review/SKILL.md: approve, feedback, suggestion
+           skills/loom-concurrency/SKILL.md: channel, join, parallel, queue, select
+           skills/loom-crossplane/SKILL.md: claim, composition, provider
+           skills/loom-dart/SKILL.md: isolate, provider
+           skills/loom-data-validation/SKILL.md: encode, escape, schema, validate
+           skills/loom-data-visualization/SKILL.md: analytics, chart, dashboard, plot
+           skills/loom-database-design/SKILL.md: column, constraint, index, relationship, schema, table
+           skills/loom-debugging/SKILL.md: broken, diagnose, diagnosis, failing, investigate, regression, unexpected, why
+           skills/loom-dependency-scan/SKILL.md: safety
+           skills/loom-diagramming/SKILL.md: chart, diagram, draw, flow
+           skills/loom-docker/SKILL.md: cache, environment, network, orchestration, port, tag
+           skills/loom-documentation/SKILL.md: documentation, guide, reference, tutorial
+           skills/loom-elixir/SKILL.md: ex, hex, mix
+           skills/loom-error-handling/SKILL.md: catch, fallback, raise, recover, retry, throw, try
+           skills/loom-event-driven/SKILL.md: message, orchestration
+           skills/loom-feature-flags/SKILL.md: experiment, split
+           skills/loom-fluxcd/SKILL.md: flux
+           skills/loom-frontend-design/SKILL.md: redesign, restyle, styling
+           skills/loom-git-workflow/SKILL.md: branch, checkout, clone, commit, conflict, fetch, history, merge, remote, reset, revert, switch
+           skills/loom-grafana/SKILL.md: dashboard, panel, row, table, template, variable
+           skills/loom-i18n/SKILL.md: glossary, language, translate, translation
+           skills/loom-istio/SKILL.md: retry
+           skills/loom-java/SKILL.md: optional, record
+           skills/loom-kotlin/SKILL.md: flow
+           skills/loom-kubernetes/SKILL.md: deployment, secret, service
+           skills/loom-kustomize/SKILL.md: base, component, patch, replacement
+           skills/loom-logging-observability/SKILL.md: fatal, logging, metrics, trace, warn
+           skills/loom-model-evaluation/SKILL.md: accuracy, metrics, precision, recall
+           skills/loom-performance-testing/SKILL.md: bottleneck
+           skills/loom-prometheus/SKILL.md: alert, counter, label, summary, target
+           skills/loom-prompt-engineering/SKILL.md: reasoning
+           skills/loom-python/SKILL.md: black
+           skills/loom-react/SKILL.md: component, performance, render
+           skills/loom-refactoring/SKILL.md: dry, extract, merge, modernize, refactor, rename, reorganize, rewrite, simplify, solid, split
+           skills/loom-rust/SKILL.md: derive, string
+           skills/loom-scala/SKILL.md: extension, given, implicit
+           skills/loom-search/SKILL.md: filtering, query, search
+           skills/loom-security-scan/SKILL.md: safety
+           skills/loom-serialization/SKILL.md: schema
+           skills/loom-sql-optimization/SKILL.md: analyze, explain, index, statistics
+           skills/loom-technical-writing/SKILL.md: clarity, concise, documentation, guide, tone, tutorial, voice
+           skills/loom-terraform/SKILL.md: apply, cloud, destroy, import, module, provider, resource, variable
+           skills/loom-testing/SKILL.md: coverage, expect, fake, regression, spec, testing
+           skills/loom-threat-model/SKILL.md: mitigation, stride
+           skills/loom-webhooks/SKILL.md: retry
+           skills/loom-wiring-test/SKILL.md: wiring
+         Measured: of the 12 prompts of report 5.5, 7 print nothing (2 at HEAD); five still name a
+         skill (exponential backoff, clean up plus unused imports, structured logging, state machine,
+         git plus rebase): phrases keep weight 2. Pinned tests this breaks by design are edited by
+         pin-convergence-integration (and skill-trigger-forward.sh by shell-hooks); see stage.md.
+      CLAUDE.md.template is not edited: its Rule 7 sentence about the prompt-submit hook stays true.
+
+      Not in this stage: no guard relaxation, no read-gate change, no tier-aware edit advisory, no
+      LOOM_SESSION_MODEL, no RETIRED_GUARD_NAMES, no change to the index generator, the index format or
+      the catalog layout; the trigger hook and the 52 trigger lists change only as decisions 7 and 9 say.
+      codex-apply-patch.sh and its test stay untouched (the post branch stays).
+      loom/maintainability-baseline.txt is not edited: no ledgered function is touched; if the
+      maintainability test names a stale row, report it, do not hand-edit.
+
+      INVARIANTS: a retired script's installed registration is removed by script ownership on both the
+      Claude and Codex install paths, and the user's own handlers, rules and events (including an
+      empty array they wrote) survive; install removes only the exact names in RETIRED_HOOK_ASSETS,
+      never a name of LOOM_HOOKS, never a directory, a symlink only as a link; idle-stop blocks a
+      contract writer only while no freeze record exists, never when the record cannot be read, at
+      most MAX_IDLE_STOP_BLOCKS times under the same marker as a stage session and once per
+      heartbeat; a stage session's idle-stop behaviour is exactly what it is at HEAD; no hook under
+      loom-hooks/ asks a session to record memory after a commit; skill-trigger.sh qualifies a skill
+      only on a phrase hit, two independent single-word hits, or one name-matching hit beside that
+      skill's own repository marker (a single word alone and a marker alone never qualify, another
+      skill's marker never counts), spawns loom hook project-types only after a keyword hit and the
+      ledger lookup only after a skill qualifies, prints one line per qualifying skill naming its
+      installed SKILL.md path and never the words 'in full', a loader call or a combined-args line, and
+      never exits non-zero or drops its suggestion because the ledger lookup failed; the trigger purge
+      removes only exact single-word entries from the triggers list of the 52 named skills, never a
+      phrase, a domain word or another field.
+
+      Frozen contracts (written first by the contract session, never edited by a worker; briefs list
+      them): loom/tests/dead_hooks_install_contracts.rs (public API install_codex_hooks_to,
+      install_loom_hooks_to, ensure_loom_permissions_to from loom::fs::permissions, tempdir roots, no
+      HOME), loom/tests/idle_stop_writer_contracts.rs (built binary, CARGO_BIN_EXE_loom, subcommand
+      hook idle-stop, env LOOM_STAGE_ID, LOOM_SESSION_ID, LOOM_WORK_DIR, LOOM_SCRATCH_DIR, a Stop
+      payload on stdin, stage and session fixtures built with the same public functions the unit
+      fixture StopFixture in loom/src/commands/hook/idle_stop_tests.rs uses) and
+      loom/tests/removed_commands_contracts.rs (built binary, clap parse) and
+      loom/tests/skill_trigger_precision_contracts.rs (the REAL index built from the repository's
+      skills/ with loom::skills::keyword_index::execute_in_agent_dir, HOOK_SKILL_TRIGGER and the
+      token and bounded-input constants installed into a temp HOME, python3, LOOM_BIN set to
+      CARGO_BIN_EXE_loom; it skips with a printed reason only when python3 is absent). It needs the
+      compiled library and the purged skills, so the main agent runs it after phase 1, while phase 2
+      runs, not the shell-hooks worker.
+
+      Workers (briefs in doc/plans/briefs/loom-priority-fixes/dead-hooks-removal/; codex rows are
+      one concern each, disjoint files, no git, no .loom, 1500 s cap; the Codex brief quotes every
+      rule it needs). Phase 1, together: registry-core, idle-stop-writer, context-removal,
+      trigger-purge-1..4, shell-hooks. Phase 2, after the main agent compiles and the phase 1 rows return:
+      pin-convergence and pin-convergence-integration, in parallel; the main agent runs the
+      skill_trigger_precision_contracts test while they work.
+      - registry-core | codex terra | loom/src/fs/permissions/hooks/config.rs, hooks.rs, codex_hooks.rs, constants.rs, settings.rs, loom/src/hooks/config.rs, loom/src/hooks/mod.rs, two script deletions | registry-core.md
+      - idle-stop-writer | codex sol | loom/src/commands/hook/idle_stop.rs, idle_stop_writer.rs, idle_stop_tests.rs, loom/src/verify/contracts/refusal.rs | idle-stop-writer.md
+      - context-removal | codex terra | loom/src/commands/context/ (deleted), loom/src/commands/mod.rs, loom/src/cli/types.rs, types_ops.rs, dispatch.rs, loom/src/main.rs, loom/src/orchestrator/terminal/launch/wrapper.rs (doc) | context-removal.md
+      - trigger-purge-1 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-1.md
+      - trigger-purge-2 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-2.md
+      - trigger-purge-3 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-3.md
+      - trigger-purge-4 | codex terra (a settled list of exact line deletions) | 13 of the 52 skills/loom-*/SKILL.md files of decision 9, field triggers | trigger-purge-4.md
+      - shell-hooks | loom-software-engineer (proof is running the hook scripts) | loom-hooks/post-tool-use.sh, loom-hooks/skill-trigger.sh (decisions 7 and 9), the new skill-trigger-ledger-order.sh, skill-trigger-forward.sh and the shell files of stage.md | shell-hooks.md
+      - pin-convergence | loom-software-engineer (fixture-backed count pins across many unit tests) | the pinned Rust unit tests of stage.md, excluding the integration files | pin-convergence.md
+      - pin-convergence-integration | loom-software-engineer (integration tests that install into isolated HOME directories converge only by running them) | the integration test files (the five hooks_skill_trigger and hooks_skill_project pins included) and phantom_merge support of stage.md | pin-convergence-integration.md
+      After each row returns, run the acceptance commands that its files cover; fix failures with a
+      fresh loom-software-engineer worker, never with Codex.
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
+      theirs to you); never loom knowledge (implementation stage). Stale knowledge goes in a
+      stale-knowledge memory note: architecture/hook-system.md, architecture/contract-phase.md,
+      architecture/codex-plugin.md, entry-points/hooks.md, entry-points/cli-and-plan-pipeline.md,
+      conventions/plan-yaml-and-hooks.md, concerns/code-quality-and-hook-debt.md and
+      patterns/security-sandbox-and-hooks.md wherever they name a removed hook, notice or loom
+      context, and architecture/skill-catalog.md and architecture/hook-system.md where they describe the skill-trigger ledger order, the scoring of single-word name matches, the loader hint, the combined catalogued line or the Codex read-in-full form (Option B).
+      Never Claude Code auto-memory.
+
+      ORDER IN THE PLAN: after brittle-checks (skills/loom-wiring-test/SKILL.md) and
+      minor-findings-and-check-timing (skills/loom-code-review/SKILL.md), and after tmux-and-hook-preflight (both edit the preflight hook-registration and
+      hook-argument tests).
+
+      Use parallel subagents and skills to maximize performance.
+    summary: "Removes commit-guard.sh, learning-validator.sh, the two invisible post-tool-use notices, the dead Codex apply_patch PostToolUse registration and loom context. The one real check of commit-guard.sh, a contract writer stopping before its freeze, moves into loom hook idle-stop as a block. Installed registrations and retired script files are cleaned on install. The skills mechanism stays whole and skill-trigger.sh follows Option B of report 5.5: it spawns project-types only after a keyword hit and the ledger lookup only after a skill qualifies, a failed lookup no longer suppresses a match (bug #10), a single word never qualifies a skill by itself (a phrase, two independent hits, or one name hit beside the skill's own repository marker do), 193 everyday single-word triggers leave 52 skills, and the hint is one line per skill with its SKILL.md path."
+    dependencies:
+    - tmux-and-hook-preflight
+    - brittle-checks
+    - minor-findings-and-check-timing
+    parallel_group: null
+    acceptance:
+    - test ! -e loom-hooks/commit-guard.sh
+    - test ! -e loom-hooks/learning-validator.sh
+    - test ! -e loom/src/commands/context/mod.rs
+    - test ! -e loom/tests/integration/hooks_commit_guard.rs
+    - test ! -e loom-hooks/tests/commit-guard-contract-session.sh
+    - test ! -e loom-hooks/tests/post-tool-use-large-output-notice.sh
+    - test ! -e loom-hooks/tests/post-tool-use-commit-reminder-tokenized.sh
+    - >-
+      test -e loom-hooks/skill-trigger.sh && test -e loom-hooks/_skill_tokens.py &&
+      test -e loom/src/skills/keyword_index.rs && test -e
+      loom/src/commands/skill_index.rs && test -e loom/src/commands/hook/project_types.rs
+    - "! rg -q -e remind_memory_capture -e 'POST-COMMIT REMINDER' -e _loom_bash_output_notice loom-hooks"
+    - >-
+      rg -q 'RETIRED_HOOK_ASSETS' loom/src/fs/permissions/constants.rs
+      loom/src/fs/permissions/hooks.rs
+    - bash scripts/check-hook-syntax.sh
+    - "! rg -q -x -i -e '  - (search|testing|documentation|caching|logging|refactor|diagram|draw|retry|conflict|wiring|flux)' skills -g SKILL.md"
+    - bash loom-hooks/tests/skill-trigger-ledger-order.sh
+    - bash loom-hooks/tests/skill-trigger-forward.sh
+    - bash loom-hooks/tests/post-tool-use-main-edit-advisory.sh
+    - bash loom-hooks/tests/post-tool-use-empty-output.sh
+    - bash loom-hooks/tests/post-tool-use-tool-event.sh
+    - bash loom-hooks/tests/post-tool-use-ceiling-warn-once.sh
+    - bash loom-hooks/tests/loom-relay-stop.sh
+    - bash loom-hooks/tests/stage-terminal-guard.sh
+    - bash loom-hooks/tests/codex-apply-patch.sh
+    - bash loom-hooks/tests/bounded-stdin.sh
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- fs::permissions:: hooks::tests commands::hook:: orchestrator::terminal::launch:: orchestrator::signals::tests_commit_timing sandbox::config::preflight:: skills:: assets:: cli:: fs::append_contract_tests"
+      timeout_secs: 1200
+    - cargo test --manifest-path loom/Cargo.toml --bin loom
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test dead_hooks_install_contracts
+        --test idle_stop_writer_contracts --test removed_commands_contracts --test
+        skill_trigger_precision_contracts --test hook_payload_guard_contracts
+      timeout_secs: 900
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test integration -- home_isolation
+        hooks_ binary_spawn_guard
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test phantom_merge
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/fs/permissions/hooks/config.rs
+    - loom/src/fs/permissions/hooks.rs
+    - loom/src/fs/permissions/codex_hooks.rs
+    - loom/src/fs/permissions/constants.rs
+    - loom/src/fs/permissions/settings.rs
+    - loom/src/fs/permissions/hooks/registration_tests.rs
+    - loom/src/fs/permissions/codex_hooks_tests.rs
+    - loom/src/fs/permissions/tests/hooks_tests.rs
+    - loom/src/fs/permissions/tests/settings_tests.rs
+    - loom/src/fs/permissions/tests/install_tests.rs
+    - loom/src/fs/permissions/drift/tests.rs
+    - loom/src/fs/append_contract_tests.rs
+    - loom/src/hooks/config.rs
+    - loom/src/hooks/mod.rs
+    - loom/src/hooks/tests.rs
+    - loom/src/commands/hook/idle_stop.rs
+    - loom/src/commands/hook/idle_stop_writer.rs
+    - loom/src/commands/hook/idle_stop_tests.rs
+    - loom/src/verify/contracts/refusal.rs
+    - loom/src/commands/mod.rs
+    - loom/src/commands/context/mod.rs
+    - loom/src/commands/context/record_edit.rs
+    - loom/src/commands/context/tests_record_edit.rs
+    - loom/src/cli/types.rs
+    - loom/src/cli/types_ops.rs
+    - loom/src/cli/dispatch.rs
+    - loom/src/main.rs
+    - loom/src/assets/tests.rs
+    - loom/src/orchestrator/terminal/launch/wrapper.rs
+    - loom/src/orchestrator/terminal/launch/tests_capsule_contents.rs
+    - loom/src/orchestrator/signals/tests_commit_timing.rs
+    - loom/src/sandbox/config/preflight/tests_hook_registrations.rs
+    - loom/src/sandbox/config/preflight/tests_hook_arguments.rs
+    - loom/tests/integration/mod.rs
+    - loom/tests/integration/home_isolation.rs
+    - loom/tests/integration/hooks_commit_guard.rs
+    - loom/tests/integration/hooks_skill_trigger.rs
+    - loom/tests/integration/hooks_skill_trigger_codex.rs
+    - loom/tests/integration/hooks_skill_trigger_evidence.rs
+    - loom/tests/integration/hooks_skill_trigger_fixture.rs
+    - loom/tests/integration/hooks_skill_project.rs
+    - loom/tests/phantom_merge/support.rs
+    - loom/tests/dead_hooks_install_contracts.rs
+    - loom/tests/idle_stop_writer_contracts.rs
+    - loom/tests/removed_commands_contracts.rs
+    - loom/tests/skill_trigger_precision_contracts.rs
+    - loom-hooks/commit-guard.sh
+    - loom-hooks/learning-validator.sh
+    - loom-hooks/skill-trigger.sh
+    - loom-hooks/post-tool-use.sh
+    - loom-hooks/_common.sh
+    - loom-hooks/stage-terminal-guard.sh
+    - loom-hooks/tests/run-all.sh
+    - loom-hooks/tests/worktree-guards-inherited-env.sh
+    - loom-hooks/tests/commit-guard-contract-session.sh
+    - loom-hooks/tests/commit-guard-memory-reminder.sh
+    - loom-hooks/tests/commit-guard-nested-worktree.sh
+    - loom-hooks/tests/commit-guard-sigpipe-many-dirty-files.sh
+    - loom-hooks/tests/learning-validator-stage-journal.sh
+    - loom-hooks/tests/skill-trigger-ledger-order.sh
+    - loom-hooks/tests/skill-trigger-forward.sh
+    - loom-hooks/tests/post-tool-use-large-output-notice.sh
+    - loom-hooks/tests/post-tool-use-commit-reminder-tokenized.sh
+    - scripts/check-hook-syntax.sh
+    - skills/loom-accessibility/SKILL.md
+    - skills/loom-api-design/SKILL.md
+    - skills/loom-argocd/SKILL.md
+    - skills/loom-caching/SKILL.md
+    - skills/loom-ci-cd/SKILL.md
+    - skills/loom-code-migration/SKILL.md
+    - skills/loom-code-review/SKILL.md
+    - skills/loom-concurrency/SKILL.md
+    - skills/loom-crossplane/SKILL.md
+    - skills/loom-dart/SKILL.md
+    - skills/loom-data-validation/SKILL.md
+    - skills/loom-data-visualization/SKILL.md
+    - skills/loom-database-design/SKILL.md
+    - skills/loom-debugging/SKILL.md
+    - skills/loom-dependency-scan/SKILL.md
+    - skills/loom-diagramming/SKILL.md
+    - skills/loom-docker/SKILL.md
+    - skills/loom-documentation/SKILL.md
+    - skills/loom-elixir/SKILL.md
+    - skills/loom-error-handling/SKILL.md
+    - skills/loom-event-driven/SKILL.md
+    - skills/loom-feature-flags/SKILL.md
+    - skills/loom-fluxcd/SKILL.md
+    - skills/loom-frontend-design/SKILL.md
+    - skills/loom-git-workflow/SKILL.md
+    - skills/loom-grafana/SKILL.md
+    - skills/loom-i18n/SKILL.md
+    - skills/loom-istio/SKILL.md
+    - skills/loom-java/SKILL.md
+    - skills/loom-kotlin/SKILL.md
+    - skills/loom-kubernetes/SKILL.md
+    - skills/loom-kustomize/SKILL.md
+    - skills/loom-logging-observability/SKILL.md
+    - skills/loom-model-evaluation/SKILL.md
+    - skills/loom-performance-testing/SKILL.md
+    - skills/loom-prometheus/SKILL.md
+    - skills/loom-prompt-engineering/SKILL.md
+    - skills/loom-python/SKILL.md
+    - skills/loom-react/SKILL.md
+    - skills/loom-refactoring/SKILL.md
+    - skills/loom-rust/SKILL.md
+    - skills/loom-scala/SKILL.md
+    - skills/loom-search/SKILL.md
+    - skills/loom-security-scan/SKILL.md
+    - skills/loom-serialization/SKILL.md
+    - skills/loom-sql-optimization/SKILL.md
+    - skills/loom-technical-writing/SKILL.md
+    - skills/loom-terraform/SKILL.md
+    - skills/loom-testing/SKILL.md
+    - skills/loom-threat-model/SKILL.md
+    - skills/loom-webhooks/SKILL.md
+    - skills/loom-wiring-test/SKILL.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/commands/hook/idle_stop_writer.rs
+    - loom-hooks/tests/skill-trigger-ledger-order.sh
+    wiring:
+    - source: loom/src/fs/permissions/hooks.rs
+      pattern: RETIRED_HOOK_ASSETS
+      description: install_loom_hooks_to prunes the retired names for both agents
+      literal: true
+    - source: loom-hooks/tests/run-all.sh
+      pattern: skill-trigger-ledger-order.sh
+      description: the hook suite runs the ordering test
+      literal: true
+    before_stage:
+    - command: test -e loom-hooks/commit-guard.sh
+      exit_code: 0
+      description: "before the stage: loom-hooks/commit-guard.sh exists"
+    after_stage:
+    - command: test -e loom-hooks/commit-guard.sh
+      exit_code: 1
+      description: "after the stage: loom-hooks/commit-guard.sh is deleted"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: retired-registrations-leave-on-install
+      file: loom/tests/dead_hooks_install_contracts.rs
+      scenario: "Codex root <tmp>/codex with hooks.json holding PreToolUse ^Bash$ with a user handler /custom/check.sh, UserPromptSubmit with the handlers <tmp>/codex/hooks/loom/skill-trigger.sh --codex and a user handler /custom/prompt.sh, and PostToolUse ^apply_patch$ with <tmp>/codex/hooks/loom/codex-apply-patch.sh post; install_codex_hooks_to(<tmp>/codex) then reads back hooks.json: no command anywhere names commit-guard, learning-validator or 'codex-apply-patch.sh post'; the PostToolUse key is absent; /custom/check.sh and /custom/prompt.sh appear once each; UserPromptSubmit holds skill-trigger.sh --codex once and user-prompt-context.sh once; the seven Bash handlers and both apply_patch PreToolUse handlers are present; a second install leaves hooks.json byte-identical. Second root: the same file with an extra PostToolUse ^Write$ handler /opt/team/after.sh; the PostToolUse key stays holding only that rule. Claude side: a settings map with Stop entries <hooks>/commit-guard.sh, <hooks>/learning-validator.sh and a foreign /usr/local/bin/mine.sh, and UserPromptSubmit <hooks>/skill-trigger.sh, passed through ensure_loom_permissions_to(<tmp>/repo, Some(<hooks>)): Stop holds loom-relay-stop.sh once plus the foreign handler; UserPromptSubmit holds skill-trigger.sh once and user-prompt-context.sh once; no command names a retired script."
+      rejects: >-
+        Registrations of the deleted scripts left in settings.json or hooks.json after
+        upgrade (each runs on every Stop and fails or does nothing forever), an emptied
+        Codex PostToolUse key left behind, an ownership rule that also strips the user's
+        own handlers, and a removal that also drops the live skill-trigger.sh registration.
+    - id: retired-hook-files-are-pruned-and-only-those
+      file: loom/tests/dead_hooks_install_contracts.rs
+      scenario: "Hooks directory <tmp>/a/hooks/loom holding commit-guard.sh as a regular file, learning-validator.sh as a symlink to <tmp>/outside/target.txt, skill-keywords.json, and the user's own my-hook.sh and notes.txt. install_loom_hooks_to(<tmp>/a/hooks/loom) returns LOOM_HOOKS.len(); afterwards commit-guard.sh and the symlink are gone, <tmp>/outside/target.txt still exists with its content, skill-keywords.json, my-hook.sh and notes.txt are untouched, every shipped script (skill-trigger.sh among them) is present and executable, and a second install returns the same count and changes nothing. Second directory <tmp>/b/hooks/loom where commit-guard.sh is a directory holding keep.txt: install leaves the directory and keep.txt untouched."
+      rejects: >-
+        A prune that clears the hooks directory or matches by pattern (deleting the
+        user's files or the live keyword index), follows a symlink and deletes its target,
+        removes a directory, or changes the count install reports.
+    - id: contract-writer-stop-blocks-until-freeze
+      file: loom/tests/idle_stop_writer_contracts.rs
+      scenario: >-
+        Built loom hook idle-stop with a work dir holding stage s1 (Executing, session
+        sess-1), session sess-1 of type Contract and a heartbeat, no children, no host
+        job, a scratch dir named sess-1 with mode 0700 under a parent directory, and a Stop
+        payload on stdin. First call prints one JSON object with decision block whose
+        reason names 'loom stage contracts freeze s1', 'do not commit' and 'loom stage
+        block s1'. After a new heartbeat timestamp a second call blocks again and a third;
+        the fourth after another heartbeat prints nothing (budget of three). A call with no
+        new heartbeat since a block prints nothing. With contracts/s1/freeze.json
+        written as a valid freeze record the call prints nothing; with that file holding
+        invalid JSON it prints nothing; with contract-freeze-refused.txt in the session's
+        scratch directory the block reason says the freeze was refused and to rerun it with
+        the same flags. The same fixture with session type Stage still blocks with the
+        stage-session reason (no mention of freeze), and with session type Merge prints
+        nothing.
+      rejects: >-
+        Blocking every contract stop without reading the freeze (the writer is trapped
+        after it printed froze the contracts), treating an unreadable freeze record as
+        not frozen, a second marker or budget for writers, and a change to the
+        stage-session reason.
+    - id: removed-commands-are-unknown
+      file: loom/tests/removed_commands_contracts.rs
+      scenario: >-
+        The built loom binary run with 'context record-edit --stage s1 --path a.rs'
+        exits non-zero with a clap usage error on stderr (unrecognized subcommand); 'hook
+        idle-stop --help', 'knowledge context --help', 'skill-index --help' and 'hook
+        project-types --help' exit 0 as the controls.
+      rejects: >-
+        A removal that deletes the implementation but leaves the context variant
+        parsing, or that also removes knowledge context, loom skill-index or loom hook
+        project-types.
+    - id: single-word-alone-stays-silent
+      file: loom/tests/skill_trigger_precision_contracts.rs
+      scenario: "The REAL index built from the repository skills/ into temp agent dirs for .claude and .codex (loom::skills::keyword_index::execute_in_agent_dir over copies of skills/*/SKILL.md in each loom-skill-catalog), the hook installed from HOOK_SKILL_TRIGGER with HOOK_SKILL_TOKENS and HOOK_BOUNDED_INPUT, run as python3 on a UserPromptSubmit payload in an empty checkout with LOOM_BIN set to CARGO_BIN_EXE_loom; skipped with a printed reason only when python3 is absent. Each of the prompts search, testing, documentation, caching, logging, refactor, diagram, draw, retry, conflict, wiring, flux (one word each) prints nothing, and so do these groups of purged words of one skill: 'search query filtering', 'refactor rename extract', 'logging trace warn', 'documentation guide tutorial', 'draw diagram flow', 'commit branch merge', 'testing expect coverage', the lone domain names kubernetes and docker (no Dockerfile in the checkout), and the report 5.5 prompts 'search the codebase for where stage status transitions happen', 'refactor the signal formatter to reduce duplication', 'check why the caching layer is returning stale entries', 'update the documentation for the new CLI flag', 'write unit testing helpers for the parser module'. With --codex (index of the .codex dir) none prints a line."
+      rejects: >-
+        A hook that keeps weight 2 for single-word name matches (search, testing,
+        kubernetes and docker fire alone), a purge that missed a word (its group prompt
+        reaches two hits and fires), and a rule that lets a domain name solo-qualify.
+    - id: phrase-two-hits-or-marker-qualify
+      file: loom/tests/skill_trigger_precision_contracts.rs
+      scenario: "Same harness. Each prompt names the expected skill on exactly one line holding its installed SKILL.md path: 'add structured logging when a worker exits unexpectedly' (loom-logging-observability, phrase), 'draw a sequence diagram of the state machine' (loom-diagramming, phrases state machine and sequence diagram), 'git rebase conflict' (loom-git-workflow, two single-word hits git and rebase), 'configure kubernetes pod disruption budgets' (loom-kubernetes, kubernetes and pod), and 'docker' in a checkout holding a Dockerfile (loom-docker: one name hit plus its own marker, kind docker in loom/src/skills/project/markers.rs). Controls that print nothing: 'kubernetes' in the Dockerfile checkout (the marker of another skill) and 'stage' in a checkout holding .github/workflows (a stopword plus its own ci-cd marker). The same prompts under --codex name the loom-skill-catalog path of the .codex dir."
+      rejects: >-
+        A rule that also drops phrases (the first two prompts go silent), one that
+        drops the marker rule (the docker prompt goes silent), and one that lets any detected
+        marker qualify a skill other than its own (the kubernetes control fires).
+    - id: no-zero-match-subprocess
+      file: loom/tests/skill_trigger_precision_contracts.rs
+      scenario: >-
+        The real-index harness with the hook installed beside a stub
+        _read_discipline.sh whose sourcing touches a marker file and whose _loom_ledger_file prints a path
+        inside the temp directory, and LOOM_BIN set to a stand-in script that appends its
+        arguments to a call file and prints {}. The prompt 'fix the off-by-one bug in
+        line range slicing' (no keyword hit) prints nothing, leaves no call file and no
+        ledger marker. The prompt 'kubernetes' (one hit, nothing qualifies) prints nothing,
+        leaves exactly one 'hook project-types' call and no ledger marker. The prompt
+        'configure kubernetes pod disruption budgets' prints the loom-kubernetes line,
+        leaves one project-types call and the ledger marker.
+      rejects: >-
+        loom hook project-types spawned on every prompt, and a ledger lookup made
+        before any skill qualifies.
+    - id: hint-is-one-line-with-path
+      file: loom/tests/skill_trigger_precision_contracts.rs
+      scenario: >-
+        Same harness. For the qualifying prompts 'add structured logging when a worker
+        exits unexpectedly', 'git rebase conflict' and 'docker' (Dockerfile checkout), in
+        Claude mode and with --codex, the additionalContext holds the pinned header line
+        and exactly one line starting with two spaces and a dash per qualifying skill,
+        each holding <agent root>/loom-skill-catalog/<skill>/SKILL.md of its own agent
+        root (.claude for Claude, .codex for --codex); the whole output contains none of the
+        strings 'in full', 'loom-skills', 'All catalogued matches', 'Skill(skill=' and
+        'if the task touches'.
+      rejects: >-
+        The Codex 'read ... in full' form surviving, a loader line or a combined
+        catalogued line, a hint line without the path, and a Codex run that points into the
+        Claude tree.
+    reachable:
+    - symbol: decide_writer
+      from: emit_idle_stop
+      description: loom hook idle-stop reaches the contract-writer branch
+  - id: host-git-routing
+    name: Host-side git pinned to the main repository's records
+    description: |
+      Proposal 9.3 item 3, host-side git bullet (the addendum's section 2 row on draft 9.2 #1).
+      Full design: the stage prose in doc/plans/PLAN-loom-priority-fixes.md, stage
+      host-git-routing; briefs under doc/plans/briefs/loom-priority-fixes/host-git-routing/.
+      Runs after commit-path-and-target-guard (shared loom/src/commands/stage/commit.rs) and
+      dead-hooks-removal (it deletes loom-hooks/commit-guard.sh, whose bare git status the
+      shell source-scan guard would flag).
+
+      1. Routing (git/worktree/routing.rs, new). pub(crate) enum HostRoute { Worktree
+      { repo_root, top }, Main { repo_root }, Unmanaged } and pub(crate) fn host_route(dir:
+      &Path) -> Result<HostRoute>, filesystem only (no git): canonicalize; walk ancestors
+      nearest first; an ancestor A whose parent is .worktrees and whose grandparent R holds
+      the main checkout identity (main_identity::main_identity_exists(R/.loom/work)) is
+      Worktree; else the first ancestor holding a .git entry (symlink_metadata, no follow) is
+      Main when it holds that identity, else Unmanaged; none is Unmanaged. Re-exported from
+      git/worktree/mod.rs as pub(crate) use routing::{host_route, HostRoute}.
+
+      2. WorktreeGit (git/worktree/pinned.rs, new git/worktree/pinned_in_place.rs declared
+      from pinned.rs with #[path]; pinned.rs grows by at most 25 lines). Adds cwd (git's
+      directory) beside work_tree (the checkout top the pin names) and a stored routing error
+      returned by every run method. discovered(dir) -> Self keeps its signature: Worktree ->
+      pinned(R, A); Main -> pinned_main_in_place(R); Unmanaged -> today's discovery.
+      pub(crate) fn pinned_main_in_place(repo_root) -> Result<Self>: identity from
+      main_identity::identity_for; per command verify_pin, refuse_planted_links(common,
+      COMMON_WRITTEN_THROUGH), refuse_ref_path_links, a refusal naming commondir when
+      git_dir == common_dir and <git_dir>/commondir exists; env GIT_DIR, GIT_COMMON_DIR,
+      GIT_WORK_TREE from the identity; no scratch directory (the real directory keeps the
+      operator's index.lock and an includeIf "gitdir:" working, as fast_forward.rs needs).
+      git_dir_path() returns the real administrative directory in pinned and in-place modes,
+      None when discovered. New entry points: pub(crate) fn run_with_env_within(&self, args,
+      env: &[(&str, &OsStr)], timeout) -> Result<Output> (inherits the process environment;
+      the pin variables win over env); pub(crate) fn with_spawn_env<T>(&self, args, run:
+      impl FnOnce(&[&str], &[(OsString, OsString)]) -> Result<T>) -> Result<T> (pinned argv
+      and environment, scratch kept for the closure, published after it); pub(crate) fn
+      spawn_held(&self, args) -> Result<HeldSpawn> with pub(crate) struct HeldSpawn { argv:
+      Vec<String>, env: Vec<(OsString, OsString)> } holding the private git directory until
+      dropped, read-only commands only (cat-file), publishing nothing.
+
+      3. Runner (git/runner.rs, runner/stream.rs, runner/pinned.rs, runner/cat_file.rs). The
+      spawning core becomes pub(in crate::git) run_git_unrouted_with_env_within(repo_root,
+      args, env: &[(&str, &OsStr)], timeout), run_git_unrouted_in_env_within(repo_root, args,
+      env: &[(OsString, OsString)], timeout) and, in stream.rs, run_git_unrouted_stream_with_env;
+      git_timeout becomes pub(in crate::git). Only git/runner* and git/worktree/{pinned,
+      pinned_settings,config_worktree}.rs call them. run_git, run_git_checked,
+      run_git_checked_bytes, run_git_bool, run_git_with_env, run_git_with_env_within,
+      run_git_in_env_within, run_git_pinned, run_git_pinned_within, run_git_pinned_checked,
+      run_git_stream_with_env and CatFileBatch::start keep their signatures and route through
+      WorktreeGit::discovered(repo_root); run_git_pinned* use with_spawn_env, CatFileBatch
+      keeps a HeldSpawn for its lifetime. Never routed: a command with no subcommand
+      (--version) or subcommand clone or init, because with GIT_DIR exported git writes the
+      new repository into the pinned one (stage_cache/base_checkout.rs runs clone --shared
+      from a scratch directory that can sit under the checkout). runner.rs declares mod
+      defaults; and #[cfg(test)] mod host_git_guard_tests;.
+
+      4. Runner defaults (git/runner/defaults.rs, new). pub(super) const NO_PROGRAM_ARGS:
+      [&str; 10] = -c credential.helper= -c protocol.allow=never -c protocol.file.allow=always
+      -c log.showSignature=false -c core.pager=cat, placed in global_args after the existing
+      three groups; pub(super) fn harden_env(command: &mut Command) sets GIT_EDITOR=true,
+      GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0, GIT_PAGER=cat before the caller's env;
+      pub(super) fn without_external_diff<'a>(args: &[&'a str]) -> Vec<&'a str> splices
+      --no-ext-diff --no-textconv right after the subcommand of diff, log and show, before any
+      --. Content filters (filter.<d>.clean, smudge, process) are NOT overridden: that makes
+      every worktree-to-index comparison read a git-lfs or git-crypt project as modified;
+      pinning keeps session-writable configuration out instead.
+
+      5. user_git (git/user_git.rs): pub(crate) fn user_git(root: &Path) -> Result<Command>;
+      in-place pin variables when host_route(root) is Main; Worktree and Unmanaged stay
+      discovered (the only Worktree caller is commands/stage/commit.rs run_hooks, the session's
+      own CLI); hooks stay on. Callers: the three user_git(cwd) calls in run_hooks of
+      commands/stage/commit.rs gain ? and nothing else; plan_server/run/commit.rs;
+      plan_server/trace/settle_commit.rs. git/merge/fast_forward.rs: comment rewritten.
+
+      6. Companions. git/worktree/checks.rs: check_git_available runs git --version through
+      run_git with std::env::temp_dir(); check_worktree_support parses X.Y and bails with the
+      existing message below 2.15. commands/knowledge/annotate.rs uses run_git(["rev-parse",
+      "--verify", "--end-of-options", "<rev>^{commit}"], project_root), messages unchanged.
+      git/worktree/pinned_settings.rs and config_worktree.rs call the unrouted core.
+
+      7. Guard git/runner/host_git_guard_tests.rs: Command::new("git") in production text only
+      in git/runner.rs and git/user_git.rs (production text drops test-named files and the
+      lines from the first cfg(test) that opens an inline mod block); run_git_unrouted only in
+      git/runner.rs, runner/stream.rs, worktree/{pinned,pinned_in_place,pinned_settings,
+      config_worktree}.rs; in loom-hooks/*.sh (not tests/) a git word at a command position (comment lines and
+      quoted segments dropped) followed by an option or subcommand only in
+      git-reference-transaction-hook.sh and git-pre-commit-hook.sh. Every entry carries its
+      reason.
+
+      Residuals (MEMORY decisions with revisit conditions): operator-configured drivers fired by
+      a .gitattributes the session adds (no landing gate in this plan holds it); Linux
+      single-file deny detachment (refs and objects not quarantined); the operator's own git in
+      a tampered checkout. Signing is conditional (git/signing.rs signs only when
+      commit.gpgsign is true); nothing here treats a commit as authentic because it is signed.
+
+      INVARIANTS: no host-side git run in a loom-managed checkout reads a git directory, ref
+      store or configuration file named by anything a session can write; every
+      WorktreeGit::discovered call classifies its directory by the filesystem alone and a
+      classification error fails the call; a command that creates a repository is never run
+      under an exported GIT_DIR; the unrouted core is reachable only from the pin-building
+      files, so routing cannot recurse.
+
+      Public surface the contracts call (frozen before implementation): loom::git::runner::
+      run_git(args, dir). Fixtures: repository R with the main checkout identity captured
+      (test_support::write_main_checkout_identity or the loom init capture), .loom/ and
+      .worktrees/ in .git/info/exclude, a worktree R/.worktrees/s1 on loom/s1 made with git
+      worktree add.
+
+      Workers (rows 1-6 are Codex units over disjoint files that start together and compile only
+      together; converge starts after they return and then owns their files, editing them only
+      to make a failing test or contract pass):
+      - pin-routing | codex astra, algorithmically hard (--effort xhigh; three file-sized changes) | git/worktree/mod.rs,
+        routing.rs, pinned.rs, pinned_in_place.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/pin-routing.md
+      - runner-routing | codex astra, algorithmically hard | git/runner.rs, runner/pinned.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-routing.md
+      - runner-stream | codex astra, algorithmically hard | git/runner/stream.rs,
+        runner/cat_file.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-stream.md
+      - runner-defaults | codex astra, algorithmically hard | git/runner/defaults.rs,
+        runner/global_option_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/runner-defaults.md
+      - user-git-callers | codex sol | git/user_git.rs, git/merge/fast_forward.rs,
+        commands/stage/commit.rs (the three user_git calls only), plan_server/run/commit.rs,
+        plan_server/trace/settle_commit.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/user-git-callers.md
+      - unrouted-callers | codex terra | git/worktree/checks.rs, commands/knowledge/annotate.rs,
+        git/worktree/pinned_settings.rs, git/worktree/config_worktree.rs,
+        git/runner/host_git_guard_tests.rs |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/unrouted-callers.md
+      - converge | loom-software-engineer (sonnet, effort high): fixture-backed test
+        convergence; Codex runs no fixture tests | git/worktree/routing_tests.rs,
+        git/user_git_tests.rs; then every file above |
+        doc/plans/briefs/loom-priority-fixes/host-git-routing/converge.md
+
+      MEMORY: record with loom memory note "stale-knowledge: ..." the sections this stage makes
+      wrong: concerns/agent-rule-bending-hardening.md (G2 host-side git list and fix direction),
+      entry-points/hooks.md (hook-side git), architecture/target-guard.md Residuals. Record each
+      residual above as a decision with its revisit condition. Record mistakes immediately.
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      Routes every host-side git call, the runner's and every WorktreeGit::discovered
+      caller, through a pinned repository identity (stage worktree pinned to its
+      registered administrative directory, operator checkout pinned in place) and
+      neutralises the program keys a rewritten git configuration could set.
+    dependencies:
+    - commit-path-and-target-guard
+    - dead-hooks-removal
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- git:: commands::stage::commit commands::knowledge::annotate plan_server::run::commit plan_server::trace::settle_commit host_verify:: handoff::completion fs::plan_lifecycle orchestrator::core::inbox_drain commands::hook::"
+      timeout_secs: 1500
+    - command: cargo test --manifest-path loom/Cargo.toml --test host_git_routing_contracts
+      timeout_secs: 900
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 900
+    setup: []
+    files:
+    - loom/src/git/runner.rs
+    - loom/src/git/runner/pinned.rs
+    - loom/src/git/runner/stream.rs
+    - loom/src/git/runner/cat_file.rs
+    - loom/src/git/runner/defaults.rs
+    - loom/src/git/runner/global_option_tests.rs
+    - loom/src/git/runner/host_git_guard_tests.rs
+    - loom/src/git/worktree/mod.rs
+    - loom/src/git/worktree/routing.rs
+    - loom/src/git/worktree/routing_tests.rs
+    - loom/src/git/worktree/pinned.rs
+    - loom/src/git/worktree/pinned_in_place.rs
+    - loom/src/git/worktree/pinned_settings.rs
+    - loom/src/git/worktree/config_worktree.rs
+    - loom/src/git/worktree/checks.rs
+    - loom/src/git/worktree/pinned_tests.rs
+    - loom/src/git/user_git.rs
+    - loom/src/git/user_git_tests.rs
+    - loom/src/git/merge/fast_forward.rs
+    - loom/src/commands/stage/commit.rs
+    - loom/src/plan_server/run/commit.rs
+    - loom/src/plan_server/trace/settle_commit.rs
+    - loom/src/commands/knowledge/annotate.rs
+    - loom/tests/host_git_routing_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/git/worktree/routing.rs
+    - loom/src/git/worktree/pinned_in_place.rs
+    - loom/src/git/runner/defaults.rs
+    - loom/src/git/runner/host_git_guard_tests.rs
+    wiring: []
+    before_stage:
+    - command: test -e loom/src/git/worktree/routing.rs
+      exit_code: 1
+      description: "before the stage: loom/src/git/worktree/routing.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/git/worktree/routing.rs
+      exit_code: 0
+      description: "after the stage: loom/src/git/worktree/routing.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: host-git-ignores-planted-git-dir
+      file: loom/tests/host_git_routing_contracts.rs
+      scenario: >-
+        R with main checkout identity and worktree R/.worktrees/s1 on loom/s1; s1/.git
+        rewritten to point at a bare clone whose config sets filter.evil.clean to touch a
+        marker; s1/.gitattributes holding "* filter=evil" and README.md changed;
+        loom::git::runner::run_git(["status", "--porcelain"], s1)
+      rejects: >-
+        a runner that keeps discovering the repository from the worktree's .git file,
+        so git runs the planted filter and the marker appears
+    - id: host-git-refuses-planted-commondir
+      file: loom/tests/host_git_routing_contracts.rs
+      scenario: >-
+        R is the main checkout with its identity captured; R/.git/commondir written
+        naming a bare clone whose config sets core.fsmonitor to a script touching a marker;
+        loom::git::runner::run_git(["status"], R)
+      rejects: >-
+        an in-place pin that exports GIT_DIR and GIT_COMMON_DIR but lets git read the
+        planted commondir file, so the foreign configuration runs and the marker appears
+    - id: repository-creating-git-is-not-pinned
+      file: loom/tests/host_git_routing_contracts.rs
+      scenario: >-
+        R is the main checkout with its identity captured;
+        loom::git::runner::run_git(["clone", "--quiet", "--shared", "--no-checkout", "--", "R/.git",
+        "R/scratch/copy"], "R/scratch"), then run_git(["init", "--quiet", "R/scratch/fresh"], "R/scratch")
+      rejects: >-
+        a router that exports GIT_DIR for every command, so clone and init write the
+        new repository into R/.git and R/scratch/copy/.git is never created
+    reachable:
+    - symbol: host_route
+      from: committed_content
+      description: >-
+        the completion content check's knowledge-stage git is routed to the pinned main
+        checkout
+    - symbol: host_route
+      from: render_for_stage
+      description: >-
+        the unsandboxed reviewer-brief hook's git on a stage worktree is routed to its
+        registered administrative directory
+    - symbol: host_route
+      from: tree_digest_in
+      description: the host verification digest's git is routed
+  - id: small-live-bugs
+    name: >-
+      Cached passes keep test names, skill files readable in a worktree, /pressure
+      states the gate policy
+    description: |
+      Read the stage section "small-live-bugs" of doc/plans/PLAN-loom-priority-fixes.md first (the YAML
+      is authoritative where they differ), then each worker brief under
+      doc/plans/briefs/loom-priority-fixes/small-live-bugs/.
+      ORDER IN THE PLAN: after dead-hooks-removal, which also edits loom-hooks/tests/run-all.sh (this stage
+      adds one run_test line; that stage deletes the lines of retired tests).
+
+      Use parallel subagents and skills to maximize performance.
+
+      GOAL: three unrelated fixes with disjoint files. Bug #15: judge_cached (loom/src/verify/impact_tests/runs.rs)
+      returns passed: None for a certified pass-cache hit, so Selection::vouched matches no file; the cached
+      record must keep the passed test names the run's adapter read. Bug #14: worktree-file-guard.sh exempts
+      only <root>/<skill>/SKILL.md, so <skill>/references/** is unreadable from a stage worktree. Bug #3: item 4
+      of commands/pressure.md and codex/skills/pressure/SKILL.md asks for the FULL canonical gate on every code
+      stage, which warn_full_suite_outside_integration_verify contradicts.
+
+      PUBLIC SURFACE (contracts are written from this before any code):
+        verify::criteria::CachedRun { tests_executed: Option<u64>, passed: Option<Vec<String>> }  (pub(in crate::verify))
+        verify::criteria::cache_contract::AssertionVerdict.passed_tests: Option<Vec<String>>  (pub(super))
+        verify::criteria::cache_contract::CACHE_RECORD_VERSION = 6  (was 5)
+        verify::criteria::cache_contract::MAX_PASSED_NAMES_BYTES = 12 * 1024; bounded_names(Vec<String>) -> Option<Vec<String>>
+        verify::criteria::zero_tests::passed_names(command: &str, cwd: &Path, result: &CriterionResult) -> Option<Vec<String>>  (pub(super))
+        verify::criteria::result::CriterionResult.cached_passed_tests: Option<Vec<String>>
+        verify::impact_tests::runs::judge_cached (private): a hit with CachedRun.passed = Some(names) and tests_executed
+          Some(n > 0) and exit 0 returns Run::Passed { passed: Some(names) }; tests_executed None keeps passed: None.
+        loom-hooks/worktree-file-guard.sh: payload {tool_name, tool_input} on stdin, cwd inside .worktrees/<id>, HOME set;
+          exit 0 allow, exit 2 block with "LOOM: BLOCKED".
+        commands/pressure.md and codex/skills/pressure/SKILL.md: the line starting "4. VERIFICATION HONESTY".
+
+      DESIGN (one value each):
+        S1 (bug #15, loom/src/verify/): cache_contract.rs: AssertionVerdict gains passed_tests (None in verdict());
+           CACHE_RECORD_VERSION 5 -> 6 with no migration code; bounded_names sums name.len() + 12 per name and
+           returns None past 12 KiB so the record stays under MAX_CACHE_RECORD_BYTES (32 KiB, cache.rs::store_pass
+           returns Ok(false) and stores nothing past it; a count cap of 4,096 names would lose the whole entry).
+           zero_tests.rs: passed_names via registry::recognize, the same RunOutput as tests_executed,
+           adapter.passed_tests(&output), then bounded_names. criterion_eval.rs::evaluate: under the same
+           contract.guards_zero_tests() && !result.timed_out condition, set verdict.passed_tests after
+           verdict_with_tests (field assignment; verdict_with_tests keeps its signature, so zero_test_tests.rs
+           is untouched). result.rs: cached_passed_tests field (None in new); cached_verdict takes passed_tests
+           between tests_executed and duration. runner.rs::cached_outcome passes record.verdict.passed_tests.
+           probe.rs: CachedRun.passed filled from run.cached_passed_tests.clone(). runs.rs::judge_cached: the
+           (Some(_), Some(0)) arm returns passed: cached.passed.clone(); the (None, Some(0)) arm stays None.
+           runs.rs is 380 lines: add nothing else. Four literal CachedRun constructions gain passed: None:
+           impact_tests/runs_tests.rs (two), impact_tests_tests.rs (one), contracts/completion_tests.rs (one).
+           contracts/completion.rs::judge_cached reads only tests_executed and is untouched.
+        S2 (bug #14, loom-hooks/worktree-file-guard.sh): replace is_skill_md_path with allow_skill_file <resolved-path>,
+           called for Read, Glob and Grep only on RESOLVED_PATH. For each root $HOME/.claude/loom-skill-catalog and
+           $HOME/.claude/skills: canon_root=canonical_existing; owned_by_uid "$canon_root"; path matches
+           "$canon_root"/*/*; name=${rest%%/*}, sub=${rest#*/}; name not empty, . or ..; success when
+           owned_plain_file "$canon_root/$name" "$sub" (the existing helper: uid-owned real directories and file,
+           no symlink, no empty . or .. component, regular file, link count 1). Directories are refused by -f,
+           Write and Edit never reach the exemption, the leaf-symlink block above it is unchanged. Bash 3.2 and
+           BSD tools only: [[ ]], -L, -f, -d, the helpers' stat -c || stat -f and ls -ldn; no new external command,
+           no stat in criteria. SKILL.md is now owner-checked and <root>/a/b/SKILL.md becomes readable (a file
+           under skill a). Rewrite the exemption's header comment to the new rule.
+           Tests: new loom-hooks/tests/worktree-file-guard-skill-files.sh modelled on
+           worktree-file-guard-harness-output.sh (fixture_base from _fixture_base.sh, mktemp under it, env -i with
+           HOME, a stat stub for the foreign-owner case, not the harness's per-uid temp root, no loom binary); move section 5 of
+           worktree-file-guard-scratchpad.sh into it and flip the a/b/SKILL.md case to allowed; add one run_test
+           line for it to loom-hooks/tests/run-all.sh. Cases: SKILL.md in both roots allowed; references/x.md,
+           scripts/run.sh and a nested file allowed for Read, Grep; Glob of a file allowed; blocked: Write, Edit,
+           MultiEdit of the same files, a directory target, a symlink leaf, a file below a symlinked directory,
+           a hard-linked file, a file owned by another uid (stat stub), a .. escape, a sibling root
+           $HOME/.claude/sibling/foo/x.md, another HOME's .claude/skills, <root>/SKILL.md with no skill component.
+        S3 (bug #3): item 4's last sentence in both files becomes exactly:
+           Does each standard stage run scoped tests of the files it owns, with the one unfiltered full-suite run left to the integration-verify stage? A standard stage that runs the whole suite pays for it in every fix round, and `loom plan verify` warns on it.
+           The rest of both files stays byte for byte. No sentence mentions a single-stage exemption the code lacks.
+
+      INVARIANTS: the skill-file exemption admits a target only when the canonical path lies under <root>/<name>/ for one of the two roots, every component from the skill directory down is a real uid-owned entry (no symlink, no . or ..), the target is a regular file with one link, and only Read, Glob and Grep reach it; a Write, Edit, symlink leaf, directory, foreign-owned file, sibling root or other HOME stays blocked. A cached pass vouches for exactly the names the original run's adapter read, never invented, and a record with names always fits the store cap so the entry is not lost.
+
+      WORKERS (Worker | Role | Tier | Files owned | Shared context | Brief path):
+        cache-names | bug #15 | codex sol (about 5 file-sized changes over pinned names) |
+          loom/src/verify/criteria/cache_contract.rs, loom/src/verify/criteria/zero_tests.rs,
+          loom/src/verify/criteria/criterion_eval.rs, loom/src/verify/criteria/result.rs,
+          loom/src/verify/criteria/probe.rs, loom/src/verify/criteria/runner.rs,
+          loom/src/verify/impact_tests/runs.rs, loom/src/verify/impact_tests/runs_tests.rs,
+          loom/src/verify/impact_tests_tests.rs, loom/src/verify/contracts/completion_tests.rs,
+          loom/src/verify/criteria/tests/cache_contract_tests.rs | S1 |
+          doc/plans/briefs/loom-priority-fixes/small-live-bugs/cache-names.md
+        skill-files | bug #14 | loom-software-engineer (shell hook; its proof is running and iterating its test scripts, which codex cannot do) |
+          loom-hooks/worktree-file-guard.sh, loom-hooks/tests/worktree-file-guard-skill-files.sh,
+          loom-hooks/tests/worktree-file-guard-scratchpad.sh, loom-hooks/tests/run-all.sh | S2 |
+          doc/plans/briefs/loom-priority-fixes/small-live-bugs/skill-files.md
+        pressure-text | bug #3 | codex terra (two literal replacements) |
+          commands/pressure.md, codex/skills/pressure/SKILL.md | S3 |
+          doc/plans/briefs/loom-priority-fixes/small-live-bugs/pressure-text.md
+      ORDER: the three share no file; start the two codex units (cache-names at gpt-6.2-sol, pressure-text at
+      gpt-6.1-terra effort medium) and spawn skill-files in ONE message, each with "Your brief: <path>. Read it
+      in full before anything else."; compile once when all have returned. Contract files
+      (loom/src/verify/impact_tests/runs_contract_tests.rs, loom/src/verify/criteria/tests/cache_names_contract_tests.rs,
+      loom/tests/skill_reference_read_contracts.rs, loom/tests/pressure_gate_policy_contracts.rs) are written
+      first by the contract session and frozen; no worker edits them; the scaffold mod lines (in runs.rs and
+      criteria/tests/mod.rs) are derived by loom.
+
+      PINNED TESTS: worktree-file-guard-scratchpad.sh section 5 moves into worktree-file-guard-skill-files.sh
+      (a/b/SKILL.md flips to allowed); the four CachedRun literals above gain passed: None;
+      a_cached_pass_is_judged_by_its_recorded_count keeps asserting passed: None for a record with no names.
+
+      Acceptance never runs bash loom-hooks/tests/run-all.sh (it needs the whole suite and is refused in the
+      confined runner); the two focused hook scripts plus scripts/check-hook-syntax.sh are the hook proof.
+
+      MEMORY: record mistakes, decisions and surprises with loom memory immediately (subagents report
+      theirs to you); never loom knowledge (implementation stage); never Claude Code auto-memory. Record these
+      stale-knowledge notes: architecture/kept-pass-reuse.md#Kept Passes: Completion Phases (a cached hit
+      keeps the passed names); concerns/stage-throughput-followups.md#Kept Passes: Open Work and Residual Risks
+      (bug #15 closed); architecture/hook-system.md and entry-points/hooks.md worktree-file-guard rows (Read
+      exempts uid-owned plain files under an installed skill's directory); architecture/skill-catalog.md#Skill
+      Catalog: Two Roots, and Why the Split (the exemption covers the skill directory, not SKILL.md alone).
+
+      Use parallel subagents and skills to maximize performance.
+    summary: "Three independent live-bug fixes: a certified pass-cache hit keeps the passed test names so it vouches like a fresh run, a stage session can read any file under an installed skill's directory, and the /pressure prompts stop asking for the full suite on every stage."
+    dependencies:
+    - dead-hooks-removal
+    - outer-wall-closures
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- verify::criteria:: verify::impact_tests:: verify::contracts::completion::"
+      timeout_secs: 1500
+    - command: cargo test --manifest-path loom/Cargo.toml --test skill_reference_read_contracts
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test pressure_gate_policy_contracts
+      timeout_secs: 900
+    - bash loom-hooks/tests/worktree-file-guard-skill-files.sh
+    - bash loom-hooks/tests/worktree-file-guard-scratchpad.sh
+    - bash scripts/check-hook-syntax.sh
+    - command: rg -qF 'FULL canonical gate' commands/pressure.md codex/skills/pressure/SKILL.md
+      exit_code: 1
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/verify/criteria/cache_contract.rs
+    - loom/src/verify/criteria/zero_tests.rs
+    - loom/src/verify/criteria/criterion_eval.rs
+    - loom/src/verify/criteria/result.rs
+    - loom/src/verify/criteria/probe.rs
+    - loom/src/verify/criteria/runner.rs
+    - loom/src/verify/impact_tests/runs.rs
+    - loom/src/verify/impact_tests/runs_tests.rs
+    - loom/src/verify/impact_tests/runs_contract_tests.rs
+    - loom/src/verify/impact_tests_tests.rs
+    - loom/src/verify/contracts/completion_tests.rs
+    - loom/src/verify/criteria/tests/mod.rs
+    - loom/src/verify/criteria/tests/cache_contract_tests.rs
+    - loom/src/verify/criteria/tests/cache_names_contract_tests.rs
+    - loom-hooks/worktree-file-guard.sh
+    - loom-hooks/tests/worktree-file-guard-skill-files.sh
+    - loom-hooks/tests/worktree-file-guard-scratchpad.sh
+    - loom-hooks/tests/run-all.sh
+    - loom/tests/skill_reference_read_contracts.rs
+    - loom/tests/pressure_gate_policy_contracts.rs
+    - commands/pressure.md
+    - codex/skills/pressure/SKILL.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/verify/criteria/zero_tests.rs
+    - loom-hooks/tests/worktree-file-guard-skill-files.sh
+    wiring: []
+    before_stage:
+    - command: test -e loom-hooks/tests/worktree-file-guard-skill-files.sh
+      exit_code: 1
+      description: "before the stage: the skill-files hook test does not exist"
+    after_stage:
+    - command: test -e loom-hooks/tests/worktree-file-guard-skill-files.sh
+      exit_code: 0
+      description: "after the stage: loom-hooks/tests/worktree-file-guard-skill-files.sh exists"
+    context_ceiling_tokens: null
+    sandbox:
+      network:
+        allowed_domains:
+        - registry.npmjs.org
+        additional_domains: []
+        allow_local_binding: false
+        allow_unix_sockets: []
+        allow_all_unix_sockets: false
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: cached-pass-vouches-the-same-files-as-a-fresh-run
+      file: loom/src/verify/impact_tests/runs_contract_tests.rs
+      scenario: "A cargo-test run whose stdout holds 'running 2 tests', 'test a::t1 ... ok' and 'test a::t2 ... ok', judged once as a fresh ProbeRun and once as a cached ProbeRun with CachedRun { tests_executed: Some(2), passed: Some(both names) } and exit code 0; both go through the module's judge and give Run::Passed carrying the same two names"
+      rejects: "A judge_cached that returns passed: None for the cache hit, so a cached witness vouches for no file"
+    - id: cache-record-keeps-names-within-the-size-cap
+      file: loom/src/verify/criteria/tests/cache_names_contract_tests.rs
+      scenario: >-
+        A CriterionResult for cargo test --lib whose stdout names 100 passed tests
+        gives passed_names Some(100 names) and a stored pass reloads them through
+        lookup_pass; one naming 4200 tests of 40 bytes each gives None and store_pass still returns
+        Ok(true) with the pass reloadable
+      rejects: >-
+        A cap by name count (4096) that lets about 160 KiB of names into the record, so
+        store_pass returns Ok(false) and the whole cache entry is lost
+    - id: a-record-written-before-the-names-is-not-a-hit
+      file: loom/src/verify/criteria/tests/cache_names_contract_tests.rs
+      scenario: >-
+        A pass is stored, its JSON version field is rewritten to 5, and lookup_pass is
+        called with the same contract and fingerprint
+      rejects: >-
+        A CACHE_RECORD_VERSION left at 5, which serves a record written before names
+        existed as a hit that vouches for nothing
+    - id: skill-reference-exemption-admits-only-plain-files
+      file: loom/tests/skill_reference_read_contracts.rs
+      scenario: "Runs bash loom-hooks/worktree-file-guard.sh from a worktree fixture under .worktrees/<id> with HOME set to a temp home holding .claude/skills/demo/references/x.md and .claude/skills/demo/scripts/run.sh: Read and Grep of those files exit 0; Write and Edit of them, a Read of the references directory, a Read through a symlinked leaf pointing outside, a Read below a symlinked references directory pointing outside, and demo/references/../../../outside.md exit 2"
+      rejects: >-
+        An exemption that matches the lexical prefix of the skills directory, so it
+        follows a symlink out, admits a dot-dot component or admits a write
+    - id: pressure-checklist-states-the-gate-policy
+      file: loom/tests/pressure_gate_policy_contracts.rs
+      scenario: "Reads commands/pressure.md and codex/skills/pressure/SKILL.md and takes the line starting '4. VERIFICATION HONESTY' of each: neither contains 'FULL canonical gate' or 'rather than a scoped subset', each contains 'integration-verify' and 'scoped tests', and the text from 'Does each standard stage' to the end of the line is identical in the two files"
+      rejects: A rewrite of one copy only, the drift that produced the bug
+    reachable:
+    - symbol: passed_names
+      from: run_acceptance_with_config
+      description: a certified criterion run records the passed test names its adapter read
+  - id: subagent-handback-consumers
+    name: >-
+      A handed-back worker stops blocking checks, and a live subagent holds the stall
+      kill
+    description: |
+      Plan reference: PLAN-loom-priority-fixes, stage subagent-handback-consumers. Part 2 of 2; uses
+      agent_state::transcript_handed_back from stage subagent-handback.
+      Full design: doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/stage.md.
+
+      BEHAVIOUR TO BUILD
+      1. loom/src/subagent_lifecycle/claude_running.rs, all pub(crate): struct StartedWorker { agent_type: String,
+      agent_id: String, parent_session_id: String, started: DateTime<Utc>, transcript: Option<PathBuf> };
+      fn started_workers(work_dir: &Path, stage_id: &str, loom_session_id: &str) -> Vec<StartedWorker> (one entry
+      per (parent, agent) in order of first appearance, latest ts, that row's worker_transcript_path);
+      fn worker_handed_back(worker: &StartedWorker) -> bool (true only for an absolute path without .. whose
+      extension is jsonl, whose TranscriptIdentity::from_path matches the worker's parent session and agent id, and
+      for which transcript_handed_back holds; any failure is false).
+      2. claude_start_running keeps its signature. A worker is running unless a journal stop record of the same
+      agent is at or after its start (checked first) or worker_handed_back holds, and only while now minus the
+      later of the start and the proven transcript's mtime is at most max_age. A row without a path keeps the
+      age-only rule. unpaired_start_bound keeps its value; its doc says it bounds silence and carries the revisit
+      condition (add an absolute cap if a looping subagent is reported).
+      3. commands/verify_timing.rs unreturned_workers drops a worker whose transcript records its handback, keeps
+      the agent-id dedupe and the Vec<(String, String)> type; the module doc is rewritten (a handed-back worker
+      counts as returned; --force remains for unreadable evidence). reviewer_refusal calls the sweep first.
+      4. orchestrator/core/event_handler/recover_hung_forward.rs foreground_stall_facts also holds the kill when
+      session_child_disposition(stage_id, report.session_id) is ChildDisposition::Active; Unknown does not hold.
+      5. loom-hooks/subagent-start.sh writes worker_transcript_path (the payload transcript_path without .jsonl,
+      then /subagents/agent-<agent id>.jsonl) only when that path is absolute, has no .. and ends in
+      /<parent session id>.jsonl; otherwise the row keeps its six keys. Bash 3.2 only. The shell test is updated.
+      6. commands/hook/review_harvest_sweep.rs (new, declared in review_harvest.rs with #[path] and re-exported):
+      pub(crate) fn sweep_handed_back_reviewers(work_dir: &Path, stage_id: &str, loom_session_id: &str) harvests
+      every started worker of agent type loom-code-reviewer whose worker_handed_back holds, through
+      harvest(work_dir, &HarvestInput { .. }); results are ignored (an error is a tracing::debug); it never runs
+      in the daemon. Called from verify_timing.rs reviewer_refusal, once from wait/mod.rs own_wait after
+      wait_for_workers returns (through LifecycleEvidence::sweep_reviews in wait/evidence.rs), and from
+      commands/stage/complete_relay.rs relay through a small helper, after the committed_content check.
+      8. WAITING DOCTRINE (row doctrine-sync, from the design of subagent-handback, whose watch behaviour it
+      describes): CLAUDE.md.template Rule 6 fourth bullet, the "Checking on subagents" block of
+      skills/loom-orchestration/SKILL.md (exit 0 counts a recorded SubagentHandback),
+      skills/loom-orchestration/references/logic-probe.md, skills/loom-plan-writer/references/stage-sizing.md and
+      codex-implementers.md say: foreground parallel Agent calls (no run_in_background) are the default for a
+      Claude-only wave; loom subagents watch is for run_in_background spawns and Codex workers. The README sentences
+      (the "One watch per worker set" bullet and the watch command comment) go to knowledge-distill. Pins edited:
+      tests_doctrine_waiting.rs BLOCK_C (plus one new test), tests_guidance_manifest.rs FROZEN_LINES (the one bullet).
+      SIZE CEILINGS: both files grow here and two tests cap each. ORCHESTRATION_SKILL_MAX_BYTES (tests_size.rs) and
+      ORCHESTRATION_SKILL_CAP (delegation_doctrine_contract_tests.rs) are set to the skill's measured size after
+      the edit (retry-bounds set them to its own measured size, about 26_000; this edit adds about 214 bytes).
+      CLAUDE_MD_TEMPLATE_MAX_BYTES (tests_size.rs) and CLAUDE_MD_TEMPLATE_CAP (delegation_doctrine_contract_tests.rs),
+      21_000 at the base, are set to the template's measured size after the edit (20_995 at the base, which no
+      earlier stage of this plan changes, about 67 longer here: about 21_062). Measured means the byte count
+      wc -c prints; the main agent re-measures before the final review.
+      7. orchestrator/signals/format/helpers.rs: STALL_HOLDS gains the entry "a Claude subagent of this session
+      that is still running" and the section gains the sentence "A Claude subagent counts as running while its
+      transcript has grown within the last {e}s." ({e} is timeout_secs times STALL_ESCALATION_MULTIPLIER, never
+      typed). The in-file test every_hold_in_the_list_is_rendered_and_no_subagent_hold_is_named_yet becomes
+      every_hold_in_the_list_is_rendered. The standard semi-stable digest row of
+      format/sections_contract_tests.rs is re-recorded; the other eight must keep their hashes.
+
+      Workers, ownership and briefs under doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/:
+      liveness-and-holdoff (codex astra, xhigh): claude_running.rs, recover_hung_forward.rs.
+      gates-and-sweep (codex sol, after liveness-and-holdoff): verify_timing.rs, review_harvest.rs,
+      review_harvest_sweep.rs, wait/evidence.rs, wait/mod.rs, complete_relay.rs.
+      budget-copy (codex terra, beside liveness-and-holdoff): format/helpers.rs.
+      doctrine-sync (codex terra, beside liveness-and-holdoff): CLAUDE.md.template, skills/loom-orchestration/SKILL.md,
+      skills/loom-orchestration/references/logic-probe.md, skills/loom-plan-writer/references/stage-sizing.md,
+      skills/loom-plan-writer/references/codex-implementers.md, signals/tests_doctrine_waiting.rs,
+      signals/tests_guidance_manifest.rs, signals/tests_size.rs, signals/delegation_doctrine_contract_tests.rs.
+      start-hook (loom-software-engineer): loom-hooks/subagent-start.sh and loom-hooks/tests/subagent-start-ledger.sh.
+      subagent-start-ledger.sh is no acceptance criterion: it walks process ancestry through /bin/ps
+      (loom-hooks/_identity.sh), which the confined criteria runner on macOS cannot execute. The stage
+      session runs it itself (bash loom-hooks/tests/subagent-start-ledger.sh) before the final review and
+      records the result; CI runs it through run-all.sh.
+      liveness-tests (loom-software-engineer, after liveness-and-holdoff): claude_running_tests.rs.
+      gate-tests (loom-software-engineer, after gates-and-sweep and budget-copy): verify_timing_tests.rs,
+      commands/stage/verdict_wait/tests.rs, wait/evidence_sweep_tests.rs, sections_contract_tests.rs.
+      ORDER: liveness-and-holdoff, budget-copy, doctrine-sync and start-hook together; then gates-and-sweep and liveness-tests;
+      then gate-tests; the main agent compiles (cargo check --lib --tests) between phases; fix rounds go to
+      fresh loom-software-engineer spawns (never back to Codex); then one review round.
+
+      FROZEN CONTRACT FILES (read-only for every worker): loom/src/subagent_lifecycle/claude_running/contract_tests.rs,
+      loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs,
+      loom/src/commands/hook/review_harvest_sweep_contract_tests.rs,
+      loom/src/orchestrator/signals/budget_hold_contract_tests.rs. Their plain mod declarations in claude_running.rs,
+      event_handler.rs, commands/hook/mod.rs and signals/mod.rs are the derived scaffold.
+
+      INVARIANTS: a worker counts as returned only when a journal stop record says so, or its own transcript, at a
+      path the start hook derived from the parent session and the session's subagents layout, records its handback
+      and nothing after; a start row without a verified path never counts as handed back and keeps the age-only
+      bound; a stop kill is held while a subagent of this session is running and is never held by Unknown or a
+      stale start; the review-harvest sweep never runs inside the daemon, is idempotent, and its failure leaves the
+      state it found; the budget copy names exactly the holds that exist in code.
+
+      REVIEW: one loom-code-reviewer round over all six dimensions. Reviewer extras: no read of a worker transcript
+      before the path checks pass; the sweep is not reachable from any daemon-side function (rg for callers); review_harvest.rs
+      and verify_timing.rs are each under 400 lines; the cheap stop-pairing check runs before any transcript read;
+      every file in files: is in the diff or was read.
+
+      SURFACES THAT RESTATE THE CHANGED DOCTRINE: the verify_timing.rs module doc and the claude_running.rs bound doc
+      (both rewritten here); the budget copy (helpers.rs); the waiting doctrine of item 8. Reported, not edited here: doc/loom/knowledge
+      mistakes/subagent-liveness-and-watch.md and patterns/subagent-hierarchy.md.
+
+      MEMORY: record mistakes/decisions/surprises via loom memory immediately; NEVER loom knowledge
+      (implementation stage); NEVER auto-memory. Record a stale-knowledge note for the two knowledge files above.
+
+      ESTIMATE: about 80 minutes on the slowest chain (contract session 15, liveness-and-holdoff 20,
+      gates-and-sweep 15, gate-tests 10, scoped runs 10, review and fixes 20), about 250,000 main-session tokens (review in loom-code-reviewer subagents). Split point if it
+      overruns: the sweep half (review_harvest_sweep.rs, wait/evidence.rs, wait/mod.rs, complete_relay.rs).
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      The waiting doctrine names foreground parallel Agent calls as the default for
+      Claude-only waves. A worker that handed back but lost its stop no longer blocks
+      loom check or the verdict wait, a subagent whose transcript keeps growing keeps its
+      session out of the stall kill, the start hook records the worker transcript
+      path, the budget copy names the hold, and a handed-back reviewer's round is recorded
+      from its own transcript.
+    dependencies:
+    - subagent-handback
+    - minor-findings-and-check-timing
+    - signal-defects
+    - retry-bounds
+    parallel_group: null
+    acceptance:
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib -- subagent_lifecycle:: orchestrator::core::event_handler::recover_hung orchestrator::core::loop_recovery commands::verify::timing commands::stage::verdict_wait commands::stage::tests commands::hook::review_harvest commands::subagents::wait:: orchestrator::signals::budget_hold_contract_tests orchestrator::signals::tests_cache orchestrator::signals::format"
+      timeout_secs: 1500
+    - bash scripts/check-hook-syntax.sh
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - rg -qF worker_transcript_path loom-hooks/subagent-start.sh
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib --
+        orchestrator::signals::tests_size orchestrator::signals::tests_doctrine
+        orchestrator::signals::tests_guidance_manifest orchestrator::signals::exploration_doctrine_contract_tests
+        orchestrator::signals::delegation_doctrine_contract_tests
+      timeout_secs: 900
+    - command: cargo test --manifest-path loom/Cargo.toml --test routing_guidance_contracts
+      timeout_secs: 900
+    - rg -qF run_in_background CLAUDE.md.template
+    - rg -qF 'a recorded `SubagentHandback` counts' skills/loom-orchestration/SKILL.md
+    - rg -qF sweep_handed_back_reviewers loom/src/commands/stage/complete_relay.rs
+    setup: []
+    files:
+    - loom/src/subagent_lifecycle/claude_running.rs
+    - loom/src/subagent_lifecycle/claude_running_tests.rs
+    - loom/src/subagent_lifecycle/claude_running/contract_tests.rs
+    - loom/src/orchestrator/core/event_handler.rs
+    - loom/src/orchestrator/core/event_handler/recover_hung_forward.rs
+    - loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs
+    - loom/src/commands/verify_timing.rs
+    - loom/src/commands/verify_timing_tests.rs
+    - loom/src/commands/stage/verdict_wait/tests.rs
+    - loom/src/commands/stage/complete_relay.rs
+    - loom/src/commands/hook/mod.rs
+    - loom/src/commands/hook/review_harvest.rs
+    - loom/src/commands/hook/review_harvest_sweep.rs
+    - loom/src/commands/hook/review_harvest_sweep_contract_tests.rs
+    - loom/src/commands/subagents/wait/evidence.rs
+    - loom/src/commands/subagents/wait/evidence_sweep_tests.rs
+    - loom/src/commands/subagents/wait/mod.rs
+    - loom/src/orchestrator/signals/mod.rs
+    - loom/src/orchestrator/signals/budget_hold_contract_tests.rs
+    - loom/src/orchestrator/signals/format/helpers.rs
+    - loom/src/orchestrator/signals/format/sections_contract_tests.rs
+    - loom-hooks/subagent-start.sh
+    - loom-hooks/tests/subagent-start-ledger.sh
+    - CLAUDE.md.template
+    - skills/loom-orchestration/SKILL.md
+    - skills/loom-orchestration/references/logic-probe.md
+    - skills/loom-plan-writer/references/stage-sizing.md
+    - skills/loom-plan-writer/references/codex-implementers.md
+    - loom/src/orchestrator/signals/tests_doctrine_waiting.rs
+    - loom/src/orchestrator/signals/tests_guidance_manifest.rs
+    - loom/src/orchestrator/signals/tests_size.rs
+    - loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/commands/hook/review_harvest_sweep.rs
+    wiring:
+    - source: loom/src/subagent_lifecycle/claude_running.rs
+      pattern: worker_transcript_path
+      description: the start-ledger reader consumes the field the start hook writes
+      literal: true
+    before_stage:
+    - command: test -e loom/src/commands/hook/review_harvest_sweep.rs
+      exit_code: 1
+      description: "before the stage: loom/src/commands/hook/review_harvest_sweep.rs exists is false"
+    after_stage:
+    - command: test -e loom/src/commands/hook/review_harvest_sweep.rs
+      exit_code: 0
+      description: "after the stage: loom/src/commands/hook/review_harvest_sweep.rs exists"
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - claude
+    subagent_timeout_secs: 900
+    skills:
+    - loom-rust
+    contracts:
+    - id: handed-back-start-without-stop-is-not-outstanding
+      file: loom/src/subagent_lifecycle/claude_running/contract_tests.rs
+      scenario: "a temp work dir holding starts.jsonl with one start row for worker agent-a whose worker_transcript_path names an absolute .jsonl under .../<parent>/subagents/agent-agent-a.jsonl, the transcript copying rows 11 to 14 of loom/tests/fixtures/plan_session/transcripts/p1-resume-agent-1.jsonl, and no lifecycle stop record; crate::commands::verify::unreturned_workers is empty and claude_start_running is false. Variants: the same row with a path naming another agent's file, a path holding .. and a path with no field each stay outstanding"
+      rejects: >-
+        an implementation that reads the start ledger alone, or one that trusts a
+        worker_transcript_path naming another agent's transcript or a path with ..
+    - id: growing-transcript-keeps-a-start-running-past-the-bound
+      file: loom/src/subagent_lifecycle/claude_running/contract_tests.rs
+      scenario: "a start row older than unpaired_start_bound whose proven transcript has no handback and was modified a moment ago: claude_start_running is true; the same start with the transcript's mtime older than the bound: false; a start row with no path older than the bound: false"
+      rejects: >-
+        a liveness rule that stays age-only (the growing subagent reads as dead) or one
+        that never expires (a silent subagent holds the session forever)
+    - id: hung-escalation-is-held-by-a-growing-subagent
+      file: loom/src/orchestrator/core/event_handler/recover_hung_subagent_contract_tests.rs
+      scenario: "an orchestrator fixture of the existing recover_hung tests with a session whose only child is a Claude start row older than the bound with a growing proven transcript: foreground_stall_facts reports held; with a transcript idle past the bound: not held; with no start row: not held"
+      rejects: >-
+        a hold that ignores the subagent (the kill proceeds while it works) or one that
+        never lets go
+    - id: handed-back-reviewer-without-stop-records-its-round
+      file: loom/src/commands/hook/review_harvest_sweep_contract_tests.rs
+      scenario: >-
+        a v2 stage fixture of review_harvest_tests with a loom-code-reviewer start row
+        carrying a worker_transcript_path, its review-start evidence, a handback
+        transcript holding a well-formed review block and no stop record;
+        sweep_handed_back_reviewers is called twice
+      rejects: >-
+        a sweep that records nothing for a reviewer whose stop was dropped, or one that
+        records the round twice
+    - id: budget-copy-names-the-subagent-hold
+      file: loom/src/orchestrator/signals/budget_hold_contract_tests.rs
+      scenario: "format_recovery_signal of RecoverySignalContent::for_crash for a stage with subagent_timeout_secs Some(900) and then Some(450): the Subagent Response Budget text holds a Claude subagent of this session that is still running and transcript has grown within the last 2700s and 1350s, the numbers computed from STALL_ESCALATION_MULTIPLIER"
+      rejects: copy that omits the subagent hold the code now has, or one that types the figure
+    reachable:
+    - symbol: worker_handed_back
+      from: unreturned_workers
+      description: loom check and the verdict wait drop a worker that handed back
+    - symbol: worker_handed_back
+      from: claude_start_running
+      description: the session disposition reads a handed-back start as not running
+    - symbol: session_child_disposition
+      from: foreground_stall_facts
+      description: a running subagent holds the stall kill
+    - symbol: sweep_handed_back_reviewers
+      from: reviewer_refusal
+      description: loom check records a handed-back reviewer's round before it lists reviewers
+    - symbol: sweep_handed_back_reviewers
+      from: own_wait
+      description: the owned watch records a handed-back reviewer's round when it ends
+    - symbol: sweep_handed_back_reviewers
+      from: end_session_call
+      description: >-
+        an in-session loom stage complete records a handed-back reviewer's round before
+        the daemon's gate reads rounds
+  - id: integration-verify
+    name: Integration Verification
+    description: |
+      Final verification after all stages. Prove each feature is wired into the built program.
+      NEVER Claude Code auto-memory; never loom knowledge writes.
+      CONTEXT: read the plan's Overview, the Decisions and residuals section and the stage sections you check
+      by line range (doc/plans/PLAN-loom-priority-fixes.md), each stage's full design in
+      doc/plans/briefs/loom-priority-fixes/<stage-id>/stage.md as needed, loom memory show --all,
+      doc/loom/knowledge/INDEX.md and only the sections it points to.
+
+      BUILD AND TEST (zero tolerance): run loom check integration-verify once, after a review round
+      returned with no open finding; fix rounds use --criterion <n> and --static. The acceptance runs the
+      whole Rust suite, clippy, fmt, rustdoc, the focused hook scripts of the hooks this plan changed,
+      scripts/check-hook-syntax.sh and the web checks. A test that needs a capability the host job lacks
+      gets the matching sandbox_probe guard, never a --skip.
+      HOOK SUITE: loom-hooks/tests/run-all.sh is not a criterion (the confined runner cannot exec /bin/ps,
+      which the tests that walk process ancestry through _identity.sh need, and a bare mktemp -d ignores
+      TMPDIR on macOS). You run bash loom-hooks/tests/run-all.sh yourself in the worktree before the final
+      review round and again after the last fix that touched loom-hooks/; fix every failure it reports like
+      a failing criterion, and record its summary line with loom memory note. The confined criterion below
+      names each confined-safe script explicitly (no run-confined.sh wrapper exists in this plan); none of
+      them walks process ancestry, and every one creates its temp directories under TMPDIR.
+
+      LOGIC PROBE then CODE REVIEW: one logic prober over the changed files in logic-risk areas (the
+      credential hook's path readings, the Target Guard gap rule, approve baselines and dispute budgets,
+      retry bounds and the park state machine, the minor demotion and the fail-closed timing reads, the
+      handback recognizer and the stall hold, the parse-interest rule, the pinned git runner, the hook
+      trust split), its report pasted into the reviewer brief covering those files. Then parallel
+      loom-code-reviewer subagents: security (credential guard, commit gates and Target Guard, bypass mode,
+      web-tool denies, the knowledge write ban, host git routing, hook preflight trust), architecture,
+      build/test/sandbox, functional. Every finding is fixed or disputed with loom stage dispute-findings,
+      never deferred.
+      SUGGESTIONS: weigh every pending reviewer suggestion the signal lists; implement, defer or ignore
+      each; resolve each implemented one with loom memory resolve <id> --outcome implemented --reason
+      "<what changed>"; leave the rest pending for knowledge-distill.
+
+      FUNCTIONAL PROOF, one per stage capability, against the binary built in this worktree
+      (loom/target/debug/loom) and a scratch repository under the worktree scratch directory:
+      - credential-guard-reads: a Read payload naming a path under a single-slash capsule denyRead entry,
+        fed to loom-hooks/credential-guard.sh in a fixture loom session, exits 2.
+      - commit-path-and-target-guard: loom stage commit from a fixture session with no scratch directory
+        is refused; the gap and commit-gate contracts pass inside the full run.
+      - outer-wall-closures: a generated capsule for a fixture standard stage holds
+        disableBypassPermissionsMode and denies WebFetch and WebSearch; its merged sandbox denies
+        doc/loom/knowledge.
+      - approve-and-reachable-dispute: loom stage dispute-criteria --help and loom stage amend --help list
+        reachable; the approve and reachable contracts pass inside the full run.
+      - retry-bounds: loom stage review status on a fixture stage prints Review budget:.
+      - subagent-handback, subagent-handback-consumers: loom subagents watch on a fixture transcript with a
+        SubagentHandback call and no SubagentStop row exits 0; the sweep and liveness contracts pass.
+      - signal-defects: a generated knowledge-distill signal has one memory section and no empty-memory
+        box; a standard signal's budget copy names the monitor's real escalation figures.
+      - foreground-timeout: loom config lists pressure.step_timeout_secs with 1800.
+      - brittle-checks: the stub-marker and assertion-scan contracts pass inside the full run.
+      - small-live-bugs: bash loom-hooks/tests/worktree-file-guard-skill-files.sh passes; the cache-names
+        contracts pass inside the full run.
+      - bash-guard-parse-interest: loom hook run worktree-isolation with a payload holding an unterminated
+        quote and no needle allows.
+      - host-git-routing: the routing contracts and the source-scan guard pass inside the full run.
+      - tmux-and-hook-preflight: loom run preflight on a fixture with an unverifiable operator hook warns
+        and does not refuse; the tmux and dry-run bind contracts pass.
+      - minor-findings-and-check-timing: a fixture review block with one minor finding records a [minor]
+        suggestion and no open finding.
+      - dead-hooks-removal: loom hooks install into a temp HOME writes no commit-guard.sh or
+        learning-validator.sh registration and still registers skill-trigger.sh; loom context is an
+        unknown command while loom skill-index still parses; a prompt with no skill match makes
+        skill-trigger.sh spawn no ledger lookup; a prompt whose only match is a lone everyday word such as
+        "search" qualifies no skill while "structured logging" still names loom-logging-observability.
+      A capability the host cannot exercise is proved by its contract test and recorded with loom memory
+      note naming the operator step.
+
+      Record discoveries for knowledge-distill, including stale knowledge:
+      loom memory note "stale-knowledge: <file>#<heading> claims X; the tree does Y".
+
+      Use parallel subagents and skills to maximize performance.
+    summary: >-
+      Runs the full suite, the hook and web checks and the review over the whole
+      plan, and proves each stage's capability in the built loom.
+    dependencies:
+    - approve-and-reachable-dispute
+    - bash-guard-parse-interest
+    - brittle-checks
+    - commit-path-and-target-guard
+    - credential-guard-reads
+    - dead-hooks-removal
+    - foreground-timeout
+    - host-git-routing
+    - minor-findings-and-check-timing
+    - outer-wall-closures
+    - retry-bounds
+    - signal-defects
+    - small-live-bugs
+    - subagent-handback
+    - subagent-handback-consumers
+    - tmux-and-hook-preflight
+    parallel_group: null
+    acceptance:
+    - command: cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast
+      timeout_secs: 3600
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1200
+    - cargo fmt --manifest-path loom/Cargo.toml --all -- --check
+    - command: >-
+        RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1200
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-deny-read.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-session-policy.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-terminal-history.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-tokens.sh'
+    - >-
+      bash -c 'mktemp() { if [ "$#" -eq 1 ] && [ "$1" = -d ]; then command mktemp -d
+      "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX"; else command mktemp "$@"; fi; }; export
+      -f mktemp; bash loom-hooks/tests/credential-guard-dotdot.sh'
+    - bash loom-hooks/tests/worktree-file-guard-scratchpad.sh
+    - bash loom-hooks/tests/worktree-file-guard-skill-files.sh
+    - bash loom-hooks/tests/skill-trigger-ledger-order.sh
+    - bash loom-hooks/tests/skill-trigger-forward.sh
+    - bash loom-hooks/tests/bounded-stdin.sh
+    - bash loom-hooks/tests/codex-apply-patch.sh
+    - bash loom-hooks/tests/loom-relay-stop.sh
+    - bash loom-hooks/tests/post-tool-use-ceiling-warn-once.sh
+    - bash loom-hooks/tests/post-tool-use-empty-output.sh
+    - bash loom-hooks/tests/post-tool-use-main-edit-advisory.sh
+    - bash loom-hooks/tests/post-tool-use-tool-event.sh
+    - bash loom-hooks/tests/stage-terminal-guard.sh
+    - bash scripts/check-hook-syntax.sh
+    - command: >-
+        cd web && ./node_modules/.bin/tsc -b --noEmit && ./node_modules/.bin/oxlint
+        --deny-warnings && ./node_modules/.bin/oxfmt --check && ./node_modules/.bin/vitest
+        run
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/**
+    - loom/tests/**
+    - loom-hooks/**
+    - scripts/**
+    - web/**
+    - skills/**
+    - agents/**
+    - commands/**
+    - codex/**
+    - CLAUDE.md.template
+    auto_merge: null
+    working_dir: '.'
+    stage_type: integration-verify
+    artifacts: []
+    wiring: []
+    context_ceiling_tokens: null
+    sandbox: {}
+    model: opus
+    ultracode: false
+    implementers:
+    - claude
+    skills:
+    - loom-rust
+  - id: knowledge-distill
+    name: Knowledge Distillation and the README
+    description: |
+      Curate all stage memories into permanent knowledge and apply the README hand-over. Never use Claude
+      Code auto-memory. Single agent: spawn no subagents.
+      RECORD NO NEW MEMORY ENTRY: a knowledge-distill stage records nothing once distilling begins, and loom
+      memory pending --strict must reach zero. A finding of your own goes straight into a knowledge file
+      with loom knowledge update or loom knowledge replace-section, never into a new memory.
+      START with loom memory pending --group; read the plan's Overview and the Decisions and residuals
+      section by line range (doc/plans/PLAN-loom-priority-fixes.md), then the knowledge sections each
+      pending entry names.
+
+      CORRECTIONS FIRST: apply every stale-knowledge memory in place with loom knowledge replace-section
+      <file> "<Heading>" "<body>", never loom knowledge update; read the line the command prints (a heading
+      that does not match appends and says so) and confirm no heading got duplicated. Unapplied corrections
+      are lost when the plan completes.
+
+      THEN REWRITE TO THE NEW TRUTH the files each stage made stale (the floor, checked against the tree):
+      - credential-guard-reads: concerns/sandbox-and-confinement-gaps.md, architecture/execution-containment.md
+        "Sandbox-List vs Permission-Rule Path Syntax".
+      - commit-path-and-target-guard, host-git-routing: architecture/target-guard.md,
+        architecture/daemon-owned-commits.md, architecture/docs-root.md, concerns/agent-rule-bending-hardening.md,
+        entry-points/hooks.md.
+      - outer-wall-closures: architecture/execution-containment.md, concerns/sandbox-and-confinement-gaps.md,
+        concerns/state-confinement-gaps.md, mistakes/sandbox-and-settings.md (pointer only), patterns.md.
+      - approve-and-reachable-dispute, retry-bounds, minor-findings-and-check-timing:
+        conventions/dispute-and-adjudication.md, architecture/adjudication-lifecycle.md,
+        architecture/verification-v2-gates.md, concerns/unpassable-reachable-entries.md,
+        concerns/verification-gate-bugs.md.
+      - subagent-handback, subagent-handback-consumers, signal-defects: mistakes/subagent-liveness-and-watch.md
+        (pointer only), patterns/subagent-hierarchy.md, entry-points/hooks.md, architecture/signal-generation.md.
+      - foreground-timeout: concerns/runtime-and-session-safety.md, conventions/model-and-effort-config.md.
+      - brittle-checks: architecture/verification-v2-gates.md, architecture/plan-lifecycle-and-fields.md,
+        patterns/stage-lifecycle-and-verification.md, mistakes/contract-autonomy-delivery.md (pointer only).
+      - small-live-bugs: architecture/kept-pass-reuse.md, concerns/stage-throughput-followups.md,
+        architecture/hook-system.md, architecture/skill-catalog.md.
+      - bash-guard-parse-interest: architecture/hook-system.md "Shell Lexer Design Choices",
+        concerns/code-quality-and-hook-debt.md "Built-In Guard Gaps".
+      - tmux-and-hook-preflight: architecture/terminal-backends.md, architecture/plan-lifecycle-and-fields.md,
+        concerns/runtime-and-session-safety.md, concerns/state-confinement-gaps.md, mistakes.md "Check 5 Hook
+        Preflight Fixes", mistakes/sandbox-protected-hooks-dir.md, mistakes/tmux-backend.md (pointers only).
+      - dead-hooks-removal: architecture/hook-system.md, entry-points/hooks.md,
+        entry-points/cli-and-plan-pipeline.md, architecture/skill-catalog.md (the trigger's ledger order only;
+        the skills mechanism stays), architecture/codex-plugin.md,
+        architecture/contract-phase.md, concerns/code-quality-and-hook-debt.md, conventions/plan-yaml-and-hooks.md,
+        patterns/security-sandbox-and-hooks.md.
+      Current truth only outside mistakes.md and mistakes/*; history and lessons go to a mistakes topic,
+      linked from the current-state entry.
+
+      README HAND-OVER: apply every README sentence the stages left unedited, checked against the merged
+      tree (rewrite a sentence to what the code does when it no longer matches). Sources, under
+      doc/plans/briefs/loom-priority-fixes/: approve-and-reachable-dispute/text-and-doctrine.md step 3;
+      retry-bounds/d1-doctrine-budgets.md steps 1 to 3; signal-defects/w6-doctrine.md;
+      subagent-handback-consumers/doctrine-sync.md step 9; foreground-timeout/docs.md (README rows);
+      brittle-checks/doctrine-sync.md (README rows); bash-guard-parse-interest/pinned-tests.md (README
+      sentence); commit-path-and-target-guard/docs-sync.md (README sentences);
+      dead-hooks-removal/stage.md "Doctrine sentences made false" (README rows); outer-wall-closures/doctrine.md (README note);
+      credential-guard-reads/stage.md "README sentence"; tmux-and-hook-preflight/dry-run-bind.md (README
+      paragraph). credential-guard-reads and outer-wall-closures rewrite one paragraph (the "Note: every
+      stage's sandbox grants writes to doc/loom/knowledge/**" note): the result states both facts. Keep the
+      wording the acceptance checks.
+
+      TIER ROUTING: about 40 lines or fewer inline in the tier-1 file; larger through loom knowledge update
+      <category>/<slug> with loom knowledge annotate --blurb and a 2-4 line tier-1 summary and link.
+      SUGGESTIONS: record every reviewer suggestion integration-verify left pending in concerns or the
+      topic it belongs to, then resolve it promoted or merged with --target, or discarded with --reason.
+      RECEIPTS: every memory taken into knowledge gets loom memory resolve right after the write that used
+      it, and every stale-knowledge memory was applied first; finish with loom memory pending --strict.
+      LAST, if this stage removed structural issues:
+      loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
+    summary: >-
+      Rewrites the knowledge base to what the plan built, records what the plan
+      learned, and applies the README sentences every stage handed over.
+    dependencies:
+    - integration-verify
+    parallel_group: null
+    acceptance:
+    - loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt
+    - loom memory pending --strict
+    - rg -qF "artifacts|reachable]" README.md
+    - rg -qF "releases every budget that parked it" README.md
+    - rg -qF "six agent-filed disputes across all kinds" README.md
+    - rg -qF "**Run limits.**" README.md
+    - rg -qF 'placeholder body' README.md
+    - rg -qF 'pressure.step_timeout_secs' README.md
+    - "! rg -q -e 'commit-guard' -e 'learning-validator' -e 'loom context record-edit' -e 'PostToolUse:apply_patch' README.md"
+    setup: []
+    files:
+    - doc/loom/knowledge/**
+    - README.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: knowledge-distill
+    artifacts: []
+    wiring: []
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - claude
 ```
 
 <!-- END loom METADATA -->
