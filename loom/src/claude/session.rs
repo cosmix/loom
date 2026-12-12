@@ -86,27 +86,19 @@ pub(crate) fn remove_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-/// Spawn `claude_path` with `args` in the foreground (inherited stdin/stdout/stderr,
-/// `AGENT_TEAMS_ENV=1`, cwd = `cwd`), clear any stale `marker` first (creating its
-/// parent dir), and return `Completed` once `marker` appears (after SIGTERM then
-/// SIGKILL teardown). If the child has already exited, return `Completed` when the
-/// marker exists and `Exited(status)` otherwise. Deletes the marker before returning.
-///
-/// A session that makes no progress (no transcript growth, no keystroke) for
-/// `pressure.step_timeout_secs` is terminated and reported as a
-/// [`StepStalled`] error.
-pub(crate) fn run_foreground(
+/// [`super::run_foreground`] once the configured `limit` has been read.
+pub(super) fn run_foreground_within(
     claude_path: &Path,
     cwd: &Path,
     args: &[String],
     marker: &Path,
+    limit: Duration,
 ) -> Result<ClaudeOutcome> {
-    let limit = crate::pressure::models::step_timeout_for(cwd);
     let bound = StepBound::for_claude_session(limit, cwd);
     run_foreground_with(claude_path, cwd, args, marker, &bound)
 }
 
-/// [`run_foreground`] under an explicit `bound`.
+/// [`super::run_foreground`] under an explicit `bound`.
 fn run_foreground_with(
     claude_path: &Path,
     cwd: &Path,
@@ -173,7 +165,7 @@ fn spawn_foreground(claude_path: &Path, cwd: &Path, args: &[String]) -> Result<C
 /// Terminate an idle child: SIGTERM, then poll for up to [`TERM_GRACE_MS`] for
 /// it to exit on its own, falling back to SIGKILL — mirroring how the loom
 /// daemon terminates a session whose stage has completed. Split out of
-/// [`run_foreground`] purely to keep that function under the maintainability
+/// [`run_foreground_with`] purely to keep that function under the maintainability
 /// line limit.
 fn terminate_idle_session(child: &mut Child) -> Result<()> {
     send_sigterm(child.id());
@@ -190,6 +182,7 @@ fn terminate_idle_session(child: &mut Child) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claude::run_foreground;
     use std::path::PathBuf;
     use tempfile::TempDir;
 
