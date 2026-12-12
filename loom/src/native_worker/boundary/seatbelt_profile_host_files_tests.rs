@@ -58,6 +58,7 @@ fn the_toolchain_files_follow_the_allows_in_the_completion_profiles_order() {
     let root = &fixture.root;
     let cargo_home = host.cargo_home.as_ref().expect("a Cargo home");
     let home = host.home.as_ref().expect("a home");
+    let protected = quote(&fixture.spec.protected[0]).expect("quoted");
     let order = [
         at(&text, "(allow file-write-data (literal \"/dev/null\"))"),
         at(&text, &read_literal(root)),
@@ -67,7 +68,7 @@ fn the_toolchain_files_follow_the_allows_in_the_completion_profiles_order() {
         at(&text, &read_literal(&cargo_home.join(".package-cache"))),
         at(&text, &hidden_literal(&cargo_home.join("config.toml"))),
         at(&text, &read_literal(&home.join(".config/git/ignore"))),
-        at(&text, "(deny file-write* (subpath"),
+        at(&text, &format!("(deny file-write* (subpath {protected}")),
         at(&text, "(deny file-read* file-write*"),
     ];
     for pair in order.windows(2) {

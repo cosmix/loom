@@ -297,8 +297,12 @@ fn fixture() -> (tempfile::TempDir, PathBuf, SeatbeltBoundarySpec) {
 }
 
 /// Paths no write may reach: the protected paths and what they hold, the
-/// fixed entries of the Codex home, the Codex home and worktree nodes (so
-/// neither is renamed away), the read roots and everything else.
+/// fixed entries of the Codex home and anything below one (a `rules/` or
+/// `agents/` that exists gives no writable child), the Codex home and
+/// worktree nodes (so neither is renamed away), the read roots and
+/// everything else. This reader compares paths exactly; the kernel's case
+/// folding on a case-insensitive volume is probed in
+/// `native_macos_case_variants_of_the_fixed_home_entries_stay_denied`.
 fn denied_writes(spec: &SeatbeltBoundarySpec, root: &Path) -> Vec<PathBuf> {
     let mut denied: Vec<PathBuf> = spec
         .protected
@@ -310,13 +314,17 @@ fn denied_writes(spec: &SeatbeltBoundarySpec, root: &Path) -> Vec<PathBuf> {
         "auth.json.lock",
         "auth.lock",
         "config.toml",
+        ".env",
         "AGENTS.md",
         "AGENTS.override.md",
         "hooks.json",
         "rules",
         "agents",
     ];
-    denied.extend(fixed.map(|name| spec.codex_home.join(name)));
+    for name in fixed {
+        let entry = spec.codex_home.join(name);
+        denied.extend([entry.join("x"), entry.join("x/y.rules"), entry]);
+    }
     denied.extend([
         spec.codex_home.clone(),
         spec.worktree.clone(),
@@ -359,6 +367,9 @@ fn writes_reach_only_the_worktree_tmp_and_private_codex_home() {
         spec.codex_home.join("state_5.sqlite-wal"),
         spec.codex_home.join("state_5.sqlite-shm"),
         spec.codex_home.join("tmp/arg0-macos/x"),
+        spec.codex_home.join("skills/.system/x/SKILL.md"),
+        spec.codex_home.join(".envrc"),
+        spec.codex_home.join("rules_cache"),
     ];
     for path in &allowed {
         for op in WRITES {

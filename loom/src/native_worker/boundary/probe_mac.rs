@@ -20,8 +20,9 @@ const PAYLOAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the Codex launch may take for `initialize` and `thread/start`.
 /// Longer than the payload: `thread/start` waits for Codex to refresh its
 /// model list, which retries the refused tunnel for about 6 s (6.4 s at most
-/// in three measured runs) before it answers.
-const CODEX_TIMEOUT: Duration = Duration::from_secs(15);
+/// in three measured runs) before it answers; 30 s leaves over 4x that for a
+/// loaded host.
+const CODEX_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The shell that stands in for Codex in the payload launch.
 const PAYLOAD_SHELL: &str = "/bin/sh";

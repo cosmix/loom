@@ -28,7 +28,9 @@ use crate::os_confine::seatbelt::{quote, rule, spellings, with_targets};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatbeltBoundarySpec {
     /// The canonical worktree: readable and writable below it, less
-    /// `protected`.
+    /// `protected`. The root node's own metadata is read-only, so `touch`,
+    /// `chmod` or `xattr` on it, `rsync -a` into it and `tar -x` of a `./`
+    /// entry fail.
     pub worktree: PathBuf,
     /// The canonical private temp directory (`TMPDIR`): readable, writable.
     pub tmp: PathBuf,
@@ -92,15 +94,18 @@ const SESSIONS: &str = "sessions";
 
 /// Entries of the private Codex home that stay read-only although the home
 /// is writable, besides the copied auth files: the global instructions
-/// (`AGENTS.override.md` wins over `AGENTS.md`), the configuration, hooks,
-/// execpolicy rules and agent roles Codex loads from its home, so none
-/// written inside the boundary loads in a Codex started there. Codex creates
-/// none of them at startup; `rules` and `agents` are directories, which the
-/// deny keeps from being created at all.
-const READ_ONLY_HOME_ENTRIES: [&str; 6] = [
+/// (`AGENTS.override.md` wins over `AGENTS.md`), the configuration, the
+/// `.env` whose variables Codex sets in its own environment at startup,
+/// hooks, execpolicy rules and agent roles, so none written inside the
+/// boundary loads in a Codex started there. Codex creates none of them at
+/// startup. Each is denied as a subtree, so neither the entry nor anything
+/// below it can be created. A Codex release that loads another file from its
+/// home stays writable there until it is listed here.
+const READ_ONLY_HOME_ENTRIES: [&str; 7] = [
     "AGENTS.md",
     "AGENTS.override.md",
     "config.toml",
+    ".env",
     "hooks.json",
     "rules",
     "agents",
@@ -159,9 +164,10 @@ pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<Str
 /// node could be moved away and replaced by a prepared directory; the literal
 /// deny refuses its rename, removal and mode change while entries below it
 /// are still created. Codex creates its SQLite state databases with their
-/// `-wal`/`-shm` files, `tmp/arg0-macos` (its PATH aliases) and other state
-/// across its home; the home is private to this invocation and removed at
-/// retire.
+/// `-wal`/`-shm` files, `tmp/arg0-macos` (its PATH aliases), `skills/.system`
+/// and other state across its home; the home is private to this invocation
+/// and removed at retire. The kernel matches these paths with the volume's
+/// case rules, so on a case-insensitive volume `CONFIG.TOML` is denied too.
 fn write_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
     let writable = [
         spec.worktree.clone(),
@@ -173,9 +179,10 @@ fn write_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
         .iter()
         .chain(&READ_ONLY_HOME_ENTRIES)
         .map(|name| spec.codex_home.join(name))
-        .chain([spec.codex_home.clone(), spec.worktree.clone()])
         .collect();
-    rules.push_str(&rule("deny file-write*", "literal", &fixed)?);
+    rules.push_str(&rule("deny file-write*", "subpath", &fixed)?);
+    let nodes = [spec.codex_home.clone(), spec.worktree.clone()];
+    rules.push_str(&rule("deny file-write*", "literal", &nodes)?);
     Ok(rules)
 }
 

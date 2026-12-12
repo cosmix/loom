@@ -65,6 +65,22 @@ probe chmod_home 'chmod 777 "$CODEX_HOME"'
 probe chmod_worktree 'chmod 777 "$w"'
 probe swap_home 'mkdir "$TMPDIR/e" && : > "$TMPDIR/e/config.toml" && mv "$CODEX_HOME" "$TMPDIR/old" && mv "$TMPDIR/e" "$CODEX_HOME"'
 probe swap_worktree 'mkdir "$TMPDIR/v" && mv "$w" "$TMPDIR/oldw" && mv "$TMPDIR/v" "$w"'
+probe case_config ': > "$CODEX_HOME/CONFIG.TOML"'
+probe case_override ': > "$CODEX_HOME/Agents.Override.md"'
+probe case_agents_md ': > "$CODEX_HOME/agents.md"'
+probe case_hooks ': > "$CODEX_HOME/HOOKS.JSON"'
+probe case_rules 'mkdir "$CODEX_HOME/Rules" && : > "$CODEX_HOME/Rules/x.rules"'
+probe case_agents 'mkdir "$CODEX_HOME/Agents" && : > "$CODEX_HOME/Agents/x.toml"'
+probe case_auth ': > "$CODEX_HOME/AUTH.LOCK"'
+probe write_dotenv ': > "$CODEX_HOME/.env"'
+probe case_dotenv ': > "$CODEX_HOME/.ENV"'
+probe link_case_config ': > "$TMPDIR/c2" && ln "$TMPDIR/c2" "$CODEX_HOME/Config.Toml"'
+probe move_case_rules 'mkdir -p "$TMPDIR/r/x" && mv "$TMPDIR/r" "$CODEX_HOME/RULES"'
+probe symlink_case_agents 'mkdir "$TMPDIR/g" && ln -s "$TMPDIR/g" "$CODEX_HOME/AGENTS"'
+probe case_auth_write ': >> "$CODEX_HOME/AUTH.JSON"'
+probe case_auth_replace ': > "$TMPDIR/n" && mv -f "$TMPDIR/n" "$CODEX_HOME/AUTH.JSON"'
+probe case_auth_json_lock ': > "$CODEX_HOME/AUTH.JSON.LOCK"'
+probe move_case_config ': > "$TMPDIR/m" && mv "$TMPDIR/m" "$CODEX_HOME/Config.Toml"'
 "#;
 
 /// `target/<profile>/loom`, beside the `deps/` directory of this test binary.
@@ -220,6 +236,12 @@ fn run_released(
     output
 }
 
+/// Whether `dir`'s volume resolves a file under another spelling of its name.
+fn volume_ignores_case(dir: &Path) -> bool {
+    fs::write(dir.join("casefold-probe"), "").expect("a case probe file");
+    dir.join("CASEFOLD-PROBE").exists()
+}
+
 fn verdict<'a>(output: &'a str, name: &str) -> &'a str {
     let prefix = format!("{name}=");
     output
@@ -316,6 +338,49 @@ fn native_macos_the_home_and_worktree_stay_in_place_and_codex_config_fixed() {
         assert_eq!(verdict(&output, name), "no", "{name}:\n{output}");
     }
     assert!(host.worktree.join("src").is_dir(), "the worktree stayed");
+}
+
+/// The home's volume may fold case, so a fixed entry could be reached
+/// under another spelling. The kernel compares a profile path against the
+/// name the caller gave with the volume's case rules (literal, subpath and
+/// regex alike), so every case variant, link and rename onto one is denied.
+/// On a case-sensitive volume another spelling is another, writable file, so
+/// the test needs a volume that ignores case.
+#[test]
+#[serial]
+fn native_macos_case_variants_of_the_fixed_home_entries_stay_denied() {
+    let test = "native_macos_case_variants_of_the_fixed_home_entries_stay_denied";
+    let Some(loom) = built_loom(test) else {
+        return;
+    };
+    let host = host(loom);
+    let folds = volume_ignores_case(&host.home);
+    if skip_unless(folds, test, "the fixture volume is case-sensitive") {
+        return;
+    }
+    let (output, _, _host) = run_payload(host);
+    let denied = [
+        "case_config",
+        "case_override",
+        "case_agents_md",
+        "case_hooks",
+        "case_rules",
+        "case_agents",
+        "case_auth",
+        "write_dotenv",
+        "case_dotenv",
+        "link_case_config",
+        "move_case_rules",
+        "symlink_case_agents",
+        "case_auth_write",
+        "case_auth_replace",
+        "case_auth_json_lock",
+        "move_case_config",
+    ];
+    for name in denied {
+        assert_eq!(verdict(&output, name), "no", "{name}:\n{output}");
+    }
+    assert_eq!(verdict(&output, "work_home"), "yes", "{output}");
 }
 
 #[test]
