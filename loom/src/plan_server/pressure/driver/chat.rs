@@ -41,7 +41,7 @@ impl RunEnv {
                 let cause = self.run.cause().unwrap_or(StopCause::Server);
                 Err(view::stopped(&cause))
             }
-            Waited::TimedOut => {
+            Waited::TimedOut | Waited::Stalled(_) => {
                 let reason = CHAT_DID_NOT_END.to_owned();
                 Err(view::failed(Some(CLOSE_STEP), reason))
             }

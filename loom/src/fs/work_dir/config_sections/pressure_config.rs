@@ -22,6 +22,7 @@ pub struct PressureConfig {
     address_model: Option<String>,
     address_effort: Option<String>,
     rounds: Option<u32>,
+    step_timeout_secs: Option<u32>,
 }
 
 /// Each accessor below shares its name with a private field of the same
@@ -104,6 +105,20 @@ impl PressureConfig {
         );
         None
     }
+
+    /// The idle limit the file set in seconds, if at least 1. A zero is
+    /// dropped with a warning so the run falls through to the next tier.
+    pub fn step_timeout_secs(&self) -> Option<u32> {
+        let seconds = self.step_timeout_secs?;
+        if seconds >= 1 {
+            return Some(seconds);
+        }
+        tracing::warn!(
+            key = "pressure.step_timeout_secs",
+            "workspace config value is below the minimum of 1; dropping to fall through to the next tier"
+        );
+        None
+    }
 }
 
 /// Read `[pressure]`; a missing, unreadable or malformed section yields an
@@ -146,6 +161,16 @@ mod tests {
         let zero = PressureConfig::from_section_toml("rounds = 0\n").unwrap();
         assert_eq!(zero.rounds(), None);
         assert_eq!(PressureConfig::default().rounds(), None);
+    }
+
+    #[test]
+    fn step_timeout_returns_a_set_value_and_drops_zero() {
+        let config = PressureConfig::from_section_toml("step_timeout_secs = 45\n").unwrap();
+        assert_eq!(config.step_timeout_secs(), Some(45));
+        let zero = PressureConfig::from_section_toml("step_timeout_secs = 0\n").unwrap();
+        assert_eq!(zero.step_timeout_secs(), None);
+        assert_eq!(PressureConfig::default().step_timeout_secs(), None);
+        assert!(PressureConfig::from_section_toml("step_timeout = 45\n").is_err());
     }
 
     #[test]

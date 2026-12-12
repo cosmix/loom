@@ -39,10 +39,12 @@ describe("sectionRows", () => {
     expect(sections[1]?.rows).toHaveLength(1);
   });
 
-  it("pairs pressure into three rows labelled claude, codex, address with their captions, then the rounds key", () => {
+  it("pairs pressure into three rows labelled claude, codex, address with their captions, then the rounds and step-timeout keys", () => {
     const pressure = sections[2];
-    expect(pressure?.rows).toHaveLength(4);
-    expect(pressure?.rows[3]?.kind).toBe("single");
+    expect(pressure?.rows).toHaveLength(5);
+    for (const index of [3, 4]) {
+      expect(pressure?.rows[index]?.kind).toBe("single");
+    }
     const pairs = (pressure?.rows ?? []).slice(0, 3) as PairRow[];
     expect(pairs.map((row) => row.label)).toEqual(["claude", "codex", "address"]);
     expect(pairs.map((row) => row.caption)).toEqual([

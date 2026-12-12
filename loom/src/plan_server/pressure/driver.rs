@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use super::install::{PressureRuns, PAUSE_REASON};
 use super::view::{self, RunView, StopCause};
@@ -42,6 +43,7 @@ use crate::plan_session::bridge::{
 use crate::plan_session::kind::SessionKind;
 use crate::plan_session::model::{ChatSnapshot, SessionState};
 use crate::planning::guidance::GuidanceModels;
+use crate::pressure::models::step_timeout_for;
 use crate::pressure::paths::{codex_report_path, resolve_plan_path, ResolvedPlan};
 use crate::pressure::{run_pipeline, PipelineInput, PressureDriver, PressureResult, StepVerdict};
 use crate::process::ProcessIdentity;
@@ -162,6 +164,8 @@ pub(super) struct RunEnv {
     pub(super) models: GuidanceModels,
     /// The authoring sessions live when the run claimed its slot.
     pub(super) open_chats: Vec<String>,
+    /// How long a Claude step may make no progress before it is stopped.
+    pub(super) step_idle: Duration,
 }
 
 impl RunEnv {
@@ -209,8 +213,7 @@ pub(super) fn accept(
         return Err(StartRefused::Authoring(refusal));
     }
     let holds = Holds::take(&ctx);
-    let codex = codex_path.is_some();
-    let view = RunView::new(&plan.invocation, start.slots.rounds, codex);
+    let view = RunView::new(&plan.invocation, start.slots.rounds, codex_path.is_some());
     let run = Arc::new(Run::new(starter.clone(), browser.clone(), view));
     let env = RunEnv {
         events: runs.begin(Arc::clone(&run)),
@@ -222,6 +225,7 @@ pub(super) fn accept(
         slots: start.slots,
         codex_path,
         open_chats,
+        step_idle: idle_limit(runs, &ctx),
     };
     let view = run.view();
     runs.publish(&view);
@@ -237,6 +241,11 @@ pub(super) fn accept(
     })?;
     ctx.own_worker("pressure run", worker, None);
     Ok(view)
+}
+
+fn idle_limit(runs: &PressureRuns, ctx: &PlanContext) -> Duration {
+    let replaced = runs.tools.step_idle;
+    replaced.unwrap_or_else(|| step_timeout_for(ctx.root()))
 }
 
 /// The plan's path on disk and as the commands are given it (repo-relative).

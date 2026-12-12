@@ -249,6 +249,7 @@ fn pressure_key(section: Option<&toml::Value>, field: &str) -> Option<ConfigValu
         "address_model" => config.address_model(),
         "address_effort" => config.address_effort(),
         "rounds" => return config.rounds().map(ConfigValue::Number),
+        "step_timeout_secs" => return config.step_timeout_secs().map(ConfigValue::Number),
         _ => None,
     };
     text.map(|value| ConfigValue::Text(value.to_owned()))

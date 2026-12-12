@@ -38,6 +38,8 @@ pub(crate) struct Tools {
     pub(crate) chat_close: Duration,
     /// How long a terminated Codex may take to exit before the run stops waiting for it.
     pub(crate) codex_exit_grace: Duration,
+    /// Replaces the configured no-progress bound of a Claude step.
+    pub(crate) step_idle: Option<Duration>,
 }
 
 impl Tools {
@@ -47,6 +49,7 @@ impl Tools {
             pane_check: Duration::from_secs(5),
             chat_close: Duration::from_secs(605),
             codex_exit_grace: Duration::from_secs(10),
+            step_idle: None,
         }
     }
 }
@@ -138,21 +141,23 @@ impl PressureRuns {
         lock(&self.last).clone()
     }
 
-    /// Forward a session's end to the running run's thread, which keeps the ends of its own
-    /// sessions (only a run starts pressure sessions, and it ends the open chat itself). A new
-    /// authoring chat replaces an ended run's view.
+    /// Forward every session event to the running run's thread, which keeps the ends of its own
+    /// sessions and counts their other events as progress (only a run starts pressure
+    /// sessions, and it ends the open chat itself). A new authoring chat replaces an ended
+    /// run's view.
     fn forward(&self, event: &BridgeEvent) {
-        match event {
-            BridgeEvent::Ended { .. } => {
-                if let Some(sender) = lock(&self.events).as_ref() {
-                    let _ = sender.send(event.clone());
-                }
-            }
+        if let Some(sender) = lock(&self.events).as_ref() {
+            let _ = sender.send(event.clone());
+        }
+        let authoring_started = matches!(
+            event,
             BridgeEvent::Started {
                 kind: SessionKind::Authoring,
                 ..
-            } if self.current().is_none() => *lock(&self.last) = None,
-            _ => {}
+            }
+        );
+        if authoring_started && self.current().is_none() {
+            *lock(&self.last) = None;
         }
     }
 }

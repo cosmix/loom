@@ -89,6 +89,8 @@ pub(in crate::plan_server::pressure) struct FakeSessions {
     pub(in crate::plan_server::pressure) paused: Mutex<Option<&'static str>>,
     pub(in crate::plan_server::pressure) transcripts: Mutex<Option<Transcripts>>,
     pub(in crate::plan_server::pressure) recovery: Mutex<RecoveryReport>,
+    /// Run inside `start_session`, with the session id.
+    pub(in crate::plan_server::pressure) on_start: Mutex<Option<Hook>>,
     /// Run inside `end`, with the session id.
     pub(in crate::plan_server::pressure) on_end: Mutex<Option<Hook>>,
     /// Run after each `Ended` was delivered, with the session id.
@@ -116,6 +118,7 @@ impl FakeSessions {
             paused: Mutex::default(),
             transcripts: Mutex::default(),
             recovery: Mutex::default(),
+            on_start: Mutex::default(),
             on_end: Mutex::default(),
             after_ended: Mutex::default(),
             on_release: Mutex::default(),
@@ -191,11 +194,16 @@ impl FakeSessions {
             outcome,
             cause: None,
         };
-        let listeners = self.listeners.lock().unwrap().clone();
-        listeners.iter().for_each(|listener| listener(&event));
+        self.emit(&event);
         if let Some(hook) = self.after_ended.lock().unwrap().as_ref() {
             hook(id);
         }
+    }
+
+    /// Deliver `event` to every subscriber, as the bridge does.
+    pub(in crate::plan_server::pressure) fn emit(&self, event: &BridgeEvent) {
+        let listeners = self.listeners.lock().unwrap().clone();
+        listeners.iter().for_each(|listener| listener(event));
     }
 
     /// Run `f` on a thread of its own after `delay`, as the bridge's driver would.
@@ -252,6 +260,9 @@ impl PressureSessions for FakeSessions {
             dir,
             at: Instant::now(),
         });
+        if let Some(hook) = self.on_start.lock().unwrap().as_ref() {
+            hook(&id);
+        }
         let script = self.scripts.lock().unwrap().pop_front();
         let ended = id.clone();
         match script.unwrap_or_else(|| Script::Marker(Duration::from_millis(150))) {

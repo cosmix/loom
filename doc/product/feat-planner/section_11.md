@@ -168,8 +168,12 @@ plan home while the run lasts, so file mode lists it under other documents; the 
   (section 07), the run is stopped as by the stop button, and the header says "Stopped: the
   holder was away for 10 minutes". Nobody is left to answer its permission prompts.
 - **A step fails** (a session dies, Codex exits with an error the terminal driver treats as
-  fatal, `should_stop`, `loom/src/commands/pressure/spawn.rs:129`): the run stops the same way and
-  the chat says which step failed and why.
+  fatal, `should_stop`, `loom/src/commands/pressure/spawn.rs:114`): the run stops the same way and
+  the chat says which step failed and why. A step that shows no progress for
+  `pressure.step_timeout_secs` (default 1800 seconds; transcript growth and bridge events count
+  as progress, and a session waiting for a permission answer does not run the clock) fails the
+  same way, with the reason "the session made no progress for 30 minutes
+  (pressure.step_timeout_secs); it was stopped", and no record is written.
 - **`loom plan` gets Ctrl-C**: the run is stopped as by the stop button, before the server
   waits on other sessions' closing writes.
 - **The server dies**: the next `loom plan` finds the pressure session's record (section 07,

@@ -8,6 +8,7 @@
 //! spread across six getters and a fourth (project) tier instead of one.
 
 use std::path::Path;
+use std::time::Duration;
 
 use crate::cli::types_pressure::PressureModelFlags;
 use crate::fs::work_dir::{read_pressure_config, PressureConfig, WorkDir};
@@ -106,6 +107,21 @@ pub fn resolve_rounds(flag: Option<u32>, project: &PressureConfig, user: &UserCo
         .unwrap_or_else(|| user.pressure_rounds())
 }
 
+/// How long a step may show no progress: project `[pressure]
+/// step_timeout_secs`, else user `[pressure] step_timeout_secs`, else the
+/// built-in.
+pub fn resolve_step_timeout(project: &PressureConfig, user: &UserConfig) -> Duration {
+    let seconds = project
+        .step_timeout_secs()
+        .unwrap_or_else(|| user.pressure_step_timeout_secs());
+    Duration::from_secs(u64::from(seconds))
+}
+
+/// The idle limit for a run at `root`, from its project and user configuration.
+pub fn step_timeout_for(root: &Path) -> Duration {
+    resolve_step_timeout(&project_pressure_config(root), &UserConfig::load())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +141,25 @@ mod tests {
     fn a_zero_project_rounds_falls_through() {
         let project = PressureConfig::from_section_toml("rounds = 0\n").unwrap();
         assert_eq!(resolve_rounds(None, &project, &UserConfig::default()), 1);
+    }
+
+    #[test]
+    fn step_timeout_resolves_project_then_user_then_default() {
+        let user =
+            crate::user_config::parse_document("[pressure]\nstep_timeout_secs = 90\n").unwrap();
+        let project = PressureConfig::from_section_toml("step_timeout_secs = 45\n").unwrap();
+        let none = PressureConfig::default();
+        let seconds = |project, user| resolve_step_timeout(project, user).as_secs();
+        assert_eq!(seconds(&project, &user), 45);
+        assert_eq!(seconds(&none, &user), 90);
+        assert_eq!(seconds(&none, &UserConfig::default()), 1800);
+    }
+
+    #[test]
+    fn a_zero_project_step_timeout_falls_through() {
+        let project = PressureConfig::from_section_toml("step_timeout_secs = 0\n").unwrap();
+        let timeout = resolve_step_timeout(&project, &UserConfig::default());
+        assert_eq!(timeout, Duration::from_secs(1800));
     }
 
     fn flags() -> PressureModelFlags {

@@ -7,6 +7,7 @@ use colored::Colorize;
 use std::path::Path;
 use std::process::ExitStatus;
 
+use crate::claude::idle::StepStalled;
 use crate::claude::{classify_exit, ClaudeOutcome, ExitAction};
 
 pub(super) use crate::claude::AGENT_TEAMS_ENV;
@@ -74,6 +75,8 @@ pub(super) fn print_log_tail(log_path: &Path, max_bytes: usize) {
 /// the now-idle session is SIGTERMed (mirroring how the loom daemon
 /// terminates a session whose stage has completed). If the process exits
 /// on its own first (e.g. the user exited manually) that status is returned.
+/// A session stopped for making no progress returns the stall error with
+/// context naming what the stopped run left behind.
 pub(super) fn run_claude_foreground(
     claude_path: &Path,
     repo_root: &Path,
@@ -84,7 +87,22 @@ pub(super) fn run_claude_foreground(
     loom_bin: &Path,
 ) -> Result<ClaudeOutcome> {
     let args = claude_args(slash, marker, model, effort, loom_bin);
-    crate::claude::run_foreground(claude_path, repo_root, &args, marker)
+    crate::claude::run_foreground(claude_path, repo_root, &args, marker).map_err(|err| {
+        if err.is::<StepStalled>() {
+            err.context(stall_context(slash))
+        } else {
+            err
+        }
+    })
+}
+
+/// What a stopped `slash` step leaves behind and how to resume.
+fn stall_context(slash: &str) -> String {
+    format!(
+        "{slash} stopped; the run ended before its record, so the plan was not recorded as \
+         pressure-tested and keeps what the session had edited (review `git diff`); \
+         rerun `loom pressure <plan>`"
+    )
 }
 
 /// React to a finished child, returning the stop message without decoration.

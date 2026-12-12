@@ -43,10 +43,11 @@ pub struct KeySpec {
 }
 
 /// The smallest value a [`ValueKind::Number`] key accepts. Every number key
-/// is non-negative; `pressure.rounds` is the one that must also be non-zero.
+/// is non-negative; `pressure.rounds` and `pressure.step_timeout_secs` must also
+/// be non-zero.
 pub fn number_min(name: &str) -> u32 {
     match name {
-        "pressure.rounds" => 1,
+        "pressure.rounds" | "pressure.step_timeout_secs" => 1,
         _ => 0,
     }
 }
@@ -140,6 +141,13 @@ const HEAD_KEYS: &[KeySpec] = &[
         field: "rounds",
         kind: ValueKind::Number,
         help: "Pressure/address rounds loom pressure runs (at least 1)",
+    },
+    KeySpec {
+        name: "pressure.step_timeout_secs",
+        section: "pressure",
+        field: "step_timeout_secs",
+        kind: ValueKind::Number,
+        help: "Seconds a Claude or Codex step of loom pressure or loom knowledge bootstrap may show no progress before it is stopped (at least 1)",
     },
 ];
 

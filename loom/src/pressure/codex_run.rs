@@ -13,9 +13,11 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use crate::codex::codex_model_candidates;
 
+mod idle;
 mod log_file;
 mod retirement;
 pub(crate) use log_file::tail as log_tail;
@@ -218,9 +220,10 @@ fn start_run(
         control: Arc::clone(&control),
     };
     let first = candidates.first().context("no codex model to run")?;
+    let idle_limit = crate::pressure::models::step_timeout_for(repo_root);
     let child = job.spawn(first)?;
     let handle = thread::spawn(move || {
-        let outcome = run_attempts(&job, child, &candidates);
+        let outcome = run_attempts(&job, child, &candidates, idle_limit);
         job.forget_groups();
         outcome
     });
@@ -231,15 +234,21 @@ fn start_run(
     })
 }
 
-/// Wait on each attempt, retrying only when the account lacks its model.
-fn run_attempts(job: &CodexJob, mut child: Child, candidates: &[String]) -> Result<CodexOutcome> {
+/// Wait on each attempt, retrying only when the account lacks its model. An
+/// attempt silent for `idle_limit` ends the run: a hung attempt is not retried.
+fn run_attempts(
+    job: &CodexJob,
+    mut child: Child,
+    candidates: &[String],
+    idle_limit: Duration,
+) -> Result<CodexOutcome> {
     let mut notes = Vec::new();
     let mut index = 0;
     loop {
         let model = &candidates[index];
-        let status = child.wait();
+        let attempt = idle::wait_attempt(&mut child, &job.log_path, idle_limit);
         job.pid.store(0, Ordering::Release);
-        let status = status.context("failed to wait for codex")?;
+        let status = idle::exit_status(attempt.context("failed to wait for codex")?, idle_limit)?;
         let unavailable = if status.success() {
             None
         } else {

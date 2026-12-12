@@ -4,6 +4,7 @@ use anyhow::{bail, Result};
 use std::path::PathBuf;
 
 pub mod auth;
+pub(crate) mod idle;
 mod session;
 pub(crate) use session::{
     classify_exit, remove_if_exists, run_foreground, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV,
@@ -30,6 +31,11 @@ pub const DEFAULT_PRESSURE_ADDRESS_EFFORT: &str = "high";
 /// Built-in number of pressure/address rounds `loom pressure` runs absent a
 /// `--rounds` flag or a `pressure.rounds` setting.
 pub const DEFAULT_PRESSURE_ROUNDS: u32 = 1;
+
+/// Built-in number of seconds a step of `loom pressure`, `loom knowledge
+/// bootstrap` or the planner's pressure run may show no progress before it is
+/// stopped.
+pub const DEFAULT_PRESSURE_STEP_TIMEOUT_SECS: u32 = 1800;
 
 /// Built-in model the `loom-code-reviewer` subagent runs on absent a
 /// `models.code_reviewer_model` setting.
