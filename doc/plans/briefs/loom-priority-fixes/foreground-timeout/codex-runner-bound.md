@@ -1,6 +1,6 @@
 # Brief: codex-runner-bound
 
-Stage `foreground-timeout` of `doc/plans/PLAN-loom-priority-fixes.md`. You bound the Codex runner thread: `run_attempts` in `loom/src/pressure/codex_run.rs` blocks in `child.wait()` today. You are a Codex unit (gpt-6.2-astra, effort xhigh, algorithmically hard: process-group kill ordering and retry semantics).
+Stage `foreground-timeout` of `doc/plans/PLAN-loom-priority-fixes.md`. You bound the Codex runner thread: `run_attempts` in `loom/src/pressure/codex_run.rs` blocks in `child.wait()` today. You are a Codex unit (gpt-6.3-astra, effort xhigh, algorithmically hard: process-group kill ordering and retry semantics).
 
 Rules you must follow (you open no skills and no CLAUDE.md): no git commands, no `.loom/` paths, no new dependencies, no placeholders or stubs, production files at most 400 lines (`codex_run.rs` has 380 now: the new logic goes in `idle.rs`, and the net growth of `codex_run.rs` must stay under 15 lines) and functions at most 50 lines, doc comments must pass `RUSTDOCFLAGS="-D warnings" cargo doc` (backtick placeholders), no comments that mention an AI, no personal data or absolute paths. Do not run the whole test suite. Finish inside 3000 seconds.
 

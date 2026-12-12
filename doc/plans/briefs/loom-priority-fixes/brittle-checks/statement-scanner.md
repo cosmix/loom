@@ -1,7 +1,7 @@
 # Brief: statement-scanner
 
 Plan: PLAN-loom-priority-fixes, stage `brittle-checks` (item 9). Codex unit `statement-scanner`, tier
-`gpt-6.2-astra`, marked algorithmically hard (effort xhigh). Started after `lexer-engine` returned and its
+`gpt-6.3-astra`, marked algorithmically hard (effort xhigh). Started after `lexer-engine` returned and its
 `cargo check` passed. `stub-check` and `lexer-tests` run beside you and share no file with you. The unit
 `statement-tests` starts after you and owns the test files.
 

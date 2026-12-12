@@ -1,6 +1,6 @@
 # Brief: liveness-and-holdoff
 
-Stage `subagent-handback-consumers` of PLAN-loom-priority-fixes. Worker: codex astra (gpt-6.2-astra, `--effort xhigh`). Algorithmically hard: the rule must trust a transcript path only after four checks and must keep both an age bound and a growing-transcript release; a wrong rule reads fine and fails only in a live session. Siblings: `budget-copy`, `start-hook` (parallel), `gates-and-sweep` and `liveness-tests` (start after you return).
+Stage `subagent-handback-consumers` of PLAN-loom-priority-fixes. Worker: codex astra (gpt-6.3-astra, `--effort xhigh`). Algorithmically hard: the rule must trust a transcript path only after four checks and must keep both an age bound and a growing-transcript release; a wrong rule reads fine and fails only in a live session. Siblings: `budget-copy`, `start-hook` (parallel), `gates-and-sweep` and `liveness-tests` (start after you return).
 
 ## Rules you must follow (Codex opens no CLAUDE.md)
 

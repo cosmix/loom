@@ -1,6 +1,6 @@
 # Brief: lexer-conditional
 
-Plan: PLAN-loom-priority-fixes, stage `bash-guard-parse-interest` (item 11). Codex unit `lexer-conditional`, tier `gpt-6.2-astra`, algorithmically hard, effort xhigh, budget twice a sol unit, finish inside 1500 s. You start after `lexer-limits` returned: `ParseError::ExtglobCommand`, `splice.rs` and the bash differential harness exist.
+Plan: PLAN-loom-priority-fixes, stage `bash-guard-parse-interest` (item 11). Codex unit `lexer-conditional`, tier `gpt-6.3-astra`, algorithmically hard, effort xhigh, budget twice a sol unit, finish inside 1500 s. You start after `lexer-limits` returned: `ParseError::ExtglobCommand`, `splice.rs` and the bash differential harness exist.
 
 ## Why this exists
 

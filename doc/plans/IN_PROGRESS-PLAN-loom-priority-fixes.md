@@ -52,7 +52,7 @@ The critical path is seven stages long: `approve-and-reachable-dispute`, `retry-
 
 ## Lanes
 
-Codex first (operator rule): `codex astra` (gpt-6.2-astra, `--effort xhigh`, every unit marked algorithmically hard and budgeted at twice a sol unit) for security-sensitive code, parsers, state machines and anything a wrong design gets past its tests; `codex sol` (gpt-6.2-sol) for substantial specified units; `codex terra` (gpt-6.1-terra) for mechanical work. A Claude `loom-software-engineer` row exists only where Codex cannot do the piece; its reason is in the table. Every fix round of Codex code goes to a fresh `loom-software-engineer`. Verification is Claude opus: one `loom-code-reviewer` round (more until no finding is open) and one `loom-logic-prober` per stage (every stage carries an `INVARIANTS:` line), and the integration-verify stage.
+Codex first (operator rule): `codex astra` (gpt-6.3-astra, `--effort xhigh`, every unit marked algorithmically hard and budgeted at twice a sol unit) for security-sensitive code, parsers, state machines and anything a wrong design gets past its tests; `codex sol` (gpt-6.2-sol) for substantial specified units; `codex terra` (gpt-6.1-terra) for mechanical work. A Claude `loom-software-engineer` row exists only where Codex cannot do the piece; its reason is in the table. Every fix round of Codex code goes to a fresh `loom-software-engineer`. Verification is Claude opus: one `loom-code-reviewer` round (more until no finding is open) and one `loom-logic-prober` per stage (every stage carries an `INVARIANTS:` line), and the integration-verify stage.
 
 | Stage | Astra units | Sol units | Terra units | Claude rows (why not Codex) | Opus verification |
 | --- | --- | --- | --- | --- | --- |
@@ -928,7 +928,7 @@ Temp directories. All five `credential-guard-*.sh` scripts create their root wit
 
 | Worker | Role | Tier | Files owned | Shared context | Brief path |
 | --- | --- | --- | --- | --- | --- |
-| guard-core | Design items 1 to 5 in `credential-guard.sh` and the new cases in three existing test scripts | `codex astra`, algorithmically hard (gpt-6.2-astra, `--effort xhigh`: a trust decision in a security hook, path readings and glob reachability that a wrong design gets past its own tests; 4 file-sized changes, budgeted at twice a sol unit, about 25 minutes) | loom-hooks/credential-guard.sh, loom-hooks/tests/credential-guard-deny-read.sh, loom-hooks/tests/credential-guard-terminal-history.sh, loom-hooks/tests/credential-guard-session-policy.sh | Design items 1 to 5, INVARIANTS. Ownership of these four files passes to `converge` after the unit returns | doc/plans/briefs/loom-priority-fixes/credential-guard-reads/guard-core.md |
+| guard-core | Design items 1 to 5 in `credential-guard.sh` and the new cases in three existing test scripts | `codex astra`, algorithmically hard (gpt-6.3-astra, `--effort xhigh`: a trust decision in a security hook, path readings and glob reachability that a wrong design gets past its own tests; 4 file-sized changes, budgeted at twice a sol unit, about 25 minutes) | loom-hooks/credential-guard.sh, loom-hooks/tests/credential-guard-deny-read.sh, loom-hooks/tests/credential-guard-terminal-history.sh, loom-hooks/tests/credential-guard-session-policy.sh | Design items 1 to 5, INVARIANTS. Ownership of these four files passes to `converge` after the unit returns | doc/plans/briefs/loom-priority-fixes/credential-guard-reads/guard-core.md |
 | converge | Run the five credential scripts, the syntax check and the frozen contracts; fix every failure in the unit's hook and scripts | `loom-software-engineer` (sonnet; off Codex: a shell hook proved by running its `loom-hooks/tests/*.sh` scripts and iterating on Bash 3.2 and BSD tools, which Codex does not do, and a failing test in Codex code goes to a Claude fixer) | loom-hooks/tests/credential-guard-tokens.sh, loom-hooks/tests/credential-guard-dotdot.sh | Starts after `guard-core` returns; may then edit its four files, only to make a failing script or contract pass; edits the two regression scripts only if a case needs a payload change | doc/plans/briefs/loom-priority-fixes/credential-guard-reads/converge.md |
 
 The contract file `loom/tests/credential_guard_read_contracts.rs` is written and frozen by the contract session before either row starts; both read it and never edit it.
@@ -1019,8 +1019,8 @@ Order: `config-key`, `idle-clock`, `foreground-bound`, `codex-runner-bound` and 
 | --- | --- | --- | --- | --- | --- |
 | config-key | the `pressure.step_timeout_secs` key through every config layer, the two resolvers, the default constant | codex terra (gpt-6.1-terra; mechanical copy of `pressure.rounds`, pinned test edits) | loom/src/claude.rs, loom/src/user_config/keys.rs, loom/src/user_config/pressure.rs, loom/src/user_config/workspace.rs, loom/src/user_config/tests.rs, loom/src/user_config/tests/value.rs, loom/src/fs/work_dir/config_sections/pressure_config.rs, loom/src/pressure/models.rs, loom/src/commands/status/web/config_api/tests/pressure_matrix.rs | Design 1 | doc/plans/briefs/loom-priority-fixes/foreground-timeout/config-key.md |
 | idle-clock | `IdleClock`, `MtimeWatch`, mtime scans, `describe`, `StepStalled` and their unit tests | codex sol (gpt-6.2-sol; new module with pinned interface and unit tests) | loom/src/claude/idle.rs, loom/src/claude/idle/tests.rs | Design 2 | doc/plans/briefs/loom-priority-fixes/foreground-timeout/idle-clock.md |
-| foreground-bound | the idle bound inside `run_foreground` and its stall unit tests, the stall context message | codex astra (gpt-6.2-astra, algorithmically hard: kill and no-kill decisions on a person's session, check-then-use order, observability rule) | loom/src/claude/session.rs, loom/src/claude/session/bound.rs, loom/src/claude/session/stall_tests.rs, loom/src/commands/pressure/spawn.rs | Design 3; frozen contract file `loom/tests/foreground_timeout_contracts.rs` | doc/plans/briefs/loom-priority-fixes/foreground-timeout/foreground-bound.md |
-| codex-runner-bound | the idle bound in the Codex runner thread | codex astra (gpt-6.2-astra, algorithmically hard: process-group kill before reap, retry semantics) | loom/src/pressure/codex_run.rs, loom/src/pressure/codex_run/idle.rs, loom/src/pressure/codex_run/idle/tests.rs | Design 4; frozen contract file | doc/plans/briefs/loom-priority-fixes/foreground-timeout/codex-runner-bound.md |
+| foreground-bound | the idle bound inside `run_foreground` and its stall unit tests, the stall context message | codex astra (gpt-6.3-astra, algorithmically hard: kill and no-kill decisions on a person's session, check-then-use order, observability rule) | loom/src/claude/session.rs, loom/src/claude/session/bound.rs, loom/src/claude/session/stall_tests.rs, loom/src/commands/pressure/spawn.rs | Design 3; frozen contract file `loom/tests/foreground_timeout_contracts.rs` | doc/plans/briefs/loom-priority-fixes/foreground-timeout/foreground-bound.md |
+| codex-runner-bound | the idle bound in the Codex runner thread | codex astra (gpt-6.3-astra, algorithmically hard: process-group kill before reap, retry semantics) | loom/src/pressure/codex_run.rs, loom/src/pressure/codex_run/idle.rs, loom/src/pressure/codex_run/idle/tests.rs | Design 4; frozen contract file | doc/plans/briefs/loom-priority-fixes/foreground-timeout/codex-runner-bound.md |
 | planner-wait | the planner `wait_claude` idle clock, `Waited::Stalled`, `Tools`/`RunEnv` fields and stall tests | codex sol (gpt-6.2-sol; stateful loop but the clock holds the logic; fake-session tests are converged afterwards by Claude) | loom/src/plan_server/pressure/install.rs, loom/src/plan_server/pressure/driver.rs, loom/src/plan_server/pressure/driver/step.rs, loom/src/plan_server/pressure/driver/step/idle.rs, loom/src/plan_server/pressure/driver/chat.rs, loom/src/plan_server/pressure/tests.rs, loom/src/plan_server/pressure/tests/stalls.rs, loom/src/plan_server/pressure/tests/fake.rs | Design 5 | doc/plans/briefs/loom-priority-fixes/foreground-timeout/planner-wait.md |
 | docs | README and product-spec sentences | codex terra (gpt-6.1-terra; every sentence given) | doc/product/feat-planner/section_11.md | Design 6 (doctrine table) | doc/plans/briefs/loom-priority-fixes/foreground-timeout/docs.md |
 | web-fixture | regenerate the config fixture and fix the web row count | loom-software-engineer (sonnet; off Codex: the cargo fixture regeneration and `vitest` are fixture-backed runs Codex does not do; every command is given) | web/src/api/fixtures/config.json, web/src/components/settings-model.test.ts, web/src/components/settings-dialog.test.tsx, web/src/components/settings-plan-section.test.ts | Design 6 | doc/plans/briefs/loom-priority-fixes/foreground-timeout/web-fixture.md |
@@ -2031,7 +2031,7 @@ INVARIANTS: a worker counts as returned only when a journal stop record says so,
 
 | Worker | Role | Tier | Files owned | Shared context | Brief path |
 | --- | --- | --- | --- | --- | --- |
-| liveness-and-holdoff | `StartedWorker`, `started_workers`, `worker_handed_back`, `claude_start_running`, the hold in `foreground_stall_facts` | `codex astra` (gpt-6.2-astra, `--effort xhigh`, algorithmically hard: the risk is a forged transcript path and a liveness rule that must keep both the age bound and the growing-transcript case, which the reviewer cannot see by reading) | loom/src/subagent_lifecycle/claude_running.rs, loom/src/orchestrator/core/event_handler/recover_hung_forward.rs | `subagent_lifecycle/store.rs`, `agent_state::{TranscriptIdentity, transcript_handed_back}` | doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/liveness-and-holdoff.md |
+| liveness-and-holdoff | `StartedWorker`, `started_workers`, `worker_handed_back`, `claude_start_running`, the hold in `foreground_stall_facts` | `codex astra` (gpt-6.3-astra, `--effort xhigh`, algorithmically hard: the risk is a forged transcript path and a liveness rule that must keep both the age bound and the growing-transcript case, which the reviewer cannot see by reading) | loom/src/subagent_lifecycle/claude_running.rs, loom/src/orchestrator/core/event_handler/recover_hung_forward.rs | `subagent_lifecycle/store.rs`, `agent_state::{TranscriptIdentity, transcript_handed_back}` | doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/liveness-and-holdoff.md |
 | gates-and-sweep | `unreturned_workers`, the sweep and its three call sites | `codex sol` (gpt-6.2-sol): pinned signatures, five files; runs after `liveness-and-holdoff` | loom/src/commands/verify_timing.rs, loom/src/commands/hook/review_harvest.rs, loom/src/commands/hook/review_harvest_sweep.rs, loom/src/commands/subagents/wait/evidence.rs, loom/src/commands/subagents/wait/mod.rs, loom/src/commands/stage/complete_relay.rs | `review_harvest_tests.rs` (read-only), `retry-bounds` and `minor-findings` edits in `verify_timing.rs` and `complete_relay.rs` | doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/gates-and-sweep.md |
 | budget-copy | the hold entry, its sentence, the in-file tests | `codex terra` (gpt-6.1-terra): one file, text given; runs beside `liveness-and-holdoff` | loom/src/orchestrator/signals/format/helpers.rs | `signal-defects` text of the section | doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/budget-copy.md |
 | doctrine-sync | the waiting-doctrine sentences, their pins and the four size caps | `codex terra` (gpt-6.1-terra, effort medium): text edits with the new text given; runs beside `liveness-and-holdoff` | CLAUDE.md.template, skills/loom-orchestration/SKILL.md, skills/loom-orchestration/references/logic-probe.md, skills/loom-plan-writer/references/stage-sizing.md, skills/loom-plan-writer/references/codex-implementers.md, loom/src/orchestrator/signals/tests_doctrine_waiting.rs, loom/src/orchestrator/signals/tests_guidance_manifest.rs, loom/src/orchestrator/signals/tests_size.rs, loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs | Doctrine this stage makes true | doc/plans/briefs/loom-priority-fixes/subagent-handback-consumers/doctrine-sync.md |
@@ -2323,16 +2323,16 @@ loom:
           loom/src/models/dispute_criterion.rs, loom/src/cli/types_stage_disputes.rs |
           doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/foundation.md
         - budget-ledger | baselines, spent, filing refusal texts and list lengths | codex astra, algorithmically hard
-          (--model gpt-6.2-astra --effort xhigh; budget twice a sol unit; quote the INVARIANTS line) |
+          (--model gpt-6.3-astra --effort xhigh; budget twice a sol unit; quote the INVARIANTS line) |
           loom/src/models/stage/dispute_budgets.rs, loom/src/stage_service/dispute.rs,
           loom/src/stage_service/dispute_kinds.rs |
           doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/budget-ledger.md
         - approve-flow | lock order, native-worker gate, release function, host-job cancel | codex astra,
-          algorithmically hard (--model gpt-6.2-astra --effort xhigh) |
+          algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
           loom/src/commands/stage/human_review.rs, loom/src/commands/stage/human_review_budgets.rs |
           doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/approve-flow.md
         - cap-charge | amendment cap charged to the filing stage, baseline compare, verdicts_charged | codex astra,
-          algorithmically hard (--model gpt-6.2-astra --effort xhigh) |
+          algorithmically hard (--model gpt-6.3-astra --effort xhigh) |
           loom/src/plan/amendment.rs, loom/src/plan/amendment/apply.rs, loom/src/plan/amendment/charged_tests.rs |
           doc/plans/briefs/loom-priority-fixes/approve-and-reachable-dispute/cap-charge.md
         - reachable-adjudication | plan_patch rule, verdict validation, prompt builder | codex sol
@@ -3812,7 +3812,7 @@ loom:
         root".
 
         Workers (briefs in doc/plans/briefs/loom-priority-fixes/credential-guard-reads/):
-        - guard-core | codex astra, algorithmically hard (gpt-6.2-astra, --effort xhigh; trust decision in a security
+        - guard-core | codex astra, algorithmically hard (gpt-6.3-astra, --effort xhigh; trust decision in a security
           hook that a wrong design gets past its own tests; 4 file-sized changes) | loom-hooks/credential-guard.sh,
           loom-hooks/tests/credential-guard-deny-read.sh, loom-hooks/tests/credential-guard-terminal-history.sh,
           loom-hooks/tests/credential-guard-session-policy.sh | guard-core.md
@@ -4014,12 +4014,12 @@ loom:
             idle-clock | codex sol (gpt-6.2-sol, effort high) | loom/src/claude/idle.rs,
               loom/src/claude/idle/tests.rs |
               doc/plans/briefs/loom-priority-fixes/foreground-timeout/idle-clock.md
-            foreground-bound | codex astra (gpt-6.2-astra, effort xhigh, algorithmically
+            foreground-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
               hard, budget twice a sol unit) | loom/src/claude/session.rs,
               loom/src/claude/session/bound.rs, loom/src/claude/session/stall_tests.rs,
               loom/src/commands/pressure/spawn.rs |
               doc/plans/briefs/loom-priority-fixes/foreground-timeout/foreground-bound.md
-            codex-runner-bound | codex astra (gpt-6.2-astra, effort xhigh, algorithmically
+            codex-runner-bound | codex astra (gpt-6.3-astra, effort xhigh, algorithmically
               hard, budget twice a sol unit) | loom/src/pressure/codex_run.rs,
               loom/src/pressure/codex_run/idle.rs, loom/src/pressure/codex_run/idle/tests.rs |
               doc/plans/briefs/loom-priority-fixes/foreground-timeout/codex-runner-bound.md

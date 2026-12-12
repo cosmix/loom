@@ -1,6 +1,6 @@
 # Brief: lexer-engine
 
-Plan: PLAN-loom-priority-fixes, stage `brittle-checks` (item 9). Codex unit `lexer-engine`, tier `gpt-6.2-astra`,
+Plan: PLAN-loom-priority-fixes, stage `brittle-checks` (item 9). Codex unit `lexer-engine`, tier `gpt-6.3-astra`,
 marked algorithmically hard (effort xhigh). You write the shared lexer. Sibling units start after you return
 and call only the interface pinned below. Nothing else is edited while you work, except the doctrine unit,
 which touches only Markdown files.

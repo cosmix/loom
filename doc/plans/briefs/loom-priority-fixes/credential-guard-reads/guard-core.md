@@ -1,6 +1,6 @@
 # Brief: guard-core
 
-Stage `credential-guard-reads` of `doc/plans/PLAN-loom-priority-fixes.md`. Unit tier: codex astra (gpt-6.2-astra),
+Stage `credential-guard-reads` of `doc/plans/PLAN-loom-priority-fixes.md`. Unit tier: codex astra (gpt-6.3-astra),
 algorithmically hard, `--effort xhigh`, four file-sized changes. You close three read bypasses in the existing shell
 hook `loom-hooks/credential-guard.sh` and add the new cases to three of its test scripts. A later Claude worker
 (`converge`) runs the scripts and fixes what fails; you write the first implementation. The stage design, if you can

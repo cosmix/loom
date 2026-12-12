@@ -1,6 +1,6 @@
 # Brief: foreground-bound
 
-Stage `foreground-timeout` of `doc/plans/PLAN-loom-priority-fixes.md`. You put the idle bound inside `claude::run_foreground` (`loom/src/claude/session.rs`), which `loom pressure` and `loom knowledge bootstrap` both call. You are a Codex unit (gpt-6.2-astra, effort xhigh, algorithmically hard: you decide when a person's interactive session is killed and when it is not).
+Stage `foreground-timeout` of `doc/plans/PLAN-loom-priority-fixes.md`. You put the idle bound inside `claude::run_foreground` (`loom/src/claude/session.rs`), which `loom pressure` and `loom knowledge bootstrap` both call. You are a Codex unit (gpt-6.3-astra, effort xhigh, algorithmically hard: you decide when a person's interactive session is killed and when it is not).
 
 Rules you must follow (you open no skills and no CLAUDE.md): no git commands, no `.loom/` paths, no new dependencies, no placeholders or stubs, production files at most 400 lines and functions at most 50 lines (tests in `stall_tests.rs` have no cap), doc comments on non-private items must pass `RUSTDOCFLAGS="-D warnings" cargo doc` (backtick placeholders), no comments that mention an AI, no personal data or absolute paths. Do not run the whole test suite. You may run the scoped commands below. Finish inside 3000 seconds.
 
