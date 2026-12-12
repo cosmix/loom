@@ -180,3 +180,7 @@ design guide), plus community skills (impeccable, taste-skill, ui-ux-pro-max, th
 guidelines). Where two sources contradict, the operator decides the case; an edit that brings in
 guidance from another source lists each disagreement with the upstream skill and asks before
 resolving it. The skill text itself names no vendor.
+
+## Open idea: skill load policy by model tier
+
+Skill loading applies one policy to every model tier: the stage signal tells the session to load plan-declared and detected skills before editing (`loom/src/orchestrator/signals/format/skills.rs`). An idea held for later evaluation is to vary the rule by the session's model tier: cheaper tiers load a detected skill immediately, frontier tiers get the skill named with a one-line note to read it when they touch that kind of file. Evaluate with a paired comparison per tier (same plan, with and without the tiered rule) before adopting; the session model must be visible to the signal generator and the worker-brief hook for it to work.

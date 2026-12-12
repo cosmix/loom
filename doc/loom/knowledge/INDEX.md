@@ -63,7 +63,7 @@
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 203 |
 | [signal-generation](architecture/signal-generation.md) |  | 261 |
-| [skill-catalog](architecture/skill-catalog.md) |  | 182 |
+| [skill-catalog](architecture/skill-catalog.md) |  | 186 |
 | [source-graph](architecture/source-graph.md) |  | 389 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
 | [source-graph-resolution](architecture/source-graph-resolution.md) |  | 277 |
@@ -174,6 +174,7 @@
 | [phantom-merges](mistakes/phantom-merges.md) | Merges | 347 |
 | [pinned-literals-ledgers-and-wiring](mistakes/pinned-literals-ledgers-and-wiring.md) | Pins | 370 |
 | [plan-authoring](mistakes/plan-authoring.md) |  | 394 |
+| [plan-scope-and-owner-decisions](mistakes/plan-scope-and-owner-decisions.md) | Plan scope cuts and removals adopted without the owner's decision | 22 |
 | [plan-server-delivery](mistakes/plan-server-delivery.md) | Slips | 376 |
 | [plan-stats-phase-timing](mistakes/plan-stats-phase-timing.md) | Phase spans and timeline bars that ended a stage at completed_at | 13 |
 | [planner-design-brainstorm](mistakes/planner-design-brainstorm.md) | Stubs | 141 |
