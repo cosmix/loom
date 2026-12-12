@@ -6,26 +6,19 @@ use std::path::{Path, PathBuf};
 
 use super::result::{GapType, VerificationGap};
 
-pub(super) const MAX_VERIFICATION_FILE_BYTES: usize = 10 * 1024 * 1024;
+mod stubs;
 
-/// Patterns that indicate a file is a stub
-const STUB_PATTERNS: &[&str] = &[
-    "TODO",
-    "FIXME",
-    "unimplemented!",
-    "todo!",
-    "panic!(\"not implemented",
-    "pass  # TODO",
-    "raise NotImplementedError",
-    "throw new Error(\"Not implemented",
-];
+pub(super) const MAX_VERIFICATION_FILE_BYTES: usize = 10 * 1024 * 1024;
 
 /// Verify all artifact patterns match existing, non-stub files.
 ///
 /// Checks that files matching artifact glob patterns:
 /// 1. Exist (at least one file matches each pattern)
 /// 2. Are not empty
-/// 3. Do not contain stub patterns (TODO, FIXME, unimplemented!, etc.)
+/// 3. Hold no stub: a comment that is a to-do or fix-me marker, or a placeholder body
+///    in code. Marker words in strings, identifiers and prose comments do not count.
+///    A file type with no scanner (Markdown, JSON, text, lock files) gets no stub
+///    check; the existence and emptiness checks still apply.
 ///
 /// # Arguments
 /// * `artifacts` - Glob patterns for required artifact files
@@ -56,13 +49,6 @@ pub fn verify_artifacts(artifacts: &[String], working_dir: &Path) -> Result<Vec<
 }
 
 fn check_artifact_file(path: &Path, working_dir: &Path) -> Result<Option<VerificationGap>> {
-    // Skip stub detection for markdown files - they naturally reference
-    // TODO/FIXME in rule text and templates
-    let is_markdown = path.extension().is_some_and(|ext| {
-        let ext_lower = ext.to_ascii_lowercase();
-        ext_lower == "md" || ext_lower == "mdx" || ext_lower == "markdown"
-    });
-
     let relative = path.strip_prefix(working_dir).with_context(|| {
         format!(
             "Artifact match escaped working directory: {}",
@@ -81,16 +67,18 @@ fn check_artifact_file(path: &Path, working_dir: &Path) -> Result<Option<Verific
         )));
     }
 
-    for stub in STUB_PATTERNS {
-        if !is_markdown && content.contains(stub) {
-            return Ok(Some(VerificationGap::new(
-                GapType::ArtifactStub,
-                format!("Artifact contains stub '{}': {}", stub, path.display()),
-                format!("Replace '{stub}' with actual implementation"),
-            )));
-        }
-    }
-    Ok(None)
+    Ok(stubs::find_stub_marker(path, &content).map(|marker| {
+        VerificationGap::new(
+            GapType::ArtifactStub,
+            format!(
+                "Artifact contains stub '{}' at line {}: {}",
+                marker.text,
+                marker.line,
+                path.display()
+            ),
+            format!("Replace '{}' with actual implementation", marker.text),
+        )
+    }))
 }
 
 /// Files matching an artifact pattern; directories are skipped, having no content to check.
