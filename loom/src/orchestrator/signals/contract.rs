@@ -98,9 +98,10 @@ pub fn generate_contract_signal(
         .map(|spec| resolve_contract(stage, spec, &worktree.path, &stage_root))
         .collect();
     let scaffold = scaffold_for(work_dir, &worktree.path, &stage_root, &overlaid, &contracts);
-    // No `has_disputes` gate (unlike the stage signal): the notice here comes
-    // from a refused freeze, which the old dispute tallies do not count, and
-    // only the adjudication apply clears it.
+    // No `stage_feedback_due` gate here (unlike the stage signal): the notice
+    // comes from a refused freeze, which that gate leaves out on purpose. A
+    // passing freeze (`freeze_with_reports`) and the adjudication apply both
+    // clear it.
     let feedback = crate::orchestrator::adjudication::feedback::read_feedback(work_dir, &stage.id)
         .ok()
         .flatten();

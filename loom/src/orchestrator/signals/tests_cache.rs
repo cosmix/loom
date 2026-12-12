@@ -156,16 +156,15 @@ fn test_signal_sections_ordering() {
 
     let worktree_pos = content.find("## Worktree Context").unwrap();
     let execution_pos = content.find("## Execution Rules").unwrap();
-    let memory_semi_stable_pos = content.find("## Stage Memory").unwrap();
+    let memory_pos = content.find("## Stage Memory").unwrap();
     let target_pos = content.find("## Target").unwrap();
     let tasks_pos = content.find("## Immediate Tasks").unwrap();
 
-    assert!(worktree_pos < memory_semi_stable_pos);
-    assert!(execution_pos < memory_semi_stable_pos);
-
-    assert!(memory_semi_stable_pos < target_pos);
-
+    assert_eq!(content.matches("## Stage Memory").count(), 1);
+    assert!(worktree_pos < target_pos);
+    assert!(execution_pos < target_pos);
     assert!(target_pos < tasks_pos);
+    assert!(tasks_pos < memory_pos);
 }
 
 #[test]
@@ -185,7 +184,8 @@ fn test_signal_contains_session_memory_section_for_standard_stages() {
         &embedded_context,
     );
 
-    assert!(content.contains("## Stage Memory"));
+    assert_eq!(content.matches("## Stage Memory").count(), 1);
+    assert!(!content.contains("No memory entries are recorded"));
     assert!(!content.contains("## Knowledge Management"));
 
     assert!(content.contains("SESSION MEMORY REQUIRED"));
@@ -409,11 +409,38 @@ fn test_signal_subagent_timeout_section_gated() {
         content.contains("900s"),
         "the block must name the stage's own budget, not a hardcoded default"
     );
-    assert!(
-        content.contains("ADVISORY"),
-        "the block must say the orchestrator side never kills or retries, or the \
-         agent will assume something else handles a silent subagent"
+    for needle in ["kills the session", "re-queues the stage"] {
+        assert!(
+            content.contains(needle),
+            "the block must state what the orchestrator does to a silent session: {needle}"
+        );
+    }
+}
+
+#[test]
+fn a_fresh_signal_with_a_handoff_carries_the_empty_memory_paragraph_once() {
+    let embedded_context = EmbeddedContext {
+        handoff_content: Some("# Handoff\n\nprevious notes".to_string()),
+        ..Default::default()
+    };
+
+    let content = format_signal_content(
+        &create_test_session(),
+        &create_test_stage(),
+        &create_test_worktree(),
+        &[],
+        None,
+        None,
+        &embedded_context,
     );
+
+    let paragraph = "No memory entries are recorded for this stage";
+    assert_eq!(content.matches(paragraph).count(), 1, "{content}");
+    assert_eq!(content.matches("## Stage Memory").count(), 1, "{content}");
+    // The execution-path box elsewhere in the signal draws U+250C, so only the
+    // memory section is checked for a box.
+    let memory = &content[content.find("## Stage Memory").unwrap()..];
+    assert!(!memory.contains('\u{250C}'), "{content}");
 }
 
 #[test]

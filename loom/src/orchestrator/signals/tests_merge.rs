@@ -51,6 +51,39 @@ fn test_generate_merge_signal_basic() {
 }
 
 #[test]
+fn merge_signal_states_each_rule_once_and_never_asks_the_user() {
+    let temp_dir = TempDir::new().unwrap();
+    let work_dir = temp_dir.path().join(".loom").join("work");
+    fs::create_dir_all(&work_dir).unwrap();
+
+    let signal_path = generate_merge_signal(
+        &create_test_session(),
+        &create_test_stage(),
+        "loom/stage-1",
+        "main",
+        &["src/main.rs".to_string()],
+        &work_dir,
+    )
+    .unwrap();
+
+    let content = fs::read_to_string(&signal_path).unwrap();
+    let folded = content.to_lowercase();
+    for rule in [
+        "intent from both",
+        "never touch the main checkout",
+        "never run git or edit files there",
+    ] {
+        assert_eq!(folded.matches(rule).count(), 1, "{rule}: {content}");
+    }
+    assert!(
+        content.contains("Nobody watches this terminal"),
+        "{content}"
+    );
+    assert!(!content.contains("Ask the user"), "{content}");
+    assert!(!content.contains("TodoWrite"), "{content}");
+}
+
+#[test]
 fn test_generate_merge_signal_empty_conflicts() {
     let temp_dir = TempDir::new().unwrap();
     let work_dir = temp_dir.path().join(".loom").join("work");
@@ -196,6 +229,21 @@ fn signal_directs_the_resolver_to_the_stage_worktree() {
     );
     assert!(!content.contains("in the main repository"), "{content}");
     assert!(!content.contains("git merge loom/stage-1"), "{content}");
+}
+
+#[test]
+fn a_foreign_merge_in_progress_blocks_the_stage_instead_of_awaiting_a_person() {
+    let session = create_test_session();
+    let stage = create_test_stage();
+
+    let content = format_merge_signal_content(&session, &stage, "loom/stage-1", "main", &[], "");
+
+    assert!(
+        content
+            .contains("preserve your staged changes and run `loom stage block stage-1 \"<why>\"`"),
+        "{content}"
+    );
+    assert!(!content.contains("manual recovery"), "{content}");
 }
 
 #[test]

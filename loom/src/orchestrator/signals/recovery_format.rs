@@ -93,7 +93,6 @@ pub fn format_recovery_signal(
 ) -> String {
     let mut signal = String::new();
 
-    // Header
     signal.push_str(&format!("# Recovery Signal: {}\n\n", content.session_id));
 
     signal.push_str(&format_recovery_header(
@@ -108,8 +107,8 @@ pub fn format_recovery_signal(
     // the KV-cache path, so without this a resumed stage would miss all of that guidance.
     signal.push_str(&stable_prefix_for(stage.stage_type));
 
-    // Semi-stable per-stage blocks (brief, memory reminder, codex lane, response
-    // budget, ultracode, sandbox): this signal embeds them nowhere else, so a
+    // Semi-stable per-stage blocks (brief, codex lane, response budget,
+    // ultracode, sandbox): this signal embeds them nowhere else, so a
     // resumed stage would lose what its fresh signal carried.
     push_semi_stable(&mut signal, stage, embedded_context);
 
@@ -130,7 +129,11 @@ pub fn format_recovery_signal(
         signal.push_str(&wrap_untrusted("plan-overview", overview));
     }
 
-    signal.push_str(&format_recitation_section(stage, embedded_context));
+    let recovered_context = EmbeddedContext {
+        recovered: true,
+        ..embedded_context.clone()
+    };
+    signal.push_str(&format_recitation_section(stage, &recovered_context));
     signal
 }
 

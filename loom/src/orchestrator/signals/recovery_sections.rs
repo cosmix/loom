@@ -10,8 +10,8 @@ use super::format::{
 };
 use super::types::{DependencyStatus, EmbeddedContext};
 
-/// Push the semi-stable section: brief, memory reminder, codex lane, response
-/// budget, ultracode license and sandbox. The gates come from `stage`, as in a
+/// Push the semi-stable section: brief, codex lane, response budget,
+/// ultracode license and sandbox. The gates come from `stage`, as in a
 /// fresh signal, so a caller's context need not carry them.
 pub(super) fn push_semi_stable(
     signal: &mut String,

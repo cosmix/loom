@@ -52,21 +52,13 @@ pub(in crate::orchestrator::signals) fn push_assignment(content: &mut String, st
 
 /// Format the "## Execution Rules" section for conflict resolution signals.
 ///
-/// The `preserve_intent` parameter controls the wording:
-/// - `"BOTH branches"` for merge signals
-pub(super) fn format_execution_rules_section(preserve_intent: &str) -> String {
-    let mut content = String::new();
-
-    content.push_str("## Execution Rules\n\n");
-    content.push_str("Follow your `~/.claude/CLAUDE.md` rules. Key reminders:\n");
-    content.push_str("- **Do NOT modify code** beyond what's needed for conflict resolution\n");
-    content.push_str(&format!(
-        "- **Preserve intent from {preserve_intent}** where possible\n"
-    ));
-    content.push_str("- **Ask the user** if unclear how to resolve a conflict\n");
-    content.push_str("- **Use TodoWrite** to track resolution progress\n\n");
-
-    content
+/// It carries only the pointer to the user's rules; the rules specific to a
+/// merge live in the Important section of the merge signal.
+pub(super) fn format_execution_rules_section() -> String {
+    "## Execution Rules\n\n\
+     Follow your `~/.claude/CLAUDE.md` rules; the Important section below lists what is specific \
+     to this merge.\n\n"
+        .to_string()
 }
 
 /// Format the "## Stage Context" section showing stage name and description.
@@ -190,16 +182,18 @@ mod tests {
     }
 
     #[test]
-    fn test_format_execution_rules_both() {
-        let rules = format_execution_rules_section("BOTH branches");
-        assert!(rules.contains("Preserve intent from BOTH branches"));
-        assert!(rules.contains("Do NOT modify code"));
-    }
-
-    #[test]
-    fn test_format_execution_rules_all() {
-        let rules = format_execution_rules_section("ALL branches");
-        assert!(rules.contains("Preserve intent from ALL branches"));
+    fn test_format_execution_rules_is_only_the_pointer() {
+        let rules = format_execution_rules_section();
+        assert!(rules.contains("## Execution Rules"));
+        assert!(rules.contains("~/.claude/CLAUDE.md"));
+        for gone in [
+            "Ask the user",
+            "TodoWrite",
+            "Preserve intent",
+            "Do NOT modify code",
+        ] {
+            assert!(!rules.contains(gone), "{gone}: {rules}");
+        }
     }
 
     #[test]

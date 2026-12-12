@@ -89,6 +89,17 @@ pub struct EmbeddedContext {
     /// explicitly. `None` leaves the built-in default in force and emits
     /// nothing — the signal only spends tokens on a budget the plan chose.
     pub subagent_timeout_secs: Option<u64>,
+    /// The signal resumes a stage after a crash, a hung session or a handoff
+    /// recovery. Only the recovery path sets it: `generate_recovery_signal`,
+    /// through `format_recovery_signal`, on its own copy of the context.
+    pub recovered: bool,
+}
+
+impl EmbeddedContext {
+    /// Whether the signal continues work an earlier session started.
+    pub fn is_resumed(&self) -> bool {
+        self.recovered || self.parsed_handoff.is_some() || self.handoff_content.is_some()
+    }
 }
 
 #[derive(Debug, Clone)]

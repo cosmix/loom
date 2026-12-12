@@ -76,13 +76,13 @@ fn the_task_points_at_the_protected_paths_rule_only_when_the_rule_is_there() {
 
     assert!(
         with.contains(
-            "preserving intent from both sides; a path under Protected Paths keeps exactly one \
-             side instead, as that section says\n"
+            "Resolve the conflicts in the files listed above; a path under Protected Paths keeps \
+             exactly one side, as that section says\n"
         ),
         "{with}"
     );
     assert!(
-        without.contains("preserving intent from both sides\n"),
+        without.contains("Resolve the conflicts in the files listed above\n"),
         "{without}"
     );
     assert!(!without.contains("Protected Paths"), "{without}");

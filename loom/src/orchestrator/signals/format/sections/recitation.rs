@@ -1,27 +1,34 @@
-//! Recite immediate tasks and stage memory at the end of the signal.
+//! Recite the immediate tasks and the one memory section at the end of the signal.
 
-use crate::models::stage::Stage;
-use crate::orchestrator::signals::format::{
-    helpers::{append_stage_end_sequence, extract_tasks_from_stage},
-    section_boxes::append_empty_memory_box,
+use crate::models::stage::{Stage, StageType};
+use crate::orchestrator::signals::format::helpers::{
+    append_stage_end_sequence, extract_tasks_from_stage,
 };
 use crate::orchestrator::signals::types::EmbeddedContext;
 
-const MEMORY_COMMANDS_HEAD: &str = concat!(
-    "**Memory Commands:**\n",
-    "- `loom memory note \"observation\" --evidence loom/src/x.rs:42` - Record a discovery\n",
-    "- `loom memory decision \"choice\" --context \"rationale\" --evidence loom/src/x.rs:42` - Record a decision\n",
-    "- `loom memory question \"open question\"` - Record an open question\n",
-    "- `loom memory change \"file.rs - description\"` - Record a file change\n",
+const MEMORY_TRIGGER_TABLE: &str = concat!(
+    "**SESSION MEMORY REQUIRED — RECORD AS YOU GO.** Record immediately when \
+                 these happen, not at stage end - each entry is advice to your future self:\n\n",
+    "| Trigger | Command |\n",
+    "|---------|---------|\n",
+    "| Mistake | `loom memory note \"mistake: ...\" --evidence loom/src/x.rs:42` |\n",
+    "| Decision | `loom memory decision \"...\" --context \"...\" --evidence loom/src/x.rs:42` |\n",
+    "| Surprise | `loom memory note \"found: ...\" --evidence loom/src/x.rs:42` |\n",
+    "| Gotcha | `loom memory note \"gotcha: ...\"` |\n",
+    "| File change | `loom memory change \"...\"` |\n",
+    "| Question | `loom memory question \"...\"` |\n\n",
+    "⚠️ NEVER use 'loom knowledge' in this stage — knowledge-distill curates \
+                 memory into knowledge.\n",
+    "⛔ NEVER use Claude Code's auto-memory system — ONLY 'loom memory' \
+                 commands; anything else is invisible to loom.\n\n",
 );
 
-const MEMORY_COMMANDS_TAIL: &str = concat!(
-    "- `loom memory show --all` - Show all stage memories\n",
-    "- Evidence makes the entry checkable at distillation; an entry without evidence is a claim.\n\n",
-);
+const RECORDED_MEMORY_IS_INPUT: &str = "Recorded memory entries are this stage's input: read them with `loom memory pending --group` and `loom memory show --all`. Findings you make while writing knowledge go straight into `loom knowledge update`; this section asks you to record nothing more.\n\n";
+
+const NO_MEMORY_ON_RESUMED_WORK: &str = "No memory entries are recorded for this stage although earlier work exists. Record what you learned before completing; each entry is advice to your future self.\n\n";
 
 /// RECITATION section: At end for maximum attention (Manus pattern)
-/// Contains immediate tasks, task progression, and session memory
+/// Contains the immediate tasks and the stage memory section
 pub(in crate::orchestrator::signals) fn format_recitation_section(
     stage: &Stage,
     embedded_context: &EmbeddedContext,
@@ -40,17 +47,8 @@ pub(in crate::orchestrator::signals) fn format_recitation_section(
 
     push_immediate_tasks(&mut content, stage);
 
-    // Embed stage memory at the END for maximum attention (Manus recitation pattern)
-    content.push_str("## Stage Memory\n\n");
-    if let Some(memory_content) = &embedded_context.memory_content {
-        content.push_str("**YOUR WORKING MEMORY** - Notes and decisions from this stage:\n\n");
-        content.push_str(memory_content);
-        content.push('\n');
-    } else {
-        // CRITICAL: Show prominent prompt when memory is empty
-        append_empty_memory_box(&mut content);
-    }
-    push_memory_commands(&mut content, &stage.id);
+    // Memory goes last, where attention is highest.
+    push_stage_memory(&mut content, stage, embedded_context);
 
     content
 }
@@ -71,8 +69,33 @@ fn push_immediate_tasks(content: &mut String, stage: &Stage) {
     content.push('\n');
 }
 
-fn push_memory_commands(content: &mut String, stage_id: &str) {
-    content.push_str(MEMORY_COMMANDS_HEAD);
-    content.push_str(&format!("- `loom memory list --stage {stage_id}`\n"));
-    content.push_str(MEMORY_COMMANDS_TAIL);
+/// The signal's only `## Stage Memory` section. Knowledge-family stages read
+/// recorded entries; the other stage types record them.
+fn push_stage_memory(content: &mut String, stage: &Stage, embedded_context: &EmbeddedContext) {
+    content.push_str("## Stage Memory\n\n");
+    match stage.stage_type {
+        StageType::Knowledge | StageType::KnowledgeDistill => {
+            content.push_str(RECORDED_MEMORY_IS_INPUT);
+        }
+        StageType::Standard | StageType::IntegrationVerify => {
+            push_recorded_memory(content, embedded_context);
+            content.push_str(MEMORY_TRIGGER_TABLE);
+            content.push_str(&format!(
+                "- `loom memory list --stage {}` and `loom memory show --all` list what is recorded; an entry with --evidence is checkable at distillation, an entry without evidence is a claim.\n\n",
+                stage.id
+            ));
+        }
+    }
+}
+
+/// The recorded entries, or a paragraph when resumed work has none. A first
+/// session with no entries gets neither.
+fn push_recorded_memory(content: &mut String, embedded_context: &EmbeddedContext) {
+    if let Some(memory_content) = &embedded_context.memory_content {
+        content.push_str("**YOUR WORKING MEMORY** - Notes and decisions from this stage:\n\n");
+        content.push_str(memory_content);
+        content.push('\n');
+    } else if embedded_context.is_resumed() {
+        content.push_str(NO_MEMORY_ON_RESUMED_WORK);
+    }
 }

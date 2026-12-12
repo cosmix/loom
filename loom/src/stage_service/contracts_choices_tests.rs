@@ -15,6 +15,9 @@ use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::host_verify::{digest, new_job_id, store as jobs, JobKind, JobRecord, JobState};
 use crate::models::session::{Session, SessionStatus, SessionType};
+use crate::orchestrator::adjudication::feedback::{
+    append_questions, read_feedback, EVIDENCE_ACTION,
+};
 use crate::plan::schema::{ContractChoice, ContractChoices};
 use crate::stage_service::Response;
 use crate::utils::sha256_hex;
@@ -110,6 +113,29 @@ impl Fixture {
         jobs::save_current(&self.work_dir, &record).unwrap();
         record
     }
+
+    /// The `(path, sha256)` list a host contract run of the worktree reports.
+    fn verified_files(&self) -> Vec<(String, String)> {
+        let stage = load_effective_stage(STAGE, &self.work_dir).unwrap();
+        let site = locate(&self.work_dir, &stage).unwrap();
+        read_files(&site, &stage)
+            .unwrap()
+            .iter()
+            .map(|(path, bytes)| (path.clone(), sha256_hex(bytes)))
+            .collect()
+    }
+
+    /// Freeze the contracts against the `verified` files of a red run.
+    fn freeze(&self, verified: &[(String, String)]) -> anyhow::Result<Response> {
+        let session = &self.session_id;
+        freeze_with_reports(&self.work_dir, STAGE, session, &red_reports(), verified)
+    }
+
+    /// Leave a refusal notice for the writer on disk.
+    fn write_refusal_notice(&self) {
+        append_questions(&self.work_dir, STAGE, &["q".to_string()], EVIDENCE_ACTION).unwrap();
+        assert!(read_feedback(&self.work_dir, STAGE).unwrap().is_some());
+    }
 }
 
 fn test_choice(test: &str) -> ContractChoices {
@@ -150,21 +176,42 @@ fn admitted_choices_are_saved_and_the_freeze_records_the_test() {
         test_choice(CHOSEN)
     );
 
-    let stage = load_effective_stage(STAGE, &fx.work_dir).unwrap();
-    let site = locate(&fx.work_dir, &stage).unwrap();
-    let verified: Vec<(String, String)> = read_files(&site, &stage)
-        .unwrap()
-        .iter()
-        .map(|(path, bytes)| (path.clone(), sha256_hex(bytes)))
-        .collect();
-    let session = &fx.session_id;
-    let frozen = freeze_with_reports(&fx.work_dir, STAGE, session, &red_reports(), &verified);
+    let frozen = fx.freeze(&fx.verified_files());
     assert!(
         matches!(frozen.unwrap(), Response::ContractsFrozen { .. }),
         "the chosen test lets the open contract freeze"
     );
     let record = load_freeze(&fx.work_dir, STAGE).unwrap().unwrap();
     assert_eq!(record.contracts[0].test.as_deref(), Some(CHOSEN));
+}
+
+#[test]
+#[serial]
+fn a_passing_freeze_clears_the_refusal_notice() {
+    let fx = fixture();
+    assert_eq!(fx.request(&fx.tree(), &test_choice(CHOSEN)), Response::Ok);
+    fx.write_refusal_notice();
+
+    let frozen = fx.freeze(&fx.verified_files()).unwrap();
+
+    assert!(
+        matches!(frozen, Response::ContractsFrozen { .. }),
+        "{frozen:?}"
+    );
+    assert_eq!(read_feedback(&fx.work_dir, STAGE).unwrap(), None);
+}
+
+#[test]
+#[serial]
+fn a_refused_freeze_keeps_the_refusal_notice() {
+    let fx = fixture();
+    assert_eq!(fx.request(&fx.tree(), &test_choice(CHOSEN)), Response::Ok);
+    fx.write_refusal_notice();
+
+    let refused = fx.freeze(&[]).unwrap();
+
+    assert!(matches!(refused, Response::Error { .. }), "{refused:?}");
+    assert!(read_feedback(&fx.work_dir, STAGE).unwrap().is_some());
 }
 
 #[test]
