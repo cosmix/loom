@@ -109,6 +109,41 @@ fn every_recovery_signal_recites_immediate_tasks_and_sandbox() {
 }
 
 #[test]
+fn a_crash_recovery_without_memory_warns_once_in_one_memory_section() {
+    let temp = tempfile::tempdir().unwrap();
+    let work_dir = work_dir(&temp);
+
+    let signal = recover(&crash_content(), &stage(), &work_dir);
+
+    let paragraph = "No memory entries are recorded for this stage";
+    assert_eq!(signal.matches(paragraph).count(), 1, "{signal}");
+    assert_eq!(signal.matches("## Stage Memory").count(), 1, "{signal}");
+}
+
+#[test]
+fn a_recovered_distill_stage_is_not_asked_to_record_memory() {
+    let temp = tempfile::tempdir().unwrap();
+    let work_dir = work_dir(&temp);
+    let stage = Stage {
+        stage_type: StageType::KnowledgeDistill,
+        ..stage()
+    };
+
+    let signal = recover(&crash_content(), &stage, &work_dir);
+
+    assert_eq!(signal.matches("## Stage Memory").count(), 1, "{signal}");
+    assert!(!signal.contains("loom memory note"), "{signal}");
+    assert!(
+        !signal.contains("No memory entries are recorded"),
+        "{signal}"
+    );
+    assert!(
+        signal.contains("Recorded memory entries are this stage's input"),
+        "{signal}"
+    );
+}
+
+#[test]
 fn a_dependency_output_reaches_the_recovery_signal() {
     let temp = tempfile::tempdir().unwrap();
     let work_dir = work_dir(&temp);

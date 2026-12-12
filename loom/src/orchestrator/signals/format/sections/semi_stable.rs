@@ -94,24 +94,6 @@ const ULTRACODE_SECTION: &str = concat!(
     "the Workflow.\n\n",
 );
 
-pub(in crate::orchestrator::signals::format) const STAGE_MEMORY_TABLE: &str = concat!(
-    "## Stage Memory\n\n",
-    "**SESSION MEMORY REQUIRED — RECORD AS YOU GO.** Record immediately when \
-                 these happen, not at stage end - each entry is advice to your future self:\n\n",
-    "| Trigger | Command |\n",
-    "|---------|---------|\n",
-    "| Mistake | `loom memory note \"mistake: ...\" --evidence loom/src/x.rs:42` |\n",
-    "| Decision | `loom memory decision \"...\" --context \"...\" --evidence loom/src/x.rs:42` |\n",
-    "| Surprise | `loom memory note \"found: ...\" --evidence loom/src/x.rs:42` |\n",
-    "| Gotcha | `loom memory note \"gotcha: ...\"` |\n",
-    "| File change | `loom memory change \"...\"` |\n",
-    "| Question | `loom memory question \"...\"` |\n\n",
-    "⚠️ NEVER use 'loom knowledge' in this stage — knowledge-distill curates \
-                 memory into knowledge.\n",
-    "⛔ NEVER use Claude Code's auto-memory system — ONLY 'loom memory' \
-                 commands; anything else is invisible to loom.\n\n",
-);
-
 /// SEMI-STABLE section: per-stage content (brief, facts), never per-session
 pub(in crate::orchestrator::signals) fn format_semi_stable_section(
     embedded_context: &EmbeddedContext,
@@ -131,7 +113,8 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
             append_knowledge_updates_required_box(&mut content, docs_root);
             push_knowledge_management(&mut content, embedded_context, stage_type);
         }
-        StageType::Standard | StageType::IntegrationVerify => content.push_str(STAGE_MEMORY_TABLE),
+        // The memory section of these stages is rendered by the recitation.
+        StageType::Standard | StageType::IntegrationVerify => {}
     }
 
     if embedded_context.implementers.includes_codex() {

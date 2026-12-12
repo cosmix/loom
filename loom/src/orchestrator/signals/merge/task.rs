@@ -16,7 +16,7 @@ pub(super) fn format_merge_task(
     };
     let commit_rule = helpers::commit_command_rule("<specific-files>");
     let protected_note = if has_protected_paths {
-        "; a path under Protected Paths keeps exactly one side instead, as that section says"
+        "; a path under Protected Paths keeps exactly one side, as that section says"
     } else {
         ""
     };
@@ -24,13 +24,12 @@ pub(super) fn format_merge_task(
         "## Your Task\n\n\
          1. If `git status` shows a merge already in progress, continue it only when \
          `git rev-parse MERGE_HEAD` equals `{target_branch}`. Otherwise preserve your staged \
-         changes and seek manual recovery. If no merge is in progress, merge the authorized \
+         changes and run `loom stage block {stage_id} \"<why>\"`. If no merge is in progress, merge the authorized \
          target snapshot WITHOUT committing: \
          `git merge --no-commit --no-ff {target_branch}` (a bare `git merge {target_branch}` \
          commits by itself and cannot be signed in this sandbox) (stage the resolution; never \
          run `git merge --continue`, which commits)\n\
-         2. Resolve the conflicts in the files listed above, preserving intent from both \
-         sides{protected_note}\n\
+         2. Resolve the conflicts in the files listed above{protected_note}\n\
          3. {knowledge_step}\n\
          4. Rerun {criteria} with `loom check {stage_id}` and fix what the merge broke. Loom runs \
          them outside your sandbox against this worktree as it stands, staged merge included. \

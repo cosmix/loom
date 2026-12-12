@@ -158,6 +158,15 @@ pub(crate) fn freeze_with_reports(
         Err(error) => return Ok(refused(format!("{error:#}"))),
     };
     store::write_freeze(&work_dir, &record, &files)?;
+    if let Err(error) =
+        crate::orchestrator::adjudication::feedback::clear_feedback(&work_dir, stage_id)
+    {
+        tracing::warn!(
+            stage_id = %stage_id,
+            error = %format!("{error:#}"),
+            "Froze the contracts, but could not clear the refusal notice"
+        );
+    }
     if let Err(error) = end_input_wait(&work_dir, stage_id, session_id) {
         // The freeze stands; only the resume is missing, and the operator
         // has `loom stage resume` for it.

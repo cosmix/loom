@@ -50,7 +50,7 @@ const STABLE_PREFIX_MAX_BYTES: usize = 8_219;
 /// The sandbox section renders the effective configuration, so an inherited
 /// default `deny_read` list counts here; it stays one line in the signal
 /// (`format/sandbox_section.rs`) rather than one line per path.
-const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 10_509;
+const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 9_705;
 
 /// Mirrors `generate::MAX_PLAN_OVERVIEW_BYTES` (private to that module); an
 /// unbounded plan overview is re-embedded in every signal generated for the

@@ -321,7 +321,7 @@ pub(super) fn append_stage_feedback(content: &mut String, stage: &Stage, work_di
 
     // Adjudicator feedback (disputed stages only), appended last so it sits
     // where the agent's recitation attention is highest.
-    if has_disputes(stage) {
+    if stage_feedback_due(stage) {
         if let Ok(Some(text)) =
             crate::orchestrator::adjudication::feedback::read_feedback(work_dir, &stage.id)
         {
@@ -344,9 +344,11 @@ pub(super) fn append_stage_feedback(content: &mut String, stage: &Stage, work_di
     }
 }
 
-/// Whether a dispute of any kind was ever filed for `stage`, so adjudicator
-/// feedback may be waiting for it.
-fn has_disputes(stage: &Stage) -> bool {
+/// Whether `stage` filed a dispute whose notice is meant for the implementer,
+/// so adjudicator feedback may be waiting for it. `freeze_refusal_disputes` is
+/// excluded on purpose: that notice is for the contract writer, and
+/// `freeze_with_reports` clears it at the handover to the stage.
+fn stage_feedback_due(stage: &Stage) -> bool {
     [
         stage.dispute_count,
         stage.tally.finding_disputes,

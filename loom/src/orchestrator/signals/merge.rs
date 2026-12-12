@@ -143,7 +143,7 @@ fn format_merge_snapshot_content(
         content.push_str("\n\n");
     }
     content.push_str(&format_merge_context(stage, source_branch, target_branch));
-    content.push_str(&helpers::format_execution_rules_section("BOTH branches"));
+    content.push_str(&helpers::format_execution_rules_section());
     content.push_str(&helpers::format_target_section(
         &session.id,
         &stage.id,
@@ -179,7 +179,7 @@ fn format_merge_context(stage: &Stage, source_branch: &str, target_branch: &str)
          - You work in the stage worktree `.worktrees/{}` (your current directory), on branch \
          `{source_branch}`\n\
          - You merge `{target_branch}` INTO the stage branch here\n\
-         - The main checkout belongs to the operator: never run git or edit files there\n\
+         - The main checkout belongs to the operator\n\
          - Loom lands the merge on `{target_branch}` itself after `--resolved`\n\n",
         stage.id
     )
@@ -244,7 +244,7 @@ fn format_merge_important(stage_id: &str) -> String {
          resolution is unclear), run `loom stage block {stage_id} \"<why the merge cannot be \
          finished>\"` instead. Loom then stops this session and hands the stage to the operator \
          with your reason\n\
-         - Never touch the main checkout\n\
+         - Never touch the main checkout: never run git or edit files there\n\
          - Do not rebase, reset, squash, amend or force-push: the stage's existing commits must \
          stay in the branch history, so merge only. Loom refuses a worktree that lost them\n\
          - Do not run `loom worktree remove`: the orchestrator removes the worktree after this \

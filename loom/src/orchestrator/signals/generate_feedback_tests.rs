@@ -52,6 +52,16 @@ fn feedback_stays_out_of_an_undisputed_stage() {
 }
 
 #[test]
+fn feedback_is_not_shown_for_a_freeze_refusal_dispute() {
+    let mut stage = Stage {
+        id: "s1".to_string(),
+        ..Stage::default()
+    };
+    stage.tally.freeze_refusal_disputes = 1;
+    assert!(!rendered(&stage).contains(HEADING));
+}
+
+#[test]
 fn a_handback_refusal_renders_without_any_dispute() {
     let mut stage = Stage {
         id: "s1".to_string(),

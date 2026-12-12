@@ -1,5 +1,7 @@
 use crate::handoff::schema::HandoffV2;
 use crate::models::stage::Stage;
+use crate::orchestrator::core::MAX_STALL_RECOVERIES;
+use crate::orchestrator::monitor::stall_line::STALL_ESCALATION_MULTIPLIER;
 
 use super::super::types::DependencyStatus;
 
@@ -8,26 +10,75 @@ use super::super::types::DependencyStatus;
 /// Emitted only for stages that set `subagent_timeout_secs` explicitly, by both
 /// the semi-stable path and the recovery path.
 ///
-/// This carries the stage's specific number and just enough framing to keep it
-/// from being misread as the watch's `--timeout`: the budget is the IDLE
-/// threshold death is judged against, while one identity-bound watch waits for
-/// 3600 seconds in the background. The full doctrine for what to DO with it is
-/// never generated into a signal: BLOCK-C is static-only, pinned byte-for-byte
-/// in `skills/loom-orchestration/SKILL.md` "## Rule 6 — Subagents" by
+/// The section states the stage's budget as the IDLE threshold for a stall and
+/// how to wait on workers (distinct from the watch's `--timeout`), then what
+/// the orchestrator does to a silent session: warn after one budget, kill and
+/// re-queue at `STALL_ESCALATION_MULTIPLIER` budgets, park for human review
+/// after `MAX_STALL_RECOVERIES` recoveries, park a never-worked session at one
+/// budget, the holds that keep a kill back, and the allowance of a running
+/// `loom stage complete`. The full doctrine for how to wait is never generated
+/// into a signal: BLOCK-C is static-only, pinned byte-for-byte in
+/// `skills/loom-orchestration/SKILL.md` "## Rule 6 — Subagents" by
 /// `tests_doctrine_waiting.rs`, and reaches the agent through that skill,
-/// loaded when the orchestrator spawns its first subagent, so repeating it
-/// here would just duplicate it in the same signal.
+/// loaded when the orchestrator spawns its first subagent.
 pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String {
+    let consequences = stall_consequences(timeout_secs);
     format!(
         "## Subagent Response Budget\n\n\
-         This stage's advisory heartbeat budget is {timeout_secs}s. Run ONE \
+         This stage's heartbeat budget is {timeout_secs}s. A worker started in the foreground \
+         returns its own result and needs no watch. For workers started with \
+         `run_in_background: true` (and for Codex workers), run ONE \
          `loom subagents watch --worker ... --timeout 3600` through the Bash tool's \
-         `run_in_background`, naming every worker in that single owned wait; never issue another \
-         watch. The budget is the idle threshold for a stall, \
-         never a deadline on the subagent's own work: only idle time past {timeout_secs}s with no \
-         transcript growth signals a stall, and a stall is no proof of death. ADVISORY ONLY: the orchestrator's own \
-         hung warning never kills or retries anything — recovery stays with you.\n\n"
+         `run_in_background`, naming every such worker in that single owned wait; never issue \
+         another watch. The budget is the idle threshold for a stall, never a deadline on the \
+         subagent's own work: only idle time past {timeout_secs}s with no transcript growth \
+         signals a stall, and a stall is no proof of death.\n\n\
+         {consequences}\n\n"
     )
+}
+
+/// What the orchestrator does to a silent session. A zero budget never
+/// escalates (`monitor::stall_line::is_stall_escalation`), so loom only warns.
+fn stall_consequences(timeout_secs: u64) -> String {
+    if timeout_secs == 0 {
+        return "This budget is zero, so loom only warns about a silent session: its silence \
+                never escalates."
+            .to_string();
+    }
+    let escalation = timeout_secs.saturating_mul(STALL_ESCALATION_MULTIPLIER);
+    let multiplier = STALL_ESCALATION_MULTIPLIER;
+    let recoveries = MAX_STALL_RECOVERIES;
+    let holds = join_holds(STALL_HOLDS);
+    format!(
+        "The orchestrator acts on a silent session. After {timeout_secs}s without a heartbeat it \
+         warns. After {escalation}s ({multiplier} budgets) of silence loom kills the session, \
+         writes a stall handoff and re-queues the stage for a continuation session. After \
+         {recoveries} such recoveries the stage parks for human review instead. A session that \
+         never made a tool call is not re-queued: the stage parks after {timeout_secs}s. These \
+         hold a kill back while they last: {holds}. While `loom stage complete` runs, the line \
+         extends to that completion's own allowance; a completion that truly hangs is still \
+         recovered."
+    )
+}
+
+/// The checks in `loom/src/orchestrator/core/event_handler/recover_hung.rs` and
+/// `recover_hung_forward.rs` that keep a stall takedown back, as the budget
+/// copy names them. Add a hold here when one is added there.
+const STALL_HOLDS: &[&str] = &[
+    "a running host job of this stage",
+    "a foreground command whose CPU time is still growing",
+    "a native Codex worker that has not stopped",
+    "a completion blocker recorded for this stage",
+];
+
+/// Render `holds` as `a`, `a and b`, or `a, b, and c`.
+fn join_holds(holds: &[&str]) -> String {
+    match holds {
+        [] => String::new(),
+        [only] => (*only).to_string(),
+        [first, second] => format!("{first} and {second}"),
+        [init @ .., last] => format!("{}, and {last}", init.join(", ")),
+    }
 }
 
 /// Format a table showing dependency status for inclusion in signals
@@ -299,5 +350,42 @@ mod tests {
         for retired in ["are writable", "allow_write entry", "does not exist yet"] {
             assert!(!note.contains(retired), "{retired}");
         }
+    }
+
+    #[test]
+    fn the_budget_copy_computes_its_numbers_from_the_monitor_constants() {
+        for timeout in [450, 900] {
+            let section = format_subagent_timeout_section(timeout);
+            for needle in [
+                format!("{}s", timeout * STALL_ESCALATION_MULTIPLIER),
+                format!("{STALL_ESCALATION_MULTIPLIER} budgets"),
+                format!("After {MAX_STALL_RECOVERIES} such recoveries"),
+                "kills the session".to_string(),
+                "re-queues the stage".to_string(),
+            ] {
+                assert!(section.contains(&needle), "{needle}: {section}");
+            }
+            for stale in ["ADVISORY", "never kills or retries"] {
+                assert!(!section.contains(stale), "{stale}: {section}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_zero_budget_promises_no_kill_and_no_park() {
+        let section = format_subagent_timeout_section(0);
+        assert!(section.contains("loom only warns"), "{section}");
+        for promise in ["After 0s", "kills the session", "re-queues", "parks"] {
+            assert!(!section.contains(promise), "{promise}: {section}");
+        }
+    }
+
+    #[test]
+    fn every_hold_in_the_list_is_rendered_and_no_subagent_hold_is_named_yet() {
+        let section = format_subagent_timeout_section(900);
+        for hold in STALL_HOLDS {
+            assert!(section.contains(hold), "{hold}: {section}");
+        }
+        assert!(!section.contains("subagent of this session"), "{section}");
     }
 }

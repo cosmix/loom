@@ -1,10 +1,9 @@
-//! Contract: splitting `sections` into a directory module keeps the bytes of
-//! the semi-stable, dynamic and recitation sections. Each section is compared
-//! by length and SHA-256 to values recorded from the tree before the split.
+//! Contract: the semi-stable, dynamic and recitation sections keep their bytes.
+//! Each section is compared by length and SHA-256 to recorded values; a
+//! deliberate text change re-records them.
 
 use sha2::{Digest, Sha256};
 
-use super::sections::semi_stable::STAGE_MEMORY_TABLE;
 use super::sections::{
     format_dynamic_section, format_recitation_section, format_semi_stable_section,
 };
@@ -18,12 +17,12 @@ use crate::orchestrator::signals::tests::{
 use crate::orchestrator::signals::types::{DependencyStatus, EmbeddedContext, SandboxSummary};
 use crate::skills::SkillMatch;
 
-/// (label, byte length, SHA-256) of each section, recorded before the split.
+/// (label, byte length, SHA-256) of each section, as last recorded.
 const RECORDED: &[(&str, usize, &str)] = &[
     (
         "standard semi-stable",
-        4737,
-        "a8ee0da96fe4b5d6a327a1bb69d657a6c5ed56aa7479e57c6abbe26a789e0b50",
+        4699,
+        "dc9552086ea6c33964b55e40e8848d29d3abd642dc0c827fea74dee65a73763e",
     ),
     (
         "standard dynamic",
@@ -32,8 +31,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "standard recitation",
-        1463,
-        "7cb5b9dd6f7afb00a75c8793483ab1e13e053e4eabb21be95f1d92cdd2164732",
+        1904,
+        "df6d6e936b1fa424bef5eedf4ca2f1c4af82b47b873c5b9f80d684db494c8fc7",
     ),
     (
         "distill semi-stable",
@@ -47,8 +46,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "distill recitation",
-        1463,
-        "7cb5b9dd6f7afb00a75c8793483ab1e13e053e4eabb21be95f1d92cdd2164732",
+        1904,
+        "df6d6e936b1fa424bef5eedf4ca2f1c4af82b47b873c5b9f80d684db494c8fc7",
     ),
     (
         "knowledge semi-stable",
@@ -62,8 +61,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "knowledge recitation",
-        2714,
-        "c92c09dd1ee91ca68e45c151c656c60eeb8528746a49ab836958f7cc50cb6232",
+        1808,
+        "4c8b96747f40df43634aabfd06cec4cac6cd0b8c44c433b4a03e88e52f867529",
     ),
 ];
 
@@ -235,20 +234,6 @@ fn knowledge_sections(worktree: &Worktree) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn check_stage_memory_table(table: &str, standard_semi_stable: &str) {
-    assert!(table.starts_with("## Stage Memory\n\n"), "{table}");
-    assert!(
-        table
-            .trim_end()
-            .ends_with("anything else is invisible to loom."),
-        "{table}"
-    );
-    assert!(
-        standard_semi_stable.contains(table),
-        "the table left the standard section"
-    );
-}
-
 #[test]
 fn signal_sections_keep_their_bytes() {
     let worktree = create_test_worktree();
@@ -259,7 +244,6 @@ fn signal_sections_keep_their_bytes() {
     let mut sections = standard_sections(&worktree);
     sections.extend(distill_sections(&worktree));
     sections.extend(knowledge_sections(&worktree));
-    check_stage_memory_table(STAGE_MEMORY_TABLE, &sections[0].1);
     let actual: Vec<(String, usize, String)> = sections
         .iter()
         .map(|(label, text)| {
