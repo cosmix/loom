@@ -21,3 +21,23 @@
 **Prevention:** A remedy that removes a mechanism the owner built deliberately (skills, loader, trigger, a gate) is put to the owner as a decision before it is planned, with what is lost stated beside what is saved. Evidence of cost alone does not justify removal: a removal needs a measured comparison of outcomes with and without the mechanism. Open maintainer decisions in a proposal are asked, never defaulted to the proposal's recommendation.
 
 **Fix:** Skills, the loader, the catalog and the keyword-trigger hook stay. The plan keeps repairs only: the trigger hook's ordering bug, stale content inside skills, a drift test for the catalog table, readable skill reference files in a worktree. Whether a generic language skill is redundant is settled by a paired run with and without it, and nothing is removed until then.
+
+## Codex lanes planned and run without checking the lane verdict
+
+**What happened:** A plan assigned 77 Codex units across 16 stages. At `loom run` every stage signal said the Codex lane was unavailable, because `codex` on PATH was the npm launcher script and the native boundary refused a script. Four stages implemented on Claude for about 35 minutes before the operator noticed from the dashboard that no Codex worker had started.
+
+**Why:** The planner checked Codex quota (`loom usage --quota`) and the CLI version, never the lane verdict, and after `loom run` reported the run as started without opening a stage signal. The only notice was a paragraph inside each signal.
+
+**Prevention:** Before choosing lanes, and again right after the first stage signal is written, read the lane verdict (the `## Codex Implementers` section of a stage signal, or the `Codex lane unavailable` alert in `loom status`) and confirm the first Codex unit starts before reporting that a plan runs on Codex.
+
+**Fix:** The boundary follows the npm or bun launcher to its native binary (`native_worker/boundary/codex_launcher.rs`), and an unavailable lane shows in `loom status` and the orchestrator log.
+
+## A defect of the agent's own change offered as optional
+
+**What happened:** A change added a value to the dashboard's schema source and left the built `web/dist` stale. The agent reported the stale bundle as something it would leave unless asked. The operator answered: "we don't leave loose ends."
+
+**Why:** The agent treated a follow-up its own change made necessary as a separate decision for the operator.
+
+**Prevention:** Whatever a change makes stale or broken (built bundles, knowledge, configuration that names a removed value, fixtures) is fixed in the same piece of work and reported as done. Ask only when the fix needs a decision or access the agent does not have.
+
+**Fix:** The bundle was rebuilt from a clean checkout of the commit and committed with the change.

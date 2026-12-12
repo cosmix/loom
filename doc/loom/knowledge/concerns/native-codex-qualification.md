@@ -30,7 +30,7 @@ The boundary loads no operator Codex configuration, and a reviewed profile of wh
 
 ## macOS Support
 
-Supported when `boundary/probe.rs::qualify_macos_from` passes its three probes (`sandbox_exec`, `payload_boundary`, `codex_home_honoured`; [Codex Lane Availability](../architecture/codex-concurrency.md#codex-lane-availability), [macOS Boundary](../architecture/codex-concurrency.md#macos-boundary-seatbelt)). A host whose Codex is a script wrapper, or a process already inside a sandbox that forbids nesting `sandbox-exec`, is `Unavailable` with the probe's reason.
+Supported when `boundary/probe.rs::qualify_macos_from` passes its three probes (`sandbox_exec`, `payload_boundary`, `codex_home_honoured`; [Codex Lane Availability](../architecture/codex-concurrency.md#codex-lane-availability), [macOS Boundary](../architecture/codex-concurrency.md#macos-boundary-seatbelt)). A `codex` that is the npm or bun launcher (`@openai/codex/bin/codex.js`) resolves to its platform package's native binary (`native_worker/boundary/codex_launcher.rs`); any other script wrapper, or a process already inside a sandbox that forbids nesting `sandbox-exec`, is `Unavailable` with the probe's reason.
 
 **Kernel and host checks still awaiting a real host run.** The stage sandbox denies `sandbox-exec` (a nested profile exits 71; a syntax error exits 65, so profile syntax is checkable), the boot-id sysctl and tmux sockets, so the operator runs these from a plain macOS shell with native Codex installed:
 
