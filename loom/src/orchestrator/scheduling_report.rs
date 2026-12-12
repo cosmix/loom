@@ -21,13 +21,20 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+#[path = "scheduling_report_codex.rs"]
+mod codex;
 #[path = "scheduling_report_guard.rs"]
 mod guard;
 #[path = "scheduling_report_loop.rs"]
 mod loop_alert;
 #[cfg(test)]
+#[path = "scheduling_report_tests.rs"]
+mod tests;
+#[cfg(test)]
 #[path = "scheduling_report_write_tests.rs"]
 mod write_tests;
+
+pub use codex::codex_lane_note;
 
 /// File name inside `.loom/work/` holding the report.
 const REPORT_FILE: &str = "scheduling.json";
@@ -129,6 +136,10 @@ impl BlockedStage {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchedulingReport {
     pub blocked: Vec<BlockedStage>,
+    /// Why the Codex lane is unavailable, set while a stage that is neither
+    /// completed nor skipped lists codex in `implementers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_lane_unavailable: Option<String>,
 }
 
 fn report_path(work_dir: &Path) -> PathBuf {
@@ -226,6 +237,7 @@ pub fn alerts(work_dir: &Path, daemon_running: bool) -> Vec<Alert> {
     let Ok(Some(report)) = read(work_dir) else {
         return alerts;
     };
+    alerts.extend(codex::codex_lane_alert(&report));
 
     for blocked in &report.blocked {
         let waited = blocked.waiting_secs(now);
@@ -249,142 +261,4 @@ pub fn alerts(work_dir: &Path, daemon_running: bool) -> Vec<Alert> {
     }
 
     alerts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::Duration;
-    use tempfile::TempDir;
-
-    fn blocked_for(secs: i64, reason: BlockReason) -> BlockedStage {
-        BlockedStage {
-            stage_id: "web-features".to_string(),
-            queued_since: Utc::now() - Duration::seconds(secs),
-            reason,
-        }
-    }
-
-    #[test]
-    fn test_roundtrip_preserves_reason() {
-        let temp = TempDir::new().unwrap();
-        let report = SchedulingReport {
-            blocked: vec![blocked_for(
-                120,
-                BlockReason::Dependency {
-                    dependency: "backend-features".to_string(),
-                    detail: "Completed but not merged yet".to_string(),
-                    self_resolving: true,
-                },
-            )],
-        };
-
-        write(temp.path(), &report);
-        let loaded = read(temp.path()).unwrap().expect("report should exist");
-
-        assert_eq!(loaded, report);
-    }
-
-    #[test]
-    fn test_recently_queued_stage_is_not_reported() {
-        let temp = TempDir::new().unwrap();
-        write(
-            temp.path(),
-            &SchedulingReport {
-                blocked: vec![blocked_for(5, BlockReason::Held)],
-            },
-        );
-
-        // Normal scheduling latency must not produce alert noise.
-        assert!(alerts(temp.path(), true).is_empty());
-    }
-
-    #[test]
-    fn test_long_queued_stage_reports_reason_and_duration() {
-        let temp = TempDir::new().unwrap();
-        write(
-            temp.path(),
-            &SchedulingReport {
-                blocked: vec![blocked_for(
-                    600,
-                    BlockReason::Dependency {
-                        dependency: "backend-features".to_string(),
-                        detail: "Completed but not merged yet".to_string(),
-                        self_resolving: true,
-                    },
-                )],
-            },
-        );
-
-        let alerts = alerts(temp.path(), true);
-        assert_eq!(alerts.len(), 1);
-        assert_eq!(alerts[0].severity, Severity::Info);
-        assert!(alerts[0].text.contains("web-features queued"));
-        assert!(alerts[0].text.contains("backend-features"));
-        assert!(alerts[0].text.contains("not merged"));
-    }
-
-    #[test]
-    fn test_non_self_resolving_block_is_a_warning() {
-        let temp = TempDir::new().unwrap();
-        write(
-            temp.path(),
-            &SchedulingReport {
-                blocked: vec![blocked_for(
-                    600,
-                    BlockReason::Dependency {
-                        dependency: "backend-core".to_string(),
-                        detail: "Skipped — dependents can never become ready".to_string(),
-                        self_resolving: false,
-                    },
-                )],
-            },
-        );
-
-        assert_eq!(alerts(temp.path(), true)[0].severity, Severity::Warning);
-    }
-
-    #[test]
-    fn test_concurrency_limit_is_self_resolving() {
-        assert!(BlockReason::ConcurrencyLimit { running: 4, max: 4 }.self_resolving());
-        assert!(!BlockReason::Held.self_resolving());
-    }
-
-    #[test]
-    fn test_uncertain_ownership_needs_an_operator() {
-        let detail = "session ownership is uncertain".to_string();
-        let reason = BlockReason::OwnershipUncertain { detail };
-        assert!(!reason.self_resolving());
-        assert_eq!(reason.describe(), "session ownership is uncertain");
-    }
-
-    #[test]
-    fn test_stopped_daemon_suppresses_stale_block_alerts() {
-        // A SIGKILLed daemon cannot run its shutdown cleanup, so the report
-        // outlives it. Those entries describe scheduling that is no longer
-        // happening and must not render as live warnings.
-        let temp = TempDir::new().unwrap();
-        write(
-            temp.path(),
-            &SchedulingReport {
-                blocked: vec![blocked_for(600, BlockReason::Held)],
-            },
-        );
-
-        assert!(alerts(temp.path(), false).is_empty());
-        assert_eq!(alerts(temp.path(), true).len(), 1);
-    }
-
-    #[test]
-    fn test_missing_report_yields_no_alerts() {
-        let temp = TempDir::new().unwrap();
-        assert!(alerts(temp.path(), true).is_empty());
-    }
-
-    #[test]
-    fn test_severity_markers() {
-        assert_eq!(Severity::Critical.marker(), "\u{2716}");
-        assert_eq!(Severity::Warning.marker(), "!");
-        assert_eq!(Severity::Info.marker(), "\u{00b7}");
-    }
 }

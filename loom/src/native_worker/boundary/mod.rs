@@ -19,6 +19,8 @@
 use std::path::PathBuf;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+mod codex_launcher;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod environment;
 pub(crate) mod handshake;
 #[cfg(target_os = "linux")]
@@ -273,6 +275,9 @@ mod scratch_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod tmp_tests;
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod codex_launcher_tests;
 
 #[cfg(test)]
 mod seatbelt_profile_tests;

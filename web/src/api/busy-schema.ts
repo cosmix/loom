@@ -6,7 +6,12 @@ import { z } from "@/api/zod";
 /// page computes elapsed time against its own clock.
 export const busySchema = z
   .object({
-    op: z.enum(["brief-generation", "merge-verification", "provisioning"]),
+    op: z.enum([
+      "brief-generation",
+      "merge-verification",
+      "provisioning",
+      "codex-lane-probe",
+    ]),
     what: z.string(),
     stage_id: z.string(),
     started_at: z.string(),

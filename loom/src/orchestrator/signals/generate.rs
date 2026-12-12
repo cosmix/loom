@@ -33,7 +33,7 @@ use crate::sandbox::PathEscapeAttempt;
 use crate::skills::{SkillIndex, SkillMatch};
 
 use super::cache::SignalMetrics;
-use super::format::{format_signal_with_metrics, FormattedSignal};
+use super::format::{format_signal_with_metrics, log_codex_lane_warning, FormattedSignal};
 use super::types::{DependencyStatus, EmbeddedContext, SandboxSummary, SignalInputs};
 
 /// Default maximum number of skill recommendations to include in signals
@@ -252,6 +252,7 @@ fn build_signal_context(
     // Ultracode license and implementer lanes gate the semi-stable section.
     embedded_context.ultracode = stage.ultracode;
     embedded_context.implementers = stage.implementers.clone();
+    log_codex_lane_warning(stage, &embedded_context.codex_lane);
 
     // Only set when the plan made a deliberate choice: the orchestrator always
     // measures against `effective_subagent_timeout_secs()`, but the signal tells

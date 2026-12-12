@@ -8,14 +8,15 @@ use std::ffi::OsStr;
 use std::fs::Metadata;
 #[cfg(target_os = "linux")]
 use std::io::ErrorKind;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-use std::io::Read;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Command;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use anyhow::{bail, Context, Result};
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use super::codex_launcher;
 
 use crate::context::graph_store::OVERLAY_RELATIVE_DIR;
 use crate::context::store::CACHE_RELATIVE_DIR;
@@ -44,24 +45,26 @@ pub(super) struct CodexPackage {
     pub(super) helper_dir: Option<PathBuf>,
 }
 
-/// Resolve `program`, refusing a script. A standalone release
-/// (`<release>/bin/codex` beside `codex-package.json`) holds only codex
-/// and binds whole; any other layout binds the executable alone, so a
-/// codex in `~/.local/bin` exposes nothing else of `~/.local`.
+/// Resolve `program`, refusing a script other than the npm/bun Codex
+/// launcher, which resolves to the native binary its platform package
+/// bundles. A standalone release (`<release>/bin/codex` beside
+/// `codex-package.json`, as the platform package's `vendor/<triple>` also
+/// is) holds only codex and binds whole; any other layout binds the
+/// executable alone, so a codex in `~/.local/bin` exposes nothing else of
+/// `~/.local`.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) fn codex_package(program: &Path) -> Result<CodexPackage> {
-    let canonical = program
+    let mut canonical = program
         .canonicalize()
         .with_context(|| format!("resolve the codex executable {}", program.display()))?;
-    let mut head = Vec::new();
-    std::fs::File::open(&canonical)
-        .and_then(|file| file.take(2).read_to_end(&mut head))
-        .with_context(|| format!("read {}", canonical.display()))?;
-    if head == b"#!" {
-        bail!(
-            "native Codex workers need the native codex binary; {} is a script",
-            canonical.display()
-        );
+    if codex_launcher::is_script(&canonical)? {
+        let Some(native) = codex_launcher::launcher_native(&canonical)? else {
+            bail!(
+                "native Codex workers need the native codex binary; {} is a script",
+                canonical.display()
+            );
+        };
+        canonical = native;
     }
     let release = canonical
         .parent()

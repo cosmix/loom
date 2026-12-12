@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::language::{detect_project_languages, DetectedLanguage};
 use crate::models::session::Session;
 use crate::models::worktree::Worktree;
+use crate::native_worker::runner::NativeRunner;
 use crate::orchestrator::adjudication::{AdjudicatorRegistry, Escalation};
 use crate::orchestrator::monitor::{Monitor, MonitorConfig};
 use crate::plan::schema::SandboxConfig;
@@ -123,6 +124,9 @@ pub struct Orchestrator {
     /// `.loom/work/scheduling.json` at the end of every pass. Populated fresh each
     /// tick, so it never reports a reason that has since gone away.
     pub(super) spawn_blocks: HashMap<String, crate::orchestrator::scheduling_report::BlockReason>,
+    /// Why the Codex lane is unavailable while an unfinished stage lists
+    /// codex; refreshed every scheduling pass and published with the report.
+    pub(super) codex_lane_note: Option<String>,
     /// Current session records (stage id to session id) found dead at startup
     /// but too young to judge; re-judged on every scheduling pass. In memory only.
     pub(super) deferred_orphans: HashMap<String, String>,
@@ -166,7 +170,7 @@ pub struct Orchestrator {
     /// be built, which leaves host jobs disabled for this run.
     pub(super) host_jobs: Option<crate::host_verify::runner::HostJobRunner>,
     /// Starts, reaps and settles native worker supervisors.
-    pub(super) native_workers: crate::native_worker::runner::NativeRunner,
+    pub(super) native_workers: NativeRunner,
 }
 
 impl Orchestrator {
@@ -183,12 +187,10 @@ impl Orchestrator {
             .enable_skill_routing
             .then(|| Self::load_skill_index(&config))
             .flatten();
-
         let detected_languages = detect_project_languages(&config.repo_root);
         Self::reconcile_plan_amendments(&config);
         let host_jobs = super::host_jobs::daemon_runner(&config.work_dir);
-        let native_workers =
-            crate::native_worker::runner::NativeRunner::new(config.work_dir.clone());
+        let native_workers = NativeRunner::new(config.work_dir.clone());
 
         Ok(Self {
             config,
@@ -206,6 +208,7 @@ impl Orchestrator {
             spool_drain_error_logged: HashSet::new(),
             adjudicators: AdjudicatorRegistry::new(),
             spawn_blocks: HashMap::new(),
+            codex_lane_note: None,
             deferred_orphans: HashMap::new(),
             queued_since: HashMap::new(),
             blocked_merge_inputs: HashMap::new(),
