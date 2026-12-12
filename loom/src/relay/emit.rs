@@ -90,10 +90,13 @@ pub enum RelayMode {
     /// running: CLI writes must go through a ticket.
     Relay(RelayContext),
     /// `LOOM_SESSION_ID` is set and `LOOM_SCRATCH_DIR` is absent. Host-run
-    /// commands such as `loom check` and `loom stage complete` refuse.
+    /// commands such as `loom check`, `loom stage complete` and
+    /// `loom stage commit` refuse.
     NoScratch,
     /// No session identity, or a hook process running outside the sandbox.
-    /// Writes directly or via the socket, as today.
+    /// Writes directly or via the socket, as today. `loom stage commit`
+    /// makes its in-process commit only when `user.token` is readable from
+    /// the shell.
     Operator,
 }
 

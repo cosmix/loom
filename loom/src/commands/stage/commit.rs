@@ -20,6 +20,8 @@ use crate::process::run_bounded_output;
 use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink};
 use crate::relay::{CommitPayload, RequestKind};
 
+mod operator_proof;
+
 /// Submit a staged commit for a stage session.
 pub fn execute(stage_id: String, message: String) -> Result<()> {
     let env = EnvSnapshot::from_process_env();
@@ -51,14 +53,32 @@ fn commit_with(
         }
     }
 
+    let relay = admit(stage_id, relay_mode, cwd)?;
     crate::native_worker::gate::ensure_no_native_workers(
         &crate::fs::state_dir::resolve_state_dir(cwd),
         stage_id,
     )?;
+    match relay {
+        Some(context) => relay_commit(stage_id, message, &context, cwd, sink),
+        None => commit_in_process(stage_id, message, cwd, sink),
+    }
+}
+
+/// The relay context a commit goes through, or `None` for the operator's
+/// in-process commit. A session without scratch is refused, and the
+/// in-process path needs the operator's credential, before any hook runs.
+fn admit(stage_id: &str, relay_mode: RelayMode, cwd: &Path) -> Result<Option<RelayContext>> {
     match relay_mode {
-        RelayMode::Relay(context) => relay_commit(stage_id, message, &context, cwd, sink),
-        RelayMode::Operator | RelayMode::NoScratch => {
-            commit_in_process(stage_id, message, cwd, sink)
+        RelayMode::Relay(context) => Ok(Some(context)),
+        RelayMode::NoScratch => bail!(
+            "This session cannot relay a commit (no LOOM_SCRATCH_DIR), and a session never \
+             commits in-process. Run loom stage commit {stage_id} from a shell that keeps the \
+             session's environment, or from the operator shell; loom stage retry {stage_id} \
+             starts a session that can. Nothing was committed."
+        ),
+        RelayMode::Operator => {
+            operator_proof::require_operator_token(cwd)?;
+            Ok(None)
         }
     }
 }
@@ -237,25 +257,52 @@ mod hook_refusal_tests {
 
 #[cfg(test)]
 mod native_gate_tests {
+    use super::tests::{init_repo, install_hook, write_token};
     use super::*;
+
+    /// The refusal of `mode` in a repository with an active native worker and
+    /// a pre-commit hook, after asserting the hook did not run.
+    fn refusal(cwd: &Path, mode: RelayMode) -> String {
+        let error = commit_with(
+            "s1",
+            "test: change",
+            None,
+            mode,
+            cwd,
+            &mut StdSink::default(),
+        )
+        .unwrap_err();
+        assert!(!cwd.join("hook-ran").exists(), "a hook ran: {error:#}");
+        format!("{error:#}")
+    }
+
+    fn repo_with_worker() -> tempfile::TempDir {
+        let temp = tempfile::TempDir::new().unwrap();
+        init_repo(temp.path());
+        install_hook(temp.path(), "pre-commit", "#!/bin/sh\ntouch hook-ran\n");
+        let work = crate::fs::state_dir::resolve_state_dir(temp.path());
+        crate::native_worker::gate::tests::seed_active_worker(&work, "s1", "unit");
+        temp
+    }
 
     #[test]
     fn cli_commit_refuses_before_hooks_in_both_modes() {
-        let temp = tempfile::TempDir::new().unwrap();
-        let cwd = temp.path();
-        let work = crate::fs::state_dir::resolve_state_dir(cwd);
-        crate::native_worker::gate::tests::seed_active_worker(&work, "s1", "unit");
-        for mode in [RelayMode::Operator, RelayMode::NoScratch] {
-            let error = commit_with(
-                "s1",
-                "test: change",
-                None,
-                mode,
-                cwd,
-                &mut StdSink::default(),
-            )
-            .unwrap_err();
-            assert!(format!("{error:#}").contains("running native Codex workers"));
+        let temp = repo_with_worker();
+        for (mode, text) in [
+            (RelayMode::Operator, "user.token"),
+            (RelayMode::NoScratch, "LOOM_SCRATCH_DIR"),
+        ] {
+            let error = refusal(temp.path(), mode);
+            assert!(error.contains(text), "{error}");
+            assert!(!error.contains("native Codex workers"), "{error}");
         }
+    }
+
+    #[test]
+    fn operator_commit_with_a_token_still_meets_the_native_worker_gate() {
+        let temp = repo_with_worker();
+        write_token(temp.path());
+        let error = refusal(temp.path(), RelayMode::Operator);
+        assert!(error.contains("running native Codex workers"), "{error}");
     }
 }
