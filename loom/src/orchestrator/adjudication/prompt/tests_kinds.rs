@@ -6,7 +6,7 @@ use crate::models::dispute::{FindingSnapshot, IntegritySnapshot};
 use crate::models::integrity::EventKind;
 use crate::models::review::Finding;
 use crate::models::stage::{SuccessCriteria, WiringCheck, WiringTest};
-use crate::plan::schema::AcceptanceCriterion;
+use crate::plan::schema::{AcceptanceCriterion, ReachableCheck};
 use crate::verify::contracts::test_support::{contract, CONTRACT_ID};
 use chrono::Utc;
 
@@ -278,6 +278,49 @@ fn a_wiring_tests_dispute_runs_the_wiring_test_command() {
         prompt
             .evidence
             .contains("→ [0] help lists dispute-criteria: `loom stage --help`"),
+        "{}",
+        prompt.evidence
+    );
+}
+
+fn reachable_entry(symbol: &str, from: &str) -> ReachableCheck {
+    ReachableCheck {
+        symbol: symbol.to_string(),
+        from: from.to_string(),
+        min_confidence: None,
+        description: format!("{symbol} is reached"),
+    }
+}
+
+/// A reachable dispute searches the graph for the disputed entry's ends and
+/// lets the verdict amend only `reachable`.
+#[test]
+fn a_reachable_dispute_shows_the_reachable_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let stage = Stage {
+        reachable: vec![
+            reachable_entry("run_first", "main"),
+            reachable_entry("dispatch", "serve"),
+        ],
+        ..stage()
+    };
+    let kind = DisputeKind::criterion(CriterionField::Reachable, vec![1]);
+    let prompt = staged_briefing_in(tmp.path(), &stage, kind, "no path can exist");
+
+    let instructions = &prompt.instructions;
+    assert!(
+        instructions.contains("loom map --impact 'dispatch'\nloom map --find-all 'serve'\n"),
+        "{instructions}"
+    );
+    assert!(
+        instructions.contains("\"field\": \"reachable\""),
+        "{instructions}"
+    );
+    assert!(instructions.contains(RECORD_COMMAND), "{instructions}");
+    assert!(
+        prompt
+            .evidence
+            .contains("Disputed reachable entry 1: symbol dispatch, from serve"),
         "{}",
         prompt.evidence
     );

@@ -8,11 +8,11 @@ use super::{
     completed_definitions, CheckSink, OutputStream, VerificationChecks, VouchSlot, CONTRACTS_LABEL,
     IMPACT_TESTS_LABEL,
 };
-use crate::context::worktree_graph::build_for_worktree;
+use crate::context::worktree_graph::{build_for_worktree, WorktreeGraph};
 use crate::models::stage::StageType;
 use crate::plan::schema::StageDefinition;
 use crate::verify::criteria::plan_confinement;
-use crate::verify::goal_backward::reachable::verify_reachable;
+use crate::verify::goal_backward::reachable::{unevaluated_gaps, verify_reachable};
 use crate::verify::{contracts::completion, impact_tests, integrity, review::gate};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
@@ -130,7 +130,8 @@ fn run_impact_tests(
 /// DESIGN D11: every completed stage's `reachable` checks still hold on the
 /// merged tree. One graph serves every stage and is built from the worktree
 /// root: joining a stage's `working_dir` onto the already-resolved
-/// `acceptance_dir` would apply a `working_dir` twice.
+/// `acceptance_dir` would apply a `working_dir` twice. A graph that cannot be
+/// built fails every entry, so each still carries the label a dispute names.
 fn reverify_reachable(checks: &VerificationChecks<'_>) -> Result<()> {
     let definitions: Vec<StageDefinition> = completed_definitions(checks.work_dir)?
         .into_iter()
@@ -145,16 +146,11 @@ fn reverify_reachable(checks: &VerificationChecks<'_>) -> Result<()> {
     );
     let worktree_root = worktree(checks, "re-verify reachable units in")?;
     let graph = build_for_worktree(worktree_root)
-        .context("building the worktree source graph for reachable re-verification")?;
-    let mut failures = Vec::new();
-    for definition in &definitions {
-        for gap in verify_reachable(&definition.reachable, &graph) {
-            failures.push(format!(
-                "stage '{}': {}\n    → {}",
-                definition.id, gap.description, gap.suggestion
-            ));
-        }
-    }
+        .context("building the worktree source graph for reachable re-verification");
+    let failures: Vec<String> = definitions
+        .iter()
+        .flat_map(|definition| reachable_failures(&checks.stage.id, definition, &graph))
+        .collect();
     if failures.is_empty() {
         (checks.emit)(
             OutputStream::Stdout,
@@ -166,4 +162,35 @@ fn reverify_reachable(checks: &VerificationChecks<'_>) -> Result<()> {
         "Aggregated reachable re-verification failed on the merged tree:\n  - {}",
         failures.join("\n  - ")
     )
+}
+
+/// The failure lines of one completed stage: one per gap, then the dispute
+/// `iv_stage` files against that stage's `reachable` list.
+fn reachable_failures(
+    iv_stage: &str,
+    definition: &StageDefinition,
+    graph: &Result<WorktreeGraph>,
+) -> Vec<String> {
+    let gaps = match graph {
+        Ok(graph) => verify_reachable(&definition.reachable, graph),
+        Err(error) => unevaluated_gaps(&definition.reachable, error),
+    };
+    let owner = &definition.id;
+    let mut lines: Vec<String> = gaps
+        .iter()
+        .map(|gap| {
+            format!(
+                "stage '{owner}': {}\n    → {}",
+                gap.description, gap.suggestion
+            )
+        })
+        .collect();
+    if !lines.is_empty() {
+        lines.push(format!(
+            "A reachable entry no correct work could satisfy: loom stage dispute-criteria \
+             {iv_stage} --field reachable --owner-stage {owner} --criterion-index <n> \
+             --reason \"<why>\""
+        ));
+    }
+    lines
 }

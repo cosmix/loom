@@ -25,6 +25,8 @@ pub enum DisputeField {
     WiringTests,
     /// The stage's artifact patterns.
     Artifacts,
+    /// The stage's reachable entries.
+    Reachable,
     /// Failing impact-selected tests the stage did not cause.
     ImpactTests,
 }
@@ -37,6 +39,7 @@ impl DisputeField {
             DisputeField::Wiring => Some(CriterionField::Wiring),
             DisputeField::WiringTests => Some(CriterionField::WiringTests),
             DisputeField::Artifacts => Some(CriterionField::Artifacts),
+            DisputeField::Reachable => Some(CriterionField::Reachable),
             DisputeField::ImpactTests => None,
         }
     }
@@ -49,9 +52,9 @@ pub struct DisputeCriteriaArgs {
     pub stage_id: String,
 
     /// Which list --criterion-index indexes: `acceptance` (the default),
-    /// `wiring`, `wiring-tests` or `artifacts`, as `loom stage complete` labels
-    /// a failure `[criterion n]`, `[wiring n]`, `[wiring_tests n]` or
-    /// `[artifact n]`. `impact-tests`
+    /// `wiring`, `wiring-tests`, `artifacts` or `reachable`, as `loom stage
+    /// complete` labels a failure `[criterion n]`, `[wiring n]`,
+    /// `[wiring_tests n]`, `[artifact n]` or `[reachable n]`. `impact-tests`
     /// disputes failing impact-selected tests, named with --test.
     #[arg(long, value_enum, default_value = "acceptance")]
     pub field: DisputeField,
@@ -62,9 +65,10 @@ pub struct DisputeCriteriaArgs {
     #[arg(long = "criterion-index", num_args = 1..)]
     pub criterion_indices: Vec<usize>,
 
-    /// With --field wiring, from an integration-verify stage: the completed
-    /// stage whose wiring list --criterion-index names, as the aggregated
-    /// wiring re-verification labels a failure `<stage>: [wiring n]`.
+    /// With --field wiring or reachable, from an integration-verify stage: the
+    /// completed stage whose list --criterion-index names, as the aggregated
+    /// re-verification labels a failure `<stage>: [wiring n]` or
+    /// `<stage>: [reachable n]`.
     #[arg(long = "owner-stage", value_parser = clap_id_validator)]
     pub owner_stage: Option<String>,
 
@@ -90,8 +94,8 @@ pub struct DisputeCriteriaArgs {
 
 /// What one `loom stage dispute-criteria` invocation files.
 pub enum CriteriaDispute {
-    /// Entries of a stage's acceptance, wiring, wiring-tests or artifacts list: sorted,
-    /// without duplicates, never empty.
+    /// Entries of a stage's acceptance, wiring, wiring-tests, artifacts or
+    /// reachable list: sorted, without duplicates, never empty.
     Entry {
         stage_id: String,
         target: CriterionTarget,
@@ -108,27 +112,7 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
 
     fn try_from(args: DisputeCriteriaArgs) -> Result<Self> {
         let Some(field) = args.field.to_field() else {
-            if !args.criterion_indices.is_empty()
-                || args.failure_output.is_some()
-                || args.owner_stage.is_some()
-            {
-                bail!(
-                    "--field impact-tests names the failing tests with --test; it takes no \
-                     --criterion-index, --owner-stage or --failure-output"
-                );
-            }
-            if args.tests.is_empty() {
-                bail!("--field impact-tests needs --test <id> for each failing selection");
-            }
-            for id in &args.tests {
-                check_failure_id(id)?;
-            }
-            return Ok(CriteriaDispute::ImpactTests(DisputeFiling {
-                stage_id: args.stage_id,
-                target: DisputeTarget::ImpactTests(args.tests),
-                reason: args.reason,
-                evidence_commit: args.evidence_commit,
-            }));
+            return impact_tests_dispute(args);
         };
         if !args.tests.is_empty() {
             bail!("--test names failing impact-selected tests; use it with --field impact-tests");
@@ -136,8 +120,12 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
         if args.criterion_indices.is_empty() {
             bail!("--field {} needs --criterion-index", field.as_str());
         }
-        if args.owner_stage.is_some() && field != CriterionField::Wiring {
-            bail!("--owner-stage names another stage's wiring list; use it with --field wiring");
+        let owner_list = matches!(field, CriterionField::Wiring | CriterionField::Reachable);
+        if args.owner_stage.is_some() && !owner_list {
+            bail!(
+                "--owner-stage names another stage's wiring or reachable list; use it with \
+                 --field wiring or --field reachable"
+            );
         }
         let mut criterion_indices = args.criterion_indices;
         criterion_indices.sort_unstable();
@@ -154,6 +142,31 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
             failure_output: args.failure_output,
         })
     }
+}
+
+/// The dispute `--field impact-tests` files: failing tests named by `--test`.
+fn impact_tests_dispute(args: DisputeCriteriaArgs) -> Result<CriteriaDispute> {
+    if !args.criterion_indices.is_empty()
+        || args.failure_output.is_some()
+        || args.owner_stage.is_some()
+    {
+        bail!(
+            "--field impact-tests names the failing tests with --test; it takes no \
+             --criterion-index, --owner-stage or --failure-output"
+        );
+    }
+    if args.tests.is_empty() {
+        bail!("--field impact-tests needs --test <id> for each failing selection");
+    }
+    for id in &args.tests {
+        check_failure_id(id)?;
+    }
+    Ok(CriteriaDispute::ImpactTests(DisputeFiling {
+        stage_id: args.stage_id,
+        target: DisputeTarget::ImpactTests(args.tests),
+        reason: args.reason,
+        evidence_commit: args.evidence_commit,
+    }))
 }
 
 #[derive(Args)]
@@ -260,130 +273,5 @@ impl From<DisputeIntegrityArgs> for DisputeFiling {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cli::types::{Cli, Commands};
-    use crate::cli::types_stage::StageCommands;
-    use clap::Parser;
-
-    /// What `loom stage dispute-criteria <args>` files, or why it refuses.
-    fn parsed(args: &[&str]) -> Result<CriteriaDispute> {
-        let argv = ["loom", "stage", "dispute-criteria", "s1", "--reason", "r"];
-        let cli = Cli::try_parse_from(argv.iter().chain(args))?;
-        let Commands::Stage {
-            command: StageCommands::DisputeCriteria(args),
-        } = cli.command
-        else {
-            panic!("dispute-criteria parsed as another command");
-        };
-        CriteriaDispute::try_from(args)
-    }
-
-    #[test]
-    fn impact_tests_file_a_plan_v2_dispute_naming_each_test() {
-        let ids = ["IT-cargo-test:.", "IT-pytest:deps/kit-a"];
-        let dispute = parsed(&["--field", "impact-tests", "--test", ids[0], ids[1]]).unwrap();
-
-        let CriteriaDispute::ImpactTests(filing) = dispute else {
-            panic!("expected an impact-test filing");
-        };
-        let tests = ids.map(str::to_string).to_vec();
-        assert_eq!(filing.target, DisputeTarget::ImpactTests(tests));
-        assert_eq!(filing.stage_id, "s1");
-    }
-
-    #[test]
-    fn a_list_entry_still_needs_its_index() {
-        let entry = parsed(&["--field", "wiring", "--criterion-index", "2"]).unwrap();
-        assert!(matches!(
-            entry,
-            CriteriaDispute::Entry {
-                target: CriterionTarget {
-                    field: CriterionField::Wiring,
-                    ref criterion_indices,
-                    owner_stage: None,
-                },
-                ..
-            } if criterion_indices == &[2]
-        ));
-        let missing = parsed(&["--field", "wiring"]).err().unwrap();
-        assert!(missing.to_string().contains("needs --criterion-index"));
-    }
-
-    #[test]
-    fn owner_stage_names_another_stages_wiring_only() {
-        let words = |line: &'static str| line.split_whitespace().collect::<Vec<_>>();
-        let filed = parsed(&words(
-            "--field wiring --owner-stage up --criterion-index 3",
-        ));
-        let CriteriaDispute::Entry { target, .. } = filed.unwrap() else {
-            panic!("expected a criterion filing");
-        };
-        assert_eq!(target.owner_stage.as_deref(), Some("up"));
-        assert_eq!(target.criterion_indices, vec![3]);
-
-        for (line, expected) in [
-            (
-                "--field acceptance --owner-stage up --criterion-index 0",
-                "use it with --field wiring",
-            ),
-            (
-                "--field impact-tests --owner-stage up --test IT-cargo-test:.",
-                "takes no --criterion-index, --owner-stage",
-            ),
-            (
-                "--field wiring --owner-stage ../up --criterion-index 0",
-                "invalid characters",
-            ),
-        ] {
-            let error = parsed(&words(line)).err().unwrap();
-            assert!(error.to_string().contains(expected), "{line}: {error}");
-        }
-    }
-
-    #[test]
-    fn several_indexes_file_one_sorted_deduplicated_dispute() {
-        for args in [
-            &["--criterion-index", "14", "--criterion-index", "13"][..],
-            &["--criterion-index", "13", "14", "13"],
-        ] {
-            let CriteriaDispute::Entry { target, .. } = parsed(args).unwrap() else {
-                panic!("expected a criterion filing for {args:?}");
-            };
-            assert_eq!(target.criterion_indices, vec![13, 14], "{args:?}");
-        }
-    }
-
-    #[test]
-    fn tests_and_indexes_do_not_mix() {
-        for (args, expected) in [
-            (&["--field", "impact-tests"][..], "needs --test"),
-            (
-                &["--field", "impact-tests", "--test", "IT-cargo-test-."],
-                "is not an impact-test id",
-            ),
-            (
-                &["--field", "impact-tests", "--test", "IT-no-such-runner:."],
-                "names no test runner",
-            ),
-            (
-                &[
-                    "--field",
-                    "impact-tests",
-                    "--test",
-                    "IT-cargo-test:.",
-                    "--criterion-index",
-                    "0",
-                ],
-                "takes no --criterion-index",
-            ),
-            (
-                &["--criterion-index", "0", "--test", "IT-cargo-test:."],
-                "use it with --field impact-tests",
-            ),
-        ] {
-            let error = parsed(args).err().unwrap();
-            assert!(error.to_string().contains(expected), "{args:?}: {error}");
-        }
-    }
-}
+#[path = "types_stage_disputes_tests.rs"]
+mod tests;

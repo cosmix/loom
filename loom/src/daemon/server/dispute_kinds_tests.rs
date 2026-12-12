@@ -12,6 +12,7 @@ use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{CriterionField, FindingSnapshot};
 use crate::models::review::Finding;
+use crate::models::stage::dispute_budgets::record_approval;
 use crate::models::stage::StageStatus;
 use crate::plan::schema::AcceptanceCriterion;
 use crate::stage_service::handle_dispute_criteria;
@@ -160,6 +161,43 @@ fn finding_dispute_budget_escalates_to_human_review() {
         review_reason.contains("findings disputes filed"),
         "{review_reason}"
     );
+}
+
+/// Approval moves the baseline, so a kind whose budget was spent files again
+/// while its filed counter keeps growing.
+#[test]
+fn an_approved_findings_budget_files_again() {
+    let (_tmp, work_dir) = setup(2);
+    record_open_finding(&work_dir);
+    update_stage(STAGE, &work_dir, |stage| {
+        stage.tally.finding_disputes = MAX_DISPUTES_PER_KIND;
+        record_approval(stage, 0);
+        Ok(())
+    })
+    .unwrap();
+
+    created(file(&work_dir, findings(Vec::new())));
+
+    let stage = load_stage(STAGE, &work_dir).unwrap();
+    assert_eq!(stage.tally.finding_disputes, MAX_DISPUTES_PER_KIND + 1);
+    assert_eq!(stage.status, StageStatus::NeedsAdjudication);
+}
+
+#[test]
+fn an_approved_contract_budget_files_again() {
+    let (_tmp, work_dir) = setup(2);
+    let contract = freeze_contract(&work_dir);
+    update_stage(STAGE, &work_dir, |stage| {
+        stage.tally.contract_disputes = MAX_DISPUTES_PER_KIND;
+        record_approval(stage, 0);
+        Ok(())
+    })
+    .unwrap();
+
+    created(file(&work_dir, contract));
+
+    let stage = load_stage(STAGE, &work_dir).unwrap();
+    assert_eq!(stage.tally.contract_disputes, MAX_DISPUTES_PER_KIND + 1);
 }
 
 #[test]

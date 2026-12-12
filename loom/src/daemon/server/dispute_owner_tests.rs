@@ -4,6 +4,7 @@
 use super::*;
 use crate::models::dispute::CriterionTarget;
 use crate::models::stage::StageType;
+use crate::plan::schema::ReachableCheck;
 
 /// `stage-disp` as an integration-verify stage, plus `owner` in `status` with
 /// `wiring` wiring checks.
@@ -108,6 +109,33 @@ fn the_owner_must_be_completed_and_the_field_wiring() {
     ));
     assert!(message.contains("--field wiring"), "msg: {message}");
     assert!(!work_dir.join("disputes/stage-disp/1").exists());
+}
+
+#[test]
+fn a_reachable_filing_is_checked_against_the_owners_reachable_list() {
+    let (_tmp, work_dir) = setup_owner(StageStatus::Completed, 0);
+    update_stage("owner", &work_dir, |stage| {
+        stage.reachable = ["first", "second"]
+            .map(|symbol| ReachableCheck {
+                symbol: symbol.to_string(),
+                from: "main".to_string(),
+                min_confidence: None,
+                description: format!("{symbol} is reached from main"),
+            })
+            .to_vec();
+        Ok(())
+    })
+    .unwrap();
+
+    let message = refusal_message(file_owned(&work_dir, CriterionField::Reachable, "owner", 2));
+    assert!(message.contains("out of range"), "msg: {message}");
+    assert!(message.contains("stage 'owner' has 2"), "msg: {message}");
+
+    let created = file_owned(&work_dir, CriterionField::Reachable, "owner", 1);
+    assert!(
+        matches!(created, Response::DisputeCreated { id: 1 }),
+        "{created:?}"
+    );
 }
 
 #[test]

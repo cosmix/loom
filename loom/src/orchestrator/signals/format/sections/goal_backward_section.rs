@@ -133,9 +133,9 @@ fn format_reachable_subsection(stage: &Stage) -> String {
         return content;
     }
     content.push_str("### Reachable (units the code graph must reach from an entry point)\n\n");
-    for check in &stage.reachable {
+    for (index, check) in stage.reachable.iter().enumerate() {
         content.push_str(&format!(
-            "- **{}**: `{}` reachable from `{}`",
+            "- [reachable {index}] **{}**: `{}` reachable from `{}`",
             check.description, check.symbol, check.from
         ));
         if let Some(min_confidence) = check.min_confidence {
@@ -220,5 +220,28 @@ mod tests {
 
         assert!(rendered.contains("### Reachable"));
         assert!(rendered.contains("crate::verify::goal_backward::reachable_gaps"));
+    }
+
+    #[test]
+    fn renders_each_reachable_entry_with_its_list_index_before_its_description() {
+        let check = |symbol: &str, description: &str| ReachableCheck {
+            symbol: symbol.to_string(),
+            from: "crate::verify::goal_backward::run_goal_backward_verification".to_string(),
+            min_confidence: None,
+            description: description.to_string(),
+        };
+        let stage = Stage {
+            reachable: vec![
+                check("crate::verify::goal_backward::first", "first unit"),
+                check("crate::verify::goal_backward::second", "second unit"),
+            ],
+            ..Default::default()
+        };
+
+        let rendered = format_goal_backward_verification_section(&stage);
+
+        let zero = rendered.find("[reachable 0] **first unit**").unwrap();
+        let one = rendered.find("[reachable 1] **second unit**").unwrap();
+        assert!(zero < one);
     }
 }

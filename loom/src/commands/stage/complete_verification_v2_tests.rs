@@ -8,6 +8,7 @@ use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::{git, TestRepo};
 use crate::verify::completion::complete_verification_v2::run_v2;
 use std::fs;
+use std::path::Path;
 use tempfile::TempDir;
 
 /// The merged tree: `main` calls `run`; nothing calls `orphan` any more.
@@ -17,6 +18,8 @@ const MAIN_RS: &str = "fn main() {\n    run();\n}\n\nfn run() {}\n\nfn orphan() 
 const COMPLETED: [(&str, &str); 2] = [("wire-run", "run"), ("wire-orphan", "orphan")];
 
 const IV_STAGE: &str = "integration-verify";
+
+const PLAN_FILE: &str = "PLAN-reachable.md";
 
 /// The merged worktree on `main` with everything committed, plus a `docs`
 /// directory standing in for the integration stage's resolved
@@ -98,7 +101,7 @@ loom:
 <!-- END loom METADATA -->
 "
     );
-    let plan_path = work.path().join("PLAN-reachable.md");
+    let plan_path = work.path().join(PLAN_FILE);
     fs::write(&plan_path, plan).unwrap();
     let config = format!(
         "[plan]\nsource_path = \"{}\"\nplan_id = \"reachable\"\nplan_name = \"Reachable\"\n\
@@ -119,9 +122,10 @@ loom:
     work
 }
 
-#[test]
-fn aggregated_reachable_reverified_in_iv() {
-    let (repo, work) = (merged_worktree(), work_dir_with_plan());
+/// Verify the integration-verify stage of the plan in `work` against the merged
+/// tree at `root`. `daemon_gates` is the daemon's host job, which leaves test
+/// integrity and the review gate to the daemon.
+fn verify_iv(root: &Path, work: &Path, daemon_gates: bool) -> anyhow::Result<()> {
     let iv = Stage {
         id: IV_STAGE.to_string(),
         name: "Integration".to_string(),
@@ -130,26 +134,66 @@ fn aggregated_reachable_reverified_in_iv() {
         plan_version: 2,
         ..Stage::default()
     };
-    let acceptance_dir = repo.path().join("docs");
+    let acceptance_dir = root.join("docs");
     let checks = VerificationChecks {
         stage: &iv,
         stage_id: IV_STAGE,
         acceptance_dir: Some(acceptance_dir.as_path()),
-        worktree_root: Some(repo.path()),
-        daemon_gates: false,
+        worktree_root: Some(root),
+        daemon_gates,
         fail_closed: false,
         cache: None,
         expected_policy: None,
         emit: |_, _| {},
-        work_dir: work.path(),
+        work_dir: work,
     };
+    run_v2(&checks, "main", &mut |_, checked| checked)
+}
 
-    let error = run_v2(&checks, "main", &mut |_, checked| checked)
-        .expect_err("an unreachable symbol must fail completion");
-    let message = format!("{error:#}");
+fn failure_of(root: &Path, work: &Path, daemon_gates: bool) -> String {
+    let error =
+        verify_iv(root, work, daemon_gates).expect_err("an unreachable symbol must fail the stage");
+    format!("{error:#}")
+}
+
+#[test]
+fn aggregated_reachable_reverified_in_iv() {
+    let (repo, work) = (merged_worktree(), work_dir_with_plan());
+    let message = failure_of(repo.path(), work.path(), false);
+
     assert!(
-        message.contains("stage 'wire-orphan': orphan is not reachable from main"),
+        message.contains("stage 'wire-orphan': [reachable 0] orphan is not reachable from main"),
+        "{message}"
+    );
+    assert!(
+        message.contains("--field reachable --owner-stage wire-orphan"),
         "{message}"
     );
     assert!(!message.contains("wire-run"), "{message}");
+}
+
+#[test]
+fn an_amended_reachable_entry_is_what_the_next_verification_runs() {
+    let (repo, work) = (merged_worktree(), work_dir_with_plan());
+    failure_of(repo.path(), work.path(), true);
+
+    let plan_path = work.path().join(PLAN_FILE);
+    let plan = fs::read_to_string(&plan_path).unwrap();
+    let amended = plan.replace("- symbol: orphan\n", "- symbol: run\n");
+    assert_ne!(amended, plan);
+    fs::write(&plan_path, amended).unwrap();
+
+    verify_iv(repo.path(), work.path(), true).unwrap();
+}
+
+#[test]
+fn a_graph_that_cannot_be_built_fails_every_reachable_entry() {
+    let (not_a_repository, work) = (TempDir::new().unwrap(), work_dir_with_plan());
+
+    let message = failure_of(not_a_repository.path(), work.path(), true);
+
+    for owner in ["wire-run", "wire-orphan"] {
+        let line = format!("stage '{owner}': [reachable 0] could not be evaluated");
+        assert!(message.contains(&line), "missing {line:?}: {message}");
+    }
 }

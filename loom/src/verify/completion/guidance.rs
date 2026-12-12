@@ -1,11 +1,11 @@
 //! The text a failed completion check prints: how to fix it or dispute it.
 
-/// The guidance for a failed acceptance, wiring, wiring-test or artifact check:
-/// fix it, or dispute a check no correct work could pass or that fails only
+/// The guidance for a failed acceptance, wiring, wiring-test, artifact or
+/// reachable check: fix it, or dispute a check no correct work could pass or that fails only
 /// because of where completion runs. Block is refused while the latest
 /// completion shows a failing criterion, an indexed goal-backward gap
-/// (`[artifact n]`, `[wiring n]`, `[wiring_tests n]`), a frozen contract or an
-/// impact-selected test. The host job's report prints it too when its
+/// (`[artifact n]`, `[wiring n]`, `[wiring_tests n]`, `[reachable n]`), a
+/// frozen contract or an impact-selected test. The host job's report prints it too when its
 /// goal-backward check failed (`host_verify/wait_report.rs`).
 pub(crate) fn failure_guidance(stage_id: &str) -> String {
     let dispute = format!("    loom stage dispute-criteria {stage_id}");
@@ -25,6 +25,10 @@ pub(crate) fn failure_guidance(stage_id: &str) -> String {
         format!(
             "{dispute} --field artifacts --criterion-index <n> --reason \"<why>\"  \
              ([artifact n])"
+        ),
+        format!(
+            "{dispute} --field reachable --criterion-index <n> --reason \"<why>\"  \
+             ([reachable n])"
         ),
         "  <n> is the number in the label above; --failure-output <path> ships the captured \
          output as evidence. This routes to the adjudicator, which can amend the check. Do \

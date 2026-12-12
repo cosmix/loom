@@ -19,7 +19,7 @@
 //!
 //! Which verdicts a dispute takes depends on its kind: the rules above are
 //! those of a criterion dispute, whose accept must also amend a list the
-//! disputed one admits (see `plan_patch::admits`); `verdict_kinds` holds the findings,
+//! disputed one admits (see `plan_patch::accept_question`); `verdict_kinds` holds the findings,
 //! integrity and impact-test rules, built from the same parts. Freeze-refusal
 //! and contract verdicts are checked against their stage instead, and refused
 //! rather than coerced (`parse_and_validate_in`, `verdict_freeze_refusal`,
@@ -32,7 +32,7 @@ use std::path::Path;
 use crate::models::dispute::{Citation, CriterionField, DisputeKind, DisputeVerdict, PlanPatch};
 use crate::models::stage::Stage;
 
-use super::plan_patch::{admits, admitted_fields, wrong_list};
+use super::plan_patch::{accept_question, admitted_fields};
 use super::verdict_indices::{disputed_list_patches, unfiled_patch, unfiled_question};
 use super::verdict_narrowing::{check_narrowing, narrowing_inputs};
 use super::{plan_patch, verdict_contract, verdict_freeze_refusal, verdict_kinds};
@@ -291,14 +291,9 @@ fn validate_accept(json: &Value, disputed: CriterionField) -> ValidationOutcome 
             ));
         }
     };
-    if !admits(disputed, field) {
-        return needs_more_evidence(wrong_list(disputed, &plan_patch_raw));
-    }
-    if let Some(index) = plan_patch::duplicate_index(&patches) {
-        return needs_more_evidence(format!(
-            "Accept verdict 'plan_patch' patches index {index} twice. Every index names the list \
-             as filed; re-emit one patch per index."
-        ));
+    if let Some(question) = accept_question(disputed, field, &patches, &citations, &plan_patch_raw)
+    {
+        return needs_more_evidence(question);
     }
     ValidationOutcome::Verdict(DisputeVerdict::Accept {
         plan_patch: PlanPatch {

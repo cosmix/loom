@@ -10,13 +10,16 @@
 //! named the shape only as "AmendmentRequest JSON", a Rust type the model
 //! cannot see; `verdict.rs` and `verdict_contract.rs` accept all three at
 //! record time and record `patches`. Which field a criterion dispute may
-//! amend is [`admits`].
+//! amend is [`admits`], and [`accept_question`] holds what else sends one back.
 
 use anyhow::Result;
 use serde_json::{Map, Value};
 
-use crate::models::dispute::{CriterionField, PlanPatch};
+use crate::context::rank_source::is_test_path;
+use crate::language::registry;
+use crate::models::dispute::{Citation, CriterionField, PlanPatch};
 use crate::plan::amendment::{AmendmentField, AmendmentPatch, AmendmentRequest};
+use crate::testrun::languages;
 
 /// The amendments a recorded criterion verdict's `plan_patch` makes, in the
 /// order they apply. Every index names the list as it stood when the dispute
@@ -63,12 +66,78 @@ pub(super) fn admitted_fields(disputed: CriterionField) -> &'static str {
         CriterionField::Wiring => "\"wiring\"",
         CriterionField::WiringTests => "\"wiring-tests\"",
         CriterionField::Artifacts => "\"artifacts\"",
+        CriterionField::Reachable => "\"reachable\"",
     }
+}
+
+/// The question that sends a criterion accept back, if any: its `plan_patch`
+/// amends a list the dispute does not contest, patches one index twice, or
+/// deletes a reachable entry without citing a test.
+pub(super) fn accept_question(
+    disputed: CriterionField,
+    field: AmendmentField,
+    patches: &[AmendmentPatch],
+    citations: &[Citation],
+    plan_patch_raw: &Value,
+) -> Option<String> {
+    if !admits(disputed, field) {
+        return Some(wrong_list(disputed, plan_patch_raw));
+    }
+    if let Some(index) = duplicate_index(patches) {
+        return Some(format!(
+            "Accept verdict 'plan_patch' patches index {index} twice. Every index names the list \
+             as filed; re-emit one patch per index."
+        ));
+    }
+    reachable_delete_question(field, patches, citations)
+}
+
+/// The question for an accept that deletes a reachable entry while no citation
+/// names a test file: only a test that executes the path shows the entry is
+/// covered without it.
+fn reachable_delete_question(
+    field: AmendmentField,
+    patches: &[AmendmentPatch],
+    citations: &[Citation],
+) -> Option<String> {
+    if field != AmendmentField::Reachable {
+        return None;
+    }
+    let index = patches.iter().find_map(|patch| match patch {
+        AmendmentPatch::Delete { index } => Some(*index),
+        _ => None,
+    })?;
+    if citations
+        .iter()
+        .any(|citation| names_a_test(&citation.file))
+    {
+        return None;
+    }
+    Some(format!(
+        "Accept verdict deletes reachable entry {index}, but no citation names a test file. \
+         Delete a reachable entry only when a cited test executes the path from its `from` to \
+         its `symbol`; cite that test, or replace the entry with a `from` that \
+         `loom map --impact <symbol>` lists."
+    ))
+}
+
+/// True for a source file that follows a test-file convention in its language:
+/// a test profile's globs, a JUnit `*Test.java` outside `src/test`, or any
+/// source file [`is_test_path`] places among the tests. The last alone would
+/// also accept the fixtures and resources kept beside tests.
+fn names_a_test(path: &str) -> bool {
+    let is_source = std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| registry::by_extension(extension).is_some());
+    languages::for_path(path).is_some()
+        || path.ends_with("Test.java")
+        || (is_source && is_test_path(path))
 }
 
 /// The question for an accept whose `plan_patch` amends a list the dispute
 /// does not contest: it names the disputed list and the field to use.
-pub(super) fn wrong_list(disputed: CriterionField, plan_patch_raw: &Value) -> String {
+fn wrong_list(disputed: CriterionField, plan_patch_raw: &Value) -> String {
     let amended = plan_patch_raw
         .get("field")
         .and_then(Value::as_str)
@@ -97,13 +166,18 @@ pub(crate) fn normalize(
         Some("wiring-tests" | "wiring_tests") => AmendmentField::WiringTests,
         Some("contracts") => AmendmentField::Contracts,
         Some("artifacts") => AmendmentField::Artifacts,
+        Some("reachable") => AmendmentField::Reachable,
         Some(other) => {
             return Err(format!(
                 "plan_patch field '{other}' must be \
-                 acceptance|wiring|wiring-tests|contracts|artifacts"
+                 acceptance|wiring|wiring-tests|contracts|artifacts|reachable"
             ))
         }
         None => return Err("plan_patch missing 'field' string".to_string()),
+    };
+    let inner = &match field {
+        AmendmentField::Reachable => with_text_values(inner.clone()),
+        _ => inner.clone(),
     };
     let Some(raw) = inner.get("patches") else {
         let (patch, reason) = decode_patch(inner)?;
@@ -123,6 +197,25 @@ pub(crate) fn normalize(
         })
         .collect::<Result<Vec<AmendmentPatch>, String>>()?;
     Ok((field, patches, reason_of(inner)))
+}
+
+/// `inner` with every mapping `value`, in any of its three shapes, replaced by
+/// its JSON text. A reachable entry is a mapping, which a judge may write as one
+/// although [`AmendmentPatch`] carries YAML text; JSON text reads as YAML.
+fn with_text_values(mut inner: Value) -> Value {
+    fn as_text(patch: &mut Value) {
+        if let Some(value) = patch.get_mut("value").filter(|value| value.is_object()) {
+            *value = Value::String(value.to_string());
+        }
+    }
+    as_text(&mut inner);
+    if let Some(patch) = inner.get_mut("patch") {
+        as_text(patch);
+    }
+    if let Some(patches) = inner.get_mut("patches").and_then(Value::as_array_mut) {
+        patches.iter_mut().for_each(as_text);
+    }
+    inner
 }
 
 /// The first index two of `patches` both name, if any.

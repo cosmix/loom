@@ -292,7 +292,7 @@ fn exhausted_response(stage: &mut Stage, kind: &DisputeKind) -> Response {
 /// its budget is spent.
 fn escalate_exhausted(stage: &mut Stage, kind: &DisputeKind) -> Response {
     let name = kind.name();
-    let count = dispute_budgets::filed(stage, kind);
+    let count = dispute_budgets::spent(stage, kind);
     let reason = format!(
         "Dispute budget exhausted ({count} of {MAX_DISPUTES_PER_KIND} {name} disputes filed)"
     );
@@ -300,8 +300,7 @@ fn escalate_exhausted(stage: &mut Stage, kind: &DisputeKind) -> Response {
         tracing::warn!(stage = %stage.id, %error, "dispute budget exhausted but stage could not be escalated");
     }
     refused(format!(
-        "Dispute budget exhausted ({} {name} disputes filed; max is {MAX_DISPUTES_PER_KIND}).",
-        dispute_budgets::filed(stage, kind)
+        "Dispute budget exhausted ({count} {name} disputes filed; max is {MAX_DISPUTES_PER_KIND})."
     ))
 }
 

@@ -17,14 +17,15 @@ use super::Response;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::load_trusted_session_checkpoint;
 use crate::handoff::schema::{CompletionPhase, CriterionResult};
+use crate::models::dispute::CriterionField;
 use crate::models::stage::Stage;
 use crate::verify::completion::{CONTRACTS_LABEL, FROZEN_FILES_LABEL, IMPACT_TESTS_LABEL};
 
 /// A stage agent's `loom stage block`: refused while the stage session's
 /// latest signed `loom stage complete` attempt failed a check a dispute can
 /// answer: an `acceptance-<i>` criterion, an indexed goal-backward gap
-/// (`artifact-<i>`, `wiring-<i>` or `wiring_tests-<i>`), the frozen contracts
-/// or the impact-selected tests, otherwise [`handle_block_stage`].
+/// (`artifact-<i>`, `wiring-<i>`, `wiring_tests-<i>` or `reachable-<i>`), the
+/// frozen contracts or the impact-selected tests, otherwise [`handle_block_stage`].
 ///
 /// Each of those has a route that keeps the stage moving: a dispute, judged by
 /// an adjudicator and escalated to the operator once the budget is spent. A
@@ -65,12 +66,8 @@ pub(crate) fn handle_agent_block_for_session(
 struct DisputableFailures {
     /// Indices of the failing `acceptance-<i>` criteria.
     criteria: Vec<usize>,
-    /// Indices of the failing `artifact-<i>` patterns.
-    artifacts: Vec<usize>,
-    /// Indices of the failing `wiring-<i>` checks.
-    wiring: Vec<usize>,
-    /// Indices of the failing `wiring_tests-<i>` tests.
-    wiring_tests: Vec<usize>,
+    /// Indices of the failing goal-backward gaps, per list that has any.
+    gaps: Vec<(CriterionField, Vec<usize>)>,
     /// The stage's frozen contracts when the contract check failed. The
     /// attempt records one outcome for the whole check, so it cannot say
     /// which contract failed; the refusal offers every contract.
@@ -82,9 +79,7 @@ struct DisputableFailures {
 impl DisputableFailures {
     fn is_empty(&self) -> bool {
         self.criteria.is_empty()
-            && self.artifacts.is_empty()
-            && self.wiring.is_empty()
-            && self.wiring_tests.is_empty()
+            && self.gaps.is_empty()
             && self.contracts.is_empty()
             && !self.impact_tests
     }
@@ -134,12 +129,9 @@ fn failures_in(stage: &Stage, results: &[CriterionResult]) -> DisputableFailures
     } else {
         Vec::new()
     };
-    let (artifacts, wiring, wiring_tests) = control_block_gaps::failed_gaps(stage, results);
     DisputableFailures {
         criteria: control_block_gaps::failed_indices(results, "acceptance"),
-        artifacts,
-        wiring,
-        wiring_tests,
+        gaps: control_block_gaps::failed_gaps(stage, results),
         contracts,
         impact_tests: named(IMPACT_TESTS_LABEL),
     }
@@ -170,8 +162,9 @@ fn failed_completion_refusal(stage_id: &str, failed: &DisputableFailures) -> Str
          checks. A failing check is disputed, never blocked. {} Other routes: `loom stage \
          dispute-findings` for open review findings, `loom stage dispute-integrity` for \
          test-integrity events, `loom stage dispute-criteria --field wiring` or `--field \
-         wiring-tests` for wiring entries, `--field artifacts` for artifact entries. A \
-         filing past the dispute budget goes to the operator automatically.",
+         wiring-tests` for wiring entries, `--field artifacts` for artifact entries, \
+         `--field reachable` for reachable entries. A filing past the dispute budget goes \
+         to the operator automatically.",
         routes.join(" ")
     )
 }

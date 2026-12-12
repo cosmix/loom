@@ -13,6 +13,7 @@ use crate::models::dispute::{
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::{attempt_count, AdjudicatorRegistry};
+use crate::plan::schema::ReachableCheck;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -187,6 +188,51 @@ fn a_pass_does_not_settle_the_request_of_a_filing_in_flight() {
     passed_rx.recv_timeout(BOUND).unwrap();
     assert!(!work.join("disputes/in-flight/2/closed.marker").exists());
     assert_eq!(offered(&work), vec![2]);
+}
+
+fn file_reachable(work: &Path, stage_id: &str, index: usize) -> Response {
+    dispute::handle_dispute_criteria(
+        work,
+        stage_id,
+        CriterionField::Reachable,
+        vec![index],
+        "reason".into(),
+        None,
+        None,
+    )
+    .unwrap()
+}
+
+/// The index of a `--field reachable` filing is bounded by the stage's
+/// reachable list, not by its one acceptance criterion.
+#[test]
+fn a_reachable_index_is_checked_against_the_reachable_list() {
+    let (_temp, work) = setup("reach");
+    update_stage("reach", &work, |stage| {
+        stage.reachable = ["first", "second", "third"]
+            .map(|symbol| ReachableCheck {
+                symbol: symbol.to_string(),
+                from: "main".to_string(),
+                min_confidence: None,
+                description: format!("{symbol} is reached from main"),
+            })
+            .to_vec();
+        Ok(())
+    })
+    .unwrap();
+
+    let past_the_end = file_reachable(&work, "reach", 3);
+    let Response::Error { message } = past_the_end else {
+        panic!("expected a refusal, got {past_the_end:?}");
+    };
+    assert!(
+        message.contains("out of range for --field reachable"),
+        "{message}"
+    );
+    assert_eq!(
+        file_reachable(&work, "reach", 2),
+        Response::DisputeCreated { id: 1 }
+    );
 }
 
 /// A retried filing reuses the id its receipt reserved, unless that request

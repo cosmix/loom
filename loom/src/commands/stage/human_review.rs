@@ -7,14 +7,18 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+use self::budgets::{counts_before_approval, release_budgets};
 use super::progressive_complete::{
     branch_work, complete_with_merge, report_recorded_commit, BranchWork, Landing,
 };
+use crate::fs::stage_admission::lock;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::handoff::completion::content::VerificationSnapshot;
+use crate::host_verify::submit::cancel;
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::native_worker::gate::ensure_no_native_workers;
 use crate::orchestrator::adjudication::{
     close_open_disputes_except_locked, lock_stage_dispute_dir,
 };
@@ -81,7 +85,7 @@ fn show_review_status(stage_id: &str, stage: &Stage) -> Result<()> {
     println!();
     println!("Available actions:");
     println!(
-        "  loom stage human-review {stage_id} --approve         Queue a fresh session with fresh fix attempts"
+        "  loom stage human-review {stage_id} --approve         Queue a fresh session with every parking budget released"
     );
     println!(
         "  loom stage human-review {stage_id} --force-complete  Skip acceptance, record the branch tip and merge it"
@@ -93,20 +97,33 @@ fn show_review_status(stage_id: &str, stage: &Stage) -> Result<()> {
     Ok(())
 }
 
-/// Approve the review: queue a fresh session with fresh fix attempts.
+/// Approve the review: queue a fresh session with every parking budget
+/// released (`budgets::release_budgets` lists each counter and its lever).
+///
+/// Locks are taken in the order verdict apply uses, so there is no
+/// inversion: the stage admission lock (held to the end, so no native worker
+/// is admitted while approve runs), the stage's dispute directory, the plan
+/// versions (read by `counts_before_approval` and released before the stage
+/// lock), then the stage store. An operator `loom stage amend` landing between
+/// the count and the transition leaves the amendment baseline one low, which
+/// only makes the cap stricter.
 ///
 /// A contract stage reaches NeedsHumanReview by exhausting its contract
 /// respawn budget; left spent, the first contract writer the requeued
 /// session spawns would end without freezing and re-escalate immediately.
-/// Reset inside the same locked `update_stage` closure that performs the
-/// requeue, after `try_approve_review` re-validates the on-disk status and
-/// before the closure returns `Ok`, matching `skip_retry::persist_retry_delta`'s
-/// ordering — so a refused transition (the on-disk stage no longer in
-/// NeedsHumanReview) never resets the budget, and a failed reset aborts the
-/// transition instead of leaving it approved with a still-spent budget.
-fn handle_approve(stage_id: &str, work_dir: &Path) -> Result<()> {
+/// Every release runs inside the same locked `update_stage` closure that
+/// performs the requeue, after `try_approve_review` re-validates the on-disk
+/// status and before the closure returns `Ok`, matching
+/// `skip_retry::persist_retry_delta`'s ordering — so a refused transition (the
+/// on-disk stage no longer in NeedsHumanReview) writes no baseline and resets
+/// no budget, and a failed reset aborts the transition instead of leaving it
+/// approved with a still-spent budget. The stage's host job is cancelled only
+/// once the requeue stands; a failed cancel never fails the approve.
+pub(super) fn handle_approve(stage_id: &str, work_dir: &Path) -> Result<()> {
+    let _admission = lock(work_dir, stage_id)?;
     refuse_live_writer(stage_id, work_dir)?;
     let _lifecycle = lock_stage_dispute_dir(&work_dir.join("disputes").join(stage_id))?;
+    let counts = counts_before_approval(stage_id, work_dir)?;
     // Disputes left open when the stage escalated would shadow the one the
     // fresh session files. Closing here also repairs a crash between an
     // escalation's status write and its own close. Before the transition, so
@@ -116,27 +133,29 @@ fn handle_approve(stage_id: &str, work_dir: &Path) -> Result<()> {
     }
     update_stage(stage_id, work_dir, |stage| {
         stage.try_approve_review()?;
-        stage.fix_attempts = 0;
-        stage.stall_recoveries = 0;
-        // A fresh handback cap; the refusal stays for the session queued here.
-        stage.merge.handbacks = 0;
-        super::skip_retry::reset_contract_budget(stage, work_dir)?;
-        if !stage.contracts.is_empty() {
-            stage.tally.freeze_refusal_disputes = 0;
-        }
-        Ok(())
+        release_budgets(stage, work_dir, &counts)
     })?;
+    // The requeued stage starts a fresh attempt; a run for the old one has
+    // nobody left to report to.
+    if let Err(error) = cancel(work_dir, stage_id, "stage approved") {
+        eprintln!("Warning: could not cancel the host job of stage '{stage_id}': {error:#}");
+    }
 
-    println!("Stage '{stage_id}' approved: queued for a fresh session with fresh fix attempts.");
+    println!(
+        "Stage '{stage_id}' approved: queued for a fresh session with every parking budget \
+         released."
+    );
 
     Ok(())
 }
 
-/// Refuse to approve while a live session may still write to the stage's
-/// worktree. A worker session would be adopted by the executor, by the same
-/// predicate, instead of a fresh one spawning. A merge resolver whose stop
-/// could not be proven would run beside the fresh session.
+/// Refuse to approve while a native worker is admitted or unproven, or a live
+/// session may still write to the stage's worktree. A worker session would be
+/// adopted by the executor, by the same predicate, instead of a fresh one
+/// spawning. A merge resolver whose stop could not be proven would run beside
+/// the fresh session.
 fn refuse_live_writer(stage_id: &str, work_dir: &Path) -> Result<()> {
+    ensure_no_native_workers(work_dir, stage_id)?;
     let stage = load_stage(stage_id, work_dir)?;
     let live = live_worker_sessions(work_dir, &stage)?;
     if !live.is_empty() {
@@ -278,6 +297,9 @@ fn handle_reject(stage_id: &str, reason: &str, work_dir: &Path) -> Result<()> {
 
     Ok(())
 }
+
+#[path = "human_review_budgets.rs"]
+mod budgets;
 
 #[cfg(test)]
 #[path = "human_review_tests.rs"]

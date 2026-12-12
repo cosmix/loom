@@ -1,10 +1,20 @@
 use super::*;
 use crate::fs::session_files::save_session;
-use crate::models::dispute::dispute_dir;
+use crate::host_verify::store::load_current;
+use crate::host_verify::submit::{submit, Submission, SubmitRequest};
+use crate::host_verify::{JobKind, JobState};
+use crate::models::dispute::{dispute_dir, CriterionField, DisputeKind};
 use crate::models::session::{Session, SessionStatus};
+use crate::models::stage::dispute_budgets::{spent, ApprovalBaseline, MAX_DISPUTES_PER_KIND};
+use crate::models::stage::AcceptanceCriterion;
+use crate::native_worker::model::NativeManifest;
+use crate::native_worker::store::create_invocation;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
+use crate::stage_service::{handle_dispute_criteria, Response};
 use crate::verify::contracts::store::{attempts_spent, spend_attempt};
-use crate::verify::contracts::test_support::contract_stage;
+use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
+use crate::verify::criteria::CachePolicy;
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 fn setup_stage(temp: &TempDir, status: StageStatus, review_reason: Option<&str>) -> Stage {
@@ -61,18 +71,26 @@ fn test_human_review_approve_resets_an_unfrozen_stage_contract_budget() {
         StageStatus::Queued
     );
     assert_eq!(attempts_spent(temp.path(), "test-stage").unwrap(), 0);
-    assert_eq!(
-        load_stage("test-stage", temp.path())
-            .unwrap()
-            .tally
-            .freeze_refusal_disputes,
-        0
-    );
+    let approved = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(approved.tally.freeze_refusal_disputes, 3);
+    assert_eq!(spent(&approved, &freeze_refusal_kind()), 0);
+}
+
+fn freeze_refusal_kind() -> DisputeKind {
+    DisputeKind::FreezeRefusal {
+        problems: Vec::new(),
+    }
+}
+
+fn contract_kind() -> DisputeKind {
+    DisputeKind::Contract {
+        contract_ids: Vec::new(),
+        replacements: Vec::new(),
+    }
 }
 
 #[test]
-fn approval_allows_a_new_freeze_refusal_without_resetting_other_budgets() {
-    use crate::models::stage::dispute_budgets::MAX_DISPUTES_PER_KIND;
+fn approval_releases_every_dispute_budget() {
     use crate::stage_service::{file_freeze_refusal, FreezeRefusalFiling};
 
     let temp = TempDir::new().unwrap();
@@ -106,8 +124,13 @@ fn approval_allows_a_new_freeze_refusal_without_resetting_other_budgets() {
     );
     let stage = load_stage("test-stage", temp.path()).unwrap();
     assert_eq!(stage.status, StageStatus::NeedsAdjudication);
-    assert_eq!(stage.tally.freeze_refusal_disputes, 1);
+    assert_eq!(
+        stage.tally.freeze_refusal_disputes,
+        MAX_DISPUTES_PER_KIND + 1
+    );
+    assert_eq!(spent(&stage, &freeze_refusal_kind()), 1);
     assert_eq!(stage.tally.contract_disputes, 2);
+    assert_eq!(spent(&stage, &contract_kind()), 0);
 }
 
 /// A refused transition (on-disk status no longer `NeedsHumanReview` by
@@ -369,6 +392,150 @@ fn test_human_review_approve_resets_handbacks_and_keeps_the_refusal() {
         stage.merge.handback_refusal.as_deref(),
         Some("tests failed")
     );
+}
+
+/// `evidence_rounds` has no lever of its own: the next filing zeroes it.
+#[test]
+fn a_filing_after_approval_starts_evidence_rounds_over() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::NeedsHumanReview, Some("evidence"));
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.tally.evidence_rounds = 4;
+        stage
+            .acceptance
+            .push(AcceptanceCriterion::Simple("true".into()));
+        Ok(())
+    })
+    .unwrap();
+
+    handle_approve("test-stage", temp.path()).unwrap();
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.status = StageStatus::CompletedWithFailures;
+        Ok(())
+    })
+    .unwrap();
+    let response = handle_dispute_criteria(
+        temp.path(),
+        "test-stage",
+        CriterionField::Acceptance,
+        vec![0],
+        "the criterion is wrong".into(),
+        None,
+        None,
+    )
+    .unwrap();
+
+    assert!(
+        matches!(response, Response::DisputeCreated { .. }),
+        "{response:?}"
+    );
+    let stage = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(stage.tally.evidence_rounds, 0);
+}
+
+/// Queue a host job for `test-stage`, returning its id.
+fn queue_check_job(work_dir: &std::path::Path) -> String {
+    let request = SubmitRequest {
+        stage_id: "test-stage",
+        session_id: "session-a",
+        request_id: "r1",
+        kind: JobKind::Check,
+        head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        cache: CachePolicy::Use,
+        criteria: None,
+    };
+    let Submission::Queued(job) = submit(work_dir, &request, chrono::Utc::now()).unwrap() else {
+        panic!("expected a queued job");
+    };
+    job.id
+}
+
+#[test]
+fn approve_cancels_the_stages_host_job() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Escalated"));
+    let job_id = queue_check_job(temp.path());
+
+    handle_approve("test-stage", temp.path()).unwrap();
+
+    let job = load_current(temp.path(), "test-stage").unwrap().unwrap();
+    assert_eq!(job.id, job_id);
+    assert_eq!(job.state, JobState::Cancelled);
+    assert_eq!(job.detail.as_deref(), Some("stage approved"));
+}
+
+/// A refused transition writes no baseline and leaves the host job queued.
+#[test]
+fn a_refused_approve_writes_no_baseline_and_cancels_no_job() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::Completed, None);
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.dispute_count = 3;
+        Ok(())
+    })
+    .unwrap();
+    queue_check_job(temp.path());
+
+    assert!(handle_approve("test-stage", temp.path()).is_err());
+
+    let stage = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(stage.tally.approved, ApprovalBaseline::default());
+    let job = load_current(temp.path(), "test-stage").unwrap().unwrap();
+    assert_eq!(job.state, JobState::Queued);
+}
+
+/// Admit a native worker for `test-stage` with no terminal event.
+fn admit_native_worker(work_dir: &std::path::Path, unit: &str) {
+    let manifest = NativeManifest {
+        v: 1,
+        stage_id: "test-stage".to_string(),
+        unit_id: unit.to_string(),
+        invocation_id: "inv-0123456789abcdef0123456789abcdef".to_string(),
+        owner_session_id: "session-1".to_string(),
+        workspace_root: work_dir.to_path_buf(),
+        brief_path: work_dir.join("brief.md"),
+        brief_sha256: hex::encode(Sha256::digest(b"brief")),
+        model: "gpt-6.1-terra".to_string(),
+        effort: "xhigh".to_string(),
+        deadline_secs: 1500,
+        created_at: chrono::Utc::now(),
+    };
+    create_invocation(work_dir, &manifest, b"brief").expect("create invocation");
+}
+
+#[test]
+fn approve_refuses_while_a_native_worker_is_admitted() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Worker live"));
+    admit_native_worker(temp.path(), "approve-unit-1");
+
+    let error = handle_approve("test-stage", temp.path()).unwrap_err();
+
+    let message = format!("{error:#}");
+    assert!(message.contains("approve-unit-1"), "{message}");
+    let stage = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(stage.status, StageStatus::NeedsHumanReview);
+    assert_eq!(stage.tally.approved, ApprovalBaseline::default());
+}
+
+/// A frozen stage's contract respawn count stays spent, as retry leaves it.
+#[test]
+fn approve_leaves_a_frozen_stage_contract_budget_alone() {
+    let temp = TempDir::new().unwrap();
+    let mut stage = contract_stage("test-stage", "writer-1");
+    stage.status = StageStatus::NeedsHumanReview;
+    crate::fs::stage_store::save_stage(&stage, temp.path()).unwrap();
+    for _ in 0..3 {
+        spend_attempt(temp.path(), "test-stage").unwrap();
+    }
+    write_test_freeze(temp.path(), "test-stage", "writer-1");
+
+    handle_approve("test-stage", temp.path()).unwrap();
+
+    let approved = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(approved.status, StageStatus::Queued);
+    assert_eq!(attempts_spent(temp.path(), "test-stage").unwrap(), 3);
 }
 
 #[path = "human_review_identityless_tests.rs"]

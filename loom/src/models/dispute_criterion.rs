@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::stage::Stage;
 use crate::plan::amendment::AmendmentField;
 
 /// Which list of a stage a criterion dispute contests.
@@ -19,9 +20,20 @@ pub enum CriterionField {
     WiringTests,
     /// `artifacts`: the stage's artifact patterns.
     Artifacts,
+    /// `reachable`: the stage's reachable entries (plan version 2).
+    Reachable,
 }
 
 impl CriterionField {
+    /// The lists whose goal-backward gaps carry an `[<label> n]` address, in the
+    /// order a block refusal names them.
+    pub const GOAL_GAP_FIELDS: [CriterionField; 4] = [
+        CriterionField::Artifacts,
+        CriterionField::Wiring,
+        CriterionField::WiringTests,
+        CriterionField::Reachable,
+    ];
+
     /// The CLI and serde spelling.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,6 +41,7 @@ impl CriterionField {
             CriterionField::Wiring => "wiring",
             CriterionField::WiringTests => "wiring-tests",
             CriterionField::Artifacts => "artifacts",
+            CriterionField::Reachable => "reachable",
         }
     }
 
@@ -39,6 +52,7 @@ impl CriterionField {
             CriterionField::Wiring => "wiring",
             CriterionField::WiringTests => "wiring_tests",
             CriterionField::Artifacts => "artifact",
+            CriterionField::Reachable => "reachable",
         }
     }
 
@@ -49,7 +63,46 @@ impl CriterionField {
             CriterionField::Wiring => AmendmentField::Wiring,
             CriterionField::WiringTests => AmendmentField::WiringTests,
             CriterionField::Artifacts => AmendmentField::Artifacts,
+            CriterionField::Reachable => AmendmentField::Reachable,
         }
+    }
+
+    /// The length of this list in `stage`.
+    pub fn entries_in(self, stage: &Stage) -> usize {
+        match self {
+            CriterionField::Acceptance => stage.acceptance.len(),
+            CriterionField::Wiring => stage.wiring.len(),
+            CriterionField::WiringTests => stage.wiring_tests.len(),
+            CriterionField::Artifacts => stage.artifacts.len(),
+            CriterionField::Reachable => stage.reachable.len(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::schema::ReachableCheck;
+
+    fn reachable_check(symbol: &str) -> ReachableCheck {
+        ReachableCheck {
+            symbol: symbol.to_string(),
+            from: "main".to_string(),
+            min_confidence: None,
+            description: "reached from the entry point".to_string(),
+        }
+    }
+
+    #[test]
+    fn reachable_serializes_as_its_name_and_counts_its_entries() {
+        let json = serde_json::to_string(&CriterionField::Reachable).unwrap();
+        assert_eq!(json, "\"reachable\"");
+
+        let stage = Stage {
+            reachable: vec![reachable_check("a"), reachable_check("b")],
+            ..Stage::default()
+        };
+        assert_eq!(CriterionField::Reachable.entries_in(&stage), 2);
     }
 }
 

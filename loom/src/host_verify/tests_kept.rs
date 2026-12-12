@@ -273,6 +273,26 @@ fn a_verdict_completion_leaves_nothing_kept() {
     assert_eq!(summary(&third), [(0, true, Ran), (1, false, Ran)]);
 }
 
+#[test]
+#[serial]
+fn a_criterion_held_in_a_failed_run_runs_in_the_verdict_completion() {
+    let kept = Kept::new(&["true", "test -f never"]);
+    assert!(!kept.job().passed);
+    let held = kept.job();
+    assert!(!held.passed);
+    assert_eq!(summary(&held), [(1, false, Ran), (0, true, KeptOrigin)]);
+    assert_eq!(kept.runs(1)[0], 1);
+
+    let verdict = kept.job_with(|record| record.kind = JobKind::VerdictComplete);
+
+    assert!(
+        summary(&verdict).contains(&(0, true, Ran)),
+        "{:?}",
+        summary(&verdict)
+    );
+    assert_eq!(kept.runs(1)[0], 2);
+}
+
 /// A run that stores nothing forgets the passes even when it stops before
 /// acceptance, here on a head that is not the worktree's.
 #[test]

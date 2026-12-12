@@ -177,3 +177,89 @@ fn leaves_out_survives_canonicalization() {
     );
     assert!(none.get("leaves_out").is_none(), "{none}");
 }
+
+fn citation(file: &str) -> Citation {
+    Citation {
+        file: file.to_string(),
+        line: Some(3),
+        excerpt: "run()".to_string(),
+        claim: "the path is executed".to_string(),
+    }
+}
+
+#[test]
+fn a_reachable_dispute_admits_its_own_list_and_reads_its_field() {
+    assert_eq!(admitted_fields(CriterionField::Reachable), "\"reachable\"");
+    let inner = json!({"field": "reachable", "patches": [{"op": "delete", "index": 1}]});
+    let (field, patches, _) = normalize(&inner).unwrap();
+    assert_eq!(field, AmendmentField::Reachable);
+    assert_eq!(patches, vec![AmendmentPatch::Delete { index: 1 }]);
+}
+
+#[test]
+fn a_reachable_value_written_as_a_mapping_is_read_as_its_text() {
+    let value = json!({"symbol": "run", "from": "main", "description": "d"});
+    let patch = json!({"op": "replace", "index": 0, "value": value.clone()});
+    for inner in [
+        json!({"field": "reachable", "patches": [patch.clone()]}),
+        json!({"field": "reachable", "patch": patch}),
+        json!({"field": "reachable", "op": "replace", "index": 0, "value": value.clone()}),
+    ] {
+        let (_, patches, _) = normalize(&inner).unwrap();
+        let [AmendmentPatch::Replace { value: text, .. }] = patches.as_slice() else {
+            panic!("one replace: {patches:?}");
+        };
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(), value);
+    }
+}
+
+#[test]
+fn a_reachable_delete_is_questioned_unless_a_test_is_cited() {
+    let field = AmendmentField::Reachable;
+    let delete = [AmendmentPatch::Delete { index: 1 }];
+    let production = [citation("src/lib.rs")];
+
+    let question = reachable_delete_question(field, &delete, &production);
+    assert!(
+        question
+            .as_deref()
+            .is_some_and(|q| q.contains("reachable entry 1")),
+        "{question:?}"
+    );
+    for test_file in ["tests/test_reach.py", "pkg/reach_test.go"] {
+        let cited = [citation("src/lib.rs"), citation(test_file)];
+        assert_eq!(reachable_delete_question(field, &delete, &cited), None);
+    }
+
+    let replace = [AmendmentPatch::Replace {
+        index: 1,
+        value: "x".to_string(),
+    }];
+    assert_eq!(
+        reachable_delete_question(field, &replace, &production),
+        None
+    );
+}
+
+#[test]
+fn a_test_citation_is_a_source_file_named_as_a_test_in_any_language() {
+    let delete = [AmendmentPatch::Delete { index: 1 }];
+    for (file, is_test) in [
+        ("spec/models/user_spec.rb", true),
+        ("src/FooTest.java", true),
+        ("Tests/FooTests.swift", true),
+        ("FooTests.cs", true),
+        ("lib/foo_test.exs", true),
+        ("src/foo_test.rs", true),
+        ("loom/src/host_verify/tests_kept.rs", true),
+        ("test/helpers/session.js", true),
+        ("test/fixtures/not_a_test.json", false),
+        ("src/test/resources/app.yml", false),
+        ("src/latest.rs", false),
+        ("src/Contest.java", false),
+    ] {
+        let question =
+            reachable_delete_question(AmendmentField::Reachable, &delete, &[citation(file)]);
+        assert_eq!(question.is_none(), is_test, "{file}: {question:?}");
+    }
+}

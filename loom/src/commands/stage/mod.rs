@@ -36,6 +36,8 @@ mod amend_contract_tests;
 #[cfg(test)]
 mod cache_flag_contract_tests;
 #[cfg(test)]
+mod human_review_approve_contract_tests;
+#[cfg(test)]
 mod landing_note_contract_tests;
 #[cfg(test)]
 mod native_gate_contract_tests;

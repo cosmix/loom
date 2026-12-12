@@ -234,6 +234,19 @@ pub fn count_amendments_for_stage(work_dir: &Path, stage_id: &str) -> Result<u32
     Ok(count)
 }
 
+/// Verdicts charged against `stage_id`'s amendment cap: distinct base verdict
+/// ids the stage filed (dispute id prefix before `:`) plus its own and operator
+/// amendments, read under the plan-versions lock. Writes nothing; a work dir
+/// where no amendment ever ran has no `plan_versions/` and reads 0.
+pub fn verdicts_charged(work_dir: &Path, stage_id: &str) -> Result<u32> {
+    if !plan_versions_dir(work_dir).exists() {
+        return Ok(0);
+    }
+    let _lock = PlanVersionsLock::acquire(work_dir)?;
+    let rows = read_audit_rows(work_dir)?;
+    Ok(count_charged(&rows, stage_id))
+}
+
 pub(super) enum ParsedAmendmentValue {
     Acceptance(AcceptanceCriterion),
     Wiring(WiringCheck),
@@ -308,6 +321,8 @@ mod artifacts_tests;
 #[cfg(test)]
 mod cap_error_tests;
 #[cfg(test)]
+mod charged_tests;
+#[cfg(test)]
 mod fence_tests;
 mod fence_width;
 mod journal;
@@ -320,6 +335,7 @@ mod retry_tests;
 mod tests;
 mod transaction;
 pub use apply::apply_amendment;
+use apply::count_charged;
 pub use journal::plan_versions_dir;
 pub(crate) use journal::read_audit_rows;
 use journal::*;

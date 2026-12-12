@@ -9,6 +9,8 @@ fn failure_guidance_names_every_route() {
         "--field wiring-tests --criterion-index",
         "--field artifacts --criterion-index",
         "([artifact n])",
+        "--field reachable --criterion-index",
+        "([reachable n])",
         "--criterion-index <n> flag",
         "never blocked",
         "loom stage verdict s1 --wait 540",

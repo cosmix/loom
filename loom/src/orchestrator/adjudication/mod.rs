@@ -74,6 +74,8 @@ mod narrowing_contract_tests;
 #[cfg(test)]
 mod notice_contract_tests;
 #[cfg(test)]
+mod reachable_verdict_contract_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_criterion_field;
