@@ -35,6 +35,11 @@
 #       file tools. A missing or unparsable settings file contributes nothing
 #       here and leaves rules (a) and (b) standing.
 #
+# A relative path, and a Grep or Glob with no path, resolve against the
+# payload's `cwd`, the directory the tool itself uses: the persistent cwd of a
+# checkout-rooted session moves with a Bash `cd`, so the project directory is
+# not the search root. Without an absolute `cwd` the hook's own directory is.
+#
 # Input: JSON from stdin (Claude Code passes tool info via stdin)
 # Exit codes: 0 = allow, 2 = block (including jq not installed - fail closed)
 
@@ -54,6 +59,12 @@ esac
 
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
 
+PAYLOAD_CWD=$(printf '%s' "$INPUT_JSON" | jq -r '.cwd // empty' 2>/dev/null || true)
+case "$PAYLOAD_CWD" in
+/*) SEARCH_BASE="$PAYLOAD_CWD" ;;
+*) SEARCH_BASE="$PWD" ;;
+esac
+
 # --- Canonicalization --------------------------------------------------------
 #
 # Copied from worktree-file-guard.sh rather than factored into _common.sh: the
@@ -62,6 +73,28 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
 # earns nothing. Resolve the deepest existing ancestor and re-append the
 # missing remainder, so a worktree's `.loom/work/admin.token` resolves THROUGH the state-root symlink to the main
 # repo's real file - which is the whole point of rule (a).
+
+# split_path <path> - What `dirname` and `basename` would print, left in
+# PATH_PARENT and PATH_LEAF without forking: the walk up a missing path runs
+# once per component for every denyRead reading.
+PATH_PARENT=""
+PATH_LEAF=""
+split_path() {
+	local path="$1"
+	while [[ "$path" == ?*/ ]]; do path="${path%/}"; done
+	case "$path" in
+	*/*)
+		PATH_LEAF="${path##*/}"
+		PATH_PARENT="${path%/*}"
+		while [[ "$PATH_PARENT" == ?*/ ]]; do PATH_PARENT="${PATH_PARENT%/}"; done
+		PATH_PARENT="${PATH_PARENT:-/}"
+		;;
+	*)
+		PATH_LEAF="$path"
+		PATH_PARENT="."
+		;;
+	esac
+}
 
 canonical_existing() {
 	local path="$1"
@@ -81,11 +114,10 @@ canonical_existing() {
 	if [[ -d "$path" ]]; then
 		(cd "$path" 2>/dev/null && pwd -P)
 	else
-		local parent leaf
-		parent=$(dirname "$path")
-		leaf=$(basename "$path")
-		parent=$(cd "$parent" 2>/dev/null && pwd -P) || return 1
-		printf '%s/%s' "$parent" "$leaf"
+		local parent
+		split_path "$path"
+		parent=$(cd "$PATH_PARENT" 2>/dev/null && pwd -P) || return 1
+		printf '%s/%s' "$parent" "$PATH_LEAF"
 	fi
 }
 
@@ -102,8 +134,9 @@ canonical_target() {
 	local suffix=""
 	local parent leaf
 	while [[ ! -e "$ancestor" && ! -L "$ancestor" ]]; do
-		parent=$(dirname "$ancestor")
-		leaf=$(basename "$ancestor")
+		split_path "$ancestor"
+		parent="$PATH_PARENT"
+		leaf="$PATH_LEAF"
 		[[ "$leaf" != "." && "$leaf" != ".." && -n "$leaf" ]] || return 1
 		if [[ -n "$suffix" ]]; then
 			suffix="$leaf/$suffix"
@@ -153,11 +186,54 @@ normalize_lexical() {
 	done
 
 	local result="/" part
-	for part in "${parts[@]}"; do
+	# Guarded: bash 3.2 treats an empty array's expansion as unbound under set -u.
+	for part in ${parts[@]+"${parts[@]}"}; do
 		result="$result$part/"
 	done
 	[[ "$result" == "/" ]] || result="${result%/}"
 	printf '%s' "$result"
+}
+
+# split_pattern <absolute-pattern> - Split at the FIRST path component holding a
+# glob metacharacter, leaving the wildcard-free head in SPLIT_PREFIX and the
+# rest in SPLIT_REMAINDER (empty when the pattern has no wildcard at all). Only
+# the head can be canonicalized; the remainder has to stay a pattern.
+SPLIT_PREFIX=""
+SPLIT_REMAINDER=""
+split_pattern() {
+	local pattern="$1"
+	local prefix="" rest="$pattern" component
+	SPLIT_PREFIX=""
+	SPLIT_REMAINDER=""
+
+	if [[ "$pattern" == /* ]]; then
+		prefix="/"
+		rest="${pattern#/}"
+	fi
+
+	while [[ -n "$rest" ]]; do
+		component="${rest%%/*}"
+		case "$component" in
+		*'*'* | *'?'* | *'['*)
+			SPLIT_PREFIX="$prefix"
+			SPLIT_REMAINDER="$rest"
+			return 0
+			;;
+		esac
+		if [[ -z "$prefix" || "$prefix" == "/" ]]; then
+			prefix="$prefix$component"
+		else
+			prefix="$prefix/$component"
+		fi
+		if [[ "$rest" == */* ]]; then
+			rest="${rest#*/}"
+		else
+			rest=""
+		fi
+	done
+
+	SPLIT_PREFIX="$prefix"
+	SPLIT_REMAINDER=""
 }
 
 block_target() {
@@ -224,8 +300,8 @@ RAW_TARGET=$(printf '%s' "$INPUT_JSON" |
 
 if [[ -z "$RAW_TARGET" ]]; then
 	case "$TOOL_NAME" in
-	# A search with no explicit root searches the project root.
-	Glob | Grep) RAW_TARGET="$PROJECT_DIR" ;;
+	# A search with no explicit root searches the session's current directory.
+	Glob | Grep) RAW_TARGET="$SEARCH_BASE" ;;
 	# Anything else without a path is not a path decision this guard owns;
 	# worktree-file-guard.sh is the hook that rejects missing metadata.
 	*) exit 0 ;;
@@ -247,7 +323,7 @@ elif [[ "$RAW_TARGET" == "~/"* ]]; then
 	}
 	LEXICAL_TARGET="$HOME/${RAW_TARGET#\~/}"
 else
-	LEXICAL_TARGET="$PWD/$RAW_TARGET"
+	LEXICAL_TARGET="$SEARCH_BASE/$RAW_TARGET"
 fi
 
 # Strip a trailing slash so a directory target compares as its own path rather
@@ -276,19 +352,28 @@ TARGET=$(canonical_target "$LEXICAL_TARGET" 2>/dev/null || true)
 
 # --- Rule (a): orchestrator secrets -------------------------------------------
 
-TARGET_BASE="${TARGET##*/}"
-TARGET_PARENT="${TARGET%/*}"
-case "$TARGET_BASE" in
-admin.token | user.token | completion-attestation.key)
-	case "$TARGET_PARENT" in
-	*/.loom/work)
-		block_target "$RAW_TARGET" "$TARGET" \
-			"orchestrator secrets are never readable by a session"
-		exit 2
-		;;
+# WORK_ROOT is the real state root as the session's LOOM_WORK_DIR names it; it
+# stays empty outside a loom session, which leaves only the `.loom/work` spelling.
+WORK_ROOT=""
+
+# token_target - Return 0 when TARGET is an orchestrator secret directly under a
+# state root.
+token_target() {
+	case "${TARGET##*/}" in
+	admin.token | user.token | completion-attestation.key) ;;
+	*) return 1 ;;
 	esac
-	;;
-esac
+	local parent="${TARGET%/*}"
+	case "$parent" in
+	*/.loom/work) return 0 ;;
+	esac
+	[[ -n "$WORK_ROOT" && "$parent" == "$WORK_ROOT" ]]
+}
+
+if token_target; then
+	block_target "$RAW_TARGET" "$TARGET" "orchestrator secrets are never readable by a session"
+	exit 2
+fi
 
 # --- Rule (b): saved terminal histories, in a loom session ---------------------
 
@@ -296,7 +381,7 @@ esac
 # The session wrapper starts claude under `env -i` and exports LOOM_SESSION_ID,
 # LOOM_STAGE_ID and LOOM_WORK_DIR for every session kind, so a hook process
 # inherits them and the agent cannot change them. A person's own claude has none
-# of them. Same test as teammate-idle.sh, pre-compact.sh and learning-validator.sh;
+# of them. Same test as teammate-idle.sh and pre-compact.sh;
 # it is a presence test, so an operator who exported all three into a shell would
 # be refused here too, and read the transcript from that shell instead.
 in_loom_session() {
@@ -304,10 +389,8 @@ in_loom_session() {
 }
 
 # TARGET is fully resolved, so the worktree's `.loom/work` symlink has already
-# become the real state root. WORK_ROOT is that same real path as the session's
-# LOOM_WORK_DIR names it, which carries no `.loom/work` component when the state
-# root itself is a symlink; it is compared next to the `.loom/work` spelling.
-WORK_ROOT=""
+# become the real state root. WORK_ROOT carries no `.loom/work` component when
+# the state root itself is a symlink; it is compared next to that spelling.
 
 # history_target - Return 0 when TARGET is the history directory or lies under it.
 history_target() {
@@ -349,12 +432,101 @@ state_root_below_target() {
 	[[ -n "$WORK_ROOT" && "$WORK_ROOT" == "${TARGET%/}"/* ]]
 }
 
+# glob_alternatives <pattern> - Print the pattern with one `{a,b}` group
+# expanded, one alternative per line. Returns 1 when it cannot be expanded
+# safely (a second or nested group, more than 32 alternatives), for the caller
+# to treat as reaching a secret.
+glob_alternatives() {
+	local pattern="$1" head inner tail part
+	local -a parts
+	case "$pattern" in
+	*'{'*'}'*) ;;
+	*)
+		printf '%s\n' "$pattern"
+		return 0
+		;;
+	esac
+	head="${pattern%%\{*}"
+	inner="${pattern#*\{}"
+	tail="${inner#*\}}"
+	inner="${inner%%\}*}"
+	case "$inner$tail" in *'{'* | *'}'*) return 1 ;; esac
+	# The extra comma keeps a trailing empty alternative (`x{y,}`), which read
+	# would otherwise drop.
+	IFS=, read -r -a parts <<<"$inner,"
+	[[ ${#parts[@]} -le 32 ]] || return 1
+	for part in "${parts[@]}"; do
+		printf '%s\n' "$head$part$tail"
+	done
+}
+
+# glob_extglob <pattern> - Return 0 when the pattern holds an extglob form, which
+# is not parsed here. A literal parenthesis after one of these characters
+# (`*(1).rs`) reads the same, so it counts too.
+glob_extglob() {
+	case "$1" in
+	*'@('* | *'+('* | *'!('* | *'*('* | *'?('*) return 0 ;;
+	esac
+	return 1
+}
+
+# alternative_names_secret <alternative> - Return 0 when a brace-free pattern has
+# a `.loom` or `terminal-history` component, or a last component that, as a bash
+# glob, matches a secret's name and not the neutral `a.rs`. The caller sets
+# nocasematch.
+alternative_names_secret() {
+	local alternative="$1" last sample
+	# A backslash only escapes the character after it: `\.loom` names `.loom`.
+	case "/${alternative//\\/}/" in
+	*/.loom/* | */terminal-history/*) return 0 ;;
+	esac
+	while [[ "$alternative" == */ ]]; do alternative="${alternative%/}"; done
+	last="${alternative##*/}"
+	# The unquoted right-hand sides below are the pattern match itself.
+	# shellcheck disable=SC2053
+	[[ a.rs != $last ]] || return 1
+	for sample in admin.token user.token completion-attestation.key x.terminal; do
+		# shellcheck disable=SC2053
+		[[ $sample != $last ]] || return 0
+	done
+	return 1
+}
+
+# glob_names_secret <pattern> - Return 0 when a relative Glob pattern can name a
+# state-root secret in any of its brace alternatives, or cannot be parsed.
+# Matched without case, since macOS volumes are case-insensitive. Limit: a
+# wildcard in a directory component that hides those names (`**/terminal-h*/*`,
+# `.lo?m/**`) is not parsed; only the root rules reach it. Revisit with a glob
+# matcher that models dotfile and `**` semantics.
+glob_names_secret() {
+	local alternatives alternative hit=1
+	case "$1" in *$'\n'*) return 0 ;; esac
+	if glob_extglob "$1"; then
+		return 0
+	fi
+	alternatives=$(glob_alternatives "$1") || return 0
+	shopt -s nocasematch
+	while IFS= read -r alternative; do
+		if alternative_names_secret "$alternative"; then
+			hit=0
+			break
+		fi
+	done <<<"$alternatives"
+	shopt -u nocasematch
+	return "$hit"
+}
+
+# glob_pattern - Print the Glob call's pattern.
+glob_pattern() {
+	printf '%s' "$INPUT_JSON" | jq -r '.tool_input.pattern // empty' 2>/dev/null || true
+}
+
 # filtered_search - Return 0 when the call carries a filter that can walk into a
 # gitignored directory: a Grep `glob`, which ripgrep lets override .gitignore (and
 # the ripgreprc exclusions) for any directory it matches, or a Glob `pattern`
-# that is absolute or climbs with `..`. The filter text is not parsed; any such
-# filter counts, since a glob can name a directory in more ways than a check can
-# list.
+# that is absolute, climbs with `..`, or names a state-root secret. A Grep glob
+# is not parsed; any such filter counts, since a glob can name a directory in
+# more ways than a check can list.
 filtered_search() {
 	local filter
 	case "$TOOL_NAME" in
@@ -363,10 +535,69 @@ filtered_search() {
 		[[ -n "$filter" ]]
 		;;
 	Glob)
-		filter=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.pattern // empty' 2>/dev/null || true)
-		[[ "$filter" == /* || "$filter" == *..* ]]
+		filter=$(glob_pattern)
+		if [[ "$filter" == /* || "$filter" == *..* ]]; then
+			return 0
+		fi
+		glob_names_secret "$filter"
 		;;
 	*) return 1 ;;
+	esac
+}
+
+# state_root_inside_target - Return 0 when TARGET lies strictly inside the
+# state root.
+state_root_inside_target() {
+	case "$TARGET" in
+	*/.loom/work/*) return 0 ;;
+	esac
+	[[ -n "$WORK_ROOT" && "$TARGET" == "$WORK_ROOT"/* ]]
+}
+
+# head_reaches_state_root <absolute-pattern> - Return 0 when the pattern, with
+# `..` collapsed, names by its wildcard-free head the state root, a directory
+# above it, the history directory, or a secret. The head stops before the first
+# component holding a brace group too, since split_pattern does not treat `{` as
+# a wildcard. A `..` climbing above `/` counts as reaching it.
+head_reaches_state_root() {
+	local joined head reached=1 saved="$TARGET"
+	joined=$(normalize_lexical "$1") || return 0
+	split_pattern "$joined"
+	head="$SPLIT_PREFIX"
+	if [[ "$head" == *'{'* ]]; then
+		head="${head%%\{*}"
+		head="${head%/*}"
+	fi
+	TARGET=$(canonical_target "${head:-/}" 2>/dev/null || true)
+	[[ -n "$TARGET" ]] || TARGET="${head:-/}"
+	if history_target || state_root_target || state_root_parent_target ||
+		state_root_below_target || token_target; then
+		reached=0
+	fi
+	TARGET="$saved"
+	return "$reached"
+}
+
+# pattern_root_reaches_state_root - Return 0 when a Glob pattern that is absolute
+# or climbs with `..` reaches the state root from where it escapes to, which the
+# search root (a directory beside the state root, say) does not show. A `..`
+# pattern is joined onto the root as spelled and as resolved, which differ under
+# a symlink. An extglob form, or a `..` in or after a brace group, is not parsed
+# and counts as reaching it.
+pattern_root_reaches_state_root() {
+	local filter
+	filter=$(glob_pattern)
+	case "$filter" in
+	/* | *..*) ;;
+	*) return 1 ;;
+	esac
+	if glob_extglob "$filter"; then
+		return 0
+	fi
+	case "$filter" in
+	*'{'*..*) return 0 ;;
+	/*) head_reaches_state_root "$filter" ;;
+	*) head_reaches_state_root "$LEXICAL_TARGET/$filter" || head_reaches_state_root "$TARGET/$filter" ;;
 	esac
 }
 
@@ -382,6 +613,13 @@ walks_into_state_root() {
 		WALK_WHY="the search is rooted at the directory holding the state root, and no ignore file prunes an explicit root"
 	elif state_root_below_target && filtered_search; then
 		WALK_WHY="a glob filter, or an absolute or \"..\" pattern, on a search rooted above the state root reaches into it"
+		if [[ "$TOOL_NAME" == Glob ]]; then
+			WALK_WHY="the last part of the pattern can match a token or .terminal file name, or the pattern is absolute, holds \"..\", names .loom or uses a form this check cannot parse; search a narrower path such as src"
+		fi
+	elif [[ "$TOOL_NAME" == Glob && "$(glob_pattern)" == *..* ]] && state_root_inside_target; then
+		WALK_WHY="a \"..\" pattern from a root inside the state root can climb out of it to the token files"
+	elif [[ "$TOOL_NAME" == Glob ]] && pattern_root_reaches_state_root; then
+		WALK_WHY="an absolute or \"..\" pattern names the state root, a directory above it, or a file in it that a session cannot read"
 	else
 		return 1
 	fi
@@ -389,14 +627,10 @@ walks_into_state_root() {
 
 if in_loom_session; then
 	WORK_ROOT=$(canonical_target "$LOOM_WORK_DIR" 2>/dev/null || true)
-	case "$TARGET_BASE" in
-	admin.token | user.token | completion-attestation.key)
-		if [[ -n "$WORK_ROOT" && "$TARGET_PARENT" == "$WORK_ROOT" ]]; then
-			block_target "$RAW_TARGET" "$TARGET" "orchestrator secrets are never readable by a session"
-			exit 2
-		fi
-		;;
-	esac
+	if token_target; then
+		block_target "$RAW_TARGET" "$TARGET" "orchestrator secrets are never readable by a session"
+		exit 2
+	fi
 	if history_target; then
 		block_target "$RAW_TARGET" "$TARGET" \
 			"saved terminal history is not readable by a loom session"
@@ -418,68 +652,30 @@ fi
 
 # --- Rule (c): the project's own sandbox deny-read list ------------------------
 
-# expand_deny_entry <entry> - Echo the absolute path a denyRead entry names.
-# Claude Code's own convention: a single leading `/` is PROJECT-relative and a
-# leading `//` is absolute (https://code.claude.com/docs/en/permissions.md).
-# A bare relative entry is project-relative too. Returns 1 for a `~` entry that
+# expand_deny_entry <entry> - Print each absolute path a denyRead entry names,
+# one per line. A leading `//` is absolute; a single leading `/` is read BOTH as
+# absolute and as project-relative: the capsule writes absolute single-slash
+# entries (a plan's deny_read, the hidden host sockets), while older Claude Code
+# read `/p` as project-relative and an operator's settings may rely on that.
+# Denying under both readings can only deny more. `~` forms are home-relative;
+# bare and `./` entries are project-relative. Returns 1 for a `~` entry that
 # cannot be expanded, so the caller skips it instead of rooting it at `/`.
 expand_deny_entry() {
 	local entry="$1"
 	case "$entry" in
 	"~")
 		[[ -n "${HOME:-}" ]] || return 1
-		printf '%s' "$HOME"
+		printf '%s\n' "$HOME"
 		;;
 	"~/"*)
 		[[ -n "${HOME:-}" ]] || return 1
-		printf '%s/%s' "$HOME" "${entry#\~/}"
+		printf '%s/%s\n' "$HOME" "${entry#\~/}"
 		;;
-	//*) printf '/%s' "${entry#//}" ;;
-	/*) printf '%s/%s' "$PROJECT_DIR" "${entry#/}" ;;
-	*) printf '%s/%s' "$PROJECT_DIR" "$entry" ;;
+	//*) printf '/%s\n' "${entry#//}" ;;
+	/*) printf '%s\n%s/%s\n' "$entry" "$PROJECT_DIR" "${entry#/}" ;;
+	./*) printf '%s/%s\n' "$PROJECT_DIR" "${entry#./}" ;;
+	*) printf '%s/%s\n' "$PROJECT_DIR" "$entry" ;;
 	esac
-}
-
-# split_pattern <absolute-pattern> - Split at the FIRST path component holding a
-# glob metacharacter, leaving the wildcard-free head in SPLIT_PREFIX and the
-# rest in SPLIT_REMAINDER (empty when the pattern has no wildcard at all). Only
-# the head can be canonicalized; the remainder has to stay a pattern.
-SPLIT_PREFIX=""
-SPLIT_REMAINDER=""
-split_pattern() {
-	local pattern="$1"
-	local prefix="" rest="$pattern" component
-	SPLIT_PREFIX=""
-	SPLIT_REMAINDER=""
-
-	if [[ "$pattern" == /* ]]; then
-		prefix="/"
-		rest="${pattern#/}"
-	fi
-
-	while [[ -n "$rest" ]]; do
-		component="${rest%%/*}"
-		case "$component" in
-		*'*'* | *'?'* | *'['*)
-			SPLIT_PREFIX="$prefix"
-			SPLIT_REMAINDER="$rest"
-			return 0
-			;;
-		esac
-		if [[ -z "$prefix" || "$prefix" == "/" ]]; then
-			prefix="$prefix$component"
-		else
-			prefix="$prefix/$component"
-		fi
-		if [[ "$rest" == */* ]]; then
-			rest="${rest#*/}"
-		else
-			rest=""
-		fi
-	done
-
-	SPLIT_PREFIX="$prefix"
-	SPLIT_REMAINDER=""
 }
 
 # pattern_matches <target> <canonical-prefix> <remainder>
@@ -542,7 +738,7 @@ deny_read_blocks() {
 	}
 	[[ -n "$entries" ]] || return 1
 
-	local entry expanded canonical_prefix
+	local entry expansions expanded canonical_prefix
 	while IFS= read -r entry; do
 		[[ -n "$entry" ]] || continue
 		# Loom never emits a parent-traversal entry
@@ -550,17 +746,18 @@ deny_read_blocks() {
 		# and one cannot be resolved meaningfully against a pattern root here.
 		case "$entry" in *"../"*) continue ;; esac
 
-		expanded=$(expand_deny_entry "$entry") || continue
-		[[ -n "$expanded" ]] || continue
-
-		split_pattern "$expanded"
-		canonical_prefix=$(canonical_target "$SPLIT_PREFIX" 2>/dev/null || true)
-		[[ -n "$canonical_prefix" ]] || canonical_prefix="$SPLIT_PREFIX"
-
-		if pattern_matches "$target" "$canonical_prefix" "$SPLIT_REMAINDER"; then
-			DENY_ENTRY="$entry"
-			return 0
-		fi
+		expansions=$(expand_deny_entry "$entry") || continue
+		# A here-string, not a pipeline: the loop must set DENY_ENTRY in this shell.
+		while IFS= read -r expanded; do
+			[[ -n "$expanded" ]] || continue
+			split_pattern "$expanded"
+			canonical_prefix=$(canonical_target "$SPLIT_PREFIX" 2>/dev/null || true)
+			[[ -n "$canonical_prefix" ]] || canonical_prefix="$SPLIT_PREFIX"
+			if pattern_matches "$target" "$canonical_prefix" "$SPLIT_REMAINDER"; then
+				DENY_ENTRY="$entry"
+				return 0
+			fi
+		done <<<"$expansions"
 	done <<<"$entries"
 
 	return 1
