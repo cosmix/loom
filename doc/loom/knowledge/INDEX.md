@@ -252,7 +252,7 @@
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open review suggestions, recurring-slip proposals | 75 |
-| [native-codex-qualification](concerns/native-codex-qualification.md) |  | 116 |
+| [native-codex-qualification](concerns/native-codex-qualification.md) |  | 126 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 232 |
 | [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, drafts, uploads, sandbox limits | 27 |

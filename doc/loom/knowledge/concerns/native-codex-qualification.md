@@ -114,3 +114,13 @@ Reviewer findings of the bounded-exploration and startup-deadline work nobody im
 ## `loom status` Badge Follows the Stage Budget
 
 The status activity badge and the monitor share the same foreground evidence and bounded idle and wall-window decisions. Native worker activity comes from stage ownership records. Transcript data supplies only the display label: a live process with fresh observed progress shows Busy while an idle process expires. Native macOS execution remains a CI check. Rules: [status-data-model.md](../architecture/status-data-model.md#heartbeat-and-activity).
+
+## `models_cache.json` in the Private Codex Home Is Worker-Writable
+
+On macOS the worker can write `<codex-home>/models_cache.json`; it is not among `READ_ONLY_HOME_ENTRIES` (`loom/src/native_worker/boundary/seatbelt_profile.rs`). Codex 0.177.3 reads that cache only when its identity field matches the auth in use, and the file holds model instruction templates, so a worker that writes a matching cache may steer a Codex started later in the same home. The home is private to one invocation and removed at retire, so the exposure ends with the worker.
+
+**Undecided:** whether to deny the file as the other protected entries are.
+
+- Not proven: that a written cache with a matching identity changes the model's instructions. The proof needs a run with real Codex credentials in a throwaway `CODEX_HOME`.
+- Not tested: the startup impact of a deny, which also stops Codex writing its own cache.
+- Revisit when either is measured, or when a Codex release changes what it loads from its home.
