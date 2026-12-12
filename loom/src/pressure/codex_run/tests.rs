@@ -74,7 +74,7 @@ fn codex_model_label_shows_the_chain_only_when_there_is_one() {
     );
     assert_eq!(chain_label(&["gpt-9-new"]), "gpt-9-new");
     assert_eq!(codex_model_label("gpt-6.2-sol"), "gpt-6.2-sol");
-    assert_eq!(codex_model_label("gpt-6.2-astra"), "gpt-6.2-astra");
+    assert_eq!(codex_model_label("gpt-6.3-astra"), "gpt-6.3-astra");
 }
 
 #[cfg(unix)]

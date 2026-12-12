@@ -20,7 +20,7 @@ fn section(implementers: Vec<Implementer>) -> String {
 #[test]
 fn codex_signal_states_the_terra_and_astra_rules() {
     let native = section(vec![Implementer::Codex]);
-    for needle in ["--effort high", "--effort medium", "gpt-6.2-astra"] {
+    for needle in ["--effort high", "--effort medium", "gpt-6.3-astra"] {
         assert!(
             native.contains(needle),
             "the native codex section lacks `{needle}`: {native}"

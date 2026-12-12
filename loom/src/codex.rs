@@ -10,7 +10,7 @@ pub const CODEX_IMPLEMENTER_MODEL_TERRA: &str = "gpt-6.1-terra";
 pub const CODEX_IMPLEMENTER_MODEL_SOL: &str = "gpt-6.2-sol";
 
 /// Codex model used only when the user or the plan asks, like [`CODEX_IMPLEMENTER_MODEL_LUNA`].
-pub const CODEX_IMPLEMENTER_MODEL_ASTRA: &str = "gpt-6.2-astra";
+pub const CODEX_IMPLEMENTER_MODEL_ASTRA: &str = "gpt-6.3-astra";
 
 /// Codex model used only when the user or the plan asks.
 pub const CODEX_IMPLEMENTER_MODEL_LUNA: &str = "gpt-6-luna";
@@ -25,7 +25,7 @@ pub const CODEX_IMPLEMENTER_EFFORT: &str = "high";
 /// member, so the fallback chain is the requested id alone until a second
 /// version of a family is listed.
 pub const CODEX_MODELS: &[&str] = &[
-    "gpt-6.2-astra",
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",

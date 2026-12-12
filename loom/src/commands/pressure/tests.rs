@@ -171,7 +171,7 @@ fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
     let models = PressureModels {
         claude: "fable".to_string(),
         claude_effort: "low".to_string(),
-        codex: "gpt-6.2-astra".to_string(),
+        codex: "gpt-6.3-astra".to_string(),
         codex_effort: "medium".to_string(),
         address: "sonnet".to_string(),
         address_effort: "max".to_string(),
@@ -179,10 +179,10 @@ fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
     let out = dry_run_of(&models, "/tmp/loom-pressure-codex-1.log");
     // The header shows model AND effort for all three slots.
     assert!(out.contains(
-        "Models:                  claude=fable/low  codex=gpt-6.2-astra/medium  address=sonnet/max"
+        "Models:                  claude=fable/low  codex=gpt-6.3-astra/medium  address=sonnet/max"
     ));
     assert!(out.contains("--permission-mode auto --model fable --effort low"));
-    assert!(out.contains("-m gpt-6.2-astra"));
+    assert!(out.contains("-m gpt-6.3-astra"));
     assert!(out.contains("-c model_reasoning_effort=medium"));
     assert!(out.contains("--model sonnet --effort max --append-system-prompt"));
 }

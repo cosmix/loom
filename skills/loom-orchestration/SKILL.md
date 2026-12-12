@@ -191,7 +191,7 @@ After each wave of workers returns, the main agent compiles the tree once before
    planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6.2-astra or gpt-6-luna only when the user or the plan
+   failed once; gpt-6.3-astra or gpt-6-luna only when the user or the plan
    asks. Otherwise
    terra- and sol-tier work goes to sonnet, and boilerplate and simple unit
    tests to haiku. SONNET (loom-software-engineer, effort medium; pass

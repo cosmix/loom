@@ -220,14 +220,14 @@ fn plan_writer_states_the_routing_rules() {
         "Tier every row downward.",
         "Bundle within a tier, split across tiers.",
         "A haiku brief settles four things.",
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
     ] {
         assert!(
             PLAN_WRITER.contains(needle),
             "loom-plan-writer SKILL.md lacks `{needle}`"
         );
     }
-    for needle in ["gpt-6.2-astra", "`medium` for a terra unit"] {
+    for needle in ["gpt-6.3-astra", "`medium` for a terra unit"] {
         assert!(
             CODEX_IMPLEMENTERS.contains(needle),
             "codex-implementers.md lacks `{needle}`"

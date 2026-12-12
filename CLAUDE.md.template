@@ -119,7 +119,7 @@ Check skills and agents first; the prompt-submit hook names matches and their in
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
 | `Explore` | Haiku; `model: sonnet` to read behaviour | Codebase exploration past one lookup, at `effort: medium` (`effort: high` only to trace concurrency or a state machine); an omitted `model` locates on haiku; a main session on opus or fable never sweeps the codebase itself |
 | `loom-advisor` | Fable | Rare read-only diagnosis after an opus failure at effort high; returns a diagnosis and next step |
-| Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.2-astra or gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`medium` for boilerplate and wiring; `xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; codex writes first implementations only, so fixes go to a Claude worker |
+| Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.3-astra or gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`medium` for boilerplate and wiring; `xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; codex writes first implementations only, so fixes go to a Claude worker |
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 

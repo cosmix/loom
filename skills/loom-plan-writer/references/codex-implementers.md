@@ -12,7 +12,7 @@ spawn time.
 
 - **Codex lane:** one codex unit per job, running gpt-6.1-terra (implementation, integration
   tests, boilerplate, scaffolding, simple unit tests), gpt-6.2-sol (a substantial well-specified unit
-  (about 4 to 6 file-sized changes) or a terra unit that failed once), or `gpt-6.2-astra` or
+  (about 4 to 6 file-sized changes) or a terra unit that failed once), or `gpt-6.3-astra` or
   `gpt-6-luna` only when the user or the plan explicitly asks for it. Run at effort high
   (`medium` for a terra unit of boilerplate or wiring, `xhigh` only for a unit the plan marks as
   algorithmically hard). Use `codex` as the implementer in the plan. The stage signal carries the
@@ -110,7 +110,7 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
 1. In each codex stage's description, name the implementer and the fan-out explicitly, e.g. "Start N
    codex units, each with the tier-appropriate model — `gpt-6.1-terra` (implementation, integration
    tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified
-   unit or a terra unit that failed once) or, only on explicit request, `gpt-6.2-astra` or
+   unit or a terra unit that failed once) or, only on explicit request, `gpt-6.3-astra` or
    `gpt-6-luna`. Give each unit a DISJOINT file set. Use effort high by default and medium for
    terra boilerplate or wiring. Run `loom check` for the gate, then commit yourself." In a wave
    or ownership table the implementer column says `codex`. Leave launch
@@ -142,7 +142,7 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
    workers: quote applicable rules in the Codex brief.
 
    **⚠️ CODEX UNITS NAME ANCHORS, NOT EXHAUSTIVE DETAIL.** A codex subagent is `gpt-6.1-terra`,
-   `gpt-6.2-sol` or, on request, `gpt-6.2-astra` or `gpt-6-luna` with a shell, and no Read tool — but it is not blind: loom
+   `gpt-6.2-sol` or, on request, `gpt-6.3-astra` or `gpt-6-luna` with a shell, and no Read tool — but it is not blind: loom
    hands every codex prompt the source-graph navigation kit (`loom map --find-all`, `--outline`,
    `--impact`, `loom knowledge context --query`), each answering in under a second. It looks up a
    signature, a call site, or a surrounding pattern itself, so the plan does not paste them. In a
@@ -189,7 +189,7 @@ The stage's main agent starts each unit with `loom subagents start --provider co
 □ Codex availability checked; if available, ONE AskUserQuestion confirmed a per-stage lane recommendation with a one-line reason each, and every `implementers:` list matches the answer; if unavailable, the user was told and no stage lists codex
 □ Lanes follow the per-stage rule: straightforward, well-specified concerns (code, consumers and tests together, pinned interfaces, mechanical acceptance) license codex; a bounded exploratory piece inside the owned files, using the navigation kit, licenses codex; open-ended exploration across modules, fixture-backed test convergence, UI design, and debugging license Claude; codex never on bookend stages; every list is a non-empty YAML sequence with no repeated lane
 □ Every codex job is one concern, possibly several files, sized by measured model rates for at most about 250,000 tokens of peak context and well inside 1500000 ms; an xhigh unit (only one the plan marks as algorithmically hard) budgets twice the high-effort time. Its brief names files owned/read, entry symbols, done condition, proof command and traps; two jobs never write one file
-□ Every codex unit names an absolute brief path inside the stage worktree, at most 256 KiB; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or, only on explicit request, `gpt-6.2-astra` or `gpt-6-luna` — effort high by default, medium for terra boilerplate or wiring, xhigh only for a unit the plan marks as algorithmically hard; an overrun of the 1500000 ms deadline is re-split against its partial tree
+□ Every codex unit names an absolute brief path inside the stage worktree, at most 256 KiB; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or, only on explicit request, `gpt-6.3-astra` or `gpt-6-luna` — effort high by default, medium for terra boilerplate or wiring, xhigh only for a unit the plan marks as algorithmically hard; an overrun of the 1500000 ms deadline is re-split against its partial tree
 □ The plan names `codex` as the implementer and leaves launch commands to the stage signal
 □ No wave exists only to respect the cap of 6; order work inside a job first, then use waves only for dependencies on another job's result on disk
 □ Every unit id matches `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (no dot); no codex unit sits under a coordinator, because only the stage's main agent can start one; at most 6 units run at once

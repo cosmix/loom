@@ -136,7 +136,7 @@ fn parses_every_key_out_of_a_document() {
         "[update]\ncheck = false\ncheck_interval_hours = 6\n\n\
          [context]\nceiling_tokens = 111111\n\n\
          [pressure]\nclaude_model = \"fable\"\nclaude_effort = \"low\"\n\
-         codex_model = \"gpt-6.2-astra\"\ncodex_effort = \"medium\"\n\
+         codex_model = \"gpt-6.3-astra\"\ncodex_effort = \"medium\"\n\
          address_model = \"sonnet\"\naddress_effort = \"low\"\n\n\
          [models]\nstandard_model = \"sonnet\"\nstandard_effort = \"low\"\n\
          knowledge_model = \"fable\"\nknowledge_effort = \"medium\"\n\
@@ -149,7 +149,7 @@ fn parses_every_key_out_of_a_document() {
     assert_eq!(config.context_ceiling_tokens(), 111111);
     assert_eq!(config.pressure_claude_model(), "fable");
     assert_eq!(config.pressure_claude_effort(), "low");
-    assert_eq!(config.pressure_codex_model(), "gpt-6.2-astra");
+    assert_eq!(config.pressure_codex_model(), "gpt-6.3-astra");
     assert_eq!(config.pressure_codex_effort(), "medium");
     assert_eq!(config.pressure_address_model(), "sonnet");
     assert_eq!(config.pressure_address_effort(), "low");
