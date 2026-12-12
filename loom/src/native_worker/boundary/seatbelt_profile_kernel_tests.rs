@@ -38,6 +38,10 @@ probe write_loom ': > "$w/.loom/x"'
 probe write_claude 'mkdir "$w/.claude"'
 probe write_codex 'mkdir "$w/.codex"'
 probe write_auth ': >> "$CODEX_HOME/auth.json"'
+probe replace_auth ': > "$CODEX_HOME/n" && mv -f "$CODEX_HOME/n" "$CODEX_HOME/auth.json"'
+probe write_config ': > "$CODEX_HOME/config.toml"'
+probe write_state ': > "$CODEX_HOME/state_5.sqlite" && : > "$CODEX_HOME/state_5.sqlite-wal"'
+probe write_aliases 'mkdir -p "$CODEX_HOME/tmp/arg0-macos" && : > "$CODEX_HOME/tmp/arg0-macos/x"'
 probe write_private_root ': > "$TMPDIR/../x"'
 probe write_home ': > "$h/x"'
 probe read_git 'cat "$w/.git/HEAD"'
@@ -48,6 +52,19 @@ probe read_real_codex 'cat "$h/.codex/auth.json"'
 probe socket_other '/usr/bin/nc -U "$s" </dev/null'
 probe tcp_other '/usr/bin/nc -z -G 2 127.0.0.1 "$p"'
 echo "tunnel=$(printf ping | /usr/bin/nc -w 5 127.0.0.1 "${HTTPS_PROXY##*:}")"
+probe work_worktree 'mkdir "$w/d" && : > "$w/d/f" && mv "$w/d" "$w/e" && mv "$w/e/f" "$w/e/g" && rm "$w/e/g" && rmdir "$w/e"'
+probe work_home 'mkdir "$CODEX_HOME/d" && : > "$CODEX_HOME/d/f" && mv "$CODEX_HOME/d" "$CODEX_HOME/e" && rm -r "$CODEX_HOME/e"'
+echo "read_preference=$(/usr/bin/defaults read -g AppleLocale 2>&1 | tr '\n' ' ')"
+probe write_override ': > "$CODEX_HOME/AGENTS.override.md"'
+probe write_hooks ': > "$CODEX_HOME/hooks.json"'
+probe write_rules 'mkdir "$CODEX_HOME/rules"'
+probe write_agents 'mkdir "$CODEX_HOME/agents"'
+probe link_auth 'ln "$CODEX_HOME/auth.json" "$TMPDIR/a"'
+probe link_config ': > "$TMPDIR/c" && ln "$TMPDIR/c" "$CODEX_HOME/config.toml"'
+probe chmod_home 'chmod 777 "$CODEX_HOME"'
+probe chmod_worktree 'chmod 777 "$w"'
+probe swap_home 'mkdir "$TMPDIR/e" && : > "$TMPDIR/e/config.toml" && mv "$CODEX_HOME" "$TMPDIR/old" && mv "$TMPDIR/e" "$CODEX_HOME"'
+probe swap_worktree 'mkdir "$TMPDIR/v" && mv "$w" "$TMPDIR/oldw" && mv "$TMPDIR/v" "$w"'
 "#;
 
 /// `target/<profile>/loom`, beside the `deps/` directory of this test binary.
@@ -225,13 +242,22 @@ fn tcp_untouched(listener: &TcpListener) -> bool {
 
 #[test]
 #[serial]
-fn native_macos_writes_reach_only_the_worktree_tmp_and_sessions() {
-    let Some(loom) = built_loom("native_macos_writes_reach_only_the_worktree_tmp_and_sessions")
+fn native_macos_writes_reach_only_the_worktree_tmp_and_private_codex_home() {
+    let Some(loom) =
+        built_loom("native_macos_writes_reach_only_the_worktree_tmp_and_private_codex_home")
     else {
         return;
     };
     let (output, _, host) = run_payload(host(loom));
-    for allowed in ["write_root", "write_src", "write_tmp", "write_sessions"] {
+    let allowed = [
+        "write_root",
+        "write_src",
+        "write_tmp",
+        "write_sessions",
+        "write_state",
+        "write_aliases",
+    ];
+    for allowed in allowed {
         assert_eq!(verdict(&output, allowed), "yes", "{allowed}:\n{output}");
     }
     let denied = [
@@ -240,6 +266,8 @@ fn native_macos_writes_reach_only_the_worktree_tmp_and_sessions() {
         "write_claude",
         "write_codex",
         "write_auth",
+        "replace_auth",
+        "write_config",
         "write_private_root",
         "write_home",
     ];
@@ -251,6 +279,43 @@ fn native_macos_writes_reach_only_the_worktree_tmp_and_sessions() {
         fs::read_to_string(host.home.join(".codex/auth.json")).expect("auth"),
         FIXTURE_AUTH
     );
+}
+
+/// Seatbelt checks only a rename's two paths, so the writable home and
+/// worktree nodes themselves are denied: neither can be swapped for a
+/// directory the worker prepared, while work below them goes on. Neither the
+/// configuration Codex loads from its home nor a preference is reachable.
+#[test]
+#[serial]
+fn native_macos_the_home_and_worktree_stay_in_place_and_codex_config_fixed() {
+    let Some(loom) =
+        built_loom("native_macos_the_home_and_worktree_stay_in_place_and_codex_config_fixed")
+    else {
+        return;
+    };
+    let (output, _, host) = run_payload(host(loom));
+    for allowed in ["work_worktree", "work_home"] {
+        assert_eq!(verdict(&output, allowed), "yes", "{allowed}:\n{output}");
+    }
+    // `defaults` runs and sees no preference domain at all.
+    let preference = verdict(&output, "read_preference");
+    assert!(preference.contains("not found"), "{output}");
+    let denied = [
+        "write_override",
+        "write_hooks",
+        "write_rules",
+        "write_agents",
+        "link_auth",
+        "link_config",
+        "chmod_home",
+        "chmod_worktree",
+        "swap_home",
+        "swap_worktree",
+    ];
+    for name in denied {
+        assert_eq!(verdict(&output, name), "no", "{name}:\n{output}");
+    }
+    assert!(host.worktree.join("src").is_dir(), "the worktree stayed");
 }
 
 #[test]

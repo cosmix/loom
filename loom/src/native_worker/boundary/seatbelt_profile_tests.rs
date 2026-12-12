@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use super::seatbelt_profile::{profile, SeatbeltBoundarySpec};
+use super::seatbelt_profile::{profile, SeatbeltBoundarySpec, MACH_SERVICES};
 use crate::os_confine::seatbelt::{quote, spellings};
 
 const PORT: u16 = 40123;
@@ -201,6 +201,43 @@ fn the_network_grants_name_one_port_and_bind_nothing() {
     );
     assert!(!text.contains("(allow signal)"), "{text}");
     assert!(!text.contains("(allow mach-lookup)"), "{text}");
+}
+
+/// Codex exits unless `CFPreferencesAppSynchronize` succeeds, which needs the
+/// preferences agent and its shared change counter; no preference value is
+/// readable.
+#[test]
+fn the_preferences_synchronize_is_granted_and_no_preference_is_readable() {
+    let fixture = scratch();
+    let text = profile(&fixture.spec).expect("a sound spec");
+    assert!(
+        text.contains("(global-name \"com.apple.cfprefsd.agent\")"),
+        "{text}"
+    );
+    assert!(
+        text.contains("(allow ipc-posix-shm-read* (ipc-posix-name-prefix \"apple.cfprefs.\"))"),
+        "{text}"
+    );
+    assert!(!text.contains("user-preference"), "{text}");
+    assert!(!text.contains("ipc-posix-shm-write"), "{text}");
+    assert_eq!(text.matches("ipc-posix-shm").count(), 1, "{text}");
+}
+
+/// The lookups granted are exactly [`MACH_SERVICES`], each named once.
+#[test]
+fn the_mach_lookups_are_exactly_the_listed_services() {
+    let fixture = scratch();
+    let text = profile(&fixture.spec).expect("a sound spec");
+    let mut granted: Vec<&str> = text
+        .split("(global-name \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    granted.sort_unstable();
+    let mut listed = MACH_SERVICES.to_vec();
+    listed.sort_unstable();
+    assert_eq!(granted, listed, "{text}");
+    assert_eq!(text.matches("mach-lookup").count(), 1, "{text}");
 }
 
 /// `sandbox-exec` compiles the profile before applying it, and reports a

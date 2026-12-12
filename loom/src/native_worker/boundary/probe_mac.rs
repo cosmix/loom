@@ -18,9 +18,10 @@ use crate::native_worker::protocol::wire::{self, SandboxMode};
 const PAYLOAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long the Codex launch may take for `initialize` and `thread/start`.
-/// Longer than the payload: a cold Codex start also tries, and fails offline,
-/// to refresh its model list before it answers (about 3 s measured).
-const CODEX_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longer than the payload: `thread/start` waits for Codex to refresh its
+/// model list, which retries the refused tunnel for about 6 s (6.4 s at most
+/// in three measured runs) before it answers.
+const CODEX_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The shell that stands in for Codex in the payload launch.
 const PAYLOAD_SHELL: &str = "/bin/sh";
