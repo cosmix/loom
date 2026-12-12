@@ -171,9 +171,10 @@ fn go_starts_at_match_not_line_start() {
 }
 
 #[test]
-fn lexical_matches_inside_comments_and_strings_are_included() {
-    assert_eq!(statements("// assert!(x);", "rust")[0].text, "assert!(x);");
-    assert_eq!(statements("\"assert!(x);\"", "rust")[0].text, "assert!(x);");
+fn matches_inside_comments_and_strings_are_not_statements() {
+    for input in ["// assert!(x);", "/* assert!(x); */", "\"assert!(x);\""] {
+        assert_eq!(statements(input, "rust"), [], "{input}");
+    }
 }
 
 #[test]
@@ -219,4 +220,135 @@ fn rust_raw_strings_end_at_their_matching_hashes() {
         statements("assert_eq!(r, 1);", "rust")[0].text,
         "assert_eq!(r, 1);"
     );
+}
+
+fn texts(content: &str, language: &str) -> Vec<String> {
+    statements(content, language)
+        .into_iter()
+        .map(|statement| statement.text)
+        .collect()
+}
+
+#[test]
+fn block_comment_inside_a_statement_does_not_change_its_key() {
+    let why = statements("assert_eq!(a, /* why */ b);", "rust");
+    let because = statements("assert_eq!(a, /* because */ b);", "rust");
+    let plain = statements("assert_eq!(a, b);", "rust");
+    assert_eq!((why.len(), because.len()), (1, 1));
+    assert_eq!(why[0].key, because[0].key);
+    assert_eq!(why[0].key, plain[0].key);
+}
+
+#[test]
+fn closer_inside_a_block_comment_does_not_end_the_statement() {
+    let source = "assert_eq!(\n    compute(1, 2), /* case 1) */\n    3,\n);";
+    let result = statements(source, "rust");
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].key, "assert_eq!(compute(1,2),3);");
+    assert_eq!(result[0].end, source.len());
+    let changed = statements(&source.replace("3,", "4,"), "rust");
+    assert_ne!(result[0].key, changed[0].key);
+}
+
+#[test]
+fn opener_inside_a_block_comment_does_not_extend_the_statement() {
+    let result = texts("assert!(x /* ( */);\nassert!(y);", "rust");
+    assert_eq!(result.len(), 2);
+    assert_eq!(result[1], "assert!(y);");
+}
+
+#[test]
+fn apostrophe_in_a_block_comment_opens_no_string() {
+    let source = "expect(f(a /* don't */)).toBe(1);";
+    let result = statements(source, "javascript");
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].end, source.len());
+    assert_eq!(result[0].key, "expect(f(a)).toBe(1);");
+}
+
+#[test]
+fn regex_literal_brackets_and_quotes_are_not_code() {
+    let result = texts(
+        "expect(s).toMatch(/\\(/);\nexpect(s).toMatch(/\"/);",
+        "javascript",
+    );
+    assert_eq!(
+        result,
+        ["expect(s).toMatch(/\\(/);", "expect(s).toMatch(/\"/);"]
+    );
+}
+
+#[test]
+fn assert_in_a_python_docstring_is_not_a_statement() {
+    let source = "\"\"\"We assert that x holds.\"\"\"\nassert x == 1\n";
+    assert_eq!(texts(source, "python"), ["assert x == 1"]);
+}
+
+#[test]
+fn commented_out_assertions_are_not_statements() {
+    let cases = [
+        ("// assert!(x);", "rust"),
+        ("/* assert!(x); */", "rust"),
+        ("# assert x == 1", "python"),
+        ("// t.Errorf(\"bad\")", "go"),
+        ("// expect(a).toBe(1);", "javascript"),
+        ("/* expect(a).toBe(1); */", "javascript"),
+    ];
+    for (input, language) in cases {
+        assert_eq!(statements(input, language), [], "{language}: {input}");
+    }
+}
+
+#[test]
+fn kotlin_triple_quoted_string_stays_verbatim() {
+    let source = "assertEquals(\"\"\"5\" (\"\"\", s)\nassertEquals(1, n)";
+    assert_eq!(
+        texts(source, "kotlin"),
+        ["assertEquals(\"\"\"5\" (\"\"\", s)", "assertEquals(1, n)"]
+    );
+}
+
+#[test]
+fn quote_like_syntax_of_each_language_ends_where_it_should() {
+    let cases = [
+        ("EXPECT_EQ(n, 1'000);\nEXPECT_EQ(m, 2);", "cpp"),
+        ("assert(s == 'sym)\nassert(t == 'other)", "scala"),
+        (
+            "Assert.Equal(@\"C:\\dir\\\", p);\nAssert.True(ok);",
+            "csharp",
+        ),
+        ("t.Errorf(`C:\\`, p)\nt.Errorf(\"x\")", "go"),
+        ("assert!(s, \"(\");\nassert!(t);", "rust"),
+    ];
+    for (source, language) in cases {
+        let lines: Vec<&str> = source.lines().collect();
+        assert_eq!(texts(source, language), lines, "{language}");
+    }
+}
+
+#[test]
+fn ruby_block_comment_holds_no_statement() {
+    let source = "=begin\nassert x\n=end\nassert y\n";
+    assert_eq!(texts(source, "ruby"), ["assert y"]);
+}
+
+#[test]
+fn infix_statement_starts_after_a_leading_comment() {
+    assert_eq!(texts("/* c */ x shouldBe 1", "kotlin"), ["x shouldBe 1"]);
+    assert_eq!(
+        texts("/* one\n two */ x shouldBe 1", "scala"),
+        ["x shouldBe 1"]
+    );
+}
+
+#[test]
+fn infix_statement_keeps_a_literal_subject() {
+    let source = "\"ab\".length shouldBe 2";
+    assert_eq!(texts(source, "kotlin"), [source]);
+}
+
+#[test]
+fn skipped_match_in_a_literal_does_not_cut_the_statement_around_it() {
+    let source = "\"shouldBe x\" + tail shouldBe expected";
+    assert_eq!(texts(source, "kotlin"), [source]);
 }

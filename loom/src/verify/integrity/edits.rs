@@ -11,12 +11,13 @@ use super::count::{self, matchers, BaseTestFile};
 use super::current_sha256;
 use super::moves::FileDelta;
 use super::ratchet_diff::ratchet_loosens;
-use super::statements::{assertion_statements, Statement};
+use super::statements::{assertion_statements, spans_of, Statement};
 use crate::git::changes::read_only;
 use crate::git::worktree::WorktreeGit;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::testrun::languages;
+use crate::verify::lexical::SpanKind;
 use crate::verify::review::fingerprint::ChangeFingerprint;
 
 /// Longest detail text kept per lost statement.
@@ -231,34 +232,28 @@ fn base_blob(repo: &WorktreeGit, base: &str, path: &str) -> Result<Option<Vec<u8
     read_only(repo, &["cat-file", "blob", &format!("{base}:{path}")]).map(Some)
 }
 
-/// `text` without whitespace outside string literals and without trailing
-/// commas before a closing bracket, so wrapping and trailing-comma changes
-/// compare equal. String contents stay verbatim. Python keeps trailing commas
-/// because `(1,)` is a tuple, not `(1)`. Rust skips `'` as a delimiter
-/// (lifetimes, char literals); raw strings and comments are not handled.
+/// `text` without whitespace outside literals and without trailing commas
+/// before a closing bracket, so wrapping and trailing-comma changes compare
+/// equal. Literals are those of the shared lexer and stay verbatim; comment
+/// text loses its whitespace like code. Python keeps trailing commas because
+/// `(1,)` is a tuple, not `(1)`.
 pub(super) fn normalize(text: &str, profile: &str) -> String {
-    let quotes: &[char] = if profile == "rust" {
-        &['"', '`']
-    } else {
-        &['"', '`', '\'']
-    };
+    let spans = spans_of(text, profile);
+    let mut literals = spans
+        .iter()
+        .filter(|span| span.kind == SpanKind::Literal)
+        .peekable();
     let mut out = String::new();
-    let mut open: Option<char> = None;
-    let mut escaped = false;
-    for ch in text.chars() {
-        if let Some(quote) = open {
-            out.push(ch);
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == quote {
-                open = None;
-            }
-        } else if quotes.contains(&ch) {
-            open = Some(ch);
-            out.push(ch);
-        } else if !ch.is_whitespace() {
+    let mut pos = 0;
+    while pos < text.len() {
+        if let Some(literal) = literals.next_if(|literal| literal.start == pos) {
+            out.push_str(&text[pos..literal.end]);
+            pos = literal.end;
+            continue;
+        }
+        let ch = text[pos..].chars().next().unwrap_or('\0');
+        pos += ch.len_utf8();
+        if !ch.is_whitespace() {
             if matches!(ch, ')' | ']' | '}') && profile != "python" && out.ends_with(',') {
                 out.pop();
             }

@@ -74,15 +74,12 @@ Pair every `wiring` entry with a behavioral `acceptance` command where one exist
 
 ### artifacts — `Vec<String>` glob patterns
 
-A file is a gap if it is **missing**, **empty after trimming whitespace**, or **contains a stub pattern**:
+A file is a gap if it is **missing**, **empty after trimming whitespace**, or **holds a stub marker**:
 
-```text
-TODO   FIXME   unimplemented!   todo!   panic!("not implemented
-pass  # TODO   raise NotImplementedError   throw new Error("Not implemented
-```
-
-- ⚠ **Markdown files (`.md`/`.mdx`/`.markdown`) skip stub detection** — they legitimately contain "TODO" in prose.
-- ⚠ Stub matching is a plain substring scan, so **"TODO" inside a string literal or comment in a real source file trips it.** If your implementation must contain the literal text `TODO`, don't list that file as an artifact.
+- **Comment marker:** `TODO` or `FIXME`, whole word, case sensitive, inside a comment, when it is the first word of a comment line or is followed by `:` or `(`. `TODO: wire` and `FIXME(name)` at the start of a comment are stubs; `see the TODO list` in a comment is not.
+- **Placeholder body:** `todo!()`, `unimplemented!()` or `panic!("not implemented ...")` in Rust; `raise NotImplementedError` in Python and Ruby; `throw new Error("not implemented ...")` in JavaScript and TypeScript; `panic("not implemented ...")` in Go; `TODO("...")` in Kotlin; `???` in Scala; `NotImplementedException` in C#; a throw with a not-implemented message in Java, PHP, C and C++; `fatalError("not implemented")` in Swift; `UnimplementedError` in Dart; a `raise` with a not-implemented message in Elixir.
+- A marker word in a string literal, an identifier such as `TODO_LIST`, or prose inside a comment is fine: it does not count.
+- A file type with no scanner (Markdown, JSON, text, lock files, anything unknown) gets no stub check; only the existence and emptiness checks apply to it.
 - There is **no minimum byte size** — the check is non-empty-after-trim, not ">100 bytes". Empty-file and stub gaps are distinct (`ArtifactEmpty` vs `ArtifactStub`).
 - Point at **implementation** files, not directories or bare test files.
 
@@ -215,7 +212,7 @@ A check that passes while asserting nothing is worse than none — it reads as "
 - [ ] No stale top-level `truths:` block anywhere (removed field — plan parsing rejects it)
 - [ ] Every `wiring` targets a CONSUMER site (call/mount/render/dispatch), not a declaration/export/import; entry-point reach is a `reachable` check in a version 2 plan, wiring is for seams the graph cannot see
 - [ ] `wiring` patterns are valid regex, metacharacters escaped, `pub.*fn` for visibility; no `!`-negation assumed
-- [ ] `artifacts` are specific implementation files that contain no stub text and aren't markdown-exempt where you needed stub detection
+- [ ] `artifacts` are specific implementation files in a language loom scans for stub markers; a file type with no scanner gets no stub check
 - [ ] At least one `acceptance` or `wiring_tests` command exercises the primary use case end-to-end
 - [ ] Standard/IV stage has `acceptance` OR ≥1 goal-backward check (else `loom init` rejects it)
 - [ ] All paths relative to `working_dir`; no `../`; no double-path

@@ -16,6 +16,7 @@ pub(crate) mod execution_paths;
 pub mod goal_backward;
 pub mod impact_tests;
 pub mod integrity;
+pub(crate) mod lexical;
 pub mod review;
 
 #[cfg(test)]

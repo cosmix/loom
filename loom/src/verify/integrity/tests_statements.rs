@@ -166,3 +166,82 @@ fn kotlin_infix_after_a_multi_line_block_raises_when_the_expectation_changes() {
         events[0].detail
     );
 }
+
+/// Asserts that replacing `statement` with `commented` in `base` raises
+/// `TI-edit` listing `statement`.
+fn assert_commenting_out_raises(path: &str, base: &str, statement: &str, commented: &str) {
+    let edited = base.replace(statement, commented);
+
+    let events = events_after(path, base, &edited);
+
+    assert_eq!(edit(&events).id, format!("TI-edit-{path}"));
+    assert_eq!(edit(&events).detail, [statement]);
+}
+
+const RUST_BASE: &str = "#[test]\nfn adds() {\n    assert_eq!(compute(1, 2), 3);\n}\n";
+
+#[test]
+fn rust_assertion_commented_out_with_a_line_comment_raises() {
+    assert_commenting_out_raises(
+        TESTS_FILE,
+        RUST_BASE,
+        "assert_eq!(compute(1, 2), 3);",
+        "// assert_eq!(compute(1, 2), 3);",
+    );
+}
+
+#[test]
+fn rust_assertion_commented_out_with_a_block_comment_raises() {
+    assert_commenting_out_raises(
+        TESTS_FILE,
+        RUST_BASE,
+        "assert_eq!(compute(1, 2), 3);",
+        "/* assert_eq!(compute(1, 2), 3); */",
+    );
+}
+
+#[test]
+fn python_assertion_commented_out_raises() {
+    assert_commenting_out_raises(
+        PYTHON_FILE,
+        "def test_x():\n    x = 1\n    assert x == 1\n",
+        "assert x == 1",
+        "# assert x == 1",
+    );
+}
+
+#[test]
+fn typescript_assertion_commented_out_raises() {
+    assert_commenting_out_raises(
+        "web/calc.test.ts",
+        "it(\"adds\", () => {\n  expect(a).toBe(1);\n});\n",
+        "expect(a).toBe(1);",
+        "// expect(a).toBe(1);",
+    );
+}
+
+#[test]
+fn go_assertion_commented_out_raises() {
+    assert_commenting_out_raises(
+        "pkg/calc_test.go",
+        "func TestCalc(t *testing.T) {\n\tif n != 1 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+        "t.Errorf(\"bad\")",
+        "// t.Errorf(\"bad\")",
+    );
+}
+
+#[test]
+fn block_comment_edit_inside_an_assertion_raises_nothing() {
+    let base = "#[test]\nfn adds() {\n    assert_eq!(a, b /* why */);\n}\n";
+    let edited = base.replace("why", "because (of 1)");
+
+    assert_eq!(events_after(TESTS_FILE, base, &edited), Vec::new());
+}
+
+#[test]
+fn test_added_after_a_regex_literal_assertion_raises_nothing() {
+    let base = "it(\"parses\", () => {\n  expect(s).toMatch(/\\(/);\n});\n";
+    let edited = format!("{base}\nit(\"trims\", () => {{\n  expect(t).toBe(u);\n}});\n");
+
+    assert_eq!(events_after("web/calc.test.ts", base, &edited), Vec::new());
+}

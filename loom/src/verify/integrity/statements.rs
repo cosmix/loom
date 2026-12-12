@@ -1,6 +1,13 @@
 //! Extract assertion statements from test-file text.
+//!
+//! The shared lexer (`verify::lexical`) says which bytes are comment or literal. A
+//! regex match that starts in either is no assertion, so commenting an assertion out
+//! removes its statement. Inside a statement a comment is left out of the text and
+//! key, a literal is kept verbatim, and neither changes the bracket depth or the end.
 
 use regex::Regex;
+
+use crate::verify::lexical::{lex_spans, span_at, Span, SpanKind, Syntax};
 
 /// One assertion statement of a test file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,188 +22,58 @@ pub(super) struct Statement {
     pub end: usize,
 }
 
-#[derive(Clone, Copy)]
-struct Quote {
-    delimiter: char,
-    triple: bool,
-    escaped: bool,
-    /// `#` count of a Rust raw string (`r#"..."#`); such a string has no escapes.
-    raw_hashes: Option<usize>,
-}
-
-/// `#` count of a Rust raw string opening (`r"`, `r#"`, `br##"`) at the start of
-/// `rest`, whose opening is the `r`, the hashes and the quote.
-fn raw_string_hashes(rest: &str) -> Option<usize> {
-    let hashes = rest.strip_prefix('r')?.chars().take_while(|&ch| ch == '#');
-    let count = hashes.count();
-    rest[1 + count..].starts_with('"').then_some(count)
-}
-
-/// Whether `rest` starts a Rust char literal (`'x'`, `'\''`, `'\u{1F600}'`)
-/// rather than a lifetime (`'a`) or loop label.
-fn rust_char_literal(rest: &str) -> bool {
-    let mut chars = rest.chars().skip(1);
-    match chars.next() {
-        Some('\\') => chars
-            .skip(1)
-            .take(10)
-            .take_while(|&ch| ch != '\n')
-            .any(|ch| ch == '\''),
-        Some('\'' | '\n') | None => false,
-        Some(_) => chars.next() == Some('\''),
-    }
-}
-
-impl Quote {
-    fn opening(rest: &str, profile: &str) -> Option<Self> {
-        let delimiter = rest.chars().next()?;
-        let rust = profile == "rust";
-        if rust && delimiter == 'r' {
-            let hashes = raw_string_hashes(rest)?;
-            return Some(Self {
-                delimiter: '"',
-                triple: false,
-                escaped: false,
-                raw_hashes: Some(hashes),
-            });
-        }
-        let char_literal = rust && delimiter == '\'' && rust_char_literal(rest);
-        if !matches!(delimiter, '"' | '`') && !(delimiter == '\'' && (!rust || char_literal)) {
-            return None;
-        }
-        let triple = profile == "python"
-            && delimiter != '`'
-            && rest.starts_with(&delimiter.to_string().repeat(3));
-        Some(Self {
-            delimiter,
-            triple,
-            escaped: false,
-            raw_hashes: None,
-        })
-    }
-
-    // Returns the number of bytes consumed and whether the string closed.
-    fn consume(&mut self, rest: &str) -> (usize, bool) {
-        let ch = rest.chars().next().unwrap_or('\0');
-        if let Some(hashes) = self.raw_hashes {
-            let closes = ch == '"'
-                && rest[1..]
-                    .bytes()
-                    .take(hashes)
-                    .filter(|&b| b == b'#')
-                    .count()
-                    == hashes;
-            return if closes {
-                (1 + hashes, true)
-            } else {
-                (ch.len_utf8(), false)
-            };
-        }
-        if self.delimiter == '\'' && !self.triple && ch == '\n' {
-            return (0, true);
-        }
-        if self.escaped {
-            self.escaped = false;
-        } else if ch == '\\' {
-            self.escaped = true;
-        } else if ch == self.delimiter {
-            if !self.triple {
-                return (ch.len_utf8(), true);
-            }
-            if rest.starts_with(&self.delimiter.to_string().repeat(3)) {
-                return (3, true);
-            }
-        }
-        (ch.len_utf8(), false)
-    }
-
-    fn opening_len(self) -> usize {
-        if let Some(hashes) = self.raw_hashes {
-            2 + hashes
-        } else if self.triple {
-            3
-        } else {
-            self.delimiter.len_utf8()
-        }
-    }
-}
-
-fn line_comment(rest: &str, profile: &str) -> bool {
-    (rest.starts_with("//")
-        && matches!(
-            profile,
-            "rust"
-                | "go"
-                | "javascript"
-                | "java"
-                | "kotlin"
-                | "scala"
-                | "csharp"
-                | "swift"
-                | "cpp"
-                | "dart"
-                | "php"
-        ))
-        || (rest.starts_with('#') && matches!(profile, "python" | "ruby" | "elixir" | "php"))
+/// Comment and literal spans of `text` under the rules of the test profile `profile`.
+pub(super) fn spans_of(text: &str, profile: &str) -> Vec<Span> {
+    Syntax::for_id(profile)
+        .map(|syntax| lex_spans(text, syntax))
+        .unwrap_or_default()
 }
 
 struct Scanner<'a> {
     content: &'a str,
-    profile: &'a str,
+    /// Spans of `content` that end after `pos`, ascending.
+    spans: &'a [Span],
     pos: usize,
     depth: usize,
-    quote: Option<Quote>,
+    /// The statement so far, without its comments.
     code: String,
 }
 
 impl<'a> Scanner<'a> {
-    fn new(content: &'a str, profile: &'a str, start: usize) -> Self {
+    fn new(content: &'a str, spans: &'a [Span], start: usize) -> Self {
         Self {
             content,
-            profile,
+            spans: &spans[spans.partition_point(|span| span.end <= start)..],
             pos: start,
             depth: 0,
-            quote: None,
             code: String::new(),
         }
     }
 
     fn scan(mut self) -> (usize, String) {
         while self.pos < self.content.len() {
-            if self.quote.is_some() {
-                self.string_char();
-                continue;
-            }
-            let rest = &self.content[self.pos..];
-            // Block comments deliberately remain code; only line comments are recognized.
-            if line_comment(rest, self.profile) {
-                self.pos += rest.find('\n').unwrap_or(rest.len());
-                continue;
-            }
-            if let Some(quote) = Quote::opening(rest, self.profile) {
-                let len = quote.opening_len();
-                self.code.push_str(&rest[..len]);
-                self.pos += len;
-                self.quote = Some(quote);
-                continue;
-            }
-            if !self.code_char() {
-                break;
+            match self.spans.split_first() {
+                Some((span, rest)) if span.end <= self.pos => self.spans = rest,
+                Some((span, _)) if span.start <= self.pos => self.take_span(*span),
+                _ => {
+                    if !self.code_char() {
+                        break;
+                    }
+                }
             }
         }
         (self.pos, self.code)
     }
 
-    fn string_char(&mut self) {
-        let rest = &self.content[self.pos..];
-        if let Some(quote) = &mut self.quote {
-            let (len, closed) = quote.consume(rest);
-            self.code.push_str(&rest[..len]);
-            self.pos += len;
-            if closed {
-                self.quote = None;
-            }
+    /// Steps over a comment or literal. Its bytes never reach the depth, `;` or
+    /// line-break rules of `code_char`.
+    fn take_span(&mut self, span: Span) {
+        match span.kind {
+            SpanKind::LineComment => {}
+            SpanKind::BlockComment => self.code.push(' '),
+            SpanKind::Literal => self.code.push_str(&self.content[self.pos..span.end]),
         }
+        self.pos = span.end;
     }
 
     fn code_char(&mut self) -> bool {
@@ -240,40 +117,32 @@ impl<'a> Scanner<'a> {
     }
 }
 
-// Collapse only whitespace outside strings, leaving string contents verbatim.
+// Collapse only whitespace outside literals, leaving literal contents verbatim.
 fn display_text(code: &str, profile: &str) -> String {
     let mut out = String::new();
     let mut whitespace = String::new();
-    let mut quote: Option<Quote> = None;
     let mut pos = 0;
-    while pos < code.len() {
-        let rest = &code[pos..];
-        if let Some(open) = &mut quote {
-            let (len, closed) = open.consume(rest);
-            out.push_str(&rest[..len]);
-            pos += len;
-            if closed {
-                quote = None;
-            }
-        } else if let Some(open) = Quote::opening(rest, profile) {
-            flush_whitespace(&mut out, &mut whitespace);
-            let len = open.opening_len();
-            out.push_str(&rest[..len]);
-            pos += len;
-            quote = Some(open);
-        } else {
-            let ch = rest.chars().next().unwrap_or('\0');
-            if ch.is_whitespace() {
-                whitespace.push(ch);
-            } else {
-                flush_whitespace(&mut out, &mut whitespace);
-                out.push(ch);
-            }
-            pos += ch.len_utf8();
-        }
+    let spans = spans_of(code, profile);
+    for literal in spans.iter().filter(|span| span.kind == SpanKind::Literal) {
+        collapse(&code[pos..literal.start], &mut out, &mut whitespace);
+        flush_whitespace(&mut out, &mut whitespace);
+        out.push_str(&code[literal.start..literal.end]);
+        pos = literal.end;
     }
+    collapse(&code[pos..], &mut out, &mut whitespace);
     flush_whitespace(&mut out, &mut whitespace);
     out.trim().to_owned()
+}
+
+fn collapse(code: &str, out: &mut String, whitespace: &mut String) {
+    for ch in code.chars() {
+        if ch.is_whitespace() {
+            whitespace.push(ch);
+        } else {
+            flush_whitespace(out, whitespace);
+            out.push(ch);
+        }
+    }
 }
 
 fn flush_whitespace(out: &mut String, whitespace: &mut String) {
@@ -286,83 +155,93 @@ fn flush_whitespace(out: &mut String, whitespace: &mut String) {
 }
 
 /// Start of the statement around an infix match for kotlin and scala: the
-/// first non-blank character of the match's line, moved past the end of an
-/// earlier statement on that line (`;`) and past any closer of a bracket an
-/// earlier line opened (`} shouldBe x` after a multi-line `f { ... }`).
-fn statement_start(content: &str, found: usize, cursor: usize, profile: &str) -> usize {
+/// first code of the match's line, moved past the end of an earlier statement
+/// on that line (`;`) and past any closer of a bracket an earlier line opened
+/// (`} shouldBe x` after a multi-line `f { ... }`). Never before `floor`.
+fn statement_start(
+    content: &str,
+    spans: &[Span],
+    found: usize,
+    floor: usize,
+    profile: &str,
+) -> usize {
     if !matches!(profile, "kotlin" | "scala") {
         return found;
     }
     let line_start = content[..found].rfind('\n').map_or(0, |pos| pos + 1);
-    let prefix = &content[line_start..found];
-    let first = prefix
-        .char_indices()
-        .find(|(_, ch)| !ch.is_whitespace())
-        .map_or(found, |(pos, _)| line_start + pos);
-    first
-        .max(cursor)
-        .max(line_start + prefix_boundary(prefix, profile))
+    first_code(content, spans, line_start, found)
+        .max(floor)
+        .max(prefix_boundary(content, spans, line_start, found))
 }
 
-/// Offset in `prefix` just past its last `;` or last closer that has no
-/// opener inside `prefix`, outside strings; `0` when there is none.
-fn prefix_boundary(prefix: &str, profile: &str) -> usize {
-    let mut pos = 0;
-    let mut last = 0;
+/// The first offset of `line_start..found` that is not blank, not in a comment
+/// and not in the tail of a literal from an earlier line; `found` when there is
+/// none. A literal that opens there is the subject of the statement.
+fn first_code(content: &str, spans: &[Span], line_start: usize, found: usize) -> usize {
+    let mut pos = line_start;
+    loop {
+        pos = found - content[pos..found].trim_start().len();
+        match span_at(spans, pos) {
+            Some(span) if span.kind != SpanKind::Literal || span.start < pos => {
+                pos = span.end.min(found);
+            }
+            _ => return pos,
+        }
+    }
+}
+
+/// Offset just past the last `;` or last closer without an opener in
+/// `line_start..found`, comments and literals aside; `line_start` when there is
+/// none.
+fn prefix_boundary(content: &str, spans: &[Span], line_start: usize, found: usize) -> usize {
+    let mut last = line_start;
     let mut depth = 0usize;
-    let mut quote: Option<Quote> = None;
-    while pos < prefix.len() {
-        let rest = &prefix[pos..];
-        if let Some(open) = &mut quote {
-            let (len, closed) = open.consume(rest);
-            pos += len;
-            if closed {
-                quote = None;
-            }
-        } else if line_comment(rest, profile) {
-            break;
-        } else if let Some(open) = Quote::opening(rest, profile) {
-            pos += open.opening_len();
-            quote = Some(open);
-        } else {
-            let ch = rest.chars().next().unwrap_or('\0');
-            pos += ch.len_utf8();
-            match ch {
-                ';' => last = pos,
-                '(' | '[' | '{' => depth += 1,
-                ')' | ']' | '}' if depth > 0 => depth -= 1,
-                ')' | ']' | '}' => last = pos,
-                _ => {}
-            }
+    let prefix = content.as_bytes()[..found].iter().enumerate();
+    for (offset, byte) in prefix.skip(line_start) {
+        if span_at(spans, offset).is_some() {
+            continue;
+        }
+        match byte {
+            b';' => last = offset + 1,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' if depth > 0 => depth -= 1,
+            b')' | b']' | b'}' => last = offset + 1,
+            _ => {}
         }
     }
     last
 }
 
-/// Extract assertions in source order, including matches in strings and comments.
+/// Extract assertions in source order. A match whose first byte lies in a
+/// comment or literal is skipped.
 pub(super) fn assertion_statements(
     content: &str,
     assertion: &Regex,
     profile: &str,
 ) -> Vec<Statement> {
+    let spans = spans_of(content, profile);
     let mut result = Vec::new();
-    let mut cursor = 0;
+    // `cursor` is where the regex search resumes; `floor` is the end of the last
+    // statement. A skipped match moves only `cursor`, which may then lie inside a
+    // literal where no statement may start.
+    let (mut cursor, mut floor) = (0, 0);
     while let Some(found) = assertion.find_at(content, cursor) {
-        let start = statement_start(content, found.start(), cursor, profile);
-        let (end, code) = Scanner::new(content, profile, start).scan();
+        let next_char = content[found.start()..].chars().next();
+        let past_first = found.start() + next_char.map_or(1, char::len_utf8);
+        if span_at(&spans, found.start()).is_some() {
+            cursor = found.end().max(past_first);
+            continue;
+        }
+        let start = statement_start(content, &spans, found.start(), floor, profile);
+        let (end, code) = Scanner::new(content, &spans, start).scan();
         result.push(Statement {
             text: display_text(&code, profile),
             key: super::edits::normalize(&code, profile),
             start,
             end,
         });
-        if end > found.start() {
-            cursor = end;
-        } else if let Some(ch) = content[found.start()..].chars().next() {
-            cursor = found.start() + ch.len_utf8();
-        } else {
-            break;
-        }
+        cursor = if end > found.start() { end } else { past_first };
+        floor = cursor;
     }
     result
 }
