@@ -2,14 +2,14 @@
 //! without evaluating the move again, unless it could not be evaluated.
 
 use super::test_support::{activate, git, repo};
-use super::tests::{commit, guard, held, record};
+use super::tests::{attest, commit, guard, held, record};
 use super::*;
 
 #[test]
 fn an_unevaluable_hold_is_evaluated_again_once_its_cause_is_repaired() {
     let repo = repo();
     activate(&repo.root);
-    record(&repo);
+    let a = record(&repo);
     let ledger = repo.work.join(LEDGER_FILE);
     std::fs::remove_file(&ledger).unwrap();
     std::fs::create_dir(&ledger).unwrap();
@@ -22,6 +22,7 @@ fn an_unevaluable_hold_is_evaluated_again_once_its_cause_is_repaired() {
     assert_eq!(recorded_hold(&repo.work, "main").unwrap(), Some(hold));
 
     std::fs::remove_dir(&ledger).unwrap();
+    attest(&repo.work, &a, &k);
 
     assert_eq!(guard(&repo), GuardState::Clear { accepted: k });
     assert_eq!(recorded_hold(&repo.work, "main").unwrap(), None);

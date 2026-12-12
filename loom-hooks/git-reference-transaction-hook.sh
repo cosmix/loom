@@ -5,8 +5,9 @@
 # of a target loom guards (a `ref` line of .loom/work/target-guard.refs) is appended
 # to .loom/work/target-guard.ledger: `attest <from> <to> <ref>` when git prepares it,
 # `abort <from> <to> <ref>` when git aborts it. A loom session's sandbox cannot write
-# the ledger: its move is refused unless it only fast-forwards the target through
-# paths under the `allow` prefix. Silent on success: git shows hook output.
+# the ledger, so its move of a guarded ref is refused. With no session id and no
+# write access the move is allowed without a line, and the daemon holds it.
+# Silent on success: git shows hook output.
 
 skip() { cat >/dev/null; exit 0; }
 
@@ -26,29 +27,11 @@ ledger="$work/target-guard.ledger"
 nl='
 '
 guarded=''
-allow=''
 while IFS= read -r line; do
 	case "$line" in
 	"ref "*) guarded="$guarded$nl${line#"ref "}" ;;
-	"allow "*) allow=${line#"allow "} ;;
 	esac
 done <"$refs"
-
-# Whether $cur..$new fast-forwards and changes only paths under $allow. Git
-# quotes an unusual path, which then starts with `"` and fails the check.
-# --ignore-submodules=none keeps a .gitmodules `ignore = all` from hiding a gitlink change.
-knowledge_only() {
-	[ -n "$cur" ] && [ -n "$allow" ] && [ "$new" != "$zero" ] || return 1
-	git merge-base --is-ancestor "$cur" "$new" 2>/dev/null || return 1
-	paths=$(git -c core.quotePath=true diff --name-only --no-renames --ignore-submodules=none \
-		"$cur" "$new" 2>/dev/null) || return 1
-	[ -n "$paths" ] || return 0
-	while IFS= read -r path; do
-		case "$path" in "$allow"*) ;; *) return 1 ;; esac
-	done <<EOF
-$paths
-EOF
-}
 
 refuse() {
 	printf 'loom: refusing to move %s from loom session %s: %s %s %s\n' \
@@ -75,7 +58,7 @@ while read -r _ new ref; do
 	zero=$(printf '%s\n' "$new" | sed 's/[0-9a-f]/0/g')
 	if [ "$phase" = aborted ]; then
 		append abort
-	elif ! append attest && [ -n "$LOOM_SESSION_ID" ] && ! knowledge_only; then
+	elif ! append attest && [ -n "$LOOM_SESSION_ID" ]; then
 		refuse
 	fi
 done

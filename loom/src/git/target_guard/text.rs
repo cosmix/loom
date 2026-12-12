@@ -16,6 +16,12 @@ impl fmt::Display for HoldReason {
         match self {
             Self::NotFastForward => f.write_str("not a fast-forward"),
             Self::ControlPaths { paths } => write!(f, "touches {}", path_list(paths)),
+            Self::Unattested { from, to, paths } if paths.is_empty() => write!(
+                f,
+                "unattested move {}..{} (commits with no net path change)",
+                short(from),
+                short(to)
+            ),
             Self::Unattested { from, to, paths } => write!(
                 f,
                 "unattested move {}..{} touching {}",

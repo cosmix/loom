@@ -4,10 +4,10 @@
 //! reach the target without the merge gate. Loom records the last tip it
 //! accepted per target in [`RECORD_FILE`] (in the state directory, which no
 //! session can write) and evaluates every other tip it observes: a history
-//! rewrite, a control-path change, an unattested change outside
-//! `doc/loom/knowledge/` (attestation: the ledger loom's
-//! `reference-transaction` hook appends to) or unmerged stage work holds the
-//! target, and merges into it wait until the operator accepts or restores it.
+//! rewrite, a control-path change, an unattested move (attestation: the ledger
+//! loom's `reference-transaction` hook appends to has no line for it) or
+//! unmerged stage work holds the target, and merges into it wait until the
+//! operator accepts or restores it.
 //! Any other move is accepted silently.
 
 mod attestation;
@@ -69,8 +69,8 @@ pub enum HoldReason {
     NotFastForward,
     /// The move changes control paths.
     ControlPaths { paths: Vec<String> },
-    /// Attestation is required and no ledger line covers `from`..`to`, which
-    /// changes `paths` outside `doc/loom/knowledge/` (at most 20 named).
+    /// Attestation is required and no ledger line covers `from`..`to`. `paths`
+    /// names at most 20 changed paths and may be empty.
     Unattested {
         from: String,
         to: String,

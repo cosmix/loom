@@ -187,13 +187,16 @@ fn attested_operator_commit_is_accepted() {
 }
 
 #[test]
-fn unattested_knowledge_only_move_is_accepted() {
+fn unattested_knowledge_only_move_is_held() {
     let (_dir, root, work) = fixture();
     install_hook(&root, &work);
     record(&root, &work);
-    let new_main = commit(&root, "doc/loom/knowledge/x.md", true);
-    let state = check_now(&root, &work);
-    assert_eq!(state, GuardState::Clear { accepted: new_main });
+    commit(&root, "doc/loom/knowledge/x.md", true);
+    let reasons = reasons(check_now(&root, &work));
+    assert!(
+        has_unattested(&reasons, "doc/loom/knowledge/x.md"),
+        "{reasons:?}"
+    );
 }
 
 #[test]

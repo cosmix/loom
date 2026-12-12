@@ -1,8 +1,8 @@
 //! Contracts for the daemon side of the target guard: a move of `main` that
 //! loom did not make holds every merge into it until the operator accepts or
-//! restores it, while attested operator commits and knowledge-only commits
-//! let merges continue. Driven through the daemon's own entry points with
-//! real git.
+//! restores it, unattested knowledge commits included, while attested
+//! operator commits let merges continue. Driven through the daemon's own entry
+//! points with real git.
 
 use std::path::Path;
 use std::time::Duration;
@@ -220,7 +220,7 @@ fn attested_operator_commit_lets_merges_continue() {
 }
 
 #[test]
-fn knowledge_only_commit_lets_merges_continue() {
+fn unattested_knowledge_commit_holds_merges() {
     let repo = hooked_repo();
     let root = repo.path();
     let mut orchestrator = completed_with_work(root);
@@ -241,9 +241,9 @@ fn knowledge_only_commit_lets_merges_continue() {
     ];
     git(root, &commit);
 
-    assert_eq!(guard(&mut orchestrator), None);
-    assert!(orchestrator.try_auto_merge(ID));
-    assert!(on_disk(&orchestrator).merged);
+    assert!(guard(&mut orchestrator).is_some());
+    assert!(!orchestrator.try_auto_merge(ID));
+    assert!(!on_disk(&orchestrator).merged);
 }
 
 #[test]

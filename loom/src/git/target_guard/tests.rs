@@ -95,8 +95,7 @@ fn first_check_records_the_tip_the_refs_file_and_an_empty_ledger() {
     assert_eq!(
         read(&repo.work.join(REFS_FILE)),
         "# written by loom; read by .git/hooks/reference-transaction\n\
-         ref refs/heads/main\n\
-         allow doc/loom/knowledge/\n"
+         ref refs/heads/main\n"
     );
     assert_eq!(read(&repo.work.join(LEDGER_FILE)), "");
     assert_eq!(

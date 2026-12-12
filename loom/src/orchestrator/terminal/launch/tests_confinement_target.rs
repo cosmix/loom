@@ -29,8 +29,8 @@ use std::process::Stdio;
 /// The session id every sandboxed git runs under, as a loom session's shell
 /// carries one: the hook refuses a move it cannot attest only in a session.
 const SESSION_ID: &str = "probe";
-/// The file the stage commit adds, outside `doc/loom/knowledge/`, so neither
-/// the hook's nor the guard's knowledge exception covers the move.
+/// The file the stage commit adds. It lies outside `doc/loom/knowledge/`; the
+/// guard holds any unattested move whatever its paths.
 const STAGE_FILE: &str = "src/stage.txt";
 /// What the positive control writes into the worktree.
 const CONTROL: &str = "target-guard-control";
