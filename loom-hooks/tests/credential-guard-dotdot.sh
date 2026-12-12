@@ -10,7 +10,7 @@ set -euo pipefail
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/credential-guard.sh"
 FAILED=0
 
-TMPROOT=$(mktemp -d)
+TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMPROOT"' EXIT
 
 # A throwaway HOME - the real one is never touched by this test.

@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/credential-guard.sh"
-ROOT=$(mktemp -d)
+ROOT=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$ROOT"' EXIT
-mkdir -p "$ROOT/checkout/secrets" "$ROOT/state/capsules" "$ROOT/home"
+mkdir -p "$ROOT/checkout/secrets" "$ROOT/state/capsules" "$ROOT/home" "$ROOT/outside"
+printf 'secret\n' >"$ROOT/outside/secret"
+printf 'safe\n' >"$ROOT/outside/neighbor"
 printf 'secret\n' >"$ROOT/checkout/secrets/key"
 printf 'safe\n' >"$ROOT/checkout/secrets/neighbor"
 printf 'token\n' >"$ROOT/state/admin.token"
 printf 'token\n' >"$ROOT/state/user.token"
 printf 'key\n' >"$ROOT/state/completion-attestation.key"
 ln -s "$ROOT/state" "$ROOT/checkout/state-link"
-printf '{"sandbox":{"filesystem":{"denyRead":["secrets/key"]}}}\n' >"$ROOT/state/capsules/session-b.settings.json"
+# A single-slash absolute entry, as the capsule writes a plan's deny_read.
+printf '{"sandbox":{"filesystem":{"denyRead":["secrets/key","%s"]}}}\n' "$ROOT/outside/secret" \
+	>"$ROOT/state/capsules/session-b.settings.json"
 
 check() {
 	local expected="$1" tool="$2" path="$3" stage="${4:-knowledge}" status=0 payload
@@ -28,6 +32,8 @@ check() {
 for tool in Read Write Edit MultiEdit NotebookEdit Grep Glob; do
 	check 2 "$tool" "$ROOT/checkout/secrets/key"
 	check 0 "$tool" "$ROOT/checkout/secrets/neighbor"
+	check 2 "$tool" "$ROOT/outside/secret"
+	check 0 "$tool" "$ROOT/outside/neighbor"
 done
 # A checkout-rooted adjudication session reads the same capsule policy.
 check 2 Read "$ROOT/checkout/secrets/key" adjudicate-stage

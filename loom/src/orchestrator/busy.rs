@@ -17,6 +17,8 @@ use super::tick::{self, Phase, Tick};
 pub const BRIEF_GENERATION_CEILING_SECS: i64 = 300;
 pub const MERGE_VERIFICATION_CEILING_SECS: i64 = 1_200;
 pub const PROVISIONING_CEILING_SECS: i64 = 600;
+/// Covers the sandbox qualification probe's own timeouts (10 s and 30 s on macOS).
+pub const CODEX_LANE_PROBE_CEILING_SECS: i64 = 120;
 /// Any wrapped operation running this long is reported as a stalled loop.
 pub const GLOBAL_BUSY_CEILING_SECS: i64 = 1_800;
 /// How often the helper thread re-stamps the tick; well under `STALL_THRESHOLD_SECS`.
@@ -31,6 +33,7 @@ pub enum BusyOp {
     BriefGeneration,
     MergeVerification,
     Provisioning,
+    CodexLaneProbe,
 }
 
 impl BusyOp {
@@ -40,6 +43,7 @@ impl BusyOp {
             BusyOp::BriefGeneration => "brief-generation",
             BusyOp::MergeVerification => "merge-verification",
             BusyOp::Provisioning => "provisioning",
+            BusyOp::CodexLaneProbe => "codex-lane-probe",
         }
     }
 
@@ -48,6 +52,7 @@ impl BusyOp {
             BusyOp::BriefGeneration,
             BusyOp::MergeVerification,
             BusyOp::Provisioning,
+            BusyOp::CodexLaneProbe,
         ]
         .into_iter()
         .find(|op| op.as_str() == s)
@@ -59,6 +64,7 @@ impl BusyOp {
             BusyOp::BriefGeneration => BRIEF_GENERATION_CEILING_SECS,
             BusyOp::MergeVerification => MERGE_VERIFICATION_CEILING_SECS,
             BusyOp::Provisioning => PROVISIONING_CEILING_SECS,
+            BusyOp::CodexLaneProbe => CODEX_LANE_PROBE_CEILING_SECS,
         }
     }
 
@@ -68,6 +74,7 @@ impl BusyOp {
             BusyOp::BriefGeneration => format!("generating the brief for {stage_id}"),
             BusyOp::MergeVerification => format!("verifying the merge of {stage_id}"),
             BusyOp::Provisioning => format!("provisioning {stage_id}"),
+            BusyOp::CodexLaneProbe => "probing the Codex lane".to_string(),
         }
     }
 }

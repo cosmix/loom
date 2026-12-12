@@ -137,12 +137,16 @@ fn all_session_exit_reasons() -> Vec<SessionExitReason> {
 
 fn all_busy_ops() -> Vec<BusyOp> {
     match BusyOp::BriefGeneration {
-        BusyOp::BriefGeneration | BusyOp::MergeVerification | BusyOp::Provisioning => {}
+        BusyOp::BriefGeneration
+        | BusyOp::MergeVerification
+        | BusyOp::Provisioning
+        | BusyOp::CodexLaneProbe => {}
     }
     vec![
         BusyOp::BriefGeneration,
         BusyOp::MergeVerification,
         BusyOp::Provisioning,
+        BusyOp::CodexLaneProbe,
     ]
 }
 

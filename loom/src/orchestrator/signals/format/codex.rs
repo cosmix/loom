@@ -1,7 +1,7 @@
 //! Codex implementer guidance for stage signals.
 
 use crate::codex::{CodexLane, CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA};
-use crate::models::stage::Implementers;
+use crate::models::stage::{Implementers, Stage};
 
 /// Format guidance for a stage whose licensed lanes include Codex.
 ///
@@ -21,6 +21,38 @@ pub(crate) fn format_codex_implementers_section(
     }
 
     content
+}
+
+/// Write [`codex_lane_warning`] for `stage` to stderr, which in the daemon
+/// is the orchestrator log. Runs once per generated stage signal.
+pub(crate) fn log_codex_lane_warning(stage: &Stage, lane: &CodexLane) {
+    if let Some(warning) = codex_lane_warning(&stage.id, &stage.implementers, lane) {
+        eprintln!("{warning}");
+    }
+}
+
+/// The orchestrator-log line for a stage signal whose stage lists codex
+/// while the lane is unavailable; `None` otherwise.
+fn codex_lane_warning(
+    stage_id: &str,
+    implementers: &Implementers,
+    lane: &CodexLane,
+) -> Option<String> {
+    let CodexLane::Unavailable(reason) = lane else {
+        return None;
+    };
+    if !implementers.includes_codex() {
+        return None;
+    }
+    let reason = if reason.is_empty() {
+        String::new()
+    } else {
+        format!(": {reason}")
+    };
+    Some(format!(
+        "Warning: stage {stage_id} lists codex in implementers but the Codex lane is \
+         unavailable{reason}; its Codex work goes to Claude"
+    ))
 }
 
 /// Push the fallback doctrine used when the codex lane is licensed but unavailable.
@@ -117,9 +149,30 @@ fn push_codex_verification_bullet(content: &mut String) {
 
 #[cfg(test)]
 mod tests {
-    use super::format_codex_implementers_section;
+    use super::{codex_lane_warning, format_codex_implementers_section};
     use crate::codex::CodexLane;
     use crate::models::stage::{Implementer, Implementers};
+
+    #[test]
+    fn unavailable_lane_warns_for_a_codex_stage() {
+        let codex = Implementers::new(vec![Implementer::Codex]);
+        let lane = CodexLane::Unavailable("no qualified sandbox".to_string());
+        let warning = codex_lane_warning("api", &codex, &lane).expect("a warning");
+        assert_eq!(
+            warning,
+            "Warning: stage api lists codex in implementers but the Codex lane is \
+             unavailable: no qualified sandbox; its Codex work goes to Claude"
+        );
+    }
+
+    #[test]
+    fn no_warning_for_a_native_lane_or_a_claude_stage() {
+        let codex = Implementers::new(vec![Implementer::Codex]);
+        let unavailable = CodexLane::Unavailable("missing".to_string());
+        assert_eq!(codex_lane_warning("api", &codex, &CodexLane::Native), None);
+        let claude = Implementers::default();
+        assert_eq!(codex_lane_warning("api", &claude, &unavailable), None);
+    }
 
     #[test]
     fn unavailable_text_appends_the_reason() {

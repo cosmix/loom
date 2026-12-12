@@ -4,13 +4,15 @@
 //!
 //! Rule order is the policy: Seatbelt applies the last matching rule. The
 //! profile denies by default, then allows runtime access, the two network
-//! endpoints, reads below the read roots and writes below the writable roots;
-//! then the toolchain files outside them (the completion profile's: the
-//! directories above the worktree listable, the Cargo files there hidden and
-//! each `package.json` there readable, the host Cargo home's state files
-//! readable and its config hidden, the per-user Git files readable); after
-//! those come the protected-path write denies, the hidden-path denies and,
-//! last, the read-only re-allows of the map stores below a hidden path.
+//! endpoints, reads below the read roots and writes below the writable roots
+//! less the fixed entries of the private Codex home and the worktree and home
+//! nodes themselves; then the toolchain files outside them (the completion
+//! profile's: the directories above the worktree listable, the Cargo files
+//! there hidden and each `package.json` there readable, the host Cargo home's
+//! state files readable and its config hidden, the per-user Git files
+//! readable); after those come the protected-path write denies, the
+//! hidden-path denies and, last, the read-only re-allows of the map stores
+//! below a hidden path.
 //! Every path rule names each spelling a process may use (`spellings`).
 //! The profile renders on every host, so its contracts run on Linux too.
 use std::path::{Path, PathBuf};
@@ -25,12 +27,13 @@ use crate::os_confine::seatbelt::{quote, rule, spellings, with_targets};
 /// What one macOS boundary may reach. Every root is an absolute path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatbeltBoundarySpec {
-    /// The canonical worktree: readable and writable, less `protected`.
+    /// The canonical worktree: readable and writable below it, less
+    /// `protected`.
     pub worktree: PathBuf,
     /// The canonical private temp directory (`TMPDIR`): readable, writable.
     pub tmp: PathBuf,
-    /// The canonical private Codex home: readable; only `sessions/` below it
-    /// is writable.
+    /// The canonical private Codex home: readable and writable below it,
+    /// less the auth files and the configuration and instructions in it.
     pub codex_home: PathBuf,
     /// Read-only roots: installation and toolchain directories, the loom and
     /// codex binaries or the codex release, and Git metadata.
@@ -57,17 +60,23 @@ const BASE_RULES: &str = "(version 1)(deny default)\
 /// signals let Codex stop the commands it starts, never the supervisor, the
 /// daemon or another user process. `sysctl-read` stays unfiltered: runtimes
 /// read CPU, memory and OS-version names that differ per release, and no
-/// sysctl is writable.
+/// sysctl is writable. The `apple.cfprefs.` shared memory is the preferences
+/// change counter `CFPreferencesAppSynchronize` reads: Codex synchronizes its
+/// managed preferences domain at start and exits when that fails. No
+/// `user-preference-read` is granted, so no preference value is readable.
 const PROCESS_RULES: &str = "(allow process-exec process-fork)\
 (allow process-info* (target same-sandbox))\
-(allow signal (target same-sandbox))(allow sysctl-read)";
+(allow signal (target same-sandbox))(allow sysctl-read)\
+(allow ipc-posix-shm-read* (ipc-posix-name-prefix \"apple.cfprefs.\"))";
 
 /// The Mach services the app-server and ordinary build tools need: user and
 /// group lookups, the TLS trust evaluation Codex runs for its tunnelled
-/// requests, and notifications (time zone changes, libinfo cache flushes).
+/// requests, notifications (time zone changes, libinfo cache flushes) and
+/// the per-user preferences agent the managed-preferences synchronize asks.
 /// No DNS: every outbound request goes through the proxy, which resolves.
 /// Revisit when the installed-Codex lifecycle test reports a denied lookup.
-const MACH_SERVICES: [&str; 8] = [
+pub(super) const MACH_SERVICES: [&str; 9] = [
+    "com.apple.cfprefsd.agent",
     "com.apple.system.opendirectoryd.libinfo",
     "com.apple.system.opendirectoryd.membership",
     "com.apple.system.notification_center",
@@ -78,8 +87,24 @@ const MACH_SERVICES: [&str; 8] = [
     "com.apple.cfprefsd.daemon",
 ];
 
-/// The writable Codex home part: rollouts and session state.
+/// The Codex home directory holding the rollouts reclaimed after a release.
 const SESSIONS: &str = "sessions";
+
+/// Entries of the private Codex home that stay read-only although the home
+/// is writable, besides the copied auth files: the global instructions
+/// (`AGENTS.override.md` wins over `AGENTS.md`), the configuration, hooks,
+/// execpolicy rules and agent roles Codex loads from its home, so none
+/// written inside the boundary loads in a Codex started there. Codex creates
+/// none of them at startup; `rules` and `agents` are directories, which the
+/// deny keeps from being created at all.
+const READ_ONLY_HOME_ENTRIES: [&str; 6] = [
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "config.toml",
+    "hooks.json",
+    "rules",
+    "agents",
+];
 
 /// [`profile_with`] for a boundary with no host Cargo home or `HOME`.
 #[cfg(test)]
@@ -93,7 +118,7 @@ pub fn profile(spec: &SeatbeltBoundarySpec) -> Result<String> {
 /// contains a writable root, a proxy socket below a writable root and any
 /// path holding a control character.
 pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<String> {
-    let sessions = validate(spec)?;
+    validate(spec)?;
     let mut rules = String::from(BASE_RULES);
     rules.push_str(PROCESS_RULES);
     let services: Vec<String> = MACH_SERVICES
@@ -113,8 +138,7 @@ pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<Str
             std::slice::from_ref(*root),
         )?);
     }
-    let writable = [spec.worktree.clone(), spec.tmp.clone(), sessions];
-    rules.push_str(&rule("allow file-write*", "subpath", &writable)?);
+    rules.push_str(&write_rules(spec)?);
     rules.push_str("(allow file-write-data (literal \"/dev/null\"))");
     rules.push_str(&toolchain_file_rules(&spec.worktree, &readable, host)?);
     rules.push_str(&rule(
@@ -126,6 +150,32 @@ pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<Str
     rules.push_str(&rule("deny file-read* file-write*", "subpath", &hidden)?);
     let maps = super::mounts::map_store_roots(&spec.worktree);
     rules.push_str(&rule("allow file-read*", "subpath", &maps)?);
+    Ok(rules)
+}
+
+/// Writes below the worktree, the temp directory and the Codex home, less the
+/// fixed entries of the home and the worktree and home nodes themselves.
+/// Seatbelt checks only a rename's source and destination, so a writable
+/// node could be moved away and replaced by a prepared directory; the literal
+/// deny refuses its rename, removal and mode change while entries below it
+/// are still created. Codex creates its SQLite state databases with their
+/// `-wal`/`-shm` files, `tmp/arg0-macos` (its PATH aliases) and other state
+/// across its home; the home is private to this invocation and removed at
+/// retire.
+fn write_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
+    let writable = [
+        spec.worktree.clone(),
+        spec.tmp.clone(),
+        spec.codex_home.clone(),
+    ];
+    let mut rules = rule("allow file-write*", "subpath", &writable)?;
+    let fixed: Vec<PathBuf> = super::mounts::AUTH_FILES
+        .iter()
+        .chain(&READ_ONLY_HOME_ENTRIES)
+        .map(|name| spec.codex_home.join(name))
+        .chain([spec.codex_home.clone(), spec.worktree.clone()])
+        .collect();
+    rules.push_str(&rule("deny file-write*", "literal", &fixed)?);
     Ok(rules)
 }
 
@@ -162,8 +212,8 @@ fn network_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
     Ok(rules)
 }
 
-/// The refusals [`profile_with`] documents; returns the writable sessions path.
-fn validate(spec: &SeatbeltBoundarySpec) -> Result<PathBuf> {
+/// The refusals [`profile_with`] documents.
+fn validate(spec: &SeatbeltBoundarySpec) -> Result<()> {
     let named = [
         ("worktree", &spec.worktree),
         ("temp directory", &spec.tmp),
@@ -174,6 +224,7 @@ fn validate(spec: &SeatbeltBoundarySpec) -> Result<PathBuf> {
     }
     let sessions = spec.codex_home.join(SESSIONS);
     canonical_dir("Codex sessions directory", &sessions)?;
+    let writable = [&spec.worktree, &spec.tmp, &spec.codex_home];
     for (index, (what, path)) in named.iter().enumerate() {
         for (other, other_path) in &named[index + 1..] {
             if overlaps(path, other_path) {
@@ -185,7 +236,6 @@ fn validate(spec: &SeatbeltBoundarySpec) -> Result<PathBuf> {
             }
         }
     }
-    let writable = [&spec.worktree, &spec.tmp, &sessions];
     refuse_covering("protected", &spec.protected, &writable)?;
     refuse_covering("hidden", &spec.hidden, &writable)?;
     refuse_writable_socket(&spec.proxy_socket, &writable)?;
@@ -197,7 +247,7 @@ fn validate(spec: &SeatbeltBoundarySpec) -> Result<PathBuf> {
     for path in roots {
         anyhow::ensure!(path.is_absolute(), "{} is not absolute", path.display());
     }
-    Ok(sessions)
+    Ok(())
 }
 
 /// Refuses a proxy socket that, in any spelling or at its target, lies below

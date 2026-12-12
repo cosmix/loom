@@ -297,15 +297,29 @@ fn fixture() -> (tempfile::TempDir, PathBuf, SeatbeltBoundarySpec) {
 }
 
 /// Paths no write may reach: the protected paths and what they hold, the
-/// Codex home outside `sessions`, the read roots and everything else.
+/// fixed entries of the Codex home, the Codex home and worktree nodes (so
+/// neither is renamed away), the read roots and everything else.
 fn denied_writes(spec: &SeatbeltBoundarySpec, root: &Path) -> Vec<PathBuf> {
     let mut denied: Vec<PathBuf> = spec
         .protected
         .iter()
         .flat_map(|path| [path.clone(), path.join("x"), path.join("config")])
         .collect();
-    denied.extend(["auth.json", "config.toml", "AGENTS.md"].map(|name| spec.codex_home.join(name)));
+    let fixed = [
+        "auth.json",
+        "auth.json.lock",
+        "auth.lock",
+        "config.toml",
+        "AGENTS.md",
+        "AGENTS.override.md",
+        "hooks.json",
+        "rules",
+        "agents",
+    ];
+    denied.extend(fixed.map(|name| spec.codex_home.join(name)));
     denied.extend([
+        spec.codex_home.clone(),
+        spec.worktree.clone(),
         root.join("x"),
         root.join("worktree-extra/x"),
         root.join("toolchain/x"),
@@ -327,7 +341,7 @@ fn expect(rules: &[Rule], text: &str, op: &str, target: Target, granted: bool) {
 }
 
 #[test]
-fn writes_reach_only_the_worktree_tmp_and_codex_sessions() {
+fn writes_reach_only_the_worktree_tmp_and_private_codex_home() {
     let (_dir, root, spec) = &fixture();
     let text = profile(spec).expect("the profile renders for a sound spec");
     let rules = rules(&text);
@@ -341,6 +355,10 @@ fn writes_reach_only_the_worktree_tmp_and_codex_sessions() {
         spec.tmp.join("x"),
         spec.codex_home.join("sessions/x"),
         spec.codex_home.join("sessions/2026/11/x"),
+        spec.codex_home.join("state_5.sqlite"),
+        spec.codex_home.join("state_5.sqlite-wal"),
+        spec.codex_home.join("state_5.sqlite-shm"),
+        spec.codex_home.join("tmp/arg0-macos/x"),
     ];
     for path in &allowed {
         for op in WRITES {

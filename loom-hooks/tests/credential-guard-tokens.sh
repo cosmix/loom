@@ -6,7 +6,7 @@ set -euo pipefail
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/credential-guard.sh"
 FAILED=0
 
-TMPROOT=$(mktemp -d)
+TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMPROOT"' EXIT
 
 # A main repo holding the real token file, and a worktree reaching it the way

@@ -31,6 +31,7 @@ pub(crate) use brief::{
 };
 #[cfg(test)]
 pub(crate) use codex::format_codex_implementers_section;
+pub(super) use codex::log_codex_lane_warning;
 
 // Re-export for external use
 pub(super) use dependency_section::format_dependency_sections;

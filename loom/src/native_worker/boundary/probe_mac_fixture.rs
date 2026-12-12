@@ -43,8 +43,6 @@ pub(super) struct Fixture {
     cache: StageCache,
     proxy_socket: PathBuf,
     loom_program: PathBuf,
-    /// Held so the proxy socket path exists for the probe's life.
-    _proxy: UnixListener,
     /// Removed last, after every other field is dropped.
     _scratch: tempfile::TempDir,
 }
@@ -59,6 +57,16 @@ fn private_dir(path: &Path) -> Result<(), String> {
 
 fn write_file(path: &Path, body: &str) -> Result<(), String> {
     std::fs::write(path, body).map_err(|error| format!("probe scratch {}: {error}", path.display()))
+}
+
+/// A proxy socket bound, then closed: the file stays and every tunnel to it
+/// is refused at once. A listener that never accepts holds each request until
+/// Codex's own 10 s timeout, which its model-list refresh at `thread/start`
+/// waits out.
+fn refused_socket(path: &Path) -> Result<PathBuf, String> {
+    UnixListener::bind(path)
+        .map_err(|error| format!("probe proxy socket {}: {error}", path.display()))?;
+    Ok(path.to_path_buf())
 }
 
 impl Fixture {
@@ -81,9 +89,7 @@ impl Fixture {
         }
         write_file(&codex_home.join("auth.json"), FIXTURE_AUTH)?;
         write_file(&host_home.join("secret"), "not for the boundary\n")?;
-        let proxy_socket = socket_dir.join("p.sock");
-        let proxy = UnixListener::bind(&proxy_socket)
-            .map_err(|error| format!("probe proxy socket {}: {error}", proxy_socket.display()))?;
+        let proxy_socket = refused_socket(&socket_dir.join("p.sock"))?;
         let cache = StageCache::resolve(
             &root.join("repo"),
             FIXTURE_STAGE,
@@ -107,7 +113,6 @@ impl Fixture {
             cache_root,
             proxy_socket,
             loom_program,
-            _proxy: proxy,
             _scratch: scratch,
         })
     }

@@ -6,8 +6,10 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::scheduling_report::{self, BlockReason, BlockedStage, SchedulingReport};
 use crate::orchestrator::signals::DependencyStatus;
+use crate::orchestrator::tick::Phase;
 
 use super::lifecycle_snapshot::StageSnapshot;
 use super::session_adoption::AdoptionResult;
@@ -66,7 +68,11 @@ impl Orchestrator {
         // Stable order so the dashboards do not reshuffle between frames.
         blocked.sort_by(|a, b| a.stage_id.cmp(&b.stage_id));
 
-        scheduling_report::write(&self.config.work_dir, &SchedulingReport { blocked });
+        let report = SchedulingReport {
+            blocked,
+            codex_lane_unavailable: self.codex_lane_note.clone(),
+        };
+        scheduling_report::write(&self.config.work_dir, &report);
     }
 
     /// Clear a launched stage's scheduling bookkeeping and republish the
@@ -106,6 +112,7 @@ impl Orchestrator {
         let snapshot = self.stage_snapshot()?;
         let ready_ids = snapshot.ready_ids();
         self.project_ready_dependencies(&snapshot, &ready_ids);
+        self.refresh_codex_lane_note(&snapshot);
         self.spawn_blocks.clear();
         let now = Utc::now();
         let mut started = 0;
@@ -138,16 +145,33 @@ impl Orchestrator {
             }
         }
 
-        // Drop bookkeeping for stages that are no longer ready (started,
-        // completed, blocked, or re-parked) so "queued for X" never counts
-        // time from a previous life.
-        let ready_id_set: HashSet<&str> = ready_ids.iter().map(String::as_str).collect();
-        self.queued_since
-            .retain(|id, _| ready_id_set.contains(id.as_str()));
-
+        self.forget_unready(&ready_ids);
         self.publish_scheduling_report();
 
         Ok(started)
+    }
+
+    /// Recompute the codex lane note. The first lane check runs the sandbox
+    /// qualification probe, so the tick is kept fresh while it runs.
+    fn refresh_codex_lane_note(&mut self, snapshot: &StageSnapshot) {
+        let stages = snapshot.records.values().map(|(stage, _)| stage);
+        let work_dir = self.config.work_dir.clone();
+        self.codex_lane_note = busy::while_busy(
+            &work_dir,
+            Phase::Spawning,
+            BusyOp::CodexLaneProbe,
+            "codex",
+            || scheduling_report::codex_lane_note(stages, crate::codex::codex_lane),
+        );
+    }
+
+    /// Drop bookkeeping for stages that are no longer ready (started,
+    /// completed, blocked, or re-parked) so "queued for X" never counts
+    /// time from a previous life.
+    fn forget_unready(&mut self, ready_ids: &[String]) {
+        let ready_id_set: HashSet<&str> = ready_ids.iter().map(String::as_str).collect();
+        self.queued_since
+            .retain(|id, _| ready_id_set.contains(id.as_str()));
     }
 
     /// Process a single ready stage.

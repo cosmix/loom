@@ -12,7 +12,7 @@ set -euo pipefail
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/credential-guard.sh"
 FAILED=0
 
-TMPROOT=$(mktemp -d)
+TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMPROOT"' EXIT
 
 # A main repo whose state root holds a transcript, one handoff, and a sibling
@@ -52,15 +52,15 @@ done
 # check <name> <expected exit> <project dir> <payload> [VAR=value ...]
 # The hook runs with <project dir> as its working directory. The extra
 # assignments are the session's loom identity; none means the operator's own
-# session.
+# session. A CLAUDE_PROJECT_DIR among them overrides <project dir> for the hook.
 check() {
 	local name="$1" expected="$2" project_dir="$3" payload="$4"
 	shift 4
 	local status=0
 	(
 		cd "$project_dir"
-		env -u LOOM_SESSION_ID -u LOOM_STAGE_ID -u LOOM_WORK_DIR "$@" \
-			CLAUDE_PROJECT_DIR="$project_dir" bash "$HOOK" <<<"$payload" >/dev/null 2>&1
+		env -u LOOM_SESSION_ID -u LOOM_STAGE_ID -u LOOM_WORK_DIR \
+			CLAUDE_PROJECT_DIR="$project_dir" "$@" bash "$HOOK" <<<"$payload" >/dev/null 2>&1
 	) || status=$?
 	if [[ "$status" -eq "$expected" ]]; then
 		echo "PASS: $name"
@@ -74,8 +74,20 @@ file_payload() {
 	printf '{"tool_name":"%s","tool_input":{"file_path":"%s"}}' "$1" "$2"
 }
 
+# cwd_field [cwd] - The payload's top-level `cwd` member, or nothing.
+cwd_field() {
+	if [[ -n "${1:-}" ]]; then
+		printf ',"cwd":"%s"' "$1"
+	fi
+}
+
 search_payload() {
-	printf '{"tool_name":"%s","tool_input":{"pattern":"stage","path":"%s"}}' "$1" "$2"
+	printf '{"tool_name":"%s","tool_input":{"pattern":"stage","path":"%s"}%s}' "$1" "$2" "$(cwd_field "${3:-}")"
+}
+
+# pathless_payload <tool> <pattern> [cwd] - A Grep or Glob with no search root.
+pathless_payload() {
+	printf '{"tool_name":"%s","tool_input":{"pattern":"%s"}%s}' "$1" "$2" "$(cwd_field "${3:-}")"
 }
 
 # A Grep with a glob filter, and a Glob with a pattern and no search root.
@@ -84,11 +96,11 @@ grep_glob_payload() {
 }
 
 glob_pattern_payload() {
-	printf '{"tool_name":"Glob","tool_input":{"pattern":"%s"}}' "$1"
+	printf '{"tool_name":"Glob","tool_input":{"pattern":"%s"}%s}' "$1" "$(cwd_field "${2:-}")"
 }
 
 glob_pattern_path_payload() {
-	printf '{"tool_name":"Glob","tool_input":{"pattern":"%s","path":"%s"}}' "$1" "$2"
+	printf '{"tool_name":"Glob","tool_input":{"pattern":"%s","path":"%s"}%s}' "$1" "$2" "$(cwd_field "${3:-}")"
 }
 
 STAGE=(LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$MAIN/.loom/work")
@@ -187,6 +199,101 @@ check "stage: Glob with a relative pattern from the repo root still runs" \
 	0 "$MAIN" "$(glob_pattern_path_payload '**/*.md' "$MAIN")" "${STAGE[@]}"
 check "stage: Glob with an absolute pattern below a directory beside the state root still runs" \
 	0 "$MAIN" "$(glob_pattern_path_payload "$MAIN/src/*.rs" "$MAIN/src")" "${STAGE[@]}"
+
+# The payload `cwd` is the search root of a call with no path: a checkout-rooted
+# session that ran `cd .loom/work` searches the state root even though the hook
+# process, like CLAUDE_PROJECT_DIR, stays at the repo root.
+for tool in Grep Glob; do
+	check "stage: $tool with no path and cwd at the state root is blocked" \
+		2 "$MAIN" "$(pathless_payload "$tool" '*' "$MAIN/.loom/work")" "${STAGE[@]}"
+	check "stage: $tool with no path and cwd at the repo root still runs" \
+		0 "$MAIN" "$(pathless_payload "$tool" '*' "$MAIN")" "${STAGE[@]}"
+	check "stage: $tool with no path and cwd at a state-root subdirectory still runs" \
+		0 "$MAIN" "$(pathless_payload "$tool" '*' "$MAIN/.loom/work/memory")" "${STAGE[@]}"
+done
+check "stage: Grep with a relative path resolves against the payload cwd" \
+	2 "$MAIN" "$(search_payload Grep work "$MAIN/.loom")" "${STAGE[@]}"
+check "stage: a relative cwd falls back to the hook's directory" \
+	0 "$MAIN" "$(pathless_payload Grep '*' .loom/work)" "${STAGE[@]}"
+
+# A relative Glob pattern that names a state-root secret reaches it from a root
+# above the state root; a neutral pattern relies on .gitignore pruning `.loom`.
+for pattern in '**/*.terminal' '*.token' '*attestation.key' '*.{rs,terminal}' '**/terminal-history/*' \
+	'{src,.loom}/**' '*.TOKEN' '*.toke[n]' 'admin.token{x,}'; do
+	check "stage: Glob $pattern from the repo root is blocked" \
+		2 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN" "$MAIN")" "${STAGE[@]}"
+	check "operator: Glob $pattern from the repo root is allowed" \
+		0 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN" "$MAIN")"
+done
+for pattern in '**/*.rs' '**/*' '*' '*.{rs,md}' '**/'; do
+	check "stage: Glob $pattern from the repo root still runs" \
+		0 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN" "$MAIN")" "${STAGE[@]}"
+done
+check "stage: Glob with no path and *.token, cwd at the repo root, is blocked" \
+	2 "$MAIN" "$(glob_pattern_payload '*.token' "$MAIN")" "${STAGE[@]}"
+check "stage: Glob of a brace group past 32 alternatives is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload "*.{$(printf 'e%d,' $(seq 1 32))e33}" "$MAIN")" "${STAGE[@]}"
+check "stage: Glob of a brace group of 32 neutral alternatives still runs" \
+	0 "$MAIN" "$(glob_pattern_path_payload "*.{$(printf 'e%d,' $(seq 1 31))e32}" "$MAIN")" "${STAGE[@]}"
+check "stage: Glob of two brace groups is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '{a,*}.{token,x}' "$MAIN")" "${STAGE[@]}"
+check "stage: Grep of the repo root with glob *.token is blocked" \
+	2 "$MAIN" "$(grep_glob_payload "$MAIN" '*.token')" "${STAGE[@]}"
+check "stage: Glob of ../*.token from a state-root subdirectory is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '../*.token' "$MAIN/.loom/work/memory")" "${STAGE[@]}"
+check "stage: Glob of ../memory/*.md from a state-root subdirectory is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '../memory/*.md' "$MAIN/.loom/work/memory")" "${STAGE[@]}"
+check "stage: Glob of *.md from a state-root subdirectory still runs" \
+	0 "$MAIN" "$(glob_pattern_path_payload '*.md' "$MAIN/.loom/work/memory")" "${STAGE[@]}"
+# An absolute or ".." pattern escapes a search root beside the state root.
+check "stage: Glob of ../.loom/work/*.token from a directory beside the state root is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '../.loom/work/*.token' "$MAIN/src")" "${STAGE[@]}"
+check "stage: Glob of an absolute pattern into the state root from beside it is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload "$MAIN/.loom/work/*" "$MAIN/src")" "${STAGE[@]}"
+check "stage: Glob of an absolute pattern naming a token file from beside it is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload "$MAIN/.loom/work/admin.token" "$MAIN/src")" "${STAGE[@]}"
+# Bash 3.2 brace-expands a literal group inside "$(...)", so the pattern is a variable.
+brace_pattern="$MAIN/{src,.loom}/work/*"
+check "stage: Glob of an absolute brace pattern above the state root from beside it is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload "$brace_pattern" "$MAIN/src")" "${STAGE[@]}"
+check "stage: Glob of an absolute pattern into a state-root subdirectory from beside it still runs" \
+	0 "$MAIN" "$(glob_pattern_path_payload "$MAIN/.loom/work/handoffs/*.md" "$MAIN/src")" "${STAGE[@]}"
+check "stage: Glob of ../src/*.rs from a directory beside the state root still runs" \
+	0 "$MAIN" "$(glob_pattern_path_payload '../src/*.rs' "$MAIN/src")" "${STAGE[@]}"
+
+# Every brace alternative is judged whole, so a `/` inside the group hides
+# nothing; names are matched without case; an extglob form is not parsed and so
+# counts as reaching a secret, as does a trailing slash's last component.
+for pattern in '**/{x,*/*.terminal}' '**/{x/*.token,y}' '{**/*.terminal,x}' '{x,{y,*.token}}' \
+	'*.token/' '{x,*.terminal/}' '.LOOM/**' '.LOOM/WORK/TERMINAL-HISTORY/*' '{x,.Loom/**}' \
+	'\\.loom/**' '@(.loom)/**' '*.+(token)' '!(a.rs)' 'admin.*(token)' '?(x).token'; do
+	check "stage: Glob $pattern from the repo root is blocked" \
+		2 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN" "$MAIN")" "${STAGE[@]}"
+done
+for pattern in 'src/{a,b}/*.rs' '{src/*.rs,docs/*.md}' 'src/app/(auth)/*.rs'; do
+	check "stage: Glob $pattern from the repo root still runs" \
+		0 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN" "$MAIN")" "${STAGE[@]}"
+done
+# A ".." pattern is joined onto the root both as spelled and as resolved: the two
+# differ when the root is a symlink.
+# Both far enough from the checkout that the other reading stays clear of it.
+mkdir -p "$TMPROOT/elsewhere/deep/outside"
+ln -s "$TMPROOT/elsewhere/deep/outside" "$MAIN/link"
+ln -s "$MAIN/src" "$TMPROOT/elsewhere/deep/src-link"
+check "stage: Glob of a .. pattern from a symlink leaving the checkout, lexical reading, is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '../.lo?m/work/terminal-history/*' "$MAIN/link")" "${STAGE[@]}"
+check "stage: Glob of a .. pattern from a symlink into the checkout, physical reading, is blocked" \
+	2 "$MAIN" "$(glob_pattern_path_payload '../.lo?m/work/*' "$TMPROOT/elsewhere/deep/src-link")" "${STAGE[@]}"
+for pattern in '{..,x}/.lo?m/work/*' '{../.lo?m/work/*,x}' "$MAIN/@(.loom)/work/*"; do
+	check "stage: Glob of $pattern from beside the state root is blocked" \
+		2 "$MAIN" "$(glob_pattern_path_payload "$pattern" "$MAIN/src")" "${STAGE[@]}"
+done
+
+# CLAUDE_PROJECT_DIR is never the root of a search with no path.
+for tool in Grep Glob; do
+	check "stage: $tool with no path or cwd ignores a CLAUDE_PROJECT_DIR at the state root" \
+		0 "$MAIN" "$(pathless_payload "$tool" '*')" "${STAGE[@]}" "CLAUDE_PROJECT_DIR=$MAIN/.loom/work"
+done
 
 check "symlinked state root: Read of a transcript is blocked" \
 	2 "$SYMLINKED_WORKTREE" "$(file_payload Read "$SYMLINKED_WORKTREE/.loom/work/terminal-history/session-a.terminal")" \
