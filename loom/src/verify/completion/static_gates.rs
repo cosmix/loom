@@ -45,10 +45,15 @@ pub(crate) fn run_static(
     })?;
     let mut failed = 0;
     let mut notes = Vec::new();
-    run_gates(checks, (root, &base), &mut notes, &mut |label, checked| {
-        failed += usize::from(checked.is_err());
-        sink(label, checked)
-    })?;
+    run_gates(
+        checks,
+        (root, &repo_root, &base),
+        &mut notes,
+        &mut |label, checked| {
+            failed += usize::from(checked.is_err());
+            sink(label, checked)
+        },
+    )?;
     if !checks.daemon_gates && gate::covers(checks.stage) {
         notes.push(review_note(checks, root, &base));
     }
@@ -65,12 +70,12 @@ pub(crate) fn ensure_clean(outcome: &StaticOutcome) -> Result<()> {
 
 fn run_gates(
     checks: &VerificationChecks<'_>,
-    (root, base): (&Path, &str),
+    (root, repo_root, base): (&Path, &Path, &str),
     notes: &mut Vec<String>,
     sink: &mut CheckSink<'_>,
 ) -> Result<()> {
     let (stage, work_dir) = (checks.stage, checks.work_dir);
-    sink("knowledge", knowledge::check(root, base))?;
+    sink("knowledge", knowledge::check(root, repo_root, base, stage))?;
     let definition = plan::load_optional(checks.stage_id, work_dir, checks.expected_policy)?;
     if let Some(goal) = definition.as_ref().filter(|goal| goal.has_checks()) {
         sink("goal-backward", goal_gate(checks, goal, notes))?;

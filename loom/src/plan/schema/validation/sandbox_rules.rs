@@ -2,11 +2,14 @@
 
 use std::path::Path;
 
+use super::super::detect_stage_type;
 use super::super::types::{
-    FilesystemConfig, LoomMetadata, NetworkConfig, SandboxConfig, StageSandboxConfig,
-    ValidationError,
+    FilesystemConfig, LoomMetadata, NetworkConfig, SandboxConfig, StageDefinition,
+    StageSandboxConfig, ValidationError,
 };
 use crate::fs::docs_root::DocsRoot;
+use crate::models::session::SessionType;
+use crate::sandbox::{at_or_beneath, knowledge_access, KnowledgeAccess};
 
 /// Reject commands listed in `excluded_commands`: command-prefix exclusions run
 /// outside the host sandbox and cannot safely authorize extensible executors,
@@ -70,7 +73,8 @@ fn validate_domain_pattern(domain: &str) -> Result<(), String> {
     }
 }
 
-/// Validate filesystem configuration
+/// Validate filesystem configuration: every list holds valid globs, and no
+/// `deny_read` entry relies on a `../` path that session settings drop.
 fn validate_filesystem_config(
     filesystem: &FilesystemConfig,
     errors: &mut Vec<ValidationError>,
@@ -90,9 +94,19 @@ fn validate_filesystem_config(
             }
         }
     }
+    for entry in filesystem.deny_read.iter().filter(|e| e.contains("../")) {
+        errors.push(ValidationError {
+            message: format!(
+                "deny_read entry `{entry}` contains ../; session settings drop such entries \
+                 (sandbox/settings/policy.rs deny_read_patterns), so it would deny nothing"
+            ),
+            stage_id: stage_id.map(str::to_string),
+        });
+    }
 }
 
-/// Validate network configuration
+/// Validate network configuration: domain patterns, and each `web_tools`
+/// opt-in against this section's own domain lists.
 fn validate_network_config(
     network: &NetworkConfig,
     errors: &mut Vec<ValidationError>,
@@ -111,6 +125,15 @@ fn validate_network_config(
             }
         }
     }
+    errors.extend(
+        network
+            .web_tool_errors()
+            .into_iter()
+            .map(|message| ValidationError {
+                message,
+                stage_id: stage_id.map(str::to_string),
+            }),
+    );
 }
 
 /// Validate sandbox configuration at plan level
@@ -184,24 +207,27 @@ pub fn check_sandbox_recommendations(
     warnings
 }
 
-/// Warn about every `<docs root>/loom/knowledge` `deny_write` entry in the plan, at
-/// plan level and in each stage's own override.
+/// Warn about every `<docs root>/loom/knowledge` `deny_write` entry that
+/// sessions holding the knowledge write grant ignore.
 ///
-/// Such an entry is always ignored: loom grants write access to that
-/// directory unconditionally (`sandbox::config::merge_config` via
-/// `apply_knowledge_write_grant`), because every stage records knowledge
-/// through `loom knowledge update`, a Bash subprocess that runs INSIDE the
-/// sandbox. The entry can never take effect, so this is a warning rather
-/// than a hard error — plans written before that default changed still carry
-/// it, and they must keep verifying.
+/// `sandbox::config::apply_knowledge_access` decides the directory per
+/// session: knowledge and knowledge-distill stage sessions and merge sessions
+/// get the write grant, which drops an authored knowledge deny; every other
+/// session is denied the directory already. A stage-level entry warns only on
+/// a stage that holds the grant; a plan-level entry warns only when the plan
+/// has at least one such stage. Merge sessions are not counted: every plan
+/// merges, so they alone would make the plan-level warning unconditional.
 fn warn_ignored_knowledge_denies(
     metadata: &LoomMetadata,
     docs: &DocsRoot,
     warnings: &mut Vec<String>,
 ) {
-    let denies = &metadata.loom.sandbox.filesystem.deny_write;
-    warn_knowledge_deny_write(denies, None, docs, warnings);
-    for stage in &metadata.loom.stages {
+    let stages = &metadata.loom.stages;
+    if stages.iter().any(holds_knowledge_grant) {
+        let denies = &metadata.loom.sandbox.filesystem.deny_write;
+        warn_knowledge_deny_write(denies, None, docs, warnings);
+    }
+    for stage in stages.iter().filter(|stage| holds_knowledge_grant(stage)) {
         let Some(filesystem) = stage.sandbox.filesystem.as_ref() else {
             continue;
         };
@@ -214,11 +240,16 @@ fn warn_ignored_knowledge_denies(
     }
 }
 
+/// Whether `stage`'s sessions write the knowledge directory.
+fn holds_knowledge_grant(stage: &StageDefinition) -> bool {
+    knowledge_access(detect_stage_type(stage), SessionType::Stage) == KnowledgeAccess::Write
+}
+
 /// Push one warning per `<docs root>/loom/knowledge`-prefixed entry in `deny_write`.
 ///
 /// `stage_id` names the owning stage for a stage-level `deny_write` list, or
-/// `None` for the plan-level one — see the call sites in
-/// `check_sandbox_recommendations` for why the entry is always a no-op.
+/// `None` for the plan-level one. The caller has already decided that the
+/// scope holds the knowledge write grant (`warn_ignored_knowledge_denies`).
 fn warn_knowledge_deny_write(
     deny_write: &[String],
     stage_id: Option<&str>,
@@ -227,7 +258,7 @@ fn warn_knowledge_deny_write(
 ) {
     let knowledge = docs.knowledge().display().to_string();
     for entry in deny_write {
-        if !entry.trim().starts_with(&knowledge) {
+        if !at_or_beneath(entry, &knowledge) {
             continue;
         }
         let scope = match stage_id {
@@ -235,9 +266,13 @@ fn warn_knowledge_deny_write(
             None => "plan-level sandbox".to_string(),
         };
         warnings.push(format!(
-            "Warning: {scope} deny_write entry '{entry}' is ignored: loom always grants write \
-             access to {knowledge}/** because stages record knowledge through `loom \
-             knowledge update`, which runs inside the sandbox. Remove the entry."
+            "Warning: {scope} deny_write entry '{entry}' is ignored for knowledge and \
+             knowledge-distill stages and for merge sessions: they write {knowledge}/** \
+             through loom knowledge. Every other session is already denied that directory, \
+             so the entry only matters there as a duplicate."
         ));
     }
 }
+
+#[cfg(test)]
+mod web_tools_contract_tests;

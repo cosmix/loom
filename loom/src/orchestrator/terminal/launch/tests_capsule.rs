@@ -276,9 +276,10 @@ const SHARED_DENY_WRITE: &str =
     ~/.claude/hooks ~/.claude/settings.json ~/.claude/CLAUDE.md ~/.claude.json ~/.loom \
     ~/.claude/projects ~/.claude/agents ~/.claude/skills ~/.claude/commands \
     ~/.claude/loom-skill-catalog ~/.claude/plugins ~/.codex/hooks ~/.codex/hooks.json \
-    ~/.codex/config.toml ~/.codex/AGENTS.md ~/.codex/loom-skill-catalog ~/.codex/prompts";
+    ~/.codex/config.toml ~/.codex/AGENTS.md ~/.codex/loom-skill-catalog ~/.codex/prompts \
+    doc/loom/knowledge";
 const TOOL_DENIES: &str =
-    "LSP RemoteTrigger CronCreate PushNotification Monitor PowerShell Workflow";
+    "LSP RemoteTrigger CronCreate PushNotification Monitor PowerShell Workflow WebFetch WebSearch";
 const SHARED_EDIT_DENIES: &str = "Edit(/{R}/.loom/**) Edit(.loom/**) \
     Edit(/{R}/.git/hooks/**) Edit(/{R}/.git/config) Edit(/{R}/.git/config.worktree) Edit(/{H}/**) Edit(~/.claude/hooks/**) \
     Edit(~/.claude/settings.json) Edit(~/.claude/CLAUDE.md) Edit(~/.claude.json) \
@@ -286,7 +287,8 @@ const SHARED_EDIT_DENIES: &str = "Edit(/{R}/.loom/**) Edit(.loom/**) \
     Edit(~/.claude/skills/**) Edit(~/.claude/commands/**) \
     Edit(~/.claude/loom-skill-catalog/**) Edit(~/.claude/plugins/**) \
     Edit(~/.codex/hooks/**) Edit(~/.codex/hooks.json) Edit(~/.codex/config.toml) \
-    Edit(~/.codex/AGENTS.md) Edit(~/.codex/loom-skill-catalog/**) Edit(~/.codex/prompts/**)";
+    Edit(~/.codex/AGENTS.md) Edit(~/.codex/loom-skill-catalog/**) Edit(~/.codex/prompts/**) \
+    Edit(doc/loom/knowledge/**)";
 
 /// `[denyWrite, Edit]` for each skill directory loom installs into `~/.codex/skills`.
 fn codex_skill_denies() -> [BTreeSet<String>; 2] {

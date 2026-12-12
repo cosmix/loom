@@ -6,6 +6,7 @@ mod check_lines;
 pub mod context;
 mod context_render;
 pub mod eval;
+mod grant_hint;
 pub mod sync;
 pub mod telemetry;
 
@@ -60,9 +61,9 @@ fn open_knowledge_dir() -> Result<KnowledgeDir> {
 
 pub fn update(file: String, content: Option<String>) -> Result<()> {
     let content = resolve_content(content)?;
-    let knowledge = open_knowledge_dir()?;
+    let knowledge = grant_hint::explaining(open_knowledge_dir())?;
     let target = KnowledgeTarget::parse(&file)?;
-    knowledge.append_target(&target, &content)?;
+    grant_hint::explaining(knowledge.append_target(&target, &content))?;
 
     println!(
         "{} Appended to {}",
@@ -133,9 +134,10 @@ pub fn replace_section(file: String, heading: String, content: Option<String>) -
         bail!("Replacement content cannot be empty (the heading line alone is not a section body)");
     }
 
-    let knowledge = open_knowledge_dir()?;
+    let knowledge = grant_hint::explaining(open_knowledge_dir())?;
     let target = KnowledgeTarget::parse(&file)?;
-    let outcome = knowledge.replace_section_target(&target, &heading, &content)?;
+    let outcome =
+        grant_hint::explaining(knowledge.replace_section_target(&target, &heading, &content))?;
 
     match outcome {
         SectionOutcome::Replaced { level } => {
@@ -164,9 +166,9 @@ pub fn replace_section(file: String, heading: String, content: Option<String>) -
 /// append fallback: a typo must not look like a successful removal.
 pub fn delete_section(file: String, heading: String) -> Result<()> {
     let heading = normalize_heading(&heading)?;
-    let knowledge = open_knowledge_dir()?;
+    let knowledge = grant_hint::explaining(open_knowledge_dir())?;
     let target = KnowledgeTarget::parse(&file)?;
-    let level = knowledge.delete_section_target(&target, &heading)?;
+    let level = grant_hint::explaining(knowledge.delete_section_target(&target, &heading))?;
     println!(
         "{} Deleted \"{} {heading}\" from {}",
         "✓".green().bold(),

@@ -25,6 +25,7 @@ pub(crate) use failure::CompletionFailure;
 pub(crate) mod guidance;
 pub(crate) mod knowledge;
 pub(crate) mod knowledge_baseline;
+mod knowledge_scope;
 pub(crate) mod resolved;
 pub(crate) mod static_gates;
 
@@ -34,6 +35,9 @@ mod cache_policy_tests;
 mod failure_contract_tests;
 #[cfg(test)]
 mod vouch_slot_tests;
+
+#[cfg(test)]
+mod knowledge_contract_tests;
 
 pub(crate) struct VerificationChecks<'a> {
     pub stage: &'a Stage,
@@ -126,7 +130,10 @@ pub(crate) fn run_checks_with(
         .context("completion repository is unavailable")?;
     let base_branch = crate::fs::resolve_target_branch_from_config(checks.work_dir, &repo_root)?;
     if let Some(root) = checks.worktree_root {
-        sink("knowledge", knowledge::check(root, &base_branch))?;
+        sink(
+            "knowledge",
+            knowledge::check(root, &repo_root, &base_branch, checks.stage),
+        )?;
     }
     let definition = plan::load_optional(checks.stage_id, checks.work_dir, checks.expected_policy)?;
     if let Some(goal) = definition.as_ref().filter(|goal| goal.has_checks()) {

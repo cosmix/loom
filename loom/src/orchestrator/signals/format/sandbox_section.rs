@@ -42,7 +42,7 @@ fn append_deny_read(content: &mut String, deny_read: &[String]) {
     let inherits_defaults = defaults.iter().all(|path| deny_read.contains(path));
     content.push_str("**Cannot Read:**\n");
     if inherits_defaults {
-        content.push_str("- the default credential, state-root secret and worktree-escape paths\n");
+        content.push_str("- the default credential and state-root secret paths\n");
     }
     for path in deny_read {
         if !inherits_defaults || !defaults.contains(path) {
@@ -115,7 +115,7 @@ fn format_unix_socket_note(allowed: bool) -> String {
     }
     // Every stage pays this text (`tests_size.rs` caps the floor): keep it short.
     "**Unix sockets:** none can be created (`Operation not permitted`, any path): postgres, \
-     SeaweedFS filer/s3, Chrome, tmux, docker, sccache. Use TCP instead (postgres \
+     SeaweedFS filer/s3, Chrome, tmux, docker, sccache. Use TCP (postgres \
      `-c unix_socket_directories=''`). A criterion needing one goes last: do the rest, then \
      dispute it with `loom stage dispute-criteria <stage-id> --criterion-index <n>`.\n\n"
         .to_string()

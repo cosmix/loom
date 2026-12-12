@@ -17,7 +17,7 @@ pub enum StageType {
     /// Can use both `loom memory` and `loom knowledge` commands
     Knowledge,
     /// Integration verification stage (e.g., integration-verify)
-    /// Can use `loom memory` and `loom knowledge` (for curating memories)
+    /// Can use `loom memory`; its sandbox denies the knowledge directory and completion rejects a diff that touches it (curation belongs to knowledge-distill)
     IntegrationVerify,
     /// Knowledge distillation stage (runs after integration-verify)
     /// Reads all stage memories and curates into permanent knowledge.

@@ -93,7 +93,7 @@ fn summary_inherits_plan_and_respects_network_override() {
     let mut stage = stage_with_sandbox(StageSandboxConfig::default());
     let summary = build_sandbox_summary(&stage, &work);
     assert_eq!(summary.deny_read, ["secret/**"]);
-    assert_eq!(summary.deny_write, ["protected/**"]);
+    assert_eq!(summary.deny_write, ["protected/**", "doc/loom/knowledge"]);
     assert_eq!(summary.allow_write, ["output/**"]);
     assert_eq!(summary.allowed_domains, [domain]);
     assert_eq!(summary.excluded_commands, ["tool"]);

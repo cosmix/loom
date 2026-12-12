@@ -1,6 +1,7 @@
 //! Tests for sandbox configuration and path validation.
 
 use super::*;
+use crate::models::session::SessionType;
 
 #[test]
 fn test_expand_tilde() {
@@ -151,7 +152,7 @@ fn test_merge_config_grants_the_knowledge_dir_of_a_docs_root() {
     let merged = merge_config(
         &plan,
         &StageSandboxConfig::default(),
-        StageType::Standard,
+        StageType::Knowledge,
         &root,
     );
 
@@ -193,13 +194,78 @@ fn test_merge_config_integration_verify_stage() {
         &DocsRoot::default(),
     );
 
-    // Same grant applies to every stage type, including IntegrationVerify:
-    // `loom knowledge update` runs inside the sandbox regardless of stage
-    // type, so it needs the write grant regardless of stage type too.
+    // An IntegrationVerify session only records memories: no grant, and the
+    // directory itself is denied.
+    assert!(!merged
+        .filesystem
+        .allow_write
+        .contains(&"doc/loom/knowledge/**".to_string()));
+    assert_eq!(knowledge_denies(&merged), ["doc/loom/knowledge"]);
+}
+
+/// The `deny_write` entries naming a knowledge directory.
+fn knowledge_denies(merged: &MergedSandboxConfig) -> Vec<&str> {
+    merged
+        .filesystem
+        .deny_write
+        .iter()
+        .map(String::as_str)
+        .filter(|path| path.contains("loom/knowledge"))
+        .collect()
+}
+
+#[test]
+fn a_merge_session_of_a_standard_stage_holds_the_knowledge_grant() {
+    let merged = merge_config_for(
+        &SandboxConfig::default(),
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        SessionType::Merge,
+        &DocsRoot::default(),
+    );
+
     assert!(merged
         .filesystem
         .allow_write
         .contains(&"doc/loom/knowledge/**".to_string()));
+    assert!(knowledge_denies(&merged).is_empty());
+}
+
+#[test]
+fn a_standard_stage_denies_the_knowledge_dir_of_a_docs_root() {
+    let merged = merge_config(
+        &SandboxConfig::default(),
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        &DocsRoot::parse("docs").unwrap(),
+    );
+
+    assert_eq!(knowledge_denies(&merged), ["docs/loom/knowledge"]);
+}
+
+/// The merged `deny_write` of a `Standard` stage under a plan denying `entry`.
+fn deny_write_with_authored(entry: &str) -> Vec<String> {
+    let mut plan = SandboxConfig::default();
+    plan.filesystem.deny_write = vec![entry.to_string()];
+    let stage = StageSandboxConfig::default();
+    merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default())
+        .filesystem
+        .deny_write
+}
+
+#[test]
+fn only_a_literal_ancestor_deny_replaces_the_knowledge_directory_deny() {
+    // A deny beneath an emitted directory deny aborts bubblewrap.
+    assert_eq!(deny_write_with_authored("doc"), ["doc"]);
+    // Bubblewrap skips a glob, so it covers nothing.
+    assert_eq!(
+        deny_write_with_authored("doc/**"),
+        ["doc/**", "doc/loom/knowledge"]
+    );
+    // Ancestors are compared by path component, however they are spelled.
+    for spelled in ["doc//loom", "doc/./loom", "./doc/loom/"] {
+        assert_eq!(deny_write_with_authored(spelled), [spelled]);
+    }
 }
 
 // =========================================================================
@@ -338,14 +404,20 @@ fn validate_config_refuses_bypass_a_disabled_sandbox_and_an_unsandboxed_escape()
 fn test_default_deny_read_contains_worktree_escape_patterns() {
     let config = FilesystemConfig::default();
 
-    // Verify worktree escape patterns are in deny_read
+    // Session settings drop every `../` entry, so a default holding one would
+    // deny nothing: none may be listed.
     assert!(
-        config.deny_read.contains(&"../../**".to_string()),
-        "deny_read should contain ../../** to prevent parent escape"
+        !config.deny_read.contains(&"../../**".to_string()),
+        "deny_read must not list the dead ../../** entry"
     );
     assert!(
-        config.deny_read.contains(&"../.worktrees/**".to_string()),
-        "deny_read should contain ../.worktrees/** to prevent worktree access"
+        !config.deny_read.contains(&"../.worktrees/**".to_string()),
+        "deny_read must not list the dead ../.worktrees/** entry"
+    );
+    assert!(
+        !config.deny_read.iter().any(|path| path.contains("../")),
+        "{:?}",
+        config.deny_read
     );
 
     // Verify credential directories are still there
@@ -357,10 +429,10 @@ fn test_default_deny_read_contains_worktree_escape_patterns() {
 fn default_deny_read_carves_out_daemon_secrets() {
     let config = FilesystemConfig::default();
     for name in crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES {
-        for prefix in [".loom/work/", "../.loom/work/"] {
-            let path = format!("{prefix}{name}");
-            assert!(config.deny_read.contains(&path), "missing denyRead {path}");
-        }
+        let path = format!(".loom/work/{name}");
+        assert!(config.deny_read.contains(&path), "missing denyRead {path}");
+        let dead = format!("../.loom/work/{name}");
+        assert!(!config.deny_read.contains(&dead), "dead denyRead {dead}");
     }
 }
 
@@ -457,4 +529,21 @@ fn test_sandbox_enabled_by_default() {
         default_merged().enabled,
         "Merged config should have sandbox enabled"
     );
+}
+
+#[test]
+fn an_authored_grant_for_another_docs_root_does_not_lift_the_knowledge_deny() {
+    let mut plan = SandboxConfig::default();
+    plan.filesystem.allow_write = vec!["doc/loom/knowledge/**".to_string()];
+
+    let merged = merge_config(
+        &plan,
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        &DocsRoot::parse("docs").unwrap(),
+    );
+
+    // The emitters drop a knowledge deny from any config this accepts.
+    assert!(!grants_knowledge_write(&merged), "{:?}", merged.filesystem);
+    assert_eq!(knowledge_denies(&merged), ["docs/loom/knowledge"]);
 }

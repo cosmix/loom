@@ -656,10 +656,9 @@ fn test_knowledge_distill_with_acceptance_passes() {
 
 #[test]
 fn test_check_sandbox_recommendations_warns_on_plan_level_knowledge_deny_write() {
-    // Plans authored before the knowledge-dir default changed still carry
-    // this entry. It's silently ignored now (`merge_config` always grants
-    // the write instead), so the author needs a nudge to remove it.
-    let stage = make_stage("stage-1", "Stage One");
+    // A knowledge stage holds the write grant, so the authored deny is
+    // ignored there and the author needs a nudge to remove it.
+    let stage = make_stage("knowledge-distill", "Knowledge Distill");
 
     let metadata = LoomMetadata {
         loom: LoomConfig {
@@ -686,8 +685,59 @@ fn test_check_sandbox_recommendations_warns_on_plan_level_knowledge_deny_write()
 }
 
 #[test]
+fn a_sibling_of_the_knowledge_dir_is_not_reported_as_ignored() {
+    let metadata = LoomMetadata {
+        loom: LoomConfig {
+            version: 1,
+            sandbox: SandboxConfig {
+                filesystem: FilesystemConfig {
+                    deny_write: vec!["doc/loom/knowledge-old/**".to_string()],
+                    ..FilesystemConfig::default()
+                },
+                ..SandboxConfig::default()
+            },
+            stages: vec![make_stage("knowledge-distill", "Knowledge Distill")],
+            ..Default::default()
+        },
+    };
+
+    let warnings = check_sandbox_recommendations(&metadata, None);
+    assert!(
+        !warnings.iter().any(|w| w.contains("is ignored")),
+        "the sandbox enforces a sibling entry, got: {warnings:?}"
+    );
+}
+
+#[test]
+fn a_dot_prefixed_knowledge_dir_entry_is_reported_as_ignored() {
+    let metadata = LoomMetadata {
+        loom: LoomConfig {
+            version: 1,
+            sandbox: SandboxConfig {
+                filesystem: FilesystemConfig {
+                    deny_write: vec!["./doc/loom/knowledge/**".to_string()],
+                    ..FilesystemConfig::default()
+                },
+                ..SandboxConfig::default()
+            },
+            stages: vec![make_stage("knowledge-distill", "Knowledge Distill")],
+            ..Default::default()
+        },
+    };
+
+    let warnings = check_sandbox_recommendations(&metadata, None);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("./doc/loom/knowledge/**") && w.contains("is ignored")),
+        "a leading ./ must not hide the knowledge deny from the merge, got: {warnings:?}"
+    );
+}
+
+#[test]
 fn test_check_sandbox_recommendations_warns_on_stage_level_knowledge_deny_write() {
     let mut stage = make_stage("stage-1", "Stage One");
+    stage.stage_type = Some(StageType::Knowledge);
     stage.sandbox = StageSandboxConfig {
         filesystem: Some(FilesystemConfig {
             deny_write: vec!["doc/loom/knowledge/**".to_string()],
@@ -722,6 +772,62 @@ fn test_check_sandbox_recommendations_no_warning_without_knowledge_deny_write() 
         warnings.iter().all(|w| !w.contains("doc/loom/knowledge")),
         "unexpected knowledge-dir warning, got: {warnings:?}"
     );
+}
+
+/// A one-stage plan of a `standard` stage, denying `deny_write` and reading
+/// `deny_read` at plan level or, when `stage_level`, on the stage.
+fn standard_plan_denying(filesystem: FilesystemConfig, stage_level: bool) -> LoomMetadata {
+    let mut stage = make_stage("stage-1", "Stage One");
+    let mut sandbox = SandboxConfig::default();
+    if stage_level {
+        stage.sandbox.filesystem = Some(filesystem);
+    } else {
+        sandbox.filesystem = filesystem;
+    }
+    LoomMetadata {
+        loom: LoomConfig {
+            version: 1,
+            sandbox,
+            stages: vec![stage],
+            ..Default::default()
+        },
+    }
+}
+
+#[test]
+fn test_check_sandbox_recommendations_no_knowledge_warning_for_a_standard_only_plan() {
+    for stage_level in [false, true] {
+        let filesystem = FilesystemConfig {
+            deny_write: vec!["doc/loom/knowledge/**".to_string()],
+            ..FilesystemConfig::default()
+        };
+        let metadata = standard_plan_denying(filesystem, stage_level);
+
+        let warnings = check_sandbox_recommendations(&metadata, None);
+        assert!(
+            warnings.iter().all(|w| !w.contains("is ignored")),
+            "stage_level={stage_level}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn test_validate_rejects_a_parent_relative_deny_read_entry() {
+    for stage_level in [false, true] {
+        let filesystem = FilesystemConfig {
+            deny_read: vec!["../secrets/**".to_string()],
+            ..FilesystemConfig::default()
+        };
+        let metadata = standard_plan_denying(filesystem, stage_level);
+
+        let errors = validate(&metadata).expect_err("a ../ deny_read entry must fail");
+        assert!(
+            errors.iter().any(|e| e
+                .message
+                .contains("deny_read entry `../secrets/**` contains ../")),
+            "stage_level={stage_level}: {errors:?}"
+        );
+    }
 }
 
 /// A plan-level ceiling below the minimum wedges the run it configures: it is

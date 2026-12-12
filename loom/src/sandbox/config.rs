@@ -1,21 +1,23 @@
-use crate::fs::docs_root::DocsRoot;
+use crate::fs::docs_root::{names_knowledge_dir, DocsRoot};
+use crate::models::session::SessionType;
 use crate::plan::schema::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, PermissionMode,
     SandboxConfig, StageSandboxConfig, StageType,
 };
 use anyhow::Result;
 use std::env;
+use std::path::{Component, Path};
 
 pub(crate) mod preflight;
 
 /// Glob granting write access to the curated knowledge directory
 /// (`<root>/loom/knowledge/**`).
 ///
-/// The `loom knowledge update` CLI runs as a Bash subprocess inside this
-/// same sandbox with no "excluded command" escape hatch
-/// (`validate_emittable` in `sandbox/settings/policy.rs` rejects
-/// `excluded_commands` outright), so it needs this OS-level write grant to
-/// create `<file>.md.tmp`. See `apply_knowledge_write_grant`.
+/// Only sessions that [`knowledge_access`] answers `Write` for get it: the
+/// `loom knowledge` CLI runs as a Bash subprocess inside the same sandbox
+/// with no "excluded command" escape hatch (`validate_emittable` in
+/// `sandbox/settings/policy.rs` rejects `excluded_commands` outright), so
+/// such a session needs this OS-level grant to create `<file>.md.tmp`.
 pub fn knowledge_write_glob(root: &DocsRoot) -> String {
     format!("{}**", root.knowledge_prefix())
 }
@@ -66,14 +68,61 @@ pub fn default_mode_for(stage_type: StageType) -> PermissionMode {
     }
 }
 
-/// Merge plan-level sandbox config with stage-level overrides.
+/// Whether a session may write the curated knowledge directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnowledgeAccess {
+    /// The directory is granted in `allow_write` and denied nowhere.
+    Write,
+    /// The directory is denied in `deny_write` and granted nowhere.
+    ReadOnly,
+}
+
+/// The knowledge access of a session of `kind` running a stage of
+/// `stage_type`.
 ///
-/// Precedence for `permission_mode`: stage > plan > [`default_mode_for`].
-/// Explicit plan/stage values take precedence and are passed through unchanged.
+/// A merge resolver writes for every stage type: it regenerates `INDEX.md`
+/// with `loom knowledge sync --structural-only`. A stage or knowledge session
+/// writes only for a knowledge or knowledge-distill stage. Every other pair,
+/// including every adjudication and contract session, is read-only.
+pub fn knowledge_access(stage_type: StageType, kind: SessionType) -> KnowledgeAccess {
+    let knowledge_stage = matches!(
+        stage_type,
+        StageType::Knowledge | StageType::KnowledgeDistill
+    );
+    match kind {
+        SessionType::Merge => KnowledgeAccess::Write,
+        SessionType::Stage | SessionType::Knowledge if knowledge_stage => KnowledgeAccess::Write,
+        _ => KnowledgeAccess::ReadOnly,
+    }
+}
+
+/// Merge plan-level sandbox config with stage-level overrides for a stage
+/// session: [`merge_config_for`] with [`SessionType::Stage`].
 pub fn merge_config(
     plan_config: &SandboxConfig,
     stage_config: &StageSandboxConfig,
     stage_type: StageType,
+    docs_root: &DocsRoot,
+) -> MergedSandboxConfig {
+    merge_config_for(
+        plan_config,
+        stage_config,
+        stage_type,
+        SessionType::Stage,
+        docs_root,
+    )
+}
+
+/// Merge plan-level sandbox config with stage-level overrides for a session
+/// of `kind`, then apply its [`knowledge_access`].
+///
+/// Precedence for `permission_mode`: stage > plan > [`default_mode_for`].
+/// Explicit plan/stage values take precedence and are passed through unchanged.
+pub fn merge_config_for(
+    plan_config: &SandboxConfig,
+    stage_config: &StageSandboxConfig,
+    stage_type: StageType,
+    kind: SessionType,
     docs_root: &DocsRoot,
 ) -> MergedSandboxConfig {
     let permission_mode = stage_config
@@ -109,43 +158,90 @@ pub fn merge_config(
             .command_confinement
             .unwrap_or(plan_config.command_confinement),
     };
-    apply_knowledge_write_grant(&mut merged, docs_root);
+    apply_knowledge_access(&mut merged, docs_root, knowledge_access(stage_type, kind));
     merged
 }
 
-/// Grant the knowledge directory write access, unconditionally, on every
-/// merged config.
-///
-/// INVARIANT: `<root>/loom/knowledge/**` must never appear in both
-/// `allow_write` and `deny_write` at once — deny always wins. A prior fix
-/// wrongly dropped the ALLOW half instead of the DENY half (see
-/// `doc/loom/knowledge/mistakes/sandbox-and-settings.md`): the knowledge CLI
-/// runs inside this sandbox (`knowledge_write_glob`'s doc comment), so it
-/// needs the same OS-enforced write grant a plan's own `allow_write` gets.
-///
-/// A plan or stage may still author this path in its own `deny_write`
-/// (older plans do); this strips those entries too, so authored config can
-/// never re-introduce the contradiction.
-/// `plan/schema/validation/sandbox_rules.rs` warns.
-fn apply_knowledge_write_grant(config: &mut MergedSandboxConfig, root: &DocsRoot) {
-    let knowledge_dir = root.knowledge_prefix();
-    let knowledge_dir = knowledge_dir.trim_end_matches('/');
-    config
-        .filesystem
-        .deny_write
-        .retain(|path| !path.trim().starts_with(knowledge_dir));
+/// The components of an authored path without `.`, so `./doc`, `doc//loom` and
+/// `doc/./loom` compare as they resolve.
+fn path_parts(entry: &str) -> Vec<Component<'_>> {
+    Path::new(entry.trim())
+        .components()
+        .filter(|part| *part != Component::CurDir)
+        .collect()
+}
 
-    let already_granted = config
+/// Whether `entry` names `dir` or a path beneath it, compared by path
+/// component: `doc/loom/knowledge-old` is not beneath `doc/loom/knowledge`.
+pub(crate) fn at_or_beneath(entry: &str, dir: &str) -> bool {
+    path_parts(entry).starts_with(&path_parts(dir))
+}
+
+/// Whether a glob-free `deny_write` entry names a strict ancestor of `dir`.
+/// Bubblewrap skips glob entries, so `doc/**` does not cover `dir`.
+fn denies_ancestor_of(entry: &str, dir: &str) -> bool {
+    let (entry_parts, dir_parts) = (path_parts(entry), path_parts(dir));
+    !entry.contains(['*', '?', '['])
+        && !entry_parts.is_empty()
+        && entry_parts.len() < dir_parts.len()
+        && dir_parts.starts_with(&entry_parts)
+}
+
+/// Grant or deny the knowledge directory on `config` according to `access`.
+///
+/// INVARIANT: the directory is in `allow_write` or in `deny_write`, never
+/// both, and authored entries under it are rewritten to match `access`.
+/// `Write` strips every deny at or beneath the directory and adds
+/// [`knowledge_write_glob`] unless a grant is already authored. `ReadOnly`
+/// strips every grant and deny at or beneath it, then denies the bare
+/// directory, unless a literal authored deny already covers an ancestor:
+/// a deny nested beneath another emitted deny directory aborts bubblewrap.
+fn apply_knowledge_access(
+    config: &mut MergedSandboxConfig,
+    root: &DocsRoot,
+    access: KnowledgeAccess,
+) {
+    let dir = root.knowledge().display().to_string();
+    let filesystem = &mut config.filesystem;
+    filesystem
+        .deny_write
+        .retain(|path| !at_or_beneath(path, &dir));
+    match access {
+        KnowledgeAccess::Write => {
+            if !filesystem
+                .allow_write
+                .iter()
+                .any(|path| at_or_beneath(path, &dir))
+            {
+                filesystem.allow_write.push(knowledge_write_glob(root));
+            }
+        }
+        KnowledgeAccess::ReadOnly => {
+            // Any docs root's spelling counts as a grant to the emitters
+            // (`grants_knowledge_write`), so each one is removed.
+            filesystem
+                .allow_write
+                .retain(|path| !at_or_beneath(path, &dir) && !names_knowledge_dir(path.trim()));
+            if !filesystem
+                .deny_write
+                .iter()
+                .any(|path| denies_ancestor_of(path, &dir))
+            {
+                filesystem.deny_write.push(dir);
+            }
+        }
+    }
+}
+
+/// Whether `config` grants write access to a knowledge directory under any
+/// docs root. The settings emitters drop a knowledge-directory deny only
+/// then, so one config never carries the directory on both sides.
+pub(crate) fn grants_knowledge_write(config: &MergedSandboxConfig) -> bool {
+    config
         .filesystem
         .allow_write
         .iter()
-        .any(|path| path.trim().starts_with(knowledge_dir));
-    if !already_granted {
-        config
-            .filesystem
-            .allow_write
-            .push(knowledge_write_glob(root));
-    }
+        .any(|path| names_knowledge_dir(path.trim()))
 }
 
 /// Validate that a merged sandbox config is safe for execution.

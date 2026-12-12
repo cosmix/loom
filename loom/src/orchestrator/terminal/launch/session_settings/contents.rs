@@ -21,6 +21,9 @@ use crate::sandbox::control_surfaces::SessionDenies;
 use crate::sandbox::settings::emit::{abs_rule, command_hook, hook_entry};
 use crate::sandbox::{MergedSandboxConfig, SettingsTarget};
 
+mod web_tools;
+use web_tools::web_opt_ins;
+
 /// The relay hook every kind registers (PostToolUse, matcher `Bash`).
 const RELAY_SCRIPT: &str = "loom-relay.sh";
 /// The completion pin guard (PreToolUse); only the kinds that complete through it keep it.
@@ -34,10 +37,12 @@ const CONTROL_SUBAGENTS_GUARD: &str = "loom-control-subagents";
 /// command that skips every guard hook matched on `Bash`, and nothing a session
 /// is told to do needs them. They are bare tool names in `permissions.deny`
 /// because `--disallowedTools` is variadic and would consume the positional
-/// prompt (`build_claude_command`). `SendMessage`,
-/// `ListAgents`, `WebFetch` and `WebSearch` stay allowed (agent teams; the
-/// engineer agents list the web tools). `Workflow` is denied unless
-/// [`CapsuleInputs::workflow_licensed`].
+/// prompt (`build_claude_command`). The web tools are denied separately by
+/// [`SESSION_WEB_DENIES`] unless the plan opts in, because planner sessions
+/// share this list and some of them use the web tools. `SendMessage` and
+/// `ListAgents` stay allowed: the launch wrapper exports
+/// `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` for every kind. `Workflow` is
+/// denied unless [`CapsuleInputs::workflow_licensed`].
 pub(crate) const SESSION_TOOL_DENIES: [&str; 6] = [
     "LSP",
     "RemoteTrigger",
@@ -46,6 +51,10 @@ pub(crate) const SESSION_TOOL_DENIES: [&str; 6] = [
     "Monitor",
     "PowerShell",
 ];
+/// The web tools, which run in the Claude Code process outside the Bash
+/// sandbox: each is denied in a launched session unless the stage's network
+/// section opts in (`web_tools::web_opt_ins`).
+pub(crate) const SESSION_WEB_DENIES: [&str; 2] = ["WebFetch", "WebSearch"];
 pub(crate) const WORKFLOW_TOOL: &str = "Workflow";
 
 /// Everything [`capsule_settings`] reads.
@@ -87,14 +96,34 @@ pub(super) struct CapsuleInputs<'a> {
     pub workflow_licensed: bool,
 }
 
-/// The `permissions.deny` entries: the Edit rules, then the tool-route denies.
+/// The `permissions.deny` entries: the Edit rules, then the tool-route denies,
+/// then each web tool the stage did not opt in to.
 fn capsule_deny_rules(inputs: &CapsuleInputs<'_>) -> Vec<String> {
     let mut rules = inputs.denies.edit.clone();
     rules.extend(SESSION_TOOL_DENIES.iter().map(|tool| (*tool).to_owned()));
     if !inputs.workflow_licensed {
         rules.push(WORKFLOW_TOOL.to_owned());
     }
+    let [fetch, search] = SESSION_WEB_DENIES;
+    let web = web_opt_ins(&inputs.sandbox.network);
+    if web.fetch_rules.is_empty() {
+        rules.push(fetch.to_owned());
+    }
+    if !web.search {
+        rules.push(search.to_owned());
+    }
     rules
+}
+
+/// Allow the web tools the stage opted in to: its covered `WebFetch` hosts,
+/// and `WebSearch` when enabled.
+fn add_web_allows(settings: &mut Value, inputs: &CapsuleInputs<'_>) {
+    let web = web_opt_ins(&inputs.sandbox.network);
+    let allow = ["permissions", "allow"];
+    extend_strings(settings, &allow, &web.fetch_rules);
+    if web.search {
+        extend_strings(settings, &allow, &["WebSearch".to_owned()]);
+    }
 }
 
 /// Build the session capsule from the stage's sandbox settings and the checkout's
@@ -113,6 +142,9 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
             cwd: Some(inputs.cwd),
         },
     )?;
+    // Every kind refuses bypass-permissions mode, whatever the stage's mode.
+    let permissions = entry(&mut settings, "permissions", json!({}));
+    *entry(permissions, "disableBypassPermissionsMode", Value::Null) = json!("disable");
     let plans = inputs
         .repo_root
         .join(crate::fs::docs_root::docs_root_for(inputs.repo_root)?.plans());
@@ -120,6 +152,7 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
     extend_strings(&mut settings, &["permissions", "allow"], &[plans_read]);
     add_scratch_grant(&mut settings, inputs.scratch_dir)?;
     extend_strings(&mut settings, &["permissions", "allow"], inputs.approved);
+    add_web_allows(&mut settings, inputs);
     let denies = inputs.denies;
     let deny_write = ["sandbox", "filesystem", "denyWrite"];
     extend_strings(&mut settings, &deny_write, &denies.deny_write);

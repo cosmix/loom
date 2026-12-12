@@ -139,17 +139,17 @@ fn filesystem_settings(config: &MergedSandboxConfig) -> Option<Value> {
     if !deny_read.is_empty() {
         filesystem["denyRead"] = json!(deny_read);
     }
-    // The knowledge-directory filter is defense-in-depth, not the grant
-    // itself: `merge_config`'s `apply_knowledge_write_grant`
-    // (`sandbox/config.rs`) already strips the path from `deny_write` and
-    // adds it to `allow_write` for every `MergedSandboxConfig` built the
-    // normal way. This filter only guards a config assembled by hand that
-    // bypassed that path — it grants nothing on its own.
+    // Contradiction guard: a knowledge-directory deny is dropped only when
+    // the config also grants the directory (`grants_knowledge_write`), since
+    // deny would win over the grant. A read-only session keeps the deny that
+    // `merge_config_for` (`sandbox/config.rs`) put there, as written.
+    let knowledge_granted = crate::sandbox::config::grants_knowledge_write(config);
     let deny_write: Vec<&str> = config
         .filesystem
         .deny_write
         .iter()
-        .filter(|path| !path.contains("../") && !names_knowledge_dir(path))
+        .filter(|path| !path.contains("../"))
+        .filter(|path| !(knowledge_granted && names_knowledge_dir(path.trim())))
         .map(String::as_str)
         .collect();
     if !deny_write.is_empty() {

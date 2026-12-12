@@ -312,7 +312,8 @@ fn a_merge_session_keeps_the_absolute_write_denies_in_its_merged_config() {
         worker.filesystem.deny_write,
         vec![
             "doc/specs/**".to_string(),
-            "/data/shared/prod/**".to_string()
+            "/data/shared/prod/**".to_string(),
+            "doc/loom/knowledge".to_string()
         ]
     );
 }
