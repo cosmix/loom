@@ -108,7 +108,7 @@ pub(super) fn build_wiring(
 /// Where the aggregated re-verification runs `owner`'s wiring: the
 /// integration-verify worktree root joined with the OWNER's `working_dir`, the
 /// directory its `source` paths are relative to.
-fn owner_site(site: &ExecutionSite, owner: &Stage) -> ExecutionSite {
+pub(super) fn owner_site(site: &ExecutionSite, owner: &Stage) -> ExecutionSite {
     let working_dir = owner.working_dir.clone().unwrap_or_else(|| ".".into());
     let path = if working_dir == "." {
         site.root.clone()

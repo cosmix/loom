@@ -1,7 +1,7 @@
 //! The indexed outcomes a failed completion records and the dispute routes the
 //! block guard (`control_block.rs`) names for them: `acceptance-<i>` criteria
-//! and the goal-backward gaps `artifact-<i>`, `wiring-<i>` and
-//! `wiring_tests-<i>`.
+//! and the goal-backward gaps `artifact-<i>`, `wiring-<i>`,
+//! `wiring_tests-<i>` and `reachable-<i>`.
 
 use super::DisputableFailures;
 use crate::handoff::schema::CriterionResult;
@@ -28,24 +28,23 @@ pub(super) fn failed_indices(results: &[CriterionResult], prefix: &str) -> Vec<u
     indices
 }
 
-/// The failing `artifact-<i>`, `wiring-<i>` and `wiring_tests-<i>` indices of
-/// `results`, in that order, that name an entry `stage` still has. A gap id is
-/// read from a message the plan's own text can reach, so an index past the end
-/// of its list is not a gap a dispute can file.
+/// The failing `artifact-<i>`, `wiring-<i>`, `wiring_tests-<i>` and
+/// `reachable-<i>` indices of `results` that name an entry `stage` still has,
+/// per list in [`CriterionField::GOAL_GAP_FIELDS`] order; a list without one is
+/// left out. A gap id is read from a message the plan's own text can reach, so
+/// an index past the end of its list is not a gap a dispute can file.
 pub(super) fn failed_gaps(
     stage: &Stage,
     results: &[CriterionResult],
-) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
-    let within = |prefix: &str, len: usize| {
-        let mut indices = failed_indices(results, prefix);
-        indices.retain(|index| *index < len);
-        indices
-    };
-    (
-        within("artifact", stage.artifacts.len()),
-        within("wiring", stage.wiring.len()),
-        within("wiring_tests", stage.wiring_tests.len()),
-    )
+) -> Vec<(CriterionField, Vec<usize>)> {
+    CriterionField::GOAL_GAP_FIELDS
+        .into_iter()
+        .filter_map(|field| {
+            let mut indices = failed_indices(results, field.gap_label());
+            indices.retain(|index| *index < field.entries_in(stage));
+            (!indices.is_empty()).then_some((field, indices))
+        })
+        .collect()
 }
 
 /// `--criterion-index <i>` for each of `indices`, space-separated.
@@ -69,28 +68,25 @@ pub(super) fn criteria_route(stage_id: &str, criteria: &[usize]) -> String {
 /// One route per goal-backward list that has a failing gap, each naming the
 /// `--field` and the failing indices.
 pub(super) fn gap_routes(stage_id: &str, failed: &DisputableFailures) -> Vec<String> {
-    [
-        (CriterionField::Artifacts, &failed.artifacts),
-        (CriterionField::Wiring, &failed.wiring),
-        (CriterionField::WiringTests, &failed.wiring_tests),
-    ]
-    .into_iter()
-    .filter(|(_, indices)| !indices.is_empty())
-    .map(|(field, indices)| {
-        format!(
-            "Failing `[{} n]` gaps: `loom stage dispute-criteria {stage_id} --field {} {} \
-             --reason \"...\"` names every failing one in one filing.",
-            field.gap_label(),
-            field.as_str(),
-            criterion_index_flags(indices)
-        )
-    })
-    .collect()
+    failed
+        .gaps
+        .iter()
+        .map(|(field, indices)| {
+            format!(
+                "Failing `[{} n]` gaps: `loom stage dispute-criteria {stage_id} --field {} {} \
+                 --reason \"...\"` names every failing one in one filing.",
+                field.gap_label(),
+                field.as_str(),
+                criterion_index_flags(indices)
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::schema::ReachableCheck;
 
     fn failed(id: &str) -> CriterionResult {
         CriterionResult {
@@ -99,10 +95,20 @@ mod tests {
         }
     }
 
+    fn reachable_check(symbol: &str) -> ReachableCheck {
+        ReachableCheck {
+            symbol: symbol.to_string(),
+            from: "main".to_string(),
+            min_confidence: None,
+            description: format!("{symbol} is reached from main"),
+        }
+    }
+
     #[test]
     fn a_gap_past_the_end_of_its_list_is_not_disputable() {
         let stage = Stage {
             artifacts: vec!["a.md".into(), "b.md".into()],
+            reachable: vec![reachable_check("a"), reachable_check("b")],
             ..Stage::default()
         };
         let results = [
@@ -110,13 +116,19 @@ mod tests {
             failed("artifact-2"),
             failed("wiring-0"),
             failed("wiring_tests-0"),
+            failed("reachable-1"),
+            failed("reachable-2"),
         ];
 
-        let (artifacts, wiring, wiring_tests) = failed_gaps(&stage, &results);
+        let gaps = failed_gaps(&stage, &results);
 
-        assert_eq!(artifacts, vec![1]);
-        assert!(wiring.is_empty());
-        assert!(wiring_tests.is_empty());
+        assert_eq!(
+            gaps,
+            vec![
+                (CriterionField::Artifacts, vec![1]),
+                (CriterionField::Reachable, vec![1]),
+            ]
+        );
     }
 }
 

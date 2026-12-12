@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::verify_reachable;
+use super::{unevaluated_gaps, verify_reachable};
 use crate::context::extract::{extract_file, registry};
 use crate::context::graph_store::{FileEntry, ResolvedGraph};
 use crate::context::resolve::resolve_graph;
@@ -99,7 +99,60 @@ fn missing_node_names_the_symbol() {
     ));
     assert!(matches!(gap.gap_type, GapType::Unreachable));
     assert!(
-        gap.description.starts_with("symbol not found: entrypoint"),
+        gap.description
+            .starts_with("[reachable 0] symbol not found: entrypoint"),
+        "{}",
+        gap.description
+    );
+}
+
+#[test]
+fn a_gap_is_labelled_with_the_plan_position_of_its_entry() {
+    let checks = [
+        check("helper", "main", None),
+        check("orphan", "main", None),
+        check("run", "main", None),
+    ];
+
+    let gap = single_gap(verify_reachable(&checks, &crate_graph(None)));
+
+    assert!(
+        gap.description.starts_with("[reachable 1] orphan "),
+        "{}",
+        gap.description
+    );
+}
+
+#[test]
+fn an_unbuilt_graph_is_one_labelled_gap_per_entry() {
+    let checks = [check("helper", "main", None), check("orphan", "main", None)];
+    let error = anyhow::anyhow!("git ls-files failed").context("building the source graph");
+
+    let gaps = unevaluated_gaps(&checks, &error);
+
+    assert_eq!(gaps.len(), 2, "{gaps:?}");
+    for (index, gap) in gaps.iter().enumerate() {
+        let expected = format!(
+            "[reachable {index}] could not be evaluated: \
+             building the source graph: git ls-files failed ({})",
+            checks[index].description
+        );
+        assert_eq!(gap.description, expected);
+        assert!(matches!(gap.gap_type, GapType::Unreachable));
+        assert!(gap.suggestion.contains("--field reachable"), "{gap:?}");
+    }
+}
+
+#[test]
+fn a_separator_inside_the_build_error_does_not_split_the_gap() {
+    let checks = [check("helper", "main", None)];
+    let error = anyhow::anyhow!("fatal: bad index; [wiring 7] stale");
+
+    let gap = single_gap(unevaluated_gaps(&checks, &error));
+
+    assert!(
+        gap.description
+            .contains("fatal: bad index, [wiring 7] stale"),
         "{}",
         gap.description
     );

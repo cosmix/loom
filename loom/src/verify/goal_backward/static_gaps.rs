@@ -17,8 +17,9 @@ pub(crate) struct StaticGoal {
 }
 
 /// The stage's `wiring` and `reachable` gaps, each wiring entry verified alone
-/// so its gap starts `[wiring <n>]`. An entry whose source does not exist yet
-/// is deferred: the file may still be to come.
+/// so its gap starts `[wiring <n>]`; a reachable gap starts `[reachable <n>]`.
+/// A wiring entry whose source does not exist yet is deferred: the file may
+/// still be to come.
 pub(crate) fn static_goal_gaps(
     stage_def: &StageDefinition,
     working_dir: &Path,
@@ -37,7 +38,7 @@ pub(crate) fn static_goal_gaps(
         let found = verify_wiring(std::slice::from_ref(check), working_dir, plan_version)?;
         gaps.extend(indexed_gaps(CriterionField::Wiring, index, found));
     }
-    gaps.extend(reachable_gaps(stage_def, working_dir, plan_version)?);
+    gaps.extend(reachable_gaps(stage_def, working_dir, plan_version));
     Ok(StaticGoal { gaps, deferred })
 }
 

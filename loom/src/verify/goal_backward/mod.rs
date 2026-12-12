@@ -15,6 +15,8 @@ pub(crate) mod gap_labels;
 mod gap_labels_contract_tests;
 pub(crate) mod plan;
 pub mod reachable;
+#[cfg(test)]
+mod reachable_index_contract_tests;
 pub mod result;
 pub(crate) mod static_gaps;
 pub mod truths;
@@ -33,7 +35,8 @@ use crate::context::worktree_graph::build_for_worktree;
 use crate::models::dispute::CriterionField;
 use crate::plan::schema::{CommandConfinement, StageDefinition};
 use crate::stage_cache::StageCache;
-use anyhow::{Context, Result};
+use anyhow::Result;
+use reachable::{unevaluated_gaps, verify_reachable};
 use std::path::Path;
 
 /// Run complete goal-backward verification for a stage
@@ -88,7 +91,7 @@ pub fn run_goal_backward_verification(
     }
 
     // 6. Verify reachable units (plan version 2)
-    gaps.extend(reachable_gaps(stage_def, working_dir, plan_version)?);
+    gaps.extend(reachable_gaps(stage_def, working_dir, plan_version));
 
     Ok(GoalBackwardResult::from_gaps(gaps))
 }
@@ -164,18 +167,20 @@ pub(crate) fn indexed_gaps(
 }
 
 /// Run a v2 stage's `reachable` checks against one worktree graph, built once
-/// for all of them. A graph that cannot be built is an error, never a pass.
+/// for all of them. A graph that cannot be built is one gap per entry, never a
+/// pass.
 fn reachable_gaps(
     stage_def: &StageDefinition,
     working_dir: &Path,
     plan_version: u32,
-) -> Result<Vec<VerificationGap>> {
+) -> Vec<VerificationGap> {
     if plan_version != 2 || stage_def.reachable.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    let graph = build_for_worktree(working_dir)
-        .context("building the worktree source graph for reachable checks")?;
-    Ok(reachable::verify_reachable(&stage_def.reachable, &graph))
+    match build_for_worktree(working_dir) {
+        Ok(graph) => verify_reachable(&stage_def.reachable, &graph),
+        Err(error) => unevaluated_gaps(&stage_def.reachable, &error),
+    }
 }
 
 #[cfg(test)]

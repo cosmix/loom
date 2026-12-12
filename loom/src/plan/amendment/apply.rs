@@ -78,16 +78,7 @@ fn prepare_content(
         .clone()
         .unwrap_or_default()
         .max_amendments_per_stage;
-    let count = count_verdicts(rows, request);
-    if count >= cap && !continues_counted_verdict(rows, request) {
-        return Err(AmendmentCapExceeded {
-            stage_id: request.stage_id.clone(),
-            applied: count,
-            cap,
-        }
-        .into());
-    }
-    load_stage(&request.stage_id, work_dir)?;
+    check_amendment_cap(cap, work_dir, rows, request)?;
     let definition = metadata
         .loom
         .stages
@@ -111,24 +102,62 @@ fn prepare_content(
     Ok(splice_metadata_yaml(&content, &extracted, &yaml))
 }
 
+/// Refuse `request` when the stage it is charged to has spent `cap`, and
+/// load the amended stage when another stage pays.
+fn check_amendment_cap(
+    cap: u32,
+    work_dir: &Path,
+    rows: &[AuditRow],
+    request: &AmendmentRequest,
+) -> Result<()> {
+    let charged = charged_stage(request.dispute_id.as_deref(), &request.stage_id);
+    // An unreadable charged stage fails closed: its baseline cannot be known.
+    let baseline = load_stage(charged, work_dir)?.tally.approved.amendments;
+    let spent = count_charged(rows, charged).saturating_sub(baseline);
+    if spent >= cap && !continues_counted_verdict(rows, request) {
+        return Err(AmendmentCapExceeded {
+            stage_id: charged.to_string(),
+            applied: spent,
+            cap,
+        }
+        .into());
+    }
+    if charged != request.stage_id {
+        load_stage(&request.stage_id, work_dir)?;
+    }
+    Ok(())
+}
+
 /// The part of a dispute id before the patch suffix: `"7.2"` belongs to verdict `"7"`.
 fn base_dispute_id(id: &str) -> &str {
     id.split('.').next().unwrap_or(id)
 }
 
-fn stage_rows<'a>(
+/// The stage an amendment is charged to: the filing stage named before `:` in
+/// the dispute id (another stage's verdict is keyed `<filing stage>:<id>`),
+/// else the amended stage itself.
+fn charged_stage<'a>(dispute_id: Option<&'a str>, amended: &'a str) -> &'a str {
+    dispute_id
+        .and_then(|id| id.split_once(':'))
+        .map_or(amended, |(stage, _)| stage)
+}
+
+/// Audit rows whose amendment is charged to `stage_id`.
+fn charged_rows<'a>(
     rows: &'a [AuditRow],
     stage_id: &'a str,
 ) -> impl Iterator<Item = &'a AuditRow> + 'a {
-    rows.iter().filter(move |row| row.stage_id == stage_id)
+    rows.iter()
+        .filter(move |row| charged_stage(row.dispute_id.as_deref(), &row.stage_id) == stage_id)
 }
 
-/// Amendments spent against the cap: one per verdict, so a multi-patch verdict
-/// (`<id>.<k>`) counts once. A row without a dispute id counts on its own.
-fn count_verdicts(rows: &[AuditRow], request: &AmendmentRequest) -> u32 {
+/// Verdicts charged to `stage_id`: one per distinct base verdict id, so a
+/// multi-patch verdict (`<id>.<k>`) counts once. A row without a dispute id
+/// (an operator amendment) counts on its own.
+pub(super) fn count_charged(rows: &[AuditRow], stage_id: &str) -> u32 {
     let mut seen = std::collections::HashSet::new();
     let mut count = 0u32;
-    for row in stage_rows(rows, &request.stage_id) {
+    for row in charged_rows(rows, stage_id) {
         match row.dispute_id.as_deref() {
             Some(id) => count += u32::from(seen.insert(base_dispute_id(id))),
             None => count += 1,
@@ -137,14 +166,15 @@ fn count_verdicts(rows: &[AuditRow], request: &AmendmentRequest) -> u32 {
     count
 }
 
-/// True when an earlier patch of the request's own verdict is already recorded,
-/// so the cap was checked before that verdict's first patch and the remaining
-/// patches must finish it.
+/// True when an earlier patch of the request's own verdict is already recorded
+/// against the same charged stage, so the cap was checked before that verdict's
+/// first patch and the remaining patches must finish it.
 fn continues_counted_verdict(rows: &[AuditRow], request: &AmendmentRequest) -> bool {
-    let Some(base) = request.dispute_id.as_deref().map(base_dispute_id) else {
+    let Some(id) = request.dispute_id.as_deref() else {
         return false;
     };
-    stage_rows(rows, &request.stage_id)
+    let base = base_dispute_id(id);
+    charged_rows(rows, charged_stage(Some(id), &request.stage_id))
         .any(|row| row.dispute_id.as_deref().map(base_dispute_id) == Some(base))
 }
 

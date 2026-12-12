@@ -6,8 +6,9 @@
 //!
 //! Each kind of dispute has its own builder: `criterion` (a disputed
 //! acceptance criterion), `criterion_entry` (a disputed wiring check or wiring
-//! test), `criterion_artifacts` (a disputed artifact pattern), `findings` (review findings), `contract` (a frozen contract),
-//! `integrity` (test-integrity events), `impact` (failing impact-selected
+//! test), `criterion_artifacts` (a disputed artifact pattern),
+//! `criterion_reachable` (a disputed reachable entry), `findings` (review
+//! findings), `contract` (a frozen contract), `integrity` (test-integrity events), `impact` (failing impact-selected
 //! tests) and `freeze_refusal` (a contract freeze loom refused). [`build`]
 //! routes by the request's kind and, for a criterion dispute, its field.
 //!
@@ -19,6 +20,7 @@ mod contract;
 mod criterion;
 mod criterion_artifacts;
 mod criterion_entry;
+mod criterion_reachable;
 mod diff;
 mod execution_site;
 mod findings;
@@ -44,6 +46,7 @@ use std::path::Path;
 
 use crate::models::dispute::{CriterionField, DisputeKind, DisputeRequest};
 use crate::models::stage::Stage;
+use criterion_reachable::build_reachable;
 
 pub use execution_site::ExecutionSite;
 pub(super) use freeze_refusal::scaffold_line;
@@ -170,6 +173,9 @@ pub fn build(plan_path: &Path, stage: &Stage, dispute: &DisputeRequest, work_dir
             }
             CriterionField::Artifacts => {
                 criterion_artifacts::build(&input, plan_path, criterion_indices)
+            }
+            CriterionField::Reachable => {
+                build_reachable(&input, plan_path, criterion_indices, owner_stage.as_deref())
             }
         },
         DisputeKind::Findings { .. } => findings::build(&input),

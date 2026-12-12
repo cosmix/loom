@@ -10,8 +10,8 @@
 //! 1. validates the stage id
 //! 2. acquires a flock on `.loom/work/disputes/<stage>/.lock`
 //! 3. validates every entry of `criterion_indices` against the list `--field`
-//!    names (`acceptance`, `wiring`, `wiring_tests` or `artifacts`); one filing names
-//!    several entries and spends one dispute of the budget
+//!    names (`acceptance`, `wiring`, `wiring_tests`, `artifacts` or `reachable`); one
+//!    filing names several entries and spends one dispute of the budget
 //! 4. refuses if `stage.dispute_budget_exhausted()`
 //! 5. refuses if the stage's status cannot move to `NeedsAdjudication`,
 //!    checked on a copy before anything is written
@@ -135,11 +135,11 @@ pub(crate) fn handle_dispute_criteria_for_session(
 }
 
 /// `target` with its indices sorted and distinct (the wire carries any list),
-/// and the owner's wiring length when it names one.
+/// and the length of the owner's list when it names one.
 ///
 /// The owner is read BEFORE the stage lock: `update_stage` holds the stage
 /// store lock, and loading another stage inside it would wait on that lock.
-/// The owner is a completed stage, so its wiring cannot move under the filing.
+/// The owner is a completed stage, so its lists cannot move under the filing.
 fn prepare(
     work_dir: &Path,
     stage_id: &str,
@@ -150,7 +150,7 @@ fn prepare(
     let owner_len = target
         .owner_stage
         .as_deref()
-        .map(|owner| owner_wiring_len(work_dir, stage_id, target.field, owner));
+        .map(|owner| owner_list_len(work_dir, stage_id, target.field, owner));
     (target, owner_len)
 }
 
@@ -183,16 +183,12 @@ fn refusal(
         )));
     }
     let len = match owner_len {
-        None => match field {
-            CriterionField::Acceptance => stage.acceptance.len(),
-            CriterionField::Wiring => stage.wiring.len(),
-            CriterionField::WiringTests => stage.wiring_tests.len(),
-            CriterionField::Artifacts => stage.artifacts.len(),
-        },
+        None => field.entries_in(stage),
         Some(_) if stage.stage_type != StageType::IntegrationVerify => {
             return Some(error(format!(
                 "stage '{}' is not an integration-verify stage; only one re-verifies another \
-                 stage's wiring, so only one disputes it with --owner-stage",
+                 stage's wiring and reachable entries, so only one disputes them with \
+                 --owner-stage",
                 stage.id
             )));
         }
@@ -219,50 +215,50 @@ fn error(message: String) -> Response {
     Response::Error { message }
 }
 
-/// The length of `owner`'s wiring list, which the filing stage may dispute
-/// only as the integration-verify stage whose aggregated wiring
-/// re-verification runs it (checked by [`refusal`]): `owner` is another stage
-/// of the plan, already `Completed` and merged, and the field is `wiring`. `Err` is the
-/// refusal message.
-fn owner_wiring_len(
+/// The length of `owner`'s `field` list, which the filing stage may dispute
+/// only as the integration-verify stage whose aggregated re-verification runs
+/// it (checked by [`refusal`]): `owner` is another stage of the plan, already
+/// `Completed` and merged, and the field is `wiring` or `reachable`. `Err` is
+/// the refusal message.
+fn owner_list_len(
     work_dir: &Path,
     filing_stage: &str,
     field: CriterionField,
     owner: &str,
 ) -> Result<usize, String> {
-    if field != CriterionField::Wiring {
+    if !matches!(field, CriterionField::Wiring | CriterionField::Reachable) {
         return Err(
-            "--owner-stage names another stage's wiring list; use it with --field wiring".into(),
+            "--owner-stage names another stage's list; use it with --field wiring \
+             or --field reachable"
+                .into(),
         );
     }
     if let Err(invalid) = crate::validation::validate_id(owner) {
         return Err(format!("invalid --owner-stage: {invalid}"));
     }
     if owner == filing_stage {
-        return Err(
-            "--owner-stage names the filing stage; dispute its own wiring without it".into(),
-        );
+        return Err("--owner-stage names the filing stage; dispute its own list without it".into());
     }
     let owner_stage = crate::fs::stage_store::load_stage(owner, work_dir)
         .map_err(|error| format!("--owner-stage '{owner}': {error:#}"))?;
     if owner_stage.status != StageStatus::Completed {
         return Err(format!(
-            "stage '{owner}' is {}, not completed; aggregated wiring re-verification runs only \
-             completed stages' wiring",
+            "stage '{owner}' is {}, not completed; aggregated re-verification runs only \
+             completed stages' wiring and reachable entries",
             owner_stage.status
         ));
     }
-    // An accepted verdict amends the owner's wiring, and amending a stage that
+    // An accepted verdict amends the owner's list, and amending a stage that
     // has not landed clears its `completed_commit`, which the merge needs. An
     // unmerged owner's code is not in the merged tree either, so its gap is
     // the merge's to close, never a wrong check.
     if !(owner_stage.merged || owner_stage.merge_assumed) {
         return Err(format!(
-            "stage '{owner}' is completed but not merged; its wiring is disputed only once \
+            "stage '{owner}' is completed but not merged; its entries are disputed only once \
              its work is in the merged tree"
         ));
     }
-    Ok(owner_stage.wiring.len())
+    Ok(field.entries_in(&owner_stage))
 }
 
 /// The refusal when `stage` cannot move to `NeedsAdjudication`. The transition
@@ -283,6 +279,10 @@ pub(super) fn clear_previous_round_feedback(work_dir: &Path, stage: &Stage) -> R
         return Ok(());
     }
     let relative = feedback_file(Path::new("disputes"), &stage.id);
+    // Without the stage's dispute directory there is no feedback to remove.
+    if !work_dir.join(&relative).parent().is_some_and(Path::exists) {
+        return Ok(());
+    }
     let dirfd = safe_open_dirfd(work_dir)?;
     safe_remove_in_workdir(dirfd.as_raw_fd(), &relative)
         .with_context(|| format!("Failed to remove {}", work_dir.join(&relative).display()))
@@ -295,7 +295,7 @@ fn exhausted_refusal(stage: &mut Stage) -> Response {
     // `NeedsAdjudication`; if the stage happens to be in some other status
     // we still return the error to the caller and let an operator
     // intervene. The count in the review reason is the fresh on-disk one.
-    let count = stage.dispute_count;
+    let count = stage.criterion_disputes_spent();
     let max = stage.max_disputes_per_stage();
     let reason = format!("Dispute budget exhausted ({count} of {max} disputes filed)");
     if let Err(error) = stage.try_request_human_review(reason) {

@@ -5,14 +5,19 @@
 //! node proves a path of resolved edges exists. Reachability here is
 //! reachability in the derived graph: unresolved edges are never walked, so an
 //! absent path means "not found", never "does not exist".
+//!
+//! Every gap starts `[reachable <n>]`, `n` the entry's 0-based position in the
+//! plan's `reachable` list: the index a dispute or an amendment names.
 
 use crate::context::extract::{extractor_for, registry, BoxedExtractor, Lookup};
 use crate::context::graph_store::ResolvedGraph;
 use crate::context::resolve::{impact_with, node_names, ImpactOptions};
 use crate::context::source_graph::{SourceEdgeKind, SourceNode, SourceNodeKind};
 use crate::context::worktree_graph::WorktreeGraph;
+use crate::models::dispute::CriterionField;
 use crate::plan::schema::ReachableCheck;
 
+use super::indexed_gaps;
 use super::result::{GapType, VerificationGap};
 
 /// Edge kinds a reachable walk follows (DESIGN D11).
@@ -32,9 +37,39 @@ pub(in crate::verify) const REACHABLE_KINDS: [SourceEdgeKind; 6] = [
 /// such a file, so neither a pass nor a gap would be evidence.
 pub fn verify_reachable(checks: &[ReachableCheck], graph: &WorktreeGraph) -> Vec<VerificationGap> {
     let extractors = registry();
+    // Enumerate before passing entries drop out: the label is the plan position.
     checks
         .iter()
-        .filter_map(|check| verify_one(check, graph, &extractors))
+        .enumerate()
+        .flat_map(|(index, check)| {
+            let found = verify_one(check, graph, &extractors);
+            let found = found.into_iter().collect();
+            indexed_gaps(CriterionField::Reachable, index, found)
+        })
+        .collect()
+}
+
+/// One gap per entry for a source graph that could not be built: an entry that
+/// was never evaluated has not passed, and each stays disputable by its index.
+pub(crate) fn unevaluated_gaps(
+    checks: &[ReachableCheck],
+    error: &anyhow::Error,
+) -> Vec<VerificationGap> {
+    // `; ` separates gaps in the failure message `goal_gap_ids` reads.
+    let error = format!("{error:#}").replace("; ", ", ");
+    checks
+        .iter()
+        .enumerate()
+        .flat_map(|(index, check)| {
+            let gap = VerificationGap::new(
+                GapType::Unreachable,
+                format!("could not be evaluated: {error} ({})", check.description),
+                "The source graph could not be built: fix the cause above, or dispute the \
+                 entry with --field reachable"
+                    .to_string(),
+            );
+            indexed_gaps(CriterionField::Reachable, index, vec![gap])
+        })
         .collect()
 }
 

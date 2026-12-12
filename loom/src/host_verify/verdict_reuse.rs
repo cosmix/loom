@@ -136,7 +136,10 @@ pub(super) fn counted_result(
 
 /// Impact tests run in the child, so the run an accepted impact-tests dispute
 /// follows always failed; the rerun counts the accepted failure as a note.
-/// Any other failed check, or a pipeline error, needs the agent.
+/// Any other failed check, or a pipeline error, needs the agent. The kept
+/// outcomes of a failed run are held passes; the verdict completion it queues
+/// reruns them, because `kept::eligible` admits only `Complete` and `Check` and
+/// `child_complete::forget_unless_eligible` drops the stored passes.
 pub(super) fn run_counts(state: JobState, result: &JobResult) -> bool {
     let failed: Vec<&str> = result
         .criteria

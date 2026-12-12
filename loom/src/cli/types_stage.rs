@@ -157,7 +157,7 @@ pub enum StageCommands {
         #[arg(value_parser = clap_id_validator)]
         stage_id: String,
 
-        /// Approve: resume execution with fresh fix attempts
+        /// Approve: resume execution with every parking budget released (fix attempts, stalls, handbacks, contract respawns, disputes, amendments)
         #[arg(long, group = "action")]
         approve: bool,
 

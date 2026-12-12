@@ -338,6 +338,7 @@ fn disputed_entry(kind: &DisputeKind) -> String {
         CriterionField::Wiring => "wiring check",
         CriterionField::WiringTests => "wiring test",
         CriterionField::Artifacts => "artifacts entry",
+        CriterionField::Reachable => "reachable entry",
     };
     match owner_stage {
         Some(owner) => format!("{entry} of stage '{owner}'"),

@@ -13,6 +13,8 @@ pub(crate) mod merge_outcome;
 pub(crate) mod merge_test_fixtures;
 pub(crate) mod observer;
 pub(crate) mod ownership;
+#[cfg(test)]
+mod reachable_route_contract_tests;
 mod receipts;
 mod types;
 pub(crate) use contracts::{handle_freeze_contracts, FREEZE_BUSY};

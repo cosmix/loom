@@ -277,11 +277,11 @@ fn run_completion_checks(
 
 /// A failed goal-backward check is one outcome for the whole check. Its
 /// message names each indexed gap (`[artifact n]`, `[wiring n]`,
-/// `[wiring_tests n]`), so each is also recorded as its own failed outcome
-/// (`artifact-n`, `wiring-n`, `wiring_tests-n`): the completion checkpoint
-/// keeps outcome labels as criterion ids, which the block guard reads to
-/// refuse a block and name the dispute route. A failure with no indexed gap
-/// (dead code, reachability, a setup error) records nothing more.
+/// `[wiring_tests n]`, `[reachable n]`), so each is also recorded as its own
+/// failed outcome (`artifact-n`, `wiring-n`, `wiring_tests-n`, `reachable-n`):
+/// the completion checkpoint keeps outcome labels as criterion ids, which the
+/// block guard reads to refuse a block and name the dispute route. A failure
+/// with no indexed gap (dead code, a setup error) records nothing more.
 pub(super) fn record_goal_gaps(progress: &Progress, label: &str, checked: &Result<()>) {
     let Err(error) = checked else { return };
     if label != "goal-backward" {
