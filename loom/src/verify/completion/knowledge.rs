@@ -4,8 +4,10 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
+use super::knowledge_scope::knowledge_scope_refusal;
 use crate::fs::knowledge::{catalog, index, INDEX_FILENAME};
 use crate::git::changes::{changed_names, changes_since, merge_base, untracked_names, DiffNames};
+use crate::models::stage::{Stage, StageType};
 use crate::verify::impact_tests::base::BaseCheckout;
 use crate::verify::review::fingerprint::checkout_git;
 
@@ -16,17 +18,34 @@ fn knowledge_dir(repo: &Path) -> Result<String> {
     Ok(prefix.trim_end_matches('/').to_owned())
 }
 
-pub(super) fn check(worktree: &Path, target: &str) -> Result<()> {
+/// Refuses a knowledge diff from a `standard` or `integration-verify` stage,
+/// and validates the structure of one from any other stage type. The stage's
+/// declared `files` never widen this: a plan cannot opt a stage in. The
+/// refusal also covers the knowledge directory `repo_root` (the main checkout)
+/// resolves to, since a branch that deletes its own tree can re-resolve to
+/// another docs root.
+pub(super) fn check(worktree: &Path, repo_root: &Path, target: &str, stage: &Stage) -> Result<()> {
     let git = checkout_git(worktree)?;
     let base = merge_base(&git, "HEAD", target)
         .with_context(|| format!("finding merge base with {target}"))?;
-    let paths = changes_since(&git, &base, None)?;
     let knowledge = knowledge_dir(worktree)?;
-    if !paths
-        .iter()
-        .any(|p| *p == knowledge || p.starts_with(&format!("{knowledge}/")))
-    {
+    let barred = matches!(
+        stage.stage_type,
+        StageType::Standard | StageType::IntegrationVerify
+    );
+    let mut guarded = vec![knowledge.clone()];
+    if barred {
+        guarded.push(knowledge_dir(repo_root)?);
+    }
+    let changed: Vec<String> = changes_since(&git, &base, None)?
+        .into_iter()
+        .filter(|path| guarded.iter().any(|dir| Path::new(path).starts_with(dir)))
+        .collect();
+    if changed.is_empty() {
         return Ok(());
+    }
+    if barred {
+        return Err(knowledge_scope_refusal(stage, target, &changed));
     }
     let checkout = BaseCheckout::create(worktree, &base)
         .context("checking knowledge against the stage's merge base")?;
@@ -195,6 +214,37 @@ mod tests {
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-qm", "base"]);
         (repo, work, root)
+    }
+
+    #[test]
+    fn deleting_the_knowledge_tree_on_a_standard_stage_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        TestRepo::builder().no_seed().init_in(&repo);
+        for file in ["doc/a.md", "docs/b.md", "docs/loom/knowledge/patterns.md"] {
+            let path = repo.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, ORIGINAL).unwrap();
+        }
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-qm", "base"]);
+        git(&repo, &["tag", "target"]);
+        let worktree = temp.path().join("worktree");
+        let path = worktree.to_str().unwrap();
+        git(&repo, &["worktree", "add", "-q", "-b", "stage", path]);
+        git(&worktree, &["rm", "-qr", "docs/loom/knowledge"]);
+        git(&worktree, &["commit", "-qm", "delete knowledge"]);
+        let stage = Stage {
+            stage_type: StageType::Standard,
+            ..Stage::default()
+        };
+
+        let refusal = check(&worktree, &repo, "target", &stage)
+            .unwrap_err()
+            .to_string();
+
+        assert!(refusal.contains("docs/loom/knowledge/patterns.md"));
     }
 
     #[test]

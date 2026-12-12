@@ -5,7 +5,9 @@ use std::path::Path;
 
 use super::contents::{capsule_settings, CapsuleInputs};
 use super::tests_contents::{build, denies, sandbox, strings, HOOKS_DIR, LOOM_BIN};
+use crate::fs::docs_root::DocsRoot;
 use crate::models::session::SessionType;
+use crate::plan::schema::StageType;
 use crate::sandbox::MergedSandboxConfig;
 use serde_json::{json, Value};
 
@@ -55,6 +57,23 @@ fn checkout_plugin_keys_stay_out_of_the_capsule() {
     }
 }
 
+fn denying_other_worktree(mut config: MergedSandboxConfig) -> MergedSandboxConfig {
+    let denied = ".worktrees/other/**".to_string();
+    config.filesystem.deny_write.push(denied);
+    config
+}
+
+/// The merged config of a merge resolver on a default `Standard` stage.
+fn merge_sandbox() -> MergedSandboxConfig {
+    crate::sandbox::merge_config_for(
+        &Default::default(),
+        &Default::default(),
+        StageType::Standard,
+        SessionType::Merge,
+        &DocsRoot::default(),
+    )
+}
+
 #[test]
 fn the_checkouts_denies_are_carried_and_escape_rules_follow_the_location() {
     let checkout = json!({"permissions": {"deny": [
@@ -63,13 +82,18 @@ fn the_checkouts_denies_are_carried_and_escape_rules_follow_the_location() {
         "Edit(doc/loom/knowledge/**)",
         "Edit(.worktrees/other/**)"
     ]}});
-    let mut config = sandbox();
-    config
-        .filesystem
-        .deny_write
-        .push(".worktrees/other/**".to_string());
+    let config = denying_other_worktree(sandbox());
 
-    let from_checkout = build(SessionType::Merge, &config, &[], Some(&checkout), false);
+    // A merge session's own config grants the knowledge directory, so any
+    // knowledge deny in its capsule could only come from the checkout.
+    let merge_config = denying_other_worktree(merge_sandbox());
+    let from_checkout = build(
+        SessionType::Merge,
+        &merge_config,
+        &[],
+        Some(&checkout),
+        false,
+    );
     let deny = strings(&from_checkout, "/permissions/deny");
     assert!(deny.contains(&"Bash(rm -rf:*)".to_string()), "{deny:?}");
     assert!(
@@ -85,8 +109,13 @@ fn the_checkouts_denies_are_carried_and_escape_rules_follow_the_location() {
     );
 
     let from_worktree = build(SessionType::Stage, &config, &[], Some(&checkout), true);
-    assert!(strings(&from_worktree, "/permissions/deny")
-        .contains(&"Edit(.worktrees/other/**)".to_string()));
+    let worktree_deny = strings(&from_worktree, "/permissions/deny");
+    assert!(worktree_deny.contains(&"Edit(.worktrees/other/**)".to_string()));
+    // The checkout's copy is scrubbed; the stage's own config adds it once.
+    let knowledge = worktree_deny
+        .iter()
+        .filter(|rule| rule.contains("doc/loom/knowledge"));
+    assert_eq!(knowledge.count(), 1, "{worktree_deny:?}");
     assert!(strings(&from_worktree, "/sandbox/filesystem/denyWrite")
         .contains(&".worktrees/other/**".to_string()));
 }

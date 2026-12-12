@@ -18,6 +18,7 @@ mod types;
 mod verdict_completion;
 mod verdict_resume;
 mod verification_status;
+mod web_tools;
 
 #[cfg(test)]
 mod tests;

@@ -121,6 +121,12 @@ pub struct NetworkConfig {
     /// Allow all Unix socket connections (default: false)
     #[serde(default)]
     pub allow_all_unix_sockets: bool,
+
+    /// Opt-in entries for the tools that run in Claude Code's own process,
+    /// outside the Bash sandbox: `WebSearch` or `WebFetch(domain:<host>)`.
+    /// Both tools are denied by default.
+    #[serde(default)]
+    pub web_tools: Vec<String>,
 }
 
 /// Linux-specific sandbox configuration
@@ -164,34 +170,25 @@ fn default_deny_read() -> Vec<String> {
         .map(str::to_string)
         .collect();
     // State-root secrets reach only the OS denyRead list; the native file tools are
-    // covered by credential-guard.sh. Include the spelling from either working directory.
+    // covered by credential-guard.sh. `sandbox::settings::policy::deny_read_patterns`
+    // drops every entry containing `../`, so a parent-relative default would deny
+    // nothing; no read default covers sibling worktrees.
     paths.extend(
-        [".loom/work/", "../.loom/work/"]
-            .into_iter()
-            .flat_map(|prefix| {
-                crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES
-                    .iter()
-                    .map(move |name| format!("{prefix}{name}"))
-            }),
+        crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES
+            .iter()
+            .map(|name| format!(".loom/work/{name}")),
     );
-    paths.extend(["../../**", "../.worktrees/**"].map(String::from));
     paths
 }
 
 fn default_deny_write() -> Vec<String> {
     // Worktree escape prevention - block writes to parent directories.
     //
-    // The knowledge directory is deliberately NOT denied here: every stage
-    // records knowledge through the `loom knowledge update` CLI (a Bash
-    // subprocess), and that subprocess runs *inside* the sandbox now that
-    // `sandbox.excluded_commands` is rejected outright
-    // (`sandbox/settings/policy.rs::validate_emittable`) — there is no
-    // "outside the sandbox" escape hatch left for it to use. Denying the
-    // path here would deny the CLI too, not just file tools, bricking
-    // knowledge recording for every stage. Write access is instead
-    // explicitly GRANTED via `sandbox::config::apply_knowledge_write_grant`,
-    // and the file-tool-only "use the CLI, not Edit/Write" doctrine is
-    // enforced by `loom-hooks/worktree-file-guard.sh`, which can block file tools
-    // without blocking the CLI subprocess.
+    // The knowledge directory is not in this static default:
+    // `sandbox::config::apply_knowledge_access` decides per session kind, giving
+    // knowledge and knowledge-distill stage sessions and merge sessions a write
+    // grant and every other session a directory deny. No file guard enforces
+    // this; the OS sandbox, the `Edit` deny and the completion check
+    // (`verify/completion/knowledge_scope.rs`) do.
     vec!["../../**".to_string()]
 }

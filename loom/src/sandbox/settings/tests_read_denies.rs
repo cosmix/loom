@@ -88,8 +88,8 @@ fn test_build_settings_main_repo_strips_worktree_escape_denies() {
         auto_allow: true,
         allow_unsandboxed_escape: false,
         excluded_commands: vec![],
-        // FilesystemConfig::default() includes ../../** (deny_read also has ../.worktrees/**). An
-        // explicit non-traversal entry stands in for a plan-authored deny_write path, to prove
+        // FilesystemConfig::default() includes ../../** in deny_write. An explicit
+        // non-traversal entry stands in for a plan-authored deny_write path, to prove
         // non-traversal entries survive alongside the stripped traversal ones.
         filesystem: FilesystemConfig {
             deny_write: {

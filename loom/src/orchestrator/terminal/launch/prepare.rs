@@ -25,7 +25,7 @@ use crate::models::dispute::AdjudicationSlot;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
 use crate::orchestrator::core::merge_resolver_attempts;
-use crate::sandbox::MergedSandboxConfig;
+use crate::sandbox::{stage_sandbox_for, MergedSandboxConfig};
 use crate::stage_cache::session::apply_session_grant;
 
 use command::{claude_command, session_capsule_for};
@@ -206,7 +206,7 @@ fn initial_prompt(kind: SessionType, stage: &Stage, signal_path: &Path) -> Strin
 /// still reaches a resolver, whose `git merge` then fails read-only; it gives
 /// up through `loom stage block`.
 fn session_sandbox(work_dir: &Path, stage: &Stage, kind: SessionType) -> MergedSandboxConfig {
-    let mut sandbox = crate::sandbox::stage_sandbox(work_dir, stage);
+    let mut sandbox = stage_sandbox_for(work_dir, stage, kind);
     if kind == SessionType::Merge {
         crate::sandbox::release_worktree_write_denies(&mut sandbox);
     }

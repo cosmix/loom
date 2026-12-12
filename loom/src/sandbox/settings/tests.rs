@@ -241,6 +241,7 @@ fn test_generate_settings_with_network() {
             allow_local_binding: true,
             allow_unix_sockets: vec!["/tmp/*.sock".to_string()],
             allow_all_unix_sockets: false,
+            web_tools: vec![],
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
@@ -405,6 +406,7 @@ fn test_generate_settings_with_all_unix_sockets() {
             allow_local_binding: false,
             allow_unix_sockets: vec![],
             allow_all_unix_sockets: true,
+            web_tools: vec![],
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
@@ -473,11 +475,10 @@ fn test_deny_write_parent_traversal_not_in_os_sandbox() {
     // Worktree write-escape is enforced independently (OS sandbox
     // allowOnly list + worktree hooks), so dropping the tool-layer rule
     // loses no protection. An ordinary non-traversal path DOES still need
-    // to reach permissions.deny to be enforceable at all; the knowledge
-    // directory is the one deliberate exception (see
-    // `every_stage_type_can_write_the_knowledge_directory`) — it is
-    // filtered here too, defense-in-depth against a hand-built config
-    // that bypassed `merge_config`'s `apply_knowledge_write_grant`.
+    // to reach permissions.deny to be enforceable at all. A knowledge
+    // directory entry is one of those unless the config also grants the
+    // directory (see
+    // `a_knowledge_deny_next_to_its_grant_is_dropped_from_both_layers`).
     let config = MergedSandboxConfig {
         enabled: true,
         auto_allow: true,
@@ -500,22 +501,20 @@ fn test_deny_write_parent_traversal_not_in_os_sandbox() {
 
     let json = generate_settings_json(&config);
 
-    // OS sandbox denyWrite must NOT contain parent-traversal or
-    // knowledge-dir paths (they resolve too broadly in sandbox-exec, and
-    // block the knowledge CLI, respectively); the ordinary non-traversal
-    // path DOES reach it, same as it reaches permissions.deny below.
+    // OS sandbox denyWrite must NOT contain parent-traversal paths (they
+    // resolve too broadly in sandbox-exec); the ordinary path and the
+    // ungranted knowledge directory DO reach it, same as they reach
+    // permissions.deny below.
     assert_eq!(
         json["sandbox"]["filesystem"]["denyWrite"],
-        json!(["some/plan/path/**"])
+        json!(["some/plan/path/**", "doc/loom/knowledge/**"])
     );
     let fs_block = &json["sandbox"]["filesystem"];
     assert_eq!(fs_block["allowWrite"], allow_write_with_caches(&[]));
 
-    // permissions.deny should have the ordinary non-traversal path only;
-    // the parent-traversal entry must be filtered, or it would deny-match
-    // the worktree's own files once Claude Code enforces `Edit(...)`
-    // rules, and the knowledge-dir entry must be filtered so it can never
-    // block the `loom knowledge update` CLI subprocess.
+    // permissions.deny should have both non-traversal paths; the
+    // parent-traversal entry must be filtered, or it would deny-match the
+    // worktree's own files once Claude Code enforces `Edit(...)` rules.
     let deny = json["permissions"]["deny"].as_array().unwrap();
     let deny_strs: Vec<&str> = deny.iter().filter_map(|v| v.as_str()).collect();
     assert!(
@@ -528,8 +527,31 @@ fn test_deny_write_parent_traversal_not_in_os_sandbox() {
         "an ordinary project-relative deny_write entry should still reach permissions.deny"
     );
     assert!(
-        !deny_strs.contains(&"Edit(doc/loom/knowledge/**)"),
-        "the knowledge directory must never reach permissions.deny, got: {deny_strs:?}"
+        deny_strs.contains(&"Edit(doc/loom/knowledge/**)"),
+        "an ungranted knowledge deny must reach permissions.deny, got: {deny_strs:?}"
+    );
+}
+
+#[test]
+fn a_knowledge_deny_next_to_its_grant_is_dropped_from_both_layers() {
+    let mut config = default_config();
+    config.filesystem.deny_write = vec![
+        "some/plan/path/**".to_string(),
+        "doc/loom/knowledge/**".to_string(),
+    ];
+    config.filesystem.allow_write = vec!["doc/loom/knowledge/**".to_string()];
+
+    let json = generate_settings_json(&config);
+
+    assert_eq!(
+        json["sandbox"]["filesystem"]["denyWrite"],
+        json!(["some/plan/path/**"])
+    );
+    let deny = strings_at(&json, "/permissions/deny");
+    assert!(deny.contains(&"Edit(some/plan/path/**)"), "{deny:?}");
+    assert!(
+        !deny.contains(&"Edit(doc/loom/knowledge/**)"),
+        "a granted directory must never reach permissions.deny, got: {deny:?}"
     );
 }
 
@@ -625,6 +647,7 @@ fn test_generate_settings_emits_network_block() {
             allow_local_binding: true,
             allow_unix_sockets: vec![],
             allow_all_unix_sockets: false,
+            web_tools: vec![],
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
@@ -650,7 +673,6 @@ fn test_generate_settings_emits_network_block() {
     assert_eq!(network["allowLocalBinding"], true);
     assert_eq!(network["strictAllowlist"], json!(true));
 
-    // Filesystem deny entries are emitted alongside the network block.
     let deny = json["permissions"]["deny"]
         .as_array()
         .expect("filesystem deny entries should be present");
@@ -706,54 +728,47 @@ fn test_no_path_in_both_allow_and_deny() {
     }
 }
 
+/// The strings of the settings array at `pointer`.
+fn strings_at<'a>(json: &'a Value, pointer: &str) -> Vec<&'a str> {
+    json.pointer(pointer)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default()
+}
+
+/// The settings of a default plan and a default stage of `stage_type`.
+fn emitted_for(stage_type: StageType) -> Value {
+    let plan = SandboxConfig::default();
+    let stage = StageSandboxConfig::default();
+    let merged = merge_config(&plan, &stage, stage_type, &DocsRoot::default());
+    generate_settings_json(&merged)
+}
+
 #[test]
-fn every_stage_type_can_write_the_knowledge_directory() {
-    use crate::plan::schema::{SandboxConfig, StageSandboxConfig, StageType};
-    use crate::sandbox::merge_config;
-
-    // Every stage type must come out of `merge_config` with the
-    // knowledge directory GRANTED, not denied: `loom knowledge update`
-    // is a Bash subprocess that runs inside the sandbox for every stage
-    // type, with no "excluded command" escape hatch to fall back on.
-    for stage_type in [
-        StageType::Standard,
-        StageType::Knowledge,
-        StageType::KnowledgeDistill,
-        StageType::IntegrationVerify,
-    ] {
-        let plan = SandboxConfig::default();
-        let stage = StageSandboxConfig::default();
-        let merged = merge_config(&plan, &stage, stage_type, &DocsRoot::default());
-        let json = generate_settings_json(&merged);
-
+fn knowledge_write_access_follows_the_stage_type() {
+    // Knowledge and knowledge-distill stages write through `loom knowledge`,
+    // a Bash subprocess inside the sandbox, so they need the grant.
+    for stage_type in [StageType::Knowledge, StageType::KnowledgeDistill] {
+        let json = emitted_for(stage_type);
         assert_eq!(
             json["sandbox"]["filesystem"]["allowWrite"],
             allow_write_with_caches(&["doc/loom/knowledge/**"]),
             "Stage type {stage_type:?}: must include package caches, got: {:?}",
             json["sandbox"]["filesystem"]["allowWrite"]
         );
-
-        let allow = json["permissions"]["allow"].as_array().unwrap();
-        let allow_strs: Vec<&str> = allow.iter().filter_map(|v| v.as_str()).collect();
+        let allow = strings_at(&json, "/permissions/allow");
         assert!(
-            allow_strs.contains(&"Edit(doc/loom/knowledge/**)"),
+            allow.contains(&"Edit(doc/loom/knowledge/**)"),
             "Stage type {stage_type:?}: permissions.allow must contain \
-             Edit(doc/loom/knowledge/**), got: {allow_strs:?}"
+             Edit(doc/loom/knowledge/**), got: {allow:?}"
         );
-
-        let deny_strs: Vec<&str> = json["permissions"]["deny"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
-            .unwrap_or_default();
+        let deny = strings_at(&json, "/permissions/deny");
         assert!(
-            !deny_strs.iter().any(|p| p.contains("doc/loom/knowledge")),
+            !deny.iter().any(|p| p.contains("doc/loom/knowledge")),
             "Stage type {stage_type:?}: permissions.deny must not mention the knowledge \
-             directory, got: {deny_strs:?}"
+             directory, got: {deny:?}"
         );
-        let os_deny_write = json["sandbox"]["filesystem"]["denyWrite"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
-            .unwrap_or_default();
+        let os_deny_write = strings_at(&json, "/sandbox/filesystem/denyWrite");
         assert!(
             !os_deny_write
                 .iter()
@@ -762,18 +777,38 @@ fn every_stage_type_can_write_the_knowledge_directory() {
              knowledge directory, got: {os_deny_write:?}"
         );
     }
+    standard_and_verify_stages_are_denied_the_knowledge_directory();
 }
 
-#[test]
-fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
-    use crate::plan::schema::{SandboxConfig, StageSandboxConfig, StageType};
-    use crate::sandbox::merge_config;
+/// The other half of the split: the directory is denied in both layers.
+fn standard_and_verify_stages_are_denied_the_knowledge_directory() {
+    for stage_type in [StageType::Standard, StageType::IntegrationVerify] {
+        let json = emitted_for(stage_type);
+        assert_eq!(
+            json["sandbox"]["filesystem"]["allowWrite"],
+            allow_write_with_caches(&[]),
+            "Stage type {stage_type:?}"
+        );
+        let allow = strings_at(&json, "/permissions/allow");
+        assert!(
+            !allow.contains(&"Edit(doc/loom/knowledge/**)"),
+            "Stage type {stage_type:?}: {allow:?}"
+        );
+        let deny = strings_at(&json, "/permissions/deny");
+        assert!(
+            deny.contains(&"Edit(doc/loom/knowledge/**)"),
+            "Stage type {stage_type:?}: {deny:?}"
+        );
+        let os_deny_write = strings_at(&json, "/sandbox/filesystem/denyWrite");
+        assert!(
+            os_deny_write.contains(&"doc/loom/knowledge"),
+            "Stage type {stage_type:?}: {os_deny_write:?}"
+        );
+    }
+}
 
-    // Plans authored before this fix carry `doc/loom/knowledge/**` in
-    // their own `filesystem.deny_write` (it used to be the default).
-    // `merge_config` must strip that authored entry and add the grant in
-    // its place, not just leave the contradiction for the emitter to
-    // paper over.
+/// A `stage_type` stage merged under a plan that denies the knowledge glob.
+fn merged_with_authored_knowledge_deny(stage_type: StageType) -> MergedSandboxConfig {
     let plan = SandboxConfig {
         filesystem: FilesystemConfig {
             deny_write: vec!["doc/loom/knowledge/**".to_string()],
@@ -782,7 +817,16 @@ fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
         ..SandboxConfig::default()
     };
     let stage = StageSandboxConfig::default();
-    let merged = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
+    merge_config(&plan, &stage, stage_type, &DocsRoot::default())
+}
+
+#[test]
+fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
+    // A plan may carry `doc/loom/knowledge/**` in its own
+    // `filesystem.deny_write`. For a session that writes knowledge,
+    // `merge_config` must strip that authored entry and add the grant in its
+    // place, not just leave the contradiction for the emitter to paper over.
+    let merged = merged_with_authored_knowledge_deny(StageType::KnowledgeDistill);
 
     assert!(
         !merged
@@ -801,6 +845,20 @@ fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
         "the grant must be added in its place, got: {:?}",
         merged.filesystem.allow_write
     );
+}
+
+#[test]
+fn plan_authored_knowledge_deny_write_on_a_standard_stage_becomes_the_directory_deny() {
+    let merged = merged_with_authored_knowledge_deny(StageType::Standard);
+
+    let knowledge: Vec<&String> = merged
+        .filesystem
+        .deny_write
+        .iter()
+        .filter(|p| p.starts_with("doc/loom/knowledge"))
+        .collect();
+    assert_eq!(knowledge, ["doc/loom/knowledge"]);
+    assert!(merged.filesystem.allow_write.is_empty());
 }
 
 #[test]
@@ -1149,4 +1207,23 @@ fn test_build_settings_scrubs_stale_knowledge_dir_deny_from_existing() {
         "an unrelated inherited deny entry must still survive, migrated to \
          the enforceable spelling, got: {deny_strs:?}"
     );
+}
+
+#[test]
+fn a_read_only_config_keeps_exactly_one_knowledge_deny_over_stale_ones() {
+    let stale = json!({"permissions": {"deny": [
+        "Edit(doc/loom/knowledge/**)",
+        "Write(doc/loom/knowledge/**)"
+    ]}});
+    let plan = SandboxConfig::default();
+    let stage = StageSandboxConfig::default();
+    let config = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
+
+    let result = build_settings_for(&config, Path::new("/repo"), &stale);
+
+    let knowledge: Vec<&str> = strings_at(&result, "/permissions/deny")
+        .into_iter()
+        .filter(|p| p.contains("doc/loom/knowledge"))
+        .collect();
+    assert_eq!(knowledge, ["Edit(doc/loom/knowledge/**)"]);
 }

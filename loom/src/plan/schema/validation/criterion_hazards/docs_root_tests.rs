@@ -57,7 +57,8 @@ fn the_knowledge_deny_lint_names_the_docs_root_of_the_repo() {
                 },
                 ..SandboxConfig::default()
             },
-            stages: vec![make_stage("stage-1", "Stage One")],
+            // Only a knowledge stage ignores the deny, so only it warns.
+            stages: vec![make_stage("knowledge-bootstrap", "Knowledge")],
             ..Default::default()
         },
     };

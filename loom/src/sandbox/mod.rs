@@ -12,10 +12,11 @@ mod package_caches;
 pub(crate) mod prerequisites;
 pub(crate) mod settings;
 
-pub(crate) use config::preflight;
+pub(crate) use config::{at_or_beneath, preflight};
 pub use config::{
     default_mode_for, detect_path_escape, expand_env_vars, expand_paths, expand_tilde,
-    knowledge_write_glob, merge_config, validate_config, MergedSandboxConfig, PathEscapeAttempt,
+    knowledge_access, knowledge_write_glob, merge_config, merge_config_for, validate_config,
+    KnowledgeAccess, MergedSandboxConfig, PathEscapeAttempt,
 };
 pub use grant_paths::{missing_grant_paths, warn_missing_grants};
 pub(crate) use host_sockets::{
@@ -23,7 +24,7 @@ pub(crate) use host_sockets::{
     TMP_SCAN_DEPTH, TMP_SCAN_MAX_ENTRIES,
 };
 pub(crate) use merge_resolver::{
-    release_worktree_write_denies, stage_sandbox, worktree_write_denies,
+    release_worktree_write_denies, stage_sandbox, stage_sandbox_for, worktree_write_denies,
 };
 pub use package_caches::PACKAGE_MANAGER_CACHE_WRITE_PATHS;
 pub use settings::{apply_default_mode, generate_settings_json};

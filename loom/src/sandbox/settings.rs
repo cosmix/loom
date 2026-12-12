@@ -281,18 +281,38 @@ fn edit_deny_rules(config: &MergedSandboxConfig) -> Vec<Value> {
     // by the OS sandbox's `allowOnly` list, `loom-hooks/worktree-file-guard.sh`, and
     // `loom hook run worktree-isolation`.
     //
-    // Also skip the knowledge directory: `merge_config` already strips it via
-    // `apply_knowledge_write_grant`, but this is defense-in-depth for any
-    // `MergedSandboxConfig` a caller builds by hand without going through
-    // `merge_config` — such a config must never be able to emit the deny that
-    // blocks the `loom knowledge update` CLI subprocess.
+    // A knowledge-directory deny is dropped only when the config also grants
+    // the directory (`grants_knowledge_write`): one config never carries both,
+    // and deny would win. Otherwise it is emitted: `merge_config_for` denies
+    // the directory to every session `knowledge_access` makes read-only, so
+    // the `loom knowledge` CLI is blocked only for sessions without the grant.
+    let knowledge_granted = super::config::grants_knowledge_write(config);
     for path in &config.filesystem.deny_write {
-        if path.contains("../") || names_knowledge_dir(path.trim()) {
+        if path.contains("../") {
             continue;
         }
-        deny.push(json!(super::grant_paths::edit_rule(path)));
+        if !names_knowledge_dir(path.trim()) {
+            deny.push(json!(super::grant_paths::edit_rule(path)));
+        } else if !knowledge_granted {
+            deny.push(json!(super::grant_paths::edit_rule(&directory_edit_path(
+                path
+            ))));
+        }
     }
     deny
+}
+
+/// The `Edit` rule path of a directory deny: an entry whose last component
+/// is a glob passes through, a bare directory gains `/**` so the rule covers
+/// the files beneath it.
+fn directory_edit_path(path: &str) -> String {
+    let path = path.trim().trim_end_matches('/');
+    let last = path.rsplit('/').next().unwrap_or(path);
+    if last.contains(['*', '?', '[']) {
+        path.to_string()
+    } else {
+        format!("{path}/**")
+    }
 }
 
 fn allow_rules(config: &MergedSandboxConfig) -> Vec<Value> {

@@ -180,3 +180,6 @@ mod tests_wrapper_env;
 // `launch::write_test_pid_identity`.
 #[cfg(test)]
 pub(crate) use tests::write_test_pid_identity;
+
+#[cfg(test)]
+mod outer_wall_contract_tests;

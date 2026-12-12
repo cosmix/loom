@@ -13,20 +13,28 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use crate::fs::docs_root::DocsRoot;
+use crate::models::session::SessionType;
 use crate::models::stage::Stage;
 use crate::plan::schema::SandboxConfig;
 
 use super::settings::is_worktree_escape_path;
-use super::{merge_config, MergedSandboxConfig};
+use super::{merge_config_for, MergedSandboxConfig};
 
 /// `stage`'s own overrides merged over the plan's sandbox config exactly as
-/// every session spawn merges them, not yet path-expanded.
+/// every session spawn of `kind` merges them, not yet path-expanded.
 fn merged(
     plan_sandbox: &SandboxConfig,
     stage: &Stage,
+    kind: SessionType,
     docs_root: &DocsRoot,
 ) -> MergedSandboxConfig {
-    merge_config(plan_sandbox, &stage.sandbox, stage.stage_type, docs_root)
+    merge_config_for(
+        plan_sandbox,
+        &stage.sandbox,
+        stage.stage_type,
+        kind,
+        docs_root,
+    )
 }
 
 /// The docs root of the project holding `work_dir`.
@@ -34,11 +42,21 @@ fn docs_root_of(work_dir: &Path) -> Result<DocsRoot> {
     crate::fs::work_dir::WorkDir::new(work_dir)?.docs_root()
 }
 
-/// The stage's sandbox config, merged from the plan snapshot and the stage's
-/// own overrides. A plan snapshot that cannot be read counts as one with no
-/// sandbox config, as it does at every session spawn;
-/// [`worktree_write_denies`] refuses to guess.
+/// The stage's sandbox config for a stage session: [`stage_sandbox_for`] with
+/// [`SessionType::Stage`].
 pub(crate) fn stage_sandbox(work_dir: &Path, stage: &Stage) -> MergedSandboxConfig {
+    stage_sandbox_for(work_dir, stage, SessionType::Stage)
+}
+
+/// The stage's sandbox config for a session of `kind`, merged from the plan
+/// snapshot and the stage's own overrides. A plan snapshot that cannot be
+/// read counts as one with no sandbox config, as it does at every session
+/// spawn; [`worktree_write_denies`] refuses to guess.
+pub(crate) fn stage_sandbox_for(
+    work_dir: &Path,
+    stage: &Stage,
+    kind: SessionType,
+) -> MergedSandboxConfig {
     let plan_sandbox = crate::fs::work_dir::read_plan_sandbox(work_dir)
         .ok()
         .flatten()
@@ -47,7 +65,7 @@ pub(crate) fn stage_sandbox(work_dir: &Path, stage: &Stage) -> MergedSandboxConf
         tracing::warn!("sandbox: docs root unresolved, using the default: {error:#}");
         DocsRoot::default()
     });
-    merged(&plan_sandbox, stage, &docs_root)
+    merged(&plan_sandbox, stage, kind, &docs_root)
 }
 
 /// Whether a `deny_write` entry names a path inside the worktree: not
@@ -73,13 +91,15 @@ pub(crate) fn release_worktree_write_denies(config: &mut MergedSandboxConfig) {
 /// Unlike [`stage_sandbox`] this fails when the plan snapshot is unreadable:
 /// the daemon enforces these globs on the resolver's commit, and an empty
 /// answer would switch that off while the resolver runs with its denies
-/// released.
+/// released. The config is the resolver's own ([`SessionType::Merge`]), so the
+/// knowledge directory, which the resolver writes to regenerate `INDEX.md`,
+/// is never among the globs.
 pub(crate) fn worktree_write_denies(work_dir: &Path, stage: &Stage) -> Result<Vec<String>> {
     let plan_sandbox = crate::fs::work_dir::read_plan_sandbox(work_dir)
         .context("the plan's sandbox config could not be read")?
         .unwrap_or_default();
     let docs_root = docs_root_of(work_dir).context("the docs root could not be resolved")?;
-    Ok(merged(&plan_sandbox, stage, &docs_root)
+    Ok(merged(&plan_sandbox, stage, SessionType::Merge, &docs_root)
         .filesystem
         .deny_write
         .into_iter()

@@ -152,6 +152,8 @@ those. Typical hosts: cargo `crates.io`, `index.crates.io`, `static.crates.io`; 
 hosts); GitHub release downloads `github.com`, `objects.githubusercontent.com`; go `proxy.golang.org`.
 Anything only a criterion needs goes to `provision`, not to the domain list.
 
+**Web tools.** `WebFetch` and `WebSearch` run in Claude Code's own process, outside the Bash sandbox, so `allowed_domains` does not bind them. The session capsule denies both. A stage that must use them lists `WebSearch` and `WebFetch(domain:<host>)` entries in `network.web_tools`; `<host>` is a lower-case DNS name or `*.<name>` and must be inside the same section's `allowed_domains` or `additional_domains` (Claude Code adds a `WebFetch` domain rule to the sandbox's allowed hosts, so the entry may not widen them). While any host is listed, fetches to unlisted hosts are decided by the stage's permission mode, not denied. A stage's own `network` section replaces the plan's whole, so list the entries on the section that is in force.
+
 ## Registry domains `loom plan verify` checks
 
 A command in a stage's after-stage checks, or in any scanned command of a stage whose
@@ -180,6 +182,7 @@ loom:
       allow_write: []              # paths OUTSIDE the worktree only; the worktree is writable
     network:                       # ⛔ MUST be a struct, NEVER the string "deny"
       allowed_domains: []          # empty = deny all; or list domains
+      web_tools: []                # WebSearch / WebFetch(domain:<host>); both denied unless listed; hosts must lie inside allowed_domains or additional_domains
       allow_local_binding: false
       allow_unix_sockets: []       # ignored on Linux: the sandbox cannot filter sockets by path
       allow_all_unix_sockets: false  # true only per stage, with the operator's `loom run --accept-unix-socket-risk`
