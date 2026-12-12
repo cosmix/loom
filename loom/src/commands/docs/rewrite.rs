@@ -133,10 +133,3 @@ pub(super) fn summary_front(text: &str, old: &DocsRoot, new: &DocsRoot) -> Optio
         swap_quoted(value, old, new).map(|swapped| format!("of: {swapped}"))
     })
 }
-
-/// Rewrite the `allow <old>/loom/knowledge/` line of `target-guard.refs`.
-pub(super) fn guard_refs(text: &str, old: &DocsRoot, new: &DocsRoot) -> Option<String> {
-    let from = format!("allow {}", old.knowledge_prefix());
-    let to = format!("allow {}", new.knowledge_prefix());
-    rewrite_lines(text, |line| (line == from).then(|| to.clone()))
-}

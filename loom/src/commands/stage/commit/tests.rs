@@ -27,7 +27,7 @@ impl RelaySink for VecSink {
     }
 }
 
-fn init_repo(root: &Path) {
+pub(super) fn init_repo(root: &Path) {
     TestRepo::builder()
         .seed("a.txt", "base\n", "base")
         .init_in(root);
@@ -39,10 +39,19 @@ fn stage(root: &Path) {
     git(root, &["add", "a.txt"]);
 }
 
-fn install_hook(root: &Path, name: &str, script: &str) {
+pub(super) fn install_hook(root: &Path, name: &str, script: &str) {
     let path = root.join(".git/hooks").join(name);
     fs::write(&path, script).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Write `root`'s operator credential, mode 0600.
+pub(super) fn write_token(root: &Path) {
+    let work = root.join(".loom/work");
+    fs::create_dir_all(&work).unwrap();
+    let path = work.join("user.token");
+    fs::write(&path, "0123456789abcdef0123456789abcdef").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
 fn relay_fixture() -> RelayFixture {
@@ -262,6 +271,7 @@ fn operator_mode_calls_commit_staged_in_process() {
     init_repo(temp.path());
     git(temp.path(), &["checkout", "-b", "loom/stage-a"]);
     stage(temp.path());
+    write_token(temp.path());
     let mut sink = VecSink::default();
 
     commit_with(
@@ -282,6 +292,120 @@ fn operator_mode_calls_commit_staged_in_process() {
         String::from_utf8(sink.stdout).unwrap(),
         format!("committed {head}\n")
     );
+}
+
+#[test]
+fn no_scratch_commit_is_refused_before_hooks() {
+    let temp = TempDir::new().unwrap();
+    init_repo(temp.path());
+    git(temp.path(), &["checkout", "-b", "loom/stage-a"]);
+    stage(temp.path());
+    write_token(temp.path());
+    install_hook(temp.path(), "pre-commit", "#!/bin/sh\ntouch hook-ran\n");
+    let before = git(temp.path(), &["rev-parse", "HEAD"]);
+    let mut sink = VecSink::default();
+
+    let error = commit_with(
+        "stage-a",
+        "feat: commit",
+        None,
+        RelayMode::NoScratch,
+        temp.path(),
+        &mut sink,
+    )
+    .unwrap_err();
+
+    assert!(
+        format!("{error:#}").contains("LOOM_SCRATCH_DIR"),
+        "{error:#}"
+    );
+    assert!(!temp.path().join("hook-ran").exists());
+    assert_eq!(git(temp.path(), &["rev-parse", "HEAD"]), before);
+}
+
+/// A main checkout with a linked worktree `.worktrees/s1`, whose `.loom/work`
+/// is the link to the main state root.
+fn repo_with_linked_worktree() -> (TempDir, std::path::PathBuf) {
+    let temp = TempDir::new().unwrap();
+    init_repo(temp.path());
+    fs::create_dir_all(temp.path().join(".loom/work")).unwrap();
+    let worktree = temp.path().join(".worktrees/s1");
+    let path = worktree.to_str().unwrap();
+    git(temp.path(), &["worktree", "add", "-b", "loom/s1", path]);
+    crate::git::ensure_work_symlink(&worktree, temp.path()).unwrap();
+    assert!(worktree.join(".loom/work").is_symlink());
+    (temp, worktree)
+}
+
+fn proof_refusal(cwd: &Path) -> String {
+    let error = operator_proof::require_operator_token(cwd).unwrap_err();
+    format!("{error:#}")
+}
+
+#[test]
+fn a_main_checkout_with_a_token_passes_the_operator_proof() {
+    let temp = TempDir::new().unwrap();
+    init_repo(temp.path());
+    write_token(temp.path());
+
+    operator_proof::require_operator_token(temp.path()).unwrap();
+}
+
+#[test]
+fn a_worktree_linked_to_the_main_state_root_passes_the_operator_proof() {
+    let (temp, worktree) = repo_with_linked_worktree();
+    write_token(temp.path());
+
+    operator_proof::require_operator_token(&worktree).unwrap();
+}
+
+#[test]
+fn a_missing_or_empty_token_fails_the_operator_proof() {
+    let temp = TempDir::new().unwrap();
+    init_repo(temp.path());
+    fs::create_dir_all(temp.path().join(".loom/work")).unwrap();
+    assert!(proof_refusal(temp.path()).contains("user.token"));
+
+    fs::write(temp.path().join(".loom/work/user.token"), "").unwrap();
+    assert!(proof_refusal(temp.path()).contains("user.token"));
+}
+
+#[test]
+fn a_worktree_whose_state_link_is_a_directory_fails_the_operator_proof() {
+    let (temp, worktree) = repo_with_linked_worktree();
+    write_token(temp.path());
+    let link = worktree.join(".loom/work");
+    fs::remove_file(&link).unwrap();
+    fs::create_dir(&link).unwrap();
+
+    assert!(proof_refusal(&worktree).contains("user.token"));
+}
+
+#[test]
+fn a_planted_nested_state_root_is_not_the_operator_proof() {
+    let (_temp, worktree) = repo_with_linked_worktree();
+    let sub = worktree.join("sub");
+    let planted = sub.join(".loom/work");
+    fs::create_dir_all(&planted).unwrap();
+    fs::write(planted.join("config.toml"), "").unwrap();
+    fs::write(planted.join("user.token"), "forged").unwrap();
+
+    assert!(proof_refusal(&sub).contains("user.token"));
+}
+
+#[test]
+fn an_unreadable_token_fails_the_operator_proof() {
+    // SAFETY: `geteuid` has no preconditions and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let temp = TempDir::new().unwrap();
+    init_repo(temp.path());
+    write_token(temp.path());
+    let token = temp.path().join(".loom/work/user.token");
+    fs::set_permissions(&token, fs::Permissions::from_mode(0o000)).unwrap();
+
+    assert!(proof_refusal(temp.path()).contains("user.token"));
 }
 
 #[test]

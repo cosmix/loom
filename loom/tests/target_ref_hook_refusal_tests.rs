@@ -1,7 +1,6 @@
 //! What the `reference-transaction` hook refuses a loom session, under real
-//! git: each way a move of the target can fail the knowledge-only test, and
-//! the replace refs and grafts a session can plant to make a move look like
-//! one it may make.
+//! git: moves of the target of several shapes, and the replace refs and grafts
+//! a session can plant to disguise one.
 //!
 //! A session's ledger is unwritable (a directory stands in for the sandbox's
 //! write denial), so the hook has no line to write and judges the move.

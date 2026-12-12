@@ -173,13 +173,6 @@ pub(super) fn collect(repo_root: &Path, old: &DocsRoot, new: &DocsRoot) -> Resul
             Ok(rewrite::summary_front(text, old, new))
         })?;
     }
-    let refs = repo_root
-        .join(".loom")
-        .join("work")
-        .join("target-guard.refs");
-    plan_one(&mut out, "refs", &refs, refs.clone(), |text| {
-        Ok(rewrite::guard_refs(text, old, new))
-    })?;
     Ok(out)
 }
 

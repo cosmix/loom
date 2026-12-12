@@ -34,6 +34,20 @@ fn an_unattested_reason_names_its_range_and_paths() {
 }
 
 #[test]
+fn an_unattested_reason_without_paths_says_no_net_change() {
+    let reason = HoldReason::Unattested {
+        from: "1a2b3c4d".repeat(5),
+        to: "5d6e7f80".repeat(5),
+        paths: Vec::new(),
+    };
+
+    assert_eq!(
+        reason.to_string(),
+        "unattested move 1a2b3c4d1a2b..5d6e7f805d6e (commits with no net path change)"
+    );
+}
+
+#[test]
 fn stage_work_and_unevaluable_reasons_explain_themselves() {
     let branches = vec!["loom/a".to_string(), "loom/b".to_string()];
 

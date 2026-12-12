@@ -12,8 +12,8 @@ pub enum DocsCommands {
     ///
     /// Refuses while stage worktrees exist, the daemon or a planner server runs, a plan is in
     /// progress, the old or new root has uncommitted changes, or an entry of the old root
-    /// already exists in the target. Rewrites .gitignore, retrieval prose roots, summary front
-    /// matter and the target-guard knowledge allowance; never commits.
+    /// already exists in the target. Rewrites .gitignore, retrieval prose roots and summary front
+    /// matter; never commits.
     Move {
         /// The new root: one path component of ASCII letters, digits, '.', '_' or '-'
         root: String,

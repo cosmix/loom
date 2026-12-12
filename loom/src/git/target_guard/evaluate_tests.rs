@@ -4,9 +4,16 @@
 use super::test_support::{activate, git, repo, Repo};
 use super::tests::{attest, commit, crafted, guard, held, ledger_line, move_main, record, tip};
 use super::*;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 
 fn reasons(state: GuardState) -> Vec<HoldReason> {
     held(state).reasons
+}
+
+fn unattested(from: String, to: String, paths: &[&str]) -> HoldReason {
+    let paths = paths.iter().map(ToString::to_string).collect();
+    HoldReason::Unattested { from, to, paths }
 }
 
 /// `loom/s` from `main` with one commit per file, `main` checked out again;
@@ -86,13 +93,184 @@ fn an_unreadable_accepted_tip_is_unevaluable_every_time() {
 }
 
 #[test]
-fn an_unattested_knowledge_only_change_is_accepted() {
+fn an_unattested_knowledge_only_change_is_held() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    let b = commit(&repo.root, "doc/loom/knowledge/x.md");
+
+    assert_eq!(
+        reasons(guard(&repo)),
+        vec![unattested(a, b, &["doc/loom/knowledge/x.md"])]
+    );
+}
+
+#[test]
+fn an_unattested_commit_and_its_revert_are_held_naming_the_path() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    commit(&repo.root, "src/x.rs");
+    git(&repo.root, &["revert", "--no-edit", "HEAD"]);
+    let reverted = tip(&repo.root);
+
+    assert_eq!(
+        reasons(guard(&repo)),
+        vec![unattested(a, reverted, &["src/x.rs"])]
+    );
+}
+
+/// Run `git` in `root` on the index file `index`. Its arguments are `OsStr`s,
+/// so a path name that is not UTF-8 can be passed.
+fn raw_git<S: AsRef<OsStr>>(root: &Path, index: &Path, args: &[S]) -> String {
+    let output = std::process::Command::new("git")
+        .current_dir(root)
+        .env("GIT_INDEX_FILE", index)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+/// A commit on no branch: `base`'s tree with each of `add` added (its content
+/// is "raw") and each of `remove` taken out. The names are raw bytes, so they
+/// may be non-UTF-8; the filesystem is never touched.
+fn raw_commit(root: &Path, base: &str, add: &[&[u8]], remove: &[&[u8]]) -> String {
+    let index = root.join(".loom/raw-index");
+    let _ = std::fs::remove_file(&index);
+    let blob_file = root.join(".loom/raw-blob");
+    std::fs::write(&blob_file, "raw").unwrap();
+    let blob = git(root, &["hash-object", "-w", blob_file.to_str().unwrap()]);
+    raw_git(root, &index, &[OsStr::new("read-tree"), OsStr::new(base)]);
+    for path in add {
+        let mut entry = OsString::from(format!("100644,{blob},"));
+        entry.push(OsStr::from_bytes(path));
+        let args = [
+            OsStr::new("update-index"),
+            OsStr::new("--add"),
+            OsStr::new("--cacheinfo"),
+            entry.as_os_str(),
+        ];
+        raw_git(root, &index, &args);
+    }
+    for path in remove {
+        let args = [
+            OsStr::new("update-index"),
+            OsStr::new("--force-remove"),
+            OsStr::from_bytes(path),
+        ];
+        raw_git(root, &index, &args);
+    }
+    let tree = raw_git(root, &index, &[OsStr::new("write-tree")]);
+    git(
+        root,
+        &["commit-tree", tree.as_str(), "-p", base, "-m", "raw"],
+    )
+}
+
+#[test]
+fn a_gap_path_that_is_not_utf8_keeps_the_other_paths_named() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    let raw: &[u8] = b"raw-\xff.txt";
+    let added = raw_commit(&repo.root, &a, &[b"src/x.rs", raw], &[]);
+    let removed = raw_commit(&repo.root, &added, &[], &[raw]);
+    move_main(&repo.root, &removed);
+
+    let found = reasons(guard(&repo));
+    let [HoldReason::Unattested { paths, .. }] = &found[..] else {
+        panic!("expected one unattested reason, got {found:?}");
+    };
+    assert!(paths.iter().any(|path| path == "src/x.rs"), "{paths:?}");
+}
+
+#[test]
+fn an_unattested_same_tree_merge_is_held_naming_the_merged_path() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    git(&repo.root, &["checkout", "-b", "side"]);
+    commit(&repo.root, "src/s.rs");
+    git(&repo.root, &["checkout", "main"]);
+    git(
+        &repo.root,
+        &["merge", "-s", "ours", "--no-ff", "-m", "merge", "side"],
+    );
+    let merge = tip(&repo.root);
+    let tree = |commit: &str| git(&repo.root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    assert_eq!(tree(&merge), tree(&a));
+
+    assert_eq!(
+        reasons(guard(&repo)),
+        vec![unattested(a, merge, &["src/s.rs"])]
+    );
+}
+
+#[test]
+fn an_unattested_empty_commit_is_held_with_no_paths() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    git(&repo.root, &["commit", "--allow-empty", "-m", "empty"]);
+    let empty = tip(&repo.root);
+
+    assert_eq!(reasons(guard(&repo)), vec![unattested(a, empty, &[])]);
+}
+
+#[test]
+fn an_unattested_reason_names_at_most_the_cap_of_paths() {
     let repo = repo();
     activate(&repo.root);
     record(&repo);
-    let b = commit(&repo.root, "doc/loom/knowledge/x.md");
+    for index in 0..25 {
+        std::fs::write(repo.root.join(format!("f{index:02}.txt")), "x").unwrap();
+    }
+    git(&repo.root, &["add", "."]);
+    git(&repo.root, &["commit", "-m", "many"]);
 
-    assert_eq!(guard(&repo), GuardState::Clear { accepted: b });
+    match &reasons(guard(&repo))[..] {
+        [HoldReason::Unattested { paths, .. }] => {
+            assert_eq!(paths.len(), 20, "{paths:?}");
+            assert_eq!(paths.first().map(String::as_str), Some("f00.txt"));
+        }
+        other => panic!("expected one Unattested reason, got {other:?}"),
+    }
+}
+
+/// Add `.claude/settings.json` and remove it again, one commit each; returns
+/// both commits.
+fn control_pair(repo: &Repo) -> (String, String) {
+    let added = commit(&repo.root, ".claude/settings.json");
+    git(&repo.root, &["rm", "-q", ".claude/settings.json"]);
+    git(&repo.root, &["commit", "-m", "remove"]);
+    (added, tip(&repo.root))
+}
+
+#[test]
+fn an_attested_control_touch_and_revert_is_clear() {
+    let repo = repo();
+    activate(&repo.root);
+    let a = record(&repo);
+    let (added, removed) = control_pair(&repo);
+    attest(&repo.work, &a, &added);
+    attest(&repo.work, &added, &removed);
+
+    assert_eq!(guard(&repo), GuardState::Clear { accepted: removed });
+}
+
+#[test]
+fn attestation_off_control_pair_is_a_stated_residual() {
+    let repo = repo();
+    record(&repo);
+    let (_, removed) = control_pair(&repo);
+
+    assert_eq!(guard(&repo), GuardState::Clear { accepted: removed });
 }
 
 #[test]
@@ -192,6 +370,7 @@ fn malformed_and_dangling_ledger_lines_are_skipped() {
     );
     ledger_line(&repo.work, "garbage");
     let c = commit(&repo.root, "doc/loom/knowledge/c.md");
+    attest(&repo.work, &b, &c);
 
     assert_eq!(guard(&repo), GuardState::Clear { accepted: c });
 }
@@ -212,25 +391,28 @@ fn a_ledger_of_resets_does_not_cycle() {
     git(&repo.root, &["reset", "--hard", &f]);
     attest(&repo.work, &g, &f);
     let k = commit(&repo.root, "doc/loom/knowledge/k.md");
+    attest(&repo.work, &f, &k);
 
     assert_eq!(guard(&repo), GuardState::Clear { accepted: k });
 }
 
 #[test]
-fn knowledge_gaps_between_attested_steps_are_walked_to_the_tip() {
+fn knowledge_gaps_between_attested_steps_are_held_at_the_first() {
     let repo = repo();
     activate(&repo.root);
-    record(&repo);
+    let a = record(&repo);
     let k1 = commit(&repo.root, "doc/loom/knowledge/1.md");
     let b = commit(&repo.root, "src/b.rs");
     attest(&repo.work, &k1, &b);
     let k2 = commit(&repo.root, "doc/loom/knowledge/2.md");
     let c = commit(&repo.root, "src/c.rs");
     attest(&repo.work, &k2, &c);
-    let k3 = commit(&repo.root, "doc/loom/knowledge/3.md");
+    commit(&repo.root, "doc/loom/knowledge/3.md");
 
-    // Five moves over two ledger steps: more iterations than steps + 2.
-    assert_eq!(guard(&repo), GuardState::Clear { accepted: k3 });
+    assert_eq!(
+        reasons(guard(&repo)),
+        vec![unattested(a, k1, &["doc/loom/knowledge/1.md"])]
+    );
 }
 
 #[test]
@@ -293,8 +475,9 @@ fn reset_and_undo(repo: &Repo) -> String {
 fn a_knowledge_commit_after_a_reset_and_its_undo_is_accepted() {
     let repo = repo();
     activate(&repo.root);
-    reset_and_undo(&repo);
+    let a = reset_and_undo(&repo);
     let k = commit(&repo.root, "doc/loom/knowledge/x.md");
+    attest(&repo.work, &a, &k);
 
     assert_eq!(guard(&repo), GuardState::Clear { accepted: k });
 }

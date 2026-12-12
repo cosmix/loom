@@ -8,7 +8,6 @@ use std::path::Path;
 
 use super::attestation::{ledger_steps, LedgerStep};
 use super::HoldReason;
-use crate::fs::docs_root::docs_root_for;
 use crate::git::branch::{branch_ref, is_ancestor_of};
 use crate::git::merge::control_paths::{changed_paths, hooks_dir_prefix_checked, is_control_path};
 use crate::git::runner::{run_git, run_git_checked};
@@ -60,6 +59,7 @@ fn reasons(scope: &Scope, accepted: &str, tip: &str, required: bool) -> Result<V
         reasons.push(HoldReason::NotFastForward);
     }
     let hooks_prefix = hooks_dir_prefix_checked(repo)?;
+    // The net endpoint diff on purpose: an attested touch-and-revert of a control path must stay clear.
     let paths: Vec<String> = changed_paths(repo, accepted, tip)?
         .into_iter()
         .filter(|path| is_control_path(path, hooks_prefix.as_deref()))
@@ -80,8 +80,9 @@ fn reasons(scope: &Scope, accepted: &str, tip: &str, required: bool) -> Result<V
     Ok(reasons)
 }
 
-/// The first unattested gap of the ledger's chain from `accepted` to `tip`
-/// that changes paths outside the knowledge prefix, if any.
+/// The first unattested gap of the ledger's chain from `accepted` to `tip`,
+/// if any: a gap holds whenever `rev-list at..end` names a commit, whatever
+/// it changes.
 ///
 /// Two walks of the chain run, and either one reaching `tip` attests the
 /// move. The first follows forward steps only. The second may also follow
@@ -113,11 +114,11 @@ fn attestation_gap(scope: &Scope, accepted: &str, tip: &str) -> Result<Option<Ho
 /// commit that is `tip` or one of its ancestors (with `forward_only`, also a
 /// descendant of `at`): the step to `tip` when there is one, else the latest
 /// in ledger order. With no such step it crosses an unattested gap to the
-/// earliest unvisited ledger `from` between `at` and `tip`, or to `tip`.
-/// Knowledge stages commit to the target from a sandbox the hook cannot
-/// attest, so a gap touching only `doc/loom/knowledge/` passes. Every
-/// iteration that does not return visits a new `from`, `to` or `tip`, which
-/// bounds the walk and stops a ledger of resets from cycling.
+/// earliest unvisited ledger `from` between `at` and `tip`, or to `tip`; a
+/// gap whose `rev-list at..end` is non-empty is the hold. `end` is always past
+/// `at`, so an empty count is defensive: that gap is crossed. Every iteration that
+/// does not return visits a new `from`, `to` or `tip`, which bounds the walk
+/// and stops a ledger of resets from cycling.
 fn chain_gap(
     repo: &Path,
     steps: &[LedgerStep],
@@ -135,14 +136,16 @@ fn chain_gap(
             Some(to) => to,
             None => {
                 let end = gap_end(repo, steps, &at, tip, &visited)?;
-                let paths = unattested_paths(repo, &at, &end)?;
-                if !paths.is_empty() {
+                if gap_commits(repo, &at, &end)? > 0 {
+                    let paths = gap_paths(repo, &at, &end);
                     return Ok(Some(HoldReason::Unattested {
                         from: at,
                         to: end,
                         paths,
                     }));
                 }
+                // Defensive: `at` is a strict ancestor of `end`, so the count
+                // is never zero in practice; an empty range is crossed anyway.
                 end
             }
         };
@@ -216,15 +219,51 @@ fn gap_end(
     Ok(earliest.map_or_else(|| tip.to_string(), |candidate| candidate.to_string()))
 }
 
-/// The paths `from`..`to` changes outside the knowledge prefix, at most
-/// [`MAX_GAP_PATHS`].
-fn unattested_paths(repo: &Path, from: &str, to: &str) -> Result<Vec<String>> {
-    let prefix = docs_root_for(repo)?.knowledge_prefix();
-    Ok(changed_paths(repo, from, to)?
-        .into_iter()
-        .filter(|path| !path.starts_with(&prefix))
-        .take(MAX_GAP_PATHS)
-        .collect())
+/// How many commits `from`..`to` holds. The plain range on purpose: it counts
+/// every commit, a merge that changes no tree included. A count git does not
+/// give is an error, which makes the move `Unevaluable`.
+fn gap_commits(repo: &Path, from: &str, to: &str) -> Result<u64> {
+    let range = format!("{from}..{to}");
+    let count = run_git_checked(&["rev-list", "--count", &range], repo)?;
+    match count.trim().parse::<u64>() {
+        Ok(count) => Ok(count),
+        Err(error) => bail!("git rev-list --count {range} printed {count:?}: {error}"),
+    }
+}
+
+/// The paths the commits of `from`..`to` change, sorted, at most
+/// [`MAX_GAP_PATHS`]. It words the hold's message only and never lowers the
+/// hold: a git failure gives an empty list. A path that is not UTF-8 is
+/// decoded lossily, so the other paths are still named.
+/// `--ignore-submodules=none` keeps a `.gitmodules` `ignore = all` from
+/// hiding a gitlink change; `-m` lists each parent's diff of a merge.
+fn gap_paths(repo: &Path, from: &str, to: &str) -> Vec<String> {
+    let range = format!("{from}..{to}");
+    let args = [
+        "log",
+        "--no-renames",
+        "-m",
+        "--name-only",
+        "-z",
+        "--format=",
+        "--ignore-submodules=none",
+        &range,
+        "--",
+    ];
+    let output = match run_git(&args, repo) {
+        Ok(output) if output.status.success() => output,
+        _ => return Vec::new(),
+    };
+    let mut paths: Vec<String> = output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| String::from_utf8_lossy(entry).into_owned())
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths.truncate(MAX_GAP_PATHS);
+    paths
 }
 
 /// The `loom/*` branches with commits in `tip` that `accepted` lacks, by

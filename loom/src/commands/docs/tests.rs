@@ -70,15 +70,6 @@ fn summary_front_matter_rewrites_of_and_cite_keys_only() {
 }
 
 #[test]
-fn guard_refs_rewrite_changes_only_the_knowledge_allowance() {
-    let text = "target main abc\nallow doc/loom/knowledge/\nallow doc/other/\n";
-    assert_eq!(
-        rewrite::guard_refs(text, &root("doc"), &root("docs")).expect("changed"),
-        "target main abc\nallow docs/loom/knowledge/\nallow doc/other/\n"
-    );
-}
-
-#[test]
 fn move_into_existing_target_keeps_its_files() {
     let repo = repo_with_tree();
     repo.commit_file("docs/guide.md", "# Guide\n", "add guide");
@@ -100,15 +91,10 @@ fn move_into_existing_target_keeps_its_files() {
 }
 
 #[test]
-fn move_rewrites_summaries_and_guard_refs() {
+fn move_rewrites_summaries() {
     let repo = repo_with_tree();
     let summary = "---\nkind: document\nof: doc/plans/PLAN-a.md\ncites:\n  \"doc/plans/PLAN-a.md\": \"h\"\n---\n# A\n";
     repo.commit_file("doc/loom/summaries/plans/a.md", summary, "add summary");
-    write(
-        &repo,
-        ".loom/work/target-guard.refs",
-        "allow doc/loom/knowledge/\n",
-    );
 
     move_docs_root(repo.path(), "docs").expect("move");
 
@@ -116,9 +102,6 @@ fn move_rewrites_summaries_and_guard_refs() {
         .expect("summary moved");
     assert!(moved.contains("of: docs/plans/PLAN-a.md"), "{moved}");
     assert!(moved.contains("\"docs/plans/PLAN-a.md\": \"h\""), "{moved}");
-    let refs =
-        std::fs::read_to_string(repo.path().join(".loom/work/target-guard.refs")).expect("refs");
-    assert_eq!(refs, "allow docs/loom/knowledge/\n");
 }
 
 #[test]

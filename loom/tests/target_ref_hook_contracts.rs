@@ -1,6 +1,6 @@
 //! Contracts for the `reference-transaction` hook: it refuses a sandboxed
-//! session's move of a guarded target, lets a knowledge-only fast-forward
-//! through, and attests a host move with the ref's real old value.
+//! session's move of a guarded target, whatever paths the move changes, and
+//! attests a host move with the ref's real old value.
 //!
 //! Every git command here runs with the user's and system's config shut out
 //! and sets or removes `LOOM_SESSION_ID` explicitly.
@@ -123,14 +123,18 @@ fn sandboxed_session_update_of_the_target_is_refused() {
 }
 
 #[test]
-fn sandboxed_session_knowledge_only_commit_is_allowed() {
+fn sandboxed_session_knowledge_only_commit_is_refused() {
     let (_dir, root, work) = fixture();
     let main = install_and_record(&root, &work);
     make_ledger_unwritable(&work);
-    let new_main = commit(&root, "doc/loom/knowledge/x.md", Some("k1"));
-    assert_eq!(tip(&root), new_main);
-    assert_ne!(new_main, main);
-    assert_eq!(git(&root, &["rev-parse", "refs/heads/main~1"]), main);
+    std::fs::create_dir_all(root.join("doc/loom/knowledge")).unwrap();
+    std::fs::write(root.join("doc/loom/knowledge/x.md"), "x").unwrap();
+    git(&root, &["add", "doc/loom/knowledge/x.md"]);
+    let out = run(&root, &["commit", "-m", "knowledge"], Some("k1"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "the hook let a session move main");
+    assert!(stderr.contains("loom: refusing to move"), "{stderr}");
+    assert_eq!(tip(&root), main);
 }
 
 #[test]

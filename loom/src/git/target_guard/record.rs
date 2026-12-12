@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::{target_key, Hold, RECORD_FILE, REFS_FILE};
-use crate::fs::docs_root::DocsRoot;
 use crate::fs::locking::{locked_read, locked_write};
 use crate::git::branch::branch_ref;
 
@@ -77,19 +76,17 @@ fn parse_record(path: &Path) -> Result<serde_json::Result<GuardRecord>> {
 /// Write the refs file, then the record: a crash between the two leaves the
 /// hook guarding a ref the record lacks, never the reverse.
 pub(super) fn write_record(work_dir: &Path, record: &GuardRecord) -> Result<()> {
-    let root = crate::fs::work_dir::WorkDir::new(work_dir)?.docs_root()?;
-    locked_write(&work_dir.join(REFS_FILE), &refs_text(record, &root))?;
+    locked_write(&work_dir.join(REFS_FILE), &refs_text(record))?;
     let json = serde_json::to_string_pretty(record)
         .context("Failed to serialize the target guard record")?;
     locked_write(&work_dir.join(RECORD_FILE), &json)
 }
 
-fn refs_text(record: &GuardRecord, root: &DocsRoot) -> String {
+fn refs_text(record: &GuardRecord) -> String {
     let mut text = format!("{REFS_HEADER}\n");
     for key in record.targets.keys() {
         text.push_str(&format!("ref {}\n", branch_ref(key)));
     }
-    text.push_str(&format!("allow {}\n", root.knowledge_prefix()));
     text
 }
 
