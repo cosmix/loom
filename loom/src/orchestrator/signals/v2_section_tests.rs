@@ -192,7 +192,11 @@ fn review_gate_block_carries_block_e_verbatim() {
 
         assert!(content.contains("## Review Gate"), "{stage_type:?}");
         assert!(content.contains(BLOCK_E), "{stage_type:?} lacks BLOCK-E");
-        assert!(content.contains("Every finding blocks completion"));
+        assert!(
+            content.contains("A `minor` finding is recorded as a `[minor]` suggestion"),
+            "{stage_type:?}"
+        );
+        assert!(content.contains("no finding is open"), "{stage_type:?}");
         assert!(content.contains("`loom-code-reviewer`"));
         assert!(content.contains("`models.code_reviewer_followup_model` (sonnet by default)"));
         assert!(content.contains("ONE fix worker before ONE re-review on the follow-up model"));

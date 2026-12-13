@@ -116,7 +116,8 @@ which runs through `loom check <stage-id>`.
   probe in its `## Probe Report` is a finding unless reading the code refutes it; a refuted one is
   a suggestion that cites the refuting `file:line`. Unconfirmed entries are judged by reading.
 - **Review protocol:** the `loom-code-reviewer` agent's `loom-review` schema governs stage
-  output. Every recorded finding blocks completion regardless of severity; suggestions do not.
+  output. Every recorded finding blocks completion except a `minor` one, which loom records as a
+  `[minor]` suggestion; suggestions do not block.
   Classify taste or unproven concerns as suggestions, and account for all open finding IDs.
 
 ## Findings and verdict
