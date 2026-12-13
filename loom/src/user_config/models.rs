@@ -4,9 +4,6 @@
 //! `[pressure]`; split out of `mod.rs` to keep that file under Rule 17's
 //! 400-line limit.
 
-use anyhow::Result;
-use toml_edit::DocumentMut;
-
 use crate::models::stage::StageType;
 
 use super::{parse, ConfigValue, KeySpec, Origin, UserConfig};
@@ -39,33 +36,33 @@ pub(super) struct ModelsSection {
 impl ModelsSection {
     /// Parse every `[models]` key out of `doc`, validating each against its
     /// value set.
-    pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
+    pub(super) fn parse(doc: &parse::Doc) -> Self {
         let efforts = crate::models::stage::ALLOWED_REASONING_EFFORTS;
         let models = crate::claude::CLAUDE_MODELS;
         let model = |key| parse::get_enum(doc, "models", key, models);
         let effort = |key| parse::get_enum(doc, "models", key, efforts);
-        Ok(Self {
-            standard_model: model("standard_model")?,
-            standard_effort: effort("standard_effort")?,
-            knowledge_model: model("knowledge_model")?,
-            knowledge_effort: effort("knowledge_effort")?,
-            knowledge_distill_model: model("knowledge_distill_model")?,
-            knowledge_distill_effort: effort("knowledge_distill_effort")?,
-            integration_verify_model: model("integration_verify_model")?,
-            integration_verify_effort: effort("integration_verify_effort")?,
-            code_reviewer_model: model("code_reviewer_model")?,
-            code_reviewer_followup_model: model("code_reviewer_followup_model")?,
-            code_reviewer_effort: effort("code_reviewer_effort")?,
-            contract_writer_model: model("contract_writer_model")?,
-            contract_writer_effort: effort("contract_writer_effort")?,
-            adjudication_model: model("adjudication_model")?,
-            adjudication_effort: effort("adjudication_effort")?,
-            adjudication_edit_model: model("adjudication_edit_model")?,
-            adjudication_edit_effort: effort("adjudication_edit_effort")?,
-            merge_model: model("merge_model")?,
-            merge_effort: effort("merge_effort")?,
-            standard_code_reviewer_model: model("standard_code_reviewer_model")?,
-        })
+        Self {
+            standard_model: model("standard_model"),
+            standard_effort: effort("standard_effort"),
+            knowledge_model: model("knowledge_model"),
+            knowledge_effort: effort("knowledge_effort"),
+            knowledge_distill_model: model("knowledge_distill_model"),
+            knowledge_distill_effort: effort("knowledge_distill_effort"),
+            integration_verify_model: model("integration_verify_model"),
+            integration_verify_effort: effort("integration_verify_effort"),
+            code_reviewer_model: model("code_reviewer_model"),
+            code_reviewer_followup_model: model("code_reviewer_followup_model"),
+            code_reviewer_effort: effort("code_reviewer_effort"),
+            contract_writer_model: model("contract_writer_model"),
+            contract_writer_effort: effort("contract_writer_effort"),
+            adjudication_model: model("adjudication_model"),
+            adjudication_effort: effort("adjudication_effort"),
+            adjudication_edit_model: model("adjudication_edit_model"),
+            adjudication_edit_effort: effort("adjudication_edit_effort"),
+            merge_model: model("merge_model"),
+            merge_effort: effort("merge_effort"),
+            standard_code_reviewer_model: model("standard_code_reviewer_model"),
+        }
     }
 
     fn model_for(&self, stage_type: StageType) -> Option<&str> {

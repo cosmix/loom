@@ -1,78 +1,113 @@
 //! Typed field extraction for `~/.loom/config.toml`'s parsed `DocumentMut`.
 //!
 //! Split out of `mod.rs` to keep that file under Rule 17's 400-line limit —
-//! [`super::parse_document`] is the only caller, walking one `[section]
-//! field` pair per registered key and converting a type mismatch into an
-//! error naming the key, the offending TOML type, and — for `get_u32` — the
-//! offending value.
+//! [`super::parse_document_lenient`] is the only caller, walking one `[section]
+//! field` pair per registered key. A key whose value fails its type or value
+//! check reads as unset and is recorded as a [`ConfigProblem`] naming the key,
+//! so one bad key never discards the rest of the file.
 
-use anyhow::Result;
+use std::cell::RefCell;
+
 use toml_edit::DocumentMut;
 
-pub(super) fn section_item<'a>(
-    doc: &'a DocumentMut,
-    section: &str,
-    field: &str,
-) -> Option<&'a toml_edit::Item> {
-    doc.get(section)?.get(field)
+/// One user-config key whose value was dropped, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigProblem {
+    /// The dotted key, e.g. `pressure.codex_model`.
+    pub key: String,
+    /// What is wrong with the value, e.g. `"x" is not one of the expected values: a, b`.
+    pub message: String,
 }
 
-pub(super) fn get_bool(doc: &DocumentMut, section: &str, field: &str) -> Result<Option<bool>> {
-    match section_item(doc, section, field) {
-        None => Ok(None),
-        Some(item) => item.as_bool().map(Some).ok_or_else(|| {
-            anyhow::anyhow!(
-                "{section}.{field}: expected a bool, found {}",
-                item.type_name()
-            )
-        }),
+impl std::fmt::Display for ConfigProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.key, self.message)
     }
 }
 
-pub(super) fn get_u32(doc: &DocumentMut, section: &str, field: &str) -> Result<Option<u32>> {
-    match section_item(doc, section, field) {
-        None => Ok(None),
-        Some(item) => {
-            let int = item.as_integer().ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{section}.{field}: expected an integer, found {}",
-                    item.type_name()
-                )
-            })?;
-            let number = u32::try_from(int).map_err(|_| {
-                anyhow::anyhow!("{section}.{field}: {int} is out of range for a u32")
-            })?;
-            let name = format!("{section}.{field}");
-            let min = super::keys::number_min(&name);
-            if number < min {
-                anyhow::bail!("{name}: {number} is below the minimum of {min}");
-            }
-            Ok(Some(number))
+/// A parsed document plus the problems found while reading its keys.
+pub(super) struct Doc {
+    doc: DocumentMut,
+    problems: RefCell<Vec<ConfigProblem>>,
+}
+
+impl Doc {
+    pub(super) fn new(doc: DocumentMut) -> Self {
+        Self {
+            doc,
+            problems: RefCell::new(Vec::new()),
         }
     }
+
+    pub(super) fn into_problems(self) -> Vec<ConfigProblem> {
+        self.problems.into_inner()
+    }
+
+    /// Record `message` against `section.field` and read the key as unset.
+    fn reject<T>(&self, section: &str, field: &str, message: String) -> Option<T> {
+        self.problems.borrow_mut().push(ConfigProblem {
+            key: format!("{section}.{field}"),
+            message,
+        });
+        None
+    }
+
+    fn mismatch<T>(
+        &self,
+        section: &str,
+        field: &str,
+        expected: &str,
+        item: &toml_edit::Item,
+    ) -> Option<T> {
+        let found = item.type_name();
+        self.reject(
+            section,
+            field,
+            format!("expected {expected}, found {found}"),
+        )
+    }
 }
 
-pub(super) fn get_string(doc: &DocumentMut, section: &str, field: &str) -> Result<Option<String>> {
-    let Some(item) = section_item(doc, section, field) else {
-        return Ok(None);
+fn section_item<'a>(doc: &'a Doc, section: &str, field: &str) -> Option<&'a toml_edit::Item> {
+    doc.doc.get(section)?.get(field)
+}
+
+pub(super) fn get_bool(doc: &Doc, section: &str, field: &str) -> Option<bool> {
+    let item = section_item(doc, section, field)?;
+    item.as_bool()
+        .or_else(|| doc.mismatch(section, field, "a bool", item))
+}
+
+pub(super) fn get_u32(doc: &Doc, section: &str, field: &str) -> Option<u32> {
+    let item = section_item(doc, section, field)?;
+    let Some(int) = item.as_integer() else {
+        return doc.mismatch(section, field, "an integer", item);
     };
-    let text = item.as_str().ok_or_else(|| {
-        anyhow::anyhow!(
-            "{section}.{field}: expected a string, found {}",
-            item.type_name()
-        )
-    })?;
-    Ok((!text.is_empty()).then(|| text.to_owned()))
+    let Ok(number) = u32::try_from(int) else {
+        return doc.reject(section, field, format!("{int} is out of range for a u32"));
+    };
+    let min = super::keys::number_min(&format!("{section}.{field}"));
+    if number < min {
+        return doc.reject(
+            section,
+            field,
+            format!("{number} is below the minimum of {min}"),
+        );
+    }
+    Some(number)
+}
+
+pub(super) fn get_string(doc: &Doc, section: &str, field: &str) -> Option<String> {
+    let item = section_item(doc, section, field)?;
+    let Some(text) = item.as_str() else {
+        return doc.mismatch(section, field, "a string", item);
+    };
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// Extract and validate an enum-typed field against `allowed`, a
 /// `&'static [&'static str]` (see [`super::keys::ValueKind::Enum`]).
-pub(super) fn get_enum(
-    doc: &DocumentMut,
-    section: &str,
-    field: &str,
-    allowed: &[&str],
-) -> Result<Option<String>> {
+pub(super) fn get_enum(doc: &Doc, section: &str, field: &str, allowed: &[&str]) -> Option<String> {
     get_resolved(doc, section, field, allowed, |raw| {
         allowed.contains(&raw).then(|| raw.to_owned())
     })
@@ -80,39 +115,33 @@ pub(super) fn get_enum(
 
 /// [`get_enum`] over [`crate::codex::CODEX_MODELS`], returning the current
 /// model a superseded id resolves to (see [`crate::codex::resolve_codex_model`]).
-pub(super) fn get_codex_model(
-    doc: &DocumentMut,
-    section: &str,
-    field: &str,
-) -> Result<Option<String>> {
+pub(super) fn get_codex_model(doc: &Doc, section: &str, field: &str) -> Option<String> {
     get_resolved(doc, section, field, crate::codex::CODEX_MODELS, |raw| {
         crate::codex::resolve_codex_model(raw).map(str::to_owned)
     })
 }
 
 /// Read a string field and map it through `resolve`; a `None` from `resolve`
-/// is the "not one of the expected values" error listing `allowed`.
+/// records the "not one of the expected values" problem listing `allowed`.
 fn get_resolved(
-    doc: &DocumentMut,
+    doc: &Doc,
     section: &str,
     field: &str,
     allowed: &[&str],
     resolve: impl Fn(&str) -> Option<String>,
-) -> Result<Option<String>> {
-    let Some(item) = section_item(doc, section, field) else {
-        return Ok(None);
+) -> Option<String> {
+    let item = section_item(doc, section, field)?;
+    let Some(raw) = item.as_str() else {
+        return doc.mismatch(section, field, "a string", item);
     };
-    let raw = item.as_str().ok_or_else(|| {
-        anyhow::anyhow!(
-            "{section}.{field}: expected a string, found {}",
-            item.type_name()
+    resolve(raw).or_else(|| {
+        doc.reject(
+            section,
+            field,
+            format!(
+                "{raw:?} is not one of the expected values: {}",
+                allowed.join(", ")
+            ),
         )
-    })?;
-    match resolve(raw) {
-        Some(value) => Ok(Some(value)),
-        None => Err(anyhow::anyhow!(
-            "{section}.{field}: {raw:?} is not one of the expected values: {}",
-            allowed.join(", ")
-        )),
-    }
+    })
 }

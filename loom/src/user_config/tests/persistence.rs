@@ -43,21 +43,6 @@ fn load_over_a_malformed_file_yields_all_defaults_without_panicking() {
 }
 
 #[test]
-fn load_strict_over_a_type_mismatched_file_names_the_config_path() {
-    let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("config.toml");
-    std::fs::write(&path, "[update]\ncheck = \"nope\"\n").unwrap();
-    let _guard = redirect_user_config(path.clone());
-
-    let err = UserConfig::load_strict().unwrap_err();
-    let rendered = format!("{err:?}");
-    assert!(
-        rendered.contains(&path.display().to_string()),
-        "error should name the config file path: {rendered}"
-    );
-}
-
-#[test]
 fn load_strict_over_syntactically_invalid_toml_retains_the_parse_position() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("config.toml");
@@ -193,4 +178,58 @@ fn unset_refuses_an_unparseable_file_rather_than_rewriting_it() {
         std::fs::read_to_string(&path).unwrap(),
         "[update\ncheck = false\n"
     );
+}
+
+fn write_redirected(text: &str) -> (tempfile::TempDir, std::path::PathBuf, UserConfigRedirect) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("config.toml");
+    std::fs::write(&path, text).unwrap();
+    let guard = redirect_user_config(path.clone());
+    (temp, path, guard)
+}
+
+#[test]
+fn load_keeps_every_valid_key_when_one_key_is_invalid() {
+    let (_temp, _path, _guard) = write_redirected(
+        "[update]\ncheck_interval_hours = 6\n[pressure]\ncodex_model = \"nonexistent-model\"\nrounds = 4\n",
+    );
+    let config = UserConfig::load();
+    assert_eq!(config.update_check_interval_hours(), 6);
+    assert_eq!(config.pressure_rounds(), 4);
+    assert_eq!(
+        config.pressure_codex_model(),
+        UserConfig::default().pressure_codex_model()
+    );
+}
+
+#[test]
+fn load_strict_over_a_type_mismatched_file_reports_the_problem_and_keeps_the_rest() {
+    let (_temp, path, _guard) =
+        write_redirected("[update]\ncheck = \"nope\"\ncheck_interval_hours = 6\n");
+
+    let config = UserConfig::load_strict().unwrap();
+    assert!(config.update_check());
+    assert_eq!(config.update_check_interval_hours(), 6);
+
+    let loaded = load_reporting().unwrap();
+    assert_eq!(
+        loaded.problems,
+        vec![ConfigProblem {
+            key: "update.check".to_owned(),
+            message: "expected a bool, found string".to_owned(),
+        }]
+    );
+    assert_eq!(
+        loaded.warnings(),
+        vec![format!(
+            "warning: {}: update.check: expected a bool, found string; the key is ignored",
+            path.display()
+        )]
+    );
+}
+
+#[test]
+fn load_over_a_file_that_is_not_toml_yields_all_defaults() {
+    let (_temp, _path, _guard) = write_redirected("[update\ncheck_interval_hours = 6\n");
+    assert_eq!(UserConfig::load(), UserConfig::default());
 }

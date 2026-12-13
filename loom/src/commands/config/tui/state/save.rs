@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 
+use crate::user_config::load_reporting;
 use crate::user_config::workspace::Workspace;
-use crate::user_config::UserConfig;
 
 use super::{scope, tier_breakdown, ConfigState, Scope};
 
@@ -81,7 +81,7 @@ impl ConfigState {
 
     /// Re-read both tiers from disk into every row.
     fn reload_tiers(&mut self) -> Result<()> {
-        let config = UserConfig::load_strict()?;
+        let config = load_reporting()?.config;
         let workspace = Workspace::open(&self.base)?;
         for row in &mut self.rows {
             row.reload(&config, workspace.as_ref())?;

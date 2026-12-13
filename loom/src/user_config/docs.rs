@@ -3,9 +3,6 @@
 //! and knowledge tree. An existing loom tree wins over it; see
 //! [`crate::fs::docs_root::resolve_docs_root`].
 
-use anyhow::Result;
-use toml_edit::DocumentMut;
-
 use super::{parse, ConfigValue, KeySpec, Origin, UserConfig};
 use crate::fs::docs_root::DEFAULT_DOCS_ROOT;
 
@@ -19,10 +16,10 @@ pub(super) struct DocsSection {
 
 impl DocsSection {
     /// Parse the `[docs]` keys out of `doc`.
-    pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
-        Ok(Self {
-            root: parse::get_string(doc, "docs", "root")?,
-        })
+    pub(super) fn parse(doc: &parse::Doc) -> Self {
+        Self {
+            root: parse::get_string(doc, "docs", "root"),
+        }
     }
 }
 

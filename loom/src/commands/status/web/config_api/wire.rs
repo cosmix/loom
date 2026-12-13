@@ -60,8 +60,9 @@ pub struct ConfigEntry {
     pub project: Option<ScopeValue>,
     /// The value loom will actually use, and which tier it came from.
     pub effective: EffectiveValue,
-    /// A line the dialog shows beside the entry; set only for `docs.root`, when the project's
-    /// docs tree and the preference disagree or cannot be resolved.
+    /// A line the dialog shows beside the entry: the user config's value for the key is
+    /// invalid and ignored, or (`docs.root`) the project's docs tree and the preference
+    /// disagree or cannot be resolved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }

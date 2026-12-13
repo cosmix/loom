@@ -317,3 +317,30 @@ fn a_malformed_project_context_ceiling_fails_to_resolve() {
     );
     assert!(read_context_config(&scratch.work()).is_err());
 }
+
+/// One invalid user-config key must not fail the payload: it reads as the
+/// default, carries a note naming why, and every other key keeps its value.
+#[test]
+fn an_invalid_user_key_reports_the_value_in_use_with_a_note() {
+    let scratch = scratch();
+    std::fs::write(
+        scratch.base.join("user-config.toml"),
+        "[pressure]\ncodex_model = \"nonexistent-model\"\n[update]\ncheck_interval_hours = 6\n",
+    )
+    .unwrap();
+
+    let payload = parse(&scratch.base);
+    let bad = entry(&payload, "pressure.codex_model");
+    assert!(!bad.user.set);
+    assert_eq!(bad.effective.source, Source::Default);
+    assert_eq!(bad.effective.value, bad.default);
+    let note = bad.note.as_deref().unwrap();
+    assert!(
+        note.contains("\"nonexistent-model\" is not one of the expected values"),
+        "{note}"
+    );
+
+    let good = entry(&payload, "update.check_interval_hours");
+    assert_eq!(good.effective.value, ConfigValue::Number(6));
+    assert_eq!(good.note, None);
+}

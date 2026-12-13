@@ -32,7 +32,7 @@ use anyhow::{bail, Result};
 use crate::user_config::keys::{self, KeySpec};
 use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::Workspace;
-use crate::user_config::{ConfigValue, UserConfig};
+use crate::user_config::{ConfigValue, LoadedUserConfig};
 
 pub(super) use request::{handle_post, serve_get};
 
@@ -58,7 +58,8 @@ impl Scope {
 /// The `GET /api/config` body for the tree served from `base`.
 pub(super) fn payload(base: &Path) -> Result<String> {
     let workspace = Workspace::open(base)?;
-    let entries = entries::all(&UserConfig::load(), workspace.as_ref(), base)?;
+    let user = LoadedUserConfig::load();
+    let entries = entries::all(&user, workspace.as_ref(), base)?;
     Ok(serde_json::to_string(&ConfigPayload {
         csrf_token: csrf::token().to_owned(),
         project: ProjectScope {
@@ -116,7 +117,7 @@ fn apply_update(base: &Path, body: &[u8]) -> Result<String, UpdateError> {
     // Re-opened rather than reused: the write just changed the file this was
     // read from, and the refreshed entry must describe the state on disk now.
     let workspace = Workspace::open(base).map_err(UpdateError::Failed)?;
-    let entry = entries::entry(spec, &UserConfig::load(), workspace.as_ref(), base)
+    let entry = entries::entry(spec, &LoadedUserConfig::load(), workspace.as_ref(), base)
         .map_err(UpdateError::Failed)?;
     serde_json::to_string(&ConfigUpdated { entry, old, new })
         .map_err(|error| UpdateError::Failed(error.into()))

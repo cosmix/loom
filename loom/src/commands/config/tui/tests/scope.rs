@@ -210,3 +210,43 @@ fn the_project_tier_is_in_force_only_while_the_project_file_sets_the_key() {
     assert_eq!(row.in_force(), InForce::User);
     assert_eq!(row.source(Scope::Project), Source::Inherited);
 }
+
+/// An invalid user value is ignored rather than fatal: the editor still opens,
+/// every other key still applies, and the status line names the ignored key.
+#[test]
+fn an_invalid_user_value_opens_the_editor_and_names_the_ignored_key() {
+    let scratch = scratch();
+    std::fs::write(
+        scratch.user_config(),
+        r#"[update]
+check_interval_hours = 12
+
+[pressure]
+codex_model = "gpt-0.1-nova"
+"#,
+    )
+    .expect("write user config");
+
+    let state = scratch.state();
+
+    assert!(state.status_is_error());
+    assert!(
+        state.status().contains("pressure.codex_model"),
+        "{}",
+        state.status()
+    );
+    assert!(
+        state.status().contains("gpt-0.1-nova"),
+        "{}",
+        state.status()
+    );
+    assert!(
+        state.status().contains("the key is ignored"),
+        "{}",
+        state.status()
+    );
+    assert_eq!(
+        row_of(&state, "update.check_interval_hours").displayed(Scope::User),
+        Some(ConfigValue::Number(12))
+    );
+}

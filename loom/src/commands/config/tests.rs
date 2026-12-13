@@ -196,3 +196,88 @@ fn a_read_never_creates_the_user_config_directory_only_a_set_does() {
         "a set must create the user config directory"
     );
 }
+
+const BAD_MODEL_FILE: &str =
+    "[pressure]\ncodex_model = \"nonexistent-model\"\n[update]\ncheck_interval_hours = 6\n";
+
+fn write_bad_model_file(temp: &tempfile::TempDir) -> std::path::PathBuf {
+    let path = temp.path().join("config.toml");
+    std::fs::write(&path, BAD_MODEL_FILE).unwrap();
+    path
+}
+
+#[test]
+fn an_invalid_key_never_stops_list_or_get() {
+    let (temp, _guard) = redirect();
+    write_bad_model_file(&temp);
+
+    assert_eq!(print_key("update.check_interval_hours").unwrap(), "6\n");
+    let default = UserConfig::default()
+        .value_of(keys::spec("pressure.codex_model").unwrap())
+        .0;
+    assert_eq!(
+        print_key("pressure.codex_model").unwrap(),
+        format!("{default}\n")
+    );
+    let out = list().unwrap();
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("pressure.codex_model"))
+        .unwrap();
+    assert!(line.ends_with("default"), "{line}");
+    assert!(print_resolved()
+        .unwrap()
+        .contains("check_interval_hours = 6"));
+
+    let loaded = load_reporting().unwrap();
+    assert_eq!(
+        loaded.warnings(),
+        vec![format!(
+            "warning: {}: pressure.codex_model: \"nonexistent-model\" is not one of the expected values: {}; the key is ignored",
+            temp.path().join("config.toml").display(),
+            crate::codex::CODEX_MODELS.join(", ")
+        )]
+    );
+}
+
+#[test]
+fn set_on_another_key_leaves_the_invalid_line_and_set_on_the_bad_key_repairs_it() {
+    let (temp, _guard) = redirect();
+    let path = write_bad_model_file(&temp);
+
+    set_key("update.check_interval_hours", "12").unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("codex_model = \"nonexistent-model\""),
+        "{text}"
+    );
+    assert!(text.contains("check_interval_hours = 12"), "{text}");
+    assert_eq!(load_reporting().unwrap().problems.len(), 1);
+
+    let model = crate::codex::CODEX_MODELS[0];
+    set_key("pressure.codex_model", model).unwrap();
+    assert!(load_reporting().unwrap().problems.is_empty());
+    assert_eq!(
+        print_key("pressure.codex_model").unwrap(),
+        format!("{model}\n")
+    );
+}
+
+#[test]
+fn unset_on_the_bad_key_removes_it() {
+    let (temp, _guard) = redirect();
+    let path = write_bad_model_file(&temp);
+
+    crate::user_config::unset(keys::spec("pressure.codex_model").unwrap()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("nonexistent-model"), "{text}");
+    assert!(text.contains("check_interval_hours = 6"), "{text}");
+}
+
+#[test]
+fn a_file_that_is_not_toml_still_fails_the_read_paths() {
+    let (temp, _guard) = redirect();
+    std::fs::write(temp.path().join("config.toml"), "[pressure\n").unwrap();
+    let error = format!("{:#}", print_key("update.check").unwrap_err());
+    assert!(error.contains("failed to parse"), "{error}");
+}

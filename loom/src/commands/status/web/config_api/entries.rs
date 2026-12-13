@@ -12,7 +12,7 @@ use crate::fs::docs_root::{docs_root_preference, resolve_docs_root};
 use crate::user_config::keys::{KeySpec, KEYS};
 use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::{self, Workspace};
-use crate::user_config::{ConfigValue, Origin, UserConfig};
+use crate::user_config::{ConfigValue, LoadedUserConfig, Origin, UserConfig};
 
 use super::wire::{ConfigEntry, ConfigKind, EffectiveValue, ScopeValue, Source};
 
@@ -28,7 +28,7 @@ pub(super) fn project_scoped(spec: &KeySpec) -> bool {
 
 /// Dashboard-editable keys, in [`KEYS`] order.
 pub(super) fn all(
-    user: &UserConfig,
+    user: &LoadedUserConfig,
     workspace: Option<&Workspace>,
     base: &Path,
 ) -> Result<Vec<ConfigEntry>> {
@@ -41,11 +41,11 @@ pub(super) fn all(
 /// One registry key, resolved across both tiers.
 pub(super) fn entry(
     spec: &KeySpec,
-    user: &UserConfig,
+    loaded: &LoadedUserConfig,
     workspace: Option<&Workspace>,
     base: &Path,
 ) -> Result<ConfigEntry> {
-    let (value, origin) = user.value_of(spec);
+    let (value, origin) = loaded.config.value_of(spec);
     let user_scope = ScopeValue {
         value,
         set: origin == Origin::Set,
@@ -71,8 +71,21 @@ pub(super) fn entry(
         effective: effective(&user_scope, project.as_ref().filter(|_| project_wins)),
         user: user_scope,
         project,
-        note: note(spec, base),
+        note: user_problem(spec, loaded).or_else(|| note(spec, base)),
     })
+}
+
+/// Why the user file's value for `spec` is being ignored, when it is: the key
+/// reads as unset and `effective` shows the value loom actually uses.
+fn user_problem(spec: &KeySpec, loaded: &LoadedUserConfig) -> Option<String> {
+    let problem = loaded
+        .problems
+        .iter()
+        .find(|problem| problem.key == spec.name)?;
+    Some(format!(
+        "the value in the user config is ignored: {}",
+        problem.message
+    ))
 }
 
 /// The `docs.root` entry's note: the project keeps its docs somewhere other than the

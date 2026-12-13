@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
-use toml_edit::DocumentMut;
 
 use super::keys::ValueKind;
 use super::keys_hosted::{is_operator_key, HOSTED_KEYS};
@@ -36,23 +35,23 @@ pub(super) struct HostedPlanSection {
 }
 
 impl HostedPlanSection {
-    pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
+    pub(super) fn parse(doc: &parse::Doc) -> Self {
         let mut values = BTreeMap::new();
         for key in HOSTED_KEYS {
             let (section, field) = (key.section, key.field);
             let value = match key.kind {
-                ValueKind::Bool => parse::get_bool(doc, section, field)?.map(ConfigValue::Bool),
-                ValueKind::Number => parse::get_u32(doc, section, field)?.map(ConfigValue::Number),
+                ValueKind::Bool => parse::get_bool(doc, section, field).map(ConfigValue::Bool),
+                ValueKind::Number => parse::get_u32(doc, section, field).map(ConfigValue::Number),
                 ValueKind::Enum(allowed) => {
-                    parse::get_enum(doc, section, field, allowed)?.map(ConfigValue::Text)
+                    parse::get_enum(doc, section, field, allowed).map(ConfigValue::Text)
                 }
-                ValueKind::String => parse::get_string(doc, section, field)?.map(ConfigValue::Text),
+                ValueKind::String => parse::get_string(doc, section, field).map(ConfigValue::Text),
             };
             if let Some(value) = value {
                 values.insert(key.name, value);
             }
         }
-        Ok(Self { values })
+        Self { values }
     }
 
     pub(super) fn value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {

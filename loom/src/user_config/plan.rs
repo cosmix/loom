@@ -2,9 +2,6 @@
 
 use std::fmt::Write as _;
 
-use anyhow::Result;
-use toml_edit::DocumentMut;
-
 use super::{keys::KEYS, parse, ConfigValue, KeySpec, Origin, UserConfig};
 
 /// Default model for document summaries.
@@ -50,34 +47,34 @@ pub(super) struct PlanSection {
 
 impl PlanSection {
     /// Parse and validate each `[plan]` value.
-    pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
+    pub(super) fn parse(doc: &parse::Doc) -> Self {
         let models = crate::claude::CLAUDE_MODELS;
         let efforts = crate::models::stage::ALLOWED_REASONING_EFFORTS;
-        Ok(Self {
-            document_summary_model: parse::get_enum(doc, "plan", "document_summary_model", models)?,
+        Self {
+            document_summary_model: parse::get_enum(doc, "plan", "document_summary_model", models),
             document_summary_effort: parse::get_enum(
                 doc,
                 "plan",
                 "document_summary_effort",
                 efforts,
-            )?,
-            overview_model: parse::get_enum(doc, "plan", "overview_model", models)?,
-            overview_effort: parse::get_enum(doc, "plan", "overview_effort", efforts)?,
-            summary_backend: parse::get_enum(doc, "plan", "summary_backend", SUMMARY_BACKENDS)?,
-            summary_codex_model: parse::get_codex_model(doc, "plan", "summary_codex_model")?,
+            ),
+            overview_model: parse::get_enum(doc, "plan", "overview_model", models),
+            overview_effort: parse::get_enum(doc, "plan", "overview_effort", efforts),
+            summary_backend: parse::get_enum(doc, "plan", "summary_backend", SUMMARY_BACKENDS),
+            summary_codex_model: parse::get_codex_model(doc, "plan", "summary_codex_model"),
             summary_codex_effort: parse::get_enum(
                 doc,
                 "plan",
                 "summary_codex_effort",
                 crate::codex::CODEX_EFFORTS,
-            )?,
-            spec_authoring_model: parse::get_enum(doc, "plan", "spec_authoring_model", models)?,
-            spec_authoring_effort: parse::get_enum(doc, "plan", "spec_authoring_effort", efforts)?,
-            plan_authoring_model: parse::get_enum(doc, "plan", "plan_authoring_model", models)?,
-            plan_authoring_effort: parse::get_enum(doc, "plan", "plan_authoring_effort", efforts)?,
-            sandbox: parse::get_bool(doc, "plan", "sandbox")?,
-            findings_sort: parse::get_enum(doc, "plan", "findings_sort", FINDINGS_SORT_MODES)?,
-        })
+            ),
+            spec_authoring_model: parse::get_enum(doc, "plan", "spec_authoring_model", models),
+            spec_authoring_effort: parse::get_enum(doc, "plan", "spec_authoring_effort", efforts),
+            plan_authoring_model: parse::get_enum(doc, "plan", "plan_authoring_model", models),
+            plan_authoring_effort: parse::get_enum(doc, "plan", "plan_authoring_effort", efforts),
+            sandbox: parse::get_bool(doc, "plan", "sandbox"),
+            findings_sort: parse::get_enum(doc, "plan", "findings_sort", FINDINGS_SORT_MODES),
+        }
     }
 }
 

@@ -59,7 +59,6 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use toml_edit::DocumentMut;
 
 use crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
 
@@ -73,6 +72,7 @@ pub use plan::{FINDINGS_SORT_MODES, SUMMARY_BACKENDS};
 pub use value::ConfigValue;
 
 mod docs;
+mod loaded;
 mod models;
 mod parse;
 mod plan;
@@ -86,6 +86,8 @@ mod write;
 /// The project tier under this one: `<repo>/.loom/work/config.toml`.
 pub(crate) mod workspace;
 
+pub use loaded::{load_reporting, LoadedUserConfig};
+pub use parse::ConfigProblem;
 pub use scoped::{load_strict, set_scoped, set_scoped_all, source_of, ConfigScope};
 pub use write::{set, unset};
 /// The path-explicit write seams, for tests that must not touch a real
@@ -248,29 +250,24 @@ fn write_config_path() -> Result<PathBuf> {
 
 impl UserConfig {
     /// Load `~/.loom/config.toml` for production consumers. Never fails: an
-    /// absent, unreadable, or unparseable file yields an all-`None`
-    /// [`UserConfig`] (every getter then returns the built-in default). A
-    /// broken user config must never take down `loom run`. Does not create
-    /// `~/.loom`.
+    /// absent file yields an all-`None` [`UserConfig`] (every getter then
+    /// returns the built-in default). A key with an invalid value is dropped
+    /// with one `tracing::warn!` naming it, and every other key still applies;
+    /// a file that cannot be read or is not valid TOML is discarded whole with
+    /// one `tracing::warn!`. A broken user config must never take down `loom
+    /// run`. Does not create `~/.loom`.
     pub fn load() -> UserConfig {
-        let Ok(Some(path)) = read_config_path() else {
-            return UserConfig::default();
-        };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => parse_document(&text).unwrap_or_default(),
-            Err(_) => UserConfig::default(),
-        }
+        LoadedUserConfig::load().config
     }
 
-    /// Load `~/.loom/config.toml`, surfacing a read or parse failure. Used
-    /// only by `loom config` (`crate::commands::config`), which wants to
-    /// report a broken user config rather than silently fall back to
-    /// defaults. Does not create `~/.loom`.
+    /// Load `~/.loom/config.toml`, failing only when the file cannot be read or
+    /// is not valid TOML. A key with an invalid value is dropped with a
+    /// `tracing::warn!`, as in [`UserConfig::load`]; callers that show the
+    /// problems to a person use [`load_reporting`]. Does not create `~/.loom`.
     pub fn load_strict() -> Result<UserConfig> {
-        let Some((path, text)) = read_user_file()? else {
-            return Ok(UserConfig::default());
-        };
-        parse_document(&text).with_context(|| format!("failed to parse {}", path.display()))
+        let loaded = load_reporting()?;
+        loaded::warn_problems(&loaded);
+        Ok(loaded.config)
     }
 
     /// Whether loom checks for updates on startup. Default: `true`.
@@ -298,20 +295,6 @@ impl UserConfig {
     }
 }
 
-/// Parse `text` as `~/.loom/config.toml`, validating every present key
-/// against its type. `pub(crate)` so `UserConfig::load`/`load_strict` share
-/// one parser, and so tests can exercise parsing/rendering against a TOML
-/// string without touching the real `$HOME`.
-pub(crate) fn parse_document(text: &str) -> Result<UserConfig> {
-    let doc: DocumentMut = text.parse().context("invalid TOML")?;
-    Ok(UserConfig {
-        update_check: parse::get_bool(&doc, "update", "check")?,
-        update_check_interval_hours: parse::get_u32(&doc, "update", "check_interval_hours")?,
-        context_ceiling_tokens: parse::get_u32(&doc, "context", "ceiling_tokens")?,
-        plan: plan::PlanSection::parse(&doc)?,
-        hosted_plan: plan_hosted::HostedPlanSection::parse(&doc)?,
-        pressure: pressure::PressureSection::parse(&doc)?,
-        models: models::ModelsSection::parse(&doc)?,
-        docs: docs::DocsSection::parse(&doc)?,
-    })
-}
+#[cfg(test)]
+pub(crate) use loaded::parse_document;
+pub(crate) use loaded::parse_document_lenient;

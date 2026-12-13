@@ -4,9 +4,6 @@
 //! keep that file under Rule 17's 400-line limit — the `[pressure]` surface
 //! grew from three model keys to six model+effort keys.
 
-use anyhow::Result;
-use toml_edit::DocumentMut;
-
 use super::{parse, ConfigValue, KeySpec, Origin, UserConfig};
 
 /// The `[pressure]` section as the file set it: every field `Option` so
@@ -28,33 +25,33 @@ pub(super) struct PressureSection {
 impl PressureSection {
     /// Parse every `[pressure]` key out of `doc`, validating each against its
     /// value set.
-    pub(super) fn parse(doc: &DocumentMut) -> Result<Self> {
+    pub(super) fn parse(doc: &parse::Doc) -> Self {
         let claude_efforts = crate::models::stage::ALLOWED_REASONING_EFFORTS;
-        Ok(Self {
+        Self {
             claude_model: parse::get_enum(
                 doc,
                 "pressure",
                 "claude_model",
                 crate::claude::CLAUDE_MODELS,
-            )?,
-            claude_effort: parse::get_enum(doc, "pressure", "claude_effort", claude_efforts)?,
-            codex_model: parse::get_codex_model(doc, "pressure", "codex_model")?,
+            ),
+            claude_effort: parse::get_enum(doc, "pressure", "claude_effort", claude_efforts),
+            codex_model: parse::get_codex_model(doc, "pressure", "codex_model"),
             codex_effort: parse::get_enum(
                 doc,
                 "pressure",
                 "codex_effort",
                 crate::codex::CODEX_EFFORTS,
-            )?,
+            ),
             address_model: parse::get_enum(
                 doc,
                 "pressure",
                 "address_model",
                 crate::claude::CLAUDE_MODELS,
-            )?,
-            address_effort: parse::get_enum(doc, "pressure", "address_effort", claude_efforts)?,
-            rounds: parse::get_u32(doc, "pressure", "rounds")?,
-            step_timeout_secs: parse::get_u32(doc, "pressure", "step_timeout_secs")?,
-        })
+            ),
+            address_effort: parse::get_enum(doc, "pressure", "address_effort", claude_efforts),
+            rounds: parse::get_u32(doc, "pressure", "rounds"),
+            step_timeout_secs: parse::get_u32(doc, "pressure", "step_timeout_secs"),
+        }
     }
 }
 

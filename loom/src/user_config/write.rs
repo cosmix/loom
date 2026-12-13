@@ -14,7 +14,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
-use super::{keys::ValueKind, parse_document, write_config_path, ConfigValue, KeySpec};
+use super::{keys::ValueKind, parse_document_lenient, write_config_path, ConfigValue, KeySpec};
 
 /// Read-modify-write `spec`'s key in `~/.loom/config.toml`, creating the
 /// section if absent. Comments and unrelated keys are preserved verbatim
@@ -163,5 +163,9 @@ pub(super) fn require_writable(path: &Path) -> Result<()> {
 /// caller is about to refuse the write for that same reason, with a message
 /// naming the file.
 fn resolved(text: &str, spec: &KeySpec) -> ConfigValue {
-    parse_document(text).unwrap_or_default().value_of(spec).0
+    parse_document_lenient(text)
+        .map(|(config, _)| config)
+        .unwrap_or_default()
+        .value_of(spec)
+        .0
 }

@@ -9,7 +9,9 @@ use crate::fs::work_dir::insert_key;
 use crate::git::revision::toplevel;
 use crate::user_config::keys::{self, KeySpec};
 use crate::user_config::workspace::{self, Workspace};
-use crate::user_config::{set_scoped, ConfigScope, ConfigValue, Origin, UserConfig};
+use crate::user_config::{
+    load_reporting, set_scoped, ConfigScope, ConfigValue, Origin, UserConfig,
+};
 
 /// The interactive editor used only when a person invokes bare `loom config`.
 mod tui;
@@ -60,6 +62,18 @@ fn should_open_tui(args: &ConfigArgs, stdout_is_tty: bool) -> bool {
     args.key.is_none() && !args.list && !args.print && !args.project && stdout_is_tty
 }
 
+/// Read the user config for a non-interactive subcommand. A key with an
+/// invalid value is ignored, never refused: each one is reported on stderr, so
+/// stdout stays the value or table the caller asked for. A file that is not
+/// valid TOML is still an error.
+fn load_user_config() -> Result<UserConfig> {
+    let loaded = load_reporting()?;
+    for line in loaded.warnings() {
+        eprintln!("{line}");
+    }
+    Ok(loaded.config)
+}
+
 /// `loom config -k <key>` — the bare resolved value, nothing else.
 fn print_key(key: &str) -> Result<String> {
     print_key_with_workspace(key, current_workspace)
@@ -70,7 +84,7 @@ fn print_key_with_workspace(
     load_workspace: impl FnOnce() -> Result<Option<Workspace>>,
 ) -> Result<String> {
     let spec = keys::spec(key)?;
-    let config = UserConfig::load_strict()?;
+    let config = load_user_config()?;
     let workspace = if workspace::backs(spec) {
         load_workspace()?
     } else {
@@ -91,6 +105,13 @@ fn set_key(key: &str, raw_value: &str) -> Result<String> {
     let spec = keys::spec(key)?;
     let value = spec.parse(raw_value)?;
     let (old, new) = crate::user_config::set(spec, value)?;
+    // Whatever is still invalid after the write, so a repaired key reports nothing.
+    if let Ok(loaded) = load_reporting() {
+        loaded
+            .warnings()
+            .iter()
+            .for_each(|line| eprintln!("{line}"));
+    }
     Ok(format!("{}: {old} -> {new}\n", spec.name))
 }
 
@@ -140,7 +161,7 @@ fn effective_value(
 /// `loom config --list` — every key, its resolved value, and its origin,
 /// column-aligned.
 fn list() -> Result<String> {
-    let config = UserConfig::load_strict()?;
+    let config = load_user_config()?;
     let workspace = workspace_for_report();
     let rows = keys::KEYS
         .iter()
@@ -168,7 +189,7 @@ fn list() -> Result<String> {
 /// `loom config --print` (also the no-flags default) — the resolved config as
 /// TOML.
 fn print_resolved() -> Result<String> {
-    let config = UserConfig::load_strict()?;
+    let config = load_user_config()?;
     let workspace = workspace_for_report();
     resolved_toml(&config, workspace.as_ref())
 }

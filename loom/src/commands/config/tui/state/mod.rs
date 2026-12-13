@@ -34,12 +34,25 @@ use anyhow::Result;
 
 use crate::user_config::keys::{KeySpec, ValueKind, KEYS};
 use crate::user_config::workspace::Workspace;
-use crate::user_config::{ConfigValue, UserConfig};
+use crate::user_config::{load_reporting, ConfigProblem, ConfigValue};
 
 /// What the screen says when the operator points the project tab at a tree
 /// that has no `.loom/work`. Informational rather than an error: seeing the
 /// tier exist is how they learn the fix.
 const NO_WORKSPACE: &str = "no .loom/work in this tree — run loom init to create a project config";
+
+/// The opening status when the user config has keys that are being ignored:
+/// every problem, so the operator sees what to repair before editing.
+fn problems_status(problems: &[ConfigProblem]) -> Option<String> {
+    if problems.is_empty() {
+        return None;
+    }
+    let lines = problems
+        .iter()
+        .map(|problem| format!("{}: {}; the key is ignored", problem.key, problem.message))
+        .collect::<Vec<_>>();
+    Some(format!("user config: {}", lines.join(" | ")))
+}
 
 /// Whether `kind` is edited as text; Bool and Enum values are stepped instead.
 pub(crate) fn opens_editor(kind: &ValueKind) -> bool {
@@ -90,11 +103,12 @@ impl ConfigState {
     /// config` runs outside a repository — so the project tab reports the
     /// absence rather than refusing to open.
     pub(crate) fn load_from(base: &Path) -> Result<Self> {
-        let config = UserConfig::load_strict()?;
+        let loaded = load_reporting()?;
+        let config = &loaded.config;
         let workspace = Workspace::open(base)?;
         let rows = KEYS
             .iter()
-            .map(|spec| ConfigRow::new(spec, &config, workspace.as_ref()))
+            .map(|spec| ConfigRow::new(spec, config, workspace.as_ref()))
             .collect::<Result<Vec<_>>>()?;
         let project_path = scope::project_path_label(workspace.as_ref().map(Workspace::root), base);
         Ok(Self {
@@ -106,8 +120,9 @@ impl ConfigState {
             user_path: scope::user_path_label(),
             project_path,
             edit_buffer: None,
-            status: "Ready. Edit a value, then press s to save.".to_owned(),
-            status_is_error: false,
+            status: problems_status(&loaded.problems)
+                .unwrap_or_else(|| "Ready. Edit a value, then press s to save.".to_owned()),
+            status_is_error: !loaded.problems.is_empty(),
             wrote: false,
             quit_armed: false,
         })

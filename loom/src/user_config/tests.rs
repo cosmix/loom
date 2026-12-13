@@ -506,3 +506,63 @@ fn workspace_standard_reviewer_inherits_value_and_project_source() {
     assert!(!workspace.shadows(standard));
     assert!(!workspace.has_key(standard));
 }
+
+#[test]
+fn lenient_parse_drops_one_invalid_key_and_applies_the_rest() {
+    let (config, problems) = parse_document_lenient(
+        "[update]\ncheck_interval_hours = 6\n[pressure]\ncodex_model = \"nonexistent-model\"\nrounds = 4\n",
+    )
+    .unwrap();
+    assert_eq!(config.update_check_interval_hours(), 6);
+    assert_eq!(config.pressure_rounds(), 4);
+    assert_eq!(
+        config.pressure_codex_model(),
+        UserConfig::default().pressure_codex_model()
+    );
+    assert_eq!(
+        problems,
+        vec![ConfigProblem {
+            key: "pressure.codex_model".to_owned(),
+            message: format!(
+                "\"nonexistent-model\" is not one of the expected values: {}",
+                crate::codex::CODEX_MODELS.join(", ")
+            ),
+        }]
+    );
+}
+
+#[test]
+fn lenient_parse_collects_one_problem_per_bad_key_across_sections() {
+    let (config, problems) = parse_document_lenient(
+        "[models]\nstandard_effort = \"carrier-pigeon\"\n[context]\nceiling_tokens = \"nope\"\n[update]\ncheck = false\n",
+    )
+    .unwrap();
+    assert!(!config.update_check());
+    let keys: Vec<_> = problems
+        .iter()
+        .map(|problem| problem.key.as_str())
+        .collect();
+    assert_eq!(keys, ["context.ceiling_tokens", "models.standard_effort"]);
+    assert_eq!(problems[0].message, "expected an integer, found string");
+    assert!(problems[1]
+        .message
+        .starts_with("\"carrier-pigeon\" is not one of the expected values: "));
+}
+
+#[test]
+fn lenient_parse_flags_a_wrong_type_and_an_out_of_range_number() {
+    let (config, problems) = parse_document_lenient(
+        "[update]\ncheck = 1\ncheck_interval_hours = -3\n[plan]\nsandbox = false\n",
+    )
+    .unwrap();
+    assert_eq!(config.update_check_interval_hours(), 24);
+    assert!(config.update_check());
+    assert!(!config.plan_sandbox());
+    assert_eq!(problems[0].message, "expected a bool, found integer");
+    assert_eq!(problems[1].message, "-3 is out of range for a u32");
+}
+
+#[test]
+fn lenient_parse_of_invalid_toml_is_still_an_error() {
+    assert!(parse_document_lenient("[update\ncheck = true\n").is_err());
+}
