@@ -254,6 +254,37 @@ fn a_subagent_blocks_the_wait_until_its_stop_is_recorded() {
 }
 
 #[test]
+fn a_handed_back_subagent_does_not_block_the_wait() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let ledger = fixture.work.join("subagents/s1");
+    std::fs::create_dir_all(&ledger).unwrap();
+    let work = fixture.work.canonicalize().unwrap();
+    let worker = work.join("parent-session/subagents/agent-agent-7.jsonl");
+    std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use",
+        "id": "toolu_1", "name": "SubagentHandback", "input": {"message": "done"}}]}});
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result",
+        "tool_use_id": "toolu_1", "content": "delivered"}]}});
+    std::fs::write(&worker, format!("{call}\n{result}\n")).unwrap();
+    let start = json!({
+        "stage_id": "s1",
+        "loom_session_id": SID,
+        "parent_session_id": "parent-session",
+        "ts": "2026-09-14T09:59:00Z",
+        "agent_id": "agent-7",
+        "agent_type": "loom-code-reviewer",
+        "worker_transcript_path": worker,
+    });
+    std::fs::write(ledger.join("starts.jsonl"), format!("{start}\n")).unwrap();
+
+    assert!(unreturned_workers(&fixture.work, "s1", SID).is_empty());
+    let now = Instant::now();
+    let request = fixture.request(Duration::ZERO);
+    let outcome = run_wait(&request, &mut || now, &mut |_| {}).unwrap();
+    assert!(!matches!(outcome, WaitOutcome::Refused(_)), "{outcome:?}");
+}
+
+#[test]
 fn refuses_when_no_dispute_is_open() {
     let fixture = Fixture::new(StageStatus::Executing, &[]);
 

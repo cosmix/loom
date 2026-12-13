@@ -3,10 +3,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::commands::hook::review_harvest::sweep_handed_back_reviewers;
 use crate::subagent_lifecycle::{WorkerIdentity, WorkerOutcome};
+use crate::verify::review::gate::REVIEWER_AGENT_TYPE;
 
 use super::engine::EvidenceSource;
-use super::model::{BoundWorker, WorkerKind};
+use super::model::{BoundWorker, WaitIdentity, WorkerKind};
 use super::{native, stall};
 
 /// Filesystem-backed lifecycle evidence reader.
@@ -41,6 +43,24 @@ impl EvidenceSource for LifecycleEvidence {
 }
 
 impl LifecycleEvidence {
+    /// When the wait ends, if it bound a reviewer, record once the review round
+    /// of every reviewer of the session that handed back, bound or not.
+    pub(super) fn sweep_reviews(&self, identity: &WaitIdentity) {
+        if identity.workers.iter().any(|worker| {
+            matches!(
+                &worker.lifecycle_identity,
+                Some(WorkerIdentity::ClaudeSubagent { agent_type, .. })
+                    if agent_type == REVIEWER_AGENT_TYPE
+            )
+        }) {
+            sweep_handed_back_reviewers(
+                &self.work_dir,
+                &identity.stage_id,
+                &identity.loom_session_id,
+            );
+        }
+    }
+
     /// A native worker is read from its own record, never the lifecycle
     /// journal. Every native `Unknown` is final: nothing later changes it, so
     /// the wait ends with exit 5 instead of holding to its deadline.
@@ -142,3 +162,7 @@ fn missing_or_idle_claude_evidence(
         _ => true,
     })
 }
+
+#[cfg(test)]
+#[path = "evidence_sweep_tests.rs"]
+mod sweep_tests;

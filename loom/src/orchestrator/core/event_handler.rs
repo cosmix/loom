@@ -227,7 +227,11 @@ mod governor_tests;
 #[cfg(test)]
 mod host_job_cancel_tests;
 #[cfg(test)]
+mod recover_hung_forward_tests;
+#[cfg(test)]
 mod recover_hung_park_tests;
+#[cfg(test)]
+mod recover_hung_subagent_contract_tests;
 #[cfg(test)]
 mod recover_hung_tests;
 #[cfg(test)]

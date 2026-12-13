@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use chrono::Utc;
 
+use crate::commands::hook::review_harvest::sweep_handed_back_reviewers;
 use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::stage_worktree_path;
@@ -90,6 +91,8 @@ fn relay(context: &RelayContext, call: &SessionCall<'_>, out: &mut dyn Write) ->
         let message = format!("{COMMIT_FIRST}\n{error:#}");
         return refuse(out, &target.checkout, &message);
     }
+    // Records nothing in a confined session; `loom hook relay` covers that case.
+    sweep_handed_back_reviewers(call.work_dir, call.stage_id, &context.session_id);
     let started = Instant::now();
     let site = WaitSite {
         work_dir: call.work_dir,

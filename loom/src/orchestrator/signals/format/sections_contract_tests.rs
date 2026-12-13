@@ -21,8 +21,8 @@ use crate::skills::SkillMatch;
 const RECORDED: &[(&str, usize, &str)] = &[
     (
         "standard semi-stable",
-        4699,
-        "dc9552086ea6c33964b55e40e8848d29d3abd642dc0c827fea74dee65a73763e",
+        4846,
+        "9881b0ccb4e18ab03d22e5a1fca281d7ae3ea2d378f575f9ac30d0401bd0e186",
     ),
     (
         "standard dynamic",

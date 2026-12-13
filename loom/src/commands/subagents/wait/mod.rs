@@ -173,6 +173,7 @@ fn own_wait(
         source,
         POLL_INTERVAL,
     );
+    evidence.sweep_reviews(&lease.identity);
     let event_outcome = output::terminal_outcome(&outcome);
     let code = exit_code(&event_outcome);
     finish(&dir, &lease, outcome, clock)?;

@@ -369,6 +369,10 @@ pub enum HookCommands {
     /// fingerprint before it begins. Not a user-facing command.
     #[command(hide = true)]
     ReviewStart,
+
+    /// SubagentStart helper: record the rounds of reviewers with a dropped stop.
+    #[command(hide = true)]
+    ReviewSweep,
 }
 
 #[derive(Subcommand)]

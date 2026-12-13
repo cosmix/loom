@@ -1,28 +1,29 @@
-//! Claude subagents that started and have not stopped.
+//! Claude subagent liveness from starts, stops and worker transcripts.
 //!
-//! The lifecycle journal records a subagent only when it stops, so a running
-//! one is invisible there. The start hook's `starts.jsonl` holds the other
-//! half: a start with no later stop record is a subagent still working.
+//! The lifecycle journal records a subagent only when it stops. For starts
+//! without a matching stop, the worker's transcript can show continued work
+//! or a terminal handback.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 
 use super::model::WorkerIdentity;
 use super::store::LifecycleIndex;
+use crate::agent_state::{transcript_handed_back, TranscriptIdentity};
 use crate::models::stage::DEFAULT_HUNG_TIMEOUT_SECS;
 use crate::orchestrator::monitor::stall_line::STALL_ESCALATION_MULTIPLIER;
 use crate::provider_data::ledger::json_lines;
 
-/// How long a start with no stop record counts as running: the stage's
-/// subagent timeout times the multiple at which the monitor calls a silent
-/// session dead. A subagent that crashed never sends its stop, so without a
-/// bound it would hold the session active forever.
+/// How long a start with no stop record and no transcript growth counts as
+/// running. Each transcript write restarts the silence bound so a crashed
+/// worker eventually releases the session.
 ///
-/// Revisit if SubagentStart rows gain the worker transcript path, so liveness
-/// can use transcript growth instead of age.
+/// Revisit if a subagent that loops forever is reported: its transcript keeps
+/// growing and holds the session, so add an absolute cap then; its context
+/// ceiling ends it today.
 pub(crate) fn unpaired_start_bound(work_dir: &Path, stage_id: &str) -> Duration {
     let timeout = crate::fs::stage_store::load_stage(stage_id, work_dir)
         .map_or(DEFAULT_HUNG_TIMEOUT_SECS, |stage| {
@@ -32,14 +33,82 @@ pub(crate) fn unpaired_start_bound(work_dir: &Path, stage_id: &str) -> Duration 
     Duration::seconds(i64::try_from(secs).unwrap_or(i64::MAX / 1_000))
 }
 
-/// True when the session has a `SubagentStart` row, no older than `max_age`,
-/// that no journal stop record of the same agent follows.
-///
-/// Claude Code wakes one agent id again after it stops, so the pairing is by
-/// time: the latest start of an agent is running unless a stop record of that
-/// agent is at or after it. Both timestamps have one-second precision, so an
-/// equal pair counts as stopped. Any stop record proves the stop, whether or
-/// not its transcript evidence validates.
+pub(crate) struct StartedWorker {
+    pub agent_type: String,
+    pub agent_id: String,
+    pub parent_session_id: String,
+    pub started: DateTime<Utc>,
+    pub transcript: Option<PathBuf>,
+}
+
+/// One worker per parent and agent id, in order of first appearance.
+pub(crate) fn started_workers(
+    work_dir: &Path,
+    stage_id: &str,
+    loom_session_id: &str,
+) -> Vec<StartedWorker> {
+    let path = work_dir
+        .join("subagents")
+        .join(stage_id)
+        .join("starts.jsonl");
+    let mut workers: Vec<StartedWorker> = Vec::new();
+    let mut positions = HashMap::new();
+    for row in json_lines(&path) {
+        let Some(worker) = start_row(&row, stage_id, loom_session_id) else {
+            continue;
+        };
+        let key = (worker.parent_session_id.clone(), worker.agent_id.clone());
+        let position = *positions.entry(key).or_insert(workers.len());
+        if let Some(previous) = workers.get_mut(position) {
+            if worker.started >= previous.started {
+                previous.started = worker.started;
+                previous.transcript = worker.transcript;
+            }
+        } else {
+            workers.push(worker);
+        }
+    }
+    workers
+}
+
+fn start_row(row: &Value, stage_id: &str, loom_session_id: &str) -> Option<StartedWorker> {
+    let text = |key: &str| row.get(key)?.as_str().filter(|value| !value.is_empty());
+    if text("stage_id")? != stage_id || text("loom_session_id")? != loom_session_id {
+        return None;
+    }
+    let started = DateTime::parse_from_rfc3339(text("ts")?).ok()?;
+    Some(StartedWorker {
+        agent_type: match row.get("agent_type") {
+            Some(value) => value.as_str()?.to_owned(),
+            None => String::new(),
+        },
+        agent_id: text("agent_id")?.to_owned(),
+        parent_session_id: text("parent_session_id")?.to_owned(),
+        started: started.with_timezone(&Utc),
+        transcript: text("worker_transcript_path").map(PathBuf::from),
+    })
+}
+
+/// Validate the ledger path and both identity fields before any filesystem access.
+fn proven_transcript(worker: &StartedWorker) -> Option<&Path> {
+    let path = worker.transcript.as_deref()?;
+    if !path.is_absolute()
+        || path.components().any(|part| part == Component::ParentDir)
+        || path.extension().and_then(|ext| ext.to_str()) != Some("jsonl")
+    {
+        return None;
+    }
+    let identity = TranscriptIdentity::from_path(path).ok()?;
+    (identity.parent_session_id == worker.parent_session_id && identity.agent_id == worker.agent_id)
+        .then_some(path)
+}
+
+pub(crate) fn worker_handed_back(worker: &StartedWorker) -> bool {
+    proven_transcript(worker).is_some_and(transcript_handed_back)
+}
+
+/// A recent start or transcript write keeps a worker running until it stops
+/// or hands back.
 pub(crate) fn claude_start_running(
     index: &LifecycleIndex,
     work_dir: &Path,
@@ -48,54 +117,51 @@ pub(crate) fn claude_start_running(
     now: DateTime<Utc>,
     max_age: Duration,
 ) -> bool {
-    let path = work_dir
-        .join("subagents")
-        .join(stage_id)
-        .join("starts.jsonl");
-    let mut latest: HashMap<(String, String), DateTime<Utc>> = HashMap::new();
-    for row in json_lines(&path) {
-        if let Some((parent, agent, ts)) = start_row(&row, stage_id, loom_session_id) {
-            let slot = latest.entry((parent, agent)).or_insert(ts);
-            *slot = (*slot).max(ts);
-        }
-    }
-    latest.into_iter().any(|((parent, agent), started)| {
-        now.signed_duration_since(started) <= max_age
-            && !index.records().iter().any(|record| {
-                record.observed_at >= started
-                    && matches!(
-                        &record.identity,
-                        WorkerIdentity::ClaudeSubagent {
-                            stage_id: stage,
-                            loom_session_id: session,
-                            parent_session_id,
-                            agent_id,
-                            ..
-                        } if stage == stage_id
-                            && session == loom_session_id
-                            && *parent_session_id == parent
-                            && *agent_id == agent
-                    )
-            })
+    started_workers(work_dir, stage_id, loom_session_id)
+        .iter()
+        .any(|worker| {
+            !stopped_since(index, stage_id, loom_session_id, worker)
+                && recently_active(worker, now, max_age)
+                && !worker_handed_back(worker)
+        })
+}
+
+fn recently_active(worker: &StartedWorker, now: DateTime<Utc>, max_age: Duration) -> bool {
+    now.signed_duration_since(worker.started) <= max_age
+        || proven_transcript(worker)
+            .and_then(|path| path.metadata().ok()?.modified().ok())
+            .map(DateTime::<Utc>::from)
+            .is_some_and(|modified| now.signed_duration_since(modified) <= max_age)
+}
+
+/// Claude can wake the same agent again. Any stop at or after the latest
+/// start counts, including a tie or a stop whose transcript evidence fails.
+fn stopped_since(
+    index: &LifecycleIndex,
+    stage_id: &str,
+    loom_session_id: &str,
+    worker: &StartedWorker,
+) -> bool {
+    index.records().iter().any(|record| {
+        record.observed_at >= worker.started
+            && matches!(
+                &record.identity,
+                WorkerIdentity::ClaudeSubagent {
+                    stage_id: stage,
+                    loom_session_id: session,
+                    parent_session_id,
+                    agent_id,
+                    ..
+                } if stage == stage_id
+                    && session == loom_session_id
+                    && *parent_session_id == worker.parent_session_id
+                    && *agent_id == worker.agent_id
+            )
     })
 }
 
-fn start_row(
-    row: &Value,
-    stage_id: &str,
-    loom_session_id: &str,
-) -> Option<(String, String, DateTime<Utc>)> {
-    let text = |key: &str| row.get(key)?.as_str().filter(|value| !value.is_empty());
-    if text("stage_id")? != stage_id || text("loom_session_id")? != loom_session_id {
-        return None;
-    }
-    let started = DateTime::parse_from_rfc3339(text("ts")?).ok()?;
-    Some((
-        text("parent_session_id")?.to_owned(),
-        text("agent_id")?.to_owned(),
-        started.with_timezone(&Utc),
-    ))
-}
+#[cfg(test)]
+mod contract_tests;
 
 #[cfg(test)]
 #[path = "claude_running_tests.rs"]

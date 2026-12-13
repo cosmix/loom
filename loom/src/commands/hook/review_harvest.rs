@@ -69,6 +69,10 @@ use failure::{failure_cause, HarvestFailure, CAUSE_PREFIX};
 
 #[path = "review_harvest_scope.rs"]
 mod scope;
+#[path = "review_harvest_sweep.rs"]
+mod sweep;
+pub use sweep::review_sweep;
+pub(crate) use sweep::{recorded_since_start, sweep_handed_back_reviewers};
 
 const MAX_INPUT_BYTES: u64 = 64 * 1024;
 /// `validate_content`'s limit on a memory entry.

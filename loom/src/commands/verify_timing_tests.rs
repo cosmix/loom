@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tempfile::TempDir;
 
-use super::{next_step, refusal, REFUSED_EXIT};
+use super::{next_step, refusal, unreturned_workers, REFUSED_EXIT};
 use crate::commands::verify::CheckSelection;
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::stage::{Stage, StageType};
@@ -16,7 +16,7 @@ use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
 };
-use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
+use crate::verify::review::store::{load_rounds, write_round, ReviewRound, RECORD_VERSION};
 
 pub(super) const STAGE: &str = "s1";
 pub(super) const SESSION: &str = "session-1";
@@ -58,6 +58,7 @@ pub(super) fn start(work: &Path, agent_type: &str, agent_id: &str, session: &str
         "parent_session_id": "parent",
         "agent_id": agent_id,
         "agent_type": agent_type,
+        "ts": "2026-09-14T09:59:00Z",
     });
     append(&ledger_dir(work).join("starts.jsonl"), &row);
 }
@@ -391,4 +392,137 @@ fn no_next_step_for_other_runs_undecided_jobs_or_other_stages() {
         &[],
     );
     assert_eq!(line, None);
+}
+
+/// A start row under `parent` naming `transcript` as the worker's own.
+fn start_naming(work: &Path, parent: &str, agent_id: &str, transcript: &Path) {
+    let worker = ("loom-software-engineer", agent_id);
+    start_typed(work, parent, worker, transcript);
+}
+
+fn start_typed(work: &Path, parent: &str, (agent_type, agent_id): (&str, &str), transcript: &Path) {
+    let row = json!({
+        "stage_id": STAGE,
+        "loom_session_id": SESSION,
+        "parent_session_id": parent,
+        "agent_id": agent_id,
+        "agent_type": agent_type,
+        "ts": "2026-09-14T09:59:00Z",
+        "worker_transcript_path": transcript,
+    });
+    append(&ledger_dir(work).join("starts.jsonl"), &row);
+}
+
+/// The transcript of `agent_id` under session `parent`, ending in a handback.
+fn handback_transcript(work: &Path, agent_id: &str) -> PathBuf {
+    let dir = work.canonicalize().unwrap().join("parent/subagents");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("agent-{agent_id}.jsonl"));
+    let call = json!({"type": "assistant", "message": {"content": [{"type": "tool_use",
+        "id": "toolu_1", "name": "SubagentHandback", "input": {"message": "done"}}]}});
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result",
+        "tool_use_id": "toolu_1", "content": "delivered"}]}});
+    append(&path, &call);
+    append(&path, &result);
+    path
+}
+
+fn unreturned(work: &Path) -> Vec<(String, String)> {
+    unreturned_workers(work, STAGE, SESSION)
+}
+
+fn engineer(agent_id: &str) -> (String, String) {
+    ("loom-software-engineer".to_string(), agent_id.to_string())
+}
+
+#[test]
+fn a_handed_back_worker_is_not_unreturned() {
+    let work = TempDir::new().unwrap();
+    let transcript = handback_transcript(work.path(), "agent-7");
+    start_naming(work.path(), "parent", "agent-7", &transcript);
+
+    assert!(unreturned(work.path()).is_empty());
+}
+
+#[test]
+fn a_worker_with_a_forged_transcript_path_stays_unreturned() {
+    let work = TempDir::new().unwrap();
+    let other = handback_transcript(work.path(), "agent-8");
+    start_naming(work.path(), "parent", "agent-7", &other);
+
+    assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
+}
+
+#[test]
+fn a_resumed_worker_is_unreturned_again() {
+    let work = TempDir::new().unwrap();
+    let transcript = handback_transcript(work.path(), "agent-7");
+    start_naming(work.path(), "parent", "agent-7", &transcript);
+    let resumed = json!({"type": "user", "message": {"content": "continue"}});
+    append(&transcript, &resumed);
+
+    assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
+}
+
+#[test]
+fn the_dedupe_by_agent_id_survives() {
+    let work = TempDir::new().unwrap();
+    start(work.path(), "loom-software-engineer", "agent-7", SESSION);
+    let absent = work.path().join("absent.jsonl");
+    start_naming(work.path(), "other-parent", "agent-7", &absent);
+
+    assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
+}
+
+/// No stage file exists, so the sweep cannot record the reviewer's round, as
+/// in a session that cannot write the store.
+#[test]
+fn a_handed_back_reviewer_is_out_until_its_round_is_recorded() {
+    let work = TempDir::new().unwrap();
+    let transcript = handback_transcript(work.path(), "reviewer-9");
+    let reviewer = ("loom-code-reviewer", "reviewer-9");
+    start_typed(work.path(), "parent", reviewer, &transcript);
+    record_round(work.path());
+    let mut iv = stage(StageType::IntegrationVerify);
+    iv.plan_version = 2;
+    let full = || {
+        let selection = (&CheckSelection::All, false);
+        refusal(&context("stage"), &iv, work.path(), selection, || false)
+    };
+
+    let text = full().expect("an unrecorded report keeps the reviewer out");
+    assert!(text.contains("loom-code-reviewer reviewer-9"), "{text}");
+    assert!(text.contains("no recorded review round"), "{text}");
+    assert!(text.contains("loom check s1 --criterion <n>"), "{text}");
+    assert!(text.contains("--force"), "{text}");
+
+    let mut round = load_rounds(work.path(), STAGE).unwrap().remove(0);
+    round.round = 2;
+    round.agent_id = "reviewer-9".to_string();
+    round.harvested_at = "2026-09-14T09:00:00Z".parse().unwrap();
+    write_round(work.path(), STAGE, &round).unwrap();
+    let text = full().expect("a round from before the latest start is an earlier report");
+    assert!(text.contains("loom-code-reviewer reviewer-9"), "{text}");
+
+    round.round = 3;
+    round.harvested_at = chrono::Utc::now();
+    write_round(work.path(), STAGE, &round).unwrap();
+
+    assert_eq!(full(), None);
+}
+
+/// A version 1 stage never records a round, so none is waited for.
+#[test]
+fn a_handed_back_reviewer_of_a_version_1_stage_is_not_out() {
+    let work = TempDir::new().unwrap();
+    let transcript = handback_transcript(work.path(), "reviewer-9");
+    let reviewer = ("loom-code-reviewer", "reviewer-9");
+    start_typed(work.path(), "parent", reviewer, &transcript);
+    let mut iv = stage(StageType::IntegrationVerify);
+    iv.plan_version = 1;
+
+    let selection = (&CheckSelection::All, false);
+    let text = refusal(&context("stage"), &iv, work.path(), selection, || false);
+
+    assert_eq!(text, None);
 }

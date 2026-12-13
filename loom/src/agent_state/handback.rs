@@ -1,9 +1,12 @@
 //! Recognizes terminal `SubagentHandback` calls in Claude transcripts.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
 
 use serde_json::Value;
+
+use crate::fs::safe_read::open_regular_no_follow;
 
 use super::progress::{block_type, entry_type, message_content_blocks};
 use super::transcript_tail::read_tail_entries;
@@ -88,12 +91,20 @@ pub(crate) fn handback_report(rows: &[Value]) -> Option<String> {
     folded(rows).report()
 }
 
-/// Whether the bounded transcript tail records a terminal handback.
+/// Whether the bounded transcript tail records a terminal handback. Only a
+/// regular file is read, and a symlink or FIFO at `path` never blocks: the
+/// daemon's loop calls this.
 pub(crate) fn transcript_handed_back(path: &Path) -> bool {
-    File::open(path)
-        .ok()
+    open_transcript(path)
         .and_then(|mut file| read_tail_entries(&mut file).ok())
         .is_some_and(|rows| handed_back(&rows))
+}
+
+fn open_transcript(path: &Path) -> Option<File> {
+    let name = path.file_name().and_then(OsStr::to_str)?;
+    open_regular_no_follow(path.parent()?, name, libc::O_RDONLY)
+        .ok()
+        .flatten()
 }
 
 /// The last handback block of an assistant row.

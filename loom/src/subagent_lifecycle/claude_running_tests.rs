@@ -271,3 +271,206 @@ fn the_bound_is_three_subagent_timeouts_and_defaults_without_a_stage() {
         Duration::seconds(1_800)
     );
 }
+
+const HANDBACK_FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/plan_session/transcripts/p1-resume-agent-1.jsonl"
+);
+
+/// Appends a `SubagentStart` row that names `transcript` as the worker's.
+fn write_start_with_transcript(
+    work: &Path,
+    stage: &str,
+    session: &str,
+    parent: &str,
+    agent: &str,
+    started: DateTime<Utc>,
+    transcript: Option<&Path>,
+) -> Result<()> {
+    let mut row = json!({
+        "agent_id": agent,
+        "agent_type": "worker",
+        "stage_id": stage,
+        "parent_session_id": parent,
+        "loom_session_id": session,
+        "ts": stamp(started),
+    });
+    if let Some(path) = transcript {
+        row["worker_transcript_path"] = json!(path.to_str().context("path is not UTF-8")?);
+    }
+    append_row(work, stage, &row)
+}
+
+fn start_at(setup: &Setup, started: DateTime<Utc>, transcript: Option<&Path>) {
+    write_start_with_transcript(
+        setup.path(),
+        STAGE,
+        SESSION,
+        PARENT,
+        "agent-a",
+        started,
+        transcript,
+    )
+    .unwrap();
+}
+
+fn transcript_path(root: &Path, agent: &str) -> PathBuf {
+    root.join(PARENT)
+        .join("subagents")
+        .join(format!("agent-{agent}.jsonl"))
+}
+
+/// Writes `body` to `path` with `modified` as the file's mtime.
+fn write_transcript(path: &Path, body: &str, modified: DateTime<Utc>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(std::time::SystemTime::from(modified))
+        .unwrap();
+}
+
+/// The recorded `SubagentHandback` call, its result and the rows around them,
+/// followed by `extra`.
+fn write_handback(path: &Path, extra: &str, modified: DateTime<Utc>) {
+    let fixture = fs::read_to_string(HANDBACK_FIXTURE).unwrap();
+    let mut body: String = fixture
+        .lines()
+        .skip(11)
+        .take(4)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    body.push_str(extra);
+    write_transcript(path, &body, modified);
+}
+
+fn only_worker(setup: &Setup) -> StartedWorker {
+    let mut workers = started_workers(setup.path(), STAGE, SESSION);
+    assert_eq!(workers.len(), 1);
+    workers.remove(0)
+}
+
+/// A handed-back file behind `named` proves nothing: the start time alone
+/// decides, however fresh the file is.
+fn assert_untrusted(named: &Path) {
+    let setup = Setup::new();
+    start_at(&setup, at(0), Some(named));
+    assert!(!worker_handed_back(&only_worker(&setup)), "{named:?}");
+    assert!(setup.running(at(30)), "{named:?}");
+    assert!(!setup.running(at(15 * 60 + 1)), "{named:?}");
+}
+
+#[test]
+fn started_workers_keeps_one_entry_per_agent_with_the_latest_start_and_path() {
+    let setup = Setup::new();
+    let first = setup.path().join("first.jsonl");
+    let latest = setup.path().join("latest.jsonl");
+    start_at(&setup, at(0), Some(&first));
+    start_at(&setup, at(20), Some(&latest));
+    start_at(&setup, at(10), Some(&first));
+
+    let worker = only_worker(&setup);
+    assert_eq!(worker.agent_id, "agent-a");
+    assert_eq!(worker.agent_type, "worker");
+    assert_eq!(worker.parent_session_id, PARENT);
+    assert_eq!(worker.started, at(20));
+    assert_eq!(worker.transcript, Some(latest));
+}
+
+#[test]
+fn a_row_without_a_path_keeps_the_age_only_rule() {
+    let setup = Setup::new();
+    start_at(&setup, at(0), None);
+    assert!(only_worker(&setup).transcript.is_none());
+    assert!(setup.running(at(15 * 60)));
+    assert!(!setup.running(at(15 * 60 + 1)));
+}
+
+#[test]
+fn a_handed_back_worker_is_not_running_without_a_stop() {
+    let setup = Setup::new();
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-a");
+    write_handback(&path, "", at(20));
+    start_at(&setup, at(0), Some(&path));
+
+    assert!(worker_handed_back(&only_worker(&setup)));
+    assert!(!setup.running(at(30)));
+}
+
+#[test]
+fn a_resumed_worker_after_a_handback_is_running_again() {
+    let setup = Setup::new();
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-a");
+    let resume = json!({
+        "type": "user",
+        "message": {"role": "user", "content": [{"type": "text", "text": "continue"}]},
+    });
+    write_handback(&path, &format!("{resume}\n"), at(3_590));
+    start_at(&setup, at(0), Some(&path));
+
+    assert!(!worker_handed_back(&only_worker(&setup)));
+    assert!(setup.running(at(3_600)));
+}
+
+#[test]
+fn a_growing_transcript_keeps_a_start_running_past_the_bound() {
+    let setup = Setup::new();
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-a");
+    write_transcript(&path, "{\"type\":\"assistant\"}\n", at(3_540));
+    start_at(&setup, at(0), Some(&path));
+
+    assert!(setup.running(at(3_600)));
+}
+
+#[test]
+fn a_silent_transcript_past_the_bound_is_not_running() {
+    let setup = Setup::new();
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-a");
+    write_transcript(&path, "{\"type\":\"assistant\"}\n", at(60));
+    start_at(&setup, at(0), Some(&path));
+
+    assert!(!setup.running(at(3_600)));
+}
+
+#[test]
+fn a_path_naming_another_agent_is_not_trusted() {
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-other");
+    write_handback(&path, "", at(15 * 60));
+    assert_untrusted(&path);
+}
+
+#[test]
+fn a_path_with_parent_dir_or_relative_form_is_not_trusted() {
+    // Inside the working directory, so the relative form names a real file.
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let own = transcript_path(dir.path(), "agent-a");
+    write_handback(&own, "", at(15 * 60));
+
+    let detour = dir.path().join(PARENT).join("..");
+    assert_untrusted(&transcript_path(&detour, "agent-a"));
+
+    let name = dir.path().file_name().unwrap();
+    assert_untrusted(&transcript_path(Path::new(name), "agent-a"));
+}
+
+#[test]
+fn a_stop_record_wins_before_any_transcript_read() {
+    let setup = Setup::new();
+    let missing = transcript_path(&setup.path().join("nowhere"), "agent-a");
+    start_at(&setup, at(10), Some(&missing));
+    append_stop(setup.path(), STAGE, SESSION, PARENT, "agent-a", at(10)).unwrap();
+
+    assert!(!setup.running(at(30)));
+}
+
+#[test]
+fn a_wrong_extension_is_not_trusted() {
+    let dir = TempDir::new().unwrap();
+    let path = transcript_path(dir.path(), "agent-a").with_extension("json");
+    write_handback(&path, "", at(15 * 60));
+    assert_untrusted(&path);
+}
