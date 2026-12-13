@@ -10,7 +10,9 @@ use crate::models::stage::{AcceptanceCriterion, CommandConfinement};
 use crate::verify::criteria::cache::{
     cache_file_path, compute_cache_key, lookup_pass, store_pass, CachePolicy,
 };
-use crate::verify::criteria::cache_contract::{CachedCriterionPass, CriterionContract};
+use crate::verify::criteria::cache_contract::{
+    bounded_names, CachedCriterionPass, CriterionContract,
+};
 use crate::verify::criteria::cache_fingerprint::InputFingerprint;
 use crate::verify::criteria::confine::CommandSpec;
 use crate::verify::criteria::result::CriterionResult;
@@ -62,6 +64,30 @@ fn certified_pass_round_trips_and_mismatched_context_misses() {
     let found = lookup_pass(work_dir.path(), &contract, &input).unwrap();
     assert_eq!(found.actual_exit, 0);
     assert!(lookup_pass(work_dir.path(), &contract, &input_fingerprint("input-b")).is_none());
+}
+
+#[test]
+fn names_that_escaping_pushes_past_the_record_cap_are_dropped() {
+    let work_dir = TempDir::new().unwrap();
+    let contract = simple_contract();
+    let input = input_fingerprint("input");
+    let result = passing_result();
+    // Within the raw-byte budget, but each byte serializes as `\u0001`.
+    let names = bounded_names(vec!["\u{1}".repeat(88); 100]).expect("within the name budget");
+    let mut verdict = contract.verdict(&result);
+    verdict.passed_tests = Some(names);
+    assert!(store_pass(
+        work_dir.path(),
+        &contract,
+        &input,
+        &result,
+        result.duration,
+        verdict,
+    )
+    .unwrap());
+
+    let found = lookup_pass(work_dir.path(), &contract, &input).unwrap();
+    assert_eq!(found.verdict.passed_tests, None);
 }
 
 #[test]

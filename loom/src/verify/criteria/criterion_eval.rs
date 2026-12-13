@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::cache_contract::{AssertionVerdict, CriterionContract};
 use super::executor::capture_cause;
 use super::result::CriterionResult;
-use super::zero_tests::{tests_executed, zero_test_failure};
+use super::zero_tests::{passed_names, tests_executed, zero_test_failure};
 use crate::models::stage::AcceptanceCriterion;
 
 /// A criterion's command as the plan wrote it, which failures name, and as the
@@ -19,17 +19,21 @@ pub(super) struct CriterionCommand<'a> {
 }
 
 /// The verdict on one run and the failures it reports. Under the zero-test
-/// guard the verdict also counts the tests the run executed.
+/// guard the verdict also records the executed count and bounded passed names.
 pub(super) fn evaluate(
     criterion: &AcceptanceCriterion,
     contract: &CriterionContract,
     result: &CriterionResult,
     command: &CriterionCommand<'_>,
 ) -> (AssertionVerdict, Vec<String>) {
-    let executed = (contract.guards_zero_tests() && !result.timed_out)
+    let read_test_evidence = contract.guards_zero_tests() && !result.timed_out;
+    let executed = read_test_evidence
         .then(|| tests_executed(command.expanded, command.cwd, result))
         .flatten();
-    let verdict = contract.verdict_with_tests(result, executed);
+    let mut verdict = contract.verdict_with_tests(result, executed);
+    if read_test_evidence {
+        verdict.passed_tests = passed_names(command.expanded, command.cwd, result);
+    }
     let failures = check_criterion(criterion, contract, result, command, &verdict);
     (verdict, failures)
 }

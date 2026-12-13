@@ -23,6 +23,8 @@ pub struct CriterionResult {
     /// guard counted them. A hit keeps only an output tail, too short to
     /// re-count from; `None` on a real execution.
     pub cached_tests_executed: Option<u64>,
+    /// On a cache hit, the passed test names read from the original output.
+    pub cached_passed_tests: Option<Vec<String>>,
     /// After a timeout of a test run, what its output shows of the tests it
     /// left running (`crate::testrun::registry::unfinished_tests`); `None`
     /// for a command that is no test run, and on every other result.
@@ -54,6 +56,7 @@ impl CriterionResult {
             output_complete: true,
             cached: false,
             cached_tests_executed: None,
+            cached_passed_tests: None,
             running_at_timeout: None,
             loopback_refused: false,
         }
@@ -65,6 +68,7 @@ impl CriterionResult {
         stdout: String,
         stderr: String,
         tests_executed: Option<u64>,
+        passed_tests: Option<Vec<String>>,
         duration: Duration,
     ) -> Self {
         Self {
@@ -78,6 +82,7 @@ impl CriterionResult {
             output_complete: true,
             cached: true,
             cached_tests_executed: tests_executed,
+            cached_passed_tests: passed_tests,
             running_at_timeout: None,
             loopback_refused: false,
         }

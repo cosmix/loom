@@ -134,6 +134,7 @@ impl ProbeRunner for CachedTail {
         let mut run = Replay(NO_MATCH).run(command, package_dir)?;
         run.cached = Some(CachedRun {
             tests_executed: self.0,
+            passed: None,
         });
         Ok(run)
     }

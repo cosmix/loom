@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::cache_contract::bounded_names;
 use super::result::CriterionResult;
 use crate::testrun::{registry, RunOutput, RunSummary, TestRunnerAdapter};
 
@@ -11,6 +12,15 @@ use crate::testrun::{registry, RunOutput, RunSummary, TestRunnerAdapter};
 /// the output reports no count.
 pub(super) fn tests_executed(command: &str, cwd: &Path, result: &CriterionResult) -> Option<u64> {
     recognized_summary(command, cwd, result).and_then(|(_, summary)| summary.executed)
+}
+
+pub(super) fn passed_names(
+    command: &str,
+    cwd: &Path,
+    result: &CriterionResult,
+) -> Option<Vec<String>> {
+    let (adapter, output) = recognized_output(command, cwd, result)?;
+    adapter.passed_tests(&output).and_then(bounded_names)
 }
 
 /// Whether an adapter recognises `command` and reads an executed-test count
@@ -35,11 +45,20 @@ fn recognized_summary(
     cwd: &Path,
     result: &CriterionResult,
 ) -> Option<(&'static dyn TestRunnerAdapter, RunSummary)> {
+    let (adapter, output) = recognized_output(command, cwd, result)?;
+    Some((adapter, adapter.parse(&output)))
+}
+
+fn recognized_output<'a>(
+    command: &str,
+    cwd: &Path,
+    result: &'a CriterionResult,
+) -> Option<(&'static dyn TestRunnerAdapter, RunOutput<'a>)> {
     let adapter = registry::recognize(command, cwd)?;
     let output = RunOutput {
         stdout: &result.stdout,
         stderr: &result.stderr,
         exit_code: result.exit_code,
     };
-    Some((adapter, adapter.parse(&output)))
+    Some((adapter, output))
 }

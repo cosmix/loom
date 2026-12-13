@@ -3,6 +3,7 @@
 mod cache_contract_tests;
 mod cache_git_state_tests;
 mod cache_input_runner_tests;
+mod cache_names_contract_tests;
 mod cache_record_tests;
 mod cache_tests;
 mod config_tests;

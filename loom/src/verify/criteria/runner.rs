@@ -233,6 +233,7 @@ fn cached_outcome(spec: &CommandSpec, record: CachedCriterionPass, started: Inst
         record.stdout_tail,
         record.stderr_tail,
         record.verdict.tests_executed,
+        record.verdict.passed_tests,
         started.elapsed(),
     );
     RunOutcome {
