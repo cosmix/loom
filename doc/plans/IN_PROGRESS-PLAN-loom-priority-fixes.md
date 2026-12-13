@@ -5661,15 +5661,15 @@ loom:
         a minor finding in a loom-review block is recorded as a [minor] suggestion,
         never a finding
     - symbol: rounds_refusal
-      from: request_or_wait
+      from: refusal
       description: >-
-        a standard stage's full loom check reads the round store and fails closed on an
-        unreadable one
+        a standard stage's full loom check timing refusal reads the round store and
+        fails closed on an unreadable one
     - symbol: unreadable_text
-      from: request_or_wait
+      from: refusal
       description: >-
-        an unreadable round store refuses a full check with the read error and --force
-        in both stage kinds
+        the loom check timing refusal answers an unreadable round store with the read
+        error and --force in both stage kinds
   - id: subagent-handback
     name: A recorded SubagentHandback ends the watch with success
     description: |
