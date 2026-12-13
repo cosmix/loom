@@ -21,6 +21,12 @@
 //! Output that never reaches the hook would otherwise strand a ticket on disk
 //! for good, so each call also sweeps the leftovers its session accumulated
 //! (`sweep`), on the same session proof and the same command-derived kinds.
+//!
+//! After it writes a check or completion request it also records the review
+//! round of each reviewer that handed back with no stop event, as the asking
+//! session cannot write the round store. The entries go first because this
+//! helper runs under a time limit: a kill then loses only that sweep. The
+//! daemon reads the rounds at the end of a completion run.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -29,6 +35,7 @@ use anyhow::Result;
 use chrono::Utc;
 use serde_json::Value;
 
+use crate::commands::hook::review_harvest::sweep_handed_back_reviewers;
 use crate::context::hook_target::non_empty_env;
 use crate::daemon::caller_is_inside_session;
 use crate::fs::inbox::{write_entry, WriteOutcome};
@@ -235,7 +242,25 @@ fn relay_requests(
     };
     let mut report: Vec<String> = lines.iter().map(|line| request.relay_one(line)).collect();
     report.extend(sweep::recover(&request, leftover));
+    if relays_a_gated_request(lines, leftover, allowed) {
+        sweep_handed_back_reviewers(work_dir, &env.stage_id, &env.session_id);
+    }
     report
+}
+
+/// Whether this call relays a check or a completion. A leftover ticket's kind
+/// is still unread here, so any leftover counts when the command writes one of
+/// the two; the extra sweep records nothing twice.
+fn relays_a_gated_request(
+    lines: &[RelayLine],
+    leftover: &[sweep::Candidate],
+    allowed: &[RequestKind],
+) -> bool {
+    let gated = |kind: &RequestKind| {
+        matches!(kind, RequestKind::Check | RequestKind::Complete) && allowed.contains(kind)
+    };
+    lines.iter().any(|line| gated(&line.kind))
+        || (!leftover.is_empty() && allowed.iter().any(gated))
 }
 
 /// This process must lie inside the session's own process tree, and the

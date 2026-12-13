@@ -167,6 +167,7 @@ fn a_wait_with_a_worker_out_is_refused_and_holds_no_lease() {
         "parent_session_id": "parent",
         "agent_id": "agent-7",
         "agent_type": "loom-software-engineer",
+        "ts": chrono::Utc::now().to_rfc3339(),
     });
     std::fs::write(ledger.join("starts.jsonl"), format!("{row}\n")).unwrap();
     let start = Instant::now();

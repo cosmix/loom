@@ -13,6 +13,9 @@ use tempfile::TempDir;
 
 const STAGE: &str = "stage-a";
 
+#[path = "tests_review.rs"]
+mod review;
+
 fn make_0700(path: &Path) {
     std::fs::create_dir_all(path).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();

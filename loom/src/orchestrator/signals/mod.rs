@@ -35,6 +35,8 @@ mod recovery_signal_contract_tests;
 
 #[cfg(test)]
 mod budget_contract_tests;
+#[cfg(test)]
+mod budget_hold_contract_tests;
 
 #[cfg(test)]
 mod exploration_doctrine_contract_tests;

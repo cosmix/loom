@@ -115,6 +115,7 @@ fn dispatch_hook(command: HookCommands) -> Result<()> {
         HookCommands::Relay { allowed_kinds } => hook::relay::relay(&allowed_kinds),
         HookCommands::ReviewHarvest => hook::review_harvest::review_harvest(),
         HookCommands::ReviewStart => hook::review_start::review_start(),
+        HookCommands::ReviewSweep => hook::review_harvest::review_sweep(),
     }
 }
 

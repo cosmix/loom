@@ -107,6 +107,20 @@ fn a_missing_unreadable_or_torn_file_is_not_handed_back() {
     assert!(!transcript_handed_back(&path));
 }
 #[test]
+fn a_fifo_without_a_writer_is_not_handed_back_and_does_not_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("transcript.jsonl");
+    let c_path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: c_path is a valid NUL-terminated path, and mkfifo only reads it.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(transcript_handed_back(&path)));
+
+    let handed_back = receiver.recv_timeout(std::time::Duration::from_secs(5));
+
+    assert_eq!(handed_back, Ok(false));
+}
+#[test]
 fn the_real_fixture_is_terminal() {
     assert!(transcript_handed_back(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),

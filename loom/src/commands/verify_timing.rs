@@ -19,17 +19,21 @@
 //!
 //! The worker evidence is `starts.jsonl` against `lifecycle.jsonl` of the
 //! stage's subagent ledgers, plus the native Codex workers `native_worker::gate`
-//! reads. It does not classify transcripts as `loom subagents list` does, so
-//! a worker whose stop event was dropped reads as outstanding: `--force` is
-//! the way out.
+//! reads. A worker whose own transcript records its `SubagentHandback` call
+//! counts as returned even when its stop event was dropped. In a version 2
+//! stage a reviewer's handback counts only once a review round since its latest
+//! start is recorded, or its findings would pass unseen: a session that cannot
+//! write the store keeps listing it. The next subagent start and the relay of a
+//! check request both record the round, and `loom check <stage> --criterion <n>`
+//! is never refused for a reviewer, so it sends that request. `--force` is for a
+//! worker whose evidence is unreadable or whose round cannot be recorded.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use serde_json::Value;
-
 use super::CheckSelection;
+use crate::commands::hook::review_harvest::{recorded_since_start, sweep_handed_back_reviewers};
 use crate::host_verify::history::acceptance_index;
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::session::SessionType;
@@ -37,6 +41,9 @@ use crate::models::stage::{Stage, StageType};
 use crate::native_worker::gate::ensure_no_native_workers;
 use crate::provider_data::ledger::json_lines;
 use crate::relay::emit::RelayContext;
+use crate::subagent_lifecycle::claude_running::{
+    started_workers, worker_handed_back, StartedWorker,
+};
 use crate::subagent_lifecycle::{LifecycleRecord, LifecycleState, WorkerIdentity};
 use crate::verify::review::gate::{self, REVIEWER_AGENT_TYPE};
 use crate::verify::review::store;
@@ -103,7 +110,7 @@ pub(super) fn refusal(
             return None;
         }
         return worker_refusal(work_dir, stage_id, session_id)
-            .or_else(|| reviewer_refusal(work_dir, stage_id, session_id))
+            .or_else(|| reviewer_refusal(stage, work_dir, session_id))
             .or_else(|| iv_review_refusal(stage, work_dir));
     }
     // A run at the base commit never touches the worktree a worker edits.
@@ -210,8 +217,20 @@ fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<S
 /// The refusal of an integration-verify full check while a reviewer of the
 /// session is out, or `None`. Parallel reviewers each record a round, so a clean
 /// first round does not mean the review is over.
-fn reviewer_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {
-    let mut reviewers = unreturned_workers(work_dir, stage_id, session_id);
+fn reviewer_refusal(stage: &Stage, work_dir: &Path, session_id: &str) -> Option<String> {
+    let stage_id = stage.id.as_str();
+    // Only a version 2 stage records rounds. An unreadable store records
+    // nothing, so its reviewers stay listed.
+    let rounds = (stage.plan_version == 2).then(|| {
+        sweep_handed_back_reviewers(work_dir, stage_id, session_id);
+        store::load_rounds(work_dir, stage_id).unwrap_or_default()
+    });
+    let mut reviewers = workers_out(work_dir, stage_id, session_id, |worker| {
+        rounds
+            .as_ref()
+            .is_none_or(|rounds| recorded_since_start(rounds, worker))
+            && worker_handed_back(worker)
+    });
     reviewers.retain(|(agent_type, _)| agent_type == REVIEWER_AGENT_TYPE);
     if reviewers.is_empty() {
         return None;
@@ -220,10 +239,15 @@ fn reviewer_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option
     for (agent_type, agent_id) in &reviewers {
         let _ = write!(text, "\n  {agent_type} {agent_id}");
     }
-    text.push_str(
+    let _ = write!(
+        text,
         "\nAn integration-verify stage runs its full gate after the review round has returned \
          with no open finding. Wait for every reviewer (loom subagents watch), then run loom \
-         check again. If a named reviewer has in fact returned, rerun with --force.",
+         check again. A reviewer that handed back with no recorded review round is listed too: \
+         loom check {stage_id} --criterion <n> is not refused and records the round when it \
+         relays, so run that, then the full check. --force also skips the open-findings gate: \
+         keep it for a reviewer that has returned but whose evidence cannot be read, or whose \
+         round cannot be recorded."
     );
     Some(text)
 }
@@ -237,22 +261,31 @@ fn outstanding_workers(work_dir: &Path, stage_id: &str, session_id: &str) -> Vec
 }
 
 /// `(agent type, agent id)` of each worker this session started that has no
-/// recorded stop, in start order.
+/// recorded stop and has not handed back, in start order.
 pub(crate) fn unreturned_workers(
     work_dir: &Path,
     stage_id: &str,
     session_id: &str,
 ) -> Vec<(String, String)> {
+    workers_out(work_dir, stage_id, session_id, worker_handed_back)
+}
+
+/// [`unreturned_workers`], with `done` deciding which workers that have no
+/// recorded stop are no longer out.
+fn workers_out(
+    work_dir: &Path,
+    stage_id: &str,
+    session_id: &str,
+    done: impl Fn(&StartedWorker) -> bool,
+) -> Vec<(String, String)> {
     let dir = work_dir.join("subagents").join(stage_id);
     let returned = returned_agents(&dir.join("lifecycle.jsonl"), stage_id, session_id);
-    let field = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_owned);
     let mut seen = HashSet::new();
-    json_lines(&dir.join("starts.jsonl"))
-        .iter()
-        .filter(|row| field(row, "stage_id").as_deref() == Some(stage_id))
-        .filter(|row| field(row, "loom_session_id").as_deref() == Some(session_id))
-        .filter_map(|row| Some((field(row, "agent_type")?, field(row, "agent_id")?)))
-        .filter(|(_, agent_id)| !returned.contains(agent_id) && seen.insert(agent_id.clone()))
+    started_workers(work_dir, stage_id, session_id)
+        .into_iter()
+        .filter(|worker| !returned.contains(&worker.agent_id) && !done(worker))
+        .filter(|worker| seen.insert(worker.agent_id.clone()))
+        .map(|worker| (worker.agent_type, worker.agent_id))
         .collect()
 }
 

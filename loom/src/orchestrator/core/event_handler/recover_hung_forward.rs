@@ -6,12 +6,17 @@ use crate::models::session::Session;
 use crate::native_worker::index::stage_disposition;
 use crate::orchestrator::monitor::heartbeat::Heartbeat;
 use crate::orchestrator::monitor::never_worked::never_worked;
+use crate::subagent_lifecycle::claude_running::{claude_start_running, unpaired_start_bound};
+use crate::subagent_lifecycle::store::replay;
 
 use super::super::super::Orchestrator;
 use super::HungReport;
 
 impl Orchestrator {
-    pub(super) fn foreground_stall_facts(
+    /// A running start of this session's subagents holds the kill. The start
+    /// ledger decides it, so a stale or idle journal record neither hides nor
+    /// prolongs a hold; an unreadable journal holds nothing.
+    pub(in crate::orchestrator::core::event_handler) fn foreground_stall_facts(
         &mut self,
         stage_id: &str,
         session: Option<&Session>,
@@ -30,6 +35,23 @@ impl Orchestrator {
         let native_held = stage_disposition(&self.config.work_dir, stage_id)
             .blocker(stage_id)
             .is_some();
-        (never_started, foreground_held || native_held)
+        let held = foreground_held
+            || native_held
+            || self.subagent_running(stage_id, report.session_id, now);
+        (never_started, held)
+    }
+
+    fn subagent_running(&self, stage_id: &str, session_id: &str, now: DateTime<Utc>) -> bool {
+        let work_dir = &self.config.work_dir;
+        replay(work_dir).is_ok_and(|index| {
+            claude_start_running(
+                &index,
+                work_dir,
+                stage_id,
+                session_id,
+                now,
+                unpaired_start_bound(work_dir, stage_id),
+            )
+        })
     }
 }

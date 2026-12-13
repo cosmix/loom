@@ -55,20 +55,24 @@ fn stall_consequences(timeout_secs: u64) -> String {
          writes a stall handoff and re-queues the stage for a continuation session. After \
          {recoveries} such recoveries the stage parks for human review instead. A session that \
          never made a tool call is not re-queued: the stage parks after {timeout_secs}s. These \
-         hold a kill back while they last: {holds}. While `loom stage complete` runs, the line \
+         hold a kill back while they last: {holds}. A Claude subagent counts as running while its \
+         transcript has grown within the last {escalation}s. While `loom stage complete` runs, the line \
          extends to that completion's own allowance; a completion that truly hangs is still \
          recovered."
     )
 }
 
 /// The checks in `loom/src/orchestrator/core/event_handler/recover_hung.rs` and
-/// `recover_hung_forward.rs` that keep a stall takedown back, as the budget
-/// copy names them. Add a hold here when one is added there.
+/// `recover_hung_forward.rs` that keep a stall takedown back. The subagent hold
+/// is `foreground_stall_facts` holding the kill while `claude_start_running`
+/// reports a running start of the session. Add a hold here when one is added
+/// there.
 const STALL_HOLDS: &[&str] = &[
     "a running host job of this stage",
     "a foreground command whose CPU time is still growing",
     "a native Codex worker that has not stopped",
     "a completion blocker recorded for this stage",
+    "a Claude subagent of this session that is still running",
 ];
 
 /// Render `holds` as `a`, `a and b`, or `a, b, and c`.
@@ -381,11 +385,10 @@ mod tests {
     }
 
     #[test]
-    fn every_hold_in_the_list_is_rendered_and_no_subagent_hold_is_named_yet() {
+    fn every_hold_in_the_list_is_rendered() {
         let section = format_subagent_timeout_section(900);
         for hold in STALL_HOLDS {
             assert!(section.contains(hold), "{hold}: {section}");
         }
-        assert!(!section.contains("subagent of this session"), "{section}");
     }
 }

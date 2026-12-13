@@ -13,7 +13,9 @@
 #
 # transcript_path is the PARENT session's transcript, per the Claude Code hooks
 # reference; SubagentStop alone names the worker's own agent_transcript_path.
-# Nothing here reads a transcript: the worker's file may not exist yet.
+# Nothing here reads a transcript: the worker's file may not exist yet; the hook
+# derives its path from the parent transcript path, using the same layout rule
+# as subagent-stop.sh.
 #
 # Environment variables (set by loom worktree settings, PARENT session's own):
 #   LOOM_STAGE_ID    - The stage being executed
@@ -22,6 +24,8 @@
 #
 # Actions:
 #   Appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
+#   Captures a reviewer's start fingerprint (loom hook review-start)
+#   Records the rounds of reviewers with a dropped stop (loom hook review-sweep)
 #
 # Must never block: every path below ends in `exit 0`, and every write is
 # best-effort so a failure here can never fail the subagent's start.
@@ -65,6 +69,7 @@ INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
 AGENT_TYPE=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
 AGENT_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null || true)
 PARENT_SESSION_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null || true)
+TRANSCRIPT_PATH=$(printf '%s' "$INPUT_JSON" | jq -r '.transcript_path // empty' 2>/dev/null || true)
 
 case "$AGENT_ID" in
 *[!A-Za-z0-9._-]* | "")
@@ -96,6 +101,26 @@ if [[ -L "$STARTS_FILE" ]]; then
 	exit 0
 fi
 
+# The worker's transcript sits beside the parent's, under
+# <parent-session>/subagents/. A parent path that is not absolute, holds a `..`
+# component or names another session leaves WORKER_TRANSCRIPT empty. A session id
+# of `.` or `..` passes the charset check above but would become a path component.
+WORKER_TRANSCRIPT=""
+case "$PARENT_SESSION_ID" in
+. | ..) ;;
+*)
+	case "/$TRANSCRIPT_PATH/" in
+	*/../*) ;;
+	*)
+		if [[ "$TRANSCRIPT_PATH" == /* &&
+			"${TRANSCRIPT_PATH##*/}" == "${PARENT_SESSION_ID}.jsonl" ]]; then
+			WORKER_TRANSCRIPT="${TRANSCRIPT_PATH%.jsonl}/subagents/agent-${AGENT_ID}.jsonl"
+		fi
+		;;
+	esac
+	;;
+esac
+
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
 START_JSON=$(jq -nc \
 	--arg agent_id "$AGENT_ID" \
@@ -104,7 +129,9 @@ START_JSON=$(jq -nc \
 	--arg parent_session_id "$PARENT_SESSION_ID" \
 	--arg loom_session_id "$LOOM_SESSION_ID" \
 	--arg ts "$TIMESTAMP" \
-	'{agent_id: $agent_id, agent_type: $agent_type, stage_id: $stage_id, parent_session_id: $parent_session_id, loom_session_id: $loom_session_id, ts: $ts}' \
+	--arg worker_transcript "$WORKER_TRANSCRIPT" \
+	'{agent_id: $agent_id, agent_type: $agent_type, stage_id: $stage_id, parent_session_id: $parent_session_id, loom_session_id: $loom_session_id, ts: $ts}
+	+ (if $worker_transcript == "" then {} else {worker_transcript_path: $worker_transcript} end)' \
 	2>/dev/null || true)
 
 if [[ -n "$START_JSON" ]]; then
@@ -132,6 +159,15 @@ if [[ "$AGENT_TYPE" == "loom-code-reviewer" && -n "$START_JSON" ]] &&
 			loom_debug "subagent-start: review start capture failed (exit $REVIEW_STATUS): $REVIEW_OUTPUT"
 		fi
 	fi
+fi
+
+# A reviewer whose SubagentStop was dropped records its round here: this hook
+# runs outside the sandbox and before the new worker's first turn, while the tree
+# can still match the one that reviewer read. Best effort and silent. Its bound,
+# with those above, stays inside Claude Code's hook time limit.
+if command -v "${LOOM_BIN:-loom}" &>/dev/null; then
+	LOOM_HOOK_CONTEXT=1 loom_run_bounded 10 "${LOOM_BIN:-loom}" hook review-sweep \
+		</dev/null >/dev/null 2>&1 || loom_debug "subagent-start: review sweep failed"
 fi
 
 exit 0
