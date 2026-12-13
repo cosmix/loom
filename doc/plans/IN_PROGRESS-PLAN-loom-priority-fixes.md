@@ -5838,8 +5838,10 @@ loom:
       from: analyze_with_evidence_at_ceiling
       description: subagents list and harvest read a handed-back worker as done with its report
     - symbol: is_handback_block
-      from: reviewer_review
-      description: the reviewer harvest uses the one shared block parser after the move
+      from: handback_message
+      description: >-
+        the moved handback_message, which the reviewer harvest imports, uses the one
+        shared block parser
   - id: dead-hooks-removal
     name: >-
       Delete the invisible hooks and loom context; make skill-trigger.sh cheap and
