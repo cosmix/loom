@@ -3,16 +3,9 @@ name: loom-error-handling
 description: Error handling patterns and strategies including Rust Result/Option, API error responses, data pipeline errors, and security-aware handling.
 triggers:
   - exception
-  - try
-  - catch
-  - throw
-  - raise
   - Result
   - Option
   - panic
-  - recover
-  - retry
-  - fallback
   - graceful degradation
   - circuit breaker
   - error boundary

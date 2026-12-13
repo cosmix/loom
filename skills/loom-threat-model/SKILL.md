@@ -10,7 +10,6 @@ allowed-tools:
 triggers:
   - threat modeling
   - threat model
-  - STRIDE
   - DREAD
   - PASTA
   - LINDDUN
@@ -24,7 +23,6 @@ triggers:
   - adversary
   - threat actor
   - threat vector
-  - mitigation
   - security architecture
   - attack scenario
   - defense in depth

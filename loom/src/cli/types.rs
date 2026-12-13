@@ -8,8 +8,7 @@ pub use super::types_docs::DocsCommands;
 use super::types_help::{help_template, VERSION_STRING};
 pub use super::types_memory::{KnowledgeCommands, MemoryCommands};
 pub use super::types_ops::{
-    ContextCommands, HookCommands, PlanCommands, PlanServeArgs, RequestCommands, SessionsCommands,
-    WorktreeCommands,
+    HookCommands, PlanCommands, PlanServeArgs, RequestCommands, SessionsCommands, WorktreeCommands,
 };
 pub use super::types_stage::{OutputCommands, StageCommands};
 
@@ -220,12 +219,6 @@ pub enum Commands {
 
     /// Generate shell completion script
     Completions(CompletionsArgs),
-
-    /// Record and inspect per-stage retrieval context
-    Context {
-        #[command(subcommand)]
-        command: ContextCommands,
-    },
 
     /// Deterministic hook entry points invoked by loom's shell hooks
     Hook {

@@ -41,7 +41,7 @@ fn hook_events_append_refuses_symlink() {
     std::fs::create_dir(&hooks).unwrap();
     symlink(&target, hooks.join("events.jsonl")).unwrap();
 
-    let event = HookEventLog::new("stage", "session", HookEvent::Stop);
+    let event = HookEventLog::new("stage", "session", HookEvent::SessionEnd);
     let result = log_hook_event(work_dir.path(), event);
 
     assert!(result.is_err(), "hook event log followed a planted symlink");

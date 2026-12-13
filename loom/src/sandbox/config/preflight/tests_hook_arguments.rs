@@ -266,8 +266,8 @@ fn bun_and_deno_resolve_a_run_script_and_name_what_they_cannot_follow() {
 fn a_quoted_literal_path_with_pattern_characters_is_a_path() {
     let scene = scene_with_tools();
     for name in ["hooks[1]", "ho?ks", "st*r", "br{a,b}ce", "o'brien!"] {
-        let clean = scene.outside.join(name).join("commit-guard.sh");
-        let session = scene.writable.join(name).join("commit-guard.sh");
+        let clean = scene.outside.join(name).join("loom-relay-stop.sh");
+        let session = scene.writable.join(name).join("loom-relay-stop.sh");
         executable(&clean);
         executable(&session);
         let spell =

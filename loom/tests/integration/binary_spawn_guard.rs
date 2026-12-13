@@ -60,7 +60,10 @@ fn strip_whitespace(s: &str) -> String {
 /// `hook_completion_heartbeat_contracts`'s `run_pinned` (clears the
 /// environment), `hook_run_contracts`'s `run_hook`, and
 /// `docs_root_cli_contracts`'s `loom` (removes every `LOOM_*` variable before
-/// each spawn), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
+/// each spawn), `bash_guard_parse_interest_contracts`'s `run_hook`,
+/// `subagent_handback_wait_contracts`'s watch command (both remove every
+/// `LOOM_*` variable), `idle_stop_writer_contracts` and
+/// `removed_commands_contracts` (both clear the environment), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
 /// `write_guard_shim` only writes the path into a shim whose caller controls the environment).
 /// A new test target that
 /// spawns the binary directly must scrub the same way and be added to this list.
@@ -89,6 +92,10 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
     "hook_main_checkout_contracts.rs",
     "hook_completion_heartbeat_contracts.rs",
     "hook_run_contracts.rs",
+    "bash_guard_parse_interest_contracts.rs",
+    "subagent_handback_wait_contracts.rs",
+    "idle_stop_writer_contracts.rs",
+    "removed_commands_contracts.rs",
 ];
 
 /// Files (relative to `loom/tests/`) that name the binary handle without a
@@ -134,6 +141,10 @@ const NON_SPAWNING_REFERENCES: &[(&str, &str)] = &[
     (
         "integration/hooks_skill_project.rs",
         "`LOOM_BIN` hand-off for a hook script, no spawn",
+    ),
+    (
+        "skill_trigger_precision_contracts.rs",
+        "`LOOM_BIN` hand-off for a hook script, which runs under a cleared environment",
     ),
 ];
 

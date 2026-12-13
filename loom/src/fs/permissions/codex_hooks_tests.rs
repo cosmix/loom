@@ -57,11 +57,53 @@ fn install_writes_assets_and_codex_native_config() {
     let bash = &config["hooks"]["PreToolUse"][0];
     assert_eq!(bash["matcher"], "^Bash$");
     assert_eq!(bash["hooks"].as_array().unwrap().len(), BASH_HOOKS.len());
-    assert_eq!(
-        config["hooks"]["PostToolUse"][0]["matcher"],
-        "^apply_patch$"
-    );
+    assert!(config["hooks"].get("PostToolUse").is_none());
     assert!(!codex_hooks_need_install_in(temp.path()));
+}
+
+/// The rule an earlier install wrote for `codex-apply-patch.sh post`.
+fn stale_post_rule(codex_dir: &Path) -> Value {
+    let script = codex_dir.join("hooks/loom/codex-apply-patch.sh");
+    let command = format!("{} post", script.display());
+    json!({"matcher": "^apply_patch$", "hooks": [{"type": "command", "command": command}]})
+}
+
+fn install_over(codex_dir: &Path, config: Value) -> Value {
+    fs::write(codex_dir.join("hooks.json"), config.to_string()).unwrap();
+    install_codex_hooks_to(codex_dir).unwrap();
+    read_config(codex_dir)
+}
+
+#[test]
+fn reinstall_drops_the_stale_post_tool_use_key() {
+    let temp = TempDir::new().unwrap();
+    let config = json!({"hooks": {"PostToolUse": [stale_post_rule(temp.path())]}});
+
+    let installed = install_over(temp.path(), config);
+
+    assert!(installed["hooks"].get("PostToolUse").is_none());
+    assert!(!codex_hooks_need_install_in(temp.path()));
+}
+
+/// Only a key that install itself emptied is dropped.
+#[test]
+fn reinstall_leaves_an_already_empty_post_tool_use_key() {
+    let temp = TempDir::new().unwrap();
+
+    let installed = install_over(temp.path(), json!({"hooks": {"PostToolUse": []}}));
+
+    assert_eq!(installed["hooks"]["PostToolUse"], json!([]));
+}
+
+#[test]
+fn reinstall_keeps_a_users_post_tool_use_rule_beside_the_stale_one() {
+    let temp = TempDir::new().unwrap();
+    let user = json!({"hooks": [{"type": "command", "command": "/opt/team/after.sh"}]});
+    let config = json!({"hooks": {"PostToolUse": [stale_post_rule(temp.path()), user.clone()]}});
+
+    let installed = install_over(temp.path(), config);
+
+    assert_eq!(installed["hooks"]["PostToolUse"], json!([user]));
 }
 
 #[test]

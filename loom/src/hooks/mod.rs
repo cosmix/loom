@@ -3,7 +3,6 @@
 //! This module provides hooks integration that enables:
 //! - Auto-handoff on PreCompact (context exhaustion)
 //! - Session lifecycle tracking via event logging
-//! - Learning validation on Stop (memory usage checks)
 //! - Worktree isolation enforcement via PreToolUse hooks
 //!
 //! ## Hook Events
@@ -13,7 +12,6 @@
 //! - `PostToolUse`: Called after each tool use (heartbeat update)
 //! - `PreCompact`: Called before context compaction (triggers handoff)
 //! - `SessionEnd`: Called when a session ends normally
-//! - `Stop`: Called when session is stopping (learning-validator)
 //! - `SubagentStart`: Called when a Task-tool subagent starts (spawn-type ledger)
 //! - `SubagentStop`: Called when a Task-tool subagent finishes (completion signal + heartbeat refresh)
 //! - `TeammateIdle`: Called when a teammate becomes idle (lifecycle signal + heartbeat refresh)

@@ -10,8 +10,6 @@ allowed-tools:
   - Bash
 triggers:
   - grafana
-  - dashboard
-  - panel
   - visualization
   - logql
   - traceql
@@ -20,12 +18,8 @@ triggers:
   - mimir
   - data source
   - annotation
-  - variable
-  - template
-  - row
   - stat
   - graph
-  - table
   - heatmap
   - gauge
   - bar chart

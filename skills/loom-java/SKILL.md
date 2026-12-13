@@ -22,11 +22,9 @@ triggers:
   - jpa
   - hibernate
   - jakarta
-  - record
   - sealed
   - virtual threads
   - completablefuture
-  - optional
 ---
 
 # Java Language Expertise

@@ -3,8 +3,8 @@
 #
 # `loom stage complete` is meant to be a session's LAST act (CLAUDE.md hard
 # stop 3, Rule 4): the merge starts from the completed commit, so any edit or
-# subagent spawn AFTER completion is lost work. commit-guard.sh (Stop hook)
-# is only advisory and can be talked past; this hook is the hard enforcement
+# subagent spawn AFTER completion is lost work. loom-relay-stop.sh (Stop hook)
+# only acts when a session tries to stop; this hook is the hard enforcement
 # — it blocks the next Write, Edit, Task, or Agent call once the stage's own
 # status file says the stage is already completed or verified.
 #
@@ -17,7 +17,7 @@
 #   2 - Block with guidance message
 #
 # Environment:
-#   LOOM_MERGE_SESSION=1 - merge resolution sessions are exempt (see commit-guard.sh)
+#   LOOM_MERGE_SESSION=1 - merge resolution sessions are exempt; only they get it
 
 set -euo pipefail
 

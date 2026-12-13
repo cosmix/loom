@@ -13,7 +13,7 @@ fn header_is_pinned_and_never_directive() {
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
-    let out = run_hook(&hook, &home, "docker", None, false);
+    let out = run_hook(&hook, &home, "docker dockerfile", None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
     assert!(
@@ -200,14 +200,14 @@ fn repeated_prompt_in_same_session_is_silent_second_time() {
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
-    let first = run_hook(&hook, &home, "docker", None, false);
+    let first = run_hook(&hook, &home, "docker dockerfile", None, false);
     assert_eq!(first.code, 0, "stderr={}", first.stderr);
     assert!(
         first.stdout.contains("loom-docker"),
         "expected a suggestion on the first prompt: {}",
         first.stdout
     );
-    let second = run_hook(&hook, &home, "docker", None, false);
+    let second = run_hook(&hook, &home, "docker dockerfile", None, false);
     assert_eq!(second.code, 0, "stderr={}", second.stderr);
     assert!(
         second.stdout.trim().is_empty(),

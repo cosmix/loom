@@ -9,18 +9,12 @@ allowed-tools:
   - Write
   - Bash
 triggers:
-  - schema
-  - table
-  - column
   - migration
   - ERD
   - normalize
   - denormalize
-  - index
   - foreign key
   - primary key
-  - constraint
-  - relationship
   - SQL
   - DDL
   - data model

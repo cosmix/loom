@@ -30,8 +30,6 @@ triggers:
   - Vec
   - HashMap
   - HashSet
-  - String
-  - derive
   - macro
 ---
 

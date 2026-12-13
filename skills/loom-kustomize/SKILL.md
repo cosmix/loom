@@ -12,8 +12,6 @@ triggers:
   - kustomize
   - kustomization
   - overlay
-  - base
-  - patch
   - strategic merge
   - json patch
   - json6902
@@ -24,9 +22,7 @@ triggers:
   - nameSuffix
   - commonLabels
   - commonAnnotations
-  - component
   - transformer
-  - replacement
   - multi-environment
   - dev/staging/prod configs
   - k8s manifest management

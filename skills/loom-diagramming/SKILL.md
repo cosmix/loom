@@ -2,7 +2,6 @@
 name: loom-diagramming
 description: "Create technical diagrams (Mermaid): architecture, sequences, ERDs, state machines. Not for: app/stage state."
 triggers:
-  - diagram
   - diagrams
   - mermaid
   - plantuml
@@ -22,9 +21,6 @@ triggers:
   - state diagram
   - state machine
   - visualize
-  - draw
-  - chart
-  - flow
   - data flow
   - API flow
   - system design

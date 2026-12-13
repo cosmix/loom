@@ -2,9 +2,7 @@
 name: loom-data-validation
 description: Data validation patterns covering schema validation, input sanitization, output encoding, and type coercion.
 triggers:
-  - validate
   - validation
-  - schema
   - form validation
   - API validation
   - JSON Schema
@@ -18,8 +16,6 @@ triggers:
   - sanitization
   - XSS prevention
   - injection prevention
-  - escape
-  - encode
   - output encoding
   - whitelist
   - allowlist

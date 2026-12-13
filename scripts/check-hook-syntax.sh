@@ -23,6 +23,7 @@ script_dirs=("$repo_root/loom-hooks" "$repo_root/scripts")
 
 failed=0
 checked=0
+missing=0
 
 while IFS= read -r script; do
 	# loom-hooks/skill-trigger.sh is Python with a .sh extension; bash -n on it is a
@@ -63,6 +64,25 @@ while IFS= read -r file; do
 		failed=$((failed + 1))
 	fi
 done <<<"$py_files"
+
+# A run_test line naming a deleted script would fail only when the suite runs.
+tests_dir="$repo_root/loom-hooks/tests"
+registered=""
+if [ -f "$tests_dir/run-all.sh" ]; then
+	registered=$(sed -n 's|^run_test .*"\$SCRIPT_DIR/\([^"]*\)"$|\1|p' "$tests_dir/run-all.sh")
+fi
+while IFS= read -r name; do
+	[ -n "$name" ] || continue
+	if [ ! -f "$tests_dir/$name" ]; then
+		printf 'MISSING TEST: run-all.sh names %s\n' "$name" >&2
+		missing=$((missing + 1))
+	fi
+done <<<"$registered"
+
+if [ "$missing" -ne 0 ]; then
+	printf '\ncheck-hook-syntax: %d registered tests are missing\n' "$missing" >&2
+	exit 1
+fi
 
 if [ "$failed" -ne 0 ]; then
 	printf '\ncheck-hook-syntax: %d of %d scripts failed to parse\n' "$failed" "$checked" >&2

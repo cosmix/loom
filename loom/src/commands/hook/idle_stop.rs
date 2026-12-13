@@ -1,4 +1,4 @@
-//! Stop-hook decision for an unattended stage session with no pending work.
+//! Stop-hook decision for unattended stage and contract writer sessions.
 
 use std::ffi::OsStr;
 use std::io::Write;
@@ -22,6 +22,10 @@ use crate::orchestrator::Orchestrator;
 use crate::plan_session::spool::read_payload;
 use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::validation::validate_id;
+
+#[path = "idle_stop_writer.rs"]
+mod writer;
+use writer::{decide_writer, WriterStopFacts};
 
 const MARKER_NAME: &str = ".idle-stop";
 const MAX_MARKER_BYTES: usize = 256;
@@ -153,7 +157,7 @@ fn block_line(
     scratch: &Path,
     background_tasks: u32,
 ) -> Option<String> {
-    stage_work_session(work_dir, stage_id, session_id)?;
+    let role = stop_role(work_dir, stage_id, session_id)?;
     let children_quiet = children_quiet(work_dir, stage_id, session_id);
     let host_job_live = match load_current(work_dir, stage_id) {
         Ok(job) => job.is_some_and(|job| !job.state.is_terminal()),
@@ -162,19 +166,18 @@ fn block_line(
 
     // Lock the directory so another Stop cannot count the same heartbeat while
     // the marker is being replaced.
-    let scratch = safe_open_dirfd(scratch).ok()?;
-    flock_exclusive(&scratch).ok()?;
+    let scratch_fd = safe_open_dirfd(scratch).ok()?;
+    flock_exclusive(&scratch_fd).ok()?;
     let heartbeat = read_heartbeat(&heartbeat_path(work_dir, stage_id)).ok()?;
     if heartbeat.session_id != session_id || heartbeat.stage_id != stage_id {
         return None;
     }
     let timestamp = heartbeat.timestamp;
     let (blocks_so_far, worked_since_last_block, background_notice_sent) =
-        marker_facts(&scratch, timestamp);
-    // `stage_work_session` returned `Some`, so both ownership facts hold.
+        marker_facts(&scratch_fd, timestamp);
     let facts = StopFacts {
         owns_executing_stage: true,
-        stage_session: true,
+        stage_session: matches!(role, StopRole::StageWork),
         children_quiet,
         host_job_live,
         worked_since_last_block,
@@ -182,7 +185,7 @@ fn block_line(
         background_tasks,
         background_notice_sent,
     };
-    let reason = decide(stage_id, &facts)?;
+    let reason = block_reason(role, work_dir, stage_id, session_id, scratch, &facts)?;
     // A block for background tasks leaves the count alone: the session is
     // waiting, not stuck. The notice is given once, so later stops of this
     // session wait without another block.
@@ -191,27 +194,55 @@ fn block_line(
         timestamp,
         background_notice_sent: background_notice_sent || background_tasks > 0,
     };
-    write_marker(&scratch, &marker).ok()?;
+    write_marker(&scratch_fd, &marker).ok()?;
     Some(json!({"decision": "block", "reason": reason}).to_string())
 }
 
-/// `Some` when the stage is `Executing` with this session as its session and
-/// the session runs stage work (a stage or knowledge session).
-fn stage_work_session(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<()> {
+enum StopRole {
+    StageWork,
+    ContractWriter,
+}
+
+fn block_reason(
+    role: StopRole,
+    work_dir: &Path,
+    stage_id: &str,
+    session_id: &str,
+    scratch: &Path,
+    facts: &StopFacts,
+) -> Option<String> {
+    match role {
+        StopRole::StageWork => decide(stage_id, facts),
+        StopRole::ContractWriter => decide_writer(
+            stage_id,
+            &WriterStopFacts {
+                frozen: writer::frozen(work_dir, stage_id),
+                refused: writer::refused(scratch, session_id),
+                children_quiet: facts.children_quiet,
+                host_job_live: facts.host_job_live,
+                worked_since_last_block: facts.worked_since_last_block,
+                blocks_so_far: facts.blocks_so_far,
+                background_tasks: facts.background_tasks,
+            },
+        ),
+    }
+}
+
+/// The role of the session that owns this executing stage, if the hook handles it.
+fn stop_role(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<StopRole> {
     let stage = crate::fs::stage_store::load_stage(stage_id, work_dir).ok()?;
-    let owns_executing_stage = stage.id == stage_id
-        && stage.status == StageStatus::Executing
-        && stage.session.as_deref() == Some(session_id);
-    let stage_session = load_session_exact(work_dir, session_id)
-        .ok()
-        .flatten()
-        .is_some_and(|session| {
-            matches!(
-                session.session_type,
-                SessionType::Stage | SessionType::Knowledge
-            )
-        });
-    (owns_executing_stage && stage_session).then_some(())
+    if stage.id != stage_id
+        || stage.status != StageStatus::Executing
+        || stage.session.as_deref() != Some(session_id)
+    {
+        return None;
+    }
+    let session = load_session_exact(work_dir, session_id).ok()??;
+    match session.session_type {
+        SessionType::Stage | SessionType::Knowledge => Some(StopRole::StageWork),
+        SessionType::Contract => Some(StopRole::ContractWriter),
+        _ => None,
+    }
 }
 
 fn children_quiet(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<bool> {

@@ -18,7 +18,6 @@ triggers:
   - serde
   - encoding
   - decoding
-  - schema
   - schema evolution
   - versioning
   - backward compatibility

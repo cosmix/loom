@@ -83,9 +83,9 @@ fn a_hooks_dir_with_a_space_quotes_every_command_exactly_once() {
 /// interpreter when there is one and is dropped when there is none.
 #[test]
 fn a_python_hook_under_a_spaced_dir_is_recognised_through_its_quoting() {
-    let script = PathBuf::from(format!("{SPACED_HOOKS_DIR}/commit-guard.sh"));
+    let script = PathBuf::from(format!("{SPACED_HOOKS_DIR}/loom-relay-stop.sh"));
     let python_hooks = [script];
-    let quoted = format!("'{SPACED_HOOKS_DIR}/commit-guard.sh'");
+    let quoted = format!("'{SPACED_HOOKS_DIR}/loom-relay-stop.sh'");
 
     let settings = spaced_capsule(
         SessionType::Stage,

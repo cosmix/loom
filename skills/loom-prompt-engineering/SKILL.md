@@ -22,7 +22,6 @@ triggers:
   - agent signal
   - agent instruction
   - agent orchestration
-  - reasoning
   - instruction tuning
   - output format
   - eval

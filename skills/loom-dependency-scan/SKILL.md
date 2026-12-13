@@ -16,7 +16,6 @@ triggers:
   - npm audit
   - cargo audit
   - pip-audit
-  - safety
   - outdated packages
   - SBOM
   - software bill of materials

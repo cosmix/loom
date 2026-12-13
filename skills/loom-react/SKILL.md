@@ -5,7 +5,6 @@ triggers:
   - react
   - jsx
   - tsx
-  - component
   - react hook
   - useState
   - useEffect
@@ -15,7 +14,6 @@ triggers:
   - useCallback
   - useRef
   - props
-  - render
   - virtual DOM
   - reconciliation
   - single page application
@@ -35,7 +33,6 @@ triggers:
   - accessibility
   - a11y
   - ARIA
-  - performance
   - code splitting
   - lazy loading
   - Suspense

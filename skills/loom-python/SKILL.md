@@ -20,7 +20,6 @@ triggers:
   - asyncio
   - mypy
   - ruff
-  - black
   - sklearn
   - pytorch
   - tensorflow

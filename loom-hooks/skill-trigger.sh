@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Suggest skills from prompt keywords and Loom's shared project discovery.
 
-Claude uses Skill-tool invocations; --codex emits native SKILL.md read paths.
+One line per qualifying skill names its installed SKILL.md path; --codex reads
+the Codex tree instead of the Claude one.
 Project discovery is bounded and delegated to loom hook project-types.
 The hook is advisory: unavailable discovery never blocks a user prompt.
 
-Repository detection adds one tie-breaking point only alongside a skill's
-own prompt keyword hit; detection alone never qualifies a suggestion.
+A skill qualifies on a phrase, two independent single-word hits, or one
+name-matching hit beside its own repository marker. Detection also adds one
+tie-breaking point; a marker alone never qualifies a suggestion.
 """
 
 import json
@@ -16,7 +18,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from _bounded_input import read_input
-from _skill_tokens import tokenize
+from _skill_tokens import _WORD_RE, _stems, _word_variants, tokenize
 
 CODEX = "--codex" in sys.argv[1:]
 if CODEX and os.environ.get("LOOM_CODEX_FORWARD"):
@@ -79,7 +81,7 @@ def _ledger_path(agent_id, fallback_sid):
              library, "skills", agent_id, fallback_sid or "unknown"],
             capture_output=True, text=True, timeout=2, check=True,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
     path = result.stdout.strip()
     return path or None
@@ -93,7 +95,7 @@ def _ledger_seen(path):
                 name = line.split("\t", 1)[0].strip()
                 if name:
                     seen.add(name)
-    except OSError:
+    except (OSError, ValueError):
         pass
     return seen
 
@@ -172,13 +174,54 @@ def _tokens(prompt, index):
     return tokenize(prompt, index, STOPWORDS)
 
 
-def _score_keywords(tokens, index):
+def _keys_of(word, index):
+    """What `_tokens(word, index) & index.keys()` yields for one prompt word,
+    by direct lookups: `tokenize` scans the whole index on every call."""
+    keys = set()
+    for variant in _word_variants(word):
+        if len(variant) <= 1:
+            continue
+        if variant in index:
+            keys.add(variant)
+        elif variant not in STOPWORDS and (stem := _stems(variant, index)):
+            keys.add(stem)
+    return keys
+
+
+def _word_keys(prompt, index):
+    """The index keys each distinct prompt word reaches on its own: the word
+    and its pieces. Words with the fewest keys come first, so that "node" takes
+    the `node` key and leaves "node:test" its own."""
+    words = set(_WORD_RE.findall(prompt.lower()))
+    found = [_keys_of(word, index) for word in words]
+    return sorted(found, key=lambda keys: (len(keys), sorted(keys)))
+
+
+def _score_word(keys, index, scores, matched):
+    """One prompt word gives each skill at most one hit, on a key no earlier
+    word took. A key matching the skill's name is preferred."""
+    reached = {}
+    for key in keys:
+        for skill in index[key]:
+            reached.setdefault(skill, []).append(key)
+    for skill, candidates in reached.items():
+        fresh = [key for key in candidates if key not in matched.get(skill, [])]
+        if fresh:
+            best = min(fresh, key=lambda key: (not _is_name_match(key, skill), key))
+            scores[skill] = scores.get(skill, 0) + 1
+            matched.setdefault(skill, []).append(best)
+
+
+def _score_keywords(prompt, index):
+    """A phrase hit scores 2 and a single word 1."""
     scores, matched = {}, {}
-    for token in tokens:
-        for skill in index.get(token, []):
-            weight = 2 if " " in token or _is_name_match(token, skill) else 1
-            scores[skill] = scores.get(skill, 0) + weight
-            matched.setdefault(skill, []).append(token)
+    for token in _tokens(prompt, index):
+        if " " in token:
+            for skill in index.get(token, []):
+                scores[skill] = scores.get(skill, 0) + 2
+                matched.setdefault(skill, []).append(token)
+    for keys in _word_keys(prompt, index):
+        _score_word(keys, index, scores, matched)
     return scores, matched
 
 
@@ -217,12 +260,12 @@ def _skill_roots(cwd, root):
 
 def _locate_skill_md(skill_name, roots):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", skill_name):
-        return None, False
+        return None
     for root in roots:
         path = os.path.join(root, skill_name, "SKILL.md")
         if os.path.isfile(path):
-            return path, root == CATALOG_DIR
-    return None, False
+            return path
+    return None
 
 
 def _add_project_matches(types, roots, scores, matched):
@@ -230,11 +273,10 @@ def _add_project_matches(types, roots, scores, matched):
         kind = item["kind"]
         # Detection identifies a skill directly. "react" also indexes TypeScript;
         # expanding detected types through that index caused asymmetric scoring.
-        # A detected type is only a tie-breaker: it adds one point, never enough
-        # on its own to clear MIN_SCORE, so a repo-type skill still needs a
-        # prompt keyword hit of its own to qualify.
+        # A detected type adds one tie-breaking point and a marker; neither
+        # qualifies a skill without a prompt keyword hit of its own.
         for skill in ("loom-" + kind, kind):
-            if _locate_skill_md(skill, roots)[0]:
+            if _locate_skill_md(skill, roots):
                 scores[skill] = scores.get(skill, 0) + 1
                 path = json.dumps(item["path"] or ".")[1:-1]
                 marker = f"repo:{kind} ({path})"
@@ -243,15 +285,24 @@ def _add_project_matches(types, roots, scores, matched):
                 break
 
 
+def _name_hit_with_own_marker(name, matched):
+    """True when the skill has its own repo marker and a prompt keyword that
+    matches its name (see `_is_name_match`)."""
+    hits = matched.get(name, [])
+    return any(hit.startswith("repo:") for hit in hits) and any(
+        not hit.startswith("repo:") and _is_name_match(hit, name) for hit in hits
+    )
+
+
 def _rank(scores, matched, keyword_scores):
-    """Qualify on prompt evidence alone: a phrase hit, a name match, or two
-    distinct single-word keyword hits (all folded into `keyword_scores`,
-    which is `scores` captured before the repo-type tie-breaker is added -
-    see `_add_project_matches`). The repo marker itself never appears there,
-    so it can order qualified skills below but never qualify one by itself."""
+    """Qualify on prompt evidence: `keyword_scores` (`scores` captured before
+    `_add_project_matches`) reaching MIN_SCORE, i.e. a phrase hit or two
+    distinct single words; or a name hit beside the skill's own repo marker.
+    A marker never qualifies a skill by itself; its point only orders."""
     qualified = {
         name: score for name, score in scores.items()
         if keyword_scores.get(name, 0) >= MIN_SCORE
+        or _name_hit_with_own_marker(name, matched)
     }
     if len(qualified) > 1:
         qualified.pop("loom-skills", None)
@@ -260,82 +311,22 @@ def _rank(scores, matched, keyword_scores):
     ))[:MAX_SUGGESTIONS]
 
 
-def _repo_kind(skill, matched):
-    for entry in matched.get(skill, []):
-        if entry.startswith("repo:"):
-            return entry[len("repo:"):].split(" (", 1)[0]
-    return None
-
-
-def _has_high_confidence_keyword_match(skill, matched, keyword_scores):
-    if keyword_scores.get(skill, 0) < MIN_SCORE:
-        return False
-    effective = skill[5:] if skill.startswith("loom-") else skill
-    return any(
-        not token.startswith("repo:")
-        and (" " in token or token == skill or token == effective)
-        for token in matched.get(skill, [])
-    )
-
-
-def _render_one(skill, matched, roots, keyword_scores):
-    path, catalogued = _locate_skill_md(skill, roots)
+def _render_one(skill, matched, roots):
+    path = _locate_skill_md(skill, roots)
     if not path:
-        return None, False
+        return None
     keywords = ", ".join(sorted(matched[skill])[:4])
-    desc = _parse_description(path)
-    label = f"{skill} -- {desc}" if desc else skill
-    if CODEX:
-        if _has_high_confidence_keyword_match(skill, matched, keyword_scores):
-            return f"  - {label} (matched: {keywords}) -- read {json.dumps(path)} in full", False
-        kind = _repo_kind(skill, matched) or "this"
-        return (f"  - {label} (matched: {keywords}) -- read {json.dumps(path)} "
-                f"if the task touches {kind}"), False
-    if catalogued:
-        loader = f'Skill(skill="loom-skills", args="{skill}")'
-        return f"  - {label} (matched: {keywords}) -- load with {loader}", True
-    return f"  - /{label} (matched: {keywords})", False
+    return f"  - {skill} (matched: {keywords}) -- {json.dumps(path)}"
 
 
-def _render(top, matched, roots, keyword_scores):
-    lines, catalogued = [], []
-    for skill, _score in top:
-        line, is_catalogued = _render_one(skill, matched, roots, keyword_scores)
-        if line:
-            lines.append(line)
-        if is_catalogued:
-            catalogued.append(skill)
+def _render(top, matched, roots):
+    lines = [_render_one(skill, matched, roots) for skill, _score in top]
+    lines = [line for line in lines if line]
     if not lines:
         return None
-    if len(catalogued) >= 2:
-        combined = " ".join(catalogued)
-        lines.append(f'  All catalogued matches at once: Skill(skill="loom-skills", args="{combined}")')
     return ("SKILL MATCH: skills matching this request (keyword hits shown; "
             "repo: markers are context, not a reason to load).\n"
             + "\n".join(lines))
-
-
-def _parse_description(path):
-    try:
-        with open(path) as source:
-            text = source.read(2000)
-    except OSError:
-        return ""
-    frontmatter = re.search(r"^---\s*\n(.*?)\n---", text, re.DOTALL)
-    if not frontmatter:
-        return ""
-    match = re.search(r"^description:\s*\|\s*\n\s+(.+)", frontmatter[1], re.MULTILINE)
-    if not match:
-        match = re.search(r"^description:\s*(.+)", frontmatter[1], re.MULTILINE)
-    if not match:
-        return ""
-    description = match[1].strip()
-    for marker in [". Trigger", ". Use when", ". Covers", ". Keywords", ". Primary"]:
-        index = description.find(marker)
-        if 0 < index < 80:
-            description = description[:index + 1]
-            break
-    return description[:80]
 
 
 def main():
@@ -354,13 +345,17 @@ def main():
     if not isinstance(cwd, str):
         return
     index = _load_index()
-    scores, matched = _score_keywords(_tokens(prompt, index), index)
+    scores, matched = _score_keywords(prompt, index)
+    if not scores:
+        return
     profile, types = _project_types(cwd, prompt)
     roots = _skill_roots(cwd, profile.get("root"))
-    scores = {name: score for name, score in scores.items() if _locate_skill_md(name, roots)[0]}
+    scores = {name: score for name, score in scores.items() if _locate_skill_md(name, roots)}
     keyword_scores = dict(scores)
     _add_project_matches(types, roots, scores, matched)
     top = _rank(scores, matched, keyword_scores)
+    if not top:
+        return
     raw_agent_id = data.get("agent_id")
     agent_id = _sanitize_agent_id(raw_agent_id if isinstance(raw_agent_id, str) else None)
     session_id = data.get("session_id")
@@ -368,7 +363,7 @@ def main():
     if ledger:
         seen = _ledger_seen(ledger)
         top = [item for item in top if item[0] not in seen]
-    context = _render(top, matched, roots, keyword_scores)
+    context = _render(top, matched, roots)
     if context:
         if ledger:
             _ledger_record(ledger, [name for name, _score in top])

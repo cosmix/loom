@@ -139,35 +139,25 @@ fn a_keyword_hit_plus_detection_qualifies_and_marks_the_repo_context() {
 }
 
 #[test]
-fn codex_rendering_says_read_in_full_only_for_keyword_matches() {
+fn codex_rendering_names_the_path_for_every_match() {
     let fixture = Fixture::new();
-    // "react" is an exact name match for loom-react (high confidence). The
-    // two hits against loom-typescript ("react", "frontend") qualify it
-    // under the "two distinct single-word hits" rule but neither is a
-    // phrase or an exact name match, so it stays low-confidence and renders
-    // conditionally - the repo:typescript marker still supplies the "touches
-    // typescript" wording, but it is not what qualified the skill.
+    // loom-react qualifies on its name plus its marker; loom-typescript on two
+    // distinct single-word hits ("react", "frontend").
     let output = fixture.run(true, fixture.repo.path(), "build a react frontend feature");
-    let react_line = output
-        .lines()
-        .find(|l| l.contains("loom-react"))
-        .unwrap_or_else(|| panic!("missing loom-react line: {output}"));
-    assert!(
-        react_line.contains("in full"),
-        "keyword-qualified skill should read in full: {react_line}"
-    );
-    let typescript_line = output
-        .lines()
-        .find(|l| l.contains("loom-typescript"))
-        .unwrap_or_else(|| panic!("missing loom-typescript line: {output}"));
-    assert!(
-        typescript_line.contains("if the task touches typescript"),
-        "low-confidence keyword-qualified skill should render conditionally: {typescript_line}"
-    );
-    assert!(
-        !typescript_line.contains("in full"),
-        "low-confidence keyword-qualified skill must not claim full read: {typescript_line}"
-    );
+    let catalog = fixture.agent_root(true).join("loom-skill-catalog");
+    for name in ["loom-react", "loom-typescript"] {
+        let line = output
+            .lines()
+            .find(|l| l.starts_with(&format!("  - {name} (")))
+            .unwrap_or_else(|| panic!("missing {name} line: {output}"));
+        let path = catalog.join(name).join("SKILL.md");
+        assert!(
+            line.ends_with(&format!(" -- \"{}\"", path.display())),
+            "{name} line should name its path: {line}"
+        );
+    }
+    assert!(!output.contains("in full"), "{output}");
+    assert!(!output.contains("if the task touches"), "{output}");
 }
 
 #[test]
@@ -183,6 +173,7 @@ fn at_most_five_suggestions_are_rendered() {
         let obj = index.as_object_mut().unwrap();
         for i in 0..5 {
             obj.insert(format!("alpha{i}"), json!([format!("loom-alpha{i}")]));
+            obj.insert(format!("beta{i}"), json!([format!("loom-alpha{i}")]));
         }
         write(&root, "hooks/loom/skill-keywords.json", &index.to_string());
         for i in 0..5 {
@@ -192,8 +183,9 @@ fn at_most_five_suggestions_are_rendered() {
                 &format!("---\nname: loom-alpha{i}\ndescription: loom-alpha{i} guidance\n---\n"),
             );
         }
-        let prompt = "alpha0 alpha1 alpha2 alpha3 alpha4 react typescript";
-        let output = fixture.run(codex, fixture.repo.path(), prompt);
+        let alphas: Vec<String> = (0..5).map(|i| format!("alpha{i} beta{i}")).collect();
+        let prompt = format!("{} react typescript", alphas.join(" "));
+        let output = fixture.run(codex, fixture.repo.path(), &prompt);
         let skill_lines = output.lines().filter(|l| l.starts_with("  -")).count();
         assert_eq!(skill_lines, 5, "expected exactly 5 lines: {output}");
     }

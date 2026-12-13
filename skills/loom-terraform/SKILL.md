@@ -17,26 +17,18 @@ triggers:
   - IaC
   - infrastructure as code
   - provision
-  - cloud
   - aws
   - azure
   - gcp
   - kubernetes
   - k8s
-  - module
-  - provider
   - backend
   - plan
-  - apply
   - workspace
-  - resource
   - data source
   - output
-  - variable
   - locals
-  - import
   - taint
-  - destroy
 ---
 
 # Terraform / OpenTofu

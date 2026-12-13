@@ -45,10 +45,6 @@ pub const HOOK_POST_TOOL_HEARTBEAT: &str =
 pub const HOOK_SUBAGENT_PREAMBLE: &str =
     include_str!("../../../../loom-hooks/_subagent-preamble.txt");
 
-/// Commit guard hook - enforces commit and stage completion in loom worktrees
-/// Runs as a global Stop hook, blocks exit if uncommitted changes or stage incomplete
-pub const HOOK_COMMIT_GUARD: &str = include_str!("../../../../loom-hooks/commit-guard.sh");
-
 // Embedded hook scripts for loom worktree sessions
 // These are installed to ~/.claude/hooks/loom/ for use by Claude Code
 
@@ -88,10 +84,6 @@ pub const HOOK_ASK_USER_POST: &str = include_str!("../../../../loom-hooks/ask-us
 /// SkillTrigger hook - suggests skills based on prompt keywords (UserPromptSubmit)
 pub const HOOK_SKILL_TRIGGER: &str = include_str!("../../../../loom-hooks/skill-trigger.sh");
 
-/// LearningValidator hook - validates session outcomes on Stop (memory usage checks)
-pub const HOOK_LEARNING_VALIDATOR: &str =
-    include_str!("../../../../loom-hooks/learning-validator.sh");
-
 /// WorktreeFileGuard hook - defense-in-depth for file tools (Read, Write, Edit, Glob, Grep)
 /// Validates target paths are within worktree boundary using LOOM_WORKTREE_PATH
 pub const HOOK_WORKTREE_FILE_GUARD: &str =
@@ -123,8 +115,8 @@ pub const HOOK_SKILL_TOKENS: &str = include_str!("../../../../loom-hooks/_skill_
 
 /// StageTerminalGuard hook - blocks Write/Edit/Task/Agent once a stage's own
 /// status file says it is already completed/verified. Hard enforcement that
-/// `loom stage complete` is the session's LAST act (commit-guard.sh is only
-/// advisory).
+/// `loom stage complete` is the session's LAST act; `loom-relay-stop.sh`
+/// provides a separate advisory about relay tickets.
 pub const HOOK_STAGE_TERMINAL_GUARD: &str =
     include_str!("../../../../loom-hooks/stage-terminal-guard.sh");
 
@@ -154,6 +146,11 @@ pub const HOOK_CODEX_APPLY_PATCH: &str =
 /// a sandboxed loom command wrote to `loom hook relay`, which records them in
 /// the daemon inbox. Registered per session capsule, never globally.
 pub const HOOK_LOOM_RELAY: &str = include_str!("../../../../loom-hooks/loom-relay.sh");
+
+/// Names loom once installed in the hooks directory and no longer ships.
+/// Add a name when a script or data file leaves `LOOM_HOOKS`; drop it after
+/// one release in which no supported install can still hold it.
+pub const RETIRED_HOOK_ASSETS: &[&str] = &["commit-guard.sh", "learning-validator.sh"];
 
 /// All Loom hook scripts with their filenames. The complete asset set is
 /// installed below both ~/.claude/hooks/loom and ~/.codex/hooks/loom; each
@@ -189,9 +186,7 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("subagent-stop.sh", HOOK_SUBAGENT_STOP),
     ("teammate-idle.sh", HOOK_TEAMMATE_IDLE),
     ("subagent-start.sh", HOOK_SUBAGENT_START),
-    ("learning-validator.sh", HOOK_LEARNING_VALIDATOR),
     // Global hooks (commit enforcement, user question handling, tool guidance)
-    ("commit-guard.sh", HOOK_COMMIT_GUARD),
     ("ask-user-pre.sh", HOOK_ASK_USER_PRE),
     ("ask-user-post.sh", HOOK_ASK_USER_POST),
     ("worktree-file-guard.sh", HOOK_WORKTREE_FILE_GUARD),

@@ -23,7 +23,6 @@ triggers:
   - traffic splitting
   - blue-green
   - circuit breaker
-  - retry
   - timeout
   - load balancing
   - ingress

@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 use crate::fs::permissions::constants::{
     HOOK_LIFECYCLE, HOOK_POST_TOOL_HEARTBEAT, HOOK_PROGRESS_CLASSIFICATION, HOOK_TEAMMATE_IDLE,
-    LOOM_HOOKS, LOOM_PERMISSIONS, LOOM_PERMISSIONS_WORKTREE,
+    LOOM_HOOKS, LOOM_PERMISSIONS, LOOM_PERMISSIONS_WORKTREE, RETIRED_HOOK_ASSETS,
 };
 use crate::fs::permissions::hooks::loom_hooks_config;
 use crate::fs::permissions::is_loom_guard_command;
@@ -37,6 +37,18 @@ fn every_library_an_embedded_script_sources_is_embedded() {
                 &library[1]
             );
         }
+    }
+}
+
+/// Install deletes every retired asset, so a name in both lists would remove a
+/// hook that install had just written.
+#[test]
+fn no_retired_hook_asset_is_still_installed() {
+    for name in RETIRED_HOOK_ASSETS {
+        assert!(
+            LOOM_HOOKS.iter().all(|(script, _)| script != name),
+            "{name} is both retired and in LOOM_HOOKS"
+        );
     }
 }
 

@@ -12,7 +12,6 @@ triggers:
   - signature verification
   - HMAC
   - crypto signature
-  - retry
   - exponential backoff
   - idempotency
   - idempotent

@@ -33,8 +33,8 @@ fn register(claude_dir: &Path, name: &str, script: &Path) -> String {
 #[test]
 fn a_loom_hook_registration_resolving_inside_the_repository_is_refused() {
     let scene = scene();
-    let in_repo = scene.repo.join("loom-hooks").join("commit-guard.sh");
-    let installed = scene.outside.join("hooks").join("commit-guard.sh");
+    let in_repo = scene.repo.join("loom-hooks").join("loom-relay-stop.sh");
+    let installed = scene.outside.join("hooks").join("loom-relay-stop.sh");
     executable(&in_repo);
     executable(&installed);
     let project_dir = scene.repo.join(".claude");

@@ -8,8 +8,8 @@ use tracing_subscriber::{fmt, EnvFilter};
 ///
 /// These are machine-to-machine entry points driven from Claude Code hooks:
 /// `loom hook user-prompt` prints a JSON object that the harness injects into an
-/// agent's context, and `loom context ...` is invoked the same way. `loom
-/// config -k <key>` prints a bare value meant for a script to read. Terminal
+/// agent's context. `loom config -k <key>` prints a bare value meant for a
+/// script to read. Terminal
 /// recovery writes ANSI escape sequences to stdout, which on these commands
 /// would be bytes inside that payload rather than a restored display.
 ///
@@ -17,21 +17,21 @@ use tracing_subscriber::{fmt, EnvFilter};
 /// planning session, is the same kind of entry point, but `plan` is also the
 /// interactive planner server and so cannot be listed here; [`is_plan_hook`]
 /// matches it on its first two arguments.
-const MACHINE_PROTOCOL_COMMANDS: [&str; 3] = ["hook", "context", "config"];
+const MACHINE_PROTOCOL_COMMANDS: [&str; 2] = ["hook", "config"];
 
 /// Subcommands that must never check for updates or print a notice.
 ///
-/// `hook` and `context` are machine protocol entry points (see
+/// `hook` is a machine protocol entry point (see
 /// [`MACHINE_PROTOCOL_COMMANDS`]) invoked from every Claude Code hook — an
 /// update notice on stderr is tolerable there in principle, but there is no
-/// value in checking on every single hook call, so they are excluded too.
+/// value in checking on every single hook call, so it is excluded too.
 /// `loom plan hook` runs on every file-tool call of a planning session and is
 /// excluded the same way through [`is_plan_hook`], while `loom plan` itself
 /// keeps its notice. `complete` emits shell completions and should stay quiet.
 /// `run` covers both `loom run` and the daemon itself, which `loom run`
 /// starts by re-executing the binary as `loom run --daemon-child`
 /// (`daemon/server/launch.rs`), so the daemon needs no entry of its own.
-const UPDATE_SILENT_COMMANDS: [&str; 4] = ["hook", "context", "complete", "run"];
+const UPDATE_SILENT_COMMANDS: [&str; 3] = ["hook", "complete", "run"];
 
 /// True when `first_arg` names an [`UPDATE_SILENT_COMMANDS`] subcommand. Read
 /// from argv rather than a parsed `Cli`, same rationale as
@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn hook_entry_points_are_exempt_from_terminal_recovery() {
         assert!(writes_a_machine_protocol(Some("hook")));
-        assert!(writes_a_machine_protocol(Some("context")));
+        assert!(!writes_a_machine_protocol(Some("context")));
     }
 
     #[test]

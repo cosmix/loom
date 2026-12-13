@@ -2,7 +2,6 @@
 name: loom-event-driven
 description: "Event-driven architecture: message queues, pub/sub, event sourcing, CQRS, sagas. Not for: webhooks."
 triggers:
-  - message
   - messaging
   - pub/sub
   - pubsub
@@ -17,7 +16,6 @@ triggers:
   - CQRS
   - saga
   - choreography
-  - orchestration
   - outbox
   - event store
   - domain event

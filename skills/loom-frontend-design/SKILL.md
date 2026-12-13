@@ -17,8 +17,6 @@ triggers:
   - dark mode
   - light mode
   - user interface
-  - redesign
-  - restyle
   - mockup
   - wireframe
   - micro-interaction
@@ -29,7 +27,6 @@ triggers:
   - responsive layout
   - css
   - tailwind
-  - styling
   - frontend
   - ui
 ---

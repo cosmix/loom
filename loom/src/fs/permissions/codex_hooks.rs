@@ -99,9 +99,12 @@ fn merge_hooks(root: &mut Map<String, Value>, hooks_dir: &Path, loom_bin: &Path)
         let rules = rules
             .as_array_mut()
             .with_context(|| format!("hooks.{event} must be a JSON array"))?;
-        super::hooks::ownership::remove_owned(rules, Some(hooks_dir));
+        let removed = super::hooks::ownership::remove_owned(rules, Some(hooks_dir));
         if let Some(fresh) = desired.get(&event).and_then(Value::as_array) {
             rules.extend(fresh.iter().cloned());
+        }
+        if removed && rules.is_empty() {
+            hooks.remove(&event);
         }
     }
     Ok(())
@@ -144,13 +147,6 @@ fn desired_hooks(hooks_dir: &Path, loom_bin: &Path) -> Map<String, Value> {
                 rule(Some("^Bash$"), bash_handlers),
                 rule(Some("^apply_patch$"), apply_patch_handlers)
             ]),
-        ),
-        (
-            "PostToolUse".to_string(),
-            json!([rule(
-                Some("^apply_patch$"),
-                vec![handler(hooks_dir, "codex-apply-patch.sh", Some("post"))]
-            )]),
         ),
     ])
 }

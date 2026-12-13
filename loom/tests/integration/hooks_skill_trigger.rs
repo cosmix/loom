@@ -6,43 +6,33 @@ use loom::fs::permissions::constants::HOOK_SKILL_TRIGGER;
 mod fixture;
 use fixture::*;
 
+const THREE_SKILL_PROMPT: &str =
+    "build a react jsx form in typescript and ship it in docker dockerfile";
+
 #[test]
-fn every_qualifying_skill_is_listed() {
-    if skip_unless_python3("hooks_skill_trigger::every_qualifying_skill_is_listed") {
+fn every_qualifying_skill_is_one_line_with_its_path() {
+    if skip_unless_python3("hooks_skill_trigger::every_qualifying_skill_is_one_line_with_its_path")
+    {
         return;
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
-    let out = run_hook(
-        &hook,
-        &home,
-        "build a react form in typescript and ship it in docker",
-        None,
-        false,
-    );
+    let out = run_hook(&hook, &home, THREE_SKILL_PROMPT, None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
-    let ts_pos = ctx
-        .find("- loom-typescript --")
-        .unwrap_or_else(|| panic!("missing loom-typescript line: {ctx}"));
-    let docker_pos = ctx
-        .find("- loom-docker --")
-        .unwrap_or_else(|| panic!("missing loom-docker line: {ctx}"));
-    let react_pos = ctx
-        .find("- loom-react --")
-        .unwrap_or_else(|| panic!("missing loom-react line: {ctx}"));
+    let positions: Vec<usize> = ["loom-docker", "loom-react", "loom-typescript"]
+        .iter()
+        .map(|name| {
+            let line = assert_skill_line(&ctx, name, &home.catalog_skill_md(name));
+            ctx.find(line).expect("line is part of the context")
+        })
+        .collect();
     assert!(
-        ts_pos < docker_pos && docker_pos < react_pos,
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
         "unexpected line order: {ctx}"
     );
-    let combined = ctx
-        .lines()
-        .find(|l| l.contains("All catalogued matches at once"))
-        .unwrap_or_else(|| panic!("missing combined line: {ctx}"));
-    assert!(
-        combined.contains("args=\"loom-typescript loom-docker loom-react\""),
-        "combined line has wrong names/order: {combined}"
-    );
+    assert!(!ctx.contains("loom-skills"), "unexpected loader: {ctx}");
+    assert_no_retired_wording(&ctx);
 }
 
 #[test]
@@ -51,7 +41,7 @@ fn ranking_is_deterministic_across_hash_seeds() {
         return;
     }
     let (_hook_dir, hook) = install_hook();
-    let prompt = "build a react form in typescript and ship it in docker";
+    let prompt = THREE_SKILL_PROMPT;
     let mut outputs = Vec::new();
     for seed in ["0", "1", "2", "3"] {
         // A fresh FakeHome (and so a fresh once-per-session ledger) per seed:
@@ -61,7 +51,8 @@ fn ranking_is_deterministic_across_hash_seeds() {
         let home = FakeHome::new();
         let out = run_hook(&hook, &home, prompt, Some(seed), false);
         assert_eq!(out.code, 0, "seed {seed}: stderr={}", out.stderr);
-        outputs.push((seed, out.stdout));
+        // Each FakeHome is a different directory and the lines name paths in it.
+        outputs.push((seed, home.without_home_path(&out.stdout)));
     }
     let (first_seed, first_stdout) = &outputs[0];
     for (seed, stdout) in &outputs[1..] {
@@ -73,59 +64,50 @@ fn ranking_is_deterministic_across_hash_seeds() {
 }
 
 #[test]
-fn loader_line_dropped_when_domain_skills_qualify() {
-    if skip_unless_python3("hooks_skill_trigger::loader_line_dropped_when_domain_skills_qualify") {
+fn no_loader_line_in_any_output() {
+    if skip_unless_python3("hooks_skill_trigger::no_loader_line_in_any_output") {
         return;
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
     let out = run_hook(&hook, &home, "skills for react", None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let ctx = additional_context(&out.stdout);
     assert!(
-        !ctx.contains("/loom-skills"),
-        "loom-skills loader line should be dropped once react qualifies: {ctx}"
+        out.stdout.trim().is_empty(),
+        "one hit per skill should qualify nothing: {}",
+        out.stdout
     );
-    let out = run_hook(&hook, &home, "list the skills", None, false);
+    let out = run_hook(&hook, &home, "the skill and the skills", None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
-    assert!(
-        ctx.contains("/loom-skills"),
-        "loom-skills loader line should be kept as the only match: {ctx}"
-    );
-    assert!(
-        !ctx.contains("All catalogued matches"),
-        "a single core-skill match should have no combined line: {ctx}"
-    );
+    assert_skill_line(&ctx, "loom-skills", &home.core_skill_md("loom-skills"));
+    assert_eq!(ctx.lines().filter(|l| l.starts_with("  -")).count(), 1);
+    assert_no_retired_wording(&ctx);
 }
 
 #[test]
-fn single_catalogued_match_has_no_combined_line() {
-    if skip_unless_python3("hooks_skill_trigger::single_catalogued_match_has_no_combined_line") {
+fn single_match_is_one_line_with_path() {
+    if skip_unless_python3("hooks_skill_trigger::single_match_is_one_line_with_path") {
         return;
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
-    let out = run_hook(&hook, &home, "docker", None, false);
+    let out = run_hook(&hook, &home, "docker dockerfile", None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
-    assert!(
-        ctx.contains("loom-docker"),
-        "expected loom-docker line: {ctx}"
-    );
+    assert_skill_line(&ctx, "loom-docker", &home.catalog_skill_md("loom-docker"));
     assert!(
         !ctx.contains("loom-react") && !ctx.contains("loom-typescript"),
         "unexpected extra skill matched: {ctx}"
     );
-    assert!(
-        !ctx.contains("All catalogued matches"),
-        "a single catalogued match should have no combined line: {ctx}"
-    );
+    assert_no_retired_wording(&ctx);
 }
 
 #[test]
-fn core_skill_is_never_in_combined_args() {
-    if skip_unless_python3("hooks_skill_trigger::core_skill_is_never_in_combined_args") {
+fn core_and_catalogued_skills_name_their_installed_path() {
+    if skip_unless_python3(
+        "hooks_skill_trigger::core_and_catalogued_skills_name_their_installed_path",
+    ) {
         return;
     }
     let home = FakeHome::new();
@@ -133,32 +115,16 @@ fn core_skill_is_never_in_combined_args() {
     // "plan" is a stopword, no longer a name match for loom-plan-writer on
     // a mere prefix; "plan" and "writer" together are two distinct
     // single-word hits, real evidence under the new rule.
-    let out = run_hook(
-        &hook,
-        &home,
-        "plan a writer app for react in typescript",
-        None,
-        false,
-    );
+    let prompt = "plan a writer app for react jsx in typescript";
+    let out = run_hook(&hook, &home, prompt, None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
-    assert!(
-        ctx.contains("/loom-plan-writer"),
-        "expected core skill line: {ctx}"
-    );
-    let combined = ctx
-        .lines()
-        .find(|l| l.contains("All catalogued matches at once"))
-        .unwrap_or_else(|| panic!("missing combined line: {ctx}"));
-    assert!(combined.contains("loom-react"), "combined line: {combined}");
-    assert!(
-        combined.contains("loom-typescript"),
-        "combined line: {combined}"
-    );
-    assert!(
-        !combined.contains("loom-plan-writer"),
-        "core skill leaked into combined args: {combined}"
-    );
+    let core = home.core_skill_md("loom-plan-writer");
+    assert_skill_line(&ctx, "loom-plan-writer", &core);
+    for name in ["loom-react", "loom-typescript"] {
+        assert_skill_line(&ctx, name, &home.catalog_skill_md(name));
+    }
+    assert_no_retired_wording(&ctx);
 }
 
 #[test]
@@ -168,26 +134,13 @@ fn cap_limits_flood() {
     }
     let home = FakeHome::new();
     let (_hook_dir, hook) = install_hook();
-    let prompt = "alpha0 alpha1 alpha2 alpha3 alpha4 alpha5 alpha6 alpha7 alpha8 alpha9";
-    let out = run_hook(&hook, &home, prompt, None, false);
+    let prompt: Vec<String> = (0..10).map(|i| format!("alpha{i} beta{i}")).collect();
+    let out = run_hook(&hook, &home, &prompt.join(" "), None, false);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let ctx = additional_context(&out.stdout);
     let skill_lines: Vec<&str> = ctx.lines().filter(|l| l.starts_with("  -")).collect();
     assert_eq!(skill_lines.len(), 5, "expected exactly 5 lines: {ctx}");
-    let combined = ctx
-        .lines()
-        .find(|l| l.contains("All catalogued matches at once"))
-        .unwrap_or_else(|| panic!("missing combined line: {ctx}"));
-    let args = combined
-        .split("args=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .unwrap_or_else(|| panic!("missing args in combined line: {combined}"));
-    assert_eq!(
-        args.split_whitespace().count(),
-        5,
-        "expected 5 names in combined args: {combined}"
-    );
+    assert_no_retired_wording(&ctx);
 }
 
 #[path = "hooks_skill_trigger_codex.rs"]

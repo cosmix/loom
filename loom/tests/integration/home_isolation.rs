@@ -20,8 +20,7 @@ fn repair_fix_installs_hooks_into_the_redirected_home_only() {
     let output = loom_cmd()
         .env("HOME", fake_home.path())
         .current_dir(repo.path())
-        .arg("repair")
-        .arg("--fix")
+        .args(["repair", "--fix"])
         .output()
         .expect("failed to run loom repair --fix");
 
@@ -32,13 +31,17 @@ fn repair_fix_installs_hooks_into_the_redirected_home_only() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let claude_hook = fake_home.path().join(".claude/hooks/loom/commit-guard.sh");
+    let claude_hook = fake_home
+        .path()
+        .join(".claude/hooks/loom/loom-relay-stop.sh");
     assert!(
         claude_hook.is_file(),
         "expected loom hooks installed under the redirected HOME at {}",
         claude_hook.display()
     );
-    let codex_hook = fake_home.path().join(".codex/hooks/loom/commit-guard.sh");
+    let codex_hook = fake_home
+        .path()
+        .join(".codex/hooks/loom/loom-relay-stop.sh");
     assert!(
         codex_hook.is_file(),
         "expected codex-native hooks installed under the redirected HOME at {}",
@@ -47,12 +50,9 @@ fn repair_fix_installs_hooks_into_the_redirected_home_only() {
 
     for hook in [&claude_hook, &codex_hook] {
         let dir = hook.parent().unwrap();
-        let guard = fs::read_to_string(hook).unwrap();
-        assert!(guard.contains("/_common.sh"));
-        assert!(guard.contains("loom_current_worktree"));
-        assert!(guard.contains("loom_find_stage_file"));
-        assert!(guard.contains("loom_stage_status"));
-        assert!(guard.contains("LOOM WORKTREE COMPLETION CHECKLIST"));
+        let stop = fs::read_to_string(hook).unwrap();
+        assert!(stop.contains("/_relay_kinds.sh"));
+        assert!(stop.contains("hook idle-stop"));
         let common = fs::read_to_string(dir.join("_common.sh")).unwrap();
         assert!(common.contains("/_containment.sh"));
         assert!(common.contains("/_stage_lookup.sh"));

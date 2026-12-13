@@ -1,6 +1,6 @@
 use super::*;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::PathBuf;
 use tempfile::TempDir;
 
@@ -11,6 +11,10 @@ use crate::models::stage::Stage;
 use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
 use crate::subagent_lifecycle::claude_running::tests::{append_stop, write_start};
 use crate::subagent_lifecycle::claude_running::unpaired_start_bound;
+use crate::verify::contracts::refusal::REFUSAL_FILE;
+use crate::verify::contracts::store::{
+    self as contract_store, FreezeRecord, FREEZE_RECORD_VERSION,
+};
 
 fn blocking() -> StopFacts {
     StopFacts {
@@ -169,8 +173,9 @@ struct StopFixture {
 impl StopFixture {
     fn new(session_type: SessionType) -> Self {
         let work = TempDir::new().unwrap();
-        let scratch = work.path().join("scratch");
+        let scratch = work.path().join(SESSION_ID);
         fs::create_dir(&scratch).unwrap();
+        fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700)).unwrap();
         create_stage(
             &Stage {
                 id: STAGE_ID.to_owned(),
@@ -223,32 +228,145 @@ impl StopFixture {
 
 #[test]
 fn an_unreadable_host_job_record_lets_the_session_stop() {
-    let fixture = StopFixture::new(SessionType::Stage);
-    let work = fixture.work.path();
-    let jobs = crate::host_verify::store::stage_dir(work, STAGE_ID).unwrap();
-    fs::create_dir_all(&jobs).unwrap();
-    let current = jobs.join("current.json");
-    fs::write(&current, b"invalid job record").unwrap();
+    for session_type in [SessionType::Stage, SessionType::Contract] {
+        let fixture = StopFixture::new(session_type);
+        let work = fixture.work.path();
+        let jobs = crate::host_verify::store::stage_dir(work, STAGE_ID).unwrap();
+        fs::create_dir_all(&jobs).unwrap();
+        let current = jobs.join("current.json");
+        fs::write(&current, b"invalid job record").unwrap();
 
-    assert!(load_current(work, STAGE_ID).is_err());
+        assert!(load_current(work, STAGE_ID).is_err());
+        assert_eq!(fixture.block(), None, "{session_type}");
+
+        fs::remove_file(current).unwrap();
+        assert!(fixture.block().is_some(), "{session_type}");
+    }
+}
+
+/// Only stage, knowledge and contract writer sessions can receive a block.
+#[test]
+fn the_session_type_selects_the_stop_reason() {
+    let stage_reason = idle_reason(STAGE_ID);
+    for (session_type, expected_reason) in [
+        (SessionType::Stage, Some(stage_reason.as_str())),
+        (SessionType::Knowledge, Some(stage_reason.as_str())),
+        (SessionType::Contract, Some(WRITER_REASON)),
+        (SessionType::Adjudication, None),
+        (SessionType::Merge, None),
+    ] {
+        let fixture = StopFixture::new(session_type);
+        assert_eq!(
+            block_reason(fixture.block()).as_deref(),
+            expected_reason,
+            "{session_type}"
+        );
+    }
+}
+
+const WRITER_REASON: &str = "Stage test-stage is in its contract phase, no freeze is recorded, \
+and this session runs unattended: nobody reads a final message. Finish with `loom stage contracts freeze test-stage`; \
+it waits for its host job, and once it prints `froze the contracts` you stop. Do not commit and do not complete \
+the stage. Something only a person can give: `loom stage block test-stage \"<what is needed and why>\"`.";
+
+fn block_reason(line: Option<String>) -> Option<String> {
+    line.map(|line| {
+        let decision: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(decision["decision"], "block");
+        decision["reason"].as_str().unwrap().to_owned()
+    })
+}
+
+#[test]
+fn a_refused_writer_is_told_to_retry_with_the_same_flags() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    fs::write(
+        fixture.scratch.join(REFUSAL_FILE),
+        "a test already passes\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        block_reason(fixture.block()).as_deref(),
+        Some(
+            "Stage test-stage is in its contract phase and the latest `loom stage contracts freeze test-stage` \
+             was refused. Fix what it named and run it again with the same flags. Do not commit and do not \
+             complete the stage. Something only a person can give: `loom stage block test-stage \
+             \"<what is needed and why>\"`."
+        )
+    );
+}
+
+#[test]
+fn an_unreadable_refusal_uses_the_regular_writer_reason() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    symlink("missing-file", fixture.scratch.join(REFUSAL_FILE)).unwrap();
+
+    assert_eq!(
+        block_reason(fixture.block()).as_deref(),
+        Some(WRITER_REASON)
+    );
+}
+
+#[test]
+fn a_valid_freeze_record_lets_the_writer_stop() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    assert!(fixture.block().is_some());
+    fixture.new_heartbeat();
+    let record = FreezeRecord {
+        version: FREEZE_RECORD_VERSION,
+        stage_id: STAGE_ID.to_owned(),
+        session_id: SESSION_ID.to_owned(),
+        frozen_at: timestamp(),
+        base: "main".to_owned(),
+        files: Vec::new(),
+        contracts: Vec::new(),
+    };
+    contract_store::write_freeze(fixture.work.path(), &record, &[]).unwrap();
+
     assert_eq!(fixture.block(), None);
+}
 
-    fs::remove_file(current).unwrap();
+#[test]
+fn a_malformed_freeze_record_lets_the_writer_stop() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    let contracts = contract_store::stage_dir(fixture.work.path(), STAGE_ID);
+    fs::create_dir_all(&contracts).unwrap();
+    fs::write(contracts.join("freeze.json"), b"invalid JSON").unwrap();
+
+    assert_eq!(fixture.block(), None);
+}
+
+#[test]
+fn a_writer_with_a_live_child_can_stop() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    start_agent(&fixture, "agent-a", 5);
+
+    assert_eq!(fixture.block(), None);
+}
+
+#[test]
+fn a_writer_with_background_tasks_can_stop_without_spending_the_budget() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    let scratch = safe_open_dirfd(&fixture.scratch).unwrap();
+
+    assert_eq!(fixture.block_with_tasks(1), None);
+    assert_eq!(read_marker(&scratch).unwrap(), None);
     assert!(fixture.block().is_some());
 }
 
 #[test]
-fn only_stage_work_and_knowledge_session_records_can_block() {
-    for (session_type, should_block) in [
-        (SessionType::Stage, true),
-        (SessionType::Knowledge, true),
-        (SessionType::Contract, false),
-        (SessionType::Adjudication, false),
-        (SessionType::Merge, false),
-    ] {
-        let fixture = StopFixture::new(session_type);
-        assert_eq!(fixture.block().is_some(), should_block, "{session_type}");
+fn writer_blocks_share_the_marker_budget_and_heartbeat_rule() {
+    let fixture = StopFixture::new(SessionType::Contract);
+    let scratch = safe_open_dirfd(&fixture.scratch).unwrap();
+
+    for count in 1..=MAX_IDLE_STOP_BLOCKS {
+        assert!(fixture.block().is_some(), "block {count}");
+        assert_eq!(read_marker(&scratch).unwrap().unwrap().count, count);
+        assert_eq!(fixture.block(), None, "heartbeat has not moved");
+        fixture.new_heartbeat();
     }
+    assert_eq!(fixture.block(), None, "block budget exhausted");
 }
 
 #[test]

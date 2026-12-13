@@ -17,7 +17,7 @@ mod config_tests {
         let names: Vec<_> = HookEvent::all().iter().map(ToString::to_string).collect();
         assert_eq!(
             names.join(","),
-            "SessionStart,PostToolUse,PreCompact,SessionEnd,Stop,SubagentStart,SubagentStop,TeammateIdle"
+            "SessionStart,PostToolUse,PreCompact,SessionEnd,SubagentStart,SubagentStop,TeammateIdle"
         );
     }
 
@@ -29,7 +29,7 @@ mod config_tests {
             .collect();
         assert_eq!(
             scripts.join(","),
-            "session-start.sh,post-tool-use.sh,pre-compact.sh,session-end.sh,learning-validator.sh,subagent-start.sh,subagent-stop.sh,teammate-idle.sh"
+            "session-start.sh,post-tool-use.sh,pre-compact.sh,session-end.sh,subagent-start.sh,subagent-stop.sh,teammate-idle.sh"
         );
     }
 
@@ -42,7 +42,6 @@ mod config_tests {
                 HookEvent::PostToolUse,
                 HookEvent::PreCompact,
                 HookEvent::SessionEnd,
-                HookEvent::Stop,
                 HookEvent::SubagentStart,
                 HookEvent::SubagentStop,
                 HookEvent::TeammateIdle,
@@ -80,12 +79,12 @@ mod config_tests {
         let hooks_dir = dir.path().join("home with space/it's hooks");
         std::fs::create_dir_all(&hooks_dir).unwrap();
         let marker = dir.path().join("ran");
-        let script = hooks_dir.join(HookEvent::Stop.script_name());
+        let script = hooks_dir.join(HookEvent::SessionEnd.script_name());
         std::fs::write(&script, format!("#!/bin/sh\n: >'{}'\n", marker.display())).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let rules = session_event_rules(&hooks_dir, &[HookEvent::Stop]);
-        let command = &rules["Stop"][0].hooks[0].command;
+        let rules = session_event_rules(&hooks_dir, &[HookEvent::SessionEnd]);
+        let command = &rules["SessionEnd"][0].hooks[0].command;
         let status = std::process::Command::new("sh")
             .arg("-c")
             .arg(command)
@@ -139,11 +138,11 @@ mod events_tests {
 
     #[test]
     fn test_hook_event_log_to_json_line() {
-        let event = HookEventLog::new("stage-1", "session-abc", HookEvent::Stop);
+        let event = HookEventLog::new("stage-1", "session-abc", HookEvent::SessionEnd);
         let json = event.to_json_line().unwrap();
         assert!(json.contains("\"stage_id\":\"stage-1\""));
         assert!(json.contains("\"session_id\":\"session-abc\""));
-        assert!(json.contains("\"event\":\"Stop\""));
+        assert!(json.contains("\"event\":\"SessionEnd\""));
         // Should be a single line
         assert!(!json.contains('\n'));
     }
@@ -156,7 +155,7 @@ mod events_tests {
         // Log some events
         let event1 = HookEventLog::new("stage-1", "session-1", HookEvent::SessionStart);
         let event2 = HookEventLog::new("stage-1", "session-1", HookEvent::PreCompact);
-        let event3 = HookEventLog::new("stage-2", "session-2", HookEvent::Stop);
+        let event3 = HookEventLog::new("stage-2", "session-2", HookEvent::SessionEnd);
 
         log_hook_event(work_dir, event1).unwrap();
         log_hook_event(work_dir, event2).unwrap();
