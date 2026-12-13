@@ -76,11 +76,6 @@ pub struct DisputeTally {
 }
 
 impl Stage {
-    /// Criterion disputes charged against the budget: [`spent`] for that kind.
-    pub fn criterion_disputes_spent(&self) -> u32 {
-        spent(self, &criterion())
-    }
-
     /// True when either budget prevents another criterion dispute.
     pub fn dispute_budget_exhausted(&self) -> bool {
         criterion_exhaustion(self).is_some()
