@@ -53,6 +53,8 @@ impl LifecycleEvidence {
         (outcome, settled)
     }
 
+    /// For an `Active` worker, `detect` returns `Succeeded` when its transcript
+    /// records a terminal handback.
     fn outcome_from_index(
         &self,
         worker: &BoundWorker,

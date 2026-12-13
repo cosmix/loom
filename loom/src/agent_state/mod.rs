@@ -5,6 +5,7 @@
 //! IDs from a subagent transcript path.
 
 pub mod background_id;
+mod handback;
 pub mod progress;
 pub mod safe_id;
 pub mod stall;
@@ -12,6 +13,7 @@ mod transcript_identity;
 pub mod transcript_tail;
 
 pub use background_id::background_task_id;
+pub(crate) use handback::{handback_message, transcript_handed_back};
 pub use progress::{AgentProgress, SubagentState, DEFAULT_DONE_DEBOUNCE_SECS};
 pub use safe_id::is_safe_id;
 pub use stall::stall_reason;

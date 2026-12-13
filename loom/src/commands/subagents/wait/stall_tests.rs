@@ -194,3 +194,58 @@ fn teammates_are_left_active() {
 
     assert!(detect(&worker, temp.path(), BUDGET).is_none());
 }
+
+fn handback_worker(temp: &TempDir, resumed: bool) -> BoundWorker {
+    use std::io::Write;
+    let path = aged_transcript(
+        temp,
+        900,
+        "assistant",
+        json!([{"type":"tool_use","name":"SubagentHandback","id":"a","input":{"message":"done"}}]),
+    );
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    let timestamp =
+        (Utc::now() - chrono::Duration::seconds(900)).to_rfc3339_opts(SecondsFormat::Millis, true);
+    writeln!(file, "{}", json!({"type":"user","timestamp":timestamp,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]}})).unwrap();
+    writeln!(file, "{}", json!({"type":"attachment"})).unwrap();
+    if resumed {
+        writeln!(file, "{}", json!({"type":"user","timestamp":timestamp,"message":{"role":"user","content":"keep going"}})).unwrap();
+    }
+    BoundWorker {
+        worker: WorkerSpec {
+            kind: WorkerKind::Claude,
+            id: "worker-a".into(),
+        },
+        lifecycle_identity: Some(WorkerIdentity::ClaudeSubagent {
+            stage_id: "stage-a".into(),
+            loom_session_id: "loom-a".into(),
+            parent_session_id: "parent-a".into(),
+            agent_id: "worker-a".into(),
+            agent_type: "loom-software-engineer".into(),
+            transcript_path: path,
+        }),
+        native_invocation: None,
+        evidence: Vec::new(),
+    }
+}
+#[test]
+fn a_handed_back_worker_is_succeeded_even_when_idle_past_the_budget() {
+    let temp = TempDir::new().unwrap();
+    let worker = handback_worker(&temp, false);
+    assert!(matches!(
+        detect(&worker, temp.path(), BUDGET),
+        Some(WorkerOutcome::Succeeded)
+    ));
+}
+#[test]
+fn a_resumed_handed_back_worker_follows_the_stall_table() {
+    let temp = TempDir::new().unwrap();
+    let worker = handback_worker(&temp, true);
+    assert!(matches!(
+        detect(&worker, temp.path(), BUDGET),
+        Some(WorkerOutcome::Stalled(_))
+    ));
+}

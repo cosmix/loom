@@ -36,7 +36,7 @@ const TAIL_BYTES: u64 = 512 * 1024;
 
 /// Parse the rows in the last `TAIL_BYTES` of an open transcript. The first
 /// row of a tail that starts mid-file is cut, so it is discarded.
-fn read_tail_entries(file: &mut File) -> Result<Vec<Value>> {
+pub(super) fn read_tail_entries(file: &mut File) -> Result<Vec<Value>> {
     let length = file.metadata().context("inspecting transcript")?.len();
     let start = length.saturating_sub(TAIL_BYTES);
     file.seek(SeekFrom::Start(start))

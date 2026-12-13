@@ -9,9 +9,10 @@
 //! A native Codex worker is read from its own record by `native::outcome_for`,
 //! which also decides its stall; this module never sees one.
 //!
-//! The evidence this module produces is deliberately weaker than a terminal
-//! record, which is why it produces its own [`WorkerOutcome::Stalled`]
-//! (exit 6) rather than `Failed`.
+//! A recorded `SubagentHandback` call is terminal evidence the worker wrote
+//! itself. `detect` returns [`WorkerOutcome::Succeeded`] for a handback.
+//! A transcript that stops growing provides weaker evidence and can yield
+//! [`WorkerOutcome::Stalled`] (exit 6).
 //!
 //! Diagnostic tool-wait classification does not time out. Watch independently
 //! treats ordinary tool waits beyond the budget and Bash waits beyond the
@@ -21,7 +22,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::agent_state::stall_reason;
+use crate::agent_state::{stall_reason, transcript_handed_back};
 use crate::subagent_lifecycle::{WorkerIdentity, WorkerOutcome};
 
 use super::super::classify::{
@@ -29,10 +30,8 @@ use super::super::classify::{
 };
 use super::model::{BoundWorker, WaitIdentity};
 
-/// Classify a worker the lifecycle evidence still calls active.
-///
-/// `None` means the worker is making progress, or that no evidence settles the
-/// question -- in both cases the caller keeps [`WorkerOutcome::Active`].
+/// Return `Succeeded` for a handed-back worker, `Stalled` for a hung worker,
+/// or `None` otherwise.
 pub(super) fn detect(
     worker: &BoundWorker,
     work_dir: &Path,
@@ -43,8 +42,13 @@ pub(super) fn detect(
             agent_id,
             transcript_path,
             ..
-        }) => claude_stall(transcript_path, agent_id, work_dir, budget)
-            .map(|detail| WorkerOutcome::Stalled(format!("claude worker {agent_id}: {detail}"))),
+        }) => {
+            if transcript_handed_back(transcript_path) {
+                return Some(WorkerOutcome::Succeeded);
+            }
+            claude_stall(transcript_path, agent_id, work_dir, budget)
+                .map(|detail| WorkerOutcome::Stalled(format!("claude worker {agent_id}: {detail}")))
+        }
         Some(WorkerIdentity::ClaudeTeammate { .. }) | None => None,
     }
 }

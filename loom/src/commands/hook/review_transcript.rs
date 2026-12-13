@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{ensure, Context, Result};
 use serde_json::Value;
 
-use crate::agent_state::TranscriptIdentity;
+use crate::agent_state::{handback_message, TranscriptIdentity};
 use crate::commands::hook::review_harvest::HarvestInput;
 use crate::commands::subagents::{is_assistant, text_blocks};
 use crate::fs::safe_read::open_regular_no_follow;
@@ -151,24 +151,4 @@ fn review_candidates(transcript: &str) -> (Option<String>, Option<String>) {
         .map(|entry| text_blocks(entry).join("\n"))
         .find(|text| !text.is_empty());
     (handback, final_text)
-}
-
-/// The `message` input of the last `SubagentHandback` tool_use block in
-/// `entry`, if any.
-fn handback_message(entry: &Value) -> Option<String> {
-    entry
-        .get("message")?
-        .get("content")?
-        .as_array()?
-        .iter()
-        .rev()
-        .find(|block| is_handback_block(block))
-        .and_then(|block| block.pointer("/input/message"))
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-}
-
-fn is_handback_block(block: &Value) -> bool {
-    block.get("type").and_then(Value::as_str) == Some("tool_use")
-        && block.get("name").and_then(Value::as_str) == Some("SubagentHandback")
 }
