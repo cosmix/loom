@@ -1,26 +1,15 @@
-//! Git run in a stage worktree by a process outside the stage's sandbox.
+//! Git in a managed checkout takes its directories from the main repository.
 //!
-//! A linked worktree's `.git` is a file naming its git directory, and the
-//! agent working in the worktree can rewrite it to name a directory of its
-//! own. That directory's configuration could define `filter.<name>.clean`,
-//! which `git diff` and `git status` run when they re-hash a file whose stat
-//! data changed, or any other command git takes from configuration. Git that
-//! the daemon starts with default discovery would run it outside the sandbox.
+//! A stage can rewrite its own `.git` file to select a configuration that runs
+//! programs outside the sandbox. Route by the filesystem and use the registered
+//! administrative directory instead. Git runs in the caller's directory while
+//! `GIT_WORK_TREE` names the checkout top and `GIT_COMMON_DIR` the common store.
 //!
-//! A pinned [`WorktreeGit`] never reads that file. It sets `GIT_DIR` and
-//! `GIT_WORK_TREE` (what `--git-dir` and `--work-tree` set) to the worktree's
-//! administrative directory in the main repository and to the worktree, and
-//! `GIT_COMMON_DIR` to the main repository's common directory. Both directories
-//! come from the main repository's records. Repository configuration comes
-//! from the main repository's `config` alone, beside the user's global and
-//! system files, so a filter defined there (git-lfs) keeps working.
-//!
-//! `GIT_DIR` names a private directory built for each command, not the
-//! administrative directory itself: a session can write that one, and git
-//! follows a link planted at `logs/HEAD`, `index` or `COMMIT_EDITMSG`, and reads
-//! `config.worktree` when the repository enables `extensions.worktreeConfig`.
-//! See `scratch_admin`. The operator's identity is passed explicitly, since an
-//! `includeIf "gitdir:"` does not match the private path (`pinned_settings`).
+//! Stage commands use a private `GIT_DIR` to isolate writable administrative
+//! files and links (see `scratch_admin`). The operator's identity is passed
+//! explicitly since `includeIf "gitdir:"` cannot match that private path.
+//! Routed commands in the operator checkout use its captured directory in
+//! place so git holds the real index lock and honors conditional includes.
 
 use anyhow::{ensure, Context, Result};
 use std::ffi::{OsStr, OsString};
@@ -31,11 +20,15 @@ use std::time::Duration;
 
 use crate::fs::work_dir::WorkDir;
 use crate::git::runner::{
-    refuse_planted_links, refuse_ref_path_links, run_git, run_git_in_env_within,
-    run_git_stream_with_env, run_git_with_env, subcommand, GIT_READ_TIMEOUT, REPO_REDIRECT_ENV,
+    git_timeout, never_routed, refuse_planted_links, refuse_ref_path_links,
+    run_git_unrouted_in_env_within, run_git_unrouted_stream_with_env, GIT_READ_TIMEOUT,
+    REPO_REDIRECT_ENV,
 };
 use crate::git::worktree::config_worktree::worktree_config_enabled;
-use crate::git::worktree::scratch_admin::{NoPrivateDirectory, ScratchAdmin, ScratchParent};
+use crate::git::worktree::scratch_admin::{ScratchAdmin, ScratchParent};
+
+#[path = "pinned_in_place.rs"]
+mod in_place;
 
 #[path = "pinned_settings.rs"]
 mod settings;
@@ -43,6 +36,8 @@ mod settings;
 #[path = "pinned_registry.rs"]
 mod registry;
 
+use super::{host_route, HostRoute};
+pub(crate) use in_place::HeldSpawn;
 use registry::registered_admin_dir;
 pub(super) use registry::{common_dir, names_work_tree, registered_checkout};
 use settings::{identity_args, SettingsSource};
@@ -65,8 +60,10 @@ const NO_NEW_BRANCH_REFLOG: [&str; 2] = ["-c", "core.logAllRefUpdates=false"];
 /// How loom runs git in one worktree.
 #[derive(Debug, Clone)]
 pub struct WorktreeGit {
+    cwd: PathBuf,
     work_tree: PathBuf,
     pin: Option<Pin>,
+    routing_error: Option<String>,
 }
 
 /// The directories a pinned worktree's git runs with.
@@ -75,8 +72,8 @@ struct Pin {
     repo_root: PathBuf,
     git_dir: PathBuf,
     common_dir: PathBuf,
-    /// Where each command's private git directory is created.
-    scratch: ScratchParent,
+    /// None runs in the operator's real administrative directory.
+    scratch: Option<ScratchParent>,
 }
 
 impl WorktreeGit {
@@ -100,14 +97,31 @@ impl WorktreeGit {
         }
     }
 
-    /// Git in `worktree` as the worktree's own `.git` directs it. Only for a
-    /// directory that is no stage worktree, or for a process that already
-    /// runs with the privileges of whoever controls the worktree: a stage
-    /// agent's own CLI inside its sandbox.
-    pub fn discovered(worktree: &Path) -> Self {
-        Self {
-            work_tree: worktree.to_path_buf(),
+    /// Route `dir` to its registered stage or the in-place operator checkout.
+    /// Only unmanaged directories use git discovery. A failed route or pin
+    /// leaves an error for every command, since this constructor is infallible.
+    pub fn discovered(dir: &Path) -> Self {
+        let mut git = Self {
+            cwd: dir.to_path_buf(),
+            work_tree: dir.to_path_buf(),
             pin: None,
+            routing_error: None,
+        };
+        let routed = match host_route(dir) {
+            Ok(HostRoute::Worktree { repo_root, top }) => Self::pinned(&repo_root, &top),
+            Ok(HostRoute::Main { repo_root }) => Self::pinned_main_in_place(&repo_root),
+            Ok(HostRoute::Unmanaged) => return git,
+            Err(error) => Err(error),
+        };
+        match routed {
+            Ok(pinned) => Self {
+                cwd: git.cwd,
+                ..pinned
+            },
+            Err(error) => {
+                git.routing_error = Some(format!("{error:#}"));
+                git
+            }
         }
     }
 
@@ -115,19 +129,7 @@ impl WorktreeGit {
     /// name an administrative directory registered for that same checkout.
     /// The caller must establish that the operator checkout itself is trusted.
     pub fn pinned_main(repo_root: &Path) -> Result<Self> {
-        let work_tree = repo_root
-            .canonicalize()
-            .with_context(|| format!("cannot resolve checkout {}", repo_root.display()))?;
-        let (git_dir, common_dir) = super::main_identity::identity_for(&work_tree)?;
-        Ok(Self {
-            work_tree: work_tree.clone(),
-            pin: Some(Pin {
-                repo_root: work_tree,
-                common_dir,
-                git_dir,
-                scratch: ScratchParent::StateRoot,
-            }),
-        })
+        Self::main_checkout(repo_root, Some(ScratchParent::StateRoot))
     }
 
     /// Git in `worktree` pinned to its administrative directory in the
@@ -143,12 +145,14 @@ impl WorktreeGit {
         let common_dir = common_dir(repo_root)?;
         let git_dir = registered_admin_dir(&common_dir, &work_tree)?;
         Ok(Self {
+            cwd: work_tree.clone(),
             work_tree,
+            routing_error: None,
             pin: Some(Pin {
                 repo_root: repo_root.to_path_buf(),
                 git_dir,
                 common_dir,
-                scratch: ScratchParent::StateRoot,
+                scratch: Some(ScratchParent::StateRoot),
             }),
         })
     }
@@ -169,13 +173,15 @@ impl WorktreeGit {
     /// is unchanged: repository configuration still comes from the main
     /// repository's records alone.
     pub(crate) fn with_scratch_in_system_temp(mut self) -> Self {
-        if let Some(pin) = &mut self.pin {
-            pin.scratch = ScratchParent::SystemTemp;
+        if let Some(parent) = self.pin.as_mut().and_then(|pin| pin.scratch.as_mut()) {
+            *parent = ScratchParent::SystemTemp;
         }
         self
     }
 
-    /// The worktree git runs in.
+    /// The checkout top a pin names as `GIT_WORK_TREE`, which is above the
+    /// directory git runs in when [`Self::discovered`] was given a
+    /// subdirectory. Unmanaged: the caller's directory.
     pub fn work_tree(&self) -> &Path {
         &self.work_tree
     }
@@ -196,15 +202,9 @@ impl WorktreeGit {
             .is_some_and(|pin| pin.git_dir != pin.common_dir)
     }
 
-    /// `git <args>` in the worktree, through [`run_git`]. A pinned run cannot
-    /// read a `config.worktree` a session rewrites (see `Self::with_pin`).
+    /// Run git in the caller's directory with the subcommand's deadline.
     pub fn run(&self, args: &[&str]) -> Result<Output> {
-        let Some(pin) = &self.pin else {
-            return run_git(args, &self.work_tree);
-        };
-        self.with_pin(pin, args, None, |args, pin_env| {
-            run_git_with_env(args, pin_env, &self.work_tree)
-        })
+        self.run_with_env_within(args, &[], git_timeout(args))
     }
 
     /// [`Self::run`] that must succeed: git's stdout as UTF-8 text, untrimmed
@@ -217,7 +217,7 @@ impl WorktreeGit {
             output.status.success(),
             "git {} failed in {}: {}",
             args.join(" "),
-            self.work_tree.display(),
+            self.cwd.display(),
             String::from_utf8_lossy(&output.stderr).trim()
         );
         String::from_utf8(output.stdout).context("git records contain a non-UTF-8 path")
@@ -232,14 +232,7 @@ impl WorktreeGit {
             .filter(|(key, _)| !REPO_REDIRECT_ENV.iter().any(|name| key == name))
             .collect();
         vars.extend(owned_vars(env));
-        let Some(pin) = &self.pin else {
-            return run_git_in_env_within(&self.work_tree, args, &vars, GIT_READ_TIMEOUT);
-        };
-        let source = vars.clone();
-        self.with_pin(pin, args, Some(&source), |args, pin_env| {
-            vars.extend(owned_vars(pin_env));
-            run_git_in_env_within(&self.work_tree, args, &vars, GIT_READ_TIMEOUT)
-        })
+        self.run_with_exact_env(args, &vars, GIT_READ_TIMEOUT)
     }
 
     /// Run under exactly the supplied environment, with repository selectors
@@ -250,18 +243,24 @@ impl WorktreeGit {
         env: &[(OsString, OsString)],
         timeout: Duration,
     ) -> Result<Output> {
-        let mut vars: Vec<_> = env
+        let vars: Vec<_> = env
             .iter()
             .filter(|(key, _)| !REPO_REDIRECT_ENV.iter().any(|name| key == name))
             .cloned()
             .collect();
-        let Some(pin) = &self.pin else {
-            return run_git_in_env_within(&self.work_tree, args, &vars, timeout);
-        };
-        let source = vars.clone();
-        self.with_pin(pin, args, Some(&source), |args, pin_env| {
+        self.run_with_exact_env(args, &vars, timeout)
+    }
+
+    fn run_with_exact_env(
+        &self,
+        args: &[&str],
+        env: &[(OsString, OsString)],
+        timeout: Duration,
+    ) -> Result<Output> {
+        self.with_pin(args, Some(env), |args, pin_env| {
+            let mut vars = env.to_vec();
             vars.extend(owned_vars(pin_env));
-            run_git_in_env_within(&self.work_tree, args, &vars, timeout)
+            run_git_unrouted_in_env_within(&self.cwd, args, &vars, timeout)
         })
     }
 
@@ -271,36 +270,55 @@ impl WorktreeGit {
         args: &[&str],
         consume: impl FnOnce(Box<dyn Read + Send>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let Some(pin) = &self.pin else {
-            return run_git_stream_with_env(args, &self.work_tree, &[], consume);
-        };
-        self.with_pin(pin, args, None, |args, pin_env| {
-            run_git_stream_with_env(args, &self.work_tree, pin_env, consume)
+        self.with_pin(args, None, |args, pin_env| {
+            run_git_unrouted_stream_with_env(args, &self.cwd, pin_env, consume)
         })
     }
 
-    /// Run `command` on `args` with the variables that pin git to `pin`. They
-    /// name a private directory built for this command, so no check precedes a
-    /// reopen of a path a session can write, and what git changed there is
-    /// published after it exits, on failure too (a conflicted merge has state
-    /// to keep). `env` is the exact environment `command` uses, if not this
-    /// process's.
+    /// Publish even on failure, since a conflicted merge has state to keep.
     fn with_pin<T>(
         &self,
-        pin: &Pin,
         args: &[&str],
         env: Option<&[(OsString, OsString)]>,
         command: impl FnOnce(&[&str], &[(&str, &OsStr)]) -> Result<T>,
     ) -> Result<T> {
+        self.with_prepared(args, env, |argv, vars, scratch| {
+            let outcome = command(argv, vars);
+            let published = scratch.map(ScratchAdmin::publish).transpose();
+            let value = outcome?;
+            published?;
+            Ok(value)
+        })
+    }
+
+    /// A held reader takes ownership of the scratch directory. Synchronous
+    /// commands return through `with_pin` and publish after git exits.
+    fn with_prepared<T>(
+        &self,
+        args: &[&str],
+        env: Option<&[(OsString, OsString)]>,
+        command: impl FnOnce(&[&str], &[(&str, &OsStr)], Option<ScratchAdmin>) -> Result<T>,
+    ) -> Result<T> {
+        if let Some(error) = &self.routing_error {
+            anyhow::bail!("{error}");
+        }
+        let Some(pin) = self.pin.as_ref().filter(|_| !never_routed(args)) else {
+            return command(args, &[], None);
+        };
         self.verify_pin(pin)?;
         refuse_planted_links(&pin.common_dir, &COMMON_WRITTEN_THROUGH)?;
         refuse_ref_path_links(&pin.common_dir, args)?;
-        let worktree_config = worktree_config_enabled(&pin.repo_root, &pin.common_dir)?;
+        let worktree_config = if pin.scratch.is_some() {
+            worktree_config_enabled(&pin.repo_root, &pin.common_dir)?
+        } else {
+            pin.check_in_place()?;
+            false
+        };
         let identity = identity_args(
             args,
             &SettingsSource {
                 pin_env: &self.pin_env(pin, &pin.git_dir),
-                work_tree: &self.work_tree,
+                work_tree: &self.cwd,
                 env,
             },
         )?;
@@ -310,28 +328,10 @@ impl WorktreeGit {
         }
         argv.extend(identity.iter().map(String::as_str));
         argv.extend_from_slice(args);
-        let refreshes = subcommand(args).is_some_and(|name| REFRESHES_INDEX_ONLY.contains(&name));
-        let prepared = ScratchAdmin::prepare(
-            &pin.repo_root,
-            &pin.git_dir,
-            &pin.common_dir,
-            worktree_config,
-            pin.scratch,
-        );
-        let scratch = match prepared {
-            // A confined process follows no link past what its own sandbox allows,
-            // so the real directory costs nothing. With the extension on it would
-            // read `config.worktree`, which has always refused here.
-            Err(error) if !worktree_config && error.is::<NoPrivateDirectory>() => {
-                return command(&argv, &self.pin_env(pin, &pin.git_dir));
-            }
-            prepared => prepared?.with_optional_index_write(refreshes),
-        };
-        let outcome = command(&argv, &self.pin_env(pin, scratch.path()));
-        let published = scratch.publish();
-        let value = outcome?;
-        published?;
-        Ok(value)
+        let scratch = pin.prepare_scratch(args, worktree_config)?;
+        let private = scratch.as_ref().map(|admin| admin.path().to_path_buf());
+        let git_dir = private.as_deref().unwrap_or(&pin.git_dir);
+        command(&argv, &self.pin_env(pin, git_dir), scratch)
     }
 
     fn verify_pin(&self, pin: &Pin) -> Result<()> {

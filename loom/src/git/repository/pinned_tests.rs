@@ -37,9 +37,7 @@ fn startup_preserves_linked_checkout_identity_after_pointer_forgery() {
         "startup executed foreign repository configuration"
     );
 
-    WorktreeGit::discovered(&linked)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    crate::test_git::git_unchecked(&linked, &["status", "--porcelain"]);
     assert!(
         marker.exists(),
         "foreign filter positive control did not execute"

@@ -68,7 +68,7 @@ impl Repointed {
     /// The positive control, run last: git that follows the repointed file
     /// does run the filter, so its absence before comes from the pin.
     fn assert_filter_live(&self) {
-        let _ = tree_digest(&self.worktree);
+        crate::test_git::git_unchecked(&self.worktree, &["status", "--porcelain"]);
         assert!(self.marker.exists(), "the fixture's filter never runs");
     }
 }

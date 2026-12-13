@@ -3,6 +3,7 @@
 //! Provides centralized functions for running git commands with consistent
 //! error handling, reducing boilerplate across the codebase.
 
+use crate::git::worktree::WorktreeGit;
 use anyhow::{bail, Context, Result};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -13,7 +14,7 @@ pub(crate) const GIT_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const GIT_MUTATION_TIMEOUT: Duration = Duration::from_secs(120);
 const GIT_NETWORK_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Global git args that switch off the two config keys through which a
+/// Global git args that switch off two config keys through which a
 /// checked-out tree makes git run its code, on every git command loom runs
 /// itself. Must precede the subcommand in argv.
 ///
@@ -74,9 +75,16 @@ pub(crate) fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
     args.get(subcommand_index(args)).copied()
 }
 
+/// Global queries need no repository. A pinned `GIT_DIR` would redirect
+/// `clone` or `init` into the enclosing checkout.
+pub(super) fn never_routed(args: &[&str]) -> bool {
+    matches!(subcommand(args), None | Some("clone" | "init"))
+}
+
 mod cat_file;
 #[cfg(test)]
 mod cat_file_tests;
+mod defaults;
 mod pinned;
 mod planted_links;
 mod stream;
@@ -85,9 +93,9 @@ pub use pinned::{run_git_pinned, run_git_pinned_checked};
 pub(crate) use pinned::{run_git_pinned_within, REPO_REDIRECT_ENV};
 use planted_links::refuse_links_in_discovered_git_dir;
 pub(crate) use planted_links::{refuse_planted_links, refuse_ref_path_links};
-pub(crate) use stream::run_git_stream_with_env;
+pub(in crate::git) use stream::run_git_unrouted_stream_with_env;
 
-fn git_timeout(args: &[&str]) -> Duration {
+pub(in crate::git) fn git_timeout(args: &[&str]) -> Duration {
     match subcommand(args) {
         Some("clone" | "fetch" | "pull" | "push") => GIT_NETWORK_TIMEOUT,
         Some(
@@ -130,6 +138,7 @@ fn harden(command: &mut Command, exec_args: &[&str], repo_root: &Path) {
     for variable in REPO_REDIRECT_ENV {
         command.env_remove(variable);
     }
+    defaults::harden_env(command);
     command
         .args(exec_args)
         .env("LC_ALL", "C")
@@ -194,17 +203,20 @@ fn without_gitlink_recursion<'a>(args: &[&'a str]) -> Vec<&'a str> {
     hardened
 }
 
-/// `args` behind [`NO_HOOKS_ARGS`], [`NO_COMMIT_GRAPH_ARGS`] and
-/// [`NO_MAINTENANCE_ARGS`], the argv every runner call executes.
+/// Prefix every command with [`NO_HOOKS_ARGS`], [`NO_COMMIT_GRAPH_ARGS`],
+/// [`NO_MAINTENANCE_ARGS`] and [`defaults::NO_PROGRAM_ARGS`]. Disable gitlink
+/// recursion, external diffs and text conversion on the relevant subcommands.
 fn global_args<'a>(args: &[&'a str]) -> Vec<&'a str> {
     let args = without_gitlink_recursion(args);
-    let globals = NO_HOOKS_ARGS.len() + NO_COMMIT_GRAPH_ARGS.len() + NO_MAINTENANCE_ARGS.len();
-    let mut exec_args = Vec::with_capacity(globals + args.len());
-    exec_args.extend_from_slice(&NO_HOOKS_ARGS);
-    exec_args.extend_from_slice(&NO_COMMIT_GRAPH_ARGS);
-    exec_args.extend_from_slice(&NO_MAINTENANCE_ARGS);
-    exec_args.extend_from_slice(&args);
-    exec_args
+    let args = defaults::without_external_diff(&args);
+    [
+        NO_HOOKS_ARGS.as_slice(),
+        &NO_COMMIT_GRAPH_ARGS,
+        &NO_MAINTENANCE_ARGS,
+        &defaults::NO_PROGRAM_ARGS,
+        &args,
+    ]
+    .concat()
 }
 
 fn git_label(args: &[&str]) -> String {
@@ -227,7 +239,24 @@ pub fn run_git_with_env(args: &[&str], env: &[(&str, &OsStr)], repo_root: &Path)
 
 /// [`run_git_with_env`] bounded by `timeout` instead of the subcommand's
 /// default deadline (a signing call waits on an agent, not on git).
+///
+/// An `env` naming `GIT_DIR` chooses the repository itself and is never
+/// routed: `repo_root` may then be a directory a confined run writes
+/// (`stage_cache::base_checkout`), whose planted loom state must not pick the
+/// git directory.
 pub(crate) fn run_git_with_env_within(
+    repo_root: &Path,
+    args: &[&str],
+    env: &[(&str, &OsStr)],
+    timeout: Duration,
+) -> Result<Output> {
+    if never_routed(args) || env.iter().any(|(name, _)| *name == "GIT_DIR") {
+        return run_git_unrouted_with_env_within(repo_root, args, env, timeout);
+    }
+    WorktreeGit::discovered(repo_root).run_with_env_within(args, env, timeout)
+}
+
+pub(in crate::git) fn run_git_unrouted_with_env_within(
     repo_root: &Path,
     args: &[&str],
     env: &[(&str, &OsStr)],
@@ -237,9 +266,10 @@ pub(crate) fn run_git_with_env_within(
     run_git_program("git", &exec_args, env, &git_label(args), repo_root, timeout)
 }
 
-/// [`run_git_with_env_within`] from an empty environment: git sees `env` and
-/// the runner's own variables (which win), nothing this process exports.
-pub(crate) fn run_git_in_env_within(
+/// [`run_git_unrouted_with_env_within`] from an empty environment: git sees only
+/// `env` and the runner's defaults. Routed callers use
+/// [`crate::git::worktree::WorktreeGit::run_in_env_within`].
+pub(in crate::git) fn run_git_unrouted_in_env_within(
     repo_root: &Path,
     args: &[&str],
     env: &[(OsString, OsString)],
@@ -329,4 +359,21 @@ mod commit_graph_tests;
 mod global_option_tests;
 
 #[cfg(test)]
+mod host_git_guard_tests;
+
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod routing_tests {
+    use super::never_routed;
+
+    #[test]
+    fn only_the_subcommand_decides_whether_to_skip_routing() {
+        assert!(never_routed(&["--version"]));
+        assert!(never_routed(&["-c", "a=b", "clone", "--shared"]));
+        assert!(never_routed(&["-C", "scratch", "init"]));
+        assert!(!never_routed(&["-C", "clone", "status"]));
+        assert!(!never_routed(&["diff", "--", "init"]));
+    }
+}

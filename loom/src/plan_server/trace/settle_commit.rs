@@ -231,7 +231,7 @@ fn run_commit(
     limits: Limits,
     author: Option<&str>,
 ) -> Result<(), String> {
-    let mut git = user_git(root);
+    let mut git = user_git(root).map_err(|error| format!("git commit failed: {error:#}"))?;
     git.args(["commit", "--only", "--quiet", "-m", message]);
     if let Some(author) = author {
         git.args(["--author", author]);

@@ -5,39 +5,49 @@
 
 use anyhow::{bail, Context, Result};
 use std::path::Path;
-use std::process::Command;
 
 use super::operations::list_worktrees;
-use crate::git::runner::NO_HOOKS_ARGS;
 use crate::models::stage::Stage;
 
 /// Check if git is available
 pub fn check_git_available() -> Result<()> {
-    let output = Command::new("git")
-        .args(NO_HOOKS_ARGS)
-        .args(["--version"])
-        .output()
-        .with_context(|| "Git is not installed or not in PATH")?;
+    git_version().map(|_| ())
+}
+
+/// Check if git worktree is supported (git 2.15+)
+pub fn check_worktree_support() -> Result<()> {
+    if !supports_worktrees(&git_version()?) {
+        bail!("Git worktree feature not supported. Requires git 2.15+");
+    }
+    Ok(())
+}
+
+/// The line `git --version` prints, run where there is no repository.
+fn git_version() -> Result<String> {
+    let output = crate::git::runner::run_git(&["--version"], &std::env::temp_dir())
+        .context("Git is not installed or not in PATH")?;
 
     if !output.status.success() {
         bail!("Git is not working properly");
     }
 
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Check if git worktree is supported (git 2.15+)
-pub fn check_worktree_support() -> Result<()> {
-    check_git_available()?;
-
-    let output = Command::new("git")
-        .args(NO_HOOKS_ARGS)
-        .args(["worktree", "list"])
-        .output();
-
-    match output {
-        Ok(o) if o.status.success() => Ok(()),
-        _ => bail!("Git worktree feature not supported. Requires git 2.15+"),
+fn supports_worktrees(version_line: &str) -> bool {
+    let Some(version) = version_line.strip_prefix("git version ") else {
+        return false;
+    };
+    let Some(version) = version.split_whitespace().next() else {
+        return false;
+    };
+    let mut parts = version.split('.');
+    match (
+        parts.next().and_then(|v| v.parse::<u64>().ok()),
+        parts.next().and_then(|v| v.parse::<u64>().ok()),
+    ) {
+        (Some(major), Some(minor)) => (major, minor) >= (2, 15),
+        _ => false,
     }
 }
 
@@ -88,6 +98,15 @@ pub fn stage_worktree_path(stage: &Stage, repo_root: &Path) -> Result<std::path:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_worktree_versions() {
+        assert!(supports_worktrees("git version 2.15.0"));
+        assert!(!supports_worktrees("git version 2.14.9"));
+        assert!(supports_worktrees("git version 2.39.3 (Apple Git-146)"));
+        assert!(supports_worktrees("git version 3.0.1"));
+        assert!(!supports_worktrees("garbage"));
+    }
 
     #[test]
     fn test_get_worktree_path() {

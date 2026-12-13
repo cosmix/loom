@@ -6,11 +6,9 @@ use crate::fs::knowledge::catalog::prose::project_root_of;
 use crate::fs::knowledge::chunker;
 use crate::fs::knowledge::frontmatter;
 use crate::fs::knowledge::index::MAX_BLURB_CHARS;
-use crate::git::runner::NO_HOOKS_ARGS;
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Default)]
 pub(super) struct Annotation {
@@ -122,12 +120,11 @@ pub(super) fn resolve_revision(project_root: &Path, revision: &str) -> Result<St
         bail!("Invalid git revision '{revision}'");
     }
     let commit = format!("{revision}^{{commit}}");
-    let output = Command::new("git")
-        .current_dir(project_root)
-        .args(NO_HOOKS_ARGS)
-        .args(["rev-parse", "--verify", "--end-of-options", &commit])
-        .output()
-        .context("Failed to run git rev-parse")?;
+    let output = crate::git::runner::run_git(
+        &["rev-parse", "--verify", "--end-of-options", &commit],
+        project_root,
+    )
+    .context("Failed to run git rev-parse")?;
     if !output.status.success() {
         bail!("Git revision '{revision}' does not resolve to a commit");
     }

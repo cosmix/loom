@@ -266,9 +266,7 @@ mod tests {
         )
         .is_err());
         assert!(!marker.exists());
-        WorktreeGit::discovered(&checkout)
-            .run(&["status", "--short"])
-            .unwrap();
+        crate::test_git::git_unchecked(&checkout, &["status", "--short"]);
         assert!(
             marker.exists(),
             "foreign filter positive control did not run"

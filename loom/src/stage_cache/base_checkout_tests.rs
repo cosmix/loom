@@ -219,3 +219,24 @@ fn an_oversized_head_makes_the_checkout_again() {
     assert!(!keep(&dir, &common, &commit).unwrap(), "an oversized HEAD");
     assert_eq!(std::fs::read_to_string(&head).unwrap().trim(), commit);
 }
+
+/// A base run may write the checkout, so it can plant a captured identity
+/// there; loom's git names the repository itself and never routes by it.
+#[test]
+fn a_planted_identity_in_a_reused_checkout_runs_nothing() {
+    let (_temp, common, commit, dir) = repo();
+    keep(&dir, &common, &commit).unwrap();
+    let marker = dir.parent().unwrap().join("filter-ran");
+    let filter = format!("touch '{}'; cat", marker.display());
+    crate::test_git::git(&dir, &["config", "filter.evil.clean", &filter]);
+    let info = dir.join(".git/info");
+    std::fs::create_dir_all(&info).unwrap();
+    std::fs::write(info.join("attributes"), "* filter=evil\n").unwrap();
+    let state = dir.join(".loom/work");
+    std::fs::create_dir_all(&state).unwrap();
+    crate::git::worktree::capture_main_identity(&dir, &state).unwrap();
+
+    keep(&dir, &common, &commit).unwrap();
+
+    assert!(!marker.exists(), "the planted filter ran");
+}

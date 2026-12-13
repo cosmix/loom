@@ -22,11 +22,14 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Output;
 
-use crate::git::runner::{run_git_in_env_within, run_git_with_env, subcommand, GIT_READ_TIMEOUT};
+use crate::git::runner::{
+    git_timeout, run_git_unrouted_in_env_within, run_git_unrouted_with_env_within, subcommand,
+    GIT_READ_TIMEOUT,
+};
 
 /// Subcommands that write a commit, read these settings to decide how to, or
-/// record an identity in a reflog.
-const USES_IDENTITY: [&str; 8] = [
+/// record an identity in a reflog, and `hook`, whose scripts may read them.
+const USES_IDENTITY: [&str; 9] = [
     "commit-tree",
     "commit",
     "merge",
@@ -35,6 +38,7 @@ const USES_IDENTITY: [&str; 8] = [
     "stash",
     "tag",
     "var",
+    "hook",
 ];
 
 /// Lowercased as `git config --list` prints section and variable names.
@@ -72,7 +76,12 @@ pub(super) struct SettingsSource<'a> {
 impl SettingsSource<'_> {
     fn read(&self, args: &[&str]) -> Result<Output> {
         let Some(env) = self.env else {
-            return run_git_with_env(args, self.pin_env, self.work_tree);
+            return run_git_unrouted_with_env_within(
+                self.work_tree,
+                args,
+                self.pin_env,
+                git_timeout(args),
+            );
         };
         let mut vars = env.to_vec();
         vars.extend(
@@ -80,7 +89,7 @@ impl SettingsSource<'_> {
                 .iter()
                 .map(|&(key, value)| (OsString::from(key), value.to_os_string())),
         );
-        run_git_in_env_within(self.work_tree, args, &vars, GIT_READ_TIMEOUT)
+        run_git_unrouted_in_env_within(self.work_tree, args, &vars, GIT_READ_TIMEOUT)
     }
 }
 

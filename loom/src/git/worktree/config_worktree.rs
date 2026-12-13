@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use super::pinned::common_dir;
 use super::scratch_admin::open_regular;
-use crate::git::runner::run_git_with_env;
+use crate::git::runner::{git_timeout, run_git_unrouted_with_env_within};
 
 pub(super) const CONFIG_WORKTREE: &str = "config.worktree";
 
@@ -252,7 +252,12 @@ fn read_regular(admin: &OwnedFd, admin_path: &Path) -> Result<Option<Vec<u8>>> {
 /// `git config --file ..` under a `GIT_DIR` that cannot exist: git then finds
 /// no repository, so it loads no repository configuration for itself.
 fn read_config_file(args: &[&str], repo_root: &Path) -> Result<std::process::Output> {
-    run_git_with_env(args, &[("GIT_DIR", OsStr::new(NO_REPOSITORY))], repo_root)
+    run_git_unrouted_with_env_within(
+        repo_root,
+        args,
+        &[("GIT_DIR", OsStr::new(NO_REPOSITORY))],
+        git_timeout(args),
+    )
 }
 
 #[cfg(test)]

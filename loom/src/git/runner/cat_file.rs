@@ -1,6 +1,7 @@
 //! One long-lived `git cat-file --batch` answering many object reads, for loops that
 //! would otherwise start two git processes per object.
 use super::{git_command, global_args, refuse_links_in_discovered_git_dir, GIT_READ_TIMEOUT};
+use crate::git::worktree::{HeldSpawn, WorktreeGit};
 use crate::process::OwnedProcess;
 use anyhow::{bail, ensure, Context, Result};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -24,19 +25,23 @@ pub(crate) enum BatchObject {
 /// Any I/O or protocol failure, or an answer slower than [`GIT_READ_TIMEOUT`], leaves the
 /// stream out of step, so the reader refuses every later read. Drop retires the process.
 pub(crate) struct CatFileBatch {
-    // Field order: stdin closes before the process is retired.
+    // Drop order closes stdin, retires git, then releases its private directory.
     stdin: ChildStdin,
     replies: mpsc::Receiver<io::Result<BatchObject>>,
     _process: OwnedProcess,
+    _held: HeldSpawn,
     broken: bool,
 }
 
 impl CatFileBatch {
     /// Start `git cat-file --batch` in `root`; blobs over `limit` bytes answer `TooLarge`.
     pub(crate) fn start(root: &Path, limit: u64) -> Result<Self> {
-        let exec_args = global_args(&["cat-file", "--batch"]);
+        let held = WorktreeGit::discovered(root).spawn_held(&["cat-file", "--batch"])?;
+        let argv: Vec<_> = held.argv.iter().map(String::as_str).collect();
+        let exec_args = global_args(&argv);
         let mut command = git_command("git", &exec_args, &[], root);
         command
+            .envs(held.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -58,6 +63,7 @@ impl CatFileBatch {
             stdin,
             replies,
             _process: process,
+            _held: held,
             broken: false,
         })
     }

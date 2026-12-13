@@ -1,13 +1,18 @@
 //! Git calls that inspect one checkout whatever the caller's environment
 //! exports.
 
+use crate::git::worktree::WorktreeGit;
 use anyhow::Result;
+use std::ffi::OsString;
 use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
-use super::{git_command, git_label, git_timeout, global_args, run_bounded_git, stdout_of_success};
+use super::{
+    git_command, git_label, git_timeout, global_args, never_routed, run_bounded_git,
+    stdout_of_success,
+};
 
 /// Variables that point git at a repository, work tree or index other than the
 /// ones under its working directory.
@@ -39,9 +44,16 @@ pub(crate) fn run_git_pinned_within(
     repo_root: &Path,
     timeout: Duration,
 ) -> Result<Output> {
-    let exec_args = global_args(args);
-    let command = pinned_command("git", &exec_args, stdin, repo_root);
-    run_bounded_git(command, &exec_args, &git_label(args), timeout)
+    let run = |argv: &[&str], env: &[(OsString, OsString)]| {
+        let exec_args = global_args(argv);
+        let mut command = pinned_command("git", &exec_args, stdin, repo_root);
+        command.envs(env.iter().map(|(key, value)| (key, value)));
+        run_bounded_git(command, &exec_args, &git_label(args), timeout)
+    };
+    if never_routed(args) {
+        return run(args, &[]);
+    }
+    WorktreeGit::discovered(repo_root).with_spawn_env(args, run)
 }
 
 /// [`super::run_git_checked`] through [`run_git_pinned`].

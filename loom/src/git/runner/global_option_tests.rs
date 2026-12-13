@@ -4,6 +4,19 @@ use super::tests::planted_gitlink;
 use super::*;
 use crate::test_git::{git, TestRepo};
 
+#[test]
+fn program_defaults_follow_the_other_global_options() {
+    let expected = [
+        NO_HOOKS_ARGS.as_slice(),
+        &NO_COMMIT_GRAPH_ARGS,
+        &NO_MAINTENANCE_ARGS,
+        &defaults::NO_PROGRAM_ARGS,
+        &["--version"],
+    ]
+    .concat();
+    assert_eq!(global_args(&["--version"]), expected);
+}
+
 /// A global option before the subcommand hides nothing: the same comparisons
 /// with every global option the host passes. Each prefix's control is git
 /// outside the runner, which does run the filter with that prefix.

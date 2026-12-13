@@ -231,9 +231,7 @@ mod tests {
         let marker = crate::verify::contracts::test_support::plant_foreign_git_dir(&worktree);
         assert!(!finished_in_worktree(&worktree, "loom/s1", "main"));
         assert!(!marker.exists());
-        WorktreeGit::discovered(&worktree)
-            .run(&["status", "--porcelain"])
-            .unwrap();
+        crate::test_git::git_unchecked(&worktree, &["status", "--porcelain"]);
         assert!(marker.exists());
     }
 }

@@ -1,4 +1,6 @@
 //! Git as the user runs it in their own checkout: their hooks, signing and identity apply.
+//! The operator checkout is pinned in place to its captured repository identity, and the
+//! operator's commit in a stage worktree runs against that worktree's pin.
 //!
 //! Every [`super::runner`] call switches hooks off, which suits the commands loom runs on its own
 //! account. A commit the user asked for is different: skipping their checks would record what
@@ -13,7 +15,7 @@ use anyhow::{Context, Error, Result};
 
 use super::revision::head_commit;
 use super::runner::{run_git, run_git_with_env, REPO_REDIRECT_ENV};
-use super::worktree::WorktreeGit;
+use super::worktree::{host_route, HostRoute, WorktreeGit};
 
 /// Variables that change how git reads every pathspec. Inherited from loom's environment they
 /// would make git read a `:(literal)` pathspec as a file name (`GIT_LITERAL_PATHSPECS`), match it
@@ -25,9 +27,52 @@ const PATHSPEC_ENV: [&str; 4] = [
     "GIT_ICASE_PATHSPECS",
 ];
 
-/// `git` in `root` with stdin closed and no inherited variable able to point it at another
-/// repository or change how it reads pathspecs; nothing else about the user's git is changed.
-pub(crate) fn user_git(root: &Path) -> Command {
+/// Build the user's git command in `root` with stdin closed and repository
+/// redirection and pathspec overrides cleared from its inherited environment.
+pub(crate) fn user_git(root: &Path) -> Result<Command> {
+    let mut git = scrubbed_git(root);
+    if let HostRoute::Main { repo_root } = host_route(root)? {
+        let pin = WorktreeGit::pinned_main_in_place(&repo_root)?;
+        git.envs(pin.in_place_env()?);
+    }
+    Ok(git)
+}
+
+/// Who asked for the commit whose hooks run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommitCaller {
+    /// The stage session, inside its sandbox.
+    Session,
+    /// The operator, on the host.
+    Operator,
+}
+
+/// Hand `run` the user's `git <args>` in `root`. The operator's git in a stage
+/// worktree runs on the host, so it takes the worktree's pin, never the `.git`
+/// file the session can rewrite, and what a hook stages is published back
+/// after `run` returns. A session discovers its own checkout.
+pub(crate) fn with_user_git<T>(
+    caller: CommitCaller,
+    root: &Path,
+    args: &[&str],
+    run: impl FnOnce(Command) -> Result<T>,
+) -> Result<T> {
+    let pinned_stage =
+        caller == CommitCaller::Operator && matches!(host_route(root)?, HostRoute::Worktree { .. });
+    if !pinned_stage {
+        let mut git = user_git(root)?;
+        git.args(args);
+        return run(git);
+    }
+    WorktreeGit::discovered(root).with_spawn_env(args, |argv, pin_env| {
+        let mut git = scrubbed_git(root);
+        git.args(argv);
+        git.envs(pin_env.iter().map(|(key, value)| (key, value)));
+        run(git)
+    })
+}
+
+fn scrubbed_git(root: &Path) -> Command {
     let mut git = Command::new("git");
     for variable in REPO_REDIRECT_ENV.iter().chain(&PATHSPEC_ENV) {
         git.env_remove(variable);
@@ -305,7 +350,7 @@ mod tests {
 
     #[test]
     fn pathspec_variables_from_loom_are_not_passed_on() {
-        let git = user_git(Path::new("/"));
+        let git = user_git(Path::new("/")).unwrap();
         for variable in PATHSPEC_ENV.iter().chain(&REPO_REDIRECT_ENV) {
             let removed = git
                 .get_envs()

@@ -14,7 +14,7 @@ use crate::git::runner::run_git_checked;
 use crate::git::stage_commit::{
     commit_staged, validate_commit_message, CommitRequest, CommitScope,
 };
-use crate::git::user_git::user_git;
+use crate::git::user_git::{with_user_git, CommitCaller};
 use crate::git::worktree::WorktreeGit;
 use crate::process::run_bounded_output;
 use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink};
@@ -93,7 +93,7 @@ fn relay_commit(
     // SAFETY: `getuid` has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
     context.check(RequestKind::Commit, Some(stage_id), cwd, uid)?;
-    let message = run_hooks(cwd, message)?;
+    let message = run_hooks(CommitCaller::Session, cwd, message)?;
     let (expected_head, expected_tree) = staged_state(cwd)?;
     let payload = CommitPayload {
         message,
@@ -124,7 +124,7 @@ fn commit_in_process(
     cwd: &Path,
     sink: &mut dyn RelaySink,
 ) -> Result<()> {
-    let message = run_hooks(cwd, message)?;
+    let message = run_hooks(CommitCaller::Operator, cwd, message)?;
     let (expected_head, expected_tree) = staged_state(cwd)?;
     let top = toplevel(cwd)?;
     let request = CommitRequest {
@@ -150,12 +150,13 @@ fn validate_message(message: &str) -> Result<()> {
     validate_commit_message(message).map_err(anyhow::Error::msg)
 }
 
-/// The pre-commit and commit-msg hooks through `user_git`: not runner calls, which disable hooks,
-/// and running them is the point here.
-fn run_hooks(cwd: &Path, message: &str) -> Result<String> {
-    let mut pre_commit = user_git(cwd);
-    pre_commit.args(["hook", "run", "--ignore-missing", "pre-commit"]);
-    run_checked(&mut pre_commit, "pre-commit")?;
+/// The pre-commit and commit-msg hooks through `with_user_git`: not runner calls, which disable
+/// hooks, and running them is the point here.
+fn run_hooks(caller: CommitCaller, cwd: &Path, message: &str) -> Result<String> {
+    let pre_commit = ["hook", "run", "--ignore-missing", "pre-commit"];
+    with_user_git(caller, cwd, &pre_commit, |mut git| {
+        run_checked(&mut git, "pre-commit")
+    })?;
 
     let mut message_file = NamedTempFile::new().context("failed to create commit message file")?;
     message_file
@@ -165,17 +166,15 @@ fn run_hooks(cwd: &Path, message: &str) -> Result<String> {
         .flush()
         .context("failed to flush commit message file")?;
     let path = message_file.path();
-    let mut commit_msg = user_git(cwd);
-    commit_msg
-        .args(["hook", "run", "--ignore-missing", "commit-msg", "--"])
-        .arg(path);
-    run_checked(&mut commit_msg, "commit-msg")?;
+    let commit_msg = ["hook", "run", "--ignore-missing", "commit-msg", "--"];
+    with_user_git(caller, cwd, &commit_msg, |mut git| {
+        run_checked(git.arg(path), "commit-msg")
+    })?;
 
-    let mut stripspace = user_git(cwd);
-    stripspace.arg("stripspace").stdin(Stdio::from(
-        File::open(path).context("failed to open commit message file")?,
-    ));
-    let output = run_checked(&mut stripspace, "stripspace")?;
+    let output = with_user_git(caller, cwd, &["stripspace"], |mut git| {
+        let file = File::open(path).context("failed to open commit message file")?;
+        run_checked(git.stdin(Stdio::from(file)), "stripspace")
+    })?;
     let message =
         String::from_utf8(output.stdout).context("stripspace emitted a non-UTF-8 message")?;
     validate_message(&message)?;

@@ -7,7 +7,6 @@ use crate::context::source_graph::{
     SourceEdgeKind, SourceNode, SourceNodeKind, MAX_EXTRACTED_FILE_BYTES,
 };
 use crate::context::store::ContextStore;
-use crate::git::runner::run_git_checked;
 use crate::test_git::git as git_ok;
 use crate::test_git::TestRepo;
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
@@ -312,12 +311,12 @@ fn a_repointed_git_file_neither_runs_its_filter_nor_moves_the_graph() {
 
     fs::write(&git_file, &planted).unwrap();
     let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-    let followed = run_git_checked(&common, &worktree).unwrap();
+    let followed = crate::test_git::git(&worktree, &common);
     assert_ne!(
         Path::new(&followed),
         repo.join(".git").canonicalize().unwrap()
     );
-    run_git_checked(&["status", "--porcelain"], &worktree).unwrap();
+    crate::test_git::git(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

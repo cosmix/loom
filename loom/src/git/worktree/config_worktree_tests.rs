@@ -187,9 +187,7 @@ fn a_filter_in_config_worktree_is_refused_before_any_command_runs() {
     assert!(message.contains("will not run git"), "{message}");
     assert!(!marker.exists(), "a command ran before the refusal");
 
-    WorktreeGit::discovered(&worktree)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    crate::test_git::git_unchecked(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 
