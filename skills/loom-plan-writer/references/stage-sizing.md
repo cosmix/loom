@@ -19,11 +19,10 @@ intermediate output at all. A stage of small edits should leave it alone.
 lone Read when the next two files are already known.
 
 Checking on subagents is the `loom-orchestration` skill, `## Rule 6 — Subagents` ("Checking on
-subagents: use one owned `loom subagents` wait, never a hand-rolled poll loop"), and that block is
+subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop"), and that block is
 canonical: it carries every exit code of the wait and what to do on each. Read it there instead of
 restating it in a stage description. What bears on the plan: **subagents are ONE-SHOT** — brief
-completely, run ONE background `loom subagents watch --worker <kind>:<id> [--worker ...] --timeout
-3600`, distinguish exit 0 success, 2 deadline (not death), 3 failure or cancellation, 4 existing
+completely, spawn a Claude-only wave as foreground parallel `Agent` calls, and for background spawns and Codex units run ONE background `loom subagents watch --worker <kind>:<id> [--worker ...] --timeout 3600`, distinguish exit 0 success, 2 deadline (not death), 3 failure or cancellation, 4 existing
 wait (no second monitor), 5 unknown identity or evidence (never success), and 6 a hung worker
 (stop it, re-delegate the remainder), harvest each terminal report once, and let the subagents
 end; no stage needs a poll loop.

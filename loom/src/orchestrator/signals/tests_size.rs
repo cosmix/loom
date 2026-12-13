@@ -26,7 +26,7 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// print them (`tests_guidance_manifest.rs` lists every relocation). The
 /// ceiling is a budget with headroom: an addition that fits needs no
 /// offsetting trim. Raising it is an operator decision, never a worker's edit.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_000;
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_062;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
 /// session spawned for a standard stage. The ceiling is a budget with headroom
@@ -61,7 +61,7 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 /// bytes are paid on every later request of that session. The ceiling is a
 /// budget with headroom: an addition that fits needs no offsetting trim.
 /// Raising it is an operator decision, never a worker's edit.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 26_119;
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 26_373;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

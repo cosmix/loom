@@ -31,7 +31,7 @@ Give the prober the changed files and state which source the list came from:
   brief says the list is the declared scope.
 
 Add the stage description's `INVARIANTS:` line, the acceptance criteria and the build command.
-Spawn it by agent type, without `name`, and wait with `loom subagents watch`. Name `loom-logic-prober` in the brief, so `loom usage` never attributes the prober's transcript to an agent type its `INVARIANTS:` line quotes.
+Spawn it by agent type, without `name`, as a foreground call (no `run_in_background`); a prober started in the background is waited on with `loom subagents watch`. Name `loom-logic-prober` in the brief, so `loom usage` never attributes the prober's transcript to an agent type its `INVARIANTS:` line quotes.
 
 ## Snapshot and restore
 
