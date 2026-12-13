@@ -13,6 +13,14 @@ use crate::parser::shell_lex::{simple_commands, SimpleCommand, Token, Word};
 /// select code from the project independently of how the shell found them.
 /// The files cover versions and options, including classic Yarn and
 /// `uvx --project`. Revisit if a tool stops reading project files entirely.
+///
+/// `git` is deliberately absent: it also takes programs from the working
+/// directory (`core.fsmonitor` and hooks), but a session cannot write the files
+/// it reads them from in a stage worktree, so refusing it would refuse every
+/// operator git hook for nothing. Those files are the worktree's `.git`
+/// pointer, the session's own `config.worktree`, `gitdir` and `commondir`, and
+/// the common `config` and `hooks`; `deny_git_controls` in
+/// `sandbox/control_surfaces/session_denies.rs` denies all of them.
 pub(super) const CWD_DIRECTED: [(&str, &str); 19] = [
     ("npx", "node_modules/.bin, .npmrc"),
     ("bunx", "node_modules/.bin, .npmrc"),
