@@ -7088,7 +7088,7 @@ loom:
     - symbol: worker_handed_back
       from: claude_start_running
       description: the session disposition reads a handed-back start as not running
-    - symbol: session_child_disposition
+    - symbol: claude_start_running
       from: foreground_stall_facts
       description: a running subagent holds the stall kill
     - symbol: sweep_handed_back_reviewers
