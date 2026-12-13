@@ -141,6 +141,30 @@ fn any_other_note_is_a_filed_refusal() {
 }
 
 #[test]
+fn a_give_up_note_says_whether_a_refusal_was_filed() {
+    let fx = fixture();
+    fx.applied(
+        "refused the contract run: infrastructure: the contract run could not be applied: \
+         storage unavailable",
+    );
+    let (code, text) = fx.follow();
+    assert_eq!(code, 1);
+    assert!(text.contains("filed for an adjudicator"), "{text}");
+    assert!(!text.contains("filed nothing"), "{text}");
+
+    let fx = fixture();
+    fx.applied(
+        "apply failed: application retries were exhausted; the refusal could not be recorded: \
+         permission denied",
+    );
+    let (code, text) = fx.follow();
+    assert_eq!(code, 1);
+    assert!(text.contains("filed nothing; if loom"), "{text}");
+    assert!(text.contains("run the freeze again"), "{text}");
+    assert!(!text.contains("filed for an adjudicator"), "{text}");
+}
+
+#[test]
 fn an_ignored_run_files_nothing_and_says_so() {
     for note in ["already frozen", "a newer freeze refusal is recorded"] {
         let fx = fixture();

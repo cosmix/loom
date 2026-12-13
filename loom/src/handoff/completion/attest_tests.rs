@@ -19,6 +19,7 @@ fn evidence() -> CompletionAttemptEvidence {
             criteria: vec![CriterionResult {
                 id: "tests".into(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "host".into(),
             environment: Vec::new(),

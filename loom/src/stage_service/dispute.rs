@@ -12,7 +12,7 @@
 //! 3. validates every entry of `criterion_indices` against the list `--field`
 //!    names (`acceptance`, `wiring`, `wiring_tests`, `artifacts` or `reachable`); one
 //!    filing names several entries and spends one dispute of the budget
-//! 4. refuses if `stage.dispute_budget_exhausted()`
+//! 4. refuses if the criterion or stage budget is exhausted
 //! 5. refuses if the stage's status cannot move to `NeedsAdjudication`,
 //!    checked on a copy before anything is written
 //! 6. allocates the next sequential id (`max(existing) + 1`,
@@ -43,6 +43,9 @@ use crate::fs::stage_store::update_stage;
 use crate::models::dispute::{
     feedback_file, truncate_to_byte_limit, CriterionField, CriterionTarget, DisputeKind,
     DisputeRequest, FAILURE_OUTPUT_MAX_BYTES,
+};
+use crate::models::stage::dispute_budgets::{
+    criterion_exhaustion, stage_budget_messages, Exhaustion, MAX_DISPUTES_PER_KIND,
 };
 use crate::models::stage::{Stage, StageStatus, StageType};
 
@@ -205,8 +208,8 @@ fn refusal(
             field.as_str()
         )));
     }
-    if stage.dispute_budget_exhausted() {
-        return Some(exhausted_refusal(stage));
+    if let Some(limit) = criterion_exhaustion(stage) {
+        return Some(exhausted_refusal(stage, limit));
     }
     transition_refusal(stage, reason)
 }
@@ -289,21 +292,28 @@ pub(super) fn clear_previous_round_feedback(work_dir: &Path, stage: &Stage) -> R
 }
 
 /// Escalate the stage to human review and refuse: its dispute budget is spent.
-fn exhausted_refusal(stage: &mut Stage) -> Response {
+fn exhausted_refusal(stage: &mut Stage, limit: Exhaustion) -> Response {
+    let max = MAX_DISPUTES_PER_KIND;
+    let (reason, message) = match limit {
+        Exhaustion::Kind { spent } => (
+            format!("Dispute budget exhausted ({spent} of {max} disputes filed)"),
+            format!("Dispute budget exhausted ({spent} disputes filed; max is {max})."),
+        ),
+        Exhaustion::Stage { spent } => stage_budget_messages(&stage.id, spent),
+    };
+    refuse_for_review(stage, reason, message)
+}
+
+pub(super) fn refuse_for_review(stage: &mut Stage, reason: String, message: String) -> Response {
     // The state-machine permits the escalation from both
     // `CompletedWithFailures` (the typical entry point) and
     // `NeedsAdjudication`; if the stage happens to be in some other status
     // we still return the error to the caller and let an operator
     // intervene. The count in the review reason is the fresh on-disk one.
-    let count = stage.criterion_disputes_spent();
-    let max = stage.max_disputes_per_stage();
-    let reason = format!("Dispute budget exhausted ({count} of {max} disputes filed)");
     if let Err(error) = stage.try_request_human_review(reason) {
         tracing::warn!(stage = %stage.id, %error, "dispute budget exhausted but stage could not be escalated");
     }
-    Response::Error {
-        message: format!("Dispute budget exhausted ({count} disputes filed; max is {max})."),
-    }
+    Response::Error { message }
 }
 
 /// The `request.md` record for a criterion dispute; `write_request` allocates

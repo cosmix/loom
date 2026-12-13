@@ -21,7 +21,7 @@ use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
 use crate::stage_service::StageRequest;
 
-use super::dispute_next_step::{next_step, queued_report, relayed_next_step};
+use super::dispute_next_step::{budget_note, next_step, queued_report, relayed_next_step, Filing};
 
 /// One dispute on its way to the daemon. A criterion dispute travels as
 /// `DisputeCriteria`, every other kind as `FileDispute`: an impact-test
@@ -36,6 +36,12 @@ pub(super) struct Dispute {
 }
 
 impl Dispute {
+    fn print_budget(&self, filing: Filing) {
+        if let Some(line) = budget_note(&self.stage_id, &self.kind, filing) {
+            println!("{line}");
+        }
+    }
+
     /// `loom stage dispute-criteria`.
     pub(super) fn criterion(
         stage_id: String,
@@ -336,6 +342,7 @@ fn send_via_relay(
         writeln!(sink.stderr(), "{note}").context("failed to write the replacement note")?;
     }
     let line = context.emit(wording.relay_kind, payload, wording.command, false, sink)?;
+    dispute.print_budget(Filing::Unfiled);
     let step = relayed_next_step(&dispute.stage_id, wording.successor, &line.id);
     writeln!(sink.stderr(), "{step}").context("failed to write the next step")
 }
@@ -348,9 +355,12 @@ fn send_via_relay(
 /// drained it from rather than to anything the request claims about itself.
 fn queue_dispute(dispute: &Dispute, successor: &str) -> Result<()> {
     let worktree_root = spool_target_from_cwd()?;
+    // Read before the append: a daemon drain after it would count the filing twice.
+    let budget = budget_note(&dispute.stage_id, &dispute.kind, Filing::Unfiled);
     append_to_spool(&worktree_root, &dispute.queued())?;
     let spool = spool_path(&worktree_root);
     println!("{}", queued_report(&dispute.stage_id, successor, &spool));
+    budget.iter().for_each(|line| println!("{line}"));
     Ok(())
 }
 
@@ -369,6 +379,7 @@ fn handle_response(dispute: &Dispute, wording: &Wording, response: Response) -> 
             if let Some(note) = dispute.replacement_note() {
                 println!("{note}");
             }
+            dispute.print_budget(Filing::Filed);
             println!();
             println!("{}", next_step(stage_id, wording.successor));
             Ok(())

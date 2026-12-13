@@ -17,21 +17,20 @@
 //! and it stores its passes once its tree is known not to have moved. The
 //! result carries the snapshot's policy hash, which the application binds.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::child::{
-    completion_config, finish, run_acceptance, JobTree, Progress, SUMMARY_MAX_BYTES,
-};
+use super::child::{completion_config, finish, run_acceptance, JobTree, Progress};
 use super::child_kept::{self, forget_kept, KeptRun};
 use super::child_policy::explicit_policy;
+use super::excerpt::head_and_tail;
 use super::{CriterionOutcome, JobRecord, JobResult};
 use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::host_verify::kept::{eligible, keeps_passes};
-use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
 use crate::verify::completion::static_gates::{ensure_clean, run_static};
 use crate::verify::completion::{
@@ -241,7 +240,8 @@ fn run_static_phase(
     let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
     let outcome = run_static(&checks, &mut |label, checked| {
         if checked.is_err() {
-            progress.record(check_outcome(label, &checked), None);
+            let (outcome, output) = check_outcome(label, &checked);
+            progress.record(outcome, output);
             record_goal_gaps(progress, label, &checked);
         }
         Ok(())
@@ -268,7 +268,8 @@ fn run_completion_checks(
     let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
     let sink = &mut |label, checked: Result<()>| {
         observe_impact(&mut learned.impact, label, &checked);
-        progress.record(check_outcome(label, &checked), None);
+        let (outcome, output) = check_outcome(label, &checked);
+        progress.record(outcome, output);
         record_goal_gaps(progress, label, &checked);
         Ok(())
     };
@@ -288,7 +289,7 @@ pub(super) fn record_goal_gaps(progress: &Progress, label: &str, checked: &Resul
         return;
     }
     for id in goal_gap_ids(&format!("{error:#}")) {
-        // The goal-backward outcome carries the full message; a gap points to it
+        // The goal-backward outcome carries the diagnostic; a gap points to it
         // so the job's report does not print that message once per gap.
         let gap = CriterionOutcome {
             summary: format!("✗ {id}: see goal-backward"),
@@ -309,18 +310,34 @@ fn log_event(stream: OutputStream, line: &str) {
     }
 }
 
-/// A check's outcome: a failure carries its message as the summary.
-pub(super) fn check_outcome(label: &str, checked: &Result<()>) -> CriterionOutcome {
+/// A check's outcome and the full message when it exceeds the summary budget.
+pub(super) fn check_outcome(
+    label: &str,
+    checked: &Result<()>,
+) -> (CriterionOutcome, Option<Vec<u8>>) {
     let summary = match checked {
         Ok(()) => format!("✓ {label}"),
         Err(error) => format!("✗ {label}: {error:#}"),
     };
-    CriterionOutcome {
+    summarized_outcome(label, checked.is_ok(), summary)
+}
+
+pub(super) fn summarized_outcome(
+    label: &str,
+    passed: bool,
+    text: String,
+) -> (CriterionOutcome, Option<Vec<u8>>) {
+    let (summary, output) = match head_and_tail(&text, 2048, 6016) {
+        Cow::Borrowed(_) => (text, None),
+        Cow::Owned(excerpt) => (excerpt, Some(text.into_bytes())),
+    };
+    let outcome = CriterionOutcome {
         label: label.to_string(),
-        passed: checked.is_ok(),
-        summary: truncate_to_byte_limit(&summary, SUMMARY_MAX_BYTES),
+        passed,
+        summary,
         log: None,
         duration_ms: None,
         origin: None,
-    }
+    };
+    (outcome, output)
 }

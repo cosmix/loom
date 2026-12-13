@@ -2,6 +2,35 @@
 
 use std::path::Path;
 
+use crate::models::dispute::DisputeKind;
+use crate::models::stage::dispute_budgets;
+
+/// Whether the daemon has already counted this filing in the stage on disk.
+#[derive(Clone, Copy)]
+pub(super) enum Filing {
+    Filed,
+    /// Relayed or queued: the printed budget adds it.
+    Unfiled,
+}
+
+pub(super) fn budget_note(stage_id: &str, kind: &DisputeKind, filing: Filing) -> Option<String> {
+    let result = (|| {
+        let work_dir = crate::commands::common::work_dir_path()?;
+        let mut stage = crate::fs::stage_store::load_stage(stage_id, &work_dir)?;
+        if matches!(filing, Filing::Unfiled) {
+            dispute_budgets::spend(&mut stage, kind);
+        }
+        Ok::<_, anyhow::Error>(dispute_budgets::dispute_budget_line(&stage, kind))
+    })();
+    match result {
+        Ok(line) => Some(line),
+        Err(error) => {
+            tracing::debug!(%error, "could not load dispute budget");
+            None
+        }
+    }
+}
+
 /// The step printed after `Filed dispute #<id>`: file the other disputes, then wait for the verdict.
 pub(super) fn next_step(stage_id: &str, successor: &str) -> String {
     format!(

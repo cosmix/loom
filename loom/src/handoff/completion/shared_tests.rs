@@ -40,6 +40,7 @@ fn evidence(session: &Session, stage: &Stage, nonce: &str) -> CompletionAttemptE
             criteria: vec![CriterionResult {
                 id: "criterion-1".to_string(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "stage-host-allowlist-v2".to_string(),
             environment: Vec::new(),

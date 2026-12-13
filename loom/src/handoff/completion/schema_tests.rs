@@ -17,6 +17,7 @@ fn evidence() -> CompletionAttemptEvidence {
             criteria: vec![CriterionResult {
                 id: "tests".into(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "linux-x86_64".into(),
             environment: Vec::new(),
@@ -50,11 +51,55 @@ fn checkpoint_serde_round_trip_preserves_minimal_schema() {
 }
 
 #[test]
+fn held_criteria_preserve_legacy_checkpoint_and_fingerprint() {
+    use sha2::{Digest, Sha256};
+
+    let mut attempt = evidence();
+    let json = serde_json::json!({"criteria": [{"id": "tests", "passed": true}]});
+    let checkpoint: VerificationCheckpoint = serde_json::from_value(json).unwrap();
+    assert!(!checkpoint.criteria[0].held);
+    assert!(serde_json::to_value(&checkpoint).unwrap()["criteria"][0]
+        .get("held")
+        .is_none());
+
+    let mut hash = Sha256::new();
+    for field in [
+        "loom-completion-blocker-v1",
+        &attempt.stage_id,
+        &attempt.session_id,
+        &attempt.commit,
+        &attempt.check_definition_hash,
+        &attempt.exact_command,
+        "tests=1",
+        &attempt.verification.environment_policy,
+        "ack_lost",
+    ] {
+        hash.update((field.len() as u64).to_be_bytes());
+        hash.update(field.as_bytes());
+    }
+    let legacy = hex::encode(hash.finalize());
+    assert_eq!(
+        CompletionBlocker::from_attempt(&attempt)
+            .unwrap()
+            .fingerprint,
+        legacy
+    );
+    attempt.verification.criteria[0].held = true;
+    assert_ne!(
+        CompletionBlocker::from_attempt(&attempt)
+            .unwrap()
+            .fingerprint,
+        legacy
+    );
+}
+
+#[test]
 fn blocker_fingerprint_ignores_attempt_incidental_fields() {
     let mut baseline = evidence();
     baseline.verification.criteria.push(CriterionResult {
         id: "lint".into(),
         passed: true,
+        held: false,
     });
     let expected = CompletionBlocker::from_attempt(&baseline)
         .unwrap()

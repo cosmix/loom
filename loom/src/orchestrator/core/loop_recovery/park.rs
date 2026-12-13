@@ -5,19 +5,25 @@ use chrono::Utc;
 
 use crate::context::untrusted::inline_safe;
 use crate::fs::session_files::{load_session_exact, mark_session_terminal_reason};
+use crate::handoff::completion::identity::expected_stage_commit;
 use crate::handoff::{current_blocker, load_trusted_session_checkpoint, short_fingerprint};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
-use crate::native_worker::index::{stage_disposition, NativeDisposition};
 use crate::orchestrator::monitor::events::CompletionEscalation;
 use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
-use crate::subagent_lifecycle::claude_running::{claude_start_running, unpaired_start_bound};
-use crate::subagent_lifecycle::store::{replay, ChildDisposition};
+use crate::subagent_lifecycle::store::ChildDisposition;
 
 use crate::orchestrator::core::Orchestrator;
 
 use super::super::recover_hung::HungReport;
+use super::child_disposition::session_child_disposition;
+use super::no_progress;
+
+enum CompletionFailure {
+    Blocker(String),
+    Reason(String),
+}
 
 impl Orchestrator {
     pub(crate) fn on_completion_blocker(
@@ -28,12 +34,8 @@ impl Orchestrator {
         repeat_count: u32,
         escalation: Option<CompletionEscalation>,
     ) -> Result<()> {
-        let Some(failure_code) = self.current_completion_failure(
-            stage_id,
-            session_id,
-            fingerprint,
-            escalation.as_ref(),
-        )?
+        let Some(failure) =
+            self.current_completion_failure(stage_id, session_id, fingerprint, escalation)?
         else {
             return Ok(());
         };
@@ -62,7 +64,7 @@ impl Orchestrator {
                 session_id,
                 fingerprint,
                 repeat_count,
-                &failure_code,
+                failure,
             ),
         }
     }
@@ -89,8 +91,8 @@ impl Orchestrator {
         stage_id: &str,
         session_id: &str,
         fingerprint: &str,
-        escalation: Option<&CompletionEscalation>,
-    ) -> Result<Option<String>> {
+        escalation: Option<CompletionEscalation>,
+    ) -> Result<Option<CompletionFailure>> {
         let stage = self.load_stage(stage_id)?;
         if stage.status != StageStatus::Executing || stage.session.as_deref() != Some(session_id) {
             tracing::debug!(
@@ -100,15 +102,25 @@ impl Orchestrator {
             );
             return Ok(None);
         }
-        if matches!(escalation, Some(CompletionEscalation::CapacityExhausted)) {
-            return Ok(Some("diagnostic capacity exhausted".into()));
+        let work_dir = &self.config.work_dir;
+        match escalation {
+            Some(CompletionEscalation::NoProgress) => {
+                return Ok(no_progress::failed_runs_reason(&stage, work_dir)
+                    .map(CompletionFailure::Reason));
+            }
+            Some(CompletionEscalation::ReviewNoProgress) => {
+                return Ok(no_progress::review_rounds_reason(&stage, work_dir)?
+                    .map(CompletionFailure::Reason));
+            }
+            Some(CompletionEscalation::CapacityExhausted) => {
+                let code = "diagnostic capacity exhausted";
+                return Ok(Some(CompletionFailure::Blocker(code.into())));
+            }
+            Some(CompletionEscalation::Repeated | CompletionEscalation::IdleBudgetExpired)
+            | None => {}
         }
-        let checkpoint =
-            load_trusted_session_checkpoint(stage_id, session_id, &self.config.work_dir)?;
-        let commit = crate::handoff::completion::identity::expected_stage_commit(
-            &stage,
-            &self.config.repo_root,
-        )?;
+        let checkpoint = load_trusted_session_checkpoint(stage_id, session_id, work_dir)?;
+        let commit = expected_stage_commit(&stage, &self.config.repo_root)?;
         let blocker = checkpoint
             .as_ref()
             .and_then(|value| current_blocker(value, &stage, Some(&commit)))
@@ -120,7 +132,7 @@ impl Orchestrator {
                 "Ignoring stale completion fingerprint"
             );
         }
-        Ok(blocker.map(|value| value.external_failure_code.clone()))
+        Ok(blocker.map(|value| CompletionFailure::Blocker(value.external_failure_code.clone())))
     }
 
     fn retire_completion_writer(
@@ -129,7 +141,7 @@ impl Orchestrator {
         session_id: &str,
         fingerprint: &str,
         repeat_count: u32,
-        failure_code: &str,
+        failure: CompletionFailure,
     ) -> Result<()> {
         let Some(session) = load_session_exact(&self.config.work_dir, session_id)? else {
             return self.escalate_completion_ownership(stage_id, session_id, fingerprint);
@@ -147,16 +159,12 @@ impl Orchestrator {
                 &session,
                 fingerprint,
                 repeat_count,
-                failure_code,
+                failure,
                 false,
             ),
-            Ok(false) => self.kill_completion_writer(
-                stage_id,
-                &session,
-                fingerprint,
-                repeat_count,
-                failure_code,
-            ),
+            Ok(false) => {
+                self.kill_completion_writer(stage_id, &session, fingerprint, repeat_count, failure)
+            }
             Err(error) => {
                 tracing::warn!(stage_id, session_id, %error, "Writer liveness is uncertain");
                 self.escalate_completion_ownership(stage_id, session_id, fingerprint)
@@ -170,21 +178,16 @@ impl Orchestrator {
         session: &Session,
         fingerprint: &str,
         repeat_count: u32,
-        failure_code: &str,
+        failure: CompletionFailure,
     ) -> Result<()> {
         match self.take_down_agents(
             stage_id,
             vec![session.clone()],
             SessionExitReason::CriteriaBlocked,
         ) {
-            Ok(survivors) if survivors.is_empty() => self.park_completion(
-                stage_id,
-                session,
-                fingerprint,
-                repeat_count,
-                failure_code,
-                true,
-            ),
+            Ok(survivors) if survivors.is_empty() => {
+                self.park_completion(stage_id, session, fingerprint, repeat_count, failure, true)
+            }
             Ok(_) => self.escalate_completion_ownership(stage_id, &session.id, fingerprint),
             Err(error) => {
                 tracing::warn!(stage_id, session_id = %session.id, %error, "Writer takedown is uncertain");
@@ -199,7 +202,7 @@ impl Orchestrator {
         session: &Session,
         fingerprint: &str,
         repeat_count: u32,
-        failure_code: &str,
+        failure: CompletionFailure,
         session_recorded: bool,
     ) -> Result<()> {
         if !session_recorded {
@@ -213,10 +216,13 @@ impl Orchestrator {
         }
         remove_signal(&session.id, &self.config.work_dir)?;
         self.active_sessions.remove(stage_id);
-        let reason = format!(
-            "completion blocked {} after {repeat_count} verified attempts: {failure_code}; fix it, then approve, force-complete or reject the review",
-            short_fingerprint(fingerprint)
-        );
+        let reason = match failure {
+            CompletionFailure::Reason(reason) => reason,
+            CompletionFailure::Blocker(code) => format!(
+                "completion blocked {} after {repeat_count} verified attempts: {code}; fix it, then approve, force-complete or reject the review",
+                short_fingerprint(fingerprint)
+            ),
+        };
         self.set_completion_review(stage_id, &session.id, reason, true)
     }
 
@@ -251,37 +257,6 @@ impl Orchestrator {
         })?;
         self.graph
             .mark_status(stage_id, StageStatus::NeedsHumanReview)
-    }
-}
-
-fn session_child_disposition(
-    work_dir: &Path,
-    stage_id: &str,
-    session_id: &str,
-) -> ChildDisposition {
-    let native = stage_disposition(work_dir, stage_id);
-    if let NativeDisposition::Unverified(reason) = native {
-        return ChildDisposition::Unknown(reason);
-    }
-    let index = match replay(work_dir) {
-        Ok(index) => index,
-        Err(error) => return ChildDisposition::Unknown(error.to_string()),
-    };
-    match index.session_child_disposition(stage_id, session_id) {
-        ChildDisposition::NoChildren
-            if matches!(native, NativeDisposition::Active(_))
-                || claude_start_running(
-                    &index,
-                    work_dir,
-                    stage_id,
-                    session_id,
-                    Utc::now(),
-                    unpaired_start_bound(work_dir, stage_id),
-                ) =>
-        {
-            ChildDisposition::Active
-        }
-        journal => journal,
     }
 }
 

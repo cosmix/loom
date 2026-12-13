@@ -126,6 +126,7 @@ fn completion_evidence_fixture(exact_command: &str) -> CompletionAttemptEvidence
             criteria: vec![CriterionResult {
                 id: "acceptance".to_string(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "confined_v1".to_string(),
             environment: Vec::new(),

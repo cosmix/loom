@@ -10,6 +10,7 @@ use super::implementers::Implementers;
 use super::merge_block::MergeRecord;
 use super::persisted::deserialize_persisted_reasoning_effort;
 use super::phases::PhaseSpan;
+use super::retry_bounds::RetryBounds;
 use super::sandbox_config::StageSandboxConfig;
 use super::verification_status::VerificationStatus;
 use super::{
@@ -170,6 +171,9 @@ pub struct Stage {
     /// Adjudication counters; see [`DisputeTally`].
     #[serde(flatten)]
     pub tally: DisputeTally,
+    /// Failed runs and the last operator release of the stage's retry limits.
+    #[serde(flatten)]
+    pub retry: RetryBounds,
     /// Times the daemon has recovered this stage from a stalled session — a
     /// live agent whose heartbeat went silent far past its response budget.
     /// Bounds that recovery so a stage that stalls every attempt is handed to

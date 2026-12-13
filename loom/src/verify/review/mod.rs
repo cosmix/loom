@@ -6,6 +6,7 @@
 //! current and every finding is closed.
 
 mod base_move;
+pub mod churn;
 pub mod fingerprint;
 mod frozen_cover;
 pub mod gate;

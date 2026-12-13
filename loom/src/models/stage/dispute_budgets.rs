@@ -1,7 +1,5 @@
-//! Per-kind dispute budgets (DESIGN D15): each kind of dispute a stage files
-//! draws on its own counter, and a stage may file at most
-//! [`MAX_DISPUTES_PER_KIND`] of each. An exhausted budget escalates the stage
-//! to `NeedsHumanReview` instead of filing.
+//! Each kind has its own budget. Agent filings also share a stage budget.
+//! The daemon's freeze refusals draw only on their own budget.
 //!
 //! The filed counters only ever grow: the stale-verdict guard compares them.
 //! Approving a review releases the budgets by moving [`ApprovalBaseline`], and
@@ -12,9 +10,17 @@ use serde::{Deserialize, Serialize};
 use super::Stage;
 use crate::models::dispute::{CriterionField, DisputeKind};
 
-/// Disputes of one kind a single stage may file before further ones are
-/// refused.
+/// Disputes allowed per kind since approval.
 pub const MAX_DISPUTES_PER_KIND: u32 = 3;
+
+/// Agent-filed disputes allowed across all kinds since approval.
+pub const MAX_DISPUTES_PER_STAGE: u32 = 6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exhaustion {
+    Kind { spent: u32 },
+    Stage { spent: u32 },
+}
 
 /// The counts a stage had when its review was last approved; each budget is
 /// charged only for what came after.
@@ -70,22 +76,14 @@ pub struct DisputeTally {
 }
 
 impl Stage {
-    /// Maximum number of criterion disputes a stage may file before further
-    /// dispute requests are refused. See `dispute_budget_exhausted`.
-    pub fn max_disputes_per_stage(&self) -> u32 {
-        MAX_DISPUTES_PER_KIND
-    }
-
     /// Criterion disputes charged against the budget: [`spent`] for that kind.
     pub fn criterion_disputes_spent(&self) -> u32 {
-        let kind = DisputeKind::criterion(CriterionField::default(), Vec::new());
-        spent(self, &kind)
+        spent(self, &criterion())
     }
 
-    /// True when [`Stage::criterion_disputes_spent`] has reached
-    /// `max_disputes_per_stage`.
+    /// True when either budget prevents another criterion dispute.
     pub fn dispute_budget_exhausted(&self) -> bool {
-        self.criterion_disputes_spent() >= self.max_disputes_per_stage()
+        criterion_exhaustion(self).is_some()
     }
 }
 
@@ -101,10 +99,8 @@ pub fn filed(stage: &Stage, kind: &DisputeKind) -> u32 {
     }
 }
 
-/// Disputes of every kind the stage has filed. Each filing spends exactly one
-/// counter, so while the stage adjudicates this is the one-based number of
-/// its latest dispute; `dispute_count` alone counts criterion disputes
-/// only and stays 0 for a plan v2 stage's other kinds.
+/// One-based number of the latest filing, including freeze refusals and
+/// filings before approval. `dispute_count` alone counts only criteria.
 pub fn filed_total(stage: &Stage) -> u32 {
     [
         stage.dispute_count,
@@ -132,10 +128,82 @@ pub fn spent(stage: &Stage, kind: &DisputeKind) -> u32 {
     filed(stage, kind).saturating_sub(baseline)
 }
 
-/// True when [`MAX_DISPUTES_PER_KIND`] disputes of `kind`'s kind are
-/// [`spent`].
+fn criterion() -> DisputeKind {
+    DisputeKind::criterion(CriterionField::default(), Vec::new())
+}
+
+fn agent_kinds() -> [DisputeKind; 5] {
+    [
+        criterion(),
+        DisputeKind::Findings {
+            finding_ids: Vec::new(),
+            evidence: Vec::new(),
+        },
+        DisputeKind::Contract {
+            contract_ids: Vec::new(),
+            replacements: Vec::new(),
+        },
+        DisputeKind::Integrity {
+            event_ids: Vec::new(),
+            evidence: Vec::new(),
+        },
+        DisputeKind::ImpactTests {
+            test_ids: Vec::new(),
+            evidence: Vec::new(),
+        },
+    ]
+}
+
+/// Agent filings charged since the last approval.
+pub fn spent_total(stage: &Stage) -> u32 {
+    agent_kinds()
+        .iter()
+        .map(|kind| spent(stage, kind))
+        .fold(0, u32::saturating_add)
+}
+
+/// Prefer the kind's own limit when both limits apply.
+pub fn exhaustion(stage: &Stage, kind: &DisputeKind) -> Option<Exhaustion> {
+    let spent = spent(stage, kind);
+    if spent >= MAX_DISPUTES_PER_KIND {
+        return Some(Exhaustion::Kind { spent });
+    }
+    if matches!(kind, DisputeKind::FreezeRefusal { .. }) {
+        return None;
+    }
+    let spent = spent_total(stage);
+    (spent >= MAX_DISPUTES_PER_STAGE).then_some(Exhaustion::Stage { spent })
+}
+
+pub fn criterion_exhaustion(stage: &Stage) -> Option<Exhaustion> {
+    exhaustion(stage, &criterion())
+}
+
 pub fn exhausted(stage: &Stage, kind: &DisputeKind) -> bool {
-    spent(stage, kind) >= MAX_DISPUTES_PER_KIND
+    exhaustion(stage, kind).is_some()
+}
+
+pub fn dispute_budget_line(stage: &Stage, kind: &DisputeKind) -> String {
+    format!(
+        "Dispute budget: {} of {MAX_DISPUTES_PER_STAGE} agent-filed disputes used for this stage, \
+         {} of {MAX_DISPUTES_PER_KIND} {} disputes; a filing past either limit parks the stage \
+         for an operator.",
+        spent_total(stage),
+        spent(stage, kind),
+        kind.name()
+    )
+}
+
+pub(crate) fn stage_budget_messages(id: &str, spent: u32) -> (String, String) {
+    let max = MAX_DISPUTES_PER_STAGE;
+    let reason = format!(
+        "Dispute budget exhausted ({spent} of {max} agent-filed disputes across all kinds); \
+         decide with loom stage human-review {id} (approve releases every dispute budget)"
+    );
+    let refusal = format!(
+        "Dispute budget exhausted ({spent} agent-filed disputes across all kinds; max is {max} per stage)."
+    );
+    (reason, refusal)
 }
 
 /// Release every budget: each kind's baseline becomes what the stage has filed,
@@ -170,23 +238,18 @@ pub fn spend(stage: &mut Stage, kind: &DisputeKind) {
 mod tests {
     use super::*;
 
-    fn contract() -> DisputeKind {
-        DisputeKind::Contract {
-            contract_ids: vec!["rejects-x".to_string()],
-            replacements: Vec::new(),
-        }
-    }
+    const KIND_LIMIT: Option<Exhaustion> = Some(Exhaustion::Kind { spent: 3 });
 
     #[test]
-    fn each_kind_spends_only_its_own_budget() {
+    fn a_spent_kind_leaves_other_kinds_available() {
         let mut stage = Stage::default();
+        let [criterion, _, contract, _, _] = agent_kinds();
         for _ in 0..MAX_DISPUTES_PER_KIND {
-            assert!(!exhausted(&stage, &contract()));
-            spend(&mut stage, &contract());
+            assert!(!exhausted(&stage, &contract));
+            spend(&mut stage, &contract);
         }
-        assert!(exhausted(&stage, &contract()));
+        assert_eq!(exhaustion(&stage, &contract), KIND_LIMIT);
         assert_eq!(stage.tally.contract_disputes, MAX_DISPUTES_PER_KIND);
-        let criterion = DisputeKind::criterion(CriterionField::Acceptance, vec![0]);
         assert!(!exhausted(&stage, &criterion));
         assert!(!stage.dispute_budget_exhausted());
         assert_eq!(
@@ -196,25 +259,64 @@ mod tests {
     }
 
     #[test]
-    fn a_freeze_refusal_spends_its_own_counter() {
+    fn only_agent_filings_share_the_stage_budget() {
         let mut stage = Stage::default();
-        let refusal = DisputeKind::FreezeRefusal {
-            problems: vec!["x".to_string()],
-        };
+        let [criterion, findings, contract, _, impact] = agent_kinds();
+        let refusal = DisputeKind::FreezeRefusal { problems: vec![] };
         spend(&mut stage, &refusal);
         assert_eq!(filed(&stage, &refusal), 1);
         assert_eq!(stage.tally.freeze_refusal_disputes, 1);
         assert_eq!((stage.dispute_count, stage.tally.contract_disputes), (0, 0));
+        for kind in [&criterion, &findings, &contract, &criterion, &findings] {
+            spend(&mut stage, kind);
+        }
+        assert_eq!(stage.dispute_count, 2);
+        assert!(!exhausted(&stage, &impact));
+        let mut five = stage.clone();
+        spend(&mut five, &refusal);
+        spend(&mut five, &refusal);
+        assert_eq!(spent_total(&five), 5);
+        assert!(!exhausted(&five, &impact));
+        assert!(!five.dispute_budget_exhausted());
+
+        spend(&mut stage, &contract);
+        let stage_limit = Some(Exhaustion::Stage { spent: 6 });
+        for kind in agent_kinds() {
+            assert_eq!(exhaustion(&stage, &kind), stage_limit);
+        }
+        assert!(stage.dispute_budget_exhausted());
+        assert!(!exhausted(&stage, &refusal));
+        spend(&mut stage, &refusal);
+        spend(&mut stage, &refusal);
+        assert_eq!(exhaustion(&stage, &refusal), KIND_LIMIT);
+        record_approval(&mut stage, 0);
+        assert_eq!(filed_total(&stage), 9);
+        assert_eq!(spent_total(&stage), 0);
+        assert!(!stage.dispute_budget_exhausted());
+        assert!(!exhausted(&stage, &refusal));
     }
 
     #[test]
-    fn a_criterion_dispute_spends_the_dispute_count() {
+    fn budget_texts_report_actual_spending_even_above_the_cap() {
         let mut stage = Stage::default();
-        spend(
-            &mut stage,
-            &DisputeKind::criterion(CriterionField::Acceptance, vec![1]),
-        );
-        assert_eq!(stage.dispute_count, 1);
+        let [_, _, _, _, impact] = agent_kinds();
+        stage.tally.finding_disputes = 2;
+        stage.tally.integrity_disputes = 3;
+        stage.tally.impact_disputes = 4;
+        stage.tally.approved.impact = 2;
+        let Some(Exhaustion::Stage { spent }) = exhaustion(&stage, &impact) else {
+            panic!("expected stage exhaustion");
+        };
+        let (reason, refusal) = stage_budget_messages("build", spent);
+        let review = "Dispute budget exhausted (7 of 6 agent-filed disputes across all kinds); \
+                      decide with loom stage human-review build (approve releases every dispute budget)";
+        let message = "Dispute budget exhausted (7 agent-filed disputes across all kinds; \
+                       max is 6 per stage).";
+        let line = "Dispute budget: 7 of 6 agent-filed disputes used for this stage, 2 of 3 \
+                    impact-tests disputes; a filing past either limit parks the stage for an operator.";
+        assert_eq!(reason, review);
+        assert_eq!(refusal, message);
+        assert_eq!(dispute_budget_line(&stage, &impact), line);
     }
 
     #[test]
@@ -233,41 +335,22 @@ mod tests {
         assert_eq!(stage.tally, DisputeTally::default());
     }
 
-    fn every_kind() -> [DisputeKind; 6] {
-        [
-            DisputeKind::criterion(CriterionField::Acceptance, vec![0]),
-            DisputeKind::Findings {
-                finding_ids: Vec::new(),
-                evidence: Vec::new(),
-            },
-            contract(),
-            DisputeKind::Integrity {
-                event_ids: Vec::new(),
-                evidence: Vec::new(),
-            },
-            DisputeKind::ImpactTests {
-                test_ids: Vec::new(),
-                evidence: Vec::new(),
-            },
-            DisputeKind::FreezeRefusal {
-                problems: Vec::new(),
-            },
-        ]
-    }
-
     #[test]
     fn approval_releases_each_kind_once_and_keeps_the_filed_counts() {
         let mut stage = Stage::default();
-        for kind in every_kind() {
+        let refusal = DisputeKind::FreezeRefusal { problems: vec![] };
+        let kinds = agent_kinds().into_iter().chain([refusal]);
+        for kind in kinds.clone() {
             for _ in 0..MAX_DISPUTES_PER_KIND {
                 spend(&mut stage, &kind);
             }
         }
+        assert_eq!(criterion_exhaustion(&stage), KIND_LIMIT);
         record_approval(&mut stage, 2);
         assert_eq!(stage.tally.approved.amendments, 2);
         assert!(!stage.dispute_budget_exhausted());
-        for kind in every_kind() {
-            assert!(!exhausted(&stage, &kind), "{}", kind.name());
+        for kind in kinds {
+            let mut stage = stage.clone();
             assert_eq!(filed(&stage, &kind), MAX_DISPUTES_PER_KIND);
             for _ in 0..MAX_DISPUTES_PER_KIND {
                 assert!(!exhausted(&stage, &kind), "{}", kind.name());
@@ -281,7 +364,7 @@ mod tests {
     fn spent_saturates_when_a_baseline_exceeds_the_count() {
         let mut stage = Stage::default();
         stage.tally.approved.contract = 2;
-        assert_eq!(spent(&stage, &contract()), 0);
+        assert_eq!(spent_total(&stage), 0);
     }
 
     /// `#[serde(flatten)]` must keep each tally counter a top-level key of the

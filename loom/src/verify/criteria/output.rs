@@ -72,6 +72,18 @@ pub(crate) fn format_criterion_result(
     lines.join("\n")
 }
 
+/// Return the part of a criterion summary before its captured output headers.
+pub fn summary_head(summary: &str) -> &str {
+    let mut offset = 0;
+    for line in summary.split_inclusive('\n') {
+        if line.starts_with("    stderr") || line.starts_with("    stdout") {
+            return summary[..offset].trim_end();
+        }
+        offset += line.len();
+    }
+    summary
+}
+
 /// The line naming how the process ended.
 fn exit_code_line(exit_code: Option<i32>) -> String {
     match exit_code {
@@ -171,6 +183,19 @@ fn tail_block(stream: &str, text: &str) -> Option<String> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn summary_head_keeps_the_diagnostic_before_either_output_stream() {
+        let head = "  ✗ FAILED [criterion 0]: test\r\n    exit code: 1";
+        for header in [
+            "    stderr (last 20 lines, 3 earlier omitted):",
+            "    stdout:",
+        ] {
+            let summary = format!("{head}\r\n{header}\r\n      captured output");
+            assert_eq!(summary_head(&summary), head);
+        }
+        assert_eq!(summary_head(head), head);
+    }
 
     fn result(
         success: bool,

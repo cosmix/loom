@@ -9,6 +9,10 @@ pub enum CompletionEscalation {
     Repeated,
     IdleBudgetExpired,
     CapacityExhausted,
+    /// The stage failed-run counter is spent.
+    NoProgress,
+    /// Four counted full-change review rounds still leave a finding open.
+    ReviewNoProgress,
 }
 
 /// Events detected by the monitor

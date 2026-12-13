@@ -1,6 +1,59 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{next_step, queued_report, relayed_next_step};
+use serial_test::serial;
+
+use super::{budget_note, next_step, queued_report, relayed_next_step, Filing};
+use crate::fs::stage_store::save_stage;
+use crate::fs::work_dir::WorkDir;
+use crate::models::dispute::DisputeKind;
+use crate::models::stage::Stage;
+
+/// Restores the process-global cwd on drop.
+struct CwdGuard(PathBuf);
+
+impl Drop for CwdGuard {
+    fn drop(&mut self) {
+        std::env::set_current_dir(&self.0).unwrap();
+    }
+}
+
+#[test]
+#[serial]
+fn the_budget_note_reads_the_stage_on_disk() {
+    let project = tempfile::TempDir::new().unwrap();
+    let work_dir = WorkDir::new(project.path()).unwrap();
+    work_dir.initialize().unwrap();
+    let mut stage = Stage {
+        id: "s1".to_string(),
+        dispute_count: 1,
+        ..Stage::default()
+    };
+    stage.tally.contract_disputes = 2;
+    save_stage(&stage, work_dir.root()).unwrap();
+    let _cwd = CwdGuard(std::env::current_dir().unwrap());
+    std::env::set_current_dir(project.path()).unwrap();
+    let kind = DisputeKind::Contract {
+        contract_ids: Vec::new(),
+        replacements: Vec::new(),
+    };
+
+    assert_eq!(
+        budget_note("s1", &kind, Filing::Filed).as_deref(),
+        Some(
+            "Dispute budget: 3 of 6 agent-filed disputes used for this stage, 2 of 3 contract \
+             disputes; a filing past either limit parks the stage for an operator."
+        )
+    );
+    assert_eq!(
+        budget_note("s1", &kind, Filing::Unfiled).as_deref(),
+        Some(
+            "Dispute budget: 4 of 6 agent-filed disputes used for this stage, 3 of 3 contract \
+             disputes; a filing past either limit parks the stage for an operator."
+        ),
+        "a relayed or queued filing is counted before the daemon files it"
+    );
+    assert_eq!(budget_note("missing", &kind, Filing::Filed), None);
+}
 
 #[test]
 fn next_step_sends_the_session_to_the_verdict_wait() {

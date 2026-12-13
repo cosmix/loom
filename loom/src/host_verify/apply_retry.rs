@@ -7,9 +7,11 @@ use std::path::Path;
 use anyhow::{ensure, Context, Result};
 
 use super::apply::{apply_finished, APPLIED_MARKER};
-use super::{bounded_detail, store, verdict_complete, JobKind, JobRecord};
+use super::freeze_refuse::NEWER_REFUSAL;
+use super::{bounded_detail, freeze, store, verdict_complete, JobKind, JobRecord};
 use crate::fs::session_files::load_session_exact;
 use crate::fs::stage_store::load_stage;
+use crate::models::dispute::strip_control;
 use crate::models::session::SessionType;
 use crate::models::stage::StageStatus;
 use crate::stage_service::ownership::owns_stage_as;
@@ -20,6 +22,8 @@ use crate::verify::contracts::store::load_freeze;
 
 const MAX_APPLY_ATTEMPTS: u32 = 10;
 const ATTEMPTS_FILE: &str = "apply-attempts";
+const MAX_GIVE_UP_ATTEMPTS: u32 = 5;
+const GIVE_UP_ATTEMPTS_FILE: &str = "give-up-attempts";
 
 /// Every retained terminal job without an `applied` marker. Job copies
 /// survive both a later submission and a daemon restart.
@@ -94,18 +98,12 @@ fn try_apply(work_dir: &Path, record: &JobRecord) -> Result<()> {
     if store::load_job_file(work_dir, &record.stage_id, &record.id, APPLIED_MARKER)?.is_some() {
         return Ok(());
     }
-    let attempts = load_attempts(work_dir, record)?;
+    let attempts = load_attempts(work_dir, record, ATTEMPTS_FILE, MAX_APPLY_ATTEMPTS)?;
     if attempts == MAX_APPLY_ATTEMPTS {
         return give_up(work_dir, record, "application retries were exhausted");
     }
     let next = attempts + 1;
-    store::save_job_file(
-        work_dir,
-        &record.stage_id,
-        &record.id,
-        ATTEMPTS_FILE,
-        next.to_string().as_bytes(),
-    )?;
+    save_attempts(work_dir, record, ATTEMPTS_FILE, next)?;
     match apply_finished(work_dir, record) {
         Ok(applied) => tracing::info!(stage = %record.stage_id, job = %record.id,
             applied = ?applied, "host job applied"),
@@ -117,44 +115,108 @@ fn try_apply(work_dir: &Path, record: &JobRecord) -> Result<()> {
     Ok(())
 }
 
-fn load_attempts(work_dir: &Path, record: &JobRecord) -> Result<u32> {
-    let Some(bytes) = store::load_job_file(work_dir, &record.stage_id, &record.id, ATTEMPTS_FILE)?
-    else {
+fn load_attempts(work_dir: &Path, record: &JobRecord, file: &str, cap: u32) -> Result<u32> {
+    let Some(bytes) = store::load_job_file(work_dir, &record.stage_id, &record.id, file)? else {
         return Ok(0);
     };
-    let text = std::str::from_utf8(&bytes).context("invalid apply attempt count")?;
-    let attempts: u32 = text.parse().context("invalid apply attempt count")?;
-    ensure!(
-        attempts <= MAX_APPLY_ATTEMPTS,
-        "apply attempt count exceeds cap"
-    );
+    let invalid = || format!("invalid attempt count in {file}");
+    let text = std::str::from_utf8(&bytes).with_context(invalid)?;
+    let attempts: u32 = text.parse().with_context(invalid)?;
+    ensure!(attempts <= cap, "attempt count in {file} exceeds cap");
     Ok(attempts)
 }
 
+fn save_attempts(work_dir: &Path, record: &JobRecord, file: &str, count: u32) -> Result<()> {
+    store::save_job_file(
+        work_dir,
+        &record.stage_id,
+        &record.id,
+        file,
+        count.to_string().as_bytes(),
+    )
+}
+
+/// VerdictComplete retries every tick because `verdict_complete::give_up`
+/// alone calls `hand_back_held_stage` for this job. Dropping the job would
+/// leave the stage held. Revisit if the hand-back gets an owner of its own.
 fn give_up(work_dir: &Path, record: &JobRecord, reason: &str) -> Result<()> {
     tracing::error!(stage = %record.stage_id, job = %record.id, reason,
         "host job could not be applied after {MAX_APPLY_ATTEMPTS} attempts");
-    if record.kind == JobKind::Freeze {
-        record_freeze_failure(work_dir, record, reason)?;
-    }
     if record.kind == JobKind::VerdictComplete {
         verdict_complete::give_up(work_dir, record, reason)?;
     }
-    let marker = bounded_detail(&format!("apply failed: {}", run_output_line(reason)));
+    let note = if record.kind == JobKind::Freeze {
+        freeze_give_up_note(work_dir, record, reason)?
+    } else {
+        format!("apply failed: {}", run_output_line(reason))
+    };
     store::save_job_file(
         work_dir,
         &record.stage_id,
         &record.id,
         APPLIED_MARKER,
-        marker.as_bytes(),
+        bounded_detail(&note).as_bytes(),
     )
+}
+
+/// A superseded job leaves the newer refusal in charge.
+/// For `NotOwner`, the `ContractSessionEnded` handler in
+/// `orchestrator/core/event_handler/contract_phase.rs` charges a fresh writer
+/// with `charge_contract_respawn` or parks the stage with `request_contract_review`
+/// at `MAX_CONTRACT_RESPAWNS`.
+/// For `NotRunning`, the new status governs, set by the operator through
+/// `loom stage human-review` or by the daemon's requeue.
+/// For `AlreadyFrozen`, `load_freeze` in `orchestrator/core/stage_spawn.rs`
+/// selects the implementer from the freeze on record.
+pub(super) enum FreezeGiveUp {
+    Filed(String),
+    Superseded,
+    NotOwner,
+    NotRunning,
+    AlreadyFrozen,
+}
+
+fn freeze_give_up_note(work_dir: &Path, record: &JobRecord, reason: &str) -> Result<String> {
+    let attempts = load_attempts(
+        work_dir,
+        record,
+        GIVE_UP_ATTEMPTS_FILE,
+        MAX_GIVE_UP_ATTEMPTS,
+    )?;
+    let failed = |error: &str| {
+        format!(
+            "apply failed: {}; the refusal could not be recorded: {error}",
+            run_output_line(reason)
+        )
+    };
+    // The fifth failure may be durable even if saving its marker failed.
+    if attempts == MAX_GIVE_UP_ATTEMPTS {
+        return Ok(failed("refusal retries were exhausted"));
+    }
+    match record_freeze_failure(work_dir, record, reason) {
+        Ok(FreezeGiveUp::Filed(detail)) => Ok(freeze::refused_note(&detail)),
+        Ok(FreezeGiveUp::Superseded) => Ok(NEWER_REFUSAL.to_string()),
+        Ok(FreezeGiveUp::NotOwner) => Ok(freeze::WRITER_GONE.to_string()),
+        Ok(FreezeGiveUp::NotRunning) => Ok("the stage is no longer executing".to_string()),
+        Ok(FreezeGiveUp::AlreadyFrozen) => Ok(freeze::ALREADY_FROZEN.to_string()),
+        Err(error) => {
+            let next = attempts + 1;
+            save_attempts(work_dir, record, GIVE_UP_ATTEMPTS_FILE, next)?;
+            if next < MAX_GIVE_UP_ATTEMPTS {
+                return Err(error);
+            }
+            let message = error.to_string();
+            let line = message.lines().next().unwrap_or_default();
+            Ok(failed(&strip_control(line, &[])))
+        }
+    }
 }
 
 pub(super) fn record_freeze_failure(
     work_dir: &Path,
     record: &JobRecord,
     reason: &str,
-) -> Result<()> {
+) -> Result<FreezeGiveUp> {
     let stage = load_stage(&record.stage_id, work_dir)?;
     let session = load_session_exact(work_dir, &record.session_id)?;
     let owns = session.is_some_and(|session| {
@@ -170,14 +232,20 @@ pub(super) fn record_freeze_failure(
         stage.status,
         StageStatus::Executing | StageStatus::WaitingForInput
     );
-    if !owns || !running || load_freeze(work_dir, &record.stage_id)?.is_some() {
-        return Ok(());
+    if !owns {
+        return Ok(FreezeGiveUp::NotOwner);
+    }
+    if !running {
+        return Ok(FreezeGiveUp::NotRunning);
+    }
+    if load_freeze(work_dir, &record.stage_id)?.is_some() {
+        return Ok(FreezeGiveUp::AlreadyFrozen);
     }
     let detail = format!(
         "{INFRASTRUCTURE_PREFIX}the contract run could not be applied: {}",
         run_output_line(reason)
     );
-    record_job_refusal(
+    let filed = record_job_refusal(
         work_dir,
         &record.stage_id,
         &record.session_id,
@@ -187,5 +255,9 @@ pub(super) fn record_freeze_failure(
         },
         &problem_lines(&detail),
     )?;
-    Ok(())
+    if filed {
+        Ok(FreezeGiveUp::Filed(detail))
+    } else {
+        Ok(FreezeGiveUp::Superseded)
+    }
 }

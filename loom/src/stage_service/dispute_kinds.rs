@@ -19,8 +19,8 @@
 //!    writes, `verify::impact_tests::observed`). The evidence `request.md`
 //!    records is the daemon's own copy of those ids, never the client's. A
 //!    freeze refusal names an unfrozen contract phase instead;
-//! 4. the kind's budget (`models::stage::dispute_budgets`); an exhausted one
-//!    escalates the stage to NeedsHumanReview and files nothing.
+//! 4. the kind and stage budgets. An exhausted agent budget escalates
+//!    the stage to NeedsHumanReview and files nothing.
 //!
 //! The reason is the agent's own text, kept to `DISPUTE_REASON_MAX_BYTES`.
 //!
@@ -35,7 +35,7 @@ use std::path::Path;
 mod admission;
 
 use super::contracts::refused;
-use super::dispute::{clear_previous_round_feedback, transition_refusal};
+use super::dispute::{clear_previous_round_feedback, refuse_for_review, transition_refusal};
 use super::dispute_store::{
     escalate_to_human_review, file_under_stage_lock, lock_stage_disputes, Publication,
 };
@@ -43,7 +43,7 @@ use super::Response;
 use crate::context::untrusted::inline_safe;
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, DisputeKind, DISPUTE_REASON_MAX_BYTES};
-use crate::models::stage::dispute_budgets::{self, MAX_DISPUTES_PER_KIND};
+use crate::models::stage::dispute_budgets::{self, Exhaustion, MAX_DISPUTES_PER_KIND};
 use crate::models::stage::{Stage, StageStatus};
 use admission::{confirm, Admission};
 
@@ -248,8 +248,8 @@ fn file_on_locked_stage(
         Admission::Accepted(kind) => kind,
         Admission::Rejected(reason) => return Ok(refused(reason)),
     };
-    if dispute_budgets::exhausted(stage, &kind) {
-        return Ok(exhausted_response(stage, &kind));
+    if let Some(limit) = dispute_budgets::exhaustion(stage, &kind) {
+        return Ok(exhausted_response(stage, &kind, limit));
     }
     let reason = filing.reason;
     if let Some(refusal) = transition_refusal(stage, &reason) {
@@ -278,30 +278,29 @@ fn file_on_locked_stage(
 /// The refusal for a spent budget. A freeze refusal only refuses: escalating
 /// here would leave the contract writer alive, so the caller retires it, then
 /// calls `escalate_freeze_refusal`.
-fn exhausted_response(stage: &mut Stage, kind: &DisputeKind) -> Response {
+fn exhausted_response(stage: &mut Stage, kind: &DisputeKind, limit: Exhaustion) -> Response {
     if matches!(kind, DisputeKind::FreezeRefusal { .. }) {
         return refused(format!(
             "the freeze-refusal budget of stage '{}' is spent; escalate it instead",
             stage.id
         ));
     }
-    escalate_exhausted(stage, kind)
+    escalate_exhausted(stage, kind, limit)
 }
 
 /// Escalate to NeedsHumanReview and refuse, as the criterion path does when
 /// its budget is spent.
-fn escalate_exhausted(stage: &mut Stage, kind: &DisputeKind) -> Response {
+fn escalate_exhausted(stage: &mut Stage, kind: &DisputeKind, limit: Exhaustion) -> Response {
     let name = kind.name();
-    let count = dispute_budgets::spent(stage, kind);
-    let reason = format!(
-        "Dispute budget exhausted ({count} of {MAX_DISPUTES_PER_KIND} {name} disputes filed)"
-    );
-    if let Err(error) = stage.try_request_human_review(reason) {
-        tracing::warn!(stage = %stage.id, %error, "dispute budget exhausted but stage could not be escalated");
-    }
-    refused(format!(
-        "Dispute budget exhausted ({count} {name} disputes filed; max is {MAX_DISPUTES_PER_KIND})."
-    ))
+    let max = MAX_DISPUTES_PER_KIND;
+    let (reason, message) = match limit {
+        Exhaustion::Kind { spent } => (
+            format!("Dispute budget exhausted ({spent} of {max} {name} disputes filed)"),
+            format!("Dispute budget exhausted ({spent} {name} disputes filed; max is {max})."),
+        ),
+        Exhaustion::Stage { spent } => dispute_budgets::stage_budget_messages(&stage.id, spent),
+    };
+    refuse_for_review(stage, reason, message)
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 
 use super::digest::{head, knowledge_tree_digest, tree_digest};
 use super::store::{load_result, read_progress};
@@ -58,6 +58,13 @@ pub struct WaitSite<'a> {
     pub budget: Duration,
 }
 
+/// Job timestamps observed when the wait budget ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSince {
+    pub queued_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WaitOutcome {
     Requested {
@@ -67,6 +74,7 @@ pub enum WaitOutcome {
     Pending {
         done: usize,
         logs: Vec<PathBuf>,
+        since: Option<PendingSince>,
     },
     Finished(Box<JobRecord>, Option<JobResult>),
     Refused(String),
@@ -324,8 +332,8 @@ fn follow(site: &WaitSite<'_>, state: &RequestState) -> Result<WaitOutcome> {
     loop {
         match poll(site, state)? {
             Poll::Decided(outcome) => return Ok(*outcome),
-            Poll::Waiting { done, logs } if Instant::now() >= end => {
-                return Ok(WaitOutcome::Pending { done, logs });
+            Poll::Waiting { done, logs, since } if Instant::now() >= end => {
+                return Ok(WaitOutcome::Pending { done, logs, since });
             }
             Poll::Waiting { .. } => {
                 std::thread::sleep(POLL.min(end.saturating_duration_since(Instant::now())));
@@ -336,7 +344,11 @@ fn follow(site: &WaitSite<'_>, state: &RequestState) -> Result<WaitOutcome> {
 
 enum Poll {
     Decided(Box<WaitOutcome>),
-    Waiting { done: usize, logs: Vec<PathBuf> },
+    Waiting {
+        done: usize,
+        logs: Vec<PathBuf>,
+        since: Option<PendingSince>,
+    },
 }
 
 fn poll(site: &WaitSite<'_>, state: &RequestState) -> Result<Poll> {
@@ -356,6 +368,7 @@ fn poll(site: &WaitSite<'_>, state: &RequestState) -> Result<Poll> {
             Poll::Waiting {
                 done: 0,
                 logs: Vec::new(),
+                since: None,
             }
         });
     };
@@ -363,7 +376,11 @@ fn poll(site: &WaitSite<'_>, state: &RequestState) -> Result<Poll> {
         let outcomes = read_progress(site.work_dir, site.stage_id, &record.id)?;
         let logs = unfinished_log_paths(site.work_dir, site.stage_id, &record.id, &outcomes);
         let done = outcomes.len();
-        return Ok(Poll::Waiting { done, logs });
+        let since = Some(PendingSince {
+            queued_at: record.queued_at,
+            started_at: record.started_at,
+        });
+        return Ok(Poll::Waiting { done, logs, since });
     }
     let result = load_result(site.work_dir, site.stage_id, &record.id)?;
     Ok(Poll::Decided(Box::new(WaitOutcome::Finished(

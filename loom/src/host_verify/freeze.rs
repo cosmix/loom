@@ -8,22 +8,16 @@
 //! checks the binding again: anything that moved during the run is an error.
 //! A passing run leaves `contract-reports.json` in its job directory.
 //!
-//! The job and its application overlay the stage's contracts with the
-//! writer's saved choices (`choices::load_effective_stage`), so the contracts
-//! run, bound and frozen are the ones the writer chose. The job checks its
-//! policy binding on the stage record before the overlay, as the runner
-//! computed it.
+//! The job checks the runner's policy binding on the stage record before
+//! overlaying the writer's saved choices. The run, binding and freeze all
+//! use those choices (`choices::load_effective_stage`).
 //!
-//! Applying the job freezes the contracts from those reports only while the
-//! binding still holds. The writer's freeze command waits for the job and its
-//! application: a failed job whose only red outcome is the static gate is
-//! returned to the waiting writer (`refuse_failed`), and so is a run
-//! interrupted or stopped by the daemon (`return_infrastructure`), until the
-//! session's third such refusal. Any other refusal is recorded for the tick
-//! step to file as a `freeze-refusal` dispute. A run interrupted or stopped by
-//! the daemon, or whose reports or binding cannot be read, is no one's fault,
-//! and its first problem says so (`INFRASTRUCTURE_PREFIX`). Any other cancel,
-//! and a stage already frozen, record nothing.
+//! Application freezes only while the binding holds. Static-only failures
+//! and interrupted or daemon-stopped runs go back to the waiting writer
+//! until the session's third such refusal. The tick files other refusals as
+//! `freeze-refusal` disputes. Interruptions, daemon stops and unreadable
+//! reports or bindings carry `INFRASTRUCTURE_PREFIX`. Other cancellations
+//! and already frozen stages record nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -66,6 +60,14 @@ use format::{outcome, verdict_line};
 
 /// The job file a passing run leaves for its application.
 pub(crate) const REPORTS_FILE: &str = "contract-reports.json";
+/// Prefix the waiting contract writer uses to recognize a refusal.
+pub const FREEZE_REFUSED_NOTE: &str = "refused the contract run";
+pub(super) const ALREADY_FROZEN: &str = "already frozen";
+pub(super) const WRITER_GONE: &str = "contract writer no longer owns the stage";
+
+pub(super) fn refused_note(detail: &str) -> String {
+    format!("{FREEZE_REFUSED_NOTE}: {detail}")
+}
 
 /// One file the run hashed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,13 +309,11 @@ fn run_contracts(
     Ok(reports)
 }
 
-/// Apply a finished freeze job: freeze from a passing run whose binding
-/// still holds, record the refusal for anything else that ran, and leave a
-/// cancelled job or a frozen stage alone. `Err` is an I/O failure a later
-/// attempt may not hit, a refusal that could not be recorded included.
+/// Apply a finished freeze job. Retry I/O failures, including failed
+/// refusal writes, on a later tick.
 pub fn apply_freeze_result(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
     if load_freeze(work_dir, &record.stage_id)?.is_some() {
-        return Ok(Applied::Ignored("already frozen".to_string()));
+        return Ok(Applied::Ignored(ALREADY_FROZEN.to_string()));
     }
     match record.state {
         JobState::Passed => apply_passed(work_dir, record),

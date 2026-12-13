@@ -152,9 +152,12 @@ pub(super) fn reset_under_admission(
         "Warning: Bypassing state machine to reset stage to initial state (was: {:?})",
         stage.status
     );
+    // Read outside the stage lock: verdict apply takes the plan-versions lock
+    // before the stage lock.
+    let amendments = crate::plan::amendment::verdicts_charged(work_dir, stage_id)?;
     let _lifecycle = lock_stage_dispute_dir(&work_dir.join("disputes").join(stage_id))?;
     update_stage(stage_id, work_dir, |current| {
-        apply_reset(current);
+        apply_reset(current, amendments);
         Ok(())
     })?;
     close_open_disputes_except_locked(work_dir, stage_id, None)?;

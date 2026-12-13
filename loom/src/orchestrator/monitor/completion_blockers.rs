@@ -8,6 +8,7 @@ use crate::handoff::{current_blocker, load_trusted_session_checkpoint, Completio
 use crate::models::stage::{Stage, StageStatus};
 
 use super::events::{CompletionEscalation, MonitorEvent};
+use super::review_churn_watch::ReviewChurnWatch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Observation {
@@ -17,10 +18,18 @@ struct Observation {
     escalation: Option<CompletionEscalation>,
 }
 
+/// How long an unchanged escalation waits before it is emitted again. The
+/// handler does nothing while a child of the session is active, so one delivery
+/// is not enough; every poll would repeat its reads and warning. Revisit if the
+/// handler starts reporting whether it parked.
+const REDELIVERY_SECS: i64 = 30;
+
 #[derive(Default)]
 pub(crate) struct CompletionBlockerWatch {
-    latch: HashMap<String, Observation>,
+    /// The last emitted observation per stage, and when it was emitted.
+    latch: HashMap<String, (Observation, DateTime<Utc>)>,
     read_errors: HashSet<(String, String)>,
+    review: ReviewChurnWatch,
 }
 
 pub(crate) struct BlockerScan {
@@ -64,27 +73,31 @@ impl CompletionBlockerWatch {
             );
         }
         self.latch.retain(|stage_id, _| retained.contains(stage_id));
+        self.review.retain(&retained);
         scan
     }
 
-    fn scan_stage<F>(
+    fn scan_stage(
         &mut self,
         stage: &Stage,
         work_dir: &Path,
         now: DateTime<Utc>,
-        commit_for: &mut F,
+        commit_for: &mut impl FnMut(&Stage) -> Option<String>,
         scan: &mut BlockerScan,
         retained: &mut HashSet<String>,
-    ) where
-        F: FnMut(&Stage) -> Option<String>,
-    {
-        let Some(session_id) = stage
-            .session
-            .as_deref()
-            .filter(|_| stage.status == StageStatus::Executing)
-        else {
+    ) {
+        if stage.status != StageStatus::Executing {
+            return;
+        }
+        let Some(session_id) = stage.session.as_deref() else {
             return;
         };
+        // Keep cached churn even when there is no checkpoint or blocker.
+        retained.insert(stage.id.clone());
+        if let Some(observation) = self.retry_observation(stage, session_id, work_dir) {
+            self.observe(stage, observation, now, scan);
+            return;
+        }
         let key = (stage.id.clone(), session_id.to_string());
         let checkpoint = match load_trusted_session_checkpoint(&stage.id, session_id, work_dir) {
             Ok(value) => {
@@ -92,7 +105,6 @@ impl CompletionBlockerWatch {
                 value
             }
             Err(error) => {
-                retained.insert(stage.id.clone());
                 if self.read_errors.insert(key) {
                     tracing::warn!(
                         stage_id = %stage.id,
@@ -104,18 +116,73 @@ impl CompletionBlockerWatch {
                 return;
             }
         };
-        let Some(observation) = checkpoint
+        if let Some(observation) = checkpoint
             .as_ref()
             .and_then(|checkpoint| classify(checkpoint, stage, commit_for(stage).as_deref(), now))
-        else {
-            return;
-        };
-        retained.insert(stage.id.clone());
-        scan.owned_stage_ids.insert(stage.id.clone());
-        if self.latch.get(&stage.id) != Some(&observation) {
-            scan.events.push(observation.event(&stage.id));
-            self.latch.insert(stage.id.clone(), observation);
+        {
+            self.observe(stage, observation, now, scan);
+        } else {
+            self.latch.remove(&stage.id);
         }
+    }
+
+    fn retry_observation(
+        &mut self,
+        stage: &Stage,
+        session_id: &str,
+        work_dir: &Path,
+    ) -> Option<Observation> {
+        if stage.retry.failed_runs_exhausted() {
+            return Some(failed_runs_observation(stage, session_id));
+        }
+        if stage.plan_version != 2 {
+            return None;
+        }
+        let churn = self.review.churn(stage, work_dir)?;
+        if !churn.exhausted() {
+            return None;
+        }
+        let last = churn.rounds.last()?;
+        Some(Observation {
+            session_id: session_id.to_string(),
+            fingerprint: format!("review-round-{last}"),
+            repeat_count: churn.counted,
+            escalation: Some(CompletionEscalation::ReviewNoProgress),
+        })
+    }
+
+    /// Emit a changed observation, and an unchanged escalation again after
+    /// [`REDELIVERY_SECS`] for as long as its cause holds.
+    fn observe(
+        &mut self,
+        stage: &Stage,
+        observation: Observation,
+        now: DateTime<Utc>,
+        scan: &mut BlockerScan,
+    ) {
+        scan.owned_stage_ids.insert(stage.id.clone());
+        let delivered = self.latch.get(&stage.id).is_some_and(|(last, at)| {
+            *last == observation
+                && (observation.escalation.is_none()
+                    || now.signed_duration_since(*at).num_seconds() < REDELIVERY_SECS)
+        });
+        if !delivered {
+            scan.events.push(observation.event(&stage.id));
+            self.latch.insert(stage.id.clone(), (observation, now));
+        }
+    }
+}
+
+fn failed_runs_observation(stage: &Stage, session_id: &str) -> Observation {
+    Observation {
+        session_id: session_id.to_string(),
+        fingerprint: stage
+            .retry
+            .failed_runs_fingerprint
+            .clone()
+            .unwrap_or_else(|| "failed-runs".to_string()),
+        repeat_count: stage.retry.failed_runs,
+        escalation: Some(CompletionEscalation::NoProgress),
     }
 }
 
@@ -225,3 +292,7 @@ pub(crate) fn filter_owned_hung_events(
 #[cfg(test)]
 #[path = "completion_blockers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "no_progress_scan_tests.rs"]
+mod no_progress_scan_tests;

@@ -9,6 +9,7 @@ mod merge_block;
 mod methods;
 mod persisted;
 pub mod phases;
+pub mod retry_bounds;
 mod sandbox_config;
 pub(crate) mod shared_fields;
 mod status;
@@ -43,6 +44,7 @@ pub use kinds::{
     SuccessCriteria, WiringTest, ALLOWED_REASONING_EFFORTS,
 };
 pub use merge_block::MergeRecord;
+pub use retry_bounds::{RetryBounds, RunKind, MAX_FAILED_RUNS};
 pub use sandbox_config::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, StageSandboxConfig,
 };

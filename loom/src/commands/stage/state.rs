@@ -333,7 +333,7 @@ pub fn release(stage_id: String) -> Result<()> {
     Ok(())
 }
 
-fn apply_reset(stage: &mut Stage) {
+fn apply_reset(stage: &mut Stage, amendments_charged: u32) {
     // No edge leads to `WaitingForDeps`; the sanctioned reset write archives
     // the failure, review reason, merge block and merge conflict the left
     // status recorded. For an already waiting stage it archives nothing the
@@ -364,6 +364,8 @@ fn apply_reset(stage: &mut Stage) {
     // session it no longer owns is the exact inconsistency this fix exists
     // to eliminate.
     stage.session = None;
+    crate::models::stage::dispute_budgets::record_approval(stage, amendments_charged);
+    stage.release_retry_bounds(chrono::Utc::now());
     stage.updated_at = chrono::Utc::now();
 }
 

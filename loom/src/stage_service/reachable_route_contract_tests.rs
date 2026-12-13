@@ -116,6 +116,7 @@ fn record_failed_attempt(temp: &TempDir, session: &Session, stage: &Stage, resul
                 .map(|id| CriterionResult {
                     id: id.to_string(),
                     passed: false,
+                    held: false,
                 })
                 .collect(),
             environment_policy: "stage-host-allowlist-v2".to_string(),

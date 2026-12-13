@@ -36,6 +36,8 @@ pub struct CriterionResult {
     pub id: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

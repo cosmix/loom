@@ -31,6 +31,7 @@ pub fn review_status(stage_id: String) -> Result<()> {
     println!();
     print_open_findings(&open);
     println!();
+    println!("{}", review_budget_line(&work_dir, &stage)?);
     match current_fingerprint(&work_dir, &stage) {
         Ok((current, note)) => {
             if let Some(note) = note {
@@ -45,6 +46,13 @@ pub fn review_status(stage_id: String) -> Result<()> {
         ),
     }
     Ok(())
+}
+
+/// The review rounds counted since the stage's last release, against the cap.
+fn review_budget_line(work_dir: &Path, stage: &Stage) -> Result<String> {
+    let released_at = stage.retry.review_release_at;
+    let churn = crate::verify::review::churn::load_review_churn(work_dir, &stage.id, released_at)?;
+    Ok(churn.budget_line())
 }
 
 /// The worktree's change fingerprint against the base the review gate uses,
