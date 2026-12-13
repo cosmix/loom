@@ -2,10 +2,12 @@
 //! and the parentheses that hold words. Each attack below runs `git add -A`
 //! under bash; the guard must see it, or refuse the parse.
 
+use super::bash_differential_tests::agrees;
 use super::{parse, ParseError};
 
 /// Whether a guard reading `src` blocks `git add -A`: it sees the command,
-/// or the parse fails, which every guard treats as a block.
+/// or the parse fails, which counts as seen because the guard's entry
+/// decides an unparsed command separately.
 fn sees_git_add(src: &str) -> bool {
     parse(src).map_or(true, |p| {
         p.commands
@@ -140,10 +142,13 @@ fn text_bash_reads_inside_words_opens_no_heredoc_or_comment() {
     for src in [
         "[[ x =~ (a<<E) ]] && echo m\ngit add -A\nE",
         "[[ x =~ (a #) ]] ; git add -A",
-        "cat <<E; [[ x =~ (a\nE\n) ]]\ngit add -A",
     ] {
-        assert_eq!(parse(src), Err(ParseError::Ambiguous), "{src:?}");
+        assert!(sees_git_add(src) && parse(src).is_ok(), "{src:?}");
     }
+    assert_eq!(
+        parse("cat <<E; [[ x =~ (a\nE\n) ]]\ngit add -A"),
+        Err(ParseError::Ambiguous)
+    );
 }
 
 #[test]
@@ -153,6 +158,10 @@ fn context_bash_reads_two_ways_fails_closed() {
         r#"echo "$(!(case x in x) :;; esac); git add -A)""#,
         r#"echo "$(@() case x in x) :;; esac; git add -A)""#,
         r#"echo "$(function @() case x in x) :;; esac; git add -A)""#,
+    ] {
+        assert_eq!(parse(src), Err(ParseError::ExtglobCommand), "{src:?}");
+    }
+    for src in [
         // A `)` while a `case` or `[[` is open.
         "( case x in x) : ) ; git add -A",
         "echo $(case x in x) :;; esac; [[ a)",
@@ -224,4 +233,73 @@ fn a_heredoc_delimiter_holding_a_substitution_fails_closed() {
 #[test]
 fn a_carriage_return_is_word_text() {
     assert_all_seen(&["echo a\r#; git add -A"]);
+}
+
+#[test]
+fn a_hash_in_a_regex_operand_is_text_and_a_comment_elsewhere() {
+    agrees("[[ \"a #\" =~ (a #) ]] && echo M1", &["M1"]);
+    agrees("[[ x =~ a|#b ]] && echo M2", &["M2"]);
+    agrees("[[ \"a#b\" =~ (a)#b ]] && echo M3", &["M3"]);
+    agrees("[[ x =~ (a) ]] #c\necho M4", &["M4"]);
+    agrees("[[ ( -n x ) ]]\necho M5", &["M5"]);
+    agrees("[[ ( -n x ) ]] # echo hidden", &[]);
+    let p = parse("[[ ( -n x ) ]] # echo hidden").unwrap();
+    assert!(!p.commands.iter().any(|c| c.invokes("echo")), "{p:?}");
+}
+
+#[test]
+fn the_regex_operand_ends_where_bash_ends_it() {
+    agrees("[[ x =~ (x)|#c ]] && echo M6", &["M6"]);
+    agrees("[[ x =~ (a)(#b) ]]; echo M7", &["M7"]);
+    agrees("[[ x =~ (a\n#c\n) ]]; echo M8", &["M8"]);
+    agrees("[[ x =~ a||#b ]]; echo M9", &["M9"]);
+    agrees("[[ x =~ (a<(# )) ]] && echo M10; echo M11", &["M11"]);
+    agrees("[[ ( -n x )#c\n]] && echo M12", &["M12"]);
+    agrees("[[ ( x =~ (a) )#c\n]] && echo M13; echo M14", &["M14"]);
+    agrees("[[ -n x\n#c\n]] && echo M15", &["M15"]);
+    agrees("[[ x =~ a\\\n#b ]]; echo M16", &["M16"]);
+    let p = parse("[[ x =~ a ]] # echo hidden\n[[ x =~ a\n#c\n]] # echo hidden").unwrap();
+    assert!(!p.commands.iter().any(|c| c.invokes("echo")), "{p:?}");
+}
+
+#[test]
+fn an_extended_glob_inside_a_conditional_is_text_or_refused() {
+    assert_all_seen(&[
+        "[[ x == @(a #) ]] && git add -A",
+        "[[ x == @(a)#b ]] && git add -A",
+        "[[ x =~ !(a #) ]] && git add -A",
+    ]);
+    for src in [
+        "[[ !( -n x # c\n) ]] && git add -A",
+        "[[ !(x)#c ]] && git add -A",
+    ] {
+        assert_eq!(parse(src), Err(ParseError::Ambiguous), "{src:?}");
+    }
+    assert!(parse("[[ !( -n x ) ]] && echo ok").is_ok());
+}
+
+#[test]
+fn an_extended_glob_command_name_has_its_own_error() {
+    for src in ["!(x) ls", "@(ls) -l", "function @() { :; }"] {
+        assert_eq!(parse(src), Err(ParseError::ExtglobCommand), "{src:?}");
+    }
+    assert!(parse("echo !(a) @(b)").is_ok());
+}
+
+#[test]
+fn only_the_binary_operator_of_a_term_opens_a_regex_operand() {
+    agrees("[[ =~ =~ (=~|a #) ]] && echo M1", &["M1"]);
+    agrees("[[ -n =~ ||#c 'x\n-n x ]] && echo M2", &["M2"]);
+    agrees("[[ -q =~ (-q|a #) ]] && echo M3", &["M3"]);
+    agrees("[[ x == y || x =~ (x|a #) ]] && echo M4", &["M4"]);
+    agrees("[[ ! x =~ (y #) ]] && echo M5", &["M5"]);
+    agrees("[[ <([[ a ]]) =~ (/dev|a #) ]] && echo M6", &["M6"]);
+    agrees("[[ ( x =~ (x|a #) ) ]] && echo M7", &["M7"]);
+    // `-v` and `-R` are unary tests from bash 4.2 and 4.3 on only.
+    for src in [
+        "[[ -v =~ (a #) ]] && echo M8",
+        "[[ -R =~ ||#c\n]] && echo M9",
+    ] {
+        assert_eq!(parse(src), Err(ParseError::Ambiguous), "{src:?}");
+    }
 }

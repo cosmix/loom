@@ -3,6 +3,8 @@
 use super::verdict::GuardFn;
 use super::{discipline, finish, git, isolation, relay, tools, verify};
 
+pub(crate) mod interest;
+
 /// What a guard does with a payload it cannot read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OnBadPayload {

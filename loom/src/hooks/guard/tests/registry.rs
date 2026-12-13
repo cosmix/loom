@@ -1,6 +1,16 @@
 use std::collections::HashSet;
 
+use crate::hooks::guard::registry::interest::interest_names;
 use crate::hooks::guard::registry::{find, names, OnBadPayload};
+
+#[test]
+fn every_registered_guard_has_exactly_one_parse_interest_row() {
+    let mut rows: Vec<_> = interest_names().collect();
+    let mut registered: Vec<_> = names().collect();
+    rows.sort_unstable();
+    registered.sort_unstable();
+    assert_eq!(rows, registered);
+}
 
 #[test]
 fn every_registered_name_is_unique() {

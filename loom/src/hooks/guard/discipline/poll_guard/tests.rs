@@ -352,7 +352,7 @@ fn registry_exposes_poll_guard_with_advisory_bad_payload_handling() {
 }
 
 #[test]
-fn an_unparsable_command_is_refused_as_unparsed() {
+fn an_unparsable_command_is_allowed() {
     use crate::hooks::guard::entry;
     use std::io::Cursor;
 
@@ -362,6 +362,6 @@ fn an_unparsable_command_is_refused_as_unparsed() {
     let payload = Cursor::new(ctx.payload().to_string().into_bytes());
     let mut err = Vec::new();
     let code = entry::run("poll-guard", payload, &env, &mut Vec::new(), &mut err);
-    assert_eq!(code, 2);
-    assert!(err.starts_with(b"[poll-guard/unparsed] "));
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
 }

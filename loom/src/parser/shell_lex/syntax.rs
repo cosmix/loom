@@ -9,8 +9,15 @@
 //! in its parser), and a context that cannot be read one way only marks the
 //! scan ambiguous, which `parse` refuses.
 
-use super::scan::{Scanner, Tok};
+mod conditional;
+mod hash;
+mod position;
+
+use super::scan::Scanner;
 use super::Word;
+use conditional::RegexOperand;
+pub(super) use hash::Hash;
+use position::{may_assign, Lead};
 
 /// Where the scanner is inside one `case` command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +46,9 @@ pub(super) enum Paren {
     Arithmetic,
     /// A group or regex parenthesis inside `[[ .. ]]`.
     Conditional,
+    /// A `!(..)` inside `[[ .. ]]`: a negated group with extglob off and a
+    /// pattern with it on.
+    NegationOrExtglob,
 }
 
 impl Paren {
@@ -56,43 +66,38 @@ enum Frame {
     Conditional,
 }
 
-/// A word that changes where the next word stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lead {
-    /// `time`: a `-p` or `--` keeps the command position.
-    Time,
-    /// `time -p`: a `--` keeps it.
-    TimeOpt,
-    /// `coproc`, `function`: the word after the next one is in it.
-    Name,
-    /// `for`, `select`: after the variable name, `do` is a reserved word.
-    ForName,
-    ForDo,
-}
-
-/// What a `#` that starts a word does here.
-pub(super) enum Hash {
-    Comment,
-    Literal,
-    /// bash reads it as a comment or as text depending on what the `(`
-    /// before it opened (`[[ ( -n #x ) ]]` against `[[ x =~ (a #) ]]`).
-    Ambiguous,
-}
-
 /// The open frames, innermost last, and whether the next word sits where
 /// bash reads a reserved word.
 #[derive(Debug)]
 pub(super) struct Syntax {
     frames: Vec<Frame>,
     command: bool,
+    /// A command name may stand at the next word: only assignments and
+    /// redirections came before it in this command.
+    name: bool,
+    /// The next word is the target of a redirection.
+    target: bool,
     lead: Option<Lead>,
     /// What the last `)` read closed; `None` for one that closed no
     /// parenthesis, such as a `case` pattern's. Read only for a `#` glued
     /// to that `)`. A newline clears it: a comment may end in `)\`, where
     /// bash joins no lines, and that `)` must not stand for an earlier one.
     closed: Option<Paren>,
+    regex: RegexOperand,
+    /// For each process substitution open, innermost last: whether a
+    /// command name may stand after the word it is, as `name` would be.
+    process_names: Vec<bool>,
+    /// The word bash is reading goes on into the next token: the last word
+    /// read is glued to a process substitution, or one just closed.
+    in_word: bool,
+    /// The current `case` pattern list opened with a `(`.
+    pattern_paren: bool,
+    /// bash 3.2 may have ended a process substitution before this scanner.
+    pub(super) process_skewed: bool,
     /// Text read two ways, depending on context the scanner cannot settle.
     pub(super) ambiguous: bool,
+    /// An extended glob stands where a command name may.
+    pub(super) extglob_command: bool,
 }
 
 impl Default for Syntax {
@@ -100,18 +105,20 @@ impl Default for Syntax {
         Syntax {
             frames: Vec::new(),
             command: true,
+            name: false,
+            target: false,
             lead: None,
             closed: None,
+            regex: RegexOperand::default(),
+            process_names: Vec::new(),
+            in_word: false,
+            pattern_paren: false,
+            process_skewed: false,
             ambiguous: false,
+            extglob_command: false,
         }
     }
 }
-
-/// Reserved words after which bash reads the next word as a reserved word
-/// too, when they themselves were read as reserved words.
-const LEADING_KEYWORDS: &[&str] = &[
-    "then", "do", "else", "elif", "if", "while", "until", "!", "{", "}", "fi", "done",
-];
 
 impl Syntax {
     fn top(&self) -> Option<Frame> {
@@ -125,6 +132,14 @@ impl Syntax {
             Some(Frame::Conditional) => true,
             _ => false,
         }
+    }
+
+    /// Directly inside a `[[ .. ]]` or one of its groups.
+    fn in_conditional(&self) -> bool {
+        matches!(
+            self.top(),
+            Some(Frame::Conditional | Frame::Paren(Paren::Conditional))
+        )
     }
 
     /// Reading a `case` pattern: a `(` opens it and a `)` ends it.
@@ -144,16 +159,27 @@ impl Syntax {
     }
 
     fn begin_pattern(&mut self) {
+        self.pattern_paren = false;
         if let Some(frame @ Frame::Case(_)) = self.frames.last_mut() {
             *frame = Frame::Case(Case::Pattern { started: false });
         }
     }
 
-    /// The `)` that ends a pattern was read: the branch body follows.
+    /// A `(` opening the current pattern list was read.
+    pub(super) fn open_pattern(&mut self) {
+        self.pattern_paren = true;
+        self.start_pattern();
+    }
+
+    /// The `)` that ends a pattern was read: the branch body follows. bash
+    /// 3.2 finds the end of a process substitution counting every `)`, so
+    /// inside one a pattern `)` without its `(` may end the substitution
+    /// before this scanner does.
     pub(super) fn end_pattern(&mut self) {
         if let Some(frame @ Frame::Case(_)) = self.frames.last_mut() {
             *frame = Frame::Case(Case::Body);
         }
+        self.process_skewed |= self.processes() > 0 && !std::mem::take(&mut self.pattern_paren);
         self.closed = None;
         self.lead = None;
         self.command = true;
@@ -162,10 +188,21 @@ impl Syntax {
     /// An operator other than `(` or `)`, or a newline, was read. After a
     /// control operator a command name follows; after a redirection its
     /// target does, and bash reads no reserved word after either (`>f [[`
-    /// runs a program `[[`). `;;`, `;&` and `;;&` end a branch.
-    pub(super) fn operator(&mut self, op: &str, control: bool) {
+    /// runs a program `[[`), though a command name may still follow the
+    /// target. `;;`, `;&` and `;;&` end a branch. `process` marks a `<` or
+    /// `>` that opens a process substitution, a word `open` reads.
+    pub(super) fn operator(&mut self, op: &str, control: bool, process: bool) {
         self.lead = None;
+        let conditional = self.in_conditional();
+        self.ambiguous |= self.regex.operator(op, conditional, process);
+        if process {
+            return;
+        }
+        self.in_word = false;
+        let name = self.name_may_stand();
         self.command = control && !self.in_words();
+        self.name = !control && name && !self.in_words();
+        self.target = !control;
         if op == "\n" {
             self.closed = None;
         }
@@ -178,9 +215,31 @@ impl Syntax {
 
     /// A `(` holding `paren` was read.
     pub(super) fn open(&mut self, paren: Paren) {
+        if paren == Paren::Process {
+            self.open_process();
+        }
         self.frames.push(Frame::Paren(paren));
+        self.regex.open(paren);
         self.lead = None;
+        self.in_word = false;
+        // An array's words are read without touching `name`, which its
+        // `)` hands on to the word after it (`a=(1) @(x)`).
+        self.name &= paren == Paren::Array;
         self.command = !paren.holds_words();
+    }
+
+    /// A process substitution is a word. Where it is a redirection's
+    /// target (`> >(cat) @(x)`) a command name may still stand after it;
+    /// as the command name or an argument it leaves no room for one. Glued
+    /// to a word (`X=1<(:)`) it continues that word, which already decided.
+    fn open_process(&mut self) {
+        let after = if self.in_word {
+            self.name
+        } else {
+            (self.name || self.command) && self.target
+        };
+        self.process_names.push(after);
+        self.target = false;
     }
 
     /// A `)` that ends no `case` pattern was read. bash reads a reserved
@@ -202,28 +261,31 @@ impl Syntax {
             }
             None => true,
         };
+        self.regex.close(self.closed);
+        self.in_word = self.closed == Some(Paren::Process);
+        if self.in_word {
+            self.name = self.process_names.pop().unwrap_or(false);
+            self.target = false;
+        } else {
+            self.name &= self.closed == Some(Paren::Array);
+        }
         self.command = reserved && !self.in_words();
     }
 
-    /// What a `#` starting a word does inside the innermost frame, directly
-    /// `after` the character before it. One glued to the `)` ending a word
-    /// (`>(:)#`, `a=(1)#`) continues that word. Glued to the `)` of a `[[`
-    /// parenthesis or a `|` inside `[[`, bash reads it as regex text after
-    /// `=~` and as a comment elsewhere.
-    pub(super) fn hash(&self, after: Option<char>) -> Hash {
-        let glued = match after {
-            Some(')') => self.closed,
-            _ => None,
-        };
-        let in_conditional = self.top() == Some(Frame::Conditional);
-        match (glued, self.top()) {
-            (Some(Paren::Process | Paren::Array | Paren::Extglob), _) => Hash::Literal,
-            (Some(Paren::Conditional), _) => Hash::Ambiguous,
-            _ if in_conditional && after == Some('|') => Hash::Ambiguous,
-            (_, Some(Frame::Paren(Paren::Arithmetic | Paren::Extglob))) => Hash::Literal,
-            (_, Some(Frame::Paren(Paren::Conditional))) => Hash::Ambiguous,
-            _ => Hash::Comment,
-        }
+    /// The process substitutions open.
+    pub(super) fn processes(&self) -> usize {
+        self.process_names.len()
+    }
+
+    /// Inside a parenthesis group of the operand of `=~`.
+    pub(super) fn in_regex_group(&self) -> bool {
+        self.regex.in_group()
+    }
+
+    /// An unquoted blank was read: it ends the operand of `=~`.
+    pub(super) fn blank(&mut self) {
+        self.in_word = false;
+        self.regex.blank();
     }
 
     /// Whether every frame opened in this text was closed.
@@ -233,14 +295,24 @@ impl Syntax {
 
     /// Track one scanned word: the keywords it opens or closes, and whether
     /// the word after it is in command position. A quoted word, or one that
-    /// expands (`$(:)case`, `` `:`case ``), is never a reserved word.
-    pub(super) fn word(&mut self, word: &Word) {
+    /// expands (`$(:)case`, `` `:`case ``), is never a reserved word or an
+    /// operator, and neither is one `continued` by a process substitution
+    /// glued to its end (`]]<(:)`, `!<(:)`), which bash reads as one word,
+    /// or one glued to the end of a process substitution, whose `)` already
+    /// moved the command position on.
+    pub(super) fn word(&mut self, word: &Word, continued: bool) {
+        let after_process = std::mem::replace(&mut self.in_word, continued);
         let at_command = std::mem::replace(&mut self.command, false);
+        let target = std::mem::replace(&mut self.target, false);
         let lead = self.lead.take();
-        let plain = (!word.quoted && !word.expands).then_some(word.value.as_str());
+        let plain = (!word.quoted && !word.expands && !continued && !after_process)
+            .then_some(word.value.as_str());
+        let conditional = self.in_conditional();
+        let continues = self.regex.word(plain, conditional);
         match self.top() {
             Some(Frame::Conditional) => {
-                if plain == Some("]]") {
+                if plain == Some("]]") && !continues {
+                    self.regex.end();
                     self.frames.pop();
                     self.command = !self.in_words();
                 }
@@ -261,50 +333,14 @@ impl Syntax {
                 }
                 return;
             }
+            _ if after_process => return,
             _ => {}
         }
+        let at_name = std::mem::replace(&mut self.name, false) || at_command;
+        self.name = at_name && (target || may_assign(word));
         let reserved = at_command && plain.is_some_and(|value| self.keyword(value));
         if !reserved {
             self.follow(lead, plain);
-        }
-    }
-
-    /// A word in command position: whether bash reads it as a reserved word.
-    fn keyword(&mut self, value: &str) -> bool {
-        match value {
-            "[[" => self.frames.push(Frame::Conditional),
-            "case" => self.frames.push(Frame::Case(Case::Subject)),
-            "esac" if self.top() == Some(Frame::Case(Case::Body)) => self.esac(),
-            "time" => self.lead_on(Lead::Time),
-            // `coproc case ..` and `coproc NAME case ..` both run the `case`.
-            "coproc" => self.lead_on(Lead::Name),
-            "function" => self.lead = Some(Lead::Name),
-            "for" | "select" => self.lead = Some(Lead::ForName),
-            _ if LEADING_KEYWORDS.contains(&value) => self.command = true,
-            _ => return false,
-        }
-        true
-    }
-
-    /// A reserved word after which bash reads another, leading `lead`.
-    fn lead_on(&mut self, lead: Lead) {
-        self.command = true;
-        self.lead = Some(lead);
-    }
-
-    /// A word that is not a reserved word, after `lead`.
-    fn follow(&mut self, lead: Option<Lead>, plain: Option<&str>) {
-        match (lead, plain) {
-            (Some(Lead::Time), Some("-p")) => {
-                self.command = true;
-                self.lead = Some(Lead::TimeOpt);
-            }
-            (Some(Lead::Time | Lead::TimeOpt), Some("--")) | (Some(Lead::Name), _) => {
-                self.command = true
-            }
-            (Some(Lead::ForName), _) => self.lead = Some(Lead::ForDo),
-            (Some(Lead::ForDo), Some("do")) => self.command = true,
-            _ => {}
         }
     }
 
@@ -327,45 +363,5 @@ impl Scanner<'_> {
         self.word
             .as_ref()
             .is_some_and(|(_, word)| !word.quoted && !word.expands && word.value == keyword)
-    }
-
-    /// What the `(` at the current position opens, judged before the word
-    /// it may be glued to is finished. A `(` glued to `<` or `>` starts a
-    /// process substitution, even inside `[[ .. ]]`; otherwise inside words
-    /// every `(` holds words. One glued to `a=` opens an array, one glued to
-    /// `@`, `!`, `*`, `+` or `?` an extended glob. Where a function name
-    /// may stand (`!(..)`, `@()`, `function @()`) that glob reads as a
-    /// reserved word or function name with extglob off and as a pattern
-    /// with it on, so it is ambiguous.
-    pub(super) fn paren_kind(&mut self) -> Paren {
-        if self.word.is_none() && self.after_redirection() {
-            return Paren::Process;
-        }
-        match self.syntax.top() {
-            Some(Frame::Conditional | Frame::Paren(Paren::Conditional)) => {
-                return Paren::Conditional
-            }
-            Some(Frame::Paren(paren)) if paren.holds_words() => return paren,
-            _ => {}
-        }
-        let Some((_, word)) = &self.word else {
-            return Paren::Commands;
-        };
-        match word.value.chars().last() {
-            Some('=') => Paren::Array,
-            Some('@' | '!' | '*' | '+' | '?') => {
-                self.syntax.ambiguous |=
-                    self.syntax.command || self.syntax.lead == Some(Lead::Name);
-                Paren::Extglob
-            }
-            _ => Paren::Commands,
-        }
-    }
-
-    /// Whether the previous token is a redirection operator ending right
-    /// at the current position, as in `<(`.
-    fn after_redirection(&self) -> bool {
-        let adjacent = self.pos > 0 && matches!(self.chars[self.pos - 1], '<' | '>');
-        adjacent && matches!(self.out.toks.last(), Some(Tok::Op(op)) if !op.control)
     }
 }

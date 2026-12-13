@@ -273,7 +273,9 @@ fn env_split_strings_are_spliced() {
     assert_eq!(p.commands[1].depth, 1);
     assert!(!has_arg("printf -S 'git add -A'", "git", "-A"));
     let depth3 = "env -S \"bash -c \\\"sh -c 'git commit'\\\"\"";
-    assert_eq!(parse(depth3), Err(ParseError::SpliceTooDeep));
+    assert!(has_arg(depth3, "git", "commit"));
+    let depth5 = nested(&["env -S"; 5], "git commit");
+    assert_eq!(parse(&depth5), Err(ParseError::SpliceTooDeep));
 }
 
 #[test]
@@ -353,13 +355,46 @@ fn a_spliced_script_keeps_its_source_position() {
     assert_eq!(programs("bash $(a) -c 'b' $(c)"), ["bash", "a", "b", "c"]);
 }
 
+/// `script` wrapped in each of `runners` in turn (innermost first), as one
+/// single-quoted argument.
+fn nested(runners: &[&str], script: &str) -> String {
+    runners.iter().fold(script.to_string(), |inner, runner| {
+        format!("{runner} '{}'", inner.replace('\'', r"'\''"))
+    })
+}
+
 #[test]
 fn splices_are_bounded() {
     assert!(has_arg("bash -c \"sh -c 'git commit'\"", "git", "commit"));
     let depth3 = "bash -c \"bash -c \\\"bash -c 'git commit'\\\"\"";
-    assert_eq!(parse(depth3), Err(ParseError::SpliceTooDeep));
-    let long = format!("bash -c '{}'", "x".repeat(16385));
+    assert!(has_arg(depth3, "git", "commit"));
+    let depth4 = nested(&["bash -c"; 4], "git commit");
+    assert!(has_arg(&depth4, "git", "commit"));
+    let depth5 = nested(&["bash -c"; 5], "git commit");
+    assert_eq!(parse(&depth5), Err(ParseError::SpliceTooDeep));
+}
+
+#[test]
+fn spliced_scripts_have_a_byte_limit() {
+    let long = format!("bash -c '{}'", "x".repeat(131073));
     assert_eq!(parse(&long), Err(ParseError::SpliceTooLong));
+    let filler = "echo hi;".repeat((100_000 - "git commit".len()) / 8);
+    let padding = " ".repeat(100_000 - "git commit".len() - filler.len());
+    let within = format!("bash -c '{filler}{padding}git commit'");
+    assert_eq!(within.len(), "bash -c ''".len() + 100_000);
+    assert!(has_arg(&within, "git", "commit"));
+}
+
+#[test]
+fn a_huge_deeply_nested_splice_is_refused_quickly() {
+    let deep = nested(&["bash -c"; 8], &"x".repeat(1 << 20));
+    let started = std::time::Instant::now();
+    let refused = parse(&deep);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert!(matches!(
+        refused,
+        Err(ParseError::SpliceTooLong | ParseError::SpliceTooDeep | ParseError::TooLarge)
+    ));
 }
 
 #[test]

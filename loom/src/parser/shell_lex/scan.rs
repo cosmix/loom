@@ -1,6 +1,7 @@
 //! The character scanner behind `super::lex` and `super::parse`: quoting,
 //! escapes, expansions, substitutions, comments and heredoc bodies.
 
+use super::backquote::Backquote;
 use super::expand::probe_budget;
 use super::syntax::{Hash, Syntax};
 use super::{Heredoc, ParseError, Word};
@@ -46,8 +47,14 @@ pub(super) struct Scan {
     pub literal_dollar: bool,
     /// The arithmetic probes spent the scan's work budget.
     pub too_large: bool,
+    /// An extended glob stands where a command name may: bash reads it
+    /// one way with extglob on and another with it off.
+    pub extglob_command: bool,
     /// Text bash reads one of two ways the scanner cannot tell apart.
     pub ambiguous: bool,
+    /// The text holds a comment or heredoc body that removing its
+    /// backslash-newlines may read differently.
+    pub join_hazard: bool,
 }
 
 impl Scan {
@@ -59,6 +66,8 @@ impl Scan {
             Some(ParseError::SpliceTooDeep)
         } else if self.too_large {
             Some(ParseError::TooLarge)
+        } else if self.extglob_command {
+            Some(ParseError::ExtglobCommand)
         } else {
             self.ambiguous.then_some(ParseError::Ambiguous)
         }
@@ -79,8 +88,9 @@ pub(super) struct Scanner<'a> {
     pub(super) out: Scan,
     /// The word being built and the position it started at.
     pub(super) word: Option<(usize, Word)>,
-    /// Heredocs whose bodies start after the next newline.
-    pub(super) pending: Vec<usize>,
+    /// Heredocs whose bodies start after the next newline, each with the
+    /// number of process substitutions open where it was opened.
+    pub(super) pending: Vec<(usize, usize)>,
     /// `Some(nesting)` while scanning a `$(..)` body: stop at an unmatched `)`.
     pub(super) subst: Option<usize>,
     /// `(` operators not yet closed in this body.
@@ -96,6 +106,8 @@ pub(super) struct Scanner<'a> {
     /// Characters the arithmetic probes may still walk in this scan, shared
     /// with the `$(..)` bodies scanned inside it.
     pub(super) probe_steps: usize,
+    /// Where the last `plain_comment` check stopped, and its answer.
+    plain_line: (usize, bool),
 }
 
 impl<'a> Scanner<'a> {
@@ -112,6 +124,7 @@ impl<'a> Scanner<'a> {
             syntax: Syntax::default(),
             arith_end: 0,
             probe_steps: 0,
+            plain_line: (0, false),
         }
     }
 
@@ -121,6 +134,7 @@ impl<'a> Scanner<'a> {
                 // A carriage return is word text to bash, never a blank.
                 ' ' | '\t' => {
                     self.finish_word();
+                    self.syntax.blank();
                     self.pos += 1;
                 }
                 '\n' => self.newline(),
@@ -129,9 +143,9 @@ impl<'a> Scanner<'a> {
                 '"' => self.double_quoted(),
                 '\\' => self.escaped(),
                 '$' => self.dollar(false),
-                '`' => self.backtick(),
+                '`' => self.backtick(Backquote::Bare),
                 '(' if self.syntax.in_pattern() && self.word.is_none() => {
-                    self.syntax.start_pattern();
+                    self.syntax.open_pattern();
                     self.pos += 1;
                 }
                 ')' if self.closes_pattern() => self.operator(),
@@ -140,7 +154,15 @@ impl<'a> Scanner<'a> {
                     self.settle();
                     return;
                 }
-                '<' | '>' if self.pos < self.arith_end => self.literal(c),
+                // A shift or comparison, or regex text: never a redirection.
+                // A `<(` or `>(` in a regex group is a process substitution.
+                '<' | '>'
+                    if self.pos < self.arith_end
+                        || (self.syntax.in_regex_group()
+                            && self.joined_char(self.pos + 1) != Some('(')) =>
+                {
+                    self.literal(c)
+                }
                 '(' => self.open_paren(),
                 '|' | '&' | ';' | ')' | '<' | '>' => self.operator(),
                 _ => self.literal(c),
@@ -158,6 +180,7 @@ impl<'a> Scanner<'a> {
     fn settle(&mut self) {
         self.syntax.ambiguous |= self.subst.is_some() && !self.syntax.closed();
         self.out.ambiguous |= self.syntax.ambiguous;
+        self.out.extglob_command |= self.syntax.extglob_command;
     }
 
     /// A newline ends a command. Inside words (`[[ x =~ (a\nb) ]]`) bash
@@ -165,29 +188,68 @@ impl<'a> Scanner<'a> {
     /// would start at a line bash does not agree on.
     fn newline(&mut self) {
         self.finish_word();
-        self.syntax.ambiguous |= self.syntax.in_words() && !self.pending.is_empty();
-        self.syntax.operator("\n", true);
+        self.syntax.ambiguous |=
+            self.syntax.in_words() && !self.pending.is_empty() || self.newline_splits_process();
+        self.syntax.operator("\n", true, false);
         self.push_tok(Tok::Newline);
         self.pos += 1;
         self.heredoc_bodies();
     }
 
+    /// The position of the character bash reads next from `at`: past the
+    /// backslash-newline pairs, which it removes before reading tokens, so
+    /// `&\<newline>&` is `&&` and `<\<newline>(` opens a substitution.
+    pub(super) fn joined(&self, mut at: usize) -> usize {
+        while self.chars.get(at..at + 2) == Some(&['\\', '\n']) {
+            at += 2;
+        }
+        at
+    }
+
+    /// The character bash reads next from `at`, past backslash-newlines.
+    pub(super) fn joined_char(&self, at: usize) -> Option<char> {
+        self.chars.get(self.joined(at)).copied()
+    }
+
+    /// The character bash read before `at`, past backslash-newlines.
+    pub(super) fn char_before(&self, mut at: usize) -> Option<char> {
+        while at >= 2 && self.chars[at - 2..at] == ['\\', '\n'] {
+            at -= 2;
+        }
+        at.checked_sub(1).map(|at| self.chars[at])
+    }
+
     /// A `#` starting a word: a comment, except where bash reads text.
     fn hash(&mut self) {
-        // Bash removes line continuations first, so look past them.
-        let mut end = self.pos;
-        while end >= 2 && self.chars[end - 2..end] == ['\\', '\n'] {
-            end -= 2;
-        }
-        let after = end.checked_sub(1).map(|at| self.chars[at]);
-        match self.syntax.hash(after) {
+        let after = self.char_before(self.pos);
+        let plain = self.syntax.processes() > 0 && self.plain_comment();
+        match self.syntax.hash(after, plain) {
             Hash::Comment => self.skip_comment(),
             Hash::Literal => self.literal('#'),
-            Hash::Ambiguous => {
-                self.syntax.ambiguous = true;
-                self.literal('#');
-            }
         }
+    }
+
+    /// Whether the text from here to the next `)` or the end of the line
+    /// holds no quote, escape, expansion or other operator. The answer
+    /// holds for every position before the character the check stopped
+    /// at, so it is kept: a line of many `#` is walked once.
+    fn plain_comment(&mut self) -> bool {
+        let (stop, plain) = self.plain_line;
+        if self.pos < stop {
+            return plain;
+        }
+        let rest = &self.chars[self.pos..];
+        let special = |c: &char| "\n)'\"\\$`(<>;|&".contains(*c);
+        let stop = rest
+            .iter()
+            .position(special)
+            .map_or(self.chars.len(), |at| self.pos + at);
+        let plain = self
+            .chars
+            .get(stop)
+            .is_none_or(|&c| matches!(c, '\n' | ')'));
+        self.plain_line = (stop, plain);
+        plain
     }
 
     fn literal(&mut self, c: char) {
@@ -226,10 +288,12 @@ impl<'a> Scanner<'a> {
                     body: String::new(),
                 });
                 op.heredoc = Some(index);
-                self.pending.push(index);
+                self.pend_heredoc(index);
             }
         }
-        self.syntax.word(&word);
+        let continued = matches!(self.chars.get(self.pos), Some('<' | '>'))
+            && self.joined_char(self.pos + 1) == Some('(');
+        self.syntax.word(&word, continued);
         self.push_tok(Tok::Word(word));
     }
 
@@ -245,37 +309,14 @@ impl<'a> Scanner<'a> {
     fn single_quoted(&mut self) {
         self.word().quoted = true;
         self.pos += 1;
+        let from = self.pos;
         while let Some(&c) = self.chars.get(self.pos) {
             self.pos += 1;
             if c == '\'' {
-                return;
+                return self.arithmetic_quoted(from);
             }
             self.out.literal_dollar |= c == '$';
             self.word().value.push(c);
-        }
-        self.out.unterminated = true;
-    }
-
-    /// `$'..'`: a backslash escapes the next character, so `$'\''` is one quote.
-    pub(super) fn ansi_c_quoted(&mut self) {
-        self.word().quoted = true;
-        self.pos += 2;
-        while let Some(&c) = self.chars.get(self.pos) {
-            self.pos += 1;
-            match c {
-                '\'' => return,
-                '\\' => {
-                    let Some(&next) = self.chars.get(self.pos) else {
-                        break;
-                    };
-                    self.pos += 1;
-                    push_ansi_c_escape(&mut self.word().value, next);
-                }
-                _ => {
-                    self.out.literal_dollar |= c == '$';
-                    self.word().value.push(c);
-                }
-            }
         }
         self.out.unterminated = true;
     }
@@ -302,7 +343,7 @@ impl<'a> Scanner<'a> {
                     }
                 },
                 '$' => self.dollar(true),
-                '`' => self.backtick(),
+                '`' => self.backtick(Backquote::Quoted),
                 _ => {
                     self.word().value.push(c);
                     self.pos += 1;
@@ -330,25 +371,10 @@ impl<'a> Scanner<'a> {
         while self.chars.get(self.pos).is_some_and(|&c| c != '\n') {
             self.pos += 1;
         }
+        // bash 3.2 joins the next line to the comment, even after `\\`: in a
+        // `<(..)` always, in a `$(..)` where `bash32_substitution` says it matters.
+        let joins = self.pos < self.chars.len() && self.chars[self.pos - 1] == '\\';
+        self.out.join_hazard |= joins;
+        self.out.ambiguous |= joins && self.syntax.processes() > 0;
     }
-}
-
-/// Push the character a `$'..'` escape `\<c>` stands for.
-fn push_ansi_c_escape(value: &mut String, c: char) {
-    let decoded = match c {
-        'n' => '\n',
-        't' => '\t',
-        'r' => '\r',
-        'a' => '\x07',
-        'b' => '\x08',
-        'e' | 'E' => '\x1b',
-        'f' => '\x0c',
-        'v' => '\x0b',
-        '\\' | '\'' | '"' | '?' => c,
-        _ => {
-            value.push('\\');
-            c
-        }
-    };
-    value.push(decoded);
 }

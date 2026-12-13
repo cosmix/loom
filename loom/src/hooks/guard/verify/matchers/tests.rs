@@ -1,5 +1,67 @@
-use super::{check_command, Role};
+use super::{check_command, Role, VERIFY_PROGRAMS};
 use crate::parser::shell_lex::parse;
+
+/// One blocked sample per program arm, with the program it runs when the outer
+/// one only launches another.
+const PROGRAM_SAMPLES: &[(&str, Option<&str>)] = &[
+    ("cargo test", None),
+    ("go test ./...", None),
+    ("pytest", None),
+    ("tsc", None),
+    ("eslint .", None),
+    ("make test", None),
+    ("sbt test", None),
+    ("rake test", None),
+    ("rails test", None),
+    ("dotnet test", None),
+    ("swift test", None),
+    ("mvn test", None),
+    ("./mvnw verify", None),
+    ("gradle test", None),
+    ("./gradlew test", None),
+    ("dart test", None),
+    ("flutter test", None),
+    ("mix test", None),
+    ("node --test", None),
+    ("vitest run", None),
+    ("jest", None),
+    ("mocha", None),
+    ("rspec", None),
+    ("vendor/bin/phpunit", None),
+    ("pest", None),
+    ("ctest", None),
+    ("unittest", None),
+    ("npm test", None),
+    ("bun test", None),
+    ("pnpm run lint", None),
+    ("yarn test", None),
+    ("uv run pytest", Some("pytest")),
+    ("python -m unittest", Some("unittest")),
+    ("bundle exec rspec", Some("rspec")),
+    ("php vendor/bin/pest", Some("pest")),
+];
+
+#[test]
+fn every_recognised_program_is_listed() {
+    for (sample, nested) in PROGRAM_SAMPLES {
+        let parsed = parse(sample).unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let command = &parsed.commands[0];
+        assert!(
+            check_command(Role::Subagent, command).is_some(),
+            "{sample:?} is not recognised"
+        );
+        for program in command.program().into_iter().chain(*nested) {
+            let program = program.to_ascii_lowercase();
+            assert!(
+                VERIFY_PROGRAMS.contains(&program.as_str()),
+                "{sample:?}: {program} is missing from VERIFY_PROGRAMS"
+            );
+        }
+    }
+    for program in VERIFY_PROGRAMS {
+        assert_eq!(*program, program.to_ascii_lowercase());
+    }
+}
 
 fn subagent_cases(blocked: &[&str], allowed: &[&str]) {
     for (commands, expected) in [(blocked, true), (allowed, false)] {
