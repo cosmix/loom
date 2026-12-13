@@ -72,7 +72,7 @@
 | [stage-exit-recording](architecture/stage-exit-recording.md) | Stage exits: refused commit, idle stop, verdicts, artifact disputes | 45 |
 | [status-data-model](architecture/status-data-model.md) | Fields | 269 |
 | [summary-store](architecture/summary-store.md) |  | 352 |
-| [target-guard](architecture/target-guard.md) | Tip | 183 |
+| [target-guard](architecture/target-guard.md) | Tip | 178 |
 | [terminal-backends](architecture/terminal-backends.md) |  | 198 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 267 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 260 |
