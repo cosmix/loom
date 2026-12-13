@@ -314,3 +314,30 @@ fn continuing_fires_once_per_poll_that_sleeps() {
     assert_eq!(observed.continued.get(), 3);
     assert_eq!(sleeper.sleeps(), 3);
 }
+
+#[test]
+fn a_succeeded_worker_does_not_hide_a_stalled_sibling() {
+    let identity = identity();
+    let clock = FakeClock::new();
+    let sleeper = FakeSleeper::new(clock.clone());
+    let evidence = evidence(
+        &identity,
+        vec![
+            vec![WorkerOutcome::Succeeded],
+            vec![WorkerOutcome::Stalled("no progress".into())],
+        ],
+    );
+    let deadline = deadline_after(&clock, Duration::from_secs(3_600)).unwrap();
+    let result = wait_for_workers(
+        &identity,
+        &deadline,
+        &clock,
+        &sleeper,
+        &evidence,
+        POLL_INTERVAL,
+    );
+    assert_eq!(result.outcome, TerminalOutcome::Stalled);
+    let detail = result.detail.unwrap();
+    assert!(detail.contains(&identity.workers[1].worker.id), "{detail}");
+    assert!(!detail.contains(&identity.workers[0].worker.id), "{detail}");
+}

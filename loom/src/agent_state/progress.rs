@@ -14,6 +14,9 @@
 //! | `user` (a tool result came back, or it was sent a message)    | `generating` |
 //! | anything else                                                 | `unknown`    |
 //!
+//! A transcript whose latest `SubagentHandback` still stands (see
+//! `super::handback`) is `done` whatever its last entry, without a debounce.
+//!
 //! Diagnostic classification keeps `tool-wait` at any idle time and never
 //! harvests it. Watch applies a separate stall heuristic (see
 //! [`super::stall`]). A stall is weaker evidence than exact lifecycle
@@ -36,6 +39,8 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
+
+use super::handback::HandbackFold;
 
 /// Minimum idle time (seconds) a structurally-`done` last entry must sit
 /// unchanged before it is trusted as genuinely turn-final, rather than one
@@ -100,6 +105,7 @@ pub struct AgentProgress {
     last_at: Option<DateTime<Utc>>,
     assistant_entries: usize,
     last_tool: Option<String>,
+    handback: HandbackFold,
 }
 
 impl AgentProgress {
@@ -109,6 +115,7 @@ impl AgentProgress {
     pub fn observe(&mut self, entry: &Value) {
         self.last_at = timestamp(entry);
         self.last = Some(entry.clone());
+        self.handback.observe(entry);
         if entry_type(entry) == Some("assistant") {
             self.assistant_entries += 1;
             if let Some(name) = assistant_tool_name(entry) {
@@ -117,13 +124,25 @@ impl AgentProgress {
         }
     }
 
-    /// The transcript-only state: `Unknown` before any row was observed, else
-    /// the structural state of the last row with the done debounce applied.
+    /// The transcript-only state at `now`; see [`state_after`](Self::state_after).
     pub fn state(&self, now: DateTime<Utc>, debounce_secs: u64) -> SubagentState {
+        self.state_after(self.idle_secs(now).unwrap_or(0), debounce_secs)
+    }
+
+    /// The transcript-only state after `idle_secs` of quiet: `Unknown` before
+    /// any row was observed, `Done` while a handback stands, else the
+    /// structural state of the last row with the done debounce applied.
+    pub fn state_after(&self, idle_secs: i64, debounce_secs: u64) -> SubagentState {
         match &self.last {
-            Some(last) => resolve_state(last, self.idle_secs(now).unwrap_or(0), debounce_secs),
+            Some(_) if self.handback.handed_back() => SubagentState::Done,
+            Some(last) => resolve_state(last, idle_secs, debounce_secs),
             None => SubagentState::Unknown,
         }
+    }
+
+    /// The standing handback's report, when it contains non-whitespace text.
+    pub(crate) fn handback_report(&self) -> Option<String> {
+        self.handback.report()
     }
 
     /// Whole seconds from the last row's timestamp to `now`, at least 0;

@@ -1,7 +1,7 @@
 //! Reads a subagent's JSONL transcript and classifies it into a liveness
-//! state by the structural shape of its last entry. The classification table,
-//! the done debounce and the `stop_reason` rationale live with the rules in
-//! [`crate::agent_state::progress`].
+//! state from terminal handback evidence and the structural shape of its last
+//! entry. The classification table, the done debounce and the `stop_reason`
+//! rationale live with the rules in [`crate::agent_state::progress`].
 //!
 //! Transcripts are appended to while being read, so the last line may be a
 //! partial write, including a torn multibyte UTF-8 character: the file is
@@ -22,7 +22,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{metrics, summary};
-use crate::agent_state::progress::{resolve_state, AgentProgress};
+use crate::agent_state::progress::AgentProgress;
 use crate::models::constants::DEFAULT_SUBAGENT_CEILING_TOKENS;
 use crate::provider_data::ledger;
 
@@ -138,12 +138,15 @@ pub(super) fn analyze_with_evidence_at_ceiling(
     let idle_secs = progress
         .idle_secs(now)
         .unwrap_or_else(|| idle_since_mtime(path));
-    let state = resolve_state(last, idle_secs, debounce_secs);
+    let state = progress.state_after(idle_secs, debounce_secs);
+    let final_report = progress
+        .handback_report()
+        .or_else(|| final_report_for(state, last));
     let summary = summary::with_last(
         agent_id,
         state,
         idle_secs,
-        transcript_activity(&progress, state, last),
+        transcript_activity(&progress, final_report),
         agent_type,
         metrics,
         peak_tokens_over_ceiling,
@@ -192,13 +195,12 @@ fn apply_evidence(
 
 fn transcript_activity(
     progress: &AgentProgress,
-    state: SubagentState,
-    last: &Value,
+    final_report: Option<String>,
 ) -> summary::TranscriptActivity {
     summary::TranscriptActivity {
         turns: progress.assistant_entries(),
         last_tool: progress.last_tool().map(str::to_owned),
-        final_report: final_report_for(state, last),
+        final_report,
     }
 }
 
@@ -243,3 +245,7 @@ mod ceiling_tests;
 #[cfg(test)]
 #[path = "classify_progress_tests.rs"]
 mod progress_tests;
+
+#[cfg(test)]
+#[path = "classify_handback_tests.rs"]
+mod handback_tests;
