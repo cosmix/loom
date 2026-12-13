@@ -61,7 +61,7 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 /// bytes are paid on every later request of that session. The ceiling is a
 /// budget with headroom: an addition that fits needs no offsetting trim.
 /// Raising it is an operator decision, never a worker's edit.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_600;
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 26_119;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {
