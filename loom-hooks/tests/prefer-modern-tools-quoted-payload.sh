@@ -86,15 +86,15 @@ assert_warning "/usr/bin/grep matches by basename" \
 assert_no_warning "rg is never flagged as grep" \
 	'rg -n "pat" src/'
 
-# --- Unterminated quote: the command cannot be parsed, so the call blocks -----
+# --- Unterminated quote: an advisory guard allows what it cannot parse --------
 
 set +e
 UNPARSED_ERR=$(jq -nc --arg c 'grep -rn "pat src/' '{"tool_name":"Bash","tool_input":{"command":$c}}' |
 	run_guard prefer-modern-tools 2>&1 >/dev/null)
 UNPARSED_CODE=$?
 set -e
-if [[ $UNPARSED_CODE -ne 2 || "$UNPARSED_ERR" != "[prefer-modern-tools/unparsed] "* ]]; then
-	echo "FAIL: unterminated quote: expected exit 2 with an unparsed tag, got $UNPARSED_CODE: $UNPARSED_ERR"
+if [[ $UNPARSED_CODE -ne 0 || -n "$UNPARSED_ERR" ]]; then
+	echo "FAIL: unterminated quote: expected exit 0 with empty stderr, got $UNPARSED_CODE: $UNPARSED_ERR"
 	FAILED=1
 fi
 

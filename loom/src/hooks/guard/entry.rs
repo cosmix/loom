@@ -17,6 +17,7 @@ use super::block_ledger::{self, json_object, json_string, Entry, Row};
 use super::context::Context;
 use super::deadline::{Watchdog, GUARD_DEADLINE};
 use super::payload;
+use super::registry::interest::blocks_on_unparsed;
 use super::registry::{self, Guard, OnBadPayload};
 use super::verdict::{Block, Pinned, Unparsed, Verdict};
 
@@ -80,16 +81,25 @@ pub(super) fn run_guard(
     }
     match checked {
         Some(Ok(verdict)) => answer(guard.name, &ctx, verdict, out, err),
-        Some(Err(Unparsed)) => {
-            let reason = ctx.parse_error().map_or_else(
-                || "a nested script was refused".to_string(),
-                ToString::to_string,
-            );
-            let message = format!(" LOOM: BLOCKED - the command could not be parsed ({reason}). Fix the quoting and retry.");
-            refuse(guard.name, &ctx, Block::new("unparsed", message), err)
-        }
+        Some(Err(Unparsed)) => refuse_unparsed(guard, &ctx, err),
         None => refuse(guard.name, &ctx, Block::new("internal", INTERNAL), err),
     }
+}
+
+/// Refuse a command the guard could not parse, when the command can reach one
+/// of the guard's blocks; otherwise allow it silently.
+fn refuse_unparsed(guard: &Guard, ctx: &Context, err: &mut dyn Write) -> i32 {
+    if !blocks_on_unparsed(guard.name, ctx.command().unwrap_or("")) {
+        return 0;
+    }
+    let reason = ctx.parse_error().map_or_else(
+        || "a nested script was refused".to_string(),
+        ToString::to_string,
+    );
+    let message = format!(
+        " LOOM: BLOCKED - the command could not be parsed ({reason}). Fix the quoting and retry."
+    );
+    refuse(guard.name, ctx, Block::new("unparsed", message), err)
 }
 
 fn bad_payload(guard: &Guard, ctx: &Context, err: &mut dyn Write) -> i32 {

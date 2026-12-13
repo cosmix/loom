@@ -127,8 +127,9 @@ expect_block "GIT_WORK_TREE= env assignment" "GIT_WORK_TREE=/x git status"
 expect_block "another stage's worktree path" \
     "cat .worktrees/$OTHER_STAGE/src/main.rs"
 
-# --- an unterminated quote leaves no command to judge, so the guard blocks.
-expect_block "unterminated quote around a traversal is blocked" \
+# --- An unterminated quote leaves no command to judge: the guard fails open on
+# a parse failure and the session sandbox backs it.
+expect_allow "unterminated quote around a traversal is allowed" \
     'cat "../../foo'
 
 echo "PASS"

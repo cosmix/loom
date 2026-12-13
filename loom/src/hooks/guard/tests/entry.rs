@@ -39,8 +39,18 @@ fn payload(value: Value) -> Cursor<Vec<u8>> {
 }
 
 fn guard(check: fn(&Context) -> Result<Verdict, Unparsed>, on_bad_payload: OnBadPayload) -> Guard {
+    named_guard("test-guard", check, on_bad_payload)
+}
+
+/// A guard under `name`; the registry decides by name whether an unparsable
+/// command is refused.
+fn named_guard(
+    name: &'static str,
+    check: fn(&Context) -> Result<Verdict, Unparsed>,
+    on_bad_payload: OnBadPayload,
+) -> Guard {
     Guard {
-        name: "test-guard",
+        name,
         check,
         on_bad_payload,
         requires_env: &[],
@@ -180,14 +190,45 @@ fn a_panic_blocks_with_the_tag_first() {
     );
 }
 
+/// Run a guard that only parses, registered as `name`, over `command`.
+fn parse_under(name: &'static str, command: &str) -> Outcome {
+    let parsing = named_guard(name, parses, OnBadPayload::Allow);
+    invoke(&parsing, bash(command), &[])
+}
+
 #[test]
 fn an_unparsable_command_blocks_naming_the_reason() {
-    let outcome = invoke(&guard(parses, OnBadPayload::Allow), bash("echo 'open"), &[]);
+    let outcome = parse_under("git-add-guard", "git status 'open");
     assert_eq!(outcome.code, 2);
     assert_eq!(
         outcome.err,
-        "[test-guard/unparsed] LOOM: BLOCKED - the command could not be parsed (unterminated quote or substitution). Fix the quoting and retry.\n"
+        "[git-add-guard/unparsed] LOOM: BLOCKED - the command could not be parsed (unterminated quote or substitution). Fix the quoting and retry.\n"
     );
+}
+
+#[test]
+fn an_unparsable_command_without_a_needle_is_allowed() {
+    let outcome = parse_under("git-add-guard", "echo 'open");
+    assert_eq!(
+        (outcome.code, outcome.err.as_str(), outcome.out.as_str()),
+        (0, "", "")
+    );
+}
+
+#[test]
+fn a_fail_open_guard_allows_an_unparsable_command() {
+    let outcome = parse_under("poll-guard", "git status 'open");
+    assert_eq!(
+        (outcome.code, outcome.err.as_str(), outcome.out.as_str()),
+        (0, "", "")
+    );
+}
+
+#[test]
+fn ansi_c_quoting_in_an_unparsable_command_blocks() {
+    let outcome = parse_under("git-add-guard", "echo $'x' 'open");
+    assert_eq!(outcome.code, 2);
+    assert!(outcome.err.starts_with("[git-add-guard/unparsed] "));
 }
 
 #[test]

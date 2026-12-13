@@ -17,6 +17,17 @@ pub(crate) enum Role {
 
 pub(crate) struct Hit;
 
+/// Every program name `check_program` and its helpers recognise, lowercase.
+/// Versioned names such as `python3.11` contain `python`. The entry point reads
+/// this list to decide whether an unparsable command can name a runner, so a new
+/// matcher arm adds its program here.
+pub(crate) const VERIFY_PROGRAMS: &[&str] = &[
+    "python", "bundle", "php", "uv", "npm", "bun", "pnpm", "yarn", "cargo", "go", "pytest", "tsc",
+    "eslint", "make", "sbt", "rake", "rails", "dotnet", "swift", "mvn", "mvnw", "gradle",
+    "gradlew", "dart", "flutter", "mix", "node", "vitest", "jest", "mocha", "rspec", "phpunit",
+    "pest", "ctest", "unittest",
+];
+
 pub(crate) fn check_command(role: Role, command: &Command) -> Option<Hit> {
     let program = command.program()?;
     let args = command.args();
