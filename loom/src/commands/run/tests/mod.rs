@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 mod confinement;
+mod hook_cwd_contracts;
 mod preflight;
 mod snapshot_reuse;
 

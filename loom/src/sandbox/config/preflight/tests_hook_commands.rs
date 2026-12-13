@@ -1,6 +1,6 @@
 //! Hook command preflight cases over injected registrations and temporary files.
 
-use super::hook_commands::HookDocument;
+use super::hook_commands::{HookDocument, HookTrust};
 use super::*;
 use serde_json::{json, Map};
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -11,6 +11,9 @@ mod arguments;
 
 #[path = "tests_hook_registrations.rs"]
 mod registrations;
+
+#[path = "tests_hook_cwd.rs"]
+mod cwd;
 
 fn executable(path: &Path) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -54,10 +57,29 @@ fn document(event: &str, command: &str) -> HookDocument {
     HookDocument {
         label: "settings.json".to_string(),
         settings: json!({ "hooks": hooks }),
+        trust: HookTrust::Repository,
+    }
+}
+
+/// `document` as the operator's own settings would hold it.
+fn operator_document(event: &str, command: &str) -> HookDocument {
+    HookDocument {
+        label: "home/settings.json".to_string(),
+        trust: HookTrust::Operator,
+        ..document(event, command)
     }
 }
 
 fn scan(scene: &Scene, documents: &[HookDocument]) -> HookFindings {
+    scan_from(scene, documents, None)
+}
+
+/// The scan a stage session's hooks get: they start in the repository.
+fn scan_in_stage_worktree(scene: &Scene, documents: &[HookDocument]) -> HookFindings {
+    scan_from(scene, documents, Some(&scene.repo))
+}
+
+fn scan_from(scene: &Scene, documents: &[HookDocument], cwd_root: Option<&Path>) -> HookFindings {
     scan_hook_registrations(&HookScan {
         documents,
         repo_root: &scene.repo,
@@ -68,6 +90,7 @@ fn scan(scene: &Scene, documents: &[HookDocument]) -> HookFindings {
             PathBuf::from("/usr/bin"),
         ],
         writable_roots: &[scene.repo.clone(), scene.writable.clone()],
+        session_cwd_root: cwd_root,
     })
 }
 

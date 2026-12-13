@@ -13,6 +13,7 @@ pub(super) fn describe(
         DryOutcome::Environment(marker) => {
             format!("hit an environment failure ({marker}) at the base commit")
         }
+        DryOutcome::RefusedBind(note) => note.clone(),
         DryOutcome::Missing(marker) => {
             let start = format!("cannot start at the base commit ({marker})");
             match covered {

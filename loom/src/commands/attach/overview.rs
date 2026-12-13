@@ -10,11 +10,13 @@
 //! sync; this module owns only the one-shot build sequence.
 
 use anyhow::{bail, Context, Result};
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
 
 use super::{exec_tmux, require_tty, wait};
 use crate::models::session::Session;
+use crate::orchestrator::terminal::tmux::confirm_session;
 use crate::orchestrator::terminal::tmux::viewer::{
     attachable_panes, endpoint_ready, live_tmux_sessions, pane_command, viewer_socket_name,
     OVERVIEW_SESSION,
@@ -295,29 +297,17 @@ fn run_overview_step(viewer_socket: &str, argv: &[String]) -> Result<()> {
 
 /// Confirm `new-session` really produced a viewer we can `exec` onto.
 ///
-/// `new-session` exits 0 EVEN WHEN THE SERVER COULD NOT BE CREATED (it prints
-/// to stderr). We must never `exec` onto an unverified server, because `exec`
-/// replaces the loom process and makes any later failure unreportable. The
-/// exit-0-with-stderr rule is shared with the per-session spawn lane and
-/// pinned by tests there — reuse it rather than re-implementing an untested
-/// copy — then verify with a follow-up `has-session` before trusting the step.
+/// Both `new-session` and the bounded `has-session` probe must exit 0 before
+/// `exec` replaces the loom process.
 fn verify_viewer_session(viewer_socket: &str, output: &Output) -> Result<()> {
     let stderr = String::from_utf8_lossy(&output.stderr);
-    crate::orchestrator::terminal::tmux::evaluate_new_session(
+    confirm_session(
+        OsStr::new("tmux"),
         viewer_socket,
+        OVERVIEW_SESSION,
         output.status.success(),
         &stderr,
-    )?;
-
-    let probe = Command::new("tmux")
-        .args(["-L", viewer_socket, "has-session", "-t", OVERVIEW_SESSION])
-        .output()
-        .with_context(|| "Failed to probe viewer overview session")?;
-    if !probe.status.success() {
-        let probe_stderr = String::from_utf8_lossy(&probe.stderr);
-        bail!("tmux has-session failed for viewer '{viewer_socket}': {probe_stderr}");
-    }
-    Ok(())
+    )
 }
 
 #[cfg(test)]

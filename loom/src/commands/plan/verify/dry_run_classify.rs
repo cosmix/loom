@@ -3,13 +3,16 @@
 //! first timeout earns a second run.
 
 use crate::verify::criteria::CriterionResult;
-use crate::verify::environment::environment_marker;
+use crate::verify::environment::{environment_marker, refused_bind_note};
 
 /// What one criterion did at the base commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DryOutcome {
     /// The sandbox, network or disk refused it; the text is the marker found.
     Environment(String),
+    /// A failed run whose output shows a refused bind on a confined macOS run without loopback;
+    /// the text is the note `verify::environment::refused_bind_note` builds.
+    RefusedBind(String),
     /// The command could not start (exit 126 or 127); the text is `exit <code>`.
     Missing(String),
     TimedOut,
@@ -61,6 +64,15 @@ pub(super) fn classify_with(
     if failures.iter().any(|failure| failure.contains(ZERO_TESTS)) {
         return DryOutcome::ZeroTests;
     }
+    if let Some(note) = refused_bind_note(
+        result.loopback_refused,
+        result.timed_out,
+        result.exit_code,
+        &result.stdout,
+        &result.stderr,
+    ) {
+        return DryOutcome::RefusedBind(note);
+    }
     let failed_run = !result.success && result.exit_code.is_some_and(|code| code != 0);
     if failed_run && !has_summary {
         if let Some(marker) = environment_marker(&result.stdout, &result.stderr) {
@@ -80,7 +92,9 @@ pub(super) fn classify_with(
 /// How serious `outcome` is for a stage with or without dependencies.
 pub fn severity(outcome: &DryOutcome, stage_has_dependencies: bool) -> Option<DrySeverity> {
     match outcome {
-        DryOutcome::Environment(_) | DryOutcome::TimedOut => Some(DrySeverity::Error),
+        DryOutcome::Environment(_) | DryOutcome::RefusedBind(_) | DryOutcome::TimedOut => {
+            Some(DrySeverity::Error)
+        }
         // A filter naming tests the stage itself or an earlier stage adds
         // selects nothing at base by design; the static Rust filter lint and
         // completion's zero-test guard cover a filter that stays empty.

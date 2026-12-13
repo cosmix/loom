@@ -20,6 +20,16 @@ fn check_5_warns_about_a_hard_linked_hook_without_refusing_it() {
     );
 }
 
+/// A settings file registering one `PreToolUse` hook that runs `script`.
+fn register(claude_dir: &Path, name: &str, script: &Path) -> String {
+    std::fs::create_dir_all(claude_dir).unwrap();
+    let command = format!("/bin/bash {}", script.display());
+    let settings = document("PreToolUse", &command).settings.to_string();
+    let path = claude_dir.join(name);
+    std::fs::write(&path, settings).unwrap();
+    path.display().to_string()
+}
+
 #[test]
 fn a_loom_hook_registration_resolving_inside_the_repository_is_refused() {
     let scene = scene();
@@ -27,28 +37,33 @@ fn a_loom_hook_registration_resolving_inside_the_repository_is_refused() {
     let installed = scene.outside.join("hooks").join("commit-guard.sh");
     executable(&in_repo);
     executable(&installed);
-    let settings_dir = scene.repo.join(".claude");
-    std::fs::create_dir_all(&settings_dir).unwrap();
-    for (name, script) in [
-        ("settings.json", &installed),
-        ("settings.local.json", &in_repo),
-    ] {
-        let command = format!("/bin/bash {}", script.display());
-        let settings = document("PreToolUse", &command).settings.to_string();
-        std::fs::write(settings_dir.join(name), settings).unwrap();
-    }
+    let project_dir = scene.repo.join(".claude");
+    let project = register(&project_dir, "settings.json", &installed);
+    register(&project_dir, "settings.local.json", &in_repo);
+    let home = register(
+        &scene.temp.path().join(".claude"),
+        "settings.json",
+        &in_repo,
+    );
 
     let documents = hook_documents(&scene.repo, Some(scene.temp.path()));
+    let read: Vec<_> = documents
+        .iter()
+        .map(|d| (d.label.clone(), d.trust))
+        .collect();
     assert_eq!(
-        documents.len(),
-        2,
-        "both project documents are read, no home one exists"
+        read,
+        [
+            (project, HookTrust::Repository),
+            (home.clone(), HookTrust::Operator)
+        ],
+        "the local settings file is not read"
     );
     let findings = scan(&scene, &documents);
 
     assert_eq!(findings.refusals.len(), 1, "{findings:?}");
     let refusal = &findings.refusals[0];
     assert!(refusal.starts_with("loom hook `PreToolUse`"), "{refusal}");
-    assert!(refusal.contains("settings.local.json"), "{refusal}");
+    assert!(refusal.contains(&home), "{refusal}");
     assert!(refusal.contains("inside the repository"), "{refusal}");
 }

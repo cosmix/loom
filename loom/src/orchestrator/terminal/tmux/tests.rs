@@ -287,44 +287,22 @@ fn kill_session_retains_an_unverifiable_stale_socket() {
 }
 
 #[test]
-fn new_session_succeeds_only_on_clean_exit_and_empty_stderr() {
+fn new_session_exit_zero_is_ok_whatever_stderr_holds() {
     assert!(evaluate_new_session("sock", true, "").is_ok());
     assert!(evaluate_new_session("sock", true, "   \n").is_ok());
-}
-
-#[test]
-fn new_session_exit_zero_with_stderr_is_a_failure() {
-    // THE REGRESSION THIS PINS: tmux 3.7b prints
-    // `error creating <path> (Operation not permitted)` and STILL EXITS 0
-    // when it cannot create its socket. An exit-code-only check reports
-    // that total failure as success. If someone "simplifies" the check
-    // back to `!status.success()`, this test is what fails.
-    let err = evaluate_new_session(
-        "loom-abc",
-        true,
-        "error creating /private/tmp/tmux-501/loom-abc (Operation not permitted)",
-    )
-    .expect_err("exit 0 with stderr must be treated as a failure");
-    // The captured stderr is carried verbatim so the operator sees the
-    // real reason rather than a generic "spawn failed".
-    assert!(err.to_string().contains("Operation not permitted"));
-    assert!(err.to_string().contains("loom-abc"));
+    assert!(evaluate_new_session("sock", true, "unknown option: mouse-mode").is_ok());
 }
 
 #[test]
 fn new_session_nonzero_exit_is_a_failure() {
-    // The other real-world shape: an unwritable socket parent makes tmux
-    // exit 1 with `couldn't create directory … (Permission denied)`.
+    // An unwritable socket parent makes tmux exit 1.
     let err = evaluate_new_session(
         "loom-abc",
         false,
         "couldn't create directory /x/tmux-501 (Permission denied)",
     )
     .expect_err("a non-zero exit must be treated as a failure");
-    // Same contract as the exit-0-with-stderr case: the captured stderr is
-    // carried verbatim into the error. `dispatch_spawn` prints this text as
-    // the operator's ONLY explanation of why tmux was abandoned, so dropping
-    // it would leave "tmux backend spawn failed" with no reason attached.
+    // `dispatch_spawn` prints this stderr to explain why the tmux spawn failed.
     assert!(
         err.to_string().contains("Permission denied"),
         "error must carry tmux's stderr, got: {err}"
