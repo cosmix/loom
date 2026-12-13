@@ -20,8 +20,6 @@ pub enum HookEvent {
     PreCompact,
     /// Called when a session ends normally
     SessionEnd,
-    /// Called when session is stopping
-    Stop,
     /// Called when a Task-tool subagent starts (spawn-type ledger)
     SubagentStart,
     /// Called when a Task-tool subagent finishes (completion signal + heartbeat refresh)
@@ -37,7 +35,6 @@ impl fmt::Display for HookEvent {
             HookEvent::PostToolUse => write!(f, "PostToolUse"),
             HookEvent::PreCompact => write!(f, "PreCompact"),
             HookEvent::SessionEnd => write!(f, "SessionEnd"),
-            HookEvent::Stop => write!(f, "Stop"),
             HookEvent::SubagentStart => write!(f, "SubagentStart"),
             HookEvent::SubagentStop => write!(f, "SubagentStop"),
             HookEvent::TeammateIdle => write!(f, "TeammateIdle"),
@@ -53,7 +50,6 @@ impl HookEvent {
             HookEvent::PostToolUse => "post-tool-use.sh",
             HookEvent::PreCompact => "pre-compact.sh",
             HookEvent::SessionEnd => "session-end.sh",
-            HookEvent::Stop => "learning-validator.sh",
             HookEvent::SubagentStart => "subagent-start.sh",
             HookEvent::SubagentStop => "subagent-stop.sh",
             HookEvent::TeammateIdle => "teammate-idle.sh",
@@ -67,7 +63,6 @@ impl HookEvent {
             HookEvent::PostToolUse,
             HookEvent::PreCompact,
             HookEvent::SessionEnd,
-            HookEvent::Stop,
             HookEvent::SubagentStart,
             HookEvent::SubagentStop,
             HookEvent::TeammateIdle,

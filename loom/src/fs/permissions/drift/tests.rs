@@ -126,14 +126,26 @@ fn hook_drift_does_not_flag_worktree_session_hooks() {
             }]),
         );
     }
-    let stop = hooks_obj.get_mut("Stop").unwrap().as_array_mut().unwrap();
-    stop.push(json!({
-        "matcher": "*",
-        "hooks": [{"type": "command", "command": format!("{TEST_HOOKS_DIR}/learning-validator.sh")}],
-    }));
 
     let drift = hook_drift_for_dir(&settings, TEST_HOOKS_DIR);
     assert!(drift.obsolete.is_empty());
+}
+
+#[test]
+fn hook_drift_reports_a_retired_guard_registration_once() {
+    let mut settings_obj = serde_json::Map::new();
+    configure_loom_hooks_with_dir(&mut settings_obj, TEST_HOOKS_DIR).unwrap();
+    let mut settings = Value::Object(settings_obj);
+
+    let stop = settings["hooks"]["Stop"].as_array_mut().unwrap();
+    stop.push(json!({
+        "matcher": "*",
+        "hooks": [{"type": "command", "command": format!("{TEST_HOOKS_DIR}/commit-guard.sh")}],
+    }));
+
+    let drift = hook_drift_for_dir(&settings, TEST_HOOKS_DIR);
+    assert_eq!(drift.obsolete.len(), 1, "{drift:?}");
+    assert!(drift.obsolete[0].contains("commit-guard.sh"), "{drift:?}");
 }
 
 #[test]

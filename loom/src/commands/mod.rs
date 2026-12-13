@@ -3,7 +3,6 @@ pub mod attach;
 pub mod clean;
 pub mod common;
 pub mod config;
-pub mod context;
 pub mod docs;
 pub mod graph;
 pub mod handoff;

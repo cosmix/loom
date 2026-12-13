@@ -175,7 +175,7 @@ fn hooks_and_managed_documents_have_expected_form() {
     let codex_hooks: serde_json::Value =
         serde_json::from_slice(&fs::read(paths.codex_dir.join("hooks.json")).unwrap()).unwrap();
     assert!(codex_hooks["hooks"]["PreToolUse"].is_array());
-    assert!(codex_hooks["hooks"]["PostToolUse"].is_array());
+    assert!(codex_hooks["hooks"].get("PostToolUse").is_none());
     assert!(paths
         .claude_dir
         .join("agents/loom-software-engineer.md")

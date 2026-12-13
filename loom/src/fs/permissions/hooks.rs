@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use super::constants::LOOM_HOOKS;
+use super::constants::{LOOM_HOOKS, RETIRED_HOOK_ASSETS};
 use super::drift;
 
 #[path = "hooks/ownership.rs"]
@@ -70,7 +70,26 @@ pub fn install_loom_hooks_to(hooks_dir: &std::path::Path) -> Result<usize> {
         }
     }
 
+    prune_retired_assets(hooks_dir)?;
     Ok(installed_count)
+}
+
+fn prune_retired_assets(hooks_dir: &std::path::Path) -> Result<()> {
+    for name in RETIRED_HOOK_ASSETS {
+        let path = hooks_dir.join(name);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(error).with_context(|| format!("Failed to inspect {}", path.display()));
+            }
+        };
+        if metadata.is_file() || metadata.file_type().is_symlink() {
+            fs::remove_file(&path)
+                .with_context(|| format!("Failed to remove {}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Install a single hook script to a directory

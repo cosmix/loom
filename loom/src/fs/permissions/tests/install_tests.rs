@@ -1,7 +1,7 @@
 //! Tests for hook installation
 
 use crate::fs::permissions::constants::{
-    HOOK_COMMIT_GUARD, HOOK_COMMON, HOOK_CONTAINMENT, HOOK_STAGE_LOOKUP, HOOK_WORKTREE_POLICY,
+    HOOK_COMMON, HOOK_CONTAINMENT, HOOK_LOOM_RELAY_STOP, HOOK_STAGE_LOOKUP, HOOK_WORKTREE_POLICY,
     HOOK_WORKTREE_POLICY_LOADER,
 };
 use crate::fs::permissions::hooks::install_loom_hooks_to;
@@ -9,20 +9,16 @@ use std::fs;
 use tempfile::TempDir;
 
 #[test]
-fn test_embedded_commit_guard_hook_is_valid() {
-    // The guard uses the installed shared helpers for worktree and stage lookup.
-    assert!(HOOK_COMMIT_GUARD.starts_with("#!/usr/bin/env bash"));
-    assert!(HOOK_COMMIT_GUARD.contains("/_common.sh"));
+fn test_embedded_relay_stop_hook_is_valid() {
+    assert!(HOOK_LOOM_RELAY_STOP.starts_with("#!/usr/bin/env bash"));
+    assert!(HOOK_LOOM_RELAY_STOP.contains("/_relay_kinds.sh"));
+    assert!(HOOK_LOOM_RELAY_STOP.contains("hook idle-stop"));
+    // The shared helpers other guards use for worktree and stage lookup.
     assert!(HOOK_COMMON.contains("/_containment.sh"));
     assert!(HOOK_COMMON.contains("/_stage_lookup.sh"));
     assert!(HOOK_CONTAINMENT.contains("loom_current_worktree()"));
     assert!(HOOK_STAGE_LOOKUP.contains("loom_find_stage_file()"));
     assert!(HOOK_STAGE_LOOKUP.contains("loom_stage_status()"));
-    assert!(HOOK_COMMIT_GUARD.contains("loom_current_worktree"));
-    assert!(HOOK_COMMIT_GUARD.contains("loom_find_stage_file"));
-    assert!(HOOK_COMMIT_GUARD.contains("loom_stage_status"));
-    assert!(HOOK_COMMIT_GUARD.contains("check_git_clean"));
-    assert!(HOOK_COMMIT_GUARD.contains("warn_with_reason"));
 }
 
 #[test]
@@ -34,12 +30,12 @@ fn test_install_loom_hooks_creates_hook_files() {
     assert!(result.is_ok());
 
     // Check hooks are installed to the temp directory
-    let commit_guard_path = hooks_dir.join("commit-guard.sh");
-    assert!(commit_guard_path.exists());
-    let content = fs::read_to_string(&commit_guard_path).unwrap();
-    assert_eq!(content, HOOK_COMMIT_GUARD);
-    assert!(content.contains("loom_current_worktree"));
-    assert!(content.contains("LOOM WORKTREE COMPLETION CHECKLIST"));
+    let relay_stop_path = hooks_dir.join("loom-relay-stop.sh");
+    assert!(relay_stop_path.exists());
+    let content = fs::read_to_string(&relay_stop_path).unwrap();
+    assert_eq!(content, HOOK_LOOM_RELAY_STOP);
+    assert!(content.contains("/_relay_kinds.sh"));
+    assert!(content.contains("hook idle-stop"));
     for (filename, expected) in [
         ("_common.sh", HOOK_COMMON),
         ("_containment.sh", HOOK_CONTAINMENT),

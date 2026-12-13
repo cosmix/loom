@@ -132,10 +132,10 @@ fn assert_notebook_edit_hooks(pre_tool: &[Value]) {
 /// regression - this must be bumped deliberately, in the same change that
 /// adds/removes an event, alongside `Display`, `script_name()` and `all()`.
 #[test]
-fn test_hook_event_surface_has_eight_events() {
+fn test_hook_event_surface_has_seven_events() {
     assert_eq!(
         HookEvent::all().len(),
-        8,
+        7,
         "HookEvent::all() surface changed - verify Display, script_name(), \
          and the shared session-event rules were all updated to match"
     );
@@ -185,9 +185,8 @@ fn assert_lifecycle_hooks(hooks: &Value) {
     ));
 
     let stop = hooks["Stop"].as_array().unwrap();
-    assert_eq!(stop.len(), 2);
-    assert_hook(&stop[0], "*", "commit-guard.sh");
-    assert_hook(&stop[1], "*", "loom-relay-stop.sh");
+    assert_eq!(stop.len(), 1);
+    assert_hook(&stop[0], "*", "loom-relay-stop.sh");
 
     let prompt = hooks["UserPromptSubmit"].as_array().unwrap();
     assert_eq!(prompt.len(), 2);

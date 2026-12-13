@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commit-guard, worktree-file-guard and worktree-isolation are registered
+# worktree-file-guard and worktree-isolation are registered
 # globally, and LOOM_WORKTREE_PATH leaks into any shell a loom session starts.
 # Honouring it alone blocks an unrelated session. Ignoring it reopens an escape:
 # a stage session that moved out of its worktree would leave containment. The
@@ -56,8 +56,6 @@ for agent in NONE="" LOOM_MAIN_AGENT_PID="$DEAD" LOOM_MAIN_AGENT_PID="$BYSTANDER
 	[[ $CODE -eq 0 ]] || { echo "FAIL: worktree-file-guard blocked an unrelated session ($agent): $OUT"; exit 1; }
 	run worktree-isolation "$GIT" "$agent"
 	[[ $CODE -eq 0 ]] || { echo "FAIL: worktree-isolation blocked an unrelated session ($agent): $OUT"; exit 1; }
-	run commit-guard.sh '{}' "$agent"
-	[[ "$OUT" != *"COMPLETION CHECKLIST"* ]] || { echo "FAIL: commit-guard nagged an unrelated session ($agent): $OUT"; exit 1; }
 done
 
 # The stage session itself, moved out of its worktree: this test's shell stands in
@@ -66,8 +64,6 @@ run worktree-file-guard.sh "$READ" LOOM_MAIN_AGENT_PID=$$
 [[ $CODE -eq 2 ]] || { echo "FAIL: a stage session escaped worktree-file-guard by leaving its worktree (exit $CODE)"; exit 1; }
 run worktree-isolation "$GIT" LOOM_MAIN_AGENT_PID=$$
 [[ $CODE -eq 2 ]] || { echo "FAIL: a stage session escaped worktree-isolation by leaving its worktree (exit $CODE)"; exit 1; }
-run commit-guard.sh '{}' LOOM_MAIN_AGENT_PID=$$
-[[ "$OUT" == *"COMPLETION CHECKLIST for stage '$STAGE'"* ]] || { echo "FAIL: commit-guard lost a stage session that left its worktree: $OUT"; exit 1; }
 
 # A session located in a worktree stays contained whatever its environment says.
 CODE=0

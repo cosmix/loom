@@ -17,8 +17,6 @@ use super::super::merge::format_merge_signal_content;
 use super::super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 use super::{create_test_session, create_test_stage, create_test_worktree};
 
-const COMMIT_GUARD_HOOK: &str = include_str!("../../../../loom-hooks/commit-guard.sh");
-
 #[test]
 fn commit_timing_doctrine_present_in_all_stable_prefixes() {
     for (name, generator) in stable_prefix_generators() {
@@ -260,7 +258,6 @@ fn retired_session_commit_wording_is_gone() {
         .collect();
     surfaces.push(("CLAUDE.md.template", CLAUDE_MD_TEMPLATE.to_string()));
     surfaces.push(("loom-orchestration skill", ORCHESTRATION_SKILL.to_string()));
-    surfaces.push(("commit-guard.sh", COMMIT_GUARD_HOOK.to_string()));
 
     for (name, text) in &surfaces {
         for phrase in retired {

@@ -44,8 +44,8 @@ use crate::models::session::SessionType;
 use crate::models::stage::Stage;
 use crate::relay::{session_dir, validate_session_dir};
 
-/// The refusal's file name in the writer's scratch directory. Kept in step
-/// with `loom-hooks/commit-guard.sh`, which looks for it when the writer stops.
+/// The refusal's file name in the writer's scratch directory.
+/// `loom hook idle-stop` looks for it when the writer stops.
 pub const REFUSAL_FILE: &str = "contract-freeze-refused.txt";
 
 /// Longest refusal read back; the rest of an oversized file is dropped.

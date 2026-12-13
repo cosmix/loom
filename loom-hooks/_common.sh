@@ -54,8 +54,7 @@ loom_warn_no_jq() {
 # Deliberately no `| head` here: under `set -o pipefail`, a `sed` still
 # writing lines after `head -n1` has read its one line and exited takes
 # SIGPIPE and dies with 141, which `errexit` then turns into an unclassified
-# hook abort instead of the caller's normal fail-closed path - the same bug
-# class commit ec721be5 fixed for commit-guard.sh's git-status pipeline.
+# hook abort instead of the caller's normal fail-closed path.
 # Walking the here-string with a plain read loop never opens that pipe.
 loom_saved_output_path() {
     local line

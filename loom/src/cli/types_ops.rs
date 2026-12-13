@@ -266,20 +266,6 @@ pub enum WorktreeCommands {
 }
 
 #[derive(Subcommand)]
-pub enum ContextCommands {
-    /// Record files an agent edited, so the stage's context overlay stays current
-    RecordEdit {
-        /// Stage whose overlay the edit belongs to
-        #[arg(long)]
-        stage: String,
-
-        /// Edited path; repeat for several
-        #[arg(long = "path", required = true)]
-        paths: Vec<std::path::PathBuf>,
-    },
-}
-
-#[derive(Subcommand)]
 pub enum HookCommands {
     /// Summarize the guard blocks recorded by loom's hooks under
     /// `$LOOM_WORK_DIR/heartbeat/<stage>.blocks.jsonl`.

@@ -201,7 +201,7 @@ fn a_hooks_dir_with_shell_metacharacters_registers_one_runnable_word_once() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join(name).join(".claude/hooks/loom");
         std::fs::create_dir_all(&dir).unwrap();
-        let script = dir.join("commit-guard.sh");
+        let script = dir.join("loom-relay-stop.sh");
         std::fs::write(&script, "#!/bin/sh\necho ran\n").unwrap();
         std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
@@ -217,7 +217,11 @@ fn a_hooks_dir_with_shell_metacharacters_registers_one_runnable_word_once() {
         let stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap();
-        assert_eq!(extract_command_basename(stop), "commit-guard.sh", "{name}");
+        assert_eq!(
+            extract_command_basename(stop),
+            "loom-relay-stop.sh",
+            "{name}"
+        );
         assert!(is_loom_hook_in(stop, Some(&dir), None), "{name}");
         let ran = std::process::Command::new("sh")
             .args(["-c", stop])
@@ -242,8 +246,38 @@ fn the_unexpanded_default_dir_stays_unquoted_for_the_shell_to_expand() {
     let config = loom_hooks_config_for_dir("~/.claude/hooks/loom").unwrap();
     assert_eq!(
         config["Stop"][0]["hooks"][0]["command"],
-        "~/.claude/hooks/loom/commit-guard.sh"
+        "~/.claude/hooks/loom/loom-relay-stop.sh"
     );
+}
+
+#[test]
+fn a_retired_stop_registration_is_removed_and_other_handlers_stay() {
+    let entry = |command: &str| serde_json::json!({"matcher": "*", "hooks": [{"type": "command", "command": command}]});
+    let foreign = entry("/custom/stop.sh");
+    let trigger = entry("/installed/loom/skill-trigger.sh");
+    let mut settings = serde_json::json!({"hooks": {
+        "Stop": [
+            entry("/installed/loom/commit-guard.sh"),
+            entry("/installed/loom/learning-validator.sh"),
+            foreign.clone(),
+        ],
+        "UserPromptSubmit": [trigger.clone()],
+    }});
+
+    configure_loom_hooks_with_dir(settings.as_object_mut().unwrap(), "/installed/loom").unwrap();
+
+    let stop = settings["hooks"]["Stop"].to_string();
+    assert!(!stop.contains("commit-guard.sh"), "{stop}");
+    assert!(!stop.contains("learning-validator.sh"), "{stop}");
+    assert!(settings["hooks"]["Stop"]
+        .as_array()
+        .unwrap()
+        .contains(&foreign));
+    let prompt = settings["hooks"]["UserPromptSubmit"].as_array().unwrap();
+    let triggers = prompt
+        .iter()
+        .filter(|rule| rule.to_string().contains("skill-trigger.sh"));
+    assert_eq!(triggers.count(), 1, "{prompt:?}");
 }
 
 #[test]

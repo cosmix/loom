@@ -22,8 +22,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
 source "$(dirname "$0")/_progress-classification.sh"
 source "$(dirname "$0")/_post-tool-heartbeat.sh"
 source "$(dirname "$0")/_read_ledger.sh"
-# _read_discipline.sh brings in _loom_ledger_file and _loom_sanitize_agent_id
-# for the large-output notice's "bigout" ledger below.
+# _read_discipline.sh brings in _loom_ledger_file for the main-session size
+# advisory's ledger below.
 source "$(dirname "$0")/_read_discipline.sh"
 
 # Fallbacks if the canonical resolver fails; in loom/src/models/constants.rs:
@@ -171,46 +171,6 @@ _loom_ctx_check_subagent_ceiling() {
 	fi
 }
 
-# === LARGE BASH OUTPUT NOTICE ===
-# A Bash result whose stdout+stderr crosses this threshold is a long scroll
-# the agent will re-read from context instead of a file; Rule 14 asks for
-# verbose output to be logged to a file and its failures read back with rg.
-# Advisory only (never blocks), capped per session (ledger kind "bigout") so
-# it does not spam every big test run once the agent has already been told.
-readonly LOOM_BIGOUT_THRESHOLD_CHARS=20000
-readonly LOOM_BIGOUT_MAX_NOTICES=3
-
-# Sum `.tool_result`/`.tool_response` stdout and stderr character counts in
-# one jq call - `length` on a string, never on the raw payload through the
-# shell.
-_loom_bash_output_size() {
-	printf '%s' "$INPUT_JSON" | jq -r '
-	  ([.tool_result.stdout, .tool_response.stdout] | map(select(type == "string")) | join("") | length) +
-	  ([.tool_result.stderr, .tool_response.stderr] | map(select(type == "string")) | join("") | length)
-	' 2>/dev/null || true
-}
-
-_loom_bash_output_notice() {
-	[[ "$TOOL_NAME" == "Bash" ]] || return 0
-	command -v jq &>/dev/null || return 0
-
-	local size
-	size=$(_loom_bash_output_size)
-	[[ "$size" =~ ^[0-9]+$ ]] || return 0
-	((size > LOOM_BIGOUT_THRESHOLD_CHARS)) || return 0
-
-	local raw_agent_id agent_id ledger count
-	raw_agent_id=$(echo "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null || true)
-	agent_id=$(_loom_sanitize_agent_id "$raw_agent_id")
-	ledger=$(_loom_ledger_file "bigout" "$agent_id" "${LOOM_SESSION_ID:-unknown}")
-	count=$(_loom_polls_count "$ledger" "notice")
-	((count < LOOM_BIGOUT_MAX_NOTICES)) || return 0
-
-	echo "This Bash result was ${size} characters (stdout+stderr) - send verbose output to a file (\`> <log> 2>&1; echo \"exit=\$?\"\`) and read the failures with \`rg -n\`." >&2
-	_loom_ledger_append "$ledger" "notice"
-	return 0
-}
-
 # Bound stdin in case the hook runner leaves it open.
 INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
 
@@ -244,40 +204,6 @@ loom_post_tool_write_heartbeat
 
 # Tool results are not persisted: a shell hook cannot append race-free without
 # following paths, and even redacted previews risk retaining private source.
-
-source "$(dirname "$0")/_git-command.sh"
-
-# === POST-COMMIT MEMORY REMINDER ===
-# After a `git commit` or `loom stage commit`, print a non-blocking memory reminder.
-
-remind_memory_capture() {
-	cat >&2 <<'REMINDER'
-
-┌────────────────────────────────────────────────────────────────────┐
-│  📝 POST-COMMIT REMINDER: Record Memory                            │
-├────────────────────────────────────────────────────────────────────┤
-│                                                                    │
-│  You just committed. Record what this work taught you:             │
-│     loom memory note "mistake: ... Prevention: ..."                │
-│     loom memory note "found: ..."  or  "gotcha: ..."               │
-│     loom memory decision "chose X because Y" --context "details"   │
-│  A knowledge-distill stage records nothing once distilling begins. │
-│                                                                    │
-└────────────────────────────────────────────────────────────────────┘
-
-REMINDER
-}
-
-if [[ "$TOOL_NAME" == "Bash" ]] && [[ -n "$COMMAND" ]]; then
-	# Shared tokenization strips heredocs and quoted prose, so only a real
-	# `git commit` or `loom stage commit` fires; an unparseable Bash command
-	# safely does not.
-	STRIPPED_COMMAND=$(strip_embedded_content "$COMMAND")
-	if loom_tokenize_command "$STRIPPED_COMMAND" &&
-		{ loom_git_runs_commit || loom_tokens_cmd_has_arg_pair 'loom' 'stage' 'commit'; }; then
-		remind_memory_capture
-	fi
-fi
 
 # === MAIN-SESSION SIZE ADVISORY ===
 # A stage's main session that changes more than 20 lines or more than 2 files
@@ -351,10 +277,6 @@ _loom_main_edit_advisory() {
 	fi
 	return 0
 }
-
-# The large-output notice runs after the heartbeat and before the ceiling
-# checks, and never exits - it must not disturb either.
-_loom_bash_output_notice
 
 # Context ceilings run last; PostToolUse exit 2 is agent guidance after the
 # completed tool call, not a block on that call.

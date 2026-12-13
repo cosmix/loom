@@ -38,7 +38,6 @@ pub(in crate::fs::permissions) fn build_with(hooks_dir: &str, loom_bin: &Path) -
             script_hook(hooks_dir, "AskUserQuestion", "ask-user-post.sh"),
         ],
         "Stop": [
-            script_hook(hooks_dir, "*", "commit-guard.sh"),
             script_hook(hooks_dir, "*", "loom-relay-stop.sh"),
         ],
         "UserPromptSubmit": [

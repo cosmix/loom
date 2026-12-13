@@ -1,10 +1,9 @@
 use crate::commands::hook::idle_stop::emit_idle_stop;
 use crate::commands::hook::reviewer_brief::emit_reviewer_brief;
 use crate::commands::{
-    ask, attach, clean, config, context, docs, graph, handoff, hook, init, install_assets,
-    knowledge, map, memory, plan, pressure, project, repair, request, resume, review, run,
-    self_update, sessions, skill_index, status, stop, subagents, target, usage, verify,
-    worktree_cmd,
+    ask, attach, clean, config, docs, graph, handoff, hook, init, install_assets, knowledge, map,
+    memory, plan, pressure, project, repair, request, resume, review, run, self_update, sessions,
+    skill_index, status, stop, subagents, target, usage, verify, worktree_cmd,
 };
 use crate::completions::{complete_dynamic, generate_completions, CompletionContext, Shell};
 use anyhow::Result;
@@ -14,8 +13,8 @@ use std::str::FromStr;
 use super::dispatch_admin;
 use super::dispatch_stage;
 use super::types::{
-    CleanArgs, Commands, CompletionsArgs, ContextCommands, DocsCommands, HandoffArgs, HookCommands,
-    InitArgs, KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
+    CleanArgs, Commands, CompletionsArgs, DocsCommands, HandoffArgs, HookCommands, InitArgs,
+    KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
     RequestCommands, RunArgs, SessionsCommands, StatusArgs, TargetCommands, WorktreeCommands,
 };
 
@@ -89,19 +88,6 @@ fn dispatch_plan(command: Option<PlanCommands>, serve: PlanServeArgs) -> Result<
             crate::commands::plan::hook::execute(&event, &session_dir)
         }
         Some(PlanCommands::Summary { command }) => crate::commands::plan::summary::execute(command),
-    }
-}
-
-/// `loom context <subcommand>` dispatch.
-///
-/// These are hook-facing entry points: they run on every agent edit, so they
-/// stay quiet on the happy path and degrade instead of failing the tool call
-/// that invoked them.
-fn dispatch_context(command: ContextCommands) -> Result<()> {
-    match command {
-        ContextCommands::RecordEdit { stage, paths } => {
-            context::record_edit::record_edit(&stage, &paths)
-        }
     }
 }
 
@@ -335,7 +321,6 @@ pub fn dispatch(command: Commands) -> Result<()> {
         } => verify::execute(&stage_id, suggest, &args),
         Commands::SkillIndex => skill_index::execute(),
         Commands::Completions(args) => dispatch_completions(args),
-        Commands::Context { command } => dispatch_context(command),
         Commands::Hook { command } => dispatch_hook(command),
         Commands::Complete { shell, args } => dispatch_complete(&shell, &args),
     }

@@ -133,7 +133,7 @@ pub(crate) struct HomeGuard {
 
 impl HomeGuard {
     /// The scratch directory `HOME` now points at, e.g. to assert on
-    /// `<home>/.claude/hooks/loom/commit-guard.sh` after `repair --fix`.
+    /// `<home>/.claude/hooks/loom/loom-relay-stop.sh` after `repair --fix`.
     pub(crate) fn home(&self) -> &Path {
         &self.home
     }
@@ -161,7 +161,7 @@ pub(crate) fn isolate_home() -> HomeGuard {
 /// `HOME`, proving the HOME redirect actually took effect rather than
 /// leaking into the developer's real home.
 pub(crate) fn assert_hooks_installed_under(home: &Path) {
-    let installed_hook = home.join(".claude/hooks/loom/commit-guard.sh");
+    let installed_hook = home.join(".claude/hooks/loom/loom-relay-stop.sh");
     assert!(
         installed_hook.exists(),
         "repair --fix must install hook scripts into the isolated scratch \

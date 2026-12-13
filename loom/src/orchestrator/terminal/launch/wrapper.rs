@@ -163,7 +163,7 @@ cd {dir_escaped} || {{ echo "Failed to cd to working directory"; exit 1; }}
 /// The two env assignments that depend on the session KIND rather than on any
 /// id, returned as `(merge_session_env, worktree_path_env)`.
 ///
-/// * `LOOM_MERGE_SESSION` — only `Merge`, which `commit-guard.sh` lets exit
+/// * `LOOM_MERGE_SESSION` — only `Merge`, which `stage-terminal-guard.sh` exempts
 ///   without a commit. Keyed on the kind, never on a `merge-` prefix in
 ///   `stage_id`: that id is the plain plan stage id for every kind, and a plan
 ///   is free to name a stage `merge-anything`.

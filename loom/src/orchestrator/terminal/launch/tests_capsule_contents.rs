@@ -236,7 +236,6 @@ fn stage_and_knowledge_get_every_session_hook_and_the_completion_pin() {
             ("PostToolUse", "post-tool-use.sh"),
             ("PreCompact", "pre-compact.sh"),
             ("SessionEnd", "session-end.sh"),
-            ("Stop", "learning-validator.sh"),
             ("SubagentStart", "subagent-start.sh"),
             ("SubagentStop", "subagent-stop.sh"),
         ] {
