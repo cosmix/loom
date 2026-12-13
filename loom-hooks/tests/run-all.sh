@@ -163,6 +163,7 @@ run_test "ask-user hooks: act only on AskUserQuestion, record the trigger" "$SCR
 run_test "worktree-file-guard: empty and malformed input are blocked" "$SCRIPT_DIR/worktree-file-guard-truncated-input.sh"
 run_test "worktree-file-guard: MultiEdit honours the worktree boundary" "$SCRIPT_DIR/worktree-file-guard-multiedit.sh"
 run_test "worktree-file-guard: the session scratchpad is open, its surroundings stay blocked" "$SCRIPT_DIR/worktree-file-guard-scratchpad.sh"
+run_test "worktree-file-guard: skill files are readable, links, directories and escapes are not" "$SCRIPT_DIR/worktree-file-guard-skill-files.sh"
 run_test "worktree guards: an inherited LOOM_WORKTREE_PATH binds only its own session" "$SCRIPT_DIR/worktree-guards-inherited-env.sh"
 run_test "spawn-guard: agent tier falls back to ~/.claude/agents" "$SCRIPT_DIR/spawn-guard-home-agent-tier.sh"
 run_test "spawn-guard: loom-code-reviewer runs the configured model and effort" "$SCRIPT_DIR/spawn-guard-reviewer-model.sh"
