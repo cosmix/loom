@@ -14,7 +14,6 @@ pub const HOOK_COMMON: &str = include_str!("../../../../loom-hooks/_common.sh");
 pub const HOOK_WORKTREE_POLICY_LOADER: &str =
     include_str!("../../../../loom-hooks/_worktree_policy.sh");
 pub const HOOK_WORKTREE_POLICY: &str = include_str!("../../../../loom-hooks/worktree-policy.json");
-pub const HOOK_GIT_COMMAND: &str = include_str!("../../../../loom-hooks/_git-command.sh");
 /// Relay request-kind library sourced by `loom-relay.sh` and
 /// `loom-relay-stop.sh` (never registered as a hook directly). A missing
 /// row here leaves the installed `loom-relay.sh` without `relay_allowed_kinds`.
@@ -150,7 +149,11 @@ pub const HOOK_LOOM_RELAY: &str = include_str!("../../../../loom-hooks/loom-rela
 /// Names loom once installed in the hooks directory and no longer ships.
 /// Add a name when a script or data file leaves `LOOM_HOOKS`; drop it after
 /// one release in which no supported install can still hold it.
-pub const RETIRED_HOOK_ASSETS: &[&str] = &["commit-guard.sh", "learning-validator.sh"];
+pub const RETIRED_HOOK_ASSETS: &[&str] = &[
+    "commit-guard.sh",
+    "learning-validator.sh",
+    "_git-command.sh",
+];
 
 /// All Loom hook scripts with their filenames. The complete asset set is
 /// installed below both ~/.claude/hooks/loom and ~/.codex/hooks/loom; each
@@ -160,7 +163,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_common.sh", HOOK_COMMON),
     ("_worktree_policy.sh", HOOK_WORKTREE_POLICY_LOADER),
     ("worktree-policy.json", HOOK_WORKTREE_POLICY),
-    ("_git-command.sh", HOOK_GIT_COMMAND),
     ("_parser.sh", HOOK_PARSER),
     ("_stage_lookup.sh", HOOK_STAGE_LOOKUP),
     ("_parser_expand.sh", HOOK_PARSER_EXPAND),

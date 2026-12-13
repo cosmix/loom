@@ -485,8 +485,6 @@ fn operator_stage_worktree() -> (TempDir, std::path::PathBuf, std::path::PathBuf
         &repo,
         &["config", "core.hooksPath", hooks.to_str().unwrap()],
     );
-    git(&repo, &["config", "user.name", "t"]);
-    git(&repo, &["config", "user.email", "t@t.invalid"]);
     crate::git::ensure_work_symlink(&worktree, &repo).unwrap();
     write_token(&repo);
     fs::write(worktree.join("a.txt"), "changed\n").unwrap();

@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 
-use super::model::WorkerIdentity;
+use super::model::{LifecycleRecord, WorkerIdentity};
 use super::store::LifecycleIndex;
 use crate::agent_state::{transcript_handed_back, TranscriptIdentity};
 use crate::models::stage::DEFAULT_HUNG_TIMEOUT_SECS;
@@ -120,7 +120,7 @@ pub(crate) fn claude_start_running(
     started_workers(work_dir, stage_id, loom_session_id)
         .iter()
         .any(|worker| {
-            !stopped_since(index, stage_id, loom_session_id, worker)
+            !stopped_since(index.records(), stage_id, loom_session_id, worker)
                 && recently_active(worker, now, max_age)
                 && !worker_handed_back(worker)
         })
@@ -136,13 +136,14 @@ fn recently_active(worker: &StartedWorker, now: DateTime<Utc>, max_age: Duration
 
 /// Claude can wake the same agent again. Any stop at or after the latest
 /// start counts, including a tie or a stop whose transcript evidence fails.
-fn stopped_since(
-    index: &LifecycleIndex,
+/// A stop of the same agent id under another parent session never counts.
+pub(crate) fn stopped_since(
+    records: &[LifecycleRecord],
     stage_id: &str,
     loom_session_id: &str,
     worker: &StartedWorker,
 ) -> bool {
-    index.records().iter().any(|record| {
+    records.iter().any(|record| {
         record.observed_at >= worker.started
             && matches!(
                 &record.identity,

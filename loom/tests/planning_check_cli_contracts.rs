@@ -263,10 +263,32 @@ fn plan_check_human_groups_features_then_standalone_then_problems() {
     assert!(!rest.contains("Current:"), "{text}");
 }
 
+/// Copy the regular files of `from` under `to`; `loom plan check` reads only `doc/`.
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
+            copy_tree(&source, &target);
+        } else if kind.is_file() {
+            fs::copy(&source, &target).unwrap();
+        }
+    }
+}
+
+/// The repository's `doc/` tree in a fresh git repository. Run in the live
+/// worktree, git resolves its checkout through the main-checkout identity a
+/// confined criteria runner hides, so the check could not find a repository.
 #[test]
 fn plan_check_repository_docs_follow_shape_and_exit_contract() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let output = check(root, &[]);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let (_temp, root) = repo(&[]);
+    copy_tree(&source.join("doc"), &root.join("doc"));
+    assert!(root.starts_with(std::env::temp_dir()), "{root:?}");
+    assert!(!root.starts_with(source), "{root:?}");
+    let output = check(&root, &[]);
     let out = stdout_json(&output);
 
     assert_shape(&out);

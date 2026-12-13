@@ -116,6 +116,14 @@ fn deny_git_controls(denies: &mut SessionDenies, inputs: &DenyInputs<'_>) -> Res
         denies.absolute(&pointer, false)?;
         push_unique(&mut denies.edit, edit_rule(".git", false));
     }
+    if let Some(worktree) = inputs.worktree {
+        // A stage session's own pointer: rewritten to name another git
+        // directory, it makes the next unsandboxed git in the worktree (an
+        // operator hook, the editor's git) run that directory's
+        // `core.fsmonitor`. A single-file deny, so nothing nests beneath it.
+        denies.absolute(&worktree.join(".git"), false)?;
+        push_unique(&mut denies.edit, edit_rule(".git", false));
+    }
     if let Err(error) = metadata {
         if error.kind() != std::io::ErrorKind::NotFound {
             return Err(error).context("cannot inspect checkout .git");

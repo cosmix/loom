@@ -1,6 +1,6 @@
 use super::*;
 use crate::pressure::codex_run::spawn_codex_with_fallback;
-use crate::test_stand_in::require_signals;
+use crate::test_stand_in::{require_signals, Orphan};
 use nix::sys::signal::kill;
 use nix::unistd::Pid;
 use std::fs;
@@ -60,7 +60,10 @@ struct Reaper(PathBuf);
 impl Drop for Reaper {
     fn drop(&mut self) {
         if let Some(pid) = read_pid(&self.0).filter(|&pid| pid > 1) {
-            let _ = kill(Pid::from_raw(pid), nix::sys::signal::Signal::SIGKILL);
+            // Adopted and dropped at once: the orphan's drop kills the process
+            // only while its start time still matches, so a pid that was
+            // reused is left alone.
+            drop(Orphan::adopt(pid.unsigned_abs()));
         }
     }
 }

@@ -34,6 +34,7 @@ fn start_worker(work_dir: &Path, agent_type: &str, agent_id: &str) {
         "parent_session_id": "parent",
         "agent_id": agent_id,
         "agent_type": agent_type,
+        "ts": chrono::Utc::now().to_rfc3339(),
     });
     fs::write(dir.join("starts.jsonl"), format!("{row}\n")).unwrap();
 }

@@ -256,6 +256,8 @@ fn a_planted_gitdir_pointer_is_never_followed() {
     assert_eq!(common.common_dir_path(), Some(repo.join(".git").as_path()));
 }
 
+// bespoke-git-fixture: the foreign repository is a bare clone made inside the test, so no shared
+// helper has configured an identity for its `commit-tree`; the identity is passed with `-c` there.
 /// A bare clone of `repo` one commit ahead on `main`, whose configuration runs
 /// `marker` as a clean filter, named by `repo/.git/commondir`.
 fn plant_commondir(repo: &Path) -> (PathBuf, PathBuf) {

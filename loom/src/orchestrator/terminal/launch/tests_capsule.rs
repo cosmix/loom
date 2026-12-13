@@ -307,8 +307,8 @@ const CHECKOUT_DENIES: [&str; 2] = [
     "Edit(/{R}/.worktrees/**) Edit(.worktrees/**) Edit(/{R}/.claude/**) Edit(.claude/**)",
 ];
 const WORKTREE_DENIES: [&str; 2] = [
-    "{T}/.loom {T}/.claude",
-    "Edit(/{T}/.claude/**) Edit(.claude/**)",
+    "{T}/.git {T}/.loom {T}/.claude",
+    "Edit(/{T}/.git) Edit(.git) Edit(/{T}/.claude/**) Edit(.claude/**)",
 ];
 
 /// The whitespace-separated entries of `templates`, with `{R}`, `{T}` and

@@ -42,9 +42,9 @@ use crate::native_worker::gate::ensure_no_native_workers;
 use crate::provider_data::ledger::json_lines;
 use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::claude_running::{
-    started_workers, worker_handed_back, StartedWorker,
+    started_workers, stopped_since, worker_handed_back, StartedWorker,
 };
-use crate::subagent_lifecycle::{LifecycleRecord, LifecycleState, WorkerIdentity};
+use crate::subagent_lifecycle::LifecycleRecord;
 use crate::verify::review::gate::{self, REVIEWER_AGENT_TYPE};
 use crate::verify::review::store;
 
@@ -261,7 +261,9 @@ fn outstanding_workers(work_dir: &Path, stage_id: &str, session_id: &str) -> Vec
 }
 
 /// `(agent type, agent id)` of each worker this session started that has no
-/// recorded stop and has not handed back, in start order.
+/// recorded stop since its latest start and has not handed back, in start
+/// order. A handed-back worker counts as returned even when its stop event
+/// was dropped.
 pub(crate) fn unreturned_workers(
     work_dir: &Path,
     stage_id: &str,
@@ -271,7 +273,7 @@ pub(crate) fn unreturned_workers(
 }
 
 /// [`unreturned_workers`], with `done` deciding which workers that have no
-/// recorded stop are no longer out.
+/// recorded stop since their latest start are no longer out.
 fn workers_out(
     work_dir: &Path,
     stage_id: &str,
@@ -279,32 +281,21 @@ fn workers_out(
     done: impl Fn(&StartedWorker) -> bool,
 ) -> Vec<(String, String)> {
     let dir = work_dir.join("subagents").join(stage_id);
-    let returned = returned_agents(&dir.join("lifecycle.jsonl"), stage_id, session_id);
+    let records = lifecycle_records(&dir.join("lifecycle.jsonl"));
     let mut seen = HashSet::new();
     started_workers(work_dir, stage_id, session_id)
         .into_iter()
-        .filter(|worker| !returned.contains(&worker.agent_id) && !done(worker))
+        .filter(|worker| !stopped_since(&records, stage_id, session_id, worker) && !done(worker))
         .filter(|worker| seen.insert(worker.agent_id.clone()))
         .map(|worker| (worker.agent_type, worker.agent_id))
         .collect()
 }
 
-/// Ids of the Claude subagents of this session whose stop the lifecycle
-/// journal records.
-fn returned_agents(journal: &Path, stage_id: &str, session_id: &str) -> HashSet<String> {
+/// The stage's lifecycle journal rows that parse, in file order.
+fn lifecycle_records(journal: &Path) -> Vec<LifecycleRecord> {
     json_lines(journal)
         .into_iter()
-        .filter_map(|row| serde_json::from_value::<LifecycleRecord>(row).ok())
-        .filter(|record| record.state == LifecycleState::Completed)
-        .filter_map(|record| match record.identity {
-            WorkerIdentity::ClaudeSubagent {
-                stage_id: stage,
-                loom_session_id: session,
-                agent_id,
-                ..
-            } if stage == stage_id && session == session_id => Some(agent_id),
-            _ => None,
-        })
+        .filter_map(|row| serde_json::from_value(row).ok())
         .collect()
 }
 

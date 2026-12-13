@@ -133,7 +133,6 @@ fn install_helpers(hooks: &Path) {
         ("_identity.sh", hook::HOOK_IDENTITY),
         ("_heartbeat.sh", hook::HOOK_HEARTBEAT),
         ("_bounded.sh", HOOK_BOUNDED),
-        ("_git-command.sh", hook::HOOK_GIT_COMMAND),
         ("_progress-classification.sh", HOOK_PROGRESS_CLASSIFICATION),
         ("_post-tool-heartbeat.sh", HOOK_POST_TOOL_HEARTBEAT),
         ("_read_ledger.sh", HOOK_READ_LEDGER),

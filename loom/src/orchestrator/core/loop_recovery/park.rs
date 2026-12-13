@@ -17,8 +17,7 @@ use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::orchestrator::core::Orchestrator;
 
 use super::super::recover_hung::HungReport;
-use super::child_disposition::session_child_disposition;
-use super::no_progress;
+use super::{no_progress, session_child_disposition};
 
 enum CompletionFailure {
     Blocker(String),

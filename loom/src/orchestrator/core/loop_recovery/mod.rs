@@ -1,4 +1,3 @@
-mod child_disposition;
 mod no_progress;
 mod park;
 mod resume;
@@ -10,12 +9,18 @@ mod park_no_progress_tests;
 #[cfg(test)]
 mod park_tests;
 
+use std::path::Path;
+
 use anyhow::Result;
+use chrono::Utc;
 
 use crate::models::session::SessionExitReason;
 use crate::models::stage::StageStatus;
+use crate::native_worker::index::{stage_disposition, NativeDisposition};
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::monitor::MonitorEvent;
+use crate::subagent_lifecycle::claude_running::{claude_start_running, unpaired_start_bound};
+use crate::subagent_lifecycle::store::{replay, ChildDisposition};
 
 use super::{clear_status_line, event_targets_current_session, requeue_after_handoff};
 
@@ -154,4 +159,38 @@ fn warn_survivors(stage_id: &str, cause: &str, survivors: &[String]) {
          'loom stage reset {stage_id} --kill-session'.",
         survivors.join(", ")
     );
+}
+
+/// The children of `session_id` in `stage_id`: native workers and the
+/// session's journaled subagents hold its lead, and a Claude subagent start
+/// with no stop yet counts while it is recent.
+fn session_child_disposition(
+    work_dir: &Path,
+    stage_id: &str,
+    session_id: &str,
+) -> ChildDisposition {
+    let native = stage_disposition(work_dir, stage_id);
+    if let NativeDisposition::Unverified(reason) = native {
+        return ChildDisposition::Unknown(reason);
+    }
+    let index = match replay(work_dir) {
+        Ok(index) => index,
+        Err(error) => return ChildDisposition::Unknown(error.to_string()),
+    };
+    match index.session_child_disposition(stage_id, session_id) {
+        ChildDisposition::NoChildren
+            if matches!(native, NativeDisposition::Active(_))
+                || claude_start_running(
+                    &index,
+                    work_dir,
+                    stage_id,
+                    session_id,
+                    Utc::now(),
+                    unpaired_start_bound(work_dir, stage_id),
+                ) =>
+        {
+            ChildDisposition::Active
+        }
+        journal => journal,
+    }
 }

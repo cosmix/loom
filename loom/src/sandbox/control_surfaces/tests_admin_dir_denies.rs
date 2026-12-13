@@ -187,3 +187,23 @@ fn an_unregistered_worktree_refuses_the_capsule_denies() {
 
     assert!(format!("{error:#}").contains("ghost"), "{error:#}");
 }
+
+#[test]
+fn a_stage_session_cannot_rewrite_its_own_worktree_git_pointer() {
+    // A rewritten `.git` pointer names another git directory, whose
+    // `core.fsmonitor` the next unsandboxed git in the worktree would run.
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let worktree = repo.join(".worktrees").join("s1");
+    let pointer = worktree.join(".git");
+
+    let stage = denies_at(&repo, Some(&worktree)).unwrap();
+
+    assert!(has(&stage.deny_write, text(&pointer)), "{stage:?}");
+    let rule = format!("Edit(/{})", text(&pointer));
+    assert!(has(&stage.edit, &rule), "{stage:?}");
+    assert!(has(&stage.edit, "Edit(.git)"), "{stage:?}");
+    assert!(!has(&stage.deny_write, text(&worktree)), "{stage:?}");
+
+    let checkout = denies_at(&repo, None).unwrap();
+    assert!(!has(&checkout.deny_write, text(&pointer)), "{checkout:?}");
+}
