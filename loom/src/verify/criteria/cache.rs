@@ -142,13 +142,26 @@ pub(super) fn store_pass(
         .context("Failed to digest acceptance cache contract")?;
     ensure_cache_dir(work_dir)?;
     let path = cache_file_path(work_dir, &digest);
-    let json = serde_json::to_string_pretty(&record)
-        .context("Failed to serialize acceptance cache record")?;
-    if u64::try_from(json.len()).unwrap_or(u64::MAX) > MAX_CACHE_RECORD_BYTES {
+    let Some(json) = encode_within_cap(record)? else {
         return Ok(false);
-    }
+    };
     crate::fs::locking::locked_write(&path, &json)?;
     Ok(true)
+}
+
+/// Serialize `record` within the size cap, giving up its passed test names
+/// first; `None` when it is too large even without them.
+fn encode_within_cap(mut record: CachedCriterionPass) -> Result<Option<String>> {
+    loop {
+        let json = serde_json::to_string_pretty(&record)
+            .context("Failed to serialize acceptance cache record")?;
+        if u64::try_from(json.len()).unwrap_or(u64::MAX) <= MAX_CACHE_RECORD_BYTES {
+            return Ok(Some(json));
+        }
+        if record.verdict.passed_tests.take().is_none() {
+            return Ok(None);
+        }
+    }
 }
 
 pub(super) fn cache_file_path(work_dir: &Path, digest: &str) -> PathBuf {

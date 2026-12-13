@@ -5,7 +5,9 @@ use std::time::Duration;
 use serial_test::serial;
 
 use crate::models::stage::{AcceptanceCriterion, CommandConfinement, TruthCheck};
-use crate::verify::criteria::cache_contract::{CachedCriterionPass, CriterionContract};
+use crate::verify::criteria::cache_contract::{
+    bounded_names, CachedCriterionPass, CriterionContract,
+};
 use crate::verify::criteria::cache_fingerprint::InputFingerprint;
 use crate::verify::criteria::confine::CommandSpec;
 use crate::verify::criteria::executor::OUTPUT_TRUNCATED_MARKER;
@@ -266,6 +268,42 @@ fn truncated_evaluation_output_is_never_publishable() {
 }
 
 #[test]
+fn cached_record_round_trips_passed_names() {
+    let criterion = AcceptanceCriterion::Simple("cargo test --lib".to_string());
+    let contract = contract(
+        &CommandSpec::shell("cargo test --lib"),
+        &criterion,
+        Duration::from_secs(60),
+        CommandConfinement::Confined,
+    )
+    .with_zero_test_guard(true);
+    let result = result(0, "", "");
+    let names = vec!["a::t1".to_string(), "a::t2".to_string()];
+    let mut verdict = contract.verdict_with_tests(&result, Some(2));
+    verdict.passed_tests = Some(names.clone());
+    let record = CachedCriterionPass::from_result(
+        &contract,
+        &fingerprint(),
+        &result,
+        result.duration,
+        verdict,
+    )
+    .unwrap();
+
+    let encoded = serde_json::to_string(&record).unwrap();
+    let decoded: CachedCriterionPass = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(decoded.verdict.passed_tests, Some(names));
+}
+
+#[test]
+fn passed_names_are_bounded_by_bytes() {
+    let name = "x".repeat(40);
+    let small = vec![name.clone(); 100];
+    assert_eq!(bounded_names(small.clone()), Some(small));
+    assert_eq!(bounded_names(vec![name; 4200]), None);
+}
+
+#[test]
 fn cached_result_reports_current_lookup_duration() {
     let lookup = Duration::from_millis(3);
     let result = CriterionResult::cached_verdict(
@@ -273,6 +311,7 @@ fn cached_result_reports_current_lookup_duration() {
         Some(7),
         "diagnostic".to_string(),
         String::new(),
+        None,
         None,
         lookup,
     );

@@ -203,7 +203,7 @@ fn judge_cached(command: &str, adapter: &dyn TestRunnerAdapter, run: &ProbeRun) 
         )),
         (Some(_), Some(0)) => Some(Run::Passed {
             command: command.to_string(),
-            passed: None,
+            passed: cached.passed.clone(),
             note: None,
         }),
         (None, Some(0)) => Some(Run::Passed {

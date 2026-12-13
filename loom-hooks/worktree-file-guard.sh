@@ -321,36 +321,31 @@ if [[ -z "$RESOLVED_PATH" ]]; then
 	block_path unresolvable "$FILE_PATH" "path could not be resolved safely"
 fi
 
-# A skill's SKILL.md is exempt from containment for Read, Glob and Grep only:
-# the loom-skills loader reads $HOME/.claude/loom-skill-catalog/<name>/SKILL.md
-# and $HOME/.claude/skills/<name>/SKILL.md whole from inside a worktree.
-# Anchored to those two roots with <name> EXACTLY one component, matched against
-# RESOLVED_PATH. A suffix glob (`*.claude/skills/*/SKILL.md`) would match any
-# directory ending in `.claude` and a multi-component <name>. Each root is
-# canonicalized first, so a symlinked HOME or ~/.claude still matches; a missing
-# root, or an unset HOME, disables the exemption. _read_discipline.sh's
-# `_loom_is_skill_md_path` keeps the looser glob on purpose: it gates a warning.
-is_skill_md_path() {
-	local path="$1" home="${HOME:-}" raw_root canon_root rest name
-	[[ -n "$home" ]] || return 1
+# An installed skill's files (SKILL.md, references/, scripts/) are exempt from
+# containment for Read, Glob and Grep only. The roots are
+# $HOME/.claude/loom-skill-catalog and $HOME/.claude/skills; the path must lie
+# below <root>/<name>/ and pass owned_plain_file from there, so a directory, a
+# hard link or a foreign-owned component is refused. It is tested against the
+# canonical RESOLVED_PATH, so a symlinked directory or HOME is judged by where it
+# leads; a symlink leaf never gets here, the symlink-leaf rule blocked it above.
+# Each root is canonicalized too; a missing or foreign-owned root, or an unset
+# HOME, disables the exemption. _read_discipline.sh's `_loom_is_skill_md_path`
+# keeps a looser glob on purpose: it gates a warning.
+allow_skill_file() {
+	local path="$1" home="${HOME:-}" raw_root canon_root rest name sub
+	[[ "$home" == /* ]] || return 1
 	for raw_root in "$home/.claude/loom-skill-catalog" "$home/.claude/skills"; do
 		canon_root=$(canonical_existing "$raw_root" 2>/dev/null || true)
-		[[ -n "$canon_root" ]] || continue
-		[[ "$path" == "$canon_root"/*/SKILL.md ]] || continue
-		rest="${path#"$canon_root"/}"
-		name="${rest%/SKILL.md}"
-		[[ -n "$name" && "$name" != */* ]] && return 0
+		[[ -n "$canon_root" ]] && owned_by_uid "$canon_root" || continue
+		[[ "$path" == "$canon_root"/*/* ]] || continue
+		rest=${path#"$canon_root"/}
+		name=${rest%%/*}
+		sub=${rest#*/}
+		[[ -n "$name" && "$name" != . && "$name" != .. ]] || continue
+		owned_plain_file "$canon_root/$name" "$sub" && return 0
 	done
 	return 1
 }
-
-case "$TOOL_NAME" in
-Read | Glob | Grep)
-	if is_skill_md_path "$RESOLVED_PATH"; then
-		exit 0
-	fi
-	;;
-esac
 
 if is_within "$RESOLVED_PATH" "$WORKTREE_PATH"; then
 	exit 0
@@ -374,5 +369,15 @@ if [[ -n "$WORK_SHARED" ]] && is_within "$RESOLVED_PATH" "$WORK_SHARED"; then
 		;;
 	esac
 fi
+
+# Tested after the shared-state rules, so a skills root that leads into the
+# shared state cannot exempt a path there.
+case "$TOOL_NAME" in
+Read | Glob | Grep)
+	if allow_skill_file "$RESOLVED_PATH"; then
+		exit 0
+	fi
+	;;
+esac
 
 block_path outside-worktree "$FILE_PATH" "resolved path is outside the current worktree"

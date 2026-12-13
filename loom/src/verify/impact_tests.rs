@@ -41,6 +41,8 @@ mod reach;
 mod replay;
 mod report;
 mod runs;
+#[cfg(test)]
+mod runs_contract_tests;
 mod scoped;
 
 use anyhow::{Context, Result};

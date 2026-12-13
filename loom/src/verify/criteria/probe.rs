@@ -58,10 +58,12 @@ impl ProbeRun {
     }
 }
 
-/// What a certified cache hit kept of the original run's test counts.
+/// What a certified cache hit kept of the original run's test evidence.
 pub(in crate::verify) struct CachedRun {
     /// Tests the original run executed, as the zero-test guard counted them.
     pub(in crate::verify) tests_executed: Option<u64>,
+    /// The names of the tests the original run passed.
+    pub(in crate::verify) passed: Option<Vec<String>>,
 }
 
 /// Runs a command with `package_dir` as its cwd.
@@ -95,6 +97,7 @@ impl ProbeRunner for CriteriaProbe<'_> {
             output_complete: run.output_complete,
             cached: run.cached.then_some(CachedRun {
                 tests_executed: run.cached_tests_executed,
+                passed: run.cached_passed_tests.clone(),
             }),
             loopback_refused: run.loopback_refused,
         })

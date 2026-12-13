@@ -157,7 +157,10 @@ fn cached_zero_test_tail(tests_executed: Option<u64>) -> ProbeRun {
     const ZERO_TEST_BLOCK: &str = "running 0 tests\n\n\
         test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
     ProbeRun {
-        cached: Some(CachedRun { tests_executed }),
+        cached: Some(CachedRun {
+            tests_executed,
+            passed: None,
+        }),
         ..ProbeRun::finished(ZERO_TEST_BLOCK.repeat(2), "", Some(0))
     }
 }
@@ -177,11 +180,35 @@ fn a_cached_pass_is_judged_by_its_recorded_count() {
 }
 
 #[test]
+fn a_cached_pass_returns_its_recorded_names() {
+    let names = vec!["a::t1".to_string(), "a::t2".to_string()];
+    for passed in [Some(names), None] {
+        let run = ProbeRun {
+            cached: Some(CachedRun {
+                tests_executed: Some(2),
+                passed: passed.clone(),
+            }),
+            ..cached_zero_test_tail(Some(2))
+        };
+        let Run::Passed {
+            passed: judged,
+            note: None,
+            ..
+        } = judge("cargo test x".to_string(), cargo(), &run)
+        else {
+            panic!("expected a pass based on the recorded count");
+        };
+        assert_eq!(judged, passed);
+    }
+}
+
+#[test]
 fn incomplete_capture_is_inconclusive_even_with_a_pass_or_cached_count() {
     for cached in [
         None,
         Some(CachedRun {
             tests_executed: Some(3),
+            passed: None,
         }),
     ] {
         let mut run = cached_zero_test_tail(Some(3));

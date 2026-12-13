@@ -372,6 +372,7 @@ impl ProbeRunner for Output<'_> {
         if self.cached {
             run.cached = Some(crate::verify::criteria::CachedRun {
                 tests_executed: Some(1),
+                passed: None,
             });
         }
         Ok(run)

@@ -12,8 +12,16 @@ use crate::models::stage::CommandConfinement;
 use crate::plan::schema::AcceptanceCriterion;
 use crate::utils::text::clamp_from_front;
 
-pub(super) const CACHE_RECORD_VERSION: u32 = 5;
+pub(super) const CACHE_RECORD_VERSION: u32 = 6;
 pub(super) const DIAGNOSTIC_TAIL_BYTES: usize = 4 * 1024;
+/// Sized to leave room under the 32 KiB record cap for the two 4 KiB output
+/// tails; `store_pass` drops the names when escaping still pushes a record over.
+pub(super) const MAX_PASSED_NAMES_BYTES: usize = 12 * 1024;
+
+pub(super) fn bounded_names(names: Vec<String>) -> Option<Vec<String>> {
+    let bytes: usize = names.iter().map(|name| name.len() + 12).sum();
+    (bytes <= MAX_PASSED_NAMES_BYTES).then_some(names)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -140,6 +148,7 @@ impl CriterionContract {
             stdout_not_contains_matched: evaluated.stdout_not_contains_matched,
             stderr_empty_matched: evaluated.stderr_empty_matched,
             tests_executed: None,
+            passed_tests: None,
         }
     }
 
@@ -169,6 +178,8 @@ pub(super) struct AssertionVerdict {
     pub(super) stderr_empty_matched: Option<bool>,
     /// Tests the run executed, when the zero-test guard read a count.
     pub(super) tests_executed: Option<u64>,
+    /// Passed test names read from the original output within the cache budget.
+    pub(super) passed_tests: Option<Vec<String>>,
 }
 
 impl AssertionVerdict {
