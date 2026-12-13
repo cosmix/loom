@@ -50,14 +50,20 @@ Never amends: `before_stage`, `after_stage`, `dependencies`, `id`, `working_dir`
 
 ## Dispute Budget Limits Convention
 
-Per-stage caps to bound the autonomy loop:
+Per-stage caps to bound the autonomy loop. Each counts from the last operator approval:
+
+- agent-filed disputes across all kinds: max 6 (`MAX_DISPUTES_PER_STAGE`, `models/stage/dispute_budgets.rs`), beside each kind's own cap; the daemon's freeze refusals draw only on theirs
+- failed completion and check runs: max 8 (`MAX_FAILED_RUNS`, `models/stage/retry_bounds.rs`); a failure whose fingerprint changed is not charged by `loom check`, and a passing run clears the count
+- full-change review rounds: max 4 with a finding open (`MAX_COUNTED_REVIEW_ROUNDS`, `verify/review/churn.rs`); scoped rounds do not count
 
 - `dispute_count`: max 3 criterion disputes per stage (`MAX_DISPUTES_PER_KIND` via `Stage::max_disputes_per_stage`, `models/stage/dispute_budgets.rs`); one filing may name several `--criterion-index` values and spends one; further dispute requests are refused
 - `evidence_rounds` (NeedsMoreEvidence iterations): max 5 (`MAX_EVIDENCE_ROUNDS`, `orchestrator/adjudication/mod.rs`) before escalation to NeedsHumanReview
 - `amendments_applied`: bounded by the plan-level `adjudication.max_amendments_per_stage`, default 10 (`default_max_amendments_per_stage`, `plan/schema/types.rs`); the cap counts verdicts (distinct base dispute ids in the audit rows, `plan/amendment/apply.rs::count_verdicts`) and is checked at a verdict's first patch, so a multi-patch verdict applies wholly or not at all; past it the stage escalates to NeedsHumanReview
 - `adjudicator_attempt_count` (worker crash retries): max 3
-- `finding_disputes`, `contract_disputes`, `integrity_disputes`: max 3 each (`MAX_DISPUTES_PER_KIND`), kept beside `evidence_rounds` and `amendments_applied` in `stage.tally`; see `architecture/adjudication-lifecycle.md`
+- `finding_disputes`, `contract_disputes`, `integrity_disputes`, `impact`: max 3 each (`MAX_DISPUTES_PER_KIND`), kept beside `evidence_rounds` and `amendments_applied` in `stage.tally`; see `architecture/adjudication-lifecycle.md`
 - contract writer respawns: max 3 (`MAX_CONTRACT_RESPAWNS`, `.loom/work/contracts/<stage>/attempts`), spent when a replacement writer is handed out; see `architecture/contract-phase.md`
+
+`loom stage human-review <id> --approve` releases every budget that parked the stage (`commands/stage/human_review_budgets.rs::release_budgets`): fix attempts, stall recoveries, merge handbacks, contract respawns, failed runs, review rounds, the per-kind and stage-wide dispute budgets and the amendment cap. Dispute and amendment counters are never rewritten (the stale-verdict guard compares them); approve records an `ApprovalBaseline` and every budget test reads filed minus baseline. It closes disputes left open, refuses while a native worker is admitted or unproven or a live session (a merge resolver included) may still write the worktree, and cancels the stage's host job once the requeue stands. A minor-only review finding is demoted to a suggestion at parse time, so it never consumes a review round or a finding dispute.
 
 ## Adjudication Attempt Budget Convention
 

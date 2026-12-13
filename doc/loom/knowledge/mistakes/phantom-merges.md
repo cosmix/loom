@@ -93,21 +93,21 @@
 **What happened:** When `loom stage complete` detected a merge conflict during progressive merge, the original execution session continued running instead of exiting. Three coordinated issues prevented clean handoff to the resolution session:
 
 1. `complete_with_merge()` returned `Ok(false)` on merge conflict, which propagated back to `commands/stage/complete.rs` without error — the session stayed alive
-2. `commit-guard.sh` (Stop hook) set `stage_incomplete=1` for `MergeConflict` status, blocking the session from exiting even if it tried
+2. the commit-guard Stop hook (Stop hook) set `stage_incomplete=1` for `MergeConflict` status, blocking the session from exiting even if it tried
 3. `spawn_merge_resolution_sessions()` didn't kill the stale original session, leaving a zombie process that blocked merge resolver spawning
 
 **Why:** The `Ok(false)` return was designed for "merge didn't succeed but keep running" — wrong mental model. Merge conflict means "your work is done, hand off to resolver." The commit-guard didn't distinguish between "stage still executing" and "stage waiting for merge resolution." And session cleanup assumed sessions would exit on their own.
 
 **Prevention:**
 
-- When adding new terminal/handoff stage statuses, always update: (1) `complete_with_merge` return behavior, (2) `commit-guard.sh` case statement, (3) `detection.rs` normal-exit matches, (4) `spawn_merge_resolution_sessions` cleanup logic
+- When adding new terminal/handoff stage statuses, always update: (1) `complete_with_merge` return behavior, (2) the commit-guard Stop hook case statement, (3) `detection.rs` normal-exit matches, (4) `spawn_merge_resolution_sessions` cleanup logic
 - Use `bail\!()` not `Ok(false)` when the session MUST exit — `Ok(false)` leaves the caller alive
 - Test the full lifecycle: stage completes → merge conflicts → original session exits → resolver spawns → resolver resolves
 
 **Fix:** Four-part coordinated change:
 
 - `progressive_complete.rs`: Changed `Ok(false)` to `bail\!()` for Conflict and Blocked arms, forcing session exit with clear message
-- `commit-guard.sh`: Changed MergeConflict case to allow session exit (no longer sets stage_incomplete)
+- the commit-guard Stop hook: Changed MergeConflict case to allow session exit (no longer sets stage_incomplete)
 - `merge_handler.rs`: Added `kill_session()` call for stale Stage sessions before spawning merge resolver
 - `merge.rs`: Added "Inherited Responsibilities" section to merge signal explaining resolver owns the stage
 

@@ -125,12 +125,10 @@ What Stays Readable"). `loom-hooks/credential-guard.sh`
 is a PreToolUse guard on Read, Glob, Grep, Edit, MultiEdit, Write and NotebookEdit. Its first rule
 blocks `admin.token`, `user.token` and `completion-attestation.key` under any state root
 unconditionally. Its second rule, which applies a `denyRead` list to the file tools
-(`deny_read_blocks`), reads `$PROJECT_DIR/.claude/settings.local.json`. Loom does not write that
-file (every session launches from its capsule, `W/capsules/<session-id>.settings.json`), so the
-rule acts only on an operator-authored file, and a session's own `denyRead` list never reaches the
-file tools through it. A worktree session's file tools stay inside the worktree through
-`worktree-file-guard.sh`; for a checkout-rooted session no loom hook checks the file tools against
-the credential paths. The second rule reading only an operator-authored file is an open gap.
+(`deny_read_blocks`), reads in a loom session the session capsule `W/capsules/<session-id>.settings.json`,
+and a missing or invalid capsule blocks; outside a loom session it reads
+`$PROJECT_DIR/.claude/settings.local.json`. A single-slash entry is denied as an absolute path and as a
+project path. In a worktree session `worktree-file-guard.sh` also keeps file tools inside the worktree.
 A hook can be switched off by `disableAllHooks` and shares the check-then-open race noted under
 "PreToolUse File Guards Cannot Eliminate Path-Swap Races"; that is the accepted trade for a
 prompt-free auto mode. Never reintroduce a `Read(...)` deny of any shape, and never emit a
@@ -177,7 +175,7 @@ The OS sandbox confines only what Claude Code wraps. In Claude Code 2.1.286 the 
 - **MCP servers: closed.** Capsule sessions get `--strict-mcp-config` (`orchestrator/terminal/launch/capsule.rs`, emitted in `orchestrator/terminal/launch/mod.rs`). A `claude -p` probe with loom's flags (`--strict-mcp-config --setting-sources user,project`) reported `mcp_servers: []`: plugin MCP servers such as Playwright and the claude.ai connectors are not loaded. (Verified 2026-10-01.)
 - **Plugins stay loaded.** `--setting-sources user,project` keeps the user scope's `enabledPlugins`; the same probe loaded 13 plugins, five of them LSP plugins. The `LSP` tool that would start their servers is denied, which closes the route that could run a workspace's `build.rs`, proc macros or a tsconfig language-service plugin on the host; the plugins themselves are not disabled.
 - **Cross-session messaging.** `SendMessage` and `ListAgents` stay, because agent teams need them (`orchestrator/terminal/launch/wrapper.rs`). The session advertises a messaging socket under `/run/user/<uid>/cc-socks/`; they run in the Claude Code process, so the seccomp `AF_UNIX` block that confines Bash does not apply. Unverified whether a stage session can address the operator's interactive session, which runs unsandboxed.
-- **`WebFetch` and `WebSearch`** run in the Claude Code process; the sandbox proxy's `allowedDomains` and `strictAllowlist` filter sandboxed Bash only. Permission rules and the auto-mode classifier govern them, and the engineer agents list them. Unverified.
+- **`WebFetch` and `WebSearch`** run in the Claude Code process, outside the sandbox proxy's `allowedDomains`. Every launched capsule denies both unless `sandbox.network.web_tools` opts in (`orchestrator/terminal/launch/session_settings/contents.rs`); once one `WebFetch(domain:<host>)` is opted in, unlisted hosts fall to the permission mode, and `approved.json` `WebFetch` allows are copied into the capsule unfiltered, so an approved bare `WebFetch` or another host passes.
 - **Unmeasured routes.** `AppifactRepl`, the self-hosted-runner tools, `EnterWorktree` and `ExitWorktree` are allowed and have not been measured (checklist row 15 records which are offered; a success is an open route, recorded here).
 - **File tools** are confined by hooks only (`worktree-file-guard.sh`, `credential-guard.sh`), covered above.
 
@@ -234,13 +232,14 @@ Still reachable, and stated in the `loom run` refusal and the plan-verify note: 
 
 Saved tmux scrollback (`.loom/work/terminal-history/<session-id>.terminal`) is in every capsule's OS-level `denyRead`, so no session's Bash can read it. The native file tools run outside the OS sandbox, and `loom-hooks/credential-guard.sh` rule (b) stands in for it in a loom session (`LOOM_SESSION_ID`, `LOOM_STAGE_ID` and `LOOM_WORK_DIR` all set; the operator's own sessions are exempt): it refuses a target inside the directory, a Grep or Glob rooted at the state root or its parent, and a Grep `glob` or a Glob absolute or `..` pattern on a search rooted above the state root, since an include glob overrides `.gitignore`. A worktree session is covered, because ripgrep does not follow its `.loom/work` link. A session in the main checkout (knowledge, merge) is not fully covered:
 
-- A path-less Grep after a Bash `cd .loom/work` (or `cd .loom`) is judged against `CLAUDE_PROJECT_DIR` while ripgrep searches the current directory, and reads every transcript.
 - A plain repo-root Grep relies on `.loom/work` being ignored, and the session can write `.ignore` or `.gitignore`.
-- A Glob with a relative pattern such as `**/*.terminal` lists transcript names, not contents.
+- A Glob wildcard in a directory component that hides the secret name (`**/terminal-h*/*`) is not parsed, and a neutral pattern such as `*` from the repo root relies on `.gitignore` pruning `.loom` (whether Claude Code's Glob honours `.gitignore` is unverified). A path-less or relative search root is resolved from the payload `cwd`, and a Glob pattern that names a state-root secret, or an absolute or `..` pattern that reaches the state root, is blocked.
 
 Rule (a) matches the token files only by the `.loom/work` spelling, so with a state root symlinked to a directory of another name `completion-attestation.key` (and, from the main checkout, `admin.token`) is readable; this predates rule (b). `credential-guard.sh` is over the 400-line limit.
 
 Fix direction: keep transcripts outside the repository (a per-user state directory), so no repo-rooted search can reach them and the hook needs only a path-prefix rule and a refusal of searches rooted at that directory's ancestors; check rule (a) against the canonical `$LOOM_WORK_DIR`; move rule (b) into a sourced file. Nothing prunes the directory; each file is capped at 4 MiB.
+
+Other open items of `credential-guard.sh`: extglob forms (`@(`, `+(`, `!(`) in a Glob pattern are compared as literals; a second or nested brace group blocks (so `{src,docs}/**/*.{rs,md}` is refused from the repo root), as do sample-name patterns such as `**/*test*` and `*.key`; the block text does not say why; the `..` arm also matches dots that are not a path element; in a stage worktree a Grep `glob` of `.loom/work/terminal-history/**` relies on ripgrep not following the link; non-directory targets with a link count above 1 are not refused; and each single-slash entry costs two canonicalisations per file-tool call.
 
 ## Tests and Criteria That Pass in a Session Fail Under the Confined Runner
 
@@ -255,6 +254,10 @@ A session's `loom check` and `loom stage complete` relay a host job, and the dae
 Environmental, not defects: `cargo audit` fails in a session because the user's global git `url.ssh://git@github.com/.insteadOf` rewrites the advisory-database fetch to SSH and the sandbox denies `~/.ssh`; a link step once aborted with `relocation R_X86_64_32 out of range` in `.debug_info` of one test binary and linked on an identical second run (treat as a linker flake and report both runs).
 
 **What to do when a criterion cannot pass confined.** Dispute it: one `loom stage dispute-criteria <stage> --criterion-index <n> [--criterion-index <n> ...]` filing names every criterion that fails only because of where completion runs, and the adjudicator replaces or deletes each. `loom stage block` is refused while the latest `loom stage complete` shows a failing criterion, frozen contract or impact-selected test. The incident that forced this rule is [Completion Runner Blocks](../mistakes/completion-runner-blocks.md).
+
+The reverse also happens: inside a Claude Code session sandbox on macOS `/bin/ps` and the boot-id sysctl are denied, so `run-all.sh` process-ancestry cases, `loom subagents watch`, and host-verify or handback tests that run criteria fail there with `failed to size macOS boot ID`, and `loom check --static` cannot reach the daemon socket, so it prints test integrity failed and the review gate unknown. The host job or an unsandboxed terminal is the proof. `worktree-file-guard-scratchpad.sh` self-skips in the confined criteria runner (`/tmp/claude-<uid>` not writable), so its pass proves nothing there.
+
+Integration tests run with `TMPDIR` inside the worktree fail because `git init` and project discovery find the outer repository (`hooks_subagent_verify_guard` needs a `claude`-free `TMPDIR` outside it), and `binary_spawn_guard` needs every new root-level contract file that names `CARGO_BIN_EXE_loom` listed.
 
 ## Criteria Run Outside the Session Sandbox
 
@@ -281,6 +284,8 @@ denyWrite and credential denies in force. The history of this failure is in
 
 - **Hardening does not stop a planted filter.** `NO_HOOKS_ARGS` (`git/runner.rs`: `core.hooksPath=/dev/null`, `core.fsmonitor=false`) does not stop a planted gitdir's `filter.<x>.clean` from running under `git status` or `git diff`. Only a pinned `WorktreeGit` (`git/worktree/pinned.rs`) does. Any git that the host child or the daemon runs in a stage worktree must be pinned.
 - **The main checkout has a pin, and the merge's index writers skip it.** `WorktreeGit::pinned_main` pins the operator checkout and `deny_git_controls` denies `.git/hooks` and `.git/config` to every session, knowledge sessions included. `merge --ff-only` stays on the unpinned runner; the reason and the residual are under [Races Left Around Pinned Git](#races-left-around-pinned-git). The unpinned commands stay out of gitlinks: the runner's `--ignore-submodules=dirty` covers `status` and `diff`, and the merge never runs `git stash`, which recurses into gitlinks with no option to stop it.
+
+Every host git call is now routed by the filesystem; see [Host-Side Git Routing](../architecture/host-git-routing.md) for what stays unpinned.
 
 ## Bubblewrap Hides a Secret Only If It Exists at Command Start
 

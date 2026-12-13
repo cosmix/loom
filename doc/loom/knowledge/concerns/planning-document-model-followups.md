@@ -118,7 +118,7 @@ Items in `web/src/plan/concept/` and `web/src/plan/api/` that review left open.
 
 ## Outside concept mode
 
-- `loom/src/verify/criteria/confine_host_tool_tests.rs` holds the fifth private ETXTBSY retry loop (the others are `wrapper/tests.rs`, `self_update/tests.rs`, `quota/codex.rs`, `claude/session.rs`). Its copy-then-probe contract differs from the spawn-retry wrappers; hoist one shared `#[cfg(test)]` retry over `std::io::Result` when a sixth appears.
+- `loom/src/verify/criteria/confine_host_tool_tests.rs` holds the fourth private ETXTBSY retry loop (the others are `wrapper/tests.rs`, `self_update/tests.rs` and `quota/codex.rs`; `claude/session.rs` calls the shared `crate::process::spawn_retrying_text_busy`). Its copy-then-probe contract differs from the spawn-retry wrappers; hoist one shared `#[cfg(test)]` retry over `std::io::Result` when a fifth appears.
 - Proposed guard: whole-crate formatting by a worker in a shared checkout recurs (`cargo fmt -- <file>` reformats every crate file, including another agent's uncommitted test file). A subagent hook that rejects `cargo fmt` without `--check` would end it; the prevention rule lives in [rustfmt reformats more than the file it was given](../mistakes/typed-config-values-process.md#rustfmt-reformats-more-than-the-file-it-was-given).
 
 ## Summary Rebuild Open Items

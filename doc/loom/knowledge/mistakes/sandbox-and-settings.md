@@ -29,9 +29,8 @@ These stale entries would have misled future agents into using `permission_mode:
 1. `rg -l "auto\|Auto" doc/loom/knowledge/` — find knowledge files with the old value
 2. Correct each stale entry in place with `loom knowledge replace-section <file> "<heading>"
 "<body>"` — `loom knowledge update` only appends and would leave the old value above the new
-   one. Inside a worktree stage the knowledge files stay closed to Write/Edit
-   (`loom-hooks/worktree-file-guard.sh`), but the CLI writes through: the sandbox grants
-   `doc/loom/knowledge/**` unconditionally (`sandbox::config::apply_knowledge_write_grant`). A
+   one. Who may write the directory is in
+   [G8](../concerns/agent-rule-bending-hardening.md#g8--nothing-enforces-the-knowledge-write-channel). A
    non-knowledge stage records the find as a `stale-knowledge:` memory instead, for the
    knowledge-distill stage to apply (CLAUDE.md Rule 12)
 3. Verify with `rg "permission.mode" doc/loom/knowledge/` that all entries agree

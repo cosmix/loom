@@ -66,7 +66,7 @@ test is an exact whole-line match (`split("\n") | index($marker)`), so truncated
 CR-terminated stdout makes it vanish silently. Two more routes (`DaemonManaged`, `SpawnResolver`)
 also return `Ok(())` after printing informational text.
 
-**And the backstop was gone.** `commit-guard.sh` is supposed to catch a session ending with the
+**And the backstop was gone.** the commit-guard Stop hook is supposed to catch a session ending with the
 stage still Executing; `warn_with_reason` always exits 0, deliberately, because Claude Code fires
 Stop hooks during Task-tool waits. `CLAUDE.md.template` hard stop 3 nevertheless promised "the
 stop hook blocks exit otherwise" — in BOTH the rule and its verbatim recap. Doctrine asserting a

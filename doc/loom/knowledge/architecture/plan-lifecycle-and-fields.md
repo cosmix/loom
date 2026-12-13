@@ -26,7 +26,7 @@ verified: 5546d3c47ddc1f8890b40157134f057393b8b90e
 
 Four verification layers for standard stages. **`truths` is NOT one of them** — it is part of the acceptance field, not goal-backward. A claim listing `truths` as a goal-backward layer is stale.
 
-- **artifacts** -- Files must exist with real implementation (stub detection: TODO, FIXME, unimplemented\!, todo\!)
+- **artifacts** -- Files must exist with real implementation. Stub detection rejects a `TODO` or `FIXME` comment marker and a per-language placeholder body such as `todo!()` or `raise NotImplementedError` in code position; a marker word inside a string or identifier does not count, and a file type with no scanner gets no stub check (`verify/goal_backward/artifacts/stubs.rs`, lexed by `verify/lexical`)
 - **wiring** -- Regex patterns verifying code connections in source files
 - **wiring_tests** -- Runtime command-based integration verification
 - **dead_code_check** -- Command + pattern detection for unused code

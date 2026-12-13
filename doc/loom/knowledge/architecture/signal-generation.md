@@ -130,9 +130,8 @@ average budget/items and unmet-required count, last event time).
 Changes per **stage type**, not per session. Sub-sections, in order:
 
 - **Knowledge Brief**: the stage's retrieved pack (`format/brief.rs::format_stage_brief`), only when retrieval selected anything; its footer names `loom knowledge context --stage <id> --query "<question>" --budget-tokens <n>`.
-- **Reminder box**: Knowledge and KnowledgeDistill stages get "KNOWLEDGE UPDATES REQUIRED" (`append_knowledge_updates_required_box`). Standard and IntegrationVerify stages get no box; their memory reminder sits in `## Stage Memory`.
+- **Reminder box**: Knowledge and KnowledgeDistill stages get "KNOWLEDGE UPDATES REQUIRED" (`append_knowledge_updates_required_box`). Standard and IntegrationVerify stages get no box; their memory guidance is `## Stage Memory` in the recitation.
 - **`## Knowledge Management`** (Knowledge, KnowledgeDistill): with `knowledge_tree_empty` a "KNOWLEDGE BASE IS EMPTY" warning and the exploration order, otherwise "Extend the knowledge base as you work"; then the `loom knowledge update` command table. KnowledgeDistill adds `loom review` and the DOCUMENTATION UPDATE REQUIRED box.
-- **`## Stage Memory`** (Standard, IntegrationVerify): the SESSION MEMORY REQUIRED table (`mistake:`, `found:` and `gotcha:` notes, decisions, changes, questions, with `--evidence`), "NEVER use 'loom knowledge' in this stage — knowledge-distill curates memory into knowledge." and the auto-memory prohibition (`format_semi_stable_section` in `orchestrator/signals/format/sections/semi_stable.rs`).
 - **Codex implementers** (`format/codex.rs::format_codex_implementers_section`): only when `implementers` includes codex.
 - **`## Ultracode Mode`**: only when `embedded_context.ultracode`. It licenses the Workflow tool and states that Workflow fan-out spawns Claude subagents only: the codex lane (`gpt-6.1-terra`/`gpt-6.2-sol`/`gpt-6-luna`) is not addressable from a Workflow script, so on a stage licensed for both, codex-tier work follows the Codex Implementers section's launch rules outside the Workflow.
 - **Sandbox restrictions** (`format/sandbox_section.rs::format_sandbox_section`): when a sandbox summary exists. With the sandbox enabled it always carries `append_package_cache_note()`, the package-manager-cache carve-out, after the filesystem deny/allow-write block and before the network section.
@@ -162,7 +161,7 @@ The block lives in the dynamic section, not in the stable prefix: the duty has n
 
 ### Recitation Section (`format/sections/recitation.rs::format_recitation_section`)
 
-End of the signal, for maximum attention: a single `Context: {tokens} of {ceiling} tokens` line (absolute resident tokens against the resolved ceiling), `## Immediate Tasks`, the stage end sequence line (`append_stage_end_sequence()`, `format/helpers.rs`, recited right after the task list, before the trailing blank line), and `## Stage Memory` (with a prominent warning when it is empty).
+End of the signal, for maximum attention: a single `Context: {tokens} of {ceiling} tokens` line (absolute resident tokens against the resolved ceiling), `## Immediate Tasks`, the stage end sequence line (`append_stage_end_sequence()`, `format/helpers.rs`, recited right after the task list, before the trailing blank line), and one `## Stage Memory` section (`push_stage_memory`). Standard and IntegrationVerify stages get the recorded memory or, only when `EmbeddedContext::is_resumed()` (`recovered`, a parsed handoff or handoff content), the plain paragraph that no entries are recorded although earlier work exists, then the trigger table (`MEMORY_TRIGGER_TABLE`, `--evidence` commands), the knowledge and auto-memory prohibition and the listing commands. Knowledge and KnowledgeDistill stages get one paragraph, `RECORDED_MEMORY_IS_INPUT`, and no table. A fresh Knowledge-stage signal (`signals/knowledge.rs`) carries no `## Stage Memory`; only a recovered one reaches the recitation. The subagent budget text states the kill and re-queue at `STALL_ESCALATION_MULTIPLIER` budgets and the park after `MAX_STALL_RECOVERIES` (`format/helpers.rs`).
 
 ### EmbeddedContext Struct (`types.rs`, `EmbeddedContext`)
 
@@ -182,6 +181,7 @@ pub struct EmbeddedContext {
     pub sandbox_summary: Option<SandboxSummary>,
     pub cross_stage_summary: Option<String>,  // IV/KnowledgeDistill only
     pub dependency_findings: Option<String>,  // relevant findings of the accepted direct dependencies
+    pub recovered: bool,                     // set by `loom stage recover` signals
     pub ultracode: bool,
     pub implementers: Implementers,           // Licensed lanes; order carries no routing meaning
     pub codex_lane: CodexLane,               // native CLI and boundary qualification at context build

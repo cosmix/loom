@@ -4,17 +4,7 @@
 
 ## `evaluate_new_session` Fails a Working Spawn on a Benign `~/.tmux.conf` Warning
 
-The rule "any stderr with exit 0 is a failure" is a plan mandate, pinned by unit tests and carried by
-an explicit stage decision — so it was **deliberately left as-is**. But tmux prints `~/.tmux.conf`
-deprecation warnings to stderr _while creating the session fine_, so one benign warning now: fails the
-spawn, kills a **working** server via the abort path, and returns `Err` — which blocks the stage
-(`FailureType::InfrastructureError`) instead of retrying on another lane. There is no
-`.loom/work/terminal-backend-fallback` marker, so the consequence is a single Blocked
-stage rather than tmux being disabled repo-wide.
-
-The `has-session` probe that immediately follows is the authoritative signal and would distinguish the
-two cases. Gating the stderr rule on that probe is a design call for the plan owner, not an
-integration-verify defect.
+A tmux spawn succeeds if and only if `new-session` exits 0 and `has-session -t =<name>` on the same socket exits 0 (`loom/src/orchestrator/terminal/tmux/spawn_check.rs`). Stderr never decides: it is logged, and carried into the error only when the probe fails, so a `~/.tmux.conf` deprecation warning costs nothing.
 
 ## `loom attach` Overview Panes Are Live, Writable Agent Terminals
 
@@ -229,7 +219,8 @@ Open items from the code-quality remediation reviews.
 
 ## Pressure Fallback Open Items
 
-- Claude pressure steps have no timeout; add one if a hang recurs with the marker allowed and the review check in place.
+- The idle bound on Claude pressure steps (`pressure.step_timeout_secs`, `loom/src/claude/session/bound.rs`) counts only time without progress. Any transcript in the cwd's project-slug directory counts as progress (a sibling Claude session in the same cwd keeps a hung step alive), its 20000-entry scan cap counts stale entries, a session whose `<session>/` directory predates the spawn hides subagent transcript growth, the slug rule for `_` or a space is unverified against Claude Code, and the tty-keystroke signal is untested on a real terminal.
+- A step that keeps producing output but never finishes is not stopped, nor is one waiting on a person (planner: an open permission card) or a terminal session loom cannot observe. A turn that ends Idle with a prose question still runs the clock.
 - The marker command is the session's only completion route, allowed by a hook in the terminal and a rule in the app. A host whose settings disable hooks, or an app marker path that needs shell quoting, leaves it to the classifier; add a second route if either is seen.
 - Claude Code documents that an allow rule is decided before the auto-mode classifier and does not state it for a hook's allow on a Bash call, so the terminal rests on this repository's precedent.
 - The app shows an unavailable Codex model only through the log tail.

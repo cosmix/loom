@@ -205,8 +205,9 @@ Two visibility details that bite when splitting:
 
 ## Docstring Honesty
 
-State the current wiring, not the intended one. If a consumer is unbuilt, say so — the house
-style to copy is the module doc of `commands/context/record_edit.rs`, which states outright that it is
+State the current wiring, not the intended one. If a consumer is unbuilt, say so in the module doc:
+state outright that the item is consumed by nothing and is pure input for a consumer that has not been
+built. Prefer intra-doc
 consumed by nothing and is pure input for a consumer that has not been built. Prefer intra-doc
 links (``[`crate::context::refresh`]``) over plain backticks for module cross-references, so
 a wrong path becomes a rustdoc warning instead of a permanent lie that survives

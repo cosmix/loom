@@ -186,7 +186,6 @@ from the same binary. Verify a flag against `loom/src/cli/` before documenting i
 | `loom map --outline <PATH>`          | `commands/map.rs::MapArgs`          | prints the indexed symbols of one file, in source order                                                                                                                                                 |
 | `loom map --find-all <SYMBOL>`       | `commands/map.rs::MapArgs`          | prints every indexed node whose name matches                                                                                                                                                            |
 | `loom map --impact <SYMBOL_OR_PATH>` | `commands/map.rs::MapArgs`          | prints what reaches a symbol or file, with path confidence                                                                                                                                              |
-| `loom context record-edit`           | `cli/types_ops.rs::ContextCommands` | `--stage <STAGE>`, `--path <PATH>` (**required**, repeatable). Keeps a stage's context overlay current.                                                                                                 |
 | `loom hook user-prompt`              | `cli/types_ops.rs::HookCommands`    | no options. `UserPromptSubmit` entry point; emits a retrieval brief or nothing.                                                                                                                         |
 
 The three `loom map` view flags short-circuit the original knowledge-file analysis

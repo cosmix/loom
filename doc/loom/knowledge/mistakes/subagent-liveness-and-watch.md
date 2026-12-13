@@ -326,6 +326,8 @@ declined", not "the workers finished".
 
 **Prevention:** exit 6 is not proof of a dead worker. Harvest from disk (`loom subagents harvest`) and check the worker's handback before re-delegating its work.
 
+**Fix:** `agent_state/handback.rs` recognises a recorded `SubagentHandback` as terminal evidence for `watch`, `list` and `harvest`.
+
 ## SubagentStop Delivery Is Intermittent, and One Reviewer Can Record Two Rounds (2026-10-03)
 
 **What happened:** in the target-guard plan, `loom subagents watch` exited 6 (hung) for an engineer that had already ended through a `SubagentHandback` call, and the first reviewer's round was never recorded (no `SubagentStop` lifecycle row) while the second reviewer's was. In integration-verify one reviewer spawn was recorded as two review rounds (identical 16 findings under `F-1-*` and `F-3-*`), leaving every finding open twice.

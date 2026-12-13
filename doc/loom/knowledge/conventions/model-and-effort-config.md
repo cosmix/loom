@@ -26,6 +26,10 @@ gpt-6.2-sol (in-family fallback, see Codex Model Fallback below),
 `pressure.rounds` (Number, at least 1, default 1) sets the round count absent `--rounds`; a zero is
 rejected on write and dropped from a project file. Precedence: flag, project, user, built-in.
 
+`pressure.step_timeout_secs` (default 1800, zero refused) bounds how long a foreground Claude, Codex or
+planner pressure step may show no progress; it also covers `loom knowledge bootstrap`
+(`claude/session/bound.rs`, `pressure/models.rs::step_timeout_for`).
+
 ## `[models]` Keys and Defaults
 
 Stage main agents (`models/stage/defaults.rs`):

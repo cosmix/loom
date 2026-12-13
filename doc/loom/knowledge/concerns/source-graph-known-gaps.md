@@ -93,6 +93,8 @@ Choose a `from:` inside the library (a route handler such as `trace_route`, `cli
 
 `loom map --callees 'loom/src/verify/criteria/confine.rs#function:prepare'` lists no edge to `confine_host.rs#wrap`, although `prepare` calls `host::wrap(...)` (`confine.rs:298`). The module `host` is declared `#[path = "confine_host.rs"] mod host;` (`confine.rs:16-17`), and the only caller the graph attributes to `wrap` is a test. A `reachable` check from `run_acceptance_with_config` to anything below `wrap` (`platform_command`, `bubblewrap`, a device-grant helper) therefore fails for a correct implementation, because `verify/goal_backward/reachable.rs` walks the same edges. Before writing such a check, run `loom map --impact <symbol>` and confirm the `from` function appears. Otherwise prove the path with a contract or test.
 
+Importing the name and calling it bare (`use writer::decide_writer;`) gives a via-candidates edge. A function passed by value (`find_map(handback_message)`), a method call on a local enum, and a name defined many times (`refusal`, 38 definitions) bind no edge either, and `loom map --impact` defaults to depth 3 (`--depth 10` before concluding a path is missing). A sandboxed `loom check --static` can report reachable gaps through re-export and struct-type edges that the host completion run does not list.
+
 ## TSX Generic Calls Log a Syntax Error
 
 The static-check source analysis logs `syntax error at line N: >()` for TSX test files that call a generic such as `vi.fn<...>()`. The code compiles; the analyzer cannot parse it. Revisit if a check starts depending on symbols from those files.

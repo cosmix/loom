@@ -22,7 +22,7 @@ Full `loom/src/` module tree, `.loom/work/` state layout, repo-root asset direct
 
 ## Worktree Isolation (4-Layer Defense) and Security Model
 
-→ [Worktree Isolation & Security](architecture/security-and-isolation.md)
+→ [Worktree Isolation & Security](architecture/security-and-isolation.md), [Host-Side Git Routing](architecture/host-git-routing.md)
 
 ## Context Budget Enforcement
 

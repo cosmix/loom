@@ -195,7 +195,7 @@ A tag named like a stage branch broke stage detection, blocks left the scheduler
 
 ## Check 5 Hook Preflight Fixes
 
-Extending check 5's list of refused programs cannot cover what an unsandboxed hook loads (runners, shims, caches, hard links, unscanned launchers). See [mistakes/sandbox-protected-hooks-dir.md](mistakes/sandbox-protected-hooks-dir.md#extending-the-check-5-program-denylist-was-proposed-as-a-fix).
+Extending check 5's list of refused programs cannot cover what an unsandboxed hook loads (runners, shims, caches, hard links, unscanned launchers). Check 5 splits by the file the hook was read from: an unverifiable operator hook warns, a committed one is refused, and a proven writable path or a cwd-directed program run from a session-writable directory is refused in both (`sandbox/config/preflight/hook_commands/trust.rs`). See [mistakes/sandbox-protected-hooks-dir.md](mistakes/sandbox-protected-hooks-dir.md#extending-the-check-5-program-denylist-was-proposed-as-a-fix).
 
 ## Dispute Guards Delivery
 
@@ -247,4 +247,4 @@ Dashboard server concurrency bugs, a cross-worker field-semantics bug, a browser
 
 ## Retrieval Adoption Delivery
 
-A prior test compared scores across corpora of different sizes, a contract passed on a clean tree no stage session has, a "writes nothing" path wrote under `.loom/work`, and the layering contract refused a library call into `commands`. → [Retrieval Adoption Delivery](mistakes/retrieval-adoption-delivery.md)
+A prior test compared scores across corpora of different sizes, a contract passed on a clean tree no stage session has, a "writes nothing" path wrote under `.loom/work`, and the layering contract refused a library call into `commands`. → [Retrieval Adoption Delivery](mistakes/retrieval-adoption-delivery.md); priority-fixes slips (trust anchors, routed env, state writers, parser sweeps) → [Priority-Fixes Delivery](mistakes/priority-fixes-delivery.md)

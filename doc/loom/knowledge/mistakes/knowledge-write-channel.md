@@ -68,7 +68,7 @@ overwrites the body under the first `## <heading>` up to the next `##` heading, 
 body so a caller carrying `update` habits cannot double the heading. Pass the body WITHOUT its
 heading line.
 
-The channel: the CLI writes through the sandbox grant (`sandbox::config::apply_knowledge_write_grant`); a non-knowledge stage records a staleness find as a `stale-knowledge:` memory; the knowledge-distill stage applies every one of them with `replace-section` BEFORE curating anything new (CLAUDE.md Rule 12). No hook enforces the channel in a stage ([G8](../concerns/agent-rule-bending-hardening.md#gaps-found-continued-g8)); the doctrine is the only guard.
+The channel: the CLI writes through the sandbox grant (`sandbox::config::apply_knowledge_access`, given to knowledge stages and merge sessions only); a non-knowledge stage records a staleness find as a `stale-knowledge:` memory; the knowledge-distill stage applies every one of them with `replace-section` BEFORE curating anything new (CLAUDE.md Rule 12). Other sessions have the directory denied and completion rejects their diff ([G8](../concerns/agent-rule-bending-hardening.md#gaps-found-continued-g8)).
 
 ## Doctrine Baked Into Signals Reaches Only the NEXT Plan
 

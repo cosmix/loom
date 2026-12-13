@@ -4,15 +4,9 @@
 
 ## A `reachable` Entry the Graph Cannot Satisfy Parks the Stage
 
-A stage whose plan carries a `reachable` entry the source graph cannot connect passes every acceptance criterion, commits, reviews clean and then fails `loom stage complete` on that entry at every attempt. The usual entry is `from: main` for a symbol of a library crate; [source-graph-known-gaps](source-graph-known-gaps.md#reachable-checks-from-main-cannot-pass-through-the-loom-library-crate) lists the edges the resolver does not bind.
+A stage whose plan carries a `reachable` entry the source graph cannot connect passes every acceptance criterion and then fails `loom stage complete` on that entry at every attempt. The usual entry is `from: main` for a symbol of a library crate; [source-graph-known-gaps](source-graph-known-gaps.md#reachable-checks-from-main-cannot-pass-through-the-loom-library-crate) lists the edges the resolver does not bind.
 
-The stage agent has one move, `loom stage block`, and the stage then waits for a person:
-
-- `loom stage dispute-criteria --field` accepts `acceptance`, `wiring`, `wiring-tests`, `artifacts` and `impact-tests` (`loom/src/cli/types_stage_disputes.rs:19-30`). It has no `reachable` value.
-- The block guard lets the block through, because a reachable gap leaves no indexed outcome in the completion checkpoint (`loom/src/stage_service/control_block.rs:24-36`, `loom/src/host_verify/child_complete.rs:352-376`).
-- `loom stage amend` is refused inside a stage session (`loom/src/commands/stage/amend.rs:67-77`).
-
-Operator recovery, run from the main checkout:
+The stage agent disputes it: `loom stage dispute-criteria <stage-id> --field reachable --criterion-index <n> --reason "<why>"`, where `<n>` is the `[reachable n]` label on the gap (see Fix 2). An operator can instead amend the entry from the main checkout:
 
 ```bash
 (cd .worktrees/<stage-id> && loom map --impact <symbol>)    # the callers the graph binds
@@ -21,9 +15,9 @@ loom stage amend <stage-id> --field reachable --op replace --index <n> \
 loom stage retry <stage-id> --context "<what changed; rerun loom stage complete>"
 ```
 
-The lookup runs in a subshell on purpose: see [parallel-worktree-shared-state](../mistakes/parallel-worktree-shared-state.md), "An Operator Session That Changed Directory Into a Stage Worktree Was Treated as the Stage Agent". The amended origin is a bare name matched exactly (`loom/src/verify/goal_backward/reachable.rs:78-89`), so a common name such as `check` passes when any function of that name reaches the symbol. Integration-verify re-runs the amended entry on the merged tree.
+The lookup runs in a subshell on purpose: see [parallel-worktree-shared-state](../mistakes/parallel-worktree-shared-state.md), "An Operator Session That Changed Directory Into a Stage Worktree Was Treated as the Stage Agent". The amended origin is a bare name matched exactly (`loom/src/verify/goal_backward/reachable.rs`), so a common name such as `check` passes when any function of that name reaches the symbol. Integration-verify re-runs the amended entry on the merged tree.
 
-`loom status` names none of this. For a blocked stage it prints amend commands for `--field acceptance` only and lists only the acceptance criteria with their indexes (`loom/src/status/blocked_guidance.rs:105-153`).
+`loom status` prints amend commands for `--field acceptance` only for a blocked stage (`loom/src/status/blocked_guidance.rs`).
 
 ## Fix 1: Keep Such Entries Out of Plans (Unimplemented)
 
@@ -64,17 +58,6 @@ Replace `from: main` in the four places above with an origin inside the library,
 
 ## Fix 2: A Dispute Route for `reachable` (Unimplemented, Designed)
 
-The amendment side exists. `AmendmentField::Reachable` (`loom/src/plan/amendment.rs:62-76`) is handled by `current_field_len`, `parse_amendment_value` and `apply_patch_to_stage_def` (`loom/src/plan/amendment_fields.rs:17-21`, `:62-64`, `:99`), and `loom stage amend --field reachable` uses it. The dispute side stops at its first step: a reachable gap has no address.
+The route exists. Every goal-backward gap carries its `[<list> <n>]` label, `CriterionField::Reachable` (`loom/src/models/dispute_criterion.rs`) is a dispute field, a failing completion lists the command (`loom/src/verify/completion/guidance.rs`), and integration-verify files against a completed stage's list with `--owner-stage <stage>` (`loom/src/cli/types_stage_disputes.rs`). An accepted reachable dispute amends `reachable` only; it deletes an entry only when the verdict cites a test source file in a registry language (`loom/src/orchestrator/adjudication/plan_patch.rs::names_a_test`).
 
-No plan file is kept for the route; ground the seams below against the merged tree before writing one. The design: every goal-backward gap carries `[<list> <n>]`; `CriterionField` gains `reachable`; a graph that cannot be built yields one `[reachable n] could not be evaluated` gap per entry; integration-verify files against a completed stage's list with `--owner <stage>`; an accepted reachable dispute amends `reachable` only and deletes an entry only when the verdict cites a test that executes the path.
-
-The seams, for the re-grounding:
-
-- **Gap address.** `reachable_gaps` (`loom/src/verify/goal_backward/mod.rs:168-179`) is not wrapped in `indexed_gaps` (`:154-164`), and `verify_reachable` (`loom/src/verify/goal_backward/reachable.rs:33-39`) drops the entry index in its `filter_map`. `goal_gap_ids` (`loom/src/verify/goal_backward/gap_labels.rs:20-37`) accepts only the `artifact`, `wiring` and `wiring_tests` labels, so `record_goal_gaps` (`loom/src/host_verify/child_complete.rs:358-376`) records nothing for a reachable failure.
-- **Enums.** `DisputeField` and `to_field` (`loom/src/cli/types_stage_disputes.rs:19-42`, help text `:53-58`); `CriterionField` with `as_str`, `gap_label` and `amendment_field` (`loom/src/models/dispute_criterion.rs:12-53`).
-- **Every exhaustive match on `CriterionField`.** Index validation at filing (`loom/src/stage_service/dispute.rs:186-190`); prompt dispatch (`loom/src/orchestrator/adjudication/prompt.rs:160-173`); `loom/src/orchestrator/adjudication/apply.rs:337-340`; `admits` and `admitted_fields` (`loom/src/orchestrator/adjudication/plan_patch.rs:53-67`); the per-kind budget (`loom/src/models/stage/dispute_budgets.rs:126-164`); `loom/src/commands/stage/dispute_transport.rs:263`; `loom/src/daemon/protocol_debug.rs:135`; the verdict validators (`verdict.rs`, `verdict_indices.rs`).
-- **Adjudicator prompt.** A builder for a reachable entry beside `loom/src/orchestrator/adjudication/prompt/criterion_entry.rs` and `criterion_artifacts.rs`, carrying the entry, the gap text and the callers `loom map --impact <symbol>` lists.
-- **Block guard.** `DisputableFailures` (`loom/src/stage_service/control_block.rs:62-80`) with `failed_gaps` and `gap_routes` (`loom/src/stage_service/control_block_gaps.rs:34-49`, `:77-92`): once the gap has an address, an agent's block on a failed reachable entry is refused with the dispute command.
-- **Agent text.** `loom/src/verify/completion/guidance.rs:7-45` names criterion, wiring, wiring-tests and artifacts only; the signal's goal-backward section lists reachable entries without an index (`loom/src/orchestrator/signals/format/sections/goal_backward_section.rs:130-148`); `README.md:765`; `CLAUDE.md.template`.
-
-Not in that plan: the operator text in `loom/src/status/blocked_guidance.rs:105-153`. For a blocked stage it should list every amendable array that has entries (`reachable`, `wiring`, `wiring_tests`, `artifacts`) with indexes and print the amend command with the matching `--field`.
+Open: a cited shell test (`tests/e2e.sh`, `.bats`) and some naming conventions outside a `tests/` directory are refused (C `test_x.c` and `x_test.c`, `x_unittest.cc`, `x_test.cxx`, Cypress spec files); `loom status` lists no reachable amend command.

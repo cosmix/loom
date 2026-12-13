@@ -247,7 +247,7 @@ prompt spells the schema out.
 
 ## A Filed Dispute Could Still End the Session Through Another Message
 
-**What happened:** after the exit rule changed to "file, then wait for the verdict", the `commit-guard.sh` completion checklist still let a filed dispute end the session, and the relay and spool filing paths printed their own exit text.
+**What happened:** after the exit rule changed to "file, then wait for the verdict", the the commit-guard Stop hook completion checklist still let a filed dispute end the session, and the relay and spool filing paths printed their own exit text.
 
 **Why:** the exit rule is stated by several filing transports and Stop-hook messages, and only the socket path was updated.
 
