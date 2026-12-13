@@ -6,7 +6,6 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use super::{capture, digest_bounded, digest_regular_file, Digest, ExecutionIdentity, Sha256};
-use crate::git::worktree::WorktreeGit;
 use crate::models::stage::CommandConfinement;
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
@@ -115,9 +114,9 @@ fn a_repointed_git_file_neither_runs_its_filter_nor_moves_the_fingerprint() {
     assert_eq!(attacked, honest);
 
     std::fs::write(&git_file, &planted).unwrap();
-    WorktreeGit::discovered(&worktree)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    // `WorktreeGit::discovered` routes a managed worktree to its registered
+    // directory, so the control runs plain git, which follows the pointer.
+    crate::test_git::git(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

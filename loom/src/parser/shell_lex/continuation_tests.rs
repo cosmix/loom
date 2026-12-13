@@ -92,7 +92,9 @@ fn a_continuation_anywhere_hides_nothing() {
         "[[ -v =~ || y =~ (a #) ]] ; echo M1",
         "case x in x) echo M0;; esac ; echo M1",
         ": <<-E\nE\necho M1",
-        "cat <(echo M1) >(:)",
+        // `cat` is not given the `>(..)` file: on Linux it opens the write end
+        // of the pipe for reading and waits for a writer that never comes.
+        "cat <(echo M1) ; : >(:)",
         "((x=1<<2)) ; echo M0\necho M1",
         "echo \"$(echo M1)\"",
         "echo \"${x:-$(echo M2)}\"",

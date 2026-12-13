@@ -41,9 +41,9 @@ fn the_listing_around_a_provision_does_not_follow_a_forged_git_file() {
         !marker.exists(),
         "the provision listing ran the stage's filter"
     );
-    crate::git::worktree::WorktreeGit::discovered(&worktree)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    // `WorktreeGit::discovered` routes a managed worktree to its registered
+    // directory, so the control runs plain git, which follows the pointer.
+    crate::test_git::git(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

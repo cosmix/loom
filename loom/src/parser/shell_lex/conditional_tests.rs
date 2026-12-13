@@ -5,7 +5,7 @@
 //! which decides where a `#` inside one is a comment and where a pending
 //! heredoc body starts, and where an extended glob may be a command name.
 
-use super::bash_differential_tests::{agrees, prints_and_agrees, run_bash};
+use super::bash_differential_tests::{agrees, prints_and_agrees, run_bash, run_bash_3};
 use super::{parse, ParseError};
 
 const EXTGLOB: &str = "shopt -s extglob\n";
@@ -100,7 +100,14 @@ fn a_double_bracket_glued_to_a_word_does_not_close_the_conditional() {
 
 #[test]
 fn a_comment_inside_a_process_substitution_in_a_regex_group() {
-    prints_and_agrees("[[ x =~ (a<(# )) ]] ; echo M1", "M1", &["M1"]);
+    let script = "[[ x =~ (a<(# )) ]] ; echo M1";
+    // Only bash 3.2 closes the substitution at the group and runs the echo;
+    // bash 5 reads the `#` as a comment and runs nothing, which the lexer
+    // may report more than.
+    if let Some(lines) = run_bash_3(script) {
+        assert_eq!(lines.last().map(String::as_str), Some("M1"));
+    }
+    agrees(script, &["M1"]);
     // bash runs the `echo M1` the quote opened in the comment hides.
     for src in [
         "[[ x =~ (a<(# 'x\necho M1 'y'\n')) ]]",
