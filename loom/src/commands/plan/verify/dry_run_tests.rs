@@ -127,6 +127,44 @@ fn classify_separates_environment_from_red() {
 }
 
 #[test]
+fn a_refused_bind_is_named_before_the_run() {
+    let mut run = result(
+        "bun test",
+        Some(1),
+        "",
+        "EADDRINUSE: address already in use 127.0.0.1:3000",
+    );
+    run.loopback_refused = true;
+    for outcome in [classify(&run, &[]), classify_with(&run, &[], true)] {
+        assert!(
+            matches!(outcome, DryOutcome::RefusedBind(note) if note.contains("sandbox.network.allow_local_binding"))
+        );
+    }
+}
+
+#[test]
+fn bind_output_without_refusal_flag_is_a_failure() {
+    let run = result(
+        "bun test",
+        Some(1),
+        "",
+        "EADDRINUSE: address already in use 127.0.0.1:3000",
+    );
+    assert_eq!(classify(&run, &[]), DryOutcome::Failed);
+}
+
+#[test]
+fn node_permission_error_without_refusal_flag_is_environment() {
+    let run = result(
+        "node test",
+        Some(1),
+        "",
+        "Error: listen EPERM: operation not permitted 127.0.0.1:3000",
+    );
+    assert!(matches!(classify(&run, &[]), DryOutcome::Environment(_)));
+}
+
+#[test]
 fn settle_timeout_reruns_only_a_timeout() {
     for second in [DryOutcome::Passed, DryOutcome::TimedOut] {
         let mut calls = 0;
@@ -152,6 +190,11 @@ fn severity_follows_dependencies() {
     let table = [
         (
             DryOutcome::Environment("bwrap:".into()),
+            Some(Error),
+            Some(Error),
+        ),
+        (
+            DryOutcome::RefusedBind("x".into()),
             Some(Error),
             Some(Error),
         ),
