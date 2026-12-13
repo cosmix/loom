@@ -341,6 +341,11 @@ fn text_proposals_are_broadcast_replayed_on_open_and_cleared_at_session_end() {
         .end(&s.id, EndMode::Teardown, EndCause::Caller)
         .unwrap();
     wait_until("the ended session", || !f.ended(&s.id).is_empty());
+    // The publisher thread clears the kickoff after the bridge reports the end.
+    let state = f.ctx.services().chat_state();
+    wait_until("the cleared kickoff", || {
+        super::super::lock(&state.kickoff).view().is_none()
+    });
     let opened = f.connect(&browser()).opened;
     assert!(!opened.iter().any(|frame| frame["type"] == "kickoff"));
 }

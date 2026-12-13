@@ -201,12 +201,13 @@ fn team_events_publish_run_documents_replay_on_open_and_clear_with_the_session()
         .end(&s.id, EndMode::Teardown, EndCause::Caller)
         .unwrap();
     wait_until("the ended team", || !f.ended(&s.id).is_empty());
+    // The publisher thread clears the team after the bridge reports the end.
+    let state = f.ctx.services().chat_state();
+    wait_until("the cleared team", || lock(&state.team).is_none());
     let opened = f.connect(&browser()).opened;
     assert!(!opened
         .iter()
         .any(|frame| { frame["type"] == "kickoff" || frame["type"] == "draft_team" }));
-    let state = f.ctx.services().chat_state();
-    assert!(lock(&state.team).is_none());
 }
 
 #[test]

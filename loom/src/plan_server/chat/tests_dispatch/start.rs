@@ -182,10 +182,10 @@ fn a_start_refused_while_another_tabs_chat_prepares_keeps_authoring() {
     let ended = f.bridge.end(&id, EndMode::Teardown, EndCause::Caller);
     assert!(ended.is_ok(), "{ended:?}");
     wait_until("the end", || !f.ended(&id).is_empty());
-    assert!(
-        f.ctx.authoring().holder().is_none(),
-        "the chat's end kept authoring"
-    );
+    // The publisher thread frees authoring after the bridge reports the end.
+    wait_until("the chat's end to free authoring", || {
+        f.ctx.authoring().holder().is_none()
+    });
 }
 
 /// Tab A's start takes authoring and its provider refuses; tab B of the same browser
@@ -303,10 +303,10 @@ fn a_chat_ending_while_its_browsers_next_chat_prepares_keeps_authoring() {
     let ended = f.bridge.end(&id, EndMode::Teardown, EndCause::Caller);
     assert!(ended.is_ok(), "{ended:?}");
     wait_until("the second end", || !f.ended(&id).is_empty());
-    assert!(
-        f.ctx.authoring().holder().is_none(),
-        "the second chat's end kept authoring"
-    );
+    // The publisher thread frees authoring after the bridge reports the end.
+    wait_until("the second chat's end to free authoring", || {
+        f.ctx.authoring().holder().is_none()
+    });
 }
 
 /// A chat that ends while a start holds `starting` (here the test) waits for that start, then
