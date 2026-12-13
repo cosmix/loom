@@ -10,10 +10,6 @@ allowed-tools:
   - Bash
 triggers:
   - model evaluation
-  - metrics
-  - accuracy
-  - precision
-  - recall
   - F1
   - F-beta
   - ROC

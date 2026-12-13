@@ -3,12 +3,9 @@ name: loom-logging-observability
 description: "Logging and observability patterns for production systems. Not for: a loom orchestration job — this is about logs, traces, and metrics."
 triggers:
   - log
-  - logging
   - logs
-  - trace
   - tracing
   - traces
-  - metrics
   - observability
   - OpenTelemetry
   - OTEL
@@ -18,9 +15,7 @@ triggers:
   - log level
   - debug
   - info
-  - warn
   - error
-  - fatal
   - correlation ID
   - span
   - spans

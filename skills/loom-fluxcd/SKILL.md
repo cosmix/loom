@@ -9,7 +9,6 @@ allowed-tools:
   - Write
   - Bash
 triggers:
-  - flux
   - fluxcd
   - gitops
   - kustomization

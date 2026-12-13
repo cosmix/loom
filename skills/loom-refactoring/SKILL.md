@@ -9,27 +9,16 @@ allowed-tools:
   - Write
   - Bash
 triggers:
-  - refactor
   - restructure
-  - rewrite
   - clean up
-  - simplify
-  - extract
   - inline
-  - rename
   - move
-  - split
-  - merge
   - decompose
   - modularize
   - decouple
   - technical debt
   - code smell
-  - DRY
-  - SOLID
   - improve code
-  - modernize
-  - reorganize
 ---
 
 # Refactoring

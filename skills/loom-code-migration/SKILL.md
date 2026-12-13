@@ -4,7 +4,6 @@ description: Strategies and patterns for safe code migrations and upgrades.
 triggers:
   - migration
   - migrate
-  - upgrade
   - version upgrade
   - breaking change
   - deprecation
@@ -21,9 +20,7 @@ triggers:
   - expand contract
   - parallel change
   - legacy code
-  - modernize
   - modernization
-  - rollback
   - strangler fig
   - blue-green deployment
   - canary release

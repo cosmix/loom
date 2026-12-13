@@ -9,9 +9,6 @@ allowed-tools:
   - Write
   - Bash
 triggers:
-  - chart
-  - plot
-  - dashboard
   - visualization
   - matplotlib
   - seaborn
@@ -24,7 +21,6 @@ triggers:
   - superset
   - metabase
   - KPI
-  - analytics
   - histogram
   - heatmap
   - time-series

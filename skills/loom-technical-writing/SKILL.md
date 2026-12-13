@@ -3,21 +3,14 @@ name: loom-technical-writing
 description: Professional technical documentation writing for software projects.
 triggers:
   - technical writing
-  - documentation
   - docs
   - readme
-  - guide
-  - tutorial
   - changelog
   - migration guide
   - write docs
   - document code
   - documentation style
   - writing guide
-  - tone
-  - voice
-  - clarity
-  - concise
   - user documentation
   - developer documentation
   - API writing

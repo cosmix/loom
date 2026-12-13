@@ -28,7 +28,6 @@ triggers:
   - p50
   - median latency
   - saturation
-  - bottleneck
   - coordinated omission
   - performance budget
   - API load testing

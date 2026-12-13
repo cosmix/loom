@@ -11,9 +11,6 @@ allowed-tools:
 triggers:
   - crossplane
   - XRD
-  - composition
-  - claim
-  - provider
   - managed resource
   - composite resource
   - infrastructure API

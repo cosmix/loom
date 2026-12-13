@@ -3,10 +3,7 @@ name: loom-elixir
 description: Elixir language expertise for idiomatic, production-quality code.
 triggers:
   - elixir
-  - ex
   - exs
-  - mix
-  - hex
   - otp
   - erlang
   - beam

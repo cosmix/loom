@@ -26,7 +26,6 @@ triggers:
   - Semgrep
   - CodeQL
   - Bandit
-  - safety
   - npm audit
   - cargo audit
   - gitleaks

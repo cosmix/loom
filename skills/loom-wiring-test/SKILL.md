@@ -9,7 +9,6 @@ allowed-tools:
   - Write
   - Bash
 triggers:
-  - wiring
   - wiring-test
   - wiring_tests
   - integration test

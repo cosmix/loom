@@ -11,7 +11,6 @@ triggers:
   - coroutines
   - kotlinx
   - suspend
-  - flow
   - stateflow
   - ktor
   - kotest

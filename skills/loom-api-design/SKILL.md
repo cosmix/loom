@@ -9,7 +9,6 @@ allowed-tools:
   - Write
 triggers:
   - api design
-  - REST
   - RESTful
   - REST API
   - GraphQL
@@ -18,14 +17,9 @@ triggers:
   - OpenAPI
   - Swagger
   - endpoint
-  - route
-  - resource
   - CRUD
   - HTTP method
   - GET
-  - POST
-  - PUT
-  - PATCH
   - DELETE
   - status code
   - pagination

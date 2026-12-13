@@ -15,11 +15,11 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$LOOM_BIN"
 chmod +x "$LOOM_BIN"
 for root in "$HOME/.claude" "$CODEX_HOME"; do
 	mkdir -p "$root/hooks/loom" "$root/skills/loom-fixture"
-	printf '%s\n' '{"fixture":["loom-fixture"]}' >"$root/hooks/loom/skill-keywords.json"
+	printf '%s\n' '{"fixture phrase":["loom-fixture"]}' >"$root/hooks/loom/skill-keywords.json"
 	printf '%s\n' '# Fixture skill' >"$root/skills/loom-fixture/SKILL.md"
 done
 cd "$TMP/repo"
-INPUT='{"prompt":"fixture","session_id":"forward-test"}'
+INPUT='{"prompt":"fixture phrase","session_id":"forward-test"}'
 NORMAL=$(printf '%s' "$INPUT" | python3 "$HOOK" --codex)
 printf '%s' "$NORMAL" | jq -e \
 	'.hookSpecificOutput.additionalContext | contains("SKILL MATCH:") and contains("SKILL.md")' >/dev/null

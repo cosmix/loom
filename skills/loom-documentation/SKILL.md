@@ -8,12 +8,8 @@ allowed-tools:
   - Edit
   - Write
 triggers:
-  - documentation
   - docs
   - README
-  - tutorial
-  - guide
-  - reference
   - changelog
   - ADR
   - architecture decision record

@@ -6,10 +6,7 @@ triggers:
   - internationalization
   - l10n
   - localization
-  - translation
-  - translate
   - locale
-  - language
   - multilingual
   - multi-language
   - RTL
@@ -64,7 +61,6 @@ triggers:
   - L10N.md
   - localization charter
   - do-not-translate
-  - glossary
   - brand terms
 ---
 

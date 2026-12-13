@@ -9,9 +9,7 @@ allowed-tools:
 triggers:
   - SQL
   - query optimization
-  - EXPLAIN
   - EXPLAIN ANALYZE
-  - index
   - slow query
   - execution plan
   - query plan
@@ -34,9 +32,7 @@ triggers:
   - query tuning
   - table scan
   - cardinality
-  - statistics
   - vacuum
-  - analyze
 ---
 
 # SQL Optimization

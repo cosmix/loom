@@ -10,7 +10,6 @@ allowed-tools:
   - Bash
 triggers:
   - CI/CD
-  - pipeline
   - workflow
   - GitHub Actions
   - GitLab CI
@@ -20,12 +19,7 @@ triggers:
   - Azure Pipelines
   - build
   - deploy
-  - deployment
-  - release
-  - artifact
   - ci pipeline stage
-  - runner
-  - action
   - automation
   - continuous integration
   - continuous deployment
@@ -36,7 +30,6 @@ triggers:
   - canary deployment
   - blue-green deployment
   - rolling update
-  - rollback
   - integration tests
   - smoke tests
   - security scanning

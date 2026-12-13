@@ -8,9 +8,7 @@ triggers:
   - mutex
   - lock
   - semaphore
-  - channel
   - actor
-  - parallel
   - concurrent
   - race condition
   - deadlock
@@ -26,8 +24,6 @@ triggers:
   - Arc
   - RwLock
   - mpsc
-  - select
-  - join
   - JoinSet
   - TaskGroup
   - errgroup
@@ -35,7 +31,6 @@ triggers:
   - backpressure
   - cancellation
   - structured concurrency
-  - queue
   - synchronization
   - critical section
   - false sharing

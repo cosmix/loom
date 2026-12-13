@@ -26,36 +26,28 @@ fn codex_generic_word_alone_with_repo_marker_stays_silent() {
 }
 
 #[test]
-fn codex_keeps_prefix_only_refactor_match_conditional() {
-    if skip_unless_python3(
-        "hooks_skill_trigger::codex_keeps_prefix_only_refactor_match_conditional",
-    ) {
+fn codex_single_word_alone_stays_silent() {
+    if skip_unless_python3("hooks_skill_trigger::codex_single_word_alone_stays_silent") {
         return;
     }
     let home = FakeHome::new();
     home.add_go_project();
     let (_hook_dir, hook) = install_hook();
 
-    let prefix = run_hook(&hook, &home, "refactor", None, true);
-    assert_eq!(prefix.code, 0, "stderr={}", prefix.stderr);
-    let prefix_ctx = additional_context(&prefix.stdout);
-    let prefix_line = prefix_ctx
-        .lines()
-        .find(|line| line.contains("loom-refactoring"))
-        .unwrap_or_else(|| panic!("missing prefix-ranked skill: {prefix_ctx}"));
+    let out = run_hook(&hook, &home, "refactor", None, true);
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
     assert!(
-        prefix_line.contains("if the task touches this"),
-        "should be conditional"
-    );
-    assert!(
-        !prefix_line.contains("in full"),
-        "unexpected directive: {prefix_line}"
+        out.stdout.trim().is_empty(),
+        "a single word without its own marker should not qualify: {}",
+        out.stdout
     );
 }
 
 #[test]
-fn codex_exact_skill_name_reads_in_full() {
-    if skip_unless_python3("hooks_skill_trigger::codex_exact_skill_name_reads_in_full") {
+fn codex_exact_name_beside_its_own_marker_names_the_path() {
+    if skip_unless_python3(
+        "hooks_skill_trigger::codex_exact_name_beside_its_own_marker_names_the_path",
+    ) {
         return;
     }
     let home = FakeHome::new();
@@ -64,11 +56,11 @@ fn codex_exact_skill_name_reads_in_full() {
 
     let exact = run_hook(&hook, &home, "golang", None, true);
     assert_eq!(exact.code, 0, "stderr={}", exact.stderr);
-    let exact_ctx = additional_context(&exact.stdout);
-    assert!(
-        exact_ctx.contains("SKILL.md\" in full"),
-        "expected directive: {exact_ctx}"
-    );
+    let ctx = additional_context(&exact.stdout);
+    let path = home.catalog_skill_md("loom-golang");
+    let line = assert_skill_line(&ctx, "loom-golang", &path);
+    assert!(line.contains("repo:golang"), "missing marker: {line}");
+    assert_no_retired_wording(&ctx);
 }
 
 #[test]
@@ -90,10 +82,9 @@ fn codex_ignores_requests_without_keywords() {
 }
 
 #[test]
-fn codex_keeps_generic_keyword_collisions_conditional() {
-    if skip_unless_python3(
-        "hooks_skill_trigger::codex_keeps_generic_keyword_collisions_conditional",
-    ) {
+fn codex_generic_collisions_print_a_plain_path_line() {
+    if skip_unless_python3("hooks_skill_trigger::codex_generic_collisions_print_a_plain_path_line")
+    {
         return;
     }
     let home = FakeHome::new();
@@ -103,17 +94,7 @@ fn codex_keeps_generic_keyword_collisions_conditional() {
     // relying on project discovery.
     let collision = run_hook(&hook, &home, "context pointer", None, true);
     assert_eq!(collision.code, 0, "stderr={}", collision.stderr);
-    let collision_ctx = additional_context(&collision.stdout);
-    let collision_line = collision_ctx
-        .lines()
-        .find(|line| line.contains("loom-golang"))
-        .unwrap_or_else(|| panic!("missing Go skill: {collision_ctx}"));
-    assert!(
-        collision_line.contains("if the task touches golang"),
-        "should be conditional: {collision_line}"
-    );
-    assert!(
-        !collision_line.contains("in full"),
-        "unexpected directive: {collision_line}"
-    );
+    let ctx = additional_context(&collision.stdout);
+    assert_skill_line(&ctx, "loom-golang", &home.catalog_skill_md("loom-golang"));
+    assert_no_retired_wording(&ctx);
 }

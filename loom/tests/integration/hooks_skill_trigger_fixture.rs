@@ -50,8 +50,10 @@ fn write_skill_md(path: &Path, name: &str) {
 fn write_skill_index(home: &Path) {
     let mut index = json!({
         "react": ["loom-react", "loom-typescript"],
+        "jsx": ["loom-react"],
         "typescript": ["loom-typescript"],
         "docker": ["loom-docker"],
+        "dockerfile": ["loom-docker"],
         "context": ["loom-golang"],
         "pointer": ["loom-golang"],
         "refactor": ["loom-refactoring"],
@@ -66,6 +68,7 @@ fn write_skill_index(home: &Path) {
     let index_obj = index.as_object_mut().expect("index is an object");
     for i in 0..10 {
         index_obj.insert(format!("alpha{i}"), json!([format!("loom-alpha{i}")]));
+        index_obj.insert(format!("beta{i}"), json!([format!("loom-alpha{i}")]));
     }
     let index_path = home.join(".claude/hooks/loom/skill-keywords.json");
     fs::create_dir_all(index_path.parent().expect("index path has a parent"))
@@ -121,6 +124,26 @@ impl FakeHome {
 
     fn tmp_path(&self) -> &Path {
         self.tmp.path()
+    }
+
+    /// The installed SKILL.md path the hook prints for a core skill.
+    pub fn core_skill_md(&self, name: &str) -> String {
+        self.installed_skill_md(".claude/skills", name)
+    }
+
+    /// The installed SKILL.md path the hook prints for a catalogued skill.
+    pub fn catalog_skill_md(&self, name: &str) -> String {
+        self.installed_skill_md(".claude/loom-skill-catalog", name)
+    }
+
+    fn installed_skill_md(&self, tree: &str, name: &str) -> String {
+        let path = self.home_path().join(tree).join(name).join("SKILL.md");
+        path.display().to_string()
+    }
+
+    /// `text` with this HOME's directory replaced, to compare runs across homes.
+    pub fn without_home_path(&self, text: &str) -> String {
+        text.replace(&self.home_path().display().to_string(), "<home>")
     }
 
     pub fn add_go_project(&self) {
@@ -275,6 +298,34 @@ pub fn additional_context(stdout: &str) -> String {
         .as_str()
         .expect("additionalContext present")
         .to_string()
+}
+
+/// The single `  - <name> (matched: ...) -- "<path>"` line for `name`, checked
+/// to end in `path` as the hook quotes it.
+pub fn assert_skill_line<'a>(ctx: &'a str, name: &str, path: &str) -> &'a str {
+    let prefix = format!("  - {name} (matched: ");
+    let lines: Vec<&str> = ctx.lines().filter(|l| l.starts_with(&prefix)).collect();
+    assert_eq!(lines.len(), 1, "expected one {name} line: {ctx}");
+    assert!(
+        lines[0].ends_with(&format!(" -- \"{path}\"")),
+        "{name} line should name {path}: {}",
+        lines[0]
+    );
+    lines[0]
+}
+
+/// Forbid every retired wording: the combined and loader lines, the
+/// `Skill(...)` form, and the Codex read directives.
+pub fn assert_no_retired_wording(ctx: &str) {
+    for retired in [
+        "All catalogued matches",
+        "args=",
+        "Skill(skill=",
+        "in full",
+        "if the task touches",
+    ] {
+        assert!(!ctx.contains(retired), "retired {retired:?} in: {ctx}");
+    }
 }
 
 pub fn skip_unless_python3(test_name: &str) -> bool {
