@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 
 use super::native_args::{parse_worker, refuse, MessageArgs, StartArgs};
 use crate::{
-    codex::{CODEX_EFFORTS, CODEX_MODELS},
+    codex::{resolve_codex_model, CODEX_EFFORTS},
     native_worker::ids::{
         validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
         MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
@@ -69,9 +69,9 @@ pub(super) fn start_in(
 fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
     validate_unit_id(&args.unit).context("invalid --unit-id")?;
     let after = predecessor_units(&args.after, &args.unit)?;
-    if !CODEX_MODELS.contains(&args.model.as_str()) {
+    let Some(model) = resolve_codex_model(&args.model) else {
         bail!("unknown --model '{}'", args.model);
-    }
+    };
     if !CODEX_EFFORTS.contains(&args.effort.as_str()) {
         bail!("unknown --effort '{}'", args.effort);
     }
@@ -90,7 +90,7 @@ fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
         unit_id: args.unit,
         brief_path: args.brief,
         brief_sha256: sha256_hex(text.as_bytes()),
-        model: args.model,
+        model: model.to_owned(),
         effort: args.effort,
         after,
     })
@@ -240,4 +240,51 @@ fn read_text_file(path: &Path, max: u64) -> Result<String> {
         bail!("exceeds {max} bytes");
     }
     String::from_utf8(bytes).context("must contain UTF-8 text")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA;
+
+    fn args(brief: PathBuf, model: &str) -> StartArgs {
+        StartArgs {
+            provider: "codex".into(),
+            unit: "unit".into(),
+            brief,
+            model: model.into(),
+            effort: "high".into(),
+            after: Vec::new(),
+        }
+    }
+
+    fn model_of(model: &str) -> Result<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let brief = dir.path().join("brief.md");
+        std::fs::write(&brief, "brief").unwrap();
+        match start_payload(args(brief, model))? {
+            WorkerControlPayload::Start { model, .. } => Ok(model),
+            other => panic!("not a start payload: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_superseded_model_id_starts_with_the_current_model() {
+        assert_eq!(
+            model_of("gpt-0.1-astra").unwrap(),
+            CODEX_IMPLEMENTER_MODEL_ASTRA
+        );
+        assert_eq!(
+            model_of(CODEX_IMPLEMENTER_MODEL_ASTRA).unwrap(),
+            CODEX_IMPLEMENTER_MODEL_ASTRA
+        );
+    }
+
+    #[test]
+    fn an_id_that_does_not_resolve_is_refused() {
+        for id in ["gpt-0.1-nova", "gpt-999-astra"] {
+            let error = model_of(id).unwrap_err().to_string();
+            assert!(error.contains("unknown --model"), "{error}");
+        }
+    }
 }

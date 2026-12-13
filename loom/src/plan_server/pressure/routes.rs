@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::driver::{accept, announce_options_changed, StartRefused};
 use super::install::PressureRuns;
-use super::options::{config_block, options, validate_start};
+use super::options::{config_block, options, resolve_start, validate_start};
 use super::view::StopCause;
 use crate::plan_server::authoring::Refusal;
 use crate::plan_server::context::PlanContext;
@@ -79,13 +79,14 @@ fn start_route(req: &ApiRequest<'_>) -> ApiResponse {
 /// The refusals in their published order, then the accepted run on its own thread.
 fn start(req: &ApiRequest<'_>) -> Result<PressureRunView, ApiResponse> {
     let runs = runs(req.ctx)?;
-    let start: PressureStart = req.json()?;
+    let mut start: PressureStart = req.json()?;
     if req.ctx.read_only().is_read_only() {
         return Err(refuse(409, "read_only", disabled_reason::READ_ONLY));
     }
     if runs.running() {
         return Err(refuse(409, "pressure_running", disabled_reason::RUNNING));
     }
+    resolve_start(&mut start);
     let checked = validate_start(&req.ctx.project(), &start);
     checked.map_err(|code| invalid(req.ctx, &code))?;
     // Without Codex the run is Claude-only.

@@ -73,23 +73,46 @@ pub(super) fn get_enum(
     field: &str,
     allowed: &[&str],
 ) -> Result<Option<String>> {
-    match section_item(doc, section, field) {
-        None => Ok(None),
-        Some(item) => {
-            let raw = item.as_str().ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{section}.{field}: expected a string, found {}",
-                    item.type_name()
-                )
-            })?;
-            if allowed.contains(&raw) {
-                Ok(Some(raw.to_string()))
-            } else {
-                Err(anyhow::anyhow!(
-                    "{section}.{field}: {raw:?} is not one of the expected values: {}",
-                    allowed.join(", ")
-                ))
-            }
-        }
+    get_resolved(doc, section, field, allowed, |raw| {
+        allowed.contains(&raw).then(|| raw.to_owned())
+    })
+}
+
+/// [`get_enum`] over [`crate::codex::CODEX_MODELS`], returning the current
+/// model a superseded id resolves to (see [`crate::codex::resolve_codex_model`]).
+pub(super) fn get_codex_model(
+    doc: &DocumentMut,
+    section: &str,
+    field: &str,
+) -> Result<Option<String>> {
+    get_resolved(doc, section, field, crate::codex::CODEX_MODELS, |raw| {
+        crate::codex::resolve_codex_model(raw).map(str::to_owned)
+    })
+}
+
+/// Read a string field and map it through `resolve`; a `None` from `resolve`
+/// is the "not one of the expected values" error listing `allowed`.
+fn get_resolved(
+    doc: &DocumentMut,
+    section: &str,
+    field: &str,
+    allowed: &[&str],
+    resolve: impl Fn(&str) -> Option<String>,
+) -> Result<Option<String>> {
+    let Some(item) = section_item(doc, section, field) else {
+        return Ok(None);
+    };
+    let raw = item.as_str().ok_or_else(|| {
+        anyhow::anyhow!(
+            "{section}.{field}: expected a string, found {}",
+            item.type_name()
+        )
+    })?;
+    match resolve(raw) {
+        Some(value) => Ok(Some(value)),
+        None => Err(anyhow::anyhow!(
+            "{section}.{field}: {raw:?} is not one of the expected values: {}",
+            allowed.join(", ")
+        )),
     }
 }

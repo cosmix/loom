@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::claude::CLAUDE_MODELS;
 use crate::cli::types_pressure::PressureModelFlags;
-use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
+use crate::codex::{resolve_codex_model, CODEX_EFFORTS, CODEX_MODELS};
 use crate::models::stage::ALLOWED_REASONING_EFFORTS;
 use crate::plan_server::collab::rooms::room_for_session;
 use crate::plan_server::context::PlanContext;
@@ -163,6 +163,15 @@ fn by_filename<'a>(plans: impl Iterator<Item = &'a PlanEntry>) -> Vec<&'a PlanEn
             .then(a.path.cmp(&b.path))
     });
     plans
+}
+
+/// Replace a superseded codex model id in `start` with the current model it
+/// resolves to (see [`resolve_codex_model`]); an id that does not resolve is
+/// left for [`validate_start`] to refuse.
+pub fn resolve_start(start: &mut PressureStart) {
+    if let Some(model) = resolve_codex_model(&start.slots.codex_model) {
+        start.slots.codex_model = model.to_owned();
+    }
 }
 
 /// Return a stable route error code. Host prerequisites and authoring belong to

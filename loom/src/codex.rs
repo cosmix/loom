@@ -23,7 +23,9 @@ pub const CODEX_IMPLEMENTER_EFFORT: &str = "high";
 /// when the account cannot use the requested model (see
 /// [`codex_model_candidates`]); tiers never mix. Each family currently has one
 /// member, so the fallback chain is the requested id alone until a second
-/// version of a family is listed.
+/// version of a family is listed. An id of a listed family whose version is
+/// not newer than the family's newest member is read as that member (see
+/// [`resolve_codex_model`]).
 pub const CODEX_MODELS: &[&str] = &[
     "gpt-6.3-astra",
     "gpt-6.2-sol",
@@ -42,6 +44,29 @@ pub const DEFAULT_PRESSURE_CODEX_MODEL: &str = "gpt-6.2-sol";
 /// it. An id outside [`CODEX_MODELS`] gets no fallbacks.
 pub fn codex_model_candidates(requested: &str) -> Vec<&str> {
     candidates_in(CODEX_MODELS, requested)
+}
+
+/// The [`CODEX_MODELS`] entry a configured or requested id stands for: the id
+/// itself when listed, else the newest listed member of its family when the
+/// id's version is not newer than that member (a superseded id). `None` for an
+/// unknown family, a malformed id, or a version newer than every listed member.
+pub fn resolve_codex_model(id: &str) -> Option<&'static str> {
+    resolve_in(CODEX_MODELS, id)
+}
+
+/// [`resolve_codex_model`] against an explicit model list, so the rules stay
+/// testable with multi-member families.
+fn resolve_in<'a>(models: &[&'a str], id: &str) -> Option<&'a str> {
+    if let Some(&listed) = models.iter().find(|&&m| m == id) {
+        return Some(listed);
+    }
+    let (version, family) = parse_codex_model(id)?;
+    let (newest_version, newest) = family_members(models, family)
+        .into_iter()
+        .max_by(|a, b| compare_versions(&a.0, &b.0))?;
+    compare_versions(&version, &newest_version)
+        .is_le()
+        .then_some(newest)
 }
 
 /// [`codex_model_candidates`] against an explicit model list, so the ordering

@@ -38,12 +38,7 @@ impl PressureSection {
                 crate::claude::CLAUDE_MODELS,
             )?,
             claude_effort: parse::get_enum(doc, "pressure", "claude_effort", claude_efforts)?,
-            codex_model: parse::get_enum(
-                doc,
-                "pressure",
-                "codex_model",
-                crate::codex::CODEX_MODELS,
-            )?,
+            codex_model: parse::get_codex_model(doc, "pressure", "codex_model")?,
             codex_effort: parse::get_enum(
                 doc,
                 "pressure",

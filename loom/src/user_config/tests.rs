@@ -197,6 +197,22 @@ fn pressure_keys_reject_an_unknown_model_variant() {
 }
 
 #[test]
+fn codex_model_keys_read_a_superseded_id_as_the_current_model() {
+    let current = crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA;
+    let config = parse_document(
+        "[pressure]\ncodex_model = \"gpt-0.1-astra\"\n\
+         [plan]\nsummary_codex_model = \"gpt-0.1-astra\"\n",
+    )
+    .unwrap();
+    assert_eq!(config.pressure_codex_model(), current);
+    assert_eq!(config.plan_summary_codex_model(), current);
+    let err = parse_document("[plan]\nsummary_codex_model = \"gpt-999-astra\"\n")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("plan.summary_codex_model"), "{err}");
+}
+
+#[test]
 fn pressure_and_models_keys_reject_an_unknown_effort_variant() {
     // "max" is a valid Claude effort but not a Codex one - exercises that the
     // two effort value sets are validated independently.

@@ -5,6 +5,41 @@
 //! (`Pressure(PressureArgs)`), the same shape `Commands::Config` uses for
 //! [`super::types_config::ConfigArgs`].
 
+/// Value parser for a codex model flag: lists [`crate::codex::CODEX_MODELS`]
+/// in `--help` and completions, and yields the model a superseded id resolves
+/// to (see [`crate::codex::resolve_codex_model`]).
+#[derive(Clone)]
+pub struct CodexModelParser(clap::builder::PossibleValuesParser);
+
+impl Default for CodexModelParser {
+    fn default() -> Self {
+        Self(clap::builder::PossibleValuesParser::new(
+            crate::codex::CODEX_MODELS,
+        ))
+    }
+}
+
+impl clap::builder::TypedValueParser for CodexModelParser {
+    type Value = String;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<String, clap::Error> {
+        let resolved = value.to_str().and_then(crate::codex::resolve_codex_model);
+        let value = resolved.map_or(value, std::ffi::OsStr::new);
+        self.0.parse_ref(cmd, arg, value)
+    }
+
+    fn possible_values(
+        &self,
+    ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
+        self.0.possible_values()
+    }
+}
+
 /// Flags for `loom pressure`.
 #[derive(Debug, clap::Args)]
 #[command(
@@ -41,7 +76,7 @@ pub struct PressureModelFlags {
     pub claude_effort: Option<String>,
 
     /// Codex model for the $pressure step (default: gpt-6.2-sol, or pressure.codex_model); falls back within its family when unavailable
-    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::codex::CODEX_MODELS))]
+    #[arg(long, value_parser = CodexModelParser::default())]
     pub codex_model: Option<String>,
 
     /// Codex reasoning effort for the $pressure step (default: high, or pressure.codex_effort)
@@ -55,4 +90,49 @@ pub struct PressureModelFlags {
     /// Claude reasoning effort for the /address step (default: high, or pressure.address_effort)
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::models::stage::ALLOWED_REASONING_EFFORTS))]
     pub address_effort: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        flags: PressureModelFlags,
+    }
+
+    fn parse_model(id: &str) -> Result<Option<String>, clap::Error> {
+        Cli::try_parse_from(["loom", "--codex-model", id]).map(|cli| cli.flags.codex_model)
+    }
+
+    #[test]
+    fn codex_model_flag_resolves_a_superseded_id() {
+        assert_eq!(
+            parse_model("gpt-0.1-astra").unwrap().as_deref(),
+            Some(crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA)
+        );
+        assert_eq!(
+            parse_model(crate::codex::CODEX_IMPLEMENTER_MODEL_SOL)
+                .unwrap()
+                .as_deref(),
+            Some(crate::codex::CODEX_IMPLEMENTER_MODEL_SOL)
+        );
+    }
+
+    #[test]
+    fn codex_model_flag_rejects_an_id_that_does_not_resolve() {
+        assert!(parse_model("gpt-0.1-nova").is_err());
+        assert!(parse_model("gpt-999-astra").is_err());
+    }
+
+    #[test]
+    fn codex_model_flag_still_lists_the_current_ids() {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        let help = command.render_long_help().to_string();
+        for model in crate::codex::CODEX_MODELS {
+            assert!(help.contains(model), "{model} missing from help");
+        }
+    }
 }

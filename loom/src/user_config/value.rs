@@ -27,6 +27,17 @@ pub enum ConfigValue {
     Text(String),
 }
 
+/// The variant `raw` stands for: `raw` itself when listed, else the current
+/// codex model it resolves to (see [`crate::codex::resolve_codex_model`]) when
+/// this key lists that model.
+fn resolve_variant<'a>(raw: &str, variants: &[&'a str]) -> Option<&'a str> {
+    if let Some(&variant) = variants.iter().find(|&&v| v == raw) {
+        return Some(variant);
+    }
+    let resolved = crate::codex::resolve_codex_model(raw)?;
+    variants.iter().find(|&&v| v == resolved).copied()
+}
+
 impl ConfigValue {
     /// Parse an operator-supplied string into the value `kind` accepts,
     /// erroring with `name`, the offending text, and the expected type.
@@ -68,10 +79,9 @@ impl ConfigValue {
     }
 
     fn parse_enum(name: &str, raw: &str, variants: &[&str]) -> Result<Self> {
-        if variants.contains(&raw) {
-            Ok(Self::Text(raw.to_owned()))
-        } else {
-            Err(Self::enum_error(name, raw, variants))
+        match resolve_variant(raw, variants) {
+            Some(variant) => Ok(Self::Text(variant.to_owned())),
+            None => Err(Self::enum_error(name, raw, variants)),
         }
     }
 
@@ -141,14 +151,7 @@ impl ConfigValue {
         let raw = value
             .as_str()
             .ok_or_else(|| Self::shape_error(name, "a string", value))?;
-        if variants.contains(&raw) {
-            Ok(Self::Text(raw.to_owned()))
-        } else {
-            bail!(
-                "{name}: {raw:?} is not one of the expected values: {}",
-                variants.join(", ")
-            )
-        }
+        Self::parse_enum(name, raw, variants)
     }
 
     /// Validate a value that arrived already-deserialized (from JSON, via a
@@ -175,13 +178,18 @@ impl ConfigValue {
         if let (Self::Text(text), ValueKind::String) = (&self, kind) {
             return Self::parse_text(name, text);
         }
-        let matches = match (&self, kind) {
-            (Self::Bool(_), ValueKind::Bool) => true,
-            (Self::Number(_), ValueKind::Number) => true,
-            (Self::Text(_), ValueKind::String) => true,
-            (Self::Text(text), ValueKind::Enum(variants)) => variants.contains(&text.as_str()),
-            _ => false,
-        };
+        if let (Self::Text(text), ValueKind::Enum(variants)) = (&self, kind) {
+            return match resolve_variant(text, variants) {
+                Some(variant) => Ok(Self::Text(variant.to_owned())),
+                None => Err(Self::enum_error(name, text, variants)),
+            };
+        }
+        let matches = matches!(
+            (&self, kind),
+            (Self::Bool(_), ValueKind::Bool)
+                | (Self::Number(_), ValueKind::Number)
+                | (Self::Text(_), ValueKind::String)
+        );
         if matches {
             return Ok(self);
         }

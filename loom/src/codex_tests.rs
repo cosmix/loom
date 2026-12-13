@@ -51,6 +51,73 @@ fn candidates_in_unknown_id_is_returned_alone() {
 }
 
 #[test]
+fn resolve_in_listed_id_is_itself() {
+    for model in SYNTHETIC {
+        assert_eq!(resolve_in(SYNTHETIC, model), Some(*model));
+    }
+}
+
+#[test]
+fn resolve_in_older_unlisted_id_is_the_newest_member_of_its_family() {
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-0.1-vega"), Some("gpt-8-vega"));
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-5.9-vega"), Some("gpt-8-vega"));
+    assert_eq!(
+        resolve_in(SYNTHETIC, "gpt-0.1-terra"),
+        Some("gpt-6.1-terra")
+    );
+}
+
+#[test]
+fn resolve_in_unlisted_id_between_members_is_the_newest_member() {
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-7.5-vega"), Some("gpt-8-vega"));
+}
+
+#[test]
+fn resolve_in_equal_by_comparison_id_is_the_listed_member() {
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-8.0-vega"), Some("gpt-8-vega"));
+    assert_eq!(
+        resolve_in(SYNTHETIC, "gpt-6.1.0-terra"),
+        Some("gpt-6.1-terra")
+    );
+}
+
+#[test]
+fn resolve_in_newer_than_every_member_is_none() {
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-8.1-vega"), None);
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-9-luna"), None);
+}
+
+#[test]
+fn resolve_in_unknown_family_or_malformed_id_is_none() {
+    for id in [
+        "gpt-1-nova",
+        "o3",
+        "",
+        "gpt-",
+        "gpt-6",
+        "gpt-x-vega",
+        "gpt-6-",
+    ] {
+        assert_eq!(resolve_in(SYNTHETIC, id), None, "{id:?}");
+    }
+}
+
+#[test]
+fn resolve_in_never_picks_another_familys_newer_version() {
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-1-luna"), Some("gpt-6-luna"));
+    assert_eq!(resolve_in(SYNTHETIC, "gpt-1-terra"), Some("gpt-6.1-terra"));
+}
+
+#[test]
+fn resolve_codex_model_maps_a_superseded_id_to_the_current_member() {
+    assert_eq!(
+        resolve_codex_model("gpt-0.1-astra"),
+        Some(CODEX_IMPLEMENTER_MODEL_ASTRA)
+    );
+    assert_eq!(resolve_codex_model("gpt-0.1-nova"), None);
+}
+
+#[test]
 fn codex_model_candidates_every_real_family_has_one_member() {
     let mut families = std::collections::HashSet::new();
     for model in CODEX_MODELS {

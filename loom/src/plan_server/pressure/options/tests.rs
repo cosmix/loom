@@ -245,6 +245,22 @@ fn plan_not_written_refuses_locked_outside_archived_and_superseded_paths() {
 }
 
 #[test]
+fn resolve_start_replaces_a_superseded_codex_model_and_leaves_others_for_validation() {
+    let mut request = start("doc/plans/PLAN-a.md");
+    request.slots.codex_model = "gpt-0.1-astra".into();
+    resolve_start(&mut request);
+    assert_eq!(
+        request.slots.codex_model,
+        crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA
+    );
+    for id in ["gpt-0.1-nova", "gpt-999-astra", ""] {
+        request.slots.codex_model = id.into();
+        resolve_start(&mut request);
+        assert_eq!(request.slots.codex_model, id);
+    }
+}
+
+#[test]
 #[serial_test::serial]
 fn invalid_model_refuses_each_of_the_six_slots() {
     let (_temp, project) = project(&[("doc/plans/PLAN-a.md", "# A\n")]);

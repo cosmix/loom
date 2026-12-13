@@ -64,12 +64,7 @@ impl PlanSection {
             overview_model: parse::get_enum(doc, "plan", "overview_model", models)?,
             overview_effort: parse::get_enum(doc, "plan", "overview_effort", efforts)?,
             summary_backend: parse::get_enum(doc, "plan", "summary_backend", SUMMARY_BACKENDS)?,
-            summary_codex_model: parse::get_enum(
-                doc,
-                "plan",
-                "summary_codex_model",
-                crate::codex::CODEX_MODELS,
-            )?,
+            summary_codex_model: parse::get_codex_model(doc, "plan", "summary_codex_model")?,
             summary_codex_effort: parse::get_enum(
                 doc,
                 "plan",

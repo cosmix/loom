@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::models::stage::ALLOWED_REASONING_EFFORTS;
 
-use super::allowed::allowed_value;
+use super::allowed::{allowed_value, codex_model_value};
 
 const PRESSURE_SECTION: &str = "pressure";
 
@@ -56,11 +56,7 @@ impl PressureConfig {
 
     /// The value the file set, if it names one of [`crate::codex::CODEX_MODELS`].
     pub fn codex_model(&self) -> Option<&str> {
-        allowed_value(
-            self.codex_model.as_ref(),
-            crate::codex::CODEX_MODELS,
-            "pressure.codex_model",
-        )
+        codex_model_value(self.codex_model.as_ref(), "pressure.codex_model")
     }
 
     /// The value the file set, if it names one of [`crate::codex::CODEX_EFFORTS`].
@@ -152,6 +148,18 @@ mod tests {
         assert_eq!(config.codex_effort(), Some("xhigh"));
         assert_eq!(config.address_model(), Some("opus"));
         assert_eq!(config.address_effort(), Some("medium"));
+    }
+
+    #[test]
+    fn codex_model_resolves_a_superseded_id_and_drops_one_that_does_not_resolve() {
+        let old = PressureConfig::from_section_toml("codex_model = \"gpt-0.1-astra\"\n").unwrap();
+        assert_eq!(
+            old.codex_model(),
+            Some(crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA)
+        );
+        let unknown =
+            PressureConfig::from_section_toml("codex_model = \"gpt-0.1-nova\"\n").unwrap();
+        assert_eq!(unknown.codex_model(), None);
     }
 
     #[test]

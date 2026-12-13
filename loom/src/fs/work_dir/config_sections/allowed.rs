@@ -27,6 +27,19 @@ pub(super) fn allowed_value<'a>(
     None
 }
 
+/// [`allowed_value`] over [`crate::codex::CODEX_MODELS`], returning the
+/// current model a superseded id resolves to (see
+/// [`crate::codex::resolve_codex_model`]); an unresolvable id is dropped with
+/// the same warning.
+pub(super) fn codex_model_value(value: Option<&String>, key: &str) -> Option<&'static str> {
+    let raw = value?.as_str();
+    if let Some(model) = crate::codex::resolve_codex_model(raw) {
+        return Some(model);
+    }
+    allowed_value(value, crate::codex::CODEX_MODELS, key)?;
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

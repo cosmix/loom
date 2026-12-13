@@ -955,6 +955,8 @@ The keys, with their built-in defaults:
 | `models.standard_code_reviewer_model` | unset (uses `models.code_reviewer_model`) | `haiku`, `sonnet`, `opus`, `fable`<br>Model of the first review round in a standard stage; unset uses models.code_reviewer_model | per key |
 | `docs.root`                        | `doc`         | one directory name, see [Docs root](#docs-root)                          | per key       |
 
+A codex model key also accepts an older version of a listed family (for example an earlier `astra`); it is read as that family's newest listed model. An id of an unlisted family, or newer than every listed one, is rejected.
+
 "Whole section" means a project `[context]` section replaces the user tier's section outright, so a key it omits takes the built-in. "Per key" means a project `[pressure]`, `[planning]`, `[models]`, or `[docs]` section overrides only the keys it names and the rest fall through to the user file. The `pressure.*` keys are explained under [Primary Commands](#primary-commands), the `models.*` keys under [Model Allocation](#model-allocation).
 
 `plan.findings_sort` decides when `loom plan` sorts a feature's findings: `auto` (when someone who may triage opens the feature with unsorted findings, on Sort now, and as a recheck when a plan of the feature completes), `manual` (Sort now and that recheck only) or `off` (never). The sort is a Claude session on the `plan.overview_model` and `plan.overview_effort` settings, whatever `plan.summary_backend` says.

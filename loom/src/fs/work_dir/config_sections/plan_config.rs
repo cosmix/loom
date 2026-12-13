@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::models::stage::ALLOWED_REASONING_EFFORTS;
 
-use super::allowed::allowed_value;
+use super::allowed::{allowed_value, codex_model_value};
 
 const PLANNING_SECTION: &str = "planning";
 
@@ -106,9 +106,8 @@ impl PlanConfig {
 
     /// Return the summary Codex model if it is allowed.
     pub fn summary_codex_model(&self) -> Option<&str> {
-        allowed_value(
+        codex_model_value(
             self.summary_codex_model.as_ref(),
-            crate::codex::CODEX_MODELS,
             "plan.summary_codex_model",
         )
     }
@@ -187,6 +186,19 @@ mod tests;
 #[cfg(test)]
 mod authoring_tests {
     use super::*;
+
+    #[test]
+    fn summary_codex_model_resolves_a_superseded_id() {
+        let old =
+            PlanConfig::from_section_toml("summary_codex_model = \"gpt-0.1-astra\"\n").unwrap();
+        assert_eq!(
+            old.summary_codex_model(),
+            Some(crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA)
+        );
+        let unknown =
+            PlanConfig::from_section_toml("summary_codex_model = \"gpt-0.1-nova\"\n").unwrap();
+        assert_eq!(unknown.summary_codex_model(), None);
+    }
 
     #[test]
     fn summary_accessors_return_valid_values() {

@@ -313,3 +313,36 @@ fn pressure_step_timeout_rejects_zero_through_every_entry_point() {
     // Other number keys still accept zero.
     assert!(ConfigValue::parse(&ValueKind::Number, NUMBER_KEY, "0").is_ok());
 }
+
+#[test]
+fn a_superseded_codex_model_is_stored_as_the_current_model() {
+    let current = crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA;
+    let kind = ValueKind::Enum(crate::codex::CODEX_MODELS);
+    let key = "pressure.codex_model";
+    assert_eq!(
+        spec(key).unwrap().parse("gpt-0.1-astra").unwrap(),
+        ConfigValue::Text(current.to_owned())
+    );
+    assert_eq!(
+        ConfigValue::Text("gpt-0.1-astra".into())
+            .checked(&kind, key)
+            .unwrap(),
+        ConfigValue::Text(current.to_owned())
+    );
+    let toml = toml::Value::String("gpt-0.1-astra".into());
+    assert_eq!(
+        ConfigValue::from_toml_value(&kind, key, &toml).unwrap(),
+        ConfigValue::Text(current.to_owned())
+    );
+    for bad in ["gpt-0.1-nova", "gpt-999-astra"] {
+        assert!(spec(key).unwrap().parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_superseded_codex_model_is_not_accepted_by_a_key_that_does_not_list_it() {
+    assert!(spec("pressure.codex_effort")
+        .unwrap()
+        .parse("gpt-0.1-astra")
+        .is_err());
+}
