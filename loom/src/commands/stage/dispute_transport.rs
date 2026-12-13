@@ -21,7 +21,7 @@ use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
 use crate::stage_service::StageRequest;
 
-use super::dispute_next_step::{budget_note, next_step, queued_report, relayed_next_step, Filing};
+use super::dispute_next_step::{budget_note, next_step, queued_report, relayed_report, Filing};
 
 /// One dispute on its way to the daemon. A criterion dispute travels as
 /// `DisputeCriteria`, every other kind as `FileDispute`: an impact-test
@@ -342,8 +342,8 @@ fn send_via_relay(
         writeln!(sink.stderr(), "{note}").context("failed to write the replacement note")?;
     }
     let line = context.emit(wording.relay_kind, payload, wording.command, false, sink)?;
-    dispute.print_budget(Filing::Unfiled);
-    let step = relayed_next_step(&dispute.stage_id, wording.successor, &line.id);
+    let budget = budget_note(&dispute.stage_id, &dispute.kind, Filing::Unfiled);
+    let step = relayed_report(budget, &dispute.stage_id, wording.successor, &line.id);
     writeln!(sink.stderr(), "{step}").context("failed to write the next step")
 }
 

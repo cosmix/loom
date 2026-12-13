@@ -49,6 +49,21 @@ pub(super) fn relayed_next_step(stage_id: &str, successor: &str, request_id: &st
     )
 }
 
+/// What a relayed filing writes to stderr: the budget note, when there is one, then the next step.
+/// Stdout takes neither, so the relay line stays its last line (`relay::emit`).
+pub(super) fn relayed_report(
+    budget: Option<String>,
+    stage_id: &str,
+    successor: &str,
+    request_id: &str,
+) -> String {
+    let step = relayed_next_step(stage_id, successor, request_id);
+    match budget {
+        Some(budget) => format!("{budget}\n{step}"),
+        None => step,
+    }
+}
+
 /// What a queued filing prints. There is no dispute id: the daemon allocates it at filing time,
 /// under the per-stage lock that makes ids sequential.
 pub(super) fn queued_report(stage_id: &str, successor: &str, spool: &Path) -> String {
