@@ -22,6 +22,7 @@ pub(super) fn evidence(nonce: &str, observed_at: &str) -> CompletionAttemptEvide
             criteria: vec![CriterionResult {
                 id: "completion-tests".to_string(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "trusted-host-v1".to_string(),
             environment: Vec::new(),

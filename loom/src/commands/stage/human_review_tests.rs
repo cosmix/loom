@@ -538,5 +538,69 @@ fn approve_leaves_a_frozen_stage_contract_budget_alone() {
     assert_eq!(attempts_spent(temp.path(), "test-stage").unwrap(), 3);
 }
 
+#[test]
+fn approve_releases_the_run_and_review_limits() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Run limit"));
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.retry.failed_runs = 8;
+        stage.retry.failed_runs_fingerprint = Some("abc".into());
+        stage.retry.failed_runs_job = Some("job-8".into());
+        Ok(())
+    })
+    .unwrap();
+    let before = chrono::Utc::now();
+
+    handle_approve("test-stage", temp.path()).unwrap();
+
+    let retry = load_stage("test-stage", temp.path()).unwrap().retry;
+    assert_eq!(retry.failed_runs, 0);
+    assert_eq!(retry.failed_runs_fingerprint, None);
+    assert_eq!(retry.failed_runs_job, None);
+    assert!(retry.review_release_at.is_some_and(|at| at >= before));
+}
+
+#[test]
+fn approve_lets_a_seventh_filing_through_and_keeps_the_filed_counts() {
+    let temp = TempDir::new().unwrap();
+    setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Six filed"));
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.dispute_count = 2;
+        stage.tally.finding_disputes = 2;
+        stage.tally.contract_disputes = 2;
+        stage
+            .acceptance
+            .push(AcceptanceCriterion::Simple("make check".into()));
+        Ok(())
+    })
+    .unwrap();
+
+    handle_approve("test-stage", temp.path()).unwrap();
+    update_stage("test-stage", temp.path(), |stage| {
+        stage.status = StageStatus::CompletedWithFailures;
+        Ok(())
+    })
+    .unwrap();
+    let response = handle_dispute_criteria(
+        temp.path(),
+        "test-stage",
+        CriterionField::Acceptance,
+        vec![0],
+        "the criterion is wrong".into(),
+        None,
+        None,
+    )
+    .unwrap();
+
+    assert!(
+        matches!(response, Response::DisputeCreated { .. }),
+        "{response:?}"
+    );
+    let stage = load_stage("test-stage", temp.path()).unwrap();
+    assert_eq!(stage.dispute_count, 3);
+    assert_eq!(stage.tally.finding_disputes, 2);
+    assert_eq!(stage.tally.contract_disputes, 2);
+}
+
 #[path = "human_review_identityless_tests.rs"]
 mod identityless_tests;

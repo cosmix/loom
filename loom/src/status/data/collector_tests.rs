@@ -142,6 +142,7 @@ fn checkpoint_evidence(summary: String) -> CompletionAttemptEvidence {
             criteria: vec![CriterionResult {
                 id: "criterion-1".to_string(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "trusted-host-v1".to_string(),
             environment: Vec::new(),

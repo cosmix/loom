@@ -308,6 +308,7 @@ pub(super) fn apply_retry_delta(
     current.last_failure_at = None;
     // A retry is a fresh attempt: the stall recovery budget starts over.
     current.stall_recoveries = 0;
+    current.release_retry_bounds(chrono::Utc::now());
     current.started_at = None;
     current.attempt_started_at = None;
     if current.status == StageStatus::Executing {

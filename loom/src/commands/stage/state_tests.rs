@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
-use crate::fs::stage_store::{load_stage, save_stage};
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
@@ -268,7 +268,7 @@ fn reset_archives_the_review_reason_and_merge_conflict_and_clears_the_flag() {
     stage.enter_merge_conflict();
     stage.review_reason = Some("resolver gave up".to_string());
 
-    apply_reset(&mut stage);
+    apply_reset(&mut stage, 0);
 
     assert_eq!(stage.status, StageStatus::WaitingForDeps);
     assert!(!stage.merge_conflict);
@@ -296,7 +296,7 @@ fn reset_archives_the_review_reason_and_merge_conflict_and_clears_the_flag() {
         ]
     );
 
-    apply_reset(&mut stage);
+    apply_reset(&mut stage, 0);
     assert_eq!(
         stage.issue_history.len(),
         2,
@@ -334,4 +334,86 @@ fn reset_waits_out_an_agent_that_is_slow_to_exit() {
 
     let stage = load_stage("alpha", temp.path()).unwrap();
     assert_eq!(stage.session, None);
+}
+
+/// A blocked stage with two contract disputes filed and every run limit used.
+fn stage_with_spent_limits() -> Stage {
+    let mut stage = Stage::new("alpha".to_string(), None);
+    stage.id = "alpha".to_string();
+    stage.status = StageStatus::Blocked;
+    stage.tally.contract_disputes = 2;
+    stage.retry.failed_runs = 8;
+    stage.retry.failed_runs_fingerprint = Some("abc".to_string());
+    stage.retry.failed_runs_job = Some("job-8".to_string());
+    stage
+}
+
+fn contract_spent(stage: &Stage) -> u32 {
+    let kind = crate::models::dispute::DisputeKind::Contract {
+        contract_ids: Vec::new(),
+        replacements: Vec::new(),
+    };
+    crate::models::stage::dispute_budgets::spent(stage, &kind)
+}
+
+fn assert_run_limits_released(stage: &Stage, since: chrono::DateTime<chrono::Utc>) {
+    assert_eq!(stage.retry.failed_runs, 0);
+    assert_eq!(stage.retry.failed_runs_fingerprint, None);
+    assert_eq!(stage.retry.failed_runs_job, None);
+    assert!(stage.retry.review_release_at.is_some_and(|at| at >= since));
+}
+
+#[test]
+fn reset_releases_the_dispute_budgets_and_run_limits() {
+    let mut stage = stage_with_spent_limits();
+    let before = chrono::Utc::now();
+
+    apply_reset(&mut stage, 0);
+
+    assert_eq!(contract_spent(&stage), 0);
+    assert_eq!(stage.tally.contract_disputes, 2);
+    assert_run_limits_released(&stage, before);
+}
+
+#[test]
+fn retry_delta_releases_run_limits_and_leaves_dispute_budgets_spent() {
+    let mut stage = stage_with_spent_limits();
+    let planned = stage.clone();
+    let before = chrono::Utc::now();
+
+    crate::commands::stage::skip_retry::apply_retry_delta(&mut stage, &planned, false).unwrap();
+
+    assert_eq!(contract_spent(&stage), 2);
+    assert_run_limits_released(&stage, before);
+}
+
+#[test]
+fn reset_rebases_the_amendment_baseline_on_the_charged_amendments() {
+    let temp = work_dir();
+    let plan_versions = temp.path().join("plan_versions");
+    std::fs::create_dir_all(&plan_versions).unwrap();
+    std::fs::write(
+        plan_versions.join("audit.md"),
+        "# Plan Amendment Audit\n\n\
+         | version | stage_id | field | op | index | applied_at | dispute_id | reason |\n\
+         |---------|----------|-------|----|-------|------------|------------|--------|\n\
+         | 1 | alpha | acceptance | replace | 0 | 2026-09-14T10:00:00Z | 1.0 |  |\n\
+         | 2 | alpha | acceptance | replace | 0 | 2026-09-14T10:00:00Z | 2.0 |  |\n",
+    )
+    .unwrap();
+    executing_stage(temp.path(), None);
+    update_stage("alpha", temp.path(), |stage| {
+        stage.tally.approved.amendments = 2;
+        Ok(())
+    })
+    .unwrap();
+    let runtime = FakeRuntime {
+        probe: FakeProbe::Gone,
+        missing_identity: false,
+    };
+
+    loop_recovery::reset_with(temp.path(), "alpha", false, false, &runtime).unwrap();
+
+    let stage = load_stage("alpha", temp.path()).unwrap();
+    assert_eq!(stage.tally.approved.amendments, 2);
 }

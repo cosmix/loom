@@ -4,6 +4,7 @@ use super::checks::default_plan_version;
 use super::dispute_budgets::DisputeTally;
 use super::implementers::Implementers;
 use super::merge_block::MergeRecord;
+use super::retry_bounds::RetryBounds;
 use super::{Stage, StageStatus, StageType};
 
 impl Default for Stage {
@@ -34,6 +35,7 @@ impl Default for Stage {
             after_stage: Vec::new(),
             // Review, disputes, sandbox, execution mode, bug fix
             code_review: None, fix_attempts: 0, dispute_count: 0, tally: DisputeTally::default(),
+            retry: RetryBounds::default(),
             stall_recoveries: 0, sandbox: Default::default(), execution_mode: None,
             max_fix_attempts: None, review_reason: None, issue_history: Vec::new(), bug_fix: None,
             regression_test: None,

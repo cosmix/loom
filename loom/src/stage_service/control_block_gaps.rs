@@ -92,6 +92,7 @@ mod tests {
         CriterionResult {
             id: id.to_string(),
             passed: false,
+            held: false,
         }
     }
 

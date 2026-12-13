@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use super::store::save_current;
 use super::tests_wait::{fixture, Fx};
-use super::tests_wait_live_log::pending;
+use super::tests_wait_live_log::{pending, since};
 use super::wait::{wait_or_request, WaitOutcome, WaitSite};
-use super::JobState;
+use super::{JobRecord, JobState};
 use crate::relay::HostJobRequest;
 
 const JOB: &str = "33333333333333333333333333333333";
@@ -27,7 +27,10 @@ fn two_selections_of_one_session_keep_two_requests() {
     let mut current = fx.job(JOB, JobState::Running, &["r1"]);
     current.criteria = Some(vec![1]);
     save_current(&fx.work_dir, &current).unwrap();
-    assert_eq!(call(&fx, Some(&[1]), "r3"), (pending(0), None));
+    assert_eq!(
+        call(&fx, Some(&[1]), "r3"),
+        (pending_record(&current), None)
+    );
     assert_eq!(call(&fx, Some(&[2]), "r4"), (pending(0), None));
     assert!(state_names(&fx, Some(&[1]), "r1"));
     assert!(state_names(&fx, Some(&[2]), "r2"));
@@ -47,7 +50,7 @@ fn reordered_and_repeated_criteria_follow_one_request() {
     save_current(&fx.work_dir, &current).unwrap();
     assert_eq!(
         call(&fx, Some(&normalized_criteria(&[1, 2, 1])), "r2"),
-        (pending(0), None)
+        (pending_record(&current), None)
     );
 }
 
@@ -72,7 +75,10 @@ fn a_request_waiting_behind_another_job_follows_the_waiting_record() {
         LedgerOutcome::Applied,
         &format!("host job {} queued behind {}", waiting.id, current.id),
     );
-    assert_eq!(call(&fx, Some(&[2]), "r3"), (pending(0), None));
+    assert_eq!(
+        call(&fx, Some(&[2]), "r3"),
+        (pending_record(&waiting), None)
+    );
     waiting.state = JobState::Cancelled;
     save_job_copy(&fx.work_dir, &waiting).unwrap();
     let (outcome, ticket) = call(&fx, Some(&[2]), "r4");
@@ -87,6 +93,14 @@ fn a_request_waiting_behind_another_job_follows_the_waiting_record() {
     })
     .unwrap();
     assert!(!path.exists());
+}
+
+fn pending_record(record: &JobRecord) -> WaitOutcome {
+    WaitOutcome::Pending {
+        done: 0,
+        logs: Vec::new(),
+        since: Some(since(record)),
+    }
 }
 
 /// One call selecting `criteria`, relaying `request_id`; returns the outcome
@@ -141,7 +155,7 @@ fn a_full_check_never_follows_a_pending_subset_job() {
     save_current(&fx.work_dir, &subset).unwrap();
 
     let (same, ticket) = call(&fx, Some(&[1]), "r9");
-    assert_eq!(same, pending(0));
+    assert_eq!(same, pending_record(&subset));
     assert_eq!(ticket, None, "the same selection follows its request");
 
     let (full, ticket) = call(&fx, None, "r2");

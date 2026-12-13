@@ -222,6 +222,7 @@ fn criteria(outcomes: &[CriterionOutcome]) -> Vec<CriterionResult> {
         .map(|outcome| CriterionResult {
             id: outcome.label.clone(),
             passed: outcome.passed,
+            held: outcome.origin == Some(super::RunOrigin::Kept),
         })
         .collect()
 }

@@ -54,6 +54,7 @@ fn evidence(
             criteria: vec![CriterionResult {
                 id: "criterion-1".into(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "stage-host-allowlist-v2".into(),
             environment: Vec::new(),

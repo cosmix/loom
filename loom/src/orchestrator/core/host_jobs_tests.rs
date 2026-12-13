@@ -383,7 +383,11 @@ fn exhausted_freeze_retry_publishes_an_infrastructure_refusal() {
 
     orchestrator.report_host_job_recovery(Ok(Vec::new()));
 
-    assert!(marker(&work, &record).unwrap().starts_with("apply failed:"));
+    let note = marker(&work, &record).unwrap();
+    assert!(
+        note.starts_with("refused the contract run: infrastructure:"),
+        "{note}"
+    );
     let refusal = daemon_refusal(&work, STAGE).unwrap().unwrap();
     assert_eq!(refusal.session_id, "session-a");
     assert_eq!(refusal.job_origin.unwrap().job_id, record.id);
@@ -448,7 +452,7 @@ fn an_application_that_fails_ten_times_is_marked_failed() {
     orchestrator.tick_host_jobs();
 
     let marked = marker(&work, &job).unwrap_or_default();
-    assert!(marked.starts_with("apply failed: "), "{marked}");
+    assert!(marked.starts_with("refused the contract run:"), "{marked}");
     let stage = crate::fs::stage_store::load_stage(STAGE, &work).unwrap();
     assert_eq!(stage.status, StageStatus::Executing, "never applied again");
     assert!(daemon_refusal(&work, STAGE).unwrap().is_some());

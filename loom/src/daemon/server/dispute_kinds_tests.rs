@@ -15,7 +15,7 @@ use crate::models::review::Finding;
 use crate::models::stage::dispute_budgets::record_approval;
 use crate::models::stage::StageStatus;
 use crate::plan::schema::AcceptanceCriterion;
-use crate::stage_service::handle_dispute_criteria;
+use crate::stage_service::{file_freeze_refusal, handle_dispute_criteria, FreezeRefusalFiling};
 use crate::verify::contracts::store::{write_freeze, FreezeRecord, FrozenContract};
 use crate::verify::contracts::test_support::{red_reports, CONTRACT_ID};
 use crate::verify::review::store::{write_round, RecordedFinding, ReviewRound, RECORD_VERSION};
@@ -421,4 +421,138 @@ fn a_refused_file_dispute_writes_no_request() {
     assert!(!request_path(&work_dir, 1).exists());
     let stage = load_stage(STAGE, &work_dir).unwrap();
     assert_eq!(stage.tally.finding_disputes, 0);
+}
+
+/// The review reason the stage-wide cap records.
+const STAGE_CAP_REASON: &str =
+    "Dispute budget exhausted (6 of 6 agent-filed disputes across all kinds); \
+     decide with loom stage human-review stage-disp (approve releases every dispute budget)";
+
+const STAGE_CAP_REFUSAL: &str =
+    "Dispute budget exhausted (6 agent-filed disputes across all kinds; max is 6 per stage).";
+
+fn file_criterion(work_dir: &Path) -> Response {
+    handle_dispute_criteria(
+        work_dir,
+        STAGE,
+        CriterionField::Acceptance,
+        vec![0],
+        "the criterion is wrong".to_string(),
+        None,
+        None,
+    )
+    .unwrap()
+}
+
+/// The verdict requeues the stage and its next session runs it.
+fn run_again(work_dir: &Path) {
+    update_stage(STAGE, work_dir, |stage| {
+        stage.try_transition(StageStatus::Queued)?;
+        stage.try_transition(StageStatus::Executing)
+    })
+    .unwrap();
+}
+
+/// Six filings across the findings, contract and criterion kinds, leaving
+/// [`STAGE`] executing.
+fn file_six_mixed(work_dir: &Path) {
+    record_open_finding(work_dir);
+    let contract = freeze_contract(work_dir);
+    for _ in 0..2 {
+        for kind in [findings(Vec::new()), contract.clone()] {
+            created(file(work_dir, kind));
+            run_again(work_dir);
+        }
+        created(file_criterion(work_dir));
+        run_again(work_dir);
+    }
+}
+
+fn assert_parked_on_the_stage_cap(work_dir: &Path, response: Response) {
+    assert_eq!(refusal(response), STAGE_CAP_REFUSAL);
+    assert!(!request_path(work_dir, 7).exists());
+    let stage = load_stage(STAGE, work_dir).unwrap();
+    assert_eq!(stage.status, StageStatus::NeedsHumanReview);
+    assert_eq!(stage.review_reason.as_deref(), Some(STAGE_CAP_REASON));
+}
+
+#[test]
+fn a_seventh_agent_filing_of_an_unused_kind_parks_the_stage() {
+    use crate::models::impact::{FailureKind, ImpactFailure};
+    use crate::verify::impact_tests::{record_observed, ObservedImpact};
+
+    let (_tmp, work_dir) = setup(2);
+    file_six_mixed(&work_dir);
+    let failure = ImpactFailure {
+        failed_tests: Vec::new(),
+        id: "IT-pytest:.".to_string(),
+        command: "pytest tests/test_parse.py".to_string(),
+        tests: vec!["tests/test_parse.py::test_empty".to_string()],
+        selection_digest: "digest".to_string(),
+        kind: FailureKind::Fails { failed: Some(1) },
+        base: "it passes at the stage's base".to_string(),
+        accepted: None,
+        output: "1 failed".to_string(),
+    };
+    record_observed(&work_dir, STAGE, &ObservedImpact::of(&[failure])).unwrap();
+    let impact = DisputeKind::ImpactTests {
+        test_ids: vec!["IT-pytest:.".to_string()],
+        evidence: Vec::new(),
+    };
+
+    assert_parked_on_the_stage_cap(&work_dir, file(&work_dir, impact));
+    let stage = load_stage(STAGE, &work_dir).unwrap();
+    assert_eq!(stage.tally.impact_disputes, 0);
+}
+
+#[test]
+fn the_criterion_path_refuses_a_seventh_agent_filing() {
+    let (_tmp, work_dir) = setup(2);
+    update_stage(STAGE, &work_dir, |stage| {
+        stage.tally.finding_disputes = 3;
+        stage.tally.contract_disputes = 3;
+        Ok(())
+    })
+    .unwrap();
+
+    assert_parked_on_the_stage_cap(&work_dir, file_criterion(&work_dir));
+    assert_eq!(load_stage(STAGE, &work_dir).unwrap().dispute_count, 0);
+}
+
+/// The daemon's freeze refusals are not agent filings: six of those leave the
+/// freeze-refusal budget whole, and it ends at its own third.
+#[test]
+fn a_freeze_refusal_is_filed_after_six_agent_disputes() {
+    use super::freeze_refusal_tests::{contract_phase, FREEZE_STAGE};
+
+    let (_tmp, work_dir) = contract_phase(crate::models::session::SessionType::Contract);
+    update_stage(FREEZE_STAGE, &work_dir, |stage| {
+        stage.dispute_count = 2;
+        stage.tally.finding_disputes = 2;
+        stage.tally.contract_disputes = 2;
+        Ok(())
+    })
+    .unwrap();
+    let refuse = |key: &str| {
+        let problems = vec!["freeze failed".to_string()];
+        file_freeze_refusal(&work_dir, FREEZE_STAGE, problems, key).unwrap()
+    };
+
+    for key in ["first", "second", "third"] {
+        let filed = refuse(key);
+        assert!(matches!(filed, FreezeRefusalFiling::Filed(_)), "{filed:?}");
+        update_stage(FREEZE_STAGE, &work_dir, |stage| {
+            stage.status = StageStatus::Executing;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let fourth = refuse("fourth");
+
+    assert!(
+        matches!(fourth, FreezeRefusalFiling::Declined(_)),
+        "{fourth:?}"
+    );
+    let stage = load_stage(FREEZE_STAGE, &work_dir).unwrap();
+    assert_eq!(stage.tally.freeze_refusal_disputes, 3);
 }

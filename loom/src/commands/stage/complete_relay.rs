@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
+use chrono::Utc;
 
 use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
@@ -19,11 +20,15 @@ use crate::handoff::completion::content::committed_content;
 use crate::handoff::generator::load_session_checkpoint;
 use crate::handoff::schema::CompletionPhase;
 use crate::host_verify::apply::APPLIED_MARKER;
+use crate::host_verify::excerpt::{
+    head_and_tail, EXCERPT_HEAD_BYTES, EXCERPT_TAIL_BYTES, REJECTION_FILE,
+};
 use crate::host_verify::wait::{self, TicketSink, WaitOutcome, WaitSite};
 use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
+use crate::utils::format_elapsed;
 use crate::verify::criteria::CachePolicy;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -180,15 +185,13 @@ fn follow_application(
                 );
                 break ([heading("completed"), done], 0);
             }
-            Some(Application::Rejected(reason)) => break ([heading("rejected"), reason], 1),
+            Some(Application::Rejected(reason)) => {
+                let diagnostic = rejection_text(site, record).unwrap_or(reason);
+                break ([heading("rejected"), diagnostic], 1);
+            }
             Some(Application::Unapplied(reason)) => break ([heading("refused"), reason], 1),
             None if Instant::now() >= end => {
-                let pending = format!(
-                    "{}: the run passed and the daemon has not applied it yet. Run the same \
-                     command again to keep waiting.",
-                    heading("pending")
-                );
-                writeln!(out, "{pending}")?;
+                writeln!(out, "{}", pending_application(&heading("pending"), record))?;
                 out.flush()?;
                 return Ok(0);
             }
@@ -201,6 +204,34 @@ fn follow_application(
     }
     out.flush()?;
     Ok(code)
+}
+
+fn pending_application(heading: &str, record: &JobRecord) -> String {
+    let age = record.finished_at.map_or_else(String::new, |finished_at| {
+        let elapsed = format_elapsed((Utc::now() - finished_at).num_seconds().max(0));
+        format!(" {elapsed} ago")
+    });
+    format!(
+        "{heading}: the run passed{age} and the daemon has not applied it yet. Run the same \
+         command again to keep waiting."
+    )
+}
+
+fn rejection_text(site: &WaitSite<'_>, record: &JobRecord) -> Option<String> {
+    let bytes =
+        store::load_job_file(site.work_dir, site.stage_id, &record.id, REJECTION_FILE).ok()??;
+    let text = String::from_utf8_lossy(&bytes);
+    let excerpt = head_and_tail(&text, EXCERPT_HEAD_BYTES, EXCERPT_TAIL_BYTES);
+    if matches!(excerpt, std::borrow::Cow::Owned(_)) {
+        let path = store::job_dir(site.work_dir, site.stage_id, &record.id)
+            .ok()?
+            .join(REJECTION_FILE);
+        let path = std::path::absolute(&path).unwrap_or(path);
+        let separator = if excerpt.ends_with('\n') { "" } else { "\n" };
+        Some(format!("{excerpt}{separator}full text: {}", path.display()))
+    } else {
+        Some(text.into_owned())
+    }
 }
 
 /// The stage completed, a rejection recorded for this job (read without the
@@ -243,3 +274,7 @@ fn application(site: &WaitSite<'_>, record: &JobRecord) -> Result<Option<Applica
 fn refuse(out: &mut dyn Write, dir: &Path, message: &str) -> Result<i32> {
     wait::refusal(out, JobKind::Complete, &wait::head_or_empty(dir), message)
 }
+
+#[cfg(test)]
+#[path = "complete_relay_tests.rs"]
+mod tests;

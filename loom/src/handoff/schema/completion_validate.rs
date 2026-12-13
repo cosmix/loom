@@ -131,6 +131,11 @@ pub(super) fn hash_criteria(hash: &mut Sha256, criteria: &[CriterionResult]) {
     criteria.sort_by(|left, right| left.id.cmp(&right.id));
     for criterion in criteria {
         let encoded = format!("{}={}", criterion.id, u8::from(criterion.passed));
+        let encoded = if criterion.held {
+            format!("{encoded}:held")
+        } else {
+            encoded
+        };
         hash_field(hash, &encoded);
     }
 }

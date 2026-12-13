@@ -26,6 +26,7 @@ fn checkpoint(nonce: &str) -> CompletionCheckpoint {
             criteria: vec![CriterionResult {
                 id: "acceptance".into(),
                 passed: true,
+                held: false,
             }],
             environment_policy: "trusted-host".into(),
             environment: Vec::new(),

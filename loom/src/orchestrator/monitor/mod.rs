@@ -31,6 +31,7 @@ mod judge_watchdog;
 pub(crate) mod never_worked;
 pub(crate) mod parked;
 pub(crate) mod progress;
+mod review_churn_watch;
 mod running_command;
 mod session_events;
 pub(crate) mod stall_line;

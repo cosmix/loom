@@ -21,6 +21,7 @@ use crate::verify::contracts::refusal::{
 
 /// Most bytes of the refusal a failed run records.
 pub(super) const REFUSAL_MAX_BYTES: usize = 4 * 1024;
+pub(super) const NEWER_REFUSAL: &str = "a newer freeze refusal is recorded";
 
 /// The label of the freeze job's static gate outcome.
 const FORMAT_LABEL: &str = "format";
@@ -170,5 +171,5 @@ fn origin(record: &JobRecord) -> JobRefusalOrigin {
 }
 
 fn superseded() -> Applied {
-    Applied::Ignored("a newer freeze refusal is recorded".to_string())
+    Applied::Ignored(NEWER_REFUSAL.to_string())
 }

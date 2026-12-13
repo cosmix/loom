@@ -1,5 +1,6 @@
 //! What the daemon does with a finished host job: complete the stage a
 //! passing `Complete` run verified, record the checkpoint of a failed one,
+//! count failed completions and repeated check failures,
 //! hand a `VerdictComplete` job to `verdict_complete::apply_verdict_completion`,
 //! or a `Freeze` job to `freeze::apply_freeze_result`.
 //!
@@ -18,9 +19,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::apply_binding::{binding_failed, binding_reason, verify_bound_run, with_gates_held};
-use super::apply_rejection::{
-    receipt_recorded, record_acceptance, record_failure, record_rejection,
-};
+use super::apply_rejection::{receipt_recorded, record_acceptance};
 use super::{
     bounded_detail, freeze, gates, store, verdict_complete, JobKind, JobRecord, JobResult, JobState,
 };
@@ -31,12 +30,17 @@ use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::stage_service::ownership::owns_stage_as;
 
+#[path = "churn.rs"]
+mod churn;
+use churn::{charge_check, record_failed_attempt, reject_passed_run};
+
 /// The job file whose presence marks a job as applied; its content says how.
 pub const APPLIED_MARKER: &str = "applied";
 
 /// The session kinds that complete their own stage: a worktree stage session
 /// and a knowledge session in the main repository.
-const COMPLETING_SESSION_TYPES: &[SessionType] = &[SessionType::Stage, SessionType::Knowledge];
+pub(super) const COMPLETING_SESSION_TYPES: &[SessionType] =
+    &[SessionType::Stage, SessionType::Knowledge];
 
 /// How a finished job was applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +54,7 @@ pub enum Applied {
     FreezeAccepted { files: usize },
     /// The contract run was refused: the refusal is recorded, the stage stays Executing.
     FreezeRefused(String),
-    /// Nothing was applied, for the reason given.
+    /// No stage transition or checkpoint. The reason includes any check charge.
     Ignored(String),
     /// The stage went back to a fresh session, for the reason given.
     HandedBack(String),
@@ -66,7 +70,7 @@ pub fn apply_finished(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
         return Ok(Applied::Ignored("already applied".to_string()));
     }
     let applied = match record.kind {
-        JobKind::Check => Applied::Ignored("a check changes no stage state".to_string()),
+        JobKind::Check => charge_check(work_dir, record)?,
         JobKind::Freeze => apply_freeze(work_dir, record)?,
         JobKind::Complete => apply_complete(work_dir, record)?,
         JobKind::VerdictComplete => verdict_complete::apply_verdict_completion(work_dir, record)?,
@@ -93,7 +97,7 @@ fn describe(applied: &Applied) -> String {
         Applied::Completed { commit } => format!("completed the stage at {commit}"),
         Applied::Recorded => "recorded a checkpoint".to_string(),
         Applied::FreezeAccepted { files } => format!("froze the contracts ({files} files)"),
-        Applied::FreezeRefused(message) => format!("refused the contract run: {message}"),
+        Applied::FreezeRefused(message) => freeze::refused_note(message),
         Applied::Ignored(reason) => reason.clone(),
         Applied::HandedBack(reason) => format!("handed the stage to a fresh session: {reason}"),
     }
@@ -118,9 +122,7 @@ fn apply_freeze(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
         StageStatus::Executing | StageStatus::WaitingForInput
     );
     if !owns || !running {
-        return Ok(Applied::Ignored(
-            "contract writer no longer owns the stage".to_string(),
-        ));
+        return Ok(Applied::Ignored(freeze::WRITER_GONE.to_string()));
     }
     freeze::apply_freeze_result(work_dir, record)
 }
@@ -136,28 +138,36 @@ fn apply_complete(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
     }
 }
 
-fn apply_failed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
+fn completing_session(
+    work_dir: &Path,
+    stage: &Stage,
+    record: &JobRecord,
+) -> Result<Option<Session>> {
     // Ownership is judged on the records read here: a failure to read state
     // is an `Err` a later attempt may not hit, never the verdict that the
     // session lost the stage.
-    let stage = load_stage(&record.stage_id, work_dir)?;
     let session = load_session_exact(work_dir, &record.session_id)?;
-    // The successor of a handed-off, retired or reset session runs its own
-    // completion.
-    let Some(session) = session.filter(|session| {
+    Ok(session.filter(|session| {
         owns_stage_as(
-            &stage,
+            stage,
             session,
             &record.stage_id,
             &record.session_id,
             COMPLETING_SESSION_TYPES,
         )
-    }) else {
+    }))
+}
+
+fn apply_failed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
+    let stage = load_stage(&record.stage_id, work_dir)?;
+    // The successor of a handed-off, retired or reset session runs its own
+    // completion.
+    let Some(session) = completing_session(work_dir, &stage, record)? else {
         return Ok(Applied::Ignored(
             "session no longer owns the stage".to_string(),
         ));
     };
-    record_failure(work_dir, &stage, &session, record)
+    record_failed_attempt(work_dir, &stage, &session, record)
 }
 
 fn apply_passed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
@@ -168,7 +178,7 @@ fn apply_passed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
         return resume_completed(work_dir, &stage, record, &result);
     }
     if let Some(reason) = check_outside_lock(work_dir, record)? {
-        return record_rejection(work_dir, &stage, record, &result, &reason);
+        return reject_passed_run(work_dir, &stage, record, &result, &reason);
     }
     #[cfg(test)]
     super::apply_binding::hooks::run_before_completion_lock();
@@ -179,7 +189,7 @@ fn apply_passed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
                 commit: result.head,
             })
         }
-        Err(reason) => record_rejection(work_dir, &stage, record, &result, &reason),
+        Err(reason) => reject_passed_run(work_dir, &stage, record, &result, &reason),
     }
 }
 

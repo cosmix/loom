@@ -74,6 +74,7 @@ pub(super) fn record_with(
                 .map(|(id, passed)| CriterionResult {
                     id: id.to_string(),
                     passed: *passed,
+                    held: false,
                 })
                 .collect(),
             environment_policy: "stage-host-allowlist-v2".to_string(),

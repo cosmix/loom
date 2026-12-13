@@ -6,14 +6,22 @@ use std::time::Duration;
 
 use super::store::{append_progress, job_dir, open_live_log, save_criterion_log, save_current};
 use super::tests_wait::{fixture, Fx, OLD_JOB, STAGE};
-use super::wait::{wait_or_request, WaitOutcome};
-use super::{CriterionOutcome, JobState};
+use super::wait::{wait_or_request, PendingSince, WaitOutcome};
+use super::{CriterionOutcome, JobRecord, JobState};
 
-/// A pending outcome with `done` criteria done and none running.
+/// A pending outcome with `done` criteria done and no matching job record.
 pub(super) fn pending(done: usize) -> WaitOutcome {
     WaitOutcome::Pending {
         done,
         logs: Vec::new(),
+        since: None,
+    }
+}
+
+pub(super) fn since(record: &JobRecord) -> PendingSince {
+    PendingSince {
+        queued_at: record.queued_at,
+        started_at: record.started_at,
     }
 }
 
@@ -27,13 +35,13 @@ fn call(fx: &Fx, budget: Duration, request_id: &str) -> (WaitOutcome, String) {
 
 /// A job in `state` whose criterion 0 finished with its log and whose
 /// criterion 1 has written to its live log and has no outcome.
-fn job_mid_criterion(fx: &Fx, state: JobState) -> std::path::PathBuf {
+fn job_mid_criterion(fx: &Fx, record: &JobRecord) -> std::path::PathBuf {
     let (outcome, _) = call(fx, Duration::ZERO, "r1");
     assert!(
         matches!(outcome, WaitOutcome::Requested { .. }),
         "{outcome:?}"
     );
-    save_current(&fx.work_dir, &fx.job(OLD_JOB, state, &["r1"])).unwrap();
+    save_current(&fx.work_dir, record).unwrap();
     let log = save_criterion_log(&fx.work_dir, STAGE, OLD_JOB, "acceptance-0", b"ok").unwrap();
     let finished = CriterionOutcome {
         label: "acceptance-0".to_string(),
@@ -54,7 +62,9 @@ fn job_mid_criterion(fx: &Fx, state: JobState) -> std::path::PathBuf {
 #[test]
 fn a_pending_report_names_the_running_criterions_log() {
     let fx = fixture();
-    let log = job_mid_criterion(&fx, JobState::Running);
+    let mut record = fx.job(OLD_JOB, JobState::Running, &["r1"]);
+    record.started_at = Some(record.queued_at);
+    let log = job_mid_criterion(&fx, &record);
 
     let (waited, text) = call(&fx, Duration::ZERO, "r9");
 
@@ -62,7 +72,8 @@ fn a_pending_report_names_the_running_criterions_log() {
         waited,
         WaitOutcome::Pending {
             done: 1,
-            logs: vec![log.clone()]
+            logs: vec![log.clone()],
+            since: Some(since(&record)),
         }
     );
     let line = format!("acceptance-1 is running; log so far: {}", log.display());
@@ -73,7 +84,8 @@ fn a_pending_report_names_the_running_criterions_log() {
 #[test]
 fn a_stopped_report_names_the_log_of_the_criterion_it_was_running() {
     let fx = fixture();
-    let log = job_mid_criterion(&fx, JobState::Interrupted);
+    let record = fx.job(OLD_JOB, JobState::Interrupted, &["r1"]);
+    let log = job_mid_criterion(&fx, &record);
 
     let (_, text) = call(&fx, Duration::from_secs(5), "r9");
 

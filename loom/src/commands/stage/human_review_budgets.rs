@@ -37,6 +37,9 @@ pub(super) fn counts_before_approval(stage_id: &str, work_dir: &Path) -> Result<
 /// | `merge.handbacks` | zeroed (approve and `apply_reset` are its only levers) |
 /// | contract respawns | `reset_contract_budget`; a frozen stage keeps its count |
 /// | dispute budgets, every kind | baseline moved by `record_approval` |
+/// | failed runs | zeroed with fingerprint and job id; the applied submission order stays, so an earlier job is a replay |
+/// | review rounds | rebased through `review_release_at`; earlier harvested rounds stop counting |
+/// | stage-wide disputes | rebased by `record_approval` |
 /// | amendment cap | baseline moved by `record_approval` to `counts.amendments` |
 /// | `evidence_rounds` | none needed: every filing zeroes it (`stage_service/dispute.rs`, `dispute_kinds.rs`); its cap is read only on a `NeedsAdjudication` stage |
 /// | adjudication and apply attempts | none needed: kept per dispute id, and approve closes open disputes |
@@ -53,5 +56,6 @@ pub(super) fn release_budgets(
     stage.merge.handbacks = 0;
     reset_contract_budget(stage, work_dir)?;
     record_approval(stage, counts.amendments);
+    stage.release_retry_bounds(chrono::Utc::now());
     Ok(())
 }

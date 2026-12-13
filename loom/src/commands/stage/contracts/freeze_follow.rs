@@ -14,14 +14,13 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::host_verify::apply::APPLIED_MARKER;
+use crate::host_verify::freeze::FREEZE_REFUSED_NOTE;
 use crate::host_verify::wait::{self, WaitSite};
 use crate::host_verify::{store, JobKind, JobRecord};
 
 const POLL: Duration = Duration::from_secs(1);
 /// The marker note of an accepted freeze.
 const FROZE: &str = "froze the contracts";
-/// The start of every refusal note; any other non-freeze note is an ignored run.
-const REFUSED: &str = "refused the contract run";
 /// The marker note of a static refusal handed back to the writer; the word
 /// `returned` is followed by `(<n> of 3)`.
 const RETURNED: &str = "refused the contract run: returned to the contract writer";
@@ -71,7 +70,7 @@ fn report(note: &str, out: &mut dyn Write) -> Result<i32> {
         (0, Some("Stop now; loom ends this session."))
     } else if line.starts_with(RETURNED) {
         (1, None)
-    } else if line.starts_with(REFUSED) {
+    } else if line.starts_with(FREEZE_REFUSED_NOTE) {
         let filed = "This refusal is filed for an adjudicator; stop and let loom end this session.";
         (1, Some(filed))
     } else {

@@ -148,8 +148,8 @@ fn run_check(
         child_contracts::run_full(stage, tree, work_dir, explicit_policy(job.cache), progress)?;
         progress.take_failure()?;
         if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, stage) {
-            let outcome = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
-            progress.record(outcome, None);
+            let (outcome, output) = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
+            progress.record(outcome, output);
         }
     }
     tree.differences(record)
@@ -234,15 +234,12 @@ fn run_goal(stage: &Stage, tree: &JobTree, progress: &Progress, goal: &LoadedGoa
         tree.paths.worktree_root.as_deref(),
         stage.plan_version,
     )?;
-    let outcome = CriterionOutcome {
-        label: "goal-backward".to_string(),
-        passed: result.is_passed(),
-        summary: truncate_to_byte_limit(&goal_summary(&result), SUMMARY_MAX_BYTES),
-        log: None,
-        duration_ms: None,
-        origin: None,
-    };
-    progress.record(outcome, None);
+    let (outcome, output) = child_complete::summarized_outcome(
+        "goal-backward",
+        result.is_passed(),
+        goal_summary(&result),
+    );
+    progress.record(outcome, output);
     Ok(())
 }
 

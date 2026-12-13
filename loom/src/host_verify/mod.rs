@@ -32,6 +32,7 @@ pub(crate) mod child_policy;
 mod child_progress;
 mod child_watchdog;
 pub mod digest;
+pub mod excerpt;
 pub mod freeze;
 mod freeze_memo;
 mod freeze_prepare;
@@ -40,6 +41,7 @@ pub(crate) mod gates;
 pub mod history;
 pub mod kept;
 pub(crate) mod pending;
+mod run_fingerprint;
 pub mod runner;
 mod runner_records;
 mod signals;
@@ -53,6 +55,8 @@ pub mod wait;
 mod wait_report;
 mod wait_state;
 
+#[cfg(test)]
+mod apply_retry_contract_tests;
 #[cfg(test)]
 mod child_cache_tests;
 #[cfg(test)]

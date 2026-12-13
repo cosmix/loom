@@ -40,6 +40,7 @@ fn record(work: &WorkDir, results: &[(&str, bool)], diagnostic: Option<&str>) {
                 .map(|(id, passed)| CriterionResult {
                     id: (*id).into(),
                     passed: *passed,
+                    held: false,
                 })
                 .collect(),
             environment_policy: "trusted-host".into(),
