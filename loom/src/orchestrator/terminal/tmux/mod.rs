@@ -27,6 +27,7 @@ mod history;
 mod reap;
 mod reconcile;
 pub(crate) mod socket;
+mod spawn_check;
 /// `pub` (not `pub(crate)`) rather than re-exported piecemeal: `commands/attach`
 /// consumes most of this module, its tests share `viewer::tests::stub_session`,
 /// and the real-tmux e2e test (`tests/e2e/tmux_reconcile.rs`) needs
@@ -54,6 +55,7 @@ pub(crate) use socket::loom_socket_dir;
 pub use socket::{
     kill_socket_server, list_loom_sockets, socket_path_for, socket_session_is_alive, LoomSocket,
 };
+pub(crate) use spawn_check::{confirm_session, evaluate_new_session};
 
 /// The daemon's one entry point into overview maintenance. Re-exported here so
 /// the scheduler loop names the tmux backend rather than reaching into a
@@ -217,35 +219,18 @@ fn new_session_argv(socket: &str, session_name: &str, cwd: &Path, command: &Path
     argv
 }
 
-/// Decide whether a `tmux new-session` invocation actually succeeded.
-///
-/// Split out as a pure function precisely so the exit-0-with-stderr case can
-/// be pinned by a unit test. That case is NOT portably reproducible as a real
-/// tmux invocation: an unwritable socket parent makes tmux exit **1**
-/// (`couldn't create directory … (Permission denied)`), whereas the silent
-/// failure this guards against needs the directory to exist while socket
-/// creation itself is denied — a sandbox/seccomp condition no CI runner can be
-/// relied on to reproduce. Testing the decision directly is what keeps the
-/// rule honest.
-pub(crate) fn evaluate_new_session(socket: &str, status_success: bool, stderr: &str) -> Result<()> {
-    if !status_success || !stderr.trim().is_empty() {
-        anyhow::bail!("tmux new-session failed for socket '{socket}': {stderr}");
-    }
-    Ok(())
-}
-
 /// Start a tmux session on `socket` running `command` (typically a loom
 /// wrapper script) in `cwd`.
 ///
 /// # Success detection
 ///
-/// Verified on tmux 3.7b: when the server cannot create its socket, tmux
-/// prints `error creating <path> (Operation not permitted)` to stderr and
-/// STILL EXITS 0. An exit-code-only check would therefore report a total
-/// failure as success. This treats the spawn as successful only when ALL of:
-/// 1. `new-session`'s exit status is 0, AND
-/// 2. its stderr is empty, AND
-/// 3. a follow-up `has-session` probe against the same socket exits 0.
+/// A spawn succeeds when both conditions hold.
+///
+/// 1. `new-session` exits 0.
+/// 2. `has-session` for the requested session on the same socket exits 0.
+///
+/// tmux 3.7b can exit 0 even when socket creation fails. The probe checks
+/// that the session exists and lets successful spawns report stderr as a warning.
 ///
 /// `has-session` here is a SPAWN-TIME success probe only — never a liveness
 /// source (see [`TmuxBackend::is_session_alive`]).
@@ -262,22 +247,13 @@ pub fn spawn_in_tmux(socket: &str, session_name: &str, cwd: &Path, command: &Pat
     .with_context(|| format!("Failed to spawn tmux new-session on socket '{socket}'"))?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    evaluate_new_session(socket, output.status.success(), &stderr)?;
-
-    let probe = run_tmux_control(
-        &["-L", socket, "has-session", "-t", session_name],
-        TMUX_PROBE_TIMEOUT,
-        format!("tmux has-session ({socket})"),
-    )
-    .with_context(|| {
-        format!("Failed to probe tmux session '{session_name}' on socket '{socket}'")
-    })?;
-    if !probe.status.success() {
-        let probe_stderr = String::from_utf8_lossy(&probe.stderr);
-        anyhow::bail!(
-            "tmux has-session failed for '{session_name}' on socket '{socket}': {probe_stderr}"
-        );
-    }
+    confirm_session(
+        std::ffi::OsStr::new("tmux"),
+        socket,
+        session_name,
+        output.status.success(),
+        &stderr,
+    )?;
 
     // Best-effort presentation. Never fails the spawn.
     for (option, value) in PRESENTATION_OPTIONS {
@@ -364,6 +340,8 @@ mod history_contract_tests;
 mod probe_contract_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_confirm;
 #[cfg(test)]
 pub(crate) mod tests_dead_socket;
 #[cfg(test)]

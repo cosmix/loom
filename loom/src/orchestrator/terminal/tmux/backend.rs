@@ -70,10 +70,9 @@ impl TmuxBackend {
     ///
     /// Once `prepare_session_launch` returns, a wrapper script and a PID-file
     /// slot exist; once `spawn_in_tmux` starts talking to tmux, a server and a
-    /// real claude process may exist even on the failure paths — `has-session`
-    /// can fail after `new-session` created the session, and
-    /// `evaluate_new_session` rejects an exit-0 spawn whose stderr carried
-    /// nothing worse than a `~/.tmux.conf` warning.
+    /// real Claude process may exist even on failure. A successful spawn
+    /// requires both `new-session` and `has-session` to exit 0. The probe can
+    /// fail after `new-session` created the session.
     ///
     /// Returning without teardown leaves a Claude process editing the
     /// worktree after the tmux backend has reported failure. A stale
