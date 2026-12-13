@@ -84,3 +84,13 @@ markdownlint fixer, leaving an unstaged edit to the plan file after every commit
 **Why:** the web tree was not formatted at the plan's base, and the signal said to run the formatter over the whole tree.
 
 **Prevention:** pass explicit file paths to `oxfmt`, then check `git status`. A tree-wide format criterion that fails at base is the plan author's to fix before the plan runs; the stage disputes it rather than reformatting files it does not own.
+
+## Replacing a Codex Model Id in `CODEX_MODELS` Broke Every Config That Named the Old Id
+
+**What happened:** `CODEX_MODELS` moved astra from `gpt-6.2-astra` to `gpt-6.3-astra` by replacing the entry. A user config with `pressure.codex_model = "gpt-6.2-astra"` then failed to parse. `loom config` exited with `"gpt-6.2-astra" is not one of the expected values`, `loom subagents start --model gpt-6.2-astra` was refused, and every other command silently ran on built-in defaults, ignoring the whole user config.
+
+**Why:** two defects met. Every entry point validated a codex model id by exact membership in `CODEX_MODELS`; the in-family fallback (`codex_model_candidates`) runs only for listed ids, after validation, and only in `loom pressure`, so it never saw the old id. And the user config was parsed all-or-nothing: one invalid key failed `parse_document`, which `UserConfig::load` turned into an empty config without a message. The bump changed 21 files that name the id and none that read a stored one.
+
+**Prevention:** a value set that stored configs name is a compatibility surface. Before removing or replacing an entry in such a set, load a config that still names the old entry and confirm what the operator sees. A reader that falls back to defaults says so: a fallback nobody is told about hides the failure from the person who can fix it.
+
+**Fix:** `resolve_codex_model` reads an older id of a listed family as the family's newest listed member at every entry point ([Superseded Codex Model Ids](../conventions/model-and-effort-config.md#superseded-codex-model-ids)), and the user tier drops only the invalid key and reports it ([An Invalid User Config Value Drops Only Its Key](../conventions/model-and-effort-config.md#an-invalid-user-config-value-drops-only-its-key)).

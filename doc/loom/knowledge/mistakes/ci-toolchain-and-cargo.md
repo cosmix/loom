@@ -397,3 +397,13 @@ CC_x86_64_unknown_linux_gnu=<dir>/cc AR_x86_64_unknown_linux_gnu=<dir>/ar \
 Rerun it after each fix until it exits 0, since each error class hides the next.
 
 **Fix:** `identity()` sets `mac: None`, the value the Linux production path in `quiescence.rs` writes (`pid_namespace` names the boundary there). `TestOverride` and `built_loom` are `#[cfg(all(test, target_os = "macos"))]`; `overridden()` stays `#[cfg(test)]` because `probe.rs` reads it on every platform.
+
+## A Failed Push Was Reported as In Progress Because the CI Watch Was Chained Behind It
+
+**What happened:** a main session ran `git push`, then a loop polling `gh run list --commit <sha>`, as one background command, and told the user the push was under way. The pre-push hook refused the push: its markdown lint had auto-fixed knowledge files edited after the commit (`Review the fixes, commit them, then push again`). The loop then polled for runs of a commit the remote never received and stayed silent for over an hour, until `git status -sb` showed `ahead 2`.
+
+**Why:** the push result was written to a log nobody read before the watch started, and the watch treated "no runs for this commit" as "runs not started yet". Uncommitted markdown edits made after the commit were in the tree when the hook linted it.
+
+**Prevention:** run the push as its own command and read its exit code and last lines before starting any CI watch; a watch for a commit's runs starts only after `git status -sb` shows the branch level with its remote. Commit or finish markdown edits before pushing, since the pre-push lint reads the working tree.
+
+**Fix:** stop the stale watch, commit the pending work and the lint fixes, push, confirm the remote has the commit, then watch.

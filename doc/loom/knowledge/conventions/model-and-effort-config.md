@@ -211,3 +211,27 @@ the resolved id, and only for a key whose variants list it), `CodexModelParser`
 Native worker admission (`native_worker/admission.rs`) stays an exact membership check:
 `start_payload` is the only producer of `WorkerControlPayload::Start`. No config file is
 rewritten; a new entry point that accepts a codex model id calls `resolve_codex_model` too.
+
+## An Invalid User Config Value Drops Only Its Key
+
+The user tier (`~/.loom/config.toml`) is read per key, like the project tier. A key whose value
+fails its type or value check reads as unset, so the next tier or built-in default applies, and
+every other key in the file still applies. `parse_document_lenient` (`user_config/loaded.rs`)
+returns the config plus one `ConfigProblem { key, message }` per dropped key; the getters in
+`user_config/parse.rs` record problems on a `Doc` collector and return `Option`. Only a file that
+is not valid TOML is handled whole: `UserConfig::load` yields defaults with one `tracing::warn!`,
+and `load_reporting` returns `failed to parse <path>`.
+
+Who shows the problems: `UserConfig::load` and `UserConfig::load_strict` emit one
+`tracing::warn!` per dropped key. `loom config` reads through `load_reporting` and never refuses
+over a key: `-k`, `--list` and `--print` print `warning: <path>: <key>: <message>; the key is
+ignored` on stderr and keep stdout for the value or table, a write prints whatever is still
+invalid afterwards, and the editor opens with the problems as its status line
+(`problems_status`, `commands/config/tui/state/mod.rs`). The dashboard config API reports the
+value loom uses and puts the reason in the entry's existing `note`
+(`commands/status/web/config_api/entries.rs`).
+
+`scoped::load_strict(base, spec)` stays an error for an invalid value of the one key it reads:
+its plan-server callers fail closed on purpose (an unreadable `plan.findings_sort` sorts
+nothing, an invalid web-fetch mode is refused). The mistake behind this rule is
+[Replacing a Codex Model Id](../mistakes/typed-config-values-process.md#replacing-a-codex-model-id-in-codex_models-broke-every-config-that-named-the-old-id).
