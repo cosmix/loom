@@ -213,7 +213,7 @@ fn a_worktree_merge_is_read_from_the_registered_git_directory() {
         other => panic!("expected a worktree location, got {other:?}"),
     }
 
-    let followed = crate::git::runner::run_git(&UNMERGED_PATHS_ARGS, &worktree).unwrap();
+    let followed = crate::test_git::git_unchecked(&worktree, &UNMERGED_PATHS_ARGS);
     assert!(followed.status.success(), "{followed:?}");
     assert!(marker.exists(), "the fixture's filter never runs");
 }

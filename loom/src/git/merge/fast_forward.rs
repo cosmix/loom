@@ -100,6 +100,10 @@ fn advanced_other_ref_detail(repo: &Path, target: &str) -> String {
 }
 
 /// `Ok(Err(stderr))` when git refused the fast-forward.
+///
+/// The runner pins the main checkout in place so git holds the real index lock
+/// and keeps `includeIf "gitdir:"` settings. Git still writes through a link
+/// planted in the git directory between the runner's check and git's open.
 fn try_fast_forward(repo: &Path, new: &str) -> Result<std::result::Result<(), String>> {
     #[cfg(test)]
     if failpoint::fast_forward() {
@@ -109,11 +113,6 @@ fn try_fast_forward(repo: &Path, new: &str) -> Result<std::result::Result<(), St
     if failpoint::fast_forward_error() {
         anyhow::bail!("simulated spawn failure");
     }
-    // Not `WorktreeGit::pinned_main`, whose private git directory would hide the
-    // operator's `index.lock` until the target had moved and lose settings from an
-    // `includeIf "gitdir:"`. So a link planted in the git directory between the
-    // runner's look and git's open is still written through. Revisit if pinned git
-    // can hold the real index's lock for the whole command and carry those settings.
     let output = run_git(
         &[
             "merge",

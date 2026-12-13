@@ -4,7 +4,7 @@
 
 use super::files::PRIVATE_PARENT;
 use super::*;
-use crate::git::runner::run_git_with_env;
+use crate::git::runner::{git_timeout, run_git_unrouted_with_env_within};
 use crate::git::worktree::{partition_admin_dirs, WorktreeGit};
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
 use std::cell::RefCell;
@@ -34,6 +34,12 @@ pub(super) fn before_copy(path: &Path) {
 
 fn inject_before_copy(hook: impl FnOnce(&Path) + 'static) {
     BEFORE_COPY.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+}
+
+/// Git on the variables given, past routing, which would replace `GIT_DIR`:
+/// the positive controls name a directory on purpose.
+fn unrouted(dir: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> std::process::Output {
+    run_git_unrouted_with_env_within(dir, args, env, git_timeout(args)).unwrap()
 }
 
 struct Fixture {
@@ -89,7 +95,7 @@ impl Fixture {
             ("GIT_COMMON_DIR", self.common.as_os_str()),
             ("GIT_WORK_TREE", self.worktree.as_os_str()),
         ];
-        run_git_with_env(&["status", "--porcelain"], &env, &self.worktree).unwrap()
+        unrouted(&self.worktree, &["status", "--porcelain"], &env)
     }
 
     fn scratch(&self) -> ScratchAdmin {
@@ -228,7 +234,7 @@ fn a_worktree_registered_after_the_session_spawned_gets_no_power() {
         ("GIT_COMMON_DIR", fixture.common.as_os_str()),
         ("GIT_WORK_TREE", worktree.as_os_str()),
     ];
-    let output = run_git_with_env(&["status", "--porcelain"], &env, &worktree).unwrap();
+    let output = unrouted(&worktree, &["status", "--porcelain"], &env);
     assert!(output.status.success(), "{output:?}");
     assert!(!fixture.marker.exists(), "git read the late file");
 }
@@ -244,9 +250,7 @@ fn a_planted_foreign_git_directory_configures_nothing() {
 
     assert!(output.status.success(), "{output:?}");
     assert!(!marker.exists(), "pinned git ran the foreign filter");
-    WorktreeGit::discovered(&fixture.worktree)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    crate::test_git::git_unchecked(&fixture.worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

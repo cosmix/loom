@@ -99,8 +99,10 @@ pub(crate) fn run_sequence_as(
         require_committer(root)?;
     }
     let added = untracked_files(root, paths, author.is_some())?;
+    // Built before `git add`, so a routing failure leaves nothing staged.
+    let commit = commit_command(root, paths, message, author)?;
     if !added.is_empty() {
-        let mut add = user_git(root);
+        let mut add = user_git(root)?;
         add.args(["-c", "core.quotepath=off", "add", "--"])
             .args(literal(&added));
         let ran = run_step(add, "git add", &mut on_line);
@@ -109,7 +111,6 @@ pub(crate) fn run_sequence_as(
             return ran.map(|code| CommitRun { code, commit: None });
         }
     }
-    let commit = commit_command(root, paths, message, author);
     let ran = run_step(commit, "git commit", &mut on_line);
     // HEAD, not the exit status, says whether git made the commit (a `post-commit` hook runs
     // after it exists); HEAD that cannot be read counts as moved. The commit stands whatever the
@@ -134,15 +135,20 @@ pub(crate) fn run_sequence_as(
     Ok(CommitRun { code, commit })
 }
 
-fn commit_command(root: &Path, paths: &[String], message: &str, author: Option<&str>) -> Command {
-    let mut commit = user_git(root);
+fn commit_command(
+    root: &Path,
+    paths: &[String],
+    message: &str,
+    author: Option<&str>,
+) -> Result<Command> {
+    let mut commit = user_git(root)?;
     commit.args(["commit", "-m", message]);
     if let Some(author) = author {
         commit.args(["--author", author]);
     }
     // Explicit pathspecs give --only semantics, preserving everything else staged.
     commit.arg("--").args(literal(paths));
-    commit
+    Ok(commit)
 }
 
 fn untracked_files(root: &Path, paths: &[String], authored: bool) -> Result<Vec<String>> {
@@ -177,7 +183,7 @@ impl fmt::Display for MissingCommitter {
 impl std::error::Error for MissingCommitter {}
 
 pub(crate) fn require_committer(root: &Path) -> Result<()> {
-    let output = user_git(root)
+    let output = user_git(root)?
         .args(["var", "GIT_COMMITTER_IDENT"])
         .output()
         .context("checking the planner's git committer identity")?;

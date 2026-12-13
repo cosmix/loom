@@ -27,7 +27,7 @@ impl Fixture {
             ("GIT_COMMON_DIR", self.common.as_os_str()),
             ("GIT_WORK_TREE", self.worktree.as_os_str()),
         ];
-        run_git_with_env(args, &env, &self.worktree).unwrap()
+        unrouted(&self.worktree, args, &env)
     }
 
     /// `git <args>` with `GIT_DIR` naming the private directory `git_dir`.
@@ -37,7 +37,7 @@ impl Fixture {
             ("GIT_COMMON_DIR", self.common.as_os_str()),
             ("GIT_WORK_TREE", self.worktree.as_os_str()),
         ];
-        run_git_with_env(args, &env, &self.worktree).unwrap()
+        unrouted(&self.worktree, args, &env)
     }
 
     /// Replace `<admin>/<name>` with a link to a new file holding `orig`.

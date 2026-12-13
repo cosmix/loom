@@ -76,7 +76,8 @@ impl Operator {
             "GIT_COMMON_DIR".into(),
             self.common.as_os_str().to_os_string(),
         ));
-        run_git_in_env_within(&self.repo, args, &vars, WAIT).unwrap()
+        // Unrouted: routing would replace the private GIT_DIR under test.
+        crate::git::runner::run_git_unrouted_in_env_within(&self.repo, args, &vars, WAIT).unwrap()
     }
 }
 

@@ -64,15 +64,14 @@ fn a_done_plan_git_does_not_ignore_commits_both_sides_of_the_rename() {
     assert_eq!(plan_status(&repo), "");
 }
 
-/// `check-ignore` exits 128 when `GIT_DIR` names no repository; that is an
+/// `check-ignore` exits 128 for a path outside the repository; that is an
 /// error, never a verdict on the path.
 #[test]
 fn a_failing_check_ignore_is_an_error() {
     let repo = plan_repo(None, true);
-    let missing = repo.root.join("no-such-git-dir");
-    let env = [("GIT_DIR", missing.as_os_str())];
-
-    let error = is_ignored(&repo.root, NEW, &env).unwrap_err().to_string();
+    let error = is_ignored(&repo.root, "../outside", &[])
+        .unwrap_err()
+        .to_string();
 
     assert!(error.contains("git check-ignore"), "{error}");
 }

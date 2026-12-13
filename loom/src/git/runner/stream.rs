@@ -11,7 +11,8 @@ use std::time::Instant;
 
 /// Consume stdout without retaining the whole command output. The consumer must
 /// drain its reader to EOF. Errors and timeouts always retire the process group.
-pub(crate) fn run_git_stream_with_env<T: Send + 'static>(
+/// Callers route through [`crate::git::worktree::WorktreeGit::run_stream`].
+pub(in crate::git) fn run_git_unrouted_stream_with_env<T: Send + 'static>(
     args: &[&str],
     root: &Path,
     env: &[(&str, &OsStr)],
@@ -43,4 +44,23 @@ pub(crate) fn run_git_stream_with_env<T: Send + 'static>(
     receive
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .context("git source reader did not finish before cleanup deadline")?
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::git::runner::CatFileBatch;
+    use crate::git::worktree::{host_route, WorktreeGit};
+
+    #[test]
+    fn streams_and_batches_propagate_routing_errors_before_spawn() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("missing");
+        let expected = host_route(&root).unwrap_err().to_string();
+        let error = WorktreeGit::discovered(&root)
+            .run_stream(&["show", "HEAD"], |_| Ok(()))
+            .unwrap_err();
+        assert!(error.to_string().contains(&expected), "{error:#}");
+        let error = CatFileBatch::start(&root, 10).map(|_| ()).unwrap_err();
+        assert!(error.to_string().contains(&expected), "{error:#}");
+    }
 }

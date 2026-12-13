@@ -439,7 +439,7 @@ fn the_message_is_stripspaced_after_the_hooks() {
 fn hooks_ignore_an_inherited_repository_redirect() {
     const RUN_IN: &str = "LOOM_TEST_RUN_HOOKS_IN";
     if let Some(cwd) = std::env::var_os(RUN_IN) {
-        run_hooks(Path::new(&cwd), "feat: redirected\n").unwrap();
+        run_hooks(CommitCaller::Session, Path::new(&cwd), "feat: redirected\n").unwrap();
         return;
     }
     let temp = TempDir::new().unwrap();
@@ -472,4 +472,77 @@ fn hooks_ignore_an_inherited_repository_redirect() {
     assert!(status.success());
     assert!(temp.path().join("mine-ran").exists());
     assert!(!temp.path().join("other-ran").exists());
+}
+
+/// A stage worktree with a staged change, as the operator commits it from the
+/// host: hooks in the repository, operator token written.
+fn operator_stage_worktree() -> (TempDir, std::path::PathBuf, std::path::PathBuf) {
+    let temp = TempDir::new().unwrap();
+    let repo = temp.path().canonicalize().unwrap().join("repo");
+    let worktree = crate::verify::contracts::test_support::contract_worktree(&repo, "s1");
+    let hooks = repo.join(".git/hooks");
+    git(
+        &repo,
+        &["config", "core.hooksPath", hooks.to_str().unwrap()],
+    );
+    git(&repo, &["config", "user.name", "t"]);
+    git(&repo, &["config", "user.email", "t@t.invalid"]);
+    crate::git::ensure_work_symlink(&worktree, &repo).unwrap();
+    write_token(&repo);
+    fs::write(worktree.join("a.txt"), "changed\n").unwrap();
+    git(&worktree, &["add", "a.txt"]);
+    (temp, repo, worktree)
+}
+
+fn operator_commit(worktree: &Path) -> Result<()> {
+    let mut sink = VecSink::default();
+    commit_with(
+        "s1",
+        "feat: commit",
+        None,
+        RelayMode::Operator,
+        worktree,
+        &mut sink,
+    )
+}
+
+#[test]
+fn the_operator_path_ignores_a_repointed_git_file() {
+    let (temp, repo, worktree) = operator_stage_worktree();
+    let foreign = temp.path().join("foreign.git");
+    let hooks = temp.path().join("foreign-hooks");
+    let marker = temp.path().join("foreign-hook-ran");
+    let (source, target) = (repo.to_str().unwrap(), foreign.to_str().unwrap());
+    git(temp.path(), &["clone", "-q", "--bare", source, target]);
+    git(&foreign, &["config", "core.bare", "false"]);
+    git(
+        &foreign,
+        &["config", "core.hooksPath", hooks.to_str().unwrap()],
+    );
+    git(&foreign, &["symbolic-ref", "HEAD", "refs/heads/loom/s1"]);
+    fs::create_dir(&hooks).unwrap();
+    let script = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+    for name in ["pre-commit", "commit-msg"] {
+        crate::test_support::write_executable(&hooks.join(name), &script);
+    }
+    fs::write(worktree.join(".git"), format!("gitdir: {target}\n")).unwrap();
+
+    let outcome = operator_commit(&worktree);
+
+    assert!(!marker.exists(), "a foreign hook ran: {outcome:?}");
+    outcome.unwrap();
+}
+
+#[test]
+fn a_file_the_operator_path_s_pre_commit_hook_adds_stays_staged() {
+    let (_temp, repo, worktree) = operator_stage_worktree();
+    install_hook(
+        &repo,
+        "pre-commit",
+        "#!/bin/sh\nprintf 'hook\\n' > generated.txt\ngit add generated.txt\n",
+    );
+
+    operator_commit(&worktree).unwrap();
+
+    assert_eq!(git(&repo, &["show", "loom/s1:generated.txt"]), "hook");
 }

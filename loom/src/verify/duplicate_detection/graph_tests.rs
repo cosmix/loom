@@ -3,7 +3,6 @@
 //! directory, whatever the worktree's `.git` file names.
 
 use super::{changed_files, repository_root};
-use crate::git::runner::run_git_checked;
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
 use tempfile::TempDir;
 
@@ -43,7 +42,7 @@ fn a_repointed_git_file_neither_runs_its_filter_nor_changes_the_answers() {
         "HEAD",
         "--",
     ];
-    run_git_checked(&old_diff, &worktree).unwrap();
+    crate::test_git::git(&worktree, &old_diff);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

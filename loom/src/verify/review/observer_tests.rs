@@ -78,9 +78,7 @@ fn nested_observer_uses_the_enclosing_registered_worktree() {
     };
     git.run_checked(&["status", "--porcelain"]).unwrap();
     assert!(!marker.exists());
-    WorktreeGit::discovered(&worktree)
-        .run(&["status", "--porcelain"])
-        .unwrap();
+    crate::test_git::git_unchecked(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists());
 }
 

@@ -24,7 +24,7 @@ fn repo() -> TempDir {
 // bespoke-git-fixture: `git` below runs through `user_git`, the production runner under test (user
 // hooks and environment, exact stdout bytes), so the shared isolated runner cannot stand in for it.
 fn git(root: &Path, args: &[&str]) -> Vec<u8> {
-    let out = user_git(root).args(args).output().unwrap();
+    let out = user_git(root).unwrap().args(args).output().unwrap();
     assert!(
         out.status.success(),
         "{args:?}: {}",
@@ -101,7 +101,7 @@ fn a_staged_path_that_is_not_utf8_neither_fails_the_commit_nor_loses_its_staging
         }
         let odd = OsStr::from_bytes(b"caf\xe9.txt");
         fs::write(root.join(odd), "odd\n").unwrap();
-        let mut add = user_git(root);
+        let mut add = user_git(root).unwrap();
         add.args(["add", "--"]).arg(odd);
         assert!(add.status().unwrap().success());
 
@@ -140,4 +140,46 @@ fn a_commit_a_hook_makes_on_top_of_the_first_commit_does_not_hide_its_files_from
     assert_eq!(git(root, &["rev-list", "--count", "HEAD"]), b"2\n");
     assert_eq!(git(root, &["show", "HEAD:G"]), b"generated\n");
     assert_eq!(git(root, &["diff", "--cached", "--name-only"]), b"");
+}
+
+#[test]
+fn only_the_operator_checkout_is_pinned_in_place() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().canonicalize().unwrap().join("repo");
+    crate::verify::contracts::test_support::contract_worktree(&repo, "s1");
+    let unmanaged = repo.join("vendor");
+    fs::create_dir_all(&unmanaged).unwrap();
+    TestRepo::builder().no_seed().init_in(&unmanaged);
+    let set = |dir: &Path| {
+        let git = user_git(dir).unwrap();
+        git.get_envs()
+            .filter_map(|(key, value)| Some((key.to_str()?.to_owned(), value?.into())))
+            .collect::<std::collections::BTreeMap<String, std::path::PathBuf>>()
+    };
+
+    let main = set(&repo);
+    assert_eq!(main["GIT_DIR"], repo.join(".git"));
+    assert_eq!(main["GIT_COMMON_DIR"], repo.join(".git"));
+    assert_eq!(main["GIT_WORK_TREE"], repo);
+    assert!(set(&unmanaged).is_empty(), "{:?}", set(&unmanaged));
+}
+
+/// The in-place route refuses the links the runner's in-place commands refuse.
+#[test]
+fn the_operator_checkout_refuses_planted_links() {
+    for name in ["refs/heads", "COMMIT_EDITMSG"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().canonicalize().unwrap().join("repo");
+        crate::verify::contracts::test_support::contract_worktree(&repo, "s1");
+        let planted = repo.join(".git").join(name);
+        let outside = repo.parent().unwrap().join("outside");
+        if planted.exists() {
+            fs::rename(&planted, &outside).unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, &planted).unwrap();
+
+        let error = user_git(&repo).unwrap_err();
+
+        assert!(format!("{error:#}").contains(name), "{name}: {error:#}");
+    }
 }

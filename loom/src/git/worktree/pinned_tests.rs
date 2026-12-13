@@ -91,8 +91,7 @@ fn a_repointed_git_file_neither_moves_nor_configures_pinned_git() {
     assert!(!marker.exists(), "pinned git ran the stage's clean filter");
     assert_eq!(git_dir(&pinned), registered_git_dir(&repo));
 
-    let followed = WorktreeGit::discovered(&worktree);
-    followed.run(&["status", "--porcelain"]).unwrap();
+    crate::test_git::git_unchecked(&worktree, &["status", "--porcelain"]);
     assert!(marker.exists(), "the fixture's filter never runs");
 }
 

@@ -12,7 +12,8 @@
 //! - `operations`: Core CRUD operations (create, remove, list, get_or_create)
 //! - `parser`: Git worktree output parsing
 //! - `paths`: Path resolution utilities for worktrees
-//! - `pinned`: Git run in a stage worktree from outside its sandbox
+//! - `pinned`: Git pinned to the main repository's records
+//! - `routing`: Filesystem classification of a caller's directory
 //! - `scratch_admin`: The private git directory that keeps pinned git away from
 //!   the whole administrative directory
 //! - `settings`: Settings management (.claude/, CLAUDE.md, symlinks)
@@ -26,6 +27,9 @@ mod operations;
 mod parser;
 mod paths;
 mod pinned;
+mod routing;
+#[cfg(test)]
+mod routing_tests;
 mod scratch_admin;
 mod settings;
 
@@ -45,7 +49,9 @@ pub(crate) use main_identity::{
 pub use operations::{create_worktree, get_or_create_worktree, list_worktrees, remove_worktree};
 pub use parser::WorktreeInfo;
 pub use paths::{find_repo_root_from_cwd, find_worktree_root_from_cwd};
+pub(crate) use pinned::HeldSpawn;
 pub use pinned::WorktreeGit;
+pub(crate) use routing::{host_route, HostRoute};
 pub use settings::{
     add_settings_local_to_worktree_gitignore, ensure_work_symlink, is_worktree_scaffold_path,
 };
