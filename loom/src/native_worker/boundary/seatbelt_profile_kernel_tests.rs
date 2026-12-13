@@ -319,9 +319,14 @@ fn native_macos_the_home_and_worktree_stay_in_place_and_codex_config_fixed() {
     for allowed in ["work_worktree", "work_home"] {
         assert_eq!(verdict(&output, allowed), "yes", "{allowed}:\n{output}");
     }
-    // `defaults` runs and sees no preference domain at all.
+    // `defaults` runs and sees no preference domain at all. The wording of
+    // that report differs between macOS releases.
     let preference = verdict(&output, "read_preference");
-    assert!(preference.contains("not found"), "{output}");
+    let absent = ["not found", "does not exist"];
+    assert!(
+        absent.iter().any(|text| preference.contains(text)),
+        "{output}"
+    );
     let denied = [
         "write_override",
         "write_hooks",
