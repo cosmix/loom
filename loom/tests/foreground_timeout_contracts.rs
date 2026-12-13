@@ -199,8 +199,7 @@ fn run_bounded(mut command: Command, out: &Path, deadline: Duration) -> Finished
             break Some(status);
         }
         if start.elapsed() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            loom::process::sandbox_probe::reap::kill_and_reap(&mut child);
             break None;
         }
         thread::sleep(Duration::from_millis(100));
