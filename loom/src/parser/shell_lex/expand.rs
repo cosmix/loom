@@ -3,6 +3,8 @@
 //! Substitutions inside `${..}` and arithmetic are recorded on the word as
 //! well, since the shell runs them.
 
+use super::backquote::Backquote;
+use super::bash32::{Body, Place};
 use super::scan::{Scanner, MAX_NESTING};
 use super::syntax::Paren;
 
@@ -28,6 +30,7 @@ pub(super) fn probe_budget(len: usize) -> usize {
 
 impl Scanner<'_> {
     pub(super) fn dollar(&mut self, in_double: bool) {
+        self.split_dollar();
         let next = self.chars.get(self.pos + 1).copied();
         match next {
             Some('\'') if !in_double => self.ansi_c_quoted(),
@@ -63,7 +66,7 @@ impl Scanner<'_> {
         {
             self.verbatim(3, ('(', ')', 2), in_double);
         } else {
-            self.command_substitution();
+            self.command_substitution(Place::Word { quoted: in_double });
         }
     }
 
@@ -77,8 +80,9 @@ impl Scanner<'_> {
         let probe = paren == Paren::Commands
             && self.pos >= self.arith_end
             && self.parens < MAX_PROBED_PARENS
-            && self.chars.get(self.pos + 1) == Some(&'(');
-        if let Some(end) = probe.then(|| self.arithmetic_end(self.pos + 2)).flatten() {
+            && self.joined_char(self.pos + 1) == Some('(');
+        let inner = self.joined(self.pos + 1) + 1;
+        if let Some(end) = probe.then(|| self.arithmetic_end(inner)).flatten() {
             self.arith_end = end;
             paren = Paren::Arithmetic;
         }
@@ -101,23 +105,29 @@ impl Scanner<'_> {
         }
     }
 
-    fn command_substitution(&mut self) {
+    /// A `$(..)` standing at `place`. The scan of a body as its own script
+    /// checks the substitutions inside it against bash 3.2, so only the
+    /// outermost are checked here.
+    fn command_substitution(&mut self, place: Place) {
         self.word().expands = true;
         self.pos += 2;
-        let body = self.substitution();
-        self.word().substitutions.push(body);
+        let (text, body) = self.substitution();
+        self.word().substitutions.push(text);
+        if let Some(body) = body.filter(|_| self.subst.is_none()) {
+            self.bash32_substitution(&body, place);
+        }
     }
 
     /// The body of a `$(..)` whose `(` was just consumed, scanned as a script
     /// so quotes, comments and heredoc bodies inside it never close it. The
     /// inner scan only finds the end: its tokens are dropped, so it skims.
-    fn substitution(&mut self) -> String {
+    fn substitution(&mut self) -> (String, Option<Body>) {
         let start = self.pos;
         let nesting = self.subst.map_or(1, |n| n + 1);
         if nesting > MAX_NESTING {
             self.out.too_deep = true;
             self.skip_balanced();
-            return String::new();
+            return (String::new(), None);
         }
         let mut inner = Scanner::new(self.chars, start, Some(nesting), true);
         inner.probe_steps = self.probe_steps;
@@ -127,39 +137,21 @@ impl Scanner<'_> {
         self.out.too_deep |= inner.out.too_deep;
         self.out.too_large |= inner.out.too_large;
         self.out.ambiguous |= inner.out.ambiguous;
+        self.out.join_hazard |= inner.out.join_hazard;
         let end = inner.pos;
         self.pos = (end + 1).min(self.chars.len());
-        if self.skim {
+        let join_hazard = inner.out.join_hazard;
+        let body = (!inner.out.unterminated).then_some(Body {
+            start,
+            end,
+            join_hazard,
+        });
+        let text = if self.skim {
             String::new()
         } else {
             self.slice(start, end)
-        }
-    }
-
-    pub(super) fn backtick(&mut self) {
-        self.word().expands = true;
-        self.pos += 1;
-        let mut body = String::new();
-        while let Some(&c) = self.chars.get(self.pos) {
-            self.pos += 1;
-            match c {
-                '`' => {
-                    self.word().substitutions.push(body);
-                    return;
-                }
-                // Inside backticks a backslash quotes only `\`, `` ` `` and `$`.
-                '\\' => match self.chars.get(self.pos).copied() {
-                    Some(next @ ('\\' | '`' | '$')) => {
-                        body.push(next);
-                        self.pos += 1;
-                    }
-                    _ => body.push('\\'),
-                },
-                _ => body.push(c),
-            }
-        }
-        self.out.unterminated = true;
-        self.word().substitutions.push(body);
+        };
+        (text, body)
     }
 
     /// Consume up to the `close` that brings `depth` to zero, stepping over
@@ -167,25 +159,38 @@ impl Scanner<'_> {
     /// substitutions on the way. A `$((` inside counts as parentheses, so
     /// nested arithmetic is one flat walk. As in bash, a `${..}` nests only
     /// at `${` (`${x:-{}` ends at its first `}`), and single quotes quote
-    /// inside it even within double quotes.
+    /// inside it even within double quotes when its end is looked for; see
+    /// `quoted.rs` for what they hide.
     fn balanced(&mut self, open: char, close: char, mut depth: usize, in_double: bool) {
         let brace = open == '{';
         let mut quoted = false;
         let mut dollar = false;
+        let mut literal = Vec::new();
         while let Some(&c) = self.chars.get(self.pos) {
             // An unescaped `$` was the previous character.
             let after_dollar = std::mem::replace(&mut dollar, false);
             match c {
                 '\\' => self.pos += 2,
-                '\'' if !quoted && (!in_double || brace) => {
-                    self.skip_single_quoted(after_dollar, in_double)
+                '\'' => {
+                    if self.chars[self.pos - 1] == '$' {
+                        self.decoded_opener(in_double || quoted);
+                    }
+                    if !quoted {
+                        literal.push(self.skip_single_quoted(after_dollar, in_double && brace));
+                    } else {
+                        self.pos += 1;
+                    }
                 }
                 '"' => {
                     quoted = !quoted;
                     self.pos += 1;
                 }
-                '`' => self.backtick(),
-                '$' => dollar = self.balanced_dollar(),
+                '`' => self.backtick(if in_double || quoted {
+                    Backquote::Mixed
+                } else {
+                    Backquote::Bare
+                }),
+                '$' => dollar = self.balanced_dollar(in_double || quoted),
                 c if c == open && !quoted && (!brace || after_dollar) => {
                     depth += 1;
                     self.pos += 1;
@@ -194,7 +199,7 @@ impl Scanner<'_> {
                     self.pos += 1;
                     depth -= 1;
                     if depth == 0 {
-                        return;
+                        return self.quoted_substitutions(&literal);
                     }
                 }
                 _ => self.pos += 1,
@@ -206,13 +211,17 @@ impl Scanner<'_> {
 
     /// A `$` inside balanced text: `$$` is one parameter and `$(` a
     /// substitution. Returns whether the `$` was left open to what follows.
-    fn balanced_dollar(&mut self) -> bool {
+    fn balanced_dollar(&mut self, translates: bool) -> bool {
+        self.split_dollar();
         if self.chars.get(self.pos + 1) == Some(&'$') {
             self.out.ambiguous |= self.opener_after_pid();
             self.pos += 2;
             false
-        } else if self.substitution_at(self.pos) {
-            self.command_substitution();
+        } else if self.chars.get(self.pos + 1) == Some(&'(') && self.runs_commands(self.pos) {
+            self.command_substitution(Place::Construct { quoted: translates });
+            if translates {
+                self.translated_quotes();
+            }
             false
         } else {
             self.pos += 1;
@@ -225,7 +234,16 @@ impl Scanner<'_> {
     /// `$` as opening a substitution while its expansion reads `$$` and
     /// plain text, so the quoting after it is read two ways.
     fn opener_after_pid(&self) -> bool {
-        matches!(self.chars.get(self.pos + 2), Some('(' | '{' | '['))
+        matches!(self.joined_char(self.pos + 2), Some('(' | '{' | '['))
+    }
+
+    /// The `$` at the current position is split by backslash-newlines from
+    /// an opener bash joins it with (`$\<newline>(`): the scanner reads a
+    /// plain `$`, so it may miss a command bash runs or misread a word.
+    fn split_dollar(&mut self) {
+        let at = self.joined(self.pos + 1);
+        let opener = matches!(self.chars.get(at), Some('(' | '{' | '[' | '\'' | '"' | '$'));
+        self.out.ambiguous |= at > self.pos + 1 && opener;
     }
 
     /// Step over a `$(..)` too deeply nested to scan, counting parentheses
@@ -236,7 +254,7 @@ impl Scanner<'_> {
             self.pos += 1;
             match c {
                 '\\' => self.pos += 1,
-                '\'' | '"' => self.pos = quote_end(self.chars, self.pos, c, c == '"'),
+                '\'' | '"' | '`' => self.pos = quote_end(self.chars, self.pos, c, c != '\''),
                 '(' => depth += 1,
                 ')' => {
                     depth -= 1;
@@ -251,9 +269,10 @@ impl Scanner<'_> {
         self.out.unterminated = true;
     }
 
-    /// Whether a `$(` that is not `$((` starts at `at`.
-    fn substitution_at(&self, at: usize) -> bool {
-        self.chars.get(at + 1) == Some(&'(') && self.chars.get(at + 2) != Some(&'(')
+    /// Whether the `$(` at `at` is a substitution: a `$((..))` that closes
+    /// as arithmetic runs only what is found inside it.
+    pub(super) fn runs_commands(&mut self, at: usize) -> bool {
+        self.chars.get(at + 2) != Some(&'(') || self.arithmetic_end(at + 3).is_none()
     }
 
     /// Where the `((` whose text starts at `from` ends when it closes as
@@ -270,7 +289,7 @@ impl Scanner<'_> {
             at += 1;
             match c {
                 '\\' => at += 1,
-                '\'' | '"' => at = quote_end(window, at, c, c == '"'),
+                '\'' | '"' | '`' => at = quote_end(window, at, c, c != '\''),
                 '(' => depth += 1,
                 ')' => {
                     depth -= 1;
@@ -289,25 +308,21 @@ impl Scanner<'_> {
         };
         (self.chars.get(at) == Some(&')')).then_some(at + 1)
     }
-
-    /// Step over the `'..'` at the current position; `ansi_c` after a `$`,
-    /// where a backslash escapes the next character (`$'\''`). Inside
-    /// `"${..}"` bash reads `$'..'` that way only with `extquote` set.
-    fn skip_single_quoted(&mut self, ansi_c: bool, in_double: bool) {
-        self.out.ambiguous |= ansi_c && in_double;
-        self.pos = quote_end(self.chars, self.pos + 1, '\'', ansi_c).min(self.chars.len());
-    }
 }
 
 /// The position after the `quote` that closes the quoted text at `at`; a
-/// backslash inside escapes the next character when `escapes` is set.
-fn quote_end(chars: &[char], mut at: usize, quote: char, escapes: bool) -> usize {
+/// backslash inside escapes the next character when `escapes` is set. As in
+/// bash, backquotes inside double quotes are stepped over whole, so a `"`
+/// among them closes nothing.
+pub(super) fn quote_end(chars: &[char], mut at: usize, quote: char, escapes: bool) -> usize {
     while let Some(&c) = chars.get(at) {
         at += 1;
         if c == '\\' && escapes {
             at += 1;
         } else if c == quote {
             break;
+        } else if c == '`' && quote == '"' {
+            at = quote_end(chars, at, '`', true);
         }
     }
     at

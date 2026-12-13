@@ -12,7 +12,19 @@
 //! and enclosing groups, with `$(..)`, backtick, `sh -c` and `env -S` scripts
 //! parsed in turn.
 
+mod backquote;
+#[cfg(test)]
+mod backquote_tests;
+mod bash32;
+#[cfg(test)]
+mod bash32_tests;
+#[cfg(test)]
+mod bash_differential_tests;
 mod command;
+#[cfg(test)]
+mod conditional_tests;
+#[cfg(test)]
+mod continuation_tests;
 mod expand;
 #[cfg(test)]
 mod grammar_tests;
@@ -22,7 +34,11 @@ mod heredoc;
 mod nesting_tests;
 mod ops;
 mod parse;
+mod quoted;
+#[cfg(test)]
+mod quoted_tests;
 mod scan;
+mod splice;
 mod syntax;
 #[cfg(test)]
 mod tests;

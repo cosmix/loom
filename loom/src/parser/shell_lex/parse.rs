@@ -4,12 +4,13 @@ use std::fmt;
 
 use super::groups::{assign_groups, Subshell};
 use super::scan::{scan, OpTok, Scan, Tok};
+use super::splice::splice_payloads;
 use super::{Command, Heredoc, Redirect, Terminator, Word};
 
 /// `sh -c` and `env -S` scripts parsed inside one another at most this deep.
-const MAX_SPLICE_LEVELS: u8 = 2;
+const MAX_SPLICE_LEVELS: u8 = 4;
 /// The longest `sh -c` or `env -S` script parsed.
-const MAX_SPLICE_BYTES: usize = 16384;
+const MAX_SPLICE_BYTES: usize = 131072;
 /// Nesting depth past which a script is refused rather than recursed into.
 /// It bounds `(..)` subshells as well as nested scripts: each level adds a
 /// command `depth` and a group entry to every command below it, and the
@@ -26,7 +27,6 @@ const MAX_COMMANDS: usize = 16384;
 /// megabyte would scan 32 megabytes; eight times the 1 MiB payload cap
 /// leaves room for a large heredoc a few substitutions deep.
 const MAX_SCANNED_BYTES: usize = 8 << 20;
-const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 
 /// Why a command could not be parsed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,9 @@ pub(crate) enum ParseError {
     TooLarge,
     /// Text bash reads two ways depending on context (see `syntax.rs`).
     Ambiguous,
+    /// An extended glob stands where a command name may, so the command bash
+    /// runs depends on whether `extglob` is set.
+    ExtglobCommand,
 }
 
 impl fmt::Display for ParseError {
@@ -51,10 +54,11 @@ impl fmt::Display for ParseError {
         f.write_str(match self {
             ParseError::Unterminated => "unterminated quote or substitution",
             ParseError::SpliceTooDeep => "sh -c scripts or substitutions nested too deeply",
-            ParseError::SpliceTooLong => "sh -c script longer than 16384 bytes",
+            ParseError::SpliceTooLong => "sh -c script longer than 131072 bytes",
             ParseError::NestedTooDeep => "groups or subshells nested too deeply",
             ParseError::TooLarge => "more than 16384 commands or 8 MiB of nested scripts, or arithmetic too costly to probe",
             ParseError::Ambiguous => "shell syntax that reads two ways depending on context",
+            ParseError::ExtglobCommand => "an extended glob where a command name stands reads differently with extglob on and off; write \"! (cmd)\" with a space, or quote the pattern",
         })
     }
 }
@@ -361,40 +365,4 @@ fn control(op: &OpTok, in_subshell: bool) -> (Terminator, Paren) {
         ")" if in_subshell => (Terminator::End, Paren::Close),
         _ => (Terminator::Semi, Paren::None),
     }
-}
-
-/// The scripts a command runs from its own words, each with the index of the
-/// word holding it, in source order: every `env -S` string, and the script
-/// word of a shell's first `-c` flag.
-fn splice_payloads(command: &Command) -> Vec<(usize, String)> {
-    let mut payloads: Vec<(usize, String)> = command
-        .split_strings()
-        .into_iter()
-        .map(|(index, script)| (index, script.to_string()))
-        .collect();
-    payloads.extend(shell_payload(command).map(|(index, word)| (index, word.value.clone())));
-    payloads.sort_by_key(|(index, _)| *index);
-    payloads
-}
-
-/// The script word of a shell's first `-c` flag (`-c`, `-lc`, `-xc`), with
-/// its index in the command's words.
-fn shell_payload(command: &Command) -> Option<(usize, &Word)> {
-    let effective = command.effective();
-    if !SHELLS.contains(&effective.first()?.command_name()) {
-        return None;
-    }
-    let flag = effective
-        .iter()
-        .skip(1)
-        .position(|word| is_c_flag(&word.value))?;
-    let index = command.words.len() - effective.len() + 1 + flag + 1;
-    command.words.get(index).map(|word| (index, word))
-}
-
-fn is_c_flag(value: &str) -> bool {
-    value
-        .strip_prefix('-')
-        .and_then(|rest| rest.strip_suffix('c'))
-        .is_some_and(|middle| middle.chars().all(|c| c.is_ascii_alphabetic()))
 }
