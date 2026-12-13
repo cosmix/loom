@@ -120,7 +120,7 @@
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 242 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
-| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 193 |
+| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 213 |
 | [plan-web](conventions/plan-web.md) |  | 265 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |

@@ -191,3 +191,23 @@ A main session on opus or fable does not sweep the codebase itself. High-volume 
 ## Codex Implementers Run at Effort High and Never Fix
 
 Codex implementers start at `CODEX_IMPLEMENTER_EFFORT = "high"` (`codex.rs`). `--effort medium` is allowed for a terra unit that is boilerplate or scaffolding, and `xhigh` is for a unit the plan marks algorithmically hard; the stage signal's Codex section, the spawn guard's native-lane refusal, Rule 7 and the plan-writer all say so, and name `gpt-6.3-astra` (like luna) as request-only. The job-sizing numbers in the doctrine describe effort high. Operator rule: debugging and fix work never goes to codex. The operator stated it as "it goes to opus"; the shipped doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).
+
+## Superseded Codex Model Ids
+
+A codex model id of a listed family whose version is not newer than the family's newest
+`CODEX_MODELS` member is read as that member: `resolve_codex_model` (`codex.rs`; `resolve_in`
+takes the list as a parameter for tests). An unknown family, a malformed id and a version newer
+than every listed member stay rejected. Bumping a family's entry in `CODEX_MODELS` therefore
+needs no alias for the id it replaces.
+
+Every entry point resolves before validating and carries the resolved id onward:
+`parse::get_codex_model` (user config read), `codex_model_value`
+(`fs/work_dir/config_sections/allowed.rs`, project config read), `resolve_variant`
+(`user_config/value.rs`: `loom config set`, the config TUI and the dashboard config API store
+the resolved id, and only for a key whose variants list it), `CodexModelParser`
+(`cli/types_pressure.rs`, `--codex-model`), `start_payload`
+(`commands/subagents/native_start.rs`, `loom subagents start --model`) and `resolve_start`
+(`plan_server/pressure/options.rs`, called by the start route before `validate_start`).
+Native worker admission (`native_worker/admission.rs`) stays an exact membership check:
+`start_payload` is the only producer of `WorkerControlPayload::Start`. No config file is
+rewritten; a new entry point that accepts a codex model id calls `resolve_codex_model` too.
