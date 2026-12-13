@@ -52,35 +52,56 @@ pub(super) fn append(path: &Path, row: &serde_json::Value) {
 }
 
 pub(super) fn start(work: &Path, agent_type: &str, agent_id: &str, session: &str) {
+    start_at(
+        work,
+        (agent_type, agent_id, session),
+        "2026-09-14T09:59:00Z",
+    );
+}
+
+fn start_at(work: &Path, (agent_type, agent_id, session): (&str, &str, &str), ts: &str) {
     let row = json!({
         "stage_id": STAGE,
         "loom_session_id": session,
         "parent_session_id": "parent",
         "agent_id": agent_id,
         "agent_type": agent_type,
-        "ts": "2026-09-14T09:59:00Z",
+        "ts": ts,
     });
     append(&ledger_dir(work).join("starts.jsonl"), &row);
 }
 
 pub(super) fn stop(work: &Path, agent_id: &str) {
+    stop_at(work, agent_id, chrono::Utc::now());
+}
+
+/// A stop record of `agent_id` under the parent session `parent`.
+fn stop_row(
+    agent_id: &str,
+    parent: &str,
+    observed_at: chrono::DateTime<chrono::Utc>,
+) -> serde_json::Value {
     let record = LifecycleRecord {
         version: LIFECYCLE_VERSION,
-        event_id: format!("sha256:{agent_id}"),
+        event_id: format!("sha256:{agent_id}:{parent}:{}", observed_at.timestamp()),
         producer: LifecycleProducer::ClaudeSubagentStop,
         identity: WorkerIdentity::ClaudeSubagent {
             stage_id: STAGE.to_string(),
             loom_session_id: SESSION.to_string(),
-            parent_session_id: "parent".to_string(),
+            parent_session_id: parent.to_string(),
             agent_id: agent_id.to_string(),
             agent_type: "loom-software-engineer".to_string(),
             transcript_path: PathBuf::from("transcript.jsonl"),
         },
-        observed_at: chrono::Utc::now(),
+        observed_at,
         state: LifecycleState::Completed,
         evidence: json!({}),
     };
-    let row = serde_json::to_value(record).unwrap();
+    serde_json::to_value(record).unwrap()
+}
+
+fn stop_at(work: &Path, agent_id: &str, observed_at: chrono::DateTime<chrono::Utc>) {
+    let row = stop_row(agent_id, "parent", observed_at);
     append(&ledger_dir(work).join("lifecycle.jsonl"), &row);
 }
 
@@ -460,6 +481,41 @@ fn a_resumed_worker_is_unreturned_again() {
     start_naming(work.path(), "parent", "agent-7", &transcript);
     let resumed = json!({"type": "user", "message": {"content": "continue"}});
     append(&transcript, &resumed);
+
+    assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
+}
+
+/// Claude wakes the same agent id again: a stop recorded before the latest
+/// start belongs to the earlier run, so the woken worker is out.
+#[test]
+fn a_woken_worker_with_an_earlier_stop_is_still_out() {
+    let work = TempDir::new().unwrap();
+    let worker = ("loom-software-engineer", "agent-7", SESSION);
+    start_at(work.path(), worker, "2026-09-14T09:00:00Z");
+    stop_at(
+        work.path(),
+        "agent-7",
+        "2026-09-14T09:30:00Z".parse().unwrap(),
+    );
+    assert!(unreturned(work.path()).is_empty());
+
+    start_at(work.path(), worker, "2026-09-14T10:00:00Z");
+
+    assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
+    stop_at(
+        work.path(),
+        "agent-7",
+        "2026-09-14T10:30:00Z".parse().unwrap(),
+    );
+    assert!(unreturned(work.path()).is_empty());
+}
+
+#[test]
+fn a_stop_under_another_parent_session_does_not_return_the_worker() {
+    let work = TempDir::new().unwrap();
+    start(work.path(), "loom-software-engineer", "agent-7", SESSION);
+    let row = stop_row("agent-7", "other-parent", chrono::Utc::now());
+    append(&ledger_dir(work.path()).join("lifecycle.jsonl"), &row);
 
     assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
 }
