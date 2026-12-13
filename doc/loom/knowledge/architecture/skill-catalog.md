@@ -47,6 +47,11 @@ weakening the "read it in full" instruction.
 
 ### A Second, Independent Exemption Was Needed for the Same Reason
 
+The `worktree-file-guard.sh` exemption (`allow_skill_file`) covers any plain uid-owned single-link file
+under `<root>/<name>/` in `~/.claude/skills` or `~/.claude/loom-skill-catalog`, so a skill's
+`references/` are readable in a worktree; it applies to Read, Glob and Grep only. The read-guard
+line-limit exemption below still covers `SKILL.md` alone.
+
 A catalogued `SKILL.md` is loaded via the **Read tool**, not the Skill tool (the loader's
 `allowed-tools: [Read]`). `loom-hooks/worktree-file-guard.sh` is a separate `PreToolUse` guard on
 Read/Glob/Grep that blocks every path outside the worktree, so inside a worktree stage session

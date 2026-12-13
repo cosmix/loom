@@ -58,7 +58,7 @@ typo becomes a rustdoc warning instead of a permanent lie.
 
 ## The House Style That Gets This Right
 
-the module doc of `commands/context/record_edit.rs` states its own status flatly: consumed by
+the module doc of the record-edit command states its own status flatly: consumed by
 nothing — it is pure input for a consumer that has not been built. Copy that tone.
 A docstring that says "nothing reads this yet" costs one sentence and saves every
 later reader from inferring a wiring that is not there.

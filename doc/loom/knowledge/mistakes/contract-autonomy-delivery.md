@@ -108,6 +108,8 @@
 
 **Prevention:** add new tests in a new child test file declared at the top of the existing test module (`#[path] mod ...`), or at a point no extracted statement spans, and run `loom stage review integrity <stage-id>` after every test edit. Here the file was restored and the tests moved to `reviewer_brief_budget_tests.rs`.
 
+**Fix:** the statement scanner lexes with `verify/lexical`, so an open bracket inside a comment or literal no longer stretches a statement across later tests.
+
 ## Dispute Round Slips: Lost Notices, Superseded Reasons, Self-Cancelling Trials, Stale Reviews
 
 **What happened:** in one run, two disputes judged back to back left one notice, so the next session could not explain a modified frozen file; the first of two accepted disputes was archived as superseded; seven reruns of `loom check --contracts --replacement` each cancelled the previous trial; and an accepted contract replacement made the latest review round stale, costing a third review round and a full gate run.

@@ -28,7 +28,6 @@
 
 ## Gates, Reviews and Contracts
 
-- `commands/verify_timing.rs::round_recorded` uses `unwrap_or(false)`, so one unreadable round file switches off the one-full-check refusal. Fail closed (`--force` remains).
 - `goal_backward/static_gaps.rs::source_absent` duplicates the glob logic of `wiring_v2`; in a v1 plan a bracketed literal source (`[id].tsx`) is wrongly deferred.
 - `choices_validate.rs` checks that `package.json` exists at base but judges the runner from the live file.
 - `VerificationChecks` is built field by field in `complete_pipeline.rs` and `verify_static.rs`; a constructor would remove the copies.

@@ -13,7 +13,12 @@ Code: `loom/src/git/target_guard/` (`mod.rs` verdicts and `accept`, `record.rs` 
 | File                                  | Writer                            | Content                                                                                                                                      |
 | ------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `target-guard.json` (`RECORD_FILE`)   | host loom only                    | per target key (short branch name, a leading `refs/heads/` is stripped by `target_key`): `accepted` tip, current `hold`, `attestation` latch |
-| `target-guard.refs` (`REFS_FILE`)     | rewritten with every record write | `ref <refs/heads/..>` lines naming the refs the hook guards, plus an `allow <prefix>` line (the knowledge prefix)                            |
+| `target-guard.refs` (`REFS_FILE`)     | rewritten with every record write | a header and one `ref <refs/heads/..>` line per guarded ref                                                                                    |
+@@ architecture/target-guard :: Attestation (the Hook)
+<<<
+When the append fails (a sandboxed session cannot write `.loom/`) and `LOOM_SESSION_ID` is set, it refuses the update unless the move fast-forwards and changes only paths under the `allow` prefix (knowledge stages commit to the target from their sandbox). With no session id and no write access it allows the move without a line.
+===
+When the append fails (a sandboxed session cannot write `.loom/`) and `LOOM_SESSION_ID` is set, it refuses the update whatever paths it changes. With no session id and no write access it allows the move without a line.
 | `target-guard.ledger` (`LEDGER_FILE`) | the hook                          | `attest <from> <to> <ref>` when git prepares a move, `abort ...` when git aborts it                                                          |
 
 The files last one plan run. Record writers: `merge_stage` after its own advance (`record_advance`), the evaluation, and `loom target accept`. The daemon creates a missing entry from the current tip at startup (trust on first use, `trust_on_first_use`); `merge_stage` does the same for an operator CLI merge. Loom's own plan commits (`fs/plan_lifecycle/commit.rs`, `attest_plan_commit`) are attested only when every path of the commit's own diff is the plan file's old or new path, `doc/plans/REVIEW-<plan id>.md` or under `doc/loom/knowledge/`; a wider rule would launder a session's edit of another pending plan.
@@ -37,7 +42,7 @@ The latch: `.git/config` is a file deny, so once the operator's own `git config`
 
 - T not a descendant of A: `NotFastForward`.
 - Control paths (`git/merge/control_paths.rs`) in A..T: `ControlPaths`, naming them.
-- Attestation required (mode `Active` or latched): `attestation_gap` walks the ledger chain from A to T; a gap whose diff leaves `doc/loom/knowledge/` is `Unattested` (at most `MAX_GAP_PATHS` = 20 paths named). The walk runs at most 2*steps+2 iterations, drops `from == to` entries (host `git gc`/`pack-refs` writes them), never revisits a tip, and `gap_end` finds candidate ledger `from` values with one `git rev-list --ancestry-path A..T`. When the walk starts at A or a descendant it reports the unrestricted gap, else the forward-only gap: a gap behind A is the reset-and-undo signature that charges accepted commits.
+- Attestation required (mode `Active` or latched): `attestation_gap` walks the ledger chain from A to T; a gap whose `rev-list from..end` names any commit is `Unattested`, whatever it changes (at most `MAX_GAP_PATHS` = 20 paths named). The walk runs at most 2*steps+2 iterations, drops `from == to` entries (host `git gc`/`pack-refs` writes them), never revisits a tip, and `gap_end` finds candidate ledger `from` values with one `git rev-list --ancestry-path A..T`. When the walk starts at A or a descendant it reports the unrestricted gap, else the forward-only gap: a gap behind A is the reset-and-undo signature that charges accepted commits.
 - A `refs/heads/loom/*` commit-typed ref (listed with `%(objecttype)`) carrying commits in T not in A: `StageWork`. This is the main signal when attestation is off.
 - No reasons: accepted silently, the record advances.
 
@@ -61,16 +66,14 @@ Ledger lines are untrusted-format input: ids that are not 40 or 64 lowercase hex
 
 - The record, refs and ledger sit in `.loom/`, write-denied to every session; the hook, `core.hooksPath` and `.git/config` sit in `.git`, denied as files (see the latch).
 - Loom's git ignores replace refs, grafts and the commit-graph ([Sandbox gaps](../concerns/sandbox-and-confinement-gaps.md), "Session-Planted Replace Refs and Grafts"). Every one of loom's guard git calls runs through `crate::git::runner`.
-- What stays open is in [Hardening concerns, G2](../concerns/agent-rule-bending-hardening.md): a crafted knowledge-only commit, an attestation-off repository, other refs and objects, a TOCTOU after an accept, and the residuals listed there.
+- What stays open is in [Hardening concerns, G2](../concerns/agent-rule-bending-hardening.md): an attestation-off repository, other refs and objects, a TOCTOU after an accept, and the residuals listed there.
 - Test fixtures: `git/target_guard/test_support.rs` (`cfg(test)`, `pub(crate)`) and `loom/tests/target_ref_hook_support/mod.rs` (shared by the hook test files through `#[path]`).
 
 ## Residuals
 
 What the guard does not close. The wider surface (other refs, objects, `R`'s index, `HEAD` and `MERGE_HEAD`, a planted `commondir`, host-side git, daemon-owned commits) is G2 in [Agent Rule-Bending Hardening](../concerns/agent-rule-bending-hardening.md).
 
-- **Knowledge-stage exception.** An agent can land a crafted commit that touches only `doc/loom/knowledge/**`: the hook and the evaluation let knowledge-only fast-forwards through, because knowledge stages commit to the target from their sandbox.
 - **Attestation off.** Where `core.hooksPath` keeps loom's hook out (a tracked or husky-style hooks directory), a crafted fast-forward with no control path and no `loom/*` commits passes, as in any design without a trusted author signal. A record that started with attestation on keeps requiring it until an accept, but the latch rises only during an evaluation: an operator who unsets `core.hooksPath` mid-run and a session that re-sets it before any move leave it false.
-- **Net-diff blindness.** In `Active` mode a session can complete its stage at commit C, push D (a revert of C) or a same-tree merge of C onto the target, and repoint its own `loom/<id>` to the accepted tip. The net diff is empty, so the hook's `knowledge_only` test and the evaluation's gap check pass, and the settle marks the stage merged with none of its work landed. Nothing unreviewed lands; work is silently dropped. Closing it needs a per-commit path check over A..T instead of the net diff, a design change.
 - **Restore resets the ref only.** The rejected commits stay in the object store; a stage agent can merge or re-author them into its own branch, which reaches the target only through `merge_stage`'s gate and the stage's review.
 - **Timing.** Between a move and the next tick (up to 5 s) anything reading the target sees the moved tip. A resolver already running when a hold starts may merge the held tip into its stage branch. Object replacement after an accept is a time-of-check window.
 - **Operator commands use the live ref.** `loom worktree remove` and `--assume-merged` mark a stage merged by ancestry against the live ref.
@@ -88,7 +91,6 @@ Open findings the plan's reviewers left, none a security gap beyond the residual
 - `record_merge` (`git/merge/mod.rs`) only warns when `record_advance` fails, so loom's own merge commit is evaluated against the old accepted tip next tick and can raise a `StageWork` or `ControlPaths` hold on loom's own merge; one retry or a louder message is open.
 - A contended-lock hold is not announced, but `record_merge_block` (`merge_handler/auto_merge_outcome.rs`) persists and prints it, so a CLI merge between `update-ref` and `record_advance` can make a concurrent daemon auto-merge record a false `MergeBlocked` for one tick. Skipping the tick without persisting is open.
 - `fmt_target_held` (`git/merge/tree.rs`) says the record could not be read for any empty `accepted`; `error_hold` also leaves it empty when the record is readable with no entry and the check failed for another reason.
-- The hook's `core.quotePath=true` makes it refuse a knowledge-only move whose paths are non-ASCII (fail closed: a knowledge-stage commit of such a file is refused).
 - The greedy "latest in ledger order" step choice in `evaluate.rs` can dead-end at a gap where an earlier forward step would clear: a false hold, never an unsound clear.
 - `stage_work` keeps only `commit`-typed `loom/*` refs, so an annotated-tag-typed one is skipped; `changed_paths` passes revisions without `--`, so a committed file named like a ref fails closed.
 - `loom repair`'s hook check is marker-only (`commands/repair/hooks.rs`): a non-executable or stale loom hook reads healthy while `attestation_mode` reports it off; using the installer's `UpToDate`/`Installed` judgement would agree.
@@ -119,6 +121,7 @@ Each guard behavior has a test that goes red when the behavior is mutated (the i
 - An agent fast-forward to its own branch is not marked merged (`agent_fast_forward_to_own_branch_is_not_marked_merged`).
 - A sandboxed session's update of the target is refused (`sandboxed_session_update_of_the_target_is_refused`); `tests_confinement_target` (`orchestrator/terminal/launch/`) runs probe 1 under srt, requiring the hook's refusal text on stderr besides a non-zero exit and an unchanged tip, and probe 2 as the control (same move with `core.hooksPath=/dev/null`, which succeeds).
 - A replace ref and a graft do not hide an unattested change (`replace_ref_does_not_hide_an_unattested_change`).
+- A knowledge-only unattested gap and an unattested revert pair hold the target; an attested pair is clear (`tests/target_guard_gap_contracts.rs`, `tests/target_guard_contracts.rs`).
 - New stage worktrees start at the accepted tip while held (`resolve_worktree_starts_at_the_accepted_tip_while_held`).
 - A conflicted stage gets no resolver while held (`a_conflicted_stage_gets_no_resolver_while_held`, using a `MergeConflict` stage with a missing branch so the held check is the only difference).
 - An attestation downgrade still holds an unattested move (`attestation_downgrade_still_holds_an_unattested_move`).

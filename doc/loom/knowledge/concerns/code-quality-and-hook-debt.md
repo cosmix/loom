@@ -23,9 +23,9 @@ The shared no-verify doctrine is pinned across signals, `loom-hooks/_subagent-pr
 ## Hook responsibility boundaries and file sizes
 
 The Bash command guards are built into the binary
-([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). `loom-hooks/credential-guard.sh` exceeds 400 lines. Refactor by responsibility while preserving shell sourcing order and hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) and
-`loom_git_targets_scratch_only` with its helpers (`_git-command.sh`) have no caller left in
-`loom-hooks/*.sh` since their guards moved into the binary.
+([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). `loom-hooks/credential-guard.sh` exceeds 400 lines. Refactor by responsibility while preserving shell sourcing order and hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) has no caller left in `loom-hooks/*.sh`, and in
+`_worktree_policy.sh` neither do `loom_policy_git_tokens`, `loom_policy_git_fallback` and their helpers;
+two `_parser_scan.sh` helpers are reached only from `tests/common-token-helpers.sh`.
 
 `loom/src/fs/permissions/constants.rs` embeds hook sources and lists `LOOM_HOOKS`; the hook configuration builder registers invoked hooks, and asset tests check installed inventory. `install.sh` invokes the binary asset installer and has no duplicated `all_hooks` arrays. Add a new embedded helper to the inventory, and register it as an event hook only if it is invoked directly.
 
@@ -74,8 +74,6 @@ app::TuiApp` (`commands/status/ui/tui/mod.rs`, used only by `run_tui` in the sam
 
 Reviewer suggestions the plan left unimplemented:
 
-- `commit-guard.sh` (`remind_memory_usage`) and `learning-validator.sh` (`check_memory_usage`) can disagree for one stage: the first guards the stage id only against empty and `/` and counts a journal of more than 10 lines as entries, the second uses a character whitelist and looks for a `###` entry. Both are advisory and read-only, and the 10-line threshold equals at least one entry only while the journal header (`fs/memory/storage.rs::journal_header`) stays 8 or more lines. Align the guards if either becomes blocking.
-- The post-commit box (`remind_memory_capture` in `post-tool-use.sh`) opens with "Record what this work taught you" and only its last line tells a knowledge-distill stage otherwise. A stage-type check would make the box say one thing per stage, if the hook can obtain the stage type.
 - `fs/memory/parser.rs::parse_journal` keeps a `## Summary` branch that no code writes. The no-backward-compatibility rule argues for deleting it.
 - `orchestrator/signals/tests_doctrine_commands.rs` scans the signal templates and skills but not `README.md`, `agents/*.md` or `loom-hooks/_subagent-preamble.txt`, which also teach loom commands.
 - `fs/plan_lifecycle.rs::archive_run_state_before_done` repeats `archive_state_dir`'s two-line plan-id lookup because it already holds a `WorkDir` and an explicit main root; take a plan-id helper from `fs/memory/archive.rs` if a third caller appears. `archive_state_dir` has no direct test for its derived plan id and main root: the clean and init tests only check that an archive appears, so an archive named `default-<ts>` would pass them.
@@ -124,8 +122,7 @@ Reviewer suggestions and findings the plan left unimplemented, with no fix in th
 
 **Hooks**
 
-- **The large-output notice may never reach the model.** `_loom_bash_output_notice` in `loom-hooks/post-tool-use.sh` prints its notice on stderr and exits 0. Claude Code passes a hook's stderr to the model only on exit 2, so the notice reaches only the transcript. The fix shape is the stdout `additionalContext` JSON channel that `_loom_main_edit_advisory` uses ([hook-system.md](../architecture/hook-system.md)). The notice text already matches Rule 14 (log with `2>&1; echo "exit=$?"`, read failures with `rg -n`, no `tail`), and `loom-hooks/tests/post-tool-use-large-output-notice.sh` pins that wording.
-- **`post-tool-use.sh` is close to 400 lines (Rule 17).** A large addition moves `_loom_main_edit_advisory` into a sourced helper, as `_read_ledger.sh` was split for size; a new embedded helper costs the four hook-registration surfaces (`fs/permissions/constants.rs`, the hook configuration builder, the asset tests, `install.sh`).
+- **`post-tool-use.sh` size (Rule 17).** A large addition that would pass 400 lines moves `_loom_main_edit_advisory` into a sourced helper, as `_read_ledger.sh` was split for size; a new embedded helper costs the four hook-registration surfaces (`fs/permissions/constants.rs`, the hook configuration builder, the asset tests, `install.sh`).
 - **The advisory's tally is heavier than it needs to be.** It runs three `jq` processes per edit call (agent id, file path, line count), computes the ledger path twice and re-extracts the edited path that the EDIT RECORDING block already extracts. One `jq` call and a shared ledger-path helper would cut the hot-path cost; the recording block needs the `loom` binary and the tally must not, so the extractor cannot simply be shared.
 - **Worktree containment is a lexical prefix test.** A symlinked spelling of the worktree never tallies, unlike `is_within` in `worktree-file-guard.sh`, which canonicalizes with `pwd -P`. Risk is low because `terminal/launch/wrapper.rs` canonicalizes `LOOM_WORKTREE_PATH`.
 - **The `warned` check and the `warned` append are not locked.** Two parallel main-agent edit calls that both cross the limit can each print the advisory once. Rare duplicate, no data loss.
@@ -159,9 +156,9 @@ A worker whose one narrow check is a lib filter never runs `tests/maintainabilit
 
 State after the hook-guards work; the guard behaviour itself is in [Hook System](../architecture/hook-system.md#what-each-changed-guard-decides).
 
-- **Blocks the ledger does not record.** `commit-guard.sh`, `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, and `stage-terminal-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
+- **Blocks the ledger does not record.** `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, and `stage-terminal-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
 - **A `.git` gitfile in a scratch repository retargets plain git** just as in-worktree git shares refs. The scratch exemption reads repository state at hook time and rejects words naming a `.git` component, but a script or git hook the command runs can still reach elsewhere. The exemption is best-effort; the capsule stays the write boundary. A redirected git segment (`git commit -qm x 2>&1 | tail -3`) never gets the exemption, so a subagent hits a block there.
-- **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it. In `_containment.sh`, `~` expands to the hook's `HOME`, and a git global-option scan in `_worktree_policy.sh` and `_git-command.sh` stops at an unlisted option that takes a separate value, hiding a following `-C`.
+- **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it. In `_containment.sh`, `~` expands to the hook's `HOME`, and a git global-option scan in `_worktree_policy.sh` stops at an unlisted option that takes a separate value, hiding a following `-C`.
 - **`subagent-verify-guard` gap.** `tsc --noEmit false` is read as tsc with file argument `false` and passes although tsc emits the whole project; only `tsc --noEmit false -p .` is pinned as blocked. `-p`/`--package` counts as scoped (`hooks/guard/verify/matchers/mod.rs::scoped`), so in a one-package project the main agent can run the whole suite through it.
 - **`spawn-guard.sh` header is stale.** It says Claude Code discards an `updatedInput` that carries no `permissionDecision`; Claude Code 2.1.319 no longer does.
 - **Test and portability gaps.**
@@ -223,6 +220,10 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 - The design record for the chat background line (`ui/DESIGN.md`, Chat) was not in this tree to
   check against the widened `waitsOnBackground` condition; compare it when the file is next edited.
 
+- The poll guard's repeat-poll and repeat-watch blocks need `[hooks] deny_enabled = true` (off by default), so they only warn; removing a name from `PRE_TOOL_HOOKS` also drops it from `guard_names()`, so installed rows of it are no longer recognised as loom's.
+- Codex 0.177 app-server writes several sqlite files, `tmp/arg0-macos`, `skills/`, `shell_snapshots/` and `installation_id` under `CODEX_HOME` at start and calls `CFPreferencesAppSynchronize`, which under Seatbelt needs the `cfprefsd` mach name and `ipc-posix-shm-read*` rules (`seatbelt_profile.rs`); `sandbox-exec` denials are not in `log show`, so bisect with the ignored probe test.
+- Regenerating `web/src/api/fixtures/config.json` needs an absolute in-worktree `REGEN_FIXTURE` path (a `../` path is refused), fails by design on the first run, and then runs again without the variable after `oxfmt`.
+
 ## The Retry Silence Report Mirrors `MAX_STALL_RECOVERIES`
 
 `commands/stage/skip_retry_silence.rs` imports `MAX_STALL_RECOVERIES` from the orchestrator, but derives the escalation threshold by probing `never_worked::is_escalation`, because `STALL_ESCALATION_MULTIPLIER` is private to `orchestrator/monitor/stall_line.rs`. A change to that multiplier changes the retry report without a failing test.
@@ -237,6 +238,11 @@ Two mistakes recurred across plans, so they get a mechanical guard proposal inst
 
 - **Editing the tree while `loom-code-reviewer` runs** ([first record](../mistakes/planner-follow-ups-delivery.md#editing-a-file-while-the-code-reviewer-ran-skipped-its-round), again in `open-github-issues`: four reviewers each ended as `review_harvest_failed.worktree_changed`, no round was recorded, and the findings had to be carried into the fix brief by hand; again in the gate-pass-reuse plan, where the writer was a functional test worker). The review hook binds a round to the tree fingerprint at spawn. Proposal: a PreToolUse guard that refuses `Edit` and `Write` while a `loom-code-reviewer` of the stage has not returned, and refuses a reviewer spawn while a writing worker is out, naming the outstanding agent; `loom check` failures are fixed before spawning.
 - **A Bash command whose text holds both `stage` and `complete` is refused as an unpinned completion** ([first record](../mistakes/codex-worker-briefing.md#verification-loops-hid-the-tool-they-called), again twice in `open-github-issues`: a Python heredoc mentioning `completed_stages`, an inline script mentioning `stageCounts(record).completed`, and an edit script about plan completion; twice in the gate-pass-reuse plan: probe source in a heredoc and a script that quoted the command while distilling). The text scan in the `loom-control-complete` guard cannot tell prose from a command. Proposal: scan only the command's first word and arguments for the exact `loom stage complete` shape, never heredoc bodies or quoted script text. Until then read file ranges with the Read tool, and write edit scripts with the Write tool to the scratch directory before running them.
+
+- **Briefs name commands the subagent guard refuses** (recurrence of [codex-worker-briefing](../mistakes/codex-worker-briefing.md#briefs-named-project-wide-commands-the-subagent-guard-blocks-and-the-wrong-edition-2026-12-02)): `cargo fmt --all`, `cargo check` or `fmt` with `--manifest-path`, and chains of lint and format. Proposal: have `loom plan verify` scan worker briefs for commands the guard would refuse; until then a brief asks for `rustfmt --edition 2021 <files>` plus separate build and scoped test calls, and leaves project-wide lint to the main agent.
+- **Native Codex units cannot create a here-document temp file** in some stages (`operation not permitted`), so a brief that needs a scratch script produces no edits (seen in three stages). Proposal: probe `TMPDIR` writability before admitting a unit; until then brief Codex with direct file edits.
+- **`loom stage verdict` refused with "mismatched Claude evidence: no exact SubagentStart row"** although every worker had handed back, twice; the refusal tells the session to end its turn so the daemon replaces it. Cause not traced.
+- `loom stage review status | head` panics with "failed printing to stdout: Broken pipe".
 
 ## Efficiency-Plan Debt: Hook File Size, Unwired False Positives, Baseline Pressure
 
@@ -270,7 +276,6 @@ Unfixed review suggestions on `loom/src/hooks/guard/` and `loom/src/parser/shell
 
 - Substitutions in an unquoted heredoc body run in bash and no guard parses them (`shell_lex/command.rs`).
 - Newlines after `[[`, `&&` and `||` inside `[[ .. ]]` are legal bash; ending the conditional there turns a later `<` or `>` into a redirection (`shell_lex/syntax.rs`).
-- An unquoted heredoc terminator split by backslash-newline ends the body in bash and not here (`shell_lex/heredoc.rs`), and `$\<newline>` is not joined (`shell_lex/expand.rs`).
 - Inside `$(..)` the `[[ $c =~ ^(a|b)$ ]]` alternation yields `a` and `b` as commands, which `subagent-verify-guard` may block; marking commands found inside a conditional would let guards skip them.
 - `eval \git commit` or `eval g''it commit` passes the isolation-bypass check because the match is on raw words (`git/commit_filter/mod.rs`); matching on word values and refusing `eval` with expanding arguments would close it.
 - `git-add-guard` matches only exact `--all` and `-A` bundles; git also accepts `--al`, `--no-ignore-removal`, and `./` is not treated like `.` (`git/git_add.rs`).
@@ -281,7 +286,13 @@ Unfixed review suggestions on `loom/src/hooks/guard/` and `loom/src/parser/shell
 
 - `if !(cmd); then` is refused as ambiguous although extglob is off by default; the message should suggest `! (cmd)`.
 - `$'..'` inside `"${..}"` is refused even without a backslash (`shell_lex/expand.rs`).
-- The advisory guards (`poll-guard`, `prefer-modern-tools`, `subagent-verify-guard`) block on a lexer refusal; mapping `Unparsed` to allow for them is an open choice.
+- A lexer refusal blocks only a `Blocking` guard whose needles the command names (`guard/registry/interest.rs`, `entry.rs::refuse_unparsed`); `worktree-isolation`, `poll-guard`, `prefer-modern-tools` and `graph-answer` allow an unparsed command.
+- `sh -c` and `env -S` scripts parse up to 4 levels and 131072 bytes (`parser/shell_lex/parse.rs`); past that the script is refused.
+- `echo "${PATH//:/$'\n'}"` and `echo "${x//'$('/')'}"` are refused as ambiguous, and a heredoc body in a process substitution holding only `$HOME` or `(x)` is refused although bash runs it (`shell_lex/{expand,quoted,heredoc}.rs`); a multi-line `<(..)` or `$(..)` holding a `case` pattern without `(` is refused, which bash 4+ accepts (`shell_lex/{syntax,bash32}.rs`).
+- A quoted array subscript `a['$(cmd)']=1`, bash 5.3 `${ cmd; }`, and an escaped substitution inside arithmetic (`$(( a[\$(cmd)] ))`) are not reported (`shell_lex/expand.rs`).
+- A glob passed to a wrapper as the command (`exec @(echo) x`, `command !(x) y`, `exec g?t`) parses as an argument; `ParseError::ExtglobCommand` covers only a glob in command position.
+- `control_subagents/detect.rs` needs `loom` in the raw text on the unparsed path while the parsed path blocks a relative binary of any name.
+- The `bash_differential_tests.rs` `agrees` helper passes when bash prints nothing, and only bash 3.2 behaviour was confirmed locally; CI's bash 5 has not been compared on the `#` inside `<(` cases.
 
 **Hardening and tests**
 
@@ -340,6 +351,8 @@ The PreToolUse control hook rejects a Bash heredoc whose quoted text only resemb
 `loom-control-complete/not-pinned`), for example a script carrying prose about that command. Work around it by writing
 the script with a file tool; the fix is to strip heredoc bodies before matching
 ([hook content stripping](../patterns/hook-content-stripping.md)).
+
+It recurs with any heredoc or multi-line script whose text names stage completion or control files; write such files with the file tools.
 
 ## The Pre-Commit Maintainability Gate Reads the Working Tree
 

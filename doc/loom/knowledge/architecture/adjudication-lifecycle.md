@@ -103,7 +103,8 @@ Each request may name several ids, so one retire-and-respawn covers a whole revi
 plus `evidence_rounds` and `amendments_applied` live in one `#[serde(flatten)]` struct
 (`models/stage/dispute_budgets.rs`, `stage.tally`), which keeps the on-disk YAML keys unchanged and keeps the
 `Stage::default` literal (`models/stage/defaults.rs`) small; `dispute_count` stays a top-level
-field because 35 files read it. Each counter allows `MAX_DISPUTES_PER_KIND` (3); exhaustion goes to
+field because 35 files read it. Each counter allows `MAX_DISPUTES_PER_KIND` (3) and all agent filings
+together `MAX_DISPUTES_PER_STAGE` (6), both since the last approval; exhaustion goes to
 `NeedsHumanReview`. The handler is `stage_service/dispute_kinds.rs` (`Request::FileDispute`, reached through
 `daemon/server/stage_control.rs`, which calls `stage_service::handle_file_dispute_for_session`); it checks every id against what loom itself holds (an open or carried finding, a
 frozen contract, a current integrity event, a failure in `reviews/<stage>/impact-observed.json`) before spending, and

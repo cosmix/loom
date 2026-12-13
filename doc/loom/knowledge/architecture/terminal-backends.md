@@ -29,11 +29,10 @@ The shared identity service gives tmux, headless and daemon integrations the sam
 ## Spawn Path and the Silent-Failure Guard
 
 `spawn_in_tmux` cannot trust `new-session`'s exit code — tmux can print an error to stderr and still
-exit 0. Two checks follow the spawn:
+exit 0. `terminal/tmux/spawn_check.rs` therefore succeeds a spawn only on both:
 
-1. `evaluate_new_session(socket, status_success, stderr)` — a **pure** decision fn (no tmux, no
-   filesystem) so the rule is unit-testable; it treats any stderr with exit 0 as failure.
-2. an authoritative `tmux has-session` probe against the socket.
+1. `evaluate_new_session` — `new-session` exit 0 (stderr only explains a failure and never decides).
+2. `confirm_session` — an authoritative `tmux has-session -t =<name>` probe against the socket.
 
 Every error path _after_ the server may exist routes through teardown — killing the socket server and
 calling `launch::cleanup_stage_files` to drop the PID/wrapper files — before returning `Err`. Skipping

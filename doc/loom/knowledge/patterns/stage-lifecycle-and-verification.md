@@ -90,7 +90,7 @@ Every field group on `Session` that represents a runtime resource identity requi
 
 ## Goal-Backward Verification Pattern
 
-Four verification layers: **Artifacts** (files must exist, stub detection blocks TODO/FIXME/unimplemented\!/todo\!/pass/raise NotImplementedError). **Wiring** (grep patterns verify code connections). **Wiring Tests** (runtime commands with success criteria). **Dead Code Check** (command + fail/ignore patterns).
+Four verification layers: **Artifacts** (files must exist; stub detection rejects a `TODO`/`FIXME` comment marker and a per-language placeholder body in code position, such as `todo!()`, `pass` or `raise NotImplementedError`; a marker word in a literal or identifier does not count, and a file type with no scanner is not checked). **Wiring** (grep patterns verify code connections). **Wiring Tests** (runtime commands with success criteria). **Dead Code Check** (command + fail/ignore patterns).
 
 **Truths is NOT a layer here.** It is part of the acceptance field as `AcceptanceCriterion::Extended(TruthCheck)`, not a standalone goal-backward layer. Required for `stage_type: standard` and `integration-verify` — must have acceptance OR goal-backward checks.
 

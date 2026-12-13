@@ -90,8 +90,8 @@ Stop 5 has no mechanical check, stop 6 only an advisory, and stop 2 has no pinni
 
 ### G1 — Commits are policed by text matching rather than by who can commit
 
-`commit-filter`, `commit-guard.sh`, `git-add-guard` and the installed pre-commit hook all
-police who commits and which paths get staged. All four are class 2: text matching, best effort by
+`commit-filter`, `git-add-guard` and the installed pre-commit hook all
+police who commits and which paths get staged. All three are class 2: text matching, best effort by
 their own headers.
 
 Commits are daemon-owned ([Daemon-Owned Commits](../architecture/daemon-owned-commits.md)). A
@@ -108,8 +108,10 @@ git's `lstat` and `open`.
 What stays class 2: `commit-filter` blocks a direct `git commit` in a stage session
 (`runs_commit`), and the relay mode comes from the session's own environment, so a session
 that unsets `LOOM_HOOK_CONTEXT` and `LOOM_SCRATCH_DIR` sends `loom stage commit` down
-`commit_in_process` with its own privileges. It still cannot sign there, so the daemon-owned
-commit is doctrine plus a best-effort hook, not a boundary.
+`commit_in_process` with its own privileges. That path refuses a session id without a scratch
+directory and needs a readable `user.token`, which no session can read
+([Daemon-Owned Commits](../architecture/daemon-owned-commits.md)). It still cannot sign there, so
+the daemon-owned commit is doctrine plus a best-effort hook, not a boundary.
 
 ### G2 — The git common directory's refs and objects are not denied
 
@@ -135,7 +137,7 @@ commit is doctrine plus a best-effort hook, not a boundary.
   ([Target Guard](../architecture/target-guard.md)). Loom's own git ignores session-planted replace
   refs, grafts and commit-graphs ([Sandbox gaps](sandbox-and-confinement-gaps.md)).
 - **Still open:** sibling branches, tags and other refs; objects; `R`'s index, `HEAD` and
-  `MERGE_HEAD`; a planted `commondir`; host-side git following `T/.git` (below); the residuals of
+  `MERGE_HEAD`; the residuals of
   the sibling-directory denies ([Sandbox and Confinement Gaps](sandbox-and-confinement-gaps.md),
   "Residuals of the Sibling Administrative Directory Denies"). The guard's own residuals:
   [Target Guard, Residuals](../architecture/target-guard.md).
@@ -146,24 +148,11 @@ commit is doctrine plus a best-effort hook, not a boundary.
   resolver runs `git merge --no-commit --no-ff` in its worktree, so `refs/` and `objects/` stay
   writable. Ref denies are unmeasured: whether a `refs/` deny holds under the current grant, and
   what it does to the daemon's own `update-ref`, has not been tried.
-- **Host-side git follows the agent's pointer.** A rewritten `T/.git` naming a directory whose
-  config defines a clean filter makes a host `git status` in `T` run it
-  (`verify/contracts/test_support.rs::plant_foreign_git_dir`); `git/runner.rs` disables hooks and
-  `core.fsmonitor`, not filters, and the shell hooks run bare git. Discovering callers:
-  `monitor/parked.rs`, `handoff/session_content.rs`, `verify/before_after.rs`,
-  `merge_lifecycle/containment.rs`, `git/cleanup/removal.rs`, `git/cleanup/worktree.rs`,
-  `git/merge/in_progress.rs`, and `verify/impact_tests.rs` `check()`, which reaches git through
-  `checkout_git` (`verify/review/observer.rs`). `checkout_git` pins git to a stage worktree's
-  registered git directory; for any other directory it discovers git as the `.git` there directs.
-  Hooks `commit-guard.sh` and `stage-terminal-guard.sh` run bare git
-  (`poll-guard`, `no-preexisting-failures.sh` and `_progress-classification.sh` run no git).
-- **A planted `commondir` in `R/.git`** redirects every discovery-based git call in `R`;
-  `GIT_COMMON_DIR` stops it, `GIT_DIR` alone does not. Checkout-rooted sessions (knowledge stages,
-  merge resolution, an adjudicator in `R`) can plant it.
+- **Host-side git is routed by the filesystem** (`git/worktree/routing.rs::host_route`, used by every runner call and `WorktreeGit::discovered`): a stage worktree is pinned to its registered administrative directory, the operator checkout is pinned in place to its captured identity (a planted `commondir` is refused), and any other directory is discovered. The runner neutralises program-naming config keys (`git/runner/defaults.rs`, `GIT_ALLOW_PROTOCOL=file`). Not pinned: a checkout with no captured identity, and `user_git` in a stage worktree, which is the session's own CLI. Operator-global filter, merge and diff drivers still fire on session content that a session-written `.gitattributes` selects, the operator's own git in a tampered checkout is not covered, and Linux single-file denies detach when host git renames `config`, `packed-refs`, `HEAD` or `index`.
 
 **Fix direction for the rest:** not planned: measuring a `refs/` deny, narrowing the
 common-directory grant to what `git add` and a merge resolver need once a `refs/` deny is
-measured, pinning host-side git, verifying checkout-rooted sessions' effect on `R/.git`, with the authoritative merge gate kept fail-closed.
+measured, verifying checkout-rooted sessions' effect on `R/.git`, with the authoritative merge gate kept fail-closed.
 
 ## Gaps Found (continued): G3
 
@@ -290,29 +279,26 @@ The doctrine is BLOCK-F (`orchestrator/signals/helpers.rs::STAGE_EXIT_RULES`, by
 
 ### G8 — Nothing enforces the knowledge write channel
 
-**State.** No hook polices writes to `doc/loom/knowledge/` in a stage. `loom-hooks/worktree-file-guard.sh` checks only paths outside the worktree and shared state, and `loom-hooks/tests/worktree-file-guard-scratchpad.sh` asserts that Write and Edit under the directory are allowed. `sandbox/config.rs::apply_knowledge_write_grant` adds `doc/loom/knowledge/**` to every merged config's `allow_write` and strips it from `deny_write`, because `loom knowledge update` is an ordinary child of the sandboxed shell ([Knowledge Write Channel](../mistakes/knowledge-write-channel.md)). File tools and any process the agent starts (`python -c`, `sed -i`, a heredoc) write the same bytes as the CLI. The rule in CLAUDE.md Rule 12 and AGENTS.md is the only guard in a stage. The planner session guard (`plan_session/guard/mod.rs`) denies file tools on the directory, not Bash.
+**State.** Only knowledge and knowledge-distill stage sessions and merge sessions may write the
+knowledge directory (`sandbox/config.rs::knowledge_access`); every other capsule denies it, and
+completion rejects a standard or integration-verify diff that touches it
+(`verify/completion/knowledge.rs`). Stage agents record corrections with `loom memory`.
 
-**What a bypass costs.** The CLI's write path regenerates `INDEX.md`, handles headings and fences,
-and keeps the index under its `OversizedIndex` budget. A search of `verify/` and `commands/stage/`
-found no completion-time knowledge check, so a stale index or a doubled heading merges unnoticed.
-Those invariants are the value at stake; the channel adds nothing apart from them.
+**Residuals.**
 
-**A contradicted justification.** `plan/schema/validation/sandbox_rules.rs::warn_ignored_knowledge_denies` says
-"every stage records knowledge through `loom knowledge update`". Rule 12 has standard stages record
-`stale-knowledge:` memories and never run `loom knowledge update`. Unverified: whether any
-standard-stage path (the memory spool drain, an index refresh) writes the directory.
-
-**Fix direction (not planned):**
-
-1. Gate the result: for a stage whose diff touches `doc/loom/knowledge/`, run `loom knowledge check`
-   and an index-freshness comparison (regenerate in memory, compare to disk) at completion, outside
-   agent control. Then the write route stops mattering.
-2. Scope `apply_knowledge_write_grant` to Knowledge and KnowledgeDistill stages and deny the
-   directory to the rest, once the unverified item above is checked. Spell the deny as a directory
-   path (write globs are skipped on Linux, G2) and add a probe with matched controls (G3).
-3. Add an exact-once `loom knowledge edit <topic> --old <text> --new <text>` verb, which removes the
-   shell-transform recipe for most surgical fixes.
-4. No Bash-side text matcher: that class loses to `python -c`.
+- In a knowledge or knowledge-distill stage, file tools and any process the agent starts write the
+  same bytes as the CLI ([Knowledge Write Channel](../mistakes/knowledge-write-channel.md)), so
+  `INDEX.md` regeneration and heading handling can be bypassed; the knowledge check in the stage's
+  acceptance criteria is what catches it.
+- A native Codex worker is not bound by the Claude capsule and can write the directory; the
+  completion rejection is the barrier there.
+- The completion check diffs the merge base against the working tree, so a committed knowledge
+  change undone only in the working tree passes while the branch still carries it.
+- `knowledge_dir` resolves the docs root from the stage worktree and also guards the main checkout's
+  directory; a branch that deletes a custom-root knowledge tree without a `docs.root` preference
+  can re-resolve to `doc`.
+- The planner session guard (`plan_session/guard/mod.rs`) denies file tools on the directory, not
+  Bash.
 
 ## Sibling Directory Denies: Residuals
 

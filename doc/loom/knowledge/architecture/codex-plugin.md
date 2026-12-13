@@ -50,7 +50,7 @@ Wrapper contract (all from the plugin's agents/codex-rescue.md):
 The Stop gate is **OPT-IN**: `main()` returns early unless `config.stopReviewGate` is set
 (`stop-review-gate-hook.mjs:154-156`; `defaultState()` sets it `false`), and
 `STOP_REVIEW_TIMEOUT_MS = 15 * 60 * 1000`. When it does run and fails it emits
-`{"decision":"block", ...}`. loom also binds Stop via `commit-guard.sh` — **both run**.
+`{"decision":"block", ...}`. loom also binds Claude Stop, via `loom-relay-stop.sh` — **both run**.
 
 Those are the external Claude plugin's hooks. Loom separately installs a Codex-native subset under
 `~/.codex/hooks/loom/`; see [Hook System](hook-system.md#codex-native-subset).

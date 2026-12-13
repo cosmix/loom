@@ -135,8 +135,10 @@ allowlist so it reads the operator's global git configuration.
 The `commit-filter` guard blocks `git commit` in a stage session from the parsed command
 (`hooks/guard/paths/git_target/command.rs::runs_commit`). `RelayMode` comes from the session's env
 (`LOOM_HOOK_CONTEXT`, `LOOM_SCRATCH_DIR`), so a session that unsets them sends `loom stage commit`
-down `commit_in_process` with its own privileges: it still cannot sign, so the daemon-owned commit is
-doctrine plus a best-effort hook, not a boundary.
+down the in-process path. That path is gated (`commands/stage/commit.rs::commit_with`): a session with a
+session id and no scratch directory is refused (`NoScratch`), and the in-process commit needs a readable
+`.loom/work/user.token`, which no session can read. A session still cannot sign, and the hook is
+best-effort: see the residuals in [target-guard](target-guard.md).
 
 ## Known limits
 

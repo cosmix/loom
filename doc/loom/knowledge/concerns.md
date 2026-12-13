@@ -217,7 +217,7 @@ Symlink, FIFO and size-cap gaps in writers the consolidation left alone, remaini
 
 ## Review Remediation Follow-Ups
 
-Reviewer suggestions the November 2026 remediation plan left open (merge quarantine, returned planner input, dashboard and runtime, orchestration, tokens, hooks and CI, web sockets and drafts, contract tooling, knowledge and graph) and the findings it left out, each with its reason. → [Review Remediation Follow-Ups](concerns/review-remediation-followups.md)
+Reviewer suggestions the November 2026 remediation plan left open (merge quarantine, returned planner input, dashboard and runtime, orchestration, tokens, hooks and CI, web sockets and drafts, contract tooling, knowledge and graph) and the findings it left out, each with its reason. → [Review Remediation Follow-Ups](concerns/review-remediation-followups.md), [Priority-Fixes Review Suggestions](concerns/priority-fixes-review-suggestions.md)
 
 ## Stage Exits and Guards Follow-Ups
 

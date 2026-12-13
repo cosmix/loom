@@ -58,7 +58,7 @@ For the complete inventory of installed hook assets, see `LOOM_HOOKS` in
   git-add-guard, prefer-modern-tools, worktree-file-guard.sh,
   plans-path-guard.sh, ask-user-pre.sh
 - PostToolUse: post-tool-use.sh, ask-user-post.sh
-- Stop: commit-guard.sh, learning-validator.sh
+- Stop: loom-relay-stop.sh
 - SessionStart: session-start.sh
 - SessionEnd: session-end.sh
 - PreCompact: pre-compact.sh

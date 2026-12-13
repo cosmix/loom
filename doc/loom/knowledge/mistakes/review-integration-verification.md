@@ -244,7 +244,7 @@ file.
 `.worktrees/<id>`, so a fixture under TMPDIR sat in the live worktree. `loom_cwd_worktree` (a greedy
 `.worktrees` regex) treated its cwd as that worktree, `git rev-parse` climbed from a fake `.git`
 directory into the real checkout, and the `loom` binary resolved a nested fixture project to the
-enclosing project's `.loom/work`. Separately, `_loom_git_no_repo` (`loom-hooks/_git-command.sh:217`)
+enclosing project's `.loom/work`. Separately, `_loom_git_no_repo` (in the former git-command shell helper)
 set `GIT_CEILING_DIRECTORIES` to the scratch root, but git never applies a ceiling to its starting
 directory, so a search starting at the scratch root climbed into any repository that held
 `LOOM_SCRATCH_DIR` and refused a legitimate `mkdir $S/x && cd $S/x && git init && git commit`. A

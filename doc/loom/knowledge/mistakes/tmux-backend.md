@@ -10,10 +10,10 @@
 
 **Prevention:** never treat exit status as success for a command that creates an OS resource. Assert on the resource. `spawn_in_tmux` therefore applies two checks after `new-session`:
 
-1. `evaluate_new_session(socket, status_success, stderr)` — a **pure** decision fn (extracted so it is testable without tmux) that treats _any_ stderr with exit 0 as failure.
+1. `new-session` must exit 0.
 2. an authoritative `tmux has-session` probe against the socket.
 
-**Trade-off to know about (see `concerns.md`):** rule 1 is deliberately blunt — a benign `~/.tmux.conf` deprecation warning also lands on stderr while the session is created fine, so it fails a working spawn. The `has-session` probe is the signal that could distinguish the two.
+The current rule lives in `terminal/tmux/spawn_check.rs`: stderr never decides, because a benign `~/.tmux.conf` deprecation warning also lands on stderr while the session is created fine.
 
 ## Any Spawn Helper That Starts a Process Must Clean Up on _Every_ Post-Start Error Path
 

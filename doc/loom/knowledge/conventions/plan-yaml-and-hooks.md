@@ -105,7 +105,7 @@ Some fields may use `tool_response` instead of `tool_result` depending on Claude
 
 **PreToolUse stdin schema:** `tool_name` and `tool_input` fields only (no result yet).
 
-**Stop hook (session end):** receives `{"reason": "...", "exit_code": N}`. Used by `commit-guard.sh` and `learning-validator.sh`.
+**Stop hook (session end):** receives `{"reason": "...", "exit_code": N}`. The Claude Stop hook is `loom-relay-stop.sh`; Codex has no PostToolUse hook.
 
 ## Verification v2 Conventions
 

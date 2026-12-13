@@ -14,8 +14,8 @@ The stage stays `Executing` across both sessions: no new `StageStatus`, no new e
 `harness`, the scaffold edits it may make (`scaffold_line`, the one description shared with the
 freeze-refusal briefing), the knowledge brief and the language skills. It writes contract files, harness
 files and the scaffold, every contract test must fail now, and it ends with
-`loom stage contracts freeze <stage-id> --test <contract-id>=<identifier> ...` (the writer names each contract's test, and a runner or directory the plan left open; see "Writer-Chosen Contract Details"). It must not commit or complete the stage; `commit-guard.sh` gives it
-a contract-specific reminder and calls no loom command for a contract session.
+`loom stage contracts freeze <stage-id> --test <contract-id>=<identifier> ...` (the writer names each contract's test, and a runner or directory the plan left open; see "Writer-Chosen Contract Details"). It must not commit or complete the stage; `loom hook idle-stop`
+(`commands/hook/idle_stop_writer.rs`) blocks an idle contract writer that has recorded no freeze.
 
 **Freeze** has two halves. The CLI pre-check (`commands/stage/contracts/freeze.rs::check_changes`, runs in the
 agent's sandbox):
@@ -203,7 +203,7 @@ A refused freeze never waits for the operator. loom files it as a `freeze-refusa
 **Where a refusal is kept.** `verify::contracts::refusal` holds both sources.
 
 - The CLI pre-check in the writer's sandbox cannot write the state directory, so it leaves its problems at
-  `$LOOM_SCRATCH_DIR/contract-freeze-refused.txt` (`REFUSAL_FILE`, mirrored by `commit-guard.sh`) and clears the
+  `$LOOM_SCRATCH_DIR/contract-freeze-refused.txt` (`REFUSAL_FILE`, which `loom hook idle-stop` reads through `local_refusal`) and clears the
   file when an attempt reaches the daemon, so it always stands for the latest attempt. The file is the agent's
   text: read bounded, never through a symlink, filed with the `writer-reported:` prefix (`WRITER_PREFIX`).
 - A refusal the daemon makes (a relayed admission in `orchestrator/core/inbox_drain/freeze.rs`, a host Freeze
@@ -214,8 +214,9 @@ A refused freeze never waits for the operator. loom files it as a `freeze-refusa
   (`run_output_line`), escaped to a single line and rendered `[run output, unverified]` in a fence so a writer
   cannot forge `[loom]` labels. The inbox drain never retries (delivery is at most once): a failed
   `refused.json` write settles the request refused, the writer sees a failure and freezes again, and hung
-  detection is the backstop. A Freeze job that exhausts `MAX_APPLY_ATTEMPTS` records no refusal at all (see
-  [concerns/source-graph-review-backlog.md](../concerns/source-graph-review-backlog.md#give-up-leaves-freeze-refusals-unfiled)).
+  detection is the backstop. A Freeze job that exhausts `MAX_APPLY_ATTEMPTS` files its refusal through
+  `host_verify/apply_retry.rs::record_freeze_failure`; nothing is recorded only when the session is not the
+  owner, the stage is not running, or a freeze already exists.
 
 **The one filer.** `Orchestrator::dispute_refused_freezes` (`orchestrator/core/event_handler/freeze_refusal.rs`)
 runs in `run_tick` before `hand_off_frozen_contract_phases`, manual mode included, for each `Executing` v2

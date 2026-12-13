@@ -46,6 +46,8 @@ A new file created under the former `hooks/tests/` with the Write tool landed as
 
 **Fix:** reverted; the structural option (run non-loom hooks inside the session sandbox) is open with the owner.
 
+**Fix:** hook trust now comes from the file a hook was read from (an unverifiable operator hook warns, a committed one is refused), and a cwd-directed program is judged by basename, where only a literal `cd` to a fixed directory outside every writable root moves it (`hook_commands/{trust,session_cwd}.rs`). The working-directory rule took five review rounds: shell forms (`cd` state, reserved words, compound commands, sourced files) kept surfacing, so probe both directions, false refusal and silent acceptance, for any rule over hook shell text.
+
 ## Sandbox Write Rules Inert
 
 Claude Code's file permission check consults **only** `Edit(path)` rules. A `Write(path)` rule

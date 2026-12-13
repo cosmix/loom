@@ -104,7 +104,7 @@ Three-layer defense: documentation (the subagent preamble `spawn-guard.sh` prepe
 | `commit-filter` (built in) | Subagents may not run git operations; blocks AI attribution in commit messages. A command whose every git segment provably targets a scratch repository is exempt from the subagent `git commit`/`git add` rule and the no-git-commit rule; the subagent completion deny and the isolation-bypass rule are never exempt |
 | `subagent-verify-guard` (built in) | Reads the parsed command and deters rather than enforces, since it sees only the command line. A subagent may compile (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and is blocked on every `cargo fmt` form, `cargo clippy`, unfiltered test suites and `lint`/`typecheck` scripts. In a live standard stage it also blocks the main agent from an unfiltered test suite of any adapter runner; build, clippy and fmt stay allowed. Subagents of `integration-verify` stages are carved out. Ordinary sessions are never blocked. No opt-out env var |
 | `worktree-isolation` (built in) | Resolves `../` tokens and `git -C`/`--git-dir` targets against the tracked effective cwd and blocks a target outside the worktree and scratch, plus absolute paths into the main checkout and cross-worktree paths |
-| `worktree-file-guard.sh` | Component-aware file boundary for the file tools. The Read tool may open this session's `tool-results/*` files and regular uid-owned files under `/tmp/claude-<uid>` (outside other sessions' uuid directories) |
+| `worktree-file-guard.sh` | Component-aware file boundary for the file tools. The Read tool may open this session's `tool-results/*` files and regular uid-owned files under `/tmp/claude-<uid>` (outside other sessions' uuid directories); Read, Glob and Grep may open plain files under an installed skill's directory |
 | `loom-control-complete` (built in) | Only a payload classified main gets the hook's `allow` for the pinned completion command, and the plain `loom stage complete <own-id>` (bare, `2>&1`, one `\| tail/head -N`) is rewritten to it; a subagent gets none |
 | `read-guard.sh` and `poll-guard` | The deny-once gate on whole reads of large files ([Read Gate](read-gate.md#rule-1-is-deny-once)) |
 
@@ -191,23 +191,17 @@ Codex registers `user-prompt-context.sh` as well, through
 - **`skill-trigger.sh`** — a Python script despite the extension. It tokenizes the
   prompt (words, 2- and 3-word phrases, a plural-stripping stem pass, and a
   stopword list that a keyword present in the index overrides) and scores skills
-  from `hooks/loom/skill-keywords.json`: a multi-word phrase, or a keyword that
-  names the skill itself (or a 4+ character prefix of its name), scores 2; any other
-  keyword hit scores 1. Skills with no `SKILL.md` on disk are dropped. Repository
-  detection (`loom hook project-types`, which returns `root`, `types` and
-  `truncated` from `ProjectProfile::discover`) is a **tie-breaker, never a
-  qualifier**: a detected type adds 1 point to the matching `loom-<kind>` or
-  `<kind>` skill, and with `MIN_SCORE = 2` a repo-type skill still needs a prompt
-  keyword hit of its own to qualify. At most `MAX_SUGGESTIONS = 5` are printed,
-  strongest first; the `loom-skills` catalog loader is dropped whenever another
-  skill qualifies; two or more catalogued matches get one combined
-  `Skill(skill="loom-skills", args=...)` line. `--codex` switches the output to
-  native `SKILL.md` read paths: a high-confidence match (an exact skill name or a
-  multi-word token) says "read ... in full", any other match says "read ... if the
-  task touches <kind>" (`loom-hooks/skill-trigger.sh`). Plain mode only suggests loads
-  under a neutral "skills matching this request" header and makes no mandatory
-  claim. The 4+ character prefix rule still counts toward ranking on both surfaces;
-  only the Codex read-in-full directive is gated.
+  from `hooks/loom/skill-keywords.json`: a multi-word phrase scores 2, a single word 1, and one
+  prompt word counts once per skill. A skill qualifies on a score of 2 from prompt keywords, or on a
+  hit matching its own name beside its own repo marker. Skills with no `SKILL.md` on disk are dropped.
+  Repository detection (`loom hook project-types`, which returns `root`, `types` and `truncated` from
+  `ProjectProfile::discover`) runs only when a keyword scored: a detected type adds 1 ordering point
+  and a marker, and never qualifies a skill by itself. At most `MAX_SUGGESTIONS = 5` are printed,
+  strongest first; `loom-skills` is dropped whenever another skill qualifies. Each match is one line
+  with the installed `SKILL.md` path, under a neutral "skills matching this request" header that makes
+  no mandatory claim. The per-session ledger of already suggested skills is read only after a skill
+  qualifies, and a failed ledger lookup does not suppress the suggestion. A prompt with no keyword
+  match spawns no subprocess (`loom-hooks/skill-trigger.sh`).
 - **`user-prompt-context.sh`** — a thin wrapper around `loom hook user-prompt`. It
   exits silently unless `LOOM_WORK_DIR` names a directory or a `.loom/work`,
    `doc/loom/knowledge` or `.loom/cache/context-v1` directory exists walking
@@ -223,7 +217,7 @@ session's prompt delivery record; `pre-compact.sh` calls it in worktree sessions
 `knowledge-orient.sh` on SessionStart `compact` in ordinary ones),
 `reconcile-graph` (the detached, debounced source-graph self-heal), `context-ceilings` (the
 `<main>:<subagent>` pair `post-tool-use.sh` caches), `project-types`, `relay` (behind
-`loom-relay.sh`), `review-harvest` (`subagent-stop.sh`), and the brief delegates,
+`loom-relay.sh`), `review-sweep` (records a handed-back reviewer whose stop event was dropped), `idle-stop` (the contract-writer block, relayed by `loom-relay-stop.sh`), `review-harvest` (`subagent-stop.sh`), and the brief delegates,
 `worker-brief` (`spawn-guard.sh`, skipped for Codex-bound spawn types) and `reviewer-brief` (`spawn-guard.sh`, only for `loom-code-reviewer` spawns; see "Reviewer Brief Hook"). The shell runs the hook-called delegates through `loom_run_bounded`
 (`_bounded.sh`): 3 s for `context-ceilings` and `pre-compact`, 5 s for `worker-brief` and `reviewer-brief`, 10 s for `review-harvest`; every failure is a silent no-op.
 Phases and state files: [Token Accounting and Receipts](token-accounting-and-receipts.md).
@@ -309,7 +303,7 @@ Two resolvers carry the same rules: `hooks/guard/paths/containment/` for the bui
 ## What Each Changed Guard Decides
 
 - **`worktree-isolation`** (`hooks/guard/isolation/`). A `../` token is resolved against the tracked cwd and blocks only a target whose class is neither `worktree` nor `scratch`. A `..` pair whose cwd is unknown is warned; one whose glob, brace or escape component precedes a later `..` cannot be resolved and blocks. A single `..` that cannot be resolved stays allowed. Accepted residual: a glob component before one `..` (`cat .loom/w*/../x`) resolves lexically and reaches only `<repo>/.loom`. `git -C`, `--git-dir` and `--work-tree` are blocked unless the target is this worktree or scratch, and always when the cwd is unknown. A `$PWD` or bare `pwd` decision uses the logical working directory, `pwd -P` the physical one ([the mistake](../mistakes/shell-command-matchers.md#a-ported-containment-check-used-the-physical-cwd-for-the-shells-logical-pwd)).
-- **`worktree-file-guard.sh`.** Write confinement covers the worktree. The Read tool may open this session's harness `tool-results/*` files (`allow_tool_results`) and a regular uid-owned file under the literal `/tmp/claude-<uid>` outside another session's uuid directory (`allow_tmpdir`); Grep and Glob get neither. The root is the literal `/tmp/claude-<uid>` because hooks never see the Bash tool's TMPDIR. A hook test whose fixtures sit under that root cannot prove a block, so fixtures live outside it (`loom-hooks/tests/_fixture_base.sh`: `<uid-root>/loom-fixtures/<fixed uuid>`).
+- **`worktree-file-guard.sh`.** Write confinement covers the worktree. The Read tool may open this session's harness `tool-results/*` files (`allow_tool_results`) and a regular uid-owned file under the literal `/tmp/claude-<uid>` outside another session's uuid directory (`allow_tmpdir`); Grep and Glob get neither. Read, Glob and Grep also pass for plain uid-owned single-link files under an installed skill's directory (`allow_skill_file`). The root is the literal `/tmp/claude-<uid>` because hooks never see the Bash tool's TMPDIR. A hook test whose fixtures sit under that root cannot prove a block, so fixtures live outside it (`loom-hooks/tests/_fixture_base.sh`: `<uid-root>/loom-fixtures/<fixed uuid>`).
 - **`loom-control-complete`** (`hooks/guard/finish/`). Only a payload classified main gets the hook's `allow`, with `updatedInput` carrying `timeout` and `description` only: for the exact pinned command and for `loom stage complete <own-id>`, bare or followed by `2>&1` and one `| tail/head -N`, rewritten to the pinned one. A subagent gets no allow and the plain spelling stays refused. `run_in_background` and `dangerouslyDisableSandbox` never ride on the allow. It refuses any Bash command whose text reads as a stage completion, heredoc and quoted script text included, so write such text with the Edit or Write tool.
 - **`commit-filter`** (`hooks/guard/git/commit_filter/`). The scratch exemption lifts the subagent `git commit`/`git add` rule and the no-git-commit rule only when every git segment targets a verified scratch repository and the other words are harmless; a command with no git segment is never exempt, and a redirected git segment never is. The subagent completion deny and the isolation-bypass rule (`unset LOOM_MAIN_AGENT_PID`) are unchanged. A relay or filter consumer wrapped in `{ }`, `if` or `while` hides the relay line and is refused.
 - **`subagent-verify-guard`** (`hooks/guard/verify/`). A subagent may compile: `cargo check`, `cargo build`, `cargo test --no-run` (the flag counts only before `--`), `tsc --noEmit` without a watch flag or `false`, `<pm> run build`. It blocks every `cargo fmt` form, `cargo clippy`, unfiltered test suites and `lint`/`typecheck` scripts, whose bodies are not inspected. `tsc --noEmit false` is read as tsc with file argument `false` and passes. The main agent of a live standard stage is blocked only on an unfiltered test suite.
@@ -348,14 +342,14 @@ Ten PreToolUse guards are compiled into the binary and registered as `<absolute 
 | ---- | ------ |
 | Unknown guard name | exit 0 with a stderr warning (a settings file can outlive the binary that wrote it) |
 | `tool_name` outside the guard's tools (Bash; `graph-answer` also Grep) | allow |
-| Command the lexer refuses | `[<guard>/unparsed]`, exit 2 |
+| Command the lexer refuses | `[<guard>/unparsed]`, exit 2, only for a `Blocking` guard whose needles the command names; every other guard allows |
 | Guard panic, or past `GUARD_DEADLINE` (20 s watchdog; Claude Code allows 60 s) | `[<guard>/internal]`, exit 2 |
 | Unreadable payload | block for `git-add-guard`, `commit-filter`, `worktree-isolation`, `loom-relay-guard`, `loom-control-complete`, `loom-control-subagents`; allow for `subagent-verify-guard`, `poll-guard`, `prefer-modern-tools`, `graph-answer` |
 | `requires_env` unset | allow before reading the payload (`loom-relay-guard`: session id and scratch dir; the two control pins: stage and session id) |
 
-The three advisory guards also block on an unparsable command, so a lexer limit refuses a valid command with no way to run it.
+`registry/interest.rs` holds each guard's `ParseInterest`: `worktree-isolation` (path blocks cannot be listed as needles; the sandbox confines writes), `poll-guard`, `prefer-modern-tools` and `graph-answer` are `Never`, so they allow an unparsed command; `entry.rs::refuse_unparsed` applies the rest.
 
-**Lexer** (`loom/src/parser/shell_lex.rs`, shared with the criterion hazard lints and the base-tree evaluator): `lex` gives a flat token stream, `parse` gives commands with redirects, nesting depth, heredoc bodies and enclosing groups, with `$(..)`, backtick, `sh -c` and `env -S` scripts parsed in turn. Limits that fail closed (`parse.rs`, `scan.rs`): 2 splice levels, 16384 bytes per `sh -c` script, 32 nested substitutions, depth 64, 16384 commands, 8 MiB of nested scripts, a step budget for arithmetic probes, and `ParseError::Ambiguous` where bash reads text two ways. The operators inside `[[ ]]` scan as ordinary operators, so extra commands are seen rather than missed. Gap: substitutions inside an unquoted heredoc body run in bash and no guard parses them ([Hook and Code-Quality Debt](../concerns/code-quality-and-hook-debt.md#built-in-guard-gaps)). Before probing the lexer with deep or adversarial input, cap memory and time ([the mistake](../mistakes/shell-command-matchers.md#an-uncapped-probe-of-the-shell-lexer-took-67-gb)).
+**Lexer** (`loom/src/parser/shell_lex.rs`, shared with the criterion hazard lints and the base-tree evaluator): `lex` gives a flat token stream, `parse` gives commands with redirects, nesting depth, heredoc bodies and enclosing groups, with `$(..)`, backtick, `sh -c` and `env -S` scripts parsed in turn. Limits that fail closed (`parse.rs`, `scan.rs`): 4 splice levels, 131072 bytes per `sh -c` script (splice extraction in `splice.rs`), 32 nested substitutions, depth 64, 16384 commands, 8 MiB of nested scripts, a step budget for arithmetic probes, and `ParseError::Ambiguous` where bash reads text two ways. Inside `[[ ]]` operators scan as ordinary operators, except inside the parenthesis groups of the `=~` operand, where `<` and `>` are regex text; a word-initial `#` is regex text inside that operand and a comment elsewhere in `[[ ]]` (`syntax/conditional.rs`). An extended glob where a command name stands fails with `ParseError::ExtglobCommand`. `bash_differential_tests.rs` compares the lexer with real bash. Gap: substitutions inside an unquoted heredoc body run in bash and no guard parses them ([Hook and Code-Quality Debt](../concerns/code-quality-and-hook-debt.md#built-in-guard-gaps)). Before probing the lexer with deep or adversarial input, cap memory and time ([the mistake](../mistakes/shell-command-matchers.md#an-uncapped-probe-of-the-shell-lexer-took-67-gb)).
 
 ## Shell Lexer Design Choices
 
@@ -368,6 +362,10 @@ The three advisory guards also block on an unparsable command, so a lexer limit 
 - The guard entry builds hook JSON by hand (`block_ledger::json_object`) because `serde_json` without `preserve_order` sorts keys.
 - A shell hook's behaviour is established by running it, never by reading it; a port's differential tests compare with real bash.
 
+- Bash 3.2 reads several constructs twice or textually, and the lexer models each or refuses as `Ambiguous`: a `$(..)` is walked once to find its extent (`#` is a comment first in the body or after a blank or newline) and again when expanded (only after a blank or newline); the outermost `<(`/`>(` end is found by counting parentheses; an unquoted heredoc body line ending in an odd number of backslashes joins the next before the terminator comparison; `$` split by backslash-newline from `( { [ ' "` is refused (`bash32.rs`, `heredoc.rs`, `expand.rs`).
+- Every single-quoted span inside `${..}` and arithmetic is read for substitutions, because quotes set the extent there and are literal at expansion.
+- `=~` is armed only as the binary operator of a `[[` term, tracked the way bash parses terms, including word continuation across a substitution or glob.
+
 ## Codex-Native Subset
 
 Loom installs scripts under `~/.codex/hooks/loom/` and merges its registrations into
@@ -378,7 +376,7 @@ Loom installs scripts under `~/.codex/hooks/loom/` and merges its registrations 
 - `PreToolUse` on `Bash` runs the modern-tools, commit, subagent verification, Git staging,
   worktree and polling guards, plus `no-preexisting-failures.sh`.
 - `PreToolUse` on `apply_patch` runs `codex-apply-patch.sh pre` and `no-preexisting-failures.sh`.
-  `PostToolUse` on `apply_patch` runs `codex-apply-patch.sh post`.
+- Codex has no `PostToolUse` registration.
 
 The stage worker uses an isolated Codex home. Its native boundary sets `LOOM_CODEX_FORWARD=1`
 (`native_worker/boundary/environment.rs`). That marker suppresses Codex skill suggestions,

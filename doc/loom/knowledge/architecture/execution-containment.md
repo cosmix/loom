@@ -110,6 +110,13 @@ is what actually closes the path-escape hole at the point of use.
 
 The planning sessions' settings are the second producer: `loom::plan_session::sandbox` writes their `settings.json` per session kind and not through `generate_settings_json` ([Planning Session Sandbox](planning-session-sandbox.md)).
 
+**Outer walls in every launched capsule** (`orchestrator/terminal/launch/session_settings/contents.rs`):
+`permissions.disableBypassPermissionsMode` is `disable` whatever the stage's mode; `WebFetch` and
+`WebSearch` are denied unless the plan opts in with `sandbox.network.web_tools` (`WebSearch`, or
+`WebFetch(domain:host)` covered by `allowed_domains`/`additional_domains`); and the knowledge
+directory is writable only by knowledge stages and merge sessions (`sandbox/config.rs::knowledge_access`).
+With one `WebFetch` opt-in, unlisted hosts fall to the permission mode (no hook guards `WebFetch`).
+
 ## Package-Manager Caches Are Granted To Every Stage
 
 `sandbox::PACKAGE_MANAGER_CACHE_WRITE_PATHS` (`sandbox/package_caches.rs`) lists the
@@ -256,7 +263,9 @@ Two settings surfaces read a leading `/` differently, confirmed against the Clau
 Claude Code does not prepend the project root to an absolute sandbox path (`sandbox/config.rs::expand_paths`): a bare (no-slash)
 sandbox path is project-relative, but a `/`-prefixed one is already absolute, matching the docs
 above. Older Claude Code versions read a single-slash sandbox path as
-project-relative, which is why some loom code favors `./path` there.
+project-relative, which is why some loom code favors `./path` there. `credential-guard.sh`
+(`expand_deny_entry`) therefore denies a single-slash `denyRead` entry under both readings, as an
+absolute path and as a project path, and a `//` entry as absolute only; more denies never widen access.
 
 Two more facts from the same pass:
 
