@@ -17,6 +17,8 @@
 
 mod exec_wrappers;
 mod hook_commands;
+#[cfg(test)]
+mod hook_trust_contract_tests;
 mod local_settings;
 #[cfg(test)]
 mod spawn_policy_tests;

@@ -82,6 +82,8 @@ pub(super) fn confinement_findings(host: &RunHost<'_>) -> Result<HookFindings> {
         home: host.home,
         path: host.path,
         writable_roots,
+        // Stage sessions start in a worktree under the repository.
+        session_cwd_root: Some(host.repo_root),
     });
     refusals.extend(hooks.refusals);
     let mut warnings = hooks.warnings;

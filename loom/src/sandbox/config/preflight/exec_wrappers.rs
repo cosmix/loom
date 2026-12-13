@@ -7,11 +7,54 @@
 //! every argument in `hook_commands::paths` judges the file it is given.
 
 use std::borrow::Cow;
+use std::fmt;
 
 use crate::parser::shell_lex::Word;
 
-/// Why a command cannot be verified, for the refusal that names it.
-pub(super) type Reason = Cow<'static, str>;
+/// A writable path or a program selecting code from a potentially writable
+/// directory proves a hazard. Parsing and lookup failures alone do not.
+#[derive(Debug)]
+pub(super) struct Reason {
+    text: Cow<'static, str>,
+    proven: bool,
+}
+
+impl Reason {
+    pub(super) fn writable(text: String) -> Self {
+        Self {
+            text: text.into(),
+            proven: true,
+        }
+    }
+
+    pub(super) fn is_proven(&self) -> bool {
+        self.proven
+    }
+}
+
+impl From<&'static str> for Reason {
+    fn from(text: &'static str) -> Self {
+        Self {
+            text: text.into(),
+            proven: false,
+        }
+    }
+}
+
+impl From<String> for Reason {
+    fn from(text: String) -> Self {
+        Self {
+            text: text.into(),
+            proven: false,
+        }
+    }
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.text.fmt(f)
+    }
+}
 
 /// Shell builtins that neither run a file nor change what a later word means.
 const INERT_BUILTINS: [&str; 9] = [
@@ -174,7 +217,7 @@ const WRAPPERS: [Wrapper; 7] = [
 /// itself runs: `Ok(true)` for a builtin with nothing to check, `Ok(false)` for
 /// a program, an error for a builtin or keyword this check cannot follow.
 pub(super) fn shell_runs_inert(name: &str) -> Result<bool, Reason> {
-    if STATEFUL_BUILTINS.contains(&name) {
+    if is_stateful_builtin(&name.to_ascii_lowercase()) {
         return Err(
             format!("shell builtin `{name}` changes what later commands resolve to").into(),
         );
@@ -182,7 +225,11 @@ pub(super) fn shell_runs_inert(name: &str) -> Result<bool, Reason> {
     Ok(INERT_BUILTINS.contains(&name))
 }
 
-/// Refuse a program this check cannot follow.
+fn is_stateful_builtin(name: &str) -> bool {
+    STATEFUL_BUILTINS.contains(&name)
+}
+
+/// Flag a program this check cannot follow.
 pub(super) fn check_followable(name: &str) -> Result<(), Reason> {
     if UNSUPPORTED_WORDS.contains(&name) {
         return Err(format!("unsupported shell command or wrapper `{name}`").into());
@@ -254,8 +301,13 @@ pub(super) fn is_shell(family: &str) -> bool {
 }
 
 /// Whether `flag` makes the interpreter `family` run the code that follows it.
+/// A shell takes `-c` in a cluster of short options (`-lc`).
 pub(super) fn runs_inline_code(family: &str, flag: &str) -> bool {
-    if is_shell(family) || family == "python" || family == "pypy" {
+    if is_shell(family) {
+        flag.strip_prefix('-').is_some_and(|cluster| {
+            cluster.contains('c') && cluster.bytes().all(|b| b.is_ascii_alphabetic())
+        })
+    } else if family == "python" || family == "pypy" {
         flag == "-c"
     } else {
         flag == "-e" || flag == "--eval" || (family == "perl" && flag == "-E")
@@ -270,7 +322,9 @@ pub(super) fn interpreter_option_width(family: &str, option: &str) -> Option<usi
         "python" | "pypy" => matches!(option, "-x" | "-v" | "-u" | "-E" | "-I").then_some(1),
         "perl" | "ruby" if option == "-I" => Some(2),
         "perl" | "ruby" => option.starts_with("-I").then_some(1),
-        _ if is_shell(family) => matches!(option, "-x" | "-v" | "-u" | "-E").then_some(1),
+        _ if is_shell(family) => {
+            matches!(option, "-x" | "-v" | "-u" | "-E" | "-l" | "--login").then_some(1)
+        }
         _ => None,
     }
 }

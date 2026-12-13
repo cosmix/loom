@@ -142,6 +142,44 @@ fn a_build_runner_is_refused_as_choosing_what_it_runs() {
     }
 }
 
+#[test]
+fn an_operator_build_runner_warns_and_names_the_program() {
+    let scene = scene_with_tools();
+    // No argument names the checkout: that would be a proven refusal.
+    for (command, program) in [
+        ("go generate", "`go`"),
+        ("cargo run --manifest-path=/opt/Cargo.toml", "`cargo`"),
+        ("gradle hook", "`gradle`"),
+    ] {
+        let findings = scan(&scene, &[operator_document("Stop", command)]);
+        assert!(findings.refusals.is_empty(), "{command}: {findings:?}");
+        assert_eq!(findings.warnings.len(), 1, "{command}: {findings:?}");
+        assert!(
+            findings.warnings[0].contains(program),
+            "{command}: {findings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_build_runner_in_the_stage_worktree_is_refused_naming_what_it_reads() {
+    let scene = scene_with_tools();
+    for (command, file) in [
+        ("go run .", "go.mod"),
+        (
+            "cargo run --manifest-path=/opt/Cargo.toml",
+            "rust-toolchain.toml",
+        ),
+        ("gradle hook", "settings.gradle"),
+    ] {
+        let findings = scan_in_stage_worktree(&scene, &[operator_document("Stop", command)]);
+        assert!(
+            findings.refusals.iter().any(|r| r.contains(file)),
+            "{command}: {findings:?}"
+        );
+    }
+}
+
 /// `-I` takes a directory for perl and ruby, and is python's isolated-mode flag.
 #[test]
 fn dash_capital_i_is_read_per_interpreter() {
