@@ -2,17 +2,21 @@
 //! check waits for returned workers and a clean review round; every other
 //! selection is never refused.
 
+use std::fs;
 use std::path::Path;
 
 use tempfile::TempDir;
 
-use super::tests::{context, stage, start, stop, SESSION, STAGE};
+use super::tests::{context, damage_round, stage, start, stop, SESSION, STAGE};
 use super::{next_step, refusal};
 use crate::commands::verify::CheckSelection;
 use crate::host_verify::JobState;
 use crate::models::review::Finding;
 use crate::models::stage::{Stage, StageType};
-use crate::verify::review::store::{write_round, RecordedFinding, ReviewRound, RECORD_VERSION};
+use crate::verify::review::report::parse_review;
+use crate::verify::review::store::{
+    finding_id, load_rounds, write_round, RecordedFinding, ReviewRound, RECORD_VERSION,
+};
 
 fn iv_stage(plan_version: u32) -> Stage {
     let mut stage = stage(StageType::IntegrationVerify);
@@ -79,6 +83,81 @@ fn a_clean_round_lets_a_full_check_through() {
     round(work.path(), 1, 0, &[], None);
 
     assert_eq!(full(work.path()), None);
+}
+
+#[test]
+fn a_round_whose_only_item_was_a_minor_suggestion_does_not_refuse() {
+    let work = TempDir::new().unwrap();
+    let parsed = parse_review(
+        r#"```loom-review
+{"findings":[{"severity":"minor","file":"a.rs","line":1,
+              "claim":"The name is unclear","scenario":"Two counters have similar names"}]}
+```"#,
+    )
+    .unwrap();
+    let round = ReviewRound {
+        version: RECORD_VERSION,
+        round: 1,
+        agent_id: "reviewer-1".to_string(),
+        harvested_at: chrono::Utc::now(),
+        fingerprint: "sha256:0000".to_string(),
+        base: String::new(),
+        behaviour: Default::default(),
+        files: Default::default(),
+        malformed: None,
+        scope: parsed.scope,
+        findings: parsed
+            .findings
+            .into_iter()
+            .enumerate()
+            .map(|(index, finding)| RecordedFinding {
+                id: finding_id(1, index + 1),
+                finding,
+            })
+            .collect(),
+        resolved: parsed.resolved,
+        unresolved: parsed.unresolved,
+        suggestion_memory_ids: Vec::new(),
+    };
+    write_round(work.path(), STAGE, &round).unwrap();
+
+    assert_eq!(full(work.path()), None);
+}
+
+#[test]
+fn a_legacy_minor_finding_refuses() {
+    let (scratch, work) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    round(scratch.path(), 1, 1, &[], None);
+    let mut recorded = load_rounds(scratch.path(), STAGE).unwrap().remove(0);
+    recorded.findings[0].finding.severity = "minor".to_string();
+    write_round(work.path(), STAGE, &recorded).unwrap();
+
+    let text = full(work.path()).expect("refused");
+
+    assert!(text.contains("F-1-1"), "{text}");
+}
+
+#[test]
+fn an_unreadable_round_store_refuses() {
+    let work = TempDir::new().unwrap();
+    damage_round(work.path());
+    let text = full(work.path()).expect("damaged round refused");
+    assert!(text.contains("cannot be read"), "{text}");
+
+    let work = TempDir::new().unwrap();
+    let reviews = work.path().join("reviews");
+    fs::create_dir_all(&reviews).unwrap();
+    fs::write(reviews.join(STAGE), "file").unwrap();
+    let text = full(work.path()).expect("failed directory listing refused");
+    assert!(text.contains("cannot be read"), "{text}");
+
+    let work = TempDir::new().unwrap();
+    round(work.path(), 1, 0, &[], None);
+    let rulings = work.path().join("reviews").join(STAGE).join("rulings.json");
+    fs::write(rulings, "{").unwrap();
+    let text = full(work.path()).expect("failed open findings read refused");
+    assert!(text.contains("cannot be read"), "{text}");
+    assert!(text.contains("invalid rulings.json"), "{text}");
 }
 
 #[test]

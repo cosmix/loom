@@ -22,7 +22,15 @@ const REVIEW: &str = "One finding.\n\n```loom-review\n\
 /// A second well-formed block, distinct from `REVIEW`, for the tests that
 /// need two candidates which parse but disagree.
 const REVIEW_ALT: &str = "A different finding.\n\n```loom-review\n\
-    {\"findings\":[{\"severity\":\"minor\",\"file\":\"b.rs\",\"line\":9,\
+    {\"findings\":[{\"severity\":\"major\",\"file\":\"b.rs\",\"line\":9,\
+    \"claim\":\"b() ignores errors\",\"scenario\":\"call fails silently\",\"rule\":null}],\
+    \"suggestions\":[],\"resolved\":[],\"unresolved\":[]}\n```\n";
+
+/// One blocking finding beside one the harvest must demote to a suggestion.
+const MAJOR_AND_MINOR: &str = "Two findings.\n\n```loom-review\n\
+    {\"findings\":[{\"severity\":\"major\",\"file\":\"a.rs\",\"line\":1,\
+    \"claim\":\"a() lost its body\",\"scenario\":\"calling a() does nothing\",\"rule\":null},\
+    {\"severity\":\"minor\",\"file\":\"b.rs\",\"line\":9,\
     \"claim\":\"b() ignores errors\",\"scenario\":\"call fails silently\",\"rule\":null}],\
     \"suggestions\":[],\"resolved\":[],\"unresolved\":[]}\n```\n";
 
@@ -157,6 +165,15 @@ fn reviews_dir(fixture: &Fixture) -> PathBuf {
     fixture.work_dir.join("reviews").join(STAGE)
 }
 
+fn journaled_suggestions(fixture: &Fixture) -> Vec<MemoryEntry> {
+    let journal = read_journal(&fixture.work_dir, STAGE).unwrap();
+    journal
+        .entries
+        .into_iter()
+        .filter(|entry| entry.entry_type == MemoryEntryType::Suggestion)
+        .collect()
+}
+
 #[test]
 fn harvest_writes_round_and_suggestions() {
     let fixture = fixture(2, REVIEW);
@@ -183,20 +200,16 @@ fn harvest_writes_round_and_suggestions() {
     assert_eq!(round.files, current.files);
     assert!(round.files.contains_key(CONTRACT_FILE));
 
-    let journal = read_journal(&fixture.work_dir, STAGE).unwrap();
-    let suggestions: Vec<&MemoryEntry> = journal
-        .entries
-        .iter()
-        .filter(|entry| entry.entry_type == MemoryEntryType::Suggestion)
-        .collect();
+    let suggestions = journaled_suggestions(&fixture);
     assert_eq!(suggestions.len(), 1);
-    let suggestion = suggestions[0];
+    let suggestion = &suggestions[0];
     assert_eq!(suggestion.content, "a.rs:2 name the helper");
     assert_eq!(suggestion.evidence, ["review round 1"]);
     assert_eq!(
         round.suggestion_memory_ids,
         std::slice::from_ref(&suggestion.id)
     );
+    let journal = read_journal(&fixture.work_dir, STAGE).unwrap();
     let settled = journal.entries.iter().any(|entry| {
         entry
             .receipt
@@ -204,6 +217,22 @@ fn harvest_writes_round_and_suggestions() {
             .is_some_and(|receipt| receipt.event_id == suggestion.id)
     });
     assert!(!settled, "a freshly harvested suggestion is pending");
+}
+
+#[test]
+fn a_minor_finding_is_journaled_as_a_minor_suggestion() {
+    let fixture = fixture(2, MAJOR_AND_MINOR);
+
+    harvest(&fixture.work_dir, &fixture.input).unwrap();
+
+    let rounds = store::load_rounds(&fixture.work_dir, STAGE).unwrap();
+    assert_eq!(rounds[0].findings.len(), 1);
+    assert_eq!(rounds[0].findings[0].id, "F-1-1");
+    assert_eq!(rounds[0].findings[0].finding.claim, "a() lost its body");
+    let suggestions = journaled_suggestions(&fixture);
+    assert_eq!(suggestions.len(), 1);
+    assert_eq!(suggestions[0].content, "b.rs:9 [minor] b() ignores errors");
+    assert_eq!(suggestions[0].evidence, ["review round 1"]);
 }
 
 #[test]

@@ -1,11 +1,16 @@
 //! The review gate and the store it reads (DESIGN D12).
 
 use super::{test_support::round, *};
+use crate::models::review::Finding;
 use crate::verify::contracts::store::refreeze_set;
 use crate::verify::contracts::test_support::{contract_worktree, CONTRACT_CONTENT, CONTRACT_FILE};
+use crate::verify::review::churn::{load_review_churn, ReviewChurn};
 use crate::verify::review::fingerprint::ChangeFingerprint;
 use crate::verify::review::frozen_cover::test_support::freeze;
-use crate::verify::review::store::{next_round, open_findings, write_round};
+use crate::verify::review::report::parse_review;
+use crate::verify::review::store::{
+    finding_id, next_round, open_findings, write_round, RecordedFinding,
+};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -393,4 +398,67 @@ fn rounds_are_numbered_in_order_and_never_replaced() {
     assert_eq!(json["findings"][0]["severity"], "major");
     assert_eq!(json["malformed"], serde_json::Value::Null);
     assert_eq!(json["files"]["src/a.rs"], "deleted");
+}
+
+/// Writes the round a harvest of a report listing `severities` records.
+fn write_parsed_round(fx: &Fixture, number: u32, severities: &[&str]) {
+    let findings: Vec<_> = severities
+        .iter()
+        .map(|severity| {
+            serde_json::json!({ "severity": severity, "file": "src/a.rs", "line": 42,
+                "claim": "c", "scenario": "s", "rule": null })
+        })
+        .collect();
+    let block = serde_json::json!({ "findings": findings, "suggestions": [],
+        "resolved": [], "unresolved": [] });
+    let parsed = parse_review(&format!("```loom-review\n{block}\n```\n")).unwrap();
+    let record = |(index, finding): (usize, Finding)| RecordedFinding {
+        id: finding_id(number, index + 1),
+        finding,
+    };
+    let seen = ReviewRound {
+        findings: parsed
+            .findings
+            .into_iter()
+            .enumerate()
+            .map(record)
+            .collect(),
+        resolved: parsed.resolved,
+        unresolved: parsed.unresolved,
+        ..round(number, &current(fx), &[], &[])
+    };
+    write_round(&fx.work_dir, STAGE, &seen).unwrap();
+}
+
+fn churn(fx: &Fixture) -> ReviewChurn {
+    load_review_churn(&fx.work_dir, STAGE, None).unwrap()
+}
+
+#[test]
+fn four_minor_only_rounds_never_exhaust_the_review_cap_and_the_gate_passes() {
+    let fx = fixture();
+    for (number, severity) in (1..).zip(["minor", "Minor", " minor ", "MINOR"]) {
+        write_parsed_round(&fx, number, &[severity]);
+    }
+
+    let churn = churn(&fx);
+    assert_eq!((churn.counted, churn.open), (4, 0));
+    assert!(!churn.exhausted());
+    assert!(open_findings(&fx.work_dir, STAGE).unwrap().is_empty());
+    gate(&fx).unwrap();
+}
+
+#[test]
+fn one_open_major_exhausts_the_cap_after_four_rounds() {
+    let fx = fixture();
+    write_parsed_round(&fx, 1, &["minor"]);
+    write_parsed_round(&fx, 2, &["major", "Minor"]);
+    write_parsed_round(&fx, 3, &[" minor "]);
+    write_parsed_round(&fx, 4, &["MINOR"]);
+
+    let churn = churn(&fx);
+    assert_eq!((churn.counted, churn.open), (4, 1));
+    assert!(churn.exhausted());
+    let error = gate(&fx).unwrap_err().to_string();
+    assert!(error.contains("open finding F-2-1 (major)"), "{error}");
 }

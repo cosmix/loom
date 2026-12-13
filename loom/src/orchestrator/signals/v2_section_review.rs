@@ -47,11 +47,11 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
     ) {
         return;
     }
-    content.push_str("\n## Review Gate\n\n");
     content.push_str(
-        "`loom stage complete` fails until the latest review round matches the current state \
-         of the worktree and no finding is open. Every finding blocks completion, whatever its \
-         severity; suggestions never do.\n\n",
+        "\n## Review Gate\n\n`loom stage complete` fails until the latest review round matches the current state \
+         of the worktree and no finding is open. A `minor` finding is recorded as a `[minor]` \
+         suggestion and never blocks; every other finding blocks, one whose severity is missing \
+         or unknown (`unspecified`) included. Suggestions never block.\n\n",
     );
     content.push_str(&format!(
         "- Spawn a `loom-code-reviewer` BY AGENT TYPE, without `name` or model override, for the stage diff. \

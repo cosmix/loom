@@ -103,6 +103,12 @@ fn record_round(work: &Path) {
     write_round(work, STAGE, &round).unwrap();
 }
 
+pub(super) fn damage_round(work: &Path) {
+    let dir = work.join("reviews").join(STAGE);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("round-1.json"), "{").unwrap();
+}
+
 /// A standard stage's lead session asking for `selection`, not joining.
 fn refused(work: &Path, selection: &CheckSelection, force: bool) -> Option<String> {
     let (context, stage) = (context("stage"), stage(StageType::Standard));
@@ -196,6 +202,25 @@ fn a_recorded_round_refuses_a_full_check_only() {
     ] {
         assert_eq!(refused(work.path(), &selection, false), None);
     }
+}
+
+#[test]
+fn an_unreadable_round_store_refuses_a_full_check_only() {
+    let work = TempDir::new().unwrap();
+    damage_round(work.path());
+
+    let text = refused(work.path(), &CheckSelection::All, false).expect("refused");
+
+    assert!(text.contains("cannot be read"), "{text}");
+    assert!(text.contains("invalid review round 1"), "{text}");
+    assert!(text.contains("--force"), "{text}");
+    for selection in [
+        CheckSelection::Criteria(vec![0]),
+        CheckSelection::AtBase(vec![0]),
+    ] {
+        assert_eq!(refused(work.path(), &selection, false), None);
+    }
+    assert_eq!(refused(work.path(), &CheckSelection::All, true), None);
 }
 
 #[test]

@@ -268,17 +268,17 @@ HEAD). An accept writes it to the worktree.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
    paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
-   and its description into every reviewer brief. While other units are still being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate or ends the one-check window; the final round is unscoped.
+   and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate or ends the one-check window; the final round is unscoped.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), tree match and changed files. Review changed files and findings; list each open id under `resolved` or `unresolved`.
-   A finding whose scenario names a concrete input gets its regression test first: the fix worker confirms it fails on the current tree, then fixes; one it cannot reproduce returns as a dispute candidate.
-3. Findings block completion at every severity; suggestions do not. Fix and re-review
-   or dispute each finding. A later `resolved`, or a judge's `dismiss` or `defer`,
-   closes it; `uphold` leaves it open.
+   A finding whose scenario names a concrete input gets its regression test first: the fix worker sees it fail on the current tree, then fixes; one it cannot reproduce returns as a dispute candidate.
+3. Findings block completion; a `minor` one becomes a `[minor]` suggestion. Suggestions never block.
+   Fix and re-review or dispute each finding. `resolved` later, or a judge's `dismiss` or `defer`,
+   closes it; `uphold` does not.
 4. File every dispute you have, each kind with its own command; a round's findings in one:
    `loom stage dispute-findings <stage-id> --finding <id> ... --reason "..."`.
-   Then run `loom stage verdict <stage-id> --wait 540` in the foreground, with a shell-call timeout longer than the wait, again while it prints `pending`, and continue with what it prints. A session that ends its turn instead is replaced; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means `NeedsHumanReview`; every dispute command prints what is left.
+   Then run `loom stage verdict <stage-id> --wait 540` in the foreground, with a shell-call timeout above the wait, again while it prints `pending`, and follow what it prints. A session that ends its turn instead is replaced; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means `NeedsHumanReview`; each dispute command prints what is left.
 
 **Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
 

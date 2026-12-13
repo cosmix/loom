@@ -1,25 +1,21 @@
-//! When a standard or integration-verify stage's session may run `loom check`,
-//! and what the check tells it to do next. A standard stage keeps one full check, run beside the final
-//! review round; `loom stage complete` verifies every criterion itself: it runs
-//! again what a change since that check can affect and, in a version 2 plan,
-//! keeps the test passes the impact-selected tests vouch for. Two refusals
-//! enforce that before a new request ticket is written, and `--force`
-//! overrides both:
+//! Timing rules for `loom check` in a stage's lead session.
 //!
-//! - a worker of the session other than a reviewer has not returned (a check
-//!   on a tree a worker is still editing is void when the worker returns; a
-//!   reviewer may be out, since the one full check runs beside the review);
-//! - a full check once a well-formed unscoped review round is recorded.
+//! A standard stage refuses every selection except `--at-base` while a
+//! non-reviewer worker the session started is out. Its one full check runs
+//! alongside the final review. Once a well-formed unscoped round is recorded,
+//! the stage refuses a full check and `loom stage complete` owns the final gate.
 //!
-//! `--static` never relays, so neither refusal applies to it.
+//! An integration-verify stage refuses only a full check while a worker or
+//! reviewer is out. When the review gate covers the stage, a full check also
+//! requires a well-formed unscoped round and no open findings. A `minor`
+//! finding in a new round is recorded as a suggestion, so it never counts as
+//! open.
 //!
-//! An integration-verify stage runs its full gate once, on the tree the
-//! completion verifies. Its full check (no selection flag) is refused while a
-//! worker or a reviewer is out, and, when the completion's review gate covers
-//! the stage, until a well-formed unscoped round is recorded with no open
-//! finding. Its
-//! `--criterion`, `--contracts` and `--at-base` runs are never refused: its
-//! subagents run `--criterion <n>` themselves and always count as out.
+//! A full check that needs the round store refuses with the read error if
+//! the store is unreadable. The read is safe inside a session because
+//! `reviews` is a state read directory and the read takes no lock and creates
+//! nothing. `--force` overrides every timing refusal. These rules never refuse
+//! `--static` or a call that joins its own pending request.
 //!
 //! The worker evidence is `starts.jsonl` against `lifecycle.jsonl` of the
 //! stage's subagent ledgers, plus the native Codex workers `native_worker::gate`
@@ -116,44 +112,61 @@ pub(super) fn refusal(
             return Some(text);
         }
     }
-    if matches!(selection, CheckSelection::All) && round_recorded(work_dir, stage_id) {
-        return Some(format!(
+    if matches!(selection, CheckSelection::All) {
+        return rounds_refusal(work_dir, stage_id);
+    }
+    None
+}
+
+fn rounds_refusal(work_dir: &Path, stage_id: &str) -> Option<String> {
+    match store::has_unscoped_round(work_dir, stage_id) {
+        Ok(false) => None,
+        Ok(true) => Some(format!(
             "loom check refused: a review round is recorded for stage '{stage_id}', so the full \
              gate now belongs to `loom stage complete {stage_id}`. It verifies every criterion \
              on the final tree. Re-check only the criteria that failed: loom check {stage_id} \
              --criterion <n>. Rounds left from an earlier attempt of this stage are the case for \
              --force."
-        ));
+        )),
+        Err(error) => Some(unreadable_text(stage_id, &error)),
     }
-    None
 }
 
-/// Whether a well-formed round covering the whole change is recorded: a
-/// scoped or malformed round leaves the full gate open.
-fn round_recorded(work_dir: &Path, stage_id: &str) -> bool {
-    store::has_unscoped_round(work_dir, stage_id).unwrap_or(false)
+fn unreadable_text(stage_id: &str, error: &anyhow::Error) -> String {
+    let reason = crate::utils::text::single_line(&format!("{error:#}"));
+    format!(
+        "loom check refused: the review rounds of stage '{stage_id}' cannot be read ({reason}), \
+         so loom cannot tell whether this tree already had its one full gate. loom stage review \
+         status {stage_id} shows the same error; if the record is damaged, rerun with --force."
+    )
 }
 
 /// The refusal of an integration-verify full check while its review is not
 /// clean, or `None`. Only a stage the completion's review gate covers needs a
 /// round, so the check never demands one the completion does not. The round's
-/// fingerprint is not compared: the completion's review gate owns freshness. An
-/// unreadable round store refuses nothing, as `round_recorded` does.
+/// fingerprint is not compared: the completion's review gate owns freshness.
 fn iv_review_refusal(stage: &Stage, work_dir: &Path) -> Option<String> {
     if !gate::covers(stage) {
         return None;
     }
     let id = stage.id.as_str();
-    if matches!(store::has_unscoped_round(work_dir, id), Ok(false)) {
-        return Some(format!(
-            "loom check refused: no review round is recorded for stage '{id}'. An \
-             integration-verify stage runs its full gate once, after a review round has returned \
-             with no open finding, so it runs on the tree the completion verifies. Until then: \
-             loom check {id} --static, and loom check {id} --criterion <n> for a criterion a fix \
-             needs proved. If the plan runs no review, rerun with --force."
-        ));
+    match store::has_unscoped_round(work_dir, id) {
+        Ok(false) => {
+            return Some(format!(
+                "loom check refused: no review round is recorded for stage '{id}'. An \
+                 integration-verify stage runs its full gate once, after a review round has returned \
+                 with no open finding, so it runs on the tree the completion verifies. Until then: \
+                 loom check {id} --static, and loom check {id} --criterion <n> for a criterion a fix \
+                 needs proved. If the plan runs no review, rerun with --force."
+            ));
+        }
+        Err(error) => return Some(unreadable_text(id, &error)),
+        Ok(true) => {}
     }
-    let open = store::open_findings(work_dir, id).unwrap_or_default();
+    let open = match store::open_findings(work_dir, id) {
+        Ok(open) => open,
+        Err(error) => return Some(unreadable_text(id, &error)),
+    };
     if open.is_empty() {
         return None;
     }
