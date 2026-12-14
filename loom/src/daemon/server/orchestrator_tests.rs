@@ -287,6 +287,53 @@ fn append_line(transcript: &Path, msg_id: &str, cache_write: u64) {
     std::io::Write::write_all(&mut file, transcript_line(msg_id, cache_write).as_bytes()).unwrap();
 }
 
+/// The `cache_write` total `flow.json` reports for the run's one stage.
+fn flow_cache_write(work: &WorkDir) -> u64 {
+    let flow = work.root().join("tokens").join(crate::tokens::FLOW_FILE);
+    let text = fs::read_to_string(flow).expect("flow.json");
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    json["stages"][0]["total"]["cache_write"]
+        .as_u64()
+        .expect("a stage total")
+}
+
+/// A run that stops without succeeding counts its last lines into the token
+/// flow and publishes no plan statistics.
+#[test]
+fn a_run_that_did_not_succeed_refreshes_the_flow_and_publishes_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let (home, _redirect) = redirect_home(temp.path());
+    let (work, result, transcript) = run_with_checkpointed_transcript(temp.path());
+    let failed = OrchestratorResult {
+        completed_stages: vec![],
+        failed_stages: vec!["test".into()],
+        unfinished_stages: vec![],
+        needs_handoff: vec![],
+        total_sessions_spawned: 1,
+        started_at: result.started_at,
+        completed_at: result.completed_at,
+    };
+    append_line(&transcript, "m2", 7);
+
+    assert!(matches!(
+        finish_orchestration(&work, &failed),
+        TerminalOutcome::Incomplete(_)
+    ));
+    assert_eq!(flow_cache_write(&work), 107);
+
+    fs::create_dir_all(temp.path().join(".loom/memory")).unwrap();
+    fs::write(temp.path().join(".loom/memory/archive"), "blocker").unwrap();
+    append_line(&transcript, "m3", 3);
+    assert!(matches!(
+        finish_orchestration(&work, &result),
+        TerminalOutcome::FinalizationFailure(_)
+    ));
+    assert_eq!(flow_cache_write(&work), 110);
+
+    assert!(!work.root().join("plan-stats.json").exists());
+    assert_eq!(archived_stats(&home), 0);
+}
+
 /// A line written after the tracker's last checkpoint reaches the published
 /// statistics only through the final scan `finish_orchestration` runs.
 #[test]

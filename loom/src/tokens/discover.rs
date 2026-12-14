@@ -19,8 +19,11 @@ use std::path::{Path, PathBuf};
 
 pub(super) const MAIN_PREFIX: &str = "main-";
 pub(super) const CODEX_PREFIX: &str = "codex-";
-/// A Codex thread whose rollout was not found is looked for again after this.
-pub(super) const MISS_RETRY_SECS: i64 = 600;
+/// How long after a first miss a Codex thread is looked for again; the delay
+/// doubles with each further miss.
+pub(super) const MISS_RETRY_BASE_SECS: i64 = 5;
+/// The longest delay between two lookups of a thread without a rollout.
+pub(super) const MISS_RETRY_MAX_SECS: i64 = 60;
 /// Length of the `YYYY-MM-DDThh-mm-ss` timestamp in a rollout file name.
 const ROLLOUT_TIMESTAMP_LEN: usize = 19;
 
@@ -45,13 +48,18 @@ pub(super) struct Source {
 pub(super) struct ThreadLookup {
     pub(super) rollout: Option<String>,
     pub(super) checked_at: i64,
+    /// How many lookups in a row found no rollout.
+    #[serde(default)]
+    pub(super) misses: u32,
 }
 
 /// Every source of every stage. `threads` caches rollout lookups between
 /// passes; the Codex sessions root (`codex_sessions_root`, else
-/// `<codex root>/sessions`) is walked at most once, and only for threads not
-/// looked up yet or missed more than [`MISS_RETRY_SECS`] ago. A file reached
-/// twice (two session records naming one transcript) is read for one agent.
+/// `<codex root>/sessions` and `<codex root>/archived_sessions`) is walked at
+/// most once, and only for threads not looked up yet or whose retry delay has
+/// passed: [`MISS_RETRY_BASE_SECS`] after a first miss, doubling to
+/// [`MISS_RETRY_MAX_SECS`]. A file reached twice (two session records naming
+/// one transcript) is read for one agent.
 pub(super) fn discover(
     work_root: &Path,
     codex_sessions_root: Option<&Path>,
@@ -180,6 +188,7 @@ fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThre
             if seen.insert(thread.thread_id.clone()) {
                 let unit = NativeUnit {
                     unit_id: thread.unit_id,
+                    model: thread.requested_model,
                     effort: thread.requested_effort,
                 };
                 found.push(((*stage).to_owned(), thread.thread_id, unit));
@@ -192,10 +201,11 @@ fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThre
 /// Looks the due threads of `stage_threads` up in one walk of the sessions
 /// root. A rollout is the file `rollout-<timestamp>-<thread id>.jsonl` whose
 /// whole thread id matches; a thread without one is recorded as a miss at
-/// `now`. A running macOS native worker writes its rollout in its private
-/// Codex home, which no index names, so it is a miss until the boundary's
-/// reclaim moves the rollout here (`native_worker::boundary::private_root`);
-/// the next retry, or the final pass, which retries every miss, counts it.
+/// `now` and is due again after [`miss_retry_secs`]. A running macOS native
+/// worker writes its rollout in its private Codex home, which no index names,
+/// so it is a miss until the boundary's reclaim moves the rollout here
+/// (`native_worker::boundary::private_root`); the backoff finds it within
+/// [`MISS_RETRY_MAX_SECS`] of that, and the final pass retries every miss.
 fn resolve_threads(
     threads: &mut BTreeMap<String, ThreadLookup>,
     stage_threads: &[StageThread],
@@ -208,7 +218,8 @@ fn resolve_threads(
         .filter(|thread| {
             threads.get(*thread).is_none_or(|lookup| {
                 // `checked_at` comes from the checkpoint file, so the difference saturates.
-                lookup.rollout.is_none() && now.saturating_sub(lookup.checked_at) >= MISS_RETRY_SECS
+                lookup.rollout.is_none()
+                    && now.saturating_sub(lookup.checked_at) >= miss_retry_secs(lookup.misses)
             })
         })
         .collect();
@@ -218,12 +229,29 @@ fn resolve_threads(
     let rollouts = rollout_files(sessions_root);
     let by_thread = rollouts_by_thread(&rollouts);
     for thread in due {
+        let rollout = by_thread.get(thread).map(|path| (*path).to_owned());
+        let misses = match rollout {
+            Some(_) => 0,
+            None => threads
+                .get(thread)
+                .map_or(0, |lookup| lookup.misses)
+                .saturating_add(1),
+        };
         let lookup = ThreadLookup {
-            rollout: by_thread.get(thread).map(|path| (*path).to_owned()),
+            rollout,
             checked_at: now,
+            misses,
         };
         threads.insert(thread.to_owned(), lookup);
     }
+}
+
+/// The delay before a thread missed `misses` times in a row is looked up
+/// again.
+fn miss_retry_secs(misses: u32) -> i64 {
+    // `misses` comes from the checkpoint file, so the shift is bounded.
+    let doublings = misses.saturating_sub(1).min(32);
+    (MISS_RETRY_BASE_SECS << doublings).min(MISS_RETRY_MAX_SECS)
 }
 
 /// The first rollout path of each thread id the files name.
@@ -261,14 +289,19 @@ fn is_rollout_timestamp(text: &str) -> bool {
         })
 }
 
-/// Every `.jsonl` file under the sessions root.
+/// Every `.jsonl` file under `sessions_root`, else under the Codex root's
+/// `sessions` and then `archived_sessions`, so that a thread named by both
+/// resolves to the live rollout.
 fn rollout_files(sessions_root: Option<&Path>) -> Vec<PathBuf> {
-    let root = sessions_root
-        .map(Path::to_path_buf)
-        .or_else(|| codex_root(None).map(|root| root.join("sessions")));
+    let roots = match sessions_root {
+        Some(root) => vec![root.to_path_buf()],
+        None => codex_root(None)
+            .map(|root| vec![root.join("sessions"), root.join("archived_sessions")])
+            .unwrap_or_default(),
+    };
     let mut found = CodexDiscovery::default();
-    if let Some(root) = root {
-        collect_jsonl(&root, &mut found);
+    for root in roots.iter().filter(|root| root.is_dir()) {
+        collect_jsonl(root, &mut found);
     }
     found.files
 }
@@ -298,3 +331,6 @@ mod tests;
 #[cfg(test)]
 #[path = "discover_native_tests.rs"]
 mod native_tests;
+
+#[cfg(test)]
+mod contract_tests;

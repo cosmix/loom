@@ -21,6 +21,7 @@ fn new_fixture() -> Fixture {
 fn unit() -> NativeUnit {
     NativeUnit {
         unit_id: "unit-1".into(),
+        model: "gpt-6.1-terra".into(),
         effort: "xhigh".into(),
     }
 }
@@ -39,7 +40,16 @@ fn setup(started: bool) -> (Fixture, PathBuf) {
 }
 
 fn discover_fixture(fx: &Fixture, root: &Path) -> Vec<Source> {
-    discover(&fx.work_root, Some(root), &mut BTreeMap::new(), NOW).unwrap()
+    discover_with(fx, root, &mut BTreeMap::new(), NOW)
+}
+
+fn discover_with(
+    fx: &Fixture,
+    root: &Path,
+    threads: &mut BTreeMap<String, ThreadLookup>,
+    now: i64,
+) -> Vec<Source> {
+    discover(&fx.work_root, Some(root), threads, now).unwrap()
 }
 
 #[test]
@@ -83,7 +93,8 @@ fn a_macos_workers_rollout_is_found_once_its_private_root_is_reclaimed() {
     .unwrap();
     let host = base.join("host-sessions");
     fs::create_dir(&host).unwrap();
-    assert!(discover_fixture(&fx, &host).is_empty());
+    let mut threads = BTreeMap::new();
+    assert!(discover_with(&fx, &host, &mut threads, NOW).is_empty());
     let mac = crate::native_worker::model::MacIdentity {
         invocation: invocation.into(),
         session: 1,
@@ -93,7 +104,7 @@ fn a_macos_workers_rollout_is_found_once_its_private_root_is_reclaimed() {
     };
     let reclaimed = private_root::reclaim_into(Some(&mac), Quiescence::Released, Some(&host));
     assert_eq!(reclaimed, Ok(Quiescence::Released));
-    let sources = discover_fixture(&fx, &host);
+    let sources = discover_with(&fx, &host, &mut threads, NOW + 5);
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].key, "codex-thread-n");
     assert_eq!(sources[0].unit, Some(unit()));

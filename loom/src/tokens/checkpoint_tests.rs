@@ -43,6 +43,7 @@ fn populated() -> Checkpoint {
     let lookup = ThreadLookup {
         rollout: Some("/r/rollout.jsonl".into()),
         checked_at: NOW,
+        misses: 0,
     };
     checkpoint.threads.insert(THREAD_ID.into(), lookup);
     checkpoint.working = WorkingHistory {
@@ -64,6 +65,19 @@ fn saved_checkpoint_loads_back() {
     let checkpoint = populated();
 
     checkpoint.save(&dir).expect("save");
+
+    assert_eq!(Checkpoint::load(&dir), checkpoint);
+}
+
+#[test]
+fn a_thread_lookup_without_misses_loads() {
+    let fx = Fixture::new();
+    let dir = fx.tokens_dir();
+    let checkpoint = populated();
+    let mut body = serde_json::to_value(&checkpoint).expect("serialize");
+    let lookup = body["threads"][THREAD_ID].as_object_mut().expect("lookup");
+    assert!(lookup.remove("misses").is_some());
+    fs::write(dir.join(CHECKPOINT_FILE), body.to_string()).expect("write");
 
     assert_eq!(Checkpoint::load(&dir), checkpoint);
 }

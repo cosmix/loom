@@ -1,4 +1,6 @@
-use super::{discover, rollout_thread_id, Source, ThreadLookup, MISS_RETRY_SECS};
+use super::{
+    discover, rollout_thread_id, Source, ThreadLookup, MISS_RETRY_BASE_SECS, MISS_RETRY_MAX_SECS,
+};
 use crate::fs::session_files::save_session;
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::Session;
@@ -7,7 +9,7 @@ use crate::tokens::tests_fixture::{append, Fixture, SESSION_UUID, THREAD_ID};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const NOW: i64 = 1_788_523_200;
 const AGENT: &str = "a04baa183f888b773";
@@ -97,26 +99,49 @@ fn one_transcript_named_twice_is_one_source() {
     assert_eq!(sources(&fx, &mut BTreeMap::new(), NOW).len(), 1);
 }
 
-#[test]
-fn missed_rollout_is_looked_for_again_only_after_the_retry_delay() {
+/// A stage session with one native worker thread and no rollout yet.
+fn thread_without_rollout() -> Fixture {
     let fx = Fixture::new();
     fx.add_session("alpha", SESSION_UUID, "");
     fx.add_codex_thread("alpha", THREAD_ID);
-    let mut threads = BTreeMap::new();
-    assert_eq!(sources(&fx, &mut threads, NOW).len(), 1);
-    assert_eq!(threads[THREAD_ID].rollout, None);
+    fx
+}
 
+fn write_rollout(fx: &Fixture) -> PathBuf {
     let dir = fx.codex_sessions().join("2026/10/14");
     fs::create_dir_all(&dir).expect("rollout dir");
     let rollout = dir.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
     fs::write(&rollout, "").expect("rollout");
-    assert_eq!(
-        sources(&fx, &mut threads, NOW + 60).len(),
-        1,
-        "walked again"
-    );
+    rollout
+}
 
-    let found = sources(&fx, &mut threads, NOW + MISS_RETRY_SECS);
+#[test]
+fn the_retry_delay_doubles_up_to_the_cap() {
+    let fx = thread_without_rollout();
+    let mut threads = BTreeMap::new();
+    sources(&fx, &mut threads, NOW);
+    let mut now = NOW;
+
+    for (misses, delay) in (1..).zip([5, 10, 20, 40, 60, 60]) {
+        sources(&fx, &mut threads, now + delay - 1);
+        assert_eq!(threads[THREAD_ID].checked_at, now, "not due before {delay}");
+        now += delay;
+        sources(&fx, &mut threads, now);
+        assert_eq!(threads[THREAD_ID].checked_at, now, "due at {delay}");
+        assert_eq!(threads[THREAD_ID].misses, misses + 1);
+    }
+}
+
+#[test]
+fn a_rollout_found_on_a_retry_is_one_source_and_clears_the_misses() {
+    let fx = thread_without_rollout();
+    let mut threads = BTreeMap::new();
+    assert_eq!(sources(&fx, &mut threads, NOW).len(), 1);
+    assert_eq!(threads[THREAD_ID].rollout, None);
+    let rollout = write_rollout(&fx);
+
+    let found = sources(&fx, &mut threads, NOW + MISS_RETRY_BASE_SECS);
+
     let codex: Vec<_> = found
         .iter()
         .filter(|s| s.kind == AgentKind::Codex)
@@ -124,39 +149,33 @@ fn missed_rollout_is_looked_for_again_only_after_the_retry_delay() {
     assert_eq!(codex.len(), 1);
     assert_eq!(codex[0].key, format!("codex-{THREAD_ID}"));
     assert_eq!(codex[0].path, rollout.to_str().expect("utf-8"));
+    assert_eq!(threads[THREAD_ID].misses, 0);
 }
 
 #[test]
-fn a_planted_checked_at_cannot_overflow_the_retry_age() {
-    let fx = Fixture::new();
-    fx.add_session("alpha", SESSION_UUID, "");
-    fx.add_codex_thread("alpha", THREAD_ID);
-    let dir = fx.codex_sessions().join("2026/10/14");
-    fs::create_dir_all(&dir).expect("rollout dir");
-    let rollout = dir.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
-    fs::write(&rollout, "").expect("rollout");
+fn planted_lookup_values_neither_panic_nor_disable_the_retry() {
+    let fx = thread_without_rollout();
+    write_rollout(&fx);
 
-    for checked_at in [i64::MIN, i64::MAX] {
-        let mut threads = BTreeMap::from([(
-            THREAD_ID.to_owned(),
-            ThreadLookup {
-                rollout: None,
-                checked_at,
-            },
-        )]);
+    for (checked_at, misses, due) in [
+        (i64::MIN, u32::MAX, true),
+        (NOW - MISS_RETRY_MAX_SECS, u32::MAX, true),
+        (NOW - MISS_RETRY_MAX_SECS + 1, u32::MAX, false),
+        (i64::MAX, 0, false),
+    ] {
+        let lookup = ThreadLookup {
+            rollout: None,
+            checked_at,
+            misses,
+        };
+        let mut threads = BTreeMap::from([(THREAD_ID.to_owned(), lookup)]);
 
         let found = sources(&fx, &mut threads, NOW);
 
-        let looked_up = threads[THREAD_ID].rollout.is_some();
-        assert_eq!(
-            looked_up,
-            checked_at == i64::MIN,
-            "looked up again at {checked_at}"
-        );
         assert_eq!(
             found.iter().any(|s| s.kind == AgentKind::Codex),
-            looked_up,
-            "codex source at {checked_at}"
+            due,
+            "checked_at {checked_at}, misses {misses}"
         );
     }
 }
