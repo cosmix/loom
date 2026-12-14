@@ -291,3 +291,23 @@
 **Prevention:** a brief that asks for load names the cap: at most 4 burner processes, each under `timeout 60`, and a check that none is left.
 
 **Fix:** the worker killed the loops and reran with the cap.
+
+## Probing for a dashboard by running the server command
+
+**What happened:** a worker ran `loom status --web` to find out whether a dashboard was serving. The command is the server and never returns, so the call hung for two minutes until the worker killed its own process.
+
+**Why:** the command was read as a status query.
+
+**Prevention:** probe the port (7373 by default) with an HTTP request; start `loom status --web` only as a background process you own.
+
+**Fix:** the worker killed its own process and used the dashboard already serving.
+
+## Tokens panel absent with no error when a fixture's token block is invalid
+
+**What happened:** a screenshot fixture with a wrong field type in `status.tokens` (`observed_at` as a string) rendered the stage with no Tokens panel and nothing in the console.
+
+**Why:** `parseSnapshot` drops an invalid `status.tokens` block without reporting it.
+
+**Prevention:** when the Tokens panel is missing from a fixture render, validate the token block against `web/src/api/token-schema.ts` first.
+
+**Fix:** the fixture field was corrected.

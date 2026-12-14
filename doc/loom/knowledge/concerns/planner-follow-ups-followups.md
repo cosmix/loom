@@ -230,3 +230,7 @@ Two mistakes recurred in the plan-8 stages, so each gets a proposal here instead
 - `exploration_contract_tests.rs` copies `collapse_whitespace` from `orchestrator/signals/test_prose.rs`; `rooms-composer-attachments.test.tsx` copies setup helpers from `rooms-composer.test.tsx`.
 - `CLAUDE.md.template`'s `Explore` row says "past one lookup" where other surfaces say "past one graph lookup or one ranged read".
 - `doc/product/feat-planner/section_04.md` says the subagent tool takes no `effort` parameter; a spawn accepts one.
+
+## Committed guard answers not-committed when HEAD's objects are unreadable
+
+`held_by_head` (`loom/src/plan_server/chat/drafts/delete.rs`) maps exit 1 of `git rev-parse --verify --quiet HEAD:./<path>` to `Ok(false)`. Git exits 1 for an unborn HEAD and also when HEAD's commit or tree cannot be read (a clone whose alternate object store is gone, a corrupt object store), so `refuse_committed` then allows "Delete for good" on a committed document. A fix: `git rev-parse --verify --quiet HEAD` first (exit 1 means unborn), then `git ls-tree -z HEAD -- ./<path>`, where a missing tree exits 128 and becomes an error; add a test that deletes HEAD's tree object and expects a refusal. The probe also walks `root.ancestors()` as written; whether every caller passes a canonical root is unchecked.
