@@ -117,8 +117,16 @@ fn run_orchestrator(
     let result = orchestrator.run();
     // No tracker pass may run alongside, or after, the final scan.
     token_tracker.stop_and_join();
-    let result = result.context("Orchestrator run failed")?;
-    let outcome = finish_orchestration(&WorkDir::new(&repo_root_for_plan)?, &result);
+    let work_dir = WorkDir::new(&repo_root_for_plan)?;
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            // The run's last usage is counted even when the scheduler failed.
+            refresh_token_flow(work_dir.root());
+            return Err(error.context("Orchestrator run failed"));
+        }
+    };
+    let outcome = finish_orchestration(&work_dir, &result);
 
     Ok(outcome)
 }
@@ -199,13 +207,23 @@ fn finish_orchestration(work_dir: &WorkDir, result: &OrchestratorResult) -> Term
 /// date with a final scan, which also looks every missed thread up again.
 /// Failures are logged and leave the outcome alone.
 fn refresh_token_flow(work_root: &Path) {
+    scan_final_usage(work_root);
+}
+
+/// Runs the final token scan; `true` when it read every transcript. A failure
+/// is logged and counts as incomplete.
+fn scan_final_usage(work_root: &Path) -> bool {
     let now = chrono::Utc::now().timestamp();
     match crate::tokens::final_scan(work_root, None, now) {
-        Ok(FinalScan::Complete) => {}
+        Ok(FinalScan::Complete) => true,
         Ok(FinalScan::Incomplete(reason)) => {
             tracing::error!("final token scan could not read every transcript ({reason})");
+            false
         }
-        Err(error) => tracing::error!("final token scan failed: {error:#}"),
+        Err(error) => {
+            tracing::error!("final token scan failed: {error:#}");
+            false
+        }
     }
 }
 
@@ -215,19 +233,9 @@ fn refresh_token_flow(work_root: &Path) {
 /// archived as the permanent record. Every failure is logged and leaves the
 /// outcome alone: the stages are done whatever the statistics say.
 fn publish_plan_stats(work_root: &Path) {
-    let now = chrono::Utc::now().timestamp();
-    match crate::tokens::final_scan(work_root, None, now) {
-        Ok(FinalScan::Complete) => {}
-        Ok(FinalScan::Incomplete(reason)) => {
-            tracing::error!(
-                "final token scan could not read every transcript ({reason}); plan statistics not published"
-            );
-            return;
-        }
-        Err(error) => {
-            tracing::error!("final token scan failed: {error:#}; plan statistics not published");
-            return;
-        }
+    if !scan_final_usage(work_root) {
+        tracing::error!("plan statistics not published: the final token scan was incomplete");
+        return;
     }
     if let Err(error) = finish_plan(work_root) {
         tracing::error!("publishing plan statistics failed: {error:#}");

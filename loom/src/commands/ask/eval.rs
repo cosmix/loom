@@ -68,6 +68,14 @@ pub(crate) fn parse_cases(text: &str) -> Result<Vec<EvalCase>> {
 /// Run every case and print the report. Returns 0 when accuracy reaches
 /// [`ACCURACY_BAR`], else 1. Stops before the next case once interrupted.
 pub(crate) fn run(project_root: &Path, args: &AskArgs) -> Result<i32> {
+    // An unknown model would fail every case alike; report it once, up front.
+    AskRequest {
+        question: String::new(),
+        backend: args.backend,
+        model: args.model.clone(),
+        timeout: Duration::from_secs(args.timeout_secs),
+    }
+    .model()?;
     let cases_arg = args.eval.as_deref().context("--eval names no cases file")?;
     let (_, relative) = payload::locate(project_root, cases_arg)?;
     let text = read_to_string_bounded(project_root, &relative, MAX_CASES_BYTES)

@@ -282,7 +282,7 @@ impl AgentState {
 
 /// `value` made inline-safe, or `None` when nothing is left of it: a blank model or
 /// effort would show as an empty label and collide with an absent one.
-fn visible(value: &str) -> Option<String> {
+pub(super) fn visible(value: &str) -> Option<String> {
     Some(inline_safe(value)).filter(|safe| !safe.is_empty())
 }
 

@@ -191,6 +191,7 @@ fn stderr_tail(stderr: std::process::ChildStderr) -> String {
 
 /// The arguments the boundary hands the codex program. `multi_agent` is off:
 /// token accounting follows one thread per worker.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) const APP_SERVER_ARGS: [&str; 5] = [
     "app-server",
     "--disable",

@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{parse_cases, EvalCase};
+use super::{parse_cases, run, EvalCase};
+use crate::commands::ask::{AskArgs, Backend};
 
 const NOT_FOUND: &str = "not found";
 const EXPECTED_CASES: usize = 24;
@@ -93,4 +94,30 @@ fn a_cases_parse_error_cannot_write_to_the_terminal() {
     assert!(message.contains("not a JSON array of cases"), "{message}");
     assert!(!message.contains('\u{1b}'), "{message:?}");
     assert!(!message.contains('\u{7}'), "{message:?}");
+}
+
+#[test]
+fn an_unknown_codex_model_fails_the_eval_once_before_any_case() {
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical");
+    fs::write(root_path.join("doc.md"), "text").expect("doc");
+    let cases = r#"[{"id":"a","question":"q","paths":["doc.md"],"must_contain":["x"]},
+        {"id":"b","question":"q","paths":["doc.md"],"must_contain":["x"]}]"#;
+    fs::write(root_path.join("cases.json"), cases).expect("cases");
+    let args = AskArgs {
+        question: None,
+        paths: Vec::new(),
+        eval: Some(root_path.join("cases.json")),
+        backend: Backend::Codex,
+        model: Some("no-such-model".into()),
+        timeout_secs: 1,
+        json: false,
+    };
+
+    let error = run(&root_path, &args).expect_err("an unknown model is an error");
+
+    assert!(
+        format!("{error:#}").contains("unknown codex model"),
+        "{error:#}"
+    );
 }

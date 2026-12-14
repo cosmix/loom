@@ -52,14 +52,10 @@ impl TokenUsage {
             .saturating_add(self.output)
     }
 
-    /// Cost-weighted tokens: input 1, cache write 1.25, output 5, cache read 0.1
-    /// per token, the ratios the web dashboard's `COST_WEIGHT` uses.
-    pub fn weighted(&self) -> u64 {
-        u64::try_from(self.weighted_twentieths() / 20).unwrap_or(u64::MAX)
-    }
-
-    /// The weighted tokens times 20, exact: what a sum over several usages adds up
-    /// before it floors. u128 cannot overflow here.
+    /// Cost-weighted tokens times 20, exact: input 1, cache write 1.25, output 5,
+    /// cache read 0.1 per token, the ratios the web dashboard's `COST_WEIGHT`
+    /// uses, scaled so a sum over several usages needs no floor. u128 cannot
+    /// overflow here.
     pub fn weighted_twentieths(&self) -> u128 {
         20 * u128::from(self.input)
             + 25 * u128::from(self.cache_write)
@@ -195,7 +191,7 @@ pub struct TokenFlow {
     pub bucket_secs: i64,
     pub plan: PlanFlow,
     pub stages: Vec<StageFlow>,
-    /// Plan-wide totals per (model, effort), largest fresh total first, at most
+    /// Plan-wide totals per (model, effort), largest cost-weighted total first, at most
     /// `MAX_MODEL_ROWS` entries.
     pub models: Vec<ModelUsage>,
     pub quota_left: Vec<QuotaLeft>,

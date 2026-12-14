@@ -161,7 +161,7 @@ fn planted_lookup_values_neither_panic_nor_disable_the_retry() {
         (i64::MIN, u32::MAX, true),
         (NOW - MISS_RETRY_MAX_SECS, u32::MAX, true),
         (NOW - MISS_RETRY_MAX_SECS + 1, u32::MAX, false),
-        (i64::MAX, 0, false),
+        (i64::MAX, 0, true),
     ] {
         let lookup = ThreadLookup {
             rollout: None,
@@ -218,4 +218,66 @@ fn rollout_thread_id_requires_the_timestamped_rollout_name() {
     assert_eq!(id("rollout-2026-10-14T10-58-07-abc.json"), None);
     assert_eq!(id("rollout-2026-10-14T10-58-07.jsonl"), None);
     assert_eq!(id("rollout-2026-10-14T10-58-07-.jsonl"), None);
+}
+
+const OTHER_THREAD: &str = "02a1396b-2aa4-7d93-9e18-d54685ff45df";
+
+/// A second stage with its own native worker thread and no rollout.
+fn add_other_thread(fx: &Fixture) {
+    fx.add_session("beta", "02ed9f4c-608e-4e2c-8edf-05d26adcd4d6", "");
+    fx.add_codex_thread("beta", OTHER_THREAD);
+}
+
+#[test]
+fn one_walk_looks_up_every_threadless_rollout_and_aligns_their_schedules() {
+    let fx = thread_without_rollout();
+    let mut threads = BTreeMap::new();
+    sources(&fx, &mut threads, NOW);
+    add_other_thread(&fx);
+    let rollout = write_rollout(&fx);
+
+    let found = sources(&fx, &mut threads, NOW + 3);
+
+    // The new thread triggered the walk; the not-yet-due one was looked up too.
+    assert_eq!(threads[THREAD_ID].rollout.as_deref(), rollout.to_str());
+    assert!(found.iter().any(|s| s.key == format!("codex-{THREAD_ID}")));
+    assert_eq!(threads[OTHER_THREAD].checked_at, NOW + 3);
+}
+
+#[test]
+fn threads_first_missed_on_different_ticks_share_one_schedule_after_a_walk() {
+    let fx = thread_without_rollout();
+    let mut threads = BTreeMap::new();
+    sources(&fx, &mut threads, NOW);
+    add_other_thread(&fx);
+    sources(&fx, &mut threads, NOW + 3);
+    assert_eq!(threads[THREAD_ID].checked_at, NOW + 3);
+    assert_eq!(threads[THREAD_ID].misses, 2);
+
+    sources(&fx, &mut threads, NOW + 3 + 4);
+    assert_eq!(threads[THREAD_ID].checked_at, NOW + 3, "not due: no walk");
+    assert_eq!(threads[OTHER_THREAD].checked_at, NOW + 3);
+}
+
+#[test]
+#[serial_test::serial]
+fn the_default_root_walks_sessions_then_archived_sessions() {
+    let fx = thread_without_rollout();
+    add_other_thread(&fx);
+    let home = crate::fs::permissions::scratch_home::ScratchHome::set();
+    let live = home.path().join(".codex/sessions/2026/10/14");
+    let archived = home.path().join(".codex/archived_sessions/2026/10/14");
+    fs::create_dir_all(&live).expect("live");
+    fs::create_dir_all(&archived).expect("archived");
+    let live_rollout = live.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
+    let both = archived.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
+    let only = archived.join(format!("rollout-2026-10-14T10-58-07-{OTHER_THREAD}.jsonl"));
+    for path in [&live_rollout, &both, &only] {
+        fs::write(path, "").expect("rollout");
+    }
+
+    let mut threads = BTreeMap::new();
+    discover(&fx.work_root, None, &mut threads, NOW).expect("discover");
+    assert_eq!(threads[THREAD_ID].rollout.as_deref(), live_rollout.to_str());
+    assert_eq!(threads[OTHER_THREAD].rollout.as_deref(), only.to_str());
 }

@@ -4,7 +4,10 @@ use std::fs;
 use tempfile::TempDir;
 
 use crate::codex::limits::UNIT_DEADLINE_MS;
-use crate::codex::{CodexLane, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_TERRA};
+use crate::codex::{
+    CodexLane, CODEX_IMPLEMENTER_MODEL_ASTRA, CODEX_IMPLEMENTER_MODEL_LUNA,
+    CODEX_IMPLEMENTER_MODEL_TERRA,
+};
 use crate::models::stage::{Implementer, Implementers, StageType};
 
 use super::super::cache::{compute_hash, generate_stable_prefix, SignalMetrics};
@@ -332,6 +335,8 @@ fn test_signal_codex_implementers_section_gated() {
         "doc/loom/knowledge/",
         CODEX_IMPLEMENTER_MODEL_TERRA,
         CODEX_IMPLEMENTER_MODEL_LUNA,
+        CODEX_IMPLEMENTER_MODEL_ASTRA,
+        "luna and astra",
         deadline.as_str(),
     ] {
         assert!(content.contains(needle), "Codex signal lacks {needle:?}");

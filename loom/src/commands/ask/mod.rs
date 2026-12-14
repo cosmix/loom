@@ -128,10 +128,12 @@ pub(crate) fn ask(
 fn ask_documents(documents: &[Document], request: &AskRequest) -> Result<WorkerReply> {
     let backend = request.backend;
     let payload = payload::assemble(backend.stdin_lead(), documents, &request.question);
+    // The model first: a bad model is the user's error, whatever binaries exist.
+    let model = request.model()?;
     let program = backend.binary()?;
     let finished = run::run_worker(&run::Worker {
         program: &program,
-        args: &backend.args(request.model()?),
+        args: &backend.args(model),
         env: backend.child_env(),
         payload: &payload,
         timeout: request.timeout,
