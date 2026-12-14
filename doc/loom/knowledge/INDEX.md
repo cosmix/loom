@@ -75,7 +75,7 @@
 | [target-guard](architecture/target-guard.md) | Tip | 178 |
 | [terminal-backends](architecture/terminal-backends.md) |  | 198 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 267 |
-| [usage-evidence](architecture/usage-evidence.md) |  | 260 |
+| [usage-evidence](architecture/usage-evidence.md) |  | 261 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 342 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 145 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
@@ -117,7 +117,7 @@
 | [config-plan-and-gate-rules](conventions/config-plan-and-gate-rules.md) |  | 46 |
 | [defect-triage](conventions/defect-triage.md) | Blocking and security defects are fixed when found, not deferred | 9 |
 | [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 162 |
-| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 250 |
+| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 254 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 237 |
@@ -143,7 +143,7 @@
 | [completion-broker-credential](mistakes/completion-broker-credential.md) |  | 225 |
 | [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 251 |
 | [completion-runtime](mistakes/completion-runtime.md) | Churn | 134 |
-| [computed-values-and-hidden-couplings](mistakes/computed-values-and-hidden-couplings.md) | Values | 304 |
+| [computed-values-and-hidden-couplings](mistakes/computed-values-and-hidden-couplings.md) | Values | 314 |
 | [concurrency-and-locking](mistakes/concurrency-and-locking.md) |  | 227 |
 | [consolidation-drift](mistakes/consolidation-drift.md) |  | 139 |
 | [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 149 |
@@ -164,7 +164,7 @@
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 166 |
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
 | [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork bugs, merge preconditions, disk base, gate and fixture traps | 73 |
-| [live-state-pollution](mistakes/live-state-pollution.md) |  | 143 |
+| [live-state-pollution](mistakes/live-state-pollution.md) |  | 153 |
 | [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS setsockopt EINVAL after peer close; PTY 1 KiB reads in pacing tests | 45 |
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
 | [merge-cleanup-boundary](mistakes/merge-cleanup-boundary.md) |  | 244 |
@@ -219,7 +219,7 @@
 | [status-broadcast-hardening](mistakes/status-broadcast-hardening.md) | Status frame overflow, relay ticket leaks and backgrounded relayed commands | 120 |
 | [store-without-consumer](mistakes/store-without-consumer.md) | Unread | 104 |
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
-| [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 389 |
+| [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 397 |
 | [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
 | [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) |  | 398 |
@@ -244,6 +244,7 @@
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
 | [claude-quota-poller](concerns/claude-quota-poller.md) | Claude quota poller: expired-token 401s, backoff after refresh, stale lock files | 21 |
 | [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 359 |
+| [codex-accounting-followups](concerns/codex-accounting-followups.md) | Proposals | 9 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 115 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 22 |
@@ -256,7 +257,7 @@
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
-| [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open review suggestions, recurring-slip proposals | 75 |
+| [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open review suggestions, recurring-slip proposals | 74 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 126 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 236 |
@@ -276,7 +277,7 @@
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 80 |
 | [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 97 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 79 |
-| [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 288 |
+| [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 295 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | reachable entry the graph cannot satisfy: recovery, plan check, dispute route | 63 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 13 |
 | [verification-v2-followups](concerns/verification-v2-followups.md) |  | 244 |

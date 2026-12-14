@@ -302,3 +302,13 @@ every line-count rule ([Skill Catalog](../architecture/skill-catalog.md#why-most
 **Prevention:** when a derived field's rule changes, `rg` every constructor and every reader of the field and test through the validator.
 
 **Fix:** both producers use `codex_tokens::uncached_input`.
+
+## Flooring a Weighted Value Per Entry Hid Models
+
+**What happened:** the terminal By model block floored the cost-weighted tokens of each (model, effort) entry before summing them, so small entries counted as zero, a model could drop from the block, and its order could differ from the web's.
+
+**Why:** rounding happened at the finest grain, ahead of the aggregation.
+
+**Prevention:** aggregate exact integers (scale fractional weights to whole units) and round only the value being displayed; do the same on every surface that ranks the same data.
+
+**Fix:** `TokenUsage::weighted_twentieths` in Rust and whole twentieths in `web/src/lib/tokens.ts`.

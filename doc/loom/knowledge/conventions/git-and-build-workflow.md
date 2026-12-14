@@ -248,3 +248,7 @@ The operator's release order: write the version's `CHANGELOG.md` entries (`comma
 ## Workflow Steps Install apt Packages Through `scripts/ci-apt-install.sh`
 
 The GitHub runner image carries third-party package sources loom installs nothing from. When one is unreachable or unsigned, `apt-get update` exits 100 although every Ubuntu source was fetched, and a step that chains `apt-get update && apt-get install` fails before the install runs. `scripts/ci-apt-install.sh <package>...` turns a failed update into a `::warning::` annotation and leaves `apt-get install` as the gate. Every workflow step installs through it; `test_workflows_install_apt_packages_through_the_helper` in `scripts/tests/test_workflows.py` fails a `run:` body that calls `apt-get update` or `apt-get install` directly, and the `rust` path filter lists the script.
+
+## Formatting and Linting Web Files in a Worktree
+
+Inside `.worktrees/<stage>/web`, `bunx oxfmt <file>` and `bunx oxlint <file>` report no target files, because the path is ignored. Check one file's format with `bunx oxfmt --stdin-filepath=<file> < <file> | diff <file> -`, or run the package's whole-project scripts.

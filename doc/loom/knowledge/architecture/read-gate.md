@@ -175,7 +175,7 @@ Evaluation status and the open concerns are in [`loom ask` and Read Gate Concern
 two modes are an exclusive clap group. `--paths` carries an explicit `conflicts_with = "eval"`, because clap
 skips a `requires` whose target conflicts with a present argument and would otherwise parse `ask --eval c
 --paths a`. `--backend claude|codex` (default `claude`), `--model` (default `haiku` on Claude, the luna tier on
-Codex), `--timeout-secs` (default 180, 1 to 86400), `--json`. A refusal or worker failure exits 1, a signal
+Codex; a Codex `--model` must resolve to a `CODEX_MODELS` entry through `resolve_codex_model` and is refused otherwise, once, before any eval case runs), `--timeout-secs` (default 180, 1 to 86400), `--json`. A refusal or worker failure exits 1, a signal
 130, `--eval` exits with its own verdict.
 
 ## Lanes (`backend.rs`)

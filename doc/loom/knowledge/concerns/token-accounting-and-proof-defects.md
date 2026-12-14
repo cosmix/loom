@@ -72,6 +72,10 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 
 - **Codex needs a recorded thread id.** Live token discovery reads threads from `native_worker::index::stage_threads`. A native invocation without an indexed thread contributes no rollout tokens.
 
+- **A running macOS Codex worker shows no tokens.** Its rollout stays in the private Codex home until the boundary's reclaim, and `tokens/discover.rs` reads only the host trees.
+- **Codex child threads are uncounted.** A rollout whose `session_meta.payload.parent_thread_id` names a worker thread (`thread_source` `guardian_review`) has its own thread id, which no index names, so live tracking and scoped `loom usage` drop it as foreign. Native workers launch with `multi_agent` disabled.
+- **A substituted Codex model goes unnoticed.** The `thread/start` reply is read for the thread id only; whether it names a model is not established.
+- **An archived rollout is not re-resolved.** A thread resolved to a path that Codex later moves to `archived_sessions` keeps the old path, the final pass included, so its last unread lines are not counted.
 - **Numbers are a lower bound.** The tracker reads local transcripts only. Compaction and auxiliary API calls may be missing from them, and a session whose transcript is not found keeps its stage out of `stages` (the UIs show `—`).
 - **Other config homes are invisible.** Sessions under another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` than the daemon's are not discovered: the daemon's environment allowlist (`daemon/server/environment.rs`) forwards `HOME` but not those two.
 - **Codex fork rollouts would double count.** A forked rollout replays its parent's history and the tracker has no fork handling, so a forked thread counts the replayed turns again.
@@ -108,7 +112,10 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 - The `token-flow-panel.tsx` stage chart palette repeats after six stages.
 - **Legend rate and by-model bars.** `modelRates` and `modelHistoryBars` (`web/src/lib/model-history.ts`) key each agent's rate and series by its last model while shares key by per-line model, so an agent that switched models attributes its whole rate and window to the new one, and `other` always reads 0/m. A backend per-model series would fix both.
 - **Chip trends.** The "fresh so far" trend on a 0-based sparkline is nearly flat at the top for a stage older than an hour (subtract the window minimum), and the leading null buckets of the cache-hit trend carry forward as 0%, so a young stage appears to climb from 0.
-- **TUI by-model block.** `model_lines` cuts at `MODEL_BLOCK_MAX_ROWS` (10) with no "more" marker: past four models with efforts the smallest vanish silently and the visible shares stop adding to 100%, and `name_cells` is measured over groups the cut may hide. `render` (`commands/status/ui/tui/ledger/layout.rs::render_dashboard`) also rebuilds the pane and re-runs `budget` for the live-only fallback when the pane has no by-model block, where the second build is identical.
+- **TUI by-model block.** `model_lines` measures `name_cells` over groups the `MODEL_BLOCK_MAX_ROWS` cut may hide. `render` (`commands/status/ui/tui/ledger/layout.rs::render_dashboard`) also rebuilds the pane and re-runs `budget` for the live-only fallback when the pane has no by-model block, where the second build is identical.
+- **Share caption placement.** The `weighted share` caption sits over the fresh-rate history chart and the fresh `/m` legend rates; it belongs beside the pie and legend. Its weights `title` is on a span that cannot take focus (the sr-only text covers screen readers, touch users see nothing).
+- **Finished job label.** A failed or finished native job with a thread and no rollout reads `awaiting rollout` beside its outcome chip.
+- **Unused group field.** `ModelGroup.cacheRead` (`web/src/lib/tokens.ts`) is read only by `tokens.test.ts`.
 - **Hint and types.** The uncached-input hint is a `title` attribute, unavailable on touch and keyboard (an accessible disclosure would replace it). `Pie` types its prop as `ReturnType<typeof modelShares>` although `ModelShare` is exported.
 
 ### Test Weaknesses
@@ -136,7 +143,7 @@ Stage-modal token metrics align values left and labels right, with a full-width 
 
 ## Model Legend Layout
 
-The by-model legend aligns swatches, model names, shares and rates in shared grid columns. Shares and rates align right. Below a container width of 26rem, the donut stacks above the full-width legend; wider containers display them side by side. Palette and token calculations are unchanged.
+The by-model legend aligns swatches, model names, shares and rates in shared grid columns. Shares and rates align right. Below a container width of 26rem, the donut stacks above the full-width legend; wider containers display them side by side. The totals table beside it has Fresh, Output, Cache write and Cache read columns, so it sits in an `overflow-x-auto` region with an 18rem basis and scrolls instead of squeezing the legend.
 
 ## Delivery-Proof and Quota-Continuity Defects
 
