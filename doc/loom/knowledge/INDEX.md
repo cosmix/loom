@@ -117,7 +117,7 @@
 | [config-plan-and-gate-rules](conventions/config-plan-and-gate-rules.md) |  | 46 |
 | [defect-triage](conventions/defect-triage.md) | Blocking and security defects are fixed when found, not deferred | 9 |
 | [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 162 |
-| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 242 |
+| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 246 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 237 |
@@ -175,6 +175,7 @@
 | [phantom-merges](mistakes/phantom-merges.md) | Merges | 347 |
 | [pinned-literals-ledgers-and-wiring](mistakes/pinned-literals-ledgers-and-wiring.md) | Pins | 370 |
 | [plan-authoring](mistakes/plan-authoring.md) |  | 394 |
+| [plan-chat-test-races](mistakes/plan-chat-test-races.md) | Chat tests asserting before the publisher thread or bridge delivery | 23 |
 | [plan-scope-and-owner-decisions](mistakes/plan-scope-and-owner-decisions.md) | Plan scope cuts and removals adopted without the owner's decision | 43 |
 | [plan-server-delivery](mistakes/plan-server-delivery.md) | Slips | 376 |
 | [plan-stats-phase-timing](mistakes/plan-stats-phase-timing.md) | Phase spans and timeline bars that ended a stage at completed_at | 13 |
