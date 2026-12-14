@@ -42,7 +42,7 @@ pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) -> Result<()
     let weak = Arc::downgrade(ctx);
     bridge.subscribe_chat_sessions(Box::new(move |id, change| {
         let Some(ctx) = weak.upgrade() else { return };
-        // Commands need the current owner as soon as the bridge returns.
+        // Commands read the owner, so it is recorded on the flushing thread, ahead of the queue.
         if let ChatDelta::Session { session } = change {
             ctx.services().chat_state().chat_published(session);
         }

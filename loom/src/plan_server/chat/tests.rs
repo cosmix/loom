@@ -561,6 +561,12 @@ fn test_unwritten_plan_stays_private_until_discovery() {
     f.bridge
         .set_owner(&launch.id, None, Some("fresh".into()))
         .unwrap();
+    // `set_owner` returns before delivery while the bridge driver is flushing; the owner reaches
+    // the session's access when that flush hands the Session delta to the chat listener.
+    wait_until("the plan owner to publish", || {
+        super::session_access(&f.ctx, &launch.id)
+            .is_some_and(|access| access.plan.as_deref() == Some("fresh"))
+    });
     let frame = PlanMessage::Chat(Box::new(ChatFrame::SessionSnapshot {
         session_id: launch.id.clone(),
         snapshot: Box::new(f.bridge.sole_snapshot(false)),
