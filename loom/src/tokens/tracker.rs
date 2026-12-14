@@ -50,7 +50,7 @@ thread_local! {
 /// stage's new transcript lines, write the checkpoint, then `flow.json`, each
 /// only when the pass memo shows the file does not already hold it, and
 /// return the flow the pass built. Codex rollouts are looked up under
-/// `codex_sessions_root`, else `~/.codex/sessions`.
+/// `codex_sessions_root`, else `~/.codex/sessions` and `~/.codex/archived_sessions`.
 ///
 /// On the `tokens-tracker` thread the pass stops reading files once the
 /// tracker's shutdown flag is set, and leaves its warning for the thread to

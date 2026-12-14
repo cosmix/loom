@@ -313,6 +313,7 @@ fn small_flow_is_serialized_whole() {
 fn effort_prefers_the_transcript_and_a_native_unit_falls_back_to_its_own() {
     let unit = NativeUnit {
         unit_id: "hex-test".into(),
+        model: "gpt-6.1-terra".into(),
         effort: "xhigh".into(),
     };
     let mut named = agent(AgentKind::Codex, Some(1), &[]);

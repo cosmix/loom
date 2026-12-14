@@ -124,6 +124,25 @@ fn codex_turn_context_without_effort_clears_the_previous_one() {
     assert_eq!(model_key(&agent, "gpt-6.2-sol", None), usage(50, 0, 0, 5));
 }
 
+#[test]
+fn a_codex_turn_context_without_effort_books_under_the_units_effort() {
+    let mut agent = AgentState::new(AgentKind::Codex, "/r/rollout.jsonl");
+    agent.unit = Some(crate::tokens::accumulate::NativeUnit {
+        unit_id: "u1".into(),
+        model: "gpt-6.1-terra".into(),
+        effort: "medium".into(),
+    });
+    let context = json!({"type": "turn_context", "payload": {"model": "gpt-6.2-sol"}});
+    agent.ingest(&context.to_string());
+    agent.ingest(&codex_count(NOW, [100, 40, 10]));
+
+    assert_eq!(agent.effort, None);
+    assert_eq!(
+        model_key(&agent, "gpt-6.2-sol", Some("medium")),
+        usage(60, 0, 40, 10)
+    );
+}
+
 fn sonnet_effort_line(id: &str, effort: &str, spent: &TokenUsage) -> String {
     claude_line_effort(id, NOW, SONNET, effort, spent)
 }

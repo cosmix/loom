@@ -173,10 +173,12 @@ fn plan_context(work_dir: &Path) -> (PathBuf, Option<String>) {
 }
 
 /// The run's terminal outcome. A successful run also gets its plan
-/// statistics, after the plan file is marked done.
+/// statistics, after the plan file is marked done. A run that does not succeed
+/// only refreshes its token flow and publishes no statistics.
 fn finish_orchestration(work_dir: &WorkDir, result: &OrchestratorResult) -> TerminalOutcome {
     log_stage_lists(result);
     if !result.is_success() {
+        refresh_token_flow(work_dir.root());
         return TerminalOutcome::Incomplete(format!(
             "{} failed, {} unfinished, {} requiring handoff",
             result.failed_stages.len(),
@@ -186,10 +188,25 @@ fn finish_orchestration(work_dir: &WorkDir, result: &OrchestratorResult) -> Term
     }
     println!("All stages completed successfully");
     if let Err(error) = mark_plan_done_if_all_merged(work_dir) {
+        refresh_token_flow(work_dir.root());
         return TerminalOutcome::FinalizationFailure(format!("{error:#}"));
     }
     publish_plan_stats(work_dir.root());
     TerminalOutcome::Success
+}
+
+/// Brings the checkpoint and `flow.json` of a run that did not succeed up to
+/// date with a final scan, which also looks every missed thread up again.
+/// Failures are logged and leave the outcome alone.
+fn refresh_token_flow(work_root: &Path) {
+    let now = chrono::Utc::now().timestamp();
+    match crate::tokens::final_scan(work_root, None, now) {
+        Ok(FinalScan::Complete) => {}
+        Ok(FinalScan::Incomplete(reason)) => {
+            tracing::error!("final token scan could not read every transcript ({reason})");
+        }
+        Err(error) => tracing::error!("final token scan failed: {error:#}"),
+    }
 }
 
 /// Counts the run's last token usage with a final scan, then publishes the
@@ -301,3 +318,6 @@ pub(super) fn build_execution_graph(work_dir: &Path) -> Result<(ExecutionGraph, 
 #[cfg(test)]
 #[path = "orchestrator_tests.rs"]
 mod supervision_tests;
+
+#[cfg(test)]
+mod contract_tests;

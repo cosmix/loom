@@ -1,5 +1,5 @@
 //! Frozen contract for the `t` pane's by-model block: plan-wide token totals per
-//! model, its share of fresh tokens, and the efforts under it.
+//! model, its cost-weighted share, and the efforts under it.
 
 use super::super::tests::{contains, fixture, screen};
 use super::super::LedgerView;
@@ -138,8 +138,8 @@ fn pane_shows_model_breakdown() {
         "no sonnet row with its 50% share and 1.11M fresh: {shown:#?}"
     );
     assert!(
-        has_row(&shown, &["claude-opus-5-5", "33%"]),
-        "no opus row whose share sums its two efforts (33%): {shown:#?}"
+        has_row(&shown, &["claude-opus-5-5", "34%"]),
+        "no opus row whose share sums its two efforts (34%): {shown:#?}"
     );
     assert!(contains(&shown, "xhigh"), "no xhigh effort row: {shown:#?}");
     assert!(

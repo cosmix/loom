@@ -92,8 +92,8 @@ fn push_codex_intro(content: &mut String, implementers: &Implementers) {
         content.push_str(
             "Codex takes this stage's straightforward, well-specified pieces: terra implementation, integration\n\
              tests, boilerplate, scaffolding and simple unit tests; sol a substantial well-specified unit\n\
-             or a terra unit that failed once; luna only when the user or plan asks. The Claude\n\
-             escalation paths below were never implementation lanes and still apply.\n\
+             or a terra unit that failed once; luna and astra only when the user or plan asks. The\n\
+             Claude escalation paths below were never implementation lanes and still apply.\n\
              Codex may take a bounded exploratory piece: one that explores an unfamiliar path inside the\n\
              files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and\n\
              mechanical acceptance. Open-ended exploration across modules, unknown-cause debugging,\n\
@@ -125,7 +125,8 @@ fn push_watch_exit_meanings(content: &mut String) {
 fn push_codex_scope_bullet(content: &mut String) {
     content.push_str(
         "- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and\n\
-         simple unit tests; sol takes substantial units and failed terra units; luna only on request.\n\
+         simple unit tests; sol takes substantial units and failed terra units;\n\
+         luna and astra only on request.\n\
          Codex writes first implementations only: a failing test, failed criterion or review finding in\n\
          code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never\n\
          back to codex.\n\

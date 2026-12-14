@@ -80,7 +80,7 @@ impl Plan {
             .into();
         args.extend([Path::new(PROXY_DIR).join(socket_name).into(), "--".into()]);
         args.push(package.program.clone().into());
-        args.extend(["app-server", "--listen", "stdio://"].map(OsString::from));
+        args.extend(super::APP_SERVER_ARGS.map(OsString::from));
         Ok(Self {
             worktree,
             codex_home: Some(spec.codex_home.clone()),

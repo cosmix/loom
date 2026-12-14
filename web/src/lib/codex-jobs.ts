@@ -35,8 +35,8 @@ export function matchCodexJobs(
   return matched;
 }
 
-/// The jobs no lane claimed: a unit that failed before a Codex thread started
-/// has no token agent, and this keeps it visible.
+/// The jobs no lane claimed: no Codex thread started, or one did and no token agent
+/// carries it yet (its rollout is not found). Listing them keeps the unit visible.
 export function unmatchedCodexJobs(
   jobs: readonly CodexJob[],
   matched: ReadonlyMap<string, CodexJob>,

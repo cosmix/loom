@@ -42,7 +42,7 @@ pub struct AskArgs {
     /// Provider CLI that answers
     #[arg(long, value_enum, default_value_t = Backend::Claude)]
     pub backend: Backend,
-    /// Model (default: haiku on claude, the luna tier on codex)
+    /// Model (default: haiku on claude, the luna tier on codex; codex accepts its listed models)
     #[arg(long, value_name = "M")]
     pub model: Option<String>,
     /// Seconds one worker may run (1 to 86400)
@@ -63,10 +63,22 @@ pub(crate) struct AskRequest {
 }
 
 impl AskRequest {
-    fn model(&self) -> &str {
-        self.model
-            .as_deref()
-            .unwrap_or_else(|| self.backend.default_model())
+    /// The model the worker runs. A Codex `--model` must be a listed model
+    /// (a superseded version is upgraded); other backends take it as given.
+    fn model(&self) -> Result<&str> {
+        let Some(model) = self.model.as_deref() else {
+            return Ok(self.backend.default_model());
+        };
+        match self.backend {
+            Backend::Codex => match crate::codex::resolve_codex_model(model) {
+                Some(listed) => Ok(listed),
+                None => anyhow::bail!(
+                    "unknown codex model `{model}`; known models: {}",
+                    crate::codex::CODEX_MODELS.join(", ")
+                ),
+            },
+            _ => Ok(model),
+        }
     }
 }
 
@@ -119,7 +131,7 @@ fn ask_documents(documents: &[Document], request: &AskRequest) -> Result<WorkerR
     let program = backend.binary()?;
     let finished = run::run_worker(&run::Worker {
         program: &program,
-        args: &backend.args(request.model()),
+        args: &backend.args(request.model()?),
         env: backend.child_env(),
         payload: &payload,
         timeout: request.timeout,
@@ -136,8 +148,9 @@ fn answer(root: &Path, args: &AskArgs) -> Result<()> {
         model: args.model.clone(),
         timeout: Duration::from_secs(args.timeout_secs),
     };
+    let model = request.model()?;
     let reply = ask(root, &args.paths, &request)?;
-    let (backend, model) = (request.backend.name(), request.model());
+    let backend = request.backend.name();
     if args.json {
         let report = json!({
             "backend": backend,
@@ -164,3 +177,6 @@ fn answer(root: &Path, args: &AskArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod contract_tests;

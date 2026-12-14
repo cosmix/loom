@@ -158,6 +158,31 @@ fn test_fresh_saturates() {
 }
 
 #[test]
+fn test_weighted_applies_each_cost_weight() {
+    let one = |input, cache_write, cache_read, output| TokenUsage {
+        input,
+        cache_write,
+        cache_read,
+        output,
+    };
+    assert_eq!(one(1_000, 0, 0, 0).weighted(), 1_000);
+    assert_eq!(one(0, 1_000, 0, 0).weighted(), 1_250);
+    assert_eq!(one(0, 0, 1_000, 0).weighted(), 100);
+    assert_eq!(one(0, 0, 0, 1_000).weighted(), 5_000);
+}
+
+#[test]
+fn test_weighted_saturates() {
+    let full = TokenUsage {
+        input: u64::MAX,
+        cache_write: u64::MAX,
+        cache_read: u64::MAX,
+        output: u64::MAX,
+    };
+    assert_eq!(full.weighted(), u64::MAX);
+}
+
+#[test]
 fn test_add_saturates_each_field() {
     let mut usage = TokenUsage {
         input: u64::MAX - 1,

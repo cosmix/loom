@@ -205,6 +205,23 @@ fn system_codex_config_is_covered_by_an_empty_read_only_tmpfs() {
 }
 
 #[test]
+fn argv_disables_multi_agent() {
+    if no_bwrap("argv_disables_multi_agent") {
+        return;
+    }
+    let fixture = RealFixture::new();
+    let args = fixture.argv();
+    let app_server = [
+        "app-server".as_ref(),
+        "--disable".as_ref(),
+        "multi_agent".as_ref(),
+        "--listen".as_ref(),
+        "stdio://".as_ref(),
+    ];
+    assert!(position(&args, &app_server).is_some(), "{args:?}");
+}
+
+#[test]
 fn argv_project_codex_dir_is_read_only() {
     if no_bwrap("argv_project_codex_dir_is_read_only") {
         return;

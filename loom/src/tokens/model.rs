@@ -52,6 +52,21 @@ impl TokenUsage {
             .saturating_add(self.output)
     }
 
+    /// Cost-weighted tokens: input 1, cache write 1.25, output 5, cache read 0.1
+    /// per token, the ratios the web dashboard's `COST_WEIGHT` uses.
+    pub fn weighted(&self) -> u64 {
+        u64::try_from(self.weighted_twentieths() / 20).unwrap_or(u64::MAX)
+    }
+
+    /// The weighted tokens times 20, exact: what a sum over several usages adds up
+    /// before it floors. u128 cannot overflow here.
+    pub fn weighted_twentieths(&self) -> u128 {
+        20 * u128::from(self.input)
+            + 25 * u128::from(self.cache_write)
+            + 100 * u128::from(self.output)
+            + 2 * u128::from(self.cache_read)
+    }
+
     /// Field-wise saturating add.
     pub fn add(&mut self, other: &TokenUsage) {
         self.input = self.input.saturating_add(other.input);

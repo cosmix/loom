@@ -189,12 +189,20 @@ fn stderr_tail(stderr: std::process::ChildStderr) -> String {
         .unwrap_or_default()
 }
 
-/// The arguments the boundary hands the codex program.
+/// The arguments the boundary hands the codex program. `multi_agent` is off:
+/// token accounting follows one thread per worker.
+pub(super) const APP_SERVER_ARGS: [&str; 5] = [
+    "app-server",
+    "--disable",
+    "multi_agent",
+    "--listen",
+    "stdio://",
+];
+
+/// The macOS launch arguments for `codex app-server`.
 #[cfg(target_os = "macos")]
 fn app_server_args() -> Vec<std::ffi::OsString> {
-    ["app-server", "--listen", "stdio://"]
-        .map(std::ffi::OsString::from)
-        .into()
+    APP_SERVER_ARGS.map(std::ffi::OsString::from).into()
 }
 
 /// Start `codex app-server` behind the loom launcher inside the real boundary.

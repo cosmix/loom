@@ -24,6 +24,10 @@ pub(super) type StageAgents = BTreeMap<String, AgentState>;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct NativeUnit {
     pub(super) unit_id: String,
+    /// The model the unit was admitted with: the fallback for usage read
+    /// before the rollout names one. Empty in a checkpoint that predates it.
+    #[serde(default)]
+    pub(super) model: String,
     /// The reasoning effort the unit was admitted with: the fallback for an
     /// agent whose rollout names none.
     pub(super) effort: String,
@@ -232,11 +236,21 @@ impl AgentState {
         self.add_model_usage(usage);
     }
 
-    /// Books `usage` under the agent's current (model, effort); a key past
+    /// Books `usage` under the agent's current (model, effort), each falling
+    /// back to what its native unit was admitted with; a key past
     /// [`MAX_MODEL_KEYS`] goes to the `(OTHER_MODEL, None)` entry.
     fn add_model_usage(&mut self, usage: &TokenUsage) {
-        let model = self.model.as_deref().unwrap_or(UNKNOWN_MODEL);
-        let effort = self.effort.as_deref();
+        let unit = self.unit.as_ref();
+        let model = self
+            .model
+            .clone()
+            .or_else(|| unit.and_then(|unit| visible(&unit.model)));
+        let model = model.as_deref().unwrap_or(UNKNOWN_MODEL);
+        let effort = self
+            .effort
+            .clone()
+            .or_else(|| unit.and_then(|unit| visible(&unit.effort)));
+        let effort = effort.as_deref();
         let same = |entry: &ModelUsage| entry.model == model && entry.effort.as_deref() == effort;
         if let Some(entry) = self.by_model.iter_mut().find(|entry| same(entry)) {
             entry.total.add(usage);
@@ -275,3 +289,6 @@ fn visible(value: &str) -> Option<String> {
 #[cfg(test)]
 #[path = "accumulate_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod contract_tests;
