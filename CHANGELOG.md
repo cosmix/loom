@@ -5,7 +5,7 @@ All notable changes to loom are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.x] - 2026-12-13
+## [2.0.x] - 2026-12-14
 
 ### Added
 
@@ -49,6 +49,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Knowledge writes are limited to knowledge sessions** — only `knowledge` and `knowledge-distill` stage sessions and merge sessions can write `doc/loom/knowledge/**`; every other session has the directory denied in the sandbox and the file tools, completion rejects a `standard` or `integration-verify` stage whose diff touches it, and such a stage records a stale or missing fact with `loom memory`.
 - **`loom stage commit` outside a session** — it commits in-process only from a shell that can read `.loom/work/user.token`; a session relays the staged tree to the daemon as before.
 - **Merges leave uncommitted work alone** — loom lands a merge without stashing or resetting the main checkout: a tracked change that overlaps holds the merge, an untracked file identical to the incoming one is quarantined under `<git dir>/loom-displaced/<stage>-<timestamp>/`, and a differing untracked file blocks the merge and is never deleted.
+- **Token shares weighted by cost** — the by-model share on the web dashboard's token views and in `loom status --live`'s ledger ranks and sizes each model by cost-weighted tokens (input 1, cache write 1.25, output 5, cache read 0.1 per token) instead of raw token counts, and each token lane on the web dashboard carries its provider's mark (Claude or OpenAI).
 
 ### Removed
 
