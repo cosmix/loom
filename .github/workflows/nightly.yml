@@ -146,7 +146,7 @@ jobs:
 
       - name: Install ccache
         run: |
-          sudo apt-get update && sudo apt-get install -y ccache
+          ./scripts/ci-apt-install.sh ccache
 
       - name: Check cmake
         run: cmake --version
@@ -156,7 +156,7 @@ jobs:
       - name: Install tmux, ripgrep, bubblewrap and zsh
         id: tools
         run: |
-          sudo apt-get update && sudo apt-get install -y tmux ripgrep bubblewrap zsh
+          ./scripts/ci-apt-install.sh tmux ripgrep bubblewrap zsh
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # Seeds the host caches that stage_cache::toolchain_tests:: reads, then
@@ -269,7 +269,7 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
       - name: Install tmux and planner sandbox prerequisites
-        run: sudo apt-get update && sudo apt-get install -y tmux bubblewrap socat
+        run: ./scripts/ci-apt-install.sh tmux bubblewrap socat
 
       - name: Install web dependencies
         working-directory: web

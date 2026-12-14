@@ -66,6 +66,7 @@ jobs:
               - "install.sh"
               - "dev-install.sh"
               - "scripts/flake-check.sh"
+              - "scripts/ci-apt-install.sh"
               - "scripts/hosted-journeys.sh"
               - "scripts/smoke-web-*.sh"
               - ".github/workflows/ci.yml"
@@ -219,7 +220,7 @@ jobs:
 
       - name: Install ccache
         run: |
-          sudo apt-get update && sudo apt-get install -y ccache
+          ./scripts/ci-apt-install.sh ccache
 
       - name: Check cmake
         run: cmake --version
@@ -229,7 +230,7 @@ jobs:
       - name: Install tmux, ripgrep, bubblewrap and zsh
         id: tools
         run: |
-          sudo apt-get update && sudo apt-get install -y tmux ripgrep bubblewrap zsh
+          ./scripts/ci-apt-install.sh tmux ripgrep bubblewrap zsh
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run the bubblewrap capsule probe
@@ -366,8 +367,7 @@ jobs:
       # completion regression below drives Bash through expect, and fish.
       - name: Install hook test tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ripgrep fd-find jq expect fish
+          ./scripts/ci-apt-install.sh ripgrep fd-find jq expect fish
           sudo ln -sf "$(command -v fdfind)" /usr/local/bin/fd
 
       - name: Install Rust toolchain
@@ -593,7 +593,7 @@ jobs:
       # needs bubblewrap, socat and unprivileged user namespaces.
       - name: Install tmux and planner sandbox prerequisites
         run: |
-          sudo apt-get update && sudo apt-get install -y tmux bubblewrap socat
+          ./scripts/ci-apt-install.sh tmux bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Install web dependencies

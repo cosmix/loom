@@ -1,5 +1,6 @@
 import ast
 from fnmatch import fnmatchcase
+import os
 from pathlib import Path
 import re
 import shutil
@@ -125,6 +126,20 @@ class WorkflowTests(unittest.TestCase):
             body[download.end():extract.start()],
             r"(?m)^ *(?:echo .* \| +)?sha256sum +-c\b",
         )
+
+    def test_workflows_install_apt_packages_through_the_helper(self):
+        # `apt-get update` exits 100 when a third-party source on the runner
+        # image is unreachable; only the helper turns that into a warning.
+        installs = 0
+        for workflow in sorted(WORKFLOWS.glob("*.yml")):
+            text = workflow.read_text(encoding="utf-8")
+            for body in run_bodies(text):
+                with self.subTest(workflow=workflow.name, body=body):
+                    self.assertNotRegex(body, r"\bapt(?:-get)? +(?:update|install)\b")
+                installs += len(re.findall(r"(?m)^ *\./scripts/ci-apt-install\.sh +\S", body))
+        self.assertGreaterEqual(installs, 8)
+        self.assertTrue(os.access(ROOT / "scripts/ci-apt-install.sh", os.X_OK))
+        self.assertIn("scripts/ci-apt-install.sh", filter_patterns(self.ci, "rust"))
 
     def test_ci_runs_every_python_regression(self):
         commands = "\n".join(run_bodies(self.ci))
