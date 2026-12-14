@@ -2,7 +2,7 @@ import type { PlanModelStats, TokenUsage } from "@/api/schema";
 import type { StageDigest } from "@/api/statistics";
 import type { Lane, Unit } from "@/lib/statistics/params";
 import { usageCost, type RateCard } from "@/lib/statistics/rates";
-import { COST_WEIGHT, fresh, sumTokens } from "@/lib/tokens";
+import { fresh, sumTokens, weighted } from "@/lib/tokens";
 
 /// Tokens are recorded per stage and per model for a whole plan, never per hour.
 /// These rules spread them over a stage's hours, so hourly and daily figures are
@@ -60,12 +60,7 @@ export function unitValue(
 ): number | null {
   if (unit === "tokens") return fresh(usage);
   if (unit === "cost") return usageCost(model, usage, rates);
-  return (
-    usage.input * COST_WEIGHT.input +
-    usage.cache_write * COST_WEIGHT.cache_write +
-    usage.cache_read * COST_WEIGHT.cache_read +
-    usage.output * COST_WEIGHT.output
-  );
+  return weighted(usage);
 }
 
 export interface MeasuredModel {

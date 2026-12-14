@@ -112,10 +112,10 @@ it("token insights panel table lists totals per model and effort", () => {
 it("token insights panel pie has one slice per model", () => {
   renderAt("/");
 
-  const pie = screen.getByRole("img", { name: "fresh tokens by model" });
+  const pie = screen.getByRole("img", { name: "weighted token share by model" });
   expect(pie.querySelectorAll("[data-model]")).toHaveLength(3);
   const legend = screen.getByRole("list", { name: "models" });
-  expect(legendItem(legend, "claude-opus-5-5").textContent).toContain("33%");
+  expect(legendItem(legend, "claude-opus-5-5").textContent).toContain("34%");
   expect(legendItem(legend, "claude-sonnet-5-5").textContent).toContain("50%");
 });
 

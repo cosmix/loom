@@ -230,9 +230,10 @@ function Lane({
   );
 }
 
-/// A native codex job with no lane: it failed before a Codex thread started, so it has
-/// no token agent. The row shows who it was and how it ended, with no strip and no tokens.
-function UnthreadedJob({ job }: { job: CodexJob }) {
+/// A native codex job with no lane: either no Codex thread started (`thread_id` is null),
+/// or one did and its rollout is not found yet, so no token agent carries it. The row
+/// shows who it was and how it stands, with no strip and no tokens.
+function UnmatchedJob({ job }: { job: CodexJob }) {
   return (
     <li data-testid="codex-job-row" data-provider="openai" className={ROW}>
       <Identity provider="openai" live={false}>
@@ -241,7 +242,8 @@ function UnthreadedJob({ job }: { job: CodexJob }) {
           {CODEX_CHIP}
         </span>
         <span className={`${DETAIL} font-mono text-[11px] text-muted-foreground wrap-anywhere`}>
-          {modelWithEffort(job.model, job.effort)} · no thread
+          {modelWithEffort(job.model, job.effort)} ·{" "}
+          {job.thread_id === null ? "no thread" : "awaiting rollout"}
         </span>
         <CodexJobMeta job={job} />
       </Identity>
@@ -298,15 +300,15 @@ function EarlierAgents({ rows }: { rows: LaneRow[] }) {
 }
 
 /// The lanes active in the window (and the agents that spawned them), followed by
-/// unthreaded jobs and the earlier-agents fold. Rows keep their incoming order.
+/// unmatched jobs and the earlier-agents fold. Rows keep their incoming order.
 export function TokenLanes({
   rows,
-  unthreaded,
+  unmatched,
   max,
   window,
 }: {
   rows: LaneRow[];
-  unthreaded: CodexJob[];
+  unmatched: CodexJob[];
   max: number;
   window: string;
 }) {
@@ -318,8 +320,8 @@ export function TokenLanes({
       {rows.filter(shown).map((row) => (
         <Lane key={row.agent.id} {...row} max={max} window={window} />
       ))}
-      {unthreaded.map((job) => (
-        <UnthreadedJob key={job.invocation_id} job={job} />
+      {unmatched.map((job) => (
+        <UnmatchedJob key={job.invocation_id} job={job} />
       ))}
       {earlier.length > 0 && <EarlierAgents rows={earlier} />}
     </ul>

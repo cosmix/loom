@@ -66,6 +66,19 @@ describe("StageTokens codex jobs and effort", () => {
     expect(screen.getAllByTestId("token-lane")).toHaveLength(3);
   });
 
+  it("says a job with a thread that no lane matches is awaiting its rollout", () => {
+    renderTokens("server", (raw) => {
+      const stage = raw.status.stages.find((candidate) => candidate.id === "server");
+      const job = stage?.codex_jobs.find((candidate) => candidate.unit_id === "hex-lint");
+      if (!job) throw new Error("fixture hex-lint job is missing");
+      job.thread_id = "0f0e0d0c-0b0a-7908-8070-605040302010";
+    });
+
+    const row = screen.getByTestId("codex-job-row");
+    expect(row.textContent).toContain("gpt-6.2-sol/xhigh · awaiting rollout");
+    expect(row.textContent).not.toContain("no thread");
+  });
+
   it("renders Codex and Claude lanes and the thread-less job as sibling rows", () => {
     renderTokens("server", (raw) => {
       const agents = raw.status.tokens.stages[0]?.agents;

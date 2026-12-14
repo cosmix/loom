@@ -19,6 +19,7 @@ import {
   quotaLeftText,
   rollingRate,
   stageFlow,
+  weighted,
   wholePercents,
 } from "@/lib/tokens";
 
@@ -251,19 +252,24 @@ const models: ModelUsage[] = [
   { model: "claude-opus-5-5", effort: "high", total: usage(10000, 150000, 2000000, 20000) },
 ];
 
-it("modelShares sums efforts per model and orders by fresh", () => {
-  const shares = modelShares(models);
-
-  expect(shares.map((s) => [s.model, s.fresh])).toEqual([
-    ["claude-sonnet-5-5", 1110000],
-    ["claude-opus-5-5", 740000],
-    ["gpt-6.2-sol", 380000],
-  ]);
-  expect(shares[0].share).toBeCloseTo(0.4978, 4);
-  expect(shares[1].share).toBeCloseTo(0.3318, 4);
+it("weighted prices each kind of token by its cost weight", () => {
+  expect(weighted(usage(1000, 1000, 1000, 1000))).toBe(7350);
+  expect(weighted(usage(0, 0, 0, 0))).toBe(0);
 });
 
-it("modelShares breaks fresh ties by model name", () => {
+it("modelShares sums efforts per model and shares out the weighted total", () => {
+  const shares = modelShares(models);
+
+  expect(shares.map((s) => [s.model, s.fresh, s.weighted])).toEqual([
+    ["claude-sonnet-5-5", 1110000, 3275000],
+    ["claude-opus-5-5", 740000, 2190000],
+    ["gpt-6.2-sol", 380000, 1055000],
+  ]);
+  expect(shares[0].share).toBeCloseTo(0.5023, 4);
+  expect(shares[1].share).toBeCloseTo(0.3359, 4);
+});
+
+it("modelShares breaks weighted ties by model name", () => {
   const tied: ModelUsage[] = [
     { model: "b", effort: null, total: usage(5, 0, 0, 0) },
     { model: "a", effort: null, total: usage(5, 0, 0, 0) },
@@ -272,15 +278,21 @@ it("modelShares breaks fresh ties by model name", () => {
   expect(modelShares(tied).map((s) => s.model)).toEqual(["a", "b"]);
 });
 
-it("modelShares is empty for no models or no fresh tokens", () => {
-  const zero: ModelUsage[] = [{ model: "a", effort: null, total: usage(0, 0, 9, 0) }];
+it("modelShares counts a model that has only cache reads", () => {
+  const cached: ModelUsage[] = [{ model: "a", effort: null, total: usage(0, 0, 9, 0) }];
+
+  expect(modelShares(cached).map((s) => [s.model, s.fresh, s.share])).toEqual([["a", 0, 1]]);
+});
+
+it("modelShares is empty for no models or no tokens", () => {
+  const zero: ModelUsage[] = [{ model: "a", effort: null, total: usage(0, 0, 0, 0) }];
 
   expect(modelShares([])).toEqual([]);
   expect(modelShares(zero)).toEqual([]);
   expect(modelGroups([])).toEqual([]);
 });
 
-it("modelGroups keeps each model's efforts in input order with cache reads", () => {
+it("modelGroups keeps each model's efforts in input order with its token totals", () => {
   const groups = modelGroups(models);
 
   expect(groups.map((g) => g.model)).toEqual([
@@ -291,10 +303,11 @@ it("modelGroups keeps each model's efforts in input order with cache reads", () 
   expect(groups[1]).toEqual({
     model: "claude-opus-5-5",
     fresh: 740000,
+    weighted: 2190000,
     cacheRead: 9000000,
     efforts: [
-      { effort: "xhigh", fresh: 560000, cacheRead: 7000000 },
-      { effort: "high", fresh: 180000, cacheRead: 2000000 },
+      { effort: "xhigh", fresh: 560000, output: 80000, cacheWrite: 450000, cacheRead: 7000000 },
+      { effort: "high", fresh: 180000, output: 20000, cacheWrite: 150000, cacheRead: 2000000 },
     ],
   });
 });
@@ -353,8 +366,8 @@ it("wholePercents gives eight equal shares 13 for the first four and 12 for the 
   expect(percents.reduce((total, percent) => total + percent, 0)).toBe(100);
 });
 
-it("wholePercents leaves the fixture's shares at 50, 33 and 17", () => {
-  expect(wholePercents(modelShares(models).map((s) => s.share))).toEqual([50, 33, 17]);
+it("wholePercents leaves the fixture's shares at 50, 34 and 16", () => {
+  expect(wholePercents(modelShares(models).map((s) => s.share))).toEqual([50, 34, 16]);
 });
 
 it("wholePercents gives a single model 100 and no models none", () => {

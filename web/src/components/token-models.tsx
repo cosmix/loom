@@ -13,12 +13,16 @@ const HEADERS = [
   { text: "Model", numeric: false },
   { text: "Effort", numeric: false },
   { text: "Fresh", numeric: true },
+  { text: "Output", numeric: true },
+  { text: "Cache write", numeric: true },
   { text: "Cache read", numeric: true },
 ] as const;
+/// The `pl-2` keeps neighbouring figures apart where the table is at its narrowest.
+const NUMERIC_CELL = "py-1 pl-2 text-right font-mono tabular-nums";
 
-/// The plan's token totals by model: a pie of fresh tokens per model, a legend
-/// with each share and current rate, and a table per model and effort. Renders
-/// nothing while no model has fresh tokens.
+/// The plan's token totals by model: a pie of cost-weighted tokens per model, a legend
+/// with each share and current rate, and a table of raw counts per model and effort.
+/// Renders nothing while no model has weighted tokens.
 export function TokenModels({ flow }: { flow: TokenFlow }) {
   const shares = modelShares(flow.models);
   const colors = modelColors(shares);
@@ -29,7 +33,12 @@ export function TokenModels({ flow }: { flow: TokenFlow }) {
     <div className="flex flex-col gap-3 border-t border-hairline pt-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="eyebrow">By model</h3>
-        <span className="text-xs text-muted-foreground">fresh so far</span>
+        <span
+          className="text-xs text-muted-foreground"
+          title="input ×1, cache write ×1.25, output ×5, cache read ×0.1"
+        >
+          weighted share
+        </span>
       </div>
       <ModelHistoryChart flow={flow} colors={colors} />
       <div className="@container flex flex-wrap items-start gap-4">
@@ -77,7 +86,7 @@ function Pie({
   return (
     <svg
       role="img"
-      aria-label="fresh tokens by model"
+      aria-label="weighted token share by model"
       viewBox="0 0 42 42"
       width={112}
       height={112}
@@ -110,46 +119,46 @@ function Pie({
 
 function ModelTable({ flow }: { flow: TokenFlow }) {
   return (
-    <table
-      aria-label="token totals by model and effort"
-      className="w-full min-w-[16rem] flex-1 text-xs"
-    >
-      <thead>
-        <tr className="border-b border-hairline text-muted-foreground">
-          {HEADERS.map(({ text, numeric }) => (
-            <th
-              key={text}
-              scope="col"
-              className={numeric ? "py-1 text-right font-medium" : "py-1 text-left font-medium"}
-            >
-              {text}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {modelGroups(flow.models).flatMap(({ model, efforts }) =>
-          efforts.map((entry, row) => (
-            <tr
-              key={`${model}/${entry.effort ?? ""}`}
-              className="border-b border-hairline last:border-b-0"
-            >
-              {row === 0 && (
-                <td rowSpan={efforts.length} className="py-1 pr-2 align-top font-mono">
-                  {model}
-                </td>
-              )}
-              <td className="py-1 pr-2">{entry.effort ?? "—"}</td>
-              <td className="py-1 text-right font-mono tabular-nums">
-                {compactTokens(entry.fresh)}
-              </td>
-              <td className="py-1 text-right font-mono tabular-nums">
-                {compactTokens(entry.cacheRead)}
-              </td>
-            </tr>
-          )),
-        )}
-      </tbody>
-    </table>
+    // Under the columns' own width (a 320px screen) the table scrolls here.
+    <div className="min-w-0 grow basis-[18rem] overflow-x-auto">
+      <table aria-label="token totals by model and effort" className="w-full text-xs">
+        <thead>
+          <tr className="border-b border-hairline text-muted-foreground">
+            {HEADERS.map(({ text, numeric }) => (
+              <th
+                key={text}
+                scope="col"
+                className={
+                  numeric ? "py-1 pl-2 text-right font-medium" : "py-1 text-left font-medium"
+                }
+              >
+                {text}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {modelGroups(flow.models).flatMap(({ model, efforts }) =>
+            efforts.map((entry, row) => (
+              <tr
+                key={`${model}/${entry.effort ?? ""}`}
+                className="border-b border-hairline last:border-b-0"
+              >
+                {row === 0 && (
+                  <td rowSpan={efforts.length} className="py-1 pr-2 align-top font-mono">
+                    {model}
+                  </td>
+                )}
+                <td className="py-1 pr-2">{entry.effort ?? "—"}</td>
+                <td className={NUMERIC_CELL}>{compactTokens(entry.fresh)}</td>
+                <td className={NUMERIC_CELL}>{compactTokens(entry.output)}</td>
+                <td className={NUMERIC_CELL}>{compactTokens(entry.cacheWrite)}</td>
+                <td className={NUMERIC_CELL}>{compactTokens(entry.cacheRead)}</td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }

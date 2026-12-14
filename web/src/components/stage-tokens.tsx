@@ -196,7 +196,7 @@ export function StageTokens({ stageId }: { stageId: string }) {
         {open && (
           <TokenLanes
             rows={rows}
-            unthreaded={unmatchedCodexJobs(jobs, matched)}
+            unmatched={unmatchedCodexJobs(jobs, matched)}
             max={max}
             window={`last ${minutes} min`}
           />

@@ -33,7 +33,7 @@ describe("TokenModels", () => {
         total: { input: 10, cache_write: 0, cache_read: 0, output: 0 },
       }));
     });
-    const pie = screen.getByRole("img", { name: "fresh tokens by model" });
+    const pie = screen.getByRole("img", { name: "weighted token share by model" });
     const colors = Array.from(pie.querySelectorAll("[data-model]"), (slice) =>
       slice.getAttribute("stroke")!,
     );
@@ -51,7 +51,7 @@ describe("TokenModels", () => {
       Object.fromEntries(
         Array.from(
           screen
-            .getByRole("img", { name: "fresh tokens by model" })
+            .getByRole("img", { name: "weighted token share by model" })
             .querySelectorAll("[data-model]"),
           (slice) => [slice.getAttribute("data-model"), slice.getAttribute("stroke")],
         ),
@@ -69,7 +69,7 @@ describe("TokenModels", () => {
   it("draws one pie slice per model in share order", () => {
     renderPanel();
 
-    const pie = screen.getByRole("img", { name: "fresh tokens by model" });
+    const pie = screen.getByRole("img", { name: "weighted token share by model" });
     const slices = Array.from(pie.querySelectorAll("[data-model]"));
     expect(slices.map((slice) => slice.getAttribute("data-model"))).toEqual([
       "claude-sonnet-5-5",
@@ -85,9 +85,17 @@ describe("TokenModels", () => {
     const items = within(screen.getByRole("list", { name: "models" })).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining("50%"),
-      expect.stringContaining("33%"),
-      expect.stringContaining("17%"),
+      expect.stringContaining("34%"),
+      expect.stringContaining("16%"),
     ]);
+  });
+
+  it("names the weighted metric and its weights in the caption", () => {
+    renderPanel();
+
+    expect(screen.getByText("weighted share").getAttribute("title")).toBe(
+      "input ×1, cache write ×1.25, output ×5, cache read ×0.1",
+    );
   });
 
   it("makes the legend shares sum to 100 for equal models", () => {
@@ -112,11 +120,34 @@ describe("TokenModels", () => {
     expect(rows).toHaveLength(5);
     const efforts = rows.slice(1).map((row) => {
       const cells = within(row).getAllByRole("cell");
-      return cells[cells.length - 3]?.textContent;
+      return cells[cells.length - 5]?.textContent;
     });
     expect(efforts).toEqual(["medium", "xhigh", "high", "xhigh"]);
     const opus = within(table).getByText("claude-opus-5-5");
     expect(opus.getAttribute("rowspan")).toBe("2");
+  });
+
+  it("columns the raw output and cache-write counts between fresh and cache read", () => {
+    renderPanel();
+
+    const table = screen.getByRole("table", { name: "token totals by model and effort" });
+    const headers = within(table).getAllByRole("columnheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Model",
+      "Effort",
+      "Fresh",
+      "Output",
+      "Cache write",
+      "Cache read",
+    ]);
+    const sonnet = within(table).getByRole("row", { name: /claude-sonnet-5-5/ });
+    const cells = within(sonnet).getAllByRole("cell");
+    expect(cells.slice(2).map((cell) => cell.textContent)).toEqual([
+      "1.11M",
+      "160k",
+      "900k",
+      "13.00M",
+    ]);
   });
 
   it("renders no block without models", () => {

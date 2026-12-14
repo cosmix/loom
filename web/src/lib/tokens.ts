@@ -70,23 +70,27 @@ export const COST_WEIGHT: Readonly<Record<keyof TokenUsage, number>> = {
   cache_read: 0.1,
 };
 
+/// The usage's relative cost: each kind of token times its `COST_WEIGHT`.
+export function weighted(u: TokenUsage): number {
+  return (
+    u.input * COST_WEIGHT.input +
+    u.cache_write * COST_WEIGHT.cache_write +
+    u.output * COST_WEIGHT.output +
+    u.cache_read * COST_WEIGHT.cache_read
+  );
+}
+
 /// Each kind's share (0 to 1) of the usage's relative cost. Raw token counts put
 /// cache reads at 99% of every bar; weighting by price shows where the spend goes.
 /// All zeros when the usage carries no cost.
 export function costShares(u: TokenUsage): Record<keyof TokenUsage, number> {
-  const cost = {
-    input: u.input * COST_WEIGHT.input,
-    cache_write: u.cache_write * COST_WEIGHT.cache_write,
-    output: u.output * COST_WEIGHT.output,
-    cache_read: u.cache_read * COST_WEIGHT.cache_read,
-  };
-  const total = cost.input + cost.cache_write + cost.output + cost.cache_read;
+  const total = weighted(u);
   if (total === 0) return { input: 0, cache_write: 0, output: 0, cache_read: 0 };
   return {
-    input: cost.input / total,
-    cache_write: cost.cache_write / total,
-    output: cost.output / total,
-    cache_read: cost.cache_read / total,
+    input: (u.input * COST_WEIGHT.input) / total,
+    cache_write: (u.cache_write * COST_WEIGHT.cache_write) / total,
+    output: (u.output * COST_WEIGHT.output) / total,
+    cache_read: (u.cache_read * COST_WEIGHT.cache_read) / total,
   };
 }
 
@@ -151,53 +155,78 @@ export function modelRates(flow: TokenFlow): Array<{ model: string; perMinute: n
   );
 }
 
-/// One model's fresh tokens over all its efforts, and its share (0 to 1) of every model's fresh.
+/// One model's tokens over all its efforts: fresh, cost-weighted (`weighted`), and its
+/// share (0 to 1) of every model's weighted tokens.
 export interface ModelShare {
   model: string;
   fresh: number;
+  weighted: number;
   share: number;
 }
 
-/// One effort's fresh and cache-read totals within a model.
+/// One effort's fresh, output, cache-write and cache-read totals within a model.
 export interface EffortTotals {
   effort: string | null;
   fresh: number;
+  output: number;
+  cacheWrite: number;
   cacheRead: number;
 }
 
-/// One model with its totals and its efforts in input order.
+/// One model with its totals over its efforts, and those efforts in input order.
 export interface ModelGroup {
   model: string;
   fresh: number;
+  weighted: number;
   cacheRead: number;
   efforts: EffortTotals[];
 }
 
-/// `models` grouped by model name, ordered by fresh descending then model ascending.
-/// Empty when there are no models.
+function effortTotals({ effort, total }: ModelUsage): EffortTotals {
+  return {
+    effort,
+    fresh: fresh(total),
+    output: total.output,
+    cacheWrite: total.cache_write,
+    cacheRead: total.cache_read,
+  };
+}
+
+function emptyGroup(model: string): ModelGroup {
+  return { model, fresh: 0, weighted: 0, cacheRead: 0, efforts: [] };
+}
+
+/// `models` grouped by model name, ordered by weighted tokens descending then model
+/// ascending. Empty when there are no models.
 export function modelGroups(models: readonly ModelUsage[]): ModelGroup[] {
   const groups = new Map<string, ModelGroup>();
-  for (const { model, effort, total } of models) {
-    const group = groups.get(model) ?? { model, fresh: 0, cacheRead: 0, efforts: [] };
-    const used = fresh(total);
-    group.fresh += used;
-    group.cacheRead += total.cache_read;
-    group.efforts.push({ effort, fresh: used, cacheRead: total.cache_read });
-    groups.set(model, group);
+  for (const usage of models) {
+    const group = groups.get(usage.model) ?? emptyGroup(usage.model);
+    const entry = effortTotals(usage);
+    group.fresh += entry.fresh;
+    group.weighted += weighted(usage.total);
+    group.cacheRead += entry.cacheRead;
+    group.efforts.push(entry);
+    groups.set(usage.model, group);
   }
   return Array.from(groups.values()).sort(
-    (a, b) => b.fresh - a.fresh || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
+    (a, b) => b.weighted - a.weighted || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
   );
 }
 
-/// Each model's fresh tokens (efforts summed) and share of the total, in `modelGroups`
-/// order. Empty when there are no models or no fresh tokens at all.
+/// Each model's fresh and weighted tokens (efforts summed) and share of the weighted
+/// total, in `modelGroups` order. Empty when there are no models or no weighted tokens.
 export function modelShares(models: readonly ModelUsage[]): ModelShare[] {
   const groups = modelGroups(models);
   let sum = 0;
-  for (const group of groups) sum += group.fresh;
+  for (const group of groups) sum += group.weighted;
   if (sum === 0) return [];
-  return groups.map(({ model, fresh: used }) => ({ model, fresh: used, share: used / sum }));
+  return groups.map((group) => ({
+    model: group.model,
+    fresh: group.fresh,
+    weighted: group.weighted,
+    share: group.weighted / sum,
+  }));
 }
 
 /// `shares` (fractions summing to 1) as whole percents that sum to exactly 100, by

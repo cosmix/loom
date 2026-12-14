@@ -52,11 +52,13 @@ fn texts(models: &[ModelUsage], width: u16) -> Vec<String> {
 #[test]
 fn test_title_and_model_rows_in_share_order() {
     let rows = texts(&four(), 132);
-    assert!(rows[0].contains("BY MODEL"), "{rows:#?}");
+    assert_eq!(rows[0], " BY MODEL · weighted share · fresh so far");
+    // Weighted: sonnet 50k + 1125k + 800k + 1300k = 3275k; opus 1692.5k + 497.5k
+    // = 2190k; sol 1055k; sum 6520k, so 50%, 34% and 16%. The numbers are fresh.
     for needle in ["claude-sonnet-5-5", "50%", "1.11M"] {
         assert!(rows[1].contains(needle), "{needle}: {rows:#?}");
     }
-    for needle in ["claude-opus-5-5", "33%", "740k"] {
+    for needle in ["claude-opus-5-5", "34%", "740k"] {
         assert!(rows[3].contains(needle), "{needle}: {rows:#?}");
     }
 }
@@ -70,7 +72,7 @@ fn test_effort_rows_follow_their_model() {
     for needle in ["high", "180k", "2.00M"] {
         assert!(rows[5].contains(needle), "{needle}: {rows:#?}");
     }
-    assert!(rows[6].contains("gpt-6.2-sol") && rows[6].contains("17%"));
+    assert!(rows[6].contains("gpt-6.2-sol") && rows[6].contains("16%"));
 }
 
 #[test]
@@ -102,12 +104,51 @@ fn test_missing_effort_shows_a_dash() {
     assert!(rows[2].contains('—'), "{rows:#?}");
 }
 
+/// `count` models in descending order, one effort row each.
+fn many(count: u64) -> Vec<ModelUsage> {
+    (0..count)
+        .map(|n| entry(&format!("model-{n}"), Some("high"), [0, 0, 0, 1_000 - n]))
+        .collect()
+}
+
 #[test]
 fn test_rows_are_cut_to_the_block_maximum() {
-    let many: Vec<ModelUsage> = (0..8)
-        .map(|n| entry(&format!("model-{n}"), Some("high"), [0, 0, 0, 1_000 - n]))
+    let rows = texts(&many(8), 132);
+    assert_eq!(rows.len(), MODEL_BLOCK_MAX_ROWS);
+    // The title and four models with their effort rows stay; four are hidden.
+    assert!(rows[7].contains("model-3"), "{rows:#?}");
+    assert_eq!(rows[9], "  +4 more models");
+}
+
+#[test]
+fn test_one_hidden_model_is_singular() {
+    let rows = texts(&many(5), 132);
+    assert_eq!(rows.len(), MODEL_BLOCK_MAX_ROWS);
+    assert_eq!(rows[9], "  +1 more model");
+}
+
+#[test]
+fn test_count_line_fits_each_width() {
+    for width in [10, 50, 60, 132] {
+        let rows = texts(&many(8), width);
+        assert_eq!(rows.len(), MODEL_BLOCK_MAX_ROWS);
+        assert!(rows[9].contains("+4 more"), "{width}: {rows:#?}");
+        assert!(
+            rows.iter()
+                .all(|row| row.chars().count() <= usize::from(width)),
+            "{width}: {rows:#?}"
+        );
+    }
+}
+
+#[test]
+fn test_cut_effort_rows_alone_add_no_count_line() {
+    let efforts: Vec<ModelUsage> = (0..12)
+        .map(|n| entry("m", Some(&format!("e{n}")), [0, 0, 0, 100]))
         .collect();
-    assert_eq!(model_lines(&many, 132).len(), MODEL_BLOCK_MAX_ROWS);
+    let rows = texts(&efforts, 132);
+    assert_eq!(rows.len(), MODEL_BLOCK_MAX_ROWS);
+    assert!(rows.iter().all(|row| !row.contains("more")), "{rows:#?}");
 }
 
 #[test]
@@ -134,4 +175,28 @@ fn test_long_names_are_truncated_to_the_name_column() {
         rows[1].contains('…') && !rows[1].contains(&long),
         "{rows:#?}"
     );
+}
+
+/// Two entries of 1.9 weighted tokens each outrank one of 3: the fractions are
+/// summed before anything is floored.
+#[test]
+fn test_shares_sum_exact_weights_across_efforts() {
+    let rows = texts(
+        &[
+            entry("a", Some("high"), [0, 0, 19, 0]),
+            entry("a", Some("low"), [0, 0, 19, 0]),
+            entry("b", Some("high"), [3, 0, 0, 0]),
+        ],
+        132,
+    );
+    assert!(
+        rows[1].contains(" a ") && rows[1].contains("56%"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn test_a_model_below_one_weighted_token_is_listed() {
+    let rows = texts(&[entry("m", None, [0, 0, 9, 0])], 132);
+    assert!(rows.len() > 1 && rows[1].contains("100%"), "{rows:#?}");
 }
