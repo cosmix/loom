@@ -344,3 +344,60 @@ fn effort_prefers_the_transcript_and_a_native_unit_falls_back_to_its_own() {
     let json = serde_json::to_value(&flow.stages[0].agents[2]).unwrap();
     assert!(json["effort"].is_null() && json["unit_id"].is_null());
 }
+
+#[test]
+fn models_past_the_row_cap_rank_by_cost_weight_not_fresh_tokens() {
+    let mut entries: Vec<(String, TokenUsage)> = (0..MAX_MODEL_ROWS)
+        .map(|n| (format!("m{n:02}"), usage(2_000, 0, 0, 0)))
+        .collect();
+    // Little fresh usage, a great deal of cache reads: costlier than any other.
+    entries.push(("cached".into(), usage(1_000, 0, 10_000_000, 0)));
+    let borrowed: Vec<(&str, Option<&str>, TokenUsage)> = entries
+        .iter()
+        .map(|(model, total)| (model.as_str(), None, *total))
+        .collect();
+    let stages = one_stage(vec![("main-a", modeled(&borrowed))]);
+
+    let flow = build_flow(&stages, NOW);
+
+    assert_eq!(flow.models.len(), MAX_MODEL_ROWS);
+    assert_eq!(flow.models[0].model, "cached");
+    assert_eq!(flow.models.last().expect("last").model, OTHER_MODEL);
+}
+
+#[test]
+fn an_agents_model_falls_back_to_its_native_units_and_blank_values_stay_absent() {
+    let unit = |model: &str, effort: &str| NativeUnit {
+        unit_id: "hex-test".into(),
+        model: model.into(),
+        effort: effort.into(),
+    };
+    let mut named = agent(AgentKind::Codex, Some(1), &[]);
+    named.model = Some("gpt-6.2-sol".into());
+    named.unit = Some(unit("gpt-6.1-terra", "xhigh"));
+    let mut fallback = agent(AgentKind::Codex, Some(2), &[]);
+    fallback.unit = Some(unit("gpt-6.1-terra", "xhigh"));
+    let mut blank = agent(AgentKind::Codex, Some(3), &[]);
+    blank.unit = Some(unit(" ", "\n"));
+    let stages = one_stage(vec![
+        ("codex-aaaaaaaa-1", named),
+        ("codex-bbbbbbbb-2", fallback),
+        ("codex-cccccccc-3", blank),
+    ]);
+
+    let flow = build_flow(&stages, NOW);
+
+    let seen: Vec<_> = flow.stages[0]
+        .agents
+        .iter()
+        .map(|a| (a.model.as_deref(), a.effort.as_deref()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (Some("gpt-6.2-sol"), Some("xhigh")),
+            (Some("gpt-6.1-terra"), Some("xhigh")),
+            (None, None)
+        ]
+    );
+}

@@ -98,6 +98,19 @@ describe("TokenModels", () => {
     );
   });
 
+  it("exposes the weights as text and the table box as a focusable region", () => {
+    renderPanel();
+
+    expect(
+      screen.getByText("(input ×1, cache write ×1.25, output ×5, cache read ×0.1)", {
+        exact: false,
+      }).className,
+    ).toContain("sr-only");
+    expect(screen.getByRole("region", { name: "Tokens by model" }).getAttribute("tabindex")).toBe(
+      "0",
+    );
+  });
+
   it("makes the legend shares sum to 100 for equal models", () => {
     renderPanel((raw) => {
       raw.status.tokens.models = ["a", "b", "c"].map((model) => ({

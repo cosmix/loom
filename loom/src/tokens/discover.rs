@@ -198,8 +198,8 @@ fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThre
     found
 }
 
-/// Looks the due threads of `stage_threads` up in one walk of the sessions
-/// root. A rollout is the file `rollout-<timestamp>-<thread id>.jsonl` whose
+/// Looks every thread of `stage_threads` without a rollout up in one walk of
+/// the sessions root, when any of them is due. A rollout is the file `rollout-<timestamp>-<thread id>.jsonl` whose
 /// whole thread id matches; a thread without one is recorded as a miss at
 /// `now` and is due again after [`miss_retry_secs`]. A running macOS native
 /// worker writes its rollout in its private Codex home, which no index names,
@@ -212,24 +212,31 @@ fn resolve_threads(
     sessions_root: Option<&Path>,
     now: i64,
 ) {
-    let due: BTreeSet<&str> = stage_threads
-        .iter()
-        .map(|(_, thread, _)| thread.as_str())
-        .filter(|thread| {
-            threads.get(*thread).is_none_or(|lookup| {
-                // `checked_at` comes from the checkpoint file, so the difference saturates.
-                lookup.rollout.is_none()
-                    && now.saturating_sub(lookup.checked_at) >= miss_retry_secs(lookup.misses)
-            })
+    let due = stage_threads.iter().any(|(_, thread, _)| {
+        threads.get(thread).is_none_or(|lookup| {
+            // `checked_at` comes from the checkpoint file: a future value
+            // (planted, or the clock stepped back) counts as due, and the
+            // difference saturates.
+            lookup.rollout.is_none()
+                && (lookup.checked_at > now
+                    || now.saturating_sub(lookup.checked_at) >= miss_retry_secs(lookup.misses))
         })
-        .collect();
-    if due.is_empty() {
+    });
+    if !due {
         return;
     }
+    // One walk serves every thread still without a rollout, so their retry
+    // schedules stay aligned and the walk runs once per delay, not once per
+    // thread.
     let rollouts = rollout_files(sessions_root);
     let by_thread = rollouts_by_thread(&rollouts);
-    for thread in due {
-        let rollout = by_thread.get(thread).map(|path| (*path).to_owned());
+    for (_, thread, _) in stage_threads {
+        if threads.get(thread).is_some_and(|l| l.rollout.is_some()) {
+            continue;
+        }
+        let rollout = by_thread
+            .get(thread.as_str())
+            .map(|path| (*path).to_owned());
         let misses = match rollout {
             Some(_) => 0,
             None => threads

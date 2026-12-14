@@ -1,7 +1,7 @@
 //! Builds the published [`TokenFlow`] from the tracker's per-agent state, and
 //! fits its serialized form under [`MAX_FLOW_BYTES`].
 
-use super::accumulate::{AgentState, StageAgents};
+use super::accumulate::{visible, AgentState, StageAgents};
 use super::discover::{CODEX_PREFIX, MAIN_PREFIX};
 use super::flow_tree::{effective_parents, preorder};
 use super::model::{
@@ -106,11 +106,14 @@ fn agent_flow(id: String, parent: Option<String>, agent: &AgentState, now: i64) 
         kind: agent.kind,
         agent_type: agent.agent_type.clone(),
         parent,
-        model: agent.model.clone(),
+        model: agent
+            .model
+            .clone()
+            .or_else(|| agent.unit.as_ref().and_then(|unit| visible(&unit.model))),
         effort: agent
             .effort
             .clone()
-            .or_else(|| agent.unit.as_ref().map(|unit| unit.effort.clone())),
+            .or_else(|| agent.unit.as_ref().and_then(|unit| visible(&unit.effort))),
         unit_id: agent.unit.as_ref().map(|unit| unit.unit_id.clone()),
         active,
         total: agent.total,
@@ -214,7 +217,7 @@ fn rate(buckets: &Buckets, now: i64, now_bucket: i64) -> TokenUsage {
     }
 }
 
-/// Plan-wide usage per (model, effort), largest fresh total first, then model,
+/// Plan-wide usage per (model, effort), largest cost-weighted total first, then model,
 /// then effort with `None` last. Past [`MAX_MODEL_ROWS`] entries, the tail and
 /// any existing `OTHER_MODEL` entry merge into one `OTHER_MODEL` entry placed
 /// last, so the entries still sum to the plan total.
@@ -242,11 +245,16 @@ fn model_totals(stages: &BTreeMap<String, StageAgents>) -> Vec<ModelUsage> {
         .collect();
     merged.sort_by(|a, b| {
         let effort_key = |entry: &ModelUsage| (entry.effort.is_none(), entry.effort.clone());
-        (std::cmp::Reverse(a.total.fresh()), &a.model, effort_key(a)).cmp(&(
-            std::cmp::Reverse(b.total.fresh()),
-            &b.model,
-            effort_key(b),
-        ))
+        (
+            std::cmp::Reverse(a.total.weighted_twentieths()),
+            &a.model,
+            effort_key(a),
+        )
+            .cmp(&(
+                std::cmp::Reverse(b.total.weighted_twentieths()),
+                &b.model,
+                effort_key(b),
+            ))
     });
     if merged.len() > MAX_MODEL_ROWS {
         fold_tail(&mut merged);

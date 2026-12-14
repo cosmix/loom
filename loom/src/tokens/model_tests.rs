@@ -158,28 +158,28 @@ fn test_fresh_saturates() {
 }
 
 #[test]
-fn test_weighted_applies_each_cost_weight() {
+fn test_weighted_twentieths_applies_each_cost_weight() {
     let one = |input, cache_write, cache_read, output| TokenUsage {
         input,
         cache_write,
         cache_read,
         output,
     };
-    assert_eq!(one(1_000, 0, 0, 0).weighted(), 1_000);
-    assert_eq!(one(0, 1_000, 0, 0).weighted(), 1_250);
-    assert_eq!(one(0, 0, 1_000, 0).weighted(), 100);
-    assert_eq!(one(0, 0, 0, 1_000).weighted(), 5_000);
+    assert_eq!(one(1_000, 0, 0, 0).weighted_twentieths(), 20_000);
+    assert_eq!(one(0, 1_000, 0, 0).weighted_twentieths(), 25_000);
+    assert_eq!(one(0, 0, 1_000, 0).weighted_twentieths(), 2_000);
+    assert_eq!(one(0, 0, 0, 1_000).weighted_twentieths(), 100_000);
 }
 
 #[test]
-fn test_weighted_saturates() {
+fn test_weighted_twentieths_does_not_overflow() {
     let full = TokenUsage {
         input: u64::MAX,
         cache_write: u64::MAX,
         cache_read: u64::MAX,
         output: u64::MAX,
     };
-    assert_eq!(full.weighted(), u64::MAX);
+    assert_eq!(full.weighted_twentieths(), 147 * u128::from(u64::MAX));
 }
 
 #[test]

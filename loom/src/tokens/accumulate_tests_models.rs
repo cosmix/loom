@@ -143,6 +143,19 @@ fn a_codex_turn_context_without_effort_books_under_the_units_effort() {
     );
 }
 
+#[test]
+fn a_blank_unit_model_and_effort_book_as_absent_not_empty() {
+    let mut agent = AgentState::new(AgentKind::Codex, "/r/rollout.jsonl");
+    agent.unit = Some(crate::tokens::accumulate::NativeUnit {
+        unit_id: "u1".into(),
+        model: " ".into(),
+        effort: "\t".into(),
+    });
+    agent.ingest(&codex_count(NOW, [100, 40, 10]));
+
+    assert_eq!(model_key(&agent, UNKNOWN_MODEL, None), usage(60, 0, 40, 10));
+}
+
 fn sonnet_effort_line(id: &str, effort: &str, spent: &TokenUsage) -> String {
     claude_line_effort(id, NOW, SONNET, effort, spent)
 }

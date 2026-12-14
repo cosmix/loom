@@ -1,7 +1,14 @@
 import type { TokenFlow } from "@/api/schema";
 import { ModelHistoryChart } from "@/components/model-history-chart";
 import { stickyModelColors } from "@/lib/model-color";
-import { compactTokens, modelGroups, modelRates, modelShares, wholePercents } from "@/lib/tokens";
+import {
+  compactTokens,
+  modelGroups,
+  modelRates,
+  modelShares,
+  weightsText,
+  wholePercents,
+} from "@/lib/tokens";
 
 function modelColors(shares: ReturnType<typeof modelShares>): Map<string, string> {
   return stickyModelColors(shares.map(({ model }) => model));
@@ -33,11 +40,9 @@ export function TokenModels({ flow }: { flow: TokenFlow }) {
     <div className="flex flex-col gap-3 border-t border-hairline pt-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="eyebrow">By model</h3>
-        <span
-          className="text-xs text-muted-foreground"
-          title="input ×1, cache write ×1.25, output ×5, cache read ×0.1"
-        >
+        <span className="text-xs text-muted-foreground" title={weightsText()}>
           weighted share
+          <span className="sr-only"> ({weightsText()})</span>
         </span>
       </div>
       <ModelHistoryChart flow={flow} colors={colors} />
@@ -120,7 +125,12 @@ function Pie({
 function ModelTable({ flow }: { flow: TokenFlow }) {
   return (
     // Under the columns' own width (a 320px screen) the table scrolls here.
-    <div className="min-w-0 grow basis-[18rem] overflow-x-auto">
+    <div
+      role="region"
+      aria-label="Tokens by model"
+      tabIndex={0}
+      className="min-w-0 grow basis-[18rem] overflow-x-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+    >
       <table aria-label="token totals by model and effort" className="w-full text-xs">
         <thead>
           <tr className="border-b border-hairline text-muted-foreground">
