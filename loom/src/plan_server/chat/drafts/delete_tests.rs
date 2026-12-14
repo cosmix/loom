@@ -154,6 +154,85 @@ fn remove_refuses_when_git_cannot_tell_what_is_committed() {
     assert!(written(dir.path(), PLAN).is_err());
 }
 
+/// An empty `.git` directory above the root (another program's `/tmp/.git`) is no repository to
+/// git, which walks past it, so the files read as uncommitted and the delete goes ahead.
+#[test]
+fn an_empty_git_directory_above_the_root_is_no_repository() {
+    let parent = project();
+    fs::create_dir(parent.path().join(".git")).unwrap();
+    let root = parent.path().join("project");
+    touch(&root, PLAN);
+
+    let found = written(&root, PLAN).unwrap();
+    assert!(!found.committed, "no repository holds it");
+    assert_eq!(remove_written(&root, PLAN).unwrap(), [PLAN]);
+    assert!(!root.join(PLAN).exists());
+}
+
+/// A repository above the root that git discovers but refuses to open (a repository format version
+/// it does not know, fatal during discovery whatever sits above it) refuses the delete.
+#[test]
+fn a_repository_git_cannot_open_refuses_the_delete() {
+    let parent = project();
+    TestRepo::builder().no_seed().init_in(parent.path());
+    git(
+        parent.path(),
+        &["config", "core.repositoryformatversion", "99"],
+    );
+    let root = parent.path().join("project");
+    let plan = touch(&root, PLAN);
+
+    let refused = remove_written(&root, PLAN).unwrap_err();
+
+    assert!(refused.contains("Cannot tell whether"), "{refused}");
+    assert!(plan.exists(), "nothing was removed");
+}
+
+/// Only an absent entry or a `.git` directory without `HEAD` is ruled out without asking git.
+#[test]
+fn names_a_repository_rules_out_only_an_absent_entry_or_a_directory_without_head() {
+    let dir = project();
+    let empty = dir.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    assert!(!names_a_repository(&empty), "empty directory");
+    assert!(!names_a_repository(&dir.path().join("missing")), "missing");
+
+    let with_head = dir.path().join("with-head");
+    touch(&with_head, "HEAD");
+    assert!(names_a_repository(&with_head), "directory holding HEAD");
+
+    let gitfile = touch(dir.path(), "gitfile");
+    assert!(names_a_repository(&gitfile), "regular file");
+
+    let link = dir.path().join("link");
+    symlink(&with_head, &link).unwrap();
+    assert!(names_a_repository(&link), "symlink");
+    let dangling = dir.path().join("dangling");
+    symlink(dir.path().join("nowhere"), &dangling).unwrap();
+    assert!(names_a_repository(&dangling), "dangling symlink");
+}
+
+/// A `.git` directory whose `HEAD` cannot be statted is handed to git, never ruled out.
+#[test]
+fn names_a_repository_counts_an_unreadable_directory_as_a_repository() {
+    use std::os::unix::fs::PermissionsExt;
+    // Root ignores the mode below, so the stat succeeds and there is no error to read.
+    // SAFETY: `geteuid` has no preconditions and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let dir = project();
+    let sealed = dir.path().join(".git");
+    fs::create_dir(&sealed).unwrap();
+    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o000)).unwrap();
+    let named = names_a_repository(&sealed);
+    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        named,
+        "a stat refused for permission is no proof of absence"
+    );
+}
+
 /// HEAD's tree names the document even when its blob is gone, so it still reads as committed.
 #[test]
 fn a_committed_document_whose_blob_is_pruned_still_refuses_the_delete() {

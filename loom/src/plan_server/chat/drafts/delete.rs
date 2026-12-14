@@ -253,15 +253,15 @@ fn present(dirfd: &OwnedFd, relpath: &Path) -> Result<bool, String> {
     }
 }
 
-/// Whether HEAD holds `path`, relative to the repository root `root`. A root with no `.git` at
-/// or above it is in no repository and an unborn HEAD holds nothing: both answer `false`. A git
-/// that cannot run or cannot read the repository is an error, which a caller guarding committed
-/// work refuses on. The tree entry is resolved without reading the blob, so a pruned object still
-/// reads as held.
+/// Whether HEAD holds `path`, relative to the repository root `root`. A root with no repository
+/// entry at or above it (see [`names_a_repository`]) is in no repository and an unborn HEAD holds
+/// nothing: both answer `false`. A git that cannot run or cannot read the repository is an error,
+/// which a caller guarding committed work refuses on. The tree entry is resolved without reading
+/// the blob, so a pruned object still reads as held.
 pub(in crate::plan_server) fn held_by_head(root: &Path, path: &Path) -> anyhow::Result<bool> {
     if !root
         .ancestors()
-        .any(|dir| dir.join(".git").symlink_metadata().is_ok())
+        .any(|dir| names_a_repository(&dir.join(".git")))
     {
         return Ok(false);
     }
@@ -277,6 +277,30 @@ pub(in crate::plan_server) fn held_by_head(root: &Path, path: &Path) -> anyhow::
             root.display(),
             String::from_utf8_lossy(&output.stderr).trim()
         ),
+    }
+}
+
+/// Whether the `.git` entry `dot_git` might be a repository, so git has to be asked. Git's own
+/// discovery also wants `objects/`, `refs/` and a valid `HEAD`; this test is deliberately looser,
+/// so anything git might open is handed to git. A mismatch either ends in an error, which refuses,
+/// or leaves git to answer from the repository it actually finds. Only an absent entry, or a
+/// `.git` directory with no `HEAD` (another program's empty `/tmp/.git` above a scratch root, which
+/// git walks past), is ruled out without asking git. A stat that fails for any reason other than
+/// absence counts as a repository: git decides.
+pub(super) fn names_a_repository(dot_git: &Path) -> bool {
+    match dot_git.symlink_metadata() {
+        // A gitfile or a link: git resolves it. `<file>/HEAD` is never statted.
+        Ok(meta) if !meta.is_dir() => true,
+        Ok(_) => present_unless_absent(&dot_git.join("HEAD")),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Whether `path` exists, an error other than its absence counting as present.
+fn present_unless_absent(path: &Path) -> bool {
+    match path.symlink_metadata() {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
     }
 }
 
