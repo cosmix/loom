@@ -166,8 +166,8 @@ mod tests {
     use super::super::format_codex_implementers_section;
     use crate::codex::limits::UNIT_DEADLINE_MS;
     use crate::codex::{
-        CodexLane, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_SOL,
-        CODEX_IMPLEMENTER_MODEL_TERRA,
+        CodexLane, CODEX_IMPLEMENTER_MODEL_ASTRA, CODEX_IMPLEMENTER_MODEL_LUNA,
+        CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
     };
     use crate::models::stage::{Implementer, Implementers};
     use crate::native_worker::ids::{MAX_ACTIVE_PER_STAGE, NATIVE_DEADLINE_SECS};
@@ -234,6 +234,7 @@ mod tests {
         for model in [
             CODEX_IMPLEMENTER_MODEL_TERRA,
             CODEX_IMPLEMENTER_MODEL_SOL,
+            CODEX_IMPLEMENTER_MODEL_ASTRA,
             CODEX_IMPLEMENTER_MODEL_LUNA,
         ] {
             assert!(text.contains(&format!("--model {model}")), "{model}");

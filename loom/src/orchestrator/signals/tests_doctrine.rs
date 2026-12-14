@@ -191,6 +191,16 @@ fn block_b_names_codex_sol() {
 }
 
 #[test]
+fn block_b_names_codex_astra() {
+    assert!(
+        BLOCK_B.contains(crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA),
+        "BLOCK-B must name CODEX_IMPLEMENTER_MODEL_ASTRA ({}); update every surface \
+         when the constant changes",
+        crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA
+    );
+}
+
+#[test]
 fn block_d_agrees_across_every_surface() {
     let signal_prefix = generate_stable_prefix();
     let iv_prefix = generate_integration_verify_stable_prefix();

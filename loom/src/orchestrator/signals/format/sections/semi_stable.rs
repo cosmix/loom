@@ -89,9 +89,9 @@ const ULTRACODE_SECTION: &str = concat!(
     "the stage's gate runs after them and the main agent commits. Do not exceed the stage's\n",
     "scope just because orchestration is available.\n",
     "Workflow fan-out spawns CLAUDE subagents only: the codex lane (gpt-6.1-terra /\n",
-    "gpt-6.2-sol / gpt-6-luna) is NOT addressable from a Workflow script. On a stage licensed for\n",
-    "both, codex work follows the Codex Implementers section's launch rules, outside\n",
-    "the Workflow.\n\n",
+    "gpt-6.2-sol / gpt-6.3-astra / gpt-6-luna) is NOT addressable from a Workflow script.\n",
+    "On a stage licensed for both, codex work follows the Codex Implementers section's launch\n",
+    "rules, outside the Workflow.\n\n",
 );
 
 /// SEMI-STABLE section: per-stage content (brief, facts), never per-session
