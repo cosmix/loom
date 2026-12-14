@@ -387,3 +387,11 @@ applies only below it. Never weaken the refusal to admit a symlinked root.
 **Prevention:** Check status roughly every five minutes and stay quiet between checks. Handoffs contain the objective, current plan and stage state, next actions, active constraints and unresolved blockers. Omit superseded names and resolved incidents unless they directly affect the next action. Preserve concurrent edits; record new blockages in root blockages.md. Use the installed PATH loom for orchestration.
 
 **Fix:** Continue feat-planner plans 07–11 in order when healthy, cleaning completed resources and committing task-related changes between plans. Keep takeover prompts concise and current.
+
+## A Subagent With Its Own Background Job Stayed Recorded as Out
+
+**What happened:** a subagent handed back while a background command it started was still running. It stayed recorded as out after its completion notice: `loom check` needed `--force`, `loom stage verdict` refused to wait and `loom subagents watch` on it exited 5.
+
+**Why:** the worker ran its tests in the background and ended its turn.
+
+**Prevention:** briefs tell workers to run tests and builds in the foreground.

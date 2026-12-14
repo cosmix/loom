@@ -141,3 +141,13 @@ The environment check initially tried to decode the entire combined stdout/stder
 **Prevention:** A brief for a drafting or validation agent says it deletes nothing in the repository and names the one scratch directory a rehearsal may use. A destructive command takes an absolute path under that directory and is joined to its `cd` with `&&`. Before spawning agents on a tree with uncommitted work, save `git status --short` and a copy of the modified files, so a loss is detectable and reversible.
 
 **Fix:** `git restore --worktree -- doc/loom/knowledge`, then the three sections reapplied with `loom knowledge replace-section` and `loom knowledge update` from a copy of the catalog taken before any refresh.
+
+## A CLI Probe With Valid Input Started a Real Provider Run
+
+**What happened:** `loom ask --backend codex` was probed with a valid model and a reduced `PATH`, expecting the missing binary to stop the spawn. The backend resolves the codex binary outside `PATH`, so a real `codex exec` started and tried to reach the network.
+
+**Why:** the probe assumed how the program finds its provider binary.
+
+**Prevention:** a probe that must not reach a provider passes only inputs the command rejects, or points the provider binary at a stub.
+
+**Fix:** probe the rejection path only.

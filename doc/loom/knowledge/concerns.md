@@ -84,7 +84,7 @@ Remaining platform/runtime questions include live macOS branch coverage, process
 
 Open follow-ups from the token-accounting plans: git and bounded-runner hygiene, worker-brief compaction, and the unimplemented reviewer suggestions of the delivery-truth and usage-evidence plans.
 
-→ [Token Accounting Follow-Ups](concerns/token-accounting-and-proof-defects.md). Token flow limits, hardening and structure: [Token Flow Gaps](concerns/token-accounting-and-proof-defects.md#token-flow-gaps).
+→ [Token Accounting Follow-Ups](concerns/token-accounting-and-proof-defects.md). Token flow limits, hardening and structure: [Token Flow Gaps](concerns/token-accounting-and-proof-defects.md#token-flow-gaps). Proposed checks and web build warnings: [Codex Accounting Follow-Ups](concerns/codex-accounting-followups.md).
 
 ## `loom ask` and Read Gate Concerns
 
