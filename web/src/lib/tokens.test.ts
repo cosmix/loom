@@ -20,6 +20,7 @@ import {
   rollingRate,
   stageFlow,
   weighted,
+  weightsText,
   wholePercents,
 } from "@/lib/tokens";
 
@@ -310,6 +311,20 @@ it("modelGroups keeps each model's efforts in input order with its token totals"
       { effort: "high", fresh: 180000, output: 20000, cacheWrite: 150000, cacheRead: 2000000 },
     ],
   });
+});
+
+it("modelGroups breaks exact weighted ties by model name, not float rounding", () => {
+  const tied: ModelUsage[] = [
+    { model: "b", effort: "low", total: usage(0, 0, 2, 0) },
+    { model: "b", effort: "high", total: usage(0, 0, 7, 0) },
+    { model: "a", effort: null, total: usage(0, 0, 9, 0) },
+  ];
+
+  expect(modelGroups(tied).map((g) => g.model)).toEqual(["a", "b"]);
+});
+
+it("weightsText lists the cost weights", () => {
+  expect(weightsText()).toBe("input ×1, cache write ×1.25, output ×5, cache read ×0.1");
 });
 
 it("rollingRate ramps up over a young series and settles at the full-window rate", () => {

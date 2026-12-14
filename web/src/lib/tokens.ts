@@ -70,6 +70,24 @@ export const COST_WEIGHT: Readonly<Record<keyof TokenUsage, number>> = {
   cache_read: 0.1,
 };
 
+/// The weights as caption text, in the order the cost is read: input, cache write,
+/// output, cache read.
+export function weightsText(): string {
+  const { input, cache_write, output, cache_read } = COST_WEIGHT;
+  return `input ×${input}, cache write ×${cache_write}, output ×${output}, cache read ×${cache_read}`;
+}
+
+/// `weighted` in whole twentieths (every weight is a multiple of 0.05), so sums of
+/// many usages are exact integers and equal costs tie exactly, as the terminal's do.
+function weightedTwentieths(u: TokenUsage): number {
+  return (
+    u.input * Math.round(COST_WEIGHT.input * 20) +
+    u.cache_write * Math.round(COST_WEIGHT.cache_write * 20) +
+    u.output * Math.round(COST_WEIGHT.output * 20) +
+    u.cache_read * Math.round(COST_WEIGHT.cache_read * 20)
+  );
+}
+
 /// The usage's relative cost: each kind of token times its `COST_WEIGHT`.
 export function weighted(u: TokenUsage): number {
   return (
@@ -200,7 +218,9 @@ function emptyGroup(model: string): ModelGroup {
 /// ascending. Empty when there are no models.
 export function modelGroups(models: readonly ModelUsage[]): ModelGroup[] {
   const groups = new Map<string, ModelGroup>();
+  const exact = new Map<string, number>();
   for (const usage of models) {
+    exact.set(usage.model, (exact.get(usage.model) ?? 0) + weightedTwentieths(usage.total));
     const group = groups.get(usage.model) ?? emptyGroup(usage.model);
     const entry = effortTotals(usage);
     group.fresh += entry.fresh;
@@ -210,7 +230,9 @@ export function modelGroups(models: readonly ModelUsage[]): ModelGroup[] {
     groups.set(usage.model, group);
   }
   return Array.from(groups.values()).sort(
-    (a, b) => b.weighted - a.weighted || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
+    (a, b) =>
+      (exact.get(b.model) ?? 0) - (exact.get(a.model) ?? 0) ||
+      (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
   );
 }
 
