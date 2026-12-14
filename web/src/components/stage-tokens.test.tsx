@@ -74,7 +74,47 @@ describe("StageTokens", () => {
     expect(dot.classList).toContain("dot-live");
   });
 
-  it("keeps the model before the agent id, which wraps instead of truncating", () => {
+  it("leads every lane with its vendor's mark and marks the codex lane's provider", () => {
+    renderTokens("server");
+
+    const lanes = screen.getAllByTestId("token-lane");
+    const marks = lanes.map((lane) => {
+      const named = within(lane).queryAllByRole("img", { name: /^(Claude|OpenAI)$/ });
+      expect(named).toHaveLength(1);
+      return named[0]?.querySelector("title")?.textContent;
+    });
+    expect(marks).toEqual(["Claude", "Claude", "OpenAI"]);
+    expect(lanes.map((lane) => lane.dataset.provider)).toEqual(["claude", "claude", "openai"]);
+    for (const lane of lanes) {
+      const mark = within(lane).getByRole("img", { name: /^(Claude|OpenAI)$/ });
+      expect(mark.hasAttribute("aria-label")).toBe(false);
+      // The live-state dot is seated on the mark: both share one wrapper.
+      expect(within(lane).getByTestId("agent-dot").parentElement).toBe(mark.parentElement);
+    }
+  });
+
+  it("draws a live lane's mark in the foreground colour and an idle lane's muted", () => {
+    renderTokens("server", (raw) => {
+      const agent = raw.status.tokens.stages[0]?.agents[1];
+      if (!agent) throw new Error("fixture subagent is missing");
+      agent.active = false;
+    });
+
+    const [live, idle] = screen
+      .getAllByTestId("token-lane")
+      .slice(0, 2)
+      .map((lane) => ({
+        mark: within(lane).getByRole("img", { name: "Claude" }),
+        dot: within(lane).getByTestId("agent-dot"),
+      }));
+    expect(live?.dot.dataset.state).toBe("live");
+    expect(live?.mark.classList).toContain("text-foreground");
+    expect(idle?.dot.dataset.state).toBe("idle");
+    expect(idle?.dot.getAttribute("aria-label")).toBe("idle");
+    expect(idle?.mark.classList).toContain("text-muted-foreground");
+  });
+
+  it("keeps the model whole before the agent id, which truncates on one line", () => {
     renderTokens("server");
 
     const lane = within(screen.getAllByTestId("token-lane")[0] as HTMLElement);
@@ -87,10 +127,11 @@ describe("StageTokens", () => {
     for (const className of ["flex", "min-w-0", "items-baseline"]) {
       expect(model.parentElement?.classList).toContain(className);
     }
-    for (const className of ["wrap-anywhere", "min-w-0"]) {
+    for (const className of ["truncate", "min-w-0"]) {
       expect(id.classList).toContain(className);
     }
-    expect(id.classList).not.toContain("truncate");
+    expect(id.classList).not.toContain("wrap-anywhere");
+    expect(id.getAttribute("title")).toBe("main-01ed9f4c");
   });
 
   it("gives the agent id its full value as a hover title", () => {

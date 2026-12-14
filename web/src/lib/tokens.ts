@@ -12,6 +12,13 @@ export function isCodexLane(agent: AgentFlow): boolean {
   return agent.kind === "codex";
 }
 
+/// The vendor whose model runs an agent.
+export type Provider = "claude" | "openai";
+
+export function laneProvider(agent: AgentFlow): Provider {
+  return isCodexLane(agent) ? "openai" : "claude";
+}
+
 /// Every kind of token in `u` (none for no usage).
 export function sumTokens(u: TokenUsage | null): number {
   return u ? u.input + u.cache_write + u.cache_read + u.output : 0;

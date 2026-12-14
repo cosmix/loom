@@ -71,6 +71,10 @@ it("folds an idle member of a working lead as a flat row without a team note", (
   const folded = openFold();
   expect(ids(folded)).toEqual(["idle"]);
   expect(folded[0]?.hasAttribute("data-parent")).toBe(false);
+  const earlier = folded[0] as HTMLElement;
+  expect(earlier.dataset.provider).toBe("claude");
+  expect(within(earlier).getByRole("img", { name: "Claude" })).toBeTruthy();
+  expect(within(earlier).getByTestId("agent-dot").dataset.state).toBe("idle");
   expect(screen.getByTestId("lane-team").textContent).toBe("team of 1");
 });
 
@@ -101,6 +105,10 @@ it("names each member's parent in its lane so depth reaches a screen reader", ()
   expect(spawnedBy("mid-b")?.getAttribute("data-agent-id")).toBe("c");
   expect(spawnedBy("lead-a")?.getAttribute("data-agent-id")).toBe("b");
   expect(screen.getAllByText(/^spawned by /)).toHaveLength(2);
+  for (const lane of lanes()) {
+    expect(within(lane).getAllByRole("img", { name: /^(Claude|OpenAI)$/ })).toHaveLength(1);
+    expect(within(lane).getByTestId("agent-dot").dataset.state).toMatch(/^(live|idle)$/);
+  }
 });
 
 it("keeps the incoming order when a member precedes its lead", () => {

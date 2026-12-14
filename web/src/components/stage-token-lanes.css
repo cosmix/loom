@@ -1,0 +1,44 @@
+/* The Tokens panel's lane list. A codex row sits in a well, the ground one step under
+   the card. A pseudo-element behind the row draws it, so the row's own box, and every x
+   inside it, stays where a Claude row has it. The well is `--lane-bleed` wider than the
+   list on each side and reaches half the list gap above and below, so the wells of
+   adjacent codex rows meet and read as one. */
+.token-lanes {
+  --lane-gap: 0.625rem;
+  --lane-bleed: 0.5rem;
+  /* What a row sits on; the live-state dot is ringed in it. */
+  --lane-surface: var(--card);
+  /* Keeps the wells (`z-index: -1`) above the card's own fill. */
+  isolation: isolate;
+}
+
+.token-lanes li[data-provider="openai"] {
+  --lane-surface: var(--background);
+  position: relative;
+}
+
+.token-lanes li[data-provider="openai"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  /* `--lane-indent` is the distance from the list's left edge to an indented row's
+     padding box; the well reaches back across it so every well shares one left edge. */
+  inset: calc(var(--lane-gap) / -2) calc(var(--lane-bleed) * -1) calc(var(--lane-gap) / -2)
+    calc((var(--lane-bleed) + var(--lane-indent, 0px)) * -1);
+  border-radius: var(--radius-md);
+  background: var(--lane-surface);
+  pointer-events: none;
+}
+
+/* A run of codex rows is one well: only its first and last row keep outer corners. The
+   1px overlap closes the seam a fractional zoom would leave between two wells. */
+.token-lanes li[data-provider="openai"] + li[data-provider="openai"]::before {
+  top: calc(var(--lane-gap) / -2 - 1px);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.token-lanes li[data-provider="openai"]:has(+ li[data-provider="openai"])::before {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}

@@ -1,14 +1,25 @@
 import { ChevronRight } from "lucide-react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import type { AgentFlow, CodexJob } from "@/api/schema";
 import { useNow } from "@/components/hooks/use-now";
+import { ProviderMark } from "@/components/provider-mark";
 import { HeatStrip } from "@/components/sparkline";
 import { toneClass } from "@/components/state-badge";
 import { useDisclosure } from "@/components/use-disclosure";
 import { jobStatus, jobTimingText } from "@/lib/codex-jobs";
 import { modelWithEffort } from "@/lib/format";
-import { agentLabel, compactTokens, fresh, isCodexLane, type Team } from "@/lib/tokens";
+import {
+  agentLabel,
+  compactTokens,
+  fresh,
+  isCodexLane,
+  laneProvider,
+  type Provider,
+  type Team,
+} from "@/lib/tokens";
+
+import "./stage-token-lanes.css";
 
 interface LaneRow {
   agent: AgentFlow;
@@ -24,6 +35,9 @@ interface LaneRow {
 }
 
 const CHIP = "rounded-sm border border-hairline px-1 text-[10px]";
+/// A line under the label, starting on the label's x. Below `sm` it starts under the
+/// mark instead: the identity track is too narrow there to give the mark's slot away.
+const DETAIL = "col-start-2 min-w-0 max-sm:col-span-full";
 
 /// A codex job's outcome chip (its reason on hover) and how long it ran against
 /// its deadline. A running job's clock ticks; a finished one is fixed.
@@ -31,7 +45,10 @@ function CodexJobMeta({ job }: { job: CodexJob }) {
   const now = useNow();
   const status = jobStatus(job, now);
   return (
-    <span data-testid="codex-job-meta" className="flex items-baseline gap-1.5 text-[11px]">
+    <span
+      data-testid="codex-job-meta"
+      className={`${DETAIL} mt-0.5 flex items-baseline gap-1.5 text-[11px]`}
+    >
       <span title={status.reason} className={`${CHIP} ${toneClass(status.tone)}`}>
         {status.text}
       </span>
@@ -69,12 +86,53 @@ function TeamNote({ team }: { team: Team }) {
     <span
       data-testid="lane-team"
       title={`${compactTokens(team.fresh)} fresh tokens in the team`}
-      className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground"
+      className="ml-0.5 whitespace-nowrap text-[11px] text-muted-foreground"
     >
       {`team of ${team.members}`}
     </span>
   );
 }
+
+/// A row's vendor mark with its live-state dot seated on the lower right corner,
+/// then the row's lines: the label beside the mark, each `DETAIL` line under the label.
+function Identity({
+  provider,
+  live,
+  children,
+}: {
+  provider: Provider;
+  live: boolean;
+  children: ReactNode;
+}) {
+  const state = live ? "live" : "idle";
+  return (
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5">
+      <span className="relative mt-0.5">
+        <ProviderMark
+          provider={provider}
+          className={live ? "text-foreground" : "text-muted-foreground"}
+        />
+        <span
+          role="img"
+          aria-label={state}
+          data-testid="agent-dot"
+          data-state={state}
+          className={`absolute -right-1 -bottom-1 size-2 rounded-full bg-(--tone) outline-2 outline-(color:--lane-surface) ${live ? "tone-completed dot-live" : "tone-dimmed"}`}
+        />
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/// The label line is inline flow, so a chip follows the last word of a label that wraps.
+const TITLE = "text-sm font-medium wrap-anywhere";
+const CODEX_CHIP = (
+  <>
+    {" "}
+    <span className={`${CHIP} ml-0.5 inline-block text-muted-foreground`}>codex</span>
+  </>
+);
 
 function LaneIdentity({
   agent,
@@ -90,48 +148,50 @@ function LaneIdentity({
   const label = agentLabel(agent);
   // A finished job is never live, even while its transcript still reads as active.
   const live = agent.active && job?.phase !== "terminal";
-  const state = live ? "live" : "idle";
   return (
-    <div className="flex min-w-0 flex-col">
-      <span className="flex items-center gap-1.5 text-sm font-medium">
-        <span
-          role="img"
-          aria-label={state}
-          data-testid="agent-dot"
-          data-state={state}
-          className={`size-2 shrink-0 rounded-full bg-(--tone) ${live ? "tone-completed dot-live" : "tone-dimmed"}`}
-        />
-        <span className="min-w-0 wrap-anywhere" title={label}>
-          {label}
-        </span>
-        {isCodexLane(agent) && <span className={`${CHIP} text-muted-foreground`}>codex</span>}
+    <Identity provider={laneProvider(agent)} live={live}>
+      <span className={TITLE}>
+        <span title={label}>{label}</span>
+        {isCodexLane(agent) && CODEX_CHIP}
+        {team && " "}
         {team && <TeamNote team={team} />}
       </span>
       {parentLabel && (
-        <span data-testid="lane-parent" className="text-[11px] text-muted-foreground wrap-anywhere">
+        <span
+          data-testid="lane-parent"
+          className={`${DETAIL} text-[11px] text-muted-foreground wrap-anywhere`}
+        >
           {`spawned by ${parentLabel}`}
         </span>
       )}
       {/* Below `sm` the model and id stack: side by side, the id is left no width. */}
-      <span className="flex min-w-0 items-baseline font-mono text-[11px] text-muted-foreground max-sm:flex-col max-sm:items-start">
+      <span
+        className={`${DETAIL} flex items-baseline font-mono text-[11px] text-muted-foreground max-sm:flex-col max-sm:items-start`}
+      >
         <span className="shrink-0">
           {modelWithEffort(agent.model ?? "unknown model", agent.effort)}
         </span>
         <span className="shrink-0 whitespace-pre max-sm:hidden"> · </span>
-        <span className="min-w-0 wrap-anywhere" title={agent.id}>
+        <span className="max-w-full min-w-0 truncate" title={agent.id}>
           {agent.id}
         </span>
       </span>
       {job && <CodexJobMeta job={job} />}
-    </div>
+    </Identity>
   );
 }
 
 /// The mark of a lane another agent spawned: indented under it on a hairline.
 /// From `md` up its identity track gives back the indent (`ml-2`, the 1px rule,
 /// `pl-3`), so its strip's cells stay in line with every other lane's.
+/// `--lane-indent` is how far its padding box sits from the list's left edge
+/// (`ml-2` and the rule), which a codex well reaches back across.
 const MEMBER =
-  "ml-2 border-l border-hairline pl-3 md:grid-cols-[minmax(0,calc(20rem-1.25rem-1px))_minmax(0,1fr)_auto_auto]";
+  "ml-2 border-l border-hairline pl-3 [--lane-indent:calc(0.5rem+1px)] md:grid-cols-[minmax(0,calc(20rem-1.25rem-1px))_minmax(0,1fr)_auto_auto]";
+
+const ROW =
+  "grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto]";
+const FIGURE = "w-16 text-right font-mono text-xs tabular-nums";
 
 function Lane({
   agent,
@@ -152,7 +212,8 @@ function Lane({
       data-testid="token-lane"
       data-agent-id={agent.id}
       data-parent={parent ?? undefined}
-      className={`grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto] ${parent === null ? "" : MEMBER}`}
+      data-provider={laneProvider(agent)}
+      className={`${ROW} ${parent === null ? "" : MEMBER}`}
     >
       <LaneIdentity agent={agent} job={job} team={team} parentLabel={parentLabel} />
       <HeatStrip
@@ -161,12 +222,10 @@ function Lane({
         label={`${agentLabel(agent)} fresh tokens per 30 s, ${window}`}
         className="max-md:order-last max-md:col-span-3"
       />
-      <span className="w-16 text-right font-mono text-xs tabular-nums text-muted-foreground">
+      <span className={`${FIGURE} text-muted-foreground`}>
         {agent.active ? `${compactTokens(fresh(agent.rate))}/m` : "—"}
       </span>
-      <span className="w-16 text-right font-mono text-xs tabular-nums">
-        {compactTokens(fresh(agent.total))}
-      </span>
+      <span className={FIGURE}>{compactTokens(fresh(agent.total))}</span>
     </li>
   );
 }
@@ -175,25 +234,20 @@ function Lane({
 /// no token agent. The row shows who it was and how it ended, with no strip and no tokens.
 function UnthreadedJob({ job }: { job: CodexJob }) {
   return (
-    <li
-      data-testid="codex-job-row"
-      className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto]"
-    >
-      <div className="flex min-w-0 flex-col">
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <span className="min-w-0 wrap-anywhere">{job.unit_id}</span>
-          <span className={`${CHIP} text-muted-foreground`}>codex</span>
+    <li data-testid="codex-job-row" data-provider="openai" className={ROW}>
+      <Identity provider="openai" live={false}>
+        <span className={TITLE}>
+          <span title={job.unit_id}>{job.unit_id}</span>
+          {CODEX_CHIP}
         </span>
-        <span className="font-mono text-[11px] text-muted-foreground wrap-anywhere">
+        <span className={`${DETAIL} font-mono text-[11px] text-muted-foreground wrap-anywhere`}>
           {modelWithEffort(job.model, job.effort)} · no thread
         </span>
         <CodexJobMeta job={job} />
-      </div>
+      </Identity>
       <span aria-hidden="true" className="max-md:hidden" />
-      <span className="w-16 text-right font-mono text-xs tabular-nums text-muted-foreground">
-        —
-      </span>
-      <span className="w-16 text-right font-mono text-xs tabular-nums">—</span>
+      <span className={`${FIGURE} text-muted-foreground`}>—</span>
+      <span className={FIGURE}>—</span>
     </li>
   );
 }
@@ -221,18 +275,20 @@ function EarlierAgents({ rows }: { rows: LaneRow[] }) {
         </span>
       </button>
       {open && (
-        <ul id={panel} className="mt-2 flex flex-col gap-2 border-l border-hairline pl-3">
+        <ul
+          id={panel}
+          className="mt-2.5 flex flex-col gap-(--lane-gap) border-l border-hairline pl-3 [--lane-indent:calc(0.75rem+1px)]"
+        >
           {rows.map(({ agent, job }) => (
             <li
               key={agent.id}
               data-testid="earlier-agent"
               data-agent-id={agent.id}
+              data-provider={laneProvider(agent)}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3"
             >
               <LaneIdentity agent={agent} job={job} />
-              <span className="w-16 text-right font-mono text-xs tabular-nums">
-                {compactTokens(fresh(agent.total))}
-              </span>
+              <span className={FIGURE}>{compactTokens(fresh(agent.total))}</span>
             </li>
           ))}
         </ul>
@@ -258,7 +314,7 @@ export function TokenLanes({
   const shown = (row: LaneRow) => !isIdleRow(row) || ancestors.has(row.agent.id);
   const earlier = rows.filter((row) => !shown(row));
   return (
-    <ul className="flex flex-col gap-2.5">
+    <ul className="token-lanes flex flex-col gap-(--lane-gap)">
       {rows.filter(shown).map((row) => (
         <Lane key={row.agent.id} {...row} max={max} window={window} />
       ))}

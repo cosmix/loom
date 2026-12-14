@@ -922,6 +922,7 @@
   "src/components/plan-overview/plan-totals.tsx",
   "src/components/plan-overview/summary-text.ts",
   "src/components/plan-overview/timeline-layout.ts",
+  "src/components/provider-mark.tsx",
   "src/components/settings-cards.tsx",
   "src/components/settings-control.tsx",
   "src/components/settings-dialog.tsx",

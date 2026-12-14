@@ -59,7 +59,10 @@ describe("StageTokens codex jobs and effort", () => {
     expect(chip.classList).toContain("tone-blocked");
     expect(row.textContent).toContain("2s / 25m");
     expect(row.textContent).toContain("—");
-    expect(row.querySelector('[role="img"]')).toBeNull();
+    expect(within(row).queryByRole("img", { name: /fresh tokens/ })).toBeNull();
+    expect(row.dataset.provider).toBe("openai");
+    expect(within(row).getByRole("img", { name: "OpenAI" })).toBeTruthy();
+    expect(within(row).getByTestId("agent-dot").dataset.state).toBe("idle");
     expect(screen.getAllByTestId("token-lane")).toHaveLength(3);
   });
 
@@ -82,6 +85,13 @@ describe("StageTokens codex jobs and effort", () => {
       expect.stringContaining("hex-lint"),
     ]);
     expect(rows.every((row) => row.parentElement === list)).toBe(true);
+    expect(rows.map((row) => row.dataset.provider)).toEqual([
+      "claude",
+      "claude",
+      "openai",
+      "openai",
+      "openai",
+    ]);
   });
 
   it("never shows a finished job's lane as live, however active its agent reads", () => {
