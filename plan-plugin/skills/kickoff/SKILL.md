@@ -41,6 +41,12 @@ Keep the problem, settled decisions and open questions in the conversation.
 For a feature, propose sections with clear ownership of each topic. Mark each
 section as settled, being worded or open as the discussion develops.
 
+Settle the open points in this conversation, before the proposal. Work through every open
+question with the user, one at a time, with its options and your recommendation. Put to them
+each point you would otherwise decide yourself and record as your call, such as a quality
+target they did not state: say what you would choose and why, and record their answer as a
+decision. A question stays open only when the user chooses to leave it open.
+
 ## When the user renames the work
 
 The user names or renames the work in the conversation. Put the new name in the `name` field of
@@ -71,7 +77,8 @@ Never try other paths or try to work around a refusal. The target must be new;
 an existing name is refused. These limits also apply when another skill would
 normally write related documents, knowledge or summaries.
 
-When ready, ask in prose whether the name is right and, for a feature, whether
+When no question is left open except those the user chose to leave open, ask in prose whether
+the name is right and, for a feature, whether
 the sections are. Emit the proposal form below with `proposal: true`, `size`,
 `name` and, for a feature, its proposed `sections`. The user can rename the work
 or change the sections in the conversation; keep the proposal current when they
@@ -81,7 +88,9 @@ the size, the name and the exact path the session may create. Wait for that
 message; agreement in the conversation alone is not a write grant. Only then:
 
 - For a feature, load `loom-plan:vision` and write the confirmed
-  `doc/product/<name>/index.md` with the settled content and open questions.
+  `doc/product/<name>/index.md` with the settled content. Its `## Open questions` holds only
+  the points the user chose to leave open, and it carries no `(My call.)` marker for a point
+  the conversation settled.
   Continue as an ordinary vision session on that file, keeping the granted
   write scope in force.
 - For a standalone plan, load `loom-plan:plan` with the settled scope and the

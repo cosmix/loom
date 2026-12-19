@@ -88,7 +88,7 @@ describe("TakingShape", () => {
 
     const target = screen.getByText("doc/product/planner-search/index.md");
     expect(target.closest("p")?.textContent).toBe(
-      "Nothing is written yet. 'Write the vision' creates doc/product/planner-search/index.md with the open questions in it.",
+      "Nothing is written yet. 'Write the vision' creates doc/product/planner-search/index.md.",
     );
     expect(target.closest("code")).not.toBeNull();
   });
@@ -97,7 +97,7 @@ describe("TakingShape", () => {
     render(<TakingShape shape={featureShape} target={null} />);
 
     expect(screen.getByText(/Nothing is written yet/).textContent).toBe(
-      "Nothing is written yet. 'Write the vision' confirms the name and creates the vision with the open questions in it.",
+      "Nothing is written yet. 'Write the vision' confirms the name and creates the vision.",
     );
     expect(
       screen.getByRole("button", { name: "Write the vision" }).getAttribute("aria-disabled"),

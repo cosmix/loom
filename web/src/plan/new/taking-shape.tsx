@@ -229,8 +229,7 @@ function ShapeFoot({
     <div className="kickoff-shape__foot">
       <p className="plan-fine kickoff-notice">
         {`Nothing is written yet. '${plan ? "Write the plan" : "Write the vision"}' ${target === null ? "confirms the name and creates" : "creates"} `}
-        {created}
-        {plan ? "." : " with the open questions in it."}
+        {created}.
       </p>
       <WriteKickoff size={size} name={name} target={target} />
     </div>

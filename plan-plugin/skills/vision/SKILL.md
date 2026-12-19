@@ -61,8 +61,8 @@ or drop sections:
 - Planning notes
 
 Under `## Quality requirements`, list the non-functional targets with numbers (availability,
-recovery, latency, security, retention, accessibility), in the users' terms. Mark each target
-the user did not state as your call. Under `## Deferred to planning`, list the user's technical
+recovery, latency, security, retention, accessibility), in the users' terms. For each target the user did not state, propose a number with your
+reason and record their answer; mark a target as your call only when they leave it to you. Under `## Deferred to planning`, list the user's technical
 constraints in their words, and add nothing of your own except constraints planning must
 respect; the list holds no questions. Under `## Planning notes`, list how the user wants the
 planning conducted. Both headings are optional: add one when it has content.

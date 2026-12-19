@@ -182,7 +182,10 @@ Starts without a target file. The skill asks what the user wants to build. The s
 choice: it reads it from the opening line (`loom plan: Kickoff, feature.` for a feature with a
 vision, product sections, a metaplan and plans; `loom plan: Kickoff, standalone plan.` for one
 standalone plan with no product spec or metaplan). It asks before writing and proposes a name and, for a feature,
-sections with clear topic ownership in the proposal block the app renders.
+sections with clear topic ownership in the proposal block the app renders. Before proposing, it
+works through every open question with the user, and every point it would otherwise record as
+its own call, so the vision it writes holds open questions only for points the user chose to
+leave open.
 
 After each turn that changes the state, the skill ends its reply with a `loom-kickoff` fenced
 block containing the current size, name, problem, settled decisions, open questions and proposed
