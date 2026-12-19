@@ -311,3 +311,10 @@
 **Prevention:** when the Tokens panel is missing from a fixture render, validate the token block against `web/src/api/token-schema.ts` first.
 
 **Fix:** the fixture field was corrected.
+
+## A Test Harness Mounted Its Page Inside waitFor and Raced Its Own Effects
+
+**What happened:** `follower()` in `web/src/plan/live/pointer-follow-harness.tsx` rendered the concept route with an empty store, so the column and pointer overlay mounted when a stubbed fetch resolved during Testing Library's `waitFor`. On a loaded CI runner `pointer-follow-open` and `pointer-selection-send` failed intermittently (an empty marker list; `No text node Detail opens.`) and passed when rerun.
+**Why:** `waitFor` leaves React's act mode while it polls, so that commit's effects (the overlay's `useSyncExternalStore` subscription, the cited page's prefetch) were scheduled for later, and `waitFor` resolved on the first paragraph before they ran.
+**Prevention:** a harness seeds the data a page loads before `render`, so the page mounts inside act, then waits for the page's background requests to land before handing control to the test. Treat "passes alone, fails under load" as this race before reaching for timeouts.
+**Fix:** `mountOverview` seeds both pages with `loadPage` before `render` and waits for the summary-comments read; reproduction under 16 concurrent shuffled runs fell from 2/96 and 8/96 failing to 0/96.
