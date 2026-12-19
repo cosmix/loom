@@ -318,3 +318,10 @@
 **Why:** `waitFor` leaves React's act mode while it polls, so that commit's effects (the overlay's `useSyncExternalStore` subscription, the cited page's prefetch) were scheduled for later, and `waitFor` resolved on the first paragraph before they ran.
 **Prevention:** a harness seeds the data a page loads before `render`, so the page mounts inside act, then waits for the page's background requests to land before handing control to the test. Treat "passes alone, fails under load" as this race before reaching for timeouts.
 **Fix:** `mountOverview` seeds both pages with `loadPage` before `render` and waits for the summary-comments read; reproduction under 16 concurrent shuffled runs fell from 2/96 and 8/96 failing to 0/96.
+
+## The Roles Journey Killed tmux's Lock File, So Its Chat Never Ended
+
+**What happened:** the hosted `roles` journey sometimes failed waiting for the "Ended N" chat group. It had killed `loom-plan-<id>.lock`, which ends nothing, so the real fixture session kept running in "Starting"; setup moved on because "New chat" is visible while a chat is live.
+**Why:** `planSockets()` matched any `loom-plan-` entry in the tmux directory, including the lock file tmux writes while its server starts, and `killSockets` swallowed the error. The wait meant to confirm the chat had ended checked a control shown in every chat state.
+**Prevention:** count only socket entries, and wait until the tmux server answers before killing it. Confirm a kill by the state the user sees (the chat reads Ended), never by a control that shows in every state.
+**Fix:** `planSockets` and `socketAnswers` in `web/scripts/plan-journeys-kit.mjs`; `concludeFixtureChat` in `web/scripts/hosted/journey-roles.mjs`.
