@@ -107,3 +107,10 @@ in force so it cannot regress silently.
 **Why:** `pin_current` reads the disk directly, ahead of the watcher, so a write made behind a running server is versioned twice: by the pin, then by the watcher's merge up to a walk later. The test passed only because it normally ends before the first walk.
 **Prevention:** seed hosted-server fixtures before the server starts (`serve_hosted_seeded`); after an out-of-band disk write, wait for `LiveEvent::VersionPublished` until `latest` holds the written text before pinning or approving. Never assume the watcher has or has not run.
 **Fix:** `serve_hosted_seeded` in `plan_server/tests/support.rs`; `fixture` and `rewrite_settled` in `collab/reviews/routes_tests.rs`.
+
+## The Settled-Accept Test Raced the Comment Follower's Startup Recovery
+
+**What happened:** `test_settled_accept_is_stamped_at_commit` failed on a Linux CI runner with "Suggestion already answered." The test claimed an accept stamped 2000-01-01, then settled it itself; the comment follower's startup recovery (`follow.rs` `recover`) settles every accepting claim stamped at or before the follower's start, so when it ran after the claim it settled the suggestion first. The 100 ms `STOP_POLL` startup wait, which replaced a 1 s one, made recovery land inside the test more often.
+**Why:** the stale claim stamp made the test's claim indistinguishable from one interrupted by a restart, which the server is built to recover on its own.
+**Prevention:** a test that drives a state a background worker recovers must stamp or shape it so the worker does not own it, or wait for the worker's recovery before creating it. When a change shortens a worker's startup wait, check the tests that race that worker's first pass.
+**Fix:** the claim is stamped with the current time in `collab/comments/suggest_tests.rs`.
