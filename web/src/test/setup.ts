@@ -14,9 +14,11 @@ if (!("ResizeObserver" in window)) {
     value: ResizeObserverStub,
   });
 }
-if (typeof window.matchMedia !== "function") {
+{
   // The theme atoms read the OS colour scheme at import; motion hooks read
-  // the reduced-motion preference.
+  // the reduced-motion preference. Installed even where jsdom implements
+  // matchMedia (31.3+): its queries evaluate against the fixed jsdom viewport,
+  // and the tests expect no media query to match unless they stub one.
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: (query: string) => ({
