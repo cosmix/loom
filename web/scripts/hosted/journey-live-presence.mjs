@@ -79,10 +79,24 @@ function wordBounds(page) {
   });
 }
 
+/** Scrolls the word into view. A live update can replace the word's node while
+ * Playwright waits for it to be stable; that attempt is retried on the new node. */
+async function scrollToWord(page) {
+  await until("the word scrolls into view", async () => {
+    try {
+      await word(page).scrollIntoViewIfNeeded({ timeout: 2000 });
+      return true;
+    } catch (error) {
+      if (/not attached to the DOM|Timeout \d+ms exceeded/.test(String(error))) return false;
+      throw error;
+    }
+  });
+}
+
 async function checkPointer({ alice, bo, shot }) {
   await alice.bringToFront();
-  await word(alice).scrollIntoViewIfNeeded();
-  await word(bo).scrollIntoViewIfNeeded();
+  await scrollToWord(alice);
+  await scrollToWord(bo);
   const narrow = await wordBounds(alice);
   const wide = await wordBounds(bo);
   assert.notEqual(narrow.from, wide.from, "The paragraph must wrap differently in each window");
