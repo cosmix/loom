@@ -93,3 +93,10 @@ in force so it cannot regress silently.
 **Prevention:** mark a socket closed with `shutdown(Shutdown::Both)` before the drop; observe a flock release with a bounded poll. A test that runs a confined criterion pins the cache with `test_cache_env::CacheEnv::pin()` and is `#[serial]`; a test that starts a confined command begins with `confined_commands_runnable()`. Sweep the whole binary by repetition after adding tests that spawn processes; a filter run hides the neighbours that open the window.
 
 **Fix:** the four test files named above; three further full runs passed with no failure.
+
+## Planning-Server Workers Slept Until Their Tick Before Reading the Stop Flag
+
+**What happened:** `plan_server::collab::inbox::routes::tests::test_mark_removed_seen_then_mark_all_current` failed once on the nightly macOS runner with `ShutdownPending` ("still stopping") from `server.stop()`.
+**Why:** `Background::stop_and_join` joins workers one after another inside the 3 s stop budget. The room worker and the comment follower waited up to their next 1 s tick before reading their stop flag, so every hosted stop spent up to 1 s doing nothing; on an oversubscribed runner the remaining budget ran out.
+**Prevention:** a worker owned with a stop flag waits at most `background::STOP_POLL` (100 ms) before reading it and keeps its tick schedule separately. To find what holds a stop, time each worker join and stop phase per test before changing any budget.
+**Fix:** `STOP_POLL` in `loom/src/plan_server/background.rs`, used by the room worker, the comment follower and the inbox subscriber; regression `test_stop_ends_an_idle_worker_within_a_poll`. Measured hosted stop p95 fell from 1011 ms to 311 ms under load.
