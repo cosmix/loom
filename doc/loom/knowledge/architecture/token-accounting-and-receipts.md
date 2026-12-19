@@ -217,7 +217,7 @@ a miss or key stability must be `#[serial]` against tests that rewrite `PATH`.
 ## Worker Brief Lifecycle
 
 `loom/src/commands/hook/worker_brief.rs` gives each typed Task/Agent worker a scoped retrieval
-brief. `spawn-guard.sh` runs `loom hook worker-brief` only after its untyped-spawn gate passes, and
+brief. `spawn-guard.sh` runs `loom hook worker-brief` only inside a live stage session (the `GATE_PASSED` gate), and
 skips it for Codex-bound types (`codex:*`): Codex units read the brief from
 loom's Codex `UserPromptSubmit` hook (`fs/permissions/codex_hooks.rs::desired_hooks`). The delegate builds
 a query from the stage, the worker description and paths the prompt declares (plus
@@ -230,7 +230,7 @@ exceeds `max_payload_bytes` (16,384), or when `store_record` fails. On success `
 `worker_recipient_id(stage, parent session, nonce)`; no `.pending` file and no bind step exist, and
 `subagent-start.sh` does not call the delegate. `spawn-guard.sh` bounds the delegate at 5 s, accepts
 only an object with exactly `brief` and a 32-hex `nonce`, and appends the brief to every non-Codex
-typed spawn. A delegate killed after `store_record` leaves a record for a brief it never carried;
+typed spawn of that session. A delegate killed after `store_record` leaves a record for a brief it never carried;
 that is accepted because a delivery record is an optimisation.
 
 Worker records are loaded by `load_deliveries` (`context/delivery.rs::load_deliveries`), so a dependent

@@ -317,3 +317,13 @@ command that can fail; write to a scratch file and `mv` on success.
 **Prevention:** a hook helper opens no `/dev/fd` path (no process substitution, no `<(...)`/`>(...)`); reproduce fallback-only behaviour by forcing both timeout checks false and running the lane with `LOOM_HOST_JOB_LANE_ARGS="fs::permissions::hooks::"`.
 
 **Fix:** the fallback pipes `_loom_bounded_start` into `_loom_watchdog` (`loom-hooks/_bounded.sh`); current behaviour: [Portable Shell Helpers](../architecture/hook-system.md#portable-shell-helpers-and-the-subagentstop-ledgers). An empty payload still allows in `worktree-file-guard.sh` and `credential-guard.sh`, so a silently failing reader fails open: an open policy question.
+
+## Spawn Guard Rewrote Agent Calls That Auto Mode Then Refused
+
+**What happened:** in a plain session in auto permission mode, Claude Code refused every Agent call whose input the PreToolUse spawn guard had rewritten through `updatedInput` to prepend the Rule 5 preamble or to set the model, so typed spawns failed.
+
+**Why:** the hook changed a tool input that the permission classifier had to approve, and a rewritten input is treated as not the call the model made.
+
+**Prevention:** deliver context to subagents through SubagentStart `additionalContext` (`loom-hooks/subagent-start.sh`). A PreToolUse hook on an Agent call checks and refuses with the value to use; it never rewrites the call's input. A remaining rewrite inside stage sessions, the worker brief and the reviewer brief appended through `updatedInput`, is a known follow-up should the refusal reach them.
+
+**Fix:** the preamble moved to `subagent-start.sh`, the spawn guard stopped setting the model of an untyped or typed spawn, and the reviewer model became a check: `spawn-guard.sh` denies a `loom-code-reviewer` spawn off the configured pair, and `loom stage review status <stage-id>` prints `Next reviewer: model=<m> effort=<e>`.

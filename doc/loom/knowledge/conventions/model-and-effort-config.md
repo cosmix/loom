@@ -68,8 +68,9 @@ Every key resolves per key, project then user then built-in. `[adjudication] mod
   at least opus / high (`resolve_merge_from`, `fs/work_dir/config_sections/routing.rs`); a higher
   configured model or effort is kept. The attempt is the resolver counter
   ([merge resolver spawn loop](../patterns/merge-and-recovery.md#merge-resolver-spawn-loop)).
-- **Reviewer.** The spawn guard applies the printed pair to every `loom-code-reviewer` spawn,
-  overriding a model the caller passes. The hidden `loom hook reviewer-model` calls
+- **Reviewer.** The spawn guard compares the `model` and `effort` of every `loom-code-reviewer` spawn with the printed pair
+  and denies a difference, naming the values to re-issue with; an empty configured effort is not compared, and a failing hook only warns.
+  `loom stage review status <stage-id>` prints the pair the next spawn must carry as `Next reviewer: model=<m> effort=<e>` (or `Next reviewer: unavailable (<error>)`). The hidden `loom hook reviewer-model` calls
   `resolve_first_round_reviewer_model_effort`, which uses `standard_code_reviewer_model` only for
   a `standard` stage; a stage file it cannot load counts as non-standard. A config parse error
   exits non-zero. Once the stage holds a well-formed review round the hook prints the follow-up

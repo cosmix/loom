@@ -6,7 +6,7 @@
 
 **Where the guidance lives.** `loom-hooks/_subagent-preamble.txt` opens with a lookup block
 (`loom map --find-all|--outline|--impact`, `loom knowledge context --query`, `rg` for literal text, read the
-ranges a lookup names); `spawn-guard.sh` prepends it to every typed spawn, `Explore` included. The three
+ranges a lookup names); `subagent-start.sh` delivers it to every typed subagent as SubagentStart `additionalContext`, `Explore` included. The three
 implementer agent files carry a "Locate before reading" line (`agents/loom-software-*.md`), and
 `loom-lead-engineer`, `loom-logic-prober`, `CLAUDE.md.template` (KNOWLEDGE-FIRST), the orchestration skill and the
 stage signal header carry their own. `loom-code-reviewer` has no Bash: its preamble line tells it to use Grep and

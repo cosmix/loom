@@ -178,11 +178,6 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
   percent, so 74.6% shows "75% used" with no routing line. Rounding once and comparing the rounded
   value flips the unfrozen `budget_tests.rs:48` case (74.9, 1801 s, false); decide whether the 75%
   threshold applies to the raw or the displayed value first.
-- **Future readings.** `fresh()` treats an `observed_at` in the future as fresh indefinitely
-  (negative age); `quota/cache.rs` `sanitize` does not clamp it. Only constant routing text is
-  affected. Treat `observed_at` beyond now plus a skew as stale.
-- **No omission test.** Knowledge and contract signals read the quota cache for a `model_budget`
-  they never render (`signals/knowledge.rs:33`), and no test pins that they omit `## Model Budget`.
 - **`first_listed()`** (`models/stage/implementers.rs:70`) has only test callers; remove it or mark
   it test-only. `implementer_tests.rs:36,60-64` still names "preference order" in a test name and
   comments; rename to listed-order wording.
@@ -203,8 +198,6 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 
 ## Spawn Guard and Hook Fixture Edges
 
-- A non-object `tool_input` makes the `. + {model}` merge in the `"" | general-purpose | claude | Plan)` arm of `spawn-guard.sh` fail; the hook
-  exits non-zero and fails open without the sonnet rewrite. Claude Code always sends an object.
 - `loom-hooks/tests/_fixture_base.sh:25`: `mkdir -p` in the `/tmp/claude-<uid>` branch has no
   explicit failure check, and inside a command substitution `errexit` may not propagate. Add
   `|| return 1`.

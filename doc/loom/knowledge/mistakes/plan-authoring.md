@@ -172,8 +172,8 @@ stage. Attribution existed only through hook ledgers, which plain sessions do no
 **Prevention:** opus takes architecture across modules, new algorithms, concurrency, distributed
 systems, security-sensitive code and bugs of unknown cause; a fix for a review finding returns to
 the tier that wrote the piece and escalates one tier only on a failed fix; a piece between sonnet
-and opus goes to sonnet. Spawn by agent type; the spawn guard rewrites an untyped spawn outside a
-stage to `model: sonnet` and denies it inside one
+and opus goes to sonnet. Spawn by agent type; the spawn guard denies an untyped spawn inside a
+stage, and outside one when it names no `model`
 ([hook-system](../architecture/hook-system.md#spawn-guard-untyped-spawns-loom-hooksspawn-guardsh)).
 When tokens look misallocated, run `loom usage --since <d> --stage <id> --json` and read
 `agents.by_agent_model`: a requested model of `unknown` or `default` marks a spawn that inherited

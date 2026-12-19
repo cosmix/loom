@@ -50,9 +50,9 @@ rule-shaped instruction.
 and check that the exception survives that paste. A doctrine's exception belongs in every block
 that is copied, not only in the prose that explains it.
 
-**Since 2026-09-19 the paste is a hook, not the orchestrator:** `loom-hooks/spawn-guard.sh` prepends
-`loom-hooks/_subagent-preamble.txt` to every typed spawn whose prompt lacks the `PREAMBLE_LINE` first line
-(loom-codex-forwarder and `codex:*` are excluded; an untyped spawn gets nothing), and the template
+**Since 2026-09-19 the paste is a hook, not the orchestrator:** `loom-hooks/subagent-start.sh` delivers
+`loom-hooks/_subagent-preamble.txt` as SubagentStart context to every typed subagent
+(`codex:*`, `general-purpose`, `claude` and `Plan` are excluded; an untyped spawn gets nothing), and the template
 says "do not paste it yourself". The question moves with it: the surface that reaches the subagent is
 now `_subagent-preamble.txt`, so an exception (integration-verify) must survive THERE.
 

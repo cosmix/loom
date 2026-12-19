@@ -97,7 +97,7 @@ Pinned by `loom-hooks/tests/post-tool-use-main-edit-advisory.sh` and
 
 ## Subagent Isolation
 
-Three-layer defense: documentation (the subagent preamble `spawn-guard.sh` prepends to every typed spawn; CLAUDE.md Rule 5), signal injection (cache.rs prefix), and hook enforcement, split across these hooks:
+Three-layer defense: documentation (the subagent preamble `subagent-start.sh` delivers to every typed subagent as SubagentStart `additionalContext`; CLAUDE.md Rule 5), signal injection (cache.rs prefix), and hook enforcement, split across these hooks:
 
 | Hook | Enforces |
 | ---- | -------- |
@@ -276,9 +276,12 @@ The `"" | general-purpose | claude | Plan)` arm in `loom-hooks/spawn-guard.sh` h
 untyped spawns. The behavior depends on whether the stage gate passes.
 
 - **Inside a live stage session** (`GATE_PASSED`: `LOOM_STAGE_ID` set and `LOOM_MAIN_AGENT_PID` a live ancestor) the spawn is denied with exit 2, whether or not a `model` was passed.
-- **Anywhere else** the spawn proceeds with a warning. When the input names no `model`, the hook rewrites it to `model: sonnet` through `updatedInput`. An explicit `model` takes precedence. `LOOM_STAGE_ID` leaks into plain shells ([session-identity-env](../mistakes/session-identity-env.md)), which is why the live-ancestor test gates denial.
-- `TYPED_AGENTS` names the typed alternatives. `tests/spawn-guard-*.sh` pin both arms; the sonnet rewrite case is mutation-checked.
-- A non-object `tool_input` makes the `. + {model}` merge fail, so the hook exits non-zero and fails open without the rewrite ([code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)).
+- **Anywhere else** an untyped spawn that names a `model` proceeds with a `LOOM_HOOK_WARN` in `additionalContext`, and one that names none is denied with exit 2: it would inherit the spawning session's model. `LOOM_STAGE_ID` leaks into plain shells ([session-identity-env](../mistakes/session-identity-env.md)), which is why the live-ancestor test gates the stricter denial.
+- **No rewrite in a plain session.** The hook never changes the call's `model` or prompt there: a plain session in auto permission mode refuses an Agent call whose input a PreToolUse hook rewrote ([mistake](../mistakes/hooks-shell-portability.md#spawn-guard-rewrote-agent-calls-that-auto-mode-then-refused)). A typed spawn with no `model` is resolved (agent definition, else a built-in table) for the `spawns.jsonl` row only.
+- **Inside a stage** the worker brief and, for `loom-code-reviewer`, the reviewer brief are still appended to the prompt through `updatedInput` with `permissionDecision: "allow"`.
+- **Rule 5 preamble.** `subagent-start.sh` delivers it to typed subagents as SubagentStart `additionalContext`; `spawn-guard.sh` does not touch the prompt for it.
+- **Reviewer model.** A `loom-code-reviewer` spawn whose `model` or `effort` differs from the pair `loom hook reviewer-model` prints is denied, and the message names the values to re-issue with (`loom_reviewer_model_override`, `_spawn_policy.sh`). `loom stage review status <stage-id>` prints that pair as `Next reviewer: model=<m> effort=<e>`.
+- `TYPED_AGENTS` names the typed alternatives. `tests/spawn-guard-*.sh` pin both arms.
 
 ## Reviewer Brief Hook (`loom hook reviewer-brief`)
 

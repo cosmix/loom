@@ -23,15 +23,15 @@ surface lists below are the ones the tests assert.
 `BLOCK_D` exists because a subagent that never sees the PostToolUse hook's literal `SUBAGENT CEILING
 REACHED` line has no falsifiable way to know it has NOT reached its ceiling, and confabulates one
 from CLAUDE.md prose alone. The preamble file is a pinned surface because
-`loom-hooks/spawn-guard.sh` prepends it to every typed spawn; the template's Rule 5 only tells the
+`loom-hooks/subagent-start.sh` delivers it to every typed subagent as SubagentStart `additionalContext`; the template's Rule 5 only tells the
 orchestrator not to paste it.
 
 `CLAUDE.md.template` and `skills/loom-orchestration/SKILL.md` are `include_str!`'d into `tests_doctrine.rs`
 and `tests_doctrine_waiting.rs`, and the skill also into `tests_doctrine_v2.rs` (and
-`tests_doctrine_prefixes.rs` separately pins the stable-prefix generators' byte ceilings — see
-[signal-generation.md](../architecture/signal-generation.md)), so moving either file is a COMPILE
+`tests_doctrine_prefixes.rs` separately pins the doctrine each stable-prefix generator must carry — see
+[signal-generation.md](../architecture/signal-generation.md); the prefix byte ceilings sit in `tests_size.rs` and `exit_doctrine_contract_tests.rs`), so moving either file is a COMPILE
 error and a change to either is checked against every block in one pass.
-`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (21,000 bytes), the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES` (25,600 bytes), the stable prefix at `STABLE_PREFIX_MAX_BYTES` (8,219) and the standard signal boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` (10,509). The template and skill ceilings are budgets with headroom (the files are about 20,550 and 25,380 bytes): an addition that fits needs no offsetting trim, and raising a ceiling is an operator decision, never a worker's edit. The prefix and floor ceilings equal the current sizes (both were raised by the exact overrun when the KNOWLEDGE-FIRST paragraph and the restored rule phrases landed), so any addition there needs a trim or a plan-authorized raise.
+`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (21,062 bytes), the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES` (26,373 bytes), the stable prefix at `STABLE_PREFIX_MAX_BYTES` (8,219) and the standard signal boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` (9,705). The template and skill ceilings are budgets with headroom (the files are about 21,040 and 26,140 bytes): an addition that fits needs no offsetting trim, and raising a ceiling is an operator decision, never a worker's edit. The prefix and floor ceilings equal the current sizes, so any addition there needs a trim or a plan-authorized raise.
 
 `tests_guidance_manifest.rs` is the relocation manifest for text moved out of the template or the skill. It lists each relocated item with its new home and a literal needle (`RELOCATIONS`, homes loaded with `include_str!` or the stable-prefix generator) and freezes the template's `###` headings and rule bullets (`FROZEN_LINES`): every frozen line stays in the template or appears in the manifest, so deleting guidance fails a test instead of passing silently. Move or reword a relocated item and the manifest needle changes with it. A needle must occur only in its home, or the test passes after the home loses the text.
 
@@ -67,7 +67,7 @@ surfaces agree. Two independently-worded copies both pass.
    `loom-hooks/_subagent-preamble.txt` + every `agents/*.md` + `generate_stable_prefix()`'s
    generated text — so retiring a phrase from the canonical block is checked, not just remembered.
    `loom-hooks/` is NOT covered by `guidance_surfaces()` — a retired phrase can still live on in a hook's
-   own prose (e.g. `loom-hooks/spawn-guard.sh`'s literal `PREAMBLE_LINE` constant), so a doctrine
+   own prose (e.g. the denial text `loom-hooks/spawn-guard.sh` prints), so a doctrine
    retirement must ALSO `rg` `loom-hooks/` by hand.
 
 **Counting the blocks is itself a drift surface.** This section is where an agent checks how many
