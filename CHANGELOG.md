@@ -5,7 +5,7 @@ All notable changes to loom are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.x] - 2026-12-14
+## [2.0.x] - 2026-12-19
 
 ### Added
 
@@ -50,6 +50,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`loom stage commit` outside a session** — it commits in-process only from a shell that can read `.loom/work/user.token`; a session relays the staged tree to the daemon as before.
 - **Merges leave uncommitted work alone** — loom lands a merge without stashing or resetting the main checkout: a tracked change that overlaps holds the merge, an untracked file identical to the incoming one is quarantined under `<git dir>/loom-displaced/<stage>-<timestamp>/`, and a differing untracked file blocks the merge and is never deleted.
 - **Token shares weighted by cost** — the by-model share on the web dashboard's token views and in `loom status --live`'s ledger ranks and sizes each model by cost-weighted tokens (input 1, cache write 1.25, output 5, cache read 0.1 per token) instead of raw token counts, and each token lane on the web dashboard carries its provider's mark (Claude or OpenAI).
+- **The spawn guard never rewrites an Agent call** — `spawn-guard.sh` only allows or denies a spawn, so Claude Code in auto mode no longer refuses an Agent call that loom changed. The subagent preamble, the worker brief and the `loom-code-reviewer` brief reach the subagent through a `SubagentStart` hook (`subagent-start.sh`), which keeps the whole start context under Claude Code's 10,000-character hook limit. A `loom-code-reviewer` spawn whose model or effort differs from `models.code_reviewer_model` and `models.code_reviewer_effort` is refused with the values to re-issue it with, `loom stage review status` prints that pair for the next round, and outside a stage an untyped spawn that names no `model` is denied instead of being set to `sonnet`.- **The planner kickoff settles open questions first** — the Feature Planner's kickoff conversation works through every open question and every point it would record as its own call before it proposes, so the vision it writes keeps open questions only for points you chose to leave open, and the vision step asks about unstated quality targets.
 
 ### Removed
 
