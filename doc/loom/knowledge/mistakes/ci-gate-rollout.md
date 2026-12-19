@@ -135,3 +135,10 @@
 **Prevention:** A change to what `bun run build` writes into `web/dist` is followed by `rg -n 'diff -r' doc/plans` over the unstarted plans. A plan that compares a rebuilt bundle with `web/dist` excludes the stamp: `diff -r -x .source-hash "$d" dist`.
 
 **Fix:** the gate-pass-reuse plan's criterion uses `diff -r -x .source-hash`.
+
+## A Journey Script Edit Left web/dist Stale
+
+**What happened:** a fix to `web/scripts/hosted/journey-live-presence.mjs` was committed and pushed without `bun run build`, and CI failed `web_bundle_fresh` on Linux and macOS plus the Web dashboard freshness check.
+**Why:** `web/scripts/source-hash.mjs` hashes every tracked or untracked file under `web/` except `dist/`, `output/`, `node_modules/`, test files and markdown, so build and journey scripts are inputs too, although the error text names only `web/src`.
+**Prevention:** after any edit under `web/` outside those exclusions, run `cd web && bun run build` and commit `web/dist/.source-hash` with it.
+**Fix:** rebuilt `web/dist` and committed the new stamp.
