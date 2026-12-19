@@ -6,6 +6,7 @@ import {
   newSockets,
   planSockets,
   shooter,
+  socketAnswers,
   until,
   visit,
 } from "../plan-journeys-kit.mjs";
@@ -64,12 +65,17 @@ async function concludeFixtureChat(page) {
     "the fake Claude chat socket",
     () => {
       const started = newSockets(before);
-      return started.length ? started : null;
+      return started.length && started.every(socketAnswers) ? started : null;
     },
     20_000,
   );
   killSockets(sockets);
-  await newChat(page).waitFor();
+  // The bar's New chat stands whatever the chat's state; the open chat's head says it ended, so
+  // the people who open the feature next find it under Ended.
+  await chat(page)
+    .getByRole("status")
+    .filter({ hasText: /^Ended\b/ })
+    .waitFor();
 }
 
 async function assertControl(control, shown, description) {

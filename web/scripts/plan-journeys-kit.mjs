@@ -223,11 +223,15 @@ export function pathOf(url) {
  * Where tmux keeps its sockets; `loom plan` names its own `loom-plan-<id>`. scripts/plan-journeys.sh
  * points TMUX_TMPDIR at a directory of this run's own, so every socket here is one it started; run
  * without it, the directory is the operator's and `killSockets` could end a chat that is theirs.
+ * Only sockets count: a starting server first holds `loom-plan-<id>.lock` beside its socket, and
+ * `tmux -L <id>.lock kill-server` ends nothing.
  */
 export function planSockets() {
   const dir = join(process.env.TMUX_TMPDIR ?? "/tmp", `tmux-${process.getuid()}`);
   try {
-    return readdirSync(dir).filter((name) => name.startsWith("loom-plan-"));
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isSocket() && entry.name.startsWith("loom-plan-"))
+      .map((entry) => entry.name);
   } catch {
     return [];
   }
@@ -235,6 +239,16 @@ export function planSockets() {
 
 export function newSockets(before) {
   return planSockets().filter((name) => !before.includes(name));
+}
+
+/** Whether the tmux server on socket `name` answers: its socket file exists before it listens. */
+export function socketAnswers(name) {
+  try {
+    execFileSync("tmux", ["-L", name, "list-sessions"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function killSockets(names) {
