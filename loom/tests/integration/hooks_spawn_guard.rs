@@ -1,8 +1,8 @@
-//! Spawn-guard integration coverage for rewrites, denials, warnings, and its ledger.
+//! Spawn-guard integration coverage for denials, warnings, brief rewrites, and its ledger.
 
 use super::helpers::{clear_relay_env, run_hook_process};
 use loom::fs::permissions::constants::{
-    HOOK_COMMON, HOOK_READ_DISCIPLINE, HOOK_READ_LEDGER, HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE,
+    HOOK_COMMON, HOOK_READ_DISCIPLINE, HOOK_READ_LEDGER, HOOK_SPAWN_GUARD,
 };
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use serde_json::{json, Value};
@@ -11,8 +11,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use tempfile::TempDir;
-
-const PREAMBLE_LINE: &str = "CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.";
 
 const UNTYPED_MSG_LEAD: &str = "Untyped spawn inherits the model of the spawning session.";
 
@@ -44,7 +42,6 @@ fn setup_hook() -> (TempDir, std::path::PathBuf) {
         ("_spawn_policy.sh", hooks::HOOK_SPAWN_POLICY),
         ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
         ("_read_ledger.sh", HOOK_READ_LEDGER),
-        ("_subagent-preamble.txt", HOOK_SUBAGENT_PREAMBLE),
         ("spawn-guard.sh", HOOK_SPAWN_GUARD),
     ] {
         let path = temp.path().join(name);
@@ -53,15 +50,6 @@ fn setup_hook() -> (TempDir, std::path::PathBuf) {
     }
     let hook_path = temp.path().join("spawn-guard.sh");
     (temp, hook_path)
-}
-
-/// `prompt` as the hook rewrites it: the preamble file, a blank line, then
-/// the prompt byte for byte.
-fn with_preamble(prompt: &str) -> String {
-    format!(
-        "{}\n\n{prompt}",
-        HOOK_SUBAGENT_PREAMBLE.trim_end_matches('\n')
-    )
 }
 
 fn temp() -> TempDir {

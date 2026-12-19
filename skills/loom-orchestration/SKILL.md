@@ -106,7 +106,7 @@ Harvest each worker's terminal report exactly once. Never re-arm the watch and n
 
 **2-level cap:** main agent → coordinators → workers. Spawn each coordinator as `loom-lead-engineer`
 (pass `model: sonnet` unless its territory's integration needs judgment); the other engineer types
-are leaves. Spawn workers BY AGENT TYPE — inside a stage untyped spawns are denied; outside one the spawn guard gives them `sonnet`.
+are leaves. Spawn workers BY AGENT TYPE — untyped spawns are denied inside a stage, and outside one unless they pass `model`.
 Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
 main agent alone runs `loom subagents start --provider codex` as shown in the signal. Each worker has a
 1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3.
@@ -116,12 +116,9 @@ plans spawn COORDINATORS, not workers. Every prompt carries the preamble, assign
 owned/read-only, acceptance, task detail. "Sequential" means ordered, with explicit
 dependencies.
 
-COORDINATOR PREAMBLE — start every coordinator prompt with it. Its Rule 5 opening
-prevents an extra guard preamble:
+COORDINATOR PREAMBLE — start every coordinator prompt with it:
 
 ```text
-CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.
-
 COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - You own ONE territory: [TERRITORY]. Never touch files outside it.
 - Partition your territory into DISJOINT worker file sets - shared writes = LOST WORK
@@ -136,8 +133,7 @@ COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - Pick targets with `loom map --find-all|--outline|--impact` and `loom knowledge context --query` before reading
 ```
 
-WORKER PREAMBLE — the Rule 5 preamble first (the spawn guard prepends it when the prompt lacks
-it), then this, with no second no-verify block:
+WORKER PREAMBLE — the Rule 5 preamble first (the SubagentStart hook adds it to typed subagents), then this, with no second no-verify block:
 
 ```text
 WORKER RESTRICTIONS - YOU ARE A LEAF AGENT:
@@ -262,7 +258,7 @@ HEAD). An accept writes it to the worktree.
 **The review loop** (standard and integration-verify stages):
 
 0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE once every worker that writes a logic-risk file has returned (others may still be out), before the first review and the one `loom check`. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the first reviewer brief that covers those files.
-1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name` or model override.
+1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints; the guard refuses a mismatch.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
    `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
    Only this type records rounds. Its hook reads the `loom-review` block from its

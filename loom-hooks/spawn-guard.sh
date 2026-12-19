@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # spawn-guard.sh - PreToolUse hook (matchers: Task, Agent) that makes subagent
-# model selection visible and explicit and hands every subagent the Rule 5
-# preamble.
+# model selection visible and explicit.
+#
+# A plain (non-stage) Claude Code session in auto permission mode refused Agent
+# calls whose input a PreToolUse hook had rewritten, so plain sessions get no
+# rewrite. Stage sessions still append the reviewer and worker briefs through
+# updatedInput (item 5); that is a known follow-up should the refusal reach them.
+# Everything else is a deny, a warning or a ledger row. The Rule 5 preamble
+# reaches typed subagents through subagent-start.sh.
 #
 # An untyped Task/Agent spawn (no subagent_type, or a generic placeholder type)
 # inherits the SPAWNING session's model. On an opus stage session that silently
@@ -9,32 +15,31 @@
 # capable-tier delegation. This hook:
 #   1. ADVISES, on the first spawn of a session, loading the
 #      loom-orchestration skill.
-#   2. DENIES an untyped spawn outright (live loom stage session only; else it
-#      warns and, with no model requested, rewrites the input to model sonnet),
-#      and denies a codex:* spawn inside a live loom stage.
-#   3. FILLS IN the model from the agent's own definition (or a built-in
-#      table) when a typed spawn omits `model`, so every spawn ends up with an
-#      explicit, auditable model.
+#   2. DENIES an untyped spawn with no `model` anywhere, and any untyped spawn
+#      in a live loom stage session; with an explicit `model` elsewhere it only
+#      warns. Denies a codex:* spawn inside a live loom stage.
+#   3. RESOLVES the model of a typed spawn from the agent's own definition (or
+#      a built-in table) for the ledger row only; the call is not changed.
 #   4. WARNS (never denies) when an explicit `model` escalates above the
-#      agent's defined tier.
-#   5. PREPENDS _subagent-preamble.txt to a typed spawn's prompt that lacks
-#      it, in every session; inside a stage (the GATE_PASSED gate) also APPENDS
-#      an optional worker brief. Codex plugin agents receive neither;
-#      a loom-code-reviewer spawn also gets the reviewer brief appended last.
+#      agent's defined tier. DENIES a loom-code-reviewer spawn whose model or
+#      effort differs from the configured ones, naming the values to re-issue with.
+#   5. Inside a stage (the GATE_PASSED gate) APPENDS an optional worker brief
+#      to a typed spawn's prompt; a loom-code-reviewer spawn also gets the
+#      reviewer brief appended last. Codex plugin agents receive neither.
 #   6. RECORDS every typed spawn to $LOOM_WORK_DIR/subagents/<stage-id>/spawns.jsonl
 #      (.loom/work) for `loom subagents` model reports.
 #
 # Input: JSON from stdin - {"tool_name": "Task"|"Agent", "tool_input": {...},
 #        "agent_id": ..., "agent_type": ..., "session_id": ...}
-# Exit codes: 0 = allow (optionally with a warning/rewrite), 1 = jq not
+# Exit codes: 0 = allow (optionally with a warning/brief), 1 = jq not
 # installed (non-blocking error), 2 = block
 #
 # Output (allow, no issue): nothing on stdout.
-# Output (allow, prompt/model updated and/or a warning): one JSON object -
+# Output (allow, brief appended and/or a warning): one JSON object -
 #   {"hookSpecificOutput": {"hookEventName": "PreToolUse",
 #     "permissionDecision": "allow", "updatedInput": {...},
 #     "additionalContext": "LOOM_HOOK_WARN: ..."}}
-#   (updatedInput and additionalContext each appear only when applicable;
+#   (updatedInput appears only with an appended brief, additionalContext only with a warning or advisory;
 #   Claude Code discards an updatedInput that carries no permissionDecision,
 #   so every rewrite is an explicit allow.)
 # Output (block): human-readable reason on stderr.
@@ -61,7 +66,7 @@ esac
 AGENT_TYPE_REQ=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.subagent_type // empty' 2>/dev/null || true)
 MODEL_REQ=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.model // empty' 2>/dev/null || true)
 DESCRIPTION=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.description // empty' 2>/dev/null || true)
-PROMPT=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.prompt // empty' 2>/dev/null || true)
+EFFORT_REQ=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.effort | strings' 2>/dev/null || true)
 TOOL_INPUT=$(printf '%s' "$INPUT_JSON" | jq -c '.tool_input // null' 2>/dev/null || true)
 [[ -n "$TOOL_INPUT" ]] || TOOL_INPUT="null"
 
@@ -72,8 +77,6 @@ if [[ -z "$CALLER" ]]; then
 	CALLER=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
 fi
 [[ -n "$CALLER" ]] || CALLER="main"
-
-PREAMBLE_LINE='CLAUDE.md is already in your context; the rules below are the ones that bind you as a subagent. Knowledge quoted in this brief was selected for the task; for anything else ask loom (below) and never page doc/loom/knowledge/ file by file.'
 
 # --- 1. ADVISE ONCE PER SESSION (per agent, ledger kind `spawns`) -----------
 # Shown only once its ledger row is written: an unwritable ledger stays silent.
@@ -115,18 +118,22 @@ fi
 if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # header item 2
 
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
-# ENFORCEMENT GATE passes: deny; else warn, and with no model requested rewrite to sonnet.
-# With an explicit `model` nothing is inherited; the message says so.
+# ENFORCEMENT GATE passes: deny. Elsewhere deny when no `model` is requested (the
+# spawn would inherit the spawning session's model); with an explicit `model` only warn.
 TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-lead-engineer (opus, leads a sub-system team of at most 3) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / Explore (haiku; sonnet to read behaviour)'
 if [[ -z "$MODEL_REQ" ]]; then
-	UNTYPED_MSG="Untyped spawn inherits the model of the spawning session. Use ${TYPED_AGENTS}. Pass \`model\` only to escalate, and record why."
+	if [[ $GATE_PASSED -eq 1 ]]; then
+		UNTYPED_MSG="Untyped spawn inherits the model of the spawning session. Use ${TYPED_AGENTS}. Pass \`model\` only to escalate, and record why."
+	else
+		UNTYPED_MSG="Untyped spawn with no \`model\` inherits the model of the spawning session. Spawn by agent type: ${TYPED_AGENTS}; or pass \`model\` (sonnet is the usual choice)."
+	fi
 else
 	UNTYPED_MSG="Generic agent type '${AGENT_TYPE_REQ:-none}' spawned with explicit model '${MODEL_REQ}'. Spawn by agent type instead: ${TYPED_AGENTS}; pass \`model\` to a typed agent only to escalate, and record why."
 fi
 
 case "$AGENT_TYPE_REQ" in
 "" | general-purpose | claude | Plan)
-	if [[ $GATE_PASSED -eq 1 ]]; then
+	if [[ $GATE_PASSED -eq 1 || -z "$MODEL_REQ" ]]; then
 		loom_debug "DEBUG: BLOCKED untyped spawn agent_type='${AGENT_TYPE_REQ}'"
 		{
 			printf '⛔ BLOCKED: untyped subagent spawn.\n\n'
@@ -135,17 +142,17 @@ case "$AGENT_TYPE_REQ" in
 		} >&2
 		exit 2
 	fi
-	[[ -n "$MODEL_REQ" ]] || UNTYPED_MSG="Untyped spawn outside a loom stage: loom set model sonnet so it does not inherit the spawning session's model. Pass \`model\` to choose another tier, or spawn by agent type: ${TYPED_AGENTS}."
-	printf '%s' "$TOOL_INPUT" | jq -c --arg ctx "$(hook_context "$UNTYPED_MSG")" --arg model "$MODEL_REQ" \
-		'{hookSpecificOutput: ({hookEventName: "PreToolUse", additionalContext: $ctx} + (if $model == "" then {permissionDecision: "allow", updatedInput: ((. // {}) + {model: "sonnet"})} else {} end))}'
+	jq -nc --arg ctx "$(hook_context "$UNTYPED_MSG")" \
+		'{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
 	exit 0
 	;;
 esac
 
-# --- 3. NO MODEL -> FILL IT IN, or 4. EXPLICIT MODEL -> CHECK ESCALATION ----
+# --- 3. NO MODEL -> RESOLVE IT FOR THE LEDGER, or 4. EXPLICIT MODEL -> CHECK ESCALATION
+# A typed spawn with no model is not rewritten: Claude Code applies the agent
+# definition's model, else the built-in type's default. MODEL feeds the ledger row.
 MODEL=""
 MODEL_SOURCE=""
-NEEDS_REWRITE=0
 WARN_ESCALATION=""
 RESOLVED_TIER=""
 RESOLVE_SOURCE=""
@@ -155,7 +162,6 @@ if [[ -z "$MODEL_REQ" ]]; then
 	if resolve_defined_tier "$AGENT_TYPE_REQ"; then
 		MODEL="$RESOLVED_TIER"
 		MODEL_SOURCE="$RESOLVE_SOURCE"
-		NEEDS_REWRITE=1
 	fi
 else
 	MODEL="$MODEL_REQ"
@@ -177,48 +183,33 @@ else
 fi
 
 # --- 4b. REVIEWER MODEL FROM CONFIG ------------------------------------------
-# loom-code-reviewer runs the operator-configured model and effort over any
-# caller `model` (loom_reviewer_model_override, _spawn_policy.sh); a failure keeps the
-# frontmatter behavior above and sets WARN_REVIEWER.
+# loom-code-reviewer must run the operator-configured model and effort. The call
+# is compared with them (loom_reviewer_model_override, _spawn_policy.sh) and a
+# difference is denied with the values to re-issue with; a delegate failure sets
+# WARN_REVIEWER and lets the call through.
 EFFORT=""
 if [[ "$AGENT_TYPE_REQ" == loom-code-reviewer ]]; then
-	LOOM_SPAWN_MODEL="$MODEL" LOOM_SPAWN_EFFORT="$EFFORT"
-	LOOM_SPAWN_MODEL_SOURCE="$MODEL_SOURCE" LOOM_SPAWN_NEEDS_REWRITE="$NEEDS_REWRITE"
+	LOOM_SPAWN_MODEL="$MODEL" LOOM_SPAWN_EFFORT="$EFFORT" LOOM_SPAWN_DENY=""
+	LOOM_SPAWN_MODEL_SOURCE="$MODEL_SOURCE"
 	LOOM_SPAWN_WARN_ESCALATION="$WARN_ESCALATION" LOOM_SPAWN_WARN_REVIEWER="$WARN_REVIEWER"
-	loom_reviewer_model_override "$MODEL_REQ"
+	loom_reviewer_model_override "$MODEL_REQ" "$EFFORT_REQ"
+	if [[ -n "$LOOM_SPAWN_DENY" ]]; then
+		loom_debug "DEBUG: BLOCKED loom-code-reviewer spawn with a model or effort off the configured pair"
+		{
+			printf '⛔ BLOCKED: %s\n' "$LOOM_SPAWN_DENY"
+			if [[ -n "$ADVISORY" ]]; then printf '%s\n' "$ADVISORY"; fi
+		} >&2
+		exit 2
+	fi
 	MODEL="$LOOM_SPAWN_MODEL" EFFORT="$LOOM_SPAWN_EFFORT"
-	MODEL_SOURCE="$LOOM_SPAWN_MODEL_SOURCE" NEEDS_REWRITE="$LOOM_SPAWN_NEEDS_REWRITE"
+	MODEL_SOURCE="$LOOM_SPAWN_MODEL_SOURCE"
 	WARN_ESCALATION="$LOOM_SPAWN_WARN_ESCALATION" WARN_REVIEWER="$LOOM_SPAWN_WARN_REVIEWER"
 fi
 
-# --- 5. PREPEND THE SUBAGENT PREAMBLE ---------------------------------------
-# Every session, gated or not: a typed spawn whose prompt lacks PREAMBLE_LINE
-# gets _subagent-preamble.txt, a blank line, then its prompt byte for byte; an
-# unreadable file changes nothing and warns instead. Codex-bound types are
-# EXCLUDED: codex reads AGENTS.md, never CLAUDE.md, and this preamble sends it
-# paging the whole knowledge corpus instead of working.
 UPDATED_INPUT="$TOOL_INPUT"
 PROMPT_REWRITTEN=0
-WARN_PREAMBLE=""
-case "$AGENT_TYPE_REQ" in
-codex:*) ;;
-*)
-	if [[ "$PROMPT" != *"$PREAMBLE_LINE"* ]] &&
-		printf '%s' "$TOOL_INPUT" | jq -e '.prompt | type == "string"' >/dev/null 2>&1; then
-		PREAMBLE_TEXT=$(cat -- "$(dirname "$0")/_subagent-preamble.txt" 2>/dev/null) || PREAMBLE_TEXT=""
-		if [[ -n "$PREAMBLE_TEXT" ]]; then
-			UPDATED_INPUT=$(printf '%s' "$UPDATED_INPUT" | jq -c --arg pre "$PREAMBLE_TEXT" '.prompt = $pre + "\n\n" + .prompt')
-			PROMPT_REWRITTEN=1
-		else
-			WARN_PREAMBLE="subagent_type ${AGENT_TYPE_REQ} prompt is missing the Rule 5 preamble - its first line must be exactly '${PREAMBLE_LINE}'"
-		fi
-	fi
-	;;
-esac
-
 WARN_TEXT="$WARN_ESCALATION"
 if [[ -n "$WARN_REVIEWER" ]]; then WARN_TEXT="${WARN_TEXT:+${WARN_TEXT} | }${WARN_REVIEWER}"; fi
-if [[ -n "$WARN_PREAMBLE" ]]; then WARN_TEXT="${WARN_TEXT:+${WARN_TEXT} | }${WARN_PREAMBLE}"; fi
 
 # Scoped briefs are optional (_spawn_policy.sh): any failure changes nothing.
 # The worker brief follows the prompt; the reviewer brief (loom-code-reviewer only) comes last.
@@ -226,19 +217,13 @@ loom_worker_brief "$INPUT_JSON" "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
 loom_append_brief "$LOOM_SPAWN_WORKER_BRIEF_JSON"
 loom_reviewer_brief "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
 loom_append_brief "$LOOM_SPAWN_REVIEWER_BRIEF_JSON"
-if [[ $NEEDS_REWRITE -eq 1 ]]; then
-	UPDATED_INPUT=$(printf '%s' "$UPDATED_INPUT" | jq -c --arg model "$MODEL" '. + {model: $model}')
-	if [[ -n "$EFFORT" ]]; then
-		UPDATED_INPUT=$(printf '%s' "$UPDATED_INPUT" | jq -c --arg effort "$EFFORT" '. + {effort: $effort}')
-	fi
-fi
 
-# emit_result - Print ONE hookSpecificOutput object with the whole rewrite and
+# emit_result - Print ONE hookSpecificOutput object with the appended briefs and
 # context, or nothing. The input goes on stdin: a large prompt is no argv item.
 emit_result() {
 	local ctx
 	ctx=$(hook_context "$WARN_TEXT")
-	if [[ $NEEDS_REWRITE -eq 1 || $PROMPT_REWRITTEN -eq 1 ]]; then
+	if [[ $PROMPT_REWRITTEN -eq 1 ]]; then
 		printf '%s' "$UPDATED_INPUT" | jq -c --arg ctx "$ctx" '
 			{hookSpecificOutput: (
 				{hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: .}
@@ -279,8 +264,8 @@ record_spawn() {
 		return 0
 	fi
 
-	# The effort the subagent runs at: the reviewer's configured effort (which
-	# replaces the caller's in the rewritten input), else the caller's, else the
+	# The effort the subagent runs at: the reviewer's configured effort (equal to
+	# the caller's once the call passes), else the caller's, else the
 	# agent definition's default, else the parent session's own effort (which
 	# loom exports as LOOM_SESSION_EFFORT; a subagent without one inherits it);
 	# empty when none is known.

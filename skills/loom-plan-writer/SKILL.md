@@ -341,7 +341,7 @@ YAML consumes characters before the shell sees them:
 
 Implementation and integration-verify record to `loom memory`; knowledge stages curate through `loom knowledge`. Full routing table: `references/authoring-detail.md#section-7--working_dir-and-memory-routing`.
 
-Every stage description carries a short MEMORY block: record mistakes/decisions/surprises via `loom memory` **immediately**, subagents too; **NEVER** Claude Code auto-memory. Cite knowledge by section HEADING, not line number. The subagent preamble (`loom-hooks/_subagent-preamble.txt`, prepended by `spawn-guard.sh`) carries this to subagents.
+Every stage description carries a short MEMORY block: record mistakes/decisions/surprises via `loom memory` **immediately**, subagents too; **NEVER** Claude Code auto-memory. Cite knowledge by section HEADING, not line number. The subagent preamble (`loom-hooks/_subagent-preamble.txt`, delivered by the SubagentStart hook) carries this to subagents.
 
 ## 8. Sandbox & Execution Environment
 

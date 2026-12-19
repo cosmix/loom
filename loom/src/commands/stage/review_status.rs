@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::commands::hook::reviewer_model;
 use crate::fs::stage_store::load_stage;
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::models::review::OpenFinding;
@@ -32,6 +33,10 @@ pub fn review_status(stage_id: String) -> Result<()> {
     print_open_findings(&open);
     println!();
     println!("{}", review_budget_line(&work_dir, &stage)?);
+    println!(
+        "{}",
+        reviewer_model::next_reviewer_status(&work_dir, &stage_id)
+    );
     match current_fingerprint(&work_dir, &stage) {
         Ok((current, note)) => {
             if let Some(note) = note {

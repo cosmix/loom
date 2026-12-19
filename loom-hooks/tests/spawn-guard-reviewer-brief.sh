@@ -2,7 +2,8 @@
 # spawn-guard.sh appends the `loom hook reviewer-brief` brief to a
 # loom-code-reviewer spawn of a live stage session exactly once, after the
 # worker brief. Other agent types never call the hook; a bad envelope, a failing
-# stub or a stub slower than the bound changes nothing and the spawn stays allowed.
+# stub or a stub slower than the bound changes nothing (the call is not
+# rewritten, stdout is empty) and the spawn stays allowed (exit 0).
 set -euo pipefail
 
 d=$(mktemp -d "${TMPDIR:-/tmp}/spawn-reviewer-brief.XXXXXX") && [[ -n "$d" ]]
@@ -29,12 +30,14 @@ fail() {
 	exit 1
 }
 
-mkdir -p "$HOME_DIR" "$CWD" "$WORK" "$d/tmp"
+mkdir -p "$HOME_DIR" "$CWD/.claude/agents" "$WORK" "$d/tmp"
+# The stub's configured pair; a spawn off it is refused before any brief is appended.
+printf -- '---\nname: loom-code-reviewer\nmodel: opus\neffort: high\n---\n' >"$CWD/.claude/agents/loom-code-reviewer.md"
 
 # The stub logs its argv and consumes stdin to STDIN_LOG; reviewer-brief replies
 # with the contents of $REVIEWER_REPLY after an optional sleep, then exits
-# $REVIEWER_EXIT (default 0); reviewer-model answers so every spawn is rewritten
-# and its output always carries an explicit allow.
+# $REVIEWER_EXIT (default 0); reviewer-model answers the configured pair, so a
+# spawn on it is allowed and, with no brief to append, is not rewritten (no output).
 cat >"$STUB" <<'STUB_EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CALLS"
@@ -63,12 +66,13 @@ set_reply() { printf '%s\n' "$1" >"$REPLY"; }
 set_worker() { envelope "$WORKER_NONCE" "$WORKER_BRIEF" >"$WORKER_REPLY"; }
 reset() { rm -f "$REPLY" "$WORKER_REPLY" "$CALLS" "$STDIN_LOG"; }
 
-# spawn <gate|nogate> <tool_input json> - the hook output. Only the "gate" run
+# spawn <gate|nogate> <tool_input json> - the hook output; the exit code and stderr go to
+# $d/rc and $d/stderr for exit_ok. Only the "gate" run
 # carries the stage environment; env -i drops anything inherited from the
 # session that runs this test. The hook runs as a descendant of this script, so
 # LOOM_MAIN_AGENT_PID=$$ is a live ancestor.
 spawn() {
-	local payload gate_env=()
+	local payload gate_env=() rc=0
 	payload=$(jq -nc --argjson t "$2" '{tool_name: "Task", tool_input: $t}')
 	if [[ "$1" == gate ]]; then
 		gate_env=(LOOM_STAGE_ID=test-stage LOOM_MAIN_AGENT_PID=$$ LOOM_WORK_DIR="$WORK" LOOM_SESSION_ID=test-session)
@@ -76,8 +80,12 @@ spawn() {
 	(cd "$CWD" && printf '%s' "$payload" | env -i PATH="$PATH" HOME="$HOME_DIR" TMPDIR="$d/tmp" LOOM_BIN="$STUB" \
 		CALLS="$CALLS" STDIN_LOG="$STDIN_LOG" REVIEWER_REPLY="$REPLY" WORKER_REPLY="$WORKER_REPLY" \
 		REVIEWER_SLEEP="${REVIEWER_SLEEP:-}" REVIEWER_EXIT="${REVIEWER_EXIT:-0}" \
-		${gate_env[@]+"${gate_env[@]}"} bash "$HOOK" 2>/dev/null) || true
+		${gate_env[@]+"${gate_env[@]}"} bash "$HOOK" 2>"$d/stderr") || rc=$?
+	printf '%s' "$rc" >"$d/rc"
 }
+
+# exit_ok <case> - the last spawn exited 0 (allowed), not 2 (refused).
+exit_ok() { [[ $(<"$d/rc") == 0 ]] || fail "$1: spawn exited $(<"$d/rc"): $(<"$d/stderr")"; }
 
 tool_input() { jq -nc --arg t "$1" '{subagent_type: $t, description: "d", prompt: "Review the diff."}'; }
 
@@ -127,7 +135,9 @@ reset
 set_reply "$(envelope "$NONCE" "$BRIEF")"
 out=$(spawn gate '{"subagent_type":"loom-code-reviewer","description":"d","prompt":5}')
 ! called_brief || fail "4: non-string prompt still called hook reviewer-brief"
-allowed "$out" || fail "4: spawn not allowed with a non-string prompt"
+# No brief to append means no rewrite, and the matching definition is no refusal.
+exit_ok "4"
+[[ -z $(printf '%s' "$out" | jq -r '.hookSpecificOutput.updatedInput // empty') ]] || fail "4: a non-string prompt was rewritten"
 
 # 5. Without the gate environment there is no call and no append.
 reset
@@ -138,8 +148,10 @@ out=$(spawn nogate "$(tool_input loom-code-reviewer)")
 
 # 6. Bad envelopes change nothing: the prompt equals the one built with no brief.
 reset
+# With no brief the call is not rewritten at all, so the output carries no prompt.
 baseline=$(prompt_of "$(spawn gate "$(tool_input loom-code-reviewer)")")
-[[ -n "$baseline" ]] || fail "6: baseline prompt empty"
+exit_ok "6 baseline"
+[[ -z "$baseline" ]] || fail "6: a spawn with no brief was rewritten"
 other_nonce=0000000000000000000000000000ffff
 cases=(
 	"marker nonce differs from nonce|$(envelope "$other_nonce" "$BRIEF")"
@@ -155,14 +167,14 @@ cases=(
 for c in "${cases[@]}"; do
 	set_reply "${c#*|}"
 	out=$(spawn gate "$(tool_input loom-code-reviewer)")
-	allowed "$out" || fail "6: ${c%%|*}: spawn not allowed"
+	exit_ok "6: ${c%%|*}"
 	[[ $(prompt_of "$out") == "$baseline" ]] || fail "6: ${c%%|*}: prompt changed"
 done
 
 # 7. A stub that exits 1 after a valid reply changes nothing.
 set_reply "$(envelope "$NONCE" "$BRIEF")"
 out=$(REVIEWER_EXIT=1 spawn gate "$(tool_input loom-code-reviewer)")
-allowed "$out" || fail "7: spawn not allowed when the stub fails"
+exit_ok "7"
 [[ $(prompt_of "$out") == "$baseline" ]] || fail "7: prompt changed when the stub fails"
 
 # 8. A stub slower than the 5 s bound changes nothing and returns near the bound.
@@ -170,7 +182,7 @@ start=$SECONDS
 out=$(REVIEWER_SLEEP=7 spawn gate "$(tool_input loom-code-reviewer)")
 elapsed=$((SECONDS - start))
 (( elapsed <= 6 )) || fail "8: slow stub held the guard for ${elapsed}s"
-allowed "$out" || fail "8: spawn not allowed when the stub is slow"
+exit_ok "8"
 [[ $(prompt_of "$out") == "$baseline" ]] || fail "8: prompt changed when the stub is slow"
 
 # 9. The guard gives the command an empty stdin (the file exists and is empty).

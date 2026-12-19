@@ -22,6 +22,7 @@ fn totals_excludes_synthetic_requests_from_the_report_count() {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries: vec![
             Entry::Assistant(Box::new(real)),
             Entry::Assistant(Box::new(synthetic)),
@@ -58,6 +59,7 @@ fn measured_thinking_subfield_does_not_change_legacy_totals_shape() {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries: vec![Entry::Assistant(Box::new(measured))],
         attachments: Vec::new(),
         diagnostics: Default::default(),

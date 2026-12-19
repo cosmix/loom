@@ -1,6 +1,8 @@
 //! Tests for hooks configuration.
 
-use crate::fs::permissions::constants::{HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE, LOOM_HOOKS};
+use crate::fs::permissions::constants::{
+    HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE, HOOK_SUBAGENT_START, LOOM_HOOKS,
+};
 use crate::fs::permissions::hooks::loom_hooks_config;
 use crate::fs::permissions::settings::ensure_loom_permissions_to;
 use crate::hooks::HookEvent;
@@ -159,19 +161,24 @@ fn test_hook_event_scripts_are_all_embedded() {
     }
 }
 
-/// `spawn-guard.sh` prepends `_subagent-preamble.txt` only to a prompt that
-/// lacks its `PREAMBLE_LINE`, so the file must open with that exact line or a
-/// prompt it already rewrote would be rewritten again. The file installs
-/// beside the hook, which reads it from its own directory.
+/// `subagent-start.sh` delivers `_subagent-preamble.txt` read from its own
+/// directory, so the file must install beside it. The spawn guard no longer
+/// rewrites prompts for it.
 #[test]
-fn subagent_preamble_opens_with_spawn_guard_preamble_line() {
-    let line = HOOK_SPAWN_GUARD
-        .lines()
-        .find_map(|l| l.strip_prefix("PREAMBLE_LINE='")?.strip_suffix('\''))
-        .expect("spawn-guard.sh defines PREAMBLE_LINE");
-    assert_eq!(HOOK_SUBAGENT_PREAMBLE.lines().next(), Some(line));
-    assert!(HOOK_SPAWN_GUARD.contains("/_subagent-preamble.txt"));
+fn subagent_preamble_installs_beside_the_subagent_start_hook() {
+    assert!(HOOK_SUBAGENT_START.contains("/_subagent-preamble.txt"));
+    assert!(!HOOK_SPAWN_GUARD.contains("_subagent-preamble.txt"));
     assert!(LOOM_HOOKS.contains(&("_subagent-preamble.txt", HOOK_SUBAGENT_PREAMBLE)));
+}
+
+/// Claude Code refuses an Agent call whose input a hook rewrote in auto mode, so
+/// the preamble travels as SubagentStart context in every session.
+#[test]
+fn the_global_table_registers_subagent_start_for_every_session() {
+    let hooks = loom_hooks_config().unwrap();
+    let entries = hooks["SubagentStart"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_hook(&entries[0], "*", "subagent-start.sh");
 }
 
 fn assert_lifecycle_hooks(hooks: &Value) {

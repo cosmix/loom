@@ -67,7 +67,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
 - **Two members never write one file.** Every brief carries a file-ownership table inside the
   territory your own brief gives you. A shared type or signature goes to a foundation member that
   finishes before its consumers, or is pinned in each consumer's brief.
-- **Spawn BY AGENT TYPE, never with `name`.** The spawn guard prepends the Rule 5 preamble.
+- **Spawn BY AGENT TYPE, never with `name`.** The SubagentStart hook delivers the Rule 5 preamble.
 - **Wait in the foreground.** Spawn independent members in ONE message without
   `run_in_background`; the results return together. Never run `loom subagents watch`: your
   orchestrator's watch holds the one wait lease for the parent session, so yours exits 4 (`Busy`).

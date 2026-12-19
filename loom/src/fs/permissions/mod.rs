@@ -62,8 +62,44 @@ pub(crate) fn guard_hooks_config_with(
     hooks::config::build_with(hooks_dir, loom_bin)
 }
 
-/// [`guard_hooks_config_with`] for the running test binary.
-#[cfg(test)]
-pub(crate) fn guard_hooks_config(hooks_dir: &str) -> serde_json::Value {
-    hooks::loom_hooks_config_for_dir(hooks_dir).expect("the test binary's path resolves")
+/// The file name of the program a hook command runs, read as the shell reads
+/// the command's first word (a quoted path with a space is one word).
+pub(crate) fn script_name(command: &str) -> String {
+    let program = hooks::ownership::executable(command);
+    let name = program.rsplit('/').next().unwrap_or(&program);
+    name.to_string()
+}
+
+/// The (event, script basename, command) triples the global table registers,
+/// the command as `configure_loom_hooks` writes it: what a settings file keeps
+/// even when a session event's own script is the same. Only script handlers are
+/// listed; they never run the loom binary, so the table is built against a
+/// placeholder binary path and no binary lookup can fail.
+pub(crate) fn global_hook_registrations() -> Vec<(String, String, String)> {
+    global_hook_registrations_for(&crate::assets::install::claude_hooks_dir_text())
+}
+
+/// [`global_hook_registrations`] for a hooks directory given as the text
+/// `configure_loom_hooks` would write into a command.
+pub(crate) fn global_hook_registrations_for(hooks_dir: &str) -> Vec<(String, String, String)> {
+    // Absolute, so `is_loom_guard_command` recognises the guard commands and the
+    // filter below drops them.
+    let table = hooks::config::build_with(hooks_dir, std::path::Path::new("/loom"));
+    let events = table.as_object().into_iter().flatten();
+    events
+        .flat_map(|(event, entries)| {
+            let commands = entries
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry.get("hooks")?.as_array())
+                .flatten()
+                .filter_map(|hook| hook.get("command")?.as_str())
+                .filter(|command| !is_loom_guard_command(command));
+            commands.map(move |command| {
+                let script = script_name(command);
+                (event.clone(), script, command.to_string())
+            })
+        })
+        .collect()
 }

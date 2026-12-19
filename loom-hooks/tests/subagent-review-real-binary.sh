@@ -99,7 +99,8 @@ jq -nc --argjson checkout "$(directory_identity "$PROJECT")" \
 # run_hook <script> <work-dir> <payload>
 run_hook() {
 	printf '%s' "$3" | env LOOM_BIN="$BIN" LOOM_WORK_DIR="$2" LOOM_STAGE_ID="$STAGE" \
-		LOOM_SESSION_ID="$SESSION" bash "$ROOT/loom-hooks/$1"
+		LOOM_SESSION_ID="$SESSION" LOOM_SESSION_TYPE=stage LOOM_MAIN_AGENT_PID=$$ \
+		bash "$ROOT/loom-hooks/$1"
 }
 
 # start_reviewer <agent> <work-dir>: the documented SubagentStart payload.
@@ -109,7 +110,7 @@ start_reviewer() {
 	run_hook subagent-start.sh "$2" "$(jq -nc --arg agent "$1" --arg session "$PARENT" \
 		--arg parent "$PARENT_TRANSCRIPT" \
 		'{session_id:$session,transcript_path:$parent,cwd:"/",
-		  hook_event_name:"SubagentStart",agent_id:$agent,agent_type:"loom-code-reviewer"}')"
+		  hook_event_name:"SubagentStart",agent_id:$agent,agent_type:"loom-code-reviewer"}')" >/dev/null
 }
 
 # stop_reviewer <agent> <work-dir>: the worker transcript, then SubagentStop.

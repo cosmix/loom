@@ -48,6 +48,25 @@ fn resolve_for(work_dir: Option<&Path>, stage: Option<&str>) -> Result<(String, 
     }
 }
 
+/// The line `loom stage review status` prints: the model and effort the next
+/// reviewer spawn must carry, resolved as the spawn guard resolves them.
+pub(crate) fn next_reviewer_line(work_dir: &Path, stage: &str) -> Result<String> {
+    let pair = resolve_for(Some(work_dir), Some(stage))?;
+    Ok(format!("Next reviewer: {}", render(&pair)))
+}
+
+/// [`next_reviewer_line`], or `Next reviewer: unavailable (<error>)` when the
+/// reviewer configuration cannot be resolved, so the status output goes on.
+pub(crate) fn next_reviewer_status(work_dir: &Path, stage: &str) -> String {
+    next_reviewer_line(work_dir, stage).unwrap_or_else(|error| {
+        let error = format!("{error:#}");
+        format!(
+            "Next reviewer: unavailable ({})",
+            error.split_whitespace().collect::<Vec<_>>().join(" ")
+        )
+    })
+}
+
 fn render((model, effort): &(String, String)) -> String {
     format!("model={model} effort={effort}")
 }
@@ -106,6 +125,38 @@ mod tests {
             suggestion_memory_ids: vec![],
         };
         store::write_round(work, "s1", &round).unwrap();
+    }
+
+    #[test]
+    fn the_status_line_names_the_configured_followup_model_after_a_round() {
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path();
+        let user = work.join("user.toml");
+        std::fs::write(&user, "[models]\ncode_reviewer_model = \"opus\"\n").unwrap();
+        let _redirect = crate::user_config::redirect_user_config(user);
+        std::fs::write(
+            work.join("config.toml"),
+            "[models]\ncode_reviewer_followup_model = \"haiku\"\ncode_reviewer_effort = \"low\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            next_reviewer_line(work, "s1").unwrap(),
+            "Next reviewer: model=opus effort=low"
+        );
+        record(work, 1, None);
+        assert_eq!(
+            next_reviewer_line(work, "s1").unwrap(),
+            "Next reviewer: model=haiku effort=low"
+        );
+    }
+
+    #[test]
+    fn an_unresolvable_configuration_prints_an_unavailable_line() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("config.toml"), "[models\nbroken = ").unwrap();
+        let line = next_reviewer_status(temp.path(), "s1");
+        assert!(line.starts_with("Next reviewer: unavailable ("), "{line}");
+        assert!(!line.contains('\n'), "{line}");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use super::local_settings::strip_loom_written_keys;
 use super::*;
-use crate::fs::permissions::{guard_hooks_config, install_loom_hooks_to};
+use crate::fs::permissions::install_loom_hooks_to;
 use serde_json::{json, Value};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use tempfile::TempDir;
@@ -192,11 +192,17 @@ const KEPT_KEYS: [&str; 4] = [
     "Read(//repo/doc/other/**)",
 ];
 
-/// Historical session registrations merged into the global guard fixture.
+/// Historical session registrations merged into the global guard fixture,
+/// minus the events the global table registers itself (a current registration,
+/// which the strip keeps).
 fn session_hooks_settings() -> Value {
     let session = crate::hooks::tests::session_hook_fixture(Path::new("/hooks"));
-    let mut hooks = guard_hooks_config("/hooks");
+    // The real table: the strip keeps a global registration only in its canonical spelling.
+    let mut hooks = crate::fs::permissions::loom_hooks_config().unwrap();
     for (event, rules) in session.as_object().unwrap() {
+        if event == "SubagentStart" {
+            continue;
+        }
         let slot = hooks
             .as_object_mut()
             .unwrap()
@@ -231,7 +237,7 @@ fn the_loom_written_keys_are_exactly_section_12s_list() {
     assert_eq!(removed.allow_rules, LOOM_WRITTEN_KEYS);
     assert_eq!(
         removed.session_hooks.len(),
-        crate::hooks::HookEvent::all().len(),
+        crate::hooks::HookEvent::all().len() - 1,
         "{:?}",
         removed.session_hooks
     );
@@ -239,15 +245,140 @@ fn the_loom_written_keys_are_exactly_section_12s_list() {
         removed.summary(),
         format!(
             "sandbox block, 12 permission rule(s), {} session hook registration(s), env.LOOM_WORK_DIR",
-            crate::hooks::HookEvent::all().len()
+            crate::hooks::HookEvent::all().len() - 1
         )
     );
     let expected: Value = json!({
         "permissions": { "defaultMode": "auto", "allow": KEPT_KEYS },
-        "hooks": guard_hooks_config("/hooks"),
+        "hooks": crate::fs::permissions::loom_hooks_config().unwrap(),
         "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" },
         "worktree": { "bgIsolation": "none" }
     });
     assert_eq!(settings, expected);
     assert!(strip_loom_written_keys(&mut settings, Path::new("/repo")).is_empty());
+}
+
+/// `settings.local.json` as `configure_loom_hooks` writes it.
+fn write_configured_settings(repo: &Path) {
+    let mut settings = serde_json::Map::new();
+    crate::fs::permissions::configure_loom_hooks(&mut settings).unwrap();
+    let path = repo.join(".claude/settings.local.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, serde_json::to_string(&settings).unwrap()).unwrap();
+}
+
+#[test]
+fn the_global_tables_registrations_are_not_loom_written_keys() {
+    let repo = TempDir::new().unwrap();
+    write_configured_settings(repo.path());
+
+    let keys = settings_local_loom_keys(repo.path());
+
+    assert!(keys.is_empty(), "{keys:?}");
+    // The SubagentStart entry is really there, so the assertion above is not vacuous.
+    let text = std::fs::read_to_string(repo.path().join(".claude/settings.local.json")).unwrap();
+    assert!(text.contains("subagent-start.sh"), "{text}");
+}
+
+#[test]
+fn a_differently_spelled_duplicate_of_a_global_registration_is_stripped() {
+    let repo = TempDir::new().unwrap();
+    write_configured_settings(repo.path());
+    let path = repo.path().join(".claude/settings.local.json");
+    let mut settings: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let canonical = settings["hooks"]["SubagentStart"][0].clone();
+    settings["hooks"]["SubagentStart"] = json!([canonical.clone(), {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "$HOME/.claude/hooks/loom/subagent-start.sh" }]
+    }]);
+    std::fs::write(&path, serde_json::to_string(&settings).unwrap()).unwrap();
+
+    let keys = settings_local_loom_keys(repo.path());
+    assert_eq!(keys.session_hooks, ["SubagentStart:subagent-start.sh"]);
+
+    let removed = strip_loom_written_keys(&mut settings, repo.path());
+    assert_eq!(removed.session_hooks, ["SubagentStart:subagent-start.sh"]);
+    assert_eq!(settings["hooks"]["SubagentStart"], json!([canonical]));
+}
+
+#[test]
+fn a_duplicate_spelling_inside_the_canonical_entry_is_removed_and_the_canonical_command_kept() {
+    let repo = TempDir::new().unwrap();
+    write_configured_settings(repo.path());
+    let path = repo.path().join(".claude/settings.local.json");
+    let mut settings: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let canonical = settings["hooks"]["SubagentStart"][0].clone();
+    let mut mixed = canonical.clone();
+    mixed["hooks"].as_array_mut().unwrap().push(
+        json!({ "type": "command", "command": "$HOME/.claude/hooks/loom/subagent-start.sh" }),
+    );
+    settings["hooks"]["SubagentStart"] = json!([mixed]);
+
+    let removed = strip_loom_written_keys(&mut settings, repo.path());
+
+    assert_eq!(removed.session_hooks, ["SubagentStart:subagent-start.sh"]);
+    assert_eq!(settings["hooks"]["SubagentStart"], json!([canonical]));
+}
+
+#[test]
+fn an_entry_with_a_handler_that_is_not_a_command_is_kept_whole_and_not_reported() {
+    let repo = TempDir::new().unwrap();
+    write_configured_settings(repo.path());
+    let path = repo.path().join(".claude/settings.local.json");
+    let mut settings: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let canonical = settings["hooks"]["SubagentStart"][0]["hooks"][0].clone();
+    let mixed = json!([
+        { "matcher": "*", "hooks": [canonical.clone(), { "type": "prompt", "prompt": "mine" }] },
+        { "matcher": "*", "hooks": [canonical, { "command": 5 }] }
+    ]);
+    settings["hooks"]["SubagentStart"] = mixed.clone();
+
+    let removed = strip_loom_written_keys(&mut settings, repo.path());
+
+    assert!(
+        removed.session_hooks.is_empty(),
+        "{:?}",
+        removed.session_hooks
+    );
+    assert_eq!(settings["hooks"]["SubagentStart"], mixed);
+}
+
+#[test]
+fn a_quoted_canonical_command_is_recognised_and_its_duplicate_spelling_removed() {
+    let script = "subagent-start.sh";
+    let quoted = "'/home/a b/.claude/hooks/loom/subagent-start.sh'";
+    let entry = json!({ "matcher": "*", "hooks": [
+        { "type": "command", "command": quoted },
+        { "type": "command", "command": "$HOME/.claude/hooks/loom/subagent-start.sh" }
+    ]});
+    let mut stale = 0;
+
+    let kept = local_settings::keep_entry(entry, script, Some(quoted), &mut stale).unwrap();
+
+    assert_eq!(stale, 1);
+    assert_eq!(
+        kept,
+        json!({ "matcher": "*", "hooks": [{ "type": "command", "command": quoted }] })
+    );
+}
+
+#[test]
+fn a_stale_registration_of_an_event_the_global_table_lacks_is_still_stripped() {
+    let repo = TempDir::new().unwrap();
+    write_configured_settings(repo.path());
+    let path = repo.path().join(".claude/settings.local.json");
+    let mut settings: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    settings["hooks"]["PreCompact"] = json!([{
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "/hooks/pre-compact.sh" }]
+    }]);
+    std::fs::write(&path, serde_json::to_string(&settings).unwrap()).unwrap();
+
+    let keys = settings_local_loom_keys(repo.path());
+
+    assert_eq!(keys.session_hooks, ["PreCompact:pre-compact.sh"]);
 }

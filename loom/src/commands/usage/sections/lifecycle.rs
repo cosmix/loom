@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::commands::usage::transcript::{Entry, Scope, Transcript};
+use crate::commands::usage::transcript_attachment::RULE5_MARKER;
 
 use super::fmt::{heading, no_data, percentile, row};
 use super::lifecycle_orientation::{self, Orientation, OrientationScope};
@@ -122,7 +123,10 @@ fn class_distribution(subagents: &[&Transcript]) -> Vec<PromptClass> {
     let mut counts = BTreeMap::<String, usize>::new();
     for transcript in subagents {
         *counts
-            .entry(prompt_class(first_message(transcript)))
+            .entry(prompt_class(
+                first_message(transcript),
+                transcript.rule5_preamble_in_hook_context,
+            ))
             .or_default() += 1;
     }
     counts
@@ -168,12 +172,14 @@ fn first_message(transcript: &Transcript) -> &str {
         .map_or("", |entry| entry.text.as_str())
 }
 
-fn prompt_class(prompt: &str) -> String {
+/// `rule5_in_hook_context`: the Rule 5 preamble arrived as hook additional
+/// context, so the first user message does not carry it.
+fn prompt_class(prompt: &str, rule5_in_hook_context: bool) -> String {
     let class = if prompt.contains("COORDINATOR ROLE") {
         "coordinator preamble"
     } else if prompt.contains("WORKER RESTRICTIONS") {
         "worker preamble"
-    } else if prompt.contains("SUBAGENT RESTRICTIONS") {
+    } else if rule5_in_hook_context || prompt.contains(RULE5_MARKER) {
         "rule-5 preamble"
     } else {
         "none"

@@ -28,6 +28,10 @@ fn plant_loom_written_keys(settings: &mut Value, root: &Path, work_dir: &str) {
     let hooks_dir = crate::assets::install::claude_hooks_dir().unwrap();
     let session = crate::hooks::tests::session_hook_fixture(&hooks_dir);
     for (event, rules) in session.as_object().unwrap() {
+        // The global table registers SubagentStart itself; the strip keeps it.
+        if event == "SubagentStart" {
+            continue;
+        }
         let slot = &mut settings["hooks"][event.as_str()];
         if slot.is_null() {
             *slot = json!([]);
@@ -74,7 +78,7 @@ fn repair_strips_exactly_the_loom_written_keys_and_keeps_the_rest() {
     let listed = format!(
         "(sandbox block, 6 permission rule(s), {} session hook registration(s), \
          env.LOOM_WORK_DIR)",
-        crate::hooks::HookEvent::all().len()
+        crate::hooks::HookEvent::all().len() - 1
     );
     assert!(
         issue.description.ends_with(&listed),

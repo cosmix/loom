@@ -40,6 +40,7 @@ fn agent(id: &str, kind: &str, parent: Option<&str>, output: u64) -> Transcript 
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries: vec![request(output)],
         attachments: Vec::new(),
         diagnostics: Default::default(),

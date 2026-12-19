@@ -3,6 +3,7 @@
 
 use serde_json::{json, Value};
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
@@ -17,12 +18,21 @@ const STAGE_SIZING: &str = include_str!("../../skills/loom-plan-writer/reference
 const CODEX_IMPLEMENTERS: &str =
     include_str!("../../skills/loom-plan-writer/references/codex-implementers.md");
 
+/// What one guard run produced: the hook's JSON stdout (null when it printed nothing)
+/// and the `spawns.jsonl` row it recorded.
+struct Guard {
+    output: Value,
+    row: Value,
+}
+
 /// Runs the repository's spawn guard with a cleared environment: only PATH from the parent,
 /// HOME and the working directory as two empty temporary directories, so no agent definition
-/// file exists and no stage identity reaches the hook. Asserts exit 0 and JSON stdout.
-fn run_guard(subagent_type: &str, model: Option<&str>) -> Value {
+/// file exists. A stage identity and work dir reach it so the spawn is recorded, but no
+/// live main-agent pid, so nothing is denied. Asserts exit 0 and JSON or empty stdout.
+fn run_guard(subagent_type: &str, model: Option<&str>) -> Guard {
     let home = TempDir::new().expect("create home dir");
     let cwd = TempDir::new().expect("create working dir");
+    let work = TempDir::new().expect("create work dir");
     let mut tool_input = json!({
         "subagent_type": subagent_type,
         "description": "contract probe",
@@ -37,6 +47,9 @@ fn run_guard(subagent_type: &str, model: Option<&str>) -> Value {
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", home.path())
+        .env("LOOM_STAGE_ID", "contract-stage")
+        .env("LOOM_SESSION_ID", "contract-session")
+        .env("LOOM_WORK_DIR", work.path())
         .current_dir(cwd.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -57,14 +70,39 @@ fn run_guard(subagent_type: &str, model: Option<&str>) -> Value {
         Some(0),
         "spawn guard exit status for {subagent_type}: stdout={stdout} stderr={stderr}"
     );
+    Guard {
+        output: parse_stdout(&stdout),
+        row: spawn_row(work.path()),
+    }
+}
+
+/// The hook's JSON stdout, `Null` when it printed nothing.
+fn parse_stdout(stdout: &str) -> Value {
+    if stdout.trim().is_empty() {
+        return Value::Null;
+    }
     serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("spawn guard stdout is not JSON ({e}): {stdout}"))
 }
 
-fn updated_model(output: &Value) -> Option<&str> {
-    output
-        .pointer("/hookSpecificOutput/updatedInput/model")
-        .and_then(Value::as_str)
+/// The `spawns.jsonl` row the guard recorded under `work`.
+fn spawn_row(work: &Path) -> Value {
+    let ledger = work.join("subagents/contract-stage/spawns.jsonl");
+    let row = std::fs::read_to_string(&ledger)
+        .unwrap_or_else(|e| panic!("no spawn row at {}: {e}", ledger.display()));
+    serde_json::from_str(row.trim()).expect("ledger row is JSON")
+}
+
+/// The call is never rewritten: Claude Code's auto mode refuses a rewritten Agent call.
+fn assert_unchanged(guard: &Guard) {
+    assert!(
+        guard
+            .output
+            .pointer("/hookSpecificOutput/updatedInput")
+            .is_none(),
+        "the call was rewritten: {}",
+        guard.output
+    );
 }
 
 fn additional_context(output: &Value) -> Option<&str> {
@@ -73,12 +111,19 @@ fn additional_context(output: &Value) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
+/// The tier recorded for the spawn, as `<model>/<source>`.
+fn recorded_tier(guard: &Guard) -> String {
+    format!("{}/{}", guard.row["model"], guard.row["model_source"]).replace('"', "")
+}
+
 fn assert_explore_defaults_to_haiku() {
-    let output = run_guard("Explore", None);
+    let guard = run_guard("Explore", None);
+    assert_unchanged(&guard);
     assert_eq!(
-        updated_model(&output),
-        Some("haiku"),
-        "Explore with no model must resolve to haiku: {output}"
+        recorded_tier(&guard),
+        "haiku/table",
+        "Explore with no model must record haiku: {}",
+        guard.row
     );
 }
 
@@ -90,13 +135,10 @@ fn explore_without_model_resolves_haiku() {
 #[test]
 fn explore_sonnet_is_no_escalation() {
     assert_explore_defaults_to_haiku();
-    let output = run_guard("Explore", Some("sonnet"));
-    let model = updated_model(&output);
-    assert!(
-        model.is_none() || model == Some("sonnet"),
-        "Explore with model sonnet was rewritten to {model:?}: {output}"
-    );
-    if let Some(context) = additional_context(&output) {
+    let guard = run_guard("Explore", Some("sonnet"));
+    assert_unchanged(&guard);
+    assert_eq!(recorded_tier(&guard), "sonnet/explicit");
+    if let Some(context) = additional_context(&guard.output) {
         assert!(
             !context.contains("escalation"),
             "Explore with model sonnet must not warn of an escalation: {context}"
@@ -107,22 +149,25 @@ fn explore_sonnet_is_no_escalation() {
 #[test]
 fn explore_opus_still_warns() {
     assert_explore_defaults_to_haiku();
-    let output = run_guard("Explore", Some("opus"));
-    let context = additional_context(&output).unwrap_or_default();
+    let guard = run_guard("Explore", Some("opus"));
+    let context = additional_context(&guard.output).unwrap_or_default();
     assert!(
         context.contains("LOOM_HOOK_WARN:") && context.contains("escalation"),
-        "Explore with model opus must carry an escalation warning: {output}"
+        "Explore with model opus must carry an escalation warning: {}",
+        guard.output
     );
 }
 
 #[test]
 fn claude_code_guide_stays_sonnet() {
     assert_explore_defaults_to_haiku();
-    let output = run_guard("claude-code-guide", None);
+    let guard = run_guard("claude-code-guide", None);
+    assert_unchanged(&guard);
     assert_eq!(
-        updated_model(&output),
-        Some("sonnet"),
-        "claude-code-guide with no model must resolve to sonnet: {output}"
+        recorded_tier(&guard),
+        "sonnet/table",
+        "claude-code-guide with no model must record sonnet: {}",
+        guard.row
     );
 }
 

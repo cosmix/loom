@@ -130,6 +130,10 @@ pub struct Transcript {
     /// dropped it would silently reclassify every long-running subagent from
     /// its real preamble to whatever mid-conversation message survived.
     pub first_user_entry: Option<UserEntry>,
+    /// A hook additional-context attachment before the first model request
+    /// carried the Rule 5 preamble (injected by SubagentStart, so it is not in
+    /// the first user entry). Captured before the `since` cutoff.
+    pub rule5_preamble_in_hook_context: bool,
     /// File order, deduplicated, entries older than the `since` cutoff dropped.
     pub entries: Vec<Entry>,
     /// Context rows the model saw that are neither requests nor user entries,

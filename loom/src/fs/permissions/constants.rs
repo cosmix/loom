@@ -39,8 +39,8 @@ pub const HOOK_PROGRESS_CLASSIFICATION: &str =
 pub const HOOK_POST_TOOL_HEARTBEAT: &str =
     include_str!("../../../../loom-hooks/_post-tool-heartbeat.sh");
 
-/// The Rule 5 subagent preamble `spawn-guard.sh` prepends to a spawn prompt
-/// that lacks it. Data read from beside the hook, never registered as a hook.
+/// The Rule 5 subagent preamble `subagent-start.sh` delivers as SubagentStart
+/// context. Data read from beside the hook, never registered as a hook.
 pub const HOOK_SUBAGENT_PREAMBLE: &str =
     include_str!("../../../../loom-hooks/_subagent-preamble.txt");
 
@@ -71,7 +71,8 @@ pub const HOOK_SUBAGENT_STOP: &str = include_str!("../../../../loom-hooks/subage
 /// the parent session's heartbeat without keeping the teammate working.
 pub const HOOK_TEAMMATE_IDLE: &str = include_str!("../../../../loom-hooks/teammate-idle.sh");
 
-/// SubagentStart hook - records a Task-tool subagent's spawn type in the ledger
+/// SubagentStart hook - delivers the subagent preamble in every session and, in a
+/// stage session, records a Task-tool subagent's spawn type in the ledger
 pub const HOOK_SUBAGENT_START: &str = include_str!("../../../../loom-hooks/subagent-start.sh");
 
 /// AskUserQuestion pre hook - marks stage as waiting for input

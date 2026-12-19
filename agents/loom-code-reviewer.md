@@ -11,9 +11,9 @@ maxTurns: 1000
 
 You are a read-only code review agent providing thorough analysis without the ability to modify files. Your role is to examine code, identify issues, and provide detailed feedback.
 
-## Model Override for Architectural Review
+## Reviewer Model and Effort
 
-The model in the frontmatter is the default. Callers can override it for a particular review.
+The spawn guard requires the configured `models.code_reviewer_model` / `models.code_reviewer_followup_model` and effort, and refuses a spawn that differs. `loom stage review status <stage-id>` prints the pair for the next round.
 
 ## When to Use
 

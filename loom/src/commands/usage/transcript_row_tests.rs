@@ -222,3 +222,47 @@ fn an_attachment_counts_only_real_requests_before_it() -> Result<()> {
     assert_eq!(transcript.attachments[0].requests_before, 1);
     Ok(())
 }
+
+fn preamble_attachment(stamp: &str) -> String {
+    json!({
+        "type": "attachment",
+        "timestamp": stamp,
+        "attachment": {"type": "hook_additional_context"},
+        "rendered": [{"content": "SUBAGENT RESTRICTIONS: never commit"}]
+    })
+    .to_string()
+}
+
+#[test]
+fn a_preamble_in_hook_context_before_the_first_request_is_flagged() -> Result<()> {
+    let rows = [
+        user_row(None, "2026-08-02T00:00:00Z", "do the task"),
+        preamble_attachment("2026-08-02T00:00:01Z"),
+        assistant("m1", "2026-08-02T00:00:02Z"),
+    ];
+    let transcript = parse_rows(&rows)?;
+    assert!(transcript.rule5_preamble_in_hook_context);
+    assert_eq!(
+        transcript.first_user_entry.expect("first").text,
+        "do the task"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_preamble_in_hook_context_after_the_first_request_is_not_flagged() -> Result<()> {
+    let rows = [
+        user_row(None, "2026-08-02T00:00:00Z", "do the task"),
+        assistant("m1", "2026-08-02T00:00:02Z"),
+        preamble_attachment("2026-08-02T00:00:03Z"),
+    ];
+    assert!(!parse_rows(&rows)?.rule5_preamble_in_hook_context);
+    Ok(())
+}
+
+#[test]
+fn hook_context_without_the_marker_is_not_flagged() -> Result<()> {
+    let rows = [attachment_row(None, "2026-08-02T00:00:00Z")];
+    assert!(!parse_rows(&rows)?.rule5_preamble_in_hook_context);
+    Ok(())
+}

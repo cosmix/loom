@@ -62,42 +62,17 @@ fn run_with_worker_brief(
     )
 }
 
-fn assert_typed_spawn_updated_input(value: &Value, expected_prompt: &str) {
+/// A brief rewrite changes the prompt alone: every other key of the call is kept and
+/// no model or effort is added.
+fn assert_brief_only_rewrite(value: &Value, tool_input: &Value, expected_prompt: &str) {
     assert_eq!(value.as_object().map(|v| v.len()), Some(1));
     assert_eq!(
         get_str(value, &["hookSpecificOutput", "permissionDecision"]),
         Some("allow")
     );
-    assert_eq!(
-        get_str(value, &["hookSpecificOutput", "updatedInput", "model"]),
-        Some("sonnet")
-    );
-    assert_eq!(
-        get_str(value, &["hookSpecificOutput", "updatedInput", "prompt"]),
-        Some(expected_prompt)
-    );
-}
-
-#[test]
-fn unreadable_preamble_file_keeps_the_warning_and_changes_nothing() {
-    let (fixture, hook) = setup_hook();
-    fs::remove_file(fixture.path().join("_subagent-preamble.txt")).expect("remove preamble");
-    let (home, cwd) = (temp(), temp());
-    let no_preamble = json!({"subagent_type": "loom-software-engineer", "prompt": "no preamble"});
-
-    let out = run_hook(&hook, "Task", no_preamble, cwd.path(), home.path(), &[]);
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    assert!(
-        out.stdout.contains("LOOM_HOOK_WARN:") && out.stdout.contains("Rule 5 preamble"),
-        "stdout={}",
-        out.stdout
-    );
-    assert!(
-        !out.stdout.contains("updatedInput"),
-        "stdout={}",
-        out.stdout
-    );
+    let mut expected = tool_input.clone();
+    expected["prompt"] = json!(expected_prompt);
+    assert_eq!(value["hookSpecificOutput"]["updatedInput"], expected);
 }
 
 /// The advisory rides on the first spawn of a session only, both out of a
@@ -106,7 +81,7 @@ fn unreadable_preamble_file_keeps_the_warning_and_changes_nothing() {
 fn first_spawn_of_a_session_carries_the_skill_advisory_once() {
     let (_temp, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
-    let input = json!({"subagent_type": "Explore", "prompt": PREAMBLE_LINE});
+    let input = json!({"subagent_type": "Explore", "prompt": "locate the symbol"});
     let work_dir = work.path().to_string_lossy().into_owned();
     let stage_env = [
         ("LOOM_STAGE_ID", "test-stage"),
@@ -156,11 +131,14 @@ fn assert_builtin_model(agent: &str, expected: &str) {
     );
 
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    assert_eq!(
-        get_str(&value, &["hookSpecificOutput", "updatedInput", "model"]),
-        Some(expected)
+    assert!(
+        !out.stdout.contains("updatedInput"),
+        "the call was rewritten: stdout={}",
+        out.stdout
     );
+    let row: Value = serde_json::from_str(&read_spawn_line(work.path())).expect("spawn line");
+    assert_eq!(row["model"], expected);
+    assert_eq!(row["model_source"], "table");
 }
 
 /// Run an `Explore` spawn with an explicit `model`; return the escalation
@@ -173,7 +151,7 @@ fn explore_escalation_warning(model: &str, definition: Option<&str>) -> Option<S
     }
     let input = json!({
         "subagent_type": "Explore", "model": model,
-        "prompt": format!("{PREAMBLE_LINE}\nlocate the symbol"),
+        "prompt": "locate the symbol",
     });
     let out = gated_task(&hook, input, cwd.path(), home.path(), work.path());
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
@@ -202,13 +180,13 @@ fn explore_definition_tier_still_warns_on_sonnet() {
 }
 
 #[test]
-fn typed_spawn_combines_brief_and_model_in_one_updated_input() {
-    require_gate_visible!("typed_spawn_combines_brief_and_model_in_one_updated_input");
+fn typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model() {
+    require_gate_visible!("typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model");
     let (fixture, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = format!("{PREAMBLE_LINE}\npreserve quotes: ' \" and unicode λ\n");
+    let prompt = "preserve quotes: ' \" and unicode λ\n";
     let tool_input = json!({
         "subagent_type": "loom-software-engineer",
         "description": "scoped task",
@@ -229,7 +207,7 @@ fn typed_spawn_combines_brief_and_model_in_one_updated_input() {
     assert_eq!(out.stdout.lines().count(), 1, "stdout={}", out.stdout);
     let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
     let expected_prompt = format!("{prompt}\n\n{BRIEF}");
-    assert_typed_spawn_updated_input(&value, &expected_prompt);
+    assert_brief_only_rewrite(&value, &tool_input, &expected_prompt);
     assert_eq!(
         fs::read_to_string(stub_bin.join("calls")).expect("read calls"),
         "hook worker-brief\n"
@@ -266,7 +244,7 @@ fn brief_without_model_rewrite_updates_only_the_prompt() {
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     assert_eq!(out.stdout.lines().count(), 1, "stdout={}", out.stdout);
     let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    let expected_prompt = format!("{}\n\n{BRIEF}", with_preamble(prompt));
+    let expected_prompt = format!("{prompt}\n\n{BRIEF}");
     // Claude Code discards an updatedInput that carries no permissionDecision.
     assert_eq!(
         get_str(&value, &["hookSpecificOutput", "permissionDecision"]),
@@ -303,10 +281,7 @@ fn typed_spawn_without_definition_or_model_receives_brief_without_model_key() {
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
     let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
     let updated = &value["hookSpecificOutput"]["updatedInput"];
-    assert_eq!(
-        updated["prompt"],
-        format!("{}\n\n{BRIEF}", with_preamble(prompt))
-    );
+    assert_eq!(updated["prompt"], format!("{prompt}\n\n{BRIEF}"));
     assert!(updated.get("model").is_none(), "updated={updated}");
     assert_eq!(
         fs::read_to_string(stub_bin.join("calls")).expect("read calls"),
@@ -321,7 +296,7 @@ fn brief_rewrite_keeps_existing_warning_context() {
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = format!("{PREAMBLE_LINE}\nescalated task");
+    let prompt = "escalated task";
     let tool_input = json!({
         "subagent_type": "loom-software-engineer",
         "model": "opus",
@@ -356,7 +331,7 @@ fn empty_brief_envelope_preserves_existing_output() {
     let (home, cwd) = (temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = format!("{PREAMBLE_LINE}\nno scoped selection");
+    let prompt = "no scoped selection";
     let tool_input = json!({"subagent_type": "loom-software-engineer", "prompt": prompt});
     let empty_work = temp();
     let failed_work = temp();
@@ -382,10 +357,10 @@ fn empty_brief_envelope_preserves_existing_output() {
 
     assert_eq!(empty.code, 0, "stderr={}", empty.stderr);
     assert_eq!(empty.stdout, failed.stdout);
-    let value: Value = serde_json::from_str(empty.stdout.trim()).expect("parse hook output");
-    assert_eq!(
-        get_str(&value, &["hookSpecificOutput", "updatedInput", "prompt"]),
-        Some(prompt.as_str())
+    assert!(
+        !empty.stdout.contains("updatedInput"),
+        "no brief, so no rewrite: stdout={}",
+        empty.stdout
     );
 }
 

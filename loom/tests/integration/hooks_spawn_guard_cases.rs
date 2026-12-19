@@ -46,8 +46,8 @@ fn gated_untyped_denial_names_the_lead_engineer() {
 }
 
 /// A lead's own spawn passes the gate: no caller check stops a subagent from
-/// spawning, its typed worker still gets the preamble and its defined tier,
-/// and the ledger names the lead as the caller.
+/// spawning, its typed worker's call stays unchanged, and the ledger records its
+/// defined tier and names the lead as the caller.
 #[test]
 fn lead_engineer_spawns_a_typed_worker_inside_a_stage() {
     if skip_unless_gate_visible("cases::lead_engineer_spawns_a_typed_worker_inside_a_stage") {
@@ -70,113 +70,94 @@ fn lead_engineer_spawns_a_typed_worker_inside_a_stage() {
     let out = gated_payload(&hook, &payload, cwd.path(), home.path(), work.path());
 
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let updated = &v["hookSpecificOutput"]["updatedInput"];
-    assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "allow");
-    assert_eq!(updated["model"], "haiku");
-    assert_eq!(updated["prompt"], with_preamble("build the parser"));
+    assert_unchanged(&out);
     let line: Value = serde_json::from_str(&read_spawn_line(work.path())).expect("spawn line");
     assert_eq!(line["caller"], "lead-agent-1");
+    assert_eq!(line["model"], "haiku");
     assert_eq!(line["agent_type"], "loom-software-developer");
 }
 
+/// Claude Code's auto mode refuses a rewritten Agent call, so the guard never emits
+/// `updatedInput` for these spawns; it may still print a warning.
+fn assert_unchanged(out: &HookOutput) {
+    assert!(
+        !out.stdout.contains("updatedInput") && !out.stdout.contains("permissionDecision"),
+        "the call was rewritten: stdout={}",
+        out.stdout
+    );
+}
+
 #[test]
-fn ungated_untyped_spawn_warns_instead_of_blocking() {
+fn ungated_untyped_spawn_with_a_model_warns_instead_of_blocking() {
     let (_temp, hook) = setup_hook();
     let (home, cwd) = (temp(), temp());
-
-    let out = run_hook(&hook, "Task", json!({}), cwd.path(), home.path(), &[]);
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let ctx = get_str(&v, &["hookSpecificOutput", "additionalContext"])
-        .expect("additionalContext present");
-    assert!(ctx.starts_with("LOOM_HOOK_WARN:"), "ctx={ctx}");
 
     // An explicit model inherits nothing, so the message must not claim it does.
     let with_model = json!({"subagent_type": "general-purpose", "model": "haiku"});
     let out = run_hook(&hook, "Task", with_model, cwd.path(), home.path(), &[]);
+
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    assert_unchanged(&out);
     let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
     let ctx = get_str(&v, &["hookSpecificOutput", "additionalContext"]).expect("context");
     assert!(
-        ctx.contains("Generic agent type 'general-purpose' spawned with explicit model 'haiku'")
+        ctx.starts_with("LOOM_HOOK_WARN:")
+            && ctx.contains(
+                "Generic agent type 'general-purpose' spawned with explicit model 'haiku'"
+            )
             && ctx.contains("loom-software-engineer (sonnet, default)")
             && !ctx.contains(UNTYPED_MSG_LEAD),
         "ctx={ctx}"
     );
 }
 
+/// An untyped spawn with no model would inherit the spawning session's model: it is
+/// refused outside a stage too, with the way out named, and never rewritten to sonnet.
 #[test]
-fn ungated_untyped_spawn_without_model_pins_sonnet() {
+fn ungated_untyped_spawn_without_a_model_is_denied() {
     let (_temp, hook) = setup_hook();
     let (home, cwd) = (temp(), temp());
-    let input = json!({"subagent_type": "general-purpose", "prompt": "p1", "description": "d1"});
-    let out = run_hook(&hook, "Task", input, cwd.path(), home.path(), &[]);
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let output = &v["hookSpecificOutput"];
-    assert_eq!(output["permissionDecision"], "allow");
-    assert_eq!(output["updatedInput"]["model"], "sonnet");
-    assert_eq!(output["updatedInput"]["prompt"], "p1");
-    assert_eq!(output["updatedInput"]["description"], "d1");
-    let ctx = output["additionalContext"].as_str().expect("context");
-    assert!(ctx.starts_with("LOOM_HOOK_WARN:"), "ctx={ctx}");
-    assert!(
-        ctx.contains("Untyped spawn outside a loom stage"),
-        "ctx={ctx}"
-    );
-    assert!(!ctx.contains(UNTYPED_MSG_LEAD), "ctx={ctx}");
-
-    let input = json!({"subagent_type": "general-purpose", "model": "haiku"});
-    let out = run_hook(&hook, "Task", input, cwd.path(), home.path(), &[]);
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let output = &v["hookSpecificOutput"];
-    assert!(output.get("updatedInput").is_none());
-    assert!(output.get("permissionDecision").is_none());
-
-    let out = run_hook(&hook, "Task", json!({}), cwd.path(), home.path(), &[]);
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    assert_eq!(
-        v["hookSpecificOutput"]["updatedInput"],
-        json!({"model": "sonnet"})
-    );
+    let inputs = [
+        json!({}),
+        json!({"subagent_type": "general-purpose", "prompt": "p1", "description": "d1"}),
+        json!({"subagent_type": "Plan", "prompt": "p1"}),
+    ];
+    for input in inputs {
+        let out = run_hook(&hook, "Task", input.clone(), cwd.path(), home.path(), &[]);
+        assert_eq!(out.code, 2, "input={input} stderr={}", out.stderr);
+        assert!(out.stdout.trim().is_empty(), "stdout={}", out.stdout);
+        assert!(
+            out.stderr.contains("BLOCKED: untyped subagent spawn")
+                && out
+                    .stderr
+                    .contains("pass `model` (sonnet is the usual choice)")
+                && out
+                    .stderr
+                    .contains("loom-software-engineer (sonnet, default)"),
+            "stderr={}",
+            out.stderr
+        );
+    }
 }
 
 #[test]
-fn typed_spawn_without_model_fills_in_defined_tier_and_preserves_other_keys() {
+fn typed_spawn_without_model_is_unchanged_and_records_the_defined_tier() {
     let (_temp, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
 
-    let prompt = format!("{PREAMBLE_LINE}\ndo the xyz123 task");
-    let description = "xyz123-description";
     let tool_input = json!({
         "subagent_type": "loom-software-engineer",
-        "description": description,
-        "prompt": prompt,
+        "description": "xyz123-description",
+        "prompt": "do the xyz123 task",
     });
     let out = gated_task(&hook, tool_input, cwd.path(), home.path(), work.path());
 
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    assert_eq!(
-        get_str(&v, &["hookSpecificOutput", "permissionDecision"]),
-        Some("allow")
-    );
-    assert_eq!(
-        get_str(&v, &["hookSpecificOutput", "updatedInput", "model"]),
-        Some("sonnet")
-    );
-    assert_eq!(
-        get_str(&v, &["hookSpecificOutput", "updatedInput", "description"]),
-        Some(description)
-    );
-    assert_eq!(
-        get_str(&v, &["hookSpecificOutput", "updatedInput", "prompt"]),
-        Some(prompt.as_str())
-    );
+    assert_unchanged(&out);
+    let row: Value = serde_json::from_str(&read_spawn_line(work.path())).expect("spawn line");
+    assert_eq!(row["model"], "sonnet");
+    assert_eq!(row["model_source"], "definition");
 }
 
 #[test]
@@ -185,7 +166,7 @@ fn explicit_model_escalation_only_warns_above_defined_tier() {
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-senior-software-engineer", "opus");
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
-    let prompt = format!("{PREAMBLE_LINE}\ndo the task");
+    let prompt = "do the task";
 
     let at_tier = json!({
         "subagent_type": "loom-senior-software-engineer", "model": "opus", "prompt": prompt,
@@ -217,7 +198,7 @@ fn spawn_ledger_records_ordered_fields() {
     let (_temp, hook) = setup_hook();
     let (home, cwd) = (temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
-    let prompt = format!("{PREAMBLE_LINE}\ndo the ledger task");
+    let prompt = "do the ledger task";
     let description = "ledger-description-xyz";
 
     let work_a = temp();
@@ -268,57 +249,29 @@ fn non_spawn_tool_is_ignored() {
     assert!(out.stdout.trim().is_empty(), "stdout={}", out.stdout);
 }
 
-/// No `LOOM_*` variable is set: the prepend works in every session.
+/// No `LOOM_*` variable is set: in every session the prompt reaches the subagent
+/// as written, the preamble arrives through SubagentStart (subagent-start.sh), and
+/// `Explore` is no exception.
 #[test]
-fn prompt_without_preamble_gains_it_once_in_the_same_input_as_the_model() {
+fn typed_spawn_prompt_is_never_rewritten() {
     let (_temp, hook) = setup_hook();
     let (home, cwd) = (temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let prompt = "  keep: ' \" \\ $(x) `y` λ\n\ttab\n\n";
-    let input = json!({
-        "subagent_type": "loom-software-engineer", "description": "d", "prompt": prompt,
-    });
 
-    let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    assert_eq!(out.stdout.lines().count(), 1, "stdout={}", out.stdout);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let updated = &v["hookSpecificOutput"]["updatedInput"];
-    assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "allow");
-    assert_eq!(updated["model"], "sonnet");
-    assert_eq!(updated["description"], "d");
-    let rewritten = updated["prompt"].as_str().expect("rewritten prompt");
-    assert_eq!(rewritten, with_preamble(prompt));
-    assert_eq!(rewritten.matches(PREAMBLE_LINE).count(), 1);
-
-    // A prompt that already carries the line keeps it once, unchanged.
-    let again = json!({"subagent_type": "loom-software-engineer", "prompt": rewritten});
-    let out = run_hook(&hook, "Agent", again, cwd.path(), home.path(), &[]);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    assert_eq!(v["hookSpecificOutput"]["updatedInput"]["prompt"], rewritten);
-}
-
-/// `Explore` is a typed spawn, so it receives the preamble and with it the
-/// lookups it has no CLAUDE.md to learn them from.
-#[test]
-fn explore_spawn_prompt_names_the_loom_lookups() {
-    let (_temp, hook) = setup_hook();
-    let (home, cwd) = (temp(), temp());
-    let input = json!({
-        "subagent_type": "Explore", "description": "d", "prompt": "find the parser",
-    });
-
-    let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
-    let rewritten = v["hookSpecificOutput"]["updatedInput"]["prompt"]
-        .as_str()
-        .expect("rewritten prompt");
-    assert_eq!(rewritten, with_preamble("find the parser"));
-    assert!(
-        rewritten.contains("loom map --find-all"),
-        "prompt={rewritten}"
-    );
+    for (agent, input) in [
+        (
+            "loom-software-engineer",
+            json!({"subagent_type": "loom-software-engineer", "description": "d", "prompt": prompt}),
+        ),
+        (
+            "Explore",
+            json!({"subagent_type": "Explore", "description": "d", "prompt": "find the parser"}),
+        ),
+    ] {
+        let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
+        assert_eq!(out.code, 0, "{agent}: stderr={}", out.stderr);
+        assert_unchanged(&out);
+        assert!(!out.stdout.contains("CLAUDE.md is already in your context"));
+    }
 }

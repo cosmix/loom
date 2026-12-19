@@ -49,8 +49,11 @@ fn retired_agent_type_uses_the_normal_typed_spawn_path() {
     let input = json!({"subagent_type": "loom-codex-forwarder", "prompt": "task"});
     let out = gated_task(&hook, input, cwd.path(), home.path(), work.path());
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    let updated = &value["hookSpecificOutput"]["updatedInput"];
-    assert_eq!(updated["prompt"], with_preamble("task"));
-    assert!(updated.get("model").is_none(), "updatedInput={updated}");
+    assert!(
+        !out.stdout.contains("updatedInput"),
+        "the call was rewritten: stdout={}",
+        out.stdout
+    );
+    let row: Value = serde_json::from_str(&read_spawn_line(work.path())).expect("spawn line");
+    assert_eq!(row["agent_type"], "loom-codex-forwarder");
 }

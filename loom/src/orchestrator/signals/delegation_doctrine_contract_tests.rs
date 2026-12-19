@@ -47,10 +47,7 @@ fn coordinator_preamble() -> String {
     }
     blocks
         .into_iter()
-        .find(|block| {
-            block.starts_with("CLAUDE.md is already in your context")
-                && block.contains("COORDINATOR ROLE")
-        })
+        .find(|block| block.starts_with("COORDINATOR ROLE"))
         .expect("skills/loom-orchestration/SKILL.md has no coordinator preamble block")
 }
 

@@ -32,6 +32,7 @@ fn transcript(models: &[&str]) -> Transcript {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries: models
             .iter()
             .map(|m| Entry::Assistant(Box::new(request(m))))

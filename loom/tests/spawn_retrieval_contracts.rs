@@ -1,6 +1,7 @@
-//! Contract: outside a loom stage the installed spawn guard hands every typed
-//! spawn, `Explore` included, a prompt that names the lookups a subagent uses to
-//! find code (`loom map --find-all <symbol>`, `loom knowledge context --query`).
+//! Contract: in a plain session (no loom stage) the installed SubagentStart hook
+//! hands every typed subagent, `Explore` included, context that names the lookups
+//! a subagent uses to find code (`loom map --find-all <symbol>`,
+//! `loom knowledge context --query`).
 
 #[path = "integration/helpers.rs"]
 // only clear_relay_env() and run_hook_process() are used
@@ -21,9 +22,9 @@ const LOOKUPS: [&str; 2] = [
     "loom knowledge context --query",
 ];
 
-/// Installs spawn-guard.sh beside every file it sources or reads, as the
-/// installer does, and returns the guard's path.
-fn install_guard(dir: &Path) -> PathBuf {
+/// Installs subagent-start.sh beside every file it sources or reads, as the
+/// installer does, and returns the hook's path.
+fn install_hook(dir: &Path) -> PathBuf {
     for (name, content) in [
         ("_bounded.sh", hooks::HOOK_BOUNDED),
         ("_common.sh", hooks::HOOK_COMMON),
@@ -38,33 +39,34 @@ fn install_guard(dir: &Path) -> PathBuf {
         ("_read_discipline.sh", hooks::HOOK_READ_DISCIPLINE),
         ("_read_ledger.sh", hooks::HOOK_READ_LEDGER),
         ("_subagent-preamble.txt", hooks::HOOK_SUBAGENT_PREAMBLE),
-        ("spawn-guard.sh", hooks::HOOK_SPAWN_GUARD),
+        ("subagent-start.sh", hooks::HOOK_SUBAGENT_START),
     ] {
         let path = dir.join(name);
         fs::write(&path, content).unwrap_or_else(|e| panic!("write {name}: {e}"));
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
     }
-    dir.join("spawn-guard.sh")
+    dir.join("subagent-start.sh")
 }
 
 fn temp() -> TempDir {
     TempDir::new().expect("create temp dir")
 }
 
-/// Runs the guard on a `Task` spawn of `subagent_type` with no loom stage in
-/// the environment and returns the rewritten prompt.
-fn rewritten_prompt(subagent_type: &str) -> String {
+/// Runs the hook for a SubagentStart of `subagent_type` with no loom stage in
+/// the environment and returns the context it adds to the subagent.
+fn start_context(subagent_type: &str) -> String {
     let (hooks_dir, home, cwd) = (temp(), temp(), temp());
-    let guard = install_guard(hooks_dir.path());
-    let tool_input = json!({
-        "subagent_type": subagent_type,
-        "description": "find the parser",
-        "prompt": "Find where the config parser is defined."
-    });
-    let payload = json!({"tool_name": "Task", "tool_input": tool_input}).to_string();
+    let hook = install_hook(hooks_dir.path());
+    let payload = json!({
+        "hook_event_name": "SubagentStart",
+        "agent_id": "agent-1",
+        "agent_type": subagent_type,
+        "session_id": "parent-session"
+    })
+    .to_string();
     let mut cmd = Command::new("bash");
     clear_relay_env(&mut cmd)
-        .arg(&guard)
+        .arg(&hook)
         .current_dir(cwd.path())
         .env_remove("LOOM_HOOK_DEBUG")
         .env_remove("COMMIT_FILTER_DEBUG")
@@ -81,28 +83,29 @@ fn rewritten_prompt(subagent_type: &str) -> String {
     );
     let out: Value =
         serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("parse {stdout:?}: {e}"));
-    out["hookSpecificOutput"]["updatedInput"]["prompt"]
+    assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SubagentStart");
+    out["hookSpecificOutput"]["additionalContext"]
         .as_str()
-        .unwrap_or_else(|| panic!("{subagent_type}: no rewritten prompt: output={out}"))
+        .unwrap_or_else(|| panic!("{subagent_type}: no additionalContext: output={out}"))
         .to_string()
 }
 
 fn assert_names_lookups(subagent_type: &str) {
-    let prompt = rewritten_prompt(subagent_type);
+    let prompt = start_context(subagent_type);
     for lookup in LOOKUPS {
         assert!(
             prompt.contains(lookup),
-            "{subagent_type} spawn prompt does not name `{lookup}`:\n{prompt}"
+            "{subagent_type} SubagentStart context does not name `{lookup}`:\n{prompt}"
         );
     }
 }
 
 #[test]
-fn typed_spawn_prompt_names_lookups() {
+fn typed_subagent_context_names_lookups() {
     assert_names_lookups("loom-software-engineer");
 }
 
 #[test]
-fn explore_spawn_prompt_names_lookups() {
+fn explore_subagent_context_names_lookups() {
     assert_names_lookups("Explore");
 }

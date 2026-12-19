@@ -31,15 +31,15 @@ pub(super) fn append_path_boundaries(content: &mut String) {
 ///
 /// Pinned byte-identical across every guidance surface by
 /// `tests_doctrine.rs::block_a_agrees_across_every_surface`, so it is the one
-/// piece of subagent doctrine the prefix still spells out: `spawn-guard.sh`
-/// prepends the full preamble (`loom-hooks/_subagent-preamble.txt`) to typed
-/// spawns only, so an untyped spawn gets BLOCK-A from the orchestrator's paste,
+/// piece of subagent doctrine the prefix still spells out: the SubagentStart
+/// hook gives typed subagents the full preamble (`loom-hooks/_subagent-preamble.txt`),
+/// so an untyped spawn gets BLOCK-A from the orchestrator's paste,
 /// and a paraphrase would drift from the hook that enforces it. The standard
 /// prefix only: the integration-verify prefix carries `INTEGRATION_VERIFY_OVERRIDE`
 /// instead (`cache.rs`).
 pub(super) fn append_no_verify_block(content: &mut String) {
     content.push_str(
-        "The spawn guard prepends `loom-hooks/_subagent-preamble.txt` to typed spawns. Paste \
+        "SubagentStart gives typed spawns `loom-hooks/_subagent-preamble.txt`. Paste \
          BLOCK-A verbatim into an untyped spawn:\n\n",
     );
     content.push_str("VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:\n");
@@ -55,7 +55,7 @@ pub(super) fn append_no_verify_block(content: &mut String) {
 
 /// Append the subagent context-ceiling doctrine directly beside BLOCK-A, so a
 /// spawned Task-tool subagent gets the rule even when it never receives the
-/// preamble the spawn guard prepends. This is BLOCK-D: byte-identical to the
+/// preamble the SubagentStart hook delivers. This is BLOCK-D: byte-identical to the
 /// matching bullet list in `loom-hooks/_subagent-preamble.txt`, pinned together
 /// by `tests_doctrine.rs`. Written against the
 /// two 2026-08-31 failures it replaces: five subagents that confabulated a

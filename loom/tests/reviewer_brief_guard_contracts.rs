@@ -48,7 +48,6 @@ fn install_guard(dir: &Path) -> PathBuf {
         ("_spawn_policy.sh", hooks::HOOK_SPAWN_POLICY),
         ("_read_discipline.sh", hooks::HOOK_READ_DISCIPLINE),
         ("_read_ledger.sh", hooks::HOOK_READ_LEDGER),
-        ("_subagent-preamble.txt", hooks::HOOK_SUBAGENT_PREAMBLE),
         ("spawn-guard.sh", hooks::HOOK_SPAWN_GUARD),
     ] {
         write_executable(&dir.join(name), content);
@@ -101,13 +100,11 @@ fn guard_appends_the_reviewer_brief_once() {
         return;
     }
     let dir = temp();
-    let preamble_line = hooks::HOOK_SUBAGENT_PREAMBLE
-        .lines()
-        .next()
-        .expect("preamble");
-    let prompt = format!("{preamble_line}\n\nReview the stage diff.");
+    // The stub's configured pair; any other pair is refused before a brief is appended.
+    let prompt = "Review the stage diff.";
     let payload = json!({"tool_name": "Task", "tool_input": {
-        "subagent_type": "loom-code-reviewer", "description": "review", "prompt": prompt}});
+        "subagent_type": "loom-code-reviewer", "description": "review", "prompt": prompt,
+        "model": "opus", "effort": "high"}});
     let worker = json!({"nonce": WORKER_NONCE, "brief": worker_brief()}).to_string();
     let reviewer = json!({"nonce": REVIEWER_NONCE, "brief": reviewer_brief()}).to_string();
 
@@ -124,6 +121,7 @@ fn guard_appends_the_reviewer_brief_once() {
         Some("allow"),
         "{value}"
     );
+    assert_eq!(output["updatedInput"]["model"], "opus", "{value}");
     let expected = format!("{prompt}\n\n{}\n\n{}", worker_brief(), reviewer_brief());
     assert_eq!(
         output["updatedInput"]["prompt"].as_str(),

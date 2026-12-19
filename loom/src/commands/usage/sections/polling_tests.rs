@@ -43,6 +43,7 @@ fn transcript(entries: Vec<Entry>) -> Transcript {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries,
         attachments: Vec::new(),
         diagnostics: Default::default(),

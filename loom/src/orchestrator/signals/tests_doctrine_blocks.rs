@@ -111,7 +111,7 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
 
 /// BLOCK-D - the subagent context-ceiling rule, verbatim. Pinned against BOTH
 /// the subagent preamble (`loom-hooks/_subagent-preamble.txt`, which
-/// `spawn-guard.sh` prepends to a spawn prompt) and the emitted signal
+/// `subagent-start.sh` delivers to a subagent) and the emitted signal
 /// prefixes (`cache.rs::append_subagent_ceiling_block`) in the SAME test,
 /// because a subagent's route to it cannot rely on either alone: an untyped
 /// spawn never gets the preamble, so the signal-side copy the orchestrator

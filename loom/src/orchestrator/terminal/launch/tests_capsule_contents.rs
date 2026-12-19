@@ -206,13 +206,16 @@ fn every_kind_registers_the_relay_hook_and_runs_every_hook_under_bin_bash() {
 
 /// The global hook table reaches every capsule through `guard_hooks_config`; a
 /// second registration in the capsule would run the guard or the hook twice.
+/// SubagentStart is the case that matters: each firing appends a starts.jsonl
+/// row, and two rows for one agent id break the exact-row join.
 #[test]
-fn every_kind_registers_the_relay_guard_and_stop_hook_exactly_once() {
+fn every_kind_registers_the_relay_guard_stop_and_subagent_start_hooks_exactly_once() {
     for kind in ALL_KINDS {
         let registered = hooks(&plain(kind));
         for (event, tail) in [
             ("PreToolUse", guard_command("loom-relay-guard")),
             ("Stop", "/loom-relay-stop.sh".to_string()),
+            ("SubagentStart", "/subagent-start.sh".to_string()),
         ] {
             let count = registered
                 .iter()

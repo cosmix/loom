@@ -7,7 +7,7 @@
 //!
 //! - BLOCK-A (the no-verify rule): the signal prefixes from `cache.rs`, the
 //!   subagent preamble `loom-hooks/_subagent-preamble.txt` that
-//!   `spawn-guard.sh` prepends to spawn prompts, and the stderr of
+//!   `subagent-start.sh` delivers to typed subagents, and the stderr of
 //!   `loom hook run subagent-verify-guard`.
 //! - BLOCK-B (the model playbook): `skills/loom-orchestration/SKILL.md`
 //!   (Rule 7) and `skills/loom-plan-writer/SKILL.md`.

@@ -220,12 +220,18 @@ fn capsule_hooks(inputs: &CapsuleInputs<'_>) -> Value {
     if kind != SessionType::Stage {
         drop_guard(&mut hooks, CONTROL_SUBAGENTS_GUARD);
     }
-    let events: &[HookEvent] = if completes_stages {
+    // SubagentStart comes with the global table above for every kind: a second
+    // registration would write a second starts.jsonl row per agent id.
+    let events: Vec<HookEvent> = if completes_stages {
         HookEvent::all()
+            .iter()
+            .copied()
+            .filter(|event| *event != HookEvent::SubagentStart)
+            .collect()
     } else {
-        &[HookEvent::PostToolUse]
+        vec![HookEvent::PostToolUse]
     };
-    for (event, rules) in session_event_rules(hooks_dir, events) {
+    for (event, rules) in session_event_rules(hooks_dir, &events) {
         if let Some(entries) = entry(&mut hooks, &event, json!([])).as_array_mut() {
             entries.extend(rules.into_iter().map(|rule| json!(rule)));
         }

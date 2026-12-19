@@ -23,7 +23,7 @@ use std::io;
 use std::path::PathBuf;
 
 use super::bounded_lines;
-use super::transcript_attachment::attachment_entry;
+use super::transcript_attachment::{attachment_entry, carries_rule5_preamble};
 use super::transcript_merge::merge_request;
 use super::transcript_types::{AttachmentEntry, SYNTHETIC_MODEL};
 
@@ -32,6 +32,12 @@ struct Scan {
     entries: Vec<Entry>,
     attachments: Vec<AttachmentEntry>,
     first_user_entry: Option<UserEntry>,
+    /// A hook additional-context attachment before the first model request
+    /// carried the Rule 5 preamble. Read before the `since` cutoff, like
+    /// `first_user_entry`.
+    rule5_preamble_in_hook_context: bool,
+    /// A model request (any time) has been seen.
+    seen_request: bool,
     project_path: Option<PathBuf>,
     diagnostics: TranscriptDiagnostics,
     had_prior_request: bool,
@@ -70,6 +76,7 @@ fn scan_lines(file: File, range: &super::time_range::TimeRange) -> io::Result<Sc
         if scan.first_user_entry.is_none() {
             scan.first_user_entry = first_user_entry_from(&value);
         }
+        scan.note_preamble_context(&value);
         capture_project_path(&mut scan.project_path, &value);
         capture_first_model(&mut scan.diagnostics.first_model, &value);
         scan.add_row(&value, ordinal, range);
@@ -78,6 +85,24 @@ fn scan_lines(file: File, range: &super::time_range::TimeRange) -> io::Result<Sc
 }
 
 impl Scan {
+    fn note_preamble_context(&mut self, value: &Value) {
+        if self.seen_request {
+            return;
+        }
+        match value.get("type").and_then(Value::as_str) {
+            Some("assistant")
+                if value.pointer("/message/model").and_then(Value::as_str)
+                    != Some(SYNTHETIC_MODEL) =>
+            {
+                self.seen_request = true;
+            }
+            Some("attachment") => {
+                self.rule5_preamble_in_hook_context |= carries_rule5_preamble(value)
+            }
+            _ => {}
+        }
+    }
+
     /// A row with no place in time may be context or a request that came before
     /// the first retained request, which then cannot be called the start. After
     /// that request it changes nothing about the start.
@@ -194,6 +219,7 @@ fn build_transcript(file: &super::discovery::DiscoveredFile, scan: Scan) -> Tran
         stage_id: None,
         loom_session_id: None,
         first_user_entry: scan.first_user_entry,
+        rule5_preamble_in_hook_context: scan.rule5_preamble_in_hook_context,
         entries: scan.entries,
         attachments: scan.attachments,
         diagnostics: scan.diagnostics,

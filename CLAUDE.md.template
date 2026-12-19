@@ -95,7 +95,7 @@ Commits follow Conventional Commits: `type(scope): description`, type `feat` `fi
 
 ### 5. SUBAGENT RESTRICTIONS
 
-Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`; fixes select `--criterion <n>`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. `loom-hooks/spawn-guard.sh` prepends `loom-hooks/_subagent-preamble.txt` to typed spawns that lack it; never paste it. Codex workers use their own preamble.
+Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`; fixes select `--criterion <n>`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex workers use their own preamble.
 
 ### 6. SUBAGENTS
 

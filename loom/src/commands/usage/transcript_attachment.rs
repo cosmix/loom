@@ -8,6 +8,10 @@ use serde_json::Value;
 
 use super::transcript_types::AttachmentEntry;
 
+/// Marker of the Rule 5 subagent preamble, which loom's SubagentStart hook
+/// injects as `additionalContext` instead of the prompt.
+pub(super) const RULE5_MARKER: &str = "SUBAGENT RESTRICTIONS";
+
 /// The attachment a row carries, placed after `requests_before` non-synthetic
 /// requests. The caller applies the `since` cutoff, so that count and the result
 /// stay in the same window.
@@ -25,6 +29,22 @@ pub(super) fn attachment_entry(value: &Value, requests_before: usize) -> Option<
         kind: kind.to_owned(),
         chars,
     })
+}
+
+/// Whether a row is hook additional context that renders the Rule 5 preamble.
+pub(super) fn carries_rule5_preamble(value: &Value) -> bool {
+    value.get("type").and_then(Value::as_str) == Some("attachment")
+        && value.pointer("/attachment/type").and_then(Value::as_str)
+            == Some("hook_additional_context")
+        && value
+            .get("rendered")
+            .and_then(Value::as_array)
+            .is_some_and(|rendered| {
+                rendered
+                    .iter()
+                    .filter_map(|item| item.get("content")?.as_str())
+                    .any(|content| content.contains(RULE5_MARKER))
+            })
 }
 
 fn rendered_chars(rendered: &[Value]) -> usize {

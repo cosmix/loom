@@ -45,6 +45,7 @@ pub(super) fn transcript(
         stage_id: None,
         loom_session_id: None,
         first_user_entry: prompt.map(user_entry),
+        rule5_preamble_in_hook_context: false,
         entries: models
             .iter()
             .map(|m| Entry::Assistant(Box::new(request(m))))

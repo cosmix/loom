@@ -54,7 +54,7 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          or unknown (`unspecified`) included. Suggestions never block.\n\n",
     );
     content.push_str(&format!(
-        "- Spawn a `loom-code-reviewer` BY AGENT TYPE, without `name` or model override, for the stage diff. \
+        "- Spawn a `loom-code-reviewer` BY AGENT TYPE, without `name`, for the stage diff, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. \
          The guard uses `models.code_reviewer_model` (opus by default) for the first round and \
          `models.code_reviewer_followup_model` (sonnet by default) for later rounds after a well-formed round. Only \
          that type is recorded: when it stops, a hook records the `loom-review` block from its \

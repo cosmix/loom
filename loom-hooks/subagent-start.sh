@@ -18,15 +18,22 @@
 # as subagent-stop.sh.
 #
 # Environment variables (set by loom worktree settings, PARENT session's own):
+#   LOOM_SESSION_TYPE   - stage, contract or knowledge for the ledger part
+#   LOOM_MAIN_AGENT_PID - must be a live ancestor of this hook
 #   LOOM_STAGE_ID    - The stage being executed
 #   LOOM_SESSION_ID  - The parent session ID
 #   LOOM_WORK_DIR    - Path to the state directory (.loom/work)
 #
 # Actions:
-#   Appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
+#   In every session, for a typed agent (not general-purpose, claude, Plan or
+#   codex:*), prints the Rule 5 preamble (_subagent-preamble.txt beside this
+#   script) as SubagentStart additionalContext. The hook sees no prompt, so a
+#   brief that already carries the preamble gets it twice.
+#   In a live stage, contract or knowledge session only, appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
 #   Captures a reviewer's start fingerprint (loom hook review-start)
 #   Records the rounds of reviewers with a dropped stop (loom hook review-sweep)
 #
+# Stdout is exactly one JSON object (the preamble) or nothing.
 # Must never block: every path below ends in `exit 0`, and every write is
 # best-effort so a failure here can never fail the subagent's start.
 
@@ -38,7 +45,46 @@ set -euo pipefail
 umask 077
 
 source "$(dirname "$0")/_common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
 
+INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
+AGENT_TYPE=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
+
+# emit_preamble - Print the preamble as additionalContext (Claude Code caps one
+# string at 10,000 characters; the file is far below). An unreadable or empty
+# file, or a failing jq, prints nothing.
+emit_preamble() {
+	local text
+	case "$AGENT_TYPE" in
+	"" | general-purpose | claude | Plan | codex:*) return 0 ;;
+	esac
+	text=$(cat -- "$(dirname "$0")/_subagent-preamble.txt" 2>/dev/null) || text=""
+	[[ -n "$text" ]] || return 0
+	jq -nc --arg ctx "$text" \
+		'{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext: $ctx}}' 2>/dev/null ||
+		loom_debug "subagent-start: preamble jq failed"
+	return 0
+}
+emit_preamble
+
+# This hook runs in every session, and the stage variables leak into plain ones
+# from a shell a prior loom run exported them into
+# (doc/loom/knowledge/mistakes/session-identity-env.md). The ledger part runs only
+# in a live Stage, Contract or Knowledge session (the kinds whose capsule
+# registered this event before the global table did): LOOM_SESSION_TYPE, set by
+# the launcher (wrapper.rs), excludes merge and adjudication, and
+# LOOM_MAIN_AGENT_PID must be a live ancestor (is_ancestor), as in spawn-guard.sh.
+case "${LOOM_SESSION_TYPE:-}" in
+stage | contract | knowledge) ;;
+*)
+	loom_debug "subagent-start: skipping - session kind '${LOOM_SESSION_TYPE:-}' keeps no ledger"
+	exit 0
+	;;
+esac
+if [[ -z "${LOOM_MAIN_AGENT_PID:-}" ]] || ! is_ancestor "$LOOM_MAIN_AGENT_PID"; then
+	loom_debug "subagent-start: skipping - no live loom main agent above this hook"
+	exit 0
+fi
 if [[ -z "${LOOM_WORK_DIR:-}" ]] || [[ -z "${LOOM_STAGE_ID:-}" ]] || \
 	[[ -z "${LOOM_SESSION_ID:-}" ]] || [[ ! -d "${LOOM_WORK_DIR}" ]]; then
 	loom_debug "subagent-start: skipping - not a loom session or work dir missing"
@@ -63,10 +109,6 @@ if ! command -v jq &>/dev/null; then
 	exit 0
 fi
 
-source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
-INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
-
-AGENT_TYPE=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
 AGENT_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null || true)
 PARENT_SESSION_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null || true)
 TRANSCRIPT_PATH=$(printf '%s' "$INPUT_JSON" | jq -r '.transcript_path // empty' 2>/dev/null || true)

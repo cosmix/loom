@@ -302,6 +302,10 @@ impl Fixture {
             let mut command = Command::new(program);
             command.current_dir(&self.root).stdin(Stdio::from(stdin));
             self.configure(&mut command, stage, session, now);
+            // subagent-start.sh keeps its ledger only for a live stage-kind session.
+            command
+                .env("LOOM_SESSION_TYPE", "stage")
+                .env("LOOM_MAIN_AGENT_PID", std::process::id().to_string());
             command.output()
         })
         .expect("run generated hook command")

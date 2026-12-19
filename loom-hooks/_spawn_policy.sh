@@ -3,17 +3,23 @@
 if [[ "${_LOOM_SPAWN_POLICY_LOADED:-}" == 1 ]]; then return 0; fi
 _LOOM_SPAWN_POLICY_LOADED=1
 
-# loom_reviewer_model_override - spawn-guard's loom-code-reviewer model pin.
-# loom-code-reviewer runs the operator-configured model and effort
-# ([models] code_reviewer_model / code_reviewer_effort), even over an explicit
-# caller MODEL_REQ: callers downgrade reviewers. On success sets the caller's
-# LOOM_SPAWN_MODEL, LOOM_SPAWN_EFFORT, LOOM_SPAWN_MODEL_SOURCE, LOOM_SPAWN_NEEDS_REWRITE, clears LOOM_SPAWN_WARN_ESCALATION and may
-# set LOOM_SPAWN_WARN_REVIEWER. A missing binary changes nothing; a failing or malformed
-# `loom hook reviewer-model` keeps the frontmatter model and sets
-# WARN_REVIEWER_FAIL, so a broken config.toml is visible to the operator.
+# loom_reviewer_model_override MODEL_REQ EFFORT_REQ - spawn-guard's loom-code-reviewer
+# model pin. loom-code-reviewer runs the operator-configured model and effort
+# ([models] code_reviewer_model / code_reviewer_effort). The call is never
+# rewritten (a plain, non-stage session in auto mode refused a rewritten Agent
+# call; stage sessions still get briefs appended through updatedInput): the
+# configured values are compared with the call's effective ones (the call's
+# model/effort, else the agent definition's) and a difference sets the caller's
+# LOOM_SPAWN_DENY to a refusal naming the exact values to re-issue with. A match sets
+# LOOM_SPAWN_MODEL, LOOM_SPAWN_EFFORT, LOOM_SPAWN_MODEL_SOURCE and clears
+# LOOM_SPAWN_WARN_ESCALATION. An empty configured effort is not compared. A missing
+# binary changes nothing; a failing or malformed `loom hook reviewer-model` sets
+# LOOM_SPAWN_WARN_REVIEWER and the call goes ahead unchanged, so a broken
+# config.toml is visible to the operator.
 loom_reviewer_model_override() {
-	local MODEL_REQ="$1"
+	local MODEL_REQ="$1" EFFORT_REQ="$2"
 	local bin="${LOOM_BIN:-loom}" line errfile err="" reason=""
+	local cfg_model cfg_effort have_model have_effort fix
 	command -v "$bin" &>/dev/null || return 0
 	errfile=$(mktemp "${TMPDIR:-/tmp}/loom-reviewer-model.XXXXXX" 2>/dev/null) || errfile=/dev/null
 	if ! line=$(loom_run_bounded 5 "$bin" hook reviewer-model 2>"$errfile"); then
@@ -21,22 +27,27 @@ loom_reviewer_model_override() {
 		# First stderr line, control characters stripped, capped at 200 chars.
 		err=$(head -n 1 "$errfile" 2>/dev/null | LC_ALL=C tr -d '\000-\037\177' | cut -c1-200) || err=""
 		reason="${err:+ (${err})}"
-	elif [[ "$line" =~ ^model=([a-z0-9.-]+)\ effort=([a-z]+)$ ]]; then
+	elif [[ "$line" =~ ^model=([a-z0-9.-]+)\ effort=([a-z]*)$ ]]; then
 		[[ "$errfile" == /dev/null ]] || rm -f "$errfile"
-		if [[ -n "$MODEL_REQ" && "$MODEL_REQ" != "${BASH_REMATCH[1]}" ]]; then
-			LOOM_SPAWN_WARN_REVIEWER="loom-code-reviewer runs the configured model ${BASH_REMATCH[1]}/${BASH_REMATCH[2]} (models.code_reviewer_model); the requested '${MODEL_REQ}' was replaced"
+		cfg_model="${BASH_REMATCH[1]}" cfg_effort="${BASH_REMATCH[2]}"
+		have_model="${MODEL_REQ:-${LOOM_SPAWN_MODEL:-}}"
+		have_effort="${EFFORT_REQ:-$(resolve_defined_effort loom-code-reviewer || true)}"
+		if [[ "$have_model" != "$cfg_model" || (-n "$cfg_effort" && "$have_effort" != "$cfg_effort") ]]; then
+			fix="model: ${cfg_model}"
+			if [[ -n "$cfg_effort" ]]; then fix="${fix} and effort: ${cfg_effort}"; fi
+			LOOM_SPAWN_DENY="loom-code-reviewer runs on model ${cfg_model}${cfg_effort:+ at effort ${cfg_effort}} for this round (models.code_reviewer_* config); re-issue the spawn with ${fix}."
+			return 0
 		fi
-		LOOM_SPAWN_MODEL="${BASH_REMATCH[1]}"
-		LOOM_SPAWN_EFFORT="${BASH_REMATCH[2]}"
+		LOOM_SPAWN_MODEL="$cfg_model"
+		LOOM_SPAWN_EFFORT="$cfg_effort"
 		LOOM_SPAWN_MODEL_SOURCE="config"
-		LOOM_SPAWN_NEEDS_REWRITE=1
 		LOOM_SPAWN_WARN_ESCALATION=""
 		return 0
 	else
 		loom_debug "spawn-guard: reviewer-model malformed output"
 	fi
 	[[ "$errfile" == /dev/null ]] || rm -f "$errfile"
-	LOOM_SPAWN_WARN_REVIEWER="loom hook reviewer-model failed${reason}; loom-code-reviewer runs its frontmatter model. Check models.code_reviewer_model in ~/.loom/config.toml / .loom/work/config.toml"
+	LOOM_SPAWN_WARN_REVIEWER="loom hook reviewer-model failed${reason}; loom-code-reviewer runs the model the call names, else its frontmatter model. Check models.code_reviewer_model in ~/.loom/config.toml / .loom/work/config.toml"
 }
 
 # _loom_brief_json ENVELOPE MARKER - validates a `loom hook worker-brief` or

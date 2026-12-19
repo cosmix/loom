@@ -4,6 +4,10 @@ set -euo pipefail
 # A loom session exports these, and either one would bypass the stub loom below.
 unset LOOM_HOOK_PATH LOOM_BIN
 
+# A live loom stage session: the kind the launcher exports, and this shell as the
+# main agent every hook below descends from.
+export LOOM_SESSION_TYPE=stage LOOM_MAIN_AGENT_PID=$$
+
 HOOK="$(dirname "$0")/../subagent-start.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -38,8 +42,12 @@ OUTPUT=$(printf '%s' "$INPUT" |
 		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" \
 		bash "$HOOK" 2>&1)
 
-if [[ -n "$OUTPUT" ]]; then
-	echo "FAIL: SubagentStart is not silent when the review sweep fails: $OUTPUT"
+# A failing sweep reaches no output: stdout is the preamble object alone.
+PREAMBLE_FILE="$(dirname "$HOOK")/_subagent-preamble.txt"
+if ! printf '%s' "$OUTPUT" | jq -e --rawfile pre "$PREAMBLE_FILE" '
+    . == {hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext: ($pre | rtrimstr("\n"))}}
+' >/dev/null; then
+	echo "FAIL: a stage SubagentStart must print the preamble object alone: $OUTPUT"
 	exit 1
 fi
 if [[ $(cat "$LOOM_CALLS.sweep-env" 2>/dev/null) != "$TMP/work stage-a parent-session" ]]; then
@@ -77,7 +85,7 @@ assert_no_worker_path() {
 		  transcript_path:$transcript,hook_event_name:"SubagentStart"}' |
 		env PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
 			LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" \
-			bash "$HOOK"
+			bash "$HOOK" >/dev/null
 	if ! jq -es --arg agent "$agent" '
 	    map(select(.agent_id == $agent)) | length == 1 and
 	    (.[0] | keys_unsorted == ["agent_id", "agent_type", "stage_id", "parent_session_id", "loom_session_id", "ts"])
@@ -99,7 +107,7 @@ REVIEW_EVENT=$(jq -nc --arg transcript "$PARENT_TRANSCRIPT" \
 printf '%s' "$REVIEW_EVENT" |
 	env PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
 		LOOM_REVIEW_INPUT="$REVIEW_INPUT_FILE" LOOM_WORK_DIR="$TMP/work" \
-		LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" bash "$HOOK"
+		LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" bash "$HOOK" >/dev/null
 # Start evidence is keyed on the exact invocation: the transcript in this
 # payload is the parent's, so it must not reach the delegate.
 if ! jq -e '. == {stage_id:"stage-a",session_id:"claude-parent-uuid",agent_id:"agent-1"}' \
@@ -118,7 +126,7 @@ rm -f "$REVIEW_INPUT_FILE"
 printf '%s' '{"agent_id":"agent-3","agent_type":"loom-code-reviewer","session_id":"claude-parent-uuid"}' |
 	env PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
 		LOOM_REVIEW_INPUT="$REVIEW_INPUT_FILE" LOOM_WORK_DIR="$TMP/work" \
-		LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" bash "$HOOK"
+		LOOM_STAGE_ID="stage-a" LOOM_SESSION_ID="parent-session" bash "$HOOK" >/dev/null
 if [[ ! -s "$REVIEW_INPUT_FILE" ]]; then
 	echo "FAIL: reviewer start capture must not depend on transcript_path"
 	exit 1
@@ -133,7 +141,7 @@ INPUT_NO_PARENT='{"agent_id":"agent-2","agent_type":"loom-software-engineer"}'
 printf '%s' "$INPUT_NO_PARENT" |
 	env PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
 		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="stage-c" LOOM_SESSION_ID="loom-session" \
-		bash "$HOOK"
+		bash "$HOOK" >/dev/null
 if [[ -e "$TMP/work/subagents/stage-c/starts.jsonl" ]]; then
 	echo "FAIL: SubagentStart row was written without the Claude parent UUID"
 	exit 1
@@ -142,7 +150,7 @@ fi
 # Missing parent identity must fail open without creating an unscoped row.
 printf '%s' "$INPUT" |
 	env -u LOOM_SESSION_ID PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
-		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="stage-b" bash "$HOOK"
+		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="stage-b" bash "$HOOK" >/dev/null
 if [[ -e "$TMP/work/subagents/stage-b/starts.jsonl" ]]; then
 	echo "FAIL: unscoped SubagentStart row was written without LOOM_SESSION_ID"
 	exit 1
@@ -150,6 +158,70 @@ fi
 
 if [[ $(grep -c '^hook review-sweep$' "$LOOM_CALLS") != "$SWEEPS" ]]; then
 	echo "FAIL: SubagentStart ran the review sweep without a parent session or LOOM_SESSION_ID"
+	exit 1
+fi
+
+# The ledger part needs a live loom session of a stage-like kind. Inherited
+# variables without a live ancestor, and a merge or adjudication session, write no
+# row and run no sweep, yet each still prints the preamble.
+SWEEPS=$(grep -c '^hook review-sweep$' "$LOOM_CALLS")
+assert_no_ledger() {
+	local label="$1" stage="$2"
+	shift 2
+	OUT=$(jq -nc '{agent_id:"agent-n",agent_type:"loom-software-engineer",session_id:"claude-parent-uuid"}' |
+		env "$@" PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
+			LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID="$stage" LOOM_SESSION_ID="parent-session" \
+			bash "$HOOK")
+	if ! printf '%s' "$OUT" | jq -e '.hookSpecificOutput.hookEventName == "SubagentStart"' >/dev/null; then
+		echo "FAIL: $label printed no preamble: $OUT"
+		exit 1
+	fi
+	if [[ -e "$TMP/work/subagents/$stage/starts.jsonl" ]]; then
+		echo "FAIL: $label wrote a starts.jsonl row"
+		exit 1
+	fi
+}
+assert_no_ledger "inherited variables without a live ancestor" stage-d LOOM_MAIN_AGENT_PID=999999999
+assert_no_ledger "inherited variables with no main agent pid" stage-e -u LOOM_MAIN_AGENT_PID
+assert_no_ledger "a merge session" stage-f LOOM_SESSION_TYPE=merge
+assert_no_ledger "an adjudication session" stage-g LOOM_SESSION_TYPE=adjudication
+assert_no_ledger "a session with no kind" stage-h -u LOOM_SESSION_TYPE
+if [[ $(grep -c '^hook review-sweep$' "$LOOM_CALLS") != "$SWEEPS" ]]; then
+	echo "FAIL: a non-ledger session ran the review sweep"
+	exit 1
+fi
+
+# The preamble reaches a typed agent in a plain session (no stage environment)
+# and none of the agent types the guard used to skip.
+plain_start() {
+	jq -nc --arg t "$1" '{agent_id:"agent-p",agent_type:$t,session_id:"claude-parent-uuid"}' |
+		env -i PATH="$TMP/bin:/usr/bin:/bin" bash "$HOOK"
+}
+OUT=$(plain_start loom-software-engineer)
+if ! printf '%s' "$OUT" | jq -e '
+    .hookSpecificOutput.hookEventName == "SubagentStart" and
+    (.hookSpecificOutput.additionalContext | startswith("CLAUDE.md is already in your context"))
+' >/dev/null; then
+	echo "FAIL: a plain session's typed SubagentStart did not get the preamble: $OUT"
+	exit 1
+fi
+OUT=$(plain_start Explore)
+[[ -n "$OUT" ]] || { echo "FAIL: a built-in typed agent got no preamble"; exit 1; }
+for skipped in codex:rescue general-purpose claude Plan ""; do
+	OUT=$(plain_start "$skipped")
+	if [[ -n "$OUT" ]]; then
+		echo "FAIL: agent type '$skipped' must get no preamble: $OUT"
+		exit 1
+	fi
+done
+
+# An unreadable preamble prints nothing and the hook still exits 0.
+mkdir -p "$TMP/nopre"
+cp "$(dirname "$HOOK")"/*.sh "$TMP/nopre/"
+OUT=$(jq -nc '{agent_id:"agent-q",agent_type:"loom-software-engineer",session_id:"claude-parent-uuid"}' |
+	env -i PATH="$TMP/bin:/usr/bin:/bin" bash "$TMP/nopre/subagent-start.sh")
+if [[ -n "$OUT" ]]; then
+	echo "FAIL: a missing preamble file must print nothing: $OUT"
 	exit 1
 fi
 

@@ -23,6 +23,7 @@ fn synthetic_row_following_a_large_residency_request_is_not_a_rewrite() {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: None,
+        rule5_preamble_in_hook_context: false,
         entries: vec![
             Entry::Assistant(Box::new(previous)),
             Entry::Assistant(Box::new(current)),

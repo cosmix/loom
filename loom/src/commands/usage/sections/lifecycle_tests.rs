@@ -40,6 +40,7 @@ fn subagent(prompt: &str, in_window_requests: usize) -> Transcript {
         stage_id: None,
         loom_session_id: None,
         first_user_entry: Some(user_entry(prompt)),
+        rule5_preamble_in_hook_context: false,
         entries: (0..in_window_requests)
             .map(|_| Entry::Assistant(Box::new(request())))
             .collect(),
@@ -150,4 +151,28 @@ fn main_orientation_alone_counts_as_lifecycle_data() {
 #[test]
 fn an_empty_lifecycle_has_no_data() {
     assert!(!has_data(&build(&[])));
+}
+
+fn class_of(transcript: Transcript) -> String {
+    let distribution = class_distribution(&[&transcript]);
+    assert_eq!(distribution.len(), 1);
+    distribution[0].class.clone()
+}
+
+#[test]
+fn a_preamble_in_pre_request_hook_context_is_classed_rule_5() {
+    let mut transcript = subagent("do the task", 1);
+    transcript.rule5_preamble_in_hook_context = true;
+    assert_eq!(class_of(transcript), "rule-5 preamble");
+}
+
+#[test]
+fn without_the_hook_context_flag_the_class_is_none() {
+    assert_eq!(class_of(subagent("do the task", 1)), "none");
+}
+
+#[test]
+fn a_preamble_in_the_prompt_still_counts_without_the_flag() {
+    let transcript = subagent("SUBAGENT RESTRICTIONS ... do the task", 1);
+    assert_eq!(class_of(transcript), "rule-5 preamble");
 }

@@ -18,6 +18,87 @@ use crate::fs::permissions::is_loom_guard_command;
 const INSTALL_SH: &str = include_str!("../../../../../install.sh");
 
 #[test]
+fn global_hook_registrations_hold_the_subagent_start_command_configure_writes() {
+    let mut settings = serde_json::Map::new();
+    crate::fs::permissions::configure_loom_hooks(&mut settings).unwrap();
+    let written = settings["hooks"]["SubagentStart"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let registrations = crate::fs::permissions::global_hook_registrations();
+
+    assert!(!registrations.is_empty());
+    assert!(
+        registrations.contains(&(
+            "SubagentStart".to_string(),
+            "subagent-start.sh".to_string(),
+            written
+        )),
+        "{registrations:?}"
+    );
+    assert!(registrations
+        .iter()
+        .all(|(_, _, command)| !is_loom_guard_command(command)));
+}
+
+/// Only script handlers are registrations: a guard command (`loom hook run
+/// <name>`) names no script, and the exact (event, script) set pins which
+/// events carry script handlers.
+#[test]
+fn global_hook_registrations_list_exactly_the_script_handlers() {
+    let registrations = crate::fs::permissions::global_hook_registrations();
+
+    assert!(
+        registrations
+            .iter()
+            .all(|(_, _, command)| !command.contains(" hook run ")),
+        "{registrations:?}"
+    );
+    let pairs: BTreeSet<(&str, &str)> = registrations
+        .iter()
+        .map(|(event, script, _)| (event.as_str(), script.as_str()))
+        .collect();
+    let expected: BTreeSet<(&str, &str)> = [
+        ("PreToolUse", "ask-user-pre.sh"),
+        ("PreToolUse", "worktree-file-guard.sh"),
+        ("PreToolUse", "plans-path-guard.sh"),
+        ("PreToolUse", "credential-guard.sh"),
+        ("PreToolUse", "no-preexisting-failures.sh"),
+        ("PreToolUse", "spawn-guard.sh"),
+        ("PreToolUse", "read-guard.sh"),
+        ("PreToolUse", "stage-terminal-guard.sh"),
+        ("PostToolUse", "ask-user-post.sh"),
+        ("Stop", "loom-relay-stop.sh"),
+        ("UserPromptSubmit", "skill-trigger.sh"),
+        ("UserPromptSubmit", "user-prompt-context.sh"),
+        ("SessionStart", "knowledge-orient.sh"),
+        ("SubagentStart", "subagent-start.sh"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(pairs, expected);
+}
+
+/// A hooks directory with a space is shell-quoted into one word; the script
+/// name must come from that word, not from its last whitespace-split piece.
+#[test]
+fn global_hook_registrations_name_the_script_of_a_quoted_command() {
+    let registrations =
+        crate::fs::permissions::global_hook_registrations_for("/home/a b/.claude/hooks/loom");
+
+    let quoted = "'/home/a b/.claude/hooks/loom/subagent-start.sh'";
+    assert!(
+        registrations.contains(&(
+            "SubagentStart".to_string(),
+            "subagent-start.sh".to_string(),
+            quoted.to_string()
+        )),
+        "{registrations:?}"
+    );
+}
+
+#[test]
 fn teammate_idle_hook_is_embedded() {
     assert!(LOOM_HOOKS.contains(&("teammate-idle.sh", HOOK_TEAMMATE_IDLE)));
 }

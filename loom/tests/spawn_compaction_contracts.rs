@@ -13,7 +13,7 @@ use loom::context::delivery::{
 use loom::context::local_overlay::local_overlay_key;
 use loom::fs::permissions::constants::{
     HOOK_BOUNDED, HOOK_COMMON, HOOK_KNOWLEDGE_ORIENT, HOOK_READ_DISCIPLINE, HOOK_READ_LEDGER,
-    HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE,
+    HOOK_SPAWN_GUARD,
 };
 use loom::process::sandbox_probe::skip_without_process_tree;
 use serde_json::{json, Value};
@@ -89,7 +89,6 @@ fn install_spawn_guard() -> (TempDir, PathBuf) {
             ),
             ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
             ("_read_ledger.sh", HOOK_READ_LEDGER),
-            ("_subagent-preamble.txt", HOOK_SUBAGENT_PREAMBLE),
             ("spawn-guard.sh", HOOK_SPAWN_GUARD),
             ("bin/loom", STUB),
         ],

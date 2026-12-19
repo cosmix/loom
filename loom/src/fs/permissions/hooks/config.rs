@@ -45,6 +45,9 @@ pub(in crate::fs::permissions) fn build_with(hooks_dir: &str, loom_bin: &Path) -
             script_hook(hooks_dir, "*", "user-prompt-context.sh"),
         ],
         "SessionStart": [script_hook(hooks_dir, "*", "knowledge-orient.sh")],
+        // Delivers the subagent preamble in every session; a stage capsule takes it
+        // from this table and does not register the event again (capsule_hooks).
+        "SubagentStart": [script_hook(hooks_dir, "*", "subagent-start.sh")],
     })
 }
 

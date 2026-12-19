@@ -197,44 +197,76 @@ fn state_subpath(path: &str) -> Option<String> {
 }
 
 /// Remove the session `HookEvent` registrations: `hooks.<Event>` entries that
-/// run only that event's loom script. An event array they empty goes too.
+/// run only that event's loom script. An event array they empty goes too. A
+/// registration the global table makes (`global_hook_registrations`) is current,
+/// not stale, and stays; a second entry running the same script for that event
+/// in another spelling is stale, since Claude Code would run the hook twice.
 fn strip_session_hooks(settings: &mut Map<String, Value>) -> Vec<String> {
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return Vec::new();
     };
     let mut removed = Vec::new();
+    let global = crate::fs::permissions::global_hook_registrations();
     for event in HookEvent::all() {
         let (name, script) = (event.to_string(), event.script_name());
+        let canonical = global
+            .iter()
+            .find(|(e, s, _)| *e == name && s == script)
+            .map(|(_, _, command)| command.as_str());
         let Some(entries) = hooks.get_mut(&name).and_then(Value::as_array_mut) else {
             continue;
         };
-        let (session, kept): (Vec<Value>, Vec<Value>) = std::mem::take(entries)
+        let mut stale = 0;
+        let before = entries.len();
+        *entries = std::mem::take(entries)
             .into_iter()
-            .partition(|entry| runs_only(entry, script));
-        *entries = kept;
-        removed.extend(session.iter().map(|_| format!("{name}:{script}")));
-        if !session.is_empty() && entries.is_empty() {
+            .filter_map(|entry| keep_entry(entry, script, canonical, &mut stale))
+            .collect();
+        removed.extend((0..stale).map(|_| format!("{name}:{script}")));
+        if before > 0 && entries.is_empty() && stale > 0 {
             hooks.remove(&name);
         }
     }
     removed
 }
 
+/// What stays of a hook entry for `script`: an entry running other things stays
+/// whole; one running only `script` keeps just the `canonical` command (none
+/// without one), and is dropped when none is left. Counts the entry in
+/// `stale` when anything was removed.
+pub(super) fn keep_entry(
+    mut entry: Value,
+    script: &str,
+    canonical: Option<&str>,
+    stale: &mut usize,
+) -> Option<Value> {
+    if !runs_only(&entry, script) {
+        return Some(entry);
+    }
+    let hooks = entry.get_mut("hooks").and_then(Value::as_array_mut)?;
+    let total = hooks.len();
+    hooks.retain(|hook| {
+        canonical.is_some_and(|c| hook.get("command").and_then(Value::as_str) == Some(c))
+    });
+    if hooks.len() == total {
+        return Some(entry);
+    }
+    *stale += 1;
+    (!hooks.is_empty()).then_some(entry)
+}
+
 /// Whether every command of a hook entry runs `script`.
 fn runs_only(entry: &Value, script: &str) -> bool {
-    let commands: Vec<&str> = entry
-        .get("hooks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|hook| hook.get("command").and_then(Value::as_str))
-        .collect();
-    !commands.is_empty()
-        && commands.iter().all(|command| {
-            let path = command.split_whitespace().last().unwrap_or_default();
-            Path::new(path)
-                .file_name()
-                .is_some_and(|name| name == script)
+    let Some(hooks) = entry.get("hooks").and_then(Value::as_array) else {
+        return false;
+    };
+    // A handler without a string command (a prompt or agent handler, a
+    // malformed one) is the user's own: the entry is not only this script.
+    !hooks.is_empty()
+        && hooks.iter().all(|hook| {
+            hook.get("command")
+                .and_then(Value::as_str)
+                .is_some_and(|command| crate::fs::permissions::script_name(command) == script)
         })
 }
 
