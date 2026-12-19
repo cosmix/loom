@@ -88,18 +88,31 @@ function seedSummary(h) {
   writeFileSync(file, summary);
 }
 
+/** Selects the passage and opens its comment box. A re-render of the document can drop the
+ * selection before the toolbar reads it, so the selection is made again until the button shows. */
+async function commentOnPassage(commenter) {
+  const comment = button(toolbar(commenter), "Comment");
+  await until("the selection toolbar offers Comment", async () => {
+    await text(renderedDocument(commenter), PASSAGE).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    return comment.waitFor({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    );
+  });
+  await comment.click();
+}
+
 async function startPassageComment(commenter, writer) {
   await openCount(writer, 0).click();
   // No threads at all: the empty state's figure and title, then how a thread starts.
   await panel(writer).getByRole("status").filter({ hasText: "No comments yet." }).waitFor();
-  await text(renderedDocument(commenter), PASSAGE).evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const selection = document.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  await button(toolbar(commenter), "Comment").click();
+  await commentOnPassage(commenter);
   await panel(commenter).getByRole("textbox", { name: "Comment on passage" }).fill(FIRST_COMMENT);
   const elapsed = await measureArrival(
     "New passage comment",
