@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import { Dock } from "@/plan/dock";
+import { snapshotAtom } from "@/plan/chat/model";
 import { selectRoomAtom } from "@/plan/chat/room-model";
 import { screenAtom } from "@/plan/chat/screen";
 import { treeAtom } from "@/plan/files/atoms";
@@ -113,12 +114,27 @@ it("shows the real transcript, composer, Taking shape and an unconfirmed proposa
   expect(within(panel).getByText("Finding plans takes too long.")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Proposal" })).toBeTruthy();
   expect(screen.getByText(/^Nothing is written yet\./).textContent).toContain(
-    "'Write the vision' confirms the name and creates the vision with the open questions in it.",
+    "'Write the vision' confirms the name and creates the vision.",
   );
   expect(
     screen.getByRole("button", { name: "Write the vision" }).hasAttribute("aria-disabled"),
   ).toBe(false);
   expect(screen.queryByText("Waiting for you")).toBeNull();
+});
+
+it("keeps the conversation once Write the vision gives the kickoff its feature", () => {
+  const { store } = mount({ current: session, view: kickoff, search: LIVE, screenSync: true });
+  expect(conversation()).toBeTruthy();
+  // The server records the confirmed name as the session's owner.
+  act(() =>
+    store.set(snapshotAtom, {
+      session: { ...session, feature: "planner-search" },
+      turns: [],
+      queue: [],
+    }),
+  );
+  expect(conversation()).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Opening the conversation" })).toBeNull();
 });
 
 it("offers no control to rename the work or change its size in Taking shape", () => {

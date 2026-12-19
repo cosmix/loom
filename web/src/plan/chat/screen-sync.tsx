@@ -5,17 +5,35 @@ import { useInRouterContext, useLocation } from "react-router";
 import { checklistAtom, standaloneAtom } from "@/plan/state/atoms";
 import { bindAttachedSession } from "./context-attach";
 import { offerErrorAtom } from "./offer-error";
-import { selectRoomAtom } from "./room-model";
-import { screenAtom } from "./screen";
+import type { ChatSnapshot } from "@/plan/api/schema-chat";
+import { selectRoomAtom, sessionSnapshotsAtom } from "./room-model";
+import { screenAtom, type Screen } from "./screen";
 import { screenOfPath, tabFeatureAtom } from "./session-home";
 import { contextDismissedAtom, viewedDocumentAtom, viewedOfPath } from "./viewed-document";
 
+/**
+ * `/new?session=<id>` shows that kickoff. Confirming its name makes the feature or plan its owner
+ * (`record_owner` on the server), so the screen follows the owner: the screen's chat keeps only
+ * sessions this screen owns, and would otherwise drop the kickoff the page is showing.
+ */
+function kickoffScreen(
+  pathname: string,
+  search: string,
+  snapshots: ReadonlyMap<string, ChatSnapshot>,
+): Screen | null {
+  if (pathname !== "/new") return null;
+  const id = new URLSearchParams(search).get("session");
+  const session = id === null ? undefined : snapshots.get(id)?.session;
+  return session ? { feature: session.feature, plan: session.plan } : null;
+}
+
 function RoutedScreen(): null {
   const store = useStore();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const checklist = useAtomValue(checklistAtom);
   const standalone = useAtomValue(standaloneAtom);
-  const { feature, plan } = screenOfPath(pathname);
+  const snapshots = useAtomValue(sessionSnapshotsAtom);
+  const { feature, plan } = kickoffScreen(pathname, search, snapshots) ?? screenOfPath(pathname);
   const routeFeature = pathname.startsWith("/f/") ? feature : null;
   const viewed = useMemo(
     () => viewedOfPath(pathname, checklist, standalone),

@@ -10,6 +10,7 @@ import { checklistViewSchema, type ChecklistView } from "@/plan/api/schema";
 import { sessionViewSchema, type SessionView } from "@/plan/api/schema-chat";
 import type { KickoffView } from "@/plan/api/schema-kickoff";
 import { snapshotAtom } from "@/plan/chat/model";
+import { ScreenSync } from "@/plan/chat/screen-sync";
 import { storeFor } from "@/plan/chat/panel-test-kit";
 import { resetKickoffLanding } from "@/plan/new/kickoff-landing";
 import { KickoffRoute } from "@/plan/new/kickoff-route";
@@ -98,6 +99,7 @@ export function mount({
   state = null,
   search = "",
   checklists = [],
+  screenSync = false,
 }: {
   current?: SessionView | null;
   view?: KickoffView | null;
@@ -105,6 +107,8 @@ export function mount({
   state?: Record<string, unknown> | null;
   search?: string;
   checklists?: ChecklistView[];
+  /** Mount the app's `ScreenSync` beside the route, so the screen's chat follows the route. */
+  screenSync?: boolean;
 } = {}) {
   const store = storeFor();
   const socket = chatSocket();
@@ -113,7 +117,15 @@ export function mount({
   store.set(kickoffAtom, view);
   store.set(kickoffSessionAtom, tab);
   store.set(projectAtom, { checklists, standalone: [], moves: [] });
-  const router = createMemoryRouter([{ path: "*", element: <KickoffRoute /> }], {
+  const element = screenSync ? (
+    <>
+      <ScreenSync />
+      <KickoffRoute />
+    </>
+  ) : (
+    <KickoffRoute />
+  );
+  const router = createMemoryRouter([{ path: "*", element }], {
     initialEntries: [{ pathname: "/new", search, state }],
   });
   const navigate = vi.spyOn(router, "navigate");
