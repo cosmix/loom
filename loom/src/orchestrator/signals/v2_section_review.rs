@@ -74,7 +74,7 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          list its files in the reviewer brief and the reviewer echoes them as `scope:` in its \
          `loom-review` block. A scoped round never satisfies the gate and never ends the window \
          for the one `loom check`; the final round is unscoped and covers the whole change.\n\
-         - The spawn guard appends a `loom-reviewer-brief` section to every reviewer brief: this stage's \
+         - Loom's SubagentStart hook gives every reviewer a `loom-reviewer-brief` section: this stage's \
          current test-integrity events with their lost assertion statements and, in integration-verify, \
          the files the plan changed, the plan's briefs directory and every `consumer_deferred`. Do not \
          paste them. A reviewer reports a finding for each lost guard that no equal or stronger check \

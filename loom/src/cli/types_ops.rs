@@ -317,8 +317,8 @@ pub enum HookCommands {
     #[command(hide = true)]
     ReviewerModel,
 
-    /// Print the test-integrity brief for a `loom-code-reviewer` spawn (spawn
-    /// guard helper).
+    /// Print the test-integrity brief for a starting `loom-code-reviewer`
+    /// (SubagentStart hook helper).
     #[command(hide = true)]
     ReviewerBrief,
 

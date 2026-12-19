@@ -1,8 +1,8 @@
 //! `loom hook reviewer-brief`: the stage's current test-integrity events, with
-//! each lost assertion statement, as the brief the spawn guard appends to a
-//! `loom-code-reviewer` spawn. An integration-verify stage also gets the
+//! each lost assertion statement, as the brief `subagent-start.sh` hands a
+//! `loom-code-reviewer` as SubagentStart context. An integration-verify stage also gets the
 //! plan-wide change; any other stage gets the files its worktree changed, with
-//! outline rows. Every failure prints `{}`; the guard then adds nothing.
+//! outline rows. Every failure prints `{}`; the hook then adds nothing.
 
 use anyhow::Result;
 use serde::Serialize;
@@ -11,9 +11,10 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use self::changes::ChangedFiles;
-use super::reviewer_brief_plan::{clean, render_integration, IntegrationContext};
+use super::reviewer_brief_plan::{clean, integration_head, render_integration, IntegrationContext};
 use crate::context::hook_target::non_empty_env;
 use crate::context::render::fence_for;
+use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
 use crate::fs::work_dir::WorkDir;
 use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::stage::{Stage, StageType};
@@ -25,8 +26,16 @@ const MAX_STATEMENT_BYTES: usize = 400;
 const MAX_STATEMENTS_PER_EVENT: usize = 25;
 const MAX_ID_BYTES: usize = 300;
 const MAX_REASON_BYTES: usize = 300;
-/// Cap on the brief body.
-const MAX_BRIEF_BYTES: usize = 16 * 1024;
+/// Claude Code's cap on one SubagentStart `additionalContext`, in characters; a
+/// byte count is never smaller. `subagent-start.sh` holds the same value as
+/// `CONTEXT_MAX_BYTES` (pinned by `reviewer_brief_budget_tests.rs`).
+pub(super) const HOOK_CONTEXT_MAX_BYTES: usize = 10_000;
+/// Cap on the whole brief, integration section included: the room the start
+/// context leaves after the Rule 5 preamble and its blank-line separator. A
+/// `loom-code-reviewer` gets no worker brief, so this brief has all of it;
+/// `subagent-start.sh` (`fit_brief`) still cuts at a line boundary whatever
+/// overflows.
+pub(super) const MAX_BRIEF_BYTES: usize = HOOK_CONTEXT_MAX_BYTES - HOOK_SUBAGENT_PREAMBLE.len() - 2;
 /// Room kept for the line announcing omitted events.
 const OMISSION_RESERVE: usize = 256;
 const MARKER_PREFIX: &str = "<!-- loom-";
@@ -132,11 +141,12 @@ fn integration_context(
     IntegrationContext::collect(work_dir, worktree, target, stages, &stage.id)
 }
 
-/// The brief text, or `None` when there is nothing to say (no event, no
-/// changed file and not an integration-verify stage) or a line other than the
-/// first would read as a loom marker, or every section rendered empty. The integration section is appended last
-/// and its size is reserved first, so the cap drops events, never that section.
-/// The changed files take what the events leave, so the cap drops them first.
+/// The brief text, within `MAX_BRIEF_BYTES`, or `None` when there is nothing to
+/// say (no event, no changed file and not an integration-verify stage), a line
+/// other than the first would read as a loom marker, or every section rendered
+/// empty. The integration section's fixed part (`integration_head`) is reserved
+/// first, so the cap drops events, never that part; the changed files, of this
+/// stage or of the plan, take what the events leave and are cut first.
 fn render(
     nonce: &str,
     stage_id: &str,
@@ -148,8 +158,8 @@ fn render(
     if events.is_empty() && integration.is_none() && changed.is_none() {
         return None;
     }
-    let integration_text = integration.map(render_integration);
-    let reserved = integration_text.as_ref().map_or(0, String::len) + OMISSION_RESERVE;
+    let reserved =
+        integration.map_or(0, |context| integration_head(context).len()) + OMISSION_RESERVE;
     let mut body = format!("{MARKER_PREFIX}reviewer-brief nonce={nonce} -->\n");
     let header_len = body.len();
     if !events.is_empty() {
@@ -167,8 +177,11 @@ fn render(
             MAX_BRIEF_BYTES.saturating_sub(body.len()),
         ));
     }
-    if let Some(text) = integration_text {
-        body.push_str(&text);
+    if let Some(context) = integration {
+        body.push_str(&render_integration(
+            context,
+            MAX_BRIEF_BYTES.saturating_sub(body.len()),
+        ));
     }
     // A changed-files section that rendered empty (no room, or a forged path)
     // leaves only the marker line, which is no brief.

@@ -1,5 +1,5 @@
 use super::super::reviewer_brief_plan::{
-    plan_changed_files, render_integration, IntegrationContext, PlanChange,
+    integration_head, plan_changed_files, render_integration, IntegrationContext, PlanChange,
 };
 use super::*;
 use crate::models::stage::StageStatus;
@@ -198,13 +198,13 @@ fn file_list_is_bounded_and_deferred_stages_are_listed() {
         missing: vec!["stage-c".to_string()],
     });
     ctx.deferred = vec![("stage-b".to_string(), "later\nplan".to_string())];
-    let text = render_integration(&ctx);
+    let text = render_integration(&ctx, MAX_BRIEF_BYTES);
     assert!(text.contains("Files the plan changed (300):\n  - src/file_000.rs\n"));
-    assert!(text.contains("  - ... 100 more\n"));
+    assert!(text.contains("  - ... 100 more not listed, by directory: src (100)\n"));
     assert!(text.contains("- Stages not found in the target's history: stage-c\n"));
     assert!(text.contains("(consumer_deferred):\n  - stage-b: later plan\n"));
     ctx.changed = Err("no stage of this plan has completed".to_string());
-    assert!(render_integration(&ctx)
+    assert!(render_integration(&ctx, MAX_BRIEF_BYTES)
         .contains("- Files the plan changed: unavailable (no stage of this plan has completed)\n"));
 }
 
@@ -215,7 +215,7 @@ fn missing_stage_list_is_bounded_with_a_remainder() {
         files: vec!["src/a.rs".to_string()],
         missing: (0..80).map(|i| format!("stage-{i:03}")).collect(),
     });
-    let text = render_integration(&ctx);
+    let text = render_integration(&ctx, MAX_BRIEF_BYTES);
     let line = text
         .lines()
         .find(|line| line.starts_with("- Stages not found"))

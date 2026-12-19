@@ -226,7 +226,9 @@ fn review_gate_names_the_reviewer_brief_section() {
     for stage_type in [StageType::Standard, StageType::IntegrationVerify] {
         let content = render(&v2_stage_of(stage_type), temp.path());
         assert!(
-            content.contains("appends a `loom-reviewer-brief` section to every reviewer brief"),
+            content.contains(
+                "SubagentStart hook gives every reviewer a `loom-reviewer-brief` section"
+            ),
             "{stage_type:?} lacks the reviewer-brief bullet"
         );
         assert!(content.contains("Do not paste them."), "{stage_type:?}");

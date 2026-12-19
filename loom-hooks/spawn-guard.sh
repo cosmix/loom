@@ -2,12 +2,10 @@
 # spawn-guard.sh - PreToolUse hook (matchers: Task, Agent) that makes subagent
 # model selection visible and explicit.
 #
-# A plain (non-stage) Claude Code session in auto permission mode refused Agent
-# calls whose input a PreToolUse hook had rewritten, so plain sessions get no
-# rewrite. Stage sessions still append the reviewer and worker briefs through
-# updatedInput (item 5); that is a known follow-up should the refusal reach them.
-# Everything else is a deny, a warning or a ledger row. The Rule 5 preamble
-# reaches typed subagents through subagent-start.sh.
+# Claude Code's auto permission mode refused Agent calls whose input a
+# PreToolUse hook had rewritten, so this hook never rewrites a call: it denies,
+# warns, hands a brief over or writes a ledger row. The Rule 5 preamble and the
+# briefs reach typed subagents through subagent-start.sh.
 #
 # An untyped Task/Agent spawn (no subagent_type, or a generic placeholder type)
 # inherits the SPAWNING session's model. On an opus stage session that silently
@@ -23,25 +21,25 @@
 #   4. WARNS (never denies) when an explicit `model` escalates above the
 #      agent's defined tier. DENIES a loom-code-reviewer spawn whose model or
 #      effort differs from the configured ones, naming the values to re-issue with.
-#   5. Inside a stage (the GATE_PASSED gate) APPENDS an optional worker brief
-#      to a typed spawn's prompt; a loom-code-reviewer spawn also gets the
-#      reviewer brief appended last. Codex plugin agents receive neither.
+#   5. Inside a live stage, contract or knowledge session (GATE_PASSED and
+#      LOOM_SESSION_TYPE, the kinds subagent-start.sh delivers briefs in)
+#      COMPUTES the worker brief of a typed spawn (only this event sees the
+#      prompt) and leaves an entry in the brief handoff (_spawn_policy.sh): the
+#      brief, or a marker when there is none. subagent-start.sh claims it.
+#      Codex plugin agents and loom-code-reviewer get no entry.
 #   6. RECORDS every typed spawn to $LOOM_WORK_DIR/subagents/<stage-id>/spawns.jsonl
 #      (.loom/work) for `loom subagents` model reports.
 #
 # Input: JSON from stdin - {"tool_name": "Task"|"Agent", "tool_input": {...},
 #        "agent_id": ..., "agent_type": ..., "session_id": ...}
-# Exit codes: 0 = allow (optionally with a warning/brief), 1 = jq not
+# Exit codes: 0 = allow (optionally with a warning), 1 = jq not
 # installed (non-blocking error), 2 = block
 #
 # Output (allow, no issue): nothing on stdout.
-# Output (allow, brief appended and/or a warning): one JSON object -
+# Output (allow, a warning or advisory): one JSON object -
 #   {"hookSpecificOutput": {"hookEventName": "PreToolUse",
-#     "permissionDecision": "allow", "updatedInput": {...},
 #     "additionalContext": "LOOM_HOOK_WARN: ..."}}
-#   (updatedInput appears only with an appended brief, additionalContext only with a warning or advisory;
-#   Claude Code discards an updatedInput that carries no permissionDecision,
-#   so every rewrite is an explicit allow.)
+#   The call's input is never rewritten and no permission decision is set.
 # Output (block): human-readable reason on stderr.
 
 # Resolve commands through loom's pinned hook PATH when set (LOOM_HOOK_PATH):
@@ -72,6 +70,7 @@ TOOL_INPUT=$(printf '%s' "$INPUT_JSON" | jq -c '.tool_input // null' 2>/dev/null
 
 RAW_AGENT_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null || true)
 PAYLOAD_SID=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null || true)
+PROMPT_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.prompt_id // empty' 2>/dev/null || true)
 CALLER="$RAW_AGENT_ID"
 if [[ -z "$CALLER" ]]; then
 	CALLER=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
@@ -206,30 +205,27 @@ if [[ "$AGENT_TYPE_REQ" == loom-code-reviewer ]]; then
 	WARN_ESCALATION="$LOOM_SPAWN_WARN_ESCALATION" WARN_REVIEWER="$LOOM_SPAWN_WARN_REVIEWER"
 fi
 
-UPDATED_INPUT="$TOOL_INPUT"
-PROMPT_REWRITTEN=0
 WARN_TEXT="$WARN_ESCALATION"
 if [[ -n "$WARN_REVIEWER" ]]; then WARN_TEXT="${WARN_TEXT:+${WARN_TEXT} | }${WARN_REVIEWER}"; fi
 
-# Scoped briefs are optional (_spawn_policy.sh): any failure changes nothing.
-# The worker brief follows the prompt; the reviewer brief (loom-code-reviewer only) comes last.
-loom_worker_brief "$INPUT_JSON" "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
-loom_append_brief "$LOOM_SPAWN_WORKER_BRIEF_JSON"
-loom_reviewer_brief "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
-loom_append_brief "$LOOM_SPAWN_REVIEWER_BRIEF_JSON"
+# --- 5. WORKER BRIEF HANDOFF (header item 5) ----------------------------------
+# Every spawn here leaves an entry, a marker when the optional brief is empty,
+# so a refused spawn's leftover is never the one entry the next start claims.
+case "${LOOM_SESSION_TYPE:-}" in
+stage | contract | knowledge)
+	if [[ $GATE_PASSED -eq 1 && "$AGENT_TYPE_REQ" != codex:* && "$AGENT_TYPE_REQ" != loom-code-reviewer ]]; then
+		loom_worker_brief "$INPUT_JSON" "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
+		loom_brief_handoff_put "$LOOM_SPAWN_WORKER_BRIEF_JSON" "$PAYLOAD_SID" "$PROMPT_ID" "$AGENT_TYPE_REQ"
+	fi
+	;;
+esac
 
-# emit_result - Print ONE hookSpecificOutput object with the appended briefs and
-# context, or nothing. The input goes on stdin: a large prompt is no argv item.
+# emit_result - Print ONE hookSpecificOutput object with the warning and
+# advisory context, or nothing.
 emit_result() {
 	local ctx
 	ctx=$(hook_context "$WARN_TEXT")
-	if [[ $PROMPT_REWRITTEN -eq 1 ]]; then
-		printf '%s' "$UPDATED_INPUT" | jq -c --arg ctx "$ctx" '
-			{hookSpecificOutput: (
-				{hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: .}
-				+ (if $ctx != "" then {additionalContext: $ctx} else {} end)
-			)}'
-	elif [[ -n "$ctx" ]]; then
+	if [[ -n "$ctx" ]]; then
 		jq -nc --arg ctx "$ctx" \
 			'{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
 	fi

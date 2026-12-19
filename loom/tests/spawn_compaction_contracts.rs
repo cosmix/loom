@@ -1,5 +1,5 @@
 //! Contracts: Codex-bound spawns get no worker brief, a slow brief still
-//! reaches the spawn, and compaction resets only the session's prompt record.
+//! reaches the brief handoff, and compaction resets only the session's prompt record.
 
 #[path = "integration/helpers.rs"]
 // only loom_bin_path() and clear_relay_env() are used
@@ -25,8 +25,7 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
 const NONCE: &str = "0123456789abcdef0123456789abcdef";
-const MARKER: &str = "<!-- loom-worker-brief nonce=0123456789abcdef0123456789abcdef -->";
-const BRIEF: &str = "## Scoped worker brief\n\n<!-- loom-worker-brief nonce=0123456789abcdef0123456789abcdef -->\n\nScoped fact only.";
+const BRIEF: &str = "<!-- loom-worker-brief nonce=0123456789abcdef0123456789abcdef -->\n## Scoped worker brief\n\nScoped fact only.";
 
 const STUB: &str = r#"#!/usr/bin/env bash
 cat >/dev/null
@@ -117,9 +116,9 @@ fn run_bash(mut cmd: Command, hook: &Path, payload: &str) -> Out {
     }
 }
 
-/// One Task spawn through spawn-guard.sh with the PATH stub; returns the
-/// hook output and the stub's recorded argv lines.
-fn spawn(hook: &Path, tool_input: Value, sleep: Option<&str>) -> (Out, String) {
+/// One Task spawn through spawn-guard.sh with the PATH stub; returns the hook
+/// output, the stub's recorded argv lines and the brief handed over, if any.
+fn spawn(hook: &Path, tool_input: Value, sleep: Option<&str>) -> (Out, String, Option<String>) {
     let scratch = TempDir::new().expect("create scratch dir");
     let stub_bin = hook.parent().expect("hook dir").join("bin");
     let calls = scratch.path().join("calls");
@@ -134,6 +133,7 @@ fn spawn(hook: &Path, tool_input: Value, sleep: Option<&str>) -> (Out, String) {
         .env("LOOM_MAIN_AGENT_PID", std::process::id().to_string())
         .env("LOOM_WORK_DIR", scratch.path())
         .env("LOOM_SESSION_ID", "test-session")
+        .env("LOOM_SESSION_TYPE", "stage")
         .env("LOOM_CALLS", &calls)
         .env(
             "WORKER_BRIEF_RESPONSE",
@@ -142,19 +142,34 @@ fn spawn(hook: &Path, tool_input: Value, sleep: Option<&str>) -> (Out, String) {
     if let Some(seconds) = sleep {
         cmd.env("WORKER_BRIEF_SLEEP", seconds);
     }
-    let payload = json!({"tool_name": "Task", "tool_input": tool_input}).to_string();
+    let payload = json!({"tool_name": "Task", "session_id": "parent", "prompt_id": "turn-1",
+                         "tool_input": tool_input})
+    .to_string();
     let out = run_bash(cmd, hook, &payload);
+    assert!(
+        !out.stdout.contains("updatedInput"),
+        "spawn-guard rewrote the call: {}",
+        out.stdout
+    );
     let recorded = fs::read_to_string(&calls).unwrap_or_default();
-    (out, recorded)
+    (out, recorded, handed_brief(scratch.path()))
 }
 
-fn updated_prompt(stdout: &str) -> String {
-    let value: Value = serde_json::from_str(stdout.trim())
-        .unwrap_or_else(|e| panic!("hook stdout is not one JSON object ({e}): {stdout}"));
-    value["hookSpecificOutput"]["updatedInput"]["prompt"]
-        .as_str()
-        .unwrap_or_else(|| panic!("no updatedInput.prompt: {stdout}"))
-        .to_string()
+/// The one brief spawn-guard.sh left in the handoff for SubagentStart, if any.
+fn handed_brief(work: &Path) -> Option<String> {
+    let dir = work.join("subagents/test-stage/brief-handoff");
+    let mut briefs: Vec<String> = fs::read_dir(dir)
+        .ok()?
+        .map(|entry| entry.expect("handoff entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .map(|path| {
+            let entry: Value =
+                serde_json::from_str(&fs::read_to_string(path).expect("read")).expect("entry JSON");
+            entry["brief"].as_str().expect("brief string").to_string()
+        })
+        .collect();
+    assert!(briefs.len() <= 1, "more than one entry: {briefs:?}");
+    briefs.pop()
 }
 
 #[test]
@@ -165,44 +180,40 @@ fn codex_plugin_spawns_receive_no_worker_brief() {
     let (_hooks, hook) = install_spawn_guard();
     let plugin = json!({"subagent_type": "codex:codex-rescue", "model": "sonnet",
                         "prompt": "rescue this unit"});
-    let (out, calls) = spawn(&hook, plugin, None);
+    let (out, calls, handed) = spawn(&hook, plugin, None);
     assert_eq!(out.code, 2, "stderr={}", out.stderr);
     assert!(
         !calls.contains("hook worker-brief"),
         "spawn guard asked for a worker brief; calls={calls}"
     );
-    assert!(
-        !out.stdout.contains("loom-worker-brief"),
-        "worker brief marker reached the spawn; stdout={}",
-        out.stdout
-    );
+    assert_eq!(handed, None, "a Codex plugin spawn was handed a brief");
     let engineer = json!({"subagent_type": "loom-software-engineer", "model": "sonnet",
                           "prompt": "engineer task"});
-    let (out, calls) = spawn(&hook, engineer, None);
+    let (out, calls, handed) = spawn(&hook, engineer, None);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    assert!(
-        updated_prompt(&out.stdout).contains(MARKER),
-        "engineer spawn lost its worker brief; calls={calls} stdout={}",
-        out.stdout
+    assert_eq!(
+        handed.as_deref(),
+        Some(BRIEF),
+        "engineer spawn lost its worker brief; calls={calls}"
     );
 }
 
 #[test]
-fn slow_worker_brief_still_reaches_the_spawn() {
-    if skip_without_process_tree("slow_worker_brief_still_reaches_the_spawn") {
+fn slow_worker_brief_still_reaches_the_handoff() {
+    if skip_without_process_tree("slow_worker_brief_still_reaches_the_handoff") {
         return;
     }
     let (_hooks, hook) = install_spawn_guard();
     let input = json!({"subagent_type": "loom-software-engineer", "model": "sonnet",
                        "prompt": "slow brief task"});
 
-    let (out, calls) = spawn(&hook, input, Some("3.5"));
+    let (out, calls, handed) = spawn(&hook, input, Some("3.5"));
 
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let prompt = updated_prompt(&out.stdout);
-    assert!(
-        prompt.ends_with(&format!("\n\n{BRIEF}")),
-        "a 3.5 s worker brief did not reach the spawn; calls={calls} prompt={prompt}"
+    assert_eq!(
+        handed.as_deref(),
+        Some(BRIEF),
+        "a 3.5 s worker brief did not reach the handoff; calls={calls}"
     );
 }
 

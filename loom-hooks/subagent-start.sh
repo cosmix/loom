@@ -29,11 +29,21 @@
 #   codex:*), prints the Rule 5 preamble (_subagent-preamble.txt beside this
 #   script) as SubagentStart additionalContext. The hook sees no prompt, so a
 #   brief that already carries the preamble gets it twice.
+#   In a live stage, contract or knowledge session (briefs_gate) the same
+#   context also carries the worker brief spawn-guard.sh computed at PreToolUse,
+#   claimed from the brief handoff (_spawn_policy.sh) when it holds exactly one
+#   pending entry for this start's key, or for a
+#   loom-code-reviewer the reviewer brief (`loom hook reviewer-brief`), fitted
+#   to Claude Code's 10,000-character limit (emit_context).
+#   Claude Code fires SubagentStart again for the same agent_id when it resumes
+#   an agent (SendMessage). In those sessions an agent_id already in starts.jsonl
+#   gets no context and claims nothing (agent_resumed); elsewhere nothing records
+#   agent ids, so a resumed agent gets the preamble again.
 #   In a live stage, contract or knowledge session only, appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
 #   Captures a reviewer's start fingerprint (loom hook review-start)
 #   Records the rounds of reviewers with a dropped stop (loom hook review-sweep)
 #
-# Stdout is exactly one JSON object (the preamble) or nothing.
+# Stdout is exactly one JSON object (the preamble and briefs) or nothing.
 # Must never block: every path below ends in `exit 0`, and every write is
 # best-effort so a failure here can never fail the subagent's start.
 
@@ -46,26 +56,127 @@ umask 077
 
 source "$(dirname "$0")/_common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
+source "$(dirname "$0")/_spawn_policy.sh"
 
 INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
 AGENT_TYPE=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_type // empty' 2>/dev/null || true)
 
-# emit_preamble - Print the preamble as additionalContext (Claude Code caps one
-# string at 10,000 characters; the file is far below). An unreadable or empty
-# file, or a failing jq, prints nothing.
-emit_preamble() {
-	local text
+# Claude Code caps one additionalContext string at 10,000 characters and swaps a
+# longer one for a preview and a file path. The context is measured in bytes
+# (never fewer than characters) and composed to fit: the preamble whole, then
+# the reviewer brief, then the worker brief in the room left, each brief cut at a
+# line boundary with a note when it does not fit (fit_brief).
+CONTEXT_MAX_BYTES=10000
+
+# byte_len TEXT - Echo TEXT's length in bytes.
+byte_len() { (LC_ALL=C && printf '%s' "${#1}"); }
+
+# fit_brief TEXT ROOM - Echo TEXT when it fits in ROOM bytes; else its leading
+# whole lines and a note naming the cut, or nothing when ROOM cannot hold the
+# first line and the note.
+fit_brief() {
+	(
+		LC_ALL=C
+		text="$1" room="$2" out="" n=0
+		[[ -n "$text" ]] || exit 0
+		if ((${#text} <= room)); then
+			printf '%s' "$text"
+			exit 0
+		fi
+		note="[loom: the rest of this ${#text}-byte brief was cut to fit the ${CONTEXT_MAX_BYTES}-character hook context limit]"
+		room=$((room - ${#note} - 1))
+		while IFS= read -r line; do
+			add=${#line}
+			((n == 0)) || add=$((add + 1))
+			((${#out} + add <= room)) || break
+			if ((n == 0)); then out="$line"; else out="$out"$'\n'"$line"; fi
+			n=$((n + 1))
+		done <<<"$text"
+		((n > 0)) || exit 0
+		printf '%s\n%s' "$out" "$note"
+	)
+}
+
+# safe_id VALUE - Whether VALUE is non-empty and only [A-Za-z0-9._-], the check
+# the ledger part below applies to every id it writes.
+safe_id() {
+	case "$1" in
+	*[!A-Za-z0-9._-]* | "") return 1 ;;
+	esac
+}
+
+# briefs_gate - Whether the briefs apply: spawn-guard.sh's GATE_PASSED (LOOM_STAGE_ID
+# set, LOOM_MAIN_AGENT_PID a live ancestor) where the ledger part below records
+# this start in starts.jsonl, which agent_resumed reads: a ledger session kind,
+# an existing LOOM_WORK_DIR, and safe stage, session, payload session and agent
+# ids. Without that row a resumed agent could claim a newer spawn's brief.
+briefs_gate() {
+	local sid aid
+	case "${LOOM_SESSION_TYPE:-}" in
+	stage | contract | knowledge) ;;
+	*) return 1 ;;
+	esac
+	[[ -n "${LOOM_MAIN_AGENT_PID:-}" && -n "${LOOM_WORK_DIR:-}" && -d "${LOOM_WORK_DIR:-}" ]] || return 1
+	is_ancestor "$LOOM_MAIN_AGENT_PID" && command -v jq &>/dev/null || return 1
+	sid=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null) || return 1
+	aid=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null) || return 1
+	safe_id "${LOOM_STAGE_ID:-}" && safe_id "${LOOM_SESSION_ID:-}" && safe_id "$sid" && safe_id "$aid"
+}
+
+# agent_resumed - Whether starts.jsonl already holds this agent_id: a resumed
+# agent, which already has its context and must not claim a newer spawn's brief.
+# The ledger rows are `jq -nc` output led by agent_id, and jq escapes every quote
+# inside a value, so the fixed string matches a row's start only.
+agent_resumed() {
+	local id stage="${LOOM_STAGE_ID:-}" ledger
+	id=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null) || return 1
+	safe_id "$id" && safe_id "$stage" && [[ "$stage" != . && "$stage" != .. ]] || return 1
+	ledger="${LOOM_WORK_DIR:-}/subagents/${stage}/starts.jsonl"
+	[[ -n "${LOOM_WORK_DIR:-}" && -f "$ledger" && ! -L "$ledger" ]] || return 1
+	grep -qF "{\"agent_id\":\"${id}\"," "$ledger" 2>/dev/null
+}
+
+# emit_context - Print the preamble, the worker brief spawn-guard.sh handed over
+# and, for a loom-code-reviewer, the reviewer brief (last, as
+# agents/loom-code-reviewer.md expects) as one additionalContext string, blank-line
+# separated. Nothing for an untyped or Codex plugin agent or a resumed agent; a
+# missing part is skipped.
+emit_context() {
+	local preamble reviewer="" worker="" base room sid prompt_id gated=0
 	case "$AGENT_TYPE" in
 	"" | general-purpose | claude | Plan | codex:*) return 0 ;;
 	esac
-	text=$(cat -- "$(dirname "$0")/_subagent-preamble.txt" 2>/dev/null) || text=""
-	[[ -n "$text" ]] || return 0
-	jq -nc --arg ctx "$text" \
-		'{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext: $ctx}}' 2>/dev/null ||
-		loom_debug "subagent-start: preamble jq failed"
+	if briefs_gate; then
+		if agent_resumed; then return 0; fi
+		gated=1
+	fi
+	preamble=$(cat -- "$(dirname "$0")/_subagent-preamble.txt" 2>/dev/null) || preamble=""
+	if ((gated)); then
+		loom_reviewer_brief "$AGENT_TYPE"
+		if [[ -n "$LOOM_SPAWN_REVIEWER_BRIEF_JSON" ]]; then
+			reviewer=$(printf '%s' "$LOOM_SPAWN_REVIEWER_BRIEF_JSON" | jq -r . 2>/dev/null) || reviewer=""
+		fi
+		sid=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null || true)
+		prompt_id=$(printf '%s' "$INPUT_JSON" | jq -r '.prompt_id // empty' 2>/dev/null || true)
+		loom_brief_handoff_take "$sid" "$prompt_id" "$AGENT_TYPE"
+		worker="$LOOM_HANDOFF_BRIEF"
+	fi
+	room=$((CONTEXT_MAX_BYTES - $(byte_len "$preamble")))
+	[[ -z "$preamble" ]] || room=$((room - 2))
+	reviewer=$(fit_brief "$reviewer" "$room")
+	base="$preamble"
+	[[ -z "$reviewer" ]] || base="${base:+${base}$'\n\n'}${reviewer}"
+	room=$((CONTEXT_MAX_BYTES - $(byte_len "$base")))
+	[[ -z "$base" ]] || room=$((room - 2))
+	worker=$(fit_brief "$worker" "$room")
+	[[ -n "$preamble$worker$reviewer" ]] || return 0
+	jq -nc --arg p "$preamble" --arg w "$worker" --arg r "$reviewer" \
+		'{hookSpecificOutput: {hookEventName: "SubagentStart",
+		  additionalContext: ([$p, $w, $r] | map(select(. != "")) | join("\n\n"))}}' 2>/dev/null ||
+		loom_debug "subagent-start: context jq failed"
 	return 0
 }
-emit_preamble
+emit_context
 
 # This hook runs in every session, and the stage variables leak into plain ones
 # from a shell a prior loom run exported them into
@@ -91,18 +202,14 @@ if [[ -z "${LOOM_WORK_DIR:-}" ]] || [[ -z "${LOOM_STAGE_ID:-}" ]] || \
 	exit 0
 fi
 
-case "$LOOM_STAGE_ID" in
-*[!A-Za-z0-9._-]* | "")
+if ! safe_id "$LOOM_STAGE_ID"; then
 	loom_debug "subagent-start: skipping - LOOM_STAGE_ID has unsafe characters: $LOOM_STAGE_ID"
 	exit 0
-	;;
-esac
-case "$LOOM_SESSION_ID" in
-*[!A-Za-z0-9._-]* | "")
+fi
+if ! safe_id "$LOOM_SESSION_ID"; then
 	loom_debug "subagent-start: skipping - LOOM_SESSION_ID has unsafe characters: $LOOM_SESSION_ID"
 	exit 0
-	;;
-esac
+fi
 
 if ! command -v jq &>/dev/null; then
 	loom_debug "subagent-start: skipping - jq not available"
@@ -113,18 +220,14 @@ AGENT_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null ||
 PARENT_SESSION_ID=$(printf '%s' "$INPUT_JSON" | jq -r '.session_id // empty' 2>/dev/null || true)
 TRANSCRIPT_PATH=$(printf '%s' "$INPUT_JSON" | jq -r '.transcript_path // empty' 2>/dev/null || true)
 
-case "$AGENT_ID" in
-*[!A-Za-z0-9._-]* | "")
+if ! safe_id "$AGENT_ID"; then
 	loom_debug "subagent-start: skipping - AGENT_ID missing or has unsafe characters: $AGENT_ID"
 	exit 0
-	;;
-esac
-case "$PARENT_SESSION_ID" in
-*[!A-Za-z0-9._-]* | "")
+fi
+if ! safe_id "$PARENT_SESSION_ID"; then
 	loom_debug "subagent-start: skipping - payload session_id missing or has unsafe characters: $PARENT_SESSION_ID"
 	exit 0
-	;;
-esac
+fi
 
 # Same write discipline as subagent-stop.sh:124-137 - plain mkdir/redirection,
 # never a Rust/loom CLI path (the state directory is a SYMLINK inside a

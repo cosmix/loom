@@ -1,4 +1,4 @@
-//! Spawn-guard integration coverage for denials, warnings, brief rewrites, and its ledger.
+//! Spawn-guard integration coverage for denials, warnings, the brief handoff, and its ledger.
 
 use super::helpers::{clear_relay_env, run_hook_process};
 use loom::fs::permissions::constants::{

@@ -239,7 +239,12 @@ pub(crate) fn render_brief(
         PullFooter::Shown
     };
     let rendered = format_knowledge_brief_with(pack, Some(&stage.id), QUERY_INPUTS, footer);
-    if rendered.lines().any(|line| marker_nonce(line).is_some()) {
+    // subagent-start.sh delivers this beside the reviewer brief and accepts a
+    // brief whose only `<!-- loom-` line is its own leading marker.
+    if rendered
+        .lines()
+        .any(|line| line.trim_start().starts_with("<!-- loom-"))
+    {
         return None;
     }
     let mut brief = format!("<!-- loom-worker-brief nonce={nonce} -->\n{rendered}");
@@ -321,10 +326,12 @@ fn bullet_path(line: &str) -> Option<String> {
     Some(path)
 }
 
-/// File a delivery record when this brief is issued. The brief rides the
-/// spawn's own `updatedInput`, so a delegate killed before stdout leaves a
-/// record for a brief it never carried. That is accepted because a delivery
-/// record is an optimisation (`context::delivery` module doc).
+/// File a delivery record when this brief is issued. The brief reaches the worker
+/// later, through the spawn guard's handoff and `subagent-start.sh`, so a delegate
+/// killed before stdout, a handoff entry no SubagentStart claims, or a brief cut to
+/// fit the hook context limit leaves a record for bytes the worker never got. That
+/// is accepted because a delivery record is an optimisation (`context::delivery`
+/// module doc).
 fn store_record(config: &Config, nonce: &str, pack: &ContextPack) -> Result<Option<()>> {
     let dir = delivery::worker_delivery_dir(
         &config.work_dir,
@@ -344,6 +351,7 @@ fn store_record(config: &Config, nonce: &str, pack: &ContextPack) -> Result<Opti
     })
 }
 
+#[cfg(test)]
 fn marker_nonce(line: &str) -> Option<String> {
     let nonce = line
         .trim()

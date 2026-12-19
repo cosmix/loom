@@ -1,6 +1,9 @@
-//! Contract: the installed spawn guard appends the reviewer brief of `loom
-//! hook reviewer-brief` to a `loom-code-reviewer` spawn exactly once, after
-//! the prompt and the worker brief, each separated by a blank line.
+//! Contract: the installed hooks deliver a `loom-code-reviewer` its brief as
+//! SubagentStart context, never through a rewritten Agent call. spawn-guard.sh
+//! computes no worker brief for a reviewer and prints no `updatedInput`;
+//! subagent-start.sh then prints the preamble and the reviewer brief of
+//! `loom hook reviewer-brief`, blank-line separated, and nothing when Claude Code
+//! starts the same agent again (a resumed agent).
 
 #[path = "integration/helpers.rs"]
 // only clear_relay_env() and run_hook_process() are used
@@ -12,7 +15,7 @@ use loom::fs::permissions::constants as hooks;
 use loom::process::sandbox_probe::skip_without_process_tree;
 use serde_json::{json, Value};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
@@ -32,9 +35,9 @@ esac
 exit 0
 "#;
 
-/// Installs spawn-guard.sh beside every file it sources or reads, as the
-/// installer does, and returns the guard's path.
-fn install_guard(dir: &Path) -> PathBuf {
+/// Installs both hooks beside every file they source or read, as the installer
+/// does, with the stub loom under `bin/`.
+fn install_hooks(dir: &Path) {
     for (name, content) in [
         ("_bounded.sh", hooks::HOOK_BOUNDED),
         ("_common.sh", hooks::HOOK_COMMON),
@@ -48,15 +51,18 @@ fn install_guard(dir: &Path) -> PathBuf {
         ("_spawn_policy.sh", hooks::HOOK_SPAWN_POLICY),
         ("_read_discipline.sh", hooks::HOOK_READ_DISCIPLINE),
         ("_read_ledger.sh", hooks::HOOK_READ_LEDGER),
+        ("_subagent-preamble.txt", hooks::HOOK_SUBAGENT_PREAMBLE),
         ("spawn-guard.sh", hooks::HOOK_SPAWN_GUARD),
+        ("subagent-start.sh", hooks::HOOK_SUBAGENT_START),
+        ("bin/loom", STUB),
     ] {
+        fs::create_dir_all(dir.join(name).parent().expect("parent")).expect("create dir");
         write_executable(&dir.join(name), content);
     }
-    dir.join("spawn-guard.sh")
 }
 
 fn worker_brief() -> String {
-    format!("## Scoped worker brief\n\n<!-- loom-worker-brief nonce={WORKER_NONCE} -->\n\nScoped fact only.")
+    format!("<!-- loom-worker-brief nonce={WORKER_NONCE} -->\n## Scoped worker brief\n\nScoped fact only.")
 }
 
 fn reviewer_brief() -> String {
@@ -65,69 +71,99 @@ fn reviewer_brief() -> String {
     )
 }
 
-/// Runs the installed guard in `dir` on `payload` with the gate environment
-/// and a stub loom answering both brief hooks with the given envelopes.
-fn run_guard(dir: &Path, payload: &Value, worker: &str, reviewer: &str) -> Output {
-    let (home, cwd, work) = (temp(), temp(), temp());
-    let guard = install_guard(dir);
-    let bin = dir.join("bin");
-    fs::create_dir_all(&bin).expect("create stub bin");
-    let stub = bin.join("loom");
-    write_executable(&stub, STUB);
-    let mut cmd = Command::new("bash");
-    clear_relay_env(&mut cmd)
-        .arg(&guard)
-        .current_dir(cwd.path())
-        .env_remove("LOOM_HOOK_DEBUG")
-        .env_remove("COMMIT_FILTER_DEBUG")
-        .env("HOME", home.path())
-        .env("TMPDIR", home.path())
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .env("LOOM_BIN", &stub)
-        .env("LOOM_STAGE_ID", "test-stage")
-        .env("LOOM_MAIN_AGENT_PID", std::process::id().to_string())
-        .env("LOOM_WORK_DIR", work.path())
-        .env("LOOM_SESSION_ID", "test-session")
-        .env("LOOM_CALLS", bin.join("calls"))
-        .env("WORKER_BRIEF_RESPONSE", worker)
-        .env("REVIEWER_BRIEF_RESPONSE", reviewer);
-    run_hook_process(&mut cmd, payload.to_string().as_bytes())
+/// One stage session: the gate environment, a stub loom answering both brief
+/// hooks, and a shared work directory.
+struct Session {
+    hooks: TempDir,
+    home: TempDir,
+    cwd: TempDir,
+    work: TempDir,
+}
+
+impl Session {
+    fn new() -> Self {
+        let session = Self {
+            hooks: temp(),
+            home: temp(),
+            cwd: temp(),
+            work: temp(),
+        };
+        install_hooks(session.hooks.path());
+        session
+    }
+
+    /// Runs the installed `hook` on `payload` as a live stage session would.
+    fn run(&self, hook: &str, payload: &Value) -> Output {
+        let bin = self.hooks.path().join("bin");
+        let worker = json!({"nonce": WORKER_NONCE, "brief": worker_brief()}).to_string();
+        let reviewer = json!({"nonce": REVIEWER_NONCE, "brief": reviewer_brief()}).to_string();
+        let mut cmd = Command::new("bash");
+        clear_relay_env(&mut cmd)
+            .arg(self.hooks.path().join(hook))
+            .current_dir(self.cwd.path())
+            .env_remove("LOOM_HOOK_DEBUG")
+            .env_remove("COMMIT_FILTER_DEBUG")
+            .env("LOOM_SESSION_TYPE", "stage")
+            .env("HOME", self.home.path())
+            .env("TMPDIR", self.home.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("LOOM_BIN", bin.join("loom"))
+            .env("LOOM_STAGE_ID", "test-stage")
+            .env("LOOM_MAIN_AGENT_PID", std::process::id().to_string())
+            .env("LOOM_WORK_DIR", self.work.path())
+            .env("LOOM_SESSION_ID", "test-session")
+            .env("LOOM_CALLS", bin.join("calls"))
+            .env("WORKER_BRIEF_RESPONSE", worker)
+            .env("REVIEWER_BRIEF_RESPONSE", reviewer);
+        run_hook_process(&mut cmd, payload.to_string().as_bytes())
+    }
+}
+
+fn stdout_of(out: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "stderr={stderr}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 #[test]
-fn guard_appends_the_reviewer_brief_once() {
-    if skip_without_process_tree("guard_appends_the_reviewer_brief_once") {
+fn reviewer_briefs_arrive_as_start_context_once() {
+    if skip_without_process_tree("reviewer_briefs_arrive_as_start_context_once") {
         return;
     }
-    let dir = temp();
-    // The stub's configured pair; any other pair is refused before a brief is appended.
-    let prompt = "Review the stage diff.";
-    let payload = json!({"tool_name": "Task", "tool_input": {
-        "subagent_type": "loom-code-reviewer", "description": "review", "prompt": prompt,
-        "model": "opus", "effort": "high"}});
-    let worker = json!({"nonce": WORKER_NONCE, "brief": worker_brief()}).to_string();
-    let reviewer = json!({"nonce": REVIEWER_NONCE, "brief": reviewer_brief()}).to_string();
+    let session = Session::new();
+    // The stub's configured pair; any other pair is refused before a brief is computed.
+    let spawn = json!({"tool_name": "Agent", "session_id": "parent", "prompt_id": "turn-1",
+        "transcript_path": "/x/parent.jsonl", "cwd": "/x",
+        "tool_input": {"subagent_type": "loom-code-reviewer", "description": "review",
+            "prompt": "Review the stage diff.", "model": "opus", "effort": "high"}});
+    let start = json!({"hook_event_name": "SubagentStart", "agent_id": "a1",
+        "agent_type": "loom-code-reviewer", "session_id": "parent", "prompt_id": "turn-1"});
 
-    let out = run_guard(dir.path(), &payload, &worker, &reviewer);
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(0), "stderr={stderr}");
-    let value: Value = serde_json::from_str(stdout.trim())
-        .unwrap_or_else(|e| panic!("guard output is not JSON ({e}): {stdout} stderr={stderr}"));
-    let output = &value["hookSpecificOutput"];
-    assert_eq!(
-        output["permissionDecision"].as_str(),
-        Some("allow"),
-        "{value}"
+    let guard = stdout_of(&session.run("spawn-guard.sh", &spawn));
+    assert!(
+        !guard.contains("updatedInput") && !guard.contains("permissionDecision"),
+        "the guard rewrote the call: {guard}"
     );
-    assert_eq!(output["updatedInput"]["model"], "opus", "{value}");
-    let expected = format!("{prompt}\n\n{}\n\n{}", worker_brief(), reviewer_brief());
+    let first = stdout_of(&session.run("subagent-start.sh", &start));
+    let again = stdout_of(&session.run("subagent-start.sh", &start));
+
+    let value: Value = serde_json::from_str(first.trim())
+        .unwrap_or_else(|e| panic!("start output is not JSON ({e}): {first}"));
+    let preamble = hooks::HOOK_SUBAGENT_PREAMBLE.trim_end_matches('\n');
+    let expected = format!("{preamble}\n\n{}", reviewer_brief());
+    let calls = fs::read_to_string(session.hooks.path().join("bin/calls")).unwrap_or_default();
     assert_eq!(
-        output["updatedInput"]["prompt"].as_str(),
+        value["hookSpecificOutput"]["additionalContext"].as_str(),
         Some(expected.as_str()),
-        "calls={}",
-        fs::read_to_string(dir.path().join("bin/calls")).unwrap_or_default()
+        "calls={calls}"
+    );
+    assert!(
+        !calls.contains("hook worker-brief"),
+        "a reviewer spawn computed a worker brief: {calls}"
+    );
+    assert!(
+        again.is_empty(),
+        "a resumed reviewer got its context again: {again}"
     );
 }
 

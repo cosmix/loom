@@ -15,16 +15,17 @@ use crate::utils::text::single_line;
 
 /// Files listed in the brief before the remainder is summarised.
 const MAX_LISTED_FILES: usize = 200;
-/// Stages listed under `consumer_deferred`.
+/// Stages listed under `consumer_deferred` and as not found.
 const MAX_DEFERRED_STAGES: usize = 50;
-/// Byte budgets of the lists, so the section stays inside the brief's 16 KiB
-/// cap, which drops events first. Each file costs its path plus 5 bytes of list
-/// markup, so 10 KiB holds `MAX_LISTED_FILES` paths of up to about 46 bytes
-/// (this repository's typical path is 44); longer ones are cut at the budget and
-/// the rest is summarised by directory.
-const MAX_FILES_BYTES: usize = 10 * 1024;
-const MAX_DEFERRED_BYTES: usize = 2 * 1024;
+/// Byte budgets of the two stage lists in `integration_head`, which the brief
+/// reserves before its events; `reviewer_brief_budget_tests.rs` pins the head's
+/// worst case under `MAX_BRIEF_BYTES`. The file list gets the room left.
+const MAX_DEFERRED_BYTES: usize = 1536;
 const MAX_OMITTED_DIRS_BYTES: usize = 1024;
+/// Room kept for the line counting unlisted files when the list is cut.
+const OMITTED_LINE_RESERVE: usize = MAX_OMITTED_DIRS_BYTES + 64;
+/// `  - ` and the newline around each listed item.
+const LIST_MARKUP: usize = 5;
 const MAX_PATH_BYTES: usize = 300;
 const MAX_REASON_BYTES: usize = 160;
 
@@ -145,22 +146,19 @@ pub(super) fn clean(text: &str, limit: usize) -> String {
     truncate_to_byte_limit(&single_line(text), limit)
 }
 
-/// The `## Integration-verify context` section, lines ending in `\n`.
-pub(super) fn render_integration(context: &IntegrationContext) -> String {
+/// The fixed part of the `## Integration-verify context` section: the heading,
+/// the plan's briefs directory, the `consumer_deferred` stages and the stages not
+/// found (or why the plan's change is unavailable). Lines end in `\n`.
+pub(super) fn integration_head(context: &IntegrationContext) -> String {
     let mut out = String::from(
         "## Integration-verify context (computed by loom)\n\
          Judge the plan-wide change against what the plan and its briefs ask for.\n",
     );
     if let Some(dir) = &context.briefs_dir {
         out.push_str(&format!(
-            "- Plan briefs: `{dir}` (read common.md and each stage brief there).\n"
+            "- Plan briefs: `{}` (read common.md and each stage brief there).\n",
+            clean(dir, MAX_PATH_BYTES)
         ));
-    }
-    match &context.changed {
-        Ok(change) => render_change(&mut out, change),
-        Err(reason) => out.push_str(&format!(
-            "- Files the plan changed: unavailable ({reason})\n"
-        )),
     }
     if !context.deferred.is_empty() {
         out.push_str("- Stages that declare no consumer yet (consumer_deferred):\n");
@@ -179,30 +177,76 @@ pub(super) fn render_integration(context: &IntegrationContext) -> String {
             MAX_DEFERRED_BYTES,
         );
     }
+    match &context.changed {
+        Ok(change) if !change.missing.is_empty() => out.push_str(&format!(
+            "- Stages not found in the target's history: {}\n",
+            inline_list(&change.missing)
+        )),
+        Ok(_) => {}
+        Err(reason) => out.push_str(&format!(
+            "- Files the plan changed: unavailable ({reason})\n"
+        )),
+    }
     out
 }
 
-fn render_change(out: &mut String, change: &PlanChange) {
-    out.push_str(&format!(
-        "- Files the plan changed ({}):\n",
-        change.files.len()
-    ));
-    let lines = change.files.iter().map(|path| clean(path, MAX_PATH_BYTES));
-    let shown = push_list(
-        out,
-        lines,
-        change.files.len(),
-        MAX_LISTED_FILES,
-        MAX_FILES_BYTES,
-    );
-    if let Some(summary) = omitted_by_directory(&change.files[shown..]) {
-        out.push_str(&format!("  - Not listed, by directory: {summary}\n"));
+/// The whole section within `budget` bytes: `integration_head`, then the files
+/// the plan changed in the room left, so a cut drops files first.
+pub(super) fn render_integration(context: &IntegrationContext, budget: usize) -> String {
+    let mut out = integration_head(context);
+    if let Ok(change) = &context.changed {
+        let room = budget.saturating_sub(out.len());
+        render_files(&mut out, &change.files, room);
     }
-    if !change.missing.is_empty() {
-        out.push_str(&format!(
-            "- Stages not found in the target's history: {}\n",
-            inline_list(&change.missing)
-        ));
+    out
+}
+
+/// `- Files the plan changed (<n>):` and the paths that fit in `room` bytes,
+/// then one line counting the paths left out, by directory.
+fn render_files(out: &mut String, files: &[String], room: usize) {
+    let title = format!("- Files the plan changed ({}):\n", files.len());
+    let Some(room) = room.checked_sub(title.len()) else {
+        return;
+    };
+    out.push_str(&title);
+    let lines: Vec<String> = files
+        .iter()
+        .take(MAX_LISTED_FILES)
+        .map(|path| clean(path, MAX_PATH_BYTES))
+        .collect();
+    let all: usize = lines.iter().map(|line| line.len() + LIST_MARKUP).sum();
+    let budget = if lines.len() == files.len() && all <= room {
+        room
+    } else {
+        room.saturating_sub(OMITTED_LINE_RESERVE)
+    };
+    let mut used = 0;
+    let mut shown = 0;
+    for line in &lines {
+        if used + line.len() + LIST_MARKUP > budget {
+            break;
+        }
+        used += line.len() + LIST_MARKUP;
+        out.push_str(&format!("  - {line}\n"));
+        shown += 1;
+    }
+    if shown < files.len() {
+        out.push_str(&omitted_line(&files[shown..], room - used));
+    }
+}
+
+/// `  - ... <n> more not listed, by directory: <summary>` within `room` bytes;
+/// the summary is dropped, then the whole line, when it does not fit.
+fn omitted_line(omitted: &[String], room: usize) -> String {
+    const BY_DIRECTORY: &str = ", by directory: ";
+    let head = format!("  - ... {} more not listed", omitted.len());
+    let summary_room = room
+        .saturating_sub(head.len() + BY_DIRECTORY.len() + 1)
+        .min(MAX_OMITTED_DIRS_BYTES);
+    match omitted_by_directory(omitted, summary_room) {
+        Some(summary) => format!("{head}{BY_DIRECTORY}{summary}\n"),
+        None if head.len() < room => format!("{head}\n"),
+        None => String::new(),
     }
 }
 
@@ -226,9 +270,9 @@ fn inline_list(ids: &[String]) -> String {
 }
 
 /// `dir (count)` for the directories (first two path components) holding the
-/// `omitted` paths, largest first and cut at `MAX_OMITTED_DIRS_BYTES`, so a
-/// reviewer can Glob what the list left out. `None` when nothing is omitted.
-fn omitted_by_directory(omitted: &[String]) -> Option<String> {
+/// `omitted` paths, largest first and within `max_bytes`, so a reviewer can Glob
+/// what the list left out. `None` when nothing is omitted or nothing fits.
+fn omitted_by_directory(omitted: &[String], max_bytes: usize) -> Option<String> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for path in omitted {
         let mut parts: Vec<&str> = path.split('/').collect();
@@ -246,10 +290,12 @@ fn omitted_by_directory(omitted: &[String]) -> Option<String> {
     let total = ranked.len();
     let mut shown: Vec<String> = Vec::new();
     let mut used = 0;
+    // Room for the `, ... <n> more directories` tail.
+    let limit = max_bytes.saturating_sub(32);
     for (dir, count) in &ranked {
         let entry = format!("{dir} ({count})");
         used += entry.len() + 2;
-        if used > MAX_OMITTED_DIRS_BYTES {
+        if used > limit {
             break;
         }
         shown.push(entry);

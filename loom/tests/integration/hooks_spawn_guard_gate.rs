@@ -1,9 +1,9 @@
-//! Gated warning and worker-brief cases for `hooks_spawn_guard.rs`.
+//! Gated warning and worker-brief handoff cases for `hooks_spawn_guard.rs`.
 
 use super::*;
 
 const NONCE: &str = "0123456789abcdef0123456789abcdef";
-const BRIEF: &str = "## Scoped worker brief\n\n<!-- loom-worker-brief nonce=0123456789abcdef0123456789abcdef -->\n\nScoped fact only.";
+const BRIEF: &str = "<!-- loom-worker-brief nonce=0123456789abcdef0123456789abcdef -->\n## Scoped worker brief\n\nScoped fact only.";
 
 fn install_worker_brief_stub(root: &Path) -> std::path::PathBuf {
     let bin = root.join("bin");
@@ -43,10 +43,9 @@ fn run_with_worker_brief(
     let work = work.to_string_lossy().into_owned();
     let calls = stub_bin.join("calls").to_string_lossy().into_owned();
     let stdin = stub_bin.join("stdin").to_string_lossy().into_owned();
-    run_hook(
+    run_hook_payload(
         hook,
-        "Task",
-        tool_input,
+        &spawn_payload(tool_input),
         cwd,
         home,
         &[
@@ -54,6 +53,7 @@ fn run_with_worker_brief(
             ("LOOM_MAIN_AGENT_PID", pid.as_str()),
             ("LOOM_WORK_DIR", work.as_str()),
             ("LOOM_SESSION_ID", "test-session"),
+            ("LOOM_SESSION_TYPE", "stage"),
             ("LOOM_CALLS", calls.as_str()),
             ("LOOM_STDIN", stdin.as_str()),
             ("WORKER_BRIEF_RESPONSE", response),
@@ -62,17 +62,45 @@ fn run_with_worker_brief(
     )
 }
 
-/// A brief rewrite changes the prompt alone: every other key of the call is kept and
-/// no model or effort is added.
-fn assert_brief_only_rewrite(value: &Value, tool_input: &Value, expected_prompt: &str) {
-    assert_eq!(value.as_object().map(|v| v.len()), Some(1));
-    assert_eq!(
-        get_str(value, &["hookSpecificOutput", "permissionDecision"]),
-        Some("allow")
+/// A PreToolUse payload as Claude Code sends it: the parent session and the user
+/// turn key the brief handoff.
+fn spawn_payload(tool_input: Value) -> Value {
+    json!({
+        "tool_name": "Task", "session_id": "parent-session", "prompt_id": "turn-1",
+        "tool_input": tool_input,
+    })
+}
+
+/// Every pending brief-handoff entry the guard left for SubagentStart.
+fn handoff_entries(work: &Path) -> Vec<Value> {
+    let dir = work.join("subagents/test-stage/brief-handoff");
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    entries
+        .map(|entry| entry.expect("handoff entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .map(|path| {
+            serde_json::from_str(&fs::read_to_string(&path).expect("read entry"))
+                .expect("entry JSON")
+        })
+        .collect()
+}
+
+/// The guard never rewrites a call: Claude Code's auto mode refused Agent calls a
+/// PreToolUse hook had rewritten. A brief goes to the handoff instead.
+fn assert_handed_over_without_rewrite(out: &HookOutput, work: &Path, agent_type: &str) {
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    assert!(
+        !out.stdout.contains("updatedInput") && !out.stdout.contains("permissionDecision"),
+        "the call was rewritten: stdout={}",
+        out.stdout
     );
-    let mut expected = tool_input.clone();
-    expected["prompt"] = json!(expected_prompt);
-    assert_eq!(value["hookSpecificOutput"]["updatedInput"], expected);
+    let expected = json!({
+        "session_id": "parent-session", "prompt_id": "turn-1",
+        "agent_type": agent_type, "brief": BRIEF,
+    });
+    assert_eq!(handoff_entries(work), vec![expected]);
 }
 
 /// The advisory rides on the first spawn of a session only, both out of a
@@ -180,17 +208,16 @@ fn explore_definition_tier_still_warns_on_sonnet() {
 }
 
 #[test]
-fn typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model() {
-    require_gate_visible!("typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model");
+fn typed_spawn_brief_is_handed_over_and_the_call_is_not_rewritten() {
+    require_gate_visible!("typed_spawn_brief_is_handed_over_and_the_call_is_not_rewritten");
     let (fixture, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "preserve quotes: ' \" and unicode λ\n";
     let tool_input = json!({
         "subagent_type": "loom-software-engineer",
         "description": "scoped task",
-        "prompt": prompt,
+        "prompt": "preserve quotes: ' \" and unicode λ\n",
     });
 
     let out = run_with_worker_brief(
@@ -203,11 +230,7 @@ fn typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model() {
         &brief_response(),
     );
 
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    assert_eq!(out.stdout.lines().count(), 1, "stdout={}", out.stdout);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    let expected_prompt = format!("{prompt}\n\n{BRIEF}");
-    assert_brief_only_rewrite(&value, &tool_input, &expected_prompt);
+    assert_handed_over_without_rewrite(&out, work.path(), "loom-software-engineer");
     assert_eq!(
         fs::read_to_string(stub_bin.join("calls")).expect("read calls"),
         "hook worker-brief\n"
@@ -216,24 +239,19 @@ fn typed_spawn_brief_rewrite_keeps_the_other_keys_and_adds_no_model() {
         &fs::read_to_string(stub_bin.join("stdin")).expect("read forwarded stdin"),
     )
     .expect("parse forwarded stdin");
-    assert_eq!(
-        forwarded,
-        json!({"tool_name": "Task", "tool_input": tool_input})
-    );
+    assert_eq!(forwarded, spawn_payload(tool_input));
 }
 
 #[test]
-fn brief_without_model_rewrite_updates_only_the_prompt() {
-    require_gate_visible!("brief_without_model_rewrite_updates_only_the_prompt");
+fn typed_spawn_without_definition_or_model_is_handed_its_brief() {
+    require_gate_visible!("typed_spawn_without_definition_or_model_is_handed_its_brief");
     let (fixture, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "preserve this prompt exactly";
-    let tool_input = json!({"subagent_type": "Explore", "model": "sonnet", "prompt": prompt});
 
     let out = run_with_worker_brief(
         &hook,
-        tool_input,
+        json!({"subagent_type": "unknown-worker", "prompt": "an unknown-worker prompt"}),
         cwd.path(),
         home.path(),
         work.path(),
@@ -241,66 +259,20 @@ fn brief_without_model_rewrite_updates_only_the_prompt() {
         &brief_response(),
     );
 
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    assert_eq!(out.stdout.lines().count(), 1, "stdout={}", out.stdout);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    let expected_prompt = format!("{prompt}\n\n{BRIEF}");
-    // Claude Code discards an updatedInput that carries no permissionDecision.
-    assert_eq!(
-        get_str(&value, &["hookSpecificOutput", "permissionDecision"]),
-        Some("allow")
-    );
-    assert_eq!(
-        get_str(&value, &["hookSpecificOutput", "updatedInput", "prompt"]),
-        Some(expected_prompt.as_str())
-    );
+    assert_handed_over_without_rewrite(&out, work.path(), "unknown-worker");
 }
 
 #[test]
-fn typed_spawn_without_definition_or_model_receives_brief_without_model_key() {
-    if skip_unless_gate_visible(
-        "gate::typed_spawn_without_definition_or_model_receives_brief_without_model_key",
-    ) {
-        return;
-    }
-    let (fixture, hook) = setup_hook();
-    let (home, cwd, work) = (temp(), temp(), temp());
-    let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "preserve this unknown-worker prompt";
-
-    let out = run_with_worker_brief(
-        &hook,
-        json!({"subagent_type": "unknown-worker", "prompt": prompt}),
-        cwd.path(),
-        home.path(),
-        work.path(),
-        &stub_bin,
-        &brief_response(),
-    );
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    let updated = &value["hookSpecificOutput"]["updatedInput"];
-    assert_eq!(updated["prompt"], format!("{prompt}\n\n{BRIEF}"));
-    assert!(updated.get("model").is_none(), "updated={updated}");
-    assert_eq!(
-        fs::read_to_string(stub_bin.join("calls")).expect("read calls"),
-        "hook worker-brief\n"
-    );
-}
-
-#[test]
-fn brief_rewrite_keeps_existing_warning_context() {
-    require_gate_visible!("brief_rewrite_keeps_existing_warning_context");
+fn handed_over_brief_keeps_the_warning_context() {
+    require_gate_visible!("handed_over_brief_keeps_the_warning_context");
     let (fixture, hook) = setup_hook();
     let (home, cwd, work) = (temp(), temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "escalated task";
     let tool_input = json!({
         "subagent_type": "loom-software-engineer",
         "model": "opus",
-        "prompt": prompt,
+        "prompt": "escalated task",
     });
 
     let out = run_with_worker_brief(
@@ -313,26 +285,23 @@ fn brief_rewrite_keeps_existing_warning_context() {
         &brief_response(),
     );
 
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    assert_handed_over_without_rewrite(&out, work.path(), "loom-software-engineer");
     let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
     let context =
         get_str(&value, &["hookSpecificOutput", "additionalContext"]).expect("warning context");
     assert!(context.contains("LOOM_HOOK_WARN:") && context.contains("escalation"));
-    let expected_prompt = format!("{prompt}\n\n{BRIEF}");
-    assert_eq!(
-        get_str(&value, &["hookSpecificOutput", "updatedInput", "prompt"]),
-        Some(expected_prompt.as_str())
-    );
 }
 
+/// A spawn with no brief still leaves an entry, a marker with a null brief, so a
+/// refused spawn's leftover is never the one entry the next start of its key claims.
 #[test]
-fn empty_brief_envelope_preserves_existing_output() {
+fn empty_or_failed_brief_leaves_a_marker_entry() {
+    require_gate_visible!("empty_or_failed_brief_leaves_a_marker_entry");
     let (fixture, hook) = setup_hook();
     let (home, cwd) = (temp(), temp());
     write_agent_def(cwd.path(), "loom-software-engineer", "sonnet");
     let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "no scoped selection";
-    let tool_input = json!({"subagent_type": "loom-software-engineer", "prompt": prompt});
+    let tool_input = json!({"subagent_type": "loom-software-engineer", "prompt": "no selection"});
     let empty_work = temp();
     let failed_work = temp();
 
@@ -357,11 +326,32 @@ fn empty_brief_envelope_preserves_existing_output() {
 
     assert_eq!(empty.code, 0, "stderr={}", empty.stderr);
     assert_eq!(empty.stdout, failed.stdout);
-    assert!(
-        !empty.stdout.contains("updatedInput"),
-        "no brief, so no rewrite: stdout={}",
-        empty.stdout
-    );
+    let marker = json!({
+        "session_id": "parent-session", "prompt_id": "turn-1",
+        "agent_type": "loom-software-engineer", "brief": null,
+    });
+    assert_eq!(handoff_entries(empty_work.path()), vec![marker.clone()]);
+    assert_eq!(handoff_entries(failed_work.path()), vec![marker]);
+}
+
+/// Regression: neither the guard nor its policy library may emit `updatedInput`
+/// or a permission decision; Claude Code's auto mode refused rewritten Agent calls.
+#[test]
+fn spawn_guard_source_never_rewrites_a_call() {
+    use loom::fs::permissions::constants::HOOK_SPAWN_POLICY;
+    for (name, source) in [
+        ("spawn-guard.sh", HOOK_SPAWN_GUARD),
+        ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
+    ] {
+        assert!(
+            !source.contains("updatedInput"),
+            "{name} names updatedInput"
+        );
+        assert!(
+            !source.contains("permissionDecision"),
+            "{name} names permissionDecision"
+        );
+    }
 }
 
 #[test]
