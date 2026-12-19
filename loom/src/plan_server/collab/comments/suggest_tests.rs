@@ -169,7 +169,7 @@ fn test_settle_interrupted_accept_only_if_replacement_survived() -> Result<()> {
 }
 
 /// The decision becomes visible when it commits, so its inbox stamp is taken then, not at the
-/// claim (which may predate a restart).
+/// claim (which may predate a restart, or, as here, the replacement it waits for).
 #[test]
 fn test_settled_accept_is_stamped_at_commit() -> Result<()> {
     if skip("test_settled_accept_is_stamped_at_commit") {
@@ -184,9 +184,11 @@ fn test_settled_accept_is_stamped_at_commit() -> Result<()> {
         .get()
         .unwrap()
         .pin_current(path, author.clone())?;
-    let stale = "2000-01-01T00:00:00Z";
+    // Stamped after the comment follower started: its startup recovery settles claims stamped
+    // before that, and settling this one first would leave nothing for the test to settle.
+    let claimed = Utc::now().to_rfc3339();
     assert!(claim_interrupted_accept(
-        &db, &person.id, &id, &version.0, stale
+        &db, &person.id, &id, &version.0, &claimed
     )?);
     let replaced = live
         .docs
