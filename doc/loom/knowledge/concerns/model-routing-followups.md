@@ -1,6 +1,6 @@
 # Model Routing Followups
 
-> Unmeasured routing defaults, open review suggestions, recurring-slip proposals
+> Unmeasured routing defaults, open suggestions, recurring-slip proposals
 
 ## Routing Defaults Not Yet Measured
 

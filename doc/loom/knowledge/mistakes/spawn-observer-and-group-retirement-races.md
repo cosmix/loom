@@ -1,6 +1,6 @@
 # Spawn Observer And Group Retirement Races
 
-> Process-wide spawn observer races; killpg missing a concurrent fork on macOS
+> Spawn observer races; killpg missing a concurrent fork on macOS
 
 ## A process-wide spawn observer captured a parallel test's confined spawns
 

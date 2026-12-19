@@ -1,6 +1,6 @@
 # Planner Findings Selection And Import
 
-> Findings ledger, import, Resolves, routes, sort session, findings chat, page
+> Findings ledger, import, Resolves, routes, sort session, chat, page
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Closed Pipe Panics
 
-> println! on a closed stdout panics a server thread; drain piped stdout in tests
+> println! on a closed stdout panics a server thread; drain it in tests
 
 ## A plan-server test closed the server's stdout and a background println! panicked
 

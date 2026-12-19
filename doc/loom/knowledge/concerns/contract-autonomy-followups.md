@@ -94,7 +94,7 @@ Review suggestions and gaps left by `PLAN-contract-and-criterion-dispute-guards`
 ### Contract signal and prompt text
 
 - **The contract signal prints "No scaffold edits: every contract file is already collected"** when every contract's `test` is writer-chosen, because `StageTree::scaffold` skips contracts whose test is unset. Four writers hit it ([mistake](../mistakes/dispute-guards-delivery.md#the-contract-signal-said-no-scaffold-edits-for-writer-chosen-contracts)); the signal should say the scaffold is derived at freeze. A hook or `loom plan verify` check cannot see this; the fix is the signal text.
-- **Size ceilings.** The standard-signal boilerplate floor (10,509) and stable prefix (8,219) are pinned to exact byte ceilings (`signals/tests_size.rs`), so a stage-text addition there needs a matching trim; the template and `skills/loom-orchestration/SKILL.md` ceilings are budgets with headroom. Contract prompt headings repeat once per file, so `prompt/truncate.rs::section_body` skips an already-halved section.
+- **Size ceilings.** The standard-signal boilerplate floor (9,705) and stable prefix (8,219) are pinned to exact byte ceilings (`signals/tests_size.rs`), so a stage-text addition there needs a matching trim; the template and `skills/loom-orchestration/SKILL.md` ceilings are budgets with headroom. Contract prompt headings repeat once per file, so `prompt/truncate.rs::section_body` skips an already-halved section.
 - **Struct growth.** Adding a field to `JobRecord`, `HostJobRequest`, `WaitSite` or `RequestState` breaks about 25 struct literals in test files outside `host_verify` (`rg '\b(WaitSite|JobRecord|HostJobRequest|RequestState) \{'` lists them before ownership is planned).
 
 ## Open Items of the Memory Journals Grant

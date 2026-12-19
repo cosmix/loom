@@ -1,6 +1,6 @@
 # Planner Findings Delivery
 
-> Findings page, chip, import and plan-check mistakes from the findings rethink
+> Findings page, chip, import and plan-check mistakes
 
 ## A confirm dialog read the ledger hash when confirmed
 

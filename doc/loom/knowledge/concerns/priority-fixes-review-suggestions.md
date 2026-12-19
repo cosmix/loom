@@ -1,6 +1,6 @@
 # Priority Fixes Review Suggestions
 
-> Unimplemented reviewer suggestions from the priority-fixes plan, by area
+> Unimplemented reviewer suggestions from the priority-fixes plan
 
 ## Disputes, Approval and Run Limits
 

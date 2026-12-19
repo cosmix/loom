@@ -1,6 +1,6 @@
 # Claude Quota Poller
 
-> Claude quota poller: expired-token 401s, backoff after refresh, stale lock files
+> Claude quota poller: expired-token 401s, refresh backoff, stale locks
 
 ## Claude Quota Poller Gaps
 

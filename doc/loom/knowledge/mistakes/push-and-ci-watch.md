@@ -1,6 +1,6 @@
 # Push And Ci Watch
 
-> Unread push results, CI watches on unpushed commits, unchecked knowledge appends
+> Unread push results, CI watches on unpushed commits, unchecked appends
 
 ## A Failed Push Was Reported as In Progress Because the CI Watch Was Chained Behind It
 

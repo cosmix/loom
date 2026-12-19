@@ -1,6 +1,6 @@
 # Planner Hosted Review Delivery
 
-> Hosted review: grant errors, scaffold gaps, brief ownership, jsdom blind spots
+> Hosted review: grant errors, scaffold gaps, brief ownership, jsdom
 
 ## An error from one grant was propagated as the answer to all grants
 
