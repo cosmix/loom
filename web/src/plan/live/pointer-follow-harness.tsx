@@ -1,7 +1,7 @@
 // A hosted concept page with a leader the viewer follows and a bystander, for the tests of what a
 // follower sees of the pointers and selections that arrive. The test file calls
 // `installColumnTestHooks()` and `setUpPages()` and clears `forgetTextLayout()` after each test.
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect } from "vitest";
@@ -12,7 +12,7 @@ import { pageHref } from "@/plan/api/page-key";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { ConceptRoute } from "@/plan/concept/concept-route";
 import { cite, pageOf, sent } from "@/plan/concept/reading-column-fixtures";
-import { mark, pages } from "@/plan/concept/reading-column-harness";
+import { loadPage, mark, pages } from "@/plan/concept/reading-column-harness";
 import { docRel } from "@/plan/files/address";
 import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
@@ -66,6 +66,42 @@ function presenceEntry(person: string, name: string, slot: number, hue: number) 
   } as const;
 }
 
+/**
+ * Mounts the overview with both pages already in the store, so `render` mounts the column and the
+ * pointer overlay and runs their effects inside act. Mounted later by a fetch, the overlay's
+ * effects (its subscription to received pointers among them) could still be pending when a
+ * test's first frame arrives, and a run opened at once would show its cited page loading. It
+ * returns once the column's own requests are answered, so none lands mid-test and moves the text:
+ * the last is the summary comments read, which the column stub answers not found.
+ */
+async function mountOverview(store: ReturnType<typeof createStore>) {
+  loadPage(store, OVERVIEW, pages[OVERVIEW]);
+  loadPage(store, DETAIL, pages[DETAIL]);
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <>
+            <FollowController feature={FEATURE} />
+            <main>
+              <ConceptRoute />
+            </main>
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [pageHref(OVERVIEW)] },
+  );
+  render(
+    <Provider store={store}>
+      <RouterProvider router={router} />
+    </Provider>,
+  );
+  expect(document.querySelector(".concept-paragraph")).not.toBeNull();
+  await screen.findByText("Could not load summary comments", { exact: false });
+}
+
 export async function follower({ following = true } = {}) {
   const store = createStore();
   initClient(store);
@@ -90,28 +126,7 @@ export async function follower({ following = true } = {}) {
     [ANCHOR.x, key(DETAIL, "x")],
   ];
   handlePresenceList(store, { ...frame, event: "anchors", anchors });
-  const router = createMemoryRouter(
-    [
-      {
-        path: "*",
-        element: (
-          <>
-            <FollowController feature={FEATURE} />
-            <main>
-              <ConceptRoute />
-            </main>
-          </>
-        ),
-      },
-    ],
-    { initialEntries: [pageHref(OVERVIEW)] },
-  );
-  render(
-    <Provider store={store}>
-      <RouterProvider router={router} />
-    </Provider>,
-  );
-  await waitFor(() => expect(document.querySelector(".concept-paragraph")).not.toBeNull());
+  await mountOverview(store);
   const column = document.querySelector(".concept-column")!;
   const text = layOutText(column, { left: 0, top: 100, width: 800, char: 10, line: LINE });
   /** Where the marker for `mouse(y)` shows: from the last sentence's first character. */
