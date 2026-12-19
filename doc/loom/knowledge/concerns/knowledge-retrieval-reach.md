@@ -34,7 +34,7 @@ reinstall, so a reading taken before one measures the old text.
 - **The reviewer brief can lose its outlines silently.** `reviewer_brief_changes.rs` has no `with_older_base`
   fallback (`context/retrieve/graph.rs`), so with no overlay and no base at the main checkout's HEAD the rows vanish,
   and an overlay not refreshed after the stage's latest edits gives ranges from an earlier version. The whole
-  `reviewer-brief` delegate shares one 5 s bound (`loom-hooks/_spawn_policy.sh:96`); an overrun drops the integrity
+  `reviewer-brief` delegate shares one 5 s bound (`loom-hooks/_spawn_policy.sh::loom_reviewer_brief`); an overrun drops the integrity
   events with the outlines. Bound the changed-files section separately.
 - **The read guard computes an outline twice** for a whole read of a file over 400 lines with a sibling hit
   (`loom-hooks/_read_discipline.sh:323`, Rust `read_discipline/mod.rs:68`): rule 1 runs `loom map --outline`, then

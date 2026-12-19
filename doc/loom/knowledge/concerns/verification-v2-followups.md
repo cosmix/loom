@@ -182,14 +182,13 @@ Open items from the reviews of the fewer-disputes plan, each unimplemented at th
 - Scan cost on a large stage: the Rust collection cache is keyed by (path, scope) and each distinct moved function repeats about six `chain_problems` calls (key it by destination file); `extract_functions` runs for a delta even when no other delta of the language added or lost statements; each changed base test file is fetched by two `git cat-file blob` processes (`edits.rs`, `count.rs`) and head files are read twice (share one read or use `git cat-file --batch`). The reviewer brief bounds the scan at 5 s.
 - Integrity prompt text: none open; the judge prompt passes event id, path and language through `single_line`.
 
-**Reviewer brief** (`commands/hook/reviewer_brief*.rs`, `loom-hooks/_spawn_policy.sh`)
+**Reviewer brief** (`commands/hook/reviewer_brief*.rs`, `loom-hooks/_spawn_policy.sh`, `loom-hooks/subagent-start.sh`)
 
 - One lost statement whose cleaned text starts with `<!-- loom-` (possible for Kotlin and Scala, whose `statement_start` begins at the line's first non-whitespace character) suppresses the whole brief silently. Revisit: prefix or indent each fence line.
 - A reviewer-brief timeout, failure or bad envelope is reported only through `loom_debug`, while the signal tells the orchestrator not to paste the brief. Add an `additionalContext` warning as `loom_reviewer_model_override` does with `WARN_REVIEWER`.
-- `loom_reviewer_brief` appends even when the prompt already holds a `<!-- loom-reviewer-brief` marker, so a pasted brief doubles the prompt. Skip when the marker is present, or have the guard drop caller-supplied marker lines; today the agent file only says the last section is loom's.
 - The sentence "For every lost assertion statement below, report a finding" also covers accepted events, while the next sentence says they are context only; the wording is pinned by the plan, so change it there.
 - `NO_RECORD` (`reviewer_brief.rs`) must equal the literal `not accepted` in `verify/integrity/gate.rs::shortfall`. Export one constant or return a distinct shortfall variant.
-- `render` reserves but does not cap the integration section; its byte budgets sum to about 16 KiB, so a pathological plan can exceed `MAX_BRIEF_BYTES`. The 10 KiB path budget lists about 190 of this plan's 223 files and summarises the rest by directory; the "typical path is 44 bytes" comment in `reviewer_brief_plan.rs` holds only for short early paths.
+- An integration-verify brief gives its events their room before the plan's file list, so a stage with many lost statements lists few or no files: they are counted and summarised by directory, and the reviewer has to Glob for them. Revisit if reviewers miss files the list left out.
 - `plan_changed_files` spawns three git processes per completed stage; one `git rev-list --first-parent --merges --parents <target>` would locate every stage's merge. `cut()` (`dry_run.rs`) and `clean()` (`reviewer_brief_plan.rs`) are near-identical one-line-then-truncate helpers.
 
 **`loom plan verify --dry-run`** (`commands/plan/verify/`)

@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 248 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 247 |
 
 ## Tier 2 — Topics
 
@@ -37,7 +37,7 @@
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, docs.root, hook/web delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 355 |
 | [global-statistics](architecture/global-statistics.md) | Statistics view: cross-project reader, routes, wire fixture, view model | 63 |
-| [hook-system](architecture/hook-system.md) |  | 386 |
+| [hook-system](architecture/hook-system.md) |  | 396 |
 | [host-git-routing](architecture/host-git-routing.md) | Which git directory each host git call is pinned to; what stays exposed | 30 |
 | [kept-pass-reuse](architecture/kept-pass-reuse.md) | Kept-pass ledger, check recording, completion phases, vouching, decisions | 47 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
@@ -74,7 +74,7 @@
 | [summary-store](architecture/summary-store.md) |  | 352 |
 | [target-guard](architecture/target-guard.md) | Tip | 178 |
 | [terminal-backends](architecture/terminal-backends.md) |  | 198 |
-| [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 267 |
+| [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 269 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 261 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 342 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 145 |
@@ -244,7 +244,7 @@
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 337 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
 | [claude-quota-poller](concerns/claude-quota-poller.md) | Claude quota poller: expired-token 401s, refresh backoff, stale locks | 21 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 352 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 351 |
 | [codex-accounting-followups](concerns/codex-accounting-followups.md) | Proposals | 9 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 115 |
@@ -281,6 +281,6 @@
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 295 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | reachable entry the graph cannot satisfy: recovery, plan check, dispute route | 63 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 13 |
-| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 244 |
+| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 243 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
 | [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 121 |

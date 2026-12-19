@@ -32,8 +32,7 @@ Extension-to-language lookup is shared; project manifest detection still has com
 
 ### Hook False-Positive Plan Follow-Ups
 
-Three shell hooks exceed 400 lines and the built-in guards have known gaps. Several shell guards and the codex lane record no blocks. The scratch-repo exemption reads repository state at hook time, and several tokenizer and resolver gaps remain (backslash-newline, `function`/`coproc`, logical `..`, `HOME`). `spawn-guard.sh`'s header still describes the old `updatedInput` behaviour.
-
+Three shell hooks exceed 400 lines and the built-in guards have known gaps. Several shell guards and the codex lane record no blocks. The scratch-repo exemption reads repository state at hook time, and several tokenizer and resolver gaps remain (backslash-newline, `function`/`coproc`, logical `..`, `HOME`).
 → [Hook False-Positive Plan Follow-Ups](concerns/code-quality-and-hook-debt.md#hook-false-positive-plan-follow-ups)
 
 ## Automatic-Knowledge Plan Followups

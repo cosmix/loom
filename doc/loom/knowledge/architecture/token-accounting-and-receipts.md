@@ -53,7 +53,7 @@ This page covers the provider ledger behind `loom usage`, offline comparison and
 | ------------------------------------------------------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | PreToolUse:Read (`read-guard.sh`)                      | none (shell only)  | rule 1 line-count advice and the sibling-read advisory from `_read_ledger.sh`; no Rust delegate runs                          |
 | PostToolUse (`post-tool-use.sh`)                       | `context-ceilings` | ceiling pair, cached per session; bound 3 s                                                                                   |
-| PreToolUse:Task/Agent (`spawn-guard.sh`)               | `worker-brief`     | files the delivery record and returns the brief after the untyped-spawn gate passes; Codex-bound types are skipped; bound 5 s |
+| PreToolUse:Task/Agent (`spawn-guard.sh`)               | `worker-brief`     | files the delivery record and returns the brief, which goes to the brief handoff; Codex-bound types are skipped; bound 5 s    |
 | PreCompact (`pre-compact.sh`)                          | `pre-compact`      | stage sessions: deletes the session's prompt delivery record; bound 3 s                                                       |
 | SessionStart, source `compact` (`knowledge-orient.sh`) | `pre-compact`      | ordinary sessions, which have no PreCompact hook: same reset; bound 3 s                                                       |
 
@@ -229,9 +229,11 @@ exceeds `max_payload_bytes` (16,384), or when `store_record` fails. On success `
 `<key>.json` at issue under a directory lock, keyed by
 `worker_recipient_id(stage, parent session, nonce)`; no `.pending` file and no bind step exist, and
 `subagent-start.sh` does not call the delegate. `spawn-guard.sh` bounds the delegate at 5 s, accepts
-only an object with exactly `brief` and a 32-hex `nonce`, and appends the brief to every non-Codex
-typed spawn of that session. A delegate killed after `store_record` leaves a record for a brief it never carried;
-that is accepted because a delivery record is an optimisation.
+only an object with exactly `brief` and a 32-hex `nonce`, and leaves the brief in the brief handoff;
+`subagent-start.sh` claims it and delivers it as SubagentStart `additionalContext`, cut to fit the
+10,000-character limit ([Brief Handoff](hook-system.md#brief-handoff-spawn-guardsh-to-subagent-startsh)).
+A delegate killed after `store_record`, an entry no start claims, or a cut brief leaves a record for
+bytes the worker never got; that is accepted because a delivery record is an optimisation.
 
 Worker records are loaded by `load_deliveries` (`context/delivery.rs::load_deliveries`), so a dependent
 stage's `dependency_chunk_ids` sees what its dependencies' workers were given. They suppress

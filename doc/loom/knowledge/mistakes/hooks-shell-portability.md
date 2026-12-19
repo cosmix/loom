@@ -300,7 +300,7 @@ command that can fail; write to a scratch file and `mv` on success.
 
 ## Hook Tests Pass on Linux and Fail on macOS Through the /var Symlink and the Bash Watchdog (2026-11-17)
 
-**What happened:** two hook tests failed only on the macOS runner. `stage-terminal-guard.sh` built its fixture under `mktemp -d`, which on macOS sits under `/var/folders/...`, and `/var` is a symlink; `loom_lifecycle_plain_path` rejects any symlinked component, so the lifecycle binding refused valid metadata. `spawn-guard-reviewer-brief.sh` case 8 took 7 s against a 5 s bound: macOS has no `timeout`, so `loom_run_bounded` used its bash watchdog, which signals only the direct child; the stub's `sleep` grandchild kept the `$(...)` pipe open.
+**What happened:** two hook tests failed only on the macOS runner. `stage-terminal-guard.sh` built its fixture under `mktemp -d`, which on macOS sits under `/var/folders/...`, and `/var` is a symlink; `loom_lifecycle_plain_path` rejects any symlinked component, so the lifecycle binding refused valid metadata. The reviewer-brief bound test (its slow-stub case, today in `subagent-start-briefs.sh`) took 7 s against a 5 s bound: macOS has no `timeout`, so `loom_run_bounded` used its bash watchdog, which signals only the direct child; the stub's `sleep` grandchild kept the `$(...)` pipe open.
 
 **Why:** Linux CI has a physical `/tmp` and GNU `timeout`, which signals the whole process group, so neither trap is reachable there.
 
@@ -324,6 +324,6 @@ command that can fail; write to a scratch file and `mv` on success.
 
 **Why:** the hook changed a tool input that the permission classifier had to approve, and a rewritten input is treated as not the call the model made.
 
-**Prevention:** deliver context to subagents through SubagentStart `additionalContext` (`loom-hooks/subagent-start.sh`). A PreToolUse hook on an Agent call checks and refuses with the value to use; it never rewrites the call's input. A remaining rewrite inside stage sessions, the worker brief and the reviewer brief appended through `updatedInput`, is a known follow-up should the refusal reach them.
+**Prevention:** deliver context to subagents through SubagentStart `additionalContext` (`loom-hooks/subagent-start.sh`). A PreToolUse hook on an Agent call checks and refuses with the value to use; it never rewrites the call's input, in a stage session or anywhere else. A prompt-dependent part is computed at PreToolUse and handed to SubagentStart through files.
 
-**Fix:** the preamble moved to `subagent-start.sh`, the spawn guard stopped setting the model of an untyped or typed spawn, and the reviewer model became a check: `spawn-guard.sh` denies a `loom-code-reviewer` spawn off the configured pair, and `loom stage review status <stage-id>` prints `Next reviewer: model=<m> effort=<e>`.
+**Fix:** the preamble moved to `subagent-start.sh`, the spawn guard stopped setting the model of an untyped or typed spawn, and the reviewer model became a check: `spawn-guard.sh` denies a `loom-code-reviewer` spawn off the configured pair, and `loom stage review status <stage-id>` prints `Next reviewer: model=<m> effort=<e>`. The stage-session rewrite left after that, the worker and reviewer briefs appended through `updatedInput`, was removed too: the guard leaves the worker brief in a handoff that `subagent-start.sh` claims, and the reviewer brief is computed at SubagentStart ([Brief Handoff](../architecture/hook-system.md#brief-handoff-spawn-guardsh-to-subagent-startsh)).
