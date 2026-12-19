@@ -81,6 +81,17 @@ pub(crate) fn serve_hosted(config: HostedConfig) -> RunningServer {
 }
 
 pub(crate) fn serve_hosted_with(superowner: &str, grants: &[(&str, FeatureRole)]) -> RunningServer {
+    serve_hosted_seeded(superowner, grants, |_| ())
+}
+
+/// [`serve_hosted_with`] over a project that `seed` fills before the server starts. The
+/// server's `doc/` watcher takes the seeded files as its baseline, so no later batch
+/// reports them while a test runs.
+pub(crate) fn serve_hosted_seeded(
+    superowner: &str,
+    grants: &[(&str, FeatureRole)],
+    seed: impl FnOnce(&std::path::Path),
+) -> RunningServer {
     let project = project();
     for feature in ["alpha", "beta"] {
         let dir = project.path().join("doc/product").join(feature);
@@ -88,6 +99,7 @@ pub(crate) fn serve_hosted_with(superowner: &str, grants: &[(&str, FeatureRole)]
         std::fs::write(dir.join("index.md"), format!("# {feature}\n"))
             .expect("write fixture vision");
     }
+    seed(project.path());
     let mut config = HostedConfig::for_tests(project.path().to_path_buf());
     config.runtime_dir = Some(project.path().join("runtime"));
     config.superowners = vec![superowner.to_owned()];

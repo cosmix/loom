@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::Path,
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -13,13 +14,13 @@ use crate::plan_server::collab::{
 };
 use crate::plan_server::hosted::access::FeatureRole::{Commenter, Editor};
 use crate::plan_server::hosted::identity::PersonId;
-use crate::plan_server::live::author::Author;
+use crate::plan_server::live::{author::Author, docs::LiveEvent};
 use crate::plan_server::records::Records;
 use crate::plan_server::tests::support::{
-    get_as, json_body, post_as, post_as_in, serve_hosted_with, skip, status,
+    get_as, json_body, post_as, post_as_in, serve_hosted_seeded, skip, status, WAIT,
 };
 use crate::plan_server::RunningServer;
-use crate::planning::{project::Project, sections::normalized_hash};
+use crate::planning::sections::normalized_hash;
 use crate::test_git::{git, git_with_env, TestRepo};
 
 const DOC: &str = "doc/product/alpha/section_01.md";
@@ -32,11 +33,11 @@ const REVIEWER: &str = "reviewer";
 const JSON: &str = "application/json";
 
 fn fixture() -> RunningServer {
-    let server = serve_hosted_with(OWNER, &[(REVIEWER, Commenter), ("editor", Editor)]);
-    let root = server.ctx.root();
-    seed_repository(root);
-    *server.ctx.project_mut() = Project::load(root).unwrap();
-    server
+    serve_hosted_seeded(
+        OWNER,
+        &[(REVIEWER, Commenter), ("editor", Editor)],
+        seed_repository,
+    )
 }
 
 fn seed_repository(root: &Path) {
@@ -103,6 +104,34 @@ fn pin(server: &RunningServer) -> String {
         .pin_current(Path::new(REL), Author::Person(PersonId(REVIEWER.into())))
         .unwrap()
         .0
+}
+
+/// Rewrite DOC on disk and return once the server has versioned the rewrite. The `doc/`
+/// watcher merges a disk change up to a walk interval later and its version worker then
+/// publishes it; a version pinned before that is no longer the latest once they finish.
+fn rewrite_settled(server: &RunningServer, text: &str) {
+    let (published, receive) = mpsc::channel();
+    let live = server.ctx.services().live().unwrap();
+    live.events.subscribe(Box::new(move |event| {
+        if let LiveEvent::VersionPublished { path } = event {
+            let _ = published.send(path.clone());
+        }
+    }));
+    fs::write(server.ctx.root().join(DOC), text).unwrap();
+    let versions = panel::versions(&server.ctx).unwrap();
+    let path = Path::new(REL);
+    loop {
+        let published = receive
+            .recv_timeout(WAIT)
+            .expect("the server versions the rewrite");
+        if published != path {
+            continue;
+        }
+        let latest = versions.latest(path).unwrap().unwrap();
+        if versions.text_at(path, &latest).unwrap() == text {
+            return;
+        }
+    }
 }
 
 fn approve(server: &RunningServer, version: &str, client_id: &str) -> String {
@@ -365,7 +394,7 @@ fn test_approve_refuses_a_version_that_is_no_longer_current() {
     let server = fixture();
     let earlier = pin(&server);
     check(&approve(&server, &earlier, "initial"), 200);
-    fs::write(server.ctx.root().join(DOC), "# Revised scope\n").unwrap();
+    rewrite_settled(&server, "# Revised scope\n");
     let latest = pin(&server);
     assert_ne!(earlier, latest);
     let refused = approve(&server, &earlier, "old");
