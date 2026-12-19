@@ -10,12 +10,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, LazyLock, Mutex, PoisonError, Weak};
-use std::time::Duration;
 
 use super::super::events::{CollabEvent, CollabEvents, CollabKind};
 use anyhow::{Context, Result};
 
 use crate::fs::docs_root::docs_root_for;
+use crate::plan_server::background::STOP_POLL;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::Target;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -29,7 +29,7 @@ use state::Online;
 const NAME: &str = "loom-plan-inbox";
 // The idle wait only serves the stop flag and the late live-document subscription: every enqueue
 // sends on the work channel and wakes the worker at once, a prompt's push included.
-const POLL: Duration = Duration::from_millis(250);
+const POLL: std::time::Duration = STOP_POLL;
 
 // Routes have function-pointer handlers. Keep their channel keyed by the context until its
 // worker exits. The channel owns no context, and event hooks carry their own senders. A context

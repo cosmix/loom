@@ -125,3 +125,36 @@ fn test_a_nickname_picked_after_joining_reaches_the_room() -> Result<()> {
     assert_eq!(names, ["Ada"]);
     Ok(())
 }
+
+/// The worker reads its stop flag at least every `STOP_POLL`. It slept until its one-second
+/// tick, so joining it spent up to a third of the server's three-second stop budget.
+#[test]
+#[serial_test::serial]
+fn test_stop_ends_an_idle_worker_within_a_poll() -> Result<()> {
+    let (_tmp, ctx, bridge, _host) = fixture()?;
+    let worker = Worker {
+        bridge: bridge.clone(),
+        store: Records::of(&ctx).unwrap(),
+        attribution: Default::default(),
+        start: |_, _, _| anyhow::bail!("unexpected session"),
+        dirty: HashMap::new(),
+        lists: Default::default(),
+        sent_items: HashMap::new(),
+        before_send: None,
+    };
+    let (_requests, rx) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (weak, flag) = (Arc::downgrade(&ctx), Arc::clone(&stop));
+    let thread = std::thread::spawn(move || worker.run(weak, rx, flag));
+    // Let the worker park in its idle wait before the flag is set.
+    std::thread::sleep(STOP_POLL);
+    let stopped = Instant::now();
+    stop.store(true, Ordering::Release);
+    thread.join().expect("room worker panicked");
+    let took = stopped.elapsed();
+    assert!(
+        took < STOP_POLL * 5,
+        "the idle worker took {took:?} to stop"
+    );
+    Ok(())
+}

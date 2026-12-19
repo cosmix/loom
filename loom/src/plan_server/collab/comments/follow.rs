@@ -6,6 +6,7 @@ use std::sync::{mpsc, Arc, Weak};
 use std::time::{Duration, Instant};
 
 use super::anchor::Placement;
+use crate::plan_server::background::STOP_POLL;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::live::text::{
     diff::Hunk,
@@ -144,7 +145,7 @@ fn run(weak: Weak<PlanContext>, stop: Arc<AtomicBool>, started: String) {
             break live;
         }
         drop(ctx);
-        std::thread::sleep(TICK);
+        std::thread::sleep(STOP_POLL);
     };
     let (tx, rx) = mpsc::channel();
     let id = subscribe(&live, tx);
@@ -156,7 +157,10 @@ fn run(weak: Weak<PlanContext>, stop: Arc<AtomicBool>, started: String) {
     }
     let mut tick = Instant::now() + TICK;
     while !stop.load(Ordering::Acquire) {
-        let work = rx.recv_timeout(tick.saturating_duration_since(Instant::now()));
+        let work = rx.recv_timeout(
+            tick.saturating_duration_since(Instant::now())
+                .min(STOP_POLL),
+        );
         let Some(ctx) = weak.upgrade() else { break };
         match work {
             Ok(work) => {

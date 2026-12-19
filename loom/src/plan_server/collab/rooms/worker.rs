@@ -10,6 +10,7 @@ use super::{
     room,
 };
 use crate::plan_server::{
+    background::STOP_POLL,
     context::PlanContext,
     hosted::identity::{Person, PersonId},
     ids::{ConnCtx, ConnId},
@@ -185,6 +186,7 @@ impl Worker {
             // Pending lists go out as soon as the queue is momentarily empty.
             let wait = if self.pending_lists().is_empty() {
                 tick.saturating_duration_since(Instant::now())
+                    .min(STOP_POLL)
             } else {
                 Duration::ZERO
             };

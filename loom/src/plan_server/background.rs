@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use anyhow::{bail, Result};
 
@@ -11,6 +12,12 @@ struct Worker {
     handle: JoinHandle<()>,
     stop: Option<Arc<AtomicBool>>,
 }
+
+/// Longest a worker owned with a stop flag may wait before it reads the flag again.
+/// [`Background::stop_and_join`] runs inside the server's three-second stop
+/// budget, and it joins workers one after another, so a worker that sleeps
+/// until its next periodic tick spends that budget doing nothing.
+pub(crate) const STOP_POLL: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 struct State {
