@@ -100,3 +100,10 @@ in force so it cannot regress silently.
 **Why:** `Background::stop_and_join` joins workers one after another inside the 3 s stop budget. The room worker and the comment follower waited up to their next 1 s tick before reading their stop flag, so every hosted stop spent up to 1 s doing nothing; on an oversubscribed runner the remaining budget ran out.
 **Prevention:** a worker owned with a stop flag waits at most `background::STOP_POLL` (100 ms) before reading it and keeps its tick schedule separately. To find what holds a stop, time each worker join and stop phase per test before changing any budget.
 **Fix:** `STOP_POLL` in `loom/src/plan_server/background.rs`, used by the room worker, the comment follower and the inbox subscriber; regression `test_stop_ends_an_idle_worker_within_a_poll`. Measured hosted stop p95 fell from 1011 ms to 311 ms under load.
+
+## A Review Route Test Pinned Before the Server Merged Its Own Disk Write
+
+**What happened:** `test_approve_refuses_a_version_that_is_no_longer_current` failed once on a loaded macOS runner with 409 "The document changed again." at its second approve. The fixture seeded files after the hosted server started, and the test rewrote the document with `fs::write` and pinned it at once; the `doc/` watcher (1 s polling walk) merged the rewrite after the pin, and the version worker published `BeforeMerge` and `RepositoryChange` versions, so `latest` was no longer the pinned id.
+**Why:** `pin_current` reads the disk directly, ahead of the watcher, so a write made behind a running server is versioned twice: by the pin, then by the watcher's merge up to a walk later. The test passed only because it normally ends before the first walk.
+**Prevention:** seed hosted-server fixtures before the server starts (`serve_hosted_seeded`); after an out-of-band disk write, wait for `LiveEvent::VersionPublished` until `latest` holds the written text before pinning or approving. Never assume the watcher has or has not run.
+**Fix:** `serve_hosted_seeded` in `plan_server/tests/support.rs`; `fixture` and `rewrite_settled` in `collab/reviews/routes_tests.rs`.
