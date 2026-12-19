@@ -73,3 +73,13 @@
 - `bridge` recovery tests call `hub().open_frames(&conn)`: open hooks do not run on `register()`.
 
 **Fix:** each is applied in the tests named above.
+
+## Write the vision left the kickoff on an endless "Opening the conversation"
+
+**What happened:** after the solo chat panel moved onto the room model, pressing Write the vision on `/new?session=<id>` dropped the page to the draft view's "Opening the conversation" loader for good.
+
+**Why:** confirming the name makes the feature or plan the session's owner (`kickoff_cmd.rs::record_owner`). `screenChatSnapshotAtom` keeps only sessions the current screen owns, and `/new` owns none, so `KickoffRoute` lost its session while the server still reported the draft live. The route tests mounted `KickoffRoute` without `ScreenSync`, so `screenAtom` stayed null and matched every session.
+
+**Prevention:** a route test that depends on which chat the screen shows mounts `ScreenSync` (`mount({ screenSync: true })` in `kickoff-route-kit.tsx`). A server change to a session's owner needs a check of every screen that shows that session.
+
+**Fix:** `ScreenSync` gives `/new?session=<id>` the kickoff session's own feature and plan as its screen (`web/src/plan/chat/screen-sync.tsx`).
