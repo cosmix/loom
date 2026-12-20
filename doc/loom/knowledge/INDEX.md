@@ -283,4 +283,4 @@
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 13 |
 | [verification-v2-followups](concerns/verification-v2-followups.md) |  | 243 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
-| [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 121 |
+| [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 127 |

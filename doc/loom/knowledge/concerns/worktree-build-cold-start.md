@@ -119,3 +119,9 @@ How CI responds (`.github/workflows/`):
 - The macOS test suites (lib, integration, host-job lane) run in `.github/workflows/nightly.yml` (schedule, `workflow_dispatch`, pull requests), so no push waits on them. `.github/workflows/ci.yml` keeps the macOS lint, flake-check and hook jobs; Flake check (macos) still builds the lib test binary and is the longest push job.
 
 Open options: a larger macOS runner (`macos-latest-xlarge`, billed per minute) removes the swap; moving the in-crate tests out of the lib crate, or splitting the crate, would bring a single rustc under 7 GB. Merging the 113 integration-test crates under `loom/tests/` into one would cut about 112 link steps on both runners.
+
+## macOS CI Jobs Compile the Dependency Tree Separately
+
+In `.github/workflows/ci.yml`, `Lint (macos)` (`cargo clippy --all-targets`, then `cargo doc`) and `Hook tests (macos)` (`cargo build --bin loom`) each compile the full dependency tree on their own macOS runner. Clippy runs in check mode and emits only metadata, but build scripts and proc macros (loom's `build.rs`, `aws-lc-sys`'s C build) compile and run in both. Neither job sets a `rust-cache` `shared-key` (the test jobs share `shared-key: tests`), so each warms its own cache, and `cargo doc` in `Lint (macos)` is a second full pass over dependencies that the Linux `Lint` job already makes.
+
+Options, cheapest first: one `shared-key` across the macOS jobs; drop `cargo doc` from `Lint (macos)`, since public docs do not vary by platform; build `loom` once and pass it to `Hook tests (macos)` as an artifact, which serialises the jobs and only helps when both run (hook tests trigger on shell changes, lint on Rust changes). Deferred by the owner.
