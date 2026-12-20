@@ -243,8 +243,9 @@ fn test_assigning_to_a_crowd_of_two_hundred_is_fast() {
     let colour = assign(&present, "the newcomer");
     let took = started.elapsed();
     assert_eq!(colour, assign(&present, "the newcomer"));
-    // Debug builds run it in about a millisecond; the bound leaves room for a loaded CI machine.
-    assert!(took < std::time::Duration::from_millis(50), "took {took:?}");
+    // Debug builds run it in about a millisecond, and a loaded CI runner has taken 80 ms. The
+    // bound is set to catch a change in the algorithm's growth, which costs seconds.
+    assert!(took < std::time::Duration::from_secs(1), "took {took:?}");
 }
 
 #[derive(serde::Deserialize)]
