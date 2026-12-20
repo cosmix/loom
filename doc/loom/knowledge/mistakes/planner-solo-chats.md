@@ -1,6 +1,6 @@
 # Planner Solo Chats
 
-> Solo multi-chat: pins on teardown, shared atoms, split ownership, web tests
+> Solo multi-chat: pins, shared atoms, web tests
 
 ## A Session Torn Down Mid-Turn Left Its Pins Open
 

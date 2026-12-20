@@ -70,7 +70,7 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 
 ### Measurement Limits
 
-- **Codex needs a recorded thread id.** Live token discovery reads threads from `native_worker::index::stage_threads`. A native invocation without an indexed thread contributes no rollout tokens.
+- **Codex needs a recorded thread id.** Live token discovery reads threads from `native_worker::index::stage_threads`. A native invocation without an indexed thread contributes no rollout tokens. Agy workers likewise need a recorded session id (`ThreadStarted`) before they are counted.
 
 - **A running macOS Codex worker shows no tokens.** Its rollout stays in the private Codex home until the boundary's reclaim, and `tokens/discover.rs` reads only the host trees.
 - **Codex child threads are uncounted.** A rollout whose `session_meta.payload.parent_thread_id` names a worker thread (`thread_source` `guardian_review`) has its own thread id, which no index names, so live tracking and scoped `loom usage` drop it as foreign. Native workers launch with `multi_agent` disabled.
@@ -100,7 +100,7 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 ### Structure
 
 - **Shared discovery is below the commands layer.** `tokens/discover.rs` imports `codex_root`, `collect_jsonl` and `CodexDiscovery` from `provider_data::codex_discovery`. `rollout_files` still drops unreadable-directory diagnostics.
-- **Small couplings.** `checkpoint.rs` imports `CHECKPOINT_FILE` from `tracker.rs` while `tracker.rs` imports `Checkpoint`; the bucket index `div_euclid(BUCKET_SECS)` is inlined in `accumulate.rs`, `flow_build.rs` and `tracker.rs`; `tracker.rs` carries a `thread_local` `TrackerLocal` only because `scan_pass`'s signature is pinned (`guarded_pass` and `scan_until` share a module and could pass the flag directly); `CodexLine::SessionMeta` is parsed and never consumed, `tokens/accumulate_tests.rs` sits at 399 of the 400-line limit (the next test there needs a sibling test file), and `claude_line`, `codex_line` and `TRACKER_INTERVAL_SECS` are `pub` with no outside user, which hides dead code from rustc.
+- **Small couplings.** `checkpoint.rs` imports `CHECKPOINT_FILE` from `tracker.rs` while `tracker.rs` imports `Checkpoint`; the bucket index `div_euclid(BUCKET_SECS)` is inlined in `accumulate.rs`, `flow_build.rs` and `tracker.rs`; `tracker.rs` carries a `thread_local` `TrackerLocal` only because `scan_pass`'s signature is pinned (`guarded_pass` and `scan_until` share a module and could pass the flag directly); `CodexLine::SessionMeta` is parsed and never consumed, and `claude_line`, `codex_line` and `TRACKER_INTERVAL_SECS` are `pub` with no outside user, which hides dead code from rustc.
 - **Layering of TUI helpers.** `compact_tokens`, `spark` and `quota_left_text` are shared by `header.rs`, `cells.rs` and `quota.rs` but live in `tokens_pane.rs`. The `watch_lock_identity` doc comment in `daemon/server/lifecycle.rs` names only `tick::record` and the quota poller as path-writing threads, not the tracker.
 
 ### UI Polish

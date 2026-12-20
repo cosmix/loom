@@ -71,8 +71,8 @@ exactly like one that has nothing to write (see
 CLI, status and live token discovery consume it without core-to-command dependencies. The
 clap surface is `UsageArgs` in `commands/usage/args.rs`. Rules:
 
-- **Providers stay separate.** `Provider` is Claude or Codex; `--provider` defaults to claude.
-  Claude and Codex vectors are never added together or translated into each other's accounting.
+- **Providers stay separate.** `Provider` is Claude, Codex or agy; `--provider` defaults to claude, and `--provider all` lists the three.
+  Provider vectors are never added together or translated into each other's accounting.
 - **Unknown is not zero.** Every `ProviderTokenVector` field is an `Option`; a missing dimension
   stays missing through totals (`MeasuredTotal`).
 - **Provenance.** Only `MeasuredCanonical` counts as measured (`ProvenanceStatus::is_measured`).
@@ -91,6 +91,7 @@ clap surface is `UsageArgs` in `commands/usage/args.rs`. Rules:
   snapshots (`loom/src/commands/usage/codex_provider.rs::direct_row`). Fallback rows remain coverage evidence, tagged
   `FallbackCoverage` and reported as `fallback_coverage_totals`; they are not derived cumulative deltas.
   Project, stage and plan scope filter eligible threads and rows before response-ID classification, so foreign copies cannot change selected-row provenance.
+- **Agy.** Rows come from the project's native-worker journals (source kind `agy-native`, `agy_provider.rs`): one row per answered prompt from the supervisor's `Usage` events, with direct stage attribution. A journal whose session id fails `is_safe_id` is still counted by `loom usage` though it gives the live tracker no source ([agy quota and accounting](agy-quota-and-accounting.md)). Receipts stay Claude and Codex.
 - **Execution receipts** (`--receipts-root`, `loom/src/models/execution_receipt.rs`, schema 1) are
   a protocol for an external producer; nothing in the tree writes them. A 5m/1h split mismatch
   marks the split unknown instead of rejecting the receipt (`receipt_provider.rs`).

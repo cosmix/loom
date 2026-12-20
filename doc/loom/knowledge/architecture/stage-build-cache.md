@@ -1,6 +1,6 @@
 # Stage Build Cache
 
-> Per-stage cache root: env, seeds, sockets, read roots, xcrun bypass
+> Per-stage cache root: env, seeds, sockets, read roots
 
 ## Stage Build Cache: One Root Per Stage For Every Confined Consumer
 

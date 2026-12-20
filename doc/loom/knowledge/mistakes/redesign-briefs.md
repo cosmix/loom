@@ -1,6 +1,6 @@
 # Redesign Briefs
 
-> Redesigns that tuned a broken mechanism or ignored an earlier implementation
+> Redesigns that tuned a broken mechanism
 
 ## Fix plans that tune a broken mechanism instead of replacing it
 

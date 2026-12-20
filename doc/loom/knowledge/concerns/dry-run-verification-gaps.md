@@ -1,6 +1,6 @@
 # Dry Run Verification Gaps
 
-> Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause
+> Dry-run check gaps: bwrap exit 1, after_stage flake
 
 ## A Confined Check Expecting Exit 1 Passes When bubblewrap Fails to Start
 

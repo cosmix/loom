@@ -1,6 +1,6 @@
 # Host Git Routing
 
-> Which git directory each host git call is pinned to; what stays exposed
+> Which git directory each host git call is pinned to
 
 ## Routing
 

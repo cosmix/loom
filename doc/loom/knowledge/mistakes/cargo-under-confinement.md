@@ -1,6 +1,6 @@
 # Cargo Under Confinement
 
-> Cargo in sandboxes and confined runs: audit fetches, cold builds, Seatbelt
+> Cargo in sandboxes: audit fetches, cold builds, Seatbelt
 
 ## `cargo audit` Git-Fetches Its Database First — It Cannot Pass in a No-Network Stage Sandbox (2026-09-12)
 

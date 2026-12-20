@@ -1,6 +1,6 @@
 # Global Statistics
 
-> Statistics view: cross-project reader, routes, wire fixture, view model
+> Statistics view: reader, routes, wire fixture
 
 ## Overview
 
@@ -19,7 +19,7 @@ The dashboard's third view, `/statistics`, shows loom usage across every project
 
 ## Wire Contract and Frozen Fixture
 
-`GlobalStats` (`global_stats/wire.rs`, `schema_version` 1) mirrors the strict zod `globalStatsSchema` (`web/src/api/statistics.ts`). Every field serializes, `Option` as `null`. `web/src/api/fixtures/statistics.json` pins both sides: `global_stats/contract_tests.rs` round-trips it through the Rust types, and the web tests parse it with the schema. A field change edits the Rust type, the schema and the fixture together. The strict schema refuses the whole payload on one bad value, so every number and time forwarded from disk must be inside what the browser accepts ([mistake](../mistakes/web-dashboard.md#disk-values-the-browser-cannot-hold-blanked-the-statistics-page)).
+`GlobalStats` (`global_stats/wire.rs`, `schema_version` 1) mirrors the strict zod `globalStatsSchema` (`web/src/api/statistics.ts`). Every field serializes, `Option` as `null`. `web/src/api/fixtures/statistics.json` pins both sides: `global_stats/contract_tests.rs` round-trips it through the Rust types, and the web tests parse it with the schema. The per-plan record `PlanStatsRecord` is schema 2 (the lane `agy` and the agy working column); the global wire stays at `schema_version` 1 although `WorkingCells` gained `agy`, because that shape is never stored and the same binary serves it. A field change edits the Rust type, the schema and the fixture together. The strict schema refuses the whole payload on one bad value, so every number and time forwarded from disk must be inside what the browser accepts ([mistake](../mistakes/web-dashboard.md#disk-values-the-browser-cannot-hold-blanked-the-statistics-page)).
 
 ## Routes and Access
 
@@ -56,7 +56,7 @@ The Model and effort table (`model-effort.tsx`) draws one row per model, effort 
 
 ## Agents Working Series
 
-`global_stats/working.rs` re-grids each archived plan's `working` series (main, subagent, codex counts per bucket) to UTC-aligned 300 s cells by maximum and sends it as `PlanDigest.working`, `null` when the record has none. A plan's series is capped at `MAX_PLAN_CELLS` and the payload at `MAX_PAYLOAD_CELLS`, newest plans first; a series that is unsound or does not fit is dropped whole, the plan is kept, and `skipped.working` counts it.
+`global_stats/working.rs` re-grids each archived plan's `working` series (main, subagent, codex and agy counts per bucket) to UTC-aligned 300 s cells by maximum and sends it as `PlanDigest.working`, `null` when the record has none. A plan's series is capped at `MAX_PLAN_CELLS` and the payload at `MAX_PAYLOAD_CELLS`, newest plans first; a series that is unsound or does not fit is dropped whole, the plan is kept, and `skipped.working` counts it.
 
 The zod schema gives `working` and `skipped.working` defaults (`null`, 0), the only two optional fields on the wire, because the frozen `statistics.contract.test.ts` builds plans by hand without them. The server always writes both and the Rust contract test round-trips the fixture, so a server that drops either still fails a test.
 

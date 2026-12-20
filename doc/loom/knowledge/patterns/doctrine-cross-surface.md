@@ -31,7 +31,7 @@ and `tests_doctrine_waiting.rs`, and the skill also into `tests_doctrine_v2.rs` 
 `tests_doctrine_prefixes.rs` separately pins the doctrine each stable-prefix generator must carry — see
 [signal-generation.md](../architecture/signal-generation.md); the prefix byte ceilings sit in `tests_size.rs` and `exit_doctrine_contract_tests.rs`), so moving either file is a COMPILE
 error and a change to either is checked against every block in one pass.
-`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (21,062 bytes), the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES` (26,373 bytes), the stable prefix at `STABLE_PREFIX_MAX_BYTES` (8,219) and the standard signal boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` (9,705). The template and skill ceilings are budgets with headroom (the files are about 21,040 and 26,140 bytes): an addition that fits needs no offsetting trim, and raising a ceiling is an operator decision, never a worker's edit. The prefix and floor ceilings equal the current sizes, so any addition there needs a trim or a plan-authorized raise.
+`loom/src/orchestrator/signals/tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES`, the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES`, the stable prefix at `STABLE_PREFIX_MAX_BYTES` and the standard signal boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`; read the current values there, they change with the doctrine. The template and skill ceilings are budgets with headroom: an addition that fits needs no offsetting trim, and raising a ceiling is an operator decision, never a worker's edit. The prefix and floor ceilings equal the current sizes, so any addition there needs a trim or a plan-authorized raise.
 
 `tests_guidance_manifest.rs` is the relocation manifest for text moved out of the template or the skill. It lists each relocated item with its new home and a literal needle (`RELOCATIONS`, homes loaded with `include_str!` or the stable-prefix generator) and freezes the template's `###` headings and rule bullets (`FROZEN_LINES`): every frozen line stays in the template or appears in the manifest, so deleting guidance fails a test instead of passing silently. Move or reword a relocated item and the manifest needle changes with it. A needle must occur only in its home, or the test passes after the home loses the text.
 
@@ -114,7 +114,7 @@ bypassable. The working shape:
 ## Advisory Preflight: Do the Work, Report the Failure, Never Bail
 
 `advisory_source_graph_preflight` (`commands/run/checks.rs::advisory_source_graph_preflight`) is the second
-instance of a shape worth copying, after `advisory_codex_lane_preflight`. The contract
+instance of a shape worth copying, after `advisory_native_lane_preflight` (`commands/run/checks.rs`), which runs the Codex lane check and then the agy lane check. The contract
 is three rules and no more:
 
 - it returns `()`, never a `Result`, so no caller can accidentally make it fatal;

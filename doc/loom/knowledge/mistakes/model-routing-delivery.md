@@ -1,6 +1,6 @@
 # Model Routing Delivery
 
-> git private-index rebuild and ls-tree cwd gotchas from the index-only merge
+> git private-index rebuild and ls-tree cwd gotchas
 
 ## A Private-Index Tree Rebuild Changed More Than the Edited Entry
 

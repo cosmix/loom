@@ -1,6 +1,6 @@
 # Retrieval Adoption Delivery
 >
-> Prior tests, contract fixtures, layering, size pins, prober scratch, guard rows
+> Prior tests, fixtures, layering, size pins, guard rows
 
 ## A Prior Test Compared Scores Across Corpora of Different Sizes
 
