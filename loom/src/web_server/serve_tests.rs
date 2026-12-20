@@ -80,21 +80,25 @@ fn check_accept_stop(test_name: &str, wake_listener: bool) {
     let idle_returns = shared.idle_returns.load(Ordering::Relaxed);
     let stop_started = Instant::now();
     shared.running.store(false, Ordering::SeqCst);
-    let budget = if wake_listener {
+    if wake_listener {
         wake(local);
-        // Under what is left of the poll running at the stop, so only the wake can meet it.
-        ACCEPT_BACKSTOP / 4
-    } else {
-        ACCEPT_BACKSTOP * 3
-    };
+    }
+    // Scheduler delay cannot fail this: the bound is a multiple of the poll backstop.
     stopped
-        .recv_timeout(budget.saturating_sub(stop_started.elapsed()))
+        .recv_timeout((ACCEPT_BACKSTOP * 3).saturating_sub(stop_started.elapsed()))
         .expect("accept loop exited within its stop budget");
     worker.join().unwrap();
     if wake_listener {
-        assert!(
-            idle_returns <= 1,
-            "accept returned WouldBlock {idle_returns} times"
+        // A poll timeout also stops the loop; only the wake makes poll report the listener readable.
+        assert_eq!(
+            shared.woken_stops.load(Ordering::Relaxed),
+            1,
+            "the stop was not triggered by the wake connection"
+        );
+        assert_eq!(
+            shared.idle_returns.load(Ordering::Relaxed),
+            idle_returns,
+            "the wake connection or the stop made accept return WouldBlock"
         );
     }
 }
@@ -110,6 +114,7 @@ fn empty_server(listener: TcpListener, running: bool) -> Arc<Shared> {
         max_head_bytes: http::MAX_HEAD_BYTES,
         thread_name: "resource-owner-test",
         idle_returns: AtomicUsize::new(0),
+        woken_stops: AtomicUsize::new(0),
         completion: Completion(Arc::new(AtomicBool::new(false))),
     })
 }

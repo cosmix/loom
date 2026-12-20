@@ -40,11 +40,18 @@ fn test_frame_panic_retires_subscribers_and_receipts() -> Result<()> {
         std::fs::read_to_string(dir.path().join("doc").join(PATH))?,
         "edittext"
     );
-    std::thread::sleep(Duration::from_millis(1200));
     for (peer, channel) in [(&peer, opened.channel), (&other, second.channel)] {
+        // The refusal follows the receipt wait on another thread; an Ack, if any, precedes it.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let refused = |sent: &[Sent]| {
+            sent.iter().any(|m| matches!(m,
+                Sent::Json(PlanMessage::Live(LiveMessage::EditRefused {channel: c, ..})) if *c == channel))
+        };
+        while !refused(&taps.sent(peer.conn)) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let sent = taps.sent(peer.conn);
-        assert!(sent.iter().any(|m| matches!(m,
-            Sent::Json(PlanMessage::Live(LiveMessage::EditRefused {channel: c, ..})) if *c == channel)));
+        assert!(refused(&sent), "no EditRefused for channel {channel}");
         assert!(!sent.iter().any(|m| matches!(m,
             Sent::Json(PlanMessage::Live(LiveMessage::Ack {channel: c, ..})) if *c == channel)));
     }

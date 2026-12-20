@@ -131,6 +131,8 @@ pub fn serve(
         thread_name: config.thread_name,
         #[cfg(test)]
         idle_returns: AtomicUsize::new(0),
+        #[cfg(test)]
+        woken_stops: AtomicUsize::new(0),
         completion: Completion(Arc::new(AtomicBool::new(false))),
     });
     accept_loop(&shared);
@@ -150,6 +152,8 @@ pub(super) struct Shared {
     pub(super) thread_name: &'static str,
     #[cfg(test)]
     pub(super) idle_returns: AtomicUsize,
+    #[cfg(test)]
+    pub(super) woken_stops: AtomicUsize,
     // Must stay last: completion follows release of the listener and router.
     completion: Completion,
 }
@@ -160,6 +164,11 @@ fn accept_loop(shared: &Arc<Shared>) {
     while shared.running.load(Ordering::SeqCst) {
         let ready = poll(&mut fds, timeout);
         if !shared.running.load(Ordering::SeqCst) {
+            // Poll reporting the listener readable is the wake connection arriving; a timeout is not.
+            #[cfg(test)]
+            if matches!(ready, Ok(count) if count > 0) {
+                shared.woken_stops.fetch_add(1, Ordering::Relaxed);
+            }
             break;
         }
         match ready {

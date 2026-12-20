@@ -343,6 +343,8 @@ fn read_request_body(
     }
     let length = gate::content_length(head)
         .map_err(|denial| ApiResponse::error(denial.status, denial.code, &denial.message))?;
+    #[cfg(test)]
+    ctx.body_read_began();
     request::read_body(stream, prefix, length, running).map_err(|error| {
         if running.load(Ordering::SeqCst) {
             ApiResponse::error(400, "bad_request", &format!("{error:#}"))

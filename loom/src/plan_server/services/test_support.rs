@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::{mpsc, Arc, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 
 use super::Services;
 use crate::plan_server::context::{BindInfo, PlanContext};
@@ -34,6 +34,22 @@ impl PlanContext {
         let drained = self.shutdown().begin(report).join();
         drained.expect("shutdown drains");
         lines.try_iter().next().unwrap_or_default()
+    }
+}
+
+/// Kept in the services by a test to learn when a request's body read begins.
+pub(crate) struct BodyReadProbe(pub(crate) Mutex<mpsc::Sender<()>>);
+
+impl PlanContext {
+    /// Tell the test's `BodyReadProbe`, if it kept one, that a body read is starting.
+    pub(crate) fn body_read_began(&self) {
+        if let Some(probe) = self.services().kept::<BodyReadProbe>() {
+            let _ = probe
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .send(());
+        }
     }
 }
 

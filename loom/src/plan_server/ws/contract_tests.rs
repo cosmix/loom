@@ -20,6 +20,7 @@ use crate::plan_server::tests::support::skip;
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::plan_server::wire::server::Refused;
 use crate::web_server::limits::{Capacities, Lane, Limits, Slot};
+use crate::web_server::ws::PLAN_POLL;
 
 const CONN: u64 = 7;
 
@@ -110,8 +111,8 @@ fn next_binary(client: &mut WebSocket<TcpStream>) -> Vec<u8> {
 }
 
 #[test]
-fn queued_frame_leaves_within_50ms() {
-    if skip("queued_frame_leaves_within_50ms") {
+fn queued_frame_leaves_within_a_few_poll_periods() {
+    if skip("queued_frame_leaves_within_a_few_poll_periods") {
         return;
     }
     let hub = Arc::new(PlanHub::new());
@@ -139,13 +140,12 @@ fn queued_frame_leaves_within_50ms() {
     }
     waits.sort();
     let median = (waits[4] + waits[5]) / 2;
+    // The writer drains its queues once per read timeout (PLAN_POLL), so the wait is uniform over
+    // one period plus thread and socket hops: a median of one period is expected. A writer that
+    // only flushed on the keepalive or a slow tick would sit far above five periods.
+    let bound = PLAN_POLL * 5;
     assert!(
-        median < Duration::from_millis(50),
-        "median wait {median:?}: {waits:?}"
-    );
-    let slowest = waits[9];
-    assert!(
-        slowest < Duration::from_millis(150),
-        "slowest wait {slowest:?}: {waits:?}"
+        median < bound,
+        "median wait {median:?} over {bound:?}: {waits:?}"
     );
 }

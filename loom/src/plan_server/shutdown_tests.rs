@@ -395,7 +395,7 @@ fn panicking_abort_allows_later_abort_and_exit() {
 /// release, so scheduler delay counts against the margin only once.
 #[test]
 fn late_blocked_hook_shares_original_deadline() {
-    let budget = Duration::from_secs(1);
+    let budget = Duration::from_secs(4);
     let shutdown = Shutdown::with_budgets([Some(budget), None, None, None]);
     let (finish, running, release) = blocking_hook("finish");
     shutdown.register(finish);

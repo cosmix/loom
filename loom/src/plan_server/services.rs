@@ -29,6 +29,8 @@ use crate::plan_session::bridge::Bridge;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::BodyReadProbe;
 
 /// A shared value that is set once. Lock poisoning is ignored: every write stores a whole `Arc`.
 pub struct Slot<T: ?Sized>(RwLock<Option<Arc<T>>>);

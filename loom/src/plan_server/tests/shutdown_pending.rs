@@ -4,12 +4,12 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use super::support;
 use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
+use crate::plan_server::services::BodyReadProbe;
 use crate::web_server::listener::rebind_when_released;
 use crate::web_server::ShutdownPending;
 
@@ -145,6 +145,11 @@ fn incomplete_body_is_cancelled_by_stop_and_never_reaches_its_handler() {
     }
     let project = support::project();
     let (server, _admitted, _release) = serve_paused(&project);
+    let (began_tx, body_began) = mpsc::channel();
+    server
+        .ctx
+        .services()
+        .keep(Arc::new(BodyReadProbe(Mutex::new(began_tx))));
     let cookies = support::bootstrap(&server);
     let origin = support::origin(&server);
     let raw = support::request(
@@ -158,8 +163,10 @@ fn incomplete_body_is_cancelled_by_stop_and_never_reaches_its_handler() {
     let mut client = TcpStream::connect(server.local).unwrap();
     client.set_read_timeout(Some(support::WAIT)).unwrap();
     client.write_all(&raw.as_bytes()[..raw.len() - 4]).unwrap();
-    // Give the connection worker time to pass the gate and enter the body read.
-    thread::sleep(Duration::from_millis(250));
+    // Stop only once the worker is in the body read, so the accept loop cannot drop the connection.
+    body_began
+        .recv_timeout(support::WAIT)
+        .expect("the worker never began reading the body");
 
     server
         .stop()

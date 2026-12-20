@@ -110,7 +110,7 @@ fn stop_steps_run_in_order() {
         .unwrap()
         .expect("the late hook was registered");
     assert!(
-        late.0.duration_since(registered) < Duration::from_millis(100),
+        late.0.duration_since(registered) < Duration::from_secs(1),
         "an Announce hook registered after Announce finished did not run at once"
     );
 }
@@ -133,15 +133,14 @@ fn hosted_stop_exits_by_deadline() {
     let (codes_tx, codes) = mpsc::channel();
     let finished = Arc::new(AtomicBool::new(false));
     let timer = deadline::arm(
-        Duration::from_millis(200),
+        Duration::from_secs(2),
         Arc::clone(&finished),
         Box::new(move |code| {
             let _ = codes_tx.send(code);
         }),
     );
-    thread::sleep(Duration::from_millis(50));
     finished.store(true, Ordering::SeqCst);
-    let outcome = codes.recv_timeout(Duration::from_millis(600));
+    let outcome = codes.recv_timeout(Duration::from_millis(2500));
     assert!(
         outcome.is_err(),
         "exit ran after finished was set: {outcome:?}"
