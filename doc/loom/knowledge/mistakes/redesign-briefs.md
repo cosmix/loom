@@ -45,3 +45,13 @@
 **Prevention:** state the requirement first (here: the daemon decides which unit runs when and on which lane). Then name the loom mechanism that already does the job and what a platform feature adds that the mechanism cannot. With nothing to add, build on the mechanism. Before listing an operator decision, check that loom does not already behave that way.
 
 **Fix:** the metaplan's plan 4 builds on loom's own session launcher and spawn guard; headless mode is listed as a rejected direction.
+
+## A Rebuild for Every loom Project Was Argued in Rust Tooling Terms
+
+**What happened:** the execution-rebuild metaplan stated gate cost and its remedies in the terms of loom's own toolchain: Cargo criteria, clippy, the Cargo target lock, a single-crate repository. The operator read it as written by someone who did not know that loom, though written in Rust and often used to build itself, drives hundreds of projects in many languages and environments. The operator then restated the first requirement: stages must stop running every test again, repeatedly, for minor defects that are fixed in seconds, which has cost hundreds of hours.
+
+**Why:** every measurement and transcript behind the program came from loom building loom, and the design text kept the vocabulary of its evidence. The requirement had been written down as "no check runs twice on unchanged input". A fix changes the input, so that wording leaves out the reruns the operator meant: the gate designs reuse a result only for an unchanged tree or for an edit outside the files a check reads, and the metaplan itself notes that in a single-package repository every criterion reads the whole package, so the gain is between packages and languages.
+
+**Prevention:** state a verification problem and its remedy in terms that hold for any language and runner: a check, the files it reads, a selection of tests, a full run. Keep toolchain names to the acceptance commands of a plan that changes loom's own code; elsewhere give a second example from another ecosystem. Before a verification design is settled, walk it through a single-package project in another language and state what a one-line fix reruns there. Write the operator's requirement into the objective in the operator's words, and test each design against it.
+
+**Fix:** none in the tree.
