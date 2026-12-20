@@ -4,13 +4,13 @@ Implements: none
 
 ## Overview
 
-Fifth and last plan of the execution rebuild (`doc/plans/execution-rebuild/index.md`, section "5. Cleanup"). Plans 1 to 4 add a gate that executes what failed, a daemon that runs the tail, compiled plans and daemon-decided spawning. Each leaves text written for a model that scheduled, waited and routed by itself. This plan deletes it, and takes out of the user-level template what tells a session how to orchestrate a stage or curate knowledge. No byte bound is set for the template (operator's decision of 2026-12-20): every rule a session obeys keeps its wording, and the file's size is whatever that content needs. Measured at 3d7d3271f the edit leaves 13,259 B of 21,269 B; the template is loaded whole by every session and every subagent, so each carries about 2,000 tokens less. Orchestration doctrine stays in the orchestration skill and the stage signal, where a session that spawns loads it. Sessions outside loom plans load the same reduced template. The plan adds no execution behaviour and no check.
+Fifth and last plan of the execution rebuild (`doc/plans/execution-rebuild/index.md`, section "5. Cleanup"). Plans 1 to 4 add a gate that executes what failed, a daemon that runs the tail, compiled plans and daemon-decided spawning. Each leaves text written for a model that scheduled, waited and routed by itself. This plan deletes it, and takes out of the user-level template what tells a session how to orchestrate a stage or curate knowledge. No byte bound is set for the template (operator's decision of 2026-12-20): every rule a session obeys keeps its wording, and the file's size is whatever that content needs. Measured at 30ecfcef1 the edit leaves 13,259 B of 21,276 B; the template is loaded whole by every session and every subagent, so each carries about 2,000 tokens less. Orchestration doctrine stays in the orchestration skill and the stage signal, where a session that spawns loads it. Sessions outside loom plans load the same reduced template. The plan adds no execution behaviour and no check.
 
 Nothing is deleted from a list frozen when the plan was written. Each class of orphan has a rule that lists its members on the tree the stage runs on, and a proof that none remains (`doc/plans/briefs/rebuild-cleanup/common.md`, section "Orphan classes"). A class a command decides is proved by that command, from git and the tree alone, in `integration-verify` or `knowledge-distill`. A class that needs a judgement is derived by the worker that owns the files, recorded with its proof under `doc/evidence/execution-rebuild/cleanup/`, and derived again over the whole tree by one subagent of `integration-verify`.
 
 Depth 1, width 1: one implementation stage, then `integration-verify` and `knowledge-distill`. `loom run -p 1` runs it.
 
-The plan was written on 2026-12-20 at commit 3d7d3271f, before plans 1 to 4 ran. Every statement about the repository below was read at that commit unless it says otherwise, or is written as a condition.
+The plan was written on 2026-12-20 at commit 3d7d3271f, before plans 1 to 4 ran. Every statement about the repository below was read at that commit unless it says otherwise, or is written as a condition. `CLAUDE.md.template`, `README.md` and `loom/src/plan_stats/build.rs` changed after it and were read again at 30ecfcef1: the template gained 7 B in one sentence of rule 7, which leaves it with rules 4 to 7, so the six edits apply as written and leave the same text.
 
 ## Goals
 
@@ -51,7 +51,7 @@ Departures from the shape the program's section proposed, each forced by the tre
 
 ## Notes for the operator
 
-No byte bound is set for the template (operator's decision of 2026-12-20: no limit is imposed arbitrarily). Its size is whatever its content needs: measured at 3d7d3271f, 13,259 B after the six edits of the template brief (`doc/plans/briefs/rebuild-cleanup/cleanup-doctrine/template.md`) against 21,269 B before. The tests pin the measured size; acceptance requires that the file is smaller than before the plan and names no figure.
+No byte bound is set for the template (operator's decision of 2026-12-20: no limit is imposed arbitrarily). Its size is whatever its content needs: measured at 30ecfcef1, 13,259 B after the six edits of the template brief (`doc/plans/briefs/rebuild-cleanup/cleanup-doctrine/template.md`) against 21,276 B before (both at 30ecfcef1). The tests pin the measured size; acceptance requires that the file is smaller than before the plan and names no figure.
 
 **What moves, and where.** Only what tells a session how to orchestrate a stage or how to curate knowledge.
 
@@ -130,7 +130,7 @@ Why one stage. It is the only implementation stage, so no dependency question ar
 
 Units. Their owned paths are disjoint and stand in the YAML. No worker is estimated above about 30 minutes; the stage holds six.
 
-- `template`: the six edits of its brief (13,259 B of 21,269 B when made at 3d7d3271f), the sentences of plans 1 to 4 placed, and for each home the list of what it must receive. About 20 minutes.
+- `template`: the six edits of its brief (13,259 B of 21,276 B when made at 30ecfcef1), the sentences of plans 1 to 4 placed, and for each home the list of what it must receive. About 20 minutes.
 - `orchestration-skill`: receives what left the template, puts what a session outside a loom plan needs under one heading, deletes class K5. About 25 minutes.
 - `surfaces`: sweeps the plan-writer skill, three other skills, the agent bodies, the slash commands and the README for classes K1 to K5; receives the knowledge curation steps in the distill command. About 30 minutes.
 - `signal-text`: sweeps the signal text for classes K1 to K5 and deletes the code that only served a deleted sentence, with its tests. About 30 minutes.
@@ -463,7 +463,7 @@ loom:
         - "cargo fmt --manifest-path loom/Cargo.toml --check"
         - 'web/node_modules/.bin/markdownlint-cli2 README.md "skills/loom-orchestration/**/*.md" "skills/loom-plan-writer/**/*.md" "skills/loom-usage/**/*.md" "skills/loom-code-review/**/*.md" "skills/loom-skills/**/*.md" "agents/*.md" "commands/*.md"'
         - command: 'a=$(rg -N "^CLAUDE.md.template " doc/evidence/execution-rebuild/cleanup/start-sizes.txt | cut -d" " -f2); test -n "$a" || { echo "no start size"; exit 1; }; new=$(wc -c < CLAUDE.md.template); echo "$a -> $new"; test "$new" -lt "$a"'
-          description: "the template is smaller than at the stage base; no byte bound is set (it measured 21,269 at 3d7d3271f)"
+          description: "the template is smaller than at the stage base; no byte bound is set (it measured 21,276 at 30ecfcef1)"
         - command: 'a=$(rg -N "^CLAUDE.md.template " doc/evidence/execution-rebuild/cleanup/start-sizes.txt | cut -d" " -f2); b=$(rg -N "^skills/loom-orchestration " doc/evidence/execution-rebuild/cleanup/start-sizes.txt | cut -d" " -f2); new=$(cat CLAUDE.md.template skills/loom-orchestration/SKILL.md skills/loom-orchestration/references/*.md | wc -c); echo "$a + $b -> $new"; test "$new" -lt "$((a + b))"'
           description: "the template and the orchestration skill directory together are smaller than at the stage base"
         - command: 'while read -r name bytes; do case "$name" in CLAUDE.md.template|skills/*) continue;; esac; test -f "$name" || continue; test "$(wc -c < "$name")" -le "$bytes" || { echo "$name grew"; exit 1; }; done < doc/evidence/execution-rebuild/cleanup/start-sizes.txt'

@@ -698,3 +698,34 @@ fn sweep_keeps_a_run_whose_lease_is_unknown() {
     assert_eq!(swept.expect("swept"), 0);
     assert_kept(&fixture, &id);
 }
+
+#[test]
+#[serial_test::serial]
+fn unified_login_seeds_only_the_current_token_and_session() {
+    let Some(fixture) = Fixture::new() else {
+        return;
+    };
+    let cli = fixture.sign_in("legacy");
+    std::fs::remove_file(cli.join(TOKEN_FILE)).unwrap();
+    std::fs::write(cli.join(SESSION_FILE), "").unwrap();
+    assert!(!signed_in(&fixture.login()));
+    std::fs::write(cli.join(UNIFIED_TOKEN), "current").unwrap();
+    assert!(signed_in(&fixture.login()));
+    for legacy in [false, true] {
+        if legacy {
+            fixture.sign_in("legacy");
+        }
+        let run = fixture.create(None).1.expect("a unified run");
+        let copied = run.state_dir().join("antigravity-cli");
+        assert_eq!(names(&copied), [UNIFIED_TOKEN, SESSION_FILE]);
+        assert_eq!(mode(&copied.join(UNIFIED_TOKEN)), 0o600);
+        assert_eq!(
+            std::fs::read(copied.join(UNIFIED_TOKEN)).unwrap(),
+            b"current"
+        );
+    }
+    std::fs::remove_file(cli.join(UNIFIED_TOKEN)).unwrap();
+    std::os::unix::fs::symlink(TOKEN_FILE, cli.join(UNIFIED_TOKEN)).unwrap();
+    assert!(!signed_in(&fixture.login()));
+    assert!(fixture.create(None).1.is_err());
+}

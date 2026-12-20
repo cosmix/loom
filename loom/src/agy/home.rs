@@ -34,7 +34,8 @@ mod sweep;
 use sweep::spawn_unmarked;
 pub(crate) use sweep::sweep_runs_in;
 
-/// The login token file agy keeps under `.gemini/antigravity-cli`.
+const UNIFIED_TOKEN: &str = "antigravity-oauth-token-unified";
+/// Legacy login token.
 pub const TOKEN_FILE: &str = "antigravity-oauth-token";
 /// The account marker agy keeps beside the token file.
 pub const SESSION_FILE: &str = "antigravity-oauth-token-unified-session";
@@ -110,14 +111,20 @@ pub fn ensure_agy_roots(home: Option<&Path>, loom_user_dir: Option<&Path>) -> Re
     Ok(())
 }
 
-/// Whether the login home holds a token: `.gemini/antigravity-cli` reached
-/// with no link at any component, and in it a regular, non-empty
-/// [`TOKEN_FILE`]. Starts no process; any error is `false`.
+// Prefer the current account. Only an absent unified token permits legacy fallback.
+fn token_name(cli: BorrowedFd<'_>) -> &'static str {
+    match fstatat(cli, UNIFIED_TOKEN, AtFlags::AT_SYMLINK_NOFOLLOW) {
+        Err(Errno::ENOENT) => TOKEN_FILE,
+        _ => UNIFIED_TOKEN,
+    }
+}
+
+/// Require a regular non-empty token without following links.
 pub fn signed_in(login_home: &Path) -> bool {
     let Ok(cli) = walk(&login_home.join(GEMINI_DIR).join(CLI_DIR)) else {
         return false;
     };
-    fstatat(&cli, TOKEN_FILE, AtFlags::AT_SYMLINK_NOFOLLOW)
+    fstatat(&cli, token_name(cli.as_fd()), AtFlags::AT_SYMLINK_NOFOLLOW)
         .is_ok_and(|status| kind(status.st_mode) == SFlag::S_IFREG && status.st_size > 0)
 }
 
@@ -309,12 +316,10 @@ fn fill(run: BorrowedFd<'_>, source: BorrowedFd<'_>, rules: Option<&str>) -> Res
     let gemini = owned_dir(run, GEMINI_DIR, true)?;
     let cli = owned_dir(gemini.as_fd(), CLI_DIR, true)?;
     owned_dir(run, TMP_DIR, true)?;
-    copy_private_at(source, TOKEN_FILE, cli.as_fd())?;
-    let copied = fstatat(&cli, TOKEN_FILE, AtFlags::AT_SYMLINK_NOFOLLOW);
-    ensure!(
-        copied.is_ok_and(|status| status.st_size > 0),
-        AGY_NOT_SIGNED_IN
-    );
+    let token = token_name(source);
+    copy_private_at(source, token, cli.as_fd())?;
+    let copied = fstatat(&cli, token, AtFlags::AT_SYMLINK_NOFOLLOW);
+    ensure!(copied.is_ok_and(|s| s.st_size > 0), AGY_NOT_SIGNED_IN);
     copy_private_at(source, SESSION_FILE, cli.as_fd())?;
     if let Some(rules) = rules {
         write_new(gemini.as_fd(), RULES_FILE, rules.as_bytes())?;

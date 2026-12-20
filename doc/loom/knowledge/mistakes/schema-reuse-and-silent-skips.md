@@ -128,3 +128,13 @@ that hides, because the common cases still look right.
 tells the orchestrator to choose per subagent. Validation rejects the two shapes only a list admits:
 empty, and a repeated lane (which would make the preference ambiguous). See
 [Codex Plugin](../architecture/codex-plugin.md) for the wiring.
+
+## Agy login succeeds but Loom reports no token
+
+**What happened** Agy 1.6.1 exited successfully and Loom reported no token. The first diagnosis stopped at directory permissions.
+
+**Why** Loom checked only antigravity-oauth-token. Agy wrote antigravity-oauth-token-unified and a separate session file.
+
+**Prevention** Check filenames after a successful login without reading secrets. Exercise both layouts in login and run-home tests.
+
+**Fix** Recognize the unified token and preserve its name when copying it into each private run home. Keep legacy support.
