@@ -6,6 +6,7 @@
 //! identity only (see `TmuxBackend::is_session_alive`) and must never consult
 //! this module for it.
 
+use std::ffi::OsStr;
 use std::process::Output;
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use crate::process::run_bounded_tail_output;
 
 use super::viewer::tmux_session_name;
 use super::{
-    run_tmux_control, socket_name, socket_path_for, tmux_control_command, TMUX_PROBE_TIMEOUT,
+    run_tmux_control, socket_name, socket_path_for, tmux_control_command_at, TMUX_PROBE_TIMEOUT,
 };
 
 /// Pure builder for the `tmux capture-pane` argv (excluding the `tmux`
@@ -106,8 +107,26 @@ pub(crate) fn capture_pane_tail(session: &Session, lines: usize) -> Option<Strin
 }
 
 fn run_tail(args: &[&str], timeout: Duration, operation: String) -> Result<Output> {
-    let mut command = tmux_control_command(args);
+    run_tail_at(OsStr::new("tmux"), args, timeout, operation)
+}
+
+fn run_tail_at(
+    program: &OsStr,
+    args: &[&str],
+    timeout: Duration,
+    operation: String,
+) -> Result<Output> {
+    let mut command = tmux_control_command_at(program, args);
     run_bounded_tail_output(&mut command, timeout, operation)
+}
+
+/// [`capture_history`] through the tmux executable at `program`, so a test
+/// supplies a stand-in without changing the process-wide `PATH`.
+#[cfg(test)]
+pub(super) fn capture_history_at(session: &Session, program: &OsStr) -> Option<Vec<u8>> {
+    capture_stdout(session, capture_history_argv, |args, timeout, operation| {
+        run_tail_at(program, args, timeout, operation)
+    })
 }
 
 /// `session`'s whole scrollback and screen, colors included, or `None` when

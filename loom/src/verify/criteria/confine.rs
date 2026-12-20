@@ -22,6 +22,9 @@ mod levels;
 mod policy;
 #[path = "confine_spec.rs"]
 mod spec;
+#[cfg(test)]
+#[path = "confine_test_path.rs"]
+pub(super) mod test_path;
 
 use host::wrap;
 pub(crate) use levels::stage_network;
@@ -366,6 +369,8 @@ pub(super) fn apply_confined_environment(command: &mut Command) -> Result<()> {
         .map_or(OsStr::new("/usr/bin:/bin"), OsString::as_os_str);
     let directories = std::iter::once(directory.to_path_buf())
         .chain(std::env::split_paths(path).filter(|entry| entry != directory));
+    #[cfg(test)]
+    let directories = test_path::prefix().into_iter().chain(directories);
     let path = std::env::join_paths(directories).context("build the confined command PATH")?;
     command.envs(&developer);
     command.env("PATH", path).env("LOOM_BIN", executable);

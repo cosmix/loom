@@ -322,27 +322,6 @@ fn legacy_and_corrupt_records_each_force_a_real_execution() {
     assert_eq!(fixture.executions(), 3);
 }
 
-struct PathGuard {
-    original: Option<std::ffi::OsString>,
-}
-
-impl PathGuard {
-    fn set(path: &std::ffi::OsStr) -> Self {
-        let original = std::env::var_os("PATH");
-        std::env::set_var("PATH", path);
-        Self { original }
-    }
-}
-
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match &self.original {
-            Some(value) => std::env::set_var("PATH", value),
-            None => std::env::remove_var("PATH"),
-        }
-    }
-}
-
 #[cfg(unix)]
 #[test]
 #[serial]
@@ -356,9 +335,7 @@ fn resolved_nested_executable_change_misses_after_neighboring_hit() {
     let bin = TempDir::new_in(fixture.repo.path().join(".git")).unwrap();
     let tool = bin.path().join("cache-probe-tool");
     write_tool(&tool, "first");
-    let joined =
-        std::env::join_paths([bin.path(), Path::new("/usr/bin"), Path::new("/bin")]).unwrap();
-    let _guard = PathGuard::set(&joined);
+    let _path = crate::verify::criteria::confine::test_path::Guard::set(bin.path());
     let stage = extended("cache-probe-tool", "");
     let first = run(&fixture, &stage);
     assert!(first.all_passed(), "initial execution: {first:?}");

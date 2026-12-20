@@ -121,10 +121,11 @@ impl Drop for UnwritableDirGuard {
     }
 }
 
-/// Puts an immediately-exiting `claude` stub at the FRONT of `$PATH` for the
-/// duration of the guard, and restores `$PATH` on drop — including on a panic.
+/// Makes `find_claude_path` resolve an immediately-exiting `claude` stub on
+/// this thread for the duration of the guard, with no change to the
+/// process-wide `PATH`.
 ///
-/// Two jobs, and the second is why it prepends rather than appends:
+/// Two jobs:
 /// 1. `prepare_session_launch` calls `find_claude_path()`, which fails outright
 ///    on a host with no claude — before any wrapper or PID file exists, so the
 ///    test below would go red over a missing binary rather than over the abort
@@ -137,38 +138,21 @@ impl Drop for UnwritableDirGuard {
 /// The stub advertises the mandatory capsule flags on `--help` and exits
 /// when the wrapper runs it. Remote control is off, so its separate
 /// `claude --version` preflight does not run.
-struct ClaudeOnPathGuard {
+struct ClaudeStubGuard {
     _dir: tempfile::TempDir,
-    original: Option<std::ffi::OsString>,
+    _override: crate::claude::test_override::Guard,
 }
 
-impl ClaudeOnPathGuard {
+impl ClaudeStubGuard {
     fn install() -> Self {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::TempDir::new().unwrap();
         let stub = dir.path().join("claude");
         std::fs::write(&stub, "#!/bin/sh\nif [ \"$1\" = --help ]; then echo '--settings --setting-sources --strict-mcp-config'; exit 0; fi\nexit 1\n").unwrap();
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
-
-        let original = std::env::var_os("PATH");
-        let mut entries = vec![dir.path().to_path_buf()];
-        if let Some(path) = original.as_ref() {
-            entries.extend(std::env::split_paths(path));
-        }
-        std::env::set_var("PATH", std::env::join_paths(entries).unwrap());
-
         Self {
+            _override: crate::claude::test_override::Guard::set(stub),
             _dir: dir,
-            original,
-        }
-    }
-}
-
-impl Drop for ClaudeOnPathGuard {
-    fn drop(&mut self) {
-        match &self.original {
-            Some(value) => std::env::set_var("PATH", value),
-            None => std::env::remove_var("PATH"),
         }
     }
 }
@@ -204,7 +188,7 @@ fn trusted_fixture_root() -> PathBuf {
 /// Installs this build's hook scripts into a fresh directory under
 /// [`trusted_fixture_root`], then points `LOOM_HOOKS_DIR` at it for the
 /// duration of the guard, restoring the previous value (or clearing it) on
-/// drop — including on a panic, mirroring [`ClaudeOnPathGuard`].
+/// drop — including on a panic, mirroring [`ClaudeStubGuard`].
 ///
 /// The sandbox preflight now runs on every spawn: check 2 refuses a host with
 /// no verified hooks directory, or one whose scripts have drifted from this
@@ -302,7 +286,7 @@ fn a_failed_spawn_aborts_and_leaves_no_pid_file() {
     // This normally drives the FIRST of `spawn`'s three abort arms, the
     // `spawn_in_tmux` failure. A runner that can write into a 0o500 directory
     // anyway (root) gets a server, then a wrapper that `exec`s the
-    // `ClaudeOnPathGuard` stub and exits, and so lands on the SECOND arm —
+    // `ClaudeStubGuard` stub and exits, and so lands on the SECOND arm —
     // `await_tmux_session_pid` finding no live PID. Either arm proves the same
     // wiring, and the positive control below records which one ran. The third,
     // `try_mark_running` failing, needs a session already past `Spawning` and
@@ -319,7 +303,7 @@ fn a_failed_spawn_aborts_and_leaves_no_pid_file() {
     )
     .unwrap();
     let (_hooks, _loom_bin_mode) = host_ready_for_real_launch();
-    let _claude = ClaudeOnPathGuard::install();
+    let _claude = ClaudeStubGuard::install();
     // Declared in this order so drop runs in reverse: `TMUX_TMPDIR` is
     // restored first, then the directory's write permission, and only then
     // does `socket_dir` try to delete itself — a directory still at 0o500

@@ -1,6 +1,5 @@
 use super::*;
 use serial_test::serial;
-use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
@@ -261,36 +260,13 @@ fn fake_claude(dir: &Path, version: &str) -> PathBuf {
     path
 }
 
-/// Puts one directory first on `PATH` for the life of the guard. The other entries stay: a test
-/// on another thread resolves its own programs from the same `PATH`.
-struct PathGuard(Option<OsString>);
-
-impl PathGuard {
-    fn first(dir: &Path) -> Self {
-        let previous = std::env::var_os("PATH");
-        let entries = std::iter::once(dir.to_path_buf())
-            .chain(previous.iter().flat_map(std::env::split_paths));
-        std::env::set_var("PATH", std::env::join_paths(entries).unwrap());
-        Self(previous)
-    }
-}
-
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match self.0.take() {
-            Some(path) => std::env::set_var("PATH", path),
-            None => std::env::remove_var("PATH"),
-        }
-    }
-}
-
 #[test]
 #[serial]
 fn resolve_follows_a_replaced_binary() {
     let bin = tempfile::tempdir().unwrap();
     let work_dir = tempfile::tempdir().unwrap();
-    fake_claude(bin.path(), "2.1.60");
-    let _path = PathGuard::first(bin.path());
+    let claude = fake_claude(bin.path(), "2.1.60");
+    let _claude = crate::claude::test_override::Guard::set(claude);
     reset_disabled_for_process();
 
     assert!(resolve(work_dir.path()));
@@ -305,7 +281,6 @@ fn resolve_follows_a_replaced_binary() {
 fn preflight_reports_the_replaced_version() {
     let bin = tempfile::tempdir().unwrap();
     let path = fake_claude(bin.path(), "2.1.60");
-    let _path = PathGuard::first(bin.path());
 
     assert_eq!(preflight(&path), RemoteControlStatus::Enabled);
     fake_claude(bin.path(), "2.0.0");

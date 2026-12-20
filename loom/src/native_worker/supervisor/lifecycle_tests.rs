@@ -2,9 +2,8 @@
 //! an installed Codex, in a hermetic scratch with fixture credentials only.
 //! `seatbelt_profile_tests::native_macos_worker_lifecycle` asserts what
 //! [`run_lifecycle`] measures. Callers are `#[serial_test::serial]`: the
-//! fixture pins `HOME` and `PATH`, which are process-wide.
+//! fixture pins `HOME`, which is process-wide.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -48,10 +47,7 @@ pub(crate) fn run_lifecycle(codex_program: &Path) -> LifecycleReport {
     let (repo, work_dir) = repo_with_work_dir();
     let worktree = repo.path().canonicalize().expect("canonical worktree");
     write_fixture_home(&home);
-    let bin = home.join("fixture-bin");
-    std::fs::create_dir_all(&bin).expect("fixture bin");
-    std::os::unix::fs::symlink(codex_program, bin.join("codex")).expect("codex link");
-    let _path = PathGuard::prepend(&bin);
+    let _codex = CodexGuard::set(codex_program);
     let dir = admitted_record(&work_dir, &worktree);
     let started = Instant::now();
     let result = super::run_from_dir(&dir);
@@ -112,24 +108,22 @@ fn admitted_record(work_dir: &Path, worktree: &Path) -> PathBuf {
     store::create_invocation(work_dir, &manifest, BRIEF).expect("create invocation")
 }
 
-/// `PATH` with one directory first, restored on drop.
-struct PathGuard(Option<OsString>);
+/// [`crate::codex::find_codex_path`] answering a fixed program, restored on drop.
+struct CodexGuard(Option<PathBuf>);
 
-impl PathGuard {
-    fn prepend(dir: &Path) -> Self {
-        let saved = std::env::var_os("PATH");
-        let mut entries = vec![dir.to_path_buf()];
-        entries.extend(std::env::split_paths(&saved.clone().unwrap_or_default()));
-        std::env::set_var("PATH", std::env::join_paths(entries).expect("PATH"));
-        Self(saved)
+impl CodexGuard {
+    fn set(program: &Path) -> Self {
+        let mut slot = crate::codex::TEST_CODEX_PATH
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Self(slot.replace(program.to_path_buf()))
     }
 }
 
-impl Drop for PathGuard {
+impl Drop for CodexGuard {
     fn drop(&mut self) {
-        match &self.0 {
-            Some(value) => std::env::set_var("PATH", value),
-            None => std::env::remove_var("PATH"),
-        }
+        *crate::codex::TEST_CODEX_PATH
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = self.0.take();
     }
 }

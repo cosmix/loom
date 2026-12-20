@@ -215,12 +215,31 @@ fn a_confined_stage_runs_with_its_stage_cache() {
     assert_eq!(cache.root(), env.root_of(repo.path(), "cache-stage"));
 }
 
+/// `<root>/.loom/work` as a link to a missing directory: no repository root
+/// resolves above it.
+fn dangling_state_dir(root: &Path) -> std::path::PathBuf {
+    std::fs::create_dir_all(root.join(".loom")).unwrap();
+    let work_dir = root.join(".loom").join("work");
+    std::os::unix::fs::symlink(root.join("missing"), &work_dir).unwrap();
+    work_dir
+}
+
+/// A cache cannot resolve for this state directory (a link to nothing, so it
+/// has no main repository), as with no resolvable `HOME`, and the test leaves
+/// the process environment alone.
 #[test]
-#[serial]
-fn an_inherited_stage_resolves_no_cache_even_without_home() {
-    let _env = crate::test_cache_env::CacheEnv::pin();
-    let (_repo, work_dir) = crate::test_cache_env::repo_with_work_dir();
-    std::env::remove_var("HOME");
+fn an_inherited_stage_resolves_no_cache_where_none_could_resolve() {
+    let unresolvable = tempfile::tempdir().unwrap();
+    let work_dir = dangling_state_dir(unresolvable.path());
+    assert!(
+        crate::verify::criteria::confined_stage_cache(
+            &work_dir,
+            "cache-stage",
+            CommandConfinement::Confined
+        )
+        .is_err(),
+        "control: a confined stage cannot resolve a cache here"
+    );
 
     let config = config_for(&work_dir, CommandConfinement::Inherit);
 

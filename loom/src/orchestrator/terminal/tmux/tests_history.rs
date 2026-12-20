@@ -326,27 +326,17 @@ fn a_pane_first_seen_fullscreen_at_teardown_saves_its_screen() {
     );
 }
 
-/// `PATH` led by `dir` until dropped.
-struct PathGuard(Option<std::ffi::OsString>);
+/// Reads the pane's scrollback through the tmux stand-in at `.0`, so no test
+/// rewrites the process-wide `PATH` to put it first.
+struct StandInTmux(std::path::PathBuf);
 
-impl PathGuard {
-    fn lead_with(dir: &Path) -> Self {
-        let original = std::env::var_os("PATH");
-        let mut paths = vec![dir.to_path_buf()];
-        paths.extend(std::env::split_paths(
-            original.as_deref().unwrap_or_default(),
-        ));
-        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
-        Self(original)
+impl PaneReads for StandInTmux {
+    fn alternate_screen(&self, _session: &Session) -> Option<capture::PaneScreen> {
+        None
     }
-}
 
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match self.0.take() {
-            Some(path) => std::env::set_var("PATH", path),
-            None => std::env::remove_var("PATH"),
-        }
+    fn scrollback(&self, session: &Session) -> Option<Vec<u8>> {
+        capture::capture_history_at(session, self.0.as_os_str())
     }
 }
 
@@ -367,14 +357,13 @@ fn a_scrollback_past_the_capture_limit_keeps_its_tail() {
     let mut scrollback = vec![b'x'; 17_000_000];
     scrollback.extend_from_slice(b"\nSCROLLBACK-LAST-LINE\n");
     std::fs::write(&pane, scrollback).unwrap();
-    write_script(
+    let tmux = write_script(
         bin.path(),
         "tmux",
         &format!("#!/bin/sh\nexec cat '{}'\n", pane.display()),
     );
-    let _path = PathGuard::lead_with(bin.path());
 
-    history::save_history(work.path(), &session);
+    history::save_history_with(work.path(), &session, &StandInTmux(tmux));
 
     let saved = read_history(work.path(), &session.id)
         .unwrap()

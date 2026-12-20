@@ -147,6 +147,12 @@ pub const CODEX_SANDBOX_DOMAINS: [&str; 4] = [
 pub(crate) const SYSTEM_CODEX_PATHS: [&str; 2] =
     ["/usr/local/bin/codex", "/opt/homebrew/bin/codex"];
 
+/// The Codex executable the native worker lifecycle fixture runs, answered by
+/// [`find_codex_path`] in place of a `PATH` search. Process-wide: set only from
+/// `#[serial]` tests, which restore it.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) static TEST_CODEX_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
 /// Find the absolute path to the codex binary.
 ///
 /// Mirrors [`crate::claude::find_claude_path`]: try `which::which` first (uses
@@ -155,6 +161,14 @@ pub(crate) const SYSTEM_CODEX_PATHS: [&str; 2] =
 /// resolve eagerly. The candidate list differs from claude's because codex is
 /// typically installed via bun/npm rather than the Claude Code installer.
 pub fn find_codex_path() -> Result<PathBuf> {
+    #[cfg(all(test, target_os = "macos"))]
+    if let Some(path) = TEST_CODEX_PATH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+    {
+        return Ok(path);
+    }
     // First try which::which (uses current PATH)
     if let Ok(path) = which::which("codex") {
         return Ok(path);

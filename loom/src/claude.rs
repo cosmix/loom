@@ -84,6 +84,10 @@ pub const DEFAULT_MERGE_EFFORT: &str = "medium";
 /// On macOS, spawned terminals don't inherit the parent's PATH, so we need
 /// to resolve claude's path at script generation time.
 pub fn find_claude_path() -> Result<PathBuf> {
+    #[cfg(test)]
+    if let Some(path) = test_override::get() {
+        return Ok(path);
+    }
     // First try which::which (uses current PATH)
     if let Ok(path) = which::which("claude") {
         return Ok(path);
@@ -106,4 +110,38 @@ pub fn find_claude_path() -> Result<PathBuf> {
     }
 
     bail!("claude binary not found in PATH or common locations. Checked: ~/.claude/local/claude, ~/.local/bin/claude, /usr/local/bin/claude")
+}
+
+/// A test's stand-in for the claude binary, so a test resolves its stub
+/// without rewriting the process-wide `PATH`.
+#[cfg(test)]
+pub(crate) mod test_override {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+
+    thread_local! {
+        static CLAUDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn get() -> Option<PathBuf> {
+        CLAUDE.with(|slot| slot.borrow().clone())
+    }
+
+    /// Makes [`super::find_claude_path`] answer `path` on THIS thread until
+    /// dropped; other threads' tests keep resolving from the real `PATH`. Only
+    /// code the test runs on its own thread sees it.
+    #[must_use = "the override ends when the guard drops"]
+    pub(crate) struct Guard(Option<PathBuf>);
+
+    impl Guard {
+        pub(crate) fn set(path: PathBuf) -> Self {
+            Self(CLAUDE.with(|slot| slot.borrow_mut().replace(path)))
+        }
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CLAUDE.with(|slot| *slot.borrow_mut() = self.0.take());
+        }
+    }
 }
