@@ -65,3 +65,13 @@
 **Prevention:** spell an IP grant that a later deny must override as separate `(remote tcp ...)` and `(remote udp ...)` allow rules, and measure any Seatbelt network rule on the CI macOS image before relying on it. Local `sandbox-exec` results do not carry over between macOS releases.
 
 **Fix:** `confine_seatbelt.rs::LOOPBACK_NETWORK` grants outbound as a `tcp` rule then a `udp` rule. `SCCACHE_PORT_DENY` then refuses 4226 over IPv4 and IPv6 on 26.7 and 27.2.1, while other loopback TCP and UDP stay allowed.
+
+## A test used nix's waitid, which nix 0.32 does not build on macOS
+
+**What happened:** `an_attempt_that_exits_as_the_bound_expires_is_exited` was changed to wait for its child with `nix::sys::wait::waitid`. Linux clippy and tests passed; every macOS job failed to compile with an unresolved import.
+
+**Why:** nix gates `waitid` and `Id` to Linux, Android and a few BSDs. A cross `cargo clippy --target aarch64-apple-darwin` from Linux fails earlier in `aws-lc-sys`'s C build, so nothing local caught it.
+
+**Prevention:** Before using a nix item in code that builds on macOS, check its `cfg` in nix's source. Where nix omits a POSIX call macOS has, call `libc` directly.
+
+**Fix:** The test calls `libc::waitid` with `WEXITED | WNOWAIT`.
