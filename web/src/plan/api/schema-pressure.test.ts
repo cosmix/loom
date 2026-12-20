@@ -78,4 +78,31 @@ describe("pressure wire schemas", () => {
       pressureRunSchema.safeParse({ ...run, steps: [{ ...run.steps[0], extra: true }] }).success,
     ).toBe(false);
   });
+
+  it("requires the agy keys and parses an agy step and a missing reason", () => {
+    const { agy_missing: _omitted, ...without } = options;
+    expect(pressureOptionsSchema.safeParse(without).success).toBe(false);
+    const reason = "agy is not signed in for loom; run loom agy login";
+    expect(pressureOptionsSchema.parse({ ...options, agy_missing: reason }).agy_missing).toBe(
+      reason,
+    );
+    const { agy: _run, ...bare } = run;
+    expect(pressureRunSchema.safeParse(bare).success).toBe(false);
+    const [first, second] = run.steps;
+    const status = {
+      model: "gemini-4-carbon",
+      state: "review_written",
+      report_path: "r.md",
+      error: null,
+    };
+    const step = { ...second, kind: "agy", codex: null, agy: status };
+    const parsed = pressureRunSchema.parse({ ...run, agy: true, steps: [first, step] });
+    expect(parsed.steps[1]?.agy?.state).toBe("review_written");
+    expect(
+      pressureRunSchema.safeParse({
+        ...run,
+        steps: [{ ...step, agy: { ...status, log_tail: null } }],
+      }).success,
+    ).toBe(false);
+  });
 });

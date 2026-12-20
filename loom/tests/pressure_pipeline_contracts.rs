@@ -5,6 +5,7 @@
 mod support;
 
 use loom::pressure::instruction::is_marker_command;
+use loom::pressure::paths::agy_report_path;
 use loom::pressure::record::{append_record, append_to_text, RecordWrite};
 use loom::pressure::{
     completion_instruction, run_pipeline, MarkerHome, PipelineInput, PipelineOutcome,
@@ -140,7 +141,12 @@ fn moved_or_symlinked_plan_is_not_written() {
     assert_eq!(entries(target_dir.path()), vec!["PLAN-real.md".to_string()]);
 }
 
-fn input<'a>(rounds: u32, report: &'a Path, plan: &'a Path) -> PipelineInput<'a> {
+fn input<'a>(
+    rounds: u32,
+    report: &'a Path,
+    agy_report: &'a Path,
+    plan: &'a Path,
+) -> PipelineInput<'a> {
     PipelineInput {
         rounds,
         invocation: "doc/plans/PLAN-x.md",
@@ -149,6 +155,8 @@ fn input<'a>(rounds: u32, report: &'a Path, plan: &'a Path) -> PipelineInput<'a>
         claude_model: "opus",
         today: date(2026, 10, 26),
         codex: true,
+        agy_report,
+        agy: false,
     }
 }
 
@@ -160,7 +168,11 @@ fn stopped_pipeline_writes_no_record() {
     fs::write(&plan, MINIMAL_PLAN).unwrap();
 
     let mut driver = FakeDriver::new(&report, &[1], Some(Call::Address(1)));
-    let outcome = run_pipeline(&mut driver, &input(2, &report, &plan)).expect("run_pipeline");
+    let outcome = run_pipeline(
+        &mut driver,
+        &input(2, &report, &agy_report_path(&plan), &plan),
+    )
+    .expect("run_pipeline");
 
     assert!(
         matches!(outcome, PipelineOutcome::Stopped { .. }),
@@ -191,7 +203,11 @@ fn missing_report_round_is_recorded() {
     fs::write(&plan, MINIMAL_PLAN).unwrap();
 
     let mut driver = FakeDriver::new(&report, &[1], None);
-    let outcome = run_pipeline(&mut driver, &input(2, &report, &plan)).expect("run_pipeline");
+    let outcome = run_pipeline(
+        &mut driver,
+        &input(2, &report, &agy_report_path(&plan), &plan),
+    )
+    .expect("run_pipeline");
 
     let expected = "- 2026-10-26: Claude opus, Codex gpt-6.2-sol; 2 rounds, \
                     Codex review missing in round 2";

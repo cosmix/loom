@@ -16,7 +16,69 @@ pub(super) fn record_line(models: &[&str], rounds: u32, missing_rounds: &[u32]) 
         rounds,
         missing_rounds: missing_rounds.to_vec(),
         codex: true,
+        agy_models: Vec::new(),
+        agy_missing_rounds: Vec::new(),
+        agy: false,
     }
+}
+
+/// `record_line` with agy taking part, one model per round.
+fn with_agy(mut line: RecordLine, agy_models: &[&str], agy_missing: &[u32]) -> RecordLine {
+    line.agy = true;
+    line.agy_models = agy_models.iter().map(|model| (*model).into()).collect();
+    line.agy_missing_rounds = agy_missing.to_vec();
+    line
+}
+
+#[test]
+fn render_names_codex_and_agy() {
+    let line = with_agy(
+        record_line(&["gpt-6.2-sol"], 1, &[]),
+        &["gemini-4-carbon-high"],
+        &[],
+    );
+    assert_eq!(
+        line.render(),
+        "- 2026-10-29: Claude sonnet, Codex gpt-6.2-sol, Agy gemini-4-carbon-high; 1 round, review addressed"
+    );
+    let missing = with_agy(
+        record_line(&["gpt-6.2-sol", "gpt-6.2-sol"], 2, &[2]),
+        &["gemini-4-carbon-high", "gemini-4-carbon-high"],
+        &[1, 2],
+    );
+    assert_eq!(
+        missing.render(),
+        "- 2026-10-29: Claude sonnet, Codex gpt-6.2-sol, Agy gemini-4-carbon-high; 2 rounds, \
+         Codex review missing in round 2 and Agy review missing in round 1, 2"
+    );
+}
+
+#[test]
+fn render_names_agy_alone() {
+    let mut line = with_agy(
+        record_line(&["", ""], 2, &[]),
+        &["gemini-4-neon-medium"; 2],
+        &[2],
+    );
+    line.codex = false;
+    assert_eq!(
+        line.render(),
+        "- 2026-10-29: Claude sonnet, Agy gemini-4-neon-medium; 2 rounds, Agy review missing in round 2"
+    );
+}
+
+#[test]
+fn render_lists_agy_models_that_disagree() {
+    let line = with_agy(
+        record_line(&["gpt-6.2-sol"; 3], 3, &[]),
+        &["gemini-4-carbon-high", "", "gemini-4-neon-medium"],
+        &[],
+    );
+    assert_eq!(
+        line.render(),
+        "- 2026-10-29: Claude sonnet, Codex gpt-6.2-sol, \
+         Agy gemini-4-carbon-high / unknown / gemini-4-neon-medium; 3 rounds, review addressed"
+    );
 }
 
 fn assert_placement(body: &str, expected: &str) {

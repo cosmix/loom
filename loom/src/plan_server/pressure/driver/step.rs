@@ -6,9 +6,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::super::codex::CodexHalf;
 use super::super::teammates::Teammates;
 use super::super::view::step_usage;
+use super::reviewers::Reviewers;
 use super::RunEnv;
 use crate::claude::AGENT_TEAMS_ENV;
 use crate::orchestrator::terminal::tmux::tmux_control_command_at;
@@ -20,7 +20,7 @@ use crate::plan_session::model::Origin;
 use crate::planning::guidance::{render_session_guidance, PressureCommand, SessionGuidanceKind};
 use crate::planning::project::Project;
 use crate::planning::slug::plan_slug;
-use crate::pressure::{completion_instruction, MarkerHome, PressureResult, StepVerdict};
+use crate::pressure::{completion_instruction, MarkerHome, StepVerdict};
 use crate::process::run_bounded_output;
 
 mod idle;
@@ -84,31 +84,6 @@ impl Every {
 }
 
 impl RunEnv {
-    /// Claude `/pressure` as a pressure session with Codex `$pressure` beside it.
-    pub(super) fn pressure_step(&self, round: u32, skill: &str, path: &Path) -> PressureResult {
-        let step = self.claude_step(round, PressureCommand::Pressure);
-        let (id, dir) = match self.start_claude(&step) {
-            Ok(started) => started,
-            Err(verdict) => return no_codex(verdict),
-        };
-        let mut codex = match CodexHalf::start(self, round, &id, &dir, skill, path) {
-            Ok(codex) => codex,
-            Err(reason) => {
-                self.end_claude(&step, &id, StepState::Stopped);
-                return no_codex(stop(format!("round {round} Codex"), reason));
-            }
-        };
-        let waited = self.wait_claude(&id, &dir, Some(&mut codex));
-        self.end_claude(&step, &id, state_of(&waited));
-        match waited {
-            Waited::Marker => codex.finish(self),
-            other => {
-                codex.abandon(self);
-                no_codex(self.failed_verdict(&step.label, other))
-            }
-        }
-    }
-
     pub(super) fn claude_step(&self, round: u32, command: PressureCommand) -> ClaudeStep<'_> {
         let (kind, slash, model, effort) = match command {
             PressureCommand::Pressure => (
@@ -196,13 +171,13 @@ impl RunEnv {
         })
     }
 
-    /// Wait for the session's end, polling Codex's pid, the teammate transcripts and the
+    /// Wait for the session's end, polling the reviewers, the teammate transcripts and the
     /// session's tmux panes meanwhile.
     pub(super) fn wait_claude(
         &self,
         id: &str,
         dir: &SessionDir,
-        mut codex: Option<&mut CodexHalf>,
+        mut reviewers: Option<&mut Reviewers>,
     ) -> Waited {
         let mut pid = Every::new(PID_POLL);
         let mut found = Every::new(TEAMMATE_POLL);
@@ -217,8 +192,8 @@ impl RunEnv {
                 return Waited::Stopped;
             }
             let now = Instant::now();
-            if let Some(codex) = codex.as_deref_mut().filter(|_| pid.due(now)) {
-                codex.poll(self);
+            if let Some(reviewers) = reviewers.as_deref_mut().filter(|_| pid.due(now)) {
+                reviewers.poll(self);
             }
             if found.due(now) {
                 teammates.register_new(&*self.runs.sessions, id);
@@ -329,13 +304,6 @@ pub(super) fn state_of(waited: &Waited) -> StepState {
 
 fn stop(step: String, reason: String) -> StepVerdict {
     StepVerdict::Stop { step, reason }
-}
-
-fn no_codex(verdict: StepVerdict) -> PressureResult {
-    PressureResult {
-        verdict,
-        codex_model_used: None,
-    }
 }
 
 #[cfg(test)]

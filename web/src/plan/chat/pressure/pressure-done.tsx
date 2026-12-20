@@ -59,7 +59,8 @@ function RecordedSummary({ run }: { run: PressureRunView }): JSX.Element {
   const paths = editedPaths(run.steps);
   // A Claude-only run, or a round whose address step was skipped, was reviewed and no more.
   const verb =
-    run.codex && run.steps.every((step) => step.kind !== "claude_address" || step.state === "done")
+    (run.codex || run.agy) &&
+    run.steps.every((step) => step.kind !== "claude_address" || step.state === "done")
       ? "addressed"
       : "reviewed";
   const heading =

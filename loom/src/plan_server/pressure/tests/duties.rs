@@ -326,7 +326,7 @@ fn recovery_deletes_an_interrupted_runs_report_and_names_the_run() {
         closed: vec![pressure_session(PLAN)],
         left_alone: Vec::new(),
     };
-    let lines = interrupted_runs(&f.root, &report);
+    let lines = interrupted_runs(&f.root, &report, || Ok(0));
     assert_eq!(lines.len(), 2, "{lines:?}");
     let line = format!("pressure run: interrupted when the last server stopped: {PLAN}");
     assert_eq!(lines[0], line);

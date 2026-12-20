@@ -23,12 +23,21 @@ const EXPECTED_KINDS = [
   "running",
   "pressure",
   "codex",
+  "agy",
   "drafting",
   "summaries",
   "starting",
 ] as const;
 
-const WORKING = ["running", "pressure", "codex", "drafting", "summaries", "starting"] as const;
+const WORKING = [
+  "running",
+  "pressure",
+  "codex",
+  "agy",
+  "drafting",
+  "summaries",
+  "starting",
+] as const;
 
 const css = readFileSync(join(import.meta.dirname, "activity-glyphs.css"), "utf8");
 
@@ -48,6 +57,7 @@ describe("activity glyphs", () => {
       running: "Plan running",
       pressure: "Pressure test",
       codex: "Codex reviewing",
+      agy: "Agy reviewing",
       drafting: "Drafting a document",
       summaries: "Rebuilding summaries",
       starting: "Session starting",
@@ -108,7 +118,7 @@ describe("activity glyphs", () => {
     expect(container.querySelector("svg")?.getAttribute("data-busy")).toBe("false");
   });
 
-  it.each(["running", "codex", "drafting", "summaries", "starting"] as const)(
+  it.each(["running", "codex", "agy", "drafting", "summaries", "starting"] as const)(
     "tiles the state-word kind %s as the two rotating arrows",
     (kind) => {
       expect(isStateWordKind(kind)).toBe(true);
@@ -164,6 +174,7 @@ describe("activity glyphs", () => {
     ["running", "executing"],
     ["summaries", "executing"],
     ["codex", "executing"],
+    ["agy", "executing"],
     ["starting", "executing"],
     ["pressure", "ring"],
     ["drafting", "ring"],

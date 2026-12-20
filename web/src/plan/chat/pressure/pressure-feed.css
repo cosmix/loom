@@ -131,7 +131,7 @@
   height: 16px;
 }
 
-/* The two reviews run side by side: the line splits for them and joins before the address step. */
+/* The reviews run side by side: the line splits for them and joins before the address step. */
 .rail-fork {
   position: relative;
   padding: 14px 0 0;
@@ -167,7 +167,7 @@
   content: none;
 }
 
-.rail-fork .rail-body[data-kind="codex"] .rail-node {
+.rail-fork .rail-body:is([data-kind="codex"], [data-kind="agy"]) .rail-node {
   inset-inline-start: 16px;
 }
 

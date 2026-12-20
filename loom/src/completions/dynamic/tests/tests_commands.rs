@@ -210,6 +210,25 @@ fn test_complete_codex_model_names_prefix() {
 }
 
 #[test]
+fn test_complete_agy_model_names_all() {
+    let results = complete_agy_model_names("").unwrap();
+    let expected: Vec<String> = crate::agy::AGY_MODELS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(results, expected);
+}
+
+#[test]
+fn test_complete_agy_model_names_prefix() {
+    let results = complete_agy_model_names("gemini-4").unwrap();
+    assert_eq!(
+        results,
+        vec!["gemini-4-neon".to_string(), "gemini-4-carbon".to_string()]
+    );
+}
+
+#[test]
 fn test_complete_codex_model_names_minor_version_prefix() {
     let results = complete_codex_model_names("gpt-6.2").unwrap();
     assert!(!results.contains(&"gpt-6.3-astra".to_string()));

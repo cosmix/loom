@@ -129,6 +129,11 @@ pub fn complete_codex_model_names(prefix: &str) -> Result<Vec<String>> {
     Ok(filter_prefix(crate::codex::CODEX_MODELS, prefix))
 }
 
+/// Complete agy model families for the --agy-model flag.
+pub fn complete_agy_model_names(prefix: &str) -> Result<Vec<String>> {
+    Ok(filter_prefix(crate::agy::AGY_MODELS, prefix))
+}
+
 /// Complete handoff trigger types for --trigger flag.
 pub fn complete_trigger_types(prefix: &str) -> Result<Vec<String>> {
     Ok(filter_prefix(

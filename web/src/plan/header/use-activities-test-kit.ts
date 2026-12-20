@@ -40,6 +40,7 @@ export function codexStep(round: number, since: number): PressureStepView {
     ended_ms: null,
     tokens: null,
     codex: { model: "codex", state: "running", report_path: null, log_tail: null },
+    agy: null,
     edits: [],
     reply: null,
   };
@@ -56,6 +57,17 @@ export function pressure(steps: PressureStepView[] = []): PressureRunView {
     steps,
     ended: null,
     codex: true,
+    agy: false,
+  };
+}
+
+export function agyStep(round: number, since: number): PressureStepView {
+  return {
+    ...codexStep(round, since),
+    kind: "agy",
+    model: "gemini-4-carbon",
+    codex: null,
+    agy: { model: "gemini-4-carbon", state: "running", report_path: null, error: null },
   };
 }
 
@@ -64,5 +76,5 @@ export function claudeStep(
   kind: "claude_pressure" | "claude_address",
   state: PressureStepView["state"],
 ): PressureStepView {
-  return { ...codexStep(1, startedMs), kind, state, model: "claude", codex: null };
+  return { ...codexStep(1, startedMs), kind, state, model: "claude", codex: null, agy: null };
 }

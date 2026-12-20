@@ -246,6 +246,8 @@ fn pressure_key(section: Option<&toml::Value>, field: &str) -> Option<ConfigValu
         "claude_effort" => config.claude_effort(),
         "codex_model" => config.codex_model(),
         "codex_effort" => config.codex_effort(),
+        "agy_model" => config.agy_model(),
+        "agy_effort" => config.agy_effort(),
         "address_model" => config.address_model(),
         "address_effort" => config.address_effort(),
         "rounds" => return config.rounds().map(ConfigValue::Number),

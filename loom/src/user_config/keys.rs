@@ -122,6 +122,20 @@ const HEAD_KEYS: &[KeySpec] = &[
         help: "Codex reasoning effort loom pressure uses for the $pressure step",
     },
     KeySpec {
+        name: "pressure.agy_model",
+        section: "pressure",
+        field: "agy_model",
+        kind: ValueKind::Enum(crate::agy::AGY_MODELS),
+        help: "agy model loom pressure uses for the agy review",
+    },
+    KeySpec {
+        name: "pressure.agy_effort",
+        section: "pressure",
+        field: "agy_effort",
+        kind: ValueKind::Enum(crate::agy::AGY_EFFORTS),
+        help: "agy reasoning effort loom pressure uses for the agy review",
+    },
+    KeySpec {
         name: "pressure.address_model",
         section: "pressure",
         field: "address_model",

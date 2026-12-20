@@ -19,6 +19,8 @@ pub struct PressureConfig {
     claude_effort: Option<String>,
     codex_model: Option<String>,
     codex_effort: Option<String>,
+    agy_model: Option<String>,
+    agy_effort: Option<String>,
     address_model: Option<String>,
     address_effort: Option<String>,
     rounds: Option<u32>,
@@ -65,6 +67,24 @@ impl PressureConfig {
             self.codex_effort.as_ref(),
             crate::codex::CODEX_EFFORTS,
             "pressure.codex_effort",
+        )
+    }
+
+    /// The value the file set, if it names one of [`crate::agy::AGY_MODELS`].
+    pub fn agy_model(&self) -> Option<&str> {
+        allowed_value(
+            self.agy_model.as_ref(),
+            crate::agy::AGY_MODELS,
+            "pressure.agy_model",
+        )
+    }
+
+    /// The value the file set, if it names one of [`crate::agy::AGY_EFFORTS`].
+    pub fn agy_effort(&self) -> Option<&str> {
+        allowed_value(
+            self.agy_effort.as_ref(),
+            crate::agy::AGY_EFFORTS,
+            "pressure.agy_effort",
         )
     }
 
@@ -138,6 +158,8 @@ mod tests {
              claude_effort = \"high\"\n\
              codex_model = \"gpt-6.1-terra\"\n\
              codex_effort = \"xhigh\"\n\
+             agy_model = \"gemini-4-neon\"\n\
+             agy_effort = \"medium\"\n\
              address_model = \"opus\"\n\
              address_effort = \"medium\"\n",
         )
@@ -146,8 +168,20 @@ mod tests {
         assert_eq!(config.claude_effort(), Some("high"));
         assert_eq!(config.codex_model(), Some("gpt-6.1-terra"));
         assert_eq!(config.codex_effort(), Some("xhigh"));
+        assert_eq!(config.agy_model(), Some("gemini-4-neon"));
+        assert_eq!(config.agy_effort(), Some("medium"));
         assert_eq!(config.address_model(), Some("opus"));
         assert_eq!(config.address_effort(), Some("medium"));
+    }
+
+    #[test]
+    fn agy_keys_drop_values_outside_their_sets() {
+        let config = PressureConfig::from_section_toml(
+            "agy_model = \"gemini-helium-high\"\nagy_effort = \"max\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.agy_model(), None);
+        assert_eq!(config.agy_effort(), None);
     }
 
     #[test]

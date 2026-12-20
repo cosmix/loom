@@ -34,7 +34,7 @@ import { draftAtom } from "./drafts";
 import { messageProblem } from "./message-problem";
 import { composerUnconfirmedAtom, RESEND_OFFLINE, sessionAtom } from "./model";
 import { ConfigBlockNotice } from "./pressure/config-block-notice";
-import { codexRunsAlone } from "./pressure/steps";
+import { reviewerRunsAlone } from "./pressure/steps";
 import { pressureRunAtom } from "./pressure/use-pressure";
 import { QueueStrip } from "./queue-strip";
 import { shownSessionAtom } from "./shown-session";
@@ -74,9 +74,9 @@ function useBlockReasons(pending: boolean) {
   const authorReason = useAtomValue(authorBlockReasonAtom);
   const phase = useAtomValue(connectionPhaseAtom);
   const attachments = useDeliveredAttachments();
-  const codexAlone = codexRunsAlone(useAtomValue(pressureRunAtom));
+  const reviewerAlone = reviewerRunsAlone(useAtomValue(pressureRunAtom));
   const blocked =
-    composerBlock(session, { stopping, readOnly: !!server?.read_only.length, codexAlone }) ??
+    composerBlock(session, { stopping, readOnly: !!server?.read_only.length, reviewerAlone }) ??
     authorReason;
   const commands = useAtomValue(commandsAtom);
   const reason =

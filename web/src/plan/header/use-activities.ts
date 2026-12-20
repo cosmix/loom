@@ -79,14 +79,13 @@ function pressureActivities(run: PressureRunView | null): Activity[] {
   const subject = `${planFileName(run.plan)} · ${stepLabel(run.step)}`;
   const row = activity(`pressure:${id}`, "pressure", subject, run.started_ms, title);
   const activities: Activity[] = [{ ...row, progress: pressureProgress(run) }];
-  // Codex can be running alongside Claude before run.step switches to "codex".
+  // A reviewer can be running alongside Claude before run.step switches to it.
   for (const step of run.steps) {
-    if (
-      step.kind === "codex" &&
-      step.state === "running" &&
-      (step.codex === null || step.codex.state === "running")
-    ) {
-      activities.push(activity(`codex:${id}:${step.round}`, "codex", run.plan, step.started_ms));
+    if (step.kind !== "codex" && step.kind !== "agy") continue;
+    const status = step.kind === "codex" ? step.codex : step.agy;
+    if (step.state === "running" && (status === null || status.state === "running")) {
+      const kind = step.kind;
+      activities.push(activity(`${kind}:${id}:${step.round}`, kind, run.plan, step.started_ms));
     }
   }
   return activities;

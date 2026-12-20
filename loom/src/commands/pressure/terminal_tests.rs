@@ -48,6 +48,8 @@ fn test_models() -> crate::pressure::models::PressureModels {
         codex_effort: "high".into(),
         address: "model".into(),
         address_effort: "high".into(),
+        agy: "gemini-4-carbon".into(),
+        agy_effort: "high".into(),
     }
 }
 
@@ -69,14 +71,70 @@ fn a_claude_only_round_starts_no_codex_process() {
         models: &models,
         loom_bin: Path::new("/usr/local/bin/loom"),
         retirement: CodexRetirement::default(),
+        agy: None,
     };
 
-    let result = driver.run_pressure(1, "/pressure plan.md", None).unwrap();
+    let result = driver
+        .run_pressure(1, "/pressure plan.md", None, None)
+        .unwrap();
 
     assert_eq!(result.verdict, StepVerdict::Continue);
     assert_eq!(result.codex_model_used, None);
     assert!(!root.join("codex.log").exists());
     assert!(!root.join("codex-ran").exists());
+}
+
+/// A failed write of the agy report is a failed review: the run goes on past `/address`
+/// (skipped: no review was left) to the record, which names the agy model.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_agy_report_write_still_records_the_run() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let plan = root.join("PLAN-x.md");
+    fs::write(&plan, "# Plan x\n\n<!-- END loom METADATA -->\n").unwrap();
+    // The report's directory does not exist, so loom cannot write the answer.
+    let agy_report = root.join("missing-dir/agy-PLAN-x.md");
+    let models = test_models();
+    let mut driver = TerminalDriver {
+        claude_path: Path::new("/bin/true"),
+        codex_path: None,
+        repo_root: root,
+        marker: &root.join("marker"),
+        codex_log: &root.join("codex.log"),
+        report: &root.join("codex-PLAN-x.md"),
+        models: &models,
+        loom_bin: Path::new("/usr/local/bin/loom"),
+        retirement: CodexRetirement::default(),
+        agy: Some(AgyReviewer {
+            model: "gemini-4-carbon".into(),
+            effort: "high".into(),
+            label: "gemini-4-carbon-high".into(),
+            timeout: Duration::from_secs(60),
+            report: agy_report.clone(),
+            spawn: crate::pressure::agy_env::test_support::recording_spawn,
+            slot: AgyStopSlot::default(),
+        }),
+    };
+    let input = crate::pressure::PipelineInput {
+        rounds: 1,
+        invocation: "PLAN-x.md",
+        report: &root.join("codex-PLAN-x.md"),
+        plan_path: &plan,
+        claude_model: "model",
+        today: chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
+        codex: false,
+        agy_report: &agy_report,
+        agy: true,
+    };
+
+    let outcome = crate::pressure::run_pipeline(&mut driver, &input).unwrap();
+
+    let crate::pressure::PipelineOutcome::Recorded { line } = outcome else {
+        panic!("a failed agy write stopped the run: {outcome:?}");
+    };
+    assert!(line.contains("Agy gemini-4-carbon-high"), "{line}");
+    assert!(!agy_report.exists());
 }
 
 #[test]
@@ -138,11 +196,12 @@ fn an_interrupted_claude_retires_codex_instead_of_waiting_for_it() {
         models: &models,
         loom_bin: Path::new("/usr/local/bin/loom"),
         retirement: CodexRetirement::default(),
+        agy: None,
     };
 
     let started = Instant::now();
     let result = driver
-        .run_pressure(1, "/pressure plan.md", Some("$pressure plan.md"))
+        .run_pressure(1, "/pressure plan.md", Some("$pressure plan.md"), None)
         .unwrap();
 
     assert!(
@@ -166,8 +225,8 @@ const SIGNAL_REPO_ENV: &str = "LOOM_TEST_PRESSURE_SIGNAL_REPO";
 fn await_signal_with_codex_running(repo: &Path) -> ! {
     let retirement = CodexRetirement::default();
     let report = repo.join("codex-PLAN-x.md");
-    let notice = interrupted_notice("doc/plans/PLAN-x.md", Some(&report));
-    retire_on_signal(retirement.clone(), notice).unwrap();
+    let notice = interrupted_notice("doc/plans/PLAN-x.md", Some(&report), None);
+    retire_on_signal(retirement.clone(), AgyStopSlot::default(), notice).unwrap();
     let _run = retirement
         .spawn_with_fallback(
             Path::new("/bin/sh"),
@@ -349,7 +408,40 @@ fn wait_for_exit(pid: u32) {
 
 #[test]
 fn an_interrupted_claude_only_run_names_no_codex_review() {
-    let notice = interrupted_notice("doc/plans/PLAN-x.md", None);
+    let notice = interrupted_notice("doc/plans/PLAN-x.md", None, None);
     assert!(notice.contains("was not recorded"), "{notice}");
     assert!(!notice.contains("Codex"), "{notice}");
+    assert!(!notice.contains("agy"), "{notice}");
+}
+
+#[test]
+fn an_interrupted_agy_run_names_the_agy_review() {
+    let codex = Path::new("/repo/doc/plans/codex-PLAN-x.md");
+    let agy = Path::new("/repo/doc/plans/agy-PLAN-x.md");
+    let both = interrupted_notice("doc/plans/PLAN-x.md", Some(codex), Some(agy));
+    assert!(
+        both.contains(
+            "; the Codex review, if written, is at /repo/doc/plans/codex-PLAN-x.md\
+             ; the agy review, if written, is at /repo/doc/plans/agy-PLAN-x.md. "
+        ),
+        "{both}"
+    );
+    let agy_only = interrupted_notice("doc/plans/PLAN-x.md", None, Some(agy));
+    assert!(
+        agy_only.contains("; the agy review, if written, is at /repo/doc/plans/agy-PLAN-x.md"),
+        "{agy_only}"
+    );
+    assert!(!agy_only.contains("Codex"), "{agy_only}");
+}
+
+#[test]
+fn a_skipped_address_keeps_the_codex_wording_without_agy() {
+    assert_eq!(
+        address_skipped_line(2, false),
+        "round 2: Codex wrote no review; /address skipped"
+    );
+    assert_eq!(
+        address_skipped_line(2, true),
+        "round 2: no reviewer wrote a review; /address skipped"
+    );
 }

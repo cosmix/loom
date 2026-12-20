@@ -26,6 +26,8 @@ fn dry_run(codex: &CodexAvailability) -> String {
         models: &models,
         codex,
         loom_bin: Path::new("/usr/local/bin/loom"),
+        agy_report: Path::new("/repo/doc/plans/agy-PLAN-foo.md"),
+        agy: &agy::AgyPlan::Unavailable,
     })
 }
 

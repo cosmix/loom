@@ -103,6 +103,8 @@ fn defaults_when_the_file_is_absent() {
     assert_eq!(config.pressure_claude_effort(), "high");
     assert_eq!(config.pressure_codex_model(), "gpt-6.2-sol");
     assert_eq!(config.pressure_codex_effort(), "high");
+    assert_eq!(config.pressure_agy_model(), "gemini-4-carbon");
+    assert_eq!(config.pressure_agy_effort(), "high");
     assert_eq!(config.pressure_address_model(), "opus");
     assert_eq!(config.pressure_address_effort(), "high");
 
@@ -138,6 +140,7 @@ fn parses_every_key_out_of_a_document() {
          [context]\nceiling_tokens = 111111\n\n\
          [pressure]\nclaude_model = \"fable\"\nclaude_effort = \"low\"\n\
          codex_model = \"gpt-6.3-astra\"\ncodex_effort = \"medium\"\n\
+         agy_model = \"gemini-4-neon\"\nagy_effort = \"xhigh\"\n\
          address_model = \"sonnet\"\naddress_effort = \"low\"\n\n\
          [models]\nstandard_model = \"sonnet\"\nstandard_effort = \"low\"\n\
          knowledge_model = \"fable\"\nknowledge_effort = \"medium\"\n\
@@ -152,6 +155,8 @@ fn parses_every_key_out_of_a_document() {
     assert_eq!(config.pressure_claude_effort(), "low");
     assert_eq!(config.pressure_codex_model(), "gpt-6.3-astra");
     assert_eq!(config.pressure_codex_effort(), "medium");
+    assert_eq!(config.pressure_agy_model(), "gemini-4-neon");
+    assert_eq!(config.pressure_agy_effort(), "xhigh");
     assert_eq!(config.pressure_address_model(), "sonnet");
     assert_eq!(config.pressure_address_effort(), "low");
 
@@ -220,6 +225,12 @@ fn pressure_and_models_keys_reject_an_unknown_effort_variant() {
         .unwrap_err()
         .to_string();
     assert!(err.contains("pressure.codex_effort"), "{err}");
+    assert!(err.contains("max"), "{err}");
+
+    let err = parse_document("[pressure]\nagy_effort = \"max\"\n")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("pressure.agy_effort"), "{err}");
     assert!(err.contains("max"), "{err}");
 
     let err = parse_document("[models]\nstandard_effort = \"carrier-pigeon\"\n")
@@ -344,52 +355,65 @@ fn value_of_has_an_arm_for_every_registered_key() {
     }
 }
 
+/// The default of every registered key with a fixed literal default.
+const LITERAL_DEFAULTS: &[(&str, &str)] = &[
+    ("update.check", "true"),
+    ("update.check_interval_hours", "24"),
+    ("plan.document_summary_model", "haiku"),
+    ("plan.overview_model", "haiku"),
+    ("plan.document_summary_effort", "high"),
+    ("plan.overview_effort", "high"),
+    ("plan.spec_authoring_model", "opus"),
+    ("plan.spec_authoring_effort", "medium"),
+    ("plan.plan_authoring_model", "opus"),
+    ("plan.plan_authoring_effort", "medium"),
+    ("plan.sandbox", "true"),
+    ("plan.findings_sort", "auto"),
+    ("pressure.claude_model", "opus"),
+    ("pressure.claude_effort", "high"),
+    ("pressure.codex_model", "gpt-6.2-sol"),
+    ("pressure.codex_effort", "high"),
+    ("pressure.agy_model", "gemini-4-carbon"),
+    ("pressure.agy_effort", "high"),
+    ("pressure.address_model", "opus"),
+    ("pressure.address_effort", "high"),
+    ("models.standard_model", "sonnet"),
+    ("models.standard_effort", "medium"),
+    ("models.code_reviewer_model", "opus"),
+    ("models.code_reviewer_followup_model", "sonnet"),
+    ("models.code_reviewer_effort", "high"),
+    ("models.contract_writer_model", "opus"),
+    ("models.contract_writer_effort", "high"),
+    ("models.adjudication_model", "opus"),
+    ("models.adjudication_effort", "high"),
+    ("models.adjudication_edit_model", "sonnet"),
+    ("models.adjudication_edit_effort", "medium"),
+    ("models.merge_model", "sonnet"),
+    ("models.merge_effort", "medium"),
+    ("models.standard_code_reviewer_model", "opus"),
+    ("pressure.rounds", "1"),
+    ("pressure.step_timeout_secs", "1800"),
+    ("models.knowledge_model", "opus"),
+    ("models.knowledge_effort", "medium"),
+    ("models.knowledge_distill_model", "sonnet"),
+    ("models.knowledge_distill_effort", "medium"),
+    ("models.integration_verify_model", "opus"),
+    ("models.integration_verify_effort", "high"),
+    ("docs.root", "doc"),
+];
+
 fn assert_default_value(key: &keys::KeySpec, value: &str) {
+    let literal = LITERAL_DEFAULTS.iter().find(|(name, _)| *name == key.name);
+    if let Some((_, expected)) = literal {
+        assert_eq!(value, *expected, "{}", key.name);
+        return;
+    }
     match key.name {
-        "update.check" => assert_eq!(value, "true"),
-        "update.check_interval_hours" => assert_eq!(value, "24"),
         "context.ceiling_tokens" => {
             assert_eq!(value, DEFAULT_CONTEXT_CEILING_TOKENS.to_string())
         }
-        "plan.document_summary_model" | "plan.overview_model" => assert_eq!(value, "haiku"),
-        "plan.document_summary_effort" | "plan.overview_effort" => assert_eq!(value, "high"),
         name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
-        "plan.spec_authoring_model" => assert_eq!(value, "opus"),
-        "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
-        "plan.plan_authoring_model" => assert_eq!(value, "opus"),
-        "plan.plan_authoring_effort" => assert_eq!(value, "medium"),
-        "plan.sandbox" => assert_eq!(value, "true"),
-        "plan.findings_sort" => assert_eq!(value, "auto"),
-        "pressure.claude_model" => assert_eq!(value, "opus"),
-        "pressure.claude_effort" => assert_eq!(value, "high"),
-        "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),
-        "pressure.codex_effort" => assert_eq!(value, "high"),
-        "pressure.address_model" => assert_eq!(value, "opus"),
-        "pressure.address_effort" => assert_eq!(value, "high"),
-        "models.standard_model" => assert_eq!(value, "sonnet"),
-        "models.standard_effort" => assert_eq!(value, "medium"),
-        "models.code_reviewer_model" => assert_eq!(value, "opus"),
-        "models.code_reviewer_followup_model" => assert_eq!(value, "sonnet"),
-        "models.code_reviewer_effort" => assert_eq!(value, "high"),
-        "models.contract_writer_model" => assert_eq!(value, "opus"),
-        "models.contract_writer_effort" => assert_eq!(value, "high"),
-        "models.adjudication_model" => assert_eq!(value, "opus"),
-        "models.adjudication_effort" => assert_eq!(value, "high"),
-        "models.adjudication_edit_model" => assert_eq!(value, "sonnet"),
-        "models.adjudication_edit_effort" => assert_eq!(value, "medium"),
-        "models.merge_model" => assert_eq!(value, "sonnet"),
-        "models.merge_effort" => assert_eq!(value, "medium"),
-        "models.standard_code_reviewer_model" => assert_eq!(value, "opus"),
-        "pressure.rounds" => assert_eq!(value, "1"),
-        "pressure.step_timeout_secs" => assert_eq!(value, "1800"),
-        "models.knowledge_model" => assert_eq!(value, "opus"),
-        "models.knowledge_effort" => assert_eq!(value, "medium"),
-        "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
-        "models.knowledge_distill_effort" => assert_eq!(value, "medium"),
-        "models.integration_verify_model" => assert_eq!(value, "opus"),
-        "models.integration_verify_effort" => assert_eq!(value, "high"),
-        "docs.root" => assert_eq!(value, "doc"),
-        _ if keys_hosted::is_operator_key(key) => {} // pinned in plan_keys_tests.rs
+        _ if keys_hosted::is_operator_key(key) => {}    // pinned in plan_keys_tests.rs
         other => panic!("no expected default wired up for key {other}"),
     }
 }

@@ -3,13 +3,14 @@
 //!
 //! The run thread goes through the shared pipeline only (`loom::pressure::run_pipeline`); this
 //! driver supplies its way of running each step: every Claude step is a pressure session
-//! through plan 7's bridge, Codex runs as `codex exec` beside the `/pressure` session. The
-//! bridge calls go through [`PressureSessions`], implemented by the bridge itself and by the
-//! tests' fake.
+//! through plan 7's bridge, Codex runs as `codex exec` and agy as a confined read-only review
+//! beside the `/pressure` session. The bridge calls go through [`PressureSessions`], implemented
+//! by the bridge itself and by the tests' fake.
 
 mod chat;
 mod claude_only;
 mod live;
+mod reviewers;
 mod step;
 
 pub(super) use live::{teardown, Run};
@@ -43,8 +44,9 @@ use crate::plan_session::bridge::{
 use crate::plan_session::kind::SessionKind;
 use crate::plan_session::model::{ChatSnapshot, SessionState};
 use crate::planning::guidance::GuidanceModels;
+use crate::pressure::agy_review::agy_plan_visible;
 use crate::pressure::models::step_timeout_for;
-use crate::pressure::paths::{codex_report_path, resolve_plan_path, ResolvedPlan};
+use crate::pressure::paths::{agy_report_path, codex_report_path, resolve_plan_path, ResolvedPlan};
 use crate::pressure::{run_pipeline, PipelineInput, PressureDriver, PressureResult, StepVerdict};
 use crate::process::ProcessIdentity;
 use crate::user_config::UserConfig;
@@ -161,6 +163,8 @@ pub(super) struct RunEnv {
     pub(super) slots: PressureSlots,
     /// `None` for a Claude-only run.
     pub(super) codex_path: Option<PathBuf>,
+    /// Whether agy reviews beside each `/pressure`; fixed when the run is accepted.
+    pub(super) agy: bool,
     pub(super) models: GuidanceModels,
     /// The authoring sessions live when the run claimed its slot.
     pub(super) open_chats: Vec<String>,
@@ -198,11 +202,13 @@ pub(super) fn accept(
     starter: &PublicId,
     start: PressureStart,
     codex_path: Option<PathBuf>,
+    agy_lane_native: bool,
 ) -> Result<PressureRunView, StartRefused> {
     let ctx = runs
         .ctx()
         .ok_or_else(|| StartRefused::Unavailable("stopping".into()))?;
     let plan = resolve(&ctx, &start.plan)?;
+    let agy = agy_lane_native && agy_sees(&ctx, &plan);
     if !runs.claim() {
         return Err(StartRefused::Running);
     }
@@ -213,7 +219,8 @@ pub(super) fn accept(
         return Err(StartRefused::Authoring(refusal));
     }
     let holds = Holds::take(&ctx);
-    let view = RunView::new(&plan.invocation, start.slots.rounds, codex_path.is_some());
+    let codex = codex_path.is_some();
+    let view = RunView::new(&plan.invocation, start.slots.rounds, codex, agy);
     let run = Arc::new(Run::new(starter.clone(), browser.clone(), view));
     let env = RunEnv {
         events: runs.begin(Arc::clone(&run)),
@@ -224,11 +231,23 @@ pub(super) fn accept(
         plan,
         slots: start.slots,
         codex_path,
+        agy,
         open_chats,
         step_idle: idle_limit(runs, &ctx),
     };
     let view = run.view();
     runs.publish(&view);
+    spawn_run(env, holds, starter)?;
+    Ok(view)
+}
+
+/// Start the run's thread; a failed spawn releases authoring and ends the run it published.
+fn spawn_run(env: RunEnv, holds: Holds, starter: &PublicId) -> Result<(), StartRefused> {
+    let (ctx, runs, run) = (
+        Arc::clone(&env.ctx),
+        Arc::clone(&env.runs),
+        Arc::clone(&env.run),
+    );
     let spawned = thread::Builder::new()
         .name("loom-plan-pressure".into())
         .spawn(move || run_thread(env, holds));
@@ -240,7 +259,19 @@ pub(super) fn accept(
         StartRefused::Unavailable(format!("cannot start the run: {error}"))
     })?;
     ctx.own_worker("pressure run", worker, None);
-    Ok(view)
+    Ok(())
+}
+
+/// agy's boundary sees only the repository: a plan that resolves outside it gets no agy review,
+/// and the grant is never widened for it.
+fn agy_sees(ctx: &PlanContext, plan: &ResolvedPlan) -> bool {
+    match agy_plan_visible(ctx.root(), &plan.fs_path) {
+        Ok(()) => true,
+        Err(reason) => {
+            tracing::warn!(plan = %plan.invocation, %reason, "agy review skipped");
+            false
+        }
+    }
 }
 
 fn idle_limit(runs: &PressureRuns, ctx: &PlanContext) -> Duration {
@@ -281,6 +312,7 @@ fn run_body(env: &RunEnv) -> PressureEnd {
 /// Run the shared pipeline with this driver; no second step list.
 fn execute(env: &RunEnv) -> PressureEnd {
     let report = codex_report_path(&env.plan.fs_path);
+    let agy_report = agy_report_path(&env.plan.fs_path);
     let input = PipelineInput {
         rounds: env.slots.rounds,
         invocation: &env.plan.invocation,
@@ -289,6 +321,8 @@ fn execute(env: &RunEnv) -> PressureEnd {
         claude_model: &env.slots.claude_model,
         today: chrono::Local::now().date_naive(),
         codex: env.codex_path.is_some(),
+        agy_report: &agy_report,
+        agy: env.agy,
     };
     let mut driver = AppDriver(env);
     let outcome = run_pipeline(&mut driver, &input);
@@ -331,10 +365,14 @@ impl PressureDriver for AppDriver<'_> {
         round: u32,
         _claude: &str,
         codex: Option<&str>,
+        agy: Option<&str>,
     ) -> anyhow::Result<PressureResult> {
-        Ok(match (codex, self.0.codex_path.as_deref()) {
-            (Some(skill), Some(path)) => self.0.pressure_step(round, skill, path),
-            _ => self.0.claude_only_step(round),
+        let codex = codex.zip(self.0.codex_path.as_deref());
+        let agy = agy.filter(|_| self.0.agy);
+        Ok(if codex.is_none() && agy.is_none() {
+            self.0.claude_only_step(round)
+        } else {
+            self.0.pressure_step(round, codex, agy)
         })
     }
 

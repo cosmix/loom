@@ -2,6 +2,7 @@
   "available": true,
   "disabled_reason": null,
   "codex_missing": null,
+  "agy_missing": null,
   "plans": ["doc/plans/PLAN-example.md"],
   "defaults": {
     "rounds": 2,
@@ -9,6 +10,8 @@
     "claude_effort": "high",
     "codex_model": "gpt-6.1-terra",
     "codex_effort": "high",
+    "agy_model": "gemini-4-carbon",
+    "agy_effort": "high",
     "address_model": "sonnet",
     "address_effort": "high"
   },
@@ -16,6 +19,12 @@
   "claude_efforts": ["medium", "high"],
   "codex_models": ["gpt-6.1-terra"],
   "codex_efforts": ["medium", "high"],
+  "agy_models": ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
+  "agy_efforts": {
+    "gemini-helium": ["low", "medium", "high", "xhigh"],
+    "gemini-4-neon": ["low", "medium", "high", "xhigh"],
+    "gemini-4-carbon": ["low", "medium", "high"]
+  },
   "running": false,
   "pauses_chats": false,
   "config_block": null

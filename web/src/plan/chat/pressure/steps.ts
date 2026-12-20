@@ -8,6 +8,7 @@ import type {
 const STEP_LABELS: Record<PressureStepKind, string> = {
   claude_pressure: "/pressure",
   codex: "Codex",
+  agy: "Agy",
   claude_address: "/address",
 };
 
@@ -27,10 +28,12 @@ export function stepForSession(
   return run?.steps.find((step) => step.session_id === sessionId) ?? null;
 }
 
-export function codexRunsAlone(run: PressureRunView | null): boolean {
-  // The server lists a running codex step beside the Claude /pressure step; only run.step
-  // switches to "codex" once the Claude half of the round has finished.
-  return run !== null && run.ended === null && run.step === "codex";
+/** The reviewer that runs without a Claude step beside it, or null. */
+export function reviewerRunsAlone(run: PressureRunView | null): "codex" | "agy" | null {
+  // The server lists a running reviewer step beside the Claude /pressure step; only run.step
+  // switches to the reviewer once the Claude half of the round has finished.
+  if (run === null || run.ended !== null) return null;
+  return run.step === "codex" || run.step === "agy" ? run.step : null;
 }
 
 // The wire end has no timestamp: use the last step that ended, else the moment the end arrived.
@@ -58,9 +61,10 @@ export function endWords(end: PressureEnd): { title: string; detail: string | nu
   }
 }
 
-/** A round is /pressure, Codex and /address; a Claude-only run's round is /pressure alone. */
+/** A round is /pressure, each reviewer that runs and /address; a Claude-only round is /pressure. */
 function stepsPerRound(run: PressureRunView): number {
-  return run.codex ? 3 : 1;
+  const reviewers = Number(run.codex) + Number(run.agy);
+  return reviewers === 0 ? 1 : 2 + reviewers;
 }
 
 /** The plan's file name, the way a run names its plan. */

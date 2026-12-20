@@ -129,6 +129,7 @@ impl PressureDriver for FakeDriver {
         round: u32,
         _claude: &str,
         _codex: Option<&str>,
+        _agy: Option<&str>,
     ) -> anyhow::Result<PressureResult> {
         let call = Call::Pressure(round);
         self.calls.push(call.clone());
@@ -138,6 +139,7 @@ impl PressureDriver for FakeDriver {
         Ok(PressureResult {
             verdict: self.verdict(&call),
             codex_model_used: Some(self.codex_model.clone()),
+            agy_model_used: None,
         })
     }
 
@@ -164,6 +166,9 @@ pub fn record_line(codex_models: &[&str], rounds: u32, missing_rounds: &[u32]) -
         rounds,
         missing_rounds: missing_rounds.to_vec(),
         codex: true,
+        agy_models: Vec::new(),
+        agy_missing_rounds: Vec::new(),
+        agy: false,
     }
 }
 

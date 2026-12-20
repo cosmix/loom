@@ -39,6 +39,8 @@ pub enum Backend {
     /// contracts drive a fake binary, so nothing here proves these flags keep
     /// a real worker from using tools.
     Codex,
+    /// Antigravity CLI in print mode inside loom's own sandbox, read-only
+    Agy,
 }
 
 /// One answer and what it cost.
@@ -57,6 +59,7 @@ impl Backend {
         match self {
             Backend::Claude => "claude",
             Backend::Codex => "codex",
+            Backend::Agy => "agy",
         }
     }
 
@@ -64,22 +67,42 @@ impl Backend {
         match self {
             Backend::Claude => "haiku",
             Backend::Codex => crate::codex::CODEX_IMPLEMENTER_MODEL_LUNA,
-        }
-    }
-
-    pub(crate) fn binary(self) -> Result<PathBuf> {
-        match self {
-            Backend::Claude => crate::claude::find_claude_path(),
-            Backend::Codex => crate::codex::find_codex_path(),
+            Backend::Agy => crate::agy::AGY_MODEL_HELIUM,
         }
     }
 
     /// Text placed before the files on stdin: the mode prompt on the Codex
-    /// lane, which has no system-prompt argument here.
+    /// and agy lanes, which have no system-prompt argument here.
     pub(crate) fn stdin_lead(self) -> Option<&'static str> {
         match self {
             Backend::Claude => None,
-            Backend::Codex => Some(MODE_PROMPT),
+            Backend::Codex | Backend::Agy => Some(MODE_PROMPT),
+        }
+    }
+
+    /// The lane that runs a plain child process; agy runs inside loom's own
+    /// boundary and has none.
+    pub(crate) fn process(self) -> Option<ProcessLane> {
+        match self {
+            Backend::Claude => Some(ProcessLane::Claude),
+            Backend::Codex => Some(ProcessLane::Codex),
+            Backend::Agy => None,
+        }
+    }
+}
+
+/// The backends that run as a child process of `loom ask`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProcessLane {
+    Claude,
+    Codex,
+}
+
+impl ProcessLane {
+    pub(crate) fn binary(self) -> Result<PathBuf> {
+        match self {
+            ProcessLane::Claude => crate::claude::find_claude_path(),
+            ProcessLane::Codex => crate::codex::find_codex_path(),
         }
     }
 
@@ -87,8 +110,8 @@ impl Backend {
     /// `@path` expansion, so file mentions are switched off separately.
     pub(crate) fn child_env(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Backend::Claude => &[("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1")],
-            Backend::Codex => &[],
+            ProcessLane::Claude => &[("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1")],
+            ProcessLane::Codex => &[],
         }
     }
 
@@ -96,8 +119,8 @@ impl Backend {
     /// credentials, and an OAuth login would fail.
     pub(crate) fn args(self, model: &str) -> Vec<String> {
         let words = match self {
-            Backend::Claude => claude_args(model),
-            Backend::Codex => codex_args(model),
+            ProcessLane::Claude => claude_args(model),
+            ProcessLane::Codex => codex_args(model),
         };
         words.into_iter().map(str::to_owned).collect()
     }
@@ -106,8 +129,8 @@ impl Backend {
     /// `latency_ms` is left for the caller to fill.
     pub(crate) fn parse(self, stdout: &str) -> Result<WorkerReply> {
         let mut reply = match self {
-            Backend::Claude => parse_claude(stdout)?,
-            Backend::Codex => parse_codex(stdout)?,
+            ProcessLane::Claude => parse_claude(stdout)?,
+            ProcessLane::Codex => parse_codex(stdout)?,
         };
         reply.answer = printable(&reply.answer);
         Ok(reply)

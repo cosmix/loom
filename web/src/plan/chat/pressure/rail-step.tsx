@@ -13,15 +13,16 @@ import { ItemView } from "../items";
 import { snapshotAtom } from "../model";
 import { PendingDecision } from "../transcript";
 import { Untrusted } from "../visible-controls";
+import { AgyStatusItem } from "./agy-status";
 import { CodexStatusItem } from "./codex-status";
 import { Elapsed, LiveElapsed } from "./elapsed";
 import {
   isQueued,
   latestWrittenReview,
   previousTook,
-  ROW_TEXT,
-  SKIPPED_TEXT,
-  WILL_TEXT,
+  rowText,
+  skippedText,
+  willText,
   type RailStop,
 } from "./rail-model";
 import { LiveTail, ReviewExcerpt, StepFiles, StepReply } from "./step-output";
@@ -171,23 +172,37 @@ function ClaudeEnded({ step, whole }: { step: PressureStepView; whole: boolean }
   );
 }
 
-function CodexStop({ run, step }: { run: PressureRunView; step: PressureStepView }) {
-  const status = step.codex;
+/** A reviewer's stop: its status line and, once it wrote one, the opening of its review. */
+function ReviewerStop({
+  run,
+  step,
+  kind,
+}: {
+  run: PressureRunView;
+  step: PressureStepView;
+  kind: "codex" | "agy";
+}) {
+  const status = kind === "codex" ? step.codex : step.agy;
   if (status === null)
     return (
       <p className="rail-meta">
         <Untrusted text={step.model} />
       </p>
     );
+  const note = wasNote(run, step) ?? "its review appears here";
   const written = status.state === "review_written" && status.report_path !== null;
   return (
     <>
-      <CodexStatusItem status={status} note={wasNote(run, step) ?? "its review appears here"} />
+      {kind === "codex" ? (
+        <CodexStatusItem status={step.codex!} note={note} />
+      ) : (
+        <AgyStatusItem status={step.agy!} note={note} />
+      )}
       {written && (
         <ReviewExcerpt
           path={status.report_path!}
           readKey={`${run.started_ms}/${step.round}/${status.report_path}`}
-          current={latestWrittenReview(run) === step}
+          current={latestWrittenReview(run, kind) === step}
         />
       )}
     </>
@@ -203,8 +218,10 @@ function StopDetail({
   stop: RailStop;
   whole: boolean;
 }) {
-  if (isQueued(stop)) return <p className="rail-meta">{WILL_TEXT[stop.kind]}</p>;
-  if (stop.kind === "codex") return <CodexStop run={run} step={stop} />;
+  if (isQueued(stop)) return <p className="rail-meta">{willText(run, stop.kind)}</p>;
+  if (stop.kind === "codex" || stop.kind === "agy") {
+    return <ReviewerStop run={run} step={stop} kind={stop.kind} />;
+  }
   return stop.state === "running" ? (
     <ClaudeRunning run={run} step={stop} />
   ) : (
@@ -294,7 +311,7 @@ export function StepStop({
       state={stop.state}
       kind={stop.kind}
       glyph={<StopGlyph stop={stop} />}
-      title={skipped ? SKIPPED_TEXT : ROW_TEXT[stop.kind]}
+      title={skipped ? skippedText(run) : rowText(run, stop.kind)}
       clock={!skipped && <StopClock run={run} stop={stop} />}
     >
       {!skipped && <StopDetail run={run} stop={stop} whole={whole} />}

@@ -1,15 +1,16 @@
-//! A run's shared state: the stop request, what is running now (the Claude step's session and
-//! the Codex process), and the view. The run thread, the Stop route, grace expiry and the
-//! shutdown hook all reach it; each lock is held for one short step.
+//! A run's shared state: the stop request, what is running now (the Claude step's session, the
+//! Codex process and the agy review's stop handle), and the view. The run thread, the Stop
+//! route, grace expiry and the shutdown hook all reach it; each lock is held for one short step.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::super::install::lock;
-use super::super::recover::terminate_codex;
+use super::super::recover::{stop_agy, terminate_codex};
 use super::super::view::{RunView, StopCause};
 use super::PressureSessions;
+use crate::agy::print::PrintStop;
 use crate::plan_server::ids::{BrowserId, PublicId};
 use crate::plan_server::wire::pressure::PressureRunView;
 use crate::plan_session::bridge::{EndCause, EndMode};
@@ -32,6 +33,8 @@ enum Phase {
 pub(in crate::plan_server::pressure) struct Live {
     session: Option<(String, Phase)>,
     codex: Option<ProcessIdentity>,
+    /// The running agy review's stop handle; the only agy object another thread touches.
+    agy: Option<PrintStop>,
 }
 
 impl Live {
@@ -49,6 +52,15 @@ impl Live {
 
     pub(in crate::plan_server::pressure) fn set_codex(&mut self, codex: Option<ProcessIdentity>) {
         self.codex = codex;
+    }
+
+    /// Registered before the review is spawned, so a Stop during the spawn reaches it.
+    pub(in crate::plan_server::pressure) fn set_agy(&mut self, stop: PrintStop) {
+        self.agy = Some(stop);
+    }
+
+    pub(in crate::plan_server::pressure) fn clear_agy(&mut self) {
+        self.agy = None;
     }
 
     /// The marker-ended session to release, once.
@@ -171,14 +183,16 @@ impl Run {
 
 /// Stop's direct teardown: deny the pending permission request and interrupt the running
 /// Claude step, then tear its session down (or release it when its marker already ended it),
-/// and terminate Codex through its verified identity. Returns lines for the terminal.
+/// terminate Codex through its verified identity, and stop a running agy review through its
+/// stop handle (outside the lock: the stop waits for the review's teardown). Returns lines for
+/// the terminal.
 pub(in crate::plan_server::pressure) fn teardown(
     sessions: &dyn PressureSessions,
     run: &Run,
 ) -> Vec<String> {
-    let (session, codex) = {
+    let (session, codex, agy) = {
         let mut live = run.live();
-        (live.claim_teardown(), live.codex)
+        (live.claim_teardown(), live.codex, live.agy.clone())
     };
     match session {
         Some((id, true)) => {
@@ -196,5 +210,9 @@ pub(in crate::plan_server::pressure) fn teardown(
         }
         None => {}
     }
-    codex.and_then(terminate_codex).into_iter().collect()
+    let lines = codex.and_then(terminate_codex).into_iter().collect();
+    if let Some(stop) = agy {
+        stop_agy(&stop);
+    }
+    lines
 }

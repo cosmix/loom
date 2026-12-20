@@ -56,15 +56,15 @@ beforeEach(() => {
 });
 
 it.each([
-  { codexAlone: true, expected: codexReason },
-  { codexAlone: false, expected: null },
-  { codexAlone: undefined, expected: null },
-])("composerBlock uses the Codex reason with codexAlone=$codexAlone", (options) => {
+  { reviewerAlone: "codex" as const, expected: codexReason },
+  { reviewerAlone: null, expected: null },
+  { reviewerAlone: undefined, expected: null },
+])("composerBlock uses the Codex reason with reviewerAlone=$reviewerAlone", (options) => {
   expect(
     composerBlock(pressureSession, {
       stopping: false,
       readOnly: false,
-      codexAlone: options.codexAlone,
+      reviewerAlone: options.reviewerAlone,
     }),
   ).toBe(options.expected);
 });
@@ -74,7 +74,10 @@ it.each([
   { state: "ending" as const, stopping: false, expected: "the chat is closing" },
 ])("composerBlock keeps $expected ahead of the Codex reason", ({ state, stopping, expected }) => {
   expect(
-    composerBlock({ ...pressureSession, state }, { stopping, readOnly: false, codexAlone: true }),
+    composerBlock(
+      { ...pressureSession, state },
+      { stopping, readOnly: false, reviewerAlone: "codex" },
+    ),
   ).toBe(expected);
 });
 

@@ -7,8 +7,9 @@ use serde_json::json;
 
 use super::driver::{accept, announce_options_changed, StartRefused};
 use super::install::PressureRuns;
-use super::options::{config_block, options, resolve_start, validate_start};
+use super::options::{config_block, options, resolve_start, settle_agy_slots, validate_start};
 use super::view::StopCause;
+use crate::agy::AgyLane;
 use crate::plan_server::authoring::Refusal;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::RouteAccess;
@@ -87,11 +88,21 @@ fn start(req: &ApiRequest<'_>) -> Result<PressureRunView, ApiResponse> {
         return Err(refuse(409, "pressure_running", disabled_reason::RUNNING));
     }
     resolve_start(&mut start);
+    let agy_lane = (runs.tools.agy_lane)();
+    settle_agy_slots(&mut start, &agy_lane);
     let checked = validate_start(&req.ctx.project(), &start);
     checked.map_err(|code| invalid(req.ctx, &code))?;
     // Without Codex the run is Claude-only.
     let codex_path = CodexAvailability::detect().path().map(Path::to_owned);
-    let accepted = accept(&runs, req.browser, req.public_id, start, codex_path);
+    let agy_lane_native = matches!(agy_lane, AgyLane::Native);
+    let accepted = accept(
+        &runs,
+        req.browser,
+        req.public_id,
+        start,
+        codex_path,
+        agy_lane_native,
+    );
     accepted.map_err(|refused| start_refused(req.ctx, refused))
 }
 

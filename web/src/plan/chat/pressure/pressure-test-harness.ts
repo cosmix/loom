@@ -27,11 +27,12 @@ export function railStep(
   more: Partial<PressureStepView> = {},
 ): PressureStepView {
   const codex = kind === "codex";
+  const agy = kind === "agy";
   return {
     round,
     kind,
-    session_id: codex ? null : `session-${round}-${kind}`,
-    model: codex ? "gpt-6.1-terra" : "opus",
+    session_id: codex || agy ? null : `session-${round}-${kind}`,
+    model: codex ? "gpt-6.1-terra" : agy ? "gemini-4-carbon" : "opus",
     effort: "high",
     state,
     started_ms: 1000,
@@ -44,6 +45,15 @@ export function railStep(
             state === "running" ? "running" : state === "done" ? "review_written" : "no_review",
           report_path: null,
           log_tail: null,
+        }
+      : null,
+    agy: agy
+      ? {
+          model: "gemini-4-carbon",
+          state:
+            state === "running" ? "running" : state === "done" ? "review_written" : "no_review",
+          report_path: null,
+          error: null,
         }
       : null,
     edits: [],
@@ -67,6 +77,7 @@ export function railRun(
     steps,
     ended: null,
     codex: true,
+    agy: false,
     ...more,
   };
 }

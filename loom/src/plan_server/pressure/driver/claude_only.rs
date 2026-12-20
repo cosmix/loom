@@ -1,5 +1,5 @@
-//! The Claude steps with no Codex beside them: `/address`, the `/pressure` of a Claude-only run,
-//! and the `/address` that does not run because Codex wrote no review.
+//! The Claude steps with no reviewer beside them: `/address`, the `/pressure` of a Claude-only
+//! run, and the `/address` that does not run because no reviewer wrote a review.
 
 use super::step::{state_of, Waited};
 use super::RunEnv;
@@ -12,6 +12,7 @@ impl RunEnv {
         PressureResult {
             verdict: self.session_step(round, PressureCommand::Pressure),
             codex_model_used: None,
+            agy_model_used: None,
         }
     }
 

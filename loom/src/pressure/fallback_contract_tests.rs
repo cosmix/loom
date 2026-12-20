@@ -8,6 +8,7 @@ use anyhow::Result;
 use tempfile::TempDir;
 
 use super::instruction::{is_marker_command, marker_command};
+use super::paths::agy_report_path;
 use super::{
     completion_instruction, run_pipeline, MarkerHome, PipelineInput, PipelineOutcome,
     PressureDriver, PressureResult, StepVerdict,
@@ -15,7 +16,7 @@ use super::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Call {
-    Delete,
+    Delete(PathBuf),
     Pressure { round: u32, codex: bool },
     Address(u32),
     Skipped(u32),
@@ -43,7 +44,7 @@ impl ContractDriver {
 
 impl PressureDriver for ContractDriver {
     fn delete_report(&mut self, report: &Path) -> Result<()> {
-        self.calls.push(Call::Delete);
+        self.calls.push(Call::Delete(report.to_path_buf()));
         match std::fs::remove_file(report) {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
             _ => Ok(()),
@@ -55,6 +56,7 @@ impl PressureDriver for ContractDriver {
         round: u32,
         _claude: &str,
         codex: Option<&str>,
+        _agy: Option<&str>,
     ) -> Result<PressureResult> {
         self.calls.push(Call::Pressure {
             round,
@@ -69,6 +71,7 @@ impl PressureDriver for ContractDriver {
         Ok(PressureResult {
             verdict: StepVerdict::Continue,
             codex_model_used: codex.map(|_| "gpt-6.2-sol".to_owned()),
+            agy_model_used: None,
         })
     }
 
@@ -95,6 +98,7 @@ fn scene() -> (TempDir, PathBuf, PathBuf) {
 /// Run the pipeline and return the recorded line.
 fn recorded(driver: &mut ContractDriver, plan: &Path, rounds: u32, codex: bool) -> String {
     let report = driver.report.clone();
+    let agy_report = agy_report_path(plan);
     let input = PipelineInput {
         rounds,
         invocation: "PLAN-test.md",
@@ -103,6 +107,8 @@ fn recorded(driver: &mut ContractDriver, plan: &Path, rounds: u32, codex: bool) 
         claude_model: "opus",
         today: chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
         codex,
+        agy_report: &agy_report,
+        agy: false,
     };
     match run_pipeline(driver, &input).unwrap() {
         PipelineOutcome::Recorded { line } => line,
@@ -181,7 +187,9 @@ fn a_written_review_is_addressed() {
 #[test]
 fn a_run_without_codex_is_claude_only() {
     let (_dir, plan, report) = scene();
+    let agy_report = agy_report_path(&plan);
     std::fs::write(&report, "1. stale").unwrap();
+    std::fs::write(&agy_report, "1. stale").unwrap();
     let mut driver = ContractDriver::new(&report, None);
 
     let line = recorded(&mut driver, &plan, 2, false);
@@ -189,26 +197,34 @@ fn a_run_without_codex_is_claude_only() {
     assert_eq!(
         driver.calls,
         vec![
-            Call::Delete,
+            Call::Delete(report.clone()),
+            Call::Delete(agy_report.clone()),
             Call::Pressure {
                 round: 1,
                 codex: false
             },
-            Call::Delete,
+            Call::Delete(report.clone()),
+            Call::Delete(agy_report.clone()),
             Call::Pressure {
                 round: 2,
                 codex: false
             },
-            Call::Delete,
+            Call::Delete(report.clone()),
+            Call::Delete(agy_report.clone()),
         ]
     );
     assert!(driver.codex_invocations.is_empty());
     assert!(!report.exists(), "the report outlived a Claude-only run");
     assert!(
+        !agy_report.exists(),
+        "the agy report outlived a Claude-only run"
+    );
+    assert!(
         line.ends_with("2 rounds, Claude review only (Codex not installed)"),
         "{line}"
     );
     assert!(!line.contains(", Codex "), "{line}");
+    assert!(!line.contains(", Agy "), "{line}");
 }
 
 #[test]

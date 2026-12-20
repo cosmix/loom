@@ -259,6 +259,8 @@ it("posts the selected plan and slots and closes on success", async () => {
     claude_effort: "medium",
     codex_model: "gpt-6.1-terra",
     codex_effort: "medium",
+    agy_model: "gemini-4-carbon",
+    agy_effort: "high",
     address_model: "opus",
     address_effort: "medium",
   });
@@ -390,7 +392,11 @@ it("refetches options on every open so a newly written plan becomes selectable",
 });
 
 it("says a run without Codex is the Claude review only and keeps Start enabled", async () => {
-  const value = { ...options, codex_missing: "The codex CLI is not installed." };
+  const value = {
+    ...options,
+    codex_missing: "The codex CLI is not installed.",
+    agy_missing: "agy CLI not found in PATH or common install locations",
+  };
   stubFetch({ options: () => jsonReply(value) });
   await mount(holderStore(value));
 
@@ -400,6 +406,7 @@ it("says a run without Codex is the Claude review only and keeps Start enabled",
   expect(screen.getByText("Claude reviews the plan and edits it.")).toBeTruthy();
   expect(screen.getByText(/each round running one Claude review\./)).toBeTruthy();
   expect(screen.queryByRole("combobox", { name: "Codex model" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Agy model" })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "/address model" })).toBeNull();
   const start = screen.getByRole("button", { name: "Start pressure test" });
   expect(start.getAttribute("aria-disabled")).not.toBe("true");
@@ -409,4 +416,60 @@ it("shows no Claude-only note when Codex is ready", async () => {
   await mount();
 
   expect(screen.queryByText(/Claude review only/)).toBeNull();
+});
+
+it("offers an Agy row whose effort list follows the chosen model", async () => {
+  await mount();
+
+  const model = screen.getByRole<HTMLSelectElement>("combobox", { name: "Agy model" });
+  const effort = screen.getByRole<HTMLSelectElement>("combobox", { name: "Agy effort" });
+  const values = (select: HTMLSelectElement) => [...select.options].map((option) => option.value);
+  expect(model.value).toBe("gemini-4-carbon");
+  expect(values(model)).toEqual(options.agy_models);
+  expect(effort.value).toBe("high");
+  expect(values(effort)).toEqual(["low", "medium", "high"]);
+
+  fireEvent.change(model, { target: { value: "gemini-helium" } });
+  expect(values(effort)).toEqual(["low", "medium", "high", "xhigh"]);
+  expect(effort.value).toBe("high");
+
+  fireEvent.change(effort, { target: { value: "xhigh" } });
+  fireEvent.change(model, { target: { value: "gemini-4-carbon" } });
+  expect(values(effort)).toEqual(["low", "medium", "high"]);
+  expect(effort.value).toBe("high");
+});
+
+it("draws an unavailable agy as a step that will not run, with the server's reason", async () => {
+  const reason = "agy is not signed in for loom; run loom agy login";
+  const value = { ...options, agy_missing: reason };
+  stubFetch({ options: () => jsonReply(value) });
+  await mount(holderStore(value));
+
+  expect(screen.getByText(reason).closest("p")?.textContent).toBe(
+    `${reason} This run has no Agy review.`,
+  );
+  expect(screen.queryByRole("combobox", { name: "Agy model" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Agy effort" })).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Agy review" })).getByText("will not run"),
+  ).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Codex model" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "/address model" })).toBeTruthy();
+  expect(screen.queryByText(/Claude review only/)).toBeNull();
+  expect(
+    screen.getByText("Two reviewers read the plan at once, then an editor addresses both reviews."),
+  ).toBeTruthy();
+});
+
+it("keeps a run with agy but no Codex out of the Claude-only words", async () => {
+  const value = { ...options, codex_missing: "The codex CLI is not installed." };
+  stubFetch({ options: () => jsonReply(value) });
+  await mount(holderStore(value));
+
+  expect(screen.getByText(/The codex CLI is not installed\./).closest("p")?.textContent).toBe(
+    "The codex CLI is not installed. This run has no Codex review.",
+  );
+  expect(screen.queryByText(/Claude review only/)).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Agy model" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "/address model" })).toBeTruthy();
 });

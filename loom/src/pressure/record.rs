@@ -35,48 +35,74 @@ pub struct RecordLine {
     pub rounds: u32,
     /// One-based rounds whose Codex report was absent at `/address`.
     pub missing_rounds: Vec<u32>,
-    /// Whether Codex took part; false renders the Claude-only line.
+    /// Whether Codex took part.
     pub codex: bool,
+    /// One agy id per round, in round order; an empty entry means unknown.
+    pub agy_models: Vec<String>,
+    /// One-based rounds whose agy report was absent at `/address`.
+    pub agy_missing_rounds: Vec<u32>,
+    /// Whether agy took part; with `codex` also false the Claude-only line renders.
+    pub agy: bool,
 }
 
 impl RecordLine {
     /// Render the Markdown list item, without its terminating newline.
     pub fn render(&self) -> String {
         let unit = if self.rounds == 1 { "round" } else { "rounds" };
-        let head = format!(
+        let mut head = format!(
             "- {}: Claude {}",
             self.date.format("%Y-%m-%d"),
             self.claude_model
         );
-        if !self.codex {
+        if !self.codex && !self.agy {
             return format!(
                 "{head}; {} {unit}, Claude review only (Codex not installed)",
                 self.rounds
             );
         }
-        let models: Vec<&str> = self
-            .codex_models
-            .iter()
-            .map(|model| if model.is_empty() { "unknown" } else { model })
-            .collect();
-        let codex = if self.codex_models.windows(2).all(|pair| pair[0] == pair[1]) {
-            models.first().copied().unwrap_or("unknown").to_owned()
-        } else {
-            models.join(" / ")
-        };
-        let outcome = if self.missing_rounds.is_empty() {
+        let mut missing = Vec::new();
+        if self.codex {
+            head.push_str(&format!(", Codex {}", collapse_models(&self.codex_models)));
+            missing.extend(missing_phrase("Codex", &self.missing_rounds));
+        }
+        if self.agy {
+            head.push_str(&format!(", Agy {}", collapse_models(&self.agy_models)));
+            missing.extend(missing_phrase("Agy", &self.agy_missing_rounds));
+        }
+        let outcome = if missing.is_empty() {
             "review addressed".to_owned()
         } else {
-            let rounds = self
-                .missing_rounds
-                .iter()
-                .map(u32::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("Codex review missing in round {rounds}")
+            missing.join(" and ")
         };
-        format!("{head}, Codex {codex}; {} {unit}, {outcome}", self.rounds)
+        format!("{head}; {} {unit}, {outcome}", self.rounds)
     }
+}
+
+/// One model when every round agrees, else the rounds' models joined with " / "; an empty
+/// entry reads "unknown".
+fn collapse_models(per_round: &[String]) -> String {
+    let models: Vec<&str> = per_round
+        .iter()
+        .map(|model| if model.is_empty() { "unknown" } else { model })
+        .collect();
+    if per_round.windows(2).all(|pair| pair[0] == pair[1]) {
+        models.first().copied().unwrap_or("unknown").to_owned()
+    } else {
+        models.join(" / ")
+    }
+}
+
+/// "<reviewer> review missing in round <r, ..>", or nothing when no round lacks the review.
+fn missing_phrase(reviewer: &str, rounds: &[u32]) -> Option<String> {
+    if rounds.is_empty() {
+        return None;
+    }
+    let rounds = rounds
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!("{reviewer} review missing in round {rounds}"))
 }
 
 /// Whether the record was saved or a concurrent plan change was observed.

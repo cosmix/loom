@@ -61,6 +61,9 @@ fn records_read_what_the_pressure_pipeline_writes() {
         rounds: 1,
         missing_rounds: Vec::new(),
         codex: true,
+        agy_models: Vec::new(),
+        agy_missing_rounds: Vec::new(),
+        agy: false,
     };
     let plan = "# Plan\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  stages:\n    - id: a\n      \
 description: |\n        ## Pressure tests\n        - 2026-01-01: inside YAML\n```\n\n\
