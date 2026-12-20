@@ -381,11 +381,14 @@ fn test_generate_settings_keeps_mandatory_credential_deny_when_empty() {
         command_confinement: CommandConfinement::default(),
     };
 
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(tmp.join("config.toml"));
     let json = generate_settings_json(&config);
-    assert_eq!(
-        json["sandbox"]["filesystem"]["denyRead"],
-        json!(mandatory_deny_read())
-    );
+    let redirected_agy = format!("/{}/agy", tmp.display());
+    let mut expected = mandatory_deny_read();
+    expected.extend(["~/.loom/agy", redirected_agy.as_str()]);
+    assert_eq!(json["sandbox"]["filesystem"]["denyRead"], json!(expected));
     assert!(
         !has_read_deny(&json),
         "the mandatory credential list is OS-enforced only, never a Read( rule"

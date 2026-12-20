@@ -8,6 +8,7 @@ mod dispatch_stage;
 #[cfg(test)]
 mod tests_web_host;
 mod types;
+mod types_agy;
 pub mod types_config;
 mod types_docs;
 mod types_help;

@@ -8,6 +8,7 @@ use crate::sandbox::{MergedSandboxConfig, PACKAGE_MANAGER_CACHE_WRITE_PATHS};
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 /// Credential paths every session must deny, including the host Codex credential.
 pub(crate) fn mandatory_deny_read() -> Vec<&'static str> {
@@ -16,6 +17,36 @@ pub(crate) fn mandatory_deny_read() -> Vec<&'static str> {
         .chain(CREDENTIAL_FILE_DENY_READ_PATHS)
         .chain([CODEX_AUTH_DENY_READ_PATH])
         .collect()
+}
+
+/// The default agy root every session denies: the loom login, every run's token copy and every
+/// lease live below it. It is a plain directory, never a glob: a denyRead glob expands to one
+/// mount per existing match at session start, a plain directory is denied with everything
+/// created under it later.
+pub(crate) const AGY_DEFAULT_ROOT_DENY: &str = "~/.loom/agy";
+
+/// The agy root under `loom_user_dir`, spelled the way it resolves (`resolve_agy_root`).
+fn resolved_agy_root(loom_user_dir: &Path) -> PathBuf {
+    crate::agy::home::resolve_agy_root(&crate::agy::home::agy_root_of(loom_user_dir))
+}
+
+/// The agy roots every session denies: the default root, then the effective root (`<loom user
+/// dir>/agy`, in the `//abs` form `token_deny_paths` uses) when `LOOM_HOME` moves it elsewhere.
+pub(crate) fn agy_root_denies(home: Option<&Path>, loom_user_dir: Option<&Path>) -> Vec<String> {
+    let mut denies = vec![AGY_DEFAULT_ROOT_DENY.to_string()];
+    if let Some(effective) = loom_user_dir.map(resolved_agy_root) {
+        let default = home.map(|home| resolved_agy_root(&home.join(".loom")));
+        if default.as_deref() != Some(effective.as_path()) {
+            denies.push(format!("/{}", effective.display()));
+        }
+    }
+    denies
+}
+
+/// The effective agy root as the current process sees it, for [`validate_emittable`].
+fn current_effective_agy_root() -> Option<PathBuf> {
+    let dir = crate::user_config::loom_user_dir().ok()?;
+    Some(resolved_agy_root(&dir))
 }
 
 /// Reject policy that cannot be represented without a sandbox escape.
@@ -35,6 +66,13 @@ pub(crate) fn validate_emittable(config: &MergedSandboxConfig) -> Result<()> {
         );
     }
 
+    if let Some(root) = current_effective_agy_root().filter(|root| root.to_str().is_none()) {
+        bail!(
+            "the agy root {} is not valid UTF-8; loom cannot deny it to sessions",
+            root.display()
+        );
+    }
+
     Ok(())
 }
 
@@ -42,12 +80,17 @@ pub(crate) fn validate_emittable(config: &MergedSandboxConfig) -> Result<()> {
 /// confinement; emitting it here can resolve against the user's home directory.
 pub(super) fn deny_read_patterns(config: &MergedSandboxConfig) -> Vec<String> {
     let mut seen = HashSet::new();
+    let agy_denies = agy_root_denies(
+        dirs::home_dir().as_deref(),
+        crate::user_config::loom_user_dir().ok().as_deref(),
+    );
     config
         .filesystem
         .deny_read
         .iter()
         .map(String::as_str)
         .chain(mandatory_deny_read())
+        .chain(agy_denies.iter().map(String::as_str))
         .map(str::trim)
         .filter(|path| !path.is_empty() && !path.contains("../"))
         .filter(|path| seen.insert((*path).to_string()))

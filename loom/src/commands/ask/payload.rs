@@ -109,8 +109,12 @@ pub(crate) fn locate(root: &Path, arg: &Path) -> Result<(PathBuf, PathBuf)> {
 
 /// Whether `canonical` is a path loom's own sandbox denies every session, with
 /// `~/` expanded against `home` and a trailing `/**` meaning anything under that
-/// directory. With no home, there is nothing to compare against.
+/// directory, plus the agy roots ([`is_under_agy_root`]). With no home, only the redirected
+/// agy root is compared.
 fn is_sandbox_denied(canonical: &Path, home: Option<&Path>) -> bool {
+    if is_under_agy_root(canonical, home) {
+        return true;
+    }
     let Some(home) = home else {
         return false;
     };
@@ -125,6 +129,21 @@ fn is_sandbox_denied(canonical: &Path, home: Option<&Path>) -> bool {
                 None => canonical == home.join(entry),
             }
         })
+}
+
+/// Whether `canonical` lies under an agy root: `<home>/.loom/agy`, or `<loom user dir>/agy` when
+/// `LOOM_HOME` moves it. The login, every run's token copy and every lease live there.
+fn is_under_agy_root(canonical: &Path, home: Option<&Path>) -> bool {
+    // Each root is compared as spelled and as it resolves, so a link at or above a root (even
+    // one not created yet) is followed too.
+    let default = home.map(|home| home.join(".loom"));
+    let effective = crate::user_config::loom_user_dir().ok();
+    default
+        .into_iter()
+        .chain(effective)
+        .map(|dir| crate::agy::home::agy_root_of(&dir))
+        .flat_map(|root| [crate::agy::home::resolve_agy_root(&root), root])
+        .any(|root| canonical.starts_with(root))
 }
 
 /// A `.git` component anywhere, or a basename that names a secret, ignoring

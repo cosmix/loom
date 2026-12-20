@@ -85,6 +85,27 @@ pub(super) fn codex_package(program: &Path) -> Result<CodexPackage> {
     })
 }
 
+/// The canonical executable `program` alone, bound read-only at its own path
+/// (`PackageKind::Executable`). A script is refused: its interpreter and
+/// whatever it loads would not be bound.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) fn executable_package(program: &Path) -> Result<CodexPackage> {
+    let canonical = program
+        .canonicalize()
+        .with_context(|| format!("resolve the agy executable {}", program.display()))?;
+    if codex_launcher::is_script(&canonical)? {
+        bail!(
+            "agy workers need the native agy executable; {} is a script",
+            canonical.display()
+        );
+    }
+    Ok(CodexPackage {
+        program: canonical.clone(),
+        root: canonical,
+        helper_dir: None,
+    })
+}
+
 /// Refuse a package directory that contains a path the boundary keeps
 /// private or read-only (HOME, the Codex home, the worktree): binding it
 /// would expose that path whole.
@@ -121,7 +142,7 @@ fn entry(path: &Path) -> Result<Option<Metadata>> {
 }
 
 #[cfg(target_os = "linux")]
-fn require_dir(path: &Path) -> Result<()> {
+pub(super) fn require_dir(path: &Path) -> Result<()> {
     match entry(path)? {
         Some(metadata) if metadata.is_dir() => Ok(()),
         _ => bail!("{} is not a directory", path.display()),
@@ -139,7 +160,28 @@ fn regular_file(dir: &Path, name: &str) -> Result<Option<PathBuf>> {
 /// map stores. A symlinked `.loom`, `.git`, `.codex` or `.claude` is refused.
 #[cfg(target_os = "linux")]
 pub(super) fn worktree(command: &mut Command, w: &Path, claude: bool) -> Result<()> {
-    bwrap::bind(command, w);
+    worktree_with(command, w, &[".codex".to_string()], claude, true)
+}
+
+/// The worktree `w`, writable when `writable`, else read-only; its
+/// read-only `.loom` (state root hidden) and `.git`; with `require_claude`
+/// its required read-only `.claude`; each `protected` entry read-only when
+/// present; its Git metadata and the map stores. A symlinked `.loom`,
+/// `.git`, `.claude` or protected entry is refused, and so is a protected
+/// entry that is not a directory.
+#[cfg(target_os = "linux")]
+pub(super) fn worktree_with(
+    command: &mut Command,
+    w: &Path,
+    protected: &[String],
+    require_claude: bool,
+    writable: bool,
+) -> Result<()> {
+    if writable {
+        bwrap::bind(command, w);
+    } else {
+        bwrap::ro_bind(command, w);
+    }
     let loom = w.join(".loom");
     if let Some(metadata) = entry(&loom)? {
         bwrap::ro_bind(command, &loom);
@@ -151,16 +193,18 @@ pub(super) fn worktree(command: &mut Command, w: &Path, claude: bool) -> Result<
     if entry(&git)?.is_some() {
         bwrap::ro_bind(command, &git);
     }
-    if claude {
+    if require_claude {
         let claude = w.join(".claude");
         require_dir(&claude)?;
         bwrap::ro_bind(command, &claude);
     }
-    // Read-only, so no worker plants project Codex configuration for the next one.
-    let codex = w.join(".codex");
-    if entry(&codex)?.is_some() {
-        require_dir(&codex)?;
-        bwrap::ro_bind(command, &codex);
+    // Read-only, so no worker plants provider configuration for the next one.
+    for name in protected {
+        let path = w.join(name);
+        if entry(&path)?.is_some() {
+            require_dir(&path)?;
+            bwrap::ro_bind(command, &path);
+        }
     }
     let git_roots = git_dirs(w, NetworkAccess::Denied).map(|dirs| dirs.roots);
     for root in git_roots.unwrap_or_default() {

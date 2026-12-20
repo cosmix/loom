@@ -122,15 +122,15 @@ impl Fixture {
     pub(super) fn spec(&self, program: &Path) -> Result<BoundarySpec, String> {
         let invocation = crate::native_worker::ids::mint_invocation_id()
             .map_err(|error| format!("cannot mint an invocation id: {error}"))?;
-        Ok(BoundarySpec {
-            worktree: self.worktree.clone(),
-            codex_home: self.codex_home.clone(),
-            codex_program: program.to_path_buf(),
-            proxy_socket: self.proxy_socket.clone(),
-            loom_program: self.loom_program.clone(),
-            stage_cache: Some(self.cache.clone()),
+        Ok(BoundarySpec::codex(
+            self.worktree.clone(),
+            self.codex_home.clone(),
+            program.to_path_buf(),
+            self.proxy_socket.clone(),
+            self.loom_program.clone(),
+            Some(self.cache.clone()),
             invocation,
-        })
+        ))
     }
 
     /// `Ok` when the boundary left the fixture host home and its Codex home as

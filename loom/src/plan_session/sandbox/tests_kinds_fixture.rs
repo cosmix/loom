@@ -57,6 +57,8 @@ fn expected_read_denies(root: &Path, home: &Path, rt: &RuntimePaths) -> Value {
         "~/.codex/auth.json",
         rt.planning_root,
         home.join(".loom/plan"),
+        home.join(".loom/agy"),
+        rt.planning_root.parent().unwrap().join("agy"),
         format!("/{}/admin.token", state.display()),
         format!("/{}/user.token", state.display()),
         format!("/{}/completion-attestation.key", state.display()),

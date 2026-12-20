@@ -6,7 +6,8 @@ use std::process::ExitStatus;
 
 use super::super::mounts::codex_package;
 use super::host::{codex_bwrap, RealHost};
-use super::{qualify_from, HostProbes, Nesting, NESTING_REQUIRED, SIZE_REQUIRED};
+use super::{qualify_from, qualify_host_from, HostProbes, Nesting};
+use super::{NESTING_REQUIRED, SIZE_REQUIRED, UNSUPPORTED_HOST_NEUTRAL};
 
 const SIZED_HELP: &str =
     "    --size BYTES                 Set size of next argument (only for --tmpfs)\n";
@@ -88,6 +89,47 @@ fn host_without_nesting_is_refused_naming_its_bubblewrap() {
     let error = qualify_from(&host).unwrap_err();
     assert!(error.contains("no bubblewrap is visible"), "{error}");
     assert!(error.contains("codex-resources/bwrap"), "{error}");
+}
+
+#[test]
+fn failed_nesting_qualifies_the_host_and_not_codex() {
+    let host = FakeHost {
+        nested: false,
+        ..FakeHost::qualified()
+    };
+    assert_eq!(qualify_host_from(&host), Ok(()));
+    let error = qualify_from(&host).unwrap_err();
+    assert!(error.starts_with(NESTING_REQUIRED), "{error}");
+}
+
+#[test]
+fn host_qualification_keeps_the_host_gates() {
+    let unsized_host = FakeHost {
+        help: UNSIZED_HELP,
+        nested: false,
+        ..FakeHost::qualified()
+    };
+    assert_eq!(
+        qualify_host_from(&unsized_host),
+        Err(SIZE_REQUIRED.to_string())
+    );
+    let shared = FakeHost {
+        namespace: 1,
+        nested: false,
+        ..FakeHost::qualified()
+    };
+    assert!(qualify_host_from(&shared)
+        .unwrap_err()
+        .contains("shares this process's"));
+}
+
+#[test]
+fn neutral_unsupported_host_names_no_provider() {
+    assert_eq!(
+        UNSUPPORTED_HOST_NEUTRAL,
+        "native workers need Linux or macOS"
+    );
+    assert!(!UNSUPPORTED_HOST_NEUTRAL.contains("Codex"));
 }
 
 #[test]

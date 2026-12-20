@@ -32,7 +32,7 @@ const fn option(name: &'static str, arity: usize, target: usize) -> KnownOption 
 /// unlisted one (`--overlay`, `--file`, `--bind-data`, ...) could mount
 /// something unchecked, so the scan refuses it. Extend this list with the
 /// argv when the boundary starts emitting a new option.
-const KNOWN: [KnownOption; 14] = [
+static KNOWN: [KnownOption; 14] = [
     option("--die-with-parent", 0, 0),
     option("--unshare-all", 0, 0),
     option("--new-session", 0, 0),
@@ -79,21 +79,7 @@ pub(super) fn refuse_exposed<'a>(
 /// arguments, is refused.
 pub(super) fn refuse_mount_targets(command: &Command) -> Result<()> {
     let args: Vec<&OsStr> = command.get_args().collect();
-    let mut index = 0;
-    while let Some(flag) = args.get(index) {
-        if *flag == "--" {
-            return Ok(());
-        }
-        let Some(known) = KNOWN.iter().find(|known| *flag == known.name) else {
-            bail!(
-                "the boundary would pass bubblewrap {}, an option its mount check does not know",
-                flag.to_string_lossy()
-            );
-        };
-        let Some(values) = args.get(index + 1..index + 1 + known.arity) else {
-            bail!("bubblewrap option {} is missing its arguments", known.name);
-        };
-        index += 1 + known.arity;
+    for (known, values) in options(&args)? {
         let Some(target) = known.target.checked_sub(1).map(|at| Path::new(values[at])) else {
             continue;
         };
@@ -106,6 +92,43 @@ pub(super) fn refuse_mount_targets(command: &Command) -> Result<()> {
                 target.display()
             );
         }
+    }
+    Ok(())
+}
+
+/// The host source of every `--bind` and `--ro-bind` `command` makes before
+/// `--`, in order. An option outside [`KNOWN`], one missing its arguments,
+/// or no `--` is refused.
+pub(super) fn bind_sources(command: &Command) -> Result<Vec<&Path>> {
+    let args: Vec<&OsStr> = command.get_args().collect();
+    let sources = options(&args)?
+        .into_iter()
+        .filter(|(known, _)| known.arity == 2)
+        .map(|(_, values)| Path::new(values[0]))
+        .collect();
+    Ok(sources)
+}
+
+/// Each option of `args` before `--` with its values. An option outside
+/// [`KNOWN`], one missing its arguments, or no `--` is refused.
+fn options<'a>(args: &[&'a OsStr]) -> Result<Vec<(&'static KnownOption, Vec<&'a OsStr>)>> {
+    let mut found = Vec::new();
+    let mut index = 0;
+    while let Some(flag) = args.get(index) {
+        if *flag == "--" {
+            return Ok(found);
+        }
+        let Some(known) = KNOWN.iter().find(|known| *flag == known.name) else {
+            bail!(
+                "the boundary would pass bubblewrap {}, an option its mount check does not know",
+                flag.to_string_lossy()
+            );
+        };
+        let Some(values) = args.get(index + 1..index + 1 + known.arity) else {
+            bail!("bubblewrap option {} is missing its arguments", known.name);
+        };
+        index += 1 + known.arity;
+        found.push((known, values.to_vec()));
     }
     bail!("the boundary's bubblewrap arguments name no command after --")
 }

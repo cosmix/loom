@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use super::seatbelt_profile::{profile, SeatbeltBoundarySpec, MACH_SERVICES};
+use super::seatbelt_profile::{profile, SeatbeltBoundarySpec, SeatbeltHome, MACH_SERVICES};
 use crate::os_confine::seatbelt::{quote, spellings};
 
 const PORT: u16 = 40123;
@@ -46,11 +46,12 @@ pub(super) fn scratch() -> Scratch {
             .into(),
         hidden: vec![worktree.join(".loom/work")],
         tmp: root.join("private/tmp"),
-        codex_home,
+        home: SeatbeltHome::Codex(codex_home),
         read_roots: vec![PathBuf::from("/usr"), PathBuf::from("/bin")],
         proxy_socket: root.join("proxy/p.sock"),
         bridge_port: PORT,
         worktree,
+        worktree_writable: true,
     };
     Scratch {
         _dir: dir,
@@ -110,7 +111,8 @@ fn a_symlinked_or_missing_writable_root_is_refused() {
     fixture.spec.worktree = alias;
     refused(&fixture.spec, "not canonical");
     let fixture = scratch();
-    let sessions = fixture.spec.codex_home.join("sessions");
+    let codex_home = fixture.root.join("private/codex-home");
+    let sessions = codex_home.join("sessions");
     fs::remove_dir(&sessions).expect("unlink sessions");
     symlink(&fixture.spec.tmp, &sessions).expect("link sessions");
     refused(&fixture.spec, "not canonical");

@@ -164,7 +164,7 @@ pub fn skip_without_plan_locks(test_name: &str) -> bool {
 }
 
 /// Whether the owner of `/` is visible: it is root or this user, the owners a trusted
-/// directory walk accepts (`native_worker::boundary::private_root::trusted_directory`).
+/// directory walk accepts (`native_worker::boundary::private_fs::trusted_directory`).
 /// Inside a user-namespace sandbox (bubblewrap) the real root's files belong to an
 /// unmapped uid, so every ancestor walk to a private root is refused. Memoized.
 pub fn directory_owners_visible() -> bool {

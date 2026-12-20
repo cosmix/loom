@@ -25,6 +25,14 @@ mod mac_fixture;
 #[cfg(any(test, not(any(target_os = "linux", target_os = "macos"))))]
 const UNSUPPORTED_HOST: &str = "native Codex workers need Linux or macOS";
 
+/// Why the host boundary is unavailable on a host that is neither Linux nor
+/// macOS, naming no provider. Its test module is Linux-only.
+#[cfg(any(
+    all(test, target_os = "linux"),
+    not(any(target_os = "linux", target_os = "macos"))
+))]
+const UNSUPPORTED_HOST_NEUTRAL: &str = "native workers need Linux or macOS";
+
 /// Why the lane is unavailable when bubblewrap has no `--size` option.
 #[cfg(target_os = "linux")]
 const SIZE_REQUIRED: &str =
@@ -61,6 +69,27 @@ pub fn native_backend_qualified() -> Result<(), String> {
     QUALIFIED.get_or_init(qualify).clone()
 }
 
+/// `Ok` when this host's boundary runs, without asking anything of Codex.
+/// Linux: bubblewrap installed with `--size` and a payload boundary running
+/// in a pid namespace of its own. macOS: `sandbox-exec` runs and the
+/// production launch confines a payload. Measured once per process.
+pub fn host_boundary_qualified() -> Result<(), String> {
+    static QUALIFIED: OnceLock<Result<(), String>> = OnceLock::new();
+    #[cfg(target_os = "linux")]
+    let qualify = || qualify_host_from(&host::RealHost);
+    #[cfg(target_os = "macos")]
+    let qualify = || qualify_macos_host_from(&mac::RealMacHost::default());
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let qualify = || Err(UNSUPPORTED_HOST_NEUTRAL.into());
+    // As in `native_backend_qualified`: a test that points the bridge at the
+    // built loom measures afresh.
+    #[cfg(test)]
+    if super::loom_program::overridden().is_some() {
+        return qualify();
+    }
+    QUALIFIED.get_or_init(qualify).clone()
+}
+
 /// What qualification measures on a macOS host, in the order it is asked. Each
 /// failure is the complete, operator-readable reason the lane is unavailable.
 #[cfg(any(target_os = "macos", test))]
@@ -80,14 +109,21 @@ pub(crate) trait MacHostProbes {
 /// answer and nothing after it runs.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn qualify_macos_from(probes: &impl MacHostProbes) -> Result<(), String> {
-    probes.sandbox_exec()?;
-    probes.payload_boundary()?;
+    qualify_macos_host_from(probes)?;
     probes.codex_home_honoured()
+}
+
+/// The host probes alone, in order: `sandbox_exec`, then `payload_boundary`;
+/// the first failure is the answer. Never asks `codex_home_honoured`.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn qualify_macos_host_from(probes: &impl MacHostProbes) -> Result<(), String> {
+    probes.sandbox_exec()?;
+    probes.payload_boundary()
 }
 
 /// What qualification measures on a host, in the order it is asked.
 #[cfg(target_os = "linux")]
-trait HostProbes {
+pub(crate) trait HostProbes {
     /// The host bubblewrap's `--help` text.
     fn bwrap_help(&self) -> Result<String, String>;
     /// A payload boundary running `true`: its exit status and pid namespace.
@@ -101,7 +137,7 @@ trait HostProbes {
 /// How Codex's sandbox fared inside a payload boundary.
 #[cfg(target_os = "linux")]
 #[derive(Debug)]
-struct Nesting {
+pub(crate) struct Nesting {
     /// The sandboxed `true` succeeded.
     ran: bool,
     /// The bubblewrap Codex's sandbox uses there, when one is visible.
@@ -110,9 +146,18 @@ struct Nesting {
     stderr: String,
 }
 
-/// Every gate, in order, over measured `probes`.
+/// Every gate, in order, over measured `probes`: the host's, then Codex's
+/// nesting.
 #[cfg(target_os = "linux")]
 fn qualify_from(probes: &impl HostProbes) -> Result<(), String> {
+    qualify_host_from(probes)?;
+    nesting_gate(&probes.nesting()?)
+}
+
+/// The host gates, in order: bubblewrap's `--size`, a payload boundary that
+/// runs, and its own pid namespace. Never asks `nesting`.
+#[cfg(target_os = "linux")]
+pub(crate) fn qualify_host_from(probes: &impl HostProbes) -> Result<(), String> {
     tmpfs_size_gate(&probes.bwrap_help()?)?;
     let (status, namespace) = probes.boundary()?;
     if !status.success() {
@@ -124,7 +169,7 @@ fn qualify_from(probes: &impl HostProbes) -> Result<(), String> {
     if own == std::path::Path::new(&format!("pid:[{namespace}]")) {
         return Err("the bubblewrap boundary shares this process's pid namespace".into());
     }
-    nesting_gate(&probes.nesting()?)
+    Ok(())
 }
 
 /// `Ok` when `bwrap --help` lists `--size` (bubblewrap 0.10 or later).

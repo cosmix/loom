@@ -265,3 +265,46 @@ fn relative_secret_glob_above_state_root_blocks_in_loom_session() {
         operator.assert_allows(&glob(pattern));
     }
 }
+
+#[test]
+fn agy_roots_close_tokens_to_native_tools() {
+    const TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+    let tmp = TempDir::new().expect("temp dir");
+    let base = tmp.path().canonicalize().expect("canonical temp dir");
+    let home = base.join("home");
+    let redirect = base.join("redirect");
+    let work = base.join("work");
+    let project = base.join("project");
+    // The exact shapes `agy_root_denies` emits: the `~/` default and the `//abs` effective root.
+    write_capsule(
+        &work,
+        &[
+            "~/.loom/agy".to_owned(),
+            format!("/{}/agy", redirect.display()),
+        ],
+    );
+    let login = home.join(".loom/agy/home").join(TOKEN);
+    let sibling = redirect
+        .join("agy/runs/inv-0123456789abcdef0123456789abcdef")
+        .join(TOKEN);
+    let lease = redirect.join("agy/leases/inv-0123456789abcdef0123456789abcdef/owner");
+    let config = home.join(".loom/config.toml");
+    for file in [&login, &sibling, &lease, &config, &project.join("src/a.rs")] {
+        touch(file);
+    }
+    let guard = Guard {
+        project: project.clone(),
+        home: home.clone(),
+        work: Some(work),
+    };
+
+    for denied in [&login, &sibling, &lease] {
+        guard.assert_blocks(&read(denied, &project), CREDENTIAL_BANNER);
+    }
+    let root = home.join(".loom/agy");
+    guard.assert_blocks(
+        &search("Grep", "x", Some(&root), None, Some(&project)),
+        CREDENTIAL_BANNER,
+    );
+    guard.assert_allows(&read(&config, &project));
+}

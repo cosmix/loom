@@ -271,6 +271,14 @@ pub fn write_session_sandbox(
     extra_hooks: &[HookSpec],
 ) -> Result<SandboxFiles> {
     ensure_runtime_grants(inputs.runtime)?;
+    // The OS sandbox denies only paths that exist when the session starts, so the agy roots are
+    // created first; a failure never blocks the session, the guard denies them either way.
+    if let Err(error) = crate::agy::home::ensure_agy_roots(
+        Some(inputs.home),
+        inputs.runtime.dir.parent().and_then(Path::parent),
+    ) {
+        tracing::warn!(%error, "could not create the agy roots that sessions deny");
+    }
     let session = inputs.session_dir.path();
     let dirfd = safe_open_dirfd(session)
         .with_context(|| format!("cannot open the session directory {}", session.display()))?;

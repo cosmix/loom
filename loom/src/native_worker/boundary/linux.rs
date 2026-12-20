@@ -11,10 +11,9 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 
-use super::environment::{
-    environment, host_map, lookup, scratch_probe, with_stage_cache, LOOM_BIN,
-};
-use super::mounts::{self, codex_package, CodexPackage};
+use self::home::PlanHome;
+use super::environment::{environment, host_map, lookup, with_stage_cache, LOOM_BIN};
+use super::mounts::{self, CodexPackage};
 use super::{tmpdir, BoundarySpec, SpawnedBoundary, BOUNDARY_TMPDIR};
 use crate::os_confine::bwrap;
 use crate::os_confine::roots::{self, EnvView, ReadRoots};
@@ -46,24 +45,28 @@ struct Launch {
 pub(super) struct Plan {
     /// Canonical worktree.
     pub(super) worktree: PathBuf,
-    /// Private Codex home mounts (and the `W/.claude` bind) when set.
-    pub(super) codex_home: Option<PathBuf>,
+    /// The provider home: the private Codex home mounts (and the
+    /// `W/.claude` bind), or the agy state directory.
+    home: Option<PlanHome>,
     package: Option<CodexPackage>,
     launch: Option<Launch>,
     /// The stage's cache root: bound writable, with its variables in the
     /// environment, when set.
     stage_cache: Option<StageCache>,
+    /// Variables appended to the boundary environment.
+    extra_env: Vec<(OsString, OsString)>,
     pub(super) program: OsString,
     pub(super) args: Vec<OsString>,
 }
 
 impl Plan {
-    /// `codex app-server` behind the in-boundary launcher.
+    /// The launch's provider behind the in-boundary launcher.
     pub(super) fn real(spec: &BoundarySpec, host: &[(OsString, OsString)]) -> Result<Self> {
         let worktree = canonical_worktree(&spec.worktree)?;
-        let package = codex_package(&spec.codex_program)?;
-        let home = lookup(host, "HOME").map(PathBuf::from);
-        let exposed = [Some(&worktree), Some(&spec.codex_home), home.as_ref()];
+        let provider = home::plan_home(&spec.launch, host, &worktree)?;
+        let package = home::package(&spec.launch)?;
+        let host_home = lookup(host, "HOME").map(PathBuf::from);
+        let exposed = [Some(&worktree), Some(provider.source()), host_home.as_ref()];
         mounts::refuse_wide_package(&package.root, exposed.into_iter().flatten())?;
         let proxy_dir = spec
             .proxy_socket
@@ -80,16 +83,17 @@ impl Plan {
             .into();
         args.extend([Path::new(PROXY_DIR).join(socket_name).into(), "--".into()]);
         args.push(package.program.clone().into());
-        args.extend(super::APP_SERVER_ARGS.map(OsString::from));
+        args.extend(spec.launch.args.iter().cloned());
         Ok(Self {
             worktree,
-            codex_home: Some(spec.codex_home.clone()),
+            home: Some(provider),
             package: Some(package),
             launch: Some(Launch {
                 loom_program: spec.loom_program.clone(),
                 proxy_dir,
             }),
             stage_cache: None,
+            extra_env: home::extra_env(&spec.launch),
             program: LOOM_BIN.into(),
             args,
         })
@@ -104,10 +108,11 @@ impl Plan {
     ) -> Result<Self> {
         Ok(Self {
             worktree: canonical_worktree(worktree)?,
-            codex_home: codex_home.map(Path::to_path_buf),
+            home: codex_home.map(|home| PlanHome::Codex(home.to_path_buf())),
             package: None,
             launch: None,
             stage_cache: None,
+            extra_env: Vec::new(),
             program: program.into(),
             args: args.to_vec(),
         })
@@ -124,11 +129,12 @@ impl Plan {
     ) -> Result<Self> {
         Ok(Self {
             worktree: canonical_worktree(worktree)?,
-            codex_home: Some(codex_home.to_path_buf()),
+            home: Some(PlanHome::Codex(codex_home.to_path_buf())),
             program: package.program.clone().into(),
             package: Some(package),
             launch: None,
             stage_cache: None,
+            extra_env: Vec::new(),
             args: args.to_vec(),
         })
     }
@@ -179,7 +185,8 @@ pub(super) fn command(
         .as_ref()
         .and_then(|package| package.helper_dir.as_deref());
     refuse_exposed_tmpdir(plan, host)?;
-    let env = environment(host, plan.launch.is_some(), codex_path);
+    let mut env = environment(host, plan.launch.is_some(), codex_path);
+    env.extend(plan.extra_env.iter().cloned());
     // The read roots and the Cargo scratch read the environment from a command.
     let mut probe = Command::new(&plan.program);
     probe.env_clear().envs(env.iter().map(|(k, v)| (k, v)));
@@ -195,7 +202,7 @@ pub(super) fn command(
     command
         .env_clear()
         .envs(run_env.iter().map(|(k, v)| (k, v)));
-    let scratch_env = scratch_probe(&plan.program, &env, host);
+    let scratch_env = home::scratch_probe(plan, &env, host);
     // Private to this boundary: its commands may write the Cargo home.
     let scratch = CargoScratch::prepare_private(&scratch_env, &plan.worktree)?;
     command.arg("--info-fd").arg(info_fd.to_string());
@@ -205,34 +212,15 @@ pub(super) fn command(
         command.env("CARGO_HOME", home);
     }
     bind_stage_cache(&mut command, plan, &roots, &env, host, &scratch)?;
-    mounts::worktree(&mut command, &plan.worktree, plan.codex_home.is_some())?;
-    if let Some(codex_home) = &plan.codex_home {
-        bind_codex_home(&mut command, plan, codex_home, &roots)?;
-    }
+    home::bind_provider(&mut command, plan, &roots, host)?;
     if let Some(launch) = &plan.launch {
         bind_launch(&mut command, &launch.loom_program, &launch.proxy_dir);
     }
     command.arg("--chdir").arg(&plan.worktree);
     bwrap::finish(&mut command, &plan.program, &plan.args);
     tmpdir::refuse_mount_targets(&command)?;
+    home::refuse_agy_overlap(plan, &command)?;
     Ok((command, scratch))
-}
-
-/// The private Codex home mounts, with the codex package bound unless a read
-/// root already exposes it.
-fn bind_codex_home(
-    command: &mut Command,
-    plan: &Plan,
-    codex_home: &Path,
-    roots: &ReadRoots,
-) -> Result<()> {
-    let roots = roots.roots();
-    let package_root = plan
-        .package
-        .as_ref()
-        .filter(|package| !roots.iter().any(|root| package.program.starts_with(root)))
-        .map(|package| package.root.as_path());
-    mounts::codex_home(command, codex_home, package_root)
 }
 
 /// The stage cache root writable, over the host seeds `host` names and the
@@ -255,7 +243,7 @@ fn bind_stage_cache(
     let canonical_root = cache.ensure()?;
     let writable: Vec<&Path> = [canonical_root.as_path(), plan.worktree.as_path()]
         .into_iter()
-        .chain(plan.codex_home.as_deref())
+        .chain(plan.home.as_ref().map(|home| home.source().as_path()))
         .chain(scratch.linked_cargo_home())
         .collect();
     let host_roots = seed_read_roots(&host_env_from(host.iter().cloned()), &writable)
@@ -308,16 +296,13 @@ fn stage_cache_args(
     args
 }
 
-/// Refuse a plan whose worktree, Codex home or host `HOME`, `TMPDIR`,
-/// `CARGO_HOME` or `RUSTUP_HOME` lies under [`BOUNDARY_TMPDIR`].
+/// Refuse a plan whose worktree, Codex home, agy state directory or host
+/// `HOME`, `TMPDIR`, `CARGO_HOME` or `RUSTUP_HOME` lies under
+/// [`BOUNDARY_TMPDIR`].
 fn refuse_exposed_tmpdir(plan: &Plan, host: &[(OsString, OsString)]) -> Result<()> {
     let planned = [("the worktree", plan.worktree.as_path())]
         .into_iter()
-        .chain(
-            plan.codex_home
-                .as_deref()
-                .map(|home| ("the Codex home", home)),
-        );
+        .chain(plan.home.as_ref().map(PlanHome::named));
     let named = ["HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME"]
         .into_iter()
         .filter_map(|key| Some((key, Path::new(lookup(host, key)?))));
@@ -344,6 +329,9 @@ pub(super) fn start(plan: &Plan, host: &[(OsString, OsString)]) -> Result<Spawne
     let (command, scratch) = command(plan, host, writer.as_raw_fd())?;
     super::launch::launch(command, scratch, reader, writer)
 }
+
+#[path = "linux_home.rs"]
+mod home;
 
 #[cfg(test)]
 #[path = "linux_tests.rs"]

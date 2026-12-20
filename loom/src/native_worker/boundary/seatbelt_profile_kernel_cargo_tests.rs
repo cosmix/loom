@@ -50,15 +50,15 @@ fn boundary(root: &Path, worktree: &Path, loom: PathBuf) -> (BoundarySpec, UnixL
     let proxy = UnixListener::bind(&proxy_socket).expect("the proxy stand-in");
     let cache = StageCache::resolve(&root.join("repo"), "s1", root, Some(&root.join("cache")))
         .expect("a stage cache");
-    let spec = BoundarySpec {
-        worktree: worktree.to_path_buf(),
-        codex_home: root.join("home/.codex"),
-        codex_program: PathBuf::from("/bin/sh"),
+    let spec = BoundarySpec::codex(
+        worktree.to_path_buf(),
+        root.join("home/.codex"),
+        PathBuf::from("/bin/sh"),
         proxy_socket,
-        loom_program: loom,
-        stage_cache: Some(cache),
-        invocation: crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
-    };
+        loom,
+        Some(cache),
+        crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
+    );
     (spec, proxy)
 }
 
