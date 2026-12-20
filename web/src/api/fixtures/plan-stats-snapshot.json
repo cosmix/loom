@@ -474,6 +474,23 @@
         ],
         "plan": "pro",
         "error": null
+      },
+      "agy": {
+        "observed_at": 1788523140,
+        "windows": [
+          {
+            "kind": "five-hour",
+            "used_percent": 22.0,
+            "resets_at": 1788535800
+          },
+          {
+            "kind": "seven-day",
+            "used_percent": 54.0,
+            "resets_at": 1788998400
+          }
+        ],
+        "plan": null,
+        "error": null
       }
     },
     "tokens": {

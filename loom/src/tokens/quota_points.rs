@@ -15,13 +15,14 @@ struct FivePoint {
     resets_at: Option<i64>,
 }
 
-/// Claude's then Codex's time left, for each provider whose newest point has
+/// Claude's, then Codex's, then agy's time left, for each provider whose newest point has
 /// a five-hour window.
 pub(super) fn quota_left(work_root: &Path, now: i64) -> Vec<QuotaLeft> {
     let snapshot = read_snapshot(work_root);
     [
         (QuotaProvider::Claude, "claude", snapshot.claude),
         (QuotaProvider::Codex, "codex", snapshot.codex),
+        (QuotaProvider::Agy, "agy", snapshot.agy),
     ]
     .into_iter()
     .filter_map(|(provider, name, latest)| {
@@ -40,13 +41,15 @@ pub(super) fn quota_left(work_root: &Path, now: i64) -> Vec<QuotaLeft> {
 /// Every file [`quota_left`] reads: each provider's cached snapshot, then
 /// each provider's history (`quota/history/<provider>.jsonl`, where
 /// `read_history` reads it).
-pub(super) fn quota_inputs(work_root: &Path) -> [PathBuf; 4] {
+pub(super) fn quota_inputs(work_root: &Path) -> [PathBuf; 6] {
     let history = quota_dir(work_root).join("history");
     [
         provider_path(work_root, "claude"),
         provider_path(work_root, "codex"),
+        provider_path(work_root, "agy"),
         history.join("claude.jsonl"),
         history.join("codex.jsonl"),
+        history.join("agy.jsonl"),
     ]
 }
 
@@ -120,3 +123,6 @@ fn starts_period(previous: &FivePoint, next: &FivePoint) -> bool {
 #[cfg(test)]
 #[path = "quota_points_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod contract_tests;

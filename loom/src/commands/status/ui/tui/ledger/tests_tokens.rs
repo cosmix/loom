@@ -287,6 +287,7 @@ fn render_pane_scenario(width: u16, height: u16) -> Vec<String> {
                 error: None,
             }),
             codex: None,
+            agy: None,
         },
         ..StatusData::default()
     };

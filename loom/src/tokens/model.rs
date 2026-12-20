@@ -176,6 +176,7 @@ pub struct PlanFlow {
 pub enum QuotaProvider {
     Claude,
     Codex,
+    Agy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

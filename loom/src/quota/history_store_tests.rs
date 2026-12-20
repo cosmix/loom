@@ -182,6 +182,49 @@ fn retention_evicts_the_oldest_row_across_both_providers() {
 }
 
 #[test]
+fn retention_evicts_the_oldest_row_across_three_providers() {
+    let probe = tempdir().unwrap();
+    let plan = "x".repeat(200);
+    let row_quota = |at| quota(at, 10.0, Some(500), Some(&plan));
+    record_observation_at(probe.path(), "claude", &row_quota(NOW - 20), NOW, 1 << 20).unwrap();
+    let row_bytes = std::fs::metadata(probe.path().join("quota/history/claude.jsonl"))
+        .unwrap()
+        .len() as usize;
+    // Room for two rows, not three.
+    let limit = row_bytes * 2 + row_bytes / 2;
+
+    let dir = tempdir().unwrap();
+    record_observation_at(dir.path(), "claude", &row_quota(NOW - 20), NOW, limit).unwrap();
+    record_observation_at(dir.path(), "codex", &row_quota(NOW - 10), NOW, limit).unwrap();
+    record_observation_at(dir.path(), "agy", &row_quota(NOW - 30), NOW, limit).unwrap();
+
+    assert!(read_history(dir.path(), "agy", 0, None).points.is_empty());
+    for provider in ["claude", "codex"] {
+        assert_eq!(read_history(dir.path(), provider, 0, None).points.len(), 1);
+    }
+}
+
+#[test]
+fn each_provider_observation_is_read_back() {
+    let dir = tempdir().unwrap();
+    for (provider, at) in [("claude", NOW - 30), ("codex", NOW - 20), ("agy", NOW - 10)] {
+        record_observation_at(
+            dir.path(),
+            provider,
+            &quota(at, 10.0, Some(500), None),
+            NOW,
+            1 << 20,
+        )
+        .unwrap();
+    }
+    for (provider, at) in [("claude", NOW - 30), ("codex", NOW - 20), ("agy", NOW - 10)] {
+        let points = read_history(dir.path(), provider, 0, None).points;
+        assert_eq!(points.len(), 1, "{provider}");
+        assert_eq!(points[0].observed_at, at, "{provider}");
+    }
+}
+
+#[test]
 fn an_oversized_newest_record_leaves_existing_bounded_history_intact() {
     let dir = tempdir().unwrap();
     let existing = quota(NOW - 20, 10.0, Some(500), None);

@@ -72,37 +72,59 @@ fn fixture_status(stages: Vec<StageSummary>) -> StatusData {
         },
         plan_name: Some("Web Dashboard Fixture".to_owned()),
         activity: fixture_activity(),
-        quota: QuotaSnapshot {
-            claude: Some(ProviderQuota {
-                observed_at: 1_788_523_200,
-                windows: vec![
-                    QuotaWindow {
-                        kind: WindowKind::FiveHour,
-                        used_percent: 48.0,
-                        resets_at: Some(1_788_531_180),
-                    },
-                    QuotaWindow {
-                        kind: WindowKind::SevenDay,
-                        used_percent: 31.0,
-                        resets_at: Some(1_788_876_000),
-                    },
-                ],
-                plan: None,
-                error: None,
-            }),
-            codex: Some(ProviderQuota {
-                observed_at: 1_788_522_960,
-                windows: vec![QuotaWindow {
-                    kind: WindowKind::SevenDay,
-                    used_percent: 63.0,
-                    resets_at: Some(1_788_728_400),
-                }],
-                plan: Some("pro".to_owned()),
-                error: None,
-            }),
-        },
+        quota: fixture_quota(),
         tokens: Some(tokens::fixture_tokens()),
         plan_stats: None,
+    }
+}
+
+/// The provider quota readings behind [`fixture_status`].
+fn fixture_quota() -> QuotaSnapshot {
+    QuotaSnapshot {
+        claude: Some(ProviderQuota {
+            observed_at: 1_788_523_200,
+            windows: vec![
+                QuotaWindow {
+                    kind: WindowKind::FiveHour,
+                    used_percent: 48.0,
+                    resets_at: Some(1_788_531_180),
+                },
+                QuotaWindow {
+                    kind: WindowKind::SevenDay,
+                    used_percent: 31.0,
+                    resets_at: Some(1_788_876_000),
+                },
+            ],
+            plan: None,
+            error: None,
+        }),
+        codex: Some(ProviderQuota {
+            observed_at: 1_788_522_960,
+            windows: vec![QuotaWindow {
+                kind: WindowKind::SevenDay,
+                used_percent: 63.0,
+                resets_at: Some(1_788_728_400),
+            }],
+            plan: Some("pro".to_owned()),
+            error: None,
+        }),
+        agy: Some(ProviderQuota {
+            observed_at: 1_788_523_140,
+            windows: vec![
+                QuotaWindow {
+                    kind: WindowKind::FiveHour,
+                    used_percent: 22.0,
+                    resets_at: Some(1_788_535_800),
+                },
+                QuotaWindow {
+                    kind: WindowKind::SevenDay,
+                    used_percent: 54.0,
+                    resets_at: Some(1_788_998_400),
+                },
+            ],
+            plan: None,
+            error: None,
+        }),
     }
 }
 

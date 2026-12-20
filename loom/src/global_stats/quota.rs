@@ -9,7 +9,7 @@ use super::ProjectDir;
 use crate::plan_stats::DISPLAYABLE_SECS;
 use crate::quota::{read_history, QuotaWindow, WindowKind, RESET_TOLERANCE_SECS};
 
-const PROVIDERS: [&str; 2] = ["claude", "codex"];
+const PROVIDERS: [&str; 3] = ["claude", "codex", "agy"];
 const WINDOWS: [(WindowKind, &str); 2] = [
     (WindowKind::FiveHour, "five-hour"),
     (WindowKind::SevenDay, "seven-day"),
@@ -117,3 +117,6 @@ fn flag_resets(kept: Vec<((i64, usize), QuotaWindow)>) -> Vec<QuotaPoint> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod contract_tests;

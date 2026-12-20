@@ -19,6 +19,7 @@ fn claude(reading: ProviderQuota) -> QuotaSnapshot {
     QuotaSnapshot {
         claude: Some(reading),
         codex: None,
+        agy: None,
     }
 }
 
@@ -35,6 +36,7 @@ fn missing_stale_and_failed_readings_are_omitted() {
     let snapshot = QuotaSnapshot {
         claude: Some(stale),
         codex: Some(failed),
+        agy: None,
     };
     assert_eq!(format_model_budget_section(&snapshot, NOW), None);
 }
@@ -69,6 +71,7 @@ fn codex_and_both_providers_have_distinct_routing() {
     let mut snapshot = QuotaSnapshot {
         claude: None,
         codex: Some(reading(80.0, None)),
+        agy: None,
     };
     assert!(format_model_budget_section(&snapshot, NOW)
         .unwrap()
@@ -102,4 +105,84 @@ fn fresh_provider_without_windows_counts_as_no_reading() {
     let mut empty = reading(80.0, None);
     empty.windows.clear();
     assert_eq!(format_model_budget_section(&claude(empty), NOW), None);
+}
+
+const NOW_RESET: Option<i64> = None;
+
+fn snap(claude: f64, codex: f64, agy: Option<f64>) -> QuotaSnapshot {
+    QuotaSnapshot {
+        claude: Some(reading(claude, NOW_RESET)),
+        codex: Some(reading(codex, NOW_RESET)),
+        agy: agy.map(|p| reading(p, NOW_RESET)),
+    }
+}
+
+fn section(snapshot: &QuotaSnapshot) -> String {
+    format_model_budget_section(snapshot, NOW).unwrap()
+}
+
+#[test]
+fn agy_line_follows_codex_with_the_same_reset_text() {
+    let mut snapshot = snap(40.0, 40.0, Some(10.0));
+    snapshot.agy = Some(reading(10.0, Some(NOW + 7200)));
+    let lines: Vec<String> = section(&snapshot).lines().map(str::to_owned).collect();
+    assert!(lines[3].starts_with("Codex:"), "{lines:?}");
+    assert_eq!(lines[4], "Agy: 7d 10% used, resets in 2h0m.");
+}
+
+#[test]
+fn an_agy_reading_alone_gives_a_section() {
+    let snapshot = QuotaSnapshot {
+        agy: Some(reading(10.0, None)),
+        ..QuotaSnapshot::default()
+    };
+    assert_eq!(section(&snapshot), "## Model Budget\n\nAgy: 7d 10% used.");
+}
+
+#[test]
+fn a_stale_or_failed_agy_reading_is_left_out() {
+    let mut stale = reading(10.0, None);
+    stale.observed_at = NOW - 3600;
+    let mut failed = reading(10.0, None);
+    failed.error = Some("down".to_owned());
+    for agy in [stale, failed] {
+        let mut snapshot = snap(80.0, 40.0, None);
+        snapshot.agy = Some(agy);
+        let got = section(&snapshot);
+        assert!(!got.contains("Agy:"), "{got}");
+        assert_eq!(got.lines().last(), Some(CLAUDE_ROUTING));
+    }
+}
+
+fn assert_single_decision(got: &str, expected: &str) {
+    assert_eq!(got.lines().last(), Some(expected));
+    assert_eq!(got.matches("Routing:").count(), 1, "{got}");
+    assert!(!got.contains("Give every straightforward"), "{got}");
+    assert!(!got.contains("both providers"), "{got}");
+}
+
+#[test]
+fn claude_pressure_with_fresh_agy_gives_one_routing_decision() {
+    assert_single_decision(&section(&snap(80.0, 40.0, Some(10.0))), CLAUDE_ROUTING_AGY);
+}
+
+#[test]
+fn codex_pressure_with_fresh_agy_gives_one_routing_decision() {
+    assert_single_decision(&section(&snap(40.0, 80.0, Some(10.0))), CODEX_ROUTING_AGY);
+}
+
+#[test]
+fn both_pressure_with_fresh_agy_gives_one_routing_decision() {
+    assert_single_decision(&section(&snap(80.0, 80.0, Some(10.0))), BOTH_ROUTING_AGY);
+}
+
+#[test]
+fn agy_pressure_with_healthy_others_routes_to_codex_or_claude() {
+    let got = section(&snap(40.0, 40.0, Some(80.0)));
+    assert_eq!(got.lines().last(), Some(AGY_ROUTING));
+}
+
+#[test]
+fn agy_room_with_no_other_pressure_adds_no_routing() {
+    assert!(!section(&snap(40.0, 40.0, Some(10.0))).contains("Routing:"));
 }

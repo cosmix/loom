@@ -59,9 +59,9 @@ const NARROW: QuotaLayout = QuotaLayout {
 /// Every layout the line can fall back to, richest first.
 const LAYOUTS: [QuotaLayout; 4] = [FULL, MEDIUM, COMPACT, NARROW];
 
-/// Whether either provider has cached quota data to show.
+/// Whether any provider has cached quota data to show.
 pub fn has_quota(snapshot: &QuotaSnapshot) -> bool {
-    snapshot.claude.is_some() || snapshot.codex.is_some()
+    snapshot.claude.is_some() || snapshot.codex.is_some() || snapshot.agy.is_some()
 }
 
 /// The richest layout a terminal of `width` cells is allowed to show.
@@ -122,10 +122,14 @@ fn meter_spans(
     layout: QuotaLayout,
 ) -> Vec<Span<'static>> {
     let mut spans = vec![Span::raw(" ")];
-    let providers = [
+    let mut providers = vec![
         ("claude", QuotaProvider::Claude, &snapshot.claude),
         ("codex", QuotaProvider::Codex, &snapshot.codex),
     ];
+    // agy is drawn only when a reading exists, so it never gets a ghost meter.
+    if snapshot.agy.is_some() {
+        providers.push(("agy", QuotaProvider::Agy, &snapshot.agy));
+    }
     for (index, (name, provider, quota)) in providers.into_iter().enumerate() {
         if index > 0 {
             spans.push(Span::styled(" │ ", Theme::dimmed()));
@@ -246,7 +250,11 @@ type Suffix = (String, Style);
 /// A stale reading is dimmed; a poll error carries a warning glyph in the warning style.
 fn suffix_texts(snapshot: &QuotaSnapshot, now: i64) -> Vec<Suffix> {
     let mut texts = Vec::new();
-    for (name, quota) in [("claude", &snapshot.claude), ("codex", &snapshot.codex)] {
+    for (name, quota) in [
+        ("claude", &snapshot.claude),
+        ("codex", &snapshot.codex),
+        ("agy", &snapshot.agy),
+    ] {
         let Some(quota) = quota else {
             continue;
         };
@@ -304,3 +312,6 @@ fn append_suffixes(spans: &mut Vec<Span<'static>>, texts: Vec<Suffix>, width: u1
 #[cfg(test)]
 #[path = "quota_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod contract_tests;

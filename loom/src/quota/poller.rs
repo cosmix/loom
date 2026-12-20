@@ -1,6 +1,6 @@
 //! Daemon-side background thread that keeps the on-disk quota cache warm.
 //!
-//! One thread polls both providers on independent schedules: each starts at
+//! One thread polls every provider on independent schedules: each starts at
 //! `POLL_INTERVAL` and backs off (doubling, capped at `MAX_BACKOFF`) on
 //! consecutive failures, resetting to `POLL_INTERVAL` on success. A 429
 //! from Claude uses the server's own `Retry-After` instead of the doubling
@@ -13,12 +13,14 @@
 //! `RATE_LIMIT_CONFIRMATIONS` in a row; until then the last good reading stays
 //! in the cache with no error.
 
+use super::agy;
 use super::claude;
 use super::codex;
 use super::credentials;
 use super::model::ProviderQuota;
 use super::shared::{self, AccountState};
 use super::{cache, history};
+use crate::agy::AgyLane;
 use crate::codex::find_codex_path;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,7 +45,13 @@ const TEST_DISABLE_ENV: &str = "TEST_LOOM_NO_QUOTA_POLL";
 /// `SLEEP_SLICE` between polls; a Claude request already in flight can
 /// hold it for up to the HTTP request timeout (10s), a codex exchange for up
 /// to `RECV_SLICE` plus the 2-second child grace, after which the daemon's
-/// 5-second join abandons the thread and exits anyway.
+/// 5-second join abandons the thread and exits anyway. An agy read ends
+/// within that join once the flag is set: the boundary's owner thread kills
+/// and retires the run itself, and a teardown it cannot verify leaves the
+/// run directory and lease for the next sweep. The daemon joins its threads
+/// one after another against one 5-second deadline, so the agy stop shares
+/// that budget with the threads joined before this one. The planning server
+/// runs this same thread (detached), so `loom plan` polls agy as well.
 pub fn spawn_quota_poller(work_root: PathBuf, shutdown: Arc<AtomicBool>) -> JoinHandle<()> {
     thread::Builder::new()
         .name("quota-poller".to_string())
@@ -70,7 +78,7 @@ impl ProviderState {
     }
 }
 
-fn run_quota_poller(work_root: &Path, shutdown: &AtomicBool) {
+fn run_quota_poller(work_root: &Path, shutdown: &Arc<AtomicBool>) {
     // A test must not read the login keychain, call the usage endpoint, run `codex`,
     // or write `~/.loom/quota`. `cfg!(test)` covers in-crate tests however their binary
     // is launched; the workspace `.cargo/config.toml` sets the variable for every
@@ -80,6 +88,7 @@ fn run_quota_poller(work_root: &Path, shutdown: &AtomicBool) {
     }
     let mut claude_state = ProviderState::new();
     let mut codex_state = ProviderState::new();
+    let mut agy_state = ProviderState::new();
 
     while !shutdown.load(Ordering::SeqCst) {
         let now = Instant::now();
@@ -89,6 +98,10 @@ fn run_quota_poller(work_root: &Path, shutdown: &AtomicBool) {
         // A Claude poll can outlast a stop: spawn no `codex` child after it.
         if now >= codex_state.next_due && !shutdown.load(Ordering::SeqCst) {
             poll_codex(work_root, &mut codex_state, shutdown);
+        }
+        // Same reason: start no agy run once a stop is pending.
+        if now >= agy_state.next_due && !shutdown.load(Ordering::SeqCst) {
+            poll_agy(work_root, &mut agy_state, shutdown);
         }
         thread::sleep(SLEEP_SLICE);
     }
@@ -255,6 +268,22 @@ fn finish_poll(provider: &str, work_root: &Path, state: &mut ProviderState, quot
     }
 }
 
+/// Record a failed poll on the cache and back the provider off.
+fn record_poll_failure(
+    provider: &str,
+    work_root: &Path,
+    state: &mut ProviderState,
+    message: String,
+) {
+    let _ = cache::record_failure(work_root, provider, &message);
+    record_error(
+        provider,
+        state,
+        message,
+        next_interval(state.interval, true),
+    );
+}
+
 fn poll_codex(work_root: &Path, state: &mut ProviderState, shutdown: &AtomicBool) {
     let Ok(codex_bin) = find_codex_path() else {
         state.next_due = Instant::now() + state.interval;
@@ -263,11 +292,60 @@ fn poll_codex(work_root: &Path, state: &mut ProviderState, shutdown: &AtomicBool
 
     match codex::poll_once(&codex_bin, CODEX_DEADLINE, shutdown, epoch_now()) {
         Ok(quota) => finish_poll("codex", work_root, state, quota),
-        Err(e) => {
-            let message = e.to_string();
-            let _ = cache::record_failure(work_root, "codex", &message);
-            record_error("codex", state, message, next_interval(state.interval, true));
+        Err(e) => record_poll_failure("codex", work_root, state, e.to_string()),
+    }
+}
+
+type LaneFn = fn() -> AgyLane;
+type ReadFn = fn(i64, &Arc<AtomicBool>) -> anyhow::Result<Option<ProviderQuota>>;
+
+fn poll_agy(work_root: &Path, state: &mut ProviderState, shutdown: &Arc<AtomicBool>) {
+    poll_agy_with(
+        work_root,
+        state,
+        shutdown,
+        crate::agy::agy_lane,
+        agy::poll_once,
+    );
+}
+
+/// One agy poll with its lane check and reader injected. A stop (`Ok(None)`,
+/// or an error after the flag is set) publishes and records nothing.
+pub(super) fn poll_agy_with(
+    work_root: &Path,
+    state: &mut ProviderState,
+    shutdown: &Arc<AtomicBool>,
+    lane: LaneFn,
+    read: ReadFn,
+) {
+    if matches!(lane(), AgyLane::Unavailable(_)) {
+        apply_agy_poll(work_root, state, None);
+        return;
+    }
+    if shutdown.load(Ordering::SeqCst) {
+        return;
+    }
+    match read(epoch_now(), shutdown) {
+        Ok(None) => {}
+        Ok(Some(quota)) => apply_agy_poll(work_root, state, Some(Ok(quota))),
+        Err(_) if shutdown.load(Ordering::SeqCst) => {}
+        Err(error) => apply_agy_poll(work_root, state, Some(Err(error))),
+    }
+}
+
+/// `None`: no agy lane, so clear the cached reading and reschedule quietly.
+pub(super) fn apply_agy_poll(
+    work_root: &Path,
+    state: &mut ProviderState,
+    outcome: Option<anyhow::Result<ProviderQuota>>,
+) {
+    match outcome {
+        None => {
+            let _ = cache::clear_provider(work_root, "agy");
+            state.next_due = Instant::now() + state.interval;
         }
+        Some(Ok(quota)) => finish_poll("agy", work_root, state, quota),
+        Some(Err(error)) => record_poll_failure("agy", work_root, state, error.to_string()),
     }
 }
 

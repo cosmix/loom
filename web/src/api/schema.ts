@@ -235,6 +235,7 @@ export const providerQuotaSchema = z.object({
 export const quotaSnapshotSchema = z.object({
   claude: providerQuotaSchema.nullable(),
   codex: providerQuotaSchema.nullable(),
+  agy: providerQuotaSchema.nullable().optional(),
 });
 export const stageEventSchema = z.object({
   at: z.string(),

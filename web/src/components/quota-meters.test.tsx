@@ -46,6 +46,12 @@ function claudeQuota(): ProviderQuota {
   return quota;
 }
 
+function agyQuota(): ProviderQuota {
+  const quota = snapshot.status.quota.agy;
+  if (!quota) throw new Error("fixture has no agy quota");
+  return quota;
+}
+
 function codexQuota(): ProviderQuota {
   const quota = snapshot.status.quota.codex;
   if (quota === null) throw new Error("fixture has no codex quota");
@@ -60,25 +66,35 @@ beforeAll(() => {
       unobserve() {}
       disconnect() {}
     }
-    Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverStub });
+    Object.defineProperty(window, "ResizeObserver", {
+      value: ResizeObserverStub,
+    });
   }
 });
 
 afterEach(cleanup);
 
 describe("QuotaMeters", () => {
-  it("renders both providers, both slots each, from the fixture", () => {
+  it("renders all three providers, both slots each, from the fixture", () => {
     renderMeters(snapshot.status.quota);
 
     expect(screen.getByText("claude")).toBeTruthy();
     expect(screen.getByText("codex")).toBeTruthy();
+    expect(screen.getByText("agy")).toBeTruthy();
     expect(screen.getByText("48%")).toBeTruthy();
     expect(screen.getByText("31%")).toBeTruthy();
     expect(screen.getByText("63%")).toBeTruthy();
     expect(screen.getAllByText("—")).toHaveLength(1);
-    expect(screen.getAllByRole("img")).toHaveLength(4);
+    expect(screen.getAllByRole("img")).toHaveLength(6);
     expect(
-      screen.getByRole("img", { name: "claude 5h window 48% used, resets in 2h13m" }),
+      screen.getByRole("img", {
+        name: "claude 5h window 48% used, resets in 2h13m",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("img", {
+        name: "agy 5h window 22% used, resets in 3h30m",
+      }),
     ).toBeTruthy();
     expect(screen.getByRole("img", { name: "codex 5h window no reading" })).toBeTruthy();
     expect(screen.queryByText(/old/)).toBeNull();
@@ -103,7 +119,10 @@ describe("QuotaMeters", () => {
   });
 
   it("marks a stale reading with its age", () => {
-    renderMeters({ claude: { ...claudeQuota(), observed_at: NOW_SECS - 700 }, codex: null });
+    renderMeters({
+      claude: { ...claudeQuota(), observed_at: NOW_SECS - 700 },
+      codex: null,
+    });
 
     expect(screen.getByText(/11m old/)).toBeTruthy();
     expect(
@@ -113,8 +132,27 @@ describe("QuotaMeters", () => {
     ).toBeTruthy();
   });
 
+  it("shows an agy poll error and a stale agy reading's age", () => {
+    renderMeters({
+      claude: null,
+      codex: null,
+      agy: {
+        ...agyQuota(),
+        error: "not signed in",
+        observed_at: NOW_SECS - 700,
+      },
+    });
+
+    expect(screen.getByText(/not signed in/)).toBeTruthy();
+    expect(screen.getByText(/11m old/)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Agy limits: no reading" })).toBeNull();
+  });
+
   it("keeps the last good windows next to a poll error", () => {
-    renderMeters({ claude: null, codex: { ...codexQuota(), error: "rate limited" } });
+    renderMeters({
+      claude: null,
+      codex: { ...codexQuota(), error: "rate limited" },
+    });
 
     expect(screen.getByText(/rate limited/)).toBeTruthy();
     expect(screen.getByText("63%")).toBeTruthy();
@@ -136,7 +174,9 @@ describe("QuotaMeters time left", () => {
     const text = screen.getByText("~2h07m left");
     expect(text.getAttribute("title")).toBe("At the last 30 min average");
     expect(
-      screen.getByRole("img", { name: "claude 5h window 48% used, resets in 2h13m, ~2h07m left" }),
+      screen.getByRole("img", {
+        name: "claude 5h window 48% used, resets in 2h13m, ~2h07m left",
+      }),
     ).toBeTruthy();
   });
 
@@ -161,7 +201,9 @@ describe("footer", () => {
     expect(screen.getByText("48%")).toBeTruthy();
     // The footer clocks against real time, so the fixture reading is stale
     // here and the label carries an age suffix; match the prefix only.
-    const meter = screen.getByRole("img", { name: /^codex 5h window no reading/ });
+    const meter = screen.getByRole("img", {
+      name: /^codex 5h window no reading/,
+    });
     expect(meter).toBeTruthy();
     expect(meter.closest("footer")?.textContent).not.toContain("legend");
   });
