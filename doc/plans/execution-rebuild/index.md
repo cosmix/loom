@@ -14,7 +14,7 @@ The evidence behind every figure and decision is in [doc/evidence/execution-rebu
 
 | Plan | State | Waits on |
 | --- | --- | --- |
-| 1. Tail and shape | Written. Revised on 2026-12-20. Neither dry-run nor pressure-tested since the revision: both remain to do before it runs. (The first pressure round, before the revision, found 67 findings, folded in.) | Commit of the plan and its briefs; a dry run from a host shell on the revised plan; a second pressure round on the revised plan; a re-read of its briefs against the tree once `PLAN-agy-support` has merged. It runs after `PLAN-agy-support`. |
+| 1. Tail and shape | Written. Revised on 2026-12-20; it passes `loom plan verify --strict`. Not dry-run and not pressure-tested since the revision: both remain to do before it runs. (The first pressure round, before the revision, found 67 findings, folded in.) | Commit of the plan and its briefs; a dry run from a host shell on the revised plan; a second pressure round on the revised plan; a re-read of its briefs against the tree once `PLAN-agy-support` has merged. It runs after `PLAN-agy-support`. |
 | 2. Verification core | Section below, reduced on 2026-12-20. | The operator's choice of the fields of the statistics export (open decision 1). Plan 1 merged and installed. |
 | 3. Compiled plans | Section below. | The operator's choice between a unit list in the plan checked again at stage start, and a unit list written by each stage's agent when the stage starts (open decision 2). Plans 1 and 2 merged and installed. |
 | 4. Native units and admission | Section below. Nothing open. | Ready to write when its turn comes: plans 1 to 3 merged and installed. |
@@ -118,7 +118,7 @@ For a reader new to loom. Each term is used in this sense throughout.
 - **Continued run.** A later gate job of the attempt on a changed tree. It executes what failed and what has no result.
 - **Confirming run.** In integration-verify, a gate job on the final tree that executes every check.
 - **Held result.** The recorded result of a check that a job does not execute again. A held pass is reported with the tree it passed on.
-- **Record.** The per-attempt store of each check's latest result, introduced by plan 1 (rule G1).
+- **Record.** The per-attempt store of each check's latest result, introduced by plan 1 (rule G1), built as one results file per stage ("How plan 1 builds the rule", under "The gate rule").
 - **Adapter.** loom's knowledge of one test runner (`TestRunnerAdapter` in `loom/src/testrun/`): how to recognise its command, select tests, parse counts and name failed tests. There are 23 at 561e89f03.
 - **Pass cache.** loom's store of passes keyed on the whole checkout. It answers an identical tree only.
 - **Kept-pass ledger.** A store of passes bound to a session id and to the impact gate's vouching. It kept nothing in 25 stages and is deleted by plan 1.
@@ -217,14 +217,27 @@ Check, gate, gate job, stage attempt, first run, continued run, confirming run a
 
 The labels G1 to G10 name the items of this rule only. The program questions this file once called G1, G2 and G3 (the role of `codex luna`, the statistics export, the machine budget) are answered and appear under their subjects in "Decisions taken on 2026-12-20".
 
+### How plan 1 builds the rule
+
+Read at eb75f61ec, from `PLAN-tail-and-shape.md` (stage `gate-results`) and its `common.md` (G-R1 to G-R11). Each item departs from the rule as first written above, or settles a point it left open. All are (M): consequences the authors drew when the plan met the code, not operator decisions. The operator may strike any of them (see "Added by the authors").
+
+- **The results file.** One file per stage, under the stage's verification records, read and written under the stage lock. It holds the merge base it was made against and, for each acceptance criterion, passed or failed, the tree it ran on, its definition digest, its execution identity and how to run it again: whole, or up to 50 failed test names. It also notes the last job that executed every criterion and whether that job passed.
+- **How a job is classified.** A forced run (`--rerun` or `--no-cache`) executes everything. A job with no results yet executes everything. In integration-verify a completion executes everything once on the final tree, unless the last full run passed on that same tree. Every other job is a continued run.
+- **What a continued run does.** A passed criterion whose definition and execution identity are unchanged is held and reported with the existing outcome origin `RunOrigin::Kept`, so the report code prints it unchanged. A failed criterion with test names runs only those tests. Anything else runs whole: a build failure, unreadable output, a selection that finds no test, a command no adapter recognises.
+- **What drops results.** A changed definition or execution identity, a moved merge base, a forced run, and `loom stage reset`, `loom stage retry` or a new worktree. A new session or a daemon restart does not.
+- **G1 (M): no attempt marker.** The code has no marker of a stage attempt. Results are dropped at reset, retry, a new worktree and a moved merge base instead. The effect is the one G1 and G8 describe.
+- **G4 (M): `failed_only_argv`.** Failed tests are run again through a new adapter method, `failed_only_argv`, that narrows the criterion's own command. `select_command` and `single_test_command` build a fresh command and lose the criterion's package, flags and configuration, and the failed-test names of two adapters (go-test and jest) carry no file. The six adapters that name failed tests implement it; the other 17 take it in plan 2.
+- **G3 and G5 (M): what the results cover.** In plan 1 the results cover acceptance criteria. Goal-backward checks, the static checks, test integrity and contract tests still execute in every job that runs the gate. Holding contract tests that passed, in a continued check job, is a settled item of plan 2 (D2.8), because in plan 1 the code that runs contracts is owned by `gate-evidence`.
+- **G5 (M): selected tests keep the stage base.** The tests selected for the stage's changed files are still selected from the stage base, because the selection code takes no other base. The record of this file allowed that fallback ("If the selection code cannot take that change set at reasonable cost...").
+
 ### Deleted with the rule, all in plan 1
 
 - The kept-pass ledger and its phases: `loom/src/host_verify/kept.rs`, `kept/tests.rs`, `child_kept.rs`, `store/kept.rs`; the keeping phases of `child_complete.rs` (`run_completion_acceptance`, the last phase in `run_after_acceptance`, `forget_unless_eligible`); the tests that pin them (`tests_kept*.rs`, `kept_*contract_tests.rs`, `child_kept_tests.rs`, `loom/tests/kept_ledger_contracts.rs`). At eb75f61ec these test files exist: `host_verify/tests_kept.rs`, `tests_kept_vouched.rs`, `kept_contract_tests.rs`, `kept_reuse_contract_tests.rs`, `child_kept_tests.rs`.
 - The impact gate's vouching: `VouchSlot` (a struct, used from `host_verify/child_complete.rs:37,162,265` at eb75f61ec), `ImpactOutcome::vouched`, `loom/src/verify/impact_tests/reach/vouch.rs`, the `VouchSlot` code in `verify/completion/`, the adapter methods `selection_equivalent` and `selection_closed` with `testrun/adapters/cargo_test/closed.rs` and their tests (`vouch_tests.rs`, `vouch_slot_tests.rs`, `closed_tests.rs`, `loom/tests/impact_vouch_contracts.rs`).
-- `passed_tests` has two other callers at 561e89f03, checked again at eb75f61ec: the impact gate's pass record (`verify/impact_tests/runs.rs:125`) and the zero-test check (`verify/criteria/zero_tests.rs:23`). It goes only if both can do without it.
+- `passed_tests` stays: the zero-test check (`verify/criteria/zero_tests.rs:23` at eb75f61ec) still calls it, though the impact gate's pass record (`verify/impact_tests/runs.rs:125`), its other caller, goes with the vouching.
 - `RunOrigin::Kept` (`host_verify/mod.rs:263` at eb75f61ec) is renamed or replaced only within the rules of plan 1's seam (a held result reaches the report as an outcome origin its code already prints).
 - `GateStats::criteria_kept` and its web field, replaced by the counters of "Statistics". At eb75f61ec it is read in `plan_stats/{gates,record}.rs`, `plan_stats/{tests_gates,tests_files,gates_contract_tests}.rs`, `commands/status/ui/tui/plan_overview_tests.rs`, `commands/status/web/model_tests_plan_stats.rs`, and in `web/src/api/schema-gates.ts`, `web/src/api/fixtures/plan-stats-snapshot.json`, `web/src/components/plan-overview/sample-record.ts` and `gate-time.contract.test.tsx`, which change together.
-- Size: this file measured the whole files of the ledger and the vouching at about 1,340 production and 3,500 test lines (`wc -l` at e15c51f46). Measure again at the stage base.
+- Size: measured with `wc -l` at eb75f61ec, the whole files of the ledger and the vouching hold 1,222 production lines and 3,503 test lines, plus their call sites (an earlier measure at e15c51f46 gave about 1,340 and 3,500). Measure again at the stage base.
 
 ### What the code does today
 
@@ -291,7 +304,7 @@ Source: (O) for the role of `codex luna` and for `gpt-6.3-astra`; (R) for the re
 - **`gpt-6.3-astra` (O)** is reached when the lower GPT tiers fail, or on explicit request. It is never a starting tier otherwise.
 - **Native lanes escalate themselves (O, R).** A Codex or agy unit whose own attempt fails its checks is queued again one rung up on the same provider, with its partial work, its report and the failing output. Plan 4 makes the daemon do this without asking the stage session. Until then the stage session applies the ladder. This replaces "codex writes first implementations only" for a unit's own attempt.
 - **Limit of native escalation (O).** A fix for a review finding or for a later gate failure still goes to Claude. Debugging never goes to Codex. This is recorded in `doc/loom/knowledge/conventions/model-and-effort-config.md`, section "Codex Implementers Run at Effort High and Never Fix".
-- **Leaving a provider.** A unit leaves its provider only when that provider's ladder is exhausted or the provider has no room (ceiling, throttle, quota).
+- **Leaving a provider (M).** A unit leaves its provider only when that provider has no room (ceiling, throttle, quota); it enters the other licensed provider at the equivalent rung and never at `codex astra`. A unit whose own ladder is exhausted is an exception (plan 4, D4.9) and enters no other provider.
 - **Reasons above the floor.** A row or unit above the floor states why (plan 1, decision D2).
 
 ## Ceilings, concurrent checks and the machine budget
@@ -319,13 +332,13 @@ Source: (O, R), the operator's decisions of 2026-12-20.
 Source: (R), the operator's decisions of 2026-12-20.
 
 - **Counters recorded from plan 1**, per stage:
-  - gate jobs by kind: first, continued, confirming, answered from the record;
-  - checks executed, held, and returned from the record;
-  - seconds spent executing checks that held a pass at the time;
-  - failed tests rerun by name, against criteria rerun whole;
+  - runs by kind: first, continued, confirming, forced and answered from the record;
+  - checks held, and checks answered from the record;
+  - reruns by name against reruns whole, with the number of tests rerun by name;
+  - seconds spent running again checks that held a pass (zero outside confirming and forced runs);
   - seconds a job waited for a slot.
 
-  `criteria_kept` goes.
+  `criteria_kept` goes; the web schema changes with it.
 - **Why.** On 2026-12-20 the statistics could not say which runs were full, 18 of 26 integration-verify stages carried no gate record, and no report had measured how small the fixes between runs were.
 - **A statistics export, in plan 2.** One command writes a numbers-only file from the statistics loom already keeps. loom has no upload code; the user sends the file if they choose. It is the only route to evidence beyond one installation. Names of plans and stages, paths, commands and prompts never leave the machine. The list of fields is open for the operator before plan 2 is written.
 - **Waiting figures, in plan 4**, for ready stages and ready workers, beside the settings of their ceilings.
@@ -340,7 +353,7 @@ Source: (R), the operator's decisions of 2026-12-20.
 
 - the dispute fast path (decisions A1 to A4);
 - gate evidence (B1, B2);
-- gate results: the gate rule (G1 to G10 of "The gate rule"), the deletions of the kept-pass ledger and the vouching, the counters of "Statistics";
+- gate results: the gate rule (G1 to G10 of "The gate rule", built as "How plan 1 builds the rule" says), the deletions of the kept-pass ledger and the vouching, the counters of "Statistics";
 - gate autorun (C1 to C3), with the daemon starting a first run or a continued run as the record says;
 - plan shape (D1 to D3, and the new D4);
 - doctrine (E1 to E5 revised, plus "What a stage lists as acceptance", review beside the probe, "Lanes and ladders" and the checkout rule for plan authors);
@@ -350,7 +363,7 @@ The plan file holds the worker rows, their lanes and the contract counts. This s
 
 #### What it leaves alone
 
-The stage as the unit of worktree, gate and merge; who launches workers and how many run at once (plan 4); the contract writer's place in the stage and the freeze (plan 3); the pass cache, which stays and is consulted after the record (G10); the review gate's rule for which rounds count (plan 2); the adapters that do not name failed tests (plan 2); the confinement profile.
+The stage as the unit of worktree, gate and merge; who launches workers and how many run at once (plan 4); the contract writer's place in the stage and the freeze (plan 3); the pass cache, which stays and is consulted after the record (G10); the review gate's rule for which rounds count (plan 2); the adapters that do not name failed tests, which keep the default of `failed_only_argv` until plan 2; the confinement profile.
 
 #### Depends on
 
@@ -380,7 +393,7 @@ Source: the operator's decisions of 2026-12-20 (R).
 | `integration-verify` | after `doctrine` | the plan's whole-codebase checks |
 | `knowledge-distill` | last | the knowledge the plan's sessions recorded |
 
-This cut needs no stage in front. If grounding shows that `gate-results` and `gate-autorun` must share a type merged first, the plan adds one first stage that pins that type and nothing else, and says so.
+Depth 2, width 5: `loom run -p 5` runs the five code stages at once, and the default of 4 queues one. This cut needs no stage in front. If grounding shows that `gate-results` and `gate-autorun` must share a type merged first, the plan adds one first stage that pins that type and nothing else, and says so.
 
 The seam between the gate stages:
 
@@ -397,7 +410,7 @@ The seam between the gate stages:
 - **A4. An assertion-preserving replacement is judged on the fast slot.** A `dispute-contract` filing in which no replacement loses an assertion statement is judged in seconds on the fast slot, and the session keeps working. Reason: every recorded faulty contract was wrong outside its assertions. Deletes: the full court for setup faults.
 - **B1. A failing contract prints why.** Its verdict carries a bounded excerpt of the failing run's output; where the adapter names failed tests, the excerpt is the output around them. Reason: the gate in the stage studied named four failing contracts and printed none of their output.
 - **B2. A failed gate report lists recorded causes.** When a check or completion ends with failures, the report appends the knowledge entries from the mistakes category that match the failure excerpts, at most three. Reason: the cause of the failure studied was already recorded.
-- **The gate rule (G1 to G10).** As written in "The gate rule", with its deletions and the counters of "Statistics". Reason: the first requirement. Deletes: the kept-pass ledger and its phases, the impact gate's vouching, `criteria_kept`.
+- **The gate rule (G1 to G10).** As written in "The gate rule" and built as "How plan 1 builds the rule" says, with its deletions and the counters of "Statistics". Reason: the first requirement. Deletes: the kept-pass ledger and its phases, the impact gate's vouching, `criteria_kept`.
 - **C1. The gate starts when the tree goes quiet.** When the last writing worker of a standard stage has returned and no writer has been out for 90 seconds, the daemon submits the stage's gate job; the job is a first run or a continued run by the record. In integration-verify the daemon starts the first run when the stage's session starts (G7). A check the daemon started is not charged to the stage's failed-run budget until a session joins it or reads it (pressure-test ruling, O). Reason: the 72 minutes between the last worker and the first gate run in the stage studied.
 - **C2. An unchanged tree is never checked twice.** `loom check` and `loom stage complete` first compare HEAD, the tree digest and a digest of the gate's inputs outside the tree; the target branch tip and the stage's memory journal are part of that comparison (pressure-test ruling, O). A match returns the recorded results and executes nothing (G6).
 - **C3. Three refusals go.** The refusal of a second full check after a review round, the integration-verify refusal of a full check before a clean review round, and the integration-verify refusal while a reviewer is out. Reason: they only sequenced a model's checks, and the record now makes a second request cheap.
@@ -442,7 +455,8 @@ The plan's briefs hold the authoritative file lists. Areas, read at 561e89f03 an
 | Report printing | `host_verify/{wait,wait_report}.rs` (394, 392 lines at eb75f61ec) | `RunOrigin` (`host_verify/mod.rs:256`) | `gate-evidence` |
 | Gate job phases | `host_verify/{child_complete,child,kept,child_kept,store/kept}.rs`, `verify/completion/{mod,static_gates,complete_verification_v2}.rs` | `run_completion_acceptance`, `run_checks_with`, `run_v2_with`, `KeptPasses`, `VouchSlot` | `gate-results` |
 | Vouching | `verify/impact_tests/reach/vouch.rs`, `testrun/adapters/cargo_test/{closed,evidence}.rs`, `testrun/mod.rs` | `selection_equivalent`, `selection_closed`, `passed_tests` | `gate-results` |
-| Failed tests by name | `testrun/mod.rs` (`failed_tests` line 230, `select_command` 191, `single_test_command` 152 at eb75f61ec), `testrun/recognize.rs` | `located_invocations` | `gate-results` |
+| Failed tests by name | `testrun/mod.rs` (`failed_tests` line 230, `select_command` 191, `single_test_command` 152 at eb75f61ec), `testrun/recognize.rs`, the six adapters that name failed tests | `located_invocations`, the new `failed_only_argv` | `gate-results` |
+| Results file | `host_verify/` (a new module for the file; `mod.rs`, `child*.rs`, `store.rs` change) | the results type, the job classifier, the plan of checks | `gate-results` |
 | Counters | `plan_stats/{gates,record}.rs`, `web/src/api/schema-gates.ts` and the three web files that change with it | `GateStats`, `criteria_kept` | `gate-results` |
 | Submission and timing | `host_verify/{submit,digest}.rs`, `commands/verify_timing.rs` (372 lines), `orchestrator/core/` tick | `tree_digest`, the three refusals | `gate-autorun` |
 | Plan shape | `plan_check/{checks,report}.rs`, `plan/schema/structural_checks/worker_table.rs` (261 lines), `plan/schema/types*.rs` | `dag_levels`, `check_worker_granularity`, `check_worker_table_ownership` | `plan-shape` |
@@ -461,7 +475,7 @@ As in "Stages": five code stages side by side at the first level, then `doctrine
 - The sibling plan `PLAN-agy-support` touches the same doctrine files, signal text, plan schema and daemon core: briefs anchor by symbol and sentinel, never by line.
 - The probe is snapshotted and restored; a stray write by the prober can change the tree under a running review or gate.
 - `criteria_kept` is read by the web UI and two Rust test files outside `plan_stats/`; all change in one worker.
-- `passed_tests` goes only if the impact gate's pass record and the zero-test check can do without it.
+- `passed_tests` stays: the zero-test check still calls it.
 - The integration-verify of plan 1 runs on the installed loom, which still has the old gate.
 - Knowledge to read: `architecture/kept-pass-reuse.md` (rewritten to the new truth by plan 1's knowledge-distill with `replace-section`), `architecture/verification-v2-gates.md`, `mistakes/gate-pass-reuse-delivery.md`, `mistakes/completion-runtime.md`, `concerns/gate-pass-reuse-followups.md`, `mistakes/doctrine-and-acceptance.md`, `patterns/doctrine-cross-surface.md`.
 
@@ -490,15 +504,16 @@ Plan 1 has not been dry-run or pressure-tested since the revision; both remain t
 
 #### Not in this plan
 
-Failed-test names for the 17 adapters without them, the check ceiling and its settings, concurrent checks, `loom test`, per-file review coverage, the statistics export (plan 2). The contract writer beside the implementers and typed units (plan 3). Daemon-scheduled units, the worker ceiling and native escalation in code (plan 4). Deletion of doctrine and hooks orphaned by plans 1 to 4 (plan 5).
+`failed_tests` and `failed_only_argv` for the 17 adapters without them, holding contract tests that passed in a continued check job, the check ceiling and its settings, concurrent checks, `loom test`, per-file review coverage, the statistics export (plan 2). The contract writer beside the implementers and typed units (plan 3). Daemon-scheduled units, the worker ceiling and native escalation in code (plan 4). Deletion of doctrine and hooks orphaned by plans 1 to 4 (plan 5).
 
 ### 2. Verification core
 
 #### What this plan changes
 
-Plan 2 finishes what the gate rule of plan 1 starts, in five pieces:
+Plan 2 finishes what the gate rule of plan 1 starts, in six pieces:
 
-- **Failed-test names in every adapter.** The 17 adapters that lack them learn to name a run's failed tests, so rule G4 reruns failed tests by name in every ecosystem loom recognises, not only in six.
+- **Failed-test names in every adapter.** Each of the 17 adapters that lack them gains `failed_tests` (naming a run's failed tests) and `failed_only_argv` (narrowing the criterion's own command to those tests), so rule G4 reruns failed tests by name in every ecosystem loom recognises, not only in six.
+- **Passed contract tests held in a continued check job.** Plan 1 holds acceptance criteria only; this plan extends the hold to the stage's contract tests (D2.8).
 - **Concurrent unit checks under one ceiling.** A standard stage's check commands run at the same time, up to a ceiling of 4 check commands across the daemon, which the user can change; integration-verify's checks run one at a time.
 - **`loom test -- <command>`.** A worker runs the tests it acts on through the daemon, in the stage worktree under the gate's confinement, and reads the same failure the gate would. The shell-token test guard is deleted.
 - **Review coverage per file.** A review round over the files due counts toward the gate; one unscoped round stays.
@@ -506,7 +521,7 @@ Plan 2 finishes what the gate rule of plan 1 starts, in five pieces:
 
 #### What it leaves alone
 
-The gate rule and its record (plan 1); contracts, the freeze and disputes (plan 3); the plan schema, except the mark for a check that needs a shared service; who launches workers and the worker ceiling (plan 4); the confinement profile, umask included (see "Directions rejected"); the impact-selected tests as a completion check of their own.
+The gate rule and its record (plan 1); contracts, the freeze and disputes (plan 3), except the hold of contract tests that passed (D2.8); the plan schema, except the mark for a check that needs a shared service; who launches workers and the worker ceiling (plan 4); the confinement profile, umask included (see "Directions rejected"); the impact-selected tests as a completion check of their own.
 
 #### Depends on
 
@@ -519,7 +534,7 @@ Merged and installed by the operator:
 
 Evidence files are under `doc/evidence/execution-rebuild/`.
 
-1. **Rule G4 helps six ecosystems in 23.** At 561e89f03, cargo-test, cargo-nextest, go-test, jest, pytest and vitest name failed tests; bun-test, ctest, dart-test, dotnet-test, flutter-test, gradle, maven, minitest, mix-test, mocha, node-test, pest, phpunit, rspec, sbt, swift-test and unittest do not (`map-runner-adapters.md`, section 2). For a project on any of the 17, a failed test-runner check reruns whole under plan 1. Every adapter can already build a command for one test (`single_test_command`), and through `select_command` eleven select by file, go-test by package and the two Cargo adapters by name.
+1. **Rule G4 helps six ecosystems in 23.** At 561e89f03, cargo-test, cargo-nextest, go-test, jest, pytest and vitest name failed tests; bun-test, ctest, dart-test, dotnet-test, flutter-test, gradle, maven, minitest, mix-test, mocha, node-test, pest, phpunit, rspec, sbt, swift-test and unittest do not (`map-runner-adapters.md`, section 2). For a project on any of the 17, a failed test-runner check reruns whole under plan 1, because the adapter has neither `failed_tests` nor `failed_only_argv`. Plan 1 does not narrow through `select_command` or `single_test_command`: those build a fresh command and lose the criterion's package, flags and configuration.
 2. **Eight of the 17 have fixtures written from documented formats**, not captured runs: gradle, maven, sbt, rspec, phpunit, pest, swift-test, mix-test (`doc/loom/knowledge/concerns/verification-v2-followups.md`, "Nine Adapters Have Fixtures From Documented Formats, Not Captured Runs", which counts cargo-nextest as the ninth). Their parsers are unproven against real output.
 3. **Criteria run one after another.** `verify/criteria/runner.rs::run_acceptance_with_config` is a plain loop. In `agy-boundary` per-criterion durations summed to 301 of 323 s (`design-verification.md` section 0). A standard stage lists 12 to 34 commands (`map-stage-acceptance.md`).
 4. **Two host jobs for the whole daemon.** `host_verify/runner.rs::DEFAULT_SLOTS = 2` (line 29 at eb75f61ec); each stage has one current and one pending job, and a new request cancels the current one (`host_verify/submit.rs`; `map-gate-cache-contracts.md` Area 1). Integration-verify spends a median 51% of its 99 minutes waiting on gate runs. Nothing lets the user change the number.
@@ -550,9 +565,10 @@ Source: the operator's decisions of 2026-12-20 (R unless marked). Renumbered on 
   - No grouping by build lock: two commands that share a lock wait on it by themselves.
   - Reason: problems 3 and 4. Deletes: `DEFAULT_SLOTS`. The rule of one current job per stage is not changed by this plan; what a new request does to a running job is what plan 1's `gate-autorun` leaves (ground question 1).
 - **D2.4 The check ceiling (O).** 4 check commands at once across the daemon, a fixed default the user changes in loom's configuration, the TUI and the web UI. Each setting shows the seconds jobs waited for a slot in recent runs, from plan 1's counter. Reason: principle P7; cores are only part of what bounds a machine.
-- **D2.5 Failed-test names in the 17 adapters (R).** Each of bun-test, ctest, dart-test, dotnet-test, flutter-test, gradle, maven, minitest, mix-test, mocha, node-test, pest, phpunit, rspec, sbt, swift-test and unittest implements `failed_tests`, with G4's fallbacks: a run whose output names no test returns `None`, and the gate reruns the whole command. Each adapter is an independent unit for a floor lane. Where the runner is installed, its fixture is a captured run; gradle, maven, sbt, rspec, phpunit, pest, swift-test and mix-test keep fixtures from documented formats and stay marked unproven until a real run is recorded. Reason: problem 1.
+- **D2.5 Failed-test names in the 17 adapters (R).** Each of bun-test, ctest, dart-test, dotnet-test, flutter-test, gradle, maven, minitest, mix-test, mocha, node-test, pest, phpunit, rspec, sbt, swift-test and unittest implements `failed_tests` and `failed_only_argv`, with G4's fallbacks: a run whose output names no test returns `None` from `failed_tests`, an adapter with no narrowing rule returns `None` from `failed_only_argv`, and the gate reruns the whole command in either case. `failed_only_argv` narrows the criterion's own argv and keeps its package, flags and configuration; a test name filter is anchored and escaped for its runner (see Traps). Each adapter is an independent unit for a floor lane. Where the runner is installed, its fixture is a captured run; gradle, maven, sbt, rspec, phpunit, pest, swift-test and mix-test keep fixtures from documented formats and stay marked unproven until a real run is recorded. Reason: problem 1.
 - **D2.6 The statistics export (R).** One command writes a numbers-only file from the statistics loom already keeps. loom has no upload code; the user sends the file if they choose. Names of plans and stages, paths, commands and prompts never leave the machine. The field list is the operator's open decision below. Reason: problem 9; it is the only route to evidence beyond one installation.
 - **D2.7 The pass cache, if it no longer answers anything (M).** Ground question 2 decides. If, after plan 1, the record answers every request the pass cache answers inside a stage attempt, and no job outside one needs the cache, this plan deletes `verify/criteria/cache*.rs` with `--no-cache` and its tests. If not, the cache stays and the plan states what it still answers.
+- **D2.8 Contract tests that passed are held in a continued check job (M, settled by the authors; it is no operator decision).** Plan 1 holds acceptance criteria only, and the stage's contract tests execute in every job that runs the gate, because in plan 1 the code that runs contracts (`verify/contracts`) is owned by `gate-evidence`. A continued check job holds a contract test that passed on the recorded tree, with its contract digest and execution identity unchanged, and executes the contract tests that failed or have no result. Completion and `--contracts` still execute every contract test on the committed tree, as the freeze requires. The result goes where plan 1's results file keeps acceptance results, or in a sibling record under the same lock; ground question 1 decides which. Reason: a contract test is a check like any other, and a one-line fix should not run the passed ones again. Deletes: nothing.
 
 #### Decisions the operator must still make
 
@@ -562,8 +578,8 @@ Source: the operator's decisions of 2026-12-20 (R unless marked). Renumbered on 
 
 1. **What did plan 1 merge?**
    - Look: the record's module and its store under the work directory, `host_verify/submit_quiet.rs`, the gate-autorun tick under `orchestrator/core/`, the counters in `plan_stats/`, and the gate sections of `PLAN-tail-and-shape.md`.
-   - Also look: what a new request does to a running job of the same stage once `gate-autorun` has merged.
-   - Decides: where concurrent checks plug into the job, which plan-1 contracts this plan touches, and what a new request does to a running job.
+   - Also look: what a new request does to a running job of the same stage once `gate-autorun` has merged; the results file's type and how `verify/contracts` runs a stage's contract tests after `gate-evidence` has merged.
+   - Decides: where concurrent checks plug into the job, which plan-1 contracts this plan touches, what a new request does to a running job, and where D2.8 keeps the result of a held contract test.
 2. **Does the pass cache still answer anything the record does not?**
    - Look: the callers of the cache lookup and store (`verify/criteria/runner.rs:202-226` at 561e89f03), jobs that run outside a stage attempt (`loom check` outside a stage, the dry run's checkout under `commands/plan/verify/dry_run*`), `verify/contracts/completion.rs::judge_cached`, and the cached passed-test names.
    - Decides: D2.7, deletion of `verify/criteria/cache*.rs` or a statement of what it still answers.
@@ -598,7 +614,8 @@ Read at e15c51f46 and 561e89f03; rows marked * checked again at eb75f61ec. Plan 
 
 | Area | Files | Key symbols | Tests that pin it |
 | --- | --- | --- | --- |
-| Runner adapters * | `testrun/mod.rs`, `testrun/adapters/<adapter>.rs` (one file each; `cargo_test/` and others have submodules), `testrun/failed_tests.rs`, `testrun/registry.rs`, `testrun/recognize.rs`, `testrun/fixtures/<adapter>/` | `TestRunnerAdapter`, `failed_tests`, `select_command`, `single_test_command`, `SelectionNames`, `registry::recognize`, `located_invocations` | `testrun/failed_tests.rs` (unit tests over fixtures), the tests beside each adapter |
+| Runner adapters * | `testrun/mod.rs`, `testrun/adapters/<adapter>.rs` (one file each; `cargo_test/` and others have submodules), `testrun/failed_tests.rs`, `testrun/registry.rs`, `testrun/recognize.rs`, `testrun/fixtures/<adapter>/` | `TestRunnerAdapter`, `failed_tests`, `failed_only_argv` (plan 1), `select_command`, `single_test_command`, `SelectionNames`, `registry::recognize`, `located_invocations` | `testrun/failed_tests.rs` (unit tests over fixtures), the tests beside each adapter |
+| Contract run (D2.8) | `verify/contracts/{completion,store}.rs` and the job path that calls them | `judge_cached`, the contract digest | `verify/contracts` tests, `loom/tests/` contract files |
 | Criteria loop * | `verify/criteria/{runner,confine}.rs` | `run_acceptance_with_config` (`runner.rs:27`), `run_with_cache` | `verify/criteria/tests/*`, `loom/tests/criteria_authoring_contracts.rs` |
 | Pass cache * | `verify/criteria/{cache,cache_fingerprint,cache_manifest,cache_git_state,cache_contract,runner_digests}.rs` | `ExecutionIdentity` (`cache_fingerprint.rs:30`), `hash_git_state`, lookup and store | `verify/criteria/tests/cache_*`, `loom/tests/gate_dedup_contracts.rs` |
 | Host jobs * | `host_verify/{mod,submit,pending,runner,store/slots,child}.rs`, `orchestrator/core/{host_jobs,inbox_drain/check}.rs` | `JobKind`, `Submission`, `HostJobRunner::start_queued`, `DEFAULT_SLOTS` | `host_verify/tests_submit*`, `tests_runner*`, `loom/tests/host_verification_contracts.rs` |
@@ -638,7 +655,7 @@ Depth three among implementation stages, then integration-verify and knowledge-d
 3. After the skeleton, side by side:
    - `review-coverage`: `verify/review/**`, `commands/hook/review_*`, `commands/stage/review_status.rs`; D2.1.
    - `worker-tests`: `commands/test.rs` (new), `relay/`, `orchestrator/core/inbox_drain/test.rs` (new), `host_verify/{submit,pending,store/slots}*` and a new child module for the test job, `hooks/guard/verify/**`, `hooks/guard/registry/interest.rs`, the two hook registrations; D2.2.
-   - `check-concurrency`: `verify/criteria/runner.rs` with any module extracted from `confine.rs`, `host_verify/runner.rs`, and `verify/criteria/cache*.rs` if D2.7 deletes them; D2.3.
+   - `check-concurrency`: `verify/criteria/runner.rs` with any module extracted from `confine.rs`, `host_verify/runner.rs`, and `verify/criteria/cache*.rs` if D2.7 deletes them; D2.3. It also owns the contract-run code under `verify/contracts` for D2.8, because it already changes what a check job executes.
    - `check-settings`: the configuration key, the TUI and web settings for the check ceiling with the waiting figure; D2.4.
    - `stats-export`: the export command and its reader over `plan_stats/`; D2.6.
 4. `doctrine` after all of them, owning every text surface: the preamble's "Run the tests for the code YOU wrote" block becomes `loom test`; the review-round sentences; the plan-writer's guidance on marking a check that needs a shared service; any text naming two host jobs.
@@ -674,8 +691,9 @@ Lanes:
 Structural, on any installation:
 
 - `rg -n 'VERIFY_PROGRAMS|DEFAULT_SLOTS|counts_for_gate' loom/src` prints nothing; if D2.7 deletes the cache, `rg -n 'hash_git_state|cache_manifest' loom/src` prints nothing.
-- Each of the 17 adapters has a test that reads a fixture of a failing run and returns the failed test names, and one that returns `None` for output that names no test; the eight from documented formats are marked unproven in their `PROVENANCE.md`.
+- Each of the 17 adapters has a test that reads a fixture of a failing run and returns the failed test names, one that returns `None` for output that names no test, and one that narrows a fixture command to named tests with `failed_only_argv`, keeping its other arguments; the eight from documented formats are marked unproven in their `PROVENANCE.md`.
 - A contract over a stage fixture whose runner is one of the 17 (not Rust, not one of the six): a failed test-runner criterion is followed by a continued run that executes the failed tests by name.
+- A contract over a stage fixture with a contract test: the first check job passes it; after an edit the continued job reports it held and a marker file the test appends to shows one line; a changed contract definition executes it; completion on the committed tree executes it.
 - A runner test shows two standard-stage criteria overlapping in time, two integration-verify criteria never overlapping and no other check command running beside either, an exclusive criterion running alone, and never more check commands at once than the configured ceiling.
 - The check ceiling is set in configuration, the TUI and the web UI, each with a contract test, and each shows the waiting figure.
 - A contract runs `loom test -- <failing command>` in a stage fixture and gets the output and exit code the gate job records for a criterion with that command.
@@ -1004,9 +1022,9 @@ Source: the operator's decisions of 2026-12-20; (O) and (R) as marked.
   - Among providers the stage licenses (`implementers`) whose lane is available (`codex::codex_lane`, `agy::agy_lane`) and that have room under D4.5, the daemon takes the one with the lowest used percent on its fresh windows; a tie goes to fewer running units. List order means nothing (agy plan, Decision 9). Cost is the rung; no price across providers is modelled.
 - **D4.7 Escalation on the own ladder, and its limit (O).**
   - A unit whose own attempt fails its `check` commands (the optional unit field of plan 3, run through `loom test`) is queued again one rung up on the same provider, with its partial work, its report and the failing output added to its brief. A unit with no `check` is judged by its report and the stage's gate. This holds for Claude, Codex and agy units alike, and replaces "codex writes first implementations only" for a unit's own attempt.
-  - A unit leaves its provider only when that provider's ladder is exhausted or the provider has no room (ceiling, throttle, quota). (M, settled by the authors; it is no operator decision.) A unit that leaves its provider for lack of room enters the other provider at the equivalent rung (floor, middle or top, by its place in its own ladder). A unit whose own ladder is exhausted enters at the top rung of another licensed provider, and a failure there is an exception (D4.9).
+  - A unit leaves its provider only when that provider has no room (ceiling, throttle, quota). (M, settled by the authors; it is no operator decision.) It enters the other licensed provider at the equivalent rung (floor, middle or top, by its place in its own ladder), and never at `codex astra`, which is reached only when `codex sol` fails or on explicit request (D4.6). A unit whose own ladder is exhausted is an exception (D4.9) and does not enter another provider.
   - The limit: a fix for a review finding or for a later gate failure goes to Claude, and debugging never goes to Codex (`conventions/model-and-effort-config.md`, "Codex Implementers Run at Effort High and Never Fix").
-  - A failure at the top rung of the last provider is an exception (D4.9).
+  - A failure at the top rung of the unit's own ladder is an exception (D4.9).
 - **D4.8 Review per unit.** When a unit's checks pass, the daemon queues a `loom-code-reviewer` unit over the unit's files; the round reaches plan 2's per-file store through the existing harvest (`commands/hook/review_harvest.rs`). The final unscoped round stays plan 2's rule.
 - **D4.9 Exceptions.** The daemon queues a lead (`loom-lead-engineer` or `loom-senior-software-engineer`) only for a unit that failed at the top rung, a unit whose facts mark an open design question, or a conflict between units. Every other choice the orchestration doctrine leaves to the stage session goes.
 
@@ -1231,7 +1249,8 @@ What each plan builds that a later plan extends or deletes.
 
 | Built by | What | Extended or deleted by |
 | --- | --- | --- |
-| Plan 1 | The per-attempt record and the continued run (G1 to G10) | Plan 2 adds failed-test names to 17 adapters, so G4 reaches every recognised runner; plan 2 decides whether the pass cache goes (D2.7) |
+| Plan 1 | The results file and the continued run (G1 to G10, as built) | Plan 2 adds `failed_tests` and `failed_only_argv` to 17 adapters, so G4 reaches every recognised runner; plan 2 decides whether the pass cache goes (D2.7) |
+| Plan 1 | Contract tests execute in every job that runs the gate; the results cover acceptance criteria only | Plan 2 holds contract tests that passed in a continued check job (D2.8) |
 | Plan 1 | Counters per stage, including seconds waited for a slot | Plan 2 exports them and shows the check wait beside the check ceiling; plan 4 adds waits for stages and workers |
 | Plan 1 | `gate-autorun`: the quiet predicate over `starts.jsonl`, `lifecycle.jsonl` and the native-unit records | Plan 3's contract writer beside the implementers must count as a writer; plan 4 feeds the predicate from the unit queue |
 | Plan 1 | G7 for integration-verify | Plan 3's D3.6 gives the single stage of a one-stage plan the confirming run for its full-suite command; its first run starts as G2 says |
@@ -1348,6 +1367,10 @@ Every item marked (M) in this file and every proposal it makes beyond the operat
 
 | Item | Where it is stated | Label | If struck |
 | --- | --- | --- | --- |
+| The adapter method `failed_only_argv`, which narrows the criterion's own command to the failed tests, in place of `select_command` and `single_test_command` | "How plan 1 builds the rule", G4; plan 2, D2.5 | (M) | The continued run builds a fresh command through `select_command` or `single_test_command`, which loses the criterion's package, flags and configuration; go-test and jest names carry no file |
+| The results file and its fields: merge base, per criterion the outcome, tree, definition digest, execution identity and how to run again (whole, or up to 50 failed test names), and the last job that executed every criterion with its outcome | "How plan 1 builds the rule" | (M) | Plan 1 keeps its record in another shape; the rule G1 to G10 is unchanged |
+| Holding contract tests that passed, in a continued check job, in plan 2 | Plan 2, D2.8; "How plan 1 builds the rule", G3 and G5 | (M), settled by the authors | Contract tests execute in every job that runs the gate, as in plan 1 |
+| The departures of plan 1 from the rule as first written: no attempt marker, so results drop at reset, retry, a new worktree and a moved merge base (G1); results cover acceptance criteria only (G3, G5); selected tests still selected from the stage base (G5) | "How plan 1 builds the rule" | (M) | Plan 1 is amended to build the rule as first written, with an attempt marker, results for every check, and selection from the last passing tree |
 | A cap of 50 failed tests rerun by name | "The gate rule", G4 | proposed | The continued run reruns however many tests failed, by name, and falls back to the whole command only on the other conditions of G4 |
 | The key name `dependency_why` | Plan 1, D4; "Seams between the plans" | proposed | Another key name carries the reason for a deep edge; nothing else changes |
 | The key `exclusive` on a criterion | Plan 2, D2.3 | (M), proposed | Plan 2 needs another way to mark a standard-stage check that needs a shared service |
@@ -1357,7 +1380,7 @@ Every item marked (M) in this file and every proposal it makes beyond the operat
 | The draft field list of the statistics export | Plan 2, "Decisions the operator must still make" | (M), draft | The operator writes the list from nothing |
 | The three adapter stages of plan 2 and their grouping | Plan 2, "Proposed shape", item 2 | (M) | The author of plan 2 groups the 17 adapters another way |
 | The capacity-settings stage of plan 4 | Plan 4, "Proposed shape", stage `capacity-settings` | (M) | The settings surfaces for the worker ceiling and stages at once move into another stage |
-| The rung on another provider | Plan 4, D4.7 | (M), settled by the authors | An operator decision is needed on which rung a unit enters when it leaves its provider |
+| A unit enters the other provider at the equivalent rung, never at `codex astra`; a unit whose own ladder is exhausted is an exception and enters no other provider | Plan 4, D4.7; "Lanes and ladders" | (M), settled by the authors | An operator decision is needed on which rung a unit enters when it leaves its provider, and on what happens to a unit whose ladder is exhausted |
 | The stub exception of the skeleton stage | "Glossary", "Skeleton stage"; plan 1, E1; shapes of plans 2 and 3 | (M) | A skeleton stage may hold no stub; shared signatures must then merge with real bodies |
 | The size bars | "Principles", P8; "Size bars"; plan 3's report of both numbers | (M) | No plan is required to delete more than it adds |
 | A review unit counts against the Claude ceiling; a unit's effort comes from the lane table unless a fact of the unit says otherwise | Plan 4, D4.10 | (M), to be grounded | Plan 4 decides both from the tree |
