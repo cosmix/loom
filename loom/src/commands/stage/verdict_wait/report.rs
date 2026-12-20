@@ -7,6 +7,9 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::refused_filing::RefusedFiling;
+use super::WaitRequest;
+use crate::commands::verify::unreturned_workers;
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     applied_marker, strip_control, truncate_to_byte_limit, verdict_file, ContractRulingKind,
@@ -15,7 +18,9 @@ use crate::models::dispute::{
 use crate::models::stage::Stage;
 use crate::orchestrator::adjudication::session::read_request;
 use crate::orchestrator::adjudication::{feedback, normalize_plan_patch, read_verdict_record};
+use crate::orchestrator::Orchestrator;
 use crate::plan::amendment::{AmendmentField, AmendmentPatch};
+use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::verify::contracts::store::load_freeze;
 
 const MAX_REASONING_BYTES: usize = 2048;
@@ -77,9 +82,24 @@ fn rerun(stage_id: &str, secs: u64) -> String {
 }
 
 /// The refusal when no dispute is open; `crashed` names requests whose filing
-/// stopped before the stage write that publishes them.
-pub(super) fn no_open_dispute(stage_id: &str, crashed: &[u32]) -> String {
+/// stopped before the stage write that publishes them. A `refused` filing is
+/// named first: the daemon already said why nothing is open.
+pub(super) fn no_open_dispute(
+    stage_id: &str,
+    crashed: &[u32],
+    refused: Option<&RefusedFiling>,
+) -> String {
     let rerun = format!("then run `loom stage verdict {stage_id} --wait <secs>` again");
+    if let Some(filing) = refused {
+        let short: String = filing.id.chars().take(8).collect();
+        return format!(
+            "refused: no open dispute: your dispute filing {} was refused by the daemon: {}. Fix \
+             what the refusal names and file the dispute again (one filing, every affected id), \
+             confirm it with `loom request status <id> --wait 90`, {rerun}",
+            strip_control(&short, &[]),
+            strip_control(&filing.reason, &[]),
+        );
+    }
     if crashed.is_empty() {
         return format!(
             "refused: no open dispute: confirm the filing with `loom request status <id> \
@@ -93,6 +113,45 @@ pub(super) fn no_open_dispute(stage_id: &str, crashed: &[u32]) -> String {
          request status <id> --wait 90` and file the dispute again, {rerun}",
         ids.join(", ")
     )
+}
+
+/// Why this session may not wait while a worker is out, checked before any
+/// lease is taken.
+pub(super) fn worker_refusal(request: &WaitRequest<'_>) -> Option<String> {
+    worker_out(request).map(|out| {
+        format!(
+            "refused: {out}; wait for every worker with `loom subagents watch`, then run this \
+             again. If it has in fact returned, end your turn: the daemon replaces this session \
+             at the verdict"
+        )
+    })
+}
+
+/// What is still out of this session's workers, or `None` when nothing is.
+///
+/// The lifecycle journal records a Claude subagent only when it stops, so
+/// `session_child_disposition_in` cannot see one that is still working; the
+/// start ledger can. This is the evidence `loom check` refuses on, except that
+/// a reviewer counts here too, because the session is about to block.
+fn worker_out(request: &WaitRequest<'_>) -> Option<String> {
+    let (work_dir, stage_id, session_id) = (request.work_dir, request.stage_id, request.session_id);
+    let subagents: Vec<String> = unreturned_workers(work_dir, stage_id, session_id)
+        .into_iter()
+        .map(|(agent_type, agent_id)| format!("{agent_type} {agent_id}"))
+        .collect();
+    if !subagents.is_empty() {
+        return Some(format!(
+            "a worker of this session is still out ({})",
+            subagents.join(", ")
+        ));
+    }
+    match Orchestrator::session_child_disposition_in(work_dir, stage_id, session_id) {
+        ChildDisposition::NoChildren => None,
+        ChildDisposition::Active => Some("a worker of this session is still out".to_string()),
+        ChildDisposition::Unknown(reason) => Some(format!(
+            "whether a worker of this session is still out is unknown ({reason})"
+        )),
+    }
 }
 
 pub(super) fn retired(work_dir: &Path, stage_id: &str, ids: &[u32], reason: &str) -> String {

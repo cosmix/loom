@@ -6,6 +6,7 @@
 //! daemon socket, and writes only in the session's scratch directory: the
 //! verdict-wait lease the daemon probes, and the round file.
 
+mod refused_filing;
 mod report;
 mod round;
 #[cfg(test)]
@@ -20,15 +21,12 @@ use anyhow::{Context, Result};
 
 use self::round::Round;
 use crate::commands::common::resolve_work_dir;
-use crate::commands::verify::unreturned_workers;
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_session;
 use crate::fs::stage_store::load_stage;
 use crate::fs::verdict_wait_lease::VerdictWaitLease;
 use crate::models::dispute::{applied_marker, dispute_dir, request_file};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::adjudication::{dispute_ids, is_closed, unapplied_dispute_count};
-use crate::orchestrator::Orchestrator;
-use crate::subagent_lifecycle::store::ChildDisposition;
 
 /// The longest one call waits. A session's shell tool ends a command at
 /// 600 s, and a killed command skips the deadline handshake.
@@ -169,17 +167,21 @@ fn run_wait_within(
     now: &mut dyn FnMut() -> Instant,
     sleep: &mut dyn FnMut(Duration),
 ) -> Result<WaitOutcome> {
-    if let Some(refusal) = refusal(request)? {
+    if let Some(refusal) = session_refusal(request)? {
         return Ok(WaitOutcome::Refused(refusal));
     }
     let mut round = Round::load_or_new(request.scratch_dir, request.stage_id, request.session_id)?;
     let crashed = crashed_filings(request, handshake)?;
     round.add(open_dispute_ids(request, &crashed));
     if round.is_empty() && load(request)?.status == StageStatus::Executing {
-        return Ok(WaitOutcome::Refused(report::no_open_dispute(
-            request.stage_id,
-            &crashed,
+        return Ok(WaitOutcome::Refused(no_open_dispute_report(
+            request, &crashed,
         )));
+    }
+    // After the open-dispute check: a session with nothing to wait for must
+    // never be told to end its turn and wait for a verdict.
+    if let Some(refusal) = report::worker_refusal(request) {
+        return Ok(WaitOutcome::Refused(refusal));
     }
     let lease = match VerdictWaitLease::acquire(
         request.scratch_dir,
@@ -208,50 +210,24 @@ fn run_wait_within(
     at_deadline(request, &mut round, lease, handshake, &crashed)
 }
 
-/// Why this session may not wait, checked before any lease is taken.
-fn refusal(request: &WaitRequest<'_>) -> Result<Option<String>> {
-    let stage = load(request)?;
-    if stage.session.as_deref() != Some(request.session_id) {
-        return Ok(Some(format!(
-            "refused: stage {} does not name session {}; run this from the stage session that \
-             filed the dispute",
-            request.stage_id, request.session_id
-        )));
-    }
-    Ok(worker_out(request).map(|out| {
-        format!(
-            "refused: {out}; wait for every worker with `loom subagents watch`, then run this \
-             again. If it has in fact returned, end your turn: the daemon replaces this session \
-             at the verdict"
-        )
-    }))
+/// The refusal for a session with nothing to wait for.
+fn no_open_dispute_report(request: &WaitRequest<'_>, crashed: &[u32]) -> String {
+    let refused = refused_filing::latest_refused(request.work_dir, request.session_id);
+    report::no_open_dispute(request.stage_id, crashed, refused.as_ref())
 }
 
-/// What is still out of this session's workers, or `None` when nothing is.
-///
-/// The lifecycle journal records a Claude subagent only when it stops, so
-/// `session_child_disposition_in` cannot see one that is still working; the
-/// start ledger can. This is the evidence `loom check` refuses on, except that
-/// a reviewer counts here too, because the session is about to block.
-fn worker_out(request: &WaitRequest<'_>) -> Option<String> {
-    let (work_dir, stage_id, session_id) = (request.work_dir, request.stage_id, request.session_id);
-    let subagents: Vec<String> = unreturned_workers(work_dir, stage_id, session_id)
-        .into_iter()
-        .map(|(agent_type, agent_id)| format!("{agent_type} {agent_id}"))
-        .collect();
-    if !subagents.is_empty() {
-        return Some(format!(
-            "a worker of this session is still out ({})",
-            subagents.join(", ")
-        ));
-    }
-    match Orchestrator::session_child_disposition_in(work_dir, stage_id, session_id) {
-        ChildDisposition::NoChildren => None,
-        ChildDisposition::Active => Some("a worker of this session is still out".to_string()),
-        ChildDisposition::Unknown(reason) => Some(format!(
-            "whether a worker of this session is still out is unknown ({reason})"
-        )),
-    }
+/// Why this session may not wait: the stage names another session.
+fn session_refusal(request: &WaitRequest<'_>) -> Result<Option<String>> {
+    let stage = load(request)?;
+    Ok(
+        (stage.session.as_deref() != Some(request.session_id)).then(|| {
+            format!(
+                "refused: stage {} does not name session {}; run this from the stage session that \
+             filed the dispute",
+                request.stage_id, request.session_id
+            )
+        }),
+    )
 }
 
 fn load(request: &WaitRequest<'_>) -> Result<Stage> {

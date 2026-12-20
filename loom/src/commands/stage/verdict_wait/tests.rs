@@ -10,6 +10,7 @@ use tempfile::TempDir;
 
 use super::round::ROUND_FILE;
 use super::*;
+use crate::commands::verify::unreturned_workers;
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
 use crate::fs::stage_store::{create_stage, update_stage};
 use crate::fs::verdict_wait_lease::{probe, LeaseProbe};
@@ -294,6 +295,102 @@ fn refuses_when_no_dispute_is_open() {
         panic!("expected a refused wait, got {outcome:?}");
     };
     assert!(text.contains("loom request status"), "{text}");
+}
+
+fn ledger_row(id: &str, outcome: &str, reason: &str) -> String {
+    json!({"id": id, "kind": "file-dispute", "outcome": outcome, "reason": reason,
+        "at": "2026-12-20T11:17:41Z"})
+    .to_string()
+}
+
+fn write_session_ledger(fixture: &Fixture, rows: &[String]) {
+    let dir = fixture.work.join("inbox").join(SID);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ledger.jsonl"), rows.join("\n") + "\n").unwrap();
+}
+
+fn no_dispute_refusal(fixture: &Fixture) -> String {
+    crate::host_verify::submit::native_hold_tests::seed(&fixture.work, "s1");
+    let WaitOutcome::Refused(text) = fixture.wait(&mut || panic!("a refused wait must not wait"))
+    else {
+        panic!("expected a refused wait");
+    };
+    text
+}
+
+#[test]
+fn no_open_dispute_outranks_a_worker_out() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let text = no_dispute_refusal(&fixture);
+    assert!(text.starts_with("refused: no open dispute"), "{text}");
+    assert!(!text.contains("worker"), "{text}");
+}
+
+#[test]
+fn no_open_dispute_names_the_refused_filing() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = "9965f95a317a4e7b959b1f200e16d14b";
+    write_session_ledger(&fixture, &[ledger_row(id, "refused", "add `--contract a`")]);
+    let text = no_dispute_refusal(&fixture);
+    assert!(text.contains("9965f95a"), "{text}");
+    assert!(!text.contains("9965f95a3"), "{text}");
+    assert!(text.contains("add `--contract a`"), "{text}");
+}
+
+#[test]
+fn a_later_applied_filing_hides_the_refused_one() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    write_session_ledger(
+        &fixture,
+        &[
+            ledger_row("aaaaaaaa11111111", "refused", "stale reason"),
+            ledger_row("bbbbbbbb22222222", "applied", "dispute 2 filed"),
+        ],
+    );
+    let text = no_dispute_refusal(&fixture);
+    assert!(text.starts_with("refused: no open dispute"), "{text}");
+    assert!(!text.contains("stale reason"), "{text}");
+}
+
+fn applying_row(id: &str) -> String {
+    json!({"id": id, "kind": "file-dispute", "state": "applying", "at": "2026-12-20T11:17:41Z"})
+        .to_string()
+}
+
+#[test]
+fn a_newer_filing_being_applied_hides_the_refused_one() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    write_session_ledger(
+        &fixture,
+        &[
+            ledger_row("aaaaaaaa11111111", "refused", "stale reason"),
+            applying_row("bbbbbbbb22222222"),
+        ],
+    );
+    let text = no_dispute_refusal(&fixture);
+    assert!(text.starts_with("refused: no open dispute"), "{text}");
+    assert!(!text.contains("stale reason"), "{text}");
+}
+
+#[test]
+fn a_filing_still_in_the_inbox_hides_the_refused_one() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    write_session_ledger(
+        &fixture,
+        &[ledger_row("aaaaaaaa11111111", "refused", "stale reason")],
+    );
+    std::fs::write(
+        fixture
+            .work
+            .join("inbox")
+            .join(SID)
+            .join("bbbbbbbb22222222.json"),
+        b"{}",
+    )
+    .unwrap();
+    let text = no_dispute_refusal(&fixture);
+    assert!(text.starts_with("refused: no open dispute"), "{text}");
+    assert!(!text.contains("stale reason"), "{text}");
 }
 
 fn publish(work: &Path, id: u32) {
