@@ -1,6 +1,6 @@
 # Global Statistics Followups
 
-> Open items of the statistics view and checks proposed for repeated mistakes
+> Open statistics-view items and proposed checks
 
 ## Reader and Route Limits
 

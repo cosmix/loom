@@ -1,6 +1,6 @@
 # Docs Root Delivery
 
-> Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs
+> Docs root slips: scripted edits, rustfmt, hook dodges
 
 ## Compiler-Driven Argument Inserts Hit Nested Calls
 

@@ -97,6 +97,8 @@ Review suggestions and gaps left by `PLAN-contract-and-criterion-dispute-guards`
 - **Size ceilings.** The standard-signal boilerplate floor (9,705) and stable prefix (8,219) are pinned to exact byte ceilings (`signals/tests_size.rs`), so a stage-text addition there needs a matching trim; the template and `skills/loom-orchestration/SKILL.md` ceilings are budgets with headroom. Contract prompt headings repeat once per file, so `prompt/truncate.rs::section_body` skips an already-halved section.
 - **Struct growth.** Adding a field to `JobRecord`, `HostJobRequest`, `WaitSite` or `RequestState` breaks about 25 struct literals in test files outside `host_verify` (`rg '\b(WaitSite|JobRecord|HostJobRequest|RequestState) \{'` lists them before ownership is planned).
 
+- **Scaffold text recurrence.** Besides the five stages above, four agy stages (`agy-boundary`, `agy-worker-lane`, `agy-accounting`, `agy-quota`) read `No scaffold edits: every contract file is already collected` and still had to add the `#[cfg(test)] mod` declarations themselves ([mistake](../mistakes/agy-support-delivery.md#contract-signals-said-no-scaffold-edits-while-the-freeze-demanded-them)). Proposal: correct the signal text, or add a `loom plan verify` check that names the scaffold the freeze will derive when a contract's `test` is writer-chosen. Revisit when the signal text is corrected.
+
 ## Open Items of the Memory Journals Grant
 
 - The bubblewrap side (`confine_protected.rs::bind_memory_journals`, the second bind where the worktree's link reaches the journals, `tests_child_state_root.rs` under bubblewrap) has run only in CI, never locally.

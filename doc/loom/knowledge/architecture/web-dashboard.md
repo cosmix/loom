@@ -45,7 +45,7 @@ Client: `web/src/api/ws.ts` parses each message with `parseFrame` (`frames.ts`),
 
 ## Fixture contract
 
-`loom/src/commands/status/web/model_tests.rs` pins the Rust model's exact serde output against `web/src/api/fixtures/statuses.json`, which the TS `zod` schema (`web/src/api/schema.ts`) and tests consume. Changing the wire model means updating the fixture and schema in the same change, or the TS tests and the zod parse both fail. `every_stage_status` runs each listed variant through an exhaustive `match` with no wildcard arm, so a new `StageStatus` variant fails to compile there until the list and fixture are updated.
+The Rust model's exact serde output is pinned against committed fixtures that the TS `zod` schema (`web/src/api/schema.ts`) and tests consume: `fixture_matches_serde_output` (`loom/src/commands/status/web/model_tests.rs`) pins `web/src/api/fixtures/snapshot.json`, `statuses_fixture_matches_stage_status` (same file) pins `statuses.json`, and `plan-stats-snapshot.json` is pinned through `with_report()` in `model_tests_plan_stats.rs`. Changing the wire model means updating the fixture and schema in the same change, or the TS tests and the zod parse both fail. `every_stage_status` runs each listed variant through an exhaustive `match` with no wildcard arm, so a new `StageStatus` variant fails to compile there until the list and fixture are updated.
 
 ## zod and the CSP
 

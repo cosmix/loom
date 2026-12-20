@@ -1,6 +1,6 @@
 # Remediation Delivery
 
-> Code-quality remediation: weak tests, test environments, orchestration slips
+> Remediation: weak tests, test environments, slips
 
 ## A Test Rewrite Weakened Guard Assertions to a Bare toThrow()
 

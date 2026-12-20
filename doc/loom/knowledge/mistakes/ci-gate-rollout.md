@@ -1,6 +1,6 @@
 # Ci Gate Rollout
 
-> CI gate rollout slips: untested strict gates, shared index, known-red runs
+> CI gate rollout slips: untested gates, known-red runs
 
 ## Strict CI Gates Reached Main Untested, and the macOS Job Grew to an Hour (2026-11-21)
 

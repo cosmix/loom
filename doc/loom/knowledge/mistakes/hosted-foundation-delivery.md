@@ -1,6 +1,6 @@
 # Hosted Foundation Delivery
 
-> Hosted mode build: no-op web gates, contract cwd, session writes, after_stage
+> Hosted mode build: no-op web gates, cwd, session writes
 
 ## A `bun --cwd <dir> run` Criterion Ran Nothing
 

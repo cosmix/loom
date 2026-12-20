@@ -223,3 +223,7 @@ A dispute whose accepted verdict leaves the plan, the contracts and the stage's 
 - **Save the job record before writing progress**: `store::append_progress` needs the job directory, which `save_current` creates.
 - **An end-to-end completion test** (`loom/tests/host_verification_e2e.rs`) records a review round per commit, or the v2 review gate refuses the relay. `plan_stats::finish_plan` is not reachable from integration tests.
 - **Count raw `history.jsonl` lines** to prove one write: `history::read` drops duplicate job ids.
+
+## Integration-Verify Review Rounds Are Counted
+
+`verify/review/churn.rs` parks a version 2 stage (`completion_blockers.rs`, `ReviewNoProgress`) once four counted unscoped review rounds exist with any finding open. Every parallel reviewer records its own unscoped round, and an integration-verify stage cannot scope them (`review_harvest_scope.rs` refuses scope files the stage itself has not changed). Group the reviewers into as few recording `loom-code-reviewer` rounds as the plan's groups allow (the agy plan ran three rounds over five groups) so a fix round and a re-review stay within the bound.

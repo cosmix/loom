@@ -1,6 +1,6 @@
 # Unpassable Reachable Entries
 
-> reachable entry the graph cannot satisfy: recovery, plan check, dispute route
+> Reachable entries the graph cannot satisfy
 
 ## A `reachable` Entry the Graph Cannot Satisfy Parks the Stage
 

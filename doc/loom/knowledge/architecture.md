@@ -150,12 +150,10 @@ Marketplace install, scope and `codex:codex-rescue` use outside gated stages.
 
 ## Codex Concurrency [DETAILED]
 
-A stage's main agent launches native Codex units through `loom subagents start --provider codex`.
-The daemon admits dependency chains under the stage admission lock and caps active workers at six
-per stage. Each worker's supervisor runs `codex app-server` behind an allowlist proxy in Linux
-bubblewrap or macOS Seatbelt. `native_worker::index::stage_disposition` supplies gate and ownership evidence.
+A stage's main agent launches native units through `loom subagents start --provider codex` or `--provider agy`.
+The daemon admits dependency chains under the stage admission lock and caps active workers at six per stage. Each Codex supervisor runs `codex app-server`, each agy supervisor `agy acp`, behind an allowlist proxy in Linux bubblewrap or macOS Seatbelt. `native_worker::index::stage_disposition` supplies gate and ownership evidence.
 
-→ [Native Codex Workers](architecture/codex-concurrency.md), [Qualification Gaps](concerns/native-codex-qualification.md)
+→ [Native Codex Workers](architecture/codex-concurrency.md), [Qualification Gaps](concerns/native-codex-qualification.md), [Agy Worker Lane](architecture/agy-worker-lane.md), [Agy Boundary](architecture/agy-boundary.md), [Agy Quota and Accounting](architecture/agy-quota-and-accounting.md), [Agy Qualification Gaps](concerns/native-agy-qualification.md)
 
 ## Terminal Backends: SessionBackend / TmuxBackend [DETAILED]
 

@@ -1,6 +1,6 @@
 # Docs Root
 
-> Docs root: name rule, resolution, docs.root, hook/web delivery, loom docs move
+> Docs root: name rule, resolution, delivery, loom docs move
 
 ## Name Rule and Resolution Order (`fs/docs_root.rs`)
 

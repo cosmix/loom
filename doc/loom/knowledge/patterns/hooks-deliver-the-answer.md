@@ -1,6 +1,6 @@
 # Hooks Deliver the Answer
 >
-> Hook that carries the result beats a hint naming a command; adoption figures
+> A hook that carries the result beats a hint
 
 ## A Hook That Names a Command Is Rarely Followed; One That Carries the Result Needs No Follow-Up
 

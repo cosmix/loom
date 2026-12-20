@@ -330,7 +330,7 @@ prompt hook never builds one on its hot path ([Source Graph Resolved View](sourc
 `advisory_source_graph_preflight(repo_root, work_dir)` (`commands/run/checks.rs`)
 never returns a `Result`, so it cannot bail startup: it prints the `describe()` line
 unless the base was simply reused, and one `source graph: unavailable (...)` line on
-error. It is modelled on `advisory_codex_lane_preflight`.
+error. It is modelled on `advisory_native_lane_preflight`, which runs the Codex lane check and then the agy lane check.
 
 **Ordering in `loom run`.** The preflight runs AFTER
 `plan_inputs::mark_plan_in_progress`, which commits the plan-file rename. The base is

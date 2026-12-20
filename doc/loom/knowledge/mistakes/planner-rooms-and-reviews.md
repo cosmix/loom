@@ -1,6 +1,6 @@
 # Planner Rooms And Reviews
 
-> Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests
+> Two-mode streams, plan moves, fix lanes, timeouts
 
 ## A Second Publish Stream Silenced One Mode
 

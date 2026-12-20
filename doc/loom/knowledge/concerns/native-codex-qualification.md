@@ -6,7 +6,7 @@
 
 Operator checks for qualifying real native Codex jobs on a disposable worktree. See [Native Codex Workers](../architecture/codex-concurrency.md).
 
-1. `codex --version` matches `0.169.0`; otherwise re-measure the app-server methods the native backend calls ([backend design](../architecture/codex-concurrency.md)).
+1. Re-measure the app-server methods the native backend calls ([backend design](../architecture/codex-concurrency.md)) after a Codex upgrade; the code checks no Codex version, and the last measured version is 0.177.3 ([macOS Support](#macos-support)).
 2. One real job in workspace-write mode: the report arrives, `git status` shows only the briefed files, and `loom usage` attributes the thread.
 3. A cancel during a tool call and a job run to its deadline both end with ownership `released`.
 4. Whether `codex app-server` honours the proxy variables for its streaming connection.
@@ -37,7 +37,7 @@ Supported when `boundary/probe.rs::qualify_macos_from` passes its three probes (
 - `LOOM_TEST_REQUIRE_SANDBOX_FREE=1 cargo test --manifest-path loom/Cargo.toml --lib -- --include-ignored open_issues_macos_completion_kernel native_macos_` selects seven tests: the completion kernel fixture `open_issues_macos_completion_kernel_default_binds_nothing_and_keeps_ancestor_cargo_files_hidden`, `native_macos_worker_lifecycle`, `native_macos_quiescence_finds_and_kills_a_fresh_session_and_its_children` and four `seatbelt_profile_tests::kernel::native_macos_*` cases. Without the strict flag they print SKIP and report `ok`.
 - `cargo test --test subagent_owned_wait native_progress` fails in the sandbox with `failed to size macOS boot ID` (`process/boot_id.rs`).
 - `host_verify::tests_child_base::provision_runs_before_the_criterion_and_a_failure_stops_the_job` and the five other confined tests there, and four of the seven real-tmux `tmux::tests_history` tests, skip silently in a sandbox; the strict flag turns a skip into a failure.
-- The Linux `cfg` paths of the boundary and `verify/criteria/confine_host.rs` (`ancestors`, `seatbelt_files` declared without `cfg`) were not compiled for Linux on the macOS host that built them (the rustup Linux target lacks `core`); the hosted Linux lint and test jobs are their first compile.
+- The Linux `cfg` paths of the boundary and `os_confine::seatbelt` (`ancestors`, `files`, declared without `cfg`) were not compiled for Linux on the macOS host that built them (the rustup Linux target lacks `core`); the hosted Linux lint and test jobs are their first compile.
 
 The host qualification probe can return `Unavailable` in a sandbox or on a machine without a usable Codex CLI. The signal formatter then emits the Claude fallback. The effort contract test supplies `CodexLane::Native` directly to exercise launch doctrine independently of host qualification.
 
@@ -73,8 +73,7 @@ Reviewer findings nobody implemented, grouped by area. File paths are under `loo
 
 **Admission and hooks:**
 
-- `inbox_drain/apply.rs` `admit_start` does not require the stage to be `Executing`; a `Blocked` or `NeedsHandoff` stage with a live session can admit workers.
-- `loom-control-subagents` (`hooks/guard/relay/control_subagents/grammar.rs`) hard-codes the model and effort regexes (drift from `CODEX_MODELS`/`CODEX_EFFORTS` only causes false refusals) and bounds `--text` at 16384 characters while the CLI bounds bytes; control-character text can JSON-escape past the 64 KiB ticket limit and is refused cleanly.
+- `loom-control-subagents` (`hooks/guard/relay/control_subagents/grammar.rs`) hard-codes the model and effort regexes (drift from `CODEX_MODELS`/`CODEX_EFFORTS` and the agy model lists only causes false refusals) and bounds `--text` at 16384 characters while the CLI bounds bytes; control-character text can JSON-escape past the 64 KiB ticket limit and is refused cleanly.
 - `loom-control-complete` skips only `NAME=` and `env` before the command word ([Built-In Guard Gaps](code-quality-and-hook-debt.md#built-in-guard-gaps)).
 - `relay/emit.rs`: a stdout or stderr failure after `write_ticket` makes `relay_request` exit 3 with a ticket that may already be relayed; a message retried with a new id is delivered twice.
 - `commands/subagents/native_start.rs` `read_text_file` opens before checking the file type, so `--file <fifo>` blocks the CLI.

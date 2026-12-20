@@ -1,6 +1,6 @@
 # Knowledge Retrieval Reach
 
-> Lookup guidance per agent surface, how adoption is measured, remaining gaps
+> Lookup guidance per surface, adoption, gaps
 
 ## Lookup Guidance Reaches Every Typed Subagent
 

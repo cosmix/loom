@@ -1,6 +1,6 @@
 # Kept Pass Reuse
 
-> Kept-pass ledger, check recording, completion phases, vouching, decisions
+> Kept-pass ledger, check recording, vouching
 
 ## Kept Passes: Ledger
 

@@ -1,6 +1,6 @@
 # Verification Gate Bugs
 
-> Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan
+> Gate bugs: dispute budget, stale wiring, ignored-file scan
 
 ## BUG: Aggregated Wiring Re-Checks Patterns a Later Reviewed Fix Renamed
 

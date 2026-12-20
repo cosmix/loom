@@ -1,6 +1,6 @@
 # Planner Hosted Mode
 
-> loom plan --hosted: identity, records, roles, access checks, stop, harness
+> loom plan --hosted: identity, roles, access, stop
 
 ## Overview
 
