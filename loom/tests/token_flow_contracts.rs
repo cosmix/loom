@@ -258,7 +258,7 @@ fn collector_flattens_flow_strings() {
         "model": evil("model"), "active": true, "total": zero, "rate": zero, "series": [0]});
     let flow = json!({"observed_at": unix_now(), "bucket_secs": 30,
         "plan": {"total": zero, "rate": zero, "series": [0],
-            "working": {"main": [0], "subagent": [0], "codex": [0]}},
+            "working": {"main": [0], "subagent": [0], "codex": [0], "agy": [0]}},
         "stages": [{"stage_id": evil("alpha"), "total": zero, "rate": zero, "series": [0],
             "hit_series": [null], "agents": [agent]}],
         "models": [], "quota_left": [], "unreadable_lines": 0});

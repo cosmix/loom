@@ -146,3 +146,53 @@ fn a_straddle_abort_names_the_lowest_straddling_stage_id() {
         );
     }
 }
+
+/// A measured agy row: 530 input of which 400 read and 30 written, 50 output.
+fn agy_row() -> NormalizedEvent {
+    let mut event = row(Provider::Agy, ProvenanceStatus::MeasuredCanonical, Some(50));
+    event.source_kind = SourceKind::AgyNative;
+    event.tokens = ProviderTokenVector {
+        input_tokens: Some(530),
+        fresh_input_tokens: Some(100),
+        cache_creation_input_tokens: Some(30),
+        cache_read_input_tokens: Some(400),
+        output_tokens: Some(50),
+        thinking_output_tokens: Some(20),
+        resident_input_tokens: Some(530),
+        total_tokens: Some(580),
+        ..ProviderTokenVector::default()
+    };
+    event
+}
+
+#[test]
+fn three_provider_rows_sum_and_compare() {
+    let assigned = BTreeSet::from([Provider::Claude, Provider::Codex, Provider::Agy]);
+    let measured = ProvenanceStatus::MeasuredCanonical;
+    let rows = vec![
+        row(Provider::Claude, measured, Some(1)),
+        codex_row(100, Some(10)),
+        agy_row(),
+    ];
+    let tokens = provider_tokens(&ledger(rows), &assigned);
+
+    assert_eq!(tokens.len(), 3);
+    let agy = &tokens[&Provider::Agy];
+    assert_eq!(agy.cache_creation_input_tokens, Some(30));
+    assert_eq!(agy.fresh_input_tokens, Some(100));
+    let mut artifact: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/token_optimization/comparison/valid_improvement.json"
+    ))
+    .unwrap();
+    for side in ["baseline", "candidate"] {
+        let run = &mut artifact["pairs"][0][side];
+        run["assignments"] = ["claude", "codex", "agy"]
+            .iter()
+            .map(|provider| serde_json::json!({"provider": provider, "model": "m", "effort": "high"}))
+            .collect();
+        run["quota_observations"] = serde_json::Value::Null;
+        run["provider_tokens"] = serde_json::to_value(&tokens).unwrap();
+    }
+    let reasons = comparison_eval::evaluate(serde_json::from_value(artifact).unwrap()).reason_codes;
+    assert!(!reasons.contains(&"invalid-token-vector"));
+}

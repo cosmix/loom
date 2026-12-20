@@ -237,6 +237,9 @@ pub fn stage_disposition(work_dir: &Path, stage_id: &str) -> NativeDisposition {
 pub struct StageRecords {
     units: Vec<LoadedUnit>,
     pub(crate) unreadable_files: usize,
+    /// How many of `unreadable_files` have a readable manifest naming agy. A record whose
+    /// manifest is itself damaged names no provider and is counted only in the total.
+    pub(crate) unreadable_agy_files: usize,
 }
 
 pub fn load_stage(work_dir: &Path, stage_id: &str) -> StageRecords {
@@ -247,7 +250,21 @@ pub fn load_stage(work_dir: &Path, stage_id: &str) -> StageRecords {
             Err(_) => records.unreadable_files += 1,
         }
     }
+    if records.unreadable_files > 0 {
+        records.unreadable_agy_files = unreadable_agy_count(work_dir, stage_id);
+    }
     records
+}
+
+fn unreadable_agy_count(work_dir: &Path, stage_id: &str) -> usize {
+    list_invocations(&stage_dir(work_dir, stage_id))
+        .into_iter()
+        .flatten()
+        .filter(|entry| load_named(&entry.path(), &entry.file_name(), stage_id).is_err())
+        .filter(|entry| {
+            read_manifest(&entry.path()).is_ok_and(|manifest| manifest.provider == Provider::Agy)
+        })
+        .count()
 }
 
 pub fn stage_threads(work_dir: &Path, stage_id: &str) -> Vec<NativeThread> {
@@ -314,7 +331,7 @@ pub(crate) fn stages_with_errors(work_dir: &Path) -> (Vec<String>, usize) {
 
 #[path = "index_jobs.rs"]
 mod jobs;
-pub use jobs::{jobs_in, NativeJob};
+pub use jobs::{jobs_in, usage_in, NativeJob, NativeUsage};
 
 #[cfg(test)]
 #[path = "index_tests_damage.rs"]

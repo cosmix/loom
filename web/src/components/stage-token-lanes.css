@@ -1,8 +1,8 @@
-/* The Tokens panel's lane list. A codex row sits in a well, the ground one step under
+/* The Tokens panel's lane list. A codex or agy row sits in a well, the ground one step under
    the card. A pseudo-element behind the row draws it, so the row's own box, and every x
    inside it, stays where a Claude row has it. The well is `--lane-bleed` wider than the
    list on each side and reaches half the list gap above and below, so the wells of
-   adjacent codex rows meet and read as one. */
+   adjacent rows of one provider meet and read as one; an agy row beside a codex row starts its own well. */
 .token-lanes {
   --lane-gap: 0.625rem;
   --lane-bleed: 0.5rem;
@@ -12,12 +12,12 @@
   isolation: isolate;
 }
 
-.token-lanes li[data-provider="openai"] {
+.token-lanes li:is([data-provider="openai"], [data-provider="agy"]) {
   --lane-surface: var(--background);
   position: relative;
 }
 
-.token-lanes li[data-provider="openai"]::before {
+.token-lanes li:is([data-provider="openai"], [data-provider="agy"])::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -30,15 +30,17 @@
   pointer-events: none;
 }
 
-/* A run of codex rows is one well: only its first and last row keep outer corners. The
+/* A run of rows of one provider is one well: only its first and last row keep outer corners. The
    1px overlap closes the seam a fractional zoom would leave between two wells. */
-.token-lanes li[data-provider="openai"] + li[data-provider="openai"]::before {
+.token-lanes li[data-provider="openai"] + li[data-provider="openai"]::before,
+.token-lanes li[data-provider="agy"] + li[data-provider="agy"]::before {
   top: calc(var(--lane-gap) / -2 - 1px);
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.token-lanes li[data-provider="openai"]:has(+ li[data-provider="openai"])::before {
+.token-lanes li[data-provider="openai"]:has(+ li[data-provider="openai"])::before,
+.token-lanes li[data-provider="agy"]:has(+ li[data-provider="agy"])::before {
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
 }

@@ -64,6 +64,7 @@ describe("concurrencyOf", () => {
       main: 2,
       subagent: 1,
       codex: 3,
+      agy: 0,
       total: 6,
       at: TEN + 600,
       plans: 2,
@@ -94,6 +95,7 @@ describe("concurrencyOf", () => {
       main: 2,
       subagent: 2,
       codex: 0,
+      agy: 0,
       total: 4,
       at: TEN + 300,
       plans: 2,
@@ -106,11 +108,26 @@ describe("concurrencyOf", () => {
       main: 0,
       subagent: 0,
       codex: 3,
+      agy: 0,
       total: 3,
       at: TEN + 600,
       plans: 1,
     });
     expect(codex.plans).toEqual({ withSeries: 1, withoutSeries: 0 });
+  });
+
+  it("keeps agy workers out of the claude lane and counts them in all", () => {
+    const digest = withWorking(
+      plan("mixed", [stage([hour(TEN, 3600)])], [model("claude-sonnet-5-5")]),
+      TEN,
+      [1],
+      [0],
+      [0],
+      [3],
+    );
+
+    expect(run(stats([digest]), { lane: "claude" }).peak).toMatchObject({ main: 1, agy: 0 });
+    expect(run(stats([digest]), { lane: "all" }).peak).toMatchObject({ main: 1, agy: 3, total: 4 });
   });
 
   it("keeps a cell by its local hour and day and its plan's project", () => {
@@ -149,7 +166,7 @@ describe("concurrencyOf", () => {
     const step = result.steps.find((entry) => entry.at <= TEN && TEN < entry.at + entry.secs);
 
     expect(result.stepSecs).toBe(3600);
-    expect(step?.peak).toEqual({ main: 2, subagent: 1, codex: 3, total: 6 });
+    expect(step?.peak).toEqual({ main: 2, subagent: 1, codex: 3, agy: 0, total: 6 });
     expect(step?.mean.total).toBeCloseTo(11 / 12);
     expect(step?.mean.main).toBeCloseTo(5 / 12);
     expect(step?.mean.subagent).toBeCloseTo(3 / 12);
@@ -186,6 +203,7 @@ describe("concurrencyOf", () => {
       main: 1,
       subagent: 2,
       codex: 1,
+      agy: 0,
       total: 4,
       at: 1793747100,
       plans: 1,

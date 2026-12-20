@@ -67,7 +67,8 @@ impl WorkingHistory {
             && self.start >= 0
             && len <= MAX_HISTORY_LEN
             && self.counts.subagent.len() == len
-            && self.counts.codex.len() == len;
+            && self.counts.codex.len() == len
+            && self.counts.agy.len() == len;
         in_bounds
             && i64::try_from(len)
                 .ok()
@@ -109,6 +110,7 @@ impl WorkingHistory {
                     counts.main[offset],
                     counts.subagent[offset],
                     counts.codex[offset],
+                    counts.agy[offset],
                 ];
                 if found.iter().any(|count| *count > 0) {
                     self.set(bucket, found);
@@ -132,11 +134,11 @@ impl WorkingHistory {
         closed
     }
 
-    /// Raises `bucket`'s element to `found` (main, subagent, codex), growing
+    /// Raises `bucket`'s element to `found` (main, subagent, codex, agy), growing
     /// with zeros up to it; a full history doubles its unit first. A non-zero
     /// `found` before `start` grows the history backwards instead (an agent
     /// read late, whose usage predates every bucket recorded so far).
-    fn set(&mut self, bucket: i64, found: [u32; 3]) {
+    fn set(&mut self, bucket: i64, found: [u32; 4]) {
         if self.is_empty() {
             self.start = bucket;
         }
@@ -154,6 +156,7 @@ impl WorkingHistory {
             &mut self.counts.main,
             &mut self.counts.subagent,
             &mut self.counts.codex,
+            &mut self.counts.agy,
         ];
         for (column, count) in columns.into_iter().zip(found) {
             if column.len() <= index {
@@ -183,6 +186,7 @@ impl WorkingHistory {
             &mut self.counts.main,
             &mut self.counts.subagent,
             &mut self.counts.codex,
+            &mut self.counts.agy,
         ] {
             let mut grown = vec![0; steps];
             grown.append(column);
@@ -223,6 +227,7 @@ impl WorkingHistory {
         halve_max(&mut self.counts.main);
         halve_max(&mut self.counts.subagent);
         halve_max(&mut self.counts.codex);
+        halve_max(&mut self.counts.agy);
         self.unit = self.unit.max(1).saturating_mul(2);
     }
 }
@@ -262,6 +267,7 @@ pub(super) fn working_counts(
         main: vec![0; len],
         subagent: vec![0; len],
         codex: vec![0; len],
+        agy: vec![0; len],
     };
     if len == 0 {
         return counts;
@@ -271,6 +277,7 @@ pub(super) fn working_counts(
             AgentKind::Main => &mut counts.main,
             AgentKind::Subagent => &mut counts.subagent,
             AgentKind::Codex => &mut counts.codex,
+            AgentKind::Agy => &mut counts.agy,
         };
         mark_working(&agent.buckets, first, end, column);
     }

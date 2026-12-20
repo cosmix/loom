@@ -2,11 +2,13 @@
 //! and Codex rollouts, bucketed into rate series and published as `flow.json`.
 
 pub(crate) mod accumulate;
+mod agy_line;
 mod anchor;
 mod checkpoint;
 mod claude_line;
 pub mod codex_line;
 mod discover;
+mod discover_agy;
 mod flow_build;
 mod flow_tree;
 mod messages;

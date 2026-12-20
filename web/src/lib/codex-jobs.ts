@@ -1,13 +1,16 @@
 import type { AgentFlow, CodexJob } from "@/api/schema";
 import type { Tone } from "@/lib/format";
 
-const CODEX_ID_PREFIX = "codex-";
+/// The agent kinds that run native worker jobs, each with the id prefix its lane carries.
+const WORKER_ID_PREFIX = { codex: "codex-", agy: "agy-" } as const;
 
-/// The first characters of a Codex thread id that a codex agent id carries
+/// The first characters of a session id that a worker agent id carries
 /// (`codex-01a1e59a` is thread `01a1e59a-...`); null for any other agent.
 function threadPrefix(agent: AgentFlow): string | null {
-  if (agent.kind !== "codex" || !agent.id.startsWith(CODEX_ID_PREFIX)) return null;
-  const prefix = agent.id.slice(CODEX_ID_PREFIX.length);
+  if (agent.kind !== "codex" && agent.kind !== "agy") return null;
+  const lead = WORKER_ID_PREFIX[agent.kind];
+  if (!agent.id.startsWith(lead)) return null;
+  const prefix = agent.id.slice(lead.length);
   return prefix === "" ? null : prefix;
 }
 
@@ -25,7 +28,10 @@ export function matchCodexJobs(
     const prefix = threadPrefix(agent);
     if (prefix === null) continue;
     const job = jobs.find(
-      (candidate) => candidate.thread_id?.startsWith(prefix) && !claimed.has(candidate),
+      (candidate) =>
+        candidate.provider === agent.kind &&
+        candidate.thread_id?.startsWith(prefix) &&
+        !claimed.has(candidate),
     );
     if (job) {
       matched.set(agent.id, job);
@@ -70,6 +76,7 @@ export function jobStatus(job: CodexJob, now: number): JobStatus {
       return { text: "unknown", tone: "dimmed", reason };
     case null: {
       if (job.phase === "terminal") return { text: "unknown", tone: "dimmed", reason };
+      if (job.phase === "queued") return { text: "queued", tone: "dimmed", reason };
       const secs = jobRunSecs(job, now);
       return secs !== null && secs > job.deadline_secs
         ? { text: "overdue", tone: "warning", reason }

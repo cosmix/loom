@@ -3,6 +3,7 @@
 //! stage's native workers.
 
 use super::accumulate::NativeUnit;
+use super::discover_agy;
 use super::model::AgentKind;
 use crate::agent_state::is_safe_id;
 use crate::context::untrusted::inline_safe;
@@ -74,13 +75,14 @@ pub(super) fn discover(
         .filter_map(|s| s.stage_id.as_deref())
         .filter(|stage| is_safe_id(stage))
         .collect();
-    let stage_threads = all_stage_threads(work_root, &stages);
+    let (stage_threads, agy) = all_stage_threads(work_root, &stages);
     resolve_threads(threads, &stage_threads, codex_sessions_root, now);
     let codex: Vec<Source> = stage_threads
         .into_iter()
         .filter_map(|(stage_id, thread, unit)| codex_source(stage_id, thread, unit, threads))
         .collect();
     sources.extend(codex);
+    sources.extend(agy);
     let mut paths = HashSet::new();
     let mut keys = HashSet::new();
     sources.retain(|s| {
@@ -180,11 +182,16 @@ pub(super) fn subagent_source(
 
 type StageThread = (String, String, NativeUnit);
 
-fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThread> {
+/// The Codex threads and the agy sources of every stage; each stage's native
+/// records are read once.
+fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> (Vec<StageThread>, Vec<Source>) {
     let mut found = Vec::new();
+    let mut agy = Vec::new();
     let mut seen = HashSet::new();
     for stage in stages {
-        for thread in crate::native_worker::index::stage_threads(work_root, stage) {
+        let records = crate::native_worker::index::load_stage(work_root, stage);
+        agy.extend(discover_agy::agy_sources(work_root, stage, &records));
+        for thread in crate::native_worker::index::threads_in(&records) {
             if seen.insert(thread.thread_id.clone()) {
                 let unit = NativeUnit {
                     unit_id: thread.unit_id,
@@ -195,7 +202,7 @@ fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThre
             }
         }
     }
-    found
+    (found, agy)
 }
 
 /// Looks every thread of `stage_threads` without a rollout up in one walk of

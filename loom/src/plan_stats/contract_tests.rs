@@ -34,7 +34,7 @@ fn noon() -> DateTime<Utc> {
 
 fn record(plan_name: &str, execution_secs: i64) -> PlanStatsRecord {
     PlanStatsRecord {
-        schema_version: 1,
+        schema_version: 2,
         plan_id: PLAN_ID.to_string(),
         plan_name: plan_name.to_string(),
         project: None,

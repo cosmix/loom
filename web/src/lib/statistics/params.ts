@@ -1,9 +1,11 @@
+import type { Lane as ProviderLane } from "@/api/token-schema";
+
 /// The statistics page's selection as it sits in the URL. Every value is read back
 /// defensively: the address bar is user input.
 export type Range = 7 | 30 | 90 | 365 | "all";
 export type Bucket = "day" | "week" | "month";
 export type Unit = "tokens" | "weighted" | "cost";
-export type Lane = "all" | "claude" | "codex";
+export type Lane = "all" | ProviderLane;
 export type SortKey =
   | "finished"
   | "name"
@@ -57,7 +59,7 @@ export const DEFAULT_PARAMS: StatsParams = {
 const RANGES: readonly Range[] = [7, 30, 90, 365, "all"];
 const BUCKETS: readonly Bucket[] = ["day", "week", "month"];
 const UNITS: readonly Unit[] = ["tokens", "weighted", "cost"];
-const LANES: readonly Lane[] = ["all", "claude", "codex"];
+const LANES: readonly Lane[] = ["all", "claude", "codex", "agy"];
 const SORTS: readonly SortKey[] = [
   "finished",
   "name",

@@ -289,6 +289,8 @@ fn provider_input(selection: ProviderSelection) -> provider::ProviderEventInput<
         receipts_root: None,
         selected_stages: None,
         selection_unavailable: false,
+        agy_rows: Vec::new(),
+        agy_diagnostics: crate::commands::usage::provider_types::ProviderDiagnostics::default(),
     }
 }
 
@@ -303,4 +305,42 @@ fn provider_selection_serializes_to_cli_names() {
         "codex"
     );
     assert_eq!(serde_json::to_value(ProviderSelection::All).unwrap(), "all");
+}
+
+/// The Agy report of a selection-Agy run over no rows.
+fn agy_report(
+    selection_unavailable: bool,
+    selected_stages: Option<&'static HashSet<String>>,
+) -> provider_types::ProviderReport {
+    let normalized = provider::normalize_provider_events(provider::ProviderEventInput {
+        selection_unavailable,
+        selected_stages,
+        ..provider_input(ProviderSelection::Agy)
+    });
+    normalized.ledger.providers.into_iter().next().unwrap()
+}
+
+static NO_STAGES: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(HashSet::new);
+
+#[test]
+fn unresolved_plan_marks_agy_selection_unavailable() {
+    let report = agy_report(true, Some(&NO_STAGES));
+
+    assert_eq!(report.provider, provider_types::Provider::Agy);
+    assert_eq!(report.diagnostics.selection_unavailable, 1);
+    assert!(report
+        .completeness
+        .reasons
+        .contains(&"selection-unavailable"));
+}
+
+#[test]
+fn empty_intersection_does_not_mark_agy_unavailable() {
+    let report = agy_report(false, Some(&NO_STAGES));
+
+    assert_eq!(report.diagnostics.selection_unavailable, 0);
+    assert!(!report
+        .completeness
+        .reasons
+        .contains(&"selection-unavailable"));
 }

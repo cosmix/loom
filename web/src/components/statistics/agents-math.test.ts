@@ -20,8 +20,8 @@ import {
   whenText,
 } from "./agents-math";
 
-function count(main: number, subagent = 0, codex = 0): AgentCount {
-  return { main, subagent, codex, total: main + subagent + codex };
+function count(main: number, subagent = 0, codex = 0, agy = 0): AgentCount {
+  return { main, subagent, codex, agy, total: main + subagent + codex + agy };
 }
 
 /// A step of one hour from `start`, its peak also its mean.

@@ -3,6 +3,7 @@
 
 use super::accumulate::{visible, AgentState, StageAgents};
 use super::discover::{CODEX_PREFIX, MAIN_PREFIX};
+use super::discover_agy::AGY_PREFIX;
 use super::flow_tree::{effective_parents, preorder};
 use super::model::{
     AgentFlow, AgentKind, ModelUsage, PlanFlow, StageFlow, TokenFlow, TokenUsage, ACTIVE_BUCKETS,
@@ -158,15 +159,17 @@ fn kind_rank(kind: AgentKind) -> u8 {
         AgentKind::Main => 0,
         AgentKind::Subagent => 1,
         AgentKind::Codex => 2,
+        AgentKind::Agy => 3,
     }
 }
 
-/// `main-` or `codex-` plus the first [`SHORT_ID_CHARS`] of the key's uuid;
+/// `main-`, `codex-` or `agy-` plus the first [`SHORT_ID_CHARS`] of the key's uuid;
 /// a subagent's id is its key.
 fn short_id(key: &str, kind: AgentKind) -> &str {
     let prefix = match kind {
         AgentKind::Main => MAIN_PREFIX,
         AgentKind::Codex => CODEX_PREFIX,
+        AgentKind::Agy => AGY_PREFIX,
         AgentKind::Subagent => return key,
     };
     key.get(..prefix.len() + SHORT_ID_CHARS).unwrap_or(key)

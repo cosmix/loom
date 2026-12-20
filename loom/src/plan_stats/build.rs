@@ -197,6 +197,7 @@ fn working_stats(tokens: &PlanTokens) -> Option<WorkingStats> {
         main: history.counts.main.clone(),
         subagent: history.counts.subagent.clone(),
         codex: history.counts.codex.clone(),
+        agy: history.counts.agy.clone(),
     })
 }
 

@@ -42,6 +42,8 @@ fn normalized(
         receipts_root,
         selected_stages: None,
         selection_unavailable: false,
+        agy_rows: Vec::new(),
+        agy_diagnostics: crate::commands::usage::provider_types::ProviderDiagnostics::default(),
     })
 }
 
@@ -143,7 +145,12 @@ fn unavailable_history_is_explicit_for_each_selected_provider() {
     );
     let history = normalized.ledger.quota_history.as_ref().unwrap();
 
-    assert_eq!(history.providers.len(), 2);
+    let names: Vec<_> = history
+        .providers
+        .iter()
+        .map(|entry| entry.provider.name())
+        .collect();
+    assert_eq!(names, ["claude", "codex", "agy"]);
     assert!(history.providers.iter().all(|provider| {
         provider.source == QuotaHistorySourceState::Unavailable && provider.points.is_empty()
     }));
@@ -175,4 +182,43 @@ fn joining_history_does_not_change_measured_token_totals() {
 
     assert_eq!(before, after);
     assert_eq!(normalized.ledger.providers[0].totals.output.value, 2);
+}
+
+#[test]
+fn agy_selection_has_only_the_agy_history() {
+    let mut normalized = normalized(ProviderSelection::Agy, None);
+
+    attach_quota_history(
+        &mut normalized.ledger,
+        ProviderSelection::Agy,
+        None,
+        range(),
+    );
+    let history = normalized.ledger.quota_history.as_ref().unwrap();
+
+    assert_eq!(history.providers.len(), 1);
+    assert_eq!(history.providers[0].provider.name(), "agy");
+    assert_eq!(
+        history.providers[0].source,
+        QuotaHistorySourceState::Unavailable
+    );
+}
+
+#[test]
+fn agy_history_is_read_from_the_agy_quota_file() {
+    let root = tempfile::tempdir().expect("temporary work root");
+    write_history(root.path(), "agy", range().since.timestamp());
+    let mut normalized = normalized(ProviderSelection::Agy, None);
+
+    attach_quota_history(
+        &mut normalized.ledger,
+        ProviderSelection::Agy,
+        Some(root.path()),
+        range(),
+    );
+    let history = &normalized.ledger.quota_history.as_ref().unwrap().providers[0];
+
+    assert_eq!(history.provider.name(), "agy");
+    assert_eq!(history.source, QuotaHistorySourceState::Read);
+    assert_eq!(history.points.len(), 1);
 }

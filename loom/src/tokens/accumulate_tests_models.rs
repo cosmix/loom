@@ -244,3 +244,67 @@ fn unreadable_count_saturates_instead_of_overflowing() {
 
     assert_eq!(agent.unreadable, u64::MAX);
 }
+
+fn agy_line(turn: &str, ts: i64, model: &str, spent: [u64; 2]) -> String {
+    use crate::native_worker::model::{EventRecord, NativeEvent};
+    serde_json::to_string(&EventRecord {
+        seq: 2,
+        at: chrono::DateTime::from_timestamp(ts, 0).unwrap(),
+        event: NativeEvent::Usage {
+            turn_id: turn.into(),
+            model: model.into(),
+            effort: "high".into(),
+            input: spent[0],
+            cache_read: 0,
+            cache_write: 0,
+            output: spent[1],
+            thought: 0,
+        },
+    })
+    .unwrap()
+}
+
+#[test]
+fn agy_usage_lines_add_up_and_book_under_their_model() {
+    let mut agent = AgentState::new(AgentKind::Agy, "/r/events.jsonl");
+    agent.ingest(&agy_line("p1", NOW, "gemini-helium", [100, 10]));
+    agent.ingest(&agy_line("p2", NOW + 5, "gemini-helium", [50, 5]));
+
+    assert_eq!(agent.total, usage(150, 0, 0, 15));
+    assert_eq!(
+        model_key(&agent, "gemini-helium", Some("high")),
+        usage(150, 0, 0, 15)
+    );
+    assert_eq!(by_model_sum(&agent), agent.total);
+}
+
+#[test]
+fn an_agy_event_model_wins_over_the_units_and_an_empty_one_falls_back_to_it() {
+    let mut agent = AgentState::new(AgentKind::Agy, "/r/events.jsonl");
+    agent.unit = Some(crate::tokens::accumulate::NativeUnit {
+        unit_id: "u1".into(),
+        model: "gemini-4-neon".into(),
+        effort: "medium".into(),
+    });
+    agent.ingest(&agy_line("p1", NOW, "gemini-helium", [100, 10]));
+    agent.ingest(&agy_line("p2", NOW + 1, "", [7, 1]));
+
+    assert_eq!(
+        model_key(&agent, "gemini-helium", Some("high")),
+        usage(100, 0, 0, 10)
+    );
+    assert_eq!(
+        model_key(&agent, "gemini-4-neon", Some("high")),
+        usage(7, 0, 0, 1)
+    );
+}
+
+#[test]
+fn a_torn_agy_usage_line_counts_unreadable_and_adds_nothing() {
+    let mut agent = AgentState::new(AgentKind::Agy, "/r/events.jsonl");
+    let line = agy_line("p1", NOW, "gemini-helium", [100, 10]);
+    agent.ingest(&line[..line.len() - 8]);
+
+    assert_eq!(agent.unreadable, 1);
+    assert_eq!(agent.total, TokenUsage::default());
+}

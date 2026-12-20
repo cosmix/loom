@@ -11,6 +11,7 @@ fn series(
     main: &[u32],
     subagent: &[u32],
     codex: &[u32],
+    agy: &[u32],
 ) -> WorkingStats {
     WorkingStats {
         start,
@@ -18,13 +19,14 @@ fn series(
         main: main.to_vec(),
         subagent: subagent.to_vec(),
         codex: codex.to_vec(),
+        agy: agy.to_vec(),
     }
 }
 
 /// One kind only: `main` holds `counts`, the other kinds are zero.
 fn mains(start: i64, bucket_secs: i64, counts: &[u32]) -> WorkingStats {
     let zeros = vec![0; counts.len()];
-    series(start, bucket_secs, counts, &zeros, &zeros)
+    series(start, bucket_secs, counts, &zeros, &zeros, &zeros)
 }
 
 fn take(working: &WorkingStats) -> Option<super::WorkingCells> {
@@ -46,20 +48,24 @@ fn a_cell_holds_the_maximum_of_its_buckets_per_kind_never_the_sum() {
     let main = [1, 3, 2, 1, 1, 1, 1, 1, 1, 1, 2];
     let subagent = [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0];
     let codex = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5];
-    let grid = take(&series(T10, 30, &main, &subagent, &codex)).expect("sound series");
+    let agy = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7];
+    let grid = take(&series(T10, 30, &main, &subagent, &codex, &agy)).expect("sound series");
     assert_eq!(grid.main, [3, 2]);
     assert_eq!(grid.subagent, [4, 0]);
     assert_eq!(grid.codex, [2, 5]);
+    assert_eq!(grid.agy, [1, 7]);
 }
 
 #[test]
 fn a_bucket_longer_than_a_cell_fills_every_cell_it_overlaps() {
     // Two 960 s buckets from 60 s past a boundary: 60..1020 and 1020..1980.
-    let grid = take(&series(T10 + 60, 960, &[2, 1], &[0, 3], &[0, 0])).expect("sound series");
+    let grid =
+        take(&series(T10 + 60, 960, &[2, 1], &[0, 3], &[0, 0], &[5, 0])).expect("sound series");
     assert_eq!(grid.start, T10);
     assert_eq!(grid.main, [2, 2, 2, 2, 1, 1, 1]);
     assert_eq!(grid.subagent, [0, 0, 0, 3, 3, 3, 3]);
     assert_eq!(grid.codex, [0; 7]);
+    assert_eq!(grid.agy, [5, 5, 5, 5, 0, 0, 0]);
 }
 
 #[test]
@@ -73,7 +79,8 @@ fn a_start_before_1970_lands_on_the_cell_below_it() {
 fn an_unsound_series_is_left_out_and_counted() {
     let last = *DISPLAYABLE_SECS.end();
     let unsound = [
-        series(T10, 30, &[1, 1], &[1], &[1, 1]),
+        series(T10, 30, &[1, 1], &[1], &[1, 1], &[1, 1]),
+        series(T10, 30, &[1, 1], &[1, 1], &[1, 1], &[1]),
         mains(T10, 0, &[1]),
         mains(T10, -30, &[1]),
         mains(T10, 30, &[]),
@@ -85,7 +92,7 @@ fn an_unsound_series_is_left_out_and_counted() {
     for working in &unsound {
         assert_eq!(budget.take(Some(working)), None, "{working:?}");
     }
-    assert_eq!(budget.left_out, 7);
+    assert_eq!(budget.left_out, 8);
 }
 
 #[test]

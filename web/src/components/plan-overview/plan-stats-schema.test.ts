@@ -35,10 +35,11 @@ describe("plan stats schema", () => {
     expect(snapshotSchema.parse(fixtureJson).status.plan_stats).toBeUndefined();
   });
 
-  it("pins schema_version to 1 and rejects unknown keys", () => {
-    expect(planStatsSchema.safeParse({ ...sampleRecordJson, schema_version: 2 }).success).toBe(
+  it("pins schema_version to 2 and rejects unknown keys", () => {
+    expect(planStatsSchema.safeParse({ ...sampleRecordJson, schema_version: 1 }).success).toBe(
       false,
     );
+    expect(planStatsSchema.safeParse(sampleRecordJson).success).toBe(true);
     expect(planStatsSchema.safeParse({ ...sampleRecordJson, extra: 1 }).success).toBe(false);
     const phase = { phase: "waiting", started_at: "2026-11-21T09:00:00Z", extra: 1 };
     const stage = { ...sampleRecordJson.stages[0], phases: [phase] };

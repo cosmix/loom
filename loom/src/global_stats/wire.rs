@@ -20,7 +20,7 @@ pub struct GlobalStats {
     /// The archive held more records than [`super::MAX_PLANS`].
     pub truncated: bool,
     pub skipped: Skipped,
-    /// In the order `claude`, `codex`; a provider without a point is left out.
+    /// In the order `claude`, `codex`, `agy`; a provider without a point is left out.
     pub quota: Vec<QuotaSeries>,
     /// Sorted by `(at, project, trigger, model)`.
     pub upkeep: Vec<UpkeepRow>,
@@ -56,7 +56,7 @@ pub struct PlanDigest {
     pub working: Option<WorkingCells>,
 }
 
-/// How many agents of each kind worked in each cell of the shared grid: three columns of the
+/// How many agents of each kind worked in each cell of the shared grid: four columns of the
 /// same length, never empty. A cell holds the most agents any recorded bucket overlapping it
 /// had, so counts of one plan are maxima and never sums; counts of different plans add.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,6 +69,7 @@ pub struct WorkingCells {
     pub main: Vec<u32>,
     pub subagent: Vec<u32>,
     pub codex: Vec<u32>,
+    pub agy: Vec<u32>,
 }
 
 /// One stage: its tokens and where its phase time fell.

@@ -20,7 +20,7 @@ fn stats_home() -> TempDir {
     let archive = home.path().join("stats/plans");
     std::fs::create_dir_all(&archive).expect("create archive");
     let record = json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "plan_id": PLAN_ID,
         "plan_name": "Routes",
         "started_at": "2026-11-03T10:00:00Z",

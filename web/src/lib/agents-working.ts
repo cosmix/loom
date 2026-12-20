@@ -11,6 +11,7 @@ export const AGENT_KINDS = [
   { key: "main", label: "Stage sessions", singular: "stage session", slot: 5 },
   { key: "subagent", label: "Subagents", singular: "subagent", slot: 3 },
   { key: "codex", label: "Codex", singular: "Codex worker", slot: 1 },
+  { key: "agy", label: "Agy", singular: "Agy worker", slot: 2 },
 ] as const;
 export type AgentKey = (typeof AGENT_KINDS)[number]["key"];
 export type AgentCounts = Record<AgentKey, number>;
@@ -37,21 +38,23 @@ export function workingWindowSecs(flow: TokenFlow): number {
 /// padded with zeros on the left, as the other charts do.
 export function workingBars(flow: TokenFlow): WorkingBar[] {
   const bucketSecs = bucketSecsOf(flow);
-  const { main, subagent, codex } = flow.plan.working;
+  const { main, subagent, codex, agy } = flow.plan.working;
   const values = {
     main: lastValues(main, WORKING_BUCKETS),
     subagent: lastValues(subagent, WORKING_BUCKETS),
     codex: lastValues(codex, WORKING_BUCKETS),
+    agy: lastValues(agy, WORKING_BUCKETS),
   };
   return Array.from({ length: WORKING_BUCKETS }, (_, index) => {
     const counts = {
       main: values.main[index] ?? 0,
       subagent: values.subagent[index] ?? 0,
       codex: values.codex[index] ?? 0,
+      agy: values.agy[index] ?? 0,
     };
     return {
       counts,
-      total: counts.main + counts.subagent + counts.codex,
+      total: counts.main + counts.subagent + counts.codex + counts.agy,
       secsAgo: (WORKING_BUCKETS - 1 - index) * bucketSecs,
     };
   });
@@ -60,7 +63,11 @@ export function workingBars(flow: TokenFlow): WorkingBar[] {
 /// The newest bucket: the agents working now.
 export function workingNow(bars: readonly WorkingBar[]): WorkingBar {
   return (
-    bars[bars.length - 1] ?? { counts: { main: 0, subagent: 0, codex: 0 }, total: 0, secsAgo: 0 }
+    bars[bars.length - 1] ?? {
+      counts: { main: 0, subagent: 0, codex: 0, agy: 0 },
+      total: 0,
+      secsAgo: 0,
+    }
   );
 }
 

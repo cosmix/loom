@@ -32,6 +32,35 @@ describe("token flow schema", () => {
     expect(server?.agents.map((agent) => agent.kind)).toEqual(["main", "subagent", "codex"]);
   });
 
+  it("accepts agy as an agent kind, a model lane and a job provider, and rejects gemini", () => {
+    const withAgy = (change: (raw: typeof fixtureJson) => void) => {
+      const raw = structuredClone(fixtureJson);
+      change(raw);
+      return snapshotSchema.safeParse(raw).success;
+    };
+    const kindOf = (value: string) => (raw: typeof fixtureJson) => {
+      Object.assign(raw.status.tokens.stages[0].agents[0], { kind: value });
+    };
+    const providerOf = (value: string) => (raw: typeof fixtureJson) => {
+      Object.assign(raw.status.stages.find((s) => s.codex_jobs.length > 0)!.codex_jobs[0], {
+        provider: value,
+      });
+    };
+
+    expect(withAgy(kindOf("agy"))).toBe(true);
+    expect(withAgy(kindOf("gemini"))).toBe(false);
+    expect(withAgy(providerOf("agy"))).toBe(true);
+    expect(withAgy(providerOf("gemini"))).toBe(false);
+  });
+
+  it("parses a queued job", () => {
+    const raw = structuredClone(fixtureJson);
+    const job = raw.status.stages.find((s) => s.codex_jobs.length > 0)!.codex_jobs[0];
+    Object.assign(job, { phase: "queued", outcome: null, outcome_reason: null });
+
+    expect(snapshotSchema.safeParse(raw).success).toBe(true);
+  });
+
   it("accepts a snapshot without token flow", () => {
     const withoutTokens = structuredClone(fixtureJson) as {
       status: Record<string, unknown>;
@@ -400,6 +429,17 @@ describe("plan report overlay", () => {
     expect(result.success).toBe(true);
     expect(result.data?.status.plan_stats).toBeUndefined();
     expect(result.data?.status.stages).toHaveLength(planStatsJson.status.stages.length);
+  });
+
+  it("accepts agy as a plan model lane and rejects gemini", () => {
+    const withLane = (lane: string) => {
+      const raw = structuredClone(planStatsJson);
+      raw.status.plan_stats.models[0].lane = lane;
+      return snapshotSchema.safeParse(raw).success;
+    };
+
+    expect(withLane("agy")).toBe(true);
+    expect(withLane("gemini")).toBe(false);
   });
 
   it("parseSnapshot drops bad plan_stats and bad tokens together", () => {

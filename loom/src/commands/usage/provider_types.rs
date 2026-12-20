@@ -13,6 +13,7 @@ pub(crate) const PROVIDER_LEDGER_SCHEMA_VERSION: u16 = 1;
 pub(crate) enum Provider {
     Claude,
     Codex,
+    Agy,
 }
 
 impl Provider {
@@ -20,6 +21,7 @@ impl Provider {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Agy => "agy",
         }
     }
 }
@@ -30,6 +32,8 @@ pub(crate) enum SourceKind {
     ClaudeTranscript,
     CodexDirect,
     CodexFallback,
+    /// Wire value `agy-native`: usage events from an agy worker's journal.
+    AgyNative,
     ExecutionReceipt,
 }
 

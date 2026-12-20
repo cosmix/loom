@@ -1,4 +1,4 @@
-import type { PlanModelStats, TokenUsage } from "@/api/schema";
+import type { Lane as ModelLane, PlanModelStats, TokenUsage } from "@/api/schema";
 import {
   WORKING_CELL_SECS,
   type GlobalStats,
@@ -51,11 +51,7 @@ export function stage(hours: Hour[], tokens = usage(100), stageType = "standard"
   };
 }
 
-export function model(
-  id: string,
-  tokens = usage(100),
-  lane: "claude" | "codex" = "claude",
-): PlanModelStats {
+export function model(id: string, tokens = usage(100), lane: ModelLane = "claude"): PlanModelStats {
   return { model: id, effort: null, lane, agents: 1, tokens };
 }
 
@@ -82,13 +78,14 @@ export function plan(
 }
 
 /// `digest` with a working series from `start` (rounded down to a cell): one cell per entry
-/// of `main`, and `subagent` and `codex` zero where not given.
+/// of `main`, and `subagent`, `codex` and `agy` zero where not given.
 export function withWorking(
   digest: PlanDigest,
   start: number,
   main: number[],
   subagent: number[] = main.map(() => 0),
   codex: number[] = main.map(() => 0),
+  agy: number[] = main.map(() => 0),
 ): PlanDigest {
   const cell = start - (((start % WORKING_CELL_SECS) + WORKING_CELL_SECS) % WORKING_CELL_SECS);
   return {
@@ -99,6 +96,7 @@ export function withWorking(
       main,
       subagent,
       codex,
+      agy,
     },
   };
 }

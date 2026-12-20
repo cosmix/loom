@@ -1,3 +1,4 @@
+import type { Lane as ModelLane } from "@/api/schema";
 import { cacheHitOf, modelUsage } from "@/lib/statistics/breakdown";
 import { ratio, type Summary } from "@/lib/statistics/summary";
 import type { PlanMeasure } from "@/lib/statistics/tokens";
@@ -11,7 +12,7 @@ const EFFORT_ORDER = ["xhigh", "high", "medium", "low"];
 export interface EffortRow {
   model: string;
   effort: string | null;
-  lane: "claude" | "codex";
+  lane: ModelLane;
   /// Agents of the selected plans that ran this model: whole numbers, each plan counted in
   /// full, since an agent cannot be split by hour.
   agents: number;

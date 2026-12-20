@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
+import type { Lane as ModelLane } from "@/api/schema";
 import {
   dateSpan,
   datesOf,
@@ -159,11 +160,17 @@ function ProjectsTag({ params, set }: TagsProps) {
   );
 }
 
+const LANE_ONLY: Record<ModelLane, string> = {
+  claude: "Claude only",
+  codex: "Codex only",
+  agy: "Agy only",
+};
+
 /// Shown only while one lane is chosen: the default needs no tag, and the filter would
 /// otherwise change the figures with nothing on the line to say so.
 function LaneTag({ params, set }: TagsProps) {
   if (params.lane === "all") return null;
-  const text = params.lane === "claude" ? "Claude only" : "Codex only";
+  const text = LANE_ONLY[params.lane];
   return (
     <Tag filter="lane" remove={{ label: text, onRemove: () => set({ lane: DEFAULT_PARAMS.lane }) }}>
       {text}

@@ -28,11 +28,11 @@ fn span(phase: &str, start: i64, end: Option<i64>) -> Value {
     json!({ "phase": phase, "started_at": iso(start), "ended_at": end.map(iso) })
 }
 
-/// A schema-1 `PlanStatsRecord` with one stage holding `phases`.
+/// A schema-2 `PlanStatsRecord` with one stage holding `phases`.
 fn record(plan_id: &str, started: i64, ended: i64, phases: Vec<Value>) -> Value {
     let tokens = usage(100, 200, 300, 50);
     json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "plan_id": plan_id,
         "plan_name": format!("Plan {plan_id}"),
         "started_at": iso(started),

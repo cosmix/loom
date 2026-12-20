@@ -79,6 +79,40 @@ describe("StageTokens codex jobs and effort", () => {
     expect(row.textContent).not.toContain("no thread");
   });
 
+  it("reads an agy job whose session has no lane yet as awaiting usage, with its own chip", () => {
+    renderTokens("server", (raw) => {
+      const stage = raw.status.stages.find((candidate) => candidate.id === "server");
+      const job = stage?.codex_jobs.find((candidate) => candidate.unit_id === "hex-lint");
+      if (!stage || !job) throw new Error("fixture hex-lint job is missing");
+      Object.assign(job, {
+        provider: "agy",
+        unit_id: "docs-pass",
+        thread_id: "0f0e0d0c-0b0a-7908-8070-605040302010",
+      });
+    });
+
+    const row = screen.getByTestId("codex-job-row");
+    expect(row.dataset.provider).toBe("agy");
+    expect(row.textContent).toContain("docs-pass");
+    expect(within(row).getByText("agy", { exact: true })).toBeTruthy();
+    expect(within(row).queryByText("codex", { exact: true })).toBeNull();
+    expect(row.textContent).toContain("· awaiting usage");
+    expect(row.textContent).not.toContain("awaiting rollout");
+    expect(within(row).getByRole("img", { name: "Agy" })).toBeTruthy();
+  });
+
+  it("keeps an agy row beside a codex row as its own provider, so no well joins them", () => {
+    renderTokens("server", (raw) => {
+      const stage = raw.status.stages.find((candidate) => candidate.id === "server");
+      const job = stage?.codex_jobs.find((candidate) => candidate.unit_id === "hex-lint");
+      if (!stage || !job) throw new Error("fixture hex-lint job is missing");
+      (stage.codex_jobs as unknown[]).push({ ...job, provider: "agy", unit_id: "docs-index" });
+    });
+
+    const rows = screen.getAllByTestId("codex-job-row");
+    expect(rows.map((row) => row.dataset.provider)).toEqual(["openai", "agy"]);
+  });
+
   it("renders Codex and Claude lanes and the thread-less job as sibling rows", () => {
     renderTokens("server", (raw) => {
       const agents = raw.status.tokens.stages[0]?.agents;

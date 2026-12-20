@@ -175,7 +175,10 @@ fn tool_counts(rows: &[&NormalizedEvent]) -> ToolCounts {
     for row in rows {
         if matches!(
             row.source_kind,
-            SourceKind::CodexDirect | SourceKind::CodexFallback | SourceKind::ExecutionReceipt
+            SourceKind::CodexDirect
+                | SourceKind::CodexFallback
+                | SourceKind::AgyNative
+                | SourceKind::ExecutionReceipt
         ) {
             tools.unavailable_rows += 1;
             continue;

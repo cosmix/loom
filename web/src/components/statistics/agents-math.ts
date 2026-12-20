@@ -16,6 +16,7 @@ export const AGENT_KINDS: readonly { key: AgentKind; label: string; one: string;
     { key: "main", label: "Main agents", one: "main", many: "main" },
     { key: "subagent", label: "Subagents", one: "subagent", many: "subagents" },
     { key: "codex", label: "Codex workers", one: "codex", many: "codex" },
+    { key: "agy", label: "Agy workers", one: "agy", many: "agy" },
   ];
 
 /// The kinds with an agent anywhere in the window. A lane leaves the other lane's kinds at

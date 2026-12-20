@@ -74,7 +74,7 @@ fn dimensions(provider: Provider, vector: &ProviderTokenVector) -> Vec<Option<u6
             vector.cache_write_1h_input_tokens,
             vector.output_tokens,
         ],
-        Provider::Codex => vec![
+        Provider::Codex | Provider::Agy => vec![
             vector.fresh_input_tokens,
             vector.cache_read_input_tokens,
             // An absent cache write is none written, not a missing dimension.

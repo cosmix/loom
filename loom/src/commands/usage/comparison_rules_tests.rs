@@ -276,3 +276,64 @@ fn moving_codex_fresh_input_into_cache_writes_is_not_a_reduction() {
     assert_eq!(report.token_proxy_verdict, Outcome::Inconclusive);
     assert!(report.reason_codes.contains(&"token-dimension-tradeoff"));
 }
+
+fn agy_vector(total: u64, thinking: u64) -> Value {
+    json!({
+        "input_tokens": 530,
+        "fresh_input_tokens": 100,
+        "cache_creation_input_tokens": 30,
+        "cache_read_input_tokens": 400,
+        "cache_write_5m_input_tokens": null,
+        "cache_write_1h_input_tokens": null,
+        "output_tokens": 50,
+        "thinking_output_tokens": thinking,
+        "resident_input_tokens": 530,
+        "total_tokens": total
+    })
+}
+
+/// The fixture pair as a run on Claude, Codex and agy on both sides.
+fn three_provider_fixture(agy: Value, assigned: &[&str]) -> Value {
+    let mut value = codex_fixture([Some(10), Some(10)]);
+    let claude = fixture()["pairs"][0]["baseline"]["provider_tokens"]["claude"].clone();
+    for side in ["baseline", "candidate"] {
+        let run = &mut value["pairs"][0][side];
+        let codex = run["provider_tokens"]["codex"].clone();
+        run["assignments"] = assigned
+            .iter()
+            .map(|provider| json!({"provider": provider, "model": "m", "effort": "high"}))
+            .collect();
+        run["provider_tokens"] = json!({"claude": claude, "codex": codex, "agy": agy.clone()});
+    }
+    value
+}
+
+#[test]
+fn three_provider_run_has_no_invalid_token_vector() {
+    let report = evaluate(three_provider_fixture(
+        agy_vector(580, 20),
+        &["claude", "codex", "agy"],
+    ));
+
+    assert!(!report.reason_codes.contains(&"invalid-token-vector"));
+    assert!(!report.reason_codes.contains(&"provider-evidence-mismatch"));
+}
+
+#[test]
+fn malformed_agy_vector_is_still_invalid() {
+    let assigned = ["claude", "codex", "agy"];
+    for agy in [agy_vector(581, 20), agy_vector(580, 51)] {
+        let report = evaluate(three_provider_fixture(agy, &assigned));
+        assert!(report.reason_codes.contains(&"invalid-token-vector"));
+    }
+}
+
+#[test]
+fn vector_for_an_unassigned_provider_is_a_mismatch() {
+    let report = evaluate(three_provider_fixture(
+        agy_vector(580, 20),
+        &["claude", "codex"],
+    ));
+
+    assert!(report.reason_codes.contains(&"provider-evidence-mismatch"));
+}

@@ -2,7 +2,9 @@
 
 use super::super::tokens_columns::{shrink, SLOT_MIN, STATE_MIN};
 use super::*;
+use crate::native_worker::model::{Phase, Provider};
 use crate::tokens::{PlanFlow, QuotaProvider, TokenUsage};
+use chrono::TimeZone;
 
 fn usage(input: u64, cache_write: u64, cache_read: u64, output: u64) -> TokenUsage {
     TokenUsage {
@@ -378,4 +380,77 @@ fn test_pane_without_active_agents_or_data_says_so() {
     assert!(no_data_lines(5, PANE_MAX_ROWS)
         .iter()
         .all(|line| line.width() <= 5));
+}
+
+/// The span of `line` whose text holds `text`.
+fn span_with<'a>(line: &'a Line<'static>, text: &str) -> &'a Span<'static> {
+    line.spans
+        .iter()
+        .find(|span| span.content.contains(text))
+        .unwrap_or_else(|| panic!("no span with {text:?} in {line}"))
+}
+
+fn agy_job(unit: &str) -> CodexJob {
+    CodexJob {
+        provider: Provider::Agy,
+        unit_id: unit.into(),
+        invocation_id: format!("inv-{unit}"),
+        model: "gemini-helium".into(),
+        effort: "high".into(),
+        phase: Phase::Running,
+        outcome: None,
+        outcome_reason: None,
+        thread_id: None,
+        started_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+        ended_at: None,
+        deadline_secs: 1500,
+    }
+}
+
+#[test]
+fn test_agy_agent_row_reads_agy_with_a_cyan_model() {
+    let mut worker = agent(
+        "agy-37c1f8fb",
+        AgentKind::Agy,
+        "gemini-helium",
+        usage(600, 0, 0, 0),
+        TokenUsage::default(),
+    );
+    worker.unit_id = Some("docs-pass".into());
+    worker.effort = Some("high".into());
+    let mut flow = fixture();
+    flow.stages[0].agents = vec![worker];
+
+    let lines = tokens_pane_lines(&flow, &[], 132, PANE_MAX_ROWS);
+    assert!(lines[2].to_string().starts_with("  agy docs-pass"));
+    let model = span_with(&lines[2], "gemini-helium/high");
+    assert_eq!(model.style.fg, Some(Color::Cyan));
+}
+
+#[test]
+fn test_codex_agent_row_keeps_its_magenta_model_and_label() {
+    let lines = tokens_pane_lines(&fixture(), &[], 132, PANE_MAX_ROWS);
+    assert!(lines[4].to_string().starts_with("  codex 01a1"));
+    let model = span_with(&lines[4], "gpt-6.2-sol");
+    assert_eq!(model.style.fg, Some(Color::Magenta));
+}
+
+#[test]
+fn test_unmatched_agy_job_row_reads_agy_with_a_cyan_model() {
+    let mut flow = fixture();
+    flow.stages[0].agents.clear();
+    let jobs = vec![StageSummary {
+        id: "server".into(),
+        codex_jobs: vec![agy_job("docs-index")],
+        ..StageSummary::default()
+    }];
+
+    let lines = live_lines(&flow, &jobs, 132);
+    let row = lines
+        .iter()
+        .find(|line| line.to_string().contains("agy docs-index"))
+        .expect("agy job row");
+    assert!(row.to_string().starts_with("  agy docs-index"));
+    let model = span_with(row, "gemini-helium/high");
+    assert_eq!(model.style.fg, Some(Color::Cyan));
 }

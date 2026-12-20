@@ -39,6 +39,7 @@ pub(crate) fn sanitize_token_flow(flow: &mut TokenFlow) {
         &mut flow.plan.working.main,
         &mut flow.plan.working.subagent,
         &mut flow.plan.working.codex,
+        &mut flow.plan.working.agy,
     ] {
         align_counts(column, len);
     }
