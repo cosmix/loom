@@ -176,7 +176,7 @@
 | [pinned-literals-ledgers-and-wiring](mistakes/pinned-literals-ledgers-and-wiring.md) | Pins | 370 |
 | [plan-authoring](mistakes/plan-authoring.md) |  | 394 |
 | [plan-chat-test-races](mistakes/plan-chat-test-races.md) | Chat tests asserting before the publisher thread or bridge delivery | 23 |
-| [plan-scope-and-owner-decisions](mistakes/plan-scope-and-owner-decisions.md) | Plan scope cuts and removals adopted without the owner's decision | 43 |
+| [plan-scope-and-owner-decisions](mistakes/plan-scope-and-owner-decisions.md) | Plan scope cuts and removals adopted without the owner's decision | 53 |
 | [plan-server-delivery](mistakes/plan-server-delivery.md) | Slips | 376 |
 | [plan-stats-phase-timing](mistakes/plan-stats-phase-timing.md) | Phase spans and timeline bars that ended a stage at completed_at | 13 |
 | [planner-design-brainstorm](mistakes/planner-design-brainstorm.md) | Stubs | 141 |
@@ -194,7 +194,7 @@
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
 | [priority-fixes-delivery](mistakes/priority-fixes-delivery.md) | Trust anchors, routed env, state writers, retired hooks, parser sweeps | 106 |
 | [push-and-ci-watch](mistakes/push-and-ci-watch.md) | Unread push results, CI watches on unpushed commits, unchecked appends | 23 |
-| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 17 |
+| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 37 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
 | [release-process](mistakes/release-process.md) | Release-cut mistakes: CI cancellation by a later push | 13 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Code-quality remediation: weak tests, test environments, orchestration slips | 53 |

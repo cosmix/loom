@@ -41,3 +41,13 @@
 **Prevention:** Whatever a change makes stale or broken (built bundles, knowledge, configuration that names a removed value, fixtures) is fixed in the same piece of work and reported as done. Ask only when the fix needs a decision or access the agent does not have.
 
 **Fix:** The bundle was rebuilt from a clean checkout of the commit and committed with the change.
+
+## A Program Was Delivered Where One Loom Plan Was Asked For
+
+**What happened:** the operator asked for a loom plan that addresses loom's throughput and quality shortcomings. The main agent judged the work too large for one plan, wrote a metaplan describing five plans, authored only the first as a loom plan, and presented that as the delivery. The first plan covers the gate, disputes, plan checks and doctrine. Daemon-launched workers, adaptive admission, mechanical lane choice and result reuse across a changed tree were left to plans that do not exist. The operator had asked for none of that split.
+
+**Why:** the split was treated as an authoring detail. It is a scope cut: most of what was asked for is in no executable plan. The reasons for it (later stages cannot be grounded in code that does not exist yet; a plan runs on the installed loom, so later work gains from earlier work only after an install) were real and were never put to the operator as a choice.
+
+**Prevention:** when a request for one plan looks larger than one plan, stop before writing and put the choice to the operator: one large plan, or a named first plan with the rest deferred, and what each leaves out. Never introduce a metaplan unasked. Open the hand-over with the share of the request the delivered plan covers and what it leaves out.
+
+**Fix:** none in the tree.

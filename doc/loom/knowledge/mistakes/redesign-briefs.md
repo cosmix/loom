@@ -15,3 +15,23 @@
 **Why:** the main agent briefed from this repository's code alone and did not ask whether a reference implementation existed elsewhere.
 **Prevention:** before briefing a redesign of a common feature (live pointers, presence, editors), ask the operator once whether a prior implementation exists in another project, and point the worker at it to port and correct rather than invent.
 **Fix:** none in the tree; the redesign was kept.
+
+## A Throughput Review Was Answered With Tuning Proposals
+
+**What happened:** asked why loom plans come out serial and thin, and why a modest stage took three hours, the main agent proposed a stub scaffold with a freeze sentinel, sub-phase timing spans, doctrine wording edits and a merge rule for ledgers. The operator rejected the scope. Contract writers already run their contracts against stubs in the scratch directory, which the freeze discards, so the stub proposal changed little. The list added mechanisms without stating how each one shortens a plan, widens a stage or cuts the repair cycle. The operator asked for major changes to the execution model, investigated through sonnet and opus subagents.
+
+**Why:** each proposal took an existing mechanism (the freeze, review rounds, the stage test, the doctrine caps) as fixed and adjusted it. Where stage time goes had not been measured, and no proposal asked whether the mechanism should exist in that form. The stub proposal rested on a subagent's reading of `freeze.json`; nobody read what a contract writer does before the freeze. The main agent also ran detail checks itself.
+
+**Prevention:** for a throughput or quality complaint, write beside every proposed change the measured cost it removes (critical-path minutes, failure loops, sessions) and drop a change that has none. Before proposing a mechanism for a session type, read what that session does in a real transcript. Question the unit of work (stage, freeze, review round) before tuning it. A main session sends each fact-finding question to sonnet and each design question to opus, and keeps its own turns for the synthesis.
+
+**Fix:** none in the tree; the review continued with delegated measurements and design studies.
+
+## Local Run Statistics Were Presented as loom's Performance
+
+**What happened:** a throughput review quoted stage and plan durations from one installation's statistics (`~/.loom/stats/plans`, 26 runs, most of them loom building loom) as if they described loom. The operator pointed out that loom is used by dozens of people across hundreds of projects, that no analytics exist, and that on large codebases the performance is far worse than those medians.
+
+**Why:** the only measured data was local, and the report did not state its scope.
+
+**Prevention:** state with every measured figure which installation and which projects it comes from, and treat it as one sample. Set design goals and acceptance bars from structure (dependency depth, runs repeated on an unchanged tree, sessions replaced, work that waits on work it does not need), which holds for any codebase size. Expect every per-run cost (cold builds, full-suite runs, exploration) to grow with the codebase.
+
+**Fix:** none in the tree.
