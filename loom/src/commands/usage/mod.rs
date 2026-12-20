@@ -191,8 +191,7 @@ fn normalize_usage(
             claude_sessions: claude.sessions,
             codex_files: &codex.files,
             codex_missing_roots: codex.missing_roots,
-            codex_unreadable_files: codex.unreadable_directories + native_threads.unreadable_files
-                - native_threads.unreadable_agy_files,
+            codex_unreadable_files: codex_unreadable(&codex, &native_threads),
             codex_scope: &scope,
             receipts_root: args.receipts_root.as_deref(),
             selected_stages: selected_stages.as_ref(),
@@ -201,6 +200,18 @@ fn normalize_usage(
             agy_diagnostics,
         },
     ))
+}
+
+/// Unreadable Codex inputs: unreadable discovery directories plus unreadable
+/// native-thread files that are not agy's (those are reported with agy).
+fn codex_unreadable(
+    codex: &codex_discovery::CodexDiscovery,
+    native_threads: &native_threads::NativeThreads,
+) -> usize {
+    codex.unreadable_directories
+        + native_threads
+            .unreadable_files
+            .saturating_sub(native_threads.unreadable_agy_files)
 }
 
 /// Agy native-worker rows of the selection; empty when agy is not selected.

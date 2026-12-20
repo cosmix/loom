@@ -1,6 +1,7 @@
 //! The provider quota line in the ledger footer: one meter per usage window with its
-//! reset countdown, a dimmed "no reading" placeholder for a provider that has no data
-//! while the other has, and right-aligned notes when a provider's data is stale or errored.
+//! reset countdown, a dimmed "no reading" placeholder for Claude or Codex when it has no
+//! data while the other has (agy shows only once a reading exists), and right-aligned notes
+//! when a provider's data is stale or errored.
 
 use ratatui::{
     style::Style,

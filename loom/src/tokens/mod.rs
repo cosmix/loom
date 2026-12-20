@@ -35,6 +35,8 @@ pub mod working;
 #[cfg(test)]
 mod working_pass_tests;
 
+pub(crate) use discover::CODEX_PREFIX;
+pub(crate) use discover_agy::AGY_PREFIX;
 pub use model::*;
 pub use planner::{planner_pass, spawn_planner_tokens, PlannerGroup};
 pub use tracker::{

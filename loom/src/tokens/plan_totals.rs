@@ -25,7 +25,7 @@ pub const CLAUDE_LANE: &str = "claude";
 pub struct ModelUsage {
     pub model: String,
     pub effort: Option<String>,
-    /// [`CLAUDE_LANE`] or [`CODEX_LANE`].
+    /// [`CLAUDE_LANE`], [`CODEX_LANE`] or [`AGY_LANE`].
     pub lane: String,
     pub agents: u32,
     pub tokens: TokenUsage,

@@ -403,6 +403,8 @@ it("says a run without Codex is the Claude review only and keeps Start enabled",
   expect(screen.getByText(/The codex CLI is not installed\./).closest("p")?.textContent).toBe(
     "The codex CLI is not installed. This run is the Claude review only: no second review and no address step.",
   );
+  expect(screen.getAllByText(/This run is the Claude review only/)).toHaveLength(1);
+  expect(screen.getByText(/This run has no Agy review\./)).toBeTruthy();
   expect(screen.getByText("Claude reviews the plan and edits it.")).toBeTruthy();
   expect(screen.getByText(/each round running one Claude review\./)).toBeTruthy();
   expect(screen.queryByRole("combobox", { name: "Codex model" })).toBeNull();

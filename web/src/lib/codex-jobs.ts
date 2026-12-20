@@ -14,7 +14,7 @@ function threadPrefix(agent: AgentFlow): string | null {
   return prefix === "" ? null : prefix;
 }
 
-/// Each codex agent's native worker invocation, keyed by agent id: the job
+/// Each native (Codex or agy) agent's worker invocation, keyed by agent id: the job
 /// whose thread starts with the agent id's suffix, as the terminal view joins
 /// them. An agent with no such job has none: a unit retried under one id keeps
 /// one job per lane, and a lane never borrows an older attempt's outcome.
@@ -41,7 +41,7 @@ export function matchCodexJobs(
   return matched;
 }
 
-/// The jobs no lane claimed: no Codex thread started, or one did and no token agent
+/// The jobs no lane claimed: no native thread or session started, or one did and no token agent
 /// carries it yet (its rollout is not found). Listing them keeps the unit visible.
 export function unmatchedCodexJobs(
   jobs: readonly CodexJob[],

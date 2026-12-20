@@ -278,6 +278,27 @@ fn hand_off_follows_a_cancelled_prompt_that_answers_with_an_error() {
 }
 
 #[test]
+fn hand_off_follows_a_cancelled_steer_prompt_that_answers_with_an_error() {
+    let (mut machine, mut all) = running();
+    all.extend(feed(
+        &mut machine,
+        vec![steer("m1", "one"), Input::Deadline],
+    ));
+    let task = machine.step(err(TASK_PROMPT, "request cancelled"));
+    assert!(task.is_empty(), "{task:?}");
+    let actions = machine.step(err(5, "request cancelled"));
+    assert_eq!(teardown(&actions), None, "{actions:?}");
+    assert_eq!(prompt_ids(&actions).len(), 1, "{actions:?}");
+    assert_eq!(
+        sent_all(&actions, "session/prompt")[0]["params"]["prompt"][0]["text"],
+        crate::native_worker::machine::HANDOFF_PROMPT
+    );
+    assert!(actions.contains(&Action::ArmHandoff), "{actions:?}");
+    all.extend(actions);
+    assert_eq!(terminal_states(&all, "m1"), vec![MessageState::Rejected]);
+}
+
+#[test]
 fn stored_hand_off_decision_wins_over_the_hand_off_timer() {
     let (mut machine, _) = running();
     machine.step(Input::Deadline);

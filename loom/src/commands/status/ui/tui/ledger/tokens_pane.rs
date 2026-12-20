@@ -14,7 +14,9 @@ use super::tokens_models::{model_lines, MODEL_BLOCK_MAX_ROWS};
 use crate::commands::status::ui::theme::Theme;
 use crate::native_worker::model::Provider;
 use crate::status::data::{CodexJob, StageSummary};
-use crate::tokens::{AgentFlow, AgentKind, QuotaLeft, StageFlow, TokenFlow};
+use crate::tokens::{
+    AgentFlow, AgentKind, QuotaLeft, StageFlow, TokenFlow, AGY_PREFIX, CODEX_PREFIX,
+};
 
 /// Most rows the live part (title, stage and agent lines) uses.
 const LIVE_MAX_ROWS: usize = 16;
@@ -214,8 +216,8 @@ fn agent_label(agent: &AgentFlow) -> String {
             let kind = kind.strip_prefix("loom-").unwrap_or(kind);
             format!("{} {}", kind, agent.id.chars().take(4).collect::<String>())
         }
-        AgentKind::Codex => native_label("codex", "codex-", agent),
-        AgentKind::Agy => native_label("agy", "agy-", agent),
+        AgentKind::Codex => native_label("codex", CODEX_PREFIX, agent),
+        AgentKind::Agy => native_label("agy", AGY_PREFIX, agent),
     }
 }
 

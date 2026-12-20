@@ -8,7 +8,7 @@ use crate::native_worker::index::{jobs_in, NativeJob, StageRecords};
 use crate::native_worker::model::Provider;
 use std::path::Path;
 
-pub(super) const AGY_PREFIX: &str = "agy-";
+pub(crate) const AGY_PREFIX: &str = "agy-";
 const JOURNAL_FILE: &str = "events.jsonl";
 
 /// The source of `job`, only for an agy invocation whose session id is

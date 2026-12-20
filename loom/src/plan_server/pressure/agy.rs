@@ -53,9 +53,14 @@ impl AgyHalf {
         let slots = &env.slots;
         let label = agy_model_label(&slots.agy_model, &slots.agy_effort)
             .map_err(|error| refused(format!("{error:#}")))?;
-        let root = env.ctx.root();
+        // The boundary refuses a working directory that is not canonical.
+        let root = env.ctx.root().canonicalize().map_err(|error| {
+            refused(format!(
+                "agy did not start: the repository cannot be resolved: {error}"
+            ))
+        })?;
         let (model, effort) = (&slots.agy_model, &slots.agy_effort);
-        let request = agy_review_request(root, invocation, model, effort, env.step_idle);
+        let request = agy_review_request(&root, invocation, model, effort, env.step_idle);
         let stop = PrintStop::new();
         env.run.live().set_agy(stop.clone());
         // Checked after registering: a stop that came earlier is seen here, a later one
