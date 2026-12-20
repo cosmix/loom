@@ -83,6 +83,8 @@ loom:
         feature_a::create(name: &str) -> Result<Record, CreateError>: the
         contract session writes them from this description before any code.]
         Use parallel subagents and skills to maximize performance.
+        [When the contracts span two or more files:]
+        Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
         MEMORY: record mistakes/decisions/surprises via loom memory immediately;
         NEVER loom knowledge (implementation stage); NEVER auto-memory.
       dependencies: ["knowledge-bootstrap"]

@@ -267,6 +267,8 @@ Worker-table example: `references/authoring-detail.md#briefs-as-files`.
 
 Every stage description MUST include the line **`Use parallel subagents and skills to maximize performance.`**
 
+A stage whose `contracts` span two or more files also includes the line **`Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.`** Contracts lean on one another (shared fixtures, call order, one surface seen from several sides), so the writers work as a team that messages, not as isolated subagents. Contracts in one file keep a single writer.
+
 ## 6. Verification Fields (loom's core value)
 
 > ⛔ Every `standard` and `integration-verify` stage MUST define `acceptance` OR at least ONE goal-backward check (`artifacts`, `wiring`, `wiring_tests`, `dead_code_check`). `loom plan verify` and `loom init` REJECT plans with neither. Knowledge stages are exempt. (`truths` was REMOVED; a leftover `truths:` block is rejected as an unknown field.)
