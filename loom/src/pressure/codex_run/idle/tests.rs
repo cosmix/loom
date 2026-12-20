@@ -2,7 +2,6 @@ use super::*;
 use crate::pressure::codex_run::spawn_codex_with_fallback;
 use crate::test_stand_in::{require_signals, Orphan};
 use nix::sys::signal::kill;
-use nix::sys::wait::{waitid, Id, WaitPidFlag};
 use nix::unistd::Pid;
 use std::fs;
 use std::os::unix::process::CommandExt;
@@ -115,11 +114,19 @@ fn an_attempt_that_exits_as_the_bound_expires_is_exited() {
     let mut child = spawn_script(dir.path(), &log, "exit 7\n");
     // Let the child exit first, so the bound has already expired on the first
     // tick. WNOWAIT leaves the exit status for `wait_attempt` to reap.
-    waitid(
-        Id::Pid(Pid::from_raw(child.id() as i32)),
-        WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT,
-    )
-    .unwrap();
+    // nix 0.32 offers no `waitid` on macOS, so this calls libc directly.
+    // SAFETY: `siginfo_t` is plain C data, valid when zeroed.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a valid `siginfo_t` that outlives the call.
+    let waited = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            child.id(),
+            &mut info,
+            libc::WEXITED | libc::WNOWAIT,
+        )
+    };
+    assert_eq!(waited, 0, "{}", std::io::Error::last_os_error());
     let attempt = wait_attempt(&mut child, &log, Duration::from_millis(1)).unwrap();
     assert!(matches!(attempt, Attempt::Exited(status) if status.code() == Some(7)));
 }
