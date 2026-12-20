@@ -78,7 +78,7 @@ mod tests {
         create_stage(&stage, work).unwrap();
         crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         let error = skip_stage("s1", None, work).unwrap_err();
-        assert!(format!("{error:#}").contains("running native Codex workers"));
+        assert!(format!("{error:#}").contains("running native workers"));
         assert_eq!(load_stage("s1", work).unwrap().status, StageStatus::Blocked);
     }
 

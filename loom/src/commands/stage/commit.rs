@@ -293,7 +293,7 @@ mod native_gate_tests {
         ] {
             let error = refusal(temp.path(), mode);
             assert!(error.contains(text), "{error}");
-            assert!(!error.contains("native Codex workers"), "{error}");
+            assert!(!error.contains("native workers"), "{error}");
         }
     }
 
@@ -302,6 +302,6 @@ mod native_gate_tests {
         let temp = repo_with_worker();
         write_token(temp.path());
         let error = refusal(temp.path(), RelayMode::Operator);
-        assert!(error.contains("running native Codex workers"), "{error}");
+        assert!(error.contains("running native workers"), "{error}");
     }
 }

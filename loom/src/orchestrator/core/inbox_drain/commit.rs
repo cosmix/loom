@@ -331,7 +331,7 @@ mod native_gate_tests {
             record: &session,
         };
         let error = prepare_stage(&site).err().unwrap();
-        assert!(error.contains("running native Codex workers"));
+        assert!(error.contains("running native workers"));
         assert_eq!(
             load_stage("s1", work).unwrap().status,
             StageStatus::Executing

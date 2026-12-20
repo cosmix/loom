@@ -2,11 +2,12 @@ use super::*;
 use chrono::Duration as ChronoDuration;
 use tempfile::TempDir;
 
-const ALL_OPS: [BusyOp; 4] = [
+const ALL_OPS: [BusyOp; 5] = [
     BusyOp::BriefGeneration,
     BusyOp::MergeVerification,
     BusyOp::Provisioning,
     BusyOp::CodexLaneProbe,
+    BusyOp::AgyLaneProbe,
 ];
 
 fn busy_for(op: BusyOp, elapsed: i64, now: DateTime<Utc>) -> Busy {
@@ -38,7 +39,7 @@ fn op_names_round_trip() {
 #[test]
 fn ceilings_and_wording_match_the_contract() {
     let ceilings = ALL_OPS.map(BusyOp::ceiling_secs);
-    assert_eq!(ceilings, [300, 1_200, 600, 120]);
+    assert_eq!(ceilings, [300, 1_200, 600, 120, 120]);
     assert_eq!(GLOBAL_BUSY_CEILING_SECS, 1_800);
     assert_eq!(
         BusyOp::BriefGeneration.describe("s"),
@@ -53,6 +54,7 @@ fn ceilings_and_wording_match_the_contract() {
         BusyOp::CodexLaneProbe.describe("s"),
         "probing the Codex lane"
     );
+    assert_eq!(BusyOp::AgyLaneProbe.describe("s"), "probing the agy lane");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Reads Claude lifecycle journals and native Codex invocation records for each poll.
+//! Reads Claude lifecycle journals and native worker invocation records for each poll.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -26,7 +26,7 @@ impl EvidenceSource for LifecycleEvidence {
         workers
             .iter()
             .map(|worker| {
-                if worker.worker.kind == WorkerKind::Codex {
+                if worker.worker.kind != WorkerKind::Claude {
                     return self.native_poll(worker);
                 }
                 let outcome =

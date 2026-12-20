@@ -99,6 +99,115 @@ fn manifest_rejects_unknown_field() {
     assert!(serde_json::from_value::<NativeManifest>(manifest).is_err());
 }
 
+fn manifest_fixture() -> Value {
+    json!({"v":1,"stage_id":"s","unit_id":"u","invocation_id":"i", "owner_session_id":"o", "workspace_root":"/w", "brief_path":"/b", "brief_sha256":"h", "model":"m", "effort":"e", "deadline_secs":1, "created_at":"2026-01-01T00:00:00Z"})
+}
+
+#[test]
+fn manifest_without_provider_reads_codex() {
+    let manifest: NativeManifest = serde_json::from_value(manifest_fixture()).unwrap();
+    assert_eq!(manifest.provider, Provider::Codex);
+}
+
+#[test]
+fn manifest_with_agy_provider_round_trips() {
+    let mut fixture = manifest_fixture();
+    fixture["provider"] = json!("agy");
+    let manifest: NativeManifest = serde_json::from_value(fixture).unwrap();
+    assert_eq!(manifest.provider, Provider::Agy);
+    assert_eq!(serde_json::to_value(&manifest).unwrap()["provider"], "agy");
+}
+
+#[test]
+fn unknown_provider_is_refused() {
+    let mut fixture = manifest_fixture();
+    fixture["provider"] = json!("gemini");
+    assert!(serde_json::from_value::<NativeManifest>(fixture).is_err());
+}
+
+#[test]
+fn codex_manifest_serializes_without_provider_key() {
+    let fixture = manifest_fixture();
+    let manifest: NativeManifest = serde_json::from_value(fixture.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&manifest).unwrap(), fixture);
+    assert!(!serde_json::to_string(&manifest)
+        .unwrap()
+        .contains("provider"));
+}
+
+#[test]
+fn agy_manifest_serializes_provider_key() {
+    let mut manifest: NativeManifest = serde_json::from_value(manifest_fixture()).unwrap();
+    manifest.provider = Provider::Agy;
+    let text = serde_json::to_string(&manifest).unwrap();
+    assert!(text.contains(r#""provider":"agy""#), "{text}");
+}
+
+#[test]
+fn codex_queued_event_line_is_unchanged() {
+    let zeros = "0".repeat(32);
+    let event = NativeEvent::Queued {
+        after: vec![Predecessor {
+            unit_id: "a".into(),
+            invocation_id: format!("inv-{zeros}"),
+            provider: Provider::Codex,
+        }],
+    };
+    assert_eq!(
+        serde_json::to_string(&event).unwrap(),
+        format!(r#"{{"kind":"queued","after":[{{"unit_id":"a","invocation_id":"inv-{zeros}"}}]}}"#)
+    );
+    let agy = Predecessor {
+        unit_id: "a".into(),
+        invocation_id: format!("inv-{zeros}"),
+        provider: Provider::Agy,
+    };
+    assert!(serde_json::to_string(&agy)
+        .unwrap()
+        .ends_with(r#","provider":"agy"}"#));
+}
+
+#[test]
+fn usage_event_round_trips() {
+    let event = NativeEvent::Usage {
+        turn_id: "t".into(),
+        model: "gemini-helium".into(),
+        effort: "high".into(),
+        input: 10,
+        cache_read: 2,
+        cache_write: 1,
+        output: 5,
+        thought: 3,
+    };
+    let value = serde_json::to_value(&event).unwrap();
+    assert_eq!(value["kind"], "usage");
+    let back: NativeEvent = serde_json::from_value(value).unwrap();
+    assert_eq!(back, event);
+}
+
+#[test]
+fn parse_selector_table() {
+    assert_eq!(
+        Provider::parse_selector("agy:u1"),
+        Some((Provider::Agy, "u1"))
+    );
+    assert_eq!(
+        Provider::parse_selector("codex:u1"),
+        Some((Provider::Codex, "u1"))
+    );
+    for refused in ["claude:u1", "agy:", "u1"] {
+        assert_eq!(Provider::parse_selector(refused), None, "{refused}");
+    }
+}
+
+#[test]
+fn provider_mismatch_names_the_right_selector() {
+    assert_eq!(
+        provider_mismatch(Provider::Codex, Provider::Agy, "u1"),
+        "codex:u1 does not match the unit's provider; use --worker agy:u1"
+    );
+}
+
 const LINUX_IDENTITY: &str = r#"{"supervisor_pid":7,"supervisor_start":"11","boundary_pid":8,"pid_namespace":4026531836,"boot_id":"boot-a"}"#;
 
 #[test]

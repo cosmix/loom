@@ -131,6 +131,12 @@ fixture_owned_watch_denied() {
 	[[ "$HOOK_STDERR" == *AlreadyWaiting* && "$HOOK_STDERR" == *'exit 4'* ]] || fail "repeated owned watch omitted AlreadyWaiting/exit 4 guidance: $HOOK_STDERR"
 	run_hook "$different" owned-watch
 	assert_silent_allow 'different worker set watch'
+	local agy='loom subagents watch --worker agy:u1 --timeout 3600'
+	run_hook "$agy" owned-watch
+	assert_silent_allow 'first agy owned watch'
+	run_hook "$agy" owned-watch
+	[[ $HOOK_CODE -eq 2 ]] || fail "repeated agy owned watch exited $HOOK_CODE instead of 2: $HOOK_STDERR"
+	[[ "$HOOK_STDERR" == *AlreadyWaiting* ]] || fail "repeated agy owned watch omitted AlreadyWaiting guidance: $HOOK_STDERR"
 }
 
 fixture_owned_watch_warned() {

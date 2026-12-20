@@ -204,7 +204,7 @@ fn an_active_native_codex_worker_refuses() {
 
     let text = refused(work.path(), &CheckSelection::Criteria(vec![0]), false).expect("refused");
 
-    assert!(text.contains("native Codex workers"), "{text}");
+    assert!(text.contains("native workers"), "{text}");
 }
 
 #[test]

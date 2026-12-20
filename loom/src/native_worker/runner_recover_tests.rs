@@ -1,6 +1,7 @@
 //! Recovery-pass tests: warnings repeat only after their condition cleared, and a
 //! lost supervisor that may have started bubblewrap is never released unproven.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 
 use super::*;
@@ -14,6 +15,7 @@ const STAGE: &str = "recover-unit";
 
 pub(super) fn record(work: &Path) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: "unit-a".to_string(),

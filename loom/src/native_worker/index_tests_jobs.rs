@@ -23,6 +23,7 @@ fn stage_jobs_folds_a_terminal_unit_with_its_end_time() {
         invocation_id: format!("inv-{:032x}", 1),
         model: "gpt-5.4".into(),
         effort: "high".into(),
+        provider: Provider::Codex,
         phase: Phase::Terminal,
         outcome: Some(Outcome::Succeeded),
         outcome_reason: Some("turn completed".into()),

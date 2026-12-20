@@ -127,6 +127,9 @@ pub struct Orchestrator {
     /// Why the Codex lane is unavailable while an unfinished stage lists
     /// codex; refreshed every scheduling pass and published with the report.
     pub(super) codex_lane_note: Option<String>,
+    /// Why the agy lane is unavailable while an unfinished stage lists agy;
+    /// refreshed every scheduling pass and published with the report.
+    pub(super) agy_lane_note: Option<String>,
     /// Current session records (stage id to session id) found dead at startup
     /// but too young to judge; re-judged on every scheduling pass. In memory only.
     pub(super) deferred_orphans: HashMap<String, String>,
@@ -209,6 +212,7 @@ impl Orchestrator {
             adjudicators: AdjudicatorRegistry::new(),
             spawn_blocks: HashMap::new(),
             codex_lane_note: None,
+            agy_lane_note: None,
             deferred_orphans: HashMap::new(),
             queued_since: HashMap::new(),
             blocked_merge_inputs: HashMap::new(),

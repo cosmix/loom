@@ -1,6 +1,7 @@
 //! The admitted-record check against records the real store writes for a
 //! chained unit.
 
+use crate::native_worker::model::Provider;
 use std::path::PathBuf;
 
 use chrono::Utc;
@@ -13,6 +14,7 @@ use crate::native_worker::store::{create_queued_invocation, EventLog};
 fn queued_record() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::TempDir::new().expect("temp dir");
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "claim-unit".to_string(),
         unit_id: "succ".to_string(),
@@ -27,6 +29,7 @@ fn queued_record() -> (tempfile::TempDir, PathBuf) {
         created_at: Utc::now(),
     };
     let after = [Predecessor {
+        provider: Provider::Codex,
         unit_id: "pred".to_string(),
         invocation_id: "inv-ffeeddccbbaa99887766554433221100".to_string(),
     }];

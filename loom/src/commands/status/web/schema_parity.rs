@@ -140,13 +140,15 @@ fn all_busy_ops() -> Vec<BusyOp> {
         BusyOp::BriefGeneration
         | BusyOp::MergeVerification
         | BusyOp::Provisioning
-        | BusyOp::CodexLaneProbe => {}
+        | BusyOp::CodexLaneProbe
+        | BusyOp::AgyLaneProbe => {}
     }
     vec![
         BusyOp::BriefGeneration,
         BusyOp::MergeVerification,
         BusyOp::Provisioning,
         BusyOp::CodexLaneProbe,
+        BusyOp::AgyLaneProbe,
     ]
 }
 

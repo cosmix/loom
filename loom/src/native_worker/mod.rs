@@ -1,5 +1,6 @@
-//! Native Codex workers: records, protocol and the pure state reducer.
+//! Native workers: records, protocol and the pure state reducers.
 
+pub mod acp;
 pub mod admission;
 pub mod boundary;
 pub mod bridge;
@@ -24,6 +25,8 @@ mod core_contract_tests;
 mod handoff_contract_tests;
 #[cfg(test)]
 mod ingress_contract_tests;
+#[cfg(test)]
+mod provider_contract_tests;
 #[cfg(test)]
 mod runner_recover_contract_tests;
 #[cfg(test)]

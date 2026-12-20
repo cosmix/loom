@@ -277,7 +277,7 @@ fn parse_worker_set_rejects_invalid_sets() {
     assert_eq!(
         errors,
         [
-            "watch now requires --worker claude:<agent-id> or --worker codex:<unit-id>",
+            "watch now requires --worker claude:<agent-id>, --worker codex:<unit-id> or --worker agy:<unit-id>",
             "duplicate worker selector",
             "conflicting worker id aliases",
             "worker id is empty or unsafe",

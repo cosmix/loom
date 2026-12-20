@@ -60,6 +60,16 @@ fn status_commands_count_only_on_their_own() {
 }
 
 #[test]
+fn watch_counts_agy_workers_like_codex_workers() {
+    for worker in ["agy:u1", "codex:u1"] {
+        let raw = format!("loom subagents watch --worker {worker}");
+        let (op, key) = subagents_poll(&parse(&raw).unwrap(), &raw).unwrap();
+        assert!(op == Subagents::Watch);
+        assert_eq!(key, raw);
+    }
+}
+
+#[test]
 fn list_display_pipe_and_flags_preserve_the_observation_key() {
     for raw in [
         "loom subagents list --json --session 'my session' --dir=/data --debounce 2",

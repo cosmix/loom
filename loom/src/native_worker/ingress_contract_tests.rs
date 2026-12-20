@@ -6,6 +6,7 @@
 //! `<tmp>/repo/.loom/work` the `work_dir`, and `<tmp>/repo/.worktrees/<stage>`
 //! the stage worktree (`Stage::worktree` names it).
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -65,6 +66,7 @@ fn fixture() -> Fixture {
 
 fn request(unit: &str, brief_path: &Path, contents: &[u8], model: &str) -> StartRequest {
     StartRequest {
+        provider: Provider::Codex,
         unit_id: unit.to_string(),
         brief_path: brief_path.to_path_buf(),
         brief_sha256: sha256_hex(contents),
@@ -266,6 +268,7 @@ const GONE_PID: i32 = i32::MAX - 7;
 fn running_invocation_with_dead_supervisor(fx: &Fixture) -> PathBuf {
     let brief_path = fx.worktree.join("brief.md");
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: "unit-a".to_string(),

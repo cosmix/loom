@@ -61,7 +61,7 @@ pub fn require_jq() -> Result<()> {
 /// `grep`/`find` (Rule 8). Neither is a hard requirement: when one is missing,
 /// the `prefer-modern-tools` hook allows the legacy tool through with a
 /// warning rather than blocking the session, so this is notice, not
-/// enforcement — same posture as [`advisory_codex_lane_preflight`].
+/// enforcement — same posture as [`advisory_native_lane_preflight`].
 fn advisory_search_tools_preflight() {
     let mut missing: Vec<&str> = Vec::new();
     if which::which("rg").is_err() {
@@ -97,7 +97,7 @@ pub(super) fn format_search_tools_warning(missing: &[&str]) -> Option<String> {
 /// worktrees. Every stage worktree gets its own `target/`, so absent
 /// sccache each one recompiles every dependency from scratch before running
 /// a single test. Called from [`prepare_repo_for_run`] rather than
-/// alongside `advisory_codex_lane_preflight` at each `loom run` call site,
+/// alongside `advisory_native_lane_preflight` at each `loom run` call site,
 /// so both the foreground and background start paths get it for free
 /// without needing their own call.
 fn advisory_sccache_preflight() {
@@ -107,13 +107,18 @@ fn advisory_sccache_preflight() {
     );
 }
 
-/// Advisory Codex lane preflight — never aborts startup.
+/// Advisory native worker lane preflight (codex, then agy) — never aborts startup.
 ///
-/// When native workers are unavailable, warn once for all licensed stages.
-pub fn advisory_codex_lane_preflight(work_dir: &Path) {
+/// When a native worker lane is unavailable, warn once for the stages licensed for it.
+pub fn advisory_native_lane_preflight(work_dir: &Path) {
     let Ok(stages) = crate::fs::stage_store::list_all_stages(work_dir) else {
         return;
     };
+    advise_codex_lane(&stages);
+    advise_agy_lane(&stages);
+}
+
+fn advise_codex_lane(stages: &[crate::models::stage::Stage]) {
     let codex_stage_ids: Vec<&str> = stages
         .iter()
         .filter(|s| s.implementers.includes_codex())
@@ -127,9 +132,28 @@ pub fn advisory_codex_lane_preflight(work_dir: &Path) {
     }
 }
 
+fn advise_agy_lane(stages: &[crate::models::stage::Stage]) {
+    let agy_stage_ids: Vec<&str> = stages
+        .iter()
+        .filter(|s| s.implementers.includes_agy())
+        .map(|s| s.id.as_str())
+        .collect();
+    if agy_stage_ids.is_empty() {
+        return;
+    }
+    if let crate::agy::AgyLane::Unavailable(reason) = crate::agy::agy_lane() {
+        eprintln!("{}", agy_lane_advisory(&agy_stage_ids, &reason));
+    }
+}
+
 fn lane_advisory(stage_ids: &[&str], reason: &str) -> String {
     let ids = stage_ids.join(", ");
     format!("codex lane licensed for stage(s) {ids} but unavailable ({reason}) - terra- and sol-tier work will fall back to sonnet, and boilerplate and simple unit tests to haiku.")
+}
+
+fn agy_lane_advisory(stage_ids: &[&str], reason: &str) -> String {
+    let ids = stage_ids.join(", ");
+    format!("agy lane licensed for stage(s) {ids} but unavailable ({reason}) - agy-routed work will fall back to Claude subagents.")
 }
 
 /// Advisory source-graph preflight - never aborts startup.
@@ -228,7 +252,7 @@ pub fn check_for_uncommitted_changes(repo_root: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::lane_advisory;
+    use super::{agy_lane_advisory, lane_advisory};
 
     #[test]
     fn lane_advisory_names_stages_reason_and_fallback() {
@@ -236,6 +260,15 @@ mod tests {
         assert_eq!(
             lane_advisory(ids, "missing"),
             "codex lane licensed for stage(s) one, two but unavailable (missing) - terra- and sol-tier work will fall back to sonnet, and boilerplate and simple unit tests to haiku."
+        );
+    }
+
+    #[test]
+    fn agy_lane_advisory_names_stages_reason_and_fallback() {
+        let ids = &["one", "two"];
+        assert_eq!(
+            agy_lane_advisory(ids, "missing"),
+            "agy lane licensed for stage(s) one, two but unavailable (missing) - agy-routed work will fall back to Claude subagents."
         );
     }
 }

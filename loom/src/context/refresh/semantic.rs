@@ -21,7 +21,7 @@ use crate::fs::work_dir::WorkDir;
 /// Prefix for every advisory line about the source graph, on any surface.
 ///
 /// A NEW convention introduced here: this codebase has no shared advisory
-/// marker (`advisory_codex_lane_preflight` prints bare text,
+/// marker (`advisory_native_lane_preflight` prints bare text,
 /// `check_for_uncommitted_changes` uses a red "x", `foreground.rs` uses a
 /// literal "Warning: "). `loom knowledge sync` and
 /// `commands::run::checks::advisory_source_graph_preflight` share THIS one so
@@ -139,7 +139,7 @@ impl SemanticOutcome {
 /// Takes `project_root` directly rather than a knowledge root — the only
 /// thing [`try_reconcile_semantic`] actually needs, and what a caller with no
 /// knowledge tree (a source-graph-only checkout, see `retrieve.rs`'s
-/// `resolve_roots_optional` doc comment) has on hand. [`refresh`] itself only
+/// `resolve_roots_optional` doc comment) has on hand. `refresh` itself only
 /// ever has a knowledge root, so [`reconcile_semantic_best_effort_from_knowledge_root`]
 /// derives one and calls through.
 pub(crate) fn reconcile_semantic_best_effort(

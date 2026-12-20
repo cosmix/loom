@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::io::{CappedLog, PipeTransport};
+use super::io::{copy_stderr, CappedLog, PipeTransport};
 use crate::native_worker::protocol::frame::{FrameError, Transport};
 
 #[test]
@@ -80,4 +80,16 @@ fn send_after_the_reader_closed_is_an_error() {
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
     drop(provider);
     transport.close_input().join();
+}
+
+#[test]
+fn stderr_lines_carry_the_provider_prefix() {
+    for (prefix, expected) in [
+        ("codex", "codex: one\ncodex: two\n"),
+        ("agy", "agy: one\nagy: two\n"),
+    ] {
+        let mut out = Vec::new();
+        copy_stderr(io::Cursor::new(b"one\ntwo\n".to_vec()), &mut out, prefix);
+        assert_eq!(String::from_utf8(out).expect("utf8"), expected);
+    }
 }

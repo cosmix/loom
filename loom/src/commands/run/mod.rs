@@ -140,8 +140,8 @@ fn require_socket_path_fits(work_dir: &WorkDir) -> Result<()> {
 /// signing check (`signing_preflight`: with `commit.gpgsign` true, the daemon
 /// must sign unattended in its own environment); the docs root notice
 /// (`docs_root_notice`: the mismatch line, and a refusal when two loom
-/// trees exist); then the advisory codex
-/// lane. One function, so a refusal added here reaches `loom run` and
+/// trees exist); then the advisory native
+/// worker lanes. One function, so a refusal added here reaches `loom run` and
 /// `loom run --foreground` alike.
 fn run_startup_preflights(work_dir: &WorkDir, accept_unix_socket_risk: bool) -> Result<()> {
     confinement::require_confinement(work_dir, accept_unix_socket_risk)?;
@@ -157,7 +157,7 @@ fn run_startup_preflights(work_dir: &WorkDir, accept_unix_socket_risk: bool) -> 
     signing_preflight::require_signing(repo_root)?;
     // The docs root mismatch line, once per run; two loom trees refuse the run.
     crate::commands::docs::docs_root_notice(repo_root, false)?;
-    checks::advisory_codex_lane_preflight(work_dir.root());
+    checks::advisory_native_lane_preflight(work_dir.root());
     Ok(())
 }
 

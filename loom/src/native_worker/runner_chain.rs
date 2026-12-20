@@ -142,8 +142,9 @@ fn verdict(unit: &NativeUnitState, units: &[NativeUnitState]) -> Verdict {
     let mut ready = true;
     for predecessor in &unit.after {
         let named = format!(
-            "predecessor codex:{} ({})",
-            predecessor.unit_id, predecessor.invocation_id
+            "predecessor {} ({})",
+            predecessor.provider.selector(&predecessor.unit_id),
+            predecessor.invocation_id
         );
         let found = units
             .iter()

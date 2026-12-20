@@ -12,6 +12,10 @@ const WORKTREE: &str = "/repo/.worktrees/s";
 const START: &str = "loom subagents start --provider codex --unit-id parser-1 --brief /w/doc/brief.md --model gpt-6.1-terra --effort xhigh";
 const MESSAGE: &str = "loom subagents message --worker codex:parser-1 --invocation inv-0123456789abcdef0123456789abcdef --delivery steer --message-id m-1";
 const CANCEL: &str = "loom subagents cancel --worker codex:parser-1 --invocation inv-0123456789abcdef0123456789abcdef";
+const AGY_START: &str = "loom subagents start --provider agy --unit-id parser-1 --brief /w/doc/brief.md --model gemini-helium --effort high";
+const AGY_MESSAGE: &str = "loom subagents message --worker agy:parser-1 --invocation inv-0123456789abcdef0123456789abcdef --delivery steer --message-id m-1";
+const AGY_CANCEL: &str =
+    "loom subagents cancel --worker agy:parser-1 --invocation inv-0123456789abcdef0123456789abcdef";
 
 fn payload(command: &str) -> Value {
     json!({"tool_name": "Bash", "tool_input": {"command": command}})
@@ -60,6 +64,10 @@ fn pins_the_exact_spelling_and_preserves_flags() {
         format!("{CANCEL} --reason 'wrong brief'"),
         format!("{CANCEL} --reason '$(id)'"),
         "loom subagents start --effort high --brief '/w/doc/my brief.md' --model gpt-6.2-sol --unit-id u2 --provider codex".into(),
+        AGY_START.into(),
+        AGY_START.replacen("loom", TRUSTED, 1),
+        format!("{AGY_MESSAGE} --text 'keep going; use $HOME | x'"),
+        format!("{AGY_CANCEL} --reason 'wrong brief'"),
     ] {
         let expected = command.strip_prefix("loom").map_or_else(
             || command.clone(),
@@ -210,7 +218,14 @@ fn start_flag_cases() -> Vec<(String, &'static str)> {
             "flag --effort given twice",
         ),
         (format!("{START} --force yes"), "unknown flag --force"),
-        (START.replace("codex", "claude"), "--provider must be codex"),
+        (
+            START.replace("codex", "claude"),
+            "--provider must be codex or agy",
+        ),
+        (
+            START.replace("codex", "gemini"),
+            "--provider must be codex or agy",
+        ),
         (START.replace("parser-1", "-bad"), "only --flag value pairs"),
         (
             START.replace("parser-1", "parser.1"),
@@ -263,7 +278,11 @@ fn message_and_cancel_flag_cases() -> Vec<(String, &'static str)> {
         ),
         (
             cancel.replace("codex:", "other:"),
-            "--worker must be codex:<unit-id>",
+            "--worker must be codex:<unit-id> or agy:<unit-id>",
+        ),
+        (
+            cancel.replace("codex:", "gemini:"),
+            "--worker must be codex:<unit-id> or agy:<unit-id>",
         ),
         (
             text.replace("steer", "later"),
@@ -343,7 +362,7 @@ fn identity_failures_block_and_post_tool_payloads_allow() {
         panic!("expected subagent caller to block");
     };
     assert_eq!(block.rule, "not-pinned");
-    assert_eq!(block.message, " LOOM_CONTROL_ERROR: only the stage's main agent may start, message or cancel a native Codex worker");
+    assert_eq!(block.message, " LOOM_CONTROL_ERROR: only the stage's main agent may start, message or cancel a native worker");
 
     for key in ["tool_result", "tool_response"] {
         let mut input = payload(START);
@@ -481,7 +500,11 @@ fn entry_pins_main_agent_and_limits_updated_input() {
 #[test]
 fn guard_allows_repeated_after() {
     let eight: String = (0..8).map(|n| format!(" --after codex:u{n}")).collect();
-    for tail in [" --after codex:a --after codex:b", eight.as_str()] {
+    for tail in [
+        " --after codex:a --after codex:b",
+        " --after codex:a --after agy:b",
+        eight.as_str(),
+    ] {
         let command = format!("{START}{tail}");
         let verdict = evaluate(&command).unwrap();
         let Verdict::Pinned(pinned) = verdict else {
@@ -494,11 +517,12 @@ fn guard_allows_repeated_after() {
 #[test]
 fn guard_refuses_bad_after() {
     let nine: String = (0..9).map(|n| format!(" --after codex:u{n}")).collect();
-    let shape = "--after must be codex:<unit-id>";
+    let shape = "--after must be codex:<unit-id> or agy:<unit-id>";
     for (tail, reason) in [
         (" --after 'codex:a'", shape),
         (" --after claude:x", shape),
         (" --after codex:", shape),
+        (" --after gemini:x", shape),
         (
             " --after codex:a --after codex:a",
             "flag --after names codex:a twice",

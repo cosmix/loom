@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use super::protocol::wire::DEVELOPER_INSTRUCTIONS;
+
 pub const WORKER_PREAMBLE: &str = r#"=== LOOM CONTEXT (prepended automatically; your task follows the TASK marker) ===
 
 You are implementing one slice of a loom-orchestrated stage inside a git worktree. That
@@ -53,6 +55,15 @@ pub fn task_text(brief_path: &Path, brief: &str) -> String {
         WORKER_PREAMBLE,
         brief_path.display(),
         brief
+    )
+}
+
+/// The first prompt of an agy worker: ACP has no instruction slot, so the developer
+/// instructions Codex gets in `thread/start` go in front of the shared preamble and brief.
+pub fn agy_task_text(brief_path: &Path, brief: &str) -> String {
+    format!(
+        "{DEVELOPER_INSTRUCTIONS}\n\n{}",
+        task_text(brief_path, brief)
     )
 }
 

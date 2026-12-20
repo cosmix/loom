@@ -100,6 +100,14 @@ REORDERED=" --effort high --brief '/w/doc/my brief.md' --model gpt-6.2-sol --uni
 expect_allow allow_flags_in_any_order "loom subagents start$REORDERED" start "$REORDERED"
 expect_allow allow_single_quoted_substitution_is_inert "loom subagents cancel$CANCEL --reason '\$(id)'" \
 	cancel "$CANCEL --reason '\$(id)'"
+AGY_START=" --provider agy --unit-id parser-1 --brief /w/doc/brief.md --model gemini-helium --effort high"
+AGY_MSG=" --worker agy:parser-1 --invocation $INV --delivery steer --message-id m-1"
+AGY_CANCEL=" --worker agy:parser-1 --invocation $INV"
+expect_allow allow_agy_start "loom subagents start$AGY_START" start "$AGY_START"
+expect_allow allow_agy_message_text "loom subagents message$AGY_MSG --text 'keep going'" \
+	message "$AGY_MSG --text 'keep going'"
+expect_allow allow_agy_cancel_reason "loom subagents cancel$AGY_CANCEL --reason 'wrong brief'" \
+	cancel "$AGY_CANCEL --reason 'wrong brief'"
 
 ln -s "$STUB" "$TMP/bin/loom-link"
 LONG_TEXT=$(head -c 9000 /dev/zero | tr '\0' a)
@@ -138,6 +146,7 @@ expect_block block_duplicate_flag "$VALID --effort high"
 expect_block block_unknown_flag "$VALID --force yes"
 expect_block block_stage_flag_on_cancel "loom subagents cancel --stage build-api --worker codex:parser-1 --reason x"
 expect_block block_provider_not_codex "loom subagents start${START/codex/claude}"
+expect_block block_provider_not_codex_or_agy "loom subagents start${START/codex/gemini}"
 expect_block block_bad_unit_id "loom subagents start${START/parser-1/-bad}"
 expect_block block_relative_brief "loom subagents start${START/\/w\/doc\/brief.md/doc/brief.md}"
 expect_block block_dotdot_brief "loom subagents start${START/\/w\/doc\/brief.md//w/../etc/brief.md}"

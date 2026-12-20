@@ -46,6 +46,7 @@ pub(super) fn apply_worker_control(
             model,
             effort,
             after,
+            provider,
         } => apply_start(
             work_dir,
             &stage,
@@ -57,6 +58,7 @@ pub(super) fn apply_worker_control(
                 model,
                 effort,
                 after,
+                provider,
             },
         ),
         other => apply_running(work_dir, stage_id, record, other),
@@ -126,6 +128,7 @@ fn apply_running(
             message_id,
             delivery,
             text,
+            provider,
         } => accept_message(
             work_dir,
             stage_id,
@@ -135,12 +138,14 @@ fn apply_running(
                 message_id,
                 delivery,
                 text,
+                provider,
             },
         ),
         WorkerControlPayload::Cancel {
             unit_id,
             invocation_id,
             reason,
+            provider,
         } => accept_cancel(
             work_dir,
             stage_id,
@@ -148,6 +153,7 @@ fn apply_running(
                 unit_id,
                 invocation_id: Some(invocation_id),
                 reason,
+                provider,
             },
             &format!("lead:{}", record.id),
         ),

@@ -67,7 +67,7 @@ fn the_drain_applies_worker_control_for_the_stage_session_only() {
             RequestKind::WorkerControl,
             serde_json::json!({
                 "op": "cancel", "unit_id": "unit-a",
-                "invocation_id": invocation_id, "reason": "stop",
+                "invocation_id": invocation_id, "reason": "stop", "provider": "codex",
             }),
         );
         let report = run_pass(&mut fx.host(true), &fx.tick(Utc::now()));

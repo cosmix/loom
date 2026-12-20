@@ -1,5 +1,6 @@
 //! Contract tests for the native worker outcome mapping (common.md section 14).
 
+use crate::native_worker::model::Provider;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ fn state(
 ) -> NativeUnitState {
     NativeUnitState {
         manifest: NativeManifest {
+            provider: Provider::Codex,
             v: 1,
             stage_id: "native-consumers".to_string(),
             unit_id: "c1".to_string(),

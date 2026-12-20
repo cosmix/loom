@@ -2,6 +2,7 @@
 //! running worker, or one whose processes could not be proven stopped, refuses; a stage with no
 //! worker, or whose workers all finished and released ownership, passes.
 
+use crate::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -20,6 +21,7 @@ const RELEASED_INV: &str = "inv-fedcba9876543210fedcba9876543210";
 
 fn manifest(work: &Path, stage: &str, unit: &str, invocation: &str) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: stage.to_string(),
         unit_id: unit.to_string(),

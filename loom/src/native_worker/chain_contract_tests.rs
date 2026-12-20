@@ -7,6 +7,7 @@
 //! The runner fixture is copied from `runner_tests.rs` and the admission
 //! fixture from `ingress_contract_tests.rs`; both are private there.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -81,6 +82,7 @@ impl Fx {
 
     fn manifest(&self, unit: &str, created_at: DateTime<Utc>) -> NativeManifest {
         NativeManifest {
+            provider: Provider::Codex,
             v: 1,
             stage_id: STAGE.to_string(),
             unit_id: unit.to_string(),
@@ -129,6 +131,7 @@ impl Fx {
         log.append(NativeEvent::OwnershipReleased { by })
             .expect("release event");
         Predecessor {
+            provider: Provider::Codex,
             unit_id: unit.to_string(),
             invocation_id,
         }
@@ -286,12 +289,13 @@ impl Admission {
         let path = self.worktree.join("brief.md");
         fs::write(&path, BRIEF).expect("brief");
         StartRequest {
+            provider: Provider::Codex,
             unit_id: unit.to_string(),
             brief_path: path,
             brief_sha256: sha256_hex(BRIEF),
             model: MODEL.to_string(),
             effort: EFFORT.to_string(),
-            after: vec![after.to_string()],
+            after: vec![format!("codex:{after}")],
         }
     }
 

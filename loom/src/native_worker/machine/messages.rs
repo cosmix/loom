@@ -6,7 +6,7 @@ use super::super::model::{Delivery, MessageState, MAX_QUEUED_MESSAGES};
 use super::{wire, Action, ControlMessage, Machine, NativeEvent, Pending, State};
 
 #[derive(Default)]
-pub(super) struct MessageBook {
+pub(in crate::native_worker) struct MessageBook {
     seen: HashSet<String>,
     queued: Vec<(String, String)>,
     dispatching: Vec<Dispatch>,
@@ -25,15 +25,15 @@ enum Awaiting {
 }
 
 impl MessageBook {
-    pub(super) fn is_new(&mut self, id: &str) -> bool {
+    pub(in crate::native_worker) fn is_new(&mut self, id: &str) -> bool {
         self.seen.insert(id.to_owned())
     }
 
-    pub(super) fn has_queued(&self) -> bool {
+    pub(in crate::native_worker) fn has_queued(&self) -> bool {
         !self.queued.is_empty()
     }
 
-    pub(super) fn enqueue(&mut self, message: &ControlMessage) -> Action {
+    pub(in crate::native_worker) fn enqueue(&mut self, message: &ControlMessage) -> Action {
         if self.queued.len() >= MAX_QUEUED_MESSAGES {
             return message_action(
                 &message.message_id,
@@ -47,7 +47,7 @@ impl MessageBook {
         message_action(&message.message_id, MessageState::Queued, None, None)
     }
 
-    pub(super) fn begin_steer(&mut self, id: &str, turn_id: &str) -> Action {
+    pub(in crate::native_worker) fn begin_steer(&mut self, id: &str, turn_id: &str) -> Action {
         self.dispatching.push(Dispatch {
             message_id: id.to_owned(),
             turn_id: Some(turn_id.to_owned()),
@@ -56,7 +56,11 @@ impl MessageBook {
         message_action(id, MessageState::Dispatching, None, None)
     }
 
-    pub(super) fn steer_result(&mut self, id: &str, result: Result<(), String>) -> Vec<Action> {
+    pub(in crate::native_worker) fn steer_result(
+        &mut self,
+        id: &str,
+        result: Result<(), String>,
+    ) -> Vec<Action> {
         let Some(index) = self
             .dispatching
             .iter()
@@ -71,7 +75,7 @@ impl MessageBook {
         }]
     }
 
-    pub(super) fn dispatch_queued(&mut self) -> (Vec<String>, Vec<Action>) {
+    pub(in crate::native_worker) fn dispatch_queued(&mut self) -> (Vec<String>, Vec<Action>) {
         let mut texts = Vec::new();
         let mut actions = Vec::new();
         for (message_id, text) in self.queued.drain(..) {
@@ -91,7 +95,7 @@ impl MessageBook {
         (texts, actions)
     }
 
-    pub(super) fn delivered_for_turn(&mut self, turn_id: &str) -> Vec<Action> {
+    pub(in crate::native_worker) fn delivered_for_turn(&mut self, turn_id: &str) -> Vec<Action> {
         let mut actions = Vec::new();
         self.dispatching.retain(|dispatch| {
             if dispatch.awaiting == Awaiting::Steer {
@@ -108,7 +112,7 @@ impl MessageBook {
         actions
     }
 
-    pub(super) fn settle(&mut self) -> Vec<Action> {
+    pub(in crate::native_worker) fn settle(&mut self) -> Vec<Action> {
         let mut actions: Vec<Action> = self
             .dispatching
             .drain(..)
@@ -130,7 +134,7 @@ impl MessageBook {
     }
 }
 
-fn message_action(
+pub(in crate::native_worker) fn message_action(
     id: &str,
     state: MessageState,
     turn_id: Option<String>,

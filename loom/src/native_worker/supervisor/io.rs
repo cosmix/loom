@@ -2,7 +2,7 @@
 //! (reader and writer threads) and the stderr drain.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{ChildStderr, ChildStdin, ChildStdout};
@@ -210,43 +210,51 @@ fn write_loop<W: Write>(mut input: W, frames: Receiver<Value>) {
 }
 
 /// Starts the transport over a boundary's pipes, logging frames to
-/// `provider.log`, plus the stderr drain. Both are diagnostics: when either is
-/// unavailable the run goes on without it.
+/// `provider.log`, plus the stderr drain, whose lines carry `prefix` (the
+/// provider's name). Both are diagnostics: when either is unavailable the run
+/// goes on without it.
 pub fn start_pipes(
     dir: &Path,
     stdin: ChildStdin,
     stdout: ChildStdout,
     stderr: ChildStderr,
+    prefix: &'static str,
 ) -> io::Result<PipeTransport> {
     let log = CappedLog::open(dir)
         .map_err(|e| eprintln!("provider.log unavailable: {e}"))
         .ok();
     let mut transport = PipeTransport::start(stdout, stdin, log)?;
-    match drain_stderr(stderr) {
+    match drain_stderr(stderr, prefix) {
         Ok(handle) => transport.threads.push(handle),
         Err(e) => eprintln!("stderr drain unavailable: {e}"),
     }
     Ok(transport)
 }
 
-/// Copies provider stderr lines to this process's stderr, prefixed `codex: `,
-/// up to `STDERR_CAP` bytes; the rest is read and discarded so the provider
-/// never blocks on a full stderr pipe.
-fn drain_stderr<R: Read + Send + 'static>(stderr: R) -> io::Result<JoinHandle<()>> {
+/// Copies provider stderr lines to this process's stderr on a thread; see
+/// [`copy_stderr`].
+fn drain_stderr<R: Read + Send + 'static>(
+    stderr: R,
+    prefix: &'static str,
+) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("native-stderr".into())
-        .spawn(move || {
-            let mut reader = BufReader::new(stderr);
-            let mut line = Vec::new();
-            let mut copied = 0usize;
-            while let Ok(true) = read_bounded_line(&mut reader, &mut line, MAX_FRAME_BYTES) {
-                if copied >= STDERR_CAP {
-                    continue;
-                }
-                copied += line.len() + 1;
-                // eprintln! would panic once stderr fails; diagnostics may be lost instead.
-                let text = String::from_utf8_lossy(&line);
-                let _ = writeln!(io::stderr(), "codex: {text}");
-            }
-        })
+        .spawn(move || copy_stderr(BufReader::new(stderr), &mut io::stderr(), prefix))
+}
+
+/// Writes each line of `reader` to `out` as `"<prefix>: <line>"`, up to
+/// `STDERR_CAP` bytes; the rest is read and discarded so the provider never
+/// blocks on a full stderr pipe.
+pub(super) fn copy_stderr<R: BufRead, W: Write>(mut reader: R, out: &mut W, prefix: &str) {
+    let mut line = Vec::new();
+    let mut copied = 0usize;
+    while let Ok(true) = read_bounded_line(&mut reader, &mut line, MAX_FRAME_BYTES) {
+        if copied >= STDERR_CAP {
+            continue;
+        }
+        copied += line.len() + 1;
+        // eprintln! would panic once stderr fails; diagnostics may be lost instead.
+        let text = String::from_utf8_lossy(&line);
+        let _ = writeln!(out, "{prefix}: {text}");
+    }
 }

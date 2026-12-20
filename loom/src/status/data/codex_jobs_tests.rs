@@ -1,4 +1,5 @@
 use super::*;
+use crate::native_worker::model::Provider;
 use crate::native_worker::model::{NativeEvent, NativeManifest};
 use crate::native_worker::store::{create_invocation, EventLog};
 use chrono::TimeZone;
@@ -11,6 +12,7 @@ pub(in crate::status::data) fn seed(
     events: &[NativeEvent],
 ) {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "s1".into(),
         unit_id: unit.into(),

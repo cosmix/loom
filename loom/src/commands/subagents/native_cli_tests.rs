@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::{fs, io::Write, path::PathBuf};
 
 use super::{
@@ -129,6 +130,7 @@ impl Harness {
     /// A record of the unit queued behind `predecessor`.
     fn queued_record(&self, predecessor: &str) -> PathBuf {
         let after = [Predecessor {
+            provider: Provider::Codex,
             unit_id: predecessor.into(),
             invocation_id: PREDECESSOR_INV.into(),
         }];
@@ -136,6 +138,7 @@ impl Harness {
     }
     fn manifest(&self) -> NativeManifest {
         NativeManifest {
+            provider: Provider::Codex,
             v: 1,
             stage_id: "stage-a".into(),
             unit_id: "unit".into(),
@@ -263,7 +266,7 @@ fn start_after_refusals_exit_3() {
     for (after, text) in [
         (
             vec!["claude:a".into()],
-            "--after must be codex:<unit-id>, got 'claude:a'",
+            "--after must be codex:<unit-id> or agy:<unit-id>, got 'claude:a'",
         ),
         (nine, "at most 8 --after predecessors may be named"),
         (
@@ -284,7 +287,7 @@ fn start_after_refusals_exit_3() {
 }
 
 #[test]
-fn start_payload_carries_after_unit_ids() {
+fn start_payload_carries_after_selectors() {
     let mut h = Harness::new();
     let mut args = h.start_args();
     args.after = vec!["codex:b".into(), "codex:a".into()];
@@ -292,7 +295,7 @@ fn start_payload_carries_after_unit_ids() {
     let WorkerControlPayload::Start { after, .. } = h.payload() else {
         panic!("expected a start payload");
     };
-    assert_eq!(after, ["b", "a"]);
+    assert_eq!(after, ["codex:b", "codex:a"]);
 }
 
 #[test]
@@ -370,3 +373,101 @@ mod parse_tests;
 mod release_tests;
 #[path = "native_cli_view_tests.rs"]
 mod view_tests;
+
+fn agy_args(h: &Harness, model: &str, effort: &str) -> StartArgs {
+    StartArgs {
+        provider: "agy".into(),
+        model: model.into(),
+        effort: effort.into(),
+        ..h.start_args()
+    }
+}
+
+#[test]
+fn agy_start_payload_carries_provider_model_and_effort() {
+    for (model, effort) in [
+        ("gemini-helium", "high"),
+        ("gemini-4-neon", "medium"),
+        ("gemini-4-carbon", "low"),
+    ] {
+        let mut h = Harness::new();
+        let args = agy_args(&h, model, effort);
+        assert_eq!(h.run(SubagentsCommand::Start(args)), 0);
+        let WorkerControlPayload::Start {
+            provider,
+            model: sent_model,
+            effort: sent_effort,
+            ..
+        } = h.payload()
+        else {
+            panic!("expected a start payload");
+        };
+        assert_eq!(provider, Provider::Agy);
+        assert_eq!((sent_model.as_str(), sent_effort.as_str()), (model, effort));
+    }
+}
+
+#[test]
+fn agy_start_refuses_bad_pairs() {
+    for (provider, model, effort, text) in [
+        (
+            "agy",
+            "gemini-nova",
+            "high",
+            "unknown agy model 'gemini-nova'",
+        ),
+        (
+            "agy",
+            "gemini-4-carbon",
+            "xhigh",
+            "unknown --effort 'xhigh'",
+        ),
+        (
+            "agy",
+            "gpt-6.2-sol",
+            "high",
+            "unknown agy model 'gpt-6.2-sol'",
+        ),
+        (
+            "codex",
+            "gemini-helium",
+            "high",
+            "unknown --model 'gemini-helium'",
+        ),
+    ] {
+        let mut h = Harness::new();
+        let mut args = agy_args(&h, model, effort);
+        args.provider = provider.into();
+        assert_eq!(h.run(SubagentsCommand::Start(args)), EXIT_REFUSED);
+        h.refused(text);
+    }
+}
+
+#[test]
+fn cross_provider_after_is_forwarded_verbatim() {
+    let mut h = Harness::new();
+    let mut args = agy_args(&h, "gemini-helium", "high");
+    args.after = vec!["codex:a".into(), "agy:b".into()];
+    assert_eq!(h.run(SubagentsCommand::Start(args)), 0);
+    let WorkerControlPayload::Start { after, .. } = h.payload() else {
+        panic!("expected a start payload");
+    };
+    assert_eq!(after, ["codex:a", "agy:b"]);
+
+    for (after, text) in [
+        (
+            vec!["agy:unit".to_string()],
+            "--after agy:unit names the unit being started",
+        ),
+        (
+            vec!["agy:a".into(), "agy:a".into()],
+            "--after agy:a is given twice",
+        ),
+    ] {
+        let mut h = Harness::new();
+        let mut args = agy_args(&h, "gemini-helium", "high");
+        args.after = after;
+        assert_eq!(h.run(SubagentsCommand::Start(args)), EXIT_REFUSED);
+        h.refused(text);
+    }
+}

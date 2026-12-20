@@ -1,4 +1,5 @@
 use super::*;
+use crate::native_worker::model::Provider;
 use crate::native_worker::model::{NativeEvent, NativeManifest, NATIVE_DEADLINE_SECS};
 use crate::native_worker::store::{self, EventLog};
 use chrono::{Duration, TimeZone};
@@ -6,7 +7,12 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 fn seed(work: &Path, unit: &str, serial: u8) -> PathBuf {
+    seed_as(work, unit, serial, Provider::Codex)
+}
+
+fn seed_as(work: &Path, unit: &str, serial: u8, provider: Provider) -> PathBuf {
     let manifest = NativeManifest {
+        provider,
         v: 1,
         stage_id: "stage-a".into(),
         unit_id: unit.into(),
@@ -192,4 +198,16 @@ fn incomplete_report_is_marked_and_held_terminal_is_not_harvestable() {
         row.final_report.as_deref(),
         Some("partial\n[incomplete: the worker ended without a final answer]")
     );
+}
+
+#[test]
+fn an_agy_unit_renders_its_own_selector_and_agent_type() {
+    let work = TempDir::new().unwrap();
+    let dir = seed_as(work.path(), "u1", 1, Provider::Agy);
+    append(&dir, vec![terminal(Outcome::Succeeded, "done"), released()]);
+
+    let summaries = summaries_for_stage(work.path(), "stage-a", Utc::now());
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].agent_id, "agy:u1");
+    assert_eq!(summaries[0].agent_type.as_deref(), Some("native-agy"));
 }

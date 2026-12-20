@@ -17,7 +17,7 @@ fn resolve_returns_the_registered_pending_once() {
 
 #[test]
 fn resolve_unknown_id_is_none() {
-    assert_eq!(Correlator::new().resolve(100), None);
+    assert_eq!(Correlator::<Pending>::new().resolve(100), None);
 }
 
 #[test]

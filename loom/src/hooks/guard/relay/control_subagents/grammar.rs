@@ -161,14 +161,22 @@ fn is_identifier(value: &str, punctuation: &[u8]) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || punctuation.contains(&byte))
 }
 
-fn is_codex_worker(value: &str) -> bool {
-    value
-        .strip_prefix("codex:")
-        .is_some_and(|unit| is_identifier(unit, b"_-"))
+/// A native worker selector: `codex:<unit-id>` or `agy:<unit-id>`.
+fn is_native_worker(value: &str) -> bool {
+    ["codex:", "agy:"].iter().any(|prefix| {
+        value
+            .strip_prefix(prefix)
+            .is_some_and(|unit| is_identifier(unit, b"_-"))
+    })
 }
 
 fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
-    need_word(flags, "--worker", "codex:<unit-id>", is_codex_worker)?;
+    need_word(
+        flags,
+        "--worker",
+        "codex:<unit-id> or agy:<unit-id>",
+        is_native_worker,
+    )?;
     need_word(
         flags,
         "--invocation",
@@ -182,7 +190,9 @@ fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
 }
 
 fn validate_start(flags: &Flags<'_>) -> Result<(), String> {
-    need_word(flags, "--provider", "codex", |value| value == "codex")?;
+    need_word(flags, "--provider", "codex or agy", |value| {
+        matches!(value, "codex" | "agy")
+    })?;
     need_word(
         flags,
         "--unit-id",
@@ -198,7 +208,8 @@ fn validate_start(flags: &Flags<'_>) -> Result<(), String> {
     })
 }
 
-/// Zero to [`MAX_PREDECESSORS`] unquoted `codex:<unit-id>` values, no value twice.
+/// Zero to [`MAX_PREDECESSORS`] unquoted `codex:<unit-id>` or `agy:<unit-id>` values, no value
+/// twice; the providers may be mixed.
 fn validate_after(after: &[Value<'_>]) -> Result<(), String> {
     if after.len() > MAX_PREDECESSORS {
         return Err(format!(
@@ -207,8 +218,8 @@ fn validate_after(after: &[Value<'_>]) -> Result<(), String> {
     }
     let mut seen = HashSet::new();
     for value in after {
-        if value.quoted || !is_codex_worker(value.text) {
-            return Err("--after must be codex:<unit-id>".into());
+        if value.quoted || !is_native_worker(value.text) {
+            return Err("--after must be codex:<unit-id> or agy:<unit-id>".into());
         }
         if !seen.insert(value.text) {
             return Err(format!("flag --after names {} twice", value.text));

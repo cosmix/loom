@@ -24,6 +24,7 @@ fn test_roundtrip_preserves_reason() {
             },
         )],
         codex_lane_unavailable: Some("codex CLI not found".to_string()),
+        agy_lane_unavailable: None,
     };
 
     write(temp.path(), &report);
@@ -141,6 +142,25 @@ fn test_unavailable_codex_lane_alerts_only_while_the_daemon_runs() {
     assert!(live[0]
         .text
         .starts_with("Codex lane unavailable: native worker boundary is unqualified"));
+    assert!(alerts(temp.path(), false).is_empty());
+}
+
+#[test]
+fn test_unavailable_agy_lane_alerts_on_its_own_line() {
+    let temp = TempDir::new().unwrap();
+    let report = SchedulingReport {
+        agy_lane_unavailable: Some("agy CLI not found".to_string()),
+        ..SchedulingReport::default()
+    };
+    write(temp.path(), &report);
+
+    let live = alerts(temp.path(), true);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].severity, Severity::Warning);
+    assert_eq!(
+        live[0].text,
+        "Agy lane unavailable: agy CLI not found — stages listing agy run on Claude"
+    );
     assert!(alerts(temp.path(), false).is_empty());
 }
 

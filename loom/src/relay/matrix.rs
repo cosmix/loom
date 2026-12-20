@@ -33,7 +33,7 @@ pub enum MatrixVerdict {
 /// `file-dispute` (DESIGN D15) disputes a plan v2 stage's findings, contract,
 /// integrity events or failing impact tests; only a `Stage` session may relay
 /// it.
-/// `subagents:control` starts, messages and cancels a native Codex worker;
+/// `subagents:control` starts, messages and cancels a native worker;
 /// only a `Stage` session may relay it.
 ///
 /// `commit` hands the daemon a session's staged index to commit. The three

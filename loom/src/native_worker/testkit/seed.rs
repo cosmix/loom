@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -7,6 +8,7 @@ use crate::native_worker::store::{create_invocation, EventLog};
 
 pub(crate) fn seed_invocation(work: &Path, stage: &str, started: bool) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: stage.into(),
         unit_id: "unit-1".into(),

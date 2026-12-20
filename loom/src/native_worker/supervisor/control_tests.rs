@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Duration, Utc};
@@ -11,6 +12,7 @@ fn record() -> (TempDir, PathBuf) {
     let work = tempfile::tempdir().unwrap();
     let brief = b"brief";
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "stage".into(),
         unit_id: "unit".into(),

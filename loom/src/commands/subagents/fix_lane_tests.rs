@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::refusal;
+use crate::native_worker::model::Provider;
 use crate::relay::emit::RelayContext;
 use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 
@@ -41,7 +42,7 @@ fn record_round(work: &Path, scope: Option<Vec<String>>, malformed: Option<Strin
 }
 
 fn refusal_for(work: &Path) -> Option<String> {
-    refusal(&context(Some(work))).unwrap()
+    refusal(&context(Some(work)), Provider::Codex).unwrap()
 }
 
 #[test]
@@ -80,7 +81,7 @@ fn a_malformed_round_admits() {
 
 #[test]
 fn a_context_without_a_work_dir_admits() {
-    assert_eq!(refusal(&context(None)).unwrap(), None);
+    assert_eq!(refusal(&context(None), Provider::Codex).unwrap(), None);
 }
 
 #[test]
@@ -95,7 +96,20 @@ fn an_unreadable_round_store_is_an_error() {
     assert_eq!(rounds.len(), 1, "{rounds:?}");
     fs::write(&rounds[0], "not json").unwrap();
 
-    let error = refusal(&context(Some(work.path()))).unwrap_err();
+    let error = refusal(&context(Some(work.path())), Provider::Codex).unwrap_err();
 
     assert!(format!("{error:#}").contains("'s1'"), "{error:#}");
+}
+
+#[test]
+fn the_refusal_names_the_provider_of_the_start() {
+    let work = TempDir::new().unwrap();
+    record_round(work.path(), None, None);
+
+    let text = refusal(&context(Some(work.path())), Provider::Agy)
+        .unwrap()
+        .expect("a full round refuses");
+    assert!(text.contains("so a start on agy would be a fix"), "{text}");
+    assert!(text.ends_with("never back to agy"), "{text}");
+    assert!(!text.contains("codex"), "{text}");
 }

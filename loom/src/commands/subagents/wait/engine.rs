@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::subagent_lifecycle::WorkerOutcome;
 
 use super::lease::{deadline_state, BootClock, DeadlineState};
-use super::model::{BootDeadline, BoundWorker, TerminalOutcome, WaitIdentity, WorkerKind};
+use super::model::{BootDeadline, BoundWorker, TerminalOutcome, WaitIdentity};
 use super::stall;
 
 /// Default interval between fresh lifecycle evidence reads.
@@ -199,11 +199,7 @@ fn named_workers(
 }
 
 pub(super) fn worker_name(worker: &BoundWorker) -> String {
-    let kind = match worker.worker.kind {
-        WorkerKind::Claude => "claude",
-        WorkerKind::Codex => "codex",
-    };
-    format!("{kind}:{}", worker.worker.id)
+    format!("{}:{}", worker.worker.kind.as_str(), worker.worker.id)
 }
 
 fn result(outcome: TerminalOutcome, detail: impl Into<String>, polls: u64) -> EngineResult {

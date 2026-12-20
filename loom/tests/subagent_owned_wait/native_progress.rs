@@ -1,6 +1,7 @@
 use super::support::{assert_exit, Fixture, UNIT_ID};
 use chrono::Utc;
 use loom::native_worker::ids::NATIVE_DEADLINE_SECS;
+use loom::native_worker::model::Provider;
 use loom::native_worker::model::{NativeEvent, NativeManifest};
 use loom::native_worker::store::{create_invocation, EventLog};
 use loom::utils::sha256_hex;
@@ -13,6 +14,7 @@ impl Fixture {
     /// then append `events` after the admission record.
     pub(super) fn seed_native_worker(&self, events: &[NativeEvent]) {
         let manifest = NativeManifest {
+            provider: Provider::Codex,
             v: 1,
             stage_id: super::support::STAGE.into(),
             unit_id: UNIT_ID.into(),

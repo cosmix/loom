@@ -8,10 +8,14 @@ use anyhow::{bail, Context, Result};
 
 use super::native_args::{parse_worker, refuse, MessageArgs, StartArgs};
 use crate::{
+    agy::{agy_efforts, resolve_agy_model, AGY_MODELS},
     codex::{resolve_codex_model, CODEX_EFFORTS},
-    native_worker::ids::{
-        validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
-        MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
+    native_worker::{
+        ids::{
+            validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
+            MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
+        },
+        model::Provider,
     },
     relay::{
         emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink},
@@ -49,10 +53,14 @@ pub(super) fn start_in(
         Ok(context) => context,
         Err(reason) => return Ok(refuse(err, "start", &reason)),
     };
-    if let Some(reason) = super::fix_lane::refusal(context)? {
+    let provider = match args.provider.parse::<Provider>() {
+        Ok(provider) => provider,
+        Err(error) => return Ok(refuse(err, "start", &error)),
+    };
+    if let Some(reason) = super::fix_lane::refusal(context, provider)? {
         return Ok(refuse(err, "start", &reason));
     }
-    let payload = match start_payload(args) {
+    let payload = match start_payload(args, provider) {
         Ok(payload) => payload,
         Err(error) => return Ok(refuse(err, "start", &format!("{error:#}"))),
     };
@@ -66,15 +74,40 @@ pub(super) fn start_in(
     )
 }
 
-fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
+/// The model id and effort the provider accepts, or the reason it refuses them.
+fn resolve_model(provider: Provider, model: &str, effort: &str) -> Result<String> {
+    match provider {
+        Provider::Codex => {
+            let Some(model) = resolve_codex_model(model) else {
+                bail!("unknown --model '{model}'");
+            };
+            if !CODEX_EFFORTS.contains(&effort) {
+                bail!("unknown --effort '{effort}'");
+            }
+            Ok(model.to_owned())
+        }
+        Provider::Agy => {
+            let Some(family) = resolve_agy_model(model) else {
+                bail!(
+                    "unknown agy model '{model}'; use one of {}",
+                    AGY_MODELS.join(", ")
+                );
+            };
+            if !agy_efforts(family).contains(&effort) {
+                bail!(
+                    "unknown --effort '{effort}' for {family}; use one of {}",
+                    agy_efforts(family).join(", ")
+                );
+            }
+            Ok(family.to_owned())
+        }
+    }
+}
+
+fn start_payload(args: StartArgs, provider: Provider) -> Result<WorkerControlPayload> {
     validate_unit_id(&args.unit).context("invalid --unit-id")?;
     let after = predecessor_units(&args.after, &args.unit)?;
-    let Some(model) = resolve_codex_model(&args.model) else {
-        bail!("unknown --model '{}'", args.model);
-    };
-    if !CODEX_EFFORTS.contains(&args.effort.as_str()) {
-        bail!("unknown --effort '{}'", args.effort);
-    }
+    let model = resolve_model(provider, &args.model, &args.effort)?;
     if !args.brief.is_absolute() {
         bail!("--brief must be an absolute path");
     }
@@ -90,32 +123,34 @@ fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
         unit_id: args.unit,
         brief_path: args.brief,
         brief_sha256: sha256_hex(text.as_bytes()),
-        model: model.to_owned(),
+        model,
         effort: args.effort,
         after,
+        provider,
     })
 }
 
-/// The bare unit ids named by `--after`, in the order given. Only what the arguments alone
-/// decide is refused here; the daemon judges each predecessor against the stage's records.
+/// The selectors named by `--after`, forwarded verbatim in the order given. Only what the
+/// arguments alone decide is refused here; the daemon judges each predecessor against the
+/// stage's records, including whether its prefix names the unit's provider.
 fn predecessor_units(values: &[String], unit: &str) -> Result<Vec<String>> {
     if values.len() > MAX_PREDECESSORS {
         bail!("at most {MAX_PREDECESSORS} --after predecessors may be named");
     }
-    let mut units = Vec::with_capacity(values.len());
+    let mut selectors: Vec<String> = Vec::with_capacity(values.len());
     for value in values {
-        let Ok(predecessor) = parse_worker(value) else {
-            bail!("--after must be codex:<unit-id>, got '{value}'");
+        let Ok((_, predecessor)) = parse_worker(value) else {
+            bail!("--after must be codex:<unit-id> or agy:<unit-id>, got '{value}'");
         };
-        if units.contains(&predecessor) {
+        if selectors.contains(value) {
             bail!("--after {value} is given twice");
         }
         if predecessor == unit {
             bail!("--after {value} names the unit being started");
         }
-        units.push(predecessor);
+        selectors.push(value.clone());
     }
-    Ok(units)
+    Ok(selectors)
 }
 
 pub(super) fn relay_context<'a>(
@@ -202,7 +237,7 @@ pub(super) fn message_in(
 }
 
 fn message_payload(args: MessageArgs) -> Result<WorkerControlPayload> {
-    let unit_id = parse_worker(&args.worker).map_err(anyhow::Error::msg)?;
+    let (provider, unit_id) = parse_worker(&args.worker).map_err(anyhow::Error::msg)?;
     validate_invocation_id(&args.invocation).context("invalid --invocation")?;
     validate_message_id(&args.message_id).context("invalid --message-id")?;
     let text = match (args.text, args.file) {
@@ -221,6 +256,7 @@ fn message_payload(args: MessageArgs) -> Result<WorkerControlPayload> {
         message_id: args.message_id,
         delivery: args.delivery.into(),
         text,
+        provider,
     })
 }
 
@@ -262,7 +298,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let brief = dir.path().join("brief.md");
         std::fs::write(&brief, "brief").unwrap();
-        match start_payload(args(brief, model))? {
+        match start_payload(args(brief, model), Provider::Codex)? {
             WorkerControlPayload::Start { model, .. } => Ok(model),
             other => panic!("not a start payload: {other:?}"),
         }

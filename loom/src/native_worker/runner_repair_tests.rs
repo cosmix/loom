@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -94,6 +95,7 @@ fn a_corrupt_middle_line_is_refused_not_truncated() {
 
 fn old_manifest(work: &Path, unit: &str) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: OLD_STAGE.to_string(),
         unit_id: unit.to_string(),
@@ -127,6 +129,7 @@ fn old_queued_behind_success(work: &Path) -> PathBuf {
     log.append(NativeEvent::OwnershipReleased { by })
         .expect("release");
     let after = [Predecessor {
+        provider: Provider::Codex,
         unit_id: "unit-a".to_string(),
         invocation_id: pred_id,
     }];

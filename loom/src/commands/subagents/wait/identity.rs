@@ -48,7 +48,7 @@ pub fn resolve(
     for spec in specs {
         bound.push(match spec.kind {
             WorkerKind::Claude => bind_claude(scope, spec, &parent, &starts)?,
-            WorkerKind::Codex => native::bind(scope, spec)?,
+            WorkerKind::Codex | WorkerKind::Agy => native::bind(scope, spec)?,
         });
     }
     Ok(WaitIdentity {
@@ -64,7 +64,7 @@ pub fn resolve(
 pub fn parse_worker_set(workers: &[String]) -> Result<Vec<WorkerSpec>> {
     ensure!(
         !workers.is_empty(),
-        "watch now requires --worker claude:<agent-id> or --worker codex:<unit-id>"
+        "watch now requires --worker claude:<agent-id>, --worker codex:<unit-id> or --worker agy:<unit-id>"
     );
     let mut specs = BTreeSet::new();
     let mut ids = HashSet::new();
@@ -173,7 +173,7 @@ fn common_parent(
     if claude.peek().is_none() {
         ensure!(
             requested.is_none(),
-            "--session names a Claude parent, but every worker is a native Codex worker"
+            "--session names a Claude parent, but every worker is a native worker"
         );
         return Ok(scope.loom_session_id.clone());
     }

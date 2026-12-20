@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// A single agent lane a stage may delegate implementation work to.
 ///
-/// Serialized as kebab-case in YAML (`claude`, `codex`). A closed enum rather
+/// Serialized as kebab-case in YAML (`claude`, `codex`, `agy`). A closed enum rather
 /// than a validated string: serde rejects unknown variants on its own, and the
 /// closed set gives compile-time exhaustiveness at every match site.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,8 @@ pub enum Implementer {
     Claude,
     /// Native Codex workers launched with `loom subagents start --provider codex`.
     Codex,
+    /// Native agy workers launched with `loom subagents start --provider agy`.
+    Agy,
 }
 
 impl std::fmt::Display for Implementer {
@@ -25,6 +27,7 @@ impl std::fmt::Display for Implementer {
         let s = match self {
             Implementer::Claude => "claude",
             Implementer::Codex => "codex",
+            Implementer::Agy => "agy",
         };
         write!(f, "{s}")
     }
@@ -79,6 +82,11 @@ impl Implementers {
         self.0.contains(&Implementer::Codex)
     }
 
+    /// Whether the agy lane is licensed for this stage.
+    pub fn includes_agy(&self) -> bool {
+        self.0.contains(&Implementer::Agy)
+    }
+
     /// Whether the Claude subagent lane is licensed for this stage.
     pub fn includes_claude(&self) -> bool {
         self.0.contains(&Implementer::Claude)
@@ -108,5 +116,23 @@ impl std::fmt::Display for Implementers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let rendered: Vec<String> = self.0.iter().map(|l| l.to_string()).collect();
         write!(f, "{}", rendered.join(", "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agy_lane_parses_from_yaml() {
+        let lanes: Implementers = crate::yaml::from_str(r#"["agy", "claude"]"#).unwrap();
+        assert!(lanes.includes_agy());
+        assert!(!lanes.includes_codex());
+        assert_eq!(lanes.first_listed(), Implementer::Agy);
+    }
+
+    #[test]
+    fn agy_lane_displays_as_agy() {
+        assert_eq!(Implementer::Agy.to_string(), "agy");
     }
 }

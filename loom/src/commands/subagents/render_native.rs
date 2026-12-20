@@ -43,9 +43,9 @@ fn summaries_for_stage(
 fn summary_for(work_dir: &Path, worker: &NativeUnitState, now: DateTime<Utc>) -> SubagentSummary {
     let idle = (now - worker.last_progress_at).num_seconds().max(0);
     let mut summary = empty(
-        format!("codex:{}", worker.manifest.unit_id),
+        worker.manifest.provider.selector(&worker.manifest.unit_id),
         idle,
-        Some("native-codex".into()),
+        Some(format!("native-{}", worker.manifest.provider)),
     );
     summary.model = Some(format!("{} (requested)", worker.manifest.model));
     if worker.ownership == Ownership::Unverified {
@@ -110,8 +110,8 @@ fn report_for(work_dir: &Path, worker: &NativeUnitState) -> Option<String> {
         append_line(
             &mut text,
             &format!(
-                "[report truncated at {REPORT_DEFAULT_BYTES} bytes; run 'loom subagents result --worker codex:{} --full']",
-                worker.manifest.unit_id
+                "[report truncated at {REPORT_DEFAULT_BYTES} bytes; run 'loom subagents result --worker {} --full']",
+                worker.manifest.provider.selector(&worker.manifest.unit_id)
             ),
         );
     }

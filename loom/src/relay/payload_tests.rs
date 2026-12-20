@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::fs::memory::MemoryEntryType;
+use crate::native_worker::model::Provider;
 use crate::verify::criteria::CachePolicy;
 
 fn stage_request_json(request: &str) -> Value {
@@ -273,6 +274,7 @@ fn a_bypass_policy_round_trips_and_a_legacy_key_is_refused() {
 #[test]
 fn start_without_after_serializes_as_before() {
     let start = |after: Vec<String>| WorkerControlPayload::Start {
+        provider: Provider::Codex,
         unit_id: "unit-b".into(),
         brief_path: "/w/brief.md".into(),
         brief_sha256: "0".repeat(64),
@@ -284,9 +286,57 @@ fn start_without_after_serializes_as_before() {
     assert!(plain.get("after").is_none(), "{plain}");
     let decoded: WorkerControlPayload = serde_json::from_value(plain).expect("decode");
     assert_eq!(decoded, start(Vec::new()));
-    let chained = start(vec!["unit-a".into()]);
+    let chained = start(vec!["codex:unit-a".into()]);
     let json = serde_json::to_value(&chained).expect("serialize");
-    assert_eq!(json["after"], serde_json::json!(["unit-a"]));
+    assert_eq!(json["after"], serde_json::json!(["codex:unit-a"]));
     let decoded: WorkerControlPayload = serde_json::from_value(json).expect("decode");
     assert_eq!(decoded, chained);
+}
+
+#[test]
+fn message_and_cancel_require_a_provider() {
+    let message = serde_json::json!({
+        "op": "message", "unit_id": "u1", "invocation_id": "inv-1",
+        "message_id": "msg-1", "delivery": "steer", "text": "go"
+    });
+    assert!(serde_json::from_value::<WorkerControlPayload>(message).is_err());
+    let cancel = serde_json::json!({
+        "op": "cancel", "unit_id": "u1", "invocation_id": "inv-1", "reason": "stop"
+    });
+    assert!(serde_json::from_value::<WorkerControlPayload>(cancel).is_err());
+}
+
+#[test]
+fn provider_round_trips_on_every_op() {
+    let payloads = [
+        WorkerControlPayload::Start {
+            provider: Provider::Agy,
+            unit_id: "u1".into(),
+            brief_path: "/w/brief.md".into(),
+            brief_sha256: "0".repeat(64),
+            model: "gemini-helium".into(),
+            effort: "high".into(),
+            after: Vec::new(),
+        },
+        WorkerControlPayload::Message {
+            provider: Provider::Agy,
+            unit_id: "u1".into(),
+            invocation_id: "inv-1".into(),
+            message_id: "msg-1".into(),
+            delivery: Delivery::Steer,
+            text: "go".into(),
+        },
+        WorkerControlPayload::Cancel {
+            provider: Provider::Agy,
+            unit_id: "u1".into(),
+            invocation_id: "inv-1".into(),
+            reason: "stop".into(),
+        },
+    ];
+    for payload in payloads {
+        let json = serde_json::to_value(&payload).expect("serialize");
+        assert_eq!(json["provider"], "agy", "{json}");
+        let decoded: WorkerControlPayload = serde_json::from_value(json).expect("decode");
+        assert_eq!(decoded, payload);
+    }
 }

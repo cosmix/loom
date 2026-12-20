@@ -1,5 +1,6 @@
 use super::super::model::{Delivery, Outcome, NATIVE_DEADLINE_SECS, SETTLEMENT_TEXT_BYTES};
 use super::*;
+use crate::native_worker::model::Provider;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use tempfile::TempDir;
 
@@ -8,6 +9,7 @@ const BRIEF: &[u8] = b"worker brief\n";
 
 fn manifest(unit: &str, inv: &str, brief: &[u8]) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "native-core".into(),
         unit_id: unit.into(),
@@ -384,6 +386,7 @@ fn read_messages_rejects_malformed_json_and_mismatched_id() {
 fn queued_invocation_is_published_with_its_predecessors() {
     let work = TempDir::new().unwrap();
     let after = vec![super::super::model::Predecessor {
+        provider: Provider::Codex,
         unit_id: "unit-a".into(),
         invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
     }];
@@ -409,4 +412,40 @@ fn queued_invocation_is_published_with_its_predecessors() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names, vec![std::ffi::OsString::from(INV)]);
+}
+
+#[test]
+fn codex_record_files_carry_no_provider_key() {
+    let work = TempDir::new().unwrap();
+    let after = vec![Predecessor {
+        provider: Provider::Codex,
+        unit_id: "unit-a".into(),
+        invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
+    }];
+    let dir = create_queued_invocation(work.path(), &manifest("unit-b", INV, BRIEF), BRIEF, &after)
+        .unwrap();
+    for file in ["manifest.json", "events.jsonl"] {
+        let text = fs::read_to_string(dir.join(file)).unwrap();
+        assert!(!text.contains("provider"), "{file}: {text}");
+    }
+}
+
+#[test]
+fn agy_record_files_carry_the_provider_key() {
+    let work = TempDir::new().unwrap();
+    let after = vec![Predecessor {
+        provider: Provider::Agy,
+        unit_id: "unit-a".into(),
+        invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
+    }];
+    let mut agy = manifest("unit-b", INV, BRIEF);
+    agy.provider = Provider::Agy;
+    agy.model = "gemini-helium".into();
+    agy.effort = "high".into();
+    let dir = create_queued_invocation(work.path(), &agy, BRIEF, &after).unwrap();
+    for file in ["manifest.json", "events.jsonl"] {
+        let text = fs::read_to_string(dir.join(file)).unwrap();
+        assert!(text.contains("\"provider\""), "{file}: {text}");
+    }
+    assert_eq!(read_manifest(&dir).unwrap().provider, Provider::Agy);
 }
