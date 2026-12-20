@@ -167,7 +167,7 @@ export async function openSpine(page) {
   // The spine joins the page when the project frame arrives, after the page's own load settles.
   const arrived = await nav
     .first()
-    .waitFor({ timeout: 5_000 })
+    .waitFor({ timeout: STEP_TIMEOUT_MS })
     .then(
       () => true,
       () => false,

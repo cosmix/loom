@@ -72,10 +72,10 @@ it("Mark all seen stops reading once the stored text passes the total cap", asyn
   const { store } = await markAllWith(40);
 
   await waitFor(() => expect(store.get(checkpointAtom)?.commit).toBe("c2"));
-  await waitFor(() => expect(stats.total).toBeGreaterThan(0));
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await waitFor(() => expect(stats.total).toBeGreaterThan(10));
+  // Reads in flight when the cap is crossed still finish; the count then holds below the 40 queued.
+  await waitFor(() => expect(stats.inFlight).toBe(0));
 
-  expect(stats.total).toBeGreaterThan(10);
   expect(stats.total).toBeLessThan(20);
 });
 

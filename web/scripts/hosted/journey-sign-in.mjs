@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { STEP_TIMEOUT_MS } from "../plan-journeys-kit.mjs";
 
 const DOCUMENT_PATH = "product/alpha/index.md";
 const SENTENCE = "Sign-in journey document text 819c.";
@@ -42,7 +43,7 @@ async function checkAnonymousPage(h) {
 }
 
 async function checkDocument(h) {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + STEP_TIMEOUT_MS;
   const path = `/api/doc?path=${encodeURIComponent(DOCUMENT_PATH)}`;
   // The planner picks up changes to the fixture on its next document scan.
   do {

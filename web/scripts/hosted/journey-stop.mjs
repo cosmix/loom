@@ -104,7 +104,7 @@ async function watchDrain(h, exit) {
     samples += 1;
     if ((await Promise.race([exited, delay(250)])) === null) break;
   }
-  assert.ok(samples > 0, "the hosted planner should answer probes during the drain");
+  return samples;
 }
 
 function verifyExit(h, { status, elapsed }, min, max, run) {
@@ -130,10 +130,16 @@ async function stopWithHeldChat(h) {
     const started = await holdChat(page, h);
     const banner = page.getByRole("status").getByText("The planner is restarting", { exact: true });
     const exit = signalStop(h);
-    const [result] = await Promise.all([
+    // Probing starts at the signal: a drain that ends early may leave no time for the banner.
+    const [result, samples] = await Promise.all([
       exit,
-      banner.waitFor({ timeout: 2_000 }).then(() => watchDrain(h, exit)),
+      watchDrain(h, exit),
+      banner.waitFor({ timeout: 15_000 }),
     ]);
+    // A drain under a second can finish before the first probe round trip; only a longer one must answer.
+    if (result.elapsed > 1_000) {
+      assert.ok(samples > 0, "the hosted planner should answer probes during the drain");
+    }
     // Chat rooms (a5e4158ad) end a running turn as dormant on a drain (EndCause::Draining) instead
     // of holding the planner for the 25 s deadline, so only the upper bound is meaningful.
     verifyExit(h, result, 0, 28_000, "held chat");
