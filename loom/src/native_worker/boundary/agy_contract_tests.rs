@@ -4,6 +4,7 @@
 //! moves no rollout, and the Codex Seatbelt profile is unchanged. Profiles and
 //! argument lists are rendered, never launched.
 use std::cell::RefCell;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -34,6 +35,7 @@ const CODEX_PROFILE_BYTES: usize = 3557;
 fn canonical_tempdir() -> (TempDir, PathBuf) {
     let dir = tempfile::Builder::new()
         .prefix("agycontract")
+        .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir()
         .expect("a temp dir");
     let root = dir.path().canonicalize().expect("a canonical temp dir");
@@ -41,13 +43,14 @@ fn canonical_tempdir() -> (TempDir, PathBuf) {
 }
 
 fn write(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().expect("a parent")).expect("a parent directory");
+    crate::test_private_dirs::create_dirs(path.parent().expect("a parent"))
+        .expect("a parent directory");
     std::fs::write(path, text).expect("a fixture file");
 }
 
 fn dirs(paths: &[PathBuf]) {
     for path in paths {
-        std::fs::create_dir_all(path).expect("a fixture directory");
+        crate::test_private_dirs::create_dirs(path).expect("a fixture directory");
     }
 }
 

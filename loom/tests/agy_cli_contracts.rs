@@ -1,6 +1,8 @@
 //! Contracts of `loom agy status` and `loom agy login`: status never starts
 //! agy outside loom's boundary, sweeps stale run homes, and skips the live
 //! probe without a loom login; login is refused inside a loom session.
+use std::fs::{DirBuilder, Permissions};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::{Duration, SystemTime};
@@ -9,6 +11,17 @@ use std::time::{Duration, SystemTime};
 mod test_support;
 
 use test_support::{loom_command, write_executable};
+
+/// `create_dir_all` with mode 0700 for every directory it creates: the run-home
+/// sweep refuses a directory that group or others can write, and a temporary
+/// directory made under umask 002 is 0775.
+fn private_dirs(path: &Path) {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .expect("a private directory");
+}
 
 /// A temporary HOME and LOOM_HOME, and a PATH directory whose `agy` creates a
 /// marker file when anything runs it.
@@ -21,10 +34,13 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let dir = tempfile::tempdir().expect("a temp dir");
+        let dir = tempfile::Builder::new()
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir()
+            .expect("a temp dir");
         let root = dir.path().canonicalize().expect("a canonical temp dir");
         for name in ["home", "loom-home", "bin"] {
-            std::fs::create_dir_all(root.join(name)).expect("a fixture directory");
+            private_dirs(&root.join(name));
         }
         let marker = root.join("agy-ran");
         let agy = root.join("bin/agy");
@@ -70,7 +86,7 @@ fn text(bytes: &[u8]) -> String {
 fn seed_stale_run(loom_home: &Path, age: Duration) -> PathBuf {
     let id = loom::native_worker::ids::mint_invocation_id().expect("an invocation id");
     let run = loom_home.join("agy/runs").join(id);
-    std::fs::create_dir_all(&run).expect("a run directory");
+    private_dirs(&run);
     let handle = std::fs::File::open(&run).expect("the run directory");
     handle
         .set_modified(SystemTime::now() - age)

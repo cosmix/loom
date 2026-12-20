@@ -37,18 +37,19 @@ const PRINT_ARGS: [&str; 9] = [
 ];
 
 fn canonical_tempdir() -> (TempDir, PathBuf) {
-    let dir = tempfile::tempdir().expect("a temp dir");
+    let dir = crate::test_private_dirs::private_tempdir();
     let root = dir.path().canonicalize().expect("a canonical temp dir");
     (dir, root)
 }
 
 fn write(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().expect("a parent")).expect("a parent directory");
+    crate::test_private_dirs::create_dirs(path.parent().expect("a parent"))
+        .expect("a parent directory");
     std::fs::write(path, text).expect("a fixture file");
 }
 
 fn private_dir(path: &Path) {
-    std::fs::create_dir_all(path).expect("a fixture directory");
+    crate::test_private_dirs::create_dirs(path).expect("a fixture directory");
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).expect("mode 0700");
 }
 
@@ -323,7 +324,7 @@ fn run_home_copies_only_tokens() {
     let outside = root.join("outside-token");
     write(&outside, "someone else's file");
     let cli = linked_root.join("home/.gemini/antigravity-cli");
-    std::fs::create_dir_all(&cli).expect("a cli directory");
+    crate::test_private_dirs::create_dirs(&cli).expect("a cli directory");
     std::os::unix::fs::symlink(&outside, cli.join(TOKEN_FILE)).expect("a token link");
     assert_refused_without_trace(&linked_root.join("home"), &linked_root);
 
@@ -333,7 +334,7 @@ fn run_home_copies_only_tokens() {
         &elsewhere.join("antigravity-cli").join(TOKEN_FILE),
         "token-c",
     );
-    std::fs::create_dir_all(ancestor_root.join("home")).expect("a login home");
+    crate::test_private_dirs::create_dirs(&ancestor_root.join("home")).expect("a login home");
     std::os::unix::fs::symlink(&elsewhere, ancestor_root.join("home/.gemini")).expect("a link");
     assert_refused_without_trace(&ancestor_root.join("home"), &ancestor_root);
 }
@@ -343,16 +344,6 @@ fn own_pid_namespace() -> String {
     std::fs::read_link("/proc/self/ns/pid")
         .map(|link| link.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "-".to_string())
-}
-
-/// The pid of a child that has exited and been reaped.
-fn dead_pid() -> u32 {
-    let mut child = std::process::Command::new("true")
-        .spawn()
-        .expect("true runs");
-    let pid = child.id();
-    child.wait().expect("reaped");
-    pid
 }
 
 /// A lease and its run directory under `agy_root`, the lease's owner file
@@ -381,7 +372,7 @@ fn sweep_removes_only_dead_owners() {
     let start = crate::process::process_start_time(pid).expect("this process's start");
     let (ns, boot) = (own_pid_namespace(), crate::process::boot_id::os_boot_id());
     let boot = boot.unwrap_or_else(|_| "-".to_string());
-    let dead = dead_pid();
+    let dead = crate::test_stand_in::reaped_pid();
     let live = seed_run(&agy, &format!("{pid} {start} {ns} {boot}"), true);
     let reused = seed_run(&agy, &format!("{pid} {} {ns} {boot}", start + 1), false);
     let foreign = seed_run(&agy, &format!("{dead} 1 pid:[1] {boot}"), false);
@@ -502,7 +493,7 @@ fn sessions_deny_the_agy_roots() {
     let project = root.join("project");
     let session = root.join("session");
     for dir in [&home, &project, &session, &redir.join("plan/rt")] {
-        std::fs::create_dir_all(dir).expect("a fixture directory");
+        crate::test_private_dirs::create_dirs(dir).expect("a fixture directory");
     }
     let runtime = redir.join("plan/rt");
     let denies = crate::plan_session::sandbox::read_denies(&home, &project, &runtime, &session)
