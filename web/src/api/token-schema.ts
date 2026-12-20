@@ -8,10 +8,13 @@ export const tokenUsageSchema = z
     output: z.number().int().nonnegative(),
   })
   .strict();
+/// The provider lanes a model or a filter names: Claude, Codex and agy.
+export const laneSchema = z.enum(["claude", "codex", "agy"]);
+export type Lane = z.infer<typeof laneSchema>;
 export const agentFlowSchema = z
   .object({
     id: z.string(),
-    kind: z.enum(["main", "subagent", "codex"]),
+    kind: z.enum(["main", "subagent", "codex", "agy"]),
     agent_type: z.string().nullable(),
     // The id of the agent that spawned this one; null for a main session, a codex
     // job or a subagent the main session spawned.
@@ -48,10 +51,10 @@ const agentCounts = z.array(z.number().int().nonnegative());
 /// Agents working per kind, one value per bucket of the plan `series`: the agent
 /// used tokens in that bucket or the three before it.
 export const workingSchema = z
-  .object({ main: agentCounts, subagent: agentCounts, codex: agentCounts })
+  .object({ main: agentCounts, subagent: agentCounts, codex: agentCounts, agy: agentCounts })
   .strict();
 /// The archived working series of a finished plan (`plan_stats.working`): the same
-/// three arrays from `start` (unix seconds of the first bucket), `bucket_secs` apart.
+/// four arrays from `start` (unix seconds of the first bucket), `bucket_secs` apart.
 export const workingArchiveSchema = z
   .object({
     start: z.number().int().nonnegative(),
@@ -59,6 +62,7 @@ export const workingArchiveSchema = z
     main: agentCounts,
     subagent: agentCounts,
     codex: agentCounts,
+    agy: agentCounts,
   })
   .strict();
 export const planFlowSchema = z
@@ -88,7 +92,14 @@ export const tokenFlowSchema = z
   })
   .strict();
 
-export const CODEX_PHASES = ["admitted", "starting", "running", "finalizing", "terminal"] as const;
+export const CODEX_PHASES = [
+  "queued",
+  "admitted",
+  "starting",
+  "running",
+  "finalizing",
+  "terminal",
+] as const;
 export const CODEX_OUTCOMES = ["succeeded", "failed", "cancelled", "timed_out", "unknown"] as const;
 
 /// One native codex worker invocation of a stage (`codex_jobs` in the status
@@ -96,6 +107,7 @@ export const CODEX_OUTCOMES = ["succeeded", "failed", "cancelled", "timed_out", 
 /// started; `ended_at` is null until the invocation is terminal.
 export const codexJobSchema = z
   .object({
+    provider: z.enum(["codex", "agy"]),
     unit_id: z.string(),
     invocation_id: z.string(),
     model: z.string(),

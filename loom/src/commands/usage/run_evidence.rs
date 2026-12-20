@@ -180,7 +180,7 @@ fn sum_vectors(provider: Provider, rows: &[&NormalizedEvent]) -> ProviderTokenVe
     };
     let cache_creation = match provider {
         Provider::Claude => sum(|t| t.cache_creation_input_tokens),
-        Provider::Codex => rows
+        Provider::Codex | Provider::Agy => rows
             .iter()
             .filter_map(|row| row.tokens.cache_creation_input_tokens)
             .reduce(u64::saturating_add),

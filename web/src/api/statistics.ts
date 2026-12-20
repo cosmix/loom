@@ -41,7 +41,7 @@ export const WORKING_CELL_SECS = 300;
 
 /// `WorkingCells`: agents of each kind working in each grid cell, from `start` (a multiple of
 /// the cell). Within a plan a cell holds the most agents of any recorded moment in it; across
-/// plans, counts of one cell add. The three columns have one equal, non-zero length.
+/// plans, counts of one cell add. The four columns have one equal, non-zero length.
 const workingCellsSchema = z
   .strictObject({
     start: epochSecs,
@@ -49,10 +49,14 @@ const workingCellsSchema = z
     main: z.array(count),
     subagent: z.array(count),
     codex: z.array(count),
+    agy: z.array(count),
   })
   .refine(
-    ({ main, subagent, codex }) =>
-      main.length > 0 && subagent.length === main.length && codex.length === main.length,
+    ({ main, subagent, codex, agy }) =>
+      main.length > 0 &&
+      subagent.length === main.length &&
+      codex.length === main.length &&
+      agy.length === main.length,
     "working columns must have one equal, non-zero length",
   );
 

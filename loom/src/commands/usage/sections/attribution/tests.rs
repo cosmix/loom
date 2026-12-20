@@ -234,6 +234,8 @@ fn report_carries_attribution() {
         receipts_root: None,
         selected_stages: None,
         selection_unavailable: false,
+        agy_rows: Vec::new(),
+        agy_diagnostics: crate::commands::usage::provider_types::ProviderDiagnostics::default(),
     });
     let transcripts = [transcript_of(Some(true), three_requests(), Vec::new())];
 

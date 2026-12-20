@@ -6,11 +6,12 @@ use super::model::{AgentFlow, AgentKind, StageFlow, TokenFlow, TokenUsage};
 use super::tracker::scan_pass;
 use crate::fs::session_files::save_session;
 use crate::models::session::Session;
-use crate::native_worker::model::NativeEvent;
-use crate::native_worker::store::EventLog;
+use crate::native_worker::model::{NativeEvent, NativeManifest, Provider, NATIVE_DEADLINE_SECS};
+use crate::native_worker::store::{create_invocation, EventLog};
 use crate::test_native_seed::seed_invocation;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::json;
+use sha2::Digest;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::DirBuilderExt;
@@ -169,6 +170,36 @@ impl Fixture {
                 thread_id: thread.to_owned(),
             })
             .unwrap();
+    }
+
+    /// An agy invocation of `stage_id`; `session` is recorded as its ACP
+    /// session id when given. Returns the invocation directory.
+    pub(super) fn add_agy_invocation(&self, stage_id: &str, session: Option<&str>) -> PathBuf {
+        let manifest = NativeManifest {
+            v: 1,
+            stage_id: stage_id.into(),
+            unit_id: "docs-pass".into(),
+            invocation_id: "inv-fedcba9876543210fedcba9876543210".into(),
+            owner_session_id: "session-1".into(),
+            workspace_root: self.work_root.clone(),
+            brief_path: self.work_root.join("brief.md"),
+            brief_sha256: hex::encode(sha2::Sha256::digest(b"brief")),
+            model: "gemini-helium".into(),
+            effort: "high".into(),
+            deadline_secs: NATIVE_DEADLINE_SECS,
+            created_at: Utc::now(),
+            provider: Provider::Agy,
+        };
+        let dir = create_invocation(&self.work_root, &manifest, b"brief").expect("agy invocation");
+        if let Some(session) = session {
+            EventLog::open(&dir)
+                .expect("open journal")
+                .append(NativeEvent::ThreadStarted {
+                    thread_id: session.to_owned(),
+                })
+                .expect("append ThreadStarted");
+        }
+        dir
     }
 
     /// Writes the rollout of `thread` below the Codex sessions root.

@@ -199,6 +199,55 @@ pub fn write_native_thread(project: &Path, stage: &str, thread: &str) -> PathBuf
     native_thread::seed(&project.join(".loom/work"), stage, "session-a", thread)
 }
 
+/// One agy turn: (turn id, input, cache read, cache write, output, thought).
+pub type AgyTurn = (&'static str, u64, u64, u64, u64, u64);
+
+/// An agy worker invocation of `stage` whose journal holds the session start and
+/// one usage event per turn, as the worker supervisor writes it.
+pub fn write_agy_worker(project: &Path, stage: &str, session: &str, turns: &[AgyTurn]) -> PathBuf {
+    use loom::native_worker::ids::{mint_invocation_id, NATIVE_DEADLINE_SECS};
+    use loom::native_worker::model::{NativeEvent, NativeManifest, Provider};
+    use loom::native_worker::store::{create_invocation, EventLog};
+
+    let work = project.join(".loom/work");
+    let brief = b"fixture brief";
+    let manifest = NativeManifest {
+        provider: Provider::Agy,
+        v: 1,
+        stage_id: stage.into(),
+        owner_session_id: "session-a".into(),
+        unit_id: format!("agy-{session}"),
+        invocation_id: mint_invocation_id().unwrap(),
+        workspace_root: work.clone(),
+        brief_path: work.join("brief.md"),
+        brief_sha256: loom::utils::sha256_hex(brief),
+        model: "gemini-helium".into(),
+        effort: "high".into(),
+        deadline_secs: NATIVE_DEADLINE_SECS,
+        created_at: chrono::Utc::now(),
+    };
+    let dir = create_invocation(&work, &manifest, brief).unwrap();
+    let mut log = EventLog::open(&dir).unwrap();
+    log.append(NativeEvent::ThreadStarted {
+        thread_id: session.into(),
+    })
+    .unwrap();
+    for (turn, input, cache_read, cache_write, output, thought) in turns {
+        log.append(NativeEvent::Usage {
+            turn_id: (*turn).into(),
+            model: "gemini-helium".into(),
+            effort: "high".into(),
+            input: *input,
+            cache_read: *cache_read,
+            cache_write: *cache_write,
+            output: *output,
+            thought: *thought,
+        })
+        .unwrap();
+    }
+    dir
+}
+
 /// The provider entry of `.provider_ledger.providers[]` named `provider`.
 pub fn provider<'a>(report: &'a Value, provider: &str) -> &'a Value {
     report["provider_ledger"]["providers"]

@@ -25,6 +25,8 @@ pub(crate) struct ProviderEventInput<'a> {
     pub(crate) receipts_root: Option<&'a Path>,
     pub(crate) selected_stages: Option<&'a HashSet<String>>,
     pub(crate) selection_unavailable: bool,
+    pub(crate) agy_rows: Vec<NormalizedEvent>,
+    pub(crate) agy_diagnostics: ProviderDiagnostics,
 }
 
 pub(crate) struct NormalizedProviderEvents {
@@ -39,28 +41,25 @@ pub(crate) fn normalize_provider_events(
     let mut claude_diagnostics = ProviderDiagnostics::default();
     let mut codex_diagnostics = ProviderDiagnostics::default();
     if input.selection.includes(Provider::Claude) {
-        let normalized = super::claude_provider::normalize(&mut input.claude_transcripts);
-        claude_diagnostics = normalized.diagnostics;
-        claude_diagnostics.files_seen = input.claude_discovered_files;
-        claude_diagnostics.unreadable_files += input
-            .claude_discovered_files
-            .saturating_sub(input.claude_transcripts.len());
-        claude_diagnostics.missing_roots += input.claude_missing_roots;
-        claude_diagnostics.missed_session_transcripts = input.claude_sessions.missed;
-        claude_diagnostics.unreadable_session_records = input.claude_sessions.unreadable;
-        claude_diagnostics.selection_unavailable = usize::from(input.selection_unavailable);
-        rows.extend(normalized.rows);
+        claude_diagnostics = normalize_claude(&mut input, &mut rows);
     }
     if input.selection.includes(Provider::Codex) {
         let (codex_rows, diagnostics) = normalize_codex(&input);
         codex_diagnostics = diagnostics;
         rows.extend(codex_rows);
     }
+    let mut agy_diagnostics = ProviderDiagnostics::default();
+    if input.selection.includes(Provider::Agy) {
+        agy_diagnostics = std::mem::take(&mut input.agy_diagnostics);
+        agy_diagnostics.selection_unavailable = usize::from(input.selection_unavailable);
+        rows.append(&mut input.agy_rows);
+    }
     merge_receipts(
         &input,
         &mut rows,
         &mut claude_diagnostics,
         &mut codex_diagnostics,
+        &mut agy_diagnostics,
     );
     rows.sort_by_key(|row| {
         (
@@ -75,11 +74,31 @@ pub(crate) fn normalize_provider_events(
         &rows,
         claude_diagnostics,
         codex_diagnostics,
+        agy_diagnostics,
     );
     NormalizedProviderEvents {
         claude_transcripts: input.claude_transcripts,
         ledger: build_ledger(input.range, providers, rows),
     }
+}
+
+/// Appends the Claude rows to `rows` and returns their diagnostics.
+fn normalize_claude(
+    input: &mut ProviderEventInput<'_>,
+    rows: &mut Vec<NormalizedEvent>,
+) -> ProviderDiagnostics {
+    let normalized = super::claude_provider::normalize(&mut input.claude_transcripts);
+    let mut diagnostics = normalized.diagnostics;
+    diagnostics.files_seen = input.claude_discovered_files;
+    diagnostics.unreadable_files += input
+        .claude_discovered_files
+        .saturating_sub(input.claude_transcripts.len());
+    diagnostics.missing_roots += input.claude_missing_roots;
+    diagnostics.missed_session_transcripts = input.claude_sessions.missed;
+    diagnostics.unreadable_session_records = input.claude_sessions.unreadable;
+    diagnostics.selection_unavailable = usize::from(input.selection_unavailable);
+    rows.extend(normalized.rows);
+    diagnostics
 }
 
 /// Codex rollout rows of the selection, reduced to the project's native worker threads.
@@ -124,6 +143,7 @@ fn merge_receipts(
     rows: &mut Vec<NormalizedEvent>,
     claude: &mut ProviderDiagnostics,
     codex: &mut ProviderDiagnostics,
+    agy: &mut ProviderDiagnostics,
 ) {
     let receipts = super::receipt_provider::normalize(input.receipts_root, &input.range);
     for row in receipts.rows {
@@ -132,6 +152,7 @@ fn merge_receipts(
                 match row.provider {
                     Provider::Claude => claude.unscoped_execution_receipts += 1,
                     Provider::Codex => codex.unscoped_execution_receipts += 1,
+                    Provider::Agy => agy.unscoped_execution_receipts += 1,
                 }
             } else {
                 rows.push(row);
@@ -145,6 +166,7 @@ fn merge_receipts(
         match provider {
             Provider::Claude => claude.merge(diagnostics),
             Provider::Codex => codex.merge(diagnostics),
+            Provider::Agy => agy.merge(diagnostics),
         }
     }
 }
@@ -154,6 +176,7 @@ fn selected_reports(
     rows: &[NormalizedEvent],
     claude: ProviderDiagnostics,
     codex: ProviderDiagnostics,
+    agy: ProviderDiagnostics,
 ) -> Vec<super::provider_types::ProviderReport> {
     let mut reports = Vec::new();
     if selection.includes(Provider::Claude) {
@@ -165,6 +188,9 @@ fn selected_reports(
     }
     if selection.includes(Provider::Codex) {
         reports.push(super::provider_report::build(Provider::Codex, rows, codex));
+    }
+    if selection.includes(Provider::Agy) {
+        reports.push(super::provider_report::build(Provider::Agy, rows, agy));
     }
     reports
 }
@@ -209,6 +235,8 @@ mod tests {
             receipts_root: Some(root.path()),
             selected_stages: Some(&stages),
             selection_unavailable: false,
+            agy_rows: Vec::new(),
+            agy_diagnostics: ProviderDiagnostics::default(),
         });
         assert!(normalized.ledger.rows.is_empty());
         let report = &normalized.ledger.providers[0];

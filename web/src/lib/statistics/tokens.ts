@@ -1,4 +1,4 @@
-import type { PlanModelStats, TokenUsage } from "@/api/schema";
+import type { Lane as ModelLane, PlanModelStats, TokenUsage } from "@/api/schema";
 import type { StageDigest } from "@/api/statistics";
 import type { Lane, Unit } from "@/lib/statistics/params";
 import { usageCost, type RateCard } from "@/lib/statistics/rates";
@@ -66,7 +66,7 @@ export function unitValue(
 export interface MeasuredModel {
   model: string;
   effort: string | null;
-  lane: "claude" | "codex";
+  lane: ModelLane;
   /// Agents of the whole plan that ran this model: a whole number, never split by hour.
   agents: number;
   tokens: TokenUsage;

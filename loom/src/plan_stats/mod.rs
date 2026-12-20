@@ -31,8 +31,10 @@ pub use current::{write_current, CURRENT_FILE};
 #[cfg(test)]
 pub use publish::{file_name, publish, Published};
 #[cfg(test)]
-pub use record::{GateCriterion, GateStats, MAX_RECORD_BYTES};
+pub use record::{GateCriterion, GateStats, MAX_RECORD_BYTES, SCHEMA_VERSION};
 
+#[cfg(test)]
+mod agy_contract_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]

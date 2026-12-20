@@ -249,3 +249,45 @@ fn the_final_scan_keeps_totals_a_checkpoint_too_big_to_write_would_lose() {
 
 #[path = "plan_totals_lanes_tests.rs"]
 mod lanes;
+
+#[test]
+fn an_agy_agent_books_in_its_own_lane_beside_a_codex_agent_of_the_same_model() {
+    use crate::tokens::accumulate::{AgentState, StageAgents};
+    use crate::tokens::model::AgentKind;
+    let booked = |kind: AgentKind, tokens: TokenUsage| {
+        let mut state = AgentState::new(kind, "/t/file.jsonl");
+        state.total = tokens;
+        state.by_model = vec![entry("gemini-helium", Some("high"), tokens)];
+        state
+    };
+    let agents: StageAgents = [
+        ("agy-s1", booked(AgentKind::Agy, usage(5, 0, 0, 2))),
+        ("codex-t1", booked(AgentKind::Codex, usage(1, 0, 0, 1))),
+    ]
+    .into_iter()
+    .map(|(key, state)| (key.to_owned(), state))
+    .collect();
+    let stages = [("alpha".to_owned(), agents)].into_iter().collect();
+
+    let plan = aggregate(&super::capture(&stages), &ids(&["alpha"]));
+
+    assert_eq!(
+        plan.models,
+        vec![
+            row(
+                "gemini-helium",
+                Some("high"),
+                super::AGY_LANE,
+                1,
+                usage(5, 0, 0, 2)
+            ),
+            row(
+                "gemini-helium",
+                Some("high"),
+                CODEX_LANE,
+                1,
+                usage(1, 0, 0, 1)
+            ),
+        ]
+    );
+}

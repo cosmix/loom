@@ -350,3 +350,93 @@ fn damaged_evidence_reads_partial() {
         "{codex_entry}"
     );
 }
+
+fn agy_run(scratch: &Scratch, scope: &[&str], provider: &str, since: &str) -> Value {
+    let (codex, claude) = (scratch.path("codex-empty"), scratch.path("claude-empty"));
+    let mut args = scope.to_vec();
+    args.extend([
+        "--provider",
+        provider,
+        "--codex-root",
+        path_str(&codex),
+        "--claude-root",
+        path_str(&claude),
+        "--since",
+        since,
+    ]);
+    scratch.usage(&args)
+}
+
+fn rows_of<'a>(report: &'a Value, provider: &str) -> Vec<&'a Value> {
+    report["provider_ledger"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["provider"] == provider)
+        .collect()
+}
+
+fn provider_names(report: &Value) -> Vec<&str> {
+    report["provider_ledger"]["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["provider"].as_str().unwrap())
+        .collect()
+}
+
+fn assert_agy_turn_rows(report: &Value) {
+    let mut rows = rows_of(report, "agy");
+    rows.sort_by_key(|row| row["request_id"].as_str().unwrap().to_owned());
+    for (row, suffix, thinking, input) in [(rows[0], ":p1", 20, 530), (rows[1], ":p2", 0, 10)] {
+        assert_eq!(row["source_kind"], "agy-native");
+        assert!(row["request_id"].as_str().unwrap().ends_with(suffix));
+        assert_eq!(row["attribution"]["stage_id"], "alpha");
+        assert_eq!(row["tokens"]["thinking_output_tokens"], thinking);
+        assert_eq!(row["tokens"]["input_tokens"], input);
+    }
+}
+
+#[test]
+fn agy_worker_journal_reaches_loom_usage_json() {
+    let scratch = Scratch::new();
+    let project = scratch.project("p");
+    let turns = [("p1", 100, 400, 30, 50, 20), ("p2", 10, 0, 0, 5, 0)];
+    write_agy_worker(&project, "alpha", "acp-session", &turns);
+    write_native_thread(&project, "alpha", "thread-a");
+    let since = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    let scope = ["--project", path_str(&project)];
+
+    let report = agy_run(&scratch, &scope, "agy", &since);
+    assert_eq!(provider_names(&report), ["agy"]);
+    let entry = provider(&report, "agy");
+    assert_eq!(output_total(entry), Some(55), "{entry}");
+    assert_eq!(state(entry), "measured", "{entry}");
+    assert_eq!(rows_of(&report, "agy").len(), 2);
+    assert!(rows_of(&report, "codex").is_empty());
+    assert_agy_turn_rows(&report);
+
+    let all = agy_run(&scratch, &scope, "all", &since);
+    assert_eq!(provider_names(&all), ["claude", "codex", "agy"]);
+    assert_eq!(output_total(provider(&all, "agy")), Some(55));
+    assert_eq!(
+        rows_of(&all, "codex").len(),
+        0,
+        "no rollout store holds thread-a"
+    );
+
+    let other = agy_run(
+        &scratch,
+        &["--project", path_str(&project), "--stage", "other-stage"],
+        "agy",
+        &since,
+    );
+    assert!(rows_of(&other, "agy").is_empty());
+
+    let unscoped = agy_run(&scratch, &["--all"], "agy", &since);
+    assert_eq!(
+        diagnostic(provider(&unscoped, "agy"), "missing_roots"),
+        Some(1)
+    );
+    assert!(rows_of(&unscoped, "agy").is_empty());
+}

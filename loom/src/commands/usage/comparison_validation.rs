@@ -227,10 +227,9 @@ fn validate_vectors(
     vectors: &BTreeMap<Provider, ProviderTokenVector>,
     reasons: &mut Vec<&'static str>,
 ) {
-    if vectors.len() > 2
-        || vectors
-            .iter()
-            .any(|(provider, vector)| invalid_vector(*provider, vector))
+    if vectors
+        .iter()
+        .any(|(provider, vector)| invalid_vector(*provider, vector))
     {
         reasons.push("invalid-token-vector");
     }
@@ -246,7 +245,7 @@ fn invalid_vector(provider: Provider, vector: &ProviderTokenVector) -> bool {
     }
     match provider {
         Provider::Claude => invalid_claude_vector(vector),
-        Provider::Codex => invalid_codex_vector(vector),
+        Provider::Codex | Provider::Agy => invalid_codex_vector(vector),
     }
 }
 

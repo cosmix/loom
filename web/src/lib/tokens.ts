@@ -13,9 +13,10 @@ export function isCodexLane(agent: AgentFlow): boolean {
 }
 
 /// The vendor whose model runs an agent.
-export type Provider = "claude" | "openai";
+export type Provider = "claude" | "openai" | "agy";
 
 export function laneProvider(agent: AgentFlow): Provider {
+  if (agent.kind === "agy") return "agy";
   return isCodexLane(agent) ? "openai" : "claude";
 }
 
@@ -119,6 +120,7 @@ export function stageFlow(flow: TokenFlow | undefined, stageId: string): StageFl
 export function agentLabel(a: AgentFlow): string {
   if (a.kind === "main") return "main session";
   if (a.kind === "codex") return a.unit_id ?? "codex job";
+  if (a.kind === "agy") return a.unit_id ?? "agy job";
   return a.agent_type ?? "subagent";
 }
 

@@ -109,6 +109,7 @@ pub enum AgentKind {
     Main,
     Subagent,
     Codex,
+    Agy,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -159,6 +160,7 @@ pub struct WorkingCounts {
     pub main: Vec<u32>,
     pub subagent: Vec<u32>,
     pub codex: Vec<u32>,
+    pub agy: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

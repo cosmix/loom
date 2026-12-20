@@ -19,6 +19,7 @@ fn sample_flow() -> TokenFlow {
                 main: vec![1; PLAN_SERIES_LEN],
                 subagent: vec![0; PLAN_SERIES_LEN],
                 codex: vec![2; PLAN_SERIES_LEN],
+                agy: vec![3; PLAN_SERIES_LEN],
             },
         },
         stages: vec![StageFlow {
@@ -67,8 +68,14 @@ fn test_token_flow_round_trips() {
 #[test]
 fn test_kind_serializes_wire_names() {
     assert_eq!(
-        serde_json::to_value([AgentKind::Main, AgentKind::Subagent, AgentKind::Codex]).unwrap(),
-        serde_json::json!(["main", "subagent", "codex"])
+        serde_json::to_value([
+            AgentKind::Main,
+            AgentKind::Subagent,
+            AgentKind::Codex,
+            AgentKind::Agy
+        ])
+        .unwrap(),
+        serde_json::json!(["main", "subagent", "codex", "agy"])
     );
 }
 

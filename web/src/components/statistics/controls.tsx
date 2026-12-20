@@ -37,6 +37,7 @@ const LANES: readonly { value: Lane; label: string }[] = [
   { value: "all", label: "All" },
   { value: "claude", label: "Claude" },
   { value: "codex", label: "Codex" },
+  { value: "agy", label: "Agy" },
 ];
 
 /// Days a preset covers; "all" reaches back to the first activity in the archive.

@@ -32,6 +32,7 @@ function agent(id: string, unitId: string | null, kind: AgentFlow["kind"] = "cod
 
 function job(unitId: string, threadId: string | null, patch: Partial<CodexJob> = {}): CodexJob {
   return {
+    provider: "codex",
     unit_id: unitId,
     invocation_id: `inv-${unitId}-${threadId ?? "none"}`,
     model: "gpt-6.1-terra",
@@ -69,6 +70,20 @@ describe("matchCodexJobs", () => {
     );
     expect(matched.get("codex-aaaa1111")).toBe(first);
     expect(matched.get("codex-bbbb2222")).toBe(retry);
+  });
+
+  it("joins an agy lane only to an agy job and a codex lane only to a codex job", () => {
+    const codexJob = job("hex-test", "01a1e59a-0");
+    const agyJob = job("docs-pass", "01a1e59a-9", { provider: "agy" });
+    const agents = [agent("agy-01a1e59a", "docs-pass", "agy"), agent("codex-01a1e59a", "hex-test")];
+
+    const matched = matchCodexJobs([codexJob, agyJob], agents);
+    expect(matched.get("agy-01a1e59a")).toBe(agyJob);
+    expect(matched.get("codex-01a1e59a")).toBe(codexJob);
+
+    // A shared id prefix never crosses providers.
+    expect(matchCodexJobs([codexJob], [agents[0]!]).size).toBe(0);
+    expect(matchCodexJobs([agyJob], [agents[1]!]).size).toBe(0);
   });
 
   it("never joins a non-codex agent", () => {
@@ -119,6 +134,12 @@ describe("jobStatus", () => {
       reason: undefined,
     });
     expect(jobStatus({ ...running, phase: "terminal" }, now).text).toBe("unknown");
+  });
+
+  it("reads a queued job as queued in the dimmed tone", () => {
+    const queued = job("u", null, { outcome: null, outcome_reason: null, phase: "queued" });
+
+    expect(jobStatus(queued, 0)).toEqual({ text: "queued", tone: "dimmed", reason: undefined });
   });
 
   it("reads a running job past its deadline as overdue, a finished one by its outcome", () => {

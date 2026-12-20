@@ -1,4 +1,4 @@
-import type { TokenUsage } from "@/api/schema";
+import type { Lane as ModelLane, TokenUsage } from "@/api/schema";
 import type { GlobalStats } from "@/api/statistics";
 import {
   modelBreakdown,
@@ -132,7 +132,7 @@ export interface StatsView {
   models: {
     model: string;
     effort: string | null;
-    lane: "claude" | "codex";
+    lane: ModelLane;
     /// Agents of the selected plans that ran this model, each plan counted whole: an agent
     /// cannot be split by hour, so a plan with any hour selected adds its full count.
     agents: number;

@@ -45,6 +45,8 @@ mod tests_tokens;
 mod tests_viewport;
 /// Cell width and truncation helpers.
 pub mod text;
+#[cfg(test)]
+mod tokens_agy_contract_tests;
 mod tokens_columns;
 mod tokens_jobs;
 mod tokens_models;

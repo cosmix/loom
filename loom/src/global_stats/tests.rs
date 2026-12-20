@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use super::{collect_global_stats, plan_record, MAX_PLANS};
-use crate::plan_stats::DISPLAYABLE_SECS;
+use crate::plan_stats::{DISPLAYABLE_SECS, SCHEMA_VERSION};
 
 /// 2026-11-03T10:00:00Z.
 const T10: i64 = 1_793_700_000;
@@ -29,7 +29,7 @@ fn span(phase: &str, start: i64, end: i64) -> Value {
 fn record(plan_id: &str, ended: i64, phases: Vec<Value>) -> Value {
     let tokens = json!({ "input": 1, "cache_write": 2, "cache_read": 3, "output": 4 });
     json!({
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "plan_id": plan_id,
         "plan_name": "Plan",
         "project": "alpha",
@@ -106,9 +106,15 @@ fn plans_are_newest_first_by_end_and_refusals_are_classified() {
     write_record(home.path(), "a", &record("a", T10 + 2 * HOUR, Vec::new()));
     write_record(home.path(), "b", &record("b", T10 + HOUR, Vec::new()));
     let mut future = record("c", T10, Vec::new());
-    future["schema_version"] = json!(2);
+    future["schema_version"] = json!(SCHEMA_VERSION + 1);
     future["added_later"] = json!(true);
     write_record(home.path(), "c", &future);
+    let mut previous = record("g", T10, Vec::new());
+    previous["schema_version"] = json!(1);
+    write_record(home.path(), "g", &previous);
+    let mut added = record("h", T10, Vec::new());
+    added["added_now"] = json!(true);
+    write_record(home.path(), "h", &added);
     let mut planted = record("d", T10, Vec::new());
     planted["stages"][0]["status"] = json!("not-a-status");
     write_record(home.path(), "d", &planted);
@@ -123,9 +129,15 @@ fn plans_are_newest_first_by_end_and_refusals_are_classified() {
     let ids: Vec<&str> = stats.plans.iter().map(|p| p.plan_id.as_str()).collect();
     assert_eq!(ids, ["a", "b"]);
     assert_eq!(stats.plans[0].project.as_deref(), Some("alpha"));
-    assert_eq!(stats.skipped.unsupported, 1);
+    assert_eq!(
+        stats.skipped.unsupported, 2,
+        "a future and a previous version"
+    );
     assert_eq!(stats.skipped.oversize, 1);
-    assert_eq!(stats.skipped.unreadable, 2);
+    assert_eq!(
+        stats.skipped.unreadable, 3,
+        "bad status, directory, added key"
+    );
     assert!(!stats.truncated);
 }
 
@@ -326,7 +338,7 @@ fn a_record_with_any_time_outside_four_digit_years_is_unreadable() {
         let mut value = record(&id, T10 + HOUR, phases());
         value["working"] = json!({
             "start": start, "bucket_secs": bucket_secs,
-            "main": [1], "subagent": [0], "codex": [0],
+            "main": [1], "subagent": [0], "codex": [0], "agy": [0],
         });
         write_record(home.path(), &id, &value);
         planted.push(id);
@@ -373,6 +385,7 @@ fn a_record_or_cost_line_in_the_years_before_1000_is_left_out() {
     let mut value = record(&id, T10 + HOUR, phases());
     value["working"] = json!({
         "start": YEAR_FIFTY, "bucket_secs": 30, "main": [1], "subagent": [0], "codex": [0],
+        "agy": [0],
     });
     write_record(home.path(), &id, &value);
     planted.push(id);
@@ -461,7 +474,7 @@ fn working_record(id: &str, index: i64, bucket_secs: i64) -> Value {
     value["ended_at"] = json!(iso(T10 + HOUR + index));
     value["working"] = json!({
         "start": T10 + 30, "bucket_secs": bucket_secs,
-        "main": [1], "subagent": [2], "codex": [0],
+        "main": [1], "subagent": [2], "codex": [0], "agy": [0],
     });
     value
 }

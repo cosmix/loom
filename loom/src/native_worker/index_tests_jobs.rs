@@ -55,3 +55,79 @@ fn stage_jobs_lists_a_failed_unit_that_never_got_a_thread() {
     assert_eq!(jobs[1].thread_id, None);
     assert!(jobs[1].ended_at.is_some());
 }
+
+fn usage_event(turn: &str, input: u64, thought: u64) -> NativeEvent {
+    NativeEvent::Usage {
+        turn_id: turn.into(),
+        model: "gemini-helium".into(),
+        effort: "high".into(),
+        input,
+        cache_read: 4,
+        cache_write: 3,
+        output: 7,
+        thought,
+    }
+}
+
+fn admit_as(work: &Path, provider: Provider, serial: u8, events: &[NativeEvent]) {
+    let mut unit = manifest("unit", serial, 0);
+    unit.provider = provider;
+    let dir = crate::native_worker::store::create_invocation(work, &unit, b"brief").unwrap();
+    let mut log = crate::native_worker::store::EventLog::open(&dir).unwrap();
+    for event in events {
+        log.append(event.clone()).unwrap();
+    }
+}
+
+#[test]
+fn codex_unit_yields_no_usage() {
+    let work = TempDir::new().unwrap();
+    admit_as(work.path(), Provider::Codex, 1, &[usage_event("p1", 1, 0)]);
+    assert!(usage_in(&load_stage(work.path(), "stage")).is_empty());
+}
+
+#[test]
+fn agy_unit_yields_its_usage_events_in_order() {
+    let work = TempDir::new().unwrap();
+    let events = [
+        NativeEvent::ThreadStarted {
+            thread_id: "session".into(),
+        },
+        usage_event("p1", 1, 2),
+        usage_event("p2", 10, 0),
+    ];
+    admit_as(work.path(), Provider::Agy, 1, &events);
+    let rows = usage_in(&load_stage(work.path(), "stage"));
+    let turns: Vec<_> = rows.iter().map(|row| row.turn_id.as_str()).collect();
+    assert_eq!(turns, ["p1", "p2"]);
+    assert_eq!((rows[0].input, rows[0].thought), (1, 2));
+    assert_eq!(rows[0].invocation_id, format!("inv-{:032x}", 1));
+    assert!(rows[0].seq < rows[1].seq);
+}
+
+#[test]
+fn agy_thread_is_not_a_codex_thread() {
+    let work = TempDir::new().unwrap();
+    let started = NativeEvent::ThreadStarted {
+        thread_id: "session".into(),
+    };
+    admit_as(work.path(), Provider::Agy, 1, &[started]);
+    assert!(threads_in(&load_stage(work.path(), "stage")).is_empty());
+}
+
+#[test]
+fn unreadable_records_are_attributed_to_the_provider_their_manifest_names() {
+    let work = TempDir::new().unwrap();
+    for (provider, serial) in [(Provider::Agy, 1), (Provider::Codex, 2), (Provider::Agy, 3)] {
+        admit_as(work.path(), provider, serial, &[]);
+        let dir = crate::native_worker::store::invocation_dir(
+            work.path(),
+            "stage",
+            &format!("inv-{serial:032x}"),
+        );
+        std::fs::write(dir.join("events.jsonl"), "not json\n").unwrap();
+    }
+    let records = load_stage(work.path(), "stage");
+    assert_eq!(records.unreadable_files, 3);
+    assert_eq!(records.unreadable_agy_files, 2);
+}

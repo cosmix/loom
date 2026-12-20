@@ -19,7 +19,7 @@ import {
 
 /// A flow carrying only what the helpers read.
 function flowOf(
-  working: { main: number[]; subagent: number[]; codex: number[] },
+  working: { main: number[]; subagent: number[]; codex: number[]; agy: number[] },
   bucketSecs = 30,
 ): TokenFlow {
   return { bucket_secs: bucketSecs, plan: { working } } as unknown as TokenFlow;
@@ -37,20 +37,26 @@ describe("workingBars", () => {
     subagent[59] = 3;
     codex[0] = 2;
 
-    const bars = workingBars(flowOf({ main, subagent, codex }));
+    const bars = workingBars(flowOf({ main, subagent, codex, agy: zeros() }));
 
     expect(bars).toHaveLength(60);
     expect(bars[0]).toEqual({
-      counts: { main: 0, subagent: 0, codex: 2 },
+      counts: { main: 0, subagent: 0, codex: 2, agy: 0 },
       total: 2,
       secsAgo: 1770,
     });
-    expect(bars[59]).toEqual({ counts: { main: 1, subagent: 3, codex: 0 }, total: 4, secsAgo: 0 });
+    expect(bars[59]).toEqual({
+      counts: { main: 1, subagent: 3, codex: 0, agy: 0 },
+      total: 4,
+      secsAgo: 0,
+    });
     expect(bars[58]?.secsAgo).toBe(30);
   });
 
   it("pads a young plan's short series with zeros on the left", () => {
-    const bars = workingBars(flowOf({ main: [1, 2], subagent: [0, 1], codex: [0, 0] }));
+    const bars = workingBars(
+      flowOf({ main: [1, 2], subagent: [0, 1], codex: [0, 0], agy: [0, 0] }),
+    );
 
     expect(bars).toHaveLength(60);
     expect(bars.slice(0, 58).every((bar) => bar.total === 0)).toBe(true);
@@ -58,7 +64,9 @@ describe("workingBars", () => {
   });
 
   it("falls back to 30 s buckets when the frame reports none", () => {
-    const bars = workingBars(flowOf({ main: zeros(), subagent: zeros(), codex: zeros() }, 0));
+    const bars = workingBars(
+      flowOf({ main: zeros(), subagent: zeros(), codex: zeros(), agy: zeros() }, 0),
+    );
 
     expect(bars[58]?.secsAgo).toBe(30);
   });
@@ -69,7 +77,7 @@ describe("workingNow and workingPeak", () => {
   main[10] = 5;
   main[40] = 5;
   main[59] = 2;
-  const bars = workingBars(flowOf({ main, subagent: zeros(), codex: zeros() }));
+  const bars = workingBars(flowOf({ main, subagent: zeros(), codex: zeros(), agy: zeros() }));
 
   it("takes the newest bucket as the count now", () => {
     expect(workingNow(bars).total).toBe(2);
@@ -81,7 +89,9 @@ describe("workingNow and workingPeak", () => {
   });
 
   it("has no peak time when nothing worked", () => {
-    const idle = workingBars(flowOf({ main: zeros(), subagent: zeros(), codex: zeros() }));
+    const idle = workingBars(
+      flowOf({ main: zeros(), subagent: zeros(), codex: zeros(), agy: zeros() }),
+    );
 
     expect(workingPeak(idle)).toEqual({ peak: 0, secsAgo: null });
     expect(workingNow(idle).total).toBe(0);
@@ -124,9 +134,9 @@ describe("text helpers", () => {
 
 describe("the chart's window", () => {
   it("is the bucket length times the bars, 30 minutes at 30 s", () => {
-    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [] }))).toBe(1800);
-    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [] }, 5))).toBe(300);
-    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [] }, 0))).toBe(1800);
+    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [], agy: [] }))).toBe(1800);
+    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [], agy: [] }, 5))).toBe(300);
+    expect(workingWindowSecs(flowOf({ main: [], subagent: [], codex: [], agy: [] }, 0))).toBe(1800);
   });
 
   it("labels the axis and words the span for the window length", () => {
@@ -148,7 +158,12 @@ describe("the chart's window", () => {
 });
 
 describe("stackSegments", () => {
-  const counts = (main: number, subagent: number, codex: number) => ({ main, subagent, codex });
+  const counts = (main: number, subagent: number, codex: number, agy = 0) => ({
+    main,
+    subagent,
+    codex,
+    agy,
+  });
 
   it("stacks the kinds bottom first with a gap, the top at the total", () => {
     const segments = stackSegments(counts(2, 3, 5), 10);
@@ -158,6 +173,16 @@ describe("stackSegments", () => {
     expect(segments[1]?.y).toBeCloseTo(50, 9);
     expect(segments[1]?.height).toBeCloseTo(30 - SEGMENT_GAP, 9);
     expect(segments[2]?.y).toBeCloseTo(0, 9);
+  });
+
+  it("stacks an agy segment last, on its own slot", () => {
+    const segments = stackSegments(counts(1, 0, 0, 2), 3);
+
+    expect(segments.map(({ key, slot }) => [key, slot])).toEqual([
+      ["main", 5],
+      ["agy", 2],
+    ]);
+    expect(segments[1]?.y).toBeCloseTo(0, 9);
   });
 
   it("lifts a segment under the minimum and takes the space from the largest", () => {

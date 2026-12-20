@@ -87,7 +87,7 @@ fn server_gates() -> GateStats {
 fn fixture_record() -> PlanStatsRecord {
     let server = usage(1_000, 3_000, 50_000, 700);
     PlanStatsRecord {
-        schema_version: 1,
+        schema_version: 2,
         plan_id: "20260904T110000Z-web-dashboard-fixture-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10"
             .to_owned(),
         plan_name: "Web Dashboard Fixture".to_owned(),
@@ -111,6 +111,7 @@ fn fixture_record() -> PlanStatsRecord {
             main: vec![1; 12],
             subagent: vec![0, 0, 1, 1, 2, 2, 2, 1, 1, 0, 0, 1],
             codex: vec![0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1],
+            agy: vec![0; 12],
         }),
     }
 }

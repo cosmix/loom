@@ -152,6 +152,7 @@ fn planted() -> WorkingHistory {
     history.counts.main = vec![1, 1];
     history.counts.subagent = vec![0, 0];
     history.counts.codex = vec![0, 0];
+    history.counts.agy = vec![0, 0];
     history
 }
 
@@ -166,11 +167,15 @@ fn planted_shapes() -> Vec<(&'static str, WorkingHistory)> {
     let mut uneven = planted();
     uneven.counts.codex.push(1);
     shapes.push(("lengths", uneven));
+    let mut uneven_agy = planted();
+    uneven_agy.counts.agy.push(1);
+    shapes.push(("agy length", uneven_agy));
     let mut long = planted();
     for column in [
         &mut long.counts.main,
         &mut long.counts.subagent,
         &mut long.counts.codex,
+        &mut long.counts.agy,
     ] {
         column.resize(MAX_HISTORY_LEN + 1, 1);
     }

@@ -4,7 +4,7 @@ import { planFlowSchema, planStatsSchema, tokenFlowSchema } from "@/api/schema";
 import { sampleRecordJson } from "@/components/plan-overview/sample-record";
 
 const usage = { input: 1, cache_write: 2, cache_read: 3, output: 4 };
-const working = { main: [0, 1, 1], subagent: [0, 0, 3], codex: [0, 0, 1] };
+const working = { main: [0, 1, 1], subagent: [0, 0, 3], codex: [0, 0, 1], agy: [0, 2, 0] };
 const plan = { total: usage, rate: usage, series: [0, 5, 9], working };
 
 describe("plan flow working series", () => {
@@ -19,7 +19,7 @@ describe("plan flow working series", () => {
     expect(tokenFlowSchema.shape.plan).toBe(planFlowSchema);
   });
 
-  it.each(["main", "subagent", "codex"] as const)("refuses a missing %s array", (kind) => {
+  it.each(["main", "subagent", "codex", "agy"] as const)("refuses a missing %s array", (kind) => {
     const { [kind]: _omitted, ...rest } = working;
 
     expect(planFlowSchema.safeParse({ ...plan, working: rest }).success).toBe(false);
@@ -32,6 +32,10 @@ describe("plan flow working series", () => {
     expect(planFlowSchema.safeParse({ ...plan, working: { ...working, main: bad } }).success).toBe(
       false,
     );
+  });
+
+  it("keeps the agy column as its own series", () => {
+    expect(planFlowSchema.parse(plan).working.agy).toEqual([0, 2, 0]);
   });
 
   it("refuses an unknown kind", () => {
@@ -57,6 +61,7 @@ describe("plan stats archived working series", () => {
 
     expect(parse({ ...archive, extra: [1] })).toBe(false);
     expect(parse({ ...archive, codex: undefined })).toBe(false);
+    expect(parse({ ...archive, agy: undefined })).toBe(false);
     expect(parse({ ...archive, subagent: [1.5] })).toBe(false);
     expect(parse({ ...archive, main: [-1] })).toBe(false);
     expect(parse({ ...archive, start: 1.5 })).toBe(false);

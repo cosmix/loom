@@ -17,6 +17,8 @@ export interface AgentSplit {
   subagent: number;
   /// Codex workers.
   codex: number;
+  /// Agy workers.
+  agy: number;
 }
 
 /// An `AgentSplit` with its sum.
@@ -131,9 +133,10 @@ class Slots {
   readonly main: number[] = [];
   readonly subagent: number[] = [];
   readonly codex: number[] = [];
+  readonly agy: number[] = [];
   readonly plans: number[] = [];
 
-  add(at: number, main: number, subagent: number, codex: number): void {
+  add(at: number, counts: AgentSplit): void {
     let slot = this.index.get(at);
     if (slot === undefined) {
       slot = this.at.length;
@@ -142,16 +145,18 @@ class Slots {
       this.main.push(0);
       this.subagent.push(0);
       this.codex.push(0);
+      this.agy.push(0);
       this.plans.push(0);
     }
-    this.main[slot] += main;
-    this.subagent[slot] += subagent;
-    this.codex[slot] += codex;
+    this.main[slot] += counts.main;
+    this.subagent[slot] += counts.subagent;
+    this.codex[slot] += counts.codex;
+    this.agy[slot] += counts.agy;
     this.plans[slot] += 1;
   }
 
   total(slot: number): number {
-    return this.main[slot] + this.subagent[slot] + this.codex[slot];
+    return this.main[slot] + this.subagent[slot] + this.codex[slot] + this.agy[slot];
   }
 
   /// Whether `slot` has more agents than `than`, or as many and earlier; any slot beats -1.
@@ -162,8 +167,13 @@ class Slots {
   }
 
   count(slot: number): AgentCount {
-    const [main, subagent, codex] = [this.main[slot], this.subagent[slot], this.codex[slot]];
-    return { main, subagent, codex, total: main + subagent + codex };
+    const [main, subagent, codex, agy] = [
+      this.main[slot],
+      this.subagent[slot],
+      this.codex[slot],
+      this.agy[slot],
+    ];
+    return { main, subagent, codex, agy, total: main + subagent + codex + agy };
   }
 }
 
@@ -185,8 +195,10 @@ function selectedPlans(chosen: readonly Slice[]): Set<number> {
 function collect(input: ConcurrencyInput, plans: Iterable<number>): Slots {
   const placed = placedSeries(input.data);
   const onClock = clockFlags(input.filters);
-  const claude = input.lane !== "codex" ? 1 : 0;
-  const codex = input.lane !== "claude" ? 1 : 0;
+  // A lane counts the kinds of its own provider; "all" counts every kind.
+  const claude = input.lane === "all" || input.lane === "claude" ? 1 : 0;
+  const codex = input.lane === "all" || input.lane === "codex" ? 1 : 0;
+  const agy = input.lane === "all" || input.lane === "agy" ? 1 : 0;
   const slots = new Slots();
   for (const plan of plans) {
     const series = placed[plan];
@@ -194,10 +206,15 @@ function collect(input: ConcurrencyInput, plans: Iterable<number>): Slots {
     const { cells, days, clock } = series;
     for (let i = 0; i < days.length; i += 1) {
       if (!inSpan(days[i], input.window) || !onClock[clock[i]]) continue;
-      const main = cells.main[i] * claude;
-      const subagent = cells.subagent[i] * claude;
-      const worker = cells.codex[i] * codex;
-      if (main + subagent + worker > 0) slots.add(cells.start + i * CELL, main, subagent, worker);
+      const counts = {
+        main: cells.main[i] * claude,
+        subagent: cells.subagent[i] * claude,
+        codex: cells.codex[i] * codex,
+        agy: cells.agy[i] * agy,
+      };
+      if (counts.main + counts.subagent + counts.codex + counts.agy > 0) {
+        slots.add(cells.start + i * CELL, counts);
+      }
     }
   }
   return slots;
@@ -262,28 +279,31 @@ function stepAt(edges: readonly number[], at: number): number {
   return low;
 }
 
-const IDLE: AgentCount = { main: 0, subagent: 0, codex: 0, total: 0 };
+const IDLE: AgentCount = { main: 0, subagent: 0, codex: 0, agy: 0, total: 0 };
 
 function steps(slots: Slots, window: DaySpan, wanted: number): [number, ConcurrencyStep[]] {
   const { edges, step } = axis(window, wanted);
   const count = Math.max(0, edges.length - 1);
   const best = new Int32Array(count).fill(-1);
-  const sums = new Float64Array(count * 3);
+  const sums = new Float64Array(count * 4);
   for (let slot = 0; count > 0 && slot < slots.at.length; slot += 1) {
     const s = stepAt(edges, slots.at[slot]);
     if (slots.busier(slot, best[s])) best[s] = slot;
-    sums[s * 3] += slots.main[slot];
-    sums[s * 3 + 1] += slots.subagent[slot];
-    sums[s * 3 + 2] += slots.codex[slot];
+    sums[s * 4] += slots.main[slot];
+    sums[s * 4 + 1] += slots.subagent[slot];
+    sums[s * 4 + 2] += slots.codex[slot];
+    sums[s * 4 + 3] += slots.agy[slot];
   }
   const out = Array.from({ length: count }, (_, s): ConcurrencyStep => {
     const secs = edges[s + 1] - edges[s];
-    const [main, subagent, codex] = [0, 1, 2].map((kind) => (sums[s * 3 + kind] * CELL) / secs);
+    const [main, subagent, codex, agy] = [0, 1, 2, 3].map(
+      (kind) => (sums[s * 4 + kind] * CELL) / secs,
+    );
     return {
       at: edges[s],
       secs,
       peak: best[s] < 0 ? { ...IDLE } : slots.count(best[s]),
-      mean: { main, subagent, codex, total: main + subagent + codex },
+      mean: { main, subagent, codex, agy, total: main + subagent + codex + agy },
     };
   });
   return [step, out];

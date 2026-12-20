@@ -352,6 +352,7 @@ fn planted(unit: i64, len: usize) -> WorkingHistory {
     history.counts.main = vec![1; len];
     history.counts.subagent = vec![0; len];
     history.counts.codex = vec![0; len];
+    history.counts.agy = vec![0; len];
     history
 }
 
@@ -422,7 +423,7 @@ fn a_prepend_past_the_bound_coarsens_by_maximum_and_stays_within_it() {
     let mut merged = before.clone();
     halve_max(&mut merged);
 
-    history.set(900, [0, 0, 2]);
+    history.set(900, [0, 0, 2, 0]);
 
     assert_eq!(history.unit, 2);
     assert_eq!(history.start, 900);
@@ -440,7 +441,7 @@ fn a_zero_before_the_start_changes_nothing() {
     let mut history = planted(1, 6);
     let before = serde_json::to_string(&history).expect("json");
 
-    history.set(900, [0, 0, 0]);
+    history.set(900, [0, 0, 0, 0]);
 
     assert_eq!(serde_json::to_string(&history).expect("json"), before);
 }
@@ -559,7 +560,7 @@ fn a_refused_extension_leaves_the_unit_alone() {
     history.start = 1;
     let before = serde_json::to_string(&history).expect("json");
 
-    history.set(0, [0, 0, 1]);
+    history.set(0, [0, 0, 1, 0]);
 
     assert_eq!(history.unit, 1, "no halving before the refusal");
     assert_eq!(serde_json::to_string(&history).expect("json"), before);
@@ -590,4 +591,60 @@ fn a_history_must_be_sound_to_be_used() {
     ] {
         assert!(!history.is_sound(), "{shape}");
     }
+}
+
+#[test]
+fn an_agy_agent_counts_in_the_agy_column_only() {
+    let stages = stages(vec![agent(AgentKind::Agy, &[100])]);
+
+    let counts = working_counts(&stages, 98, 108);
+
+    assert_eq!(counts.agy, [0, 0, 1, 1, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(counts.main, [0; 10]);
+    assert_eq!(counts.subagent, [0; 10]);
+    assert_eq!(counts.codex, [0; 10]);
+}
+
+#[test]
+fn a_history_whose_agy_column_is_shorter_than_main_is_unsound() {
+    let mut history = planted(1, 3);
+    assert!(history.is_sound());
+    history.counts.agy.pop();
+    assert!(!history.is_sound());
+}
+
+#[test]
+fn recording_keeps_the_agy_column_as_long_as_main() {
+    let stages = stages(vec![agent(AgentKind::Agy, &[1000, 1010])]);
+
+    let history = history_of(&stages, 1020);
+
+    assert_eq!(history.counts.agy.len(), history.counts.main.len());
+    assert!(history.counts.agy.iter().any(|count| *count > 0));
+    assert!(history.is_sound());
+}
+
+#[test]
+fn halving_and_extending_back_keep_the_agy_column_aligned() {
+    let end = 2 * MAX_HISTORY_LEN as i64;
+    let steady: Vec<i64> = (0..end).collect();
+    let stages = stages(vec![
+        agent(AgentKind::Agy, &steady),
+        agent(AgentKind::Agy, &[7]),
+    ]);
+    let mut history = WorkingHistory::default();
+    history.record(&stages, MAX_HISTORY_LEN as i64);
+    history.record(&stages, end);
+
+    assert_eq!(history.unit, 2, "a full history doubles its unit");
+    assert_eq!(history.counts.agy.len(), MAX_HISTORY_LEN);
+    assert_eq!(history.counts.agy[3], 2, "buckets 6 and 7 merge by maximum");
+    assert!(history.is_sound());
+
+    let mut late = planted(1, 2);
+    late.counts.agy = vec![0, 0];
+    late.set(990, [0, 0, 0, 3]);
+    assert_eq!(late.counts.agy.len(), late.counts.main.len());
+    assert_eq!(late.counts.agy[0], 3, "the new element holds the agy count");
+    assert!(late.is_sound());
 }

@@ -2,6 +2,7 @@ import { busySchema } from "@/api/busy-schema";
 import { gateStatsSchema } from "@/api/schema-gates";
 import {
   codexJobSchema,
+  laneSchema,
   tokenFlowSchema,
   tokenUsageSchema,
   workingArchiveSchema,
@@ -268,14 +269,14 @@ export const planModelStatsSchema = z
   .object({
     model: z.string(),
     effort: z.string().nullish(),
-    lane: z.enum(["claude", "codex"]),
+    lane: laneSchema,
     agents: z.number().int().nonnegative(),
     tokens: tokenUsageSchema,
   })
   .strict();
 export const planStatsSchema = z
   .object({
-    schema_version: z.literal(1),
+    schema_version: z.literal(2),
     plan_id: z.string(),
     plan_name: z.string(),
     project: z.string().nullish(),

@@ -17,7 +17,7 @@ use super::record::{GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingS
 use crate::context::untrusted::inline_safe;
 use crate::host_verify::history::acceptance_index;
 use crate::models::stage::{StageStatus, StageType};
-use crate::tokens::plan_totals::{CLAUDE_LANE, CODEX_LANE};
+use crate::tokens::plan_totals::{AGY_LANE, CLAUDE_LANE, CODEX_LANE};
 use crate::tokens::working::MAX_HISTORY_LEN;
 use crate::tokens::TokenUsage;
 use crate::tokens::BUCKET_SECS;
@@ -56,7 +56,12 @@ fn has_displayable_times(record: &PlanStatsRecord) -> bool {
 }
 
 fn has_displayable_series(working: &WorkingStats) -> bool {
-    let columns = [&working.main, &working.subagent, &working.codex];
+    let columns = [
+        &working.main,
+        &working.subagent,
+        &working.codex,
+        &working.agy,
+    ];
     let buckets = columns.iter().map(|column| column.len()).max().unwrap_or(0);
     let length = working
         .bucket_secs
@@ -67,16 +72,15 @@ fn has_displayable_series(working: &WorkingStats) -> bool {
 }
 
 /// Whether every enumerated string of `record` is one the build writes: a stage type and
-/// status that round-trip through their serde names, and a lane that is `claude` or `codex`.
-/// The web schema is strict about exactly these, so a record failing here (a planted file)
-/// is refused rather than shown.
+/// status that round-trip through their serde names, and a lane that is `claude`, `codex` or
+/// `agy`. The web schema is strict about exactly these, so a record failing here (a planted
+/// file) is refused rather than shown.
 fn has_known_names(record: &PlanStatsRecord) -> bool {
     record.stages.iter().all(|stage| {
         is_serde_name::<StageType>(&stage.stage_type) && is_serde_name::<StageStatus>(&stage.status)
-    }) && record
-        .models
-        .iter()
-        .all(|model| model.lane == CLAUDE_LANE || model.lane == CODEX_LANE)
+    }) && record.models.iter().all(|model| {
+        model.lane == CLAUDE_LANE || model.lane == CODEX_LANE || model.lane == AGY_LANE
+    })
 }
 
 /// `name` is the canonical serialized name of a `T` (an alias or a stray string is not).
@@ -104,7 +108,12 @@ pub(super) fn sanitize(record: &mut PlanStatsRecord) {
 fn sanitize_working(working: &mut WorkingStats) {
     working.start = clamp_secs(working.start);
     working.bucket_secs = clamp_secs(working.bucket_secs).max(BUCKET_SECS);
-    let columns = [&mut working.main, &mut working.subagent, &mut working.codex];
+    let columns = [
+        &mut working.main,
+        &mut working.subagent,
+        &mut working.codex,
+        &mut working.agy,
+    ];
     let len = columns.iter().map(|column| column.len()).max().unwrap_or(0);
     for column in columns {
         column.truncate(MAX_HISTORY_LEN);

@@ -57,7 +57,8 @@ impl CellBudget {
 /// [`DISPLAYABLE_SECS`]) or needs more than [`MAX_PLAN_CELLS`].
 fn cell_span(working: &WorkingStats) -> Option<(i64, usize)> {
     let len = working.main.len();
-    let even = working.subagent.len() == len && working.codex.len() == len;
+    let even =
+        working.subagent.len() == len && working.codex.len() == len && working.agy.len() == len;
     if !even || len == 0 || working.bucket_secs <= 0 {
         return None;
     }
@@ -83,6 +84,7 @@ fn on_grid(working: &WorkingStats, start: i64, cells: usize) -> WorkingCells {
         main: vec![0; cells],
         subagent: vec![0; cells],
         codex: vec![0; cells],
+        agy: vec![0; cells],
     };
     let mut from = working.start;
     for index in 0..working.main.len() {
@@ -93,6 +95,7 @@ fn on_grid(working: &WorkingStats, start: i64, cells: usize) -> WorkingCells {
             raise(&mut grid.main[cell], working.main[index]);
             raise(&mut grid.subagent[cell], working.subagent[index]);
             raise(&mut grid.codex[cell], working.codex[index]);
+            raise(&mut grid.agy[cell], working.agy[index]);
         }
         from = to;
     }

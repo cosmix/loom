@@ -1,7 +1,7 @@
 //! What a record holds: totals, cache hit, durations, agents and option fidelity.
 
 use super::build::assemble;
-use super::record::{PlanStatsRecord, MAX_RECORD_BYTES};
+use super::record::{PlanStatsRecord, MAX_RECORD_BYTES, SCHEMA_VERSION};
 use super::tests_fixture::*;
 use crate::models::stage::phases::{Phase, PhaseSpan};
 use crate::models::stage::StageStatus;
@@ -276,15 +276,27 @@ fn a_record_over_the_bound_loses_phase_spans_not_totals() {
 
 #[test]
 fn unknown_keys_and_other_schema_versions_are_refused() {
+    assert_ne!(SCHEMA_VERSION, 1, "version 1 is the previous format");
+    let parse =
+        |value: &serde_json::Value| PlanStatsRecord::from_json(&serde_json::to_vec(value).unwrap());
     let record = plan_record();
     let mut value = serde_json::to_value(&record).unwrap();
-    assert_eq!(
-        PlanStatsRecord::from_json(&serde_json::to_vec(&value).unwrap()).unwrap(),
-        record
-    );
-    value["schema_version"] = 2.into();
-    assert!(PlanStatsRecord::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
+    assert_eq!(parse(&value).unwrap(), record);
+
     value["schema_version"] = 1.into();
+    let previous = format!("{:#}", parse(&value).unwrap_err());
+    assert!(previous.contains("schema version 1"), "{previous}");
+
+    value["schema_version"] = (SCHEMA_VERSION + 1).into();
+    let future = format!("{:#}", parse(&value).unwrap_err());
+    assert!(
+        future.contains(&format!("schema version {}", SCHEMA_VERSION + 1)),
+        "{future}"
+    );
+
+    value["schema_version"] = SCHEMA_VERSION.into();
     value["extra"] = true.into();
-    assert!(PlanStatsRecord::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
+    let unknown = format!("{:#}", parse(&value).unwrap_err());
+    assert!(unknown.contains("unknown field"), "{unknown}");
+    assert!(!unknown.contains("schema version"), "{unknown}");
 }

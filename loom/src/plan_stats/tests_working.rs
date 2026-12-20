@@ -2,13 +2,13 @@
 //! and what a record without one still does.
 
 use super::build::assemble;
-use super::record::{PlanStatsRecord, WorkingStats, MAX_RECORD_BYTES};
-use super::sanitize::sanitize;
+use super::record::{ModelStats, PlanStatsRecord, WorkingStats, MAX_RECORD_BYTES};
+use super::sanitize::{is_displayable, sanitize, DISPLAYABLE_SECS};
 use super::tests_fixture::*;
 use crate::models::stage::StageStatus;
-use crate::tokens::plan_totals::PlanTokens;
+use crate::tokens::plan_totals::{PlanTokens, AGY_LANE};
 use crate::tokens::working::{WorkingHistory, MAX_HISTORY_LEN};
-use crate::tokens::WorkingCounts;
+use crate::tokens::{TokenUsage, WorkingCounts};
 
 fn history(unit: i64, len: usize, value: impl Fn(usize) -> u32) -> WorkingHistory {
     let column: Vec<u32> = (0..len).map(value).collect();
@@ -18,7 +18,8 @@ fn history(unit: i64, len: usize, value: impl Fn(usize) -> u32) -> WorkingHistor
         counts: WorkingCounts {
             main: column.clone(),
             subagent: column.clone(),
-            codex: column,
+            codex: column.clone(),
+            agy: column,
         },
     }
 }
@@ -44,6 +45,7 @@ fn the_record_carries_the_whole_run_series_from_its_first_bucket() {
     assert_eq!(working.main, [0, 1, 2, 3]);
     assert_eq!(working.subagent, [0, 1, 2, 3]);
     assert_eq!(working.codex, [0, 1, 2, 3]);
+    assert_eq!(working.agy, [0, 1, 2, 3]);
 }
 
 #[test]
@@ -73,7 +75,7 @@ fn a_record_with_a_series_round_trips_and_names_exactly_the_wire_fields() {
         value["working"],
         serde_json::json!({
             "start": 59_617_440_i64 * 30, "bucket_secs": 30,
-            "main": [1, 2], "subagent": [1, 2], "codex": [1, 2]
+            "main": [1, 2], "subagent": [1, 2], "codex": [1, 2], "agy": [1, 2]
         })
     );
     let parsed = PlanStatsRecord::from_json(&serde_json::to_vec(&value).unwrap()).unwrap();
@@ -117,16 +119,93 @@ fn a_planted_series_is_bounded_and_made_equal_before_it_is_shown() {
         main: vec![7; 3],
         subagent: vec![9],
         codex: vec![1; MAX_HISTORY_LEN + 5],
+        agy: vec![2; 2],
     });
 
     sanitize(&mut record);
 
     let working = record.working.expect("a series");
     assert_eq!((working.start, working.bucket_secs), (0, 30));
-    for column in [&working.main, &working.subagent, &working.codex] {
+    for column in [
+        &working.main,
+        &working.subagent,
+        &working.codex,
+        &working.agy,
+    ] {
         assert_eq!(column.len(), MAX_HISTORY_LEN);
     }
     assert_eq!(working.main[..4], [7, 7, 7, 0]);
+    assert_eq!(working.agy[..3], [2, 2, 0]);
+}
+
+#[test]
+fn a_planted_agy_column_that_is_the_longest_is_bounded_and_made_equal() {
+    let mut record = record_with(None);
+    record.working = Some(WorkingStats {
+        start: 0,
+        bucket_secs: 30,
+        main: vec![7; 2],
+        subagent: vec![9],
+        codex: vec![1],
+        agy: vec![3; MAX_HISTORY_LEN + 5],
+    });
+
+    sanitize(&mut record);
+
+    let working = record.working.expect("a series");
+    for column in [
+        &working.main,
+        &working.subagent,
+        &working.codex,
+        &working.agy,
+    ] {
+        assert_eq!(column.len(), MAX_HISTORY_LEN);
+    }
+    assert!(working.agy.iter().all(|count| *count == 3));
+    assert_eq!(working.main[..3], [7, 7, 0]);
+}
+
+#[test]
+fn a_record_with_an_agy_model_row_is_displayable() {
+    let mut record = record_with(None);
+    record.models.push(ModelStats {
+        model: "gemini-helium".to_string(),
+        effort: Some("high".to_string()),
+        lane: AGY_LANE.to_string(),
+        agents: 1,
+        tokens: TokenUsage::default(),
+    });
+
+    assert!(is_displayable(&record));
+}
+
+#[test]
+fn a_record_with_a_gemini_lane_row_is_not_displayable() {
+    let mut record = record_with(None);
+    record.models.push(ModelStats {
+        model: "gemini-helium".to_string(),
+        effort: Some("high".to_string()),
+        lane: "gemini".to_string(),
+        agents: 1,
+        tokens: TokenUsage::default(),
+    });
+
+    assert!(!is_displayable(&record));
+}
+
+#[test]
+fn a_series_whose_agy_column_runs_past_the_displayable_range_is_refused() {
+    let mut record = record_with(None);
+    record.working = Some(WorkingStats {
+        start: *DISPLAYABLE_SECS.end() - 10,
+        bucket_secs: 30,
+        main: vec![1],
+        subagent: vec![1],
+        codex: vec![1],
+        agy: vec![1; 3],
+    });
+
+    assert!(!is_displayable(&record));
 }
 
 #[test]

@@ -13,7 +13,6 @@ import {
   agentLabel,
   compactTokens,
   fresh,
-  isCodexLane,
   laneProvider,
   type Provider,
   type Team,
@@ -127,12 +126,15 @@ function Identity({
 
 /// The label line is inline flow, so a chip follows the last word of a label that wraps.
 const TITLE = "text-sm font-medium wrap-anywhere";
-const CODEX_CHIP = (
-  <>
-    {" "}
-    <span className={`${CHIP} ml-0.5 inline-block text-muted-foreground`}>codex</span>
-  </>
-);
+/// The provider chip after the label of a native worker's lane or job row.
+function WorkerChip({ name }: { name: "codex" | "agy" }) {
+  return (
+    <>
+      {" "}
+      <span className={`${CHIP} ml-0.5 inline-block text-muted-foreground`}>{name}</span>
+    </>
+  );
+}
 
 function LaneIdentity({
   agent,
@@ -152,7 +154,7 @@ function LaneIdentity({
     <Identity provider={laneProvider(agent)} live={live}>
       <span className={TITLE}>
         <span title={label}>{label}</span>
-        {isCodexLane(agent) && CODEX_CHIP}
+        {(agent.kind === "codex" || agent.kind === "agy") && <WorkerChip name={agent.kind} />}
         {team && " "}
         {team && <TeamNote team={team} />}
       </span>
@@ -230,20 +232,28 @@ function Lane({
   );
 }
 
-/// A native codex job with no lane: either no Codex thread started (`thread_id` is null),
-/// or one did and its rollout is not found yet, so no token agent carries it. The row
-/// shows who it was and how it stands, with no strip and no tokens.
+/// What a job row says about the session behind it, by provider: Codex reads thread and
+/// rollout, agy reads session and usage.
+const JOB_WORDING = {
+  codex: { provider: "openai", none: "no thread", pending: "awaiting rollout" },
+  agy: { provider: "agy", none: "no session", pending: "awaiting usage" },
+} as const;
+
+/// A native worker job with no lane: either no session started (`thread_id` is null), or
+/// one did and its usage is not found yet, so no token agent carries it. The row shows who
+/// it was and how it stands, with no strip and no tokens.
 function UnmatchedJob({ job }: { job: CodexJob }) {
+  const wording = JOB_WORDING[job.provider];
   return (
-    <li data-testid="codex-job-row" data-provider="openai" className={ROW}>
-      <Identity provider="openai" live={false}>
+    <li data-testid="codex-job-row" data-provider={wording.provider} className={ROW}>
+      <Identity provider={wording.provider} live={false}>
         <span className={TITLE}>
           <span title={job.unit_id}>{job.unit_id}</span>
-          {CODEX_CHIP}
+          <WorkerChip name={job.provider} />
         </span>
         <span className={`${DETAIL} font-mono text-[11px] text-muted-foreground wrap-anywhere`}>
           {modelWithEffort(job.model, job.effort)} ·{" "}
-          {job.thread_id === null ? "no thread" : "awaiting rollout"}
+          {job.thread_id === null ? wording.none : wording.pending}
         </span>
         <CodexJobMeta job={job} />
       </Identity>

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 pub enum ProviderSelection {
     Claude,
     Codex,
+    Agy,
     All,
 }
 
@@ -17,6 +18,7 @@ impl ProviderSelection {
                 (self, provider),
                 (Self::Claude, super::provider_types::Provider::Claude)
                     | (Self::Codex, super::provider_types::Provider::Codex)
+                    | (Self::Agy, super::provider_types::Provider::Agy)
             )
     }
 }
@@ -50,7 +52,7 @@ pub struct UsageArgs {
     #[arg(long)]
     pub until: Option<String>,
 
-    /// Provider telemetry to normalize (default: claude)
+    /// Provider telemetry to normalize: claude, codex, agy or all (default: claude)
     #[arg(long, value_enum)]
     pub provider: Option<ProviderSelection>,
 

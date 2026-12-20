@@ -13,7 +13,7 @@ use crate::tokens::working::halve_max;
 use crate::tokens::TokenUsage;
 
 /// The `schema_version` this build writes and reads.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Largest encoded record a read accepts and a publish writes. The status frame
 /// that carries a record is capped at 2 MiB (`daemon/wire.rs`), so a record of
@@ -49,7 +49,7 @@ pub struct PlanStatsRecord {
     pub working: Option<WorkingStats>,
 }
 
-/// How many agents of each kind worked in each bucket of a run: three arrays
+/// How many agents of each kind worked in each bucket of a run: four arrays
 /// of the same length from the first bucket with a working agent to the last.
 /// A bucket is `bucket_secs` long and the first begins at `start`; an agent
 /// works in a bucket when it used tokens in it or in the two minutes before.
@@ -64,6 +64,7 @@ pub struct WorkingStats {
     pub main: Vec<u32>,
     pub subagent: Vec<u32>,
     pub codex: Vec<u32>,
+    pub agy: Vec<u32>,
 }
 
 impl WorkingStats {
@@ -72,6 +73,7 @@ impl WorkingStats {
         halve_max(&mut self.main);
         halve_max(&mut self.subagent);
         halve_max(&mut self.codex);
+        halve_max(&mut self.agy);
         self.bucket_secs = self.bucket_secs.saturating_mul(2);
     }
 
@@ -136,7 +138,7 @@ pub struct GateCriterion {
 pub struct ModelStats {
     pub model: String,
     pub effort: Option<String>,
-    /// `claude` or `codex`.
+    /// `claude`, `codex` or `agy`.
     pub lane: String,
     /// Distinct agents that used tokens here.
     pub agents: u32,

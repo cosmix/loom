@@ -76,6 +76,7 @@
         "effort": "high",
         "codex_jobs": [
           {
+            "provider": "codex",
             "unit_id": "hex-test",
             "invocation_id": "inv-b63fd09ed5d66b5899fcaef4a521ffcd",
             "model": "gpt-6.2-sol",
@@ -89,6 +90,7 @@
             "deadline_secs": 1500
           },
           {
+            "provider": "codex",
             "unit_id": "hex-lint",
             "invocation_id": "inv-5c1e0a7d2f4b49c0a1e3b6d8f9072a14",
             "model": "gpt-6.2-sol",
@@ -531,6 +533,11 @@
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
             1, 1
+          ],
+          "agy": [
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0
           ]
         }
       },
@@ -743,7 +750,7 @@
       }
     ],
     "plan_stats": {
-      "schema_version": 1,
+      "schema_version": 2,
       "plan_id": "20260904T110000Z-web-dashboard-fixture-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10",
       "plan_name": "Web Dashboard Fixture",
       "started_at": "2026-09-04T11:00:00Z",
@@ -839,7 +846,8 @@
         "bucket_secs": 30,
         "main": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "subagent": [0, 0, 1, 1, 2, 2, 2, 1, 1, 0, 0, 1],
-        "codex": [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1]
+        "codex": [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1],
+        "agy": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
       }
     }
   },

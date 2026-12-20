@@ -51,3 +51,52 @@ fn unreadable_native_workers_directory_makes_scope_unavailable() {
     assert!(!loaded.scope_available());
     assert_eq!(loaded.unreadable_files, 1);
 }
+
+#[test]
+fn agy_usage_is_collected_per_stage_and_never_becomes_a_thread() {
+    use crate::native_worker::model::{
+        NativeEvent, NativeManifest, Provider, NATIVE_DEADLINE_SECS,
+    };
+    use crate::native_worker::store::{create_invocation, EventLog};
+    use sha2::Digest;
+    let root = tempfile::tempdir().unwrap();
+    let manifest = NativeManifest {
+        v: 1,
+        stage_id: "stage-a".into(),
+        unit_id: "unit-agy".into(),
+        invocation_id: "inv-0123456789abcdef0123456789abcdef".into(),
+        owner_session_id: "session-1".into(),
+        workspace_root: root.path().to_path_buf(),
+        brief_path: root.path().join("brief.md"),
+        brief_sha256: hex::encode(sha2::Sha256::digest(b"brief")),
+        model: "gemini-helium".into(),
+        effort: "high".into(),
+        deadline_secs: NATIVE_DEADLINE_SECS,
+        created_at: chrono::Utc::now(),
+        provider: Provider::Agy,
+    };
+    let dir = create_invocation(root.path(), &manifest, b"brief").unwrap();
+    let mut log = EventLog::open(&dir).unwrap();
+    for event in [
+        NativeEvent::ThreadStarted {
+            thread_id: "acp-session".into(),
+        },
+        NativeEvent::Usage {
+            turn_id: "p1".into(),
+            model: "gemini-helium".into(),
+            effort: "high".into(),
+            input: 1,
+            cache_read: 2,
+            cache_write: 3,
+            output: 4,
+            thought: 1,
+        },
+    ] {
+        log.append(event).unwrap();
+    }
+    let loaded = NativeThreads::load(Some(root.path()));
+    assert!(loaded.threads.is_empty());
+    assert_eq!(loaded.agy_usage.len(), 1);
+    assert_eq!(loaded.agy_usage[0].stage_id, "stage-a");
+    assert_eq!(loaded.agy_usage[0].row.turn_id, "p1");
+}

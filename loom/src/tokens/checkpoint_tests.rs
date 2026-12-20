@@ -53,6 +53,7 @@ fn populated() -> Checkpoint {
             main: vec![1, 1, 0, 2],
             subagent: vec![0, 1, 1, 1],
             codex: vec![0, 0, 0, 1],
+            agy: vec![0, 1, 0, 0],
         },
     };
     checkpoint
@@ -351,4 +352,20 @@ fn load_reporting_names_why_it_fell_back() {
 
     populated().save(&dir).expect("save");
     assert_eq!(Checkpoint::load_reporting(&dir).1, None);
+}
+
+#[test]
+fn a_version_seven_checkpoint_is_discarded() {
+    let fx = Fixture::new();
+    let dir = fx.tokens_dir();
+    let mut body = serde_json::to_value(populated()).unwrap();
+    body["version"] = serde_json::json!(7);
+    fs::write(dir.join(CHECKPOINT_FILE), body.to_string()).expect("write");
+
+    let (loaded, warning) = Checkpoint::load_reporting(&dir);
+
+    assert_eq!(loaded, Checkpoint::empty());
+    assert!(warning
+        .expect("a reason")
+        .starts_with("checkpoint is version 7;"));
 }

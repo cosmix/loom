@@ -1,4 +1,4 @@
-import type { PlanModelStats, PlanStats } from "@/api/schema";
+import type { Lane, PlanModelStats, PlanStats } from "@/api/schema";
 import { modelWithEffort } from "@/lib/format";
 import { compactTokens, fresh, maxOf } from "@/lib/tokens";
 
@@ -6,7 +6,7 @@ import { EMPTY, modelsByFresh } from "./plan-math";
 import { TOKEN_KINDS } from "./plan-totals";
 
 const FRESH_KINDS = TOKEN_KINDS.slice(0, 3);
-const LANE_LABEL = { claude: "Claude", codex: "Codex" } as const;
+const LANE_LABEL: Record<Lane, string> = { claude: "Claude", codex: "Codex", agy: "Agy" };
 
 function ShareBar({ model, max, total }: { model: PlanModelStats; max: number; total: number }) {
   const own = fresh(model.tokens);

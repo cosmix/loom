@@ -90,6 +90,7 @@ fn jobs_carry_outcome_thread_and_end_time_and_serialize_to_the_contract() {
 #[test]
 fn a_control_sequence_in_a_reason_is_flattened() {
     let mut job = CodexJob {
+        provider: Provider::Codex,
         unit_id: "u".into(),
         invocation_id: "inv".into(),
         model: "m".into(),
@@ -109,6 +110,7 @@ fn a_control_sequence_in_a_reason_is_flattened() {
 #[test]
 fn a_deadline_past_the_javascript_safe_range_is_clamped() {
     let mut job = CodexJob {
+        provider: Provider::Codex,
         unit_id: "u".into(),
         invocation_id: "inv".into(),
         model: "m".into(),

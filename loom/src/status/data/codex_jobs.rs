@@ -7,13 +7,14 @@ use super::sanitize::{valid_stage_id, MAX_SAFE_INTEGER};
 use crate::context::untrusted::inline_safe;
 use crate::fs::work_dir::WorkDir;
 use crate::native_worker::index::{jobs_in, load_stage, NativeJob, StageRecords};
-use crate::native_worker::model::{Outcome, Phase};
+use crate::native_worker::model::{Outcome, Phase, Provider};
 
 /// One native Codex invocation of a stage. A unit that failed before any Codex
 /// thread started has `thread_id: None` and no token agent, so this is the
 /// only place it shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodexJob {
+    pub provider: Provider,
     pub unit_id: String,
     pub invocation_id: String,
     pub model: String,
@@ -31,6 +32,7 @@ pub struct CodexJob {
 impl From<NativeJob> for CodexJob {
     fn from(job: NativeJob) -> Self {
         Self {
+            provider: job.provider,
             unit_id: job.unit_id,
             invocation_id: job.invocation_id,
             model: job.model,

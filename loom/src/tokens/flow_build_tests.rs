@@ -401,3 +401,24 @@ fn an_agents_model_falls_back_to_its_native_units_and_blank_values_stay_absent()
         ]
     );
 }
+
+#[test]
+fn an_agy_agent_has_a_short_id_and_orders_after_codex() {
+    let stages = one_stage(vec![
+        (
+            "agy-37c1f8fb-5be4-4d0e",
+            agent(AgentKind::Agy, Some(1), &[]),
+        ),
+        ("codex-01a1396b-2aa4", agent(AgentKind::Codex, Some(9), &[])),
+        ("main-01ed9f4c-aaaa", agent(AgentKind::Main, Some(7), &[])),
+    ]);
+
+    let flow = build_flow(&stages, NOW);
+
+    let ids: Vec<&str> = flow.stages[0]
+        .agents
+        .iter()
+        .map(|a| a.id.as_str())
+        .collect();
+    assert_eq!(ids, ["main-01ed9f4c", "codex-01a1396b", "agy-37c1f8fb"]);
+}

@@ -1,20 +1,28 @@
-//! Native Codex jobs in the tokens pane: which job an agent row belongs to, how a job's
-//! outcome and duration read, and the jobs that never got an agent row.
+//! Native worker jobs (Codex and agy) in the tokens pane: which job an agent row belongs to,
+//! how a job's outcome and duration read, and the jobs that never got an agent row.
 
 use chrono::{DateTime, Utc};
 use ratatui::style::{Color, Style};
 
 use crate::commands::status::ui::theme::StatusColors;
-use crate::native_worker::model::{Outcome, Phase};
+use crate::native_worker::model::{Outcome, Phase, Provider};
 use crate::status::data::{CodexJob, StageSummary};
 use crate::tokens::{AgentFlow, AgentKind, StageFlow};
 use crate::utils::model_display::model_with_effort;
 
-/// Prefix of a codex agent id: `codex-<thread id>`, cut to the first characters of the
-/// thread unless two agents of the stage would share the short form.
-const CODEX_ID_PREFIX: &str = "codex-";
+/// The id prefix and job provider of an agent kind that runs native workers: a Codex agent
+/// is `codex-<thread id>`, an agy agent is `agy-<session id>`, both cut to the first
+/// characters of the thread or session unless two agents of the stage would share the short
+/// form. Other kinds run no native worker.
+fn native_of(kind: AgentKind) -> Option<(&'static str, Provider)> {
+    match kind {
+        AgentKind::Codex => Some(("codex-", Provider::Codex)),
+        AgentKind::Agy => Some(("agy-", Provider::Agy)),
+        AgentKind::Main | AgentKind::Subagent => None,
+    }
+}
 
-/// The stage's native Codex jobs, oldest first.
+/// The stage's native worker jobs (Codex and agy), oldest first.
 pub(super) fn jobs_of<'a>(stages: &'a [StageSummary], stage_id: &str) -> &'a [CodexJob] {
     stages
         .iter()
@@ -22,17 +30,21 @@ pub(super) fn jobs_of<'a>(stages: &'a [StageSummary], stage_id: &str) -> &'a [Co
         .map_or(&[], |stage| stage.codex_jobs.as_slice())
 }
 
-/// The job whose Codex thread `agent` reads, when the agent belongs to a native worker.
-/// Joined on the thread alone, as the web dashboard does (`web/src/lib/codex-jobs.ts`), so an
-/// agent not yet attributed a `unit_id` still shows its job's outcome in both views.
+/// The job `agent` reads: the first job of the agent's own provider whose thread gives the
+/// agent's id. Joined on the provider and the thread alone, as the web dashboard does
+/// (`web/src/lib/codex-jobs.ts`), so an agent not yet attributed a `unit_id` still shows its
+/// job's outcome in both views. A Codex agent never reads an agy job, nor the reverse.
 pub(super) fn job_of<'a>(agent: &AgentFlow, jobs: &'a [CodexJob]) -> Option<&'a CodexJob> {
-    if agent.kind != AgentKind::Codex || agent.id.len() <= CODEX_ID_PREFIX.len() {
+    let (prefix, provider) = native_of(agent.kind)?;
+    if agent.id.len() <= prefix.len() {
         return None;
     }
     jobs.iter().find(|job| {
-        job.thread_id
-            .as_deref()
-            .is_some_and(|thread| format!("{CODEX_ID_PREFIX}{thread}").starts_with(&agent.id))
+        job.provider == provider
+            && job
+                .thread_id
+                .as_deref()
+                .is_some_and(|thread| format!("{prefix}{thread}").starts_with(&agent.id))
     })
 }
 

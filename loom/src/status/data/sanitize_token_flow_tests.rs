@@ -14,7 +14,7 @@ fn usage_of(value: u64) -> TokenUsage {
     }
 }
 
-/// Working counts `len` long: the newest value of each kind is 1, 2 and 3.
+/// Working counts `len` long: the newest value of each kind is 1, 2, 3 and 4.
 fn working_of(len: usize) -> WorkingCounts {
     let column = |newest: u32| {
         let mut counts = vec![0; len];
@@ -27,6 +27,7 @@ fn working_of(len: usize) -> WorkingCounts {
         main: column(1),
         subagent: column(2),
         codex: column(3),
+        agy: column(4),
     }
 }
 
@@ -302,4 +303,15 @@ fn extreme_timestamps_neither_overflow_nor_pass() {
     }
     assert!(!flow_is_fresh(i64::MIN, i64::MAX));
     assert!(!flow_is_fresh(i64::MAX, i64::MIN));
+}
+
+#[test]
+fn an_agy_column_longer_than_the_plan_series_is_cut_to_it() {
+    let mut flow = flow_of(1, (0..PLAN_SERIES_LEN as u64).collect());
+    flow.plan.working.agy = (0..1000).collect();
+
+    sanitize_token_flow(&mut flow);
+
+    let newest: Vec<u32> = (1000 - PLAN_SERIES_LEN as u32..1000).collect();
+    assert_eq!(flow.plan.working.agy, newest);
 }

@@ -3,7 +3,7 @@
 
 /* Agents by kind, for an SVG mark and a swatch alike: main agents on the executing tone,
  * subagents a step of the same hue toward the card, codex workers on the amber of token
- * writes, so lightness tells the three apart as well as hue. The step mixes in oklab; oklch
+ * writes, agy workers on series slot 2 as the agents-working chart draws them. The step mixes in oklab; oklch
  * would turn the hue on its way to the card. A lane's bars take its agents' colour. */
 .st-kind-main {
   color: var(--tone-executing);
@@ -14,9 +14,13 @@
 .st-kind-codex {
   color: var(--stat-write);
 }
+.st-kind-agy {
+  color: var(--series-2);
+}
 .st-kind-main,
 .st-kind-subagent,
-.st-kind-codex {
+.st-kind-codex,
+.st-kind-agy {
   background: currentColor;
   fill: currentColor;
 }

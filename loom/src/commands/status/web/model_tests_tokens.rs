@@ -119,8 +119,10 @@ fn fixture_working() -> WorkingCounts {
         let each = |(count, buckets): &(u32, usize)| std::iter::repeat_n(*count, *buckets);
         runs.iter().flat_map(each).collect()
     };
+    let main = runs(&[(1, 60)]);
     WorkingCounts {
-        main: runs(&[(1, 60)]),
+        agy: vec![0; main.len()],
+        main,
         subagent: runs(&[(0, 20), (1, 20), (2, 19), (1, 1)]),
         codex: runs(&[(0, 40), (1, 20)]),
     }

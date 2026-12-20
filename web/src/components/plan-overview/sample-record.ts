@@ -10,7 +10,7 @@ const usage = (input: number, cacheWrite: number, cacheRead: number, output: num
 /// A record as the Rust serializer writes it: every nullable field present as an explicit null.
 /// One hour of wall time (09:00Z to 10:00Z); the `docs` stage was skipped.
 export const sampleRecordJson = {
-  schema_version: 1,
+  schema_version: 2,
   plan_id: "20261121T090000Z-sample-plan-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10",
   plan_name: "Sample plan",
   started_at: "2026-11-21T09:00:00Z",

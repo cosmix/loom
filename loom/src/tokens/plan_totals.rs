@@ -14,6 +14,8 @@ use std::sync::{Mutex, OnceLock};
 
 /// The lane of an agent that runs on Codex.
 pub const CODEX_LANE: &str = "codex";
+/// The lane of agy workers.
+pub const AGY_LANE: &str = "agy";
 /// The lane of every other agent: a stage's main session and its subagents.
 pub const CLAUDE_LANE: &str = "claude";
 
@@ -74,6 +76,7 @@ fn final_scans() -> &'static Mutex<HashMap<PathBuf, RunTotals>> {
 fn lane(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Codex => CODEX_LANE,
+        AgentKind::Agy => AGY_LANE,
         AgentKind::Main | AgentKind::Subagent => CLAUDE_LANE,
     }
 }

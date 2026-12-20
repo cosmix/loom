@@ -13,6 +13,9 @@
 //! partial write (dropped rather than mis-parsed).
 
 mod accounting;
+#[cfg(test)]
+mod agy_contract_tests;
+mod agy_provider;
 mod args;
 mod bounded_lines;
 mod claude_provider;
@@ -176,6 +179,8 @@ fn normalize_usage(
         &range,
         selected_stages.as_ref(),
     );
+    let (agy_rows, agy_diagnostics) =
+        normalize_agy(selection, &native_threads, &range, selected_stages.as_ref());
     Ok(provider::normalize_provider_events(
         provider::ProviderEventInput {
             selection,
@@ -186,13 +191,33 @@ fn normalize_usage(
             claude_sessions: claude.sessions,
             codex_files: &codex.files,
             codex_missing_roots: codex.missing_roots,
-            codex_unreadable_files: codex.unreadable_directories + native_threads.unreadable_files,
+            codex_unreadable_files: codex.unreadable_directories + native_threads.unreadable_files
+                - native_threads.unreadable_agy_files,
             codex_scope: &scope,
             receipts_root: args.receipts_root.as_deref(),
             selected_stages: selected_stages.as_ref(),
             selection_unavailable,
+            agy_rows,
+            agy_diagnostics,
         },
     ))
+}
+
+/// Agy native-worker rows of the selection; empty when agy is not selected.
+fn normalize_agy(
+    selection: ProviderSelection,
+    native_threads: &native_threads::NativeThreads,
+    range: &time_range::TimeRange,
+    selected_stages: Option<&std::collections::HashSet<String>>,
+) -> (
+    Vec<provider_types::NormalizedEvent>,
+    provider_types::ProviderDiagnostics,
+) {
+    if selection.includes(provider_types::Provider::Agy) {
+        agy_provider::normalize(native_threads, range, selected_stages)
+    } else {
+        Default::default()
+    }
 }
 
 struct ClaudeInput {
@@ -303,6 +328,7 @@ fn attach_quota_history(
     let providers = [
         provider_types::Provider::Claude,
         provider_types::Provider::Codex,
+        provider_types::Provider::Agy,
     ]
     .into_iter()
     .filter(|provider| selection.includes(*provider))

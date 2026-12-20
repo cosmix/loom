@@ -82,7 +82,12 @@ const flow: TokenFlow = {
     total: server.total,
     rate: server.rate,
     series: Array(60).fill(21600),
-    working: { main: Array(60).fill(1), subagent: Array(60).fill(0), codex: Array(60).fill(0) },
+    working: {
+      main: Array(60).fill(1),
+      subagent: Array(60).fill(0),
+      codex: Array(60).fill(0),
+      agy: Array(60).fill(0),
+    },
   },
   stages: [server],
   models: [],

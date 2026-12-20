@@ -1,3 +1,4 @@
+import type { Lane as ModelLane } from "@/api/schema";
 import { TOKEN_KINDS } from "@/components/plan-overview/plan-totals";
 import type { EffortTotal } from "@/lib/statistics/effort";
 import { plural } from "@/lib/statistics/labels";
@@ -5,12 +6,13 @@ import type { Unit } from "@/lib/statistics/params";
 import type { StatsView } from "@/lib/statistics/view";
 import { compactTokens } from "@/lib/tokens";
 
+import type { AgentKind } from "./agents-math";
 import { UNIT_HEADS, formatShare, formatValue } from "./format";
 import "./statistics-insights.css";
 
-const LANE_NAMES = { claude: "Claude", codex: "Codex" } as const;
+const LANE_NAMES: Record<ModelLane, string> = { claude: "Claude", codex: "Codex", agy: "Agy" };
 /// A lane's bar takes the colour its agents have in the agents chart.
-const LANE_KINDS = { claude: "main", codex: "codex" } as const;
+const LANE_KINDS: Record<ModelLane, AgentKind> = { claude: "main", codex: "codex", agy: "agy" };
 /// What follows a figure of the measure in a sentence; a cost already carries its unit.
 const UNIT_NOUNS: Readonly<Record<Unit, string>> = {
   tokens: " fresh tokens",

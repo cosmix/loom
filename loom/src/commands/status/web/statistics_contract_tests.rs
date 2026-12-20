@@ -14,7 +14,7 @@ const PLAN_ID: &str = "20261103T100000Z-served-0001";
 fn archived_record() -> Value {
     let tokens = json!({ "input": 10, "cache_write": 20, "cache_read": 30, "output": 5 });
     json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "plan_id": PLAN_ID,
         "plan_name": "Served plan",
         "started_at": "2026-11-03T10:00:00Z",

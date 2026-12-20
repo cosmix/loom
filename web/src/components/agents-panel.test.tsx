@@ -35,6 +35,7 @@ describe("AgentsPanel", () => {
     main: series({ 20: 1, 58: 1, 59: 1 }),
     subagent: series({ 20: 3, 59: 3 }),
     codex: series({ 59: 1 }),
+    agy: series({}),
   };
 
   it("shows the agents working now with the split by kind", () => {
@@ -47,16 +48,23 @@ describe("AgentsPanel", () => {
     expect(split.getByText("Stage sessions").parentElement?.textContent).toBe("Stage sessions1");
     expect(split.getByText("Subagents").parentElement?.textContent).toBe("Subagents3");
     expect(split.getByText("Codex").parentElement?.textContent).toBe("Codex1");
+    expect(split.getByText("Agy").parentElement?.textContent).toBe("Agy0");
   });
 
   it("mutes a kind at zero", () => {
-    renderWorking({ main: series({ 59: 2 }), subagent: series({}), codex: series({}) });
+    renderWorking({
+      main: series({ 59: 2 }),
+      subagent: series({}),
+      codex: series({}),
+      agy: series({}),
+    });
 
     const split = screen.getByRole("list", { name: "agents by kind" });
     const items = within(split).getAllByRole("listitem");
     expect(items[0]?.className).not.toContain("text-muted-foreground");
     expect(items[1]?.className).toContain("text-muted-foreground");
     expect(items[2]?.className).toContain("text-muted-foreground");
+    expect(items[3]?.className).toContain("text-muted-foreground");
   });
 
   it("exposes the counts, the peak and when it was as a text summary", () => {
@@ -64,7 +72,7 @@ describe("AgentsPanel", () => {
 
     const chart = screen.getByRole("img", { name: /agents working now/ });
     expect(chart.getAttribute("aria-label")).toBe(
-      "5 agents working now: 1 stage session, 3 subagents, 1 Codex worker. " +
+      "5 agents working now: 1 stage session, 3 subagents, 1 Codex worker, 0 Agy workers. " +
         "Peak in the last 30 minutes: 5, now.",
     );
     expect(chart.querySelectorAll("rect")).toHaveLength(2 + 1 + 3);
@@ -72,13 +80,18 @@ describe("AgentsPanel", () => {
   });
 
   it("reports an older peak by how long ago it was", () => {
-    renderWorking({ main: series({ 40: 4, 59: 1 }), subagent: series({}), codex: series({}) });
+    renderWorking({
+      main: series({ 40: 4, 59: 1 }),
+      subagent: series({}),
+      codex: series({}),
+      agy: series({}),
+    });
 
     expect(screen.getByText(/^Peak/, { selector: "p" }).textContent).toBe("Peak 4 · 10 min ago");
   });
 
   it("shows 0 and a flat chart when no agent worked", () => {
-    renderWorking({ main: series({}), subagent: series({}), codex: series({}) });
+    renderWorking({ main: series({}), subagent: series({}), codex: series({}), agy: series({}) });
 
     const panel = screen.getByRole("region", { name: "Agents working" });
     expect(within(panel).getByText("0", { selector: "span.text-3xl" })).toBeTruthy();
@@ -88,7 +101,12 @@ describe("AgentsPanel", () => {
   });
 
   it("keeps a lone worker beside many subagents visible without moving the bar's top", () => {
-    renderWorking({ main: series({}), subagent: series({ 59: 40 }), codex: series({ 59: 1 }) });
+    renderWorking({
+      main: series({}),
+      subagent: series({ 59: 40 }),
+      codex: series({ 59: 1 }),
+      agy: series({}),
+    });
 
     const rects = [...screen.getByRole("img").querySelectorAll("rect")];
     const heights = rects.map((rect) => Number(rect.getAttribute("height")));
@@ -97,6 +115,46 @@ describe("AgentsPanel", () => {
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(2);
     const top = Math.min(...rects.map((rect) => Number(rect.getAttribute("y"))));
     expect(top).toBeCloseTo(0, 6);
+  });
+
+  it("counts agy workers beside the other kinds", () => {
+    renderWorking({
+      main: series({ 20: 1, 58: 1, 59: 1 }),
+      subagent: series({ 20: 3, 59: 3 }),
+      codex: series({ 59: 1 }),
+      agy: series({ 40: 4, 59: 2 }),
+    });
+
+    const panel = screen.getByRole("region", { name: "Agents working" });
+    expect(within(panel).getByText("7", { selector: "span.text-3xl" })).toBeTruthy();
+    const split = within(within(panel).getByRole("list", { name: "agents by kind" }));
+    const agyItem = split.getByText("Agy").parentElement;
+    expect(agyItem?.textContent).toBe("Agy2");
+    expect(agyItem?.className).not.toContain("text-muted-foreground");
+    const chart = screen.getByRole("img", { name: /agents working now/ });
+    expect(chart.getAttribute("aria-label")).toBe(
+      "7 agents working now: 1 stage session, 3 subagents, 1 Codex worker, 2 Agy workers. " +
+        "Peak in the last 30 minutes: 7, now.",
+    );
+    expect(screen.getByText(/^Peak/, { selector: "p" }).textContent).toBe("Peak 7 · now");
+    expect(chart.querySelectorAll("rect")).toHaveLength(8);
+    const agy = [...chart.querySelectorAll('rect[data-kind="agy"]')];
+    expect(agy.map((rect) => rect.getAttribute("data-count"))).toEqual(["4", "2"]);
+    for (const rect of agy) expect(rect.getAttribute("fill")).toBe("var(--series-2)");
+    expect(agy[1]?.parentElement?.textContent ?? "").toContain("2 Agy workers");
+  });
+
+  it("a lone agy worker stays visible beside many subagents", () => {
+    renderWorking({
+      main: series({}),
+      subagent: series({ 59: 40 }),
+      codex: series({}),
+      agy: series({ 59: 1 }),
+    });
+
+    const rects = [...screen.getByRole("img").querySelectorAll("rect")];
+    const agy = rects.find((rect) => rect.getAttribute("data-kind") === "agy");
+    expect(Number(agy?.getAttribute("height"))).toBeGreaterThanOrEqual(2);
   });
 
   it("words the window and its axis from the bucket length", () => {

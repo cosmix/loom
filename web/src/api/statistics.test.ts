@@ -11,7 +11,7 @@ function answering(body: unknown, status = 200) {
 }
 
 const record = {
-  schema_version: 1,
+  schema_version: 2,
   plan_id: "a b/c",
   plan_name: "Spaced",
   project: "alpha",

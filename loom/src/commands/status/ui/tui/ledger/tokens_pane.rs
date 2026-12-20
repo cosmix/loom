@@ -12,6 +12,7 @@ use super::tokens_columns::Columns;
 use super::tokens_jobs::{has_open_job, job_of, jobs_of, model_text, state_text, unmatched};
 use super::tokens_models::{model_lines, MODEL_BLOCK_MAX_ROWS};
 use crate::commands::status::ui::theme::Theme;
+use crate::native_worker::model::Provider;
 use crate::status::data::{CodexJob, StageSummary};
 use crate::tokens::{AgentFlow, AgentKind, QuotaLeft, StageFlow, TokenFlow};
 
@@ -100,9 +101,9 @@ pub(super) fn tokens_pane_lines(
     lines
 }
 
-/// The title and the stage and agent rows of the stages with a live agent or a Codex job
-/// still running that no agent row reads: the part of the pane that stays when the by-model block does not
-/// fit. `stages` holds the Codex jobs.
+/// The title and the stage and agent rows of the stages with a live agent or a native worker
+/// job still running that no agent row reads: the part of the pane that stays when the by-model
+/// block does not fit. `stages` holds the native worker jobs.
 pub(super) fn live_lines(
     flow: &TokenFlow,
     stages: &[StageSummary],
@@ -213,14 +214,30 @@ fn agent_label(agent: &AgentFlow) -> String {
             let kind = kind.strip_prefix("loom-").unwrap_or(kind);
             format!("{} {}", kind, agent.id.chars().take(4).collect::<String>())
         }
-        AgentKind::Codex => match agent.unit_id.as_deref() {
-            Some(unit) => format!("codex {unit}"),
-            None => {
-                let id = agent.id.strip_prefix("codex-").unwrap_or(&agent.id);
-                format!("codex {}", id.chars().take(4).collect::<String>())
-            }
-        },
+        AgentKind::Codex => native_label("codex", "codex-", agent),
+        AgentKind::Agy => native_label("agy", "agy-", agent),
     }
+}
+
+/// A native worker row's label: `<provider> <unit>`, or without a unit the first four
+/// characters of its id after `prefix`.
+fn native_label(provider: &str, prefix: &str, agent: &AgentFlow) -> String {
+    match agent.unit_id.as_deref() {
+        Some(unit) => format!("{provider} {unit}"),
+        None => {
+            let id = agent.id.strip_prefix(prefix).unwrap_or(&agent.id);
+            format!("{provider} {}", id.chars().take(4).collect::<String>())
+        }
+    }
+}
+
+/// The model text's style on a native worker row: Codex magenta, agy cyan, both dimmed.
+fn worker_model_style(provider: Provider) -> Style {
+    let color = match provider {
+        Provider::Codex => Color::Magenta,
+        Provider::Agy => Color::Cyan,
+    };
+    Theme::dimmed().fg(color)
 }
 
 fn agent_line(
@@ -231,10 +248,10 @@ fn agent_line(
     columns: &Columns,
     width: u16,
 ) -> Line<'static> {
-    let model_style = if agent.kind == AgentKind::Codex {
-        Theme::dimmed().fg(Color::Magenta)
-    } else {
-        Theme::dimmed()
+    let model_style = match agent.kind {
+        AgentKind::Codex => worker_model_style(Provider::Codex),
+        AgentKind::Agy => worker_model_style(Provider::Agy),
+        AgentKind::Main | AgentKind::Subagent => Theme::dimmed(),
     };
     let (state, state_style) = match (job, agent.active) {
         (Some(job), _) => state_text(job, now),
@@ -266,20 +283,23 @@ fn agent_line(
     right_aligned(spans, Span::raw(compact_tokens(agent.total.fresh())), width)
 }
 
-/// A Codex job no agent row reads, with no tokens: the unit that failed before its thread
-/// started, or whose rollout has not been found.
+/// A native worker job no agent row reads, with no tokens: the unit that failed before its
+/// thread or session started, or whose rollout has not been found.
 fn job_line(job: &CodexJob, now: DateTime<Utc>, columns: &Columns, width: u16) -> Line<'static> {
     let (state, state_style) = state_text(job, now);
     let spans = vec![
         Span::raw("  "),
-        Span::raw(padded(&format!("codex {}", job.unit_id), columns.label)),
+        Span::raw(padded(
+            &format!("{} {}", job.provider, job.unit_id),
+            columns.label,
+        )),
         Span::raw(" "),
         Span::styled(
             padded(
                 &model_text(Some(&job.model), Some(&job.effort)),
                 columns.model,
             ),
-            Theme::dimmed().fg(Color::Magenta),
+            worker_model_style(job.provider),
         ),
         Span::raw(" "),
         Span::styled(padded(&state, columns.state), state_style),

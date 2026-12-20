@@ -1,6 +1,7 @@
 //! Per-agent token state: totals, 30 s buckets, and where reading the agent's
 //! one file stopped, with the dedupe state needed to continue from there.
 
+use super::agy_line;
 use super::claude_line::{self, ClaudeObservation};
 use super::codex_line::{self, CodexLine, CodexTotals};
 pub(super) use super::messages::MessageTable;
@@ -118,6 +119,7 @@ impl AgentState {
         match self.kind {
             AgentKind::Main | AgentKind::Subagent => self.ingest_claude(line),
             AgentKind::Codex => self.ingest_codex(line),
+            AgentKind::Agy => self.ingest_agy(line),
         }
     }
 
@@ -219,6 +221,25 @@ impl AgentState {
             }
             CodexLine::Unreadable => self.count_unreadable(),
             CodexLine::SessionMeta { .. } | CodexLine::Other => {}
+        }
+    }
+
+    /// An agy journal line: every usage event is one prompt's own usage, added
+    /// as it is (no baseline, no running total to difference).
+    fn ingest_agy(&mut self, line: &str) {
+        match agy_line::parse_line(line) {
+            agy_line::AgyLine::Usage {
+                timestamp,
+                model,
+                effort,
+                usage,
+            } => {
+                self.model = visible(&model);
+                self.effort = visible(&effort);
+                self.add(timestamp, &usage);
+            }
+            agy_line::AgyLine::Unreadable => self.count_unreadable(),
+            agy_line::AgyLine::Other => {}
         }
     }
 

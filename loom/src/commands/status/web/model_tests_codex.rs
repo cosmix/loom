@@ -1,5 +1,5 @@
 //! The server stage's native Codex jobs for [`super::super::fixture_snapshot`].
-use crate::native_worker::model::{Outcome, Phase};
+use crate::native_worker::model::{Outcome, Phase, Provider};
 use crate::status::data::CodexJob;
 use chrono::{TimeZone, Utc};
 
@@ -12,6 +12,7 @@ pub(super) fn fixture_codex_jobs() -> Vec<CodexJob> {
             + chrono::Duration::milliseconds(ms)
     };
     let job = |unit: &str, invocation: &str| CodexJob {
+        provider: Provider::Codex,
         unit_id: unit.to_owned(),
         invocation_id: invocation.to_owned(),
         model: "gpt-6.2-sol".to_owned(),
