@@ -1,8 +1,6 @@
 # Daemon Owned Commits
->
-> How a session's disposition is proven trustworthy
 
->
+> How a session's disposition is proven trustworthy
 
 ## Daemon-Owned Commits
 
