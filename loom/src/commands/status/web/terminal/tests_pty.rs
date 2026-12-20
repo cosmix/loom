@@ -179,8 +179,15 @@ fn pty_child_resize_delivers_sigwinch() {
     if skip_without_pty("pty_child_resize_delivers_sigwinch") {
         return;
     }
-    let child = spawn_shell("trap 'stty size' WINCH; read x");
-    thread::sleep(Duration::from_millis(100));
+    let child = spawn_shell("trap 'stty size' WINCH; echo ready; read x");
+    // The trap is installed before the shell prints, so a resize after the
+    // marker cannot be lost to a shell that has not set it up yet.
+    let ready = read_until(&child, b"ready", Duration::from_secs(10));
+    assert!(
+        ready.windows(5).any(|part| part == b"ready"),
+        "PTY output was {:?}",
+        String::from_utf8_lossy(&ready)
+    );
     child
         .resize(WindowSize {
             cols: 120,

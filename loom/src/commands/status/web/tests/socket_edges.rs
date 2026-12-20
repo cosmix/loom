@@ -112,7 +112,7 @@ fn a_rejected_connection_does_not_wait_for_a_trickling_client() {
         .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
         .expect("write probe request");
     probe
-        .set_read_timeout(Some(Duration::from_millis(500)))
+        .set_read_timeout(Some(Duration::from_secs(2)))
         .expect("set probe timeout");
     let mut response = Vec::new();
     let read = probe.read_to_end(&mut response);

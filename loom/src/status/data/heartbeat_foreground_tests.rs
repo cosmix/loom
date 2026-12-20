@@ -146,6 +146,30 @@ fn resume(pid: u32) {
     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid as i32), Signal::SIGCONT).unwrap();
 }
 
+/// User plus system ticks of `pid`, from the fields `/proc/<pid>/stat` holds.
+fn cpu_ticks(pid: u32) -> u64 {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let (_, fields) = stat.rsplit_once(") ").unwrap();
+    fields
+        .split_whitespace()
+        .skip(11)
+        .take(2)
+        .map(|field| field.parse::<u64>().unwrap())
+        .sum()
+}
+
+/// Let `pid` run until its CPU ticks grow, then stop it again.
+fn burn(pid: u32) {
+    let before = cpu_ticks(pid);
+    resume(pid);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while cpu_ticks(pid) <= before {
+        assert!(std::time::Instant::now() < deadline, "worker never ran");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    stop(pid);
+}
+
 fn wait_worker(path: &Path) -> u32 {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
@@ -175,20 +199,14 @@ fn monitor_and_status_share_first_and_later_cpu_progress_at_identical_clocks() {
         let mut monitor = Detection::new();
         fixture.assert_consumers(&mut monitor, 301, true);
         fixture.assert_consumers(&mut monitor, 601, false);
-        resume(fixture.worker);
-        std::thread::sleep(Duration::from_millis(150));
-        stop(fixture.worker);
+        burn(fixture.worker);
         fixture.assert_consumers(&mut monitor, 602, true);
         fixture.assert_consumers(&mut monitor, 899, true);
         fixture.assert_consumers(&mut monitor, 900, true);
-        resume(fixture.worker);
-        std::thread::sleep(Duration::from_millis(150));
-        stop(fixture.worker);
+        burn(fixture.worker);
         fixture.assert_consumers(&mut monitor, 1000, true);
         fixture.assert_consumers(&mut monitor, 1300, false);
-        resume(fixture.worker);
-        std::thread::sleep(Duration::from_millis(150));
-        stop(fixture.worker);
+        burn(fixture.worker);
         fixture.assert_consumers(&mut monitor, 1560, false);
     }
 }

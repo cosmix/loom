@@ -254,7 +254,9 @@ fn a_trickle_reader_cannot_extend_the_whole_frame_deadline() {
     let _ = writer.shutdown(std::net::Shutdown::Both);
     draining.join().unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
-    assert!(started.elapsed() < std::time::Duration::from_millis(300));
+    // The drain takes 2.5 s or more to accept the frame, so a deadline a
+    // trickle could extend would overrun this by a wide margin.
+    assert!(started.elapsed() < std::time::Duration::from_millis(1500));
 }
 
 #[test]

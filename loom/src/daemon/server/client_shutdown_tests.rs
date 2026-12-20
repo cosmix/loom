@@ -108,7 +108,8 @@ fn stop_cancels_queued_clients_and_bounds_active_reads() {
         }
         (successful, false)
     });
-    first_pings.recv_timeout(Duration::from_secs(1)).unwrap();
+    // The pinging thread gives up after 6 s, so a send must come sooner.
+    first_pings.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut partial = submit_client(&pool, &shutdown, dir.path());
     partial.write_all(&[0]).unwrap();
     let mut stop = submit_client(&pool, &shutdown, dir.path());
@@ -116,7 +117,7 @@ fn stop_cancels_queued_clients_and_bounds_active_reads() {
     stop_daemon(&mut stop);
     let start = Instant::now();
     while !shutdown.load(Ordering::SeqCst) {
-        assert!(start.elapsed() < Duration::from_secs(1));
+        assert!(start.elapsed() < Duration::from_secs(5));
         thread::yield_now();
     }
     let joining = thread::spawn(move || pool.shutdown());

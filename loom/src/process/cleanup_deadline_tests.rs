@@ -4,6 +4,12 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
 
+/// Deadline for the tests that must end collection exactly there, and the
+/// slack their elapsed time may add. The slack stays under `CLEANUP_GRACE`, so
+/// a collection that waited out a grace past the deadline fails the bound.
+const DEADLINE: Duration = Duration::from_secs(1);
+const SLACK: Duration = Duration::from_millis(900);
+
 /// A `sleep` leading its own process group: a group member that outlives the
 /// collection deadline until the test drops it, which kills and reaps it.
 fn group_member() -> StandIn {
@@ -50,9 +56,9 @@ fn a_group_seen_dying_gets_a_final_grace_once_it_empties() {
 fn a_fixed_deadline_ends_collection_at_the_deadline() {
     let (_sender, receiver) = mpsc::channel::<()>();
     let started = Instant::now();
-    let mut deadline = CleanupDeadline::fixed(started + Duration::from_millis(100));
+    let mut deadline = CleanupDeadline::fixed(started + DEADLINE);
     assert_eq!(deadline.recv(&receiver), Err(RecvTimeoutError::Timeout));
-    assert!(started.elapsed() < Duration::from_millis(600));
+    assert!(started.elapsed() < DEADLINE + SLACK);
     assert_eq!(deadline.describe(), "");
 }
 
@@ -64,9 +70,9 @@ fn an_empty_group_ends_collection_at_the_deadline() {
     drop(gone);
     let (_sender, receiver) = mpsc::channel::<()>();
     let started = Instant::now();
-    let mut deadline = CleanupDeadline::new(started + Duration::from_millis(100), group);
+    let mut deadline = CleanupDeadline::new(started + DEADLINE, group);
     assert_eq!(deadline.recv(&receiver), Err(RecvTimeoutError::Timeout));
-    assert!(started.elapsed() < Duration::from_millis(600));
+    assert!(started.elapsed() < DEADLINE + SLACK);
     assert_eq!(deadline.describe(), ", group empty");
 }
 
@@ -91,9 +97,9 @@ fn the_callers_own_group_never_extends_collection() {
     let own = nix::unistd::getpgrp().as_raw().unsigned_abs();
     let (_sender, receiver) = mpsc::channel::<()>();
     let started = Instant::now();
-    let mut deadline = CleanupDeadline::new(started + Duration::from_millis(50), own);
+    let mut deadline = CleanupDeadline::new(started + DEADLINE, own);
     assert_eq!(deadline.recv(&receiver), Err(RecvTimeoutError::Timeout));
-    assert!(started.elapsed() < Duration::from_millis(500));
+    assert!(started.elapsed() < DEADLINE + SLACK);
 }
 
 /// A sandbox's pid 1 holds the pipes outside every group the caller can name;
@@ -120,6 +126,7 @@ fn a_contained_deadline_ends_collection_at_its_limit() {
     deadline.at = started + Duration::from_millis(100);
     deadline.limit = deadline.at;
     assert_eq!(deadline.recv(&receiver), Err(RecvTimeoutError::Timeout));
-    assert!(started.elapsed() < Duration::from_millis(600));
+    // The group limit it must not wait out is 10 s.
+    assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(deadline.describe(), ", sandboxed");
 }

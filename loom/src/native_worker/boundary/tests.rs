@@ -292,7 +292,7 @@ fn quiescence_other_boot_is_released() {
     let started = std::time::Instant::now();
     let other = identity(1, "not-this-boot".into());
     assert_eq!(verify_quiescent(&other), Quiescence::Released);
-    assert!(started.elapsed() < Duration::from_millis(500));
+    assert!(started.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

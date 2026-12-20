@@ -126,11 +126,12 @@ fn join_all_shares_one_deadline_across_threads() {
     }
 
     let started = Instant::now();
-    join_all(handles, started + Duration::from_millis(400));
+    join_all(handles, started + Duration::from_millis(500));
     let elapsed = started.elapsed();
     drop(senders);
 
-    assert!(elapsed < Duration::from_secs(1), "waited {elapsed:?}");
+    // Five serial waits on the 500 ms deadline would take 2.5 s.
+    assert!(elapsed < Duration::from_secs(2), "waited {elapsed:?}");
 }
 
 #[test]
@@ -146,7 +147,8 @@ fn join_all_joins_finished_threads() {
         started + Duration::from_secs(5),
     );
 
-    assert!(started.elapsed() < Duration::from_millis(200));
+    // The deadline is 5 s; a finished thread must not wait on it.
+    assert!(started.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

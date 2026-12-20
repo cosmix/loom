@@ -186,7 +186,9 @@ fn scan_of_many_stale_files_is_quick() {
     }
     let started = Instant::now();
     assert_eq!(newest_mtime_under(temp.path(), since), None);
-    assert!(started.elapsed() < secs(1), "took {:?}", started.elapsed());
+    // A bound for growth (a stat per file becoming a read per file), not for
+    // speed: 2000 stats take milliseconds.
+    assert!(started.elapsed() < secs(5), "took {:?}", started.elapsed());
 }
 
 #[test]

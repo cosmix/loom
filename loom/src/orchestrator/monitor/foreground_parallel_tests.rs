@@ -11,6 +11,7 @@ use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 
 use super::*;
+use crate::orchestrator::monitor::running_command::process_cpu_ticks;
 use crate::orchestrator::terminal::launch::tracking_and_pid_key;
 use crate::process::process_start_time;
 use crate::process::sandbox_probe::skip_without_process_control;
@@ -62,8 +63,13 @@ fn wait_for_pid(path: &Path) -> u32 {
 /// Let `worker` burn CPU for a moment, then stop it again.
 fn burn(worker: u32) {
     let pid = Pid::from_raw(worker as i32);
+    let before = process_cpu_ticks(worker).unwrap();
     kill(pid, Signal::SIGCONT).unwrap();
-    std::thread::sleep(StdDuration::from_millis(150));
+    let deadline = Instant::now() + StdDuration::from_secs(5);
+    while process_cpu_ticks(worker).is_some_and(|ticks| ticks <= before) {
+        assert!(Instant::now() < deadline, "the worker never ran");
+        std::thread::sleep(StdDuration::from_millis(5));
+    }
     kill(pid, Signal::SIGSTOP).unwrap();
 }
 

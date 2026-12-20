@@ -5,7 +5,7 @@
 //! Enter the bridge presses is one `Call::PressEnter(socket)`.
 
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -33,9 +33,16 @@ fn pasted_opening(h: &Harness) -> Sess {
 fn opening_enter_is_repressed() {
     let h = Harness::ready(|_| {});
     let s = pasted_opening(&h);
-    thread::sleep(Duration::from_millis(4500));
-    let presses = h.host.count(&Call::PressEnter(s.socket.clone()));
-    assert_eq!(presses, 2, "Enter pressed again at 2 s and 4 s");
+    let presses = Call::PressEnter(s.socket.clone());
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while h.host.count(&presses) != 2 {
+        assert!(
+            Instant::now() < deadline,
+            "Enter pressed again at 2 s and 4 s, saw {}",
+            h.host.count(&presses)
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
     assert_eq!(
         h.host.delivered(&s.socket),
         [OPENING],

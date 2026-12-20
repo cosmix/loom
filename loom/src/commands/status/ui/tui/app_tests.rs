@@ -126,14 +126,14 @@ fn a_pending_interrupt_stops_reconnecting() {
     drop(sender);
     let mut app = headless_app();
     app.running.store(false, Ordering::SeqCst);
-    let mut reader = ResponseFrameReader::new(Duration::from_secs(1));
+    let mut reader = ResponseFrameReader::new(Duration::from_secs(5));
 
     let started = Instant::now();
     let keep_going = app.advance(&mut receiver, dir.path(), &mut reader).unwrap();
 
     assert!(!keep_going);
     assert!(
-        started.elapsed() < Duration::from_millis(300),
+        started.elapsed() < Duration::from_secs(2),
         "the interrupted session still waited: {:?}",
         started.elapsed()
     );

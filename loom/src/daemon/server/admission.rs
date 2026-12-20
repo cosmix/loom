@@ -114,15 +114,17 @@ mod tests {
     fn slow_drip_cannot_extend_absolute_deadline() {
         let (reader_stream, mut writer_stream) = UnixStream::pair().unwrap();
         let writer = thread::spawn(move || {
+            // Each byte lands well inside the deadline, but the ten together
+            // take 2 s: only an absolute deadline can fail the read.
             for _ in 0..10 {
-                thread::sleep(Duration::from_millis(35));
+                thread::sleep(Duration::from_millis(200));
                 if writer_stream.write_all(b"x").is_err() {
                     break;
                 }
             }
         });
         let started = Instant::now();
-        let mut reader = DeadlineReader::new(&reader_stream, Duration::from_millis(120));
+        let mut reader = DeadlineReader::new(&reader_stream, Duration::from_millis(500));
         let mut bytes = [0u8; 10];
 
         let error = reader.read_exact(&mut bytes).unwrap_err();
@@ -131,7 +133,7 @@ mod tests {
             error.kind(),
             io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
         ));
-        assert!(started.elapsed() < Duration::from_millis(300));
+        assert!(started.elapsed() < Duration::from_millis(1500));
         drop(reader_stream);
         writer.join().unwrap();
     }

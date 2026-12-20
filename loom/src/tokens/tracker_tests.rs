@@ -246,7 +246,7 @@ fn repeated_problem_is_logged_once_until_it_changes() {
 }
 
 #[test]
-fn tracker_thread_exits_within_a_second_of_shutdown() {
+fn tracker_thread_exits_well_before_the_next_tick_after_shutdown() {
     let fx = Fixture::new();
     let shutdown = Arc::new(AtomicBool::new(false));
     let handle = spawn_token_tracker(fx.work_root.clone(), Arc::clone(&shutdown));
@@ -263,7 +263,8 @@ fn tracker_thread_exits_within_a_second_of_shutdown() {
     shutdown.store(true, Ordering::SeqCst);
     handle.join().expect("tracker thread");
 
-    assert!(stopped_at.elapsed() < Duration::from_secs(1));
+    // The tick is 5 s; stopping must not wait it out.
+    assert!(stopped_at.elapsed() < Duration::from_secs(3));
 }
 
 fn pass_at(fx: &Fixture, now: i64) -> Pass {

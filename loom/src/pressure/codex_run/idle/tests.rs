@@ -2,6 +2,7 @@ use super::*;
 use crate::pressure::codex_run::spawn_codex_with_fallback;
 use crate::test_stand_in::{require_signals, Orphan};
 use nix::sys::signal::kill;
+use nix::sys::wait::{waitid, Id, WaitPidFlag};
 use nix::unistd::Pid;
 use std::fs;
 use std::os::unix::process::CommandExt;
@@ -112,8 +113,13 @@ fn an_attempt_that_exits_as_the_bound_expires_is_exited() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("codex.log");
     let mut child = spawn_script(dir.path(), &log, "exit 7\n");
-    // Let the child exit first, so the bound has already expired on the first tick.
-    thread::sleep(Duration::from_millis(300));
+    // Let the child exit first, so the bound has already expired on the first
+    // tick. WNOWAIT leaves the exit status for `wait_attempt` to reap.
+    waitid(
+        Id::Pid(Pid::from_raw(child.id() as i32)),
+        WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT,
+    )
+    .unwrap();
     let attempt = wait_attempt(&mut child, &log, Duration::from_millis(1)).unwrap();
     assert!(matches!(attempt, Attempt::Exited(status) if status.code() == Some(7)));
 }
