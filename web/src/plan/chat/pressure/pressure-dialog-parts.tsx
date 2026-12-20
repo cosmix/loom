@@ -121,7 +121,7 @@ function MissingNote({ reason, children }: { reason: string; children: ReactNode
 
 /**
  * Says what a missing Codex leaves out of the run; `reason` is the server's sentence. With agy
- * missing too the run is the Claude review only.
+ * missing too the run is the Claude review only, and this note alone says so.
  */
 export function CodexMissingNote({
   reason,

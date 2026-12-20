@@ -71,8 +71,8 @@ export function Shell() {
   );
 }
 
-/// Provider quota gauges on the left (a provider with no data shows as an empty
-/// "no reading" group), and the loom version at the right end. The header still owns help access and
+/// Provider quota gauges on the left (Claude or Codex with no data shows as an empty
+/// "no reading" group; agy shows only once it has a reading), and the loom version at the right end. The header still owns help access and
 /// feed status.
 function Footer() {
   const snapshot = useAtomValue(snapshotAtom);

@@ -20,6 +20,7 @@ use super::print::{
 use super::{AgyLane, AGY_CLI_MISSING, AGY_NOT_SIGNED_IN};
 use crate::native_worker::boundary::{HomeKind, PackageKind, ProviderLaunch};
 use crate::native_worker::ids::mint_invocation_id;
+use crate::process::sandbox_probe::require_directory_owners;
 
 const RESULT_LINE: &str = r#"{"event":"result","result":{"status":"SUCCESS","response":"OK","duration_seconds":3.5,"usage":{"input_tokens":13085,"output_tokens":12,"thinking_tokens":7,"cache_read_tokens":0,"total_tokens":13097}}}"#;
 const INIT_LINE: &str = r#"{"event":"init","session_id":"session-1"}"#;
@@ -197,6 +198,7 @@ fn prompt_line_survives_quotes_and_newlines() {
 
 #[test]
 fn print_launch_keeps_the_prompt_off_argv() {
+    require_directory_owners!("print_launch_keeps_the_prompt_off_argv");
     let (_dir, root) = canonical_tempdir();
     let run = run_home(&root.join("agy"));
     let request = PrintRequest {
@@ -246,6 +248,7 @@ fn assert_agy_launch(launch: &ProviderLaunch) {
 
 #[test]
 fn agy_launch_forces_file_tokens() {
+    require_directory_owners!("agy_launch_forces_file_tokens");
     let (_dir, root) = canonical_tempdir();
     let run = run_home(&root.join("agy"));
     let worker = worker_launch(PathBuf::from("/usr/bin/agy"), &run);
@@ -313,6 +316,7 @@ fn assert_refused_without_trace(login: &Path, agy_root: &Path) {
 
 #[test]
 fn run_home_copies_only_tokens() {
+    require_directory_owners!("run_home_copies_only_tokens");
     let (_dir, root) = canonical_tempdir();
     let agy_root = root.join("agy");
     let login = full_login_home(&agy_root);
@@ -366,6 +370,7 @@ fn exists(path: &Path) -> bool {
 
 #[test]
 fn sweep_removes_only_dead_owners() {
+    require_directory_owners!("sweep_removes_only_dead_owners");
     let (_dir, root) = canonical_tempdir();
     let agy = root.join("agy");
     let pid = std::process::id();

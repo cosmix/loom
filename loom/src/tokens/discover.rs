@@ -1,6 +1,7 @@
 //! The files each stage's agents write: the Claude transcript of every stage
-//! session, the subagent transcripts beside it, and the Codex rollouts of the
-//! stage's native workers.
+//! session, the subagent transcripts beside it, the Codex rollouts of the
+//! stage's native workers and, for its agy workers, the invocation journal
+//! (see [`super::discover_agy`]).
 
 use super::accumulate::NativeUnit;
 use super::discover_agy;
@@ -19,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(super) const MAIN_PREFIX: &str = "main-";
-pub(super) const CODEX_PREFIX: &str = "codex-";
+pub(crate) const CODEX_PREFIX: &str = "codex-";
 /// How long after a first miss a Codex thread is looked for again; the delay
 /// doubles with each further miss.
 pub(super) const MISS_RETRY_BASE_SECS: i64 = 5;
@@ -32,15 +33,15 @@ const ROLLOUT_TIMESTAMP_LEN: usize = 19;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Source {
     pub(super) stage_id: String,
-    /// The agent's checkpoint key: `main-<session uuid>`, the subagent id, or
-    /// `codex-<thread id>`.
+    /// The agent's checkpoint key: `main-<session uuid>`, the subagent id,
+    /// `codex-<thread id>` or `agy-<session id>`.
     pub(super) key: String,
     pub(super) kind: AgentKind,
     pub(super) path: String,
     pub(super) agent_type: Option<String>,
     /// For a subagent source: the agent id its sidecar names as its spawner.
     pub(super) parent: Option<String>,
-    /// For a codex source: the native worker unit whose thread it is.
+    /// For a codex or agy source: the native worker unit whose thread or session it is.
     pub(super) unit: Option<NativeUnit>,
 }
 

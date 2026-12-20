@@ -7,7 +7,7 @@ use ratatui::style::{Color, Style};
 use crate::commands::status::ui::theme::StatusColors;
 use crate::native_worker::model::{Outcome, Phase, Provider};
 use crate::status::data::{CodexJob, StageSummary};
-use crate::tokens::{AgentFlow, AgentKind, StageFlow};
+use crate::tokens::{AgentFlow, AgentKind, StageFlow, AGY_PREFIX, CODEX_PREFIX};
 use crate::utils::model_display::model_with_effort;
 
 /// The id prefix and job provider of an agent kind that runs native workers: a Codex agent
@@ -16,8 +16,8 @@ use crate::utils::model_display::model_with_effort;
 /// form. Other kinds run no native worker.
 fn native_of(kind: AgentKind) -> Option<(&'static str, Provider)> {
     match kind {
-        AgentKind::Codex => Some(("codex-", Provider::Codex)),
-        AgentKind::Agy => Some(("agy-", Provider::Agy)),
+        AgentKind::Codex => Some((CODEX_PREFIX, Provider::Codex)),
+        AgentKind::Agy => Some((AGY_PREFIX, Provider::Agy)),
         AgentKind::Main | AgentKind::Subagent => None,
     }
 }

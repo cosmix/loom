@@ -1,4 +1,4 @@
-//! Native Codex worker invocations of one stage, as the dashboards list them.
+//! Native worker (Codex or agy) invocations of one stage, as the dashboards list them.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,9 @@ use crate::fs::work_dir::WorkDir;
 use crate::native_worker::index::{jobs_in, load_stage, NativeJob, StageRecords};
 use crate::native_worker::model::{Outcome, Phase, Provider};
 
-/// One native Codex invocation of a stage. A unit that failed before any Codex
-/// thread started has `thread_id: None` and no token agent, so this is the
-/// only place it shows.
+/// One native worker (Codex or agy) invocation of a stage. A unit that failed
+/// before any thread or session started has `thread_id: None` and no token
+/// agent, so this is the only place it shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodexJob {
     pub provider: Provider,

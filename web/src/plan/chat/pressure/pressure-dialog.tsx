@@ -125,7 +125,10 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
             <CodexMissingNote reason={options.codex_missing} claudeOnly={reviewers === 0} />
           )}
           {options.agy_missing !== null && (
-            <AgyMissingNote reason={options.agy_missing} claudeOnly={reviewers === 0} />
+            <AgyMissingNote
+              reason={options.agy_missing}
+              claudeOnly={reviewers === 0 && options.codex_missing === null}
+            />
           )}
           <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <span

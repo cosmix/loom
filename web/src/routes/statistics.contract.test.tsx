@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import snapshotFixture from "@/api/fixtures/snapshot.json";
 import statisticsFixture from "@/api/fixtures/statistics.json";
@@ -33,6 +33,12 @@ function innermostText(pattern: RegExp) {
     pattern.test(element.textContent ?? "") &&
     Array.from(element.children).every((child) => !pattern.test(child.textContent ?? ""));
 }
+
+// The router loads the page on first visit. Loading it here keeps a busy machine from spending
+// the test's 1 s `findBy` budget on module transforms.
+beforeAll(async () => {
+  await import("@/routes/statistics");
+}, 30_000);
 
 afterEach(() => {
   cleanup();

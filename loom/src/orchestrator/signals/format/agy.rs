@@ -173,12 +173,18 @@ fn push_short_form(content: &mut String) {
          \x20 with the model chosen per tier:\n"
     ));
     push_model_lines(content);
+    content.push_str(&format!(
+        "  Use `--effort xhigh` only for a unit the plan marks as algorithmically hard. {AGY_MODEL_CARBON} tops out at `--effort high`.\n"
+    ));
     content.push_str(concat!(
-        "  Use `--effort xhigh` only for a unit the plan marks as algorithmically hard. gemini-4-carbon tops out at `--effort high`.\n",
         "- SELECTOR: agy units are `--worker agy:<unit-id>` in watch, result, status, message and cancel;\n",
         "  name them in the wave's one watch. `--after` takes `codex:` and `agy:` units alike.\n",
         "- SIZE: each unit starts near 13,000 tokens. No per-change rates are measured for agy: size a\n",
-        "  unit as on Codex sol (gemini-4-neon) and terra (gemini-helium).\n",
+    ));
+    content.push_str(&format!(
+        "  unit as on Codex sol ({AGY_MODEL_NEON}) and terra ({AGY_MODEL_HELIUM}).\n"
+    ));
+    content.push_str(concat!(
         "- STATE AND RULES: each worker runs with a private agy state directory that holds loom's\n",
         "  AGENTS.md doctrine as its rules file; no operator agy settings, rules or login load, and its\n",
         "  `.gemini`, `.agents`, `.claude`, `.codex`, `.git` and `.loom` are read-only.\n",

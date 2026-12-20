@@ -41,7 +41,8 @@ function localTime(epochSecs: number): string {
 /// that fills in the health tone over a hairline that drains as the window's
 /// reset approaches — with the percent and countdown printed beside it, so a
 /// window that reports later drops into place without moving its neighbours.
-/// A provider with no reading at all is drawn as a ghost group of the same size.
+/// Claude or Codex with no reading at all is drawn as a ghost group of the same size; agy draws
+/// nothing until it has one.
 export function QuotaMeters({
   snapshot,
   quotaLeft = [],

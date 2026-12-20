@@ -521,3 +521,34 @@ fn a_plan_outside_the_repository_runs_without_agy() {
         "{view:?}"
     );
 }
+
+/// The boundary refuses a working directory that is not canonical, so the review runs in the
+/// canonical repository even when the server's root is reached through a link.
+#[cfg(unix)]
+#[test]
+#[serial]
+fn the_review_runs_in_the_canonical_repository() {
+    reset(Answer::Success);
+    let f = with_agy();
+    let base = f.root.parent().unwrap();
+    let link = base.parent().unwrap().join(format!(
+        "{}-link",
+        base.file_name().unwrap().to_string_lossy()
+    ));
+    std::os::unix::fs::symlink(base, &link).unwrap();
+    let ctx = super::context(&link.join("project"), false);
+    let fake = super::FakeSessions::new(ctx.runtime().sessions.clone());
+    super::install_with(&ctx, fake, agy_tools(super::tools_at(&f.tools)));
+    let runs = ctx.services().pressure_runs().unwrap();
+    let start = serde_json::from_value(start_body(PLAN, 1)).unwrap();
+    let public_id = ctx.presence().public_id(&f.holder);
+    let accepted = accept(&runs, &f.holder, &public_id, start, None, true);
+    accepted.unwrap_or_else(|refused| panic!("refused: {refused:?}"));
+    super::wait_for("the run's end", || {
+        runs.last_view()
+            .filter(|view| view.ended.is_some())
+            .filter(|_| !runs.running())
+    });
+    let (request, _) = spawned().remove(0);
+    assert_eq!(request.cwd, f.root.canonicalize().unwrap());
+}

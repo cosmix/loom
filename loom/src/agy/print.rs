@@ -14,6 +14,7 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use super::launch::{print_launch, usage_launch};
 use super::{agy_model_id, find_agy_path, home, AGY_NOT_SIGNED_IN};
+use crate::native_worker::boundary::host_boundary_qualified;
 use owner::{start_owned, Collect, Start};
 use run::{MakePlan, Plan};
 
@@ -218,7 +219,7 @@ fn checked_host() -> Result<(PathBuf, PathBuf)> {
     if !home::signed_in(&login) {
         bail!(AGY_NOT_SIGNED_IN);
     }
-    crate::native_worker::boundary::host_boundary_qualified().map_err(|reason| {
+    host_boundary_qualified().map_err(|reason| {
         anyhow!("{AGY_SANDBOX_REFUSAL}; the boundary is unavailable here: {reason}")
     })?;
     Ok((program, login))

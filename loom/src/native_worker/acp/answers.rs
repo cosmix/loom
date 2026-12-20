@@ -136,6 +136,11 @@ impl AcpMachine {
                 let refusal = delivered.then_some(message);
                 actions.extend(self.conclude(&held.kind, &held.stop, &held.text, refusal));
             }
+            None if self.closed.is_some() && self.handoff == Handoff::AwaitCancelled => {
+                // The cancelled steer prompt answered with an error: the
+                // interrupted turn is over, so the hand-off follows.
+                actions.extend(self.begin_handoff());
+            }
             None => {
                 let decision =
                     self.end_decision(Outcome::Failed, format!("session/prompt failed: {message}"));

@@ -451,6 +451,7 @@ describe("changing the ledger from the findings page", () => {
 });
 
 describe("what blocks the findings page", () => {
+  // Renders and ticks 201 rows: about 1 s alone, several times that under the full parallel run.
   it("disables the bar over 200 ticked findings, and says why once", async () => {
     const many = Array.from({ length: 201 }, (_, n) => ledgerEntry({ id: `F-${n + 1}` }));
     served = traceOf({ findings: many, finding_groups: [] });
@@ -464,7 +465,7 @@ describe("what blocks the findings page", () => {
     expect(
       within(bar).getByRole("button", { name: "Clear" }).getAttribute("aria-disabled"),
     ).toBeNull();
-  });
+  }, 30_000);
 
   it("disables every action with one reason while someone else is authoring", async () => {
     renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}), { holder: "other" });

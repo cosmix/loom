@@ -174,6 +174,29 @@ fn ask_with_sends_the_requested_model_at_the_fixed_effort() {
     });
 }
 
+/// macOS refuses a worktree that is not canonical, and its temp directory is a link
+/// (`/var` to `/private/var`); a linked TMPDIR stands in for it here.
+#[test]
+#[serial]
+fn ask_runs_in_the_canonical_form_of_its_scratch_directory() {
+    let base = tempfile::tempdir().unwrap();
+    let base_path = base.path().canonicalize().unwrap();
+    let (real, link) = (base_path.join("real"), base_path.join("link"));
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    script(Some(outcome(PrintStatus::Success, "answer")), None);
+    let saved = std::env::var_os("TMPDIR");
+    std::env::set_var("TMPDIR", &link);
+    let result = run(&|| false, "payload".into(), Duration::from_secs(5));
+    match saved {
+        Some(value) => std::env::set_var("TMPDIR", value),
+        None => std::env::remove_var("TMPDIR"),
+    }
+    result.unwrap();
+    let cwd = SCRIPT.with(|script| script.borrow().request.clone().unwrap().cwd);
+    assert!(cwd.starts_with(&real), "{cwd:?} is not under {real:?}");
+}
+
 #[test]
 fn ask_deadline_does_not_depend_on_polling() {
     script(None, None);

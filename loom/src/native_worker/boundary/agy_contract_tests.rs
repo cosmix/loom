@@ -21,6 +21,7 @@ use super::Quiescence;
 use crate::agy::launch::AGY_PROTECTED;
 use crate::native_worker::ids::mint_invocation_id;
 use crate::native_worker::model::MacIdentity;
+use crate::process::sandbox_probe::require_directory_owners;
 
 const MAC_PROBES: [&str; 3] = ["sandbox_exec", "payload_boundary", "codex_home_honoured"];
 const BRIDGE_PORT: u16 = 43117;
@@ -243,6 +244,7 @@ fn agy_profile_hides_login_home() {
 
 #[test]
 fn agy_root_reclaim_moves_no_rollout() {
+    require_directory_owners!("agy_root_reclaim_moves_no_rollout");
     let (_dir, root) = canonical_tempdir();
     let id = mint_invocation_id().expect("an invocation id");
     let run_root = root.join("agy/runs").join(&id);

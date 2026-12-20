@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 
 use super::backend::{printable, WorkerReply};
 use super::run;
@@ -61,6 +61,18 @@ pub(super) fn ask(payload: String, model: &str, timeout: Duration) -> Result<Wor
     )
 }
 
+/// A fresh scratch directory and its canonical path. The boundary refuses a
+/// working directory that is not canonical (macOS temp directories are links).
+fn scratch_dir() -> Result<(tempfile::TempDir, std::path::PathBuf)> {
+    let scratch = tempfile::tempdir()
+        .map_err(|error| anyhow::anyhow!("failed to create the worker's directory: {error}"))?;
+    let cwd = scratch
+        .path()
+        .canonicalize()
+        .context("failed to resolve the worker's directory")?;
+    Ok((scratch, cwd))
+}
+
 pub(super) fn ask_with(
     spawn: AgySpawn,
     interrupted: &dyn Fn() -> bool,
@@ -79,13 +91,12 @@ pub(super) fn ask_with(
         bail!("interrupted");
     }
     // Held until the run has ended: the boundary's working directory.
-    let scratch = tempfile::tempdir()
-        .map_err(|error| anyhow::anyhow!("failed to create the worker's directory: {error}"))?;
+    let (scratch, cwd) = scratch_dir()?;
     let request = PrintRequest {
         prompt: payload,
         model: model.to_owned(),
         effort: ASK_AGY_EFFORT.to_owned(),
-        cwd: scratch.path().to_path_buf(),
+        cwd,
         writable: false,
         extra_env: Vec::new(),
         timeout,

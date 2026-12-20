@@ -123,7 +123,7 @@ Check skills and agents first; the prompt-submit hook names matches and their in
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 
-Outside a loom stage, with the Codex plugin installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`; agy runs only as a native worker inside a stage. Pick the lane per piece: codex for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, a lane-unavailable instruction or this rule's tier.
+Outside a loom stage, with the Codex plugin installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`; agy runs only as a native worker inside a stage. Pick the lane per piece: codex or agy for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, a lane-unavailable instruction or this rule's tier.
 
 Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to as few subagents as possible at the cheapest capable tier, escalating one tier only after a failed attempt.
 
