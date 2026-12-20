@@ -245,7 +245,3 @@ An expired OAuth token shows as `HTTP 401` and grows the backoff to 15 minutes. 
 ## Knowledge Retrieval Reach
 
 Every typed subagent now sees a lookup block (`loom map`, `loom knowledge context`) in the spawn preamble, and the reviewer brief carries changed-file outlines because the reviewer has no Bash. Adoption is read from `loom usage` (section `retrieval`). Open: a project without `linguist-generated` on build output indexes it, the preamble's opening clause is false for `Explore`, the reviewer brief can lose outlines silently, and a list of `graph-answer` gaps. → [Knowledge Retrieval Reach](concerns/knowledge-retrieval-reach.md)
-
-## Native Agy Qualification
-
-Unmeasured agy behaviour, exposure facts, recorded limits and the operator checklist. → [Native Agy Qualification](concerns/native-agy-qualification.md)

@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 247 |
 
 ## Tier 2 — Topics
 
@@ -35,7 +35,7 @@
 | [contract-collection](architecture/contract-collection.md) |  | 128 |
 | [contract-phase](architecture/contract-phase.md) | Freeze | 285 |
 | [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
-| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 186 |
+| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 187 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 355 |
