@@ -255,3 +255,75 @@ fn replacements_that_fit_alone_but_not_together_are_refused_and_split_by_file() 
     assert!(error.contains(&MAX_TICKET_BYTES.to_string()), "{error}");
     assert!(error.contains("separate filings, one file each"), "{error}");
 }
+
+/// Freeze `s1` with two contracts in the one frozen file.
+fn freeze_two_contracts(work: &Path) {
+    use crate::plan::schema::ContractSpec;
+    use crate::verify::contracts::store::{
+        write_freeze, FreezeRecord, FrozenContract, FREEZE_RECORD_VERSION,
+    };
+    use crate::verify::contracts::test_support::contract;
+    let first = contract();
+    let second = ContractSpec {
+        id: "rejects-y".to_string(),
+        ..contract()
+    };
+    let contracts = vec![first.clone(), second.clone()];
+    crate::fs::stage_store::update_stage("s1", work, |stage| {
+        stage.contracts = contracts;
+        Ok(())
+    })
+    .unwrap();
+    let frozen = |spec: &ContractSpec| FrozenContract {
+        id: spec.id.clone(),
+        adapter: None,
+        outcome: "failed".to_string(),
+        exit_code: Some(1),
+        file: Some(spec.file.clone()),
+        cwd: None,
+        test: None,
+    };
+    let record = FreezeRecord {
+        version: FREEZE_RECORD_VERSION,
+        stage_id: "s1".to_string(),
+        session_id: "session".to_string(),
+        frozen_at: chrono::Utc::now(),
+        base: "main".to_string(),
+        files: Vec::new(),
+        contracts: vec![frozen(&first), frozen(&second)],
+    };
+    write_freeze(work, &record, &[]).unwrap();
+}
+
+fn filing(work: &Path, scratch: &Path, ids: &[&str]) -> Result<DisputeKind> {
+    let path = scratch.join("x_contract.rs");
+    std::fs::write(&path, "new\n").unwrap();
+    snapshot(
+        work,
+        "s1",
+        DisputeTarget::Contract {
+            contract_ids: ids.iter().map(|id| id.to_string()).collect(),
+            replacements: vec![format!("{CONTRACT_FILE}={}", path.display())],
+        },
+    )
+}
+
+#[test]
+fn a_filing_leaving_a_replaced_files_contract_out_is_refused_before_sending() {
+    let (_tmp, work, _worktree, scratch) = site();
+    freeze_two_contracts(&work);
+
+    let error = format!("{:#}", filing(&work, &scratch, &["rejects-x"]).unwrap_err());
+
+    assert!(error.contains("add `--contract rejects-y`"), "{error}");
+}
+
+#[test]
+fn a_filing_naming_every_contract_of_the_replaced_file_passes_the_precheck() {
+    let (_tmp, work, _worktree, scratch) = site();
+    freeze_two_contracts(&work);
+
+    let kind = filing(&work, &scratch, &["rejects-x", "rejects-y"]).unwrap();
+
+    assert!(matches!(kind, DisputeKind::Contract { .. }));
+}

@@ -2,9 +2,11 @@
 //! freeze ran it from and the spec completion and the readers run it with.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use super::normalize;
-use super::store::{FreezeRecord, FrozenContract};
+use super::store::{load_freeze, FreezeRecord, FrozenContract};
+use crate::fs::stage_store::load_stage;
 use crate::plan::schema::ContractSpec;
 
 /// The entry of `record` that still describes `contract`: the entry with its id
@@ -85,6 +87,70 @@ pub fn contract_files(
             contract_file(record, contracts, &spec.id).map(|file| (spec.id.clone(), file))
         })
         .collect()
+}
+
+/// The ids of every current contract held by any of `files`, in
+/// [`contract_files`] order, each once. Replacing a file changes all of them.
+pub(crate) fn contracts_held_by(
+    record: Option<&FreezeRecord>,
+    contracts: &[ContractSpec],
+    files: &[&str],
+) -> Vec<String> {
+    contract_files(record, contracts)
+        .into_iter()
+        .filter(|(_, held)| files.contains(&held.as_str()))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+fn contract_flags(ids: &[String]) -> String {
+    ids.iter()
+        .map(|id| format!("--contract {id}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The refusal for a filing that replaces `file` but leaves contracts the file
+/// holds out of `named`; `None` when it names them all. The daemon's
+/// admission and the client's precheck share this text.
+pub(crate) fn undisputed_refusal(
+    record: &FreezeRecord,
+    contracts: &[ContractSpec],
+    named: &[String],
+    file: &str,
+) -> Option<String> {
+    let undisputed: Vec<String> = contracts_held_by(Some(record), contracts, &[file])
+        .into_iter()
+        .filter(|id| !named.contains(id))
+        .collect();
+    (!undisputed.is_empty()).then(|| {
+        format!(
+            "the replacement for '{file}' changes contracts this filing does not dispute: add \
+             `{}`",
+            contract_flags(&undisputed)
+        )
+    })
+}
+
+/// The line a passing replacement trial ends with, naming every contract the
+/// replaced `files` hold so one filing is admitted. `None` when the stage or
+/// record cannot be read or the files hold no contract: the caller keeps its
+/// generic line.
+pub(crate) fn trial_filing_line(work_dir: &Path, stage_id: &str, files: &[&str]) -> Option<String> {
+    let stage = load_stage(stage_id, work_dir).ok()?;
+    let record = load_freeze(work_dir, stage_id).ok()??;
+    let held = contracts_held_by(Some(&record), &stage.contracts, files);
+    filing_line(&held)
+}
+
+fn filing_line(held: &[String]) -> Option<String> {
+    (!held.is_empty()).then(|| {
+        format!(
+            "Trial passed: file ONE dispute with the same --replacement values and every \
+             contract the replaced files hold: {}",
+            contract_flags(held)
+        )
+    })
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ use crate::relay::{new_request_id, RequestKind, Ticket, MAX_TICKET_BYTES};
 use crate::stage_service::StageRequest;
 use crate::verify::contracts::normalize;
 use crate::verify::contracts::site::stage_site;
+use crate::verify::contracts::store::{load_freeze, undisputed_refusal};
 use crate::verify::integrity::current_events;
 use crate::verify::review::store::open_findings;
 
@@ -82,14 +83,14 @@ fn snapshot(work_dir: &Path, stage_id: &str, target: DisputeTarget) -> Result<Di
         DisputeTarget::Contract {
             contract_ids,
             replacements,
-        } => Ok(DisputeKind::Contract {
-            contract_ids,
-            replacements: read_replacements(
-                work_dir,
-                stage_id,
-                &parse_replacements(&replacements)?,
-            )?,
-        }),
+        } => {
+            let files = parse_replacements(&replacements)?;
+            check_names_every_contract(work_dir, stage_id, &contract_ids, &files)?;
+            Ok(DisputeKind::Contract {
+                contract_ids,
+                replacements: read_replacements(work_dir, stage_id, &files)?,
+            })
+        }
         DisputeTarget::Integrity(event_ids) => {
             let stage = load_stage(stage_id, work_dir)?;
             let (worktree, target) = stage_worktree_and_target(work_dir, &stage)?;
@@ -105,6 +106,28 @@ fn snapshot(work_dir: &Path, stage_id: &str, target: DisputeTarget) -> Result<Di
             evidence: Vec::new(),
         }),
     }
+}
+
+/// Refuse here, before anything is sent, a filing whose replaced files hold
+/// contracts it does not name: the daemon refuses it too (`stage_service::
+/// dispute_admission`), but only asynchronously. Skipped without a freeze
+/// record; the daemon then decides alone.
+fn check_names_every_contract(
+    work_dir: &Path,
+    stage_id: &str,
+    contract_ids: &[String],
+    files: &[(String, PathBuf)],
+) -> Result<()> {
+    let Some(record) = load_freeze(work_dir, stage_id)? else {
+        return Ok(());
+    };
+    let stage = load_stage(stage_id, work_dir)?;
+    for (file, _) in files {
+        if let Some(refusal) = undisputed_refusal(&record, &stage.contracts, contract_ids, file) {
+            bail!("{refusal}");
+        }
+    }
+    Ok(())
 }
 
 /// The `(frozen file, replacement path)` pairs `values` name, each

@@ -85,3 +85,77 @@ fn recorded_cwd_follows_the_same_entry() {
     let record = record(vec![entry("c", "tests/c.rs", None, None)]);
     assert_eq!(recorded_cwd(&record, &spec(None, None)), Some("pkg"));
 }
+
+fn held(id: &str, file: &str) -> (FrozenContract, ContractSpec) {
+    let spec = ContractSpec {
+        id: id.to_string(),
+        file: file.to_string(),
+        ..spec(None, None)
+    };
+    (entry(id, file, None, None), spec)
+}
+
+/// Three contracts in `tests/a.rs` and two in `tests/b.rs`.
+fn two_files() -> (FreezeRecord, Vec<ContractSpec>) {
+    let pairs: Vec<_> = [
+        ("a1", "tests/a.rs"),
+        ("a2", "tests/a.rs"),
+        ("a3", "tests/a.rs"),
+        ("b1", "tests/b.rs"),
+        ("b2", "tests/b.rs"),
+    ]
+    .iter()
+    .map(|(id, file)| held(id, file))
+    .collect();
+    let (entries, specs) = pairs.into_iter().unzip();
+    (record(entries), specs)
+}
+
+#[test]
+fn a_file_holds_exactly_its_own_contracts_in_order() {
+    let (record, specs) = two_files();
+    assert_eq!(
+        contracts_held_by(Some(&record), &specs, &["tests/b.rs"]),
+        ["b1", "b2"]
+    );
+    assert_eq!(
+        contracts_held_by(Some(&record), &specs, &["tests/a.rs"]),
+        ["a1", "a2", "a3"]
+    );
+}
+
+#[test]
+fn both_files_hold_all_five_contracts_once() {
+    let (record, specs) = two_files();
+    let all = contracts_held_by(
+        Some(&record),
+        &specs,
+        &["tests/b.rs", "tests/a.rs", "tests/a.rs"],
+    );
+    assert_eq!(all, ["a1", "a2", "a3", "b1", "b2"]);
+}
+
+#[test]
+fn the_refusal_lists_only_the_contracts_not_named() {
+    let (record, specs) = two_files();
+    let named = vec!["a2".to_string()];
+    let refusal = undisputed_refusal(&record, &specs, &named, "tests/a.rs").unwrap();
+    assert_eq!(
+        refusal,
+        "the replacement for 'tests/a.rs' changes contracts this filing does not dispute: \
+         add `--contract a1 --contract a3`"
+    );
+    let all: Vec<String> = ["a1", "a2", "a3"].map(String::from).to_vec();
+    assert_eq!(
+        undisputed_refusal(&record, &specs, &all, "tests/a.rs"),
+        None
+    );
+}
+
+#[test]
+fn the_trial_line_names_every_held_contract_and_is_absent_when_none() {
+    let line = filing_line(&["a1".to_string(), "a3".to_string()]).unwrap();
+    assert!(line.contains("ONE dispute"), "{line}");
+    assert!(line.ends_with("--contract a1 --contract a3"), "{line}");
+    assert_eq!(filing_line(&[]), None);
+}

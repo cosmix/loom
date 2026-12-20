@@ -15,7 +15,7 @@ use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::utils::sha256_hex;
 use crate::verify::contracts::drift::{frozen_drift, Drift, DriftKind};
 use crate::verify::contracts::site::stage_site;
-use crate::verify::contracts::store::{contract_files, load_freeze, FreezeRecord, FrozenFile};
+use crate::verify::contracts::store::{load_freeze, undisputed_refusal, FreezeRecord, FrozenFile};
 use crate::verify::contracts::trial::{current_tree, load_receipt, receipt_covers};
 use crate::verify::impact_tests::{check_failure_id, load_observed};
 use crate::verify::review::store::open_findings;
@@ -169,19 +169,10 @@ fn check_disputes_every_contract_of(
     contract_ids: &[String],
     file: &str,
 ) -> Result<()> {
-    let undisputed: Vec<String> = contract_files(Some(record), &stage.contracts)
-        .into_iter()
-        .filter(|(id, held)| held == file && !contract_ids.contains(id))
-        .map(|(id, _)| id)
-        .collect();
-    if !undisputed.is_empty() {
-        bail!(
-            "the replacement for '{file}' changes contracts this filing does not dispute: add \
-             `--contract {}`",
-            undisputed.join(" --contract ")
-        );
+    match undisputed_refusal(record, &stage.contracts, contract_ids, file) {
+        Some(refusal) => bail!("{refusal}"),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// A replacement fits the inline bound and changes its frozen file.

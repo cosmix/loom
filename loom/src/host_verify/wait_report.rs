@@ -22,6 +22,7 @@ use crate::models::stage::{RunKind, MAX_FAILED_RUNS};
 use crate::utils::format_elapsed;
 use crate::verify::completion::guidance::failure_guidance;
 use crate::verify::contracts::completion::guidance;
+use crate::verify::contracts::store::trial_filing_line;
 use crate::verify::criteria::output::summary_head;
 
 const SHORT_HEAD: usize = 12;
@@ -214,8 +215,12 @@ fn finished_text(
             let _ = writeln!(text, "{line}");
         }
     }
-    if word == "passed" && site.contracts.is_some_and(|files| !files.is_empty()) {
-        let _ = writeln!(text, "{TRIAL_PASSED}");
+    if let (true, Some(replacements)) = (word == "passed", site.contracts) {
+        if !replacements.is_empty() {
+            let files: Vec<&str> = replacements.iter().map(|r| r.file.as_str()).collect();
+            let line = trial_filing_line(site.work_dir, site.stage_id, &files);
+            let _ = writeln!(text, "{}", line.as_deref().unwrap_or(TRIAL_PASSED));
+        }
     }
     Ok(text)
 }
