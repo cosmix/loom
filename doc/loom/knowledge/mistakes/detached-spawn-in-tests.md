@@ -124,3 +124,33 @@ in force so it cannot regress silently.
 **Prevention:** Place a fixture well inside the side of a threshold it tests (30 s for a 60 s notice), and test the exact boundary with a fixed `now`. A performance bound catches a change in growth (seconds), so set it near a second, not tens of milliseconds.
 
 **Fix:** The busy fixture is 30 s old; the crowd bound is 1 s.
+
+## Time bounds sized to a quick expectation flaked under load and could not rule out what they targeted
+
+**What happened:** A sweep found tests asserting 50-500 ms bounds (frame latency, hook start, thread joins, cleanup deadlines), fixed sleeps standing in for readiness (a shell's WINCH trap, a child's exit, a worker's CPU progress, a body read starting), and a wake test whose bound was the only proof the wake happened.
+
+**Why:** A loaded macOS runner stalls a thread for tens to hundreds of milliseconds. A 100 ms deadline with a 500 ms bound also cannot detect a 1 s grace added on top. Loosening a bound that was the only evidence of a behaviour leaves the test unable to fail.
+
+**Prevention:** Wait on a readiness signal (a printed `ready`, `waitid(WNOWAIT)`, a cfg(test) probe such as `BodyReadProbe` or the `woken_stops` counter) instead of sleeping. Size a bound from the extension it rules out (deadline above any grace, bound below the next tick), and prove a mechanism with a counter, never with a tight time limit. Check a replacement bound against the real period it derives from.
+
+**Fix:** The tests in the plan-server, web-server, daemon, process-cleanup, PTY, bridge and heartbeat modules wait on signals or use bounds sized this way.
+
+## Non-serial tests resolved their runtime through the LOOM_HOME a serial test overwrote and deleted
+
+**What happened:** `first_sign_in_becomes_superowner`, `grant_applies_at_first_sign_in` and `chat_commands_checked` failed intermittently (a fresh database after restart, ENOENT or SQLite IOERR_FSTAT on `records.sqlite`). Run beside the guidance modules with 8 threads they failed 11 of 15 times.
+
+**Why:** Under `cfg(test)`, `loom_user_dir()` (`planning/runtime.rs`) reads `LOOM_HOME`. `#[serial]` tests set it to a `TempDir` for their whole body; a non-serial hosted fixture calling `server_runtime_paths` in that window placed its records under that home, which was deleted when the serial test ended. `#[serial]` only orders serial tests against each other.
+
+**Prevention:** A non-serial test fixture passes an explicit directory under its own `TempDir` (`fixture_runtime` in `plan_server/tests/support.rs`) and never resolves through `server_runtime_paths` or `loom_user_dir`. A test that must read ambient state is `#[serial]` or `#[serial_test::parallel]`.
+
+**Fix:** Hosted fixtures (`serve_hosted`, `launch_hosted`, `serve_recording`, `serve_without_claude`, `start_held`) resolve through `fixture_runtime`. The solo-server tests that call `server_runtime_paths` directly still share the exposure.
+
+## Serial tests rewrote PATH and HOME under concurrent non-serial tests
+
+**What happened:** Several `#[serial]` tests replaced `PATH` (stub `tmux`, `claude`, `codex`, or `<bin>:/usr/bin:/bin`) or removed `HOME` for their whole body, while non-serial tests in the same process spawned `git`, `tmux` or `cargo`.
+
+**Why:** The environment is process-wide; `#[serial]` does not stop non-serial tests from running beside it.
+
+**Prevention:** A test reaches a stub binary through a seam the code under test consults (`claude::test_override`, `codex::TEST_CODEX_PATH`, `confine_test_path`, `PaneReads`), or sets the variable on the spawned `Command`. Never `set_var` `PATH` or `HOME`. `CacheEnv::pin` and a few stage-cache tests still set `HOME` process-wide.
+
+**Fix:** The seven tests named in the sweep use those seams.

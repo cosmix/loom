@@ -148,7 +148,7 @@
 | [consolidation-drift](mistakes/consolidation-drift.md) |  | 139 |
 | [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 149 |
 | [daemon-singleton](mistakes/daemon-singleton.md) |  | 176 |
-| [detached-spawn-in-tests](mistakes/detached-spawn-in-tests.md) |  | 126 |
+| [detached-spawn-in-tests](mistakes/detached-spawn-in-tests.md) |  | 156 |
 | [dev-install](mistakes/dev-install.md) | Daemon | 75 |
 | [dispute-guards-delivery](mistakes/dispute-guards-delivery.md) | host-job hangs, parallel worker collisions, scaffold wording, hook quirks | 141 |
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs | 62 |
