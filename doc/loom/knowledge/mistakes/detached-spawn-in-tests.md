@@ -114,3 +114,13 @@ in force so it cannot regress silently.
 **Why:** the stale claim stamp made the test's claim indistinguishable from one interrupted by a restart, which the server is built to recover on its own.
 **Prevention:** a test that drives a state a background worker recovers must stamp or shape it so the worker does not own it, or wait for the worker's recovery before creating it. When a change shortens a worker's startup wait, check the tests that race that worker's first pass.
 **Fix:** the claim is stamped with the current time in `collab/comments/suggest_tests.rs`.
+
+## Tests that bound wall-clock time or sit one second from a threshold flake on macOS runners
+
+**What happened:** On a macOS nightly, `test_short_busy_run_raises_nothing` stamped a busy run 59 s old and asserted no alert below the 60 s notice, and `test_assigning_to_a_crowd_of_two_hundred_is_fast` asserted colour assignment for 200 people took under 50 ms. The first saw 60 s; the second took 78 ms.
+
+**Why:** The tick stamp drops sub-seconds and `alerts` reads the clock later, so one loaded second pushes 59 to 60. A 50 ms bound on a 1 ms operation measures the runner's load, which on shared macOS runners reaches tens of milliseconds.
+
+**Prevention:** Place a fixture well inside the side of a threshold it tests (30 s for a 60 s notice), and test the exact boundary with a fixed `now`. A performance bound catches a change in growth (seconds), so set it near a second, not tens of milliseconds.
+
+**Fix:** The busy fixture is 30 s old; the crowd bound is 1 s.
