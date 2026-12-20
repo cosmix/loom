@@ -146,7 +146,9 @@ mod tests {
     #[test]
     fn test_short_busy_run_raises_nothing() {
         let temp = TempDir::new().unwrap();
-        write_tick(temp.path(), 2, Some(("brief-generation", 59)));
+        // Well under the minute: the stamp drops sub-seconds and `alerts` reads the clock
+        // later, so a run stamped 59 s ago can count as 60 on a loaded machine.
+        write_tick(temp.path(), 2, Some(("brief-generation", 30)));
         assert_quiet(temp.path());
     }
 
