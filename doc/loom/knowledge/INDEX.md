@@ -194,7 +194,7 @@
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
 | [priority-fixes-delivery](mistakes/priority-fixes-delivery.md) | Trust anchors, routed env, state writers, retired hooks, parser sweeps | 106 |
 | [push-and-ci-watch](mistakes/push-and-ci-watch.md) | Unread push results, CI watches on unpushed commits, unchecked appends | 23 |
-| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 37 |
+| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 47 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
 | [release-process](mistakes/release-process.md) | Release-cut mistakes: CI cancellation by a later push | 13 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Code-quality remediation: weak tests, test environments, orchestration slips | 53 |

@@ -35,3 +35,13 @@
 **Prevention:** state with every measured figure which installation and which projects it comes from, and treat it as one sample. Set design goals and acceptance bars from structure (dependency depth, runs repeated on an unchanged tree, sessions replaced, work that waits on work it does not need), which holds for any codebase size. Expect every per-run cost (cold builds, full-suite runs, exploration) to grow with the codebase.
 
 **Fix:** none in the tree.
+
+## Headless Claude Workers Were Proposed Where loom Already Launches and Polices Its Sessions
+
+**What happened:** the design for daemon-scheduled workers made Claude Code's headless mode (`claude -p`) the Claude backend, listed "headless workers under the subscription login" as an operator decision, and commissioned a documentation study of headless flags. The operator answered that loom always runs Claude under the user's login, that almost nothing in loom uses `claude -p`, and that it is not needed.
+
+**Why:** the design started from a platform feature and its documentation and never named the loom mechanism that covers the same need. loom already launches and supervises Claude sessions itself (stage, contract, adjudicator and resolver sessions), records every subagent start and stop through its hooks, and can refuse a spawn in the spawn guard. `mistakes/plan-authoring.md` records the same fault for the advisor tool.
+
+**Prevention:** state the requirement first (here: the daemon decides which unit runs when and on which lane). Then name the loom mechanism that already does the job and what a platform feature adds that the mechanism cannot. With nothing to add, build on the mechanism. Before listing an operator decision, check that loom does not already behave that way.
+
+**Fix:** the metaplan's plan 4 builds on loom's own session launcher and spawn guard; headless mode is listed as a rejected direction.
