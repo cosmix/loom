@@ -781,6 +781,7 @@ loom:
   sandbox:
     enabled: true
     auto_allow: true
+    allow_unsandboxed_escape: false
     excluded_commands: []
     filesystem:
       deny_read:
@@ -1152,16 +1153,9 @@ loom:
     - cargo fmt --manifest-path loom/Cargo.toml --check
     - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
       timeout_secs: 1800
-    - command: >-
-        d="${TMPDIR:-/tmp}/loom-mac-stubs" && mkdir -p "$d" &&
-        printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n' > "$d/cc" &&
-        printf '#!/bin/sh\nfor a; do case $a in *.a) : > "$a";; esac; done\n' > "$d/ar" &&
-        chmod +x "$d/cc" "$d/ar" &&
-        CC_aarch64_apple_darwin="$d/cc" AR_aarch64_apple_darwin="$d/ar"
-        CARGO_TARGET_DIR="$d/target" cargo clippy --manifest-path loom/Cargo.toml
-        --target aarch64-apple-darwin --all-targets -- -D warnings
+    - command: "d=\"${TMPDIR:-/tmp}/loom-mac-stubs\" && mkdir -p \"$d\" && printf '#!/bin/sh\\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && : > \"$2\"; shift; done\\n' > \"$d/cc\" && printf '#!/bin/sh\\nfor a; do case $a in *.a) : > \"$a\";; esac; done\\n' > \"$d/ar\" && chmod +x \"$d/cc\" \"$d/ar\" && CC_aarch64_apple_darwin=\"$d/cc\" AR_aarch64_apple_darwin=\"$d/ar\" CARGO_TARGET_DIR=\"$d/target\" cargo clippy --manifest-path loom/Cargo.toml --target aarch64-apple-darwin --all-targets -- -D warnings"
       timeout_secs: 1800
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib agy::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib agy::"
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib native_worker::boundary
       timeout_secs: 1800
@@ -1179,7 +1173,9 @@ loom:
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::ask::payload
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --test credential_guard_read_contracts
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --test
+        credential_guard_read_contracts
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --test agy_cli_contracts
       timeout_secs: 1200
@@ -1259,7 +1255,7 @@ loom:
       description: the stage deny list chains the agy root denies after the mandatory credentials
       literal: true
     - source: loom/src/plan_session/sandbox/reads.rs
-      pattern: '.join("agy")'
+      pattern: .join("agy")
       description: the planning read denies cover the default and the effective agy roots
       literal: true
     - source: loom/src/orchestrator/terminal/launch/prepare/host.rs
@@ -1272,7 +1268,9 @@ loom:
       literal: true
     - source: loom/src/agy/print_run.rs
       pattern: stop_unrecorded(
-      description: the one-shot runner retires a boundary without a recorded identity through the shared path
+      description: >-
+        the one-shot runner retires a boundary without a recorded identity through the
+        shared path
       literal: true
     - source: loom/src/agy/print_run.rs
       pattern: record_boundary(
@@ -1282,28 +1280,6 @@ loom:
       pattern: read_bounded_line(
       description: the result collector reads stdout with the bounded line reader
       literal: true
-    reachable:
-    - symbol: run_agy_status
-      from: dispatch_agy
-      description: loom agy status is dispatched from the CLI
-    - symbol: run_agy_login
-      from: dispatch_agy
-      description: loom agy login is dispatched from the CLI
-    - symbol: spawn_print
-      from: run_agy_status
-      description: loom agy status --live runs its prompt through the confined runner
-    - symbol: host_boundary_qualified
-      from: agy_lane
-      description: the agy lane verdict asks the host-only qualification
-    - symbol: sweep_runs_in
-      from: run_agy_status
-      description: loom agy status sweeps leftover run directories
-    - symbol: agy_root_denies
-      from: capsule_settings
-      description: every stage capsule denies the agy roots
-    - symbol: ensure_agy_roots
-      from: write_session_sandbox
-      description: planning sessions create the agy roots before denying them
     before_stage:
     - command: >-
         rg -U -q 'pub struct BoundarySpec \{[^}]*\n\s*(pub(\([a-z]+\))? )?codex_home:'
@@ -1329,225 +1305,218 @@ loom:
       scenario: >-
         lane_from(true, Ok(()), false), lane_from(false, Err(x), false) and
         lane_from(true, Err(boundary reason), true); checks Unavailable(AGY_NOT_SIGNED_IN),
-        Unavailable(AGY_CLI_MISSING) and Unavailable(boundary reason), and that
-        lane_from(true, Ok(()), true) is Native
+        Unavailable(AGY_CLI_MISSING) and Unavailable(boundary reason), and that lane_from(true,
+        Ok(()), true) is Native
       rejects: >-
-        a lane that reports Native for a host without a loom login, so every agy run waits
-        60 s on a sign-in URL and fails
+        a lane that reports Native for a host without a loom login, so every agy run
+        waits 60 s on a sign-in URL and fails
     - id: print-takes-last-result-event
       file: loom/src/agy/contract_tests.rs
       scenario: >-
         parse_print_outcome over an init line, two step_update lines and a last line
-        {"event":"result","result":{"status":"SUCCESS","response":"OK","duration_seconds":3.5,
-        "usage":{"input_tokens":13085,"output_tokens":12,"thinking_tokens":7,
-        "cache_read_tokens":0,"total_tokens":13097}}}; checks status Success, response OK,
-        usage 13085, 12, 7, 0, 13097 in field order and duration_secs 3.5; then
-        parse_print_outcome over an init line and a step_update line only; checks it returns
-        Err whose text contains 'no result event'
+        {"event":"result","result":{"status":"SUCCESS","response":"OK","duration_seconds":3.5, "usage":{"input_tokens":13085,"output_tokens":12,"thinking_tokens":7, "cache_read_tokens":0,"total_tokens":13097}}}; checks status Success, response OK, usage 13085, 12, 7, 0, 13097 in field order and duration_secs 3.5; then parse_print_outcome over an init line and a step_update line only; checks it returns Err whose text contains 'no result event'
       rejects: >-
-        a parser that reads the first JSON line, one that adds thinking_tokens to input, or one
-        that returns an empty Success when agy died before its result line (the boundary
-        collapses agy's exit status, so stdout is the only evidence)
+        a parser that reads the first JSON line, one that adds thinking_tokens to
+        input, or one that returns an empty Success when agy died before its result line (the
+        boundary collapses agy's exit status, so stdout is the only evidence)
     - id: large-output-keeps-the-result
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        collect_result_lines over a reader of 40,000 step_update lines of 1,000 bytes each
-        followed by one result line; checks parse_print_outcome of the returned bytes is
-        Success and the returned buffer is shorter than 1 MiB
+        collect_result_lines over a reader of 40,000 step_update lines of 1,000 bytes
+        each followed by one result line; checks parse_print_outcome of the returned bytes
+        is Success and the returned buffer is shorter than 1 MiB
       rejects: >-
-        a reader that keeps the first N bytes of stdout and drops the result line once a
-        run's output outgrows the cap
+        a reader that keeps the first N bytes of stdout and drops the result line once
+        a run's output outgrows the cap
     - id: prompt-line-survives-quotes-and-newlines
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        prompt_line over a prompt holding a double quote, a backslash, two newlines and a
-        multi-byte character; checks the result ends with exactly one newline, holds no other
-        newline, and parses as JSON whose event is user and message.content equals the prompt
+        prompt_line over a prompt holding a double quote, a backslash, two newlines and
+        a multi-byte character; checks the result ends with exactly one newline, holds
+        no other newline, and parses as JSON whose event is user and message.content
+        equals the prompt
       rejects: >-
-        a line built with format! that breaks on a quote or splits the prompt into several
-        stdin lines
+        a line built with format! that breaks on a quote or splits the prompt into
+        several stdin lines
     - id: print-launch-keeps-the-prompt-off-argv
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        a RunHome created from a temporary login home holding a token file, then print_launch
-        for a PrintRequest whose prompt is PROMPT-MARKER-7, model gemini-helium, effort high,
-        writable false; checks args equal the nine pinned print arguments with model
-        gemini-helium-high, no arg contains PROMPT-MARKER-7, worktree_writable is false and
-        home is HomeKind::Agy with run_dir equal to the run home's root
+        a RunHome created from a temporary login home holding a token file, then
+        print_launch for a PrintRequest whose prompt is PROMPT-MARKER-7, model gemini-helium,
+        effort high, writable false; checks args equal the nine pinned print arguments
+        with model gemini-helium-high, no arg contains PROMPT-MARKER-7, worktree_writable is
+        false and home is HomeKind::Agy with run_dir equal to the run home's root
       rejects: >-
-        a launch that passes the prompt as the -p value, where every local process can read
-        it and long prompts hit the argument limit
+        a launch that passes the prompt as the -p value, where every local process can
+        read it and long prompts hit the argument limit
     - id: agy-launch-forces-file-tokens
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        worker_launch and usage_launch for a RunHome from a temporary login home; checks each
-        extra_env holds AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 and AGY_CLI_DISABLE_AUTO_UPDATE=1,
-        protected holds .agents and .gemini, package is PackageKind::Executable and the worker
-        args are acp and --dangerously-skip-permissions
+        worker_launch and usage_launch for a RunHome from a temporary login home;
+        checks each extra_env holds AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 and
+        AGY_CLI_DISABLE_AUTO_UPDATE=1, protected holds .agents and .gemini, package is
+        PackageKind::Executable and the worker args are acp and --dangerously-skip-permissions
       rejects: >-
-        a launch that leaves agy on its keyring, which needs a D-Bus session bus the boundary
-        does not have, or lets the worker rewrite the project's agy hooks
+        a launch that leaves agy on its keyring, which needs a D-Bus session bus the
+        boundary does not have, or lets the worker rewrite the project's agy hooks
     - id: run-home-copies-only-tokens
       file: loom/src/agy/contract_tests.rs
       scenario: >-
         a temporary agy root whose home/.gemini holds antigravity-cli/{TOKEN_FILE,
-        SESSION_FILE, settings.json}, config/hooks.json, config/mcp_config.json and GEMINI.md;
-        RunHome::create with a minted invocation id and rules RULES-TEXT; checks state_dir
-        holds exactly GEMINI.md (RULES-TEXT, mode 0600) and antigravity-cli with the two token
-        files (mode 0600, contents equal), and that root is <agy root>/runs/<id>; then a login
-        home whose TOKEN_FILE is a symlink to a file outside the agy root; checks
-        RunHome::create returns Err and the runs directory holds no entry for that id; then a
-        login home whose .gemini is a symlink to a directory holding a regular token file; checks
-        RunHome::create returns Err and neither runs nor leases holds an entry for that id
+        SESSION_FILE, settings.json}, config/hooks.json, config/mcp_config.json and
+        GEMINI.md; RunHome::create with a minted invocation id and rules RULES-TEXT; checks
+        state_dir holds exactly GEMINI.md (RULES-TEXT, mode 0600) and antigravity-cli with the
+        two token files (mode 0600, contents equal), and that root is <agy
+        root>/runs/<id>; then a login home whose TOKEN_FILE is a symlink to a file outside the agy
+        root; checks RunHome::create returns Err and the runs directory holds no entry for
+        that id; then a login home whose .gemini is a symlink to a directory holding a
+        regular token file; checks RunHome::create returns Err and neither runs nor leases
+        holds an entry for that id
       rejects: >-
-        a copy of the whole login .gemini, which hands the worker the operator's hooks, MCP
-        servers and rules, or a copy through std::fs::copy that follows the link and puts
-        another file's contents into a model-readable run directory, or a final-component
-        O_NOFOLLOW that a linked ancestor walks around
+        a copy of the whole login .gemini, which hands the worker the operator's hooks,
+        MCP servers and rules, or a copy through std::fs::copy that follows the link and
+        puts another file's contents into a model-readable run directory, or a
+        final-component O_NOFOLLOW that a linked ancestor walks around
     - id: sweep-removes-only-dead-owners
       file: loom/src/agy/contract_tests.rs
-      scenario: >-
-        an agy root with four leases and their run directories: a lease whose owner names this
-        process with its real start time and pidns; one naming this pid with that start time
-        plus one, this pidns and no spawn marker; one naming a pid that is not running with pidns
-        "pid:[1]"; one naming a pid that is not running with this pidns, the current boot id, a
-        spawn marker and no boundary.json; plus a run directory with no lease whose mtime is
-        601 s old, and a run directory holding a forged owner file naming a dead pid while its
-        lease names this process; sweep_runs_in(agy root); checks it returns 2, the reused-pid
-        run with its lease and the lease-less old run directory are gone, and every other run
-        directory and lease remains
+      scenario: "an agy root with four leases and their run directories: a lease whose owner names this process with its real start time and pidns; one naming this pid with that start time plus one, this pidns and no spawn marker; one naming a pid that is not running with pidns \"pid:[1]\"; one naming a pid that is not running with this pidns, the current boot id, a spawn marker and no boundary.json; plus a run directory with no lease whose mtime is 601 s old, and a run directory holding a forged owner file naming a dead pid while its lease names this process; sweep_runs_in(agy root); checks it returns 2, the reused-pid run with its lease and the lease-less old run directory are gone, and every other run directory and lease remains"
       rejects: >-
-        a sweep that checks the pid alone, so a reused pid keeps a dead run's token copy on disk
-        forever; one that removes a live run started from another PID namespace; one that trusts
-        a marker a worker can write inside its run directory; or one that removes a run whose
-        boundary began spawning and was never proven released
+        a sweep that checks the pid alone, so a reused pid keeps a dead run's token
+        copy on disk forever; one that removes a live run started from another PID
+        namespace; one that trusts a marker a worker can write inside its run directory; or one
+        that removes a run whose boundary began spawning and was never proven released
     - id: oversized-prompt-refused-before-start
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        LOOM_HOME and HOME pointed at an empty temporary directory under a serial guard, then
-        spawn_print for a prompt of AGY_PROMPT_MAX_BYTES + 1 bytes; checks Err whose text
-        contains 180000 and that the temporary directory holds no agy directory afterwards
+        LOOM_HOME and HOME pointed at an empty temporary directory under a serial
+        guard, then spawn_print for a prompt of AGY_PROMPT_MAX_BYTES + 1 bytes; checks Err
+        whose text contains 180000 and that the temporary directory holds no agy directory
+        afterwards
       rejects: >-
         a runner that hands agy the whole prompt, which agy cuts by about 108,000 bytes
         without saying so
     - id: host-qualification-skips-codex-probe
       file: loom/src/native_worker/boundary/agy_contract_tests.rs
-      scenario: >-
-        qualify_macos_host_from over a fake macOS host whose codex_home_honoured fails;
-        checks Ok(()) and that only sandbox_exec and payload_boundary were asked, in that
-        order; then a fake whose payload_boundary fails gives that probe's reason; in a
-        #[cfg(target_os = "linux")] block, qualify_host_from over a fake HostProbes whose
-        nesting() panics and whose other probes pass gives Ok(()), and a fake whose bwrap_help
-        text lacks --size gives Err(SIZE_REQUIRED)
+      scenario: "qualify_macos_host_from over a fake macOS host whose codex_home_honoured fails; checks Ok(()) and that only sandbox_exec and payload_boundary were asked, in that order; then a fake whose payload_boundary fails gives that probe's reason; in a #[cfg(target_os = \"linux\")] block, qualify_host_from over a fake HostProbes whose nesting() panics and whose other probes pass gives Ok(()), and a fake whose bwrap_help text lacks --size gives Err(SIZE_REQUIRED)"
       rejects: >-
-        an agy lane built on native_backend_qualified or on the Codex nesting probe, which
-        refuses agy on every host where Codex is missing or its sandbox cannot nest
+        an agy lane built on native_backend_qualified or on the Codex nesting probe,
+        which refuses agy on every host where Codex is missing or its sandbox cannot nest
     - id: agy-profile-hides-login-home
       file: loom/src/native_worker/boundary/agy_contract_tests.rs
       scenario: >-
-        a SeatbeltBoundarySpec whose home is agy_seatbelt_home(<root>/loom/agy/runs/<id>,
-        Some(<root>/home), <root>/loom/agy), tmp at run_dir/tmp and a read root <root>/loom;
-        checks the home is SeatbeltHome::Agy whose denied list holds <root>/home/.gemini,
-        <root>/home/.config/antigravity and <root>/loom/agy, then file-read-data is denied on
-        <root>/loom/agy/home/.gemini/antigravity-cli/antigravity-oauth-token, on another run
-        directory's file and on <root>/home/.gemini/x, and read and write are granted on
-        run_dir/.gemini/antigravity-cli/x and run_dir/tmp/x
+        a SeatbeltBoundarySpec whose home is
+        agy_seatbelt_home(<root>/loom/agy/runs/<id>, Some(<root>/home), <root>/loom/agy), tmp at run_dir/tmp and a read root
+        <root>/loom; checks the home is SeatbeltHome::Agy whose denied list holds
+        <root>/home/.gemini, <root>/home/.config/antigravity and <root>/loom/agy, then file-read-data
+        is denied on
+        <root>/loom/agy/home/.gemini/antigravity-cli/antigravity-oauth-token, on another run directory's file and on <root>/home/.gemini/x, and read and
+        write are granted on run_dir/.gemini/antigravity-cli/x and run_dir/tmp/x
       rejects: >-
-        a profile that leaves the login home readable through a read root, or re-allows the
-        whole agy root after the deny
+        a profile that leaves the login home readable through a read root, or re-allows
+        the whole agy root after the deny
     - id: agy-root-reclaim-moves-no-rollout
       file: loom/src/native_worker/boundary/agy_contract_tests.rs
       scenario: >-
         a run root <tmp>/agy/runs/<id> holding codex-home/sessions/rollout-x.jsonl, a
-        MacIdentity whose scratch_root is that root and invocation that id, then reclaim_into
-        with Quiescence::Released and an empty host sessions directory; checks Ok(Released),
-        the host sessions directory is still empty and the run root is gone
+        MacIdentity whose scratch_root is that root and invocation that id, then
+        reclaim_into with Quiescence::Released and an empty host sessions directory; checks
+        Ok(Released), the host sessions directory is still empty and the run root is gone
       rejects: >-
-        a reclaim generalised by parent name only that still moves rollouts, so a worker can
-        plant a rollout in the operator's Codex sessions tree
+        a reclaim generalised by parent name only that still moves rollouts, so a
+        worker can plant a rollout in the operator's Codex sessions tree
     - id: codex-launch-unchanged
       file: loom/src/native_worker/boundary/agy_contract_tests.rs
       scenario: >-
-        the Codex fixture of seatbelt_profile_contract_tests.rs (worktree, tmp, codex-home and
-        toolchain under one canonical temp root, the PROTECTED entries, PROXY_SOCKET and
-        BRIDGE_PORT) with home SeatbeltHome::Codex(<root>/codex-home), worktree_writable true,
-        rendered with profile_with and HostFiles::default(); every
+        the Codex fixture of seatbelt_profile_contract_tests.rs (worktree, tmp,
+        codex-home and toolchain under one canonical temp root, the PROTECTED entries,
+        PROXY_SOCKET and BRIDGE_PORT) with home SeatbeltHome::Codex(<root>/codex-home),
+        worktree_writable true, rendered with profile_with and HostFiles::default(); every
         occurrence of the temp root in the text is replaced by /ROOT; checks the SHA-256 and the
-        byte length of the result equal the values the contract session recorded by the same
-        render and replacement at the stage base (codex_home in place of home) before writing
-        the test
+        byte length of the result equal the values the contract session recorded by the
+        same render and replacement at the stage base (codex_home in place of home) before
+        writing the test
       rejects: >-
-        an agy refactor of the Seatbelt renderer that reorders, drops or adds a rule of the
-        Codex profile
+        an agy refactor of the Seatbelt renderer that reorders, drops or adds a rule of
+        the Codex profile
     - id: agy-linux-plan-binds-only-the-run-home
       file: loom/src/native_worker/boundary/agy_contract_tests.rs
-      scenario: >-
-        a #[cfg(target_os = "linux")] test that spawns nothing: a temp layout with a host HOME
-        <tmp>/home, an agy root <tmp>/loom/agy holding home/.gemini and
-        runs/<id>/.gemini, a worktree and an executable copy of /bin/true as the agy program; a
-        BoundarySpec whose launch is a ProviderLaunch with package Executable and home
-        HomeKind::Agy { run_dir: <agy root>/runs/<id> }; linux::Plan::real and linux::command
-        render the bubblewrap argv (bwrap must be on PATH, which linux::command resolves; the
-        test asserts it and never skips); checks the only bind whose destination lies under
-        <tmp>/home is <tmp>/home/.gemini with source runs/<id>/.gemini, and that no bind source
-        lies under the agy root outside runs/<id>
+      scenario: "a #[cfg(target_os = \"linux\")] test that spawns nothing: a temp layout with a host HOME <tmp>/home, an agy root <tmp>/loom/agy holding home/.gemini and runs/<id>/.gemini, a worktree and an executable copy of /bin/true as the agy program; a BoundarySpec whose launch is a ProviderLaunch with package Executable and home HomeKind::Agy { run_dir: <agy root>/runs/<id> }; linux::Plan::real and linux::command render the bubblewrap argv (bwrap must be on PATH, which linux::command resolves; the test asserts it and never skips); checks the only bind whose destination lies under <tmp>/home is <tmp>/home/.gemini with source runs/<id>/.gemini, and that no bind source lies under the agy root outside runs/<id>"
       rejects: >-
-        a Linux agy plan that binds the login home, another run's directory or the whole agy
-        root into the boundary, which hands a model-driven process the operator's token
+        a Linux agy plan that binds the login home, another run's directory or the
+        whole agy root into the boundary, which hands a model-driven process the operator's
+        token
     - id: status-starts-no-agy
       file: loom/tests/agy_cli_contracts.rs
       scenario: >-
         loom agy status run with HOME and LOOM_HOME in a temporary directory and PATH
-        starting with a directory holding an executable agy script that creates a marker file
-        when run, and $LOOM_HOME/agy/runs/<a valid invocation id>/ seeded with no lease
-        and a modification time 700 s in the past (std::fs::File::set_modified on the opened
-        directory); checks exit 0, stdout contains the script's path and 'not signed in', the
-        marker file does not exist and the seeded run directory is gone
+        starting with a directory holding an executable agy script that creates a marker
+        file when run, and $LOOM_HOME/agy/runs/<a valid invocation id>/ seeded with no
+        lease and a modification time 700 s in the past (std::fs::File::set_modified on the
+        opened directory); checks exit 0, stdout contains the script's path and 'not
+        signed in', the marker file does not exist and the seeded run directory is gone
       rejects: >-
-        a status that asks agy itself (agy --version or agy login --status) outside loom's
-        boundary, where agy reads the operator's own state
+        a status that asks agy itself (agy --version or agy login --status) outside
+        loom's boundary, where agy reads the operator's own state
     - id: login-refused-in-stage-session
       file: loom/tests/agy_cli_contracts.rs
       scenario: >-
-        loom agy login run with LOOM_STAGE_ID=s1, a temporary HOME and LOOM_HOME and the same
-        marker-writing agy script first on PATH; checks a non-zero exit, stderr contains
-        'loom session', the marker file does not exist and LOOM_HOME holds no agy directory
+        loom agy login run with LOOM_STAGE_ID=s1, a temporary HOME and LOOM_HOME and
+        the same marker-writing agy script first on PATH; checks a non-zero exit, stderr
+        contains 'loom session', the marker file does not exist and LOOM_HOME holds no agy
+        directory
       rejects: >-
         a login that a stage agent can start, which would put a sign-in prompt in an
         unattended session and write the loom login from inside a stage
     - id: overlong-line-keeps-the-result
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        collect_result_lines over a reader of one 9 MiB line of 'x' ending in a newline, then a
-        result line, then 9 MiB of 'y' with no newline; checks parse_print_outcome of the
-        returned bytes is Success and the returned buffer is shorter than 1 KiB
+        collect_result_lines over a reader of one 9 MiB line of 'x' ending in a
+        newline, then a result line, then 9 MiB of 'y' with no newline; checks
+        parse_print_outcome of the returned bytes is Success and the returned buffer is shorter than 1 KiB
       rejects: >-
-        a collector that buffers a whole line before checking its length (read_until), so one
-        unterminated line from a hung agy allocates without bound, or one that loses the result
-        behind an overlong line
+        a collector that buffers a whole line before checking its length (read_until),
+        so one unterminated line from a hung agy allocates without bound, or one that
+        loses the result behind an overlong line
     - id: sessions-deny-the-agy-roots
       file: loom/src/agy/contract_tests.rs
       scenario: >-
-        crate::sandbox::settings::policy::agy_root_denies(Some(<tmp>/home), Some(<tmp>/redir))
-        equals ["~/.loom/agy", "/" + <tmp>/redir/agy]; with Some(<tmp>/home/.loom) as the loom
-        user dir it equals ["~/.loom/agy"]; then
-        crate::plan_session::sandbox::read_denies(<tmp>/home, <project>, <tmp>/redir/plan/rt,
-        <session>) holds <tmp>/home/.loom/agy and <tmp>/redir/agy in denied
+        crate::sandbox::settings::policy::agy_root_denies(Some(<tmp>/home),
+        Some(<tmp>/redir)) equals ["~/.loom/agy", "/" + <tmp>/redir/agy]; with
+        Some(<tmp>/home/.loom) as the loom user dir it equals ["~/.loom/agy"]; then
+        crate::plan_session::sandbox::read_denies(<tmp>/home, <project>, <tmp>/redir/plan/rt, <session>) holds
+        <tmp>/home/.loom/agy and <tmp>/redir/agy in denied
       rejects: >-
-        a credential checkpoint that hides the agy tree from boundaries but leaves the loom
-        login, sibling runs' token copies and leases readable to a stage or planning session of
-        the same user, under the default or a redirected LOOM_HOME
+        a credential checkpoint that hides the agy tree from boundaries but leaves the
+        loom login, sibling runs' token copies and leases readable to a stage or planning
+        session of the same user, under the default or a redirected LOOM_HOME
     - id: status-live-skips-without-login
       file: loom/tests/agy_cli_contracts.rs
-      scenario: >-
-        test fn status_live_skips_without_login: loom agy status --live run through
-        test_support::loom_command() with HOME and LOOM_HOME in a temporary directory, no login
-        home, and PATH starting with a directory holding an executable agy script that creates a
-        marker file when run; checks exit 0, stdout's last line starts with "live: skipped: ",
-        the line before it starts with "lane: unavailable: ", and the marker file does not exist
+      scenario: "test fn status_live_skips_without_login: loom agy status --live run through test_support::loom_command() with HOME and LOOM_HOME in a temporary directory, no login home, and PATH starting with a directory holding an executable agy script that creates a marker file when run; checks exit 0, stdout's last line starts with \"live: skipped: \", the line before it starts with \"lane: unavailable: \", and the marker file does not exist"
       rejects: >-
-        a --live branch that dispatch never reaches, or one that starts agy, inside or outside
-        the boundary, without a loom login
+        a --live branch that dispatch never reaches, or one that starts agy, inside or
+        outside the boundary, without a loom login
+    reachable:
+    - symbol: run_agy_status
+      from: dispatch_agy
+      description: loom agy status is dispatched from the CLI
+    - symbol: run_agy_login
+      from: dispatch_agy
+      description: loom agy login is dispatched from the CLI
+    - symbol: spawn_print
+      from: run_agy_status
+      description: loom agy status --live runs its prompt through the confined runner
+    - symbol: host_boundary_qualified
+      from: agy_lane
+      description: the agy lane verdict asks the host-only qualification
+    - symbol: sweep_runs_in
+      from: run_agy_status
+      description: loom agy status sweeps leftover run directories
+    - symbol: agy_root_denies
+      from: capsule_settings
+      description: every stage capsule denies the agy roots
+    - symbol: ensure_agy_roots
+      from: write_session_sandbox
+      description: planning sessions create the agy roots before denying them
   - id: agy-worker-lane
     name: Run agy as a native worker lane
     description: |
@@ -1764,9 +1733,9 @@ loom:
       too; NEVER loom knowledge (implementation
       stage); NEVER Claude Code auto-memory.
     summary: >-
-      Stages that list agy can start, steer, cancel, watch and harvest agy workers with loom
-      subagents, inside the same boundary and under the same limits as Codex workers. Each
-      answered agy prompt records its token usage in the worker's journal.
+      Stages that list agy can start, steer, cancel, watch and harvest agy workers
+      with loom subagents, inside the same boundary and under the same limits as Codex
+      workers. Each answered agy prompt records its token usage in the worker's journal.
     dependencies:
     - agy-boundary
     parallel_group: null
@@ -1778,15 +1747,19 @@ loom:
       timeout_secs: 1800
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::subagents
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib hooks::guard::relay::control_subagents
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        hooks::guard::relay::control_subagents
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib hooks::guard::discipline::progress
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        hooks::guard::discipline::progress
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib models::stage
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib plan::schema::validation
       timeout_secs: 1200
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib relay::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib relay::"
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib verify::completion
       timeout_secs: 1200
@@ -1798,17 +1771,23 @@ loom:
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib orchestrator::skip
       timeout_secs: 1200
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::run::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::run::"
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::stage_executor
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        orchestrator::core::stage_executor
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::status::web::schema_parity
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        commands::status::web::schema_parity
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::stage
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::verify::timing
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::submit::native_hold_tests
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        host_verify::submit::native_hold_tests
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib status::data::codex_jobs
       timeout_secs: 1200
@@ -1833,25 +1812,25 @@ loom:
     - command: cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh
       timeout_secs: 1200
     - command: >-
-        cargo build --manifest-path loom/Cargo.toml &&
-        LOOM_HOOK_TEST_REQUIRE_BINARY=1 bash loom-hooks/tests/loom-control-subagents.sh
+        cargo build --manifest-path loom/Cargo.toml && LOOM_HOOK_TEST_REQUIRE_BINARY=1
+        bash loom-hooks/tests/loom-control-subagents.sh
       timeout_secs: 1800
     - command: >-
-        cargo build --manifest-path loom/Cargo.toml &&
-        LOOM_HOOK_TEST_REQUIRE_BINARY=1 bash loom-hooks/tests/loom-relay-kinds.sh
+        cargo build --manifest-path loom/Cargo.toml && LOOM_HOOK_TEST_REQUIRE_BINARY=1
+        bash loom-hooks/tests/loom-relay-kinds.sh
       timeout_secs: 1800
     - command: >-
-        cargo build --manifest-path loom/Cargo.toml &&
-        LOOM_HOOK_TEST_REQUIRE_BINARY=1 bash loom-hooks/tests/poll-guard-subagent-waits.sh
+        cargo build --manifest-path loom/Cargo.toml && LOOM_HOOK_TEST_REQUIRE_BINARY=1
+        bash loom-hooks/tests/poll-guard-subagent-waits.sh
       timeout_secs: 1800
     - command: >-
-        cd web && bun run typecheck && bun run lint && bun run format:check &&
-        bun run test src/lib/daemon-line-busy.test.ts src/plan/ui/busy-text.test.tsx
+        cd web && bun run typecheck && bun run lint && bun run format:check && bun run
+        test src/lib/daemon-line-busy.test.ts src/plan/ui/busy-text.test.tsx
       timeout_secs: 900
     - command: >-
         cd web && d=$(mktemp -d "${TMPDIR:-/tmp}/agy-dist.XXXXXX") &&
-        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error &&
-        node scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
+        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error && node
+        scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
       timeout_secs: 900
     setup: []
     files:
@@ -1922,36 +1901,17 @@ loom:
     - loom/src/native_worker/supervisor/session.rs
     - loom/src/native_worker/admission_control.rs
     - loom/tests/integration/subagents_dispatch_e2e.rs
-    reachable:
-    - symbol: AcpMachine
-      from: run_from_dir
-      description: the supervisor drives an agy manifest with the ACP machine
-    - symbol: agy_task_text
-      from: run_from_dir
-      description: an agy worker's first prompt carries the developer instructions and the brief
-    - symbol: includes_agy
-      from: admit_start
-      description: admission checks the agy lane of the stage
-    - symbol: agy_lane_note
-      from: start_ready_stages
-      description: the scheduler publishes the agy lane verdict beside the Codex one
-    - symbol: finish_run_home
-      from: run_from_dir
-      description: a supervised agy run decides the removal of its run home after settlement
-    - symbol: provider_mismatch
-      from: apply_worker_control
-      description: a relayed message or cancel is refused when its selector names the other provider
     wiring:
     - source: loom/src/commands/subagents/native_args.rs
-      pattern: '"agy"'
+      pattern: "\"agy\""
       description: loom subagents start accepts --provider agy
       literal: true
     - source: loom-hooks/_progress-classification.sh
-      pattern: 'codex:?* | agy:?*)'
+      pattern: codex:?* | agy:?*)
       description: the shell progress classifier counts agy worker watches
       literal: true
     - source: web/src/api/busy-schema.ts
-      pattern: '"agy-lane-probe"'
+      pattern: "\"agy-lane-probe\""
       description: the dashboard parses the agy lane probe busy op
       literal: true
     - source: loom/src/commands/run/mod.rs
@@ -1959,7 +1919,7 @@ loom:
       description: loom run prints the native lane advisory, which covers the agy lane
       literal: true
     - source: loom/src/orchestrator/scheduling_report_agy.rs
-      pattern: 'Agy lane unavailable:'
+      pattern: "Agy lane unavailable:"
       description: the scheduling report raises the agy lane alert
       literal: true
     - source: loom/src/native_worker/supervisor/mod.rs
@@ -1975,7 +1935,7 @@ loom:
       description: the supervisor's settle path removes the run home only through finish_run_home
       literal: true
     - source: loom/src/native_worker/model.rs
-      pattern: 'skip_serializing_if = "Provider::is_codex"'
+      pattern: skip_serializing_if = "Provider::is_codex"
       description: a Codex record is written without the provider key
       literal: true
     - source: loom/src/native_worker/admission_control.rs
@@ -2010,139 +1970,84 @@ loom:
     contracts:
     - id: acp-start-sends-family-effort-model-id
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        an AcpMachine with model gemini-helium, effort low, cwd /worktree and
-        task_text 'Write the file.'; Start, then Ok answers to initialize, to
-        session/new with {sessionId: s-1} and to session/set_model with {}, each
-        answer carrying the id of the request it answers; checks the set_model
-        frame's params.modelId is gemini-helium-low, the actions include Persist
-        ThreadStarted { thread_id: s-1 } before the set_model send, and the
-        session/prompt frame is sent only after the set_model answer with
-        prompt[0].text equal to the task text; then Input::TransportClosed yields
-        Action::Teardown { outcome: Outcome::Failed, reason: 'agy acp closed its
-        output' } and is_finished() is true
+      scenario: "an AcpMachine with model gemini-helium, effort low, cwd /worktree and task_text 'Write the file.'; Start, then Ok answers to initialize, to session/new with {sessionId: s-1} and to session/set_model with {}, each answer carrying the id of the request it answers; checks the set_model frame's params.modelId is gemini-helium-low, the actions include Persist ThreadStarted { thread_id: s-1 } before the set_model send, and the session/prompt frame is sent only after the set_model answer with prompt[0].text equal to the task text; then Input::TransportClosed yields Action::Teardown { outcome: Outcome::Failed, reason: 'agy acp closed its output' } and is_finished() is true"
       rejects: >-
         a machine that sends the bare family as the model id, sends session/prompt
-        before set_model is answered so the prompt runs on agy's default model, or
-        reports a closed agy transport with the Codex app-server text
+        before set_model is answered so the prompt runs on agy's default model, or reports a
+        closed agy transport with the Codex app-server text
     - id: acp-report-is-text-after-last-tool
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        after startup, notifications agent_message_chunk 'Planning the parser.',
-        tool_call call_1, agent_message_chunk 'All done.', then an Ok answer to the
-        prompt {stopReason: end_turn, usage: {inputTokens: 15122, outputTokens: 188,
-        cachedReadTokens: 17133, cachedWriteTokens: 0, thoughtTokens: 81,
-        totalTokens: 32443}}; checks StoreReport { text: 'All done.', complete: true
-        } and a Teardown with Outcome::Succeeded
+      scenario: "after startup, notifications agent_message_chunk 'Planning the parser.', tool_call call_1, agent_message_chunk 'All done.', then an Ok answer to the prompt {stopReason: end_turn, usage: {inputTokens: 15122, outputTokens: 188, cachedReadTokens: 17133, cachedWriteTokens: 0, thoughtTokens: 81, totalTokens: 32443}}; checks StoreReport { text: 'All done.', complete: true } and a Teardown with Outcome::Succeeded"
       rejects: >-
-        a report that concatenates every chunk of the turn, so the planning text
-        before the tool call reaches the stored report
+        a report that concatenates every chunk of the turn, so the planning text before
+        the tool call reaches the stored report
     - id: acp-usage-maps-each-field
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        the same answer as acp-report-is-text-after-last-tool; checks the persisted
-        NativeEvent::Usage has turn_id equal to the persisted TurnStarted turn id,
-        model gemini-helium, effort low, input 15122, cache_read 17133, cache_write
-        0, output 188, thought 81, and comes after the TurnCompleted { status:
-        end_turn } of that turn
+      scenario: "the same answer as acp-report-is-text-after-last-tool; checks the persisted NativeEvent::Usage has turn_id equal to the persisted TurnStarted turn id, model gemini-helium, effort low, input 15122, cache_read 17133, cache_write 0, output 188, thought 81, and comes after the TurnCompleted { status: end_turn } of that turn"
       rejects: >-
         a mapping that books cachedReadTokens as input or totalTokens as output, or
         that writes no usage event for an answered prompt
     - id: acp-preempted-prompt-does-not-finish
       file: loom/tests/agy_acp_contracts.rs
       scenario: >-
-        after startup, a Control steer message m1 with text 'Also add tests.'; then
-        an Ok end_turn answer (with usage) to the FIRST prompt's id; checks the
-        steer sent a second session/prompt, the first answer persists TurnCompleted
-        with status superseded, no Teardown and no StoreReport come from it and
-        is_finished() is false; then an end_turn answer to the second prompt yields
-        Teardown Succeeded
+        after startup, a Control steer message m1 with text 'Also add tests.'; then an
+        Ok end_turn answer (with usage) to the FIRST prompt's id; checks the steer sent a
+        second session/prompt, the first answer persists TurnCompleted with status
+        superseded, no Teardown and no StoreReport come from it and is_finished() is false;
+        then an end_turn answer to the second prompt yields Teardown Succeeded
       rejects: >-
-        a machine that treats any end_turn answer as the end of the run, so a
-        steered worker settles while its steered prompt is still running
+        a machine that treats any end_turn answer as the end of the run, so a steered
+        worker settles while its steered prompt is still running
     - id: acp-steer-delivered-on-superseded-answer
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        the steer sequence of acp-preempted-prompt-does-not-finish; checks the steer
-        persists Message { message_id: m1, state: Dispatching } and the first
-        prompt's answer persists Message { message_id: m1, state: Delivered,
-        turn_id: Some(<second prompt's turn id>) }
+      scenario: "the steer sequence of acp-preempted-prompt-does-not-finish; checks the steer persists Message { message_id: m1, state: Dispatching } and the first prompt's answer persists Message { message_id: m1, state: Delivered, turn_id: Some(<second prompt's turn id>) }"
       rejects: >-
-        a machine that marks the steer Delivered when it sends the new prompt,
-        before agy has answered the pre-empted one, or never marks it at all
+        a machine that marks the steer Delivered when it sends the new prompt, before
+        agy has answered the pre-empted one, or never marks it at all
     - id: acp-cancel-waits-for-the-prompt-answer
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        after startup, Input::Cancel { reason: 'operator stop' }; checks the actions
-        are Persist CancelRequested, a session/cancel frame without an id and
-        ArmGrace, with no Teardown; then an Ok answer {stopReason: cancelled} to the
-        prompt yields Teardown Cancelled with reason 'operator stop'
+      scenario: "after startup, Input::Cancel { reason: 'operator stop' }; checks the actions are Persist CancelRequested, a session/cancel frame without an id and ArmGrace, with no Teardown; then an Ok answer {stopReason: cancelled} to the prompt yields Teardown Cancelled with reason 'operator stop'"
       rejects: >-
-        a cancel that tears the worker down at once without telling agy, or that
-        reads the cancelled answer as Failed
+        a cancel that tears the worker down at once without telling agy, or that reads
+        the cancelled answer as Failed
     - id: acp-handoff-only-after-cancelled-answer
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        after startup and one agent_message_chunk, Input::Deadline; checks Persist
-        DeadlineExpired, a session/cancel frame and ArmGrace, and no session/prompt
-        among them; then the prompt's answer {stopReason: cancelled} yields a
-        session/prompt whose text equals HANDOFF_PROMPT plus ArmHandoff; then
-        agent_message_chunk 'Finished: a. Remaining: b.' and an end_turn answer to
-        the hand-off prompt's id yield StoreReport { text: 'TIMED OUT: partial work'
-        + two newlines + 'Finished: a. Remaining: b.', complete: false } and
-        Teardown TimedOut
+      scenario: "after startup and one agent_message_chunk, Input::Deadline; checks Persist DeadlineExpired, a session/cancel frame and ArmGrace, and no session/prompt among them; then the prompt's answer {stopReason: cancelled} yields a session/prompt whose text equals HANDOFF_PROMPT plus ArmHandoff; then agent_message_chunk 'Finished: a. Remaining: b.' and an end_turn answer to the hand-off prompt's id yield StoreReport { text: 'TIMED OUT: partial work' + two newlines + 'Finished: a. Remaining: b.', complete: false } and Teardown TimedOut"
       rejects: >-
         a deadline that sends the hand-off prompt at once, which agy treats as a
-        pre-emption so the cancelled prompt's end_turn answer is read as the
-        hand-off's report
+        pre-emption so the cancelled prompt's end_turn answer is read as the hand-off's report
     - id: acp-permission-request-is-rejected
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        a ServerRequest with id String '1', method session/request_permission and
-        options [{optionId: allow, kind: allow_once}, {optionId: deny, kind:
-        reject_once}]; checks the reply frame has id '1' and result {outcome:
-        {outcome: selected, optionId: deny}} and a Persist ServerRequestRefused {
-        method: session/request_permission } follows
+      scenario: "a ServerRequest with id String '1', method session/request_permission and options [{optionId: allow, kind: allow_once}, {optionId: deny, kind: reject_once}]; checks the reply frame has id '1' and result {outcome: {outcome: selected, optionId: deny}} and a Persist ServerRequestRefused { method: session/request_permission } follows"
       rejects: >-
-        a reply that selects the first option, which is allow_once, so a confined
-        agy gets permission for whatever it asked
+        a reply that selects the first option, which is allow_once, so a confined agy
+        gets permission for whatever it asked
     - id: supervisor-runs-agy-manifest-over-acp
       file: loom/src/native_worker/supervisor/agy_contract_tests.rs
-      scenario: >-
-        testkit::agy_invocation(), an ACP peer written in the contract file that
-        answers initialize, session/new {sessionId: sess-1}, session/set_model {}
-        and one session/prompt with an agent_message_chunk 'Parser done.' followed
-        by the answer {stopReason: end_turn, usage: {...}} carrying the request id;
-        run_session with a SteppingClock, then settle with Quiescence::Released;
-        checks the outcome is Succeeded, the peer received no thread/start frame,
-        read_events holds ThreadStarted { thread_id: sess-1 }, one Usage and
-        ReportStored, that ThreadStarted, TurnStarted, TurnCompleted, Usage,
-        ReportStored and Terminal appear in that order, and the report file text is
-        'Parser done.'
+      scenario: "testkit::agy_invocation(), an ACP peer written in the contract file that answers initialize, session/new {sessionId: sess-1}, session/set_model {} and one session/prompt with an agent_message_chunk 'Parser done.' followed by the answer {stopReason: end_turn, usage: {...}} carrying the request id; run_session with a SteppingClock, then settle with Quiescence::Released; checks the outcome is Succeeded, the peer received no thread/start frame, read_events holds ThreadStarted { thread_id: sess-1 }, one Usage and ReportStored, that ThreadStarted, TurnStarted, TurnCompleted, Usage, ReportStored and Terminal appear in that order, and the report file text is 'Parser done.'"
       rejects: >-
         a supervisor that drives every manifest with the Codex machine, or a journal
         that refuses the usage event so the agy run settles Unknown
     - id: run-home-kept-unless-released
       file: loom/src/native_worker/supervisor/agy_contract_tests.rs
       scenario: >-
-        two RunHomes created with RunHome::create from a temporary agy root whose
-        login home holds a token file; finish_run_home(Some(first),
-        Quiescence::Released), finish_run_home(Some(second),
-        Quiescence::Unverified('members remain')) and finish_run_home(None,
-        Quiescence::Released); checks Ok(true) with the first run directory gone,
-        Ok(false) with the second run directory and its token copy still on disk, and
-        Ok(false)
+        two RunHomes created with RunHome::create from a temporary agy root whose login
+        home holds a token file; finish_run_home(Some(first), Quiescence::Released),
+        finish_run_home(Some(second), Quiescence::Unverified('members remain')) and
+        finish_run_home(None, Quiescence::Released); checks Ok(true) with the first run directory
+        gone, Ok(false) with the second run directory and its token copy still on disk,
+        and Ok(false)
       rejects: >-
         a supervisor that removes the run home on every settle, so a token copy
-        disappears under agy processes the boundary has not proven gone, or one that
-        never removes it after a proven release
+        disappears under agy processes the boundary has not proven gone, or one that never
+        removes it after a proven release
     - id: manifest-without-provider-reads-codex
       file: loom/src/native_worker/provider_contract_tests.rs
       scenario: >-
-        serde_json::from_str::<NativeManifest> of a manifest JSON written before
-        this stage (every current field, no provider key) and of the same JSON with
-        provider agy; checks the first is Provider::Codex, the second Provider::Agy,
-        and serializing the second contains "provider":"agy"
+        serde_json::from_str::<NativeManifest> of a manifest JSON written before this
+        stage (every current field, no provider key) and of the same JSON with provider
+        agy; checks the first is Provider::Codex, the second Provider::Agy, and serializing
+        the second contains "provider":"agy"
       rejects: >-
         a provider field without a serde default, so every existing record reads as
         Corrupt and its stage gate stays blocked
@@ -2150,125 +2055,126 @@ loom:
       file: loom/src/native_worker/provider_contract_tests.rs
       scenario: >-
         the fixture of ingress_contract_tests.rs:41-87 with implementers [codex,
-        claude]; admit_start with a StartRequest of provider Agy, model
-        gemini-helium, effort high and a valid brief; checks Err containing does not
-        license the agy lane and no invocation directory under the stage; then the
-        same fixture with implementers [agy] and StartRequests of provider Agy with
-        model gpt-6.1-terra, then model gemini-4-carbon with effort xhigh; checks both
-        are Err naming the refused value and no invocation directory exists
+        claude]; admit_start with a StartRequest of provider Agy, model gemini-helium, effort
+        high and a valid brief; checks Err containing does not license the agy lane and no
+        invocation directory under the stage; then the same fixture with implementers
+        [agy] and StartRequests of provider Agy with model gpt-6.1-terra, then model
+        gemini-4-carbon with effort xhigh; checks both are Err naming the refused value and no
+        invocation directory exists
       rejects: >-
-        an admission that keeps checking includes_codex for every provider, so an
-        agy start runs on a stage that never licensed agy, one that validates every
-        provider against the Codex model table, or one that accepts any listed agy
-        family with any effort
+        an admission that keeps checking includes_codex for every provider, so an agy
+        start runs on a stage that never licensed agy, one that validates every provider
+        against the Codex model table, or one that accepts any listed agy family with any
+        effort
     - id: unit-id-keeps-its-provider
       file: loom/src/native_worker/provider_contract_tests.rs
       scenario: >-
-        implementers [codex, agy]; admit a Codex start for unit u1 (Admitted), then
-        an agy start for unit u1 with another brief; checks Err containing already
-        belongs to provider codex and exactly one invocation directory for the stage;
-        then an agy start for unit u2 with after [agy:u1]; checks Err containing
-        codex:u1 and no invocation directory for u2
+        implementers [codex, agy]; admit a Codex start for unit u1 (Admitted), then an
+        agy start for unit u1 with another brief; checks Err containing already belongs
+        to provider codex and exactly one invocation directory for the stage; then an agy
+        start for unit u2 with after [agy:u1]; checks Err containing codex:u1 and no
+        invocation directory for u2
       rejects: >-
-        an idempotency key without the provider, so the second start is either
-        refused as 'already running with a different request' only while u1 runs, or
-        admitted beside it after u1 ends, or an --after selector bound by unit id
-        alone, so agy:u1 chains on a Codex unit
+        an idempotency key without the provider, so the second start is either refused
+        as 'already running with a different request' only while u1 runs, or admitted
+        beside it after u1 ends, or an --after selector bound by unit id alone, so agy:u1
+        chains on a Codex unit
     - id: stage-threads-skip-agy-units
       file: loom/src/native_worker/provider_contract_tests.rs
-      scenario: >-
-        two records in one stage created with store::create_invocation, a Codex unit
-        with ThreadStarted { thread_id: thr-c } and an agy unit with ThreadStarted {
-        thread_id: sess-a }; checks index::stage_threads returns one thread, thr-c,
-        and crate::native_worker::index::jobs_in over load_stage returns both jobs
-        (crate::native_worker::index::NativeJob) with providers
-        Codex and Agy
+      scenario: "two records in one stage created with store::create_invocation, a Codex unit with ThreadStarted { thread_id: thr-c } and an agy unit with ThreadStarted { thread_id: sess-a }; checks index::stage_threads returns one thread, thr-c, and crate::native_worker::index::jobs_in over load_stage returns both jobs (crate::native_worker::index::NativeJob) with providers Codex and Agy"
       rejects: >-
-        a thread feed that hands the ACP session id to the Codex rollout search,
-        which then walks the sessions tree for a file that will never exist
+        a thread feed that hands the ACP session id to the Codex rollout search, which
+        then walks the sessions tree for a file that will never exist
     - id: status-refuses-a-codex-selector-on-an-agy-unit
       file: loom/src/commands/subagents/native_provider_contract_tests.rs
-      scenario: >-
-        testkit::agy_invocation() record; native_view::status_in with StatusArgs {
-        worker: codex:r1, stage: Some(native-runtime), json: false }; checks the
-        code is 3 and err contains agy:r1; then the same call with worker agy:r1
-        returns 0 and out contains worker: agy:r1
+      scenario: "testkit::agy_invocation() record; native_view::status_in with StatusArgs { worker: codex:r1, stage: Some(native-runtime), json: false }; checks the code is 3 and err contains agy:r1; then the same call with worker agy:r1 returns 0 and out contains worker: agy:r1"
       rejects: >-
-        a selector parser that strips any known prefix and binds by unit id alone,
-        so codex:r1 silently shows and controls an agy worker
+        a selector parser that strips any known prefix and binds by unit id alone, so
+        codex:r1 silently shows and controls an agy worker
     - id: guard-pins-agy-start-and-selectors
       file: loom/src/hooks/guard/relay/control_subagents/provider_contract_tests.rs
-      scenario: >-
-        grammar::pin with binary /opt/loom/bin/loom on: 'loom subagents start
-        --provider agy --unit-id p1 --brief /w/b.md --model gemini-helium --effort
-        high --after codex:a --after agy:b', 'loom subagents message --worker agy:p1
-        --invocation inv-0123456789abcdef0123456789abcdef --delivery steer
-        --message-id m-1 --text hi' and the same start with --provider gemini;
-        checks the first two return Ok starting with /opt/loom/bin/loom and the
-        third returns Err containing --provider
-      rejects: >-
-        a guard that still accepts only --provider codex and codex: selectors, so
-        the main agent cannot start or steer an agy worker through the relay
+      scenario: "grammar::pin with binary /opt/loom/bin/loom on: 'loom subagents start --provider agy --unit-id p1 --brief /w/b.md --model gemini-helium --effort high --after codex:a --after agy:b', 'loom subagents message --worker agy:p1 --invocation inv-0123456789abcdef0123456789abcdef --delivery steer --message-id m-1 --text hi' and the same start with --provider gemini; checks the first two return Ok starting with /opt/loom/bin/loom and the third returns Err containing --provider"
+      rejects: "a guard that still accepts only --provider codex and codex: selectors, so the main agent cannot start or steer an agy worker through the relay"
     - id: message-and-cancel-refuse-the-wrong-provider
       file: loom/src/native_worker/provider_contract_tests.rs
       scenario: >-
-        implementers [codex, agy]; an Admitted agy record (testkit::agy_invocation()) and an
-        Admitted Codex record for another unit; accept_message with a MessageRequest whose
-        provider is Codex against the agy unit and whose provider is Agy against the Codex
-        unit, and accept_cancel in the same two directions, each with the invocation id and
-        once with invocation_id None; checks every call is Err containing 'does not match the
-        unit's provider' and the right selector (use --worker agy:<unit> or codex:<unit>),
-        and that no control/msg-*.json and no control/cancel.json exists in either invocation
-        directory; then the matching provider returns Ok and writes the file; a Message and a
-        Cancel payload JSON without provider fail to decode as WorkerControlPayload
+        implementers [codex, agy]; an Admitted agy record (testkit::agy_invocation())
+        and an Admitted Codex record for another unit; accept_message with a
+        MessageRequest whose provider is Codex against the agy unit and whose provider is Agy against
+        the Codex unit, and accept_cancel in the same two directions, each with the
+        invocation id and once with invocation_id None; checks every call is Err containing
+        'does not match the unit's provider' and the right selector (use --worker
+        agy:<unit> or codex:<unit>), and that no control/msg-*.json and no control/cancel.json
+        exists in either invocation directory; then the matching provider returns Ok and
+        writes the file; a Message and a Cancel payload JSON without provider fail to decode
+        as WorkerControlPayload
       rejects: >-
-        an admission that checks the unit and the invocation only, so a Codex-prefixed message
-        or cancel reaches an agy worker or the reverse, or a payload that can drop the
-        provider on the way to admission
+        an admission that checks the unit and the invocation only, so a Codex-prefixed
+        message or cancel reaches an agy worker or the reverse, or a payload that can
+        drop the provider on the way to admission
     - id: codex-record-bytes-have-no-provider-key
       file: loom/src/native_worker/provider_contract_tests.rs
       scenario: >-
-        a Codex NativeManifest serialized with serde_json, and a Queued event naming one Codex
-        predecessor; checks neither text contains 'provider' and the Queued line is exactly
-        {"kind":"queued","after":[{"unit_id":"a","invocation_id":"inv-" + 32 zeros}]}; then
-        store::create_invocation for a Codex record and for an agy record; checks manifest.json
-        and events.jsonl of the Codex record contain no provider key and those of the agy record
-        contain "provider" with value agy
+        a Codex NativeManifest serialized with serde_json, and a Queued event naming
+        one Codex predecessor; checks neither text contains 'provider' and the Queued line
+        is exactly {"kind":"queued","after":[{"unit_id":"a","invocation_id":"inv-" + 32
+        zeros}]}; then store::create_invocation for a Codex record and for an agy record;
+        checks manifest.json and events.jsonl of the Codex record contain no provider key
+        and those of the agy record contain "provider" with value agy
       rejects: >-
-        a serde default without skip_serializing_if, which writes provider codex into every
-        Codex record and breaks the stage's byte-identity guarantee for Codex records
+        a serde default without skip_serializing_if, which writes provider codex into
+        every Codex record and breaks the stage's byte-identity guarantee for Codex records
     - id: acp-refused-steer-keeps-the-older-prompts-text
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        after startup, agent_message_chunk 'Part one.', a Control steer m1, agent_message_chunk
-        'Part two.', an Err answer 'busy' to the steer prompt's id, then an end_turn answer to
-        the first prompt's id; checks m1's only terminal Message state is Rejected with detail
-        busy, StoreReport { text: 'Part one.Part two.', complete: true } and Teardown Succeeded
+      scenario: "after startup, agent_message_chunk 'Part one.', a Control steer m1, agent_message_chunk 'Part two.', an Err answer 'busy' to the steer prompt's id, then an end_turn answer to the first prompt's id; checks m1's only terminal Message state is Rejected with detail busy, StoreReport { text: 'Part one.Part two.', complete: true } and Teardown Succeeded"
       rejects: >-
-        a machine that clears its text buffers when it sends the steer prompt, so a refused
-        steer loses the report text collected before and after it
+        a machine that clears its text buffers when it sends the steer prompt, so a
+        refused steer loses the report text collected before and after it
     - id: acp-late-refusal-keeps-the-held-answer
       file: loom/tests/agy_acp_contracts.rs
-      scenario: >-
-        after startup, agent_message_chunk 'Plan done.', a Control steer m1, an Ok end_turn
-        answer with usage to the first prompt's id, then an Err answer to the steer prompt's
-        id; checks m1 is Delivered exactly once and never Rejected, exactly one Usage event for
-        the first prompt, StoreReport { text: 'Plan done.', complete: true } and Teardown
-        Succeeded
+      scenario: "after startup, agent_message_chunk 'Plan done.', a Control steer m1, an Ok end_turn answer with usage to the first prompt's id, then an Err answer to the steer prompt's id; checks m1 is Delivered exactly once and never Rejected, exactly one Usage event for the first prompt, StoreReport { text: 'Plan done.', complete: true } and Teardown Succeeded"
       rejects: >-
-        a machine that drops a superseded answer, so a refused steer leaves no prompt running
-        and the run waits for the deadline, or one that marks the message Rejected after it was
-        Delivered
+        a machine that drops a superseded answer, so a refused steer leaves no prompt
+        running and the run waits for the deadline, or one that marks the message Rejected
+        after it was Delivered
     - id: acp-report-text-is-bounded
       file: loom/tests/agy_acp_contracts.rs
       scenario: >-
-        after startup, twelve agent_message_chunk updates of 512 KiB each (6 MiB, every frame
-        under the frame limit), then an end_turn answer; checks the StoreReport text is at most
-        1048576 bytes plus a truncation marker line, complete is false, the text is far under
-        4194304 bytes, and Teardown is Succeeded with a reason containing 'report truncated'
+        after startup, twelve agent_message_chunk updates of 512 KiB each (6 MiB, every
+        frame under the frame limit), then an end_turn answer; checks the StoreReport
+        text is at most 1048576 bytes plus a truncation marker line, complete is false, the
+        text is far under 4194304 bytes, and Teardown is Succeeded with a reason
+        containing 'report truncated'
       rejects: >-
-        accumulators that grow with the sum of the chunks, whose report the record store
-        refuses at 4194304 bytes and aborts the supervisor loop
+        accumulators that grow with the sum of the chunks, whose report the record
+        store refuses at 4194304 bytes and aborts the supervisor loop
+    reachable:
+    - symbol: driver_for
+      from: run_from_dir
+      description: >-
+        the supervisor builds the provider's reducer, AcpMachine for an agy manifest
+        (the graph binds AcpMachine::new only as an unqualified 'new', so the type is not
+        nameable)
+    - symbol: agy_task_text
+      from: run_from_dir
+      description: an agy worker's first prompt carries the developer instructions and the brief
+    - symbol: includes_agy
+      from: admit_start
+      description: admission checks the agy lane of the stage
+    - symbol: refresh_agy_lane_note
+      from: start_ready_stages
+      description: >-
+        the scheduler refreshes the agy lane verdict beside the Codex one
+        (refresh_agy_lane_note calls scheduling_report::agy_lane_note, a re-exported module-qualified
+        call the graph does not bind)
+    - symbol: finish_run_home
+      from: run_from_dir
+      description: a supervised agy run decides the removal of its run home after settlement
+    - symbol: provider_mismatch
+      from: apply_worker_control
+      description: >-
+        a relayed message or cancel is refused when its selector names the other
+        provider
   - id: agy-lane-guidance
     name: Teach the stage signal, doctrine, plan-writer and README the agy lane
     description: |
@@ -2385,9 +2291,9 @@ loom:
       MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents
       too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
     summary: >-
-      Stage signals tell the main agent how to start, watch and size agy workers, or send
-      their work to Claude when agy is unavailable; the doctrine, plan-writer skill and
-      README name the agy lane without making any lane the default.
+      Stage signals tell the main agent how to start, watch and size agy workers, or
+      send their work to Claude when agy is unavailable; the doctrine, plan-writer
+      skill and README name the agy lane without making any lane the default.
     dependencies:
     - agy-worker-lane
     parallel_group: null
@@ -2397,13 +2303,9 @@ loom:
       timeout_secs: 1800
     - command: cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals
       timeout_secs: 1800
-    - command: >-
-        cargo test --manifest-path loom/Cargo.toml --lib
-        assets::tests::skill_references
+    - command: cargo test --manifest-path loom/Cargo.toml --lib assets::tests::skill_references
       timeout_secs: 1200
-    - command: >-
-        cargo test --manifest-path loom/Cargo.toml --lib
-        codex::limits_contract_tests
+    - command: cargo test --manifest-path loom/Cargo.toml --lib codex::limits_contract_tests
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --test routing_guidance_contracts
       timeout_secs: 1200
@@ -2457,17 +2359,12 @@ loom:
     - loom/src/orchestrator/signals/format/agy.rs
     - loom/src/orchestrator/signals/format/native_doctrine.rs
     - skills/loom-plan-writer/references/agy-implementers.md
-    reachable:
-    - symbol: format_agy_implementers_section
-      from: format_semi_stable_section
-      description: the semi-stable block renders the agy section for a stage that lists agy
-    - symbol: log_agy_lane_warning
-      from: build_signal_context
-      description: signal generation warns when a stage lists agy and the lane is unavailable
     wiring:
     - source: loom/src/orchestrator/signals/generate/context.rs
       pattern: crate::agy::agy_lane()
-      description: the shared context builder, used by fresh and recovery signals, records the agy verdict
+      description: >-
+        the shared context builder, used by fresh and recovery signals, records the agy
+        verdict
       literal: true
     before_stage:
     - command: rg -qF 'first = preferred' README.md
@@ -2497,71 +2394,65 @@ loom:
         a stage with implementers [agy, claude], agy_lane Native and codex_lane
         Unavailable("codex CLI not found"); checks the signal contains '## Agy Implementers',
         'loom subagents start --provider agy', '--worker agy:<unit-id>', '--model
-        gemini-helium', '--model gemini-4-neon --effort medium' and 'WAIT with ONE
-        background', and contains none of '## Codex Implementers', '--provider codex' and
+        gemini-helium', '--model gemini-4-neon --effort medium' and 'WAIT with ONE background',
+        and contains none of '## Codex Implementers', '--provider codex' and
         'codex:codex-rescue'
       rejects: >-
-        a stage that lists agy and gets no launch doctrine, or an agy section copied from the
-        Codex text that still starts codex units
+        a stage that lists agy and gets no launch doctrine, or an agy section copied
+        from the Codex text that still starts codex units
     - id: both-native-lanes-share-one-watch
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
       scenario: >-
-        implementers [codex, agy, claude] with codex_lane and agy_lane both Native; checks
-        '## Codex Implementers' and '## Agy Implementers' each occur once, 'WAIT with ONE
-        background' occurs once, and the text after '## Agy Implementers' contains 'follow
-        every rule of the Codex Implementers section', 'loom subagents start --provider agy'
-        and '--worker agy:<unit-id>'
+        implementers [codex, agy, claude] with codex_lane and agy_lane both Native;
+        checks '## Codex Implementers' and '## Agy Implementers' each occur once, 'WAIT with
+        ONE background' occurs once, and the text after '## Agy Implementers' contains
+        'follow every rule of the Codex Implementers section', 'loom subagents start
+        --provider agy' and '--worker agy:<unit-id>'
       rejects: >-
-        two full native doctrines in one signal, which tell the main agent to arm two watches
-        for one wave, or a short agy section without its start command
+        two full native doctrines in one signal, which tell the main agent to arm two
+        watches for one wave, or a short agy section without its start command
     - id: agy-full-doctrine-when-codex-unavailable
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
       scenario: >-
-        implementers [codex, agy] with codex_lane Unavailable("codex CLI not found") and
-        agy_lane Native; checks the text after '## Agy Implementers' contains 'WAIT with ONE
-        background' and '--worker agy:<unit-id>' and does not contain 'follow every rule of
-        the Codex Implementers section'
+        implementers [codex, agy] with codex_lane Unavailable("codex CLI not found")
+        and agy_lane Native; checks the text after '## Agy Implementers' contains 'WAIT
+        with ONE background' and '--worker agy:<unit-id>' and does not contain 'follow every
+        rule of the Codex Implementers section'
       rejects: >-
         a short agy section that points at Codex rules the signal shows only as an
         unavailable fallback
     - id: agy-unavailable-routes-to-claude
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
-      scenario: >-
-        implementers [agy, claude] with agy_lane Unavailable("agy is not signed in for loom;
-        run loom agy login"); checks the signal contains '## Agy Implementers' and the text
-        after it contains 'UNAVAILABLE', 'Reason: agy is not signed in for loom; run loom agy
-        login', 'loom-software-engineer' and 'loom-software-developer', and the signal
-        contains neither 'loom subagents start' nor 'gpt-6.1-terra'
+      scenario: "implementers [agy, claude] with agy_lane Unavailable(\"agy is not signed in for loom; run loom agy login\"); checks the signal contains '## Agy Implementers' and the text after it contains 'UNAVAILABLE', 'Reason: agy is not signed in for loom; run loom agy login', 'loom-software-engineer' and 'loom-software-developer', and the signal contains neither 'loom subagents start' nor 'gpt-6.1-terra'"
       rejects: >-
-        a fallback that still tells the main agent to start agy units, or one that routes by
-        the Codex model names
+        a fallback that still tells the main agent to start agy units, or one that
+        routes by the Codex model names
     - id: agy-section-follows-the-list
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
       scenario: >-
-        agy_lane Native and codex_lane Native with implementers [codex, claude], then with
-        implementers [claude]; checks neither signal contains '## Agy Implementers'
+        agy_lane Native and codex_lane Native with implementers [codex, claude], then
+        with implementers [claude]; checks neither signal contains '## Agy Implementers'
       rejects: >-
-        a section gated on the lane verdict, which teaches agy launches on stages that never
-        licensed agy
+        a section gated on the lane verdict, which teaches agy launches on stages that
+        never licensed agy
     - id: agy-intro-names-no-default-lane
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
       scenario: >-
         implementers [agy, claude] with agy_lane Native; checks the text after '## Agy
         Implementers' contains 'PER SUBAGENT' and 'no lane is first or default'
-      rejects: >-
-        an intro that routes routine work to whichever lane is listed first
+      rejects: an intro that routes routine work to whichever lane is listed first
     - id: codex-section-unchanged-for-every-list
       file: loom/src/orchestrator/signals/agy_lane_contract_tests.rs
       scenario: >-
-        for implementers [codex], [codex, claude], [claude, codex], [codex, agy] and [agy,
-        codex, claude], each with codex_lane Native and with Unavailable("native worker
-        boundary is unqualified"), and agy_lane set explicitly to AgyLane::Native (so the file
-        fails to compile at base); takes the text from '## Codex Implementers' to the next
-        '\n## ' and checks its SHA-256 equals the digest the contract session recorded for
-        that case from the stage base before writing the test
+        for implementers [codex], [codex, claude], [claude, codex], [codex, agy] and
+        [agy, codex, claude], each with codex_lane Native and with Unavailable("native
+        worker boundary is unqualified"), and agy_lane set explicitly to AgyLane::Native (so
+        the file fails to compile at base); takes the text from '## Codex Implementers'
+        to the next '\n## ' and checks its SHA-256 equals the digest the contract session
+        recorded for that case from the stage base before writing the test
       rejects: >-
-        a shared native-lane renderer, or a re-blessed golden, that changes one byte of the
-        Codex section for any lane list or lane state
+        a shared native-lane renderer, or a re-blessed golden, that changes one byte of
+        the Codex section for any lane list or lane state
     - id: doctrine-names-the-agy-lane
       file: loom/src/orchestrator/signals/agy_doctrine_contract_tests.rs
       scenario: >-
@@ -2570,16 +2461,15 @@ loom:
         --provider codex|agy`', the skill contains '--worker agy:<unit-id>', and
         agents/loom-lead-engineer.md contains 'Never start a native Codex or agy unit'
       rejects: >-
-        doctrine that leaves the main agent without an agy tier rule, or a lead engineer that
-        may start agy units it cannot start
+        doctrine that leaves the main agent without an agy tier rule, or a lead
+        engineer that may start agy units it cannot start
     - id: plan-writer-teaches-agy-tiers
       file: loom/src/orchestrator/signals/agy_doctrine_contract_tests.rs
       scenario: >-
-        PLAN_WRITER_SKILL contains 'references/agy-implementers.md', '`agy helium`', '`agy
-        neon`' and 'no lane is first or default'; references/agy-implementers.md contains
-        'loom agy status' and 'loom agy login'
-      rejects: >-
-        a plan-writer that cannot route a row to agy, or that orders lanes by preference
+        PLAN_WRITER_SKILL contains 'references/agy-implementers.md', '`agy helium`',
+        '`agy neon`' and 'no lane is first or default'; references/agy-implementers.md
+        contains 'loom agy status' and 'loom agy login'
+      rejects: a plan-writer that cannot route a row to agy, or that orders lanes by preference
     - id: readme-documents-agy-without-a-default-lane
       file: loom/src/orchestrator/signals/agy_doctrine_contract_tests.rs
       scenario: >-
@@ -2587,8 +2477,15 @@ loom:
         '--backend claude|codex|agy', '--provider codex|agy' and 'list order means nothing',
         and contains neither 'first = preferred' nor 'summary_agy'
       rejects: >-
-        a README that leaves the agy commands and keys undocumented or still calls the first
-        listed lane preferred
+        a README that leaves the agy commands and keys undocumented or still calls the
+        first listed lane preferred
+    reachable:
+    - symbol: format_agy_implementers_section
+      from: format_semi_stable_section
+      description: the semi-stable block renders the agy section for a stage that lists agy
+    - symbol: log_agy_lane_warning
+      from: build_signal_context
+      description: signal generation warns when a stage lists agy and the lane is unavailable
   - id: agy-reviewer-backends
     name: agy as a pressure reviewer and a loom ask backend
     description: |
@@ -2802,10 +2699,10 @@ loom:
       starts no agy process (common.md section 4); a worker that finds otherwise records it and
       reports.
     summary: >-
-      Adds agy as a second, read-only reviewer in loom pressure and the planner's pressure run
-      (report agy-<plan file name>, new keys pressure.agy_model and pressure.agy_effort, flags
-      --agy-model and --agy-effort) and adds loom ask --backend agy. The agy summary backend is
-      deferred until the boundary can grant single files.
+      Adds agy as a second, read-only reviewer in loom pressure and the planner's
+      pressure run (report agy-<plan file name>, new keys pressure.agy_model and
+      pressure.agy_effort, flags --agy-model and --agy-effort) and adds loom ask --backend agy.
+      The agy summary backend is deferred until the boundary can grant single files.
     dependencies:
     - agy-worker-lane
     parallel_group: null
@@ -2813,31 +2710,37 @@ loom:
     - cargo fmt --manifest-path loom/Cargo.toml --check
     - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
       timeout_secs: 1800
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib pressure::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib pressure::"
       timeout_secs: 1800
-    - command: cargo test --manifest-path loom/Cargo.toml --lib plan_server::wire::tests_pressure
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        plan_server::wire::tests_pressure
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::ask
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::pressure::agy_tests
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::pressure::dispatch_tests
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        commands::pressure::dispatch_tests
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::ask::agy_tests
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib commands::ask::dispatch_tests
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib plan_server::pressure::tests::agy
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        plan_server::pressure::tests::agy
       timeout_secs: 1200
     - command: >-
-        cargo test --manifest-path loom/Cargo.toml --lib dispatch_tests -- --list
-        | rg -c 'pressure_dispatch_runs_agy_and_cleans_reports|pressure_dispatch_flags_override_configured_agy_pair|pressure_dispatch_external_plan_skips_agy|pressure_dispatch_dry_run_lists_agy_and_both_deletes|ask_dispatch_agy_default_model_reaches_launch|ask_dispatch_agy_model_override_reaches_launch|ask_dispatch_agy_unknown_model_never_spawns'
-        | rg -qx 7
+        cargo test --manifest-path loom/Cargo.toml --lib dispatch_tests -- --list | rg
+        -c
+        'pressure_dispatch_runs_agy_and_cleans_reports|pressure_dispatch_flags_override_configured_agy_pair|pressure_dispatch_external_plan_skips_agy|pressure_dispatch_dry_run_lists_agy_and_both_deletes|ask_dispatch_agy_default_model_reaches_launch|ask_dispatch_agy_model_override_reaches_launch|ask_dispatch_agy_unknown_model_never_spawns' | rg -qx 7
       timeout_secs: 1800
     - command: >-
-        cargo test --manifest-path loom/Cargo.toml --lib pressure::tests -- --list
-        | rg -c 'post_record_cleanup_attempts_both_deletes_when_the_first_fails|record_error_stays_primary_when_cleanup_also_fails|stop_deletes_both_reports_even_when_the_first_delete_fails|step_error_deletes_both_reports_and_keeps_its_error|both_reports_are_gone_after_ok_record_failure_and_stop'
-        | rg -qx 5
+        cargo test --manifest-path loom/Cargo.toml --lib pressure::tests -- --list | rg
+        -c
+        'post_record_cleanup_attempts_both_deletes_when_the_first_fails|record_error_stays_primary_when_cleanup_also_fails|stop_deletes_both_reports_even_when_the_first_delete_fails|step_error_deletes_both_reports_and_keeps_its_error|both_reports_are_gone_after_ok_record_failure_and_stop' | rg -qx 5
       timeout_secs: 1800
     - command: cargo test --manifest-path loom/Cargo.toml --lib user_config
       timeout_secs: 1200
@@ -2845,7 +2748,9 @@ loom:
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib completions::dynamic
       timeout_secs: 1200
-    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::status::web::config_api
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        commands::status::web::config_api
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --lib cli::types_pressure
       timeout_secs: 1200
@@ -2868,15 +2773,15 @@ loom:
     - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
       timeout_secs: 1200
     - command: >-
-        cd web && bun run typecheck && bun run lint && bun run format:check &&
-        bun run test src/plan/chat/pressure src/plan/api/schema-pressure.test.ts src/plan/header
+        cd web && bun run typecheck && bun run lint && bun run format:check && bun run
+        test src/plan/chat/pressure src/plan/api/schema-pressure.test.ts src/plan/header
         src/plan/ui/activity-glyphs.test.tsx src/plan/help src/plan/chat/composer
         src/components/settings-model.test.ts
       timeout_secs: 900
     - command: >-
         cd web && d=$(mktemp -d "${TMPDIR:-/tmp}/agy-dist.XXXXXX") &&
-        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error &&
-        node scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
+        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error && node
+        scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
       timeout_secs: 900
     - command: cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh
       timeout_secs: 1200
@@ -3009,25 +2914,6 @@ loom:
       pattern: stop_and_wait
       description: Ctrl-C ends the loom ask agy run through its PrintStop
       literal: true
-    reachable:
-    - symbol: spawn_print
-      from: execute
-      description: loom pressure starts the agy review through the confined runner
-    - symbol: spawn_print
-      from: install_with
-      description: the planner's production tools start the agy review through the confined runner
-    - symbol: spawn_print
-      from: ask_documents
-      description: loom ask --backend agy starts its run through the confined runner
-    - symbol: stop_agy
-      from: retire_on_signal
-      description: the signal handler stops the agy run through its PrintStop
-    - symbol: agy_plan_visible
-      from: execute
-      description: loom pressure checks the plan is inside the repository before enabling agy
-    - symbol: agy_plan_visible
-      from: accept
-      description: the planner start checks the plan is inside the repository before enabling agy
     before_stage:
     - command: rg -qF 'IF THAT REVIEW FILE DOES NOT EXIST' commands/address.md
       exit_code: 0
@@ -3050,137 +2936,141 @@ loom:
     - id: agy-review-request-is-read-only
       file: loom/src/pressure/agy_contract_tests.rs
       scenario: >-
-        agy_review_request(root, "doc/plans/PLAN-x.md", "gemini-4-carbon", "high", 600 s);
-        checks writable is false, extra_env is empty, cwd is root, model and
-        effort are passed through, and the prompt contains "doc/plans/PLAN-x.md" and not
+        agy_review_request(root, "doc/plans/PLAN-x.md", "gemini-4-carbon", "high", 600
+        s); checks writable is false, extra_env is empty, cwd is root, model and effort
+        are passed through, and the prompt contains "doc/plans/PLAN-x.md" and not
         "{{PLAN}}"
       rejects: >-
-        a request that lets agy write the worktree or any extra directory, or a prompt that
-        never names the plan
+        a request that lets agy write the worktree or any extra directory, or a prompt
+        that never names the plan
     - id: agy-review-settles-only-success
       file: loom/src/pressure/agy_contract_tests.rs
-      scenario: >-
-        settle_agy_review into a temp report path with AgyRunEnd::Exited(Ok(Success, "## Review\nfinding")),
-        Exited(Ok(Success, "  \n")), Exited(Ok(Error with error "quota")), Exited(Err("spawn
-        failed")), TimedOut { after: 30 s } and Stopped; checks Written with the file holding
-        exactly the response, then Empty, Failed("quota"), Failed containing "spawn failed",
-        Failed("agy did not finish within 30 s") and Stopped, with no file in the last five
-        cases
+      scenario: "settle_agy_review into a temp report path with AgyRunEnd::Exited(Ok(Success, \"## Review\\nfinding\")), Exited(Ok(Success, \"  \\n\")), Exited(Ok(Error with error \"quota\")), Exited(Err(\"spawn failed\")), TimedOut { after: 30 s } and Stopped; checks Written with the file holding exactly the response, then Empty, Failed(\"quota\"), Failed containing \"spawn failed\", Failed(\"agy did not finish within 30 s\") and Stopped, with no file in the last five cases"
       rejects: >-
-        writing a blank or failed response as a review that /address would fold in, or turning
-        a failed review into an error that stops the run, or a stop or timeout reported as the same
-        failure
+        writing a blank or failed response as a review that /address would fold in, or
+        turning a failed review into an error that stops the run, or a stop or timeout
+        reported as the same failure
     - id: steps-clear-both-reports
       file: loom/src/pressure/agy_contract_tests.rs
-      scenario: >-
-        plan_steps(2, "doc/plans/PLAN-x.md", codex_report, agy_report, false, true); checks each
-        round is DeleteReport(codex_report), DeleteReport(agy_report), Pressure { codex: None,
-        agy: Some(invocation) }, Address, and the list ends Record, DeleteReport(codex_report),
-        DeleteReport(agy_report); with codex true and agy false the agy report is still deleted
+      scenario: "plan_steps(2, \"doc/plans/PLAN-x.md\", codex_report, agy_report, false, true); checks each round is DeleteReport(codex_report), DeleteReport(agy_report), Pressure { codex: None, agy: Some(invocation) }, Address, and the list ends Record, DeleteReport(codex_report), DeleteReport(agy_report); with codex true and agy false the agy report is still deleted"
       rejects: >-
-        a step list that leaves a stale agy report for /address, or that skips /address when
-        agy is the only reviewer
+        a step list that leaves a stale agy report for /address, or that skips /address
+        when agy is the only reviewer
     - id: address-runs-on-either-review
       file: loom/src/pressure/agy_contract_tests.rs
-      scenario: >-
-        run_pipeline with a fake driver over one round with codex and agy true, the driver
-        writing only the agy report in run_pressure (agy_model_used Some("gemini-4-carbon-high"),
-        codex_model_used Some("gpt-6.2-sol")); checks run_address is called and the recorded
-        line is "- 2026-10-26: Claude opus, Codex gpt-6.2-sol, Agy gemini-4-carbon-high; 1 round,
-        Codex review missing in round 1"; a second run where neither report is written calls
-        address_skipped and records "... Codex review missing in round 1 and Agy review missing
-        in round 1"
+      scenario: "run_pipeline with a fake driver over one round with codex and agy true, the driver writing only the agy report in run_pressure (agy_model_used Some(\"gemini-4-carbon-high\"), codex_model_used Some(\"gpt-6.2-sol\")); checks run_address is called and the recorded line is \"- 2026-10-26: Claude opus, Codex gpt-6.2-sol, Agy gemini-4-carbon-high; 1 round, Codex review missing in round 1\"; a second run where neither report is written calls address_skipped and records \"... Codex review missing in round 1 and Agy review missing in round 1\""
       rejects: >-
-        gating /address on the Codex report alone, or dropping the agy model and missing rounds
-        from the record
+        gating /address on the Codex report alone, or dropping the agy model and
+        missing rounds from the record
     - id: record-keeps-codex-lines
       file: loom/src/pressure/agy_contract_tests.rs
-      scenario: >-
-        RecordLine render with codex true and agy false, and with both false; checks the lines
-        equal "- 2026-10-26: Claude opus, Codex gpt-6.2-sol; 1 round, review addressed" and
-        "- 2026-10-26: Claude opus; 1 round, Claude review only (Codex not installed)"
+      scenario: "RecordLine render with codex true and agy false, and with both false; checks the lines equal \"- 2026-10-26: Claude opus, Codex gpt-6.2-sol; 1 round, review addressed\" and \"- 2026-10-26: Claude opus; 1 round, Claude review only (Codex not installed)\""
       rejects: >-
-        a render change that alters records of runs without agy, which the planner reads back
-        as dated list items of the Pressure tests section
+        a render change that alters records of runs without agy, which the planner
+        reads back as dated list items of the Pressure tests section
     - id: agy-report-sits-beside-plan
       file: loom/src/pressure/agy_contract_tests.rs
       scenario: >-
         agy_report_path(Path::new("/r/doc/plans/PLAN-x.md")); checks it equals
         PathBuf::from("/r/doc/plans/agy-PLAN-x.md")
       rejects: >-
-        any other file name or directory for the agy report, which /address would never find
+        any other file name or directory for the agy report, which /address would never
+        find
     - id: agy-label-refuses-unoffered-effort
       file: loom/src/pressure/agy_contract_tests.rs
       scenario: >-
-        agy_model_label("gemini-4-carbon", "xhigh") and agy_model_label("gemini-4-carbon",
-        "high"); checks the first is Err whose text contains "agy effort xhigh is not offered
-        by gemini-4-carbon" and the second is Ok("gemini-4-carbon-high")
+        agy_model_label("gemini-4-carbon", "xhigh") and
+        agy_model_label("gemini-4-carbon", "high"); checks the first is Err whose text contains "agy effort xhigh is not
+        offered by gemini-4-carbon" and the second is Ok("gemini-4-carbon-high")
       rejects: >-
-        a label that passes an effort the model does not offer through to agy, or a refusal
-        that does not name the effort and the model
+        a label that passes an effort the model does not offer through to agy, or a
+        refusal that does not name the effort and the model
     - id: final-cleanup-attempts-both-deletes
       file: loom/src/pressure/agy_contract_tests.rs
       scenario: >-
-        run_pipeline over one round with a driver that records the path of each delete and fails
-        the delete of the codex report every time; checks that after Record the calls are
-        Delete(codex report) then Delete(agy report) and the returned error is the codex delete
-        error; the same driver with a Stop verdict attempts both deletes; with a plan the record
-        step refuses, the returned error is the record error and both deletes were attempted
+        run_pipeline over one round with a driver that records the path of each delete
+        and fails the delete of the codex report every time; checks that after Record the
+        calls are Delete(codex report) then Delete(agy report) and the returned error is
+        the codex delete error; the same driver with a Stop verdict attempts both
+        deletes; with a plan the record step refuses, the returned error is the record error
+        and both deletes were attempted
       rejects: >-
-        a cleanup that returns after the first delete and leaves a stale agy review for /address
+        a cleanup that returns after the first delete and leaves a stale agy review for
+        /address
     - id: agy-plan-outside-repo-is-skipped
       file: loom/src/pressure/agy_contract_tests.rs
       scenario: >-
-        agy_plan_visible(root, plan) for a plan inside root, an absolute plan in a different
-        temporary directory, and a symlink inside root that points at that outside plan; checks
-        Ok, then Err containing "is outside the repository" for both outside cases
+        agy_plan_visible(root, plan) for a plan inside root, an absolute plan in a
+        different temporary directory, and a symlink inside root that points at that outside
+        plan; checks Ok, then Err containing "is outside the repository" for both outside
+        cases
       rejects: >-
-        an agy review enabled for a plan the read-only repository launch cannot open, whose
-        "cannot open the file" answer would be saved as a review
+        an agy review enabled for a plan the read-only repository launch cannot open,
+        whose "cannot open the file" answer would be saved as a review
     - id: agy-effort-must-suit-model
       file: loom/src/plan_server/pressure/options/agy_contract_tests.rs
       scenario: >-
-        validate_slots on default-valid slots with agy_model gemini-4-carbon and agy_effort
-        xhigh, then gemini-4-neon with xhigh, then an unknown agy model; checks
+        validate_slots on default-valid slots with agy_model gemini-4-carbon and
+        agy_effort xhigh, then gemini-4-neon with xhigh, then an unknown agy model; checks
         Err("invalid_model"), Ok(()), Err("invalid_model")
       rejects: >-
-        accepting an effort the chosen agy model does not offer, which would fail only after
-        the run has started Claude
+        accepting an effort the chosen agy model does not offer, which would fail only
+        after the run has started Claude
     - id: run-view-ends-agy
       file: loom/src/plan_server/pressure/view/agy_contract_tests.rs
       scenario: >-
-        RunView::new("doc/plans/PLAN-x.md", 1, false, true), begin_agy(1, "gemini-4-carbon",
-        "high"), then end with a stopped PressureEnd; checks the view has agy true, one step of
-        kind Agy in state Stopped whose agy status is NoReview
-      rejects: >-
-        a stopped run that keeps showing agy as running in every tab
+        RunView::new("doc/plans/PLAN-x.md", 1, false, true), begin_agy(1,
+        "gemini-4-carbon", "high"), then end with a stopped PressureEnd; checks the view has agy true,
+        one step of kind Agy in state Stopped whose agy status is NoReview
+      rejects: a stopped run that keeps showing agy as running in every tab
     - id: ask-agy-reply-counts-tokens-once
       file: loom/src/commands/ask/agy_contract_tests.rs
       scenario: >-
-        reply on a PrintOutcome with status Success, response "answer", usage input 1000,
-        cache_read 400, output 50, thinking 20, duration 1.5 s; checks answer "answer", input
-        600, cache read 400, cache write 0, output 50, latency 1500; reply on status Error with
-        error "quota" is Err containing "quota"
+        reply on a PrintOutcome with status Success, response "answer", usage input
+        1000, cache_read 400, output 50, thinking 20, duration 1.5 s; checks answer
+        "answer", input 600, cache read 400, cache write 0, output 50, latency 1500; reply on
+        status Error with error "quota" is Err containing "quota"
       rejects: >-
-        counting cached input twice, adding thinking to output a second time, or printing a
-        failed run as an answer
+        counting cached input twice, adding thinking to output a second time, or
+        printing a failed run as an answer
     - id: ask-agy-model-is-checked
       file: loom/src/commands/ask/agy_contract_tests.rs
       scenario: >-
-        an AskRequest with backend Agy and model gemini-pro, and one with no model; checks the
-        first model() is Err containing "unknown agy model" and the second is Ok("gemini-helium")
+        an AskRequest with backend Agy and model gemini-pro, and one with no model;
+        checks the first model() is Err containing "unknown agy model" and the second is
+        Ok("gemini-helium")
       rejects: >-
-        sending an unknown id to agy, or defaulting the agy backend to another provider's model
+        sending an unknown id to agy, or defaulting the agy backend to another
+        provider's model
     - id: agy-only-run-rail
       file: web/src/plan/chat/pressure/contracts/agy-review.contract.test.tsx
       scenario: >-
-        the pressure-run fixture changed to a live round-1 run with codex false, agy true and one
-        running claude_pressure step parses with pressureRunSchema; railRounds gives one open
-        round whose second stop is null and whose agy and address stops are queued;
-        pressureProgress total is 3, and 4 with codex true
+        the pressure-run fixture changed to a live round-1 run with codex false, agy
+        true and one running claude_pressure step parses with pressureRunSchema; railRounds
+        gives one open round whose second stop is null and whose agy and address stops
+        are queued; pressureProgress total is 3, and 4 with codex true
       rejects: >-
-        a rail or counter that draws the address step only for Codex runs, or a schema that
-        refuses the agy fields
+        a rail or counter that draws the address step only for Codex runs, or a schema
+        that refuses the agy fields
+    reachable:
+    - symbol: spawn_print
+      from: execute
+      description: loom pressure starts the agy review through the confined runner
+    - symbol: spawn_print
+      from: install_with
+      description: the planner's production tools start the agy review through the confined runner
+    - symbol: spawn_print
+      from: ask_documents
+      description: loom ask --backend agy starts its run through the confined runner
+    - symbol: stop_agy
+      from: retire_on_signal
+      description: the signal handler stops the agy run through its PrintStop
+    - symbol: agy_plan_visible
+      from: execute
+      description: loom pressure checks the plan is inside the repository before enabling agy
+    - symbol: agy_plan_visible
+      from: accept
+      description: the planner start checks the plan is inside the repository before enabling agy
   - id: agy-quota
     name: agy subscription quota in the poller, Model Budget, TUI and web meters
     description: |
@@ -3381,8 +3271,8 @@ loom:
       MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents too;
       NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
     summary: >-
-      Polls agy quota beside Claude and Codex, shows it in the TUI and web meters when
-      agy is signed in, and routes work away from agy, or toward it, in the stage
+      Polls agy quota beside Claude and Codex, shows it in the TUI and web meters
+      when agy is signed in, and routes work away from agy, or toward it, in the stage
       signal's Model Budget section.
     dependencies:
     - agy-lane-guidance
@@ -3392,7 +3282,7 @@ loom:
     - cargo fmt --manifest-path loom/Cargo.toml --check
     - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
       timeout_secs: 1800
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib quota::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib quota::"
       timeout_secs: 1800
     - command: cargo test --manifest-path loom/Cargo.toml --lib tokens::quota_points
       timeout_secs: 1200
@@ -3425,23 +3315,28 @@ loom:
     - command: cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh
       timeout_secs: 1200
     - command: >-
-        cd web && bun run typecheck && bun run lint && bun run format:check &&
-        bun run test src/components/quota-meters.test.tsx
-        src/components/quota-meters-agy.contract.test.tsx src/api/schema.test.ts
-        src/lib/quota.test.ts src/routes/shell.test.tsx src/components/help-dialog.test.tsx
-        src/plan/shell-footer.contracts.test.tsx src/plan/summaries/contracts.test.tsx
-        src/plan/help/topics.test.tsx src/api/plan-stats-fixture.test.ts src/lib/tokens.test.ts
-        src/token-flow.contracts.test.tsx
+        cd web && bun run typecheck && bun run lint && bun run format:check && bun run
+        test src/components/quota-meters.test.tsx
+        src/components/quota-meters-agy.contract.test.tsx src/api/schema.test.ts src/lib/quota.test.ts src/routes/shell.test.tsx
+        src/components/help-dialog.test.tsx src/plan/shell-footer.contracts.test.tsx
+        src/plan/summaries/contracts.test.tsx src/plan/help/topics.test.tsx
+        src/api/plan-stats-fixture.test.ts src/lib/tokens.test.ts src/token-flow.contracts.test.tsx
       timeout_secs: 900
     - command: >-
         cd web && d=$(mktemp -d "${TMPDIR:-/tmp}/agy-dist.XXXXXX") &&
-        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error &&
-        node scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
+        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error && node
+        scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
       timeout_secs: 900
-    - rg -qF 'Agy quota is under pressure' loom/src/orchestrator/signals/format/budget.rs
+    - >-
+      rg -qF 'Agy quota is under pressure'
+      loom/src/orchestrator/signals/format/budget.rs
     - rg -qF 'Claude, Codex and Agy quota' README.md
-    - rg -qF 'fn shutdown_during_a_blocked_agy_read_joins_within_the_budget' loom/src/quota/poller_tests.rs
-    - rg -qF 'fn claude_pressure_with_fresh_agy_gives_one_routing_decision' loom/src/orchestrator/signals/format/budget_tests.rs
+    - >-
+      rg -qF 'fn shutdown_during_a_blocked_agy_read_joins_within_the_budget'
+      loom/src/quota/poller_tests.rs
+    - >-
+      rg -qF 'fn claude_pressure_with_fresh_agy_gives_one_routing_decision'
+      loom/src/orchestrator/signals/format/budget_tests.rs
     - rg -qF 'fn settle_usage_treats_a_stop_as_no_reading' loom/src/quota/agy_tests.rs
     setup: []
     files:
@@ -3505,25 +3400,21 @@ loom:
     - web/src/components/quota-meters-agy.contract.test.tsx
     wiring:
     - source: loom/src/quota/poller.rs
-      pattern: 'agy::poll_once'
-      literal: true
+      pattern: agy::poll_once
       description: the daemon quota poller reads agy quota through the agy quota module
+      literal: true
     - source: loom/src/tokens/quota_points.rs
-      pattern: 'QuotaProvider::Agy'
-      literal: true
+      pattern: QuotaProvider::Agy
       description: the time-left estimate covers the agy reading
+      literal: true
     - source: loom/src/commands/status/ui/tui/ledger/quota.rs
-      pattern: 'QuotaProvider::Agy'
-      literal: true
+      pattern: QuotaProvider::Agy
       description: the TUI quota line draws the agy group and its time left
-    - source: loom/src/global_stats/quota.rs
-      pattern: '"agy"'
       literal: true
+    - source: loom/src/global_stats/quota.rs
+      pattern: "\"agy\""
       description: the statistics quota series reads the agy history
-    reachable:
-    - symbol: poll_agy
-      from: start_server_threads
-      description: the daemon's quota poller thread polls agy
+      literal: true
     before_stage:
     - command: rg -qF 'Agy quota' loom/src/orchestrator/signals/format/budget.rs
       exit_code: 1
@@ -3549,15 +3440,16 @@ loom:
     - id: agy-buckets-matched-by-id
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        parse_usage over the real sample in PUBLIC SURFACE, whose first group holds 3p-weekly
-        (0.5, reset 2026-12-19T07:10:03Z) and 3p-5h (1, no reset) and whose second holds
-        gemini-weekly and gemini-5h, at NOW; checks Ok with exactly two windows, five-hour first
-        with used_percent 4.3170154094696 and resets_at 1_797_636_254, seven-day with used_percent
-        1.19895339012146 and resets_at 1_798_223_054 (percents within 1e-9), observed_at NOW,
-        plan None, error None
+        parse_usage over the real sample in PUBLIC SURFACE, whose first group holds
+        3p-weekly (0.5, reset 2026-12-19T07:10:03Z) and 3p-5h (1, no reset) and whose second
+        holds gemini-weekly and gemini-5h, at NOW; checks Ok with exactly two windows,
+        five-hour first with used_percent 4.3170154094696 and resets_at 1_797_636_254,
+        seven-day with used_percent 1.19895339012146 and resets_at 1_798_223_054 (percents
+        within 1e-9), observed_at NOW, plan None, error None
       rejects: >-
-        a parser that classifies buckets by their window field or takes the first 5h and weekly
-        buckets it meets, which reads the 3p buckets (0% and 50%) as the agy quota
+        a parser that classifies buckets by their window field or takes the first 5h
+        and weekly buckets it meets, which reads the 3p buckets (0% and 50%) as the agy
+        quota
     - id: agy-full-bucket-has-no-reset
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
@@ -3566,167 +3458,150 @@ loom:
         remaining_fraction 0.25 and reset_time "not a time"; checks Ok, five-hour used_percent 0.0
         with resets_at None, seven-day used_percent 75.0 with resets_at None
       rejects: >-
-        a parser that drops an integer fraction or fails the whole poll on a missing or malformed
-        reset time
+        a parser that drops an integer fraction or fails the whole poll on a missing or
+        malformed reset time
     - id: agy-error-output-fails-the-poll
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        parse_usage over {"status":"ERROR","response":"quota service unavailable"}, over the text
-        "not json", and over {"status":"SUCCESS","command":{"name":"usage","data":{}}}; checks each
-        returns Err
+        parse_usage over {"status":"ERROR","response":"quota service unavailable"},
+        over the text "not json", and over
+        {"status":"SUCCESS","command":{"name":"usage","data":{}}}; checks each returns Err
       rejects: >-
-        a parser that turns a failed agy call into an empty successful reading, which would record
-        a success, clear the meters and reset the backoff
+        a parser that turns a failed agy call into an empty successful reading, which
+        would record a success, clear the meters and reset the backoff
     - id: agy-poll-writes-cache-and-history
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        in a temporary work root, poller::apply_agy_poll(root, &mut ProviderState::new(),
-        Some(Ok(reading))) with a reading of one five-hour window observed a few seconds before
-        the real now; checks read_snapshot(root).agy is Some and read_history(root, "agy", 0,
-        None).points has one point; then apply_agy_poll with None; checks
+        in a temporary work root, poller::apply_agy_poll(root, &mut
+        ProviderState::new(), Some(Ok(reading))) with a reading of one five-hour window observed a few
+        seconds before the real now; checks read_snapshot(root).agy is Some and
+        read_history(root, "agy", 0, None).points has one point; then apply_agy_poll with None; checks
         read_snapshot(root).agy is None
       rejects: >-
-        a poll that never writes the agy cache or its history, or that keeps showing a reading
-        after the agy lane went away
+        a poll that never writes the agy cache or its history, or that keeps showing a
+        reading after the agy lane went away
     - id: agy-history-is-kept
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        in a temporary work root, record_successful_observation for claude, then codex, then agy,
-        each with one five-hour window and observed_at 30, 20 and 10 seconds before the real now;
-        checks read_history(work_root, p, 0, None).points.len() is 1 for each of claude, codex and
-        agy, and that quota/history/agy.jsonl exists
+        in a temporary work root, record_successful_observation for claude, then codex,
+        then agy, each with one five-hour window and observed_at 30, 20 and 10 seconds
+        before the real now; checks read_history(work_root, p, 0, None).points.len() is 1
+        for each of claude, codex and agy, and that quota/history/agy.jsonl exists
       rejects: >-
-        a history store whose provider list names agy while its loaders and bounds keep fixed
-        two-element arrays (agy never loaded, or an index panic), or one that refuses agy as an
-        unknown provider
+        a history store whose provider list names agy while its loaders and bounds keep
+        fixed two-element arrays (agy never loaded, or an index panic), or one that
+        refuses agy as an unknown provider
     - id: agy-snapshot-key-is-optional
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        serde_json::from_str::<QuotaSnapshot>(r#"{"claude":null,"codex":null}"#) gives agy None;
-        serde_json::to_value(QuotaSnapshot::default()) is an object with exactly the keys claude and
-        codex; then write_provider(work_root, "agy", reading) and read_snapshot(work_root).agy is
-        Some with that reading's observed_at
+        serde_json::from_str::<QuotaSnapshot>(r#"{"claude":null,"codex":null}"#) gives
+        agy None; serde_json::to_value(QuotaSnapshot::default()) is an object with
+        exactly the keys claude and codex; then write_provider(work_root, "agy", reading) and
+        read_snapshot(work_root).agy is Some with that reading's observed_at
       rejects: >-
-        a required agy field that fails every older cache and fixture, an agy null written into
-        frames that carry no agy reading (it changes pinned fixtures), or a read_snapshot that never
-        reads agy.json
+        a required agy field that fails every older cache and fixture, an agy null
+        written into frames that carry no agy reading (it changes pinned fixtures), or a
+        read_snapshot that never reads agy.json
     - id: agy-stop-publishes-nothing
       file: loom/src/quota/agy_contract_tests.rs
       scenario: >-
-        in a temporary work root holding quota/agy.json (write_provider, one five-hour window
-        observed a few seconds before the real now) and one history row, poller::poll_agy_with(root,
-        &mut ProviderState::new(), &shutdown, lane, read) runs on a thread, where lane is a fn
-        returning AgyLane::Native and read is a fn that loops with 10 ms sleeps until its shutdown
-        argument is set and then returns Ok(None); after 100 ms the thread has not finished; the
-        test sets the flag; checks the thread returns within 5 s, the bytes of quota/agy.json are
-        unchanged and read_history(root, "agy", 0, None).points still has one point; a second call
-        whose read fn stores true into its shutdown argument and returns Err("agy exited") leaves the
+        in a temporary work root holding quota/agy.json (write_provider, one five-hour
+        window observed a few seconds before the real now) and one history row,
+        poller::poll_agy_with(root, &mut ProviderState::new(), &shutdown, lane, read) runs on a
+        thread, where lane is a fn returning AgyLane::Native and read is a fn that loops
+        with 10 ms sleeps until its shutdown argument is set and then returns Ok(None);
+        after 100 ms the thread has not finished; the test sets the flag; checks the thread
+        returns within 5 s, the bytes of quota/agy.json are unchanged and
+        read_history(root, "agy", 0, None).points still has one point; a second call whose read fn
+        stores true into its shutdown argument and returns Err("agy exited") leaves the
         agy.json bytes unchanged
       rejects: >-
-        a poller that keeps blocking past the daemon's 5 s join after the stop flag is set, that
-        records a provider failure or rewrites the cached reading because the agy call was stopped,
-        or that never hands its shutdown flag to the agy call
+        a poller that keeps blocking past the daemon's 5 s join after the stop flag is
+        set, that records a provider failure or rewrites the cached reading because the
+        agy call was stopped, or that never hands its shutdown flag to the agy call
     - id: agy-absent-keeps-routing
       file: loom/src/orchestrator/signals/format/budget/contract_tests.rs
-      scenario: >-
-        format_model_budget_section at NOW for claude five-hour and codex seven-day readings
-        (resets_at None) at (80, 80), (80, 40), (40, 80) and (40, 40) percent, first with agy None
-        and then with an agy reading at 90% observed NOW - 900 (stale); checks each section equals
-        "## Model Budget\n\nClaude: 5h <c>% used.\nCodex: 7d <x>% used." followed, for a
-        pressured case, by "\n" and the routing constant used today (BOTH_ROUTING, CLAUDE_ROUTING,
-        CODEX_ROUTING) written out in the test, and nothing more
+      scenario: "format_model_budget_section at NOW for claude five-hour and codex seven-day readings (resets_at None) at (80, 80), (80, 40), (40, 80) and (40, 40) percent, first with agy None and then with an agy reading at 90% observed NOW - 900 (stale); checks each section equals \"## Model Budget\\n\\nClaude: 5h <c>% used.\\nCodex: 7d <x>% used.\" followed, for a pressured case, by \"\\n\" and the routing constant used today (BOTH_ROUTING, CLAUDE_ROUTING, CODEX_ROUTING) written out in the test, and nothing more"
       rejects: >-
-        a change that rewords the three existing routing lines, adds text when agy has no fresh
-        reading, or counts a stale agy reading
+        a change that rewords the three existing routing lines, adds text when agy has
+        no fresh reading, or counts a stale agy reading
     - id: agy-pressure-routes-away
       file: loom/src/orchestrator/signals/format/budget/contract_tests.rs
-      scenario: >-
-        claude 40 and codex 40 with a fresh agy five-hour reading at 80 (resets_at None); checks the
-        section's last line equals AGY_ROUTING as written in PUBLIC SURFACE and the line before it
-        is "Agy: 5h 80% used."; then claude None, codex None and agy at 10; checks the section is
-        exactly "## Model Budget\n\nAgy: 5h 10% used."
+      scenario: "claude 40 and codex 40 with a fresh agy five-hour reading at 80 (resets_at None); checks the section's last line equals AGY_ROUTING as written in PUBLIC SURFACE and the line before it is \"Agy: 5h 80% used.\"; then claude None, codex None and agy at 10; checks the section is exactly \"## Model Budget\\n\\nAgy: 5h 10% used.\""
       rejects: >-
-        a section that ignores agy pressure, reuses the Codex routing text, or returns None when
-        agy is the only fresh reading
+        a section that ignores agy pressure, reuses the Codex routing text, or returns
+        None when agy is the only fresh reading
     - id: claude-pressure-offers-agy
       file: loom/src/orchestrator/signals/format/budget/contract_tests.rs
       scenario: >-
-        fresh agy at 10 (resets_at None) with (claude 80, codex 40), (claude 40, codex 80) and
-        (claude 80, codex 80); checks the last line of each section is exactly CLAUDE_ROUTING_AGY,
-        CODEX_ROUTING_AGY and BOTH_ROUTING_AGY (all three written out in the test, as in PUBLIC
-        SURFACE), that the section holds exactly one line starting "Routing:", and that it contains
-        none of "Give every straightforward", "both providers" and "Agy quota has room"
+        fresh agy at 10 (resets_at None) with (claude 80, codex 40), (claude 40, codex
+        80) and (claude 80, codex 80); checks the last line of each section is exactly
+        CLAUDE_ROUTING_AGY, CODEX_ROUTING_AGY and BOTH_ROUTING_AGY (all three written out
+        in the test, as in PUBLIC SURFACE), that the section holds exactly one line
+        starting "Routing:", and that it contains none of "Give every straightforward", "both
+        providers" and "Agy quota has room"
       rejects: >-
-        a section that keeps the legacy Claude line telling every straightforward piece to codex and
-        then appends a second instruction offering agy, or a Claude-and-Codex line that says "both
-        providers" while agy is the healthy third
+        a section that keeps the legacy Claude line telling every straightforward piece
+        to codex and then appends a second instruction offering agy, or a
+        Claude-and-Codex line that says "both providers" while agy is the healthy third
     - id: agy-multi-pressure-names-providers
       file: loom/src/orchestrator/signals/format/budget/contract_tests.rs
-      scenario: >-
-        agy at 80 with (claude 80, codex 40), (claude 40, codex 80) and (claude 80, codex 80);
-        checks the last lines are "Routing: Claude and Agy quota are under pressure. Allocate as
-        Rule 7 says.", "Routing: Codex and Agy quota are under pressure. Allocate as Rule 7 says."
-        and "Routing: Claude, Codex and Agy quota are under pressure. Allocate as Rule 7 says."
+      scenario: "agy at 80 with (claude 80, codex 40), (claude 40, codex 80) and (claude 80, codex 80); checks the last lines are \"Routing: Claude and Agy quota are under pressure. Allocate as Rule 7 says.\", \"Routing: Codex and Agy quota are under pressure. Allocate as Rule 7 says.\" and \"Routing: Claude, Codex and Agy quota are under pressure. Allocate as Rule 7 says.\""
       rejects: >-
-        routing that picks one provider's line when several are pressed, or prints "both
-        providers" for three
+        routing that picks one provider's line when several are pressed, or prints
+        "both providers" for three
     - id: no-agy-ghost-in-tui
       file: loom/src/commands/status/ui/tui/ledger/quota/contract_tests.rs
       scenario: >-
-        the PUBLIC SURFACE fixture with agy None; checks quota_line(.., &[], NOW, 120).to_string()
-        equals the pinned two-provider line exactly and does not contain "agy"; then
-        has_quota of a snapshot with only agy Some is true
+        the PUBLIC SURFACE fixture with agy None; checks quota_line(.., &[], NOW,
+        120).to_string() equals the pinned two-provider line exactly and does not contain
+        "agy"; then has_quota of a snapshot with only agy Some is true
       rejects: >-
-        an agy placeholder group drawn for machines without agy, which changes every pinned quota
-        line, or a footer that hides an agy-only reading
+        an agy placeholder group drawn for machines without agy, which changes every
+        pinned quota line, or a footer that hides an agy-only reading
     - id: three-groups-fit-120
       file: loom/src/commands/status/ui/tui/ledger/quota/contract_tests.rs
       scenario: >-
-        the same fixture with the agy reading; checks quota_line at 120 equals the pinned 102-cell
-        three-provider line and its width() is at most 120, and quota_line at 90 equals the pinned
-        67-cell line
+        the same fixture with the agy reading; checks quota_line at 120 equals the
+        pinned 102-cell three-provider line and its width() is at most 120, and quota_line at
+        90 equals the pinned 67-cell line
       rejects: >-
-        a line that keeps the bar layout and cuts the agy group off the end, or draws agy before
-        codex
+        a line that keeps the bar layout and cuts the agy group off the end, or draws
+        agy before codex
     - id: agy-time-left
       file: loom/src/tokens/quota_points/contract_tests.rs
       scenario: >-
-        a Fixture work root with quota/history/agy.jsonl holding five-hour rows at NOW - 1530 (40%)
-        and NOW - 630 (50%), both resets_at NOW + 7980, and no other provider data; checks
-        quota_left(work_root, NOW) holds an entry with provider QuotaProvider::Agy, that
-        quota_inputs(work_root) contains provider_path(work_root, "agy") and
-        quota/history/agy.jsonl, and that serde_json::to_value(QuotaProvider::Agy) is "agy"
+        a Fixture work root with quota/history/agy.jsonl holding five-hour rows at NOW
+        - 1530 (40%) and NOW - 630 (50%), both resets_at NOW + 7980, and no other
+        provider data; checks quota_left(work_root, NOW) holds an entry with provider
+        QuotaProvider::Agy, that quota_inputs(work_root) contains provider_path(work_root, "agy")
+        and quota/history/agy.jsonl, and that serde_json::to_value(QuotaProvider::Agy) is
+        "agy"
       rejects: >-
-        a time-left pass that still lists only claude and codex, or a fingerprint that misses the
-        agy files so a new agy reading never refreshes the estimate
+        a time-left pass that still lists only claude and codex, or a fingerprint that
+        misses the agy files so a new agy reading never refreshes the estimate
     - id: agy-statistics-series
       file: loom/src/global_stats/quota/contract_tests.rs
-      scenario: >-
-        a temporary project directory with quota/history/agy.jsonl holding one five-hour row at
-        1_792_000_000 (30%, resets_at 1_792_010_000) and nothing else; series(&[ProjectDir { name:
-        "alpha", path }]) returns one QuotaSeries with provider "agy" and one point
+      scenario: "a temporary project directory with quota/history/agy.jsonl holding one five-hour row at 1_792_000_000 (30%, resets_at 1_792_010_000) and nothing else; series(&[ProjectDir { name: \"alpha\", path }]) returns one QuotaSeries with provider \"agy\" and one point"
       rejects: >-
-        a statistics reader whose provider list leaves agy out, so the chart never shows it
+        a statistics reader whose provider list leaves agy out, so the chart never
+        shows it
     - id: web-agy-group-renders
       file: web/src/components/quota-meters-agy.contract.test.tsx
-      scenario: >-
-        quotaSnapshotSchema.parse of { claude: null, codex: null, agy: <the PUBLIC SURFACE agy
-        reading> } rendered by QuotaMeters at nowSecs 1788523200; checks a role img named "agy 5h
-        window 22% used, resets in 3h30m" and the ghost groups "Claude limits: no reading" and
-        "Codex limits: no reading"; and quotaLeftSchema.parse({ provider: "agy", minutes_left: 30,
-        lasts_to_reset: false }) does not throw
+      scenario: "quotaSnapshotSchema.parse of { claude: null, codex: null, agy: <the PUBLIC SURFACE agy reading> } rendered by QuotaMeters at nowSecs 1788523200; checks a role img named \"agy 5h window 22% used, resets in 3h30m\" and the ghost groups \"Claude limits: no reading\" and \"Codex limits: no reading\"; and quotaLeftSchema.parse({ provider: \"agy\", minutes_left: 30, lasts_to_reset: false }) does not throw"
       rejects: >-
-        a schema that strips the agy key, so the meter never appears, or a token schema that
-        rejects the agy time-left entry and drops the token block
+        a schema that strips the agy key, so the meter never appears, or a token schema
+        that rejects the agy time-left entry and drops the token block
     - id: web-agy-never-ghosts
       file: web/src/components/quota-meters-agy.contract.test.tsx
-      scenario: >-
-        quotaSnapshotSchema.parse of { claude: <a claude reading>, codex: null } (no agy key)
-        rendered by QuotaMeters; checks "Codex limits: no reading" is present and no element's
-        text or accessible name contains "agy" or "Agy"
+      scenario: "quotaSnapshotSchema.parse of { claude: <a claude reading>, codex: null } (no agy key) rendered by QuotaMeters; checks \"Codex limits: no reading\" is present and no element's text or accessible name contains \"agy\" or \"Agy\""
       rejects: >-
-        an agy ghost group drawn for every user without agy, or a component that throws on the
-        missing key
+        an agy ghost group drawn for every user without agy, or a component that throws
+        on the missing key
+    reachable:
+    - symbol: poll_agy
+      from: start_server_threads
+      description: the daemon's quota poller thread polls agy
   - id: agy-accounting
     name: Count agy worker tokens in the flow, statistics, loom usage and job views
     description: |
@@ -3933,9 +3808,9 @@ loom:
       MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents
       too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
     summary: >-
-      Counts agy worker tokens in the live token flow, the TUI and web dashboards, plan
-      and global statistics and loom usage --provider agy, and labels agy jobs and lanes
-      by their own provider.
+      Counts agy worker tokens in the live token flow, the TUI and web dashboards,
+      plan and global statistics and loom usage --provider agy, and labels agy jobs and
+      lanes by their own provider.
     dependencies:
     - agy-quota
     parallel_group: null
@@ -3943,7 +3818,7 @@ loom:
     - cargo fmt --manifest-path loom/Cargo.toml --check
     - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
       timeout_secs: 1800
-    - command: 'cargo test --manifest-path loom/Cargo.toml --lib tokens::'
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib tokens::"
       timeout_secs: 1800
     - command: cargo test --manifest-path loom/Cargo.toml --lib native_worker::index
       timeout_secs: 1200
@@ -3978,42 +3853,49 @@ loom:
     - command: cargo test --manifest-path loom/Cargo.toml --test usage_accounting_contracts
       timeout_secs: 1800
     - command: >-
-        rg -qF 'fn agy_worker_journal_reaches_loom_usage_json' loom/tests/usage_accounting_contracts.rs &&
-        rg -qF 'fn write_agy_worker' loom/tests/usage_accounting_contracts/support.rs
+        rg -qF 'fn agy_worker_journal_reaches_loom_usage_json'
+        loom/tests/usage_accounting_contracts.rs && rg -qF 'fn write_agy_worker'
+        loom/tests/usage_accounting_contracts/support.rs
     - command: >-
-        rg -qF 'fn three_provider_run_has_no_invalid_token_vector' loom/src/commands/usage/comparison_rules_tests.rs &&
-        rg -qF 'fn malformed_agy_vector_is_still_invalid' loom/src/commands/usage/comparison_rules_tests.rs &&
-        rg -qF 'fn vector_for_an_unassigned_provider_is_a_mismatch' loom/src/commands/usage/comparison_rules_tests.rs &&
-        rg -qF 'fn three_provider_rows_sum_and_compare' loom/src/commands/usage/run_evidence_provenance_tests.rs &&
-        ! rg -qF 'vectors.len() > 2' loom/src/commands/usage/comparison_validation.rs
+        rg -qF 'fn three_provider_run_has_no_invalid_token_vector'
+        loom/src/commands/usage/comparison_rules_tests.rs && rg -qF 'fn
+        malformed_agy_vector_is_still_invalid' loom/src/commands/usage/comparison_rules_tests.rs && rg -qF 'fn
+        vector_for_an_unassigned_provider_is_a_mismatch'
+        loom/src/commands/usage/comparison_rules_tests.rs && rg -qF 'fn three_provider_rows_sum_and_compare'
+        loom/src/commands/usage/run_evidence_provenance_tests.rs && ! rg -qF 'vectors.len() > 2'
+        loom/src/commands/usage/comparison_validation.rs
     - command: >-
-        rg -qF 'fn agy_selection_has_only_the_agy_history' loom/src/commands/usage/quota_history_tests.rs &&
-        rg -qF 'fn agy_history_is_read_from_the_agy_quota_file' loom/src/commands/usage/quota_history_tests.rs &&
-        ! rg -qF 'providers.len(), 2' loom/src/commands/usage/quota_history_tests.rs
+        rg -qF 'fn agy_selection_has_only_the_agy_history'
+        loom/src/commands/usage/quota_history_tests.rs && rg -qF 'fn agy_history_is_read_from_the_agy_quota_file'
+        loom/src/commands/usage/quota_history_tests.rs && ! rg -qF 'providers.len(), 2'
+        loom/src/commands/usage/quota_history_tests.rs
     - command: >-
-        rg -qF 'fn unresolved_plan_marks_agy_selection_unavailable' loom/src/commands/usage/usage_tests.rs &&
-        rg -qF 'fn empty_intersection_does_not_mark_agy_unavailable' loom/src/commands/usage/usage_tests.rs &&
-        rg -qF 'fn empty_stage_selection_reads_no_rows' loom/src/commands/usage/agy_provider_tests.rs
+        rg -qF 'fn unresolved_plan_marks_agy_selection_unavailable'
+        loom/src/commands/usage/usage_tests.rs && rg -qF 'fn
+        empty_intersection_does_not_mark_agy_unavailable' loom/src/commands/usage/usage_tests.rs && rg -qF 'fn
+        empty_stage_selection_reads_no_rows' loom/src/commands/usage/agy_provider_tests.rs
     - command: >-
-        rg -qF 'SCHEMA_VERSION + 1' loom/src/plan_stats/tests.rs &&
-        rg -qF 'SCHEMA_VERSION' loom/src/global_stats/tests.rs &&
-        rg -qF 'In the order `claude`, `codex`, `agy`' loom/src/global_stats/wire.rs
-    - rg -qF 'counts agy workers beside the other kinds' web/src/components/agents-panel.test.tsx
+        rg -qF 'SCHEMA_VERSION + 1' loom/src/plan_stats/tests.rs && rg -qF
+        'SCHEMA_VERSION' loom/src/global_stats/tests.rs && rg -qF 'In the order `claude`, `codex`,
+        `agy`' loom/src/global_stats/wire.rs
+    - >-
+      rg -qF 'counts agy workers beside the other kinds'
+      web/src/components/agents-panel.test.tsx
     - command: cargo test --manifest-path loom/Cargo.toml --test web_bundle_fresh
       timeout_secs: 1200
     - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
       timeout_secs: 1200
     - command: >-
-        cd web && bun run typecheck && bun run lint && bun run format:check &&
-        bun run test src/api src/lib/tokens.test.ts src/lib/codex-jobs.test.ts
+        cd web && bun run typecheck && bun run lint && bun run format:check && bun run
+        test src/api src/lib/tokens.test.ts src/lib/codex-jobs.test.ts
         src/lib/agents-working.test.ts src/lib/statistics src/components/stage-token
         src/components/agy-token-lane src/components/statistics src/components/plan-overview
         src/components/agents-panel.test.tsx src/components/unmatched-codex-job
       timeout_secs: 900
     - command: >-
         cd web && d=$(mktemp -d "${TMPDIR:-/tmp}/agy-dist.XXXXXX") &&
-        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error &&
-        node scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
+        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error && node
+        scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
       timeout_secs: 900
     - rg -qF 'claude|codex|agy|all' README.md
     - rg -qF 'agy-native' loom/src/commands/usage/provider_types.rs
@@ -4163,21 +4045,21 @@ loom:
       pattern: agy_source
       description: discovery turns each agy job of a stage into a tracker source
     - source: loom/src/tokens/accumulate.rs
-      pattern: 'agy_line::parse_line('
-      literal: true
+      pattern: agy_line::parse_line(
       description: an agy agent's journal lines are read by the agy line parser
+      literal: true
     - source: loom/src/commands/usage/mod.rs
       pattern: agy_provider::normalize
       description: loom usage adds the agy rows when the selection includes agy
     - source: loom/src/commands/usage/mod.rs
       pattern: provider_types::Provider::Agy
-      literal: true
       description: loom usage reads the agy quota history beside Claude and Codex
+      literal: true
     - source: loom/src/commands/usage/native_threads.rs
       pattern: usage_in
       description: the native root loader collects agy usage events per stage
     - source: web/src/components/provider-mark.tsx
-      pattern: 'name: "Agy"'
+      pattern: "name: \"Agy\""
       description: the dashboard has an agy vendor mark
       literal: true
     before_stage:
@@ -4213,30 +4095,13 @@ loom:
     contracts:
     - id: agy-usage-line-maps-fields
       file: loom/src/tokens/agy_line/contract_tests.rs
-      scenario: >-
-        parse_line over the JSON of an EventRecord holding NativeEvent::Usage { input: 100,
-        cache_read: 400, cache_write: 30, output: 50, thought: 20, model gemini-helium,
-        effort high }, over the JSON of an EventRecord holding ThreadStarted, and over a
-        truncated copy of the usage line; checks the first is Usage with usage { input:
-        100, cache_write: 30, cache_read: 400, output: 50 }, model gemini-helium and effort
-        high, the second is Other and the third is Unreadable
+      scenario: "parse_line over the JSON of an EventRecord holding NativeEvent::Usage { input: 100, cache_read: 400, cache_write: 30, output: 50, thought: 20, model gemini-helium, effort high }, over the JSON of an EventRecord holding ThreadStarted, and over a truncated copy of the usage line; checks the first is Usage with usage { input: 100, cache_write: 30, cache_read: 400, output: 50 }, model gemini-helium and effort high, the second is Other and the third is Unreadable"
       rejects: >-
-        a parser that adds thought to output, folds cache reads into input, or counts every
-        journal line that is not usage as unreadable
+        a parser that adds thought to output, folds cache reads into input, or counts
+        every journal line that is not usage as unreadable
     - id: agy-worker-tokens-reach-the-flow
       file: loom/src/tokens/discover_agy/contract_tests.rs
-      scenario: >-
-        a Fixture with a stage session and one agy invocation (manifest provider Agy, model
-        gemini-helium, effort high) whose journal holds ThreadStarted with a UUID session id
-        and two Usage events of { input 100, cache_read 0, cache_write 0, output 10,
-        thought 0 } each; scan at NOW, then scan again at NOW + 5 with no new events;
-        checks the stage has exactly one AgentKind::Agy agent whose id starts with
-        agy-<first 8 characters of the session id>, whose unit_id is the invocation's unit
-        and whose total is { input: 200, output: 20 } after both scans; then
-        crate::tokens::plan_tokens(&fx.work_root, {the stage id}) (the call shape of
-        loom/src/tokens/working_pass_tests.rs:140); checks its models hold a row with lane
-        "agy", model gemini-helium and tokens { input: 200, output: 20 }, and its working
-        series has an agy column with at least one bucket above 0
+      scenario: "a Fixture with a stage session and one agy invocation (manifest provider Agy, model gemini-helium, effort high) whose journal holds ThreadStarted with a UUID session id and two Usage events of { input 100, cache_read 0, cache_write 0, output 10, thought 0 } each; scan at NOW, then scan again at NOW + 5 with no new events; checks the stage has exactly one AgentKind::Agy agent whose id starts with agy-<first 8 characters of the session id>, whose unit_id is the invocation's unit and whose total is { input: 200, output: 20 } after both scans; then crate::tokens::plan_tokens(&fx.work_root, {the stage id}) (the call shape of loom/src/tokens/working_pass_tests.rs:140); checks its models hold a row with lane \"agy\", model gemini-helium and tokens { input: 200, output: 20 }, and its working series has an agy column with at least one bucket above 0"
       rejects: >-
         a tracker that never discovers agy invocations, treats each usage event as a
         cumulative total, reads the journal from the start again on every pass, or counts
@@ -4244,76 +4109,73 @@ loom:
     - id: agy-session-required-for-a-lane
       file: loom/src/tokens/discover_agy/contract_tests.rs
       scenario: >-
-        the same fixture with an agy invocation that has no ThreadStarted event; scan at
-        NOW; checks the stage has no AgentKind::Agy agent
+        the same fixture with an agy invocation that has no ThreadStarted event; scan
+        at NOW; checks the stage has no AgentKind::Agy agent
       rejects: >-
-        a discovery that opens a source before the session starts and shows an empty agy
-        row keyed by the invocation id
+        a discovery that opens a source before the session starts and shows an empty
+        agy row keyed by the invocation id
     - id: agy-usage-provider-rows
       file: loom/src/commands/usage/agy_contract_tests.rs
       scenario: >-
-        a TempDir work root holding one agy invocation of stage s1 with ThreadStarted and
-        one Usage event { turn_id p1, input 100, cache_read 400, cache_write 30, output 50,
-        thought 20 }; NativeThreads::load(Some(root)) then agy_provider::normalize with the
-        range TimeRange::parse("2000-01-01T00:00:00Z", None, now), now taken after the
-        events are written, and no stage selection; checks one row with provider
+        a TempDir work root holding one agy invocation of stage s1 with ThreadStarted
+        and one Usage event { turn_id p1, input 100, cache_read 400, cache_write 30,
+        output 50, thought 20 }; NativeThreads::load(Some(root)) then agy_provider::normalize
+        with the range TimeRange::parse("2000-01-01T00:00:00Z", None, now), now taken
+        after the events are written, and no stage selection; checks one row with provider
         Agy, source_kind AgyNative, request_id <invocation id>:p1, attribution stage_id s1
         and stage_state Known, and tokens input_tokens 530, fresh_input_tokens 100,
         cache_read_input_tokens 400, cache_creation_input_tokens 30, output_tokens 50,
         thinking_output_tokens 20, total_tokens 580
       rejects: >-
-        a provider that adds thought to output, leaves cache tokens out of input, or emits
-        agy rows without their stage
+        a provider that adds thought to output, leaves cache tokens out of input, or
+        emits agy rows without their stage
     - id: agy-selection-includes-agy
       file: loom/src/commands/usage/agy_contract_tests.rs
       scenario: >-
         ProviderSelection::Agy.includes(Provider::Agy),
-        ProviderSelection::All.includes(Provider::Agy),
-        ProviderSelection::Agy.includes(Provider::Codex) and
+        ProviderSelection::All.includes(Provider::Agy), ProviderSelection::Agy.includes(Provider::Codex) and
         ProviderSelection::Codex.includes(Provider::Agy) (Provider from
         commands::usage::provider_types); checks true, true, false, false
       rejects: >-
-        a selection whose includes arm never matches agy, which drops every agy row from
-        loom usage --provider agy and --provider all
+        a selection whose includes arm never matches agy, which drops every agy row
+        from loom usage --provider agy and --provider all
     - id: plan-stats-keep-the-agy-lane
       file: loom/src/plan_stats/agy_contract_tests.rs
       scenario: >-
-        a record with SCHEMA_VERSION, one model row of lane agy and a working series whose
-        main, subagent, codex and agy columns have three counts each (agy [0, 1, 1]) is
-        published to a TempDir home and read back with scan_archive; checks the record comes
-        back with the agy model row and the agy column [0, 1, 1], and unreadable is 0
+        a record with SCHEMA_VERSION, one model row of lane agy and a working series
+        whose main, subagent, codex and agy columns have three counts each (agy [0, 1, 1])
+        is published to a TempDir home and read back with scan_archive; checks the record
+        comes back with the agy model row and the agy column [0, 1, 1], and unreadable
+        is 0
       rejects: >-
-        a sanitizer that drops a record or a model row whose lane is not claude or codex, or
-        a series check that drops the working series because of the agy column
+        a sanitizer that drops a record or a model row whose lane is not claude or
+        codex, or a series check that drops the working series because of the agy column
     - id: tui-job-joins-by-provider
       file: loom/src/commands/status/ui/tui/ledger/tokens_agy_contract_tests.rs
       scenario: >-
-        jobs [a Codex job with thread 37c1f8fb-0000-4000-8000-000000000001, an agy job with
-        the same thread]; job_of for an AgentKind::Agy agent with id agy-37c1f8fb and for an
-        AgentKind::Codex agent with id codex-37c1f8fb; checks the agy agent gets the agy job
-        and the Codex agent gets the Codex job
+        jobs [a Codex job with thread 37c1f8fb-0000-4000-8000-000000000001, an agy job
+        with the same thread]; job_of for an AgentKind::Agy agent with id agy-37c1f8fb
+        and for an AgentKind::Codex agent with id codex-37c1f8fb; checks the agy agent gets
+        the agy job and the Codex agent gets the Codex job
       rejects: >-
-        a join on the thread prefix alone that gives an agy agent a Codex job's outcome or
-        the reverse
+        a join on the thread prefix alone that gives an agy agent a Codex job's outcome
+        or the reverse
     - id: agy-lane-is-its-own-provider
       file: web/src/components/agy-token-lane.contract.test.tsx
       scenario: >-
-        StageTokens rendered over the snapshot fixture whose stage server gains an active
-        agy agent (id agy-37c1f8fb, unit_id docs-pass, model gemini-helium, effort high), a
-        running agy job of unit docs-pass with thread 37c1f8fb-5be4-4d0e-9a51-0c2f6e1d8b47 and
-        a queued agy job of unit docs-index with thread null; checks the lane with
-        data-agent-id agy-37c1f8fb has data-provider agy and an img named Agy, and the
-        codex-job-row of docs-index has data-provider agy and text containing queued and no
-        session
+        StageTokens rendered over the snapshot fixture whose stage server gains an
+        active agy agent (id agy-37c1f8fb, unit_id docs-pass, model gemini-helium, effort
+        high), a running agy job of unit docs-pass with thread
+        37c1f8fb-5be4-4d0e-9a51-0c2f6e1d8b47 and a queued agy job of unit docs-index with thread null; checks the lane
+        with data-agent-id agy-37c1f8fb has data-provider agy and an img named Agy, and
+        the codex-job-row of docs-index has data-provider agy and text containing queued
+        and no session
       rejects: >-
-        an agy lane drawn as an OpenAI or Claude lane, a queued job read as running, or an
-        agy row worded as a Codex one
+        an agy lane drawn as an OpenAI or Claude lane, a queued job read as running, or
+        an agy row worded as a Codex one
     - id: agy-lane-counts-only-agy-workers
       file: web/src/lib/statistics/agy-lane.contract.test.ts
-      scenario: >-
-        concurrencyOf over one plan whose working cells hold main 2, subagent 1, codex 1
-        and agy 1 in every cell, with lane agy; checks peak is { main: 0, subagent: 0,
-        codex: 0, agy: 1, total: 1 }
+      scenario: "concurrencyOf over one plan whose working cells hold main 2, subagent 1, codex 1 and agy 1 in every cell, with lane agy; checks peak is { main: 0, subagent: 0, codex: 0, agy: 1, total: 1 }"
       rejects: >-
         a lane filter that treats every lane other than codex as Claude and counts the
         Claude agents under agy
@@ -4480,32 +4342,33 @@ loom:
       Record discoveries to loom memory for knowledge-distill, including any knowledge file the
       tree contradicts: loom memory note "stale-knowledge: ...".
     summary: >-
-      Runs the full Rust and web suites on the merged tree, reviews the agy boundary, worker
-      lane, reviewers, quota, accounting and doctrine, checks that every agy command and flag
-      parses on the built binary, and runs the dispatch-level tests that drive agy status,
-      subagents start, message and cancel, ask, pressure and usage through the real command
-      path. Checks that need a signed-in agy are listed for the operator.
+      Runs the full Rust and web suites on the merged tree, reviews the agy boundary,
+      worker lane, reviewers, quota, accounting and doctrine, checks that every agy
+      command and flag parses on the built binary, and runs the dispatch-level tests that
+      drive agy status, subagents start, message and cancel, ask, pressure and usage
+      through the real command path. Checks that need a signed-in agy are listed for the
+      operator.
     dependencies:
     - agy-accounting
     parallel_group: null
     acceptance:
     - command: cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast
-      timeout_secs: 3600
       stdout_contains:
-      - 'status_live_skips_without_login ... ok'
-      - 'start_with_provider_agy_emits_the_agy_pair ... ok'
-      - 'start_codex_ticket_is_unchanged ... ok'
-      - 'start_refuses_a_codex_model_under_agy ... ok'
-      - 'message_and_cancel_tickets_carry_the_selector_provider ... ok'
-      - 'operator_cancel_and_status_refuse_the_wrong_prefix ... ok'
-      - 'pressure_dispatch_runs_agy_and_cleans_reports ... ok'
-      - 'pressure_dispatch_flags_override_configured_agy_pair ... ok'
-      - 'pressure_dispatch_external_plan_skips_agy ... ok'
-      - 'pressure_dispatch_dry_run_lists_agy_and_both_deletes ... ok'
-      - 'ask_dispatch_agy_default_model_reaches_launch ... ok'
-      - 'ask_dispatch_agy_model_override_reaches_launch ... ok'
-      - 'ask_dispatch_agy_unknown_model_never_spawns ... ok'
-      - 'agy_worker_journal_reaches_loom_usage_json ... ok'
+      - status_live_skips_without_login ... ok
+      - start_with_provider_agy_emits_the_agy_pair ... ok
+      - start_codex_ticket_is_unchanged ... ok
+      - start_refuses_a_codex_model_under_agy ... ok
+      - message_and_cancel_tickets_carry_the_selector_provider ... ok
+      - operator_cancel_and_status_refuse_the_wrong_prefix ... ok
+      - pressure_dispatch_runs_agy_and_cleans_reports ... ok
+      - pressure_dispatch_flags_override_configured_agy_pair ... ok
+      - pressure_dispatch_external_plan_skips_agy ... ok
+      - pressure_dispatch_dry_run_lists_agy_and_both_deletes ... ok
+      - ask_dispatch_agy_default_model_reaches_launch ... ok
+      - ask_dispatch_agy_model_override_reaches_launch ... ok
+      - ask_dispatch_agy_unknown_model_never_spawns ... ok
+      - agy_worker_journal_reaches_loom_usage_json ... ok
+      timeout_secs: 3600
     - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
       timeout_secs: 1800
     - cargo fmt --manifest-path loom/Cargo.toml --check
@@ -4513,46 +4376,34 @@ loom:
         RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
         --workspace --all-features --no-deps
       timeout_secs: 1800
-    - command: >-
-        d="${TMPDIR:-/tmp}/loom-mac-stubs" && mkdir -p "$d" &&
-        printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n' > "$d/cc" &&
-        printf '#!/bin/sh\nfor a; do case $a in *.a) : > "$a";; esac; done\n' > "$d/ar" &&
-        chmod +x "$d/cc" "$d/ar" &&
-        CC_aarch64_apple_darwin="$d/cc" AR_aarch64_apple_darwin="$d/ar"
-        CARGO_TARGET_DIR="$d/target" cargo clippy --manifest-path loom/Cargo.toml
-        --target aarch64-apple-darwin --all-targets -- -D warnings
+    - command: "d=\"${TMPDIR:-/tmp}/loom-mac-stubs\" && mkdir -p \"$d\" && printf '#!/bin/sh\\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && : > \"$2\"; shift; done\\n' > \"$d/cc\" && printf '#!/bin/sh\\nfor a; do case $a in *.a) : > \"$a\";; esac; done\\n' > \"$d/ar\" && chmod +x \"$d/cc\" \"$d/ar\" && CC_aarch64_apple_darwin=\"$d/cc\" AR_aarch64_apple_darwin=\"$d/ar\" CARGO_TARGET_DIR=\"$d/target\" cargo clippy --manifest-path loom/Cargo.toml --target aarch64-apple-darwin --all-targets -- -D warnings"
       timeout_secs: 1800
     - command: cd web && bun run check
       timeout_secs: 1200
     - command: >-
         cd web && d=$(mktemp -d "${TMPDIR:-/tmp}/agy-dist.XXXXXX") &&
-        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error &&
-        node scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
+        node_modules/.bin/vite build --outDir "$d" --emptyOutDir --logLevel error && node
+        scripts/bundle-check.mjs && diff -r -x .source-hash "$d" dist
       timeout_secs: 1200
-    - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- agy --help
-        | rg -qF 'login'
+    - command: cargo run --quiet --manifest-path loom/Cargo.toml -- agy --help | rg -qF 'login'
       timeout_secs: 1800
     - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- agy status --help
-        | rg -qF -- '--live'
+        cargo run --quiet --manifest-path loom/Cargo.toml -- agy status --help | rg -qF
+        -- '--live'
+      timeout_secs: 1800
+    - command: "cargo run --quiet --manifest-path loom/Cargo.toml -- subagents start --help | rg -qF 'possible values: codex, agy'"
       timeout_secs: 1800
     - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- subagents start --help
-        | rg -qF 'possible values: codex, agy'
+        cargo run --quiet --manifest-path loom/Cargo.toml -- pressure --help | rg -qF
+        -- '--agy-model'
       timeout_secs: 1800
     - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- pressure --help
-        | rg -qF -- '--agy-model'
+        cargo run --quiet --manifest-path loom/Cargo.toml -- ask --backend agy --model
+        gemini-pro --question hello --paths README.md 2>&1 | rg -qF 'unknown agy model'
       timeout_secs: 1800
     - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- ask --backend agy
-        --model gemini-pro --question hello --paths README.md 2>&1
-        | rg -qF 'unknown agy model'
-      timeout_secs: 1800
-    - command: >-
-        cargo run --quiet --manifest-path loom/Cargo.toml -- usage --help
-        | rg -qF 'claude, codex, agy, all'
+        cargo run --quiet --manifest-path loom/Cargo.toml -- usage --help | rg -qF
+        'claude, codex, agy, all'
       timeout_secs: 1800
     setup: []
     files: []
@@ -4778,9 +4629,9 @@ loom:
       LAST, if this stage removed structural issues, ratchet the baseline:
       loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
     summary: >-
-      Rewrites the knowledge that described a Codex-only boundary, worker lane, pressure run,
-      quota and token accounting, adds topics for the agy lane, and records what the plan left
-      unmeasured or out.
+      Rewrites the knowledge that described a Codex-only boundary, worker lane,
+      pressure run, quota and token accounting, adds topics for the agy lane, and records
+      what the plan left unmeasured or out.
     dependencies:
     - integration-verify
     parallel_group: null
@@ -4791,7 +4642,9 @@ loom:
     - test -f doc/loom/knowledge/architecture/agy-boundary.md
     - test -f doc/loom/knowledge/architecture/agy-quota-and-accounting.md
     - test -f doc/loom/knowledge/concerns/native-agy-qualification.md
-    - rg -qF 'loom agy status --live' doc/loom/knowledge/concerns/native-agy-qualification.md
+    - >-
+      rg -qF 'loom agy status --live'
+      doc/loom/knowledge/concerns/native-agy-qualification.md
     - command: >-
         rg -qF 'verify::criteria::bubblewrap'
         doc/loom/knowledge/architecture/codex-concurrency.md
