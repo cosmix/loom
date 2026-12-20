@@ -1,5 +1,6 @@
 //! Codex implementer guidance for stage signals.
 
+use super::native_doctrine::push_unavailable_fallback;
 use crate::codex::{CodexLane, CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA};
 use crate::models::stage::{Implementers, Stage};
 
@@ -57,23 +58,17 @@ fn codex_lane_warning(
 
 /// Push the fallback doctrine used when the codex lane is licensed but unavailable.
 fn push_codex_unavailable_fallback(content: &mut String, reason: &str) {
-    content.push_str(&format!(
-        "This stage lists codex in `implementers`, but the lane is UNAVAILABLE on this machine.\n\
-         Route {CODEX_IMPLEMENTER_MODEL_TERRA}- and\n\
-         {CODEX_IMPLEMENTER_MODEL_SOL}-tier work (implementation, integration tests, substantial units) to\n\
-         sonnet (`loom-software-engineer`) and boilerplate, scaffolding and simple unit tests\n\
-         to haiku (`loom-software-developer`).\n"
-    ));
-    if !reason.is_empty() {
-        content.push_str(&format!("Reason: {reason}\n"));
-    }
+    push_unavailable_fallback(
+        content,
+        "codex",
+        CODEX_IMPLEMENTER_MODEL_TERRA,
+        CODEX_IMPLEMENTER_MODEL_SOL,
+        reason,
+    );
 }
 
-/// Push the licensed-lanes summary and the always-applies judgment/verification paragraph.
+/// Push the routing text for a mixed or single-lane stage.
 fn push_codex_intro(content: &mut String, implementers: &Implementers) {
-    content.push_str(&format!(
-        "Implementation lanes licensed for this stage: {implementers}.\n"
-    ));
     if implementers.is_mixed() {
         content.push_str(
             "This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -\n\
@@ -82,70 +77,16 @@ fn push_codex_intro(content: &mut String, implementers: &Implementers) {
              unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna and astra:\n\
              only when the user or plan asks); Claude takes the rest.\n\
              Codex for one file set and loom-software-engineer (sonnet) for another in one stage is\n\
-             the intended shape, not a contradiction.\n\
-             Codex may take a bounded exploratory piece: one that explores an unfamiliar path inside the\n\
-             files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and\n\
-             mechanical acceptance. Open-ended exploration across modules, unknown-cause debugging,\n\
-             failing-test convergence, verification, review and planning stay with Claude.\n",
+             the intended shape, not a contradiction.\n",
         );
     } else {
         content.push_str(
             "Codex takes this stage's straightforward, well-specified pieces: terra implementation, integration\n\
              tests, boilerplate, scaffolding and simple unit tests; sol a substantial well-specified unit\n\
              or a terra unit that failed once; luna and astra only when the user or plan asks. The\n\
-             Claude escalation paths below were never implementation lanes and still apply.\n\
-             Codex may take a bounded exploratory piece: one that explores an unfamiliar path inside the\n\
-             files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and\n\
-             mechanical acceptance. Open-ended exploration across modules, unknown-cause debugging,\n\
-             failing-test convergence, verification, review and planning stay with Claude.\n",
+             Claude escalation paths below were never implementation lanes and still apply.\n",
         );
     }
-    content.push_str(
-        "Regardless of the list: YOU, the stage's main agent, keep the decisions and route\n\
-         architecture implementation to opus, loom-advisor (fable) diagnoses after an opus failure at effort high,\n\
-         and verification never moves to codex - see below.\n\n",
-    );
-}
-
-/// Push the exit-code meanings of `loom subagents watch`.
-fn push_watch_exit_meanings(content: &mut String) {
-    content.push_str(concat!(
-        "  when every bound worker has fresh, correlated success evidence; 2 when the wait deadline\n",
-        "  passed (not proof any worker died); 3 when a bound worker failed or was cancelled; 4 when a\n",
-        "  wait for this parent session already exists (`AlreadyWaiting` for the same worker set or `Busy`\n",
-        "  for a different set), with no second monitor started; 5 when worker identity or terminal\n",
-        "  evidence is unknown, which is never success; 6 when a bound worker is hung. For a Claude\n",
-        "  worker, 6 means no transcript growth past the stall budget (`--stall-secs`, default the\n",
-        "  stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the worker, confirm it stopped,\n",
-        "  and re-delegate the remainder in a smaller brief.\n",
-    ));
-}
-
-/// Push the lane-scope bullet.
-fn push_codex_scope_bullet(content: &mut String) {
-    content.push_str(
-        "- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and\n\
-         simple unit tests; sol takes substantial units and failed terra units;\n\
-         luna and astra only on request.\n\
-         Codex writes first implementations only: a failing test, failed criterion or review finding in\n\
-         code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never\n\
-         back to codex.\n\
-         Codex takes these pieces when the stage licenses it, it is available and quota has room. Not\n\
-         opus work (architecture across modules, new algorithms, concurrency, security-sensitive\n\
-         code), fable work (visual/UI design, hard algorithmic design), or loom-advisor's\n\
-         role after an opus failure - route by what the task needs, not by what the stage lists.\n",
-    );
-}
-
-/// Push the verification-ownership bullet.
-fn push_codex_verification_bullet(content: &mut String) {
-    content.push_str(
-        "- VERIFICATION NEVER GOES TO CODEX: codex subagents implement and report, never verify,\n\
-         commit, or run `loom stage complete`. The gate is the orchestrator's\n\
-         single `loom check` (integration-verify keeps its own gate); YOU own the six-dimension review\n\
-         and commit at the end of the stage through `loom stage commit` - never take a codex\n\
-         agent's word its own work is correct, and never have codex review its own output.\n\n",
-    );
 }
 
 #[cfg(test)]

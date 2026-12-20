@@ -34,6 +34,7 @@ pub(super) const EXPECTED_SECTIONS: &[&str] = &[
     "Dependency Outputs",
     "Recommended Skills",
     "Codex Implementers",
+    "Agy Implementers",
     "Sandbox Status",
     "Sandbox Restrictions",
     "Subagent Response Budget",

@@ -35,6 +35,7 @@ pub fn build_embedded_context_with_stage_and_session(
     // path stays pure and tests can pin both branches deterministically.
     let mut context = EmbeddedContext {
         codex_lane: crate::codex::codex_lane(),
+        agy_lane: crate::agy::agy_lane(),
         model_budget: current_model_budget(work_dir),
         ..EmbeddedContext::default()
     };

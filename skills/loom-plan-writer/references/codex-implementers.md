@@ -8,7 +8,7 @@ also takes a bounded exploratory piece inside the files it owns, using the navig
 takes the rest: open-ended exploration across modules, unknown-cause debugging, failing-test
 convergence, verification, review and planning. No lane is first or default: judge each piece by its
 nature and by quota, and license accordingly; the stage's orchestrator picks the lane per piece at
-spawn time.
+spawn time. Agy is a third lane that follows every Codex rule below; `agy-implementers.md` holds only what differs.
 
 - **Codex lane:** one codex unit per job, running gpt-6.1-terra (implementation, integration
   tests, boilerplate, scaffolding, simple unit tests), gpt-6.2-sol (a substantial well-specified unit

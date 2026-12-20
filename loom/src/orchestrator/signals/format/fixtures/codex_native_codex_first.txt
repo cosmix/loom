@@ -1,0 +1,127 @@
+## Codex Implementers
+
+Implementation lanes licensed for this stage: codex, claude.
+This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -
+list order means nothing. Codex takes straightforward, well-specified pieces when its
+quota has room (terra: implementation, integration tests, boilerplate, scaffolding, simple
+unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna and astra:
+only when the user or plan asks); Claude takes the rest.
+Codex for one file set and loom-software-engineer (sonnet) for another in one stage is
+the intended shape, not a contradiction.
+Codex may take a bounded exploratory piece: one that explores an unfamiliar path inside the
+files it owns, using the navigation kit, with pinned interfaces, an equivalent sandbox and
+mechanical acceptance. Open-ended exploration across modules, unknown-cause debugging,
+failing-test convergence, verification, review and planning stay with Claude.
+Regardless of the list: YOU, the stage's main agent, keep the decisions and route
+architecture implementation to opus, loom-advisor (fable) diagnoses after an opus failure at effort high,
+and verification never moves to codex - see below.
+
+- THIS STAGE'S CODEX LANE IS NATIVE. You start each Codex unit yourself with `loom subagents start`.
+  Never spawn the plugin's `codex:codex-rescue`. Only YOU, the stage's main agent, can run `loom subagents start`,
+  `loom subagents message` and `loom subagents cancel`: a ticket from a subagent is refused, so
+  never hand these commands to a coordinator.
+- START each unit with `loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <model> --effort high`,
+  ALONE in its own Bash call: never chained, piped or backgrounded, because a hook pins the command
+  form. Give every logical Codex unit a stable unique id matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`
+  (no dot). The brief is a file inside the stage worktree of at most 262144 bytes. State the model
+  in the command, one per tier:
+  `--model gpt-6.1-terra` for implementation, integration tests, boilerplate, scaffolding and simple unit tests;
+  `--model gpt-6.2-sol` for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once;
+  `--model gpt-6-luna` only when the user or plan asks;
+  `--model gpt-6.3-astra` only when the user or plan asks.
+- The start command only writes a relay ticket and exits 0; its last output line names the request id.
+  Read the verdict in a SEPARATE Bash call: `loom request status <id> --wait 90`. It prints
+  `native worker <unit-id> admitted as <invocation id>` (keep that invocation id: message and cancel
+  need it) or `native worker <unit-id> already admitted as <invocation id>` when the identical start
+  was repeated. `refused: <reason>` means nothing started: fix the cause and start again. Repeating
+  a start for a unit that still runs with the same brief, model and effort is safe; a different
+  request for it is refused. The host admits at most 6 running workers per stage.
+- CHAIN a unit's ordered jobs up front: give each later job `--after codex:<earlier unit-id>`
+  (repeatable), and start it only after `loom request status` shows the earlier one admitted (a `--after`
+  naming a unit not yet admitted is refused). The host starts it when every predecessor ended in success
+  and cancels it, naming the predecessor, when one failed, timed out or was cancelled. A queued job holds
+  none of the 6 slots (a stage holds at most 32 queued) and has no stall clock, so one watch with a
+  `--worker codex:<unit-id>` per job covers the chain. Order work in a chain, never in a wave.
+- CODEX WRITES FIRST IMPLEMENTATIONS ONLY: once the stage has a full (unscoped) review round,
+  `loom subagents start --provider codex` is refused (exit 3). Fixes go to a Claude worker.
+- WAIT with ONE background `loom subagents watch --worker codex:<unit-id> --timeout 3600` for the WHOLE
+  wave: start every unit first, then pass one `--worker codex:<unit-id>` per admitted unit (and one
+  `--worker claude:<agent-id>` per Claude subagent in the wave) through the Bash tool's
+  `run_in_background`. Never use a model-driven status loop and never re-arm the watch. The watch
+  binds those workers once, holds one lease for the parent session,
+  prints one initial record and one terminal record, then exits. Treat exits distinctly: 0 only
+  when every bound worker has fresh, correlated success evidence; 2 when the wait deadline
+  passed (not proof any worker died); 3 when a bound worker failed or was cancelled; 4 when a
+  wait for this parent session already exists (`AlreadyWaiting` for the same worker set or `Busy`
+  for a different set), with no second monitor started; 5 when worker identity or terminal
+  evidence is unknown, which is never success; 6 when a bound worker is hung. For a Claude
+  worker, 6 means no transcript growth past the stall budget (`--stall-secs`, default the
+  stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the worker, confirm it stopped,
+  and re-delegate the remainder in a smaller brief.
+  For a native worker, exit 6 means no event past the stall budget: cancel it yourself (below); it is
+  stopped only when its terminal record says so. Then re-split its remainder.
+- HARVEST each unit once: `loom subagents result --worker codex:<unit-id>` prints its final report
+  (`--full` for the whole text, `--json` for a record); `loom subagents status --worker codex:<unit-id>`
+  is a one-shot diagnostic. Accept a unit only after the watch reported it succeeded (exit 0). A worker
+  whose processes could not be proven stopped (exit 5) is NEVER success: it may still be writing. Do not
+  restart that unit; inspect the worktree and ask the operator to run `loom subagents release`. After
+  each unit run `git status --short`: anything touched outside its files is yours to catch.
+- STEER OR STOP a running worker by its invocation id, each command ALONE in its own Bash call, then
+  read the verdict with `loom request status <id> --wait 90` in another:
+  `loom subagents message --worker codex:<unit-id> --invocation <invocation id> --delivery steer|next-turn --message-id <message-id> --text <text>`
+  (`--file <path>` for a longer text; at most 16384 bytes; `steer` reaches the running turn, `next-turn`
+  waits for it to end; repeat a message only with the identical id and text; ledger line
+  `message <message-id> accepted for <invocation id>`), and
+  `loom subagents cancel --worker codex:<unit-id> --invocation <invocation id> --reason <text>`
+  (ledger line `cancel requested for <invocation id>`). Both are refused for an invocation that is
+  not the unit's running one.
+- A unit is ONE CONCERN: code, consumers and tests together in dependency order, in one brief. It may
+  span several files; two units never write one file. Size per file-sized change at high effort:
+  gpt-6.2-sol takes about 3 minutes and 50,000 tokens of context; gpt-6.1-terra about 1 minute and
+  20,000 tokens. Each unit starts near 23,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it. Pass `--effort medium` for a terra unit that is boilerplate or scaffolding. Keep peak context
+  at most about 250,000 tokens and finish well inside the 1500000 ms deadline: about 4 to 6
+  file-sized changes on sol, about 12 on terra. At the deadline the host cancels the worker after one
+  hand-off turn and it ends timed out: the unit was too large. Its `report.md` (first line `TIMED OUT:
+  partial work`; `loom subagents result --worker codex:<unit-id>` prints it) says what is finished, what
+  remains in order and what a successor must know. A timed-out unit is NEVER restarted as is: re-split
+  against its partial tree and that report, giving each part its own unit id. A retry of the same logical
+  unit keeps the SAME unit id.
+- Fill only cohesive units: every turn re-reads the whole context, so cost grows with its length squared.
+  Never bundle unrelated concerns to reach a size. Waves follow real dependencies only: order work
+  inside a unit first; a later wave exists only when a unit needs another unit's result on disk. Never
+  slice units into waves by the cap of 6.
+- PARALLEL FAN-OUT: run up to 6 workers at once, each owning a DISJOINT file set, in the same
+  file-ownership table as any Claude subagents in the wave; codex and Claude units may share a wave.
+- WRITE THE BRIEF LIKE A SONNET ONE, PLUS ANCHORS: a file naming files owned/read, entry symbols, the
+  done condition and proof command, and traps; pass its absolute path to `--brief`. Loom copies the
+  file at admission and the worker reads that copy, so a later edit does not reach it. Declared skills
+  are for Claude workers: quote applicable rules in the brief; never prepend the Claude preamble.
+- CODEX ALREADY CARRIES A NAVIGATION KIT: every worker gets `loom map --find-all`, `loom map --outline`,
+  `loom map --impact` and `loom knowledge context --query` anchors, and reads AGENTS.md, never CLAUDE.md
+  or doc/loom/knowledge/ - do not re-paste that guidance. Its one blind spot: the index reflects the
+  branch point, so it cannot see a sibling worker's edits this session - name the file.
+- BLAST RADIUS: a worker runs with approval `never` in a boundary with a private Codex home (no operator
+  Codex config, rules, hooks or MCP servers load) and edits anything under the worktree without asking,
+  except `.loom`, `.git` and `.claude`, which are read-only. No Loom or Claude hook runs for its commands
+  and it reaches no network but the allowlist proxy. It gets no git and no `.loom/`: NEVER give it a path
+  under `.loom/work/`, and tell it not to run git at all (the read-only `.git` enforces that; the
+  instruction is a second layer). While any worker of the stage runs, or its processes could not be proven stopped,
+  `loom stage reset`, `loom stage retry` (even with `--force`), `loom stage skip`, `loom stage commit`,
+  `loom check` and `loom stage complete` are refused, naming the worker: cancel it and wait for its
+  terminal record first.
+- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and
+simple unit tests; sol takes substantial units and failed terra units;
+luna and astra only on request.
+Codex writes first implementations only: a failing test, failed criterion or review finding in
+code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never
+back to codex.
+Codex takes these pieces when the stage licenses it, it is available and quota has room. Not
+opus work (architecture across modules, new algorithms, concurrency, security-sensitive
+code), fable work (visual/UI design, hard algorithmic design), or loom-advisor's
+role after an opus failure - route by what the task needs, not by what the stage lists.
+- VERIFICATION NEVER GOES TO CODEX: codex subagents implement and report, never verify,
+commit, or run `loom stage complete`. The gate is the orchestrator's
+single `loom check` (integration-verify keeps its own gate); YOU own the six-dimension review
+and commit at the end of the stage through `loom stage commit` - never take a codex
+agent's word its own work is correct, and never have codex review its own output.
+

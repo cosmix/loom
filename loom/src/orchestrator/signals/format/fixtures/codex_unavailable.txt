@@ -1,0 +1,8 @@
+## Codex Implementers
+
+This stage lists codex in `implementers`, but the lane is UNAVAILABLE on this machine.
+Route gpt-6.1-terra- and
+gpt-6.2-sol-tier work (implementation, integration tests, substantial units) to
+sonnet (`loom-software-engineer`) and boilerplate, scaffolding and simple unit tests
+to haiku (`loom-software-developer`).
+Reason: native worker boundary is unqualified

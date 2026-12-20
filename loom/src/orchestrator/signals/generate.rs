@@ -33,7 +33,9 @@ use crate::sandbox::PathEscapeAttempt;
 use crate::skills::{SkillIndex, SkillMatch};
 
 use super::cache::SignalMetrics;
-use super::format::{format_signal_with_metrics, log_codex_lane_warning, FormattedSignal};
+use super::format::{
+    format_signal_with_metrics, log_agy_lane_warning, log_codex_lane_warning, FormattedSignal,
+};
 use super::types::{DependencyStatus, EmbeddedContext, SandboxSummary, SignalInputs};
 
 /// Default maximum number of skill recommendations to include in signals
@@ -225,6 +227,12 @@ fn assemble_signal(inputs: &SignalInputs<'_>) -> Result<(FormattedSignal, Embedd
     Ok((formatted, context))
 }
 
+/// Warn once per generated signal about each licensed lane that is unavailable.
+fn log_lane_warnings(stage: &Stage, context: &EmbeddedContext) {
+    log_codex_lane_warning(stage, &context.codex_lane);
+    log_agy_lane_warning(stage, &context.agy_lane);
+}
+
 /// Build a stage signal's context. One dependency snapshot feeds source boosts,
 /// dependency findings and cross-stage enrichment, so the three sections cannot
 /// observe different dependency states during one build.
@@ -252,7 +260,7 @@ fn build_signal_context(
     // Ultracode license and implementer lanes gate the semi-stable section.
     embedded_context.ultracode = stage.ultracode;
     embedded_context.implementers = stage.implementers.clone();
-    log_codex_lane_warning(stage, &embedded_context.codex_lane);
+    log_lane_warnings(stage, &embedded_context);
 
     // Only set when the plan made a deliberate choice: the orchestrator always
     // measures against `effective_subagent_timeout_secs()`, but the signal tells
