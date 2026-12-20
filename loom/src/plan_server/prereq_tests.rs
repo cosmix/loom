@@ -10,11 +10,13 @@ use tungstenite::Message;
 use super::hosted::config::HostedConfig;
 use super::launch::start_hosted;
 use super::prereq::{collect_problems, hosted_warnings, sandbox_problem, ReadOnly};
-use super::tests::support::{connect_ws_as, post_as, project, read_until, skip, status};
+use super::tests::support::{
+    connect_ws_as, fixture_runtime, post_as, project, read_until, skip, status,
+};
 use super::wire::server::{MissingPrereq, PrereqKind};
 use super::RunningServer;
 use crate::claude::auth::AuthProbe;
-use crate::planning::runtime::{create_runtime_dir, server_runtime_paths};
+use crate::planning::runtime::create_runtime_dir;
 use crate::planning::sections::normalized_hash;
 
 #[test]
@@ -119,7 +121,7 @@ fn serve_without_claude(project: &TempDir) -> RunningServer {
     let mut config = HostedConfig::for_tests(project.path().to_owned());
     config.superowners = vec!["ada".into()];
     config.summaries_auto = false;
-    let (runtime, _) = server_runtime_paths(&config.repository).expect("resolve runtime");
+    let runtime = fixture_runtime(&config);
     create_runtime_dir(&runtime).expect("create runtime");
     start_hosted(
         Arc::new(config),

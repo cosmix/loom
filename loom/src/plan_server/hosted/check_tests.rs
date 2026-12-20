@@ -176,7 +176,10 @@ fn test_check_reports_runtime_directory_that_is_a_file() {
     assert_problem(&problems, "plan.runtime_dir:");
 }
 
+// `acquire_ownership` also locks the solo runtime under the ambient LOOM_HOME, which
+// `#[serial]` tests repoint; run only while none of them is running.
 #[test]
+#[serial_test::parallel]
 fn test_start_hosted_places_records_in_the_custom_runtime() {
     if skip("test_start_hosted_places_records_in_the_custom_runtime") {
         return;

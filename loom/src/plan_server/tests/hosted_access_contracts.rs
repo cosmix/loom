@@ -21,8 +21,8 @@ use tempfile::TempDir;
 use tungstenite::Message;
 
 use super::support::{
-    connect_ws_as, cookie_header, get_as, json_body, origin, post_as, post_as_in, project, request,
-    send, skip, status, Socket, WAIT,
+    connect_ws_as, cookie_header, fixture_runtime, get_as, json_body, origin, post_as, post_as_in,
+    project, request, send, skip, status, Socket, WAIT,
 };
 use crate::plan_server::chat::guidance::{FixedGuidance, GuidanceProvider};
 use crate::plan_server::chat::install_with;
@@ -41,7 +41,7 @@ use crate::plan_server::{begin_shutdown, RunningServer};
 use crate::plan_session::bridge::host::{LaunchSpec, SessionHost, Spawned};
 use crate::plan_session::kind::SessionDir;
 use crate::plan_session::model::{ChatDelta, Item};
-use crate::planning::runtime::{create_runtime_dir, server_runtime_paths};
+use crate::planning::runtime::create_runtime_dir;
 use crate::planning::sections::normalized_hash;
 use crate::process::{IdentityStatus, ProcessIdentity};
 use crate::test_git::{git, TestRepo};
@@ -129,9 +129,7 @@ fn launch_hosted(
     problems: Vec<MissingPrereq>,
     install: Install,
 ) -> RunningServer {
-    let runtime = server_runtime_paths(&config.repository)
-        .map(|(paths, _)| paths)
-        .expect("resolve hosted runtime paths");
+    let runtime = fixture_runtime(&config);
     create_runtime_dir(&runtime).expect("create hosted runtime directory");
     let config = Arc::new(config);
     start_owned(Launch {

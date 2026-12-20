@@ -19,7 +19,7 @@ use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::{start_with_routes, RunningServer, ServerOptions};
-use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, server_runtime_paths};
+use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, RuntimePaths};
 use crate::process::sandbox_probe::{loopback_bindable, skip_unless};
 
 /// Bound on every blocking read a test makes.
@@ -63,12 +63,19 @@ pub(crate) fn serve_with(options: ServerOptions) -> RunningServer {
     start_with_routes(options, routes).expect("start the planning server")
 }
 
+/// The runtime paths of a hosted fixture: under `config.runtime_dir`, else under `runtime/`
+/// beside the fixture repository. Never the ambient `LOOM_HOME`, which `#[serial]` tests
+/// point at their own temp directory and delete when they end.
+pub(crate) fn fixture_runtime(config: &HostedConfig) -> RuntimePaths {
+    let dir = config
+        .runtime_dir
+        .clone()
+        .unwrap_or_else(|| config.repository.join("runtime"));
+    runtime_paths_under(&dir, &config.repository).expect("resolve hosted runtime paths")
+}
+
 pub(crate) fn serve_hosted(config: HostedConfig) -> RunningServer {
-    let runtime = match &config.runtime_dir {
-        Some(dir) => runtime_paths_under(dir, &config.repository),
-        None => server_runtime_paths(&config.repository).map(|(paths, _)| paths),
-    }
-    .expect("resolve hosted runtime paths");
+    let runtime = fixture_runtime(&config);
     create_runtime_dir(&runtime).expect("create hosted runtime directory");
     start_hosted(
         Arc::new(config),

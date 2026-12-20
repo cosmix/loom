@@ -33,11 +33,12 @@ use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::records::people::upsert_person;
 use crate::plan_server::records::{schema, Records};
 use crate::plan_server::tests::support::{
-    connect_ws_as, cookie_header, get, get_as, json_body, post_as, post_json as post_with_cookie,
-    read_until, serve_hosted, serve_hosted_with, skip, status, Socket,
+    connect_ws_as, cookie_header, fixture_runtime, get, get_as, json_body, post_as,
+    post_json as post_with_cookie, read_until, serve_hosted, serve_hosted_with, skip, status,
+    Socket,
 };
 use crate::plan_server::RunningServer;
-use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, server_runtime_paths};
+use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
 use crate::test_git::{git, TestRepo};
 
 const VISION: &str = "product/alpha/index.md";
@@ -765,7 +766,7 @@ fn describe_level(ctx: &PlanContext, change: &LevelChange) -> String {
 /// The way a later plan registers: on the context, before the load installs the planner.
 fn serve_recording(repo: &Path) -> (RunningServer, Events, Events) {
     let config = config_for(repo, None);
-    let (runtime, _) = server_runtime_paths(&config.repository).expect("runtime paths");
+    let runtime = fixture_runtime(&config);
     create_runtime_dir(&runtime).expect("create the runtime directory");
     let server = start_hosted(
         Arc::new(config),

@@ -13,11 +13,12 @@ use crate::plan_server::launch::start_hosted;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::shutdown::{ShutdownHook, ShutdownStep};
 use crate::plan_server::tests::support::{
-    body, connect_ws_as, get, project, read_until, serve_hosted, skip, status, Socket, WAIT,
+    body, connect_ws_as, fixture_runtime, get, project, read_until, serve_hosted, skip, status,
+    Socket, WAIT,
 };
 use crate::plan_server::web_fetch::settings;
 use crate::plan_server::{begin_shutdown, RunningServer};
-use crate::planning::runtime::{create_runtime_dir, server_runtime_paths};
+use crate::planning::runtime::create_runtime_dir;
 
 /// A hosted configuration over `project` where ada is a superowner, so no role check stands
 /// between her and a chat command.
@@ -46,7 +47,7 @@ fn chat_result(socket: &mut Socket, client_id: &str) -> Value {
 /// A hosted planner whose read-only check blocks until the returned sender releases it.
 fn start_held(project: &TempDir) -> (RunningServer, Sender<()>) {
     let config = config(project);
-    let (runtime, _) = server_runtime_paths(&config.repository).expect("runtime paths");
+    let runtime = fixture_runtime(&config);
     create_runtime_dir(&runtime).expect("create the runtime directory");
     let (release, held): (Sender<()>, Receiver<()>) = mpsc::channel();
     let check = Box::new(move || {
