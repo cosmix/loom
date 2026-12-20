@@ -229,6 +229,7 @@ run_test "post-tool-use: subagent ceiling ignores the stage's own context_ceilin
 run_test "subagent-stop: heartbeat refresh is serialized and cannot roll parent tokens back" "$SCRIPT_DIR/subagent-stop-heartbeat-lock.sh"
 run_test "subagent-stop: lifecycle heartbeat tags subagent:true with no last_tool" "$SCRIPT_DIR/subagent-stop-heartbeat-subagent-flag.sh"
 run_test "subagent-stop: only a loom-code-reviewer stop reaches review-harvest, silently" "$SCRIPT_DIR/subagent-stop-review-harvest.sh"
+run_test "lifecycle: a resumed subagent's repeated start rows resolve to the latest start" "$SCRIPT_DIR/lifecycle-resume-start.sh"
 run_test "subagent-stop: a FIFO at stop-skips.jsonl or lifecycle.jsonl never blocks the hook" "$SCRIPT_DIR/subagent-stop-fifo-journal.sh"
 run_test "heartbeat protocol: ownership, SessionStart lock, abandoned recovery, atomic JSON" "$SCRIPT_DIR/heartbeat-protocol.sh"
 run_test "heartbeat reclaim: killed reclaimer recovers, needs only Bash and coreutils" "$SCRIPT_DIR/heartbeat-reclaimer-crash.sh"

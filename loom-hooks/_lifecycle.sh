@@ -141,11 +141,28 @@ loom_lifecycle_start_candidate() {
 	printf '%s' "$output"
 }
 
+# A resumed subagent starts again under the same agent_id, so one agent may
+# have several rows in starts.jsonl with different timestamps. A stop is
+# recorded when any of them is not after `observed`: the stop row names no
+# start, and the Rust side (claude_running::stopped_since) pairs it with the
+# latest start by time. Rows that disagree on agent_type stay ambiguous.
+loom_lifecycle_start_usable() {
+	local start_ts="$1" observed_epoch="$2" start_epoch=""
+	[[ -n "$start_ts" ]] || return 1
+	start_epoch=$(loom_lifecycle_epoch "$start_ts") || return 1
+	((start_epoch < observed_epoch)) && return 0
+	((start_epoch == observed_epoch)) || return 1
+	if [[ "$start_ts" =~ \.([0-9]+)(Z|[+-]) ]]; then
+		[[ "${BASH_REMATCH[1]}" != *[!0]* ]]
+	fi
+}
+
 loom_lifecycle_resolve_start() {
 	local work="$1" stage="$2" parent="$3" loom_session="$4" agent="$5"
 	local expected_type="$6" observed="$7" hook="$8" root="$work/subagents"
 	local dir="" ledger="" row="" candidate="" row_type="" row_ts="" bytes=""
-	local found=0 known_type="" known_ts="" start_epoch="" observed_epoch="" status=0
+	local found=0 usable=0 known_type="" observed_epoch="" status=0
+	observed_epoch=$(loom_lifecycle_epoch "$observed") || return 1
 	loom_lifecycle_plain_path "$root" dir || return 1
 	for dir in "$root"/*; do
 		[[ -e "$dir" || -L "$dir" ]] || continue
@@ -170,18 +187,11 @@ loom_lifecycle_resolve_start() {
 				"reading an optional SubagentStart timestamp"); status=$?
 			((status == 0)) || return "$status"
 			if [[ $found -eq 1 && "$known_type" != "$row_type" ]]; then return 1; fi
-			if [[ -n "$known_ts" && -n "$row_ts" && "$known_ts" != "$row_ts" ]]; then return 1; fi
-			known_type="$row_type"; [[ -n "$known_ts" ]] || known_ts="$row_ts"; found=1
+			known_type="$row_type"; found=1
+			loom_lifecycle_start_usable "$row_ts" "$observed_epoch" && usable=1
 		done <"$ledger"
 	done
-	[[ $found -eq 1 && "$known_type" == "$expected_type" && -n "$known_ts" ]] || return 1
-	start_epoch=$(loom_lifecycle_epoch "$known_ts") || return 1
-	observed_epoch=$(loom_lifecycle_epoch "$observed") || return 1
-	((start_epoch < observed_epoch)) && return 0
-	((start_epoch == observed_epoch)) || return 1
-	if [[ "$known_ts" =~ \.([0-9]+)(Z|[+-]) ]]; then
-		[[ "${BASH_REMATCH[1]}" != *[!0]* ]]
-	fi
+	[[ $found -eq 1 && "$known_type" == "$expected_type" && $usable -eq 1 ]]
 }
 
 loom_lifecycle_stat_fingerprint() {
