@@ -65,6 +65,56 @@ pub(super) fn seatbelt_environment(
     codex_path: Option<&Path>,
 ) -> Vec<(OsString, OsString)> {
     let (tmp, codex_home) = private;
+    let mut env = vec![("PATH".into(), mac_search_path(host, loom, codex_path))];
+    env.extend(lookup(host, "HOME").map(|home| ("HOME".into(), home.to_os_string())));
+    env.extend(fixed(tmp));
+    env.push(("LOOM_BIN".into(), loom.into()));
+    env.push(("CODEX_HOME".into(), codex_home.into()));
+    let marker = super::quiescence_scan::BOUNDARY_MARKER_VAR;
+    env.push((marker.into(), invocation.into()));
+    env.extend(toolchain_homes(host));
+    env
+}
+
+/// The macOS environment of an agy boundary, built from scratch: `PATH` as
+/// for Codex without a helper directory, `HOME` the run directory `run_dir`
+/// (agy keeps its state in `HOME/.gemini`), the fixed variables with the
+/// temp directory `run_dir/tmp`, `LOOM_BIN`, the marker naming `run_id`,
+/// and the host's Cargo and rustup homes named explicitly, because `HOME`
+/// no longer leads to them. No `CODEX_HOME`. The launch's own variables
+/// follow (`macos_spec::plan`); the bridge adds the proxy variables.
+#[cfg(target_os = "macos")]
+pub(super) fn agy_seatbelt_environment(
+    host: &[(OsString, OsString)],
+    loom: &Path,
+    run_dir: &Path,
+    run_id: &str,
+) -> Vec<(OsString, OsString)> {
+    let mut env = vec![
+        ("PATH".into(), mac_search_path(host, loom, None)),
+        ("HOME".into(), run_dir.into()),
+    ];
+    env.extend(fixed(&run_dir.join("tmp")));
+    env.push(("LOOM_BIN".into(), loom.into()));
+    let marker = super::quiescence_scan::BOUNDARY_MARKER_VAR;
+    env.push((marker.into(), run_id.into()));
+    env.extend(host_cargo_home(host).map(|cargo| ("CARGO_HOME".into(), cargo.into())));
+    let rustup = lookup(host, "RUSTUP_HOME")
+        .map(PathBuf::from)
+        .or_else(|| lookup(host, "HOME").map(|home| Path::new(home).join(".rustup")));
+    env.extend(rustup.map(|rustup| ("RUSTUP_HOME".into(), rustup.into())));
+    env
+}
+
+/// The macOS `PATH`: the directory of `loom`, the package's helper
+/// directory `codex_path` when there is one, the host Cargo home's `bin`
+/// and the system directories.
+#[cfg(target_os = "macos")]
+fn mac_search_path(
+    host: &[(OsString, OsString)],
+    loom: &Path,
+    codex_path: Option<&Path>,
+) -> OsString {
     let mut path: Vec<PathBuf> = loom.parent().map(Path::to_path_buf).into_iter().collect();
     path.extend(codex_path.map(Path::to_path_buf));
     let system = [
@@ -75,15 +125,7 @@ pub(super) fn seatbelt_environment(
         "/usr/sbin",
         "/sbin",
     ];
-    let mut env = vec![("PATH".into(), search_path(path, host, &system))];
-    env.extend(lookup(host, "HOME").map(|home| ("HOME".into(), home.to_os_string())));
-    env.extend(fixed(tmp));
-    env.push(("LOOM_BIN".into(), loom.into()));
-    env.push(("CODEX_HOME".into(), codex_home.into()));
-    let marker = super::quiescence_scan::BOUNDARY_MARKER_VAR;
-    env.push((marker.into(), invocation.into()));
-    env.extend(toolchain_homes(host));
-    env
+    search_path(path, host, &system)
 }
 
 /// `first`, the host Cargo home's `bin` (workers compile: the toolchain
@@ -244,5 +286,32 @@ mod macos_tests {
         let path = value("PATH").expect("PATH");
         let first = std::env::split_paths(&path).next();
         assert_eq!(first.as_deref(), Some(Path::new("/opt/loom/bin")));
+    }
+
+    #[test]
+    fn the_agy_environment_homes_the_run_and_names_the_host_toolchains() {
+        let host: Vec<(OsString, OsString)> = [
+            ("HOME", "/Users/u"),
+            ("CODEX_HOME", "/Users/u/.codex"),
+            ("SSH_AUTH_SOCK", "/tmp/agent.sock"),
+        ]
+        .map(|(key, value)| (key.into(), value.into()))
+        .into();
+        let loom = Path::new("/opt/loom/bin/loom");
+        let run_dir = Path::new("/Users/u/.loom/agy/runs/inv-1");
+        let env = agy_seatbelt_environment(&host, loom, run_dir, "inv-1");
+        let value = |name: &str| lookup(&env, name).map(|value| value.to_os_string());
+        for (name, expected) in [
+            ("HOME", "/Users/u/.loom/agy/runs/inv-1"),
+            ("TMPDIR", "/Users/u/.loom/agy/runs/inv-1/tmp"),
+            ("LOOM_BIN", "/opt/loom/bin/loom"),
+            ("LOOM_NATIVE_BOUNDARY", "inv-1"),
+            ("CARGO_HOME", "/Users/u/.cargo"),
+            ("RUSTUP_HOME", "/Users/u/.rustup"),
+        ] {
+            assert_eq!(value(name), Some(expected.into()), "{name}");
+        }
+        assert_eq!(value("CODEX_HOME"), None);
+        assert_eq!(value("SSH_AUTH_SOCK"), None);
     }
 }

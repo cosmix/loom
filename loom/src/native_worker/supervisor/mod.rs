@@ -25,6 +25,7 @@ use anyhow::{anyhow, Context, Result};
 pub use io::SystemClock;
 pub use teardown::settle;
 pub(crate) use teardown::{prove_and_reclaim, unprovable_spawn};
+pub(crate) use teardown::{retire_recorded, stop_unrecorded};
 
 use self::claim::{admitted_manifest, claim, invocation_of, stage_cache_of};
 use self::control::{ControlEvent, ControlPoller};
@@ -280,15 +281,15 @@ pub fn run_from_dir(dir: &Path) -> Result<ExitCode> {
         Ok(cache) => cache,
         Err(e) => return Ok(settle_unspawned(dir, &format!("stage cache: {e:#}"))),
     };
-    let spec = BoundarySpec {
-        worktree: manifest.workspace_root,
+    let spec = BoundarySpec::codex(
+        manifest.workspace_root,
         codex_home,
         codex_program,
         proxy_socket,
         loom_program,
-        stage_cache: Some(stage_cache),
+        Some(stage_cache),
         invocation,
-    };
+    );
     // Durable before a boundary process can exist: a crash between the spawn
     // and `boundary.json` must not let the daemon release ownership unproven.
     if let Err(e) = store::mark_spawn_begun(dir) {

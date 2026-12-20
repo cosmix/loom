@@ -1,9 +1,9 @@
 use crate::commands::hook::idle_stop::emit_idle_stop;
 use crate::commands::hook::reviewer_brief::emit_reviewer_brief;
 use crate::commands::{
-    ask, attach, clean, config, docs, graph, handoff, hook, init, install_assets, knowledge, map,
-    memory, plan, pressure, project, repair, request, resume, review, run, self_update, sessions,
-    skill_index, status, stop, subagents, target, usage, verify, worktree_cmd,
+    agy, ask, attach, clean, config, docs, graph, handoff, hook, init, install_assets, knowledge,
+    map, memory, plan, pressure, project, repair, request, resume, review, run, self_update,
+    sessions, skill_index, status, stop, subagents, target, usage, verify, worktree_cmd,
 };
 use crate::completions::{complete_dynamic, generate_completions, CompletionContext, Shell};
 use anyhow::Result;
@@ -13,8 +13,8 @@ use std::str::FromStr;
 use super::dispatch_admin;
 use super::dispatch_stage;
 use super::types::{
-    CleanArgs, Commands, CompletionsArgs, DocsCommands, HandoffArgs, HookCommands, InitArgs,
-    KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
+    AgyCommands, CleanArgs, Commands, CompletionsArgs, DocsCommands, HandoffArgs, HookCommands,
+    InitArgs, KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
     RequestCommands, RunArgs, SessionsCommands, StatusArgs, TargetCommands, WorktreeCommands,
 };
 
@@ -234,6 +234,14 @@ fn dispatch_docs(command: DocsCommands) -> Result<()> {
     }
 }
 
+/// `loom agy <subcommand>` dispatch.
+fn dispatch_agy(command: AgyCommands) -> Result<()> {
+    match command {
+        AgyCommands::Login => agy::run_agy_login(),
+        AgyCommands::Status { live } => agy::run_agy_status(live),
+    }
+}
+
 fn dispatch_run(args: RunArgs) -> Result<()> {
     let auto_merge = !args.no_merge;
     if args.foreground {
@@ -295,6 +303,7 @@ pub fn dispatch(command: Commands) -> Result<()> {
         Commands::Attach { stage_id } => attach::execute(stage_id),
         Commands::Target { command } => dispatch_target(command),
         Commands::Docs { command } => dispatch_docs(command),
+        Commands::Agy { command } => dispatch_agy(command),
         Commands::Graph => graph::show(),
         Commands::Handoff(args) => dispatch_handoff(args),
         Commands::Stage { command } => dispatch_stage::dispatch_stage(command),

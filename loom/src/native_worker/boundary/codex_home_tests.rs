@@ -41,15 +41,15 @@ impl RealFixture {
         std::fs::create_dir_all(pkg.join("bin")).unwrap();
         std::fs::write(pkg.join("bin/codex"), b"\x7fELF").unwrap();
         std::fs::write(pkg.join("loom"), b"\x7fELF").unwrap();
-        let spec = BoundarySpec {
-            worktree: w.clone(),
-            codex_home: codex,
-            codex_program: pkg.join("bin/codex"),
-            proxy_socket: pkg.join("proxy/proxy.sock"),
-            loom_program: pkg.join("loom"),
-            stage_cache: None,
-            invocation: "inv-test".to_string(),
-        };
+        let spec = BoundarySpec::codex(
+            w.clone(),
+            codex,
+            pkg.join("bin/codex"),
+            pkg.join("proxy/proxy.sock"),
+            pkg.join("loom"),
+            None,
+            "inv-test".to_string(),
+        );
         Self {
             _dirs: vec![home_tmp, w_tmp, pkg_tmp],
             home,

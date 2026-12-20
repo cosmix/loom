@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::filesystem::text;
+use crate::agy::home::resolve_agy_root;
 use crate::fs::permissions::state_root::{resolve_state_root, token_deny_paths};
 use crate::plan_session::attachments::session_files;
 use crate::planning::runtime::DRAFTS_DIR;
@@ -37,7 +38,8 @@ pub struct ReadDenies {
 ///
 /// Sessions deny the mandatory credential paths and the canonical parent of
 /// `runtime_dir`, following any `LOOM_HOME` redirect. They also deny
-/// `<home>/.loom/plan` when it differs and the token files and terminal history
+/// `<home>/.loom/plan` when it differs, the agy roots (`<home>/.loom/agy` and the one beside the
+/// planning root) and the token files and terminal history
 /// under the project state root when it resolves.
 ///
 /// A path that is not valid UTF-8 is refused: the planning root, the home root and the state
@@ -58,6 +60,16 @@ pub fn read_denies(
     denied.push(text(&planning_root)?);
     if home_root != planning_root {
         denied.push(text(&home_root)?);
+    }
+    // The agy tree (login, run token copies, leases) sits beside the planning root: the default
+    // root under the home, and the effective root when `LOOM_HOME` moves the loom user directory.
+    let home_agy = resolve_agy_root(&home.join(".loom").join("agy"));
+    denied.push(text(&home_agy)?);
+    if let Some(user_dir) = planning_root.parent() {
+        let agy_root = resolve_agy_root(&user_dir.join("agy"));
+        if agy_root != home_agy {
+            denied.push(text(&agy_root)?);
+        }
     }
     if let Some(state_root) = resolve_state_root(root) {
         denied.extend(token_deny_paths(&text(&state_root)?));

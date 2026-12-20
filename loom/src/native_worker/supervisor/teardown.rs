@@ -25,7 +25,7 @@ pub(crate) fn stop_process(process: &mut OwnedProcess) {
 /// Stops the recorded boundary whose input the caller closed and proves it
 /// stopped. Linux: [`stop_process`], then the namespace scan. macOS:
 /// [`retire_mac`].
-pub(super) fn retire_recorded(
+pub(crate) fn retire_recorded(
     process: &mut OwnedProcess,
     identity: &BoundaryIdentity,
 ) -> Quiescence {
@@ -89,7 +89,7 @@ pub(super) fn settle_unrecorded(
 /// when that proves the namespace empty, otherwise it stays for the sweep.
 /// macOS: [`retire_mac`] with the identity the launch reported (Codex never
 /// started: the bridge was not activated).
-fn stop_unrecorded(mut boundary: SpawnedBoundary) -> Quiescence {
+pub(crate) fn stop_unrecorded(mut boundary: SpawnedBoundary) -> Quiescence {
     #[cfg(target_os = "macos")]
     let mac = boundary.mac_identity().cloned();
     // Closing the input first lets the app-server exit on EOF instead of

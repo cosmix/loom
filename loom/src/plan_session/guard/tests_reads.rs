@@ -338,3 +338,44 @@ fn non_utf8_state_root_denies_reads() -> Result<()> {
     assert_denied(f.read(work.join("admin.token")));
     Ok(())
 }
+
+/// A valid invocation id, as the run directories under `agy/runs` and `agy/leases` are named.
+const RUN_ID: &str = "inv-0123456789abcdef0123456789abcdef";
+const AGY_TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+
+#[test]
+fn agy_login_and_sibling_runs_are_read_denied_for_every_kind() -> Result<()> {
+    for kind in kinds() {
+        let f = Fixture::new(kind)?;
+        let login = f.home.join(".loom/agy/home").join(AGY_TOKEN);
+        let run = f
+            .runtime
+            .planning_root
+            .parent()
+            .unwrap()
+            .join("agy/runs")
+            .join(RUN_ID)
+            .join(AGY_TOKEN);
+        let config = f.home.join(".loom/config.toml");
+        for path in [&login, &run, &config] {
+            put(path)?;
+        }
+        assert_denied(f.read(&login));
+        assert_denied(f.read(&run));
+        assert_denied(f.search("Grep", &f.home.join(".loom/agy")));
+        assert_eq!(f.read(&config), None);
+    }
+    Ok(())
+}
+
+#[test]
+fn write_session_sandbox_creates_the_agy_roots() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new(SessionKind::Authoring)?;
+    let agy = f.home.join(".loom/agy");
+    assert_eq!(fs::metadata(&agy)?.permissions().mode() & 0o777, 0o700);
+
+    let f = Fixture::with_home(SessionKind::Authoring, "other-loomhome")?;
+    assert!(!f.home.join(".loom").exists());
+    Ok(())
+}

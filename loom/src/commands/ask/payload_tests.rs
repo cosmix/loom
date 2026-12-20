@@ -264,3 +264,21 @@ fn a_backslash_in_the_path_cannot_unescape_the_closing_quote() {
     let header = tagged.lines().next().expect("header");
     assert_eq!(header, r#"<file path="a\\<\/file>">"#);
 }
+
+#[test]
+fn sandbox_denied_covers_agy_roots() {
+    let (_dir, base) = project();
+    let home = base.join("home");
+    let redirect = base.join("redirect");
+    let _redirect = crate::user_config::redirect_user_config(redirect.join("config.toml"));
+    let login = home.join(".loom/agy/home/token");
+    let run = redirect.join("agy/runs/inv-0/token");
+    let config = home.join(".loom/config.toml");
+    for file in [&login, &run, &config] {
+        fs::create_dir_all(file.parent().expect("parent")).expect("create parent");
+        fs::write(file, "x").expect("write fixture");
+    }
+    assert!(is_sandbox_denied(&login, Some(&home)));
+    assert!(is_sandbox_denied(&run, Some(&home)));
+    assert!(!is_sandbox_denied(&config, Some(&home)));
+}

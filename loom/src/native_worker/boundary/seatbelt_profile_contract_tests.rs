@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
-use super::seatbelt_profile::{profile, SeatbeltBoundarySpec};
+use super::seatbelt_profile::{profile, SeatbeltBoundarySpec, SeatbeltHome};
 
 const BRIDGE_PORT: u16 = 43117;
 const PROXY_SOCKET: &str = "/var/folders/zz/loom-contract/T/loom-proxy/proxy.sock";
@@ -33,13 +33,13 @@ enum Sexp {
 /// `bool` is true on the local (bind, inbound) side and false on the remote
 /// (outbound) side.
 #[derive(Debug)]
-enum Target<'a> {
+pub(super) enum Target<'a> {
     File(&'a str),
     Ip(bool, &'a str, u16),
     Unix(bool, &'a str),
 }
 
-struct Rule {
+pub(super) struct Rule {
     allow: bool,
     ops: Vec<String>,
     filters: Vec<Sexp>,
@@ -105,7 +105,7 @@ fn head(list: &[Sexp]) -> Option<&str> {
 
 /// The profile's `allow` and `deny` rules, in order; a rule's several filters
 /// match when any one does.
-fn rules(profile: &str) -> Vec<Rule> {
+pub(super) fn rules(profile: &str) -> Vec<Rule> {
     let rule = |sexp: Sexp| {
         let Sexp::List(items) = sexp else { return None };
         let allow = match head(&items)? {
@@ -156,7 +156,7 @@ fn all(results: impl Iterator<Item = Option<bool>>) -> Option<bool> {
 }
 
 /// Whether Seatbelt would grant `op` on `target` under `rules`.
-fn permits(rules: &[Rule], op: &str, target: &Target) -> bool {
+pub(super) fn permits(rules: &[Rule], op: &str, target: &Target) -> bool {
     let mut allowed = false;
     for rule in rules {
         if !rule.ops.iter().any(|own| covers(own, op)) {
@@ -287,11 +287,12 @@ fn fixture() -> (tempfile::TempDir, PathBuf, SeatbeltBoundarySpec) {
         protected: PROTECTED.iter().map(|name| worktree.join(name)).collect(),
         worktree,
         tmp: root.join("tmp"),
-        codex_home,
+        home: SeatbeltHome::Codex(codex_home),
         read_roots: vec![root.join("toolchain")],
         hidden: Vec::new(),
         proxy_socket: PathBuf::from(PROXY_SOCKET),
         bridge_port: BRIDGE_PORT,
+        worktree_writable: true,
     };
     (dir, root, spec)
 }
@@ -321,12 +322,13 @@ fn denied_writes(spec: &SeatbeltBoundarySpec, root: &Path) -> Vec<PathBuf> {
         "rules",
         "agents",
     ];
+    let codex_home = root.join("codex-home");
     for name in fixed {
-        let entry = spec.codex_home.join(name);
+        let entry = codex_home.join(name);
         denied.extend([entry.join("x"), entry.join("x/y.rules"), entry]);
     }
     denied.extend([
-        spec.codex_home.clone(),
+        codex_home.clone(),
         spec.worktree.clone(),
         root.join("x"),
         root.join("worktree-extra/x"),
@@ -357,19 +359,20 @@ fn writes_reach_only_the_worktree_tmp_and_private_codex_home() {
         default_denied(&rules),
         "the profile denies by default:\n{text}"
     );
+    let codex_home = root.join("codex-home");
     let allowed = [
         spec.worktree.join("x"),
         spec.worktree.join("src/x"),
         spec.tmp.join("x"),
-        spec.codex_home.join("sessions/x"),
-        spec.codex_home.join("sessions/2026/11/x"),
-        spec.codex_home.join("state_5.sqlite"),
-        spec.codex_home.join("state_5.sqlite-wal"),
-        spec.codex_home.join("state_5.sqlite-shm"),
-        spec.codex_home.join("tmp/arg0-macos/x"),
-        spec.codex_home.join("skills/.system/x/SKILL.md"),
-        spec.codex_home.join(".envrc"),
-        spec.codex_home.join("rules_cache"),
+        codex_home.join("sessions/x"),
+        codex_home.join("sessions/2026/11/x"),
+        codex_home.join("state_5.sqlite"),
+        codex_home.join("state_5.sqlite-wal"),
+        codex_home.join("state_5.sqlite-shm"),
+        codex_home.join("tmp/arg0-macos/x"),
+        codex_home.join("skills/.system/x/SKILL.md"),
+        codex_home.join(".envrc"),
+        codex_home.join("rules_cache"),
     ];
     for path in &allowed {
         for op in WRITES {

@@ -1,42 +1,40 @@
-//! The private invocation root of a macOS boundary,
-//! `<stage cache>/native/<invocation>`: its temp directory and the Codex home
-//! copy the worker runs with. Every ancestor of the trusted base (the stage
-//! cache root, or the `native` directory on removal) is checked by `lstat`:
-//! a real directory owned by root or this user and not writable by others
-//! unless sticky. Only the base itself is opened (`O_NOFOLLOW`, then matched
-//! by device and inode against the check), because a sandbox may grant only
-//! metadata on the ancestors. Below the base every step is an `openat`,
-//! `mkdirat` or `unlinkat` that never follows a link, so a link planted in
-//! the stage cache (which the stage's host jobs may write) cannot redirect
-//! creation, copying or removal into another directory.
-//!
-//! Accepted risk: an ancestor owned by root or this user could be renamed or
-//! replaced between its check and the open of the base. Only root or this
-//! user can do that, and both already control everything the root holds.
-//! Revisit if a base is ever placed under a directory a third party owns.
+//! The private root of a macOS boundary and its reclaim. A Codex launch runs
+//! in `<stage cache>/native/<invocation>`: its temp directory and the Codex
+//! home copy the worker runs with. An agy launch runs in its run directory
+//! `<loom user dir>/agy/runs/<invocation>`, which `crate::agy::home` creates;
+//! this module only removes it after a proven release. The base of every
+//! step (the stage cache root, or the directory holding the root on removal)
+//! is reached through `private_fs::walk`, and below it every step is an
+//! `openat`, `mkdirat` or `unlinkat` that never follows a link, so a link
+//! planted in the stage cache (which the stage's host jobs may write) or in
+//! a run directory (which its worker may write) cannot redirect creation,
+//! copying or removal into another directory.
 use std::ffi::OsStr;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::path::Path;
 #[cfg(any(target_os = "macos", test))]
-use std::io::{Read, Write};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 
 #[cfg(any(target_os = "macos", test))]
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use nix::errno::Errno;
-#[cfg(any(target_os = "macos", test))]
-use nix::fcntl::openat;
-use nix::fcntl::{AtFlags, OFlag};
-#[cfg(any(target_os = "macos", test))]
-use nix::sys::stat::mkdirat;
-use nix::sys::stat::{fchmod, fstat, fstatat, lstat, Mode, SFlag};
+use nix::fcntl::AtFlags;
+use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
 use nix::unistd::{unlinkat, UnlinkatFlags};
 
+use super::private_fs::walk;
+#[cfg(any(target_os = "macos", test))]
+use super::private_fs::{copy_private, owned_dir};
 use super::Quiescence;
 use crate::fs::no_follow_tree::{entries, kind, open_directory};
 use crate::native_worker::model::MacIdentity;
 
-/// The stage cache directory holding every invocation root.
+/// The stage cache directory holding every Codex invocation root.
 pub(crate) const NATIVE_DIR: &str = "native";
+/// The directory holding every agy run root, and the agy root above it
+/// (`crate::agy::home` lays them out as `<agy root>/runs/<invocation>`).
+const AGY_RUNS_DIR: &str = "runs";
+const AGY_ROOT_DIR: &str = "agy";
 /// The private temp directory below an invocation root.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) const TMP_DIR: &str = "tmp";
@@ -101,13 +99,14 @@ pub(crate) fn create(
     })
 }
 
-/// Removes the invocation root `root` and everything in it. Refuses unless
-/// the last two components of `root` are `native` and `invocation`; never
+/// Removes the private root `root` and everything in it. Refuses unless
+/// `root` is a Codex or an agy root of `invocation` ([`root_kind`]); never
 /// follows a symlink (a link is unlinked, never descended into) and never
 /// crosses onto another device. Already gone is success; an error leaves the
 /// rest for a retry.
 pub(crate) fn remove(root: &Path, invocation: &str) -> std::io::Result<()> {
-    let parent = match walk(invocation_parent(root, invocation)?) {
+    let (parent, _) = root_kind(root, invocation)?;
+    let parent = match walk(parent) {
         Ok(parent) => parent,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
@@ -119,10 +118,22 @@ pub(crate) fn remove(root: &Path, invocation: &str) -> std::io::Result<()> {
     }
 }
 
-/// The `native` directory holding the invocation root `root`, or why
+/// Which launch a private root served.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RootKind {
+    /// `<stage cache>/native/<invocation>`, holding a Codex home copy.
+    Codex,
+    /// `<agy root>/runs/<invocation>`, an agy run directory.
+    Agy,
+}
+
+/// The directory holding the private root `root` and its kind, or why
 /// [`remove`] refuses `root`: `invocation` must be an invocation id and `root`
-/// the absolute `.../native/<invocation>`.
-fn invocation_parent<'a>(root: &'a Path, invocation: &str) -> std::io::Result<&'a Path> {
+/// the absolute `.../native/<invocation>` or `.../agy/runs/<invocation>`.
+pub(super) fn root_kind<'a>(
+    root: &'a Path,
+    invocation: &str,
+) -> std::io::Result<(&'a Path, RootKind)> {
     let refused = |why: &str| {
         let detail = format!("refusing to remove {}: {why}", root.display());
         std::io::Error::new(std::io::ErrorKind::InvalidInput, detail)
@@ -130,19 +141,28 @@ fn invocation_parent<'a>(root: &'a Path, invocation: &str) -> std::io::Result<&'
     if crate::native_worker::ids::validate_invocation_id(invocation).is_err() {
         return Err(refused("not an invocation id"));
     }
+    let not_a_root = || refused("not a native/<invocation> or agy/runs/<invocation> root");
     let parent = root.parent().filter(|_| root.is_absolute());
-    let named = root.file_name() == Some(OsStr::new(invocation))
-        && parent.and_then(Path::file_name) == Some(OsStr::new(NATIVE_DIR));
-    parent
-        .filter(|_| named)
-        .ok_or_else(|| refused("not a native/<invocation> root"))
+    let Some(parent) = parent.filter(|_| root.file_name() == Some(OsStr::new(invocation))) else {
+        return Err(not_a_root());
+    };
+    let named = |path: &Path, name: &str| path.file_name() == Some(OsStr::new(name));
+    if named(parent, NATIVE_DIR) {
+        return Ok((parent, RootKind::Codex));
+    }
+    let agy = parent.parent().is_some_and(|agy| named(agy, AGY_ROOT_DIR));
+    if named(parent, AGY_RUNS_DIR) && agy {
+        return Ok((parent, RootKind::Agy));
+    }
+    Err(not_a_root())
 }
 
-/// After `Released`, moves the Codex rollouts of the private invocation root
-/// `mac` names into the host Codex sessions tree (`rollouts`), then removes
-/// the root (a no-op without a macOS identity or when it is already gone);
-/// any other verdict keeps it. `Err` names a failed move or removal after a
-/// proven release: the caller keeps the record unreleased
+/// After `Released`, removes the private root `mac` names (a no-op without
+/// a macOS identity or when it is already gone); any other verdict keeps it.
+/// A Codex root's rollouts are first moved into the host Codex sessions tree
+/// (`rollouts`); an agy run root is removed without reading anything in it,
+/// so nothing its worker wrote reaches a host tree. `Err` names a failed move
+/// or removal after a proven release: the caller keeps the record unreleased
 /// (`Quiescence::Unverified` with this text) and the root with every rollout
 /// not yet moved, so a later recovery pass or operator release retries.
 pub(crate) fn reclaim(
@@ -171,131 +191,20 @@ pub(crate) fn reclaim_into(
         )
     };
     // A root `remove` refuses is never read either.
-    invocation_parent(&mac.scratch_root, &mac.invocation).map_err(removal_failed)?;
-    rollouts::move_rollouts(&mac.scratch_root, host_sessions).map_err(|error| {
-        format!(
-            "no process of the boundary is left, but the Codex rollouts in its private \
-             root {} could not be moved to the host sessions tree ({error}); the root is \
-             kept and a release retries the move",
-            mac.scratch_root.display()
-        )
-    })?;
+    let (_, kind) = root_kind(&mac.scratch_root, &mac.invocation).map_err(removal_failed)?;
+    if kind == RootKind::Codex {
+        rollouts::move_rollouts(&mac.scratch_root, host_sessions).map_err(|error| {
+            format!(
+                "no process of the boundary is left, but the Codex rollouts in its private \
+                 root {} could not be moved to the host sessions tree ({error}); the root is \
+                 kept and a release retries the move",
+                mac.scratch_root.display()
+            )
+        })?;
+    }
     remove(&mac.scratch_root, &mac.invocation)
         .map(|()| Quiescence::Released)
         .map_err(removal_failed)
-}
-
-/// Opens the absolute, normalized directory `path` after proving every
-/// prefix of it, `/` included, a trusted directory by `lstat` alone (see
-/// `trusted_directory`): ancestors above the stage cache are often readable
-/// only as metadata under a sandbox, so only `path` itself is opened, with
-/// `O_NOFOLLOW`, and the opened directory must be the one last checked.
-fn walk(path: &Path) -> std::io::Result<OwnedFd> {
-    let invalid = || {
-        let detail = format!("{} is not an absolute normalized path", path.display());
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, detail)
-    };
-    let mut components = path.components();
-    if components.next() != Some(Component::RootDir) {
-        return Err(invalid());
-    }
-    let mut prefix = PathBuf::from("/");
-    let mut checked = trusted_directory(&prefix)?;
-    for component in components {
-        let Component::Normal(name) = component else {
-            return Err(invalid());
-        };
-        prefix.push(name);
-        checked = trusted_directory(&prefix)?;
-    }
-    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let directory = nix::fcntl::open(path, flags, Mode::empty())?;
-    let opened = fstat(&directory)?;
-    if (opened.st_dev, opened.st_ino) != (checked.st_dev, checked.st_ino) {
-        let detail = format!("{} changed while it was opened", path.display());
-        return Err(std::io::Error::other(detail));
-    }
-    Ok(directory)
-}
-
-/// `lstat`s `path` and requires a real directory (never a symlink) owned by
-/// root or this user that no other user can rename entries in: neither group
-/// nor world writable unless sticky.
-fn trusted_directory(path: &Path) -> std::io::Result<libc::stat> {
-    let status = lstat(path)?;
-    let refused = |why: &str| {
-        let detail = format!("{} {why}", path.display());
-        std::io::Error::new(std::io::ErrorKind::PermissionDenied, detail)
-    };
-    match kind(status.st_mode) {
-        SFlag::S_IFDIR => {}
-        SFlag::S_IFLNK => return Err(refused("is a symlink; the walk never follows one")),
-        _ => return Err(refused("is not a directory")),
-    }
-    // SAFETY: `geteuid` has no preconditions and cannot fail.
-    let user = unsafe { libc::geteuid() };
-    if status.st_uid != 0 && status.st_uid != user {
-        return Err(refused("is owned by another user"));
-    }
-    let sticky = status.st_mode & libc::S_ISVTX != 0;
-    if status.st_mode & 0o022 != 0 && !sticky {
-        return Err(refused("is writable by other users"));
-    }
-    Ok(status)
-}
-
-/// Creates `name` under `parent` (0700) and opens it without following a
-/// link, requiring this user to own it and closing it to others. With
-/// `exclusive`, an existing entry is refused.
-#[cfg(any(target_os = "macos", test))]
-fn owned_dir(parent: BorrowedFd<'_>, name: &str, exclusive: bool) -> Result<OwnedFd> {
-    match mkdirat(parent, name, Mode::S_IRWXU) {
-        Ok(()) => {}
-        Err(Errno::EEXIST) if !exclusive => {}
-        Err(Errno::EEXIST) => bail!("{name} already exists"),
-        Err(error) => return Err(error).with_context(|| format!("create {name}")),
-    }
-    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let directory = openat(parent, name, flags, Mode::empty())
-        .with_context(|| format!("{name} must be a directory, not a symlink"))?;
-    let status = fstat(&directory)?;
-    // SAFETY: `geteuid` has no preconditions and cannot fail.
-    let user = unsafe { libc::geteuid() };
-    anyhow::ensure!(status.st_uid == user, "{name} is not owned by this user");
-    if status.st_mode & 0o777 != 0o700 {
-        fchmod(&directory, Mode::S_IRWXU).with_context(|| format!("close {name}"))?;
-    }
-    Ok(directory)
-}
-
-/// Copies the regular file `name` of `source_dir`, when present, into
-/// `target` as a new 0600 file. A symlink or a non-regular entry is refused.
-#[cfg(any(target_os = "macos", test))]
-fn copy_private(source_dir: &Path, name: &str, target: BorrowedFd<'_>) -> Result<()> {
-    let source = source_dir.join(name);
-    let read = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
-    let file = match nix::fcntl::open(&source, read, Mode::empty()) {
-        Ok(file) => file,
-        Err(Errno::ENOENT) => return Ok(()),
-        Err(Errno::ELOOP) => bail!("{} is a symlink; the boundary refuses it", source.display()),
-        Err(error) => return Err(error).with_context(|| format!("open {}", source.display())),
-    };
-    if kind(fstat(&file)?.st_mode) != SFlag::S_IFREG {
-        bail!("{} is not a regular file", source.display());
-    }
-    let write = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW;
-    let copy = openat(
-        target,
-        name,
-        write | OFlag::O_CLOEXEC,
-        Mode::S_IRUSR | Mode::S_IWUSR,
-    )
-    .with_context(|| format!("create the private {name}"))?;
-    fchmod(&copy, Mode::S_IRUSR | Mode::S_IWUSR)?;
-    let mut contents = Vec::new();
-    std::fs::File::from(file).read_to_end(&mut contents)?;
-    std::fs::File::from(copy).write_all(&contents)?;
-    Ok(())
 }
 
 /// Removes `name` under `parent` without following it; a directory with its
@@ -330,3 +239,7 @@ fn remove_entry(
     }
     unlinkat(parent, name, UnlinkatFlags::RemoveDir)
 }
+
+#[cfg(test)]
+#[path = "private_root_agy_tests.rs"]
+mod agy_tests;

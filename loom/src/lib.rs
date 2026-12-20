@@ -2,6 +2,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod agent_state;
+pub mod agy;
 pub mod assets;
 pub mod claude;
 pub mod cli;

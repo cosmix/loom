@@ -108,6 +108,14 @@ impl LaunchHost {
 
     /// The session's settings capsule, written from this host's resolved facts.
     pub(super) fn write_capsule(&self, launch: &CapsuleLaunch<'_>) -> Result<String> {
+        // The OS sandbox denies only paths that exist when the session starts, so the agy roots
+        // are created first; a failure never blocks the session.
+        if let Err(error) = crate::agy::home::ensure_agy_roots(
+            dirs::home_dir().as_deref(),
+            crate::user_config::loom_user_dir().ok().as_deref(),
+        ) {
+            tracing::warn!(%error, "could not create the agy roots that sessions deny");
+        }
         write_session_capsule(&CapsuleRequest {
             kind: launch.kind,
             session_id: launch.session_id,

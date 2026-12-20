@@ -29,7 +29,11 @@ fn config() -> MergedSandboxConfig {
 /// entries never reach the OS sandbox, where they resolve too broadly.
 #[test]
 fn adds_mandatory_credentials_and_filters_parent_traversal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(tmp.join("config.toml"));
     let paths = deny_read_patterns(&config());
+    let redirected_agy = format!("/{}/agy", tmp.display());
     assert_eq!(
         paths,
         [
@@ -48,8 +52,44 @@ fn adds_mandatory_credentials_and_filters_parent_traversal() {
             "~/.cargo/credentials.toml",
             "~/.cargo/credentials",
             "~/.codex/auth.json",
+            "~/.loom/agy",
+            redirected_agy.as_str(),
         ]
     );
+}
+
+#[test]
+fn agy_root_denies_cover_default_and_redirected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let home = tmp.join("home");
+    let default_dir = home.join(".loom");
+    let redirected = tmp.join("redirect");
+    std::fs::create_dir_all(&default_dir).unwrap();
+    std::fs::create_dir_all(&redirected).unwrap();
+    let link = tmp.join("link");
+    std::os::unix::fs::symlink(&default_dir, &link).unwrap();
+    let both = vec![
+        "~/.loom/agy".to_string(),
+        format!("/{}/agy", redirected.display()),
+    ];
+
+    assert_eq!(
+        agy_root_denies(Some(&home), Some(&default_dir)),
+        ["~/.loom/agy"]
+    );
+    assert_eq!(agy_root_denies(Some(&home), Some(&redirected)), both);
+    assert_eq!(agy_root_denies(Some(&home), Some(&link)), ["~/.loom/agy"]);
+    assert_eq!(agy_root_denies(None, Some(&redirected)), both);
+}
+
+#[test]
+fn stage_settings_deny_the_agy_root() {
+    let settings = generate_settings_json(&config());
+    assert!(settings["sandbox"]["filesystem"]["denyRead"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("~/.loom/agy")));
 }
 
 #[test]

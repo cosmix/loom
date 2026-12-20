@@ -17,9 +17,11 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 
 use super::handshake::Control;
-use super::macos_spec::{plan, MacPlan};
-use super::private_root::{self, PrivateRoot};
-use super::{kill_mac, seatbelt_profile, stderr_tail, BoundarySpec, Quiescence, SpawnedBoundary};
+use super::macos_spec::{plan, MacPlan, MacPrivate};
+use super::private_root;
+use super::{
+    kill_mac, seatbelt_profile, stderr_tail, BoundarySpec, HomeKind, Quiescence, SpawnedBoundary,
+};
 use crate::native_worker::model::MacIdentity;
 use crate::native_worker::protocol::wire::SandboxMode;
 use crate::process::{spawn_retrying_text_busy, OwnedProcess};
@@ -28,6 +30,9 @@ use crate::process::{spawn_retrying_text_busy, OwnedProcess};
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 /// How long the bridge may take to confirm it runs inside the profile.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[path = "macos_agy.rs"]
+pub(super) mod agy;
 
 /// The macOS half of a started boundary.
 pub(crate) struct MacLaunch {
@@ -46,7 +51,8 @@ impl MacLaunch {
 
 /// A macOS spawn that failed after the bridge was started, and whose cleanup
 /// did not prove every process of its session gone: the caller must not
-/// record ownership as released, and the private root stays on disk.
+/// record ownership as released, and the private root (a Codex invocation
+/// root or an agy run directory) stays on disk.
 #[derive(Debug)]
 pub(crate) struct MacStartedThenFailed(String);
 
@@ -65,7 +71,7 @@ impl std::error::Error for MacStartedThenFailed {}
 impl SpawnedBoundary {
     /// Closes the control channel and the bridge's input, then stops the
     /// boundary's session (`kill_mac`), reaps the leader and, once release
-    /// is proven, removes the private invocation root.
+    /// is proven, removes the private root (`private_root::reclaim`).
     pub(crate) fn retire(self) -> Quiescence {
         let SpawnedBoundary {
             process,
@@ -95,7 +101,7 @@ fn retire_parts(mac: MacLaunch, mut process: OwnedProcess) -> Quiescence {
     private_root::reclaim(Some(&identity), quiescence).unwrap_or_else(Quiescence::Unverified)
 }
 
-/// The production macOS launch with `args` handed to `spec.codex_program`.
+/// The production macOS launch with `args` handed to `spec.launch.program`.
 /// Every failure after the bridge may exist goes through [`retire_parts`];
 /// one whose release is not proven is a [`MacStartedThenFailed`], keeping
 /// the private root.
@@ -115,29 +121,43 @@ pub(crate) fn spawn_with_host(
         .map_err(|error| anyhow!("invalid invocation id {:?}: {error}", spec.invocation))?;
     anyhow::ensure!(
         Path::new(SANDBOX_EXEC).is_file(),
-        "native Codex workers on macOS need {SANDBOX_EXEC}"
+        "native workers on macOS need {SANDBOX_EXEC}"
     );
     let boot_id = crate::process::boot_id::os_boot_id()?;
-    let cache = spec
-        .stage_cache
-        .as_ref()
-        .context("the macOS boundary needs the stage cache for its private root")?;
-    let cache_root = cache.ensure()?;
-    let private = private_root::create(&cache_root, &spec.invocation, &spec.codex_home)?;
+    let private = match &spec.launch.home {
+        HomeKind::Codex { codex_home } => codex_private(spec, codex_home)?,
+        HomeKind::Agy { run_dir } => agy::agy_private(spec, run_dir)?,
+    };
     let prepared = prepare(spec, &private, host).and_then(|prepared| {
         let child = spawn_bridge(&prepared, spec, args)?;
         Ok((prepared, child))
     });
     match prepared {
-        Ok((prepared, child)) => started(prepared, child, private, spec, boot_id),
+        Ok((prepared, child)) => {
+            let scratch_root = private.root().to_path_buf();
+            started(prepared, child, scratch_root, spec, boot_id)
+        }
         Err(error) => {
             // No process was started: nothing can hold the private root.
-            if let Err(cleanup) = private_root::remove(&private.root, &spec.invocation) {
-                tracing::warn!(error = %cleanup, "cannot remove an unused private root");
-            }
+            private.discard(&spec.invocation);
             Err(error)
         }
     }
+}
+
+/// The private invocation root of a Codex launch, created below the stage
+/// cache with the auth files and `AGENTS.md` of `codex_home` copied in.
+fn codex_private(spec: &BoundarySpec, codex_home: &Path) -> Result<MacPrivate> {
+    let cache = spec
+        .stage_cache
+        .as_ref()
+        .context("the macOS boundary needs the stage cache for its private root")?;
+    let cache_root = cache.ensure()?;
+    let root = private_root::create(&cache_root, &spec.invocation, codex_home)?;
+    Ok(MacPrivate::Codex {
+        root,
+        codex_home: codex_home.to_path_buf(),
+    })
 }
 
 /// What the bridge is started with: the held listener, the profile and plan,
@@ -152,7 +172,7 @@ struct Prepared {
 
 fn prepare(
     spec: &BoundarySpec,
-    private: &PrivateRoot,
+    private: &MacPrivate,
     host: &[(OsString, OsString)],
 ) -> Result<Prepared> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
@@ -190,7 +210,7 @@ fn spawn_bridge(
     command.arg(&spec.proxy_socket);
     command.arg("--listener-fd").arg(listener.to_string());
     command.arg("--control-fd").arg(control.to_string());
-    command.arg("--").arg(&plan.codex).args(args);
+    command.arg("--").arg(&plan.program).args(args);
     command
         .env_clear()
         .envs(plan.env.iter().map(|(k, v)| (k, v)))
@@ -222,12 +242,13 @@ fn new_session_inheriting(command: &mut Command, inherited: [RawFd; 2]) {
     }
 }
 
-/// Records the identity right after the leader exists, then waits a bounded
-/// time for the bridge to confirm its profile.
+/// Records the identity right after the leader exists, naming the private
+/// root `scratch_root` reclaimed after release, then waits a bounded time
+/// for the bridge to confirm its profile.
 fn started(
     prepared: Prepared,
     mut child: std::process::Child,
-    private: PrivateRoot,
+    scratch_root: std::path::PathBuf,
     spec: &BoundarySpec,
     boot_id: String,
 ) -> Result<SpawnedBoundary> {
@@ -241,7 +262,7 @@ fn started(
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let mut process = OwnedProcess::new(child);
     let pid = process.child().id();
-    let identity = identify(pid, spec, boot_id, private.root).inspect_err(|_| {
+    let identity = identify(pid, spec, boot_id, scratch_root).inspect_err(|_| {
         process.retire();
     })?;
     let mut mac = MacLaunch {

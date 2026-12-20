@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use crate::validation::clap_id_validator;
 use clap::{Parser, Subcommand};
 
+pub use super::types_agy::AgyCommands;
 pub use super::types_config::ConfigArgs;
 pub use super::types_docs::DocsCommands;
 use super::types_help::{help_template, VERSION_STRING};
@@ -80,6 +81,12 @@ pub enum Commands {
     Docs {
         #[command(subcommand)]
         command: DocsCommands,
+    },
+
+    /// Sign agy in for loom and show its status
+    Agy {
+        #[command(subcommand)]
+        command: AgyCommands,
     },
 
     /// Show the execution graph

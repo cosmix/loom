@@ -11,32 +11,92 @@
 //! there hidden and each `package.json` there readable, the host Cargo home's
 //! state files readable and its config hidden, the per-user Git files
 //! readable); after those come the protected-path write denies, the
-//! hidden-path denies and, last, the read-only re-allows of the map stores
-//! below a hidden path.
+//! hidden-path denies and the read-only re-allows of the map stores below a
+//! hidden path. An agy profile ends with its denied paths (the operator's agy
+//! state, the login home, every other run and every lease), then re-allows
+//! its own run directory below them.
 //! Every path rule names each spelling a process may use (`spellings`).
 //! The profile renders on every host, so its contracts run on Linux too.
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::Result;
 
 use super::seatbelt_host_files::toolchain_file_rules;
 pub use super::seatbelt_host_files::HostFiles;
-use crate::os_confine::roots::overlaps;
 use crate::os_confine::seatbelt::{quote, rule, spellings, with_targets};
+
+#[path = "seatbelt_validate.rs"]
+mod validate;
+
+#[cfg(test)]
+#[path = "seatbelt_agy_tests.rs"]
+mod agy_tests;
+
+/// The provider home of one macOS boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeatbeltHome {
+    /// The canonical private Codex home: readable and writable below it,
+    /// less the auth files and the configuration and instructions in it.
+    Codex(PathBuf),
+    /// The canonical agy run directory (the boundary's `HOME`, holding
+    /// agy's state directory `.gemini` and the temp directory): readable and
+    /// writable below it, its node read-only. Every `denied` path (and its
+    /// target) is neither readable nor writable, even below a read root,
+    /// except the run directory itself.
+    Agy {
+        run_dir: PathBuf,
+        denied: Vec<PathBuf>,
+    },
+}
+
+impl SeatbeltHome {
+    /// The home directory: the Codex home or the run directory.
+    fn root(&self) -> &PathBuf {
+        match self {
+            SeatbeltHome::Codex(codex_home) => codex_home,
+            SeatbeltHome::Agy { run_dir, .. } => run_dir,
+        }
+    }
+}
+
+/// The [`SeatbeltHome::Agy`] of the agy run directory `run_dir`: denied are
+/// the operator's agy state `$HOME/.gemini` and `$HOME/.config/antigravity`
+/// (when `host_home` is known) and the whole `agy_root`, which holds the
+/// login home, every run directory and every lease. The run directory lies
+/// below `agy_root` and is re-allowed after the denies. Compiled on every
+/// host so the profile contracts render an agy home on Linux; its only
+/// production caller is the macOS launch.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn agy_seatbelt_home(
+    run_dir: &Path,
+    host_home: Option<&Path>,
+    agy_root: &Path,
+) -> SeatbeltHome {
+    let mut denied: Vec<PathBuf> = host_home
+        .map(|home| [home.join(".gemini"), home.join(".config/antigravity")])
+        .into_iter()
+        .flatten()
+        .collect();
+    denied.push(agy_root.to_path_buf());
+    SeatbeltHome::Agy {
+        run_dir: run_dir.to_path_buf(),
+        denied,
+    }
+}
 
 /// What one macOS boundary may reach. Every root is an absolute path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatbeltBoundarySpec {
-    /// The canonical worktree: readable and writable below it, less
-    /// `protected`. The root node's own metadata is read-only, so `touch`,
-    /// `chmod` or `xattr` on it, `rsync -a` into it and `tar -x` of a `./`
-    /// entry fail.
+    /// The canonical worktree: readable, and with `worktree_writable`
+    /// writable below it, less `protected`. The root node's own metadata is
+    /// read-only, so `touch`, `chmod` or `xattr` on it, `rsync -a` into it
+    /// and `tar -x` of a `./` entry fail.
     pub worktree: PathBuf,
     /// The canonical private temp directory (`TMPDIR`): readable, writable.
+    /// An agy one lies below the run directory.
     pub tmp: PathBuf,
-    /// The canonical private Codex home: readable and writable below it,
-    /// less the auth files and the configuration and instructions in it.
-    pub codex_home: PathBuf,
+    /// The provider home.
+    pub home: SeatbeltHome,
     /// Read-only roots: installation and toolchain directories, the loom and
     /// codex binaries or the codex release, and Git metadata.
     pub read_roots: Vec<PathBuf>,
@@ -50,6 +110,9 @@ pub struct SeatbeltBoundarySpec {
     pub proxy_socket: PathBuf,
     /// The bridge's prebound loopback port: the only IP endpoint reachable.
     pub bridge_port: u16,
+    /// Whether the worktree is writable; without, it stays readable and no
+    /// write rule names it.
+    pub worktree_writable: bool,
 }
 
 /// dyld opens the root directory while discovering the system Cryptex cache,
@@ -90,7 +153,7 @@ pub(super) const MACH_SERVICES: [&str; 9] = [
 ];
 
 /// The Codex home directory holding the rollouts reclaimed after a release.
-const SESSIONS: &str = "sessions";
+pub(super) const SESSIONS: &str = "sessions";
 
 /// Entries of the private Codex home that stay read-only although the home
 /// is writable, besides the copied auth files: the global instructions
@@ -121,9 +184,10 @@ pub fn profile(spec: &SeatbeltBoundarySpec) -> Result<String> {
 /// toolchain files of `host` reachable. Refuses a non-canonical or symlinked
 /// writable root, overlapping writable roots, a protected or hidden path that
 /// contains a writable root, a proxy socket below a writable root and any
-/// path holding a control character.
+/// path holding a control character; for an agy home also what
+/// [`SeatbeltHome::Agy`] needs (`validate`).
 pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<String> {
-    validate(spec)?;
+    validate::validate(spec)?;
     let mut rules = String::from(BASE_RULES);
     rules.push_str(PROCESS_RULES);
     let services: Vec<String> = MACH_SERVICES
@@ -132,7 +196,7 @@ pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<Str
         .collect();
     rules.push_str(&format!("(allow mach-lookup {})", services.concat()));
     rules.push_str(&network_rules(spec)?);
-    let readable: Vec<&PathBuf> = [&spec.worktree, &spec.tmp, &spec.codex_home]
+    let readable: Vec<&PathBuf> = [&spec.worktree, &spec.tmp, spec.home.root()]
         .into_iter()
         .chain(&spec.read_roots)
         .collect();
@@ -155,33 +219,71 @@ pub fn profile_with(spec: &SeatbeltBoundarySpec, host: &HostFiles) -> Result<Str
     rules.push_str(&rule("deny file-read* file-write*", "subpath", &hidden)?);
     let maps = super::mounts::map_store_roots(&spec.worktree);
     rules.push_str(&rule("allow file-read*", "subpath", &maps)?);
+    if let SeatbeltHome::Agy { run_dir, denied } = &spec.home {
+        rules.push_str(&agy_denied_rules(run_dir, denied)?);
+    }
     Ok(rules)
 }
 
-/// Writes below the worktree, the temp directory and the Codex home, less the
-/// fixed entries of the home and the worktree and home nodes themselves.
+/// Last: no read or write reaches a `denied` path, at its own spelling or
+/// its target, so the operator's agy state, the login home, every other run
+/// directory and every lease stay out of reach even below a read root; then
+/// reads and writes below `run_dir` (inside the agy root) are granted again
+/// and its node is read-only again, as [`write_rules`] made it.
+fn agy_denied_rules(run_dir: &Path, denied: &[PathBuf]) -> Result<String> {
+    let run_dir = [run_dir.to_path_buf()];
+    let mut rules = rule(
+        "deny file-read* file-write*",
+        "subpath",
+        &with_targets(denied),
+    )?;
+    rules.push_str(&rule("allow file-read* file-write*", "subpath", &run_dir)?);
+    rules.push_str(&rule("deny file-write*", "literal", &run_dir)?);
+    Ok(rules)
+}
+
+/// Writes below the worktree (with `worktree_writable`), the temp directory
+/// and the Codex home, less the fixed entries of the home and the worktree
+/// and home nodes themselves; for an agy home, below the worktree (with
+/// `worktree_writable`) and the run directory, less both nodes.
 /// Seatbelt checks only a rename's source and destination, so a writable
 /// node could be moved away and replaced by a prepared directory; the literal
 /// deny refuses its rename, removal and mode change while entries below it
 /// are still created. Codex creates its SQLite state databases with their
 /// `-wal`/`-shm` files, `tmp/arg0-macos` (its PATH aliases), `skills/.system`
 /// and other state across its home; the home is private to this invocation
-/// and removed at retire. The kernel matches these paths with the volume's
-/// case rules, so on a case-insensitive volume `CONFIG.TOML` is denied too.
+/// and removed at retire. agy fills `.gemini` below its run directory, which
+/// is private to the run and removed after a proven release. The kernel
+/// matches these paths with the volume's case rules, so on a
+/// case-insensitive volume `CONFIG.TOML` is denied too.
 fn write_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
-    let writable = [
-        spec.worktree.clone(),
-        spec.tmp.clone(),
-        spec.codex_home.clone(),
-    ];
+    let worktree = spec
+        .worktree_writable
+        .then(|| spec.worktree.clone())
+        .into_iter();
+    let (writable, fixed): (Vec<PathBuf>, Vec<PathBuf>) = match &spec.home {
+        SeatbeltHome::Codex(codex_home) => (
+            worktree
+                .clone()
+                .chain([spec.tmp.clone(), codex_home.clone()])
+                .collect(),
+            super::mounts::AUTH_FILES
+                .iter()
+                .chain(&READ_ONLY_HOME_ENTRIES)
+                .map(|name| codex_home.join(name))
+                .collect(),
+        ),
+        SeatbeltHome::Agy { run_dir, .. } => (
+            worktree.clone().chain([run_dir.clone()]).collect(),
+            Vec::new(),
+        ),
+    };
     let mut rules = rule("allow file-write*", "subpath", &writable)?;
-    let fixed: Vec<PathBuf> = super::mounts::AUTH_FILES
-        .iter()
-        .chain(&READ_ONLY_HOME_ENTRIES)
-        .map(|name| spec.codex_home.join(name))
-        .collect();
     rules.push_str(&rule("deny file-write*", "subpath", &fixed)?);
-    let nodes = [spec.codex_home.clone(), spec.worktree.clone()];
+    let nodes: Vec<PathBuf> = [spec.home.root().clone()]
+        .into_iter()
+        .chain(worktree)
+        .collect();
     rules.push_str(&rule("deny file-write*", "literal", &nodes)?);
     Ok(rules)
 }
@@ -217,100 +319,4 @@ fn network_rules(spec: &SeatbeltBoundarySpec) -> Result<String> {
         ));
     }
     Ok(rules)
-}
-
-/// The refusals [`profile_with`] documents.
-fn validate(spec: &SeatbeltBoundarySpec) -> Result<()> {
-    let named = [
-        ("worktree", &spec.worktree),
-        ("temp directory", &spec.tmp),
-        ("Codex home", &spec.codex_home),
-    ];
-    for (what, path) in named {
-        canonical_dir(what, path)?;
-    }
-    let sessions = spec.codex_home.join(SESSIONS);
-    canonical_dir("Codex sessions directory", &sessions)?;
-    let writable = [&spec.worktree, &spec.tmp, &spec.codex_home];
-    for (index, (what, path)) in named.iter().enumerate() {
-        for (other, other_path) in &named[index + 1..] {
-            if overlaps(path, other_path) {
-                bail!(
-                    "the boundary's {what} {} and {other} {} overlap",
-                    path.display(),
-                    other_path.display()
-                );
-            }
-        }
-    }
-    refuse_covering("protected", &spec.protected, &writable)?;
-    refuse_covering("hidden", &spec.hidden, &writable)?;
-    refuse_writable_socket(&spec.proxy_socket, &writable)?;
-    let roots = spec
-        .read_roots
-        .iter()
-        .chain(&spec.protected)
-        .chain(&spec.hidden);
-    for path in roots {
-        anyhow::ensure!(path.is_absolute(), "{} is not absolute", path.display());
-    }
-    Ok(())
-}
-
-/// Refuses a proxy socket that, in any spelling or at its target, lies below
-/// a writable root: the worker could replace it with its own listener.
-fn refuse_writable_socket(socket: &Path, writable: &[&PathBuf]) -> Result<()> {
-    anyhow::ensure!(
-        socket.is_absolute(),
-        "the proxy socket {} is not absolute",
-        socket.display()
-    );
-    let forms = with_targets(&[socket.to_path_buf()]);
-    let spelled = forms.iter().flat_map(|form| spellings(form));
-    for form in spelled {
-        if let Some(root) = writable.iter().find(|root| form.starts_with(root)) {
-            bail!(
-                "the proxy socket {} lies below the writable {}",
-                socket.display(),
-                root.display()
-            );
-        }
-    }
-    Ok(())
-}
-
-/// `path` is an absolute directory reached without a symlink: a writable
-/// root named through a link would let its target change under the rules.
-fn canonical_dir(what: &str, path: &Path) -> Result<()> {
-    let canonical = path
-        .canonicalize()
-        .with_context(|| format!("resolve the boundary's {what} {}", path.display()))?;
-    if canonical != path {
-        bail!(
-            "the boundary's {what} {} is not canonical (it resolves to {}); a symlinked root is refused",
-            path.display(),
-            canonical.display()
-        );
-    }
-    anyhow::ensure!(
-        canonical.is_dir(),
-        "the boundary's {what} {} is not a directory",
-        path.display()
-    );
-    Ok(())
-}
-
-/// Refuses a `kind` path that, at its own spelling or its target, is or
-/// contains a writable root: its deny would take that root away.
-fn refuse_covering(kind: &str, paths: &[PathBuf], writable: &[&PathBuf]) -> Result<()> {
-    for path in with_targets(paths) {
-        if let Some(root) = writable.iter().find(|root| root.starts_with(&path)) {
-            bail!(
-                "the {kind} path {} covers the writable root {}",
-                path.display(),
-                root.display()
-            );
-        }
-    }
-    Ok(())
 }

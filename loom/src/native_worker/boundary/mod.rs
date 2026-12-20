@@ -1,5 +1,6 @@
-//! The boundary around one codex app-server: spawn, qualification probe and
-//! quiescence check.
+//! The boundary around one provider process (a codex app-server, or agy as
+//! `ProviderLaunch` describes it): spawn, qualification probe and quiescence
+//! check. The agy mounts on Linux are listed in `linux_home.rs`.
 //!
 //! Linux: a bubblewrap sandbox with its own pid namespace, no network (only
 //! loopback), a read-only root and an allowlisted environment. The stage
@@ -25,6 +26,7 @@ mod environment;
 pub(crate) mod handshake;
 #[cfg(target_os = "linux")]
 mod launch;
+mod launch_spec;
 #[cfg(target_os = "linux")]
 mod linux;
 pub(crate) mod loom_program;
@@ -33,6 +35,8 @@ mod macos;
 #[cfg(target_os = "macos")]
 mod macos_spec;
 mod mounts;
+#[cfg(unix)]
+pub(crate) mod private_fs;
 pub(crate) mod private_root;
 mod probe;
 mod quiescence;
@@ -42,11 +46,12 @@ pub mod seatbelt_profile;
 #[cfg(target_os = "linux")]
 mod tmpdir;
 
+pub use launch_spec::{HomeKind, PackageKind, ProviderLaunch};
 #[cfg(target_os = "macos")]
 pub(crate) use macos::spawn_with_args;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use macos::spawn_with_host;
-pub use probe::native_backend_qualified;
+pub use probe::{host_boundary_qualified, native_backend_qualified};
 pub(crate) use quiescence::identity_for;
 #[cfg(target_os = "macos")]
 pub(crate) use quiescence::kill_mac;
@@ -67,15 +72,11 @@ pub(crate) const BOUNDARY_TMPDIR: &str = "/tmp/loom-tmp";
 /// What one real boundary runs and exposes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundarySpec {
-    /// Read-write, except `.loom`, `.git` and `.claude` (read-only).
+    /// Read-write unless the launch says otherwise; `.loom`, `.git`,
+    /// `.claude` and the launch's protected entries stay read-only.
     pub worktree: PathBuf,
-    /// Host `~/.codex`. Linux: a private tmpfs inside the boundary, onto
-    /// which only `sessions/`, the auth files and `AGENTS.md` are bound from
-    /// this path. macOS: hidden; the auth files and `AGENTS.md` are copied
-    /// into the private invocation root.
-    pub codex_home: PathBuf,
-    /// Executable path of the native codex binary.
-    pub codex_program: PathBuf,
+    /// The provider process and what of the host it reaches.
+    pub launch: ProviderLaunch,
     /// Host path of the proxy Unix socket.
     pub proxy_socket: PathBuf,
     /// The running loom executable, mounted at `/loom-bin/loom` (Linux).
@@ -90,6 +91,29 @@ pub struct BoundarySpec {
     /// names the private root and the boundary marker after it; Linux
     /// ignores it.
     pub invocation: String,
+}
+
+impl BoundarySpec {
+    /// `codex app-server` from `codex_program` with the host Codex home
+    /// `codex_home` ([`ProviderLaunch::codex`]).
+    pub fn codex(
+        worktree: PathBuf,
+        codex_home: PathBuf,
+        codex_program: PathBuf,
+        proxy_socket: PathBuf,
+        loom_program: PathBuf,
+        stage_cache: Option<crate::stage_cache::StageCache>,
+        invocation: String,
+    ) -> Self {
+        Self {
+            worktree,
+            launch: ProviderLaunch::codex(codex_home, codex_program),
+            proxy_socket,
+            loom_program,
+            stage_cache,
+            invocation,
+        }
+    }
 }
 
 /// A started boundary. The value must stay alive (not be destructured with
@@ -191,7 +215,6 @@ fn stderr_tail(stderr: std::process::ChildStderr) -> String {
 
 /// The arguments the boundary hands the codex program. `multi_agent` is off:
 /// token accounting follows one thread per worker.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) const APP_SERVER_ARGS: [&str; 5] = [
     "app-server",
     "--disable",
@@ -200,13 +223,8 @@ pub(super) const APP_SERVER_ARGS: [&str; 5] = [
     "stdio://",
 ];
 
-/// The macOS launch arguments for `codex app-server`.
-#[cfg(target_os = "macos")]
-fn app_server_args() -> Vec<std::ffi::OsString> {
-    APP_SERVER_ARGS.map(std::ffi::OsString::from).into()
-}
-
-/// Start `codex app-server` behind the loom launcher inside the real boundary.
+/// Start the launch's provider behind the loom launcher inside the real
+/// boundary.
 pub(crate) fn spawn(spec: &BoundarySpec) -> anyhow::Result<SpawnedBoundary> {
     #[cfg(target_os = "linux")]
     {
@@ -216,7 +234,7 @@ pub(crate) fn spawn(spec: &BoundarySpec) -> anyhow::Result<SpawnedBoundary> {
     }
     #[cfg(target_os = "macos")]
     {
-        spawn_with_args(spec, &app_server_args())
+        spawn_with_args(spec, &spec.launch.args)
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -277,6 +295,9 @@ mod tests;
 mod codex_home_tests;
 
 #[cfg(all(test, target_os = "linux"))]
+mod agy_linux_tests;
+
+#[cfg(all(test, target_os = "linux"))]
 mod policy_tests;
 
 #[cfg(all(test, target_os = "linux"))]
@@ -308,3 +329,6 @@ mod probe_contract_tests;
 
 #[cfg(test)]
 mod read_roots_contract_tests;
+
+#[cfg(test)]
+mod agy_contract_tests;
