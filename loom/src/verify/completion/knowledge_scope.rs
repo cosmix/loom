@@ -26,7 +26,7 @@ pub(super) fn knowledge_scope_refusal(
         "stage '{id}' is a {kind} stage, and only knowledge and knowledge-distill stages write \
          knowledge (project rule 12). Its branch changes knowledge file(s): {paths}. This \
          session's sandbox cannot write that directory, so the change came from a worker outside \
-         the sandbox (a native Codex worker) or from before the rule. Have such a worker revert \
+         the sandbox (a native worker) or from before the rule. Have such a worker revert \
          it (`git checkout {target} -- <path>`, or `git rm` for an added file) and commit, then \
          run `loom stage complete {id}` again; if none can, run `loom stage block {id} \
          \"knowledge files changed outside the sandbox: {paths}\"`. Record what you found as a \

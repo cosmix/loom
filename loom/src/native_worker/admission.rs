@@ -10,32 +10,29 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
-use super::ids::{
-    mint_invocation_id, validate_invocation_id, validate_message_id, validate_stage_id,
-    validate_unit_id, IdError,
-};
+use super::ids::{mint_invocation_id, validate_stage_id, validate_unit_id, IdError};
 use super::index::{self, NativeDisposition};
 use super::model::{
-    CancelRequest, ControlMessage, Delivery, NativeManifest, NativeUnitState, Ownership, Phase,
-    Predecessor, MAX_ACTIVE_PER_STAGE, MAX_MESSAGE_BYTES, NATIVE_DEADLINE_SECS,
+    NativeManifest, Ownership, Phase, Predecessor, Provider, MAX_ACTIVE_PER_STAGE,
+    NATIVE_DEADLINE_SECS,
 };
-use super::store::{self, MessageWrite, StoreError};
+use super::store::{self, StoreError};
+use crate::agy::{agy_efforts, AGY_MODELS};
 use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
 use crate::models::stage::Stage;
-use crate::utils::sha256_hex;
 
 #[path = "admission_brief.rs"]
 mod brief;
 #[path = "admission_chain.rs"]
 mod chain;
+#[path = "admission_control.rs"]
+mod control;
 #[cfg(test)]
 #[path = "admission_tests.rs"]
 mod tests;
 
 pub use chain::unit_list;
-
-/// Longest cancel reason accepted, in bytes, after trimming.
-const MAX_CANCEL_REASON_BYTES: usize = 1024;
+pub use control::{accept_cancel, accept_message, CancelRequestIn, MessageRequest};
 
 /// A `start` command as the lead sent it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,27 +42,12 @@ pub struct StartRequest {
     pub brief_sha256: String,
     pub model: String,
     pub effort: String,
-    /// Units (ids without the `codex:` prefix) that must succeed before this one
-    /// starts; empty for an unchained start.
+    /// Selectors (`codex:<unit>` or `agy:<unit>`) of the units that must succeed before
+    /// this one starts; empty for an unchained start.
     pub after: Vec<String>,
-}
-
-/// A `message` command as the lead sent it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MessageRequest {
-    pub unit_id: String,
-    pub invocation_id: String,
-    pub message_id: String,
-    pub delivery: Delivery,
-    pub text: String,
-}
-
-/// A `cancel` command; `invocation_id` is `None` for an operator cancel.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CancelRequestIn {
-    pub unit_id: String,
-    pub invocation_id: Option<String>,
-    pub reason: String,
+    /// The provider the --worker selector named; checked against the unit's manifest
+    /// where the file is written.
+    pub provider: Provider,
 }
 
 /// What a successful `start` did.
@@ -86,9 +68,10 @@ pub fn admit_start(
 ) -> Result<AdmissionOutcome, String> {
     check_request(&stage.id, payload)?;
     chain::check_after_shape(payload)?;
-    check_lane(stage)?;
+    check_lane(stage, payload.provider)?;
     let (workspace_root, brief_bytes) = brief::read_brief(work_dir, stage, payload)?;
     check_not_unverified(work_dir, &stage.id)?;
+    check_unit_provider(work_dir, &stage.id, payload)?;
     if let Some(invocation_id) = check_running_unit(work_dir, &stage.id, payload)? {
         return Ok(AdmissionOutcome::AlreadyAdmitted { invocation_id });
     }
@@ -112,6 +95,7 @@ pub fn admit_start(
         effort: payload.effort.clone(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        provider: payload.provider,
     };
     create_record(work_dir, &manifest, &brief_bytes, &after)?;
     Ok(AdmissionOutcome::Admitted {
@@ -119,34 +103,42 @@ pub fn admit_start(
     })
 }
 
-/// Check 1: the ids, the model and the effort.
+/// Check 1: the ids, the model and the effort, judged by the provider's own lists.
 fn check_request(stage_id: &str, payload: &StartRequest) -> Result<(), String> {
     check_stage_id(stage_id)?;
     check_id("unit", &payload.unit_id, validate_unit_id)?;
-    if !CODEX_MODELS.contains(&payload.model.as_str()) {
+    let (models, efforts): (&[&str], &[&str]) = match payload.provider {
+        Provider::Codex => (CODEX_MODELS, CODEX_EFFORTS),
+        Provider::Agy => (AGY_MODELS, agy_efforts(&payload.model)),
+    };
+    if !models.contains(&payload.model.as_str()) {
         return Err(format!(
             "model '{}' is not one of {}",
             payload.model,
-            CODEX_MODELS.join(", ")
+            models.join(", ")
         ));
     }
-    if !CODEX_EFFORTS.contains(&payload.effort.as_str()) {
+    if !efforts.contains(&payload.effort.as_str()) {
         return Err(format!(
             "effort '{}' is not one of {}",
             payload.effort,
-            CODEX_EFFORTS.join(", ")
+            efforts.join(", ")
         ));
     }
     Ok(())
 }
 
-/// Check 2: the stage licenses the codex lane.
-fn check_lane(stage: &Stage) -> Result<(), String> {
-    if stage.implementers.includes_codex() {
+/// Check 2: the stage licenses the provider's lane.
+fn check_lane(stage: &Stage, provider: Provider) -> Result<(), String> {
+    let licensed = match provider {
+        Provider::Codex => stage.implementers.includes_codex(),
+        Provider::Agy => stage.implementers.includes_agy(),
+    };
+    if licensed {
         Ok(())
     } else {
         Err(format!(
-            "stage '{}' does not license the codex lane",
+            "stage '{}' does not license the {provider} lane",
             stage.id
         ))
     }
@@ -160,6 +152,28 @@ fn check_not_unverified(work_dir: &Path, stage_id: &str) -> Result<(), String> {
             .blocker(stage_id)
             .unwrap_or_else(|| format!("stage '{stage_id}' has an unverified native worker"))),
         NativeDisposition::None | NativeDisposition::Active(_) => Ok(()),
+    }
+}
+
+/// Check 4b: a unit id belongs to one provider per stage, whatever phase its
+/// records are in. A record that cannot be read was already refused by check 4.
+fn check_unit_provider(
+    work_dir: &Path,
+    stage_id: &str,
+    payload: &StartRequest,
+) -> Result<(), String> {
+    let other = index::stage_units(work_dir, stage_id)
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|state| {
+            state.manifest.unit_id == payload.unit_id && state.manifest.provider != payload.provider
+        });
+    match other {
+        Some(state) => Err(format!(
+            "unit '{}' already belongs to provider {} in stage '{stage_id}'; a unit id belongs to one provider",
+            payload.unit_id, state.manifest.provider
+        )),
+        None => Ok(()),
     }
 }
 
@@ -182,6 +196,7 @@ fn check_running_unit(
     if manifest.brief_sha256 == payload.brief_sha256
         && manifest.model == payload.model
         && manifest.effort == payload.effort
+        && manifest.provider == payload.provider
         && chain::same_after(&state, payload)
     {
         return Ok(Some(manifest.invocation_id.clone()));
@@ -204,7 +219,7 @@ fn check_capacity(work_dir: &Path, stage_id: &str) -> Result<(), String> {
         .count();
     if active >= MAX_ACTIVE_PER_STAGE {
         return Err(format!(
-            "stage '{stage_id}' already has {MAX_ACTIVE_PER_STAGE} running native Codex workers; wait for one to finish or cancel one"
+            "stage '{stage_id}' already has {MAX_ACTIVE_PER_STAGE} running native workers; wait for one to finish or cancel one"
         ));
     }
     Ok(())
@@ -226,121 +241,6 @@ fn create_record(
     created
         .map(|_| ())
         .map_err(|error| unreadable(&manifest.stage_id, &error))
-}
-
-/// Stores `request` for the unit's running invocation; `Ok` is the ledger note.
-pub fn accept_message(
-    work_dir: &Path,
-    stage_id: &str,
-    request: &MessageRequest,
-) -> Result<String, String> {
-    check_stage_id(stage_id)?;
-    check_id("unit", &request.unit_id, validate_unit_id)?;
-    check_id("invocation", &request.invocation_id, validate_invocation_id)?;
-    check_id("message", &request.message_id, validate_message_id)?;
-    if request.text.is_empty() {
-        return Err("the message text is empty".to_string());
-    }
-    if request.text.len() > MAX_MESSAGE_BYTES {
-        return Err(format!(
-            "the message text is longer than {MAX_MESSAGE_BYTES} bytes"
-        ));
-    }
-    let state = running_invocation(work_dir, stage_id, &request.unit_id, &request.invocation_id)?;
-    if state.phase == Phase::Queued {
-        return Err(chain::queued_message_refusal(&state));
-    }
-    let dir = store::invocation_dir(work_dir, stage_id, &state.manifest.invocation_id);
-    let message = ControlMessage {
-        message_id: request.message_id.clone(),
-        delivery: request.delivery,
-        text: request.text.clone(),
-        sha256: sha256_hex(request.text.as_bytes()),
-        accepted_at: Utc::now(),
-    };
-    match store::write_message(&dir, &message).map_err(|error| unreadable(stage_id, &error))? {
-        MessageWrite::Stored | MessageWrite::AlreadyStored => Ok(format!(
-            "message {} accepted for {}",
-            request.message_id, request.invocation_id
-        )),
-        MessageWrite::Conflict => Err(format!(
-            "message id '{}' was already used for different text",
-            request.message_id
-        )),
-    }
-}
-
-/// Requests cancellation of the unit's running invocation (the newest one
-/// when `invocation_id` is `None`); `Ok` is the ledger note. A second cancel
-/// keeps the first request and is `Ok`.
-pub fn accept_cancel(
-    work_dir: &Path,
-    stage_id: &str,
-    request: &CancelRequestIn,
-    by: &str,
-) -> Result<String, String> {
-    check_stage_id(stage_id)?;
-    check_id("unit", &request.unit_id, validate_unit_id)?;
-    let reason = request.reason.trim();
-    if reason.is_empty() {
-        return Err("the cancel reason is empty".to_string());
-    }
-    if reason.len() > MAX_CANCEL_REASON_BYTES {
-        return Err(format!(
-            "the cancel reason is longer than {MAX_CANCEL_REASON_BYTES} bytes"
-        ));
-    }
-    let state = match &request.invocation_id {
-        Some(invocation_id) => {
-            check_id("invocation", invocation_id, validate_invocation_id)?;
-            running_invocation(work_dir, stage_id, &request.unit_id, invocation_id)?
-        }
-        None => newest_running(work_dir, stage_id, &request.unit_id)?,
-    };
-    let invocation_id = &state.manifest.invocation_id;
-    let dir = store::invocation_dir(work_dir, stage_id, invocation_id);
-    let cancel = CancelRequest {
-        reason: reason.to_string(),
-        requested_at: Utc::now(),
-        by: by.to_string(),
-    };
-    store::write_cancel(&dir, &cancel).map_err(|error| unreadable(stage_id, &error))?;
-    Ok(format!("cancel requested for {invocation_id}"))
-}
-
-/// The unit's newest invocation when it is `invocation_id` and not terminal.
-fn running_invocation(
-    work_dir: &Path,
-    stage_id: &str,
-    unit_id: &str,
-    invocation_id: &str,
-) -> Result<NativeUnitState, String> {
-    let newest = index::unit_state(work_dir, stage_id, unit_id)
-        .map_err(|error| unreadable(stage_id, &error))?;
-    match newest {
-        Some(state)
-            if state.manifest.invocation_id == invocation_id && state.phase != Phase::Terminal =>
-        {
-            Ok(state)
-        }
-        _ => Err(format!(
-            "{invocation_id} is not the running invocation of {unit_id}"
-        )),
-    }
-}
-
-/// The unit's newest invocation when it is not terminal.
-fn newest_running(
-    work_dir: &Path,
-    stage_id: &str,
-    unit_id: &str,
-) -> Result<NativeUnitState, String> {
-    let newest = index::unit_state(work_dir, stage_id, unit_id)
-        .map_err(|error| unreadable(stage_id, &error))?;
-    match newest {
-        Some(state) if state.phase != Phase::Terminal => Ok(state),
-        _ => Err(format!("unit {unit_id} has no running native worker")),
-    }
 }
 
 /// The stage id names a directory under the record root, so it must have the

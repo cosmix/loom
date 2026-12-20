@@ -1,15 +1,16 @@
-//! Codex writes first implementations only. Once a review round covering the whole change is recorded, a
-//! codex start would be a fix, and fixes for codex-written code go to a Claude worker.
+//! Native workers (codex and agy) write first implementations only. Once a review round covering the
+//! whole change is recorded, a start would be a fix, and fixes for code a native worker wrote go to a
+//! Claude worker.
 
 use anyhow::{Context, Result};
 
-use crate::relay::emit::RelayContext;
 use crate::verify::review::store;
+use crate::{native_worker::model::Provider, relay::emit::RelayContext};
 
-/// The refusal text for `loom subagents start --provider codex`, or `None` when the start may proceed. A
+/// The refusal text for `loom subagents start --provider <provider>`, or `None` when the start may proceed. A
 /// context without a stage or a work directory is left to the later guards. An unreadable round store is an
 /// error: the start is neither admitted nor refused without knowing whether a full round exists.
-pub(super) fn refusal(context: &RelayContext) -> Result<Option<String>> {
+pub(super) fn refusal(context: &RelayContext, provider: Provider) -> Result<Option<String>> {
     let (Some(stage_id), Some(work_dir)) =
         (context.stage_id.as_deref(), context.work_dir.as_deref())
     else {
@@ -17,16 +18,16 @@ pub(super) fn refusal(context: &RelayContext) -> Result<Option<String>> {
     };
     let full_round = store::has_unscoped_round(work_dir, stage_id).with_context(|| {
         format!(
-            "cannot read the review rounds of stage '{stage_id}' to decide whether a codex start \
+            "cannot read the review rounds of stage '{stage_id}' to decide whether a {provider} start \
              would be a fix"
         )
     })?;
     Ok(full_round.then(|| {
         format!(
-            "a review round covering the whole change is recorded for stage '{stage_id}', so a codex \
-             unit would be a fix: a failing test, failed criterion or review finding in code codex \
+            "a review round covering the whole change is recorded for stage '{stage_id}', so a start on \
+             {provider} would be a fix: a failing test, failed criterion or review finding in code {provider} \
              wrote goes to a Claude fix worker (`loom-software-engineer`, then the escalation \
-             ladder), never back to codex"
+             ladder), never back to {provider}"
         )
     }))
 }

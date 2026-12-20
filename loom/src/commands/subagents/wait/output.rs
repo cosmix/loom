@@ -1,8 +1,7 @@
 use anyhow::Result;
 
 use super::model::{
-    EventOutcome, TerminalOutcome, WaitEvent, WaitLease, WorkerKind, WorkerSpec,
-    WAIT_SCHEMA_VERSION,
+    EventOutcome, TerminalOutcome, WaitEvent, WaitLease, WorkerSpec, WAIT_SCHEMA_VERSION,
 };
 
 pub fn event(lease: &WaitLease, outcome: EventOutcome, detail: Option<String>) -> WaitEvent {
@@ -60,7 +59,7 @@ pub fn bound_workers(lease: &WaitLease) -> String {
     worker_list(&lease.identity.worker_specs())
 }
 
-/// The line a still-running native Codex worker gets between the initial and
+/// The line a still-running native worker gets between the initial and
 /// terminal records of a human-readable wait.
 pub fn progress_line(worker: &str, age_secs: Option<u64>) -> String {
     match age_secs {
@@ -69,7 +68,7 @@ pub fn progress_line(worker: &str, age_secs: Option<u64>) -> String {
     }
 }
 
-/// The line a queued native Codex worker gets in place of [`progress_line`].
+/// The line a queued native worker gets in place of [`progress_line`].
 pub fn queued_line(worker: &str, after: &[String]) -> String {
     format!("{worker} queued after {}", after.join(", "))
 }
@@ -119,13 +118,7 @@ fn outcome_label(outcome: &EventOutcome) -> &'static str {
 fn worker_list(workers: &[WorkerSpec]) -> String {
     workers
         .iter()
-        .map(|worker| {
-            let kind = match worker.kind {
-                WorkerKind::Claude => "claude",
-                WorkerKind::Codex => "codex",
-            };
-            format!("{kind}:{}", worker.id)
-        })
+        .map(|worker| format!("{}:{}", worker.kind.as_str(), worker.id))
         .collect::<Vec<_>>()
         .join(",")
 }

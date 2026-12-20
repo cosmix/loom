@@ -1,3 +1,4 @@
+use loom::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 
 use loom::native_worker::ids::{mint_invocation_id, NATIVE_DEADLINE_SECS};
@@ -7,6 +8,7 @@ use loom::native_worker::store::{create_invocation, EventLog};
 pub(super) fn seed(work: &Path, stage: &str, session: &str, thread: &str) -> PathBuf {
     let brief = b"fixture brief";
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: stage.into(),
         owner_session_id: session.into(),

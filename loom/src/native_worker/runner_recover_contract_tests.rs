@@ -1,6 +1,7 @@
 //! Contract of stage runtime-and-dashboard-server: daemon recovery reclaims a
 //! torn last journal line, and refuses to repair a journal corrupt elsewhere.
 
+use crate::native_worker::model::Provider;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ const TOMBSTONE: &[u8] = br#"{"pid":0,"start":""}"#;
 
 fn record(work: &Path) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "torn-contract".to_string(),
         unit_id: "unit-a".to_string(),

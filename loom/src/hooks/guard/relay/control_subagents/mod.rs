@@ -2,6 +2,8 @@
 
 mod detect;
 mod grammar;
+#[cfg(test)]
+mod provider_contract_tests;
 
 #[cfg(test)]
 mod tests;
@@ -42,7 +44,7 @@ fn check_with_resolver(
     };
     if !control::caller_is_main(ctx) {
         return Ok(not_pinned(
-            "only the stage's main agent may start, message or cancel a native Codex worker",
+            "only the stage's main agent may start, message or cancel a native worker",
         ));
     }
     let Some(binary) = resolve(&worktree) else {

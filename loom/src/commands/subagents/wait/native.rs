@@ -1,6 +1,6 @@
-//! Native Codex workers in the bounded wait.
+//! Native workers (codex and agy) in the bounded wait.
 //!
-//! A `codex:<unit>` selector must bind to the unit's current native record.
+//! A `<provider>:<unit>` selector must bind to the unit's current native record.
 //! Binding fails if the record is missing. Each poll reads the bound invocation
 //! directly, independently of the lifecycle journal.
 
@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 
 use crate::native_worker::index::{unit_snapshot, unit_state};
 use crate::native_worker::model::{
-    EventRecord, NativeEvent, NativeUnitState, Outcome, Ownership, Phase,
+    provider_mismatch, EventRecord, NativeEvent, NativeUnitState, Outcome, Ownership, Phase,
 };
 use crate::native_worker::store::invocation_dir;
 use crate::subagent_lifecycle::WorkerOutcome;
@@ -113,7 +113,7 @@ pub(super) fn snapshot_of(
 pub(super) struct ActiveProgress {
     /// Seconds since the newest provider event; `None` before the first one.
     pub(super) age_secs: Option<u64>,
-    /// `codex:<unit>` per predecessor of a queued unit; empty in every other phase.
+    /// `<provider>:<unit>` per predecessor of a queued unit; empty in every other phase.
     pub(super) queued_after: Vec<String>,
 }
 
@@ -125,7 +125,7 @@ fn queued_after(state: &NativeUnitState) -> Vec<String> {
     state
         .after
         .iter()
-        .map(|predecessor| format!("codex:{}", predecessor.unit_id))
+        .map(|predecessor| predecessor.provider.selector(&predecessor.unit_id))
         .collect()
 }
 
@@ -140,6 +140,7 @@ fn provider_progress_at(events: &[EventRecord]) -> Option<DateTime<Utc>> {
                 NativeEvent::ThreadStarted { .. }
                     | NativeEvent::TurnStarted { .. }
                     | NativeEvent::Progress
+                    | NativeEvent::Usage { .. }
             )
         })
         .map(|record| record.at)
@@ -166,7 +167,8 @@ pub(super) fn active_progress(
     })
 }
 
-/// Bind a Codex selector to the current native invocation in this worktree.
+/// Bind a native selector to the current native invocation in this worktree. A selector whose
+/// provider differs from the record's is refused, naming the right selector.
 pub(super) fn bind(scope: &IdentityScope, spec: WorkerSpec) -> Result<BoundWorker> {
     let state = unit_state(&scope.work_dir, &scope.stage_id, &spec.id)
         .map_err(|error| {
@@ -177,6 +179,13 @@ pub(super) fn bind(scope: &IdentityScope, spec: WorkerSpec) -> Result<BoundWorke
         })?
         .with_context(|| format!("native worker record for unit '{}' is missing", spec.id))?;
     let manifest = state.manifest;
+    if let Some(provider) = spec.kind.provider() {
+        ensure!(
+            provider == manifest.provider,
+            "{}",
+            provider_mismatch(provider, manifest.provider, &spec.id)
+        );
+    }
     ensure!(
         manifest.workspace_root == scope.canonical_worktree,
         "native worker record names another worktree"

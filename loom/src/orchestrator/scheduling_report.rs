@@ -21,6 +21,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+#[path = "scheduling_report_agy.rs"]
+mod agy;
 #[path = "scheduling_report_codex.rs"]
 mod codex;
 #[path = "scheduling_report_guard.rs"]
@@ -34,12 +36,13 @@ mod tests;
 #[path = "scheduling_report_write_tests.rs"]
 mod write_tests;
 
+pub use agy::agy_lane_note;
 pub use codex::codex_lane_note;
 
 /// File name inside `.loom/work/` holding the report.
 const REPORT_FILE: &str = "scheduling.json";
 
-/// Largest published report [`write`] reads back to compare. A larger one is
+/// Largest published report `write` reads back to compare. A larger one is
 /// rewritten without comparing.
 const MAX_COMPARED_BYTES: usize = 1024 * 1024;
 
@@ -140,6 +143,10 @@ pub struct SchedulingReport {
     /// completed nor skipped lists codex in `implementers`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex_lane_unavailable: Option<String>,
+    /// Why the agy lane is unavailable, set while a stage that is neither
+    /// completed nor skipped lists agy in `implementers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agy_lane_unavailable: Option<String>,
 }
 
 fn report_path(work_dir: &Path) -> PathBuf {
@@ -238,6 +245,7 @@ pub fn alerts(work_dir: &Path, daemon_running: bool) -> Vec<Alert> {
         return alerts;
     };
     alerts.extend(codex::codex_lane_alert(&report));
+    alerts.extend(agy::agy_lane_alert(&report));
 
     for blocked in &report.blocked {
         let waited = blocked.waiting_secs(now);

@@ -1,10 +1,12 @@
-//! A native Codex worker holding the stage refuses its host jobs.
+//! A native worker holding the stage refuses its host jobs.
 use super::*;
+use crate::native_worker::model::Provider;
 use crate::native_worker::model::{NativeManifest, NATIVE_DEADLINE_SECS};
 use crate::native_worker::store::create_invocation;
 
 pub(crate) fn seed(work: &Path, stage: &str) -> std::path::PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: stage.into(),
         unit_id: "worker".into(),
@@ -27,9 +29,7 @@ fn submit_refuses_while_a_native_worker_holds_the_stage() {
     let (_dir, work) = state_root();
     seed(&work, STAGE);
     let result = submit(&work, &request("r1", HEAD_A, false), Utc::now()).unwrap();
-    assert!(
-        matches!(result, Submission::Refused(text) if text.contains("running native Codex workers"))
-    );
+    assert!(matches!(result, Submission::Refused(text) if text.contains("running native workers")));
     assert!(store::load_current(&work, STAGE).unwrap().is_none());
 }
 

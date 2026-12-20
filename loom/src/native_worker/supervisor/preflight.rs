@@ -4,6 +4,8 @@ use std::fs;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
+use crate::agy::home::{login_home, RunHome};
+use crate::agy::{agy_lane, find_agy_path, AgyLane};
 use crate::native_worker::boundary;
 use crate::native_worker::model::NativeManifest;
 
@@ -21,6 +23,35 @@ pub(super) fn preflight(manifest: &NativeManifest) -> Result<(PathBuf, PathBuf, 
     prepare_codex_home(&codex_home)?;
     prepare_claude_dir(&manifest.workspace_root)?;
     Ok((codex_home, codex_program, loom_program))
+}
+
+/// `(agy_program, loom_program)` once every host prerequisite of an agy worker
+/// holds. The lane check stands in for the Codex nesting probe: agy runs only
+/// inside loom's boundary, so no nesting qualification applies.
+pub(super) fn agy_preflight(manifest: &NativeManifest) -> Result<(PathBuf, PathBuf), String> {
+    if let AgyLane::Unavailable(reason) = agy_lane() {
+        return Err(reason);
+    }
+    let agy_program = find_agy_path()
+        .and_then(|path| Ok(path.canonicalize()?))
+        .map_err(|e| format!("agy executable not found: {e:#}"))?;
+    let loom_program = boundary::loom_program::current()
+        .map_err(|e| format!("cannot resolve the loom executable: {e}"))?;
+    // Bound read-only by the boundary: without it an agy worker could create
+    // `.claude` settings that a later Claude session in this worktree loads.
+    prepare_claude_dir(&manifest.workspace_root)?;
+    Ok((agy_program, loom_program))
+}
+
+/// The private run home of `manifest`'s agy invocation, holding loom's rules
+/// file; never the login home itself (common D4).
+pub(super) fn agy_run_home(manifest: &NativeManifest) -> Result<RunHome, String> {
+    login_home()
+        .and_then(|login| {
+            let rules = Some(crate::assets::AGENTS_MD_TEMPLATE);
+            RunHome::create(&login, &manifest.invocation_id, rules)
+        })
+        .map_err(|e| format!("agy run home: {e:#}"))
 }
 
 /// The Linux boundary binds `<codex_home>/sessions` and the auth files from the

@@ -23,6 +23,8 @@ mod native_cli_fix_lane_contract_tests;
 mod native_cli_tests;
 mod native_control;
 mod native_hidden;
+#[cfg(test)]
+mod native_provider_contract_tests;
 mod native_start;
 mod native_view;
 mod render;
@@ -99,7 +101,7 @@ pub enum SubagentsCommand {
     /// Runs only inside a loom stage: requires `LOOM_STAGE_ID`, `LOOM_SESSION_ID`,
     /// and `LOOM_WORK_DIR`, and exits 5 without them.
     Watch {
-        /// Worker to wait on, `claude:<agent-id>` or `codex:<unit-id>`; repeat for each
+        /// Worker to wait on, `claude:<agent-id>`, `codex:<unit-id>` or `agy:<unit-id>`; repeat for each
         #[arg(long = "worker")]
         workers: Vec<String>,
 
@@ -125,7 +127,7 @@ pub enum SubagentsCommand {
         dir: Option<PathBuf>,
     },
 
-    /// Run one native Codex worker; the daemon starts it, never a session
+    /// Run one native worker; the daemon starts it, never a session
     #[command(hide = true)]
     Supervise {
         #[arg(long)]
@@ -146,17 +148,18 @@ pub enum SubagentsCommand {
         #[arg(last = true, required = true)]
         command: Vec<std::ffi::OsString>,
     },
-    /// Start a native Codex worker from a stage session.
+    /// Start a native worker from a stage session: `--provider codex|agy`, then address it as
+    /// `codex:<unit-id>` or `agy:<unit-id>`.
     Start(native_args::StartArgs),
-    /// Send text to a native Codex worker.
+    /// Send text to a native worker (`codex:<unit-id>` or `agy:<unit-id>`).
     Message(native_args::MessageArgs),
-    /// Request cancellation of a native Codex worker.
+    /// Request cancellation of a native worker (`codex:<unit-id>` or `agy:<unit-id>`).
     Cancel(native_args::CancelArgs),
     /// Release ownership after a native worker is proven stopped.
     Release(native_args::ReleaseArgs),
-    /// Show the recorded state of a native Codex worker.
+    /// Show the recorded state of a native worker (`codex:<unit-id>` or `agy:<unit-id>`).
     Status(native_args::StatusArgs),
-    /// Print the stored report of a native Codex worker.
+    /// Print the stored report of a native worker (`codex:<unit-id>` or `agy:<unit-id>`).
     Result(native_args::ResultArgs),
 }
 

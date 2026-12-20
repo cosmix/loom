@@ -71,6 +71,7 @@ impl Orchestrator {
         let report = SchedulingReport {
             blocked,
             codex_lane_unavailable: self.codex_lane_note.clone(),
+            agy_lane_unavailable: self.agy_lane_note.clone(),
         };
         scheduling_report::write(&self.config.work_dir, &report);
     }
@@ -113,6 +114,7 @@ impl Orchestrator {
         let ready_ids = snapshot.ready_ids();
         self.project_ready_dependencies(&snapshot, &ready_ids);
         self.refresh_codex_lane_note(&snapshot);
+        self.refresh_agy_lane_note(&snapshot);
         self.spawn_blocks.clear();
         let now = Utc::now();
         let mut started = 0;
@@ -162,6 +164,20 @@ impl Orchestrator {
             BusyOp::CodexLaneProbe,
             "codex",
             || scheduling_report::codex_lane_note(stages, crate::codex::codex_lane),
+        );
+    }
+
+    /// Recompute the agy lane note. The first lane check runs the sandbox
+    /// qualification probe, so the tick is kept fresh while it runs.
+    fn refresh_agy_lane_note(&mut self, snapshot: &StageSnapshot) {
+        let stages = snapshot.records.values().map(|(stage, _)| stage);
+        let work_dir = self.config.work_dir.clone();
+        self.agy_lane_note = busy::while_busy(
+            &work_dir,
+            Phase::Spawning,
+            BusyOp::AgyLaneProbe,
+            "agy",
+            || scheduling_report::agy_lane_note(stages, crate::agy::agy_lane),
         );
     }
 

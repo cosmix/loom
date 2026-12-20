@@ -143,10 +143,7 @@ fn all_native_set_uses_the_loom_session_as_parent() {
     assert_eq!(identity.parent_session_id, scope.loom_session_id);
 
     let error = resolve(&scope, vec![native()], Some(FIRST)).unwrap_err();
-    assert!(
-        error.to_string().contains("native Codex worker"),
-        "{error:#}"
-    );
+    assert!(error.to_string().contains("native worker"), "{error:#}");
 }
 
 #[test]
@@ -173,4 +170,17 @@ fn corrupt_native_record_fails_resolution() {
 
     let error = resolve(&scope, vec![native()], None).unwrap_err();
     assert!(error.to_string().contains("unreadable"), "{error:#}");
+}
+
+#[test]
+fn an_agy_selector_parses_as_a_native_worker_of_that_provider() {
+    let spec = "agy:u1".parse::<WorkerSpec>().unwrap();
+    assert_eq!(spec.kind, WorkerKind::Agy);
+    assert_eq!(
+        spec.kind.provider(),
+        Some(crate::native_worker::model::Provider::Agy)
+    );
+    assert_eq!(WorkerKind::Claude.provider(), None);
+    let error = "gemini:u1".parse::<WorkerSpec>().unwrap_err().to_string();
+    assert!(error.contains("'claude', 'codex' or 'agy'"), "{error}");
 }

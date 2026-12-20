@@ -3,15 +3,16 @@
 use chrono::{DateTime, Utc};
 
 use super::StageRecords;
-use crate::native_worker::model::{NativeEvent, Outcome, Phase};
+use crate::native_worker::model::{NativeEvent, Outcome, Phase, Provider};
 
-/// One invocation as the dashboards show it, whether or not a Codex thread started.
+/// One invocation as the dashboards show it, whether or not a provider session started.
 #[derive(Debug, PartialEq, Eq)]
 pub struct NativeJob {
     pub unit_id: String,
     pub invocation_id: String,
     pub model: String,
     pub effort: String,
+    pub provider: Provider,
     pub phase: Phase,
     pub outcome: Option<Outcome>,
     pub outcome_reason: Option<String>,
@@ -37,6 +38,7 @@ pub fn jobs_in(records: &StageRecords) -> Vec<NativeJob> {
                 invocation_id: unit.manifest.invocation_id.clone(),
                 model: unit.manifest.model.clone(),
                 effort: unit.manifest.effort.clone(),
+                provider: unit.manifest.provider,
                 phase: unit.phase,
                 outcome: unit.outcome,
                 outcome_reason: unit.outcome_reason.clone(),

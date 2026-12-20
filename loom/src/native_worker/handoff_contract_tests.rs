@@ -6,6 +6,7 @@
 //! The scripted peer answers by the `method` of each frame sent, so it can
 //! answer a second `turn/start`; the reply shapes follow `testkit/peer.rs`.
 
+use crate::native_worker::model::Provider;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fs;
@@ -44,6 +45,7 @@ fn invocation() -> Invocation {
     fs::create_dir_all(&work).expect("work dir");
     fs::create_dir_all(&workspace).expect("worktree dir");
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "handoff-contract".to_string(),
         unit_id: "h1".to_string(),

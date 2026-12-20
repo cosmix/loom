@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -46,6 +47,7 @@ fn seed_queued(work_dir: &Path, unit: &str, serial: u8, after: &[&str]) -> PathB
     let after: Vec<Predecessor> = after
         .iter()
         .map(|predecessor| Predecessor {
+            provider: Provider::Codex,
             unit_id: (*predecessor).into(),
             invocation_id: invocation_id(0),
         })
@@ -63,6 +65,7 @@ fn append(dir: &Path, events: &[NativeEvent]) {
 
 fn manifest(workspace: &Path, unit: &str, serial: u8) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.into(),
         unit_id: unit.into(),

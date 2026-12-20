@@ -4,6 +4,7 @@
 //! merge it is asked to hold. Nothing here reads or writes the process
 //! environment.
 
+use crate::native_worker::model::Provider;
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -293,12 +294,14 @@ pub(super) fn payload_for(kind: RequestKind) -> Value {
         RequestKind::WorkerControl => json!({
             "op": "cancel", "unit_id": "unit-a",
             "invocation_id": format!("inv-{}", "0".repeat(32)), "reason": "stop",
+            "provider": "codex",
         }),
     }
 }
 
 pub(super) fn seed_native_invocation(fx: &Fixture, unit: &str) -> String {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: unit.to_string(),

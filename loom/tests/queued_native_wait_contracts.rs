@@ -9,6 +9,7 @@ mod support;
 #[path = "subagent_owned_wait/support_more.rs"]
 mod support_more;
 
+use loom::native_worker::model::Provider;
 use std::fs;
 use std::time::Duration;
 
@@ -23,6 +24,7 @@ const BRIEF: &[u8] = b"brief";
 
 fn seed_queued_unit(fixture: &Fixture) {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.into(),
         unit_id: UNIT_ID.into(),
@@ -37,6 +39,7 @@ fn seed_queued_unit(fixture: &Fixture) {
         created_at: Utc::now(),
     };
     let after = [Predecessor {
+        provider: Provider::Codex,
         unit_id: "unit-p".into(),
         invocation_id: "inv-00000000000000000000000000000002".into(),
     }];

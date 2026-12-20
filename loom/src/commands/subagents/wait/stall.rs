@@ -6,7 +6,7 @@
 //! own deadline with nothing to say. This module supplies the missing evidence
 //! from transcript growth.
 //!
-//! A native Codex worker is read from its own record by `native::outcome_for`,
+//! A native worker is read from its own record by `native::outcome_for`,
 //! which also decides its stall; this module never sees one.
 //!
 //! A recorded `SubagentHandback` call is terminal evidence the worker wrote

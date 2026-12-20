@@ -1,3 +1,4 @@
+use crate::native_worker::model::Provider;
 use std::path::Path;
 
 use super::ensure_no_native_workers;
@@ -9,6 +10,7 @@ const INVOCATION: &str = "inv-0123456789abcdef0123456789abcdef";
 pub(crate) fn seed_active_worker(work_dir: &Path, stage_id: &str, unit: &str) {
     std::fs::create_dir_all(work_dir).unwrap();
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: stage_id.into(),
         unit_id: unit.into(),
@@ -42,7 +44,7 @@ fn gate_ok_without_records_and_after_release() {
     assert!(ensure_no_native_workers(work, "s1").is_ok());
     seed_active_worker(work, "s1", "unit");
     let error = ensure_no_native_workers(work, "s1").unwrap_err();
-    assert!(format!("{error:#}").contains("running native Codex workers"));
+    assert!(format!("{error:#}").contains("running native workers"));
     terminal_log(work)
         .append(NativeEvent::OwnershipReleased {
             by: "operator".into(),

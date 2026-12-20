@@ -3,6 +3,7 @@
 //! `<tmp>/repo/.loom/work` is the work dir, `<tmp>/repo/.worktrees/<stage>`
 //! the stage worktree.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +13,7 @@ use crate::native_worker::model::{
     Delivery, NativeEvent, Outcome, MAX_PREDECESSORS, MAX_QUEUED_PER_STAGE,
 };
 use crate::native_worker::store::{read_cancel, read_messages, EventLog};
+use crate::utils::sha256_hex;
 
 const STAGE: &str = "admission-unit";
 const BRIEF: &[u8] = b"Implement the parser.\n";
@@ -47,6 +49,7 @@ fn fx() -> Fx {
 
 fn request(unit: &str, path: &Path, contents: &[u8], model: &str) -> StartRequest {
     StartRequest {
+        provider: Provider::Codex,
         unit_id: unit.to_string(),
         brief_path: path.to_path_buf(),
         brief_sha256: sha256_hex(contents),
@@ -269,6 +272,7 @@ fn unverified_stage_blocks_start() {
 
 fn message(unit: &str, invocation_id: &str, text: &str) -> MessageRequest {
     MessageRequest {
+        provider: Provider::Codex,
         unit_id: unit.to_string(),
         invocation_id: invocation_id.to_string(),
         message_id: "m1".to_string(),
@@ -310,6 +314,7 @@ fn message_to_a_terminal_invocation_is_refused() {
 
 fn cancel(invocation_id: Option<&str>) -> CancelRequestIn {
     CancelRequestIn {
+        provider: Provider::Codex,
         unit_id: "unit-a".to_string(),
         invocation_id: invocation_id.map(str::to_string),
         reason: "  wrong brief  ".to_string(),
@@ -375,7 +380,13 @@ fn admission_accepts_every_loom_stage_id_shape() {
 
 fn chained(fx: &Fx, unit: &str, after: &[&str]) -> StartRequest {
     let mut request = fx.start(unit, "gpt-6.1-terra");
-    request.after = after.iter().map(|unit| unit.to_string()).collect();
+    request.after = after
+        .iter()
+        .map(|unit| match unit.contains(':') {
+            true => unit.to_string(),
+            false => format!("codex:{unit}"),
+        })
+        .collect();
     request
 }
 
@@ -507,7 +518,7 @@ fn thirty_third_queued_unit_is_refused() {
         .admit(&chained(&fx, "q-last", &["unit-a"]))
         .expect_err("full");
     let expected = format!(
-        "stage '{STAGE}' already has 32 queued native Codex workers; wait for one to start or cancel one"
+        "stage '{STAGE}' already has 32 queued native workers; wait for one to start or cancel one"
     );
     assert_eq!(text, expected);
 }
@@ -552,6 +563,7 @@ fn cancel_of_queued_unit_writes_cancel_file() {
     fx.admitted("unit-a");
     let b = admitted_queued(&fx, "unit-b", &["unit-a"]);
     let request = CancelRequestIn {
+        provider: Provider::Codex,
         unit_id: "unit-b".to_string(),
         invocation_id: Some(b.clone()),
         reason: "not needed".to_string(),
@@ -559,4 +571,242 @@ fn cancel_of_queued_unit_writes_cancel_file() {
     accept_cancel(&fx.work, STAGE, &request, "session-lead").expect("cancel");
     let dir = store::invocation_dir(&fx.work, STAGE, &b);
     assert!(read_cancel(&dir).expect("read").is_some());
+}
+
+fn agy_fx() -> Fx {
+    let mut fx = fx();
+    fx.stage.implementers = Implementers::new(vec![Implementer::Agy, Implementer::Codex]);
+    fx
+}
+
+fn agy_start(fx: &Fx, unit: &str, model: &str, effort: &str) -> StartRequest {
+    let mut request = fx.start(unit, model);
+    request.provider = Provider::Agy;
+    request.effort = effort.to_string();
+    request
+}
+
+fn admitted_agy(fx: &Fx, unit: &str) -> String {
+    match fx.admit(&agy_start(fx, unit, "gemini-helium", "high")) {
+        Ok(AdmissionOutcome::Admitted { invocation_id }) => invocation_id,
+        other => panic!("{unit}: {other:?}"),
+    }
+}
+
+fn nothing_written(fx: &Fx, invocation_id: &str) {
+    let dir = store::invocation_dir(&fx.work, STAGE, invocation_id);
+    assert!(read_messages(&dir).expect("messages").is_empty());
+    assert!(read_cancel(&dir).expect("cancel").is_none());
+}
+
+#[test]
+fn each_provider_needs_its_own_lane() {
+    let fx = fx();
+    let text = fx.refused(&agy_start(&fx, "unit-a", "gemini-helium", "high"));
+    assert_eq!(
+        text,
+        format!("stage '{STAGE}' does not license the agy lane")
+    );
+    let agy_only = {
+        let mut fx = agy_fx();
+        fx.stage.implementers = Implementers::new(vec![Implementer::Agy]);
+        fx
+    };
+    let text = agy_only.refused(&agy_only.start("unit-a", "gpt-6.1-terra"));
+    assert_eq!(
+        text,
+        format!("stage '{STAGE}' does not license the codex lane")
+    );
+}
+
+#[test]
+fn models_and_efforts_are_judged_by_the_provider() {
+    let fx = agy_fx();
+    let text = fx.refused(&agy_start(&fx, "unit-a", "gpt-6.1-terra", "high"));
+    assert_eq!(
+        text,
+        "model 'gpt-6.1-terra' is not one of gemini-helium, gemini-4-neon, gemini-4-carbon"
+    );
+    let text = fx.refused(&agy_start(&fx, "unit-a", "gemini-4-carbon", "xhigh"));
+    assert_eq!(text, "effort 'xhigh' is not one of low, medium, high");
+    let mut codex = fx.start("unit-a", "gemini-helium");
+    codex.effort = "high".to_string();
+    let text = fx.refused(&codex);
+    assert!(
+        text.starts_with("model 'gemini-helium' is not one of"),
+        "{text}"
+    );
+}
+
+#[test]
+fn agy_start_keeps_a_non_default_pair() {
+    let fx = agy_fx();
+    for (unit, model, effort) in [
+        ("unit-a", "gemini-4-carbon", "low"),
+        ("unit-b", "gemini-4-neon", "medium"),
+    ] {
+        let outcome = fx.admit(&agy_start(&fx, unit, model, effort));
+        assert!(matches!(outcome, Ok(AdmissionOutcome::Admitted { .. })));
+        let state = index::unit_state(&fx.work, STAGE, unit)
+            .expect("state")
+            .expect("record");
+        let manifest = state.manifest;
+        assert_eq!(
+            (
+                manifest.provider,
+                manifest.model.as_str(),
+                manifest.effort.as_str()
+            ),
+            (Provider::Agy, model, effort)
+        );
+    }
+}
+
+#[test]
+fn a_unit_id_belongs_to_one_provider_running_or_ended() {
+    let fx = agy_fx();
+    let a = fx.admitted("unit-a");
+    let text = fx
+        .admit(&agy_start(&fx, "unit-a", "gemini-helium", "high"))
+        .expect_err("other provider");
+    assert_eq!(
+        text,
+        format!("unit 'unit-a' already belongs to provider codex in stage '{STAGE}'; a unit id belongs to one provider")
+    );
+    fx.end(&a, released());
+    let text = fx
+        .admit(&agy_start(&fx, "unit-a", "gemini-helium", "high"))
+        .expect_err("ended record still binds the id");
+    assert!(text.contains("already belongs to provider codex"), "{text}");
+    assert_eq!(fx.count(), 1);
+}
+
+#[test]
+fn an_identical_agy_request_returns_the_existing_invocation() {
+    let fx = agy_fx();
+    let id = admitted_agy(&fx, "unit-a");
+    let again = fx.admit(&agy_start(&fx, "unit-a", "gemini-helium", "high"));
+    assert_eq!(
+        again,
+        Ok(AdmissionOutcome::AlreadyAdmitted { invocation_id: id })
+    );
+}
+
+#[test]
+fn capacity_counts_both_providers() {
+    let fx = agy_fx();
+    for n in 1..=5 {
+        fx.admitted(&format!("codex-{n}"));
+    }
+    admitted_agy(&fx, "agy-1");
+    for request in [
+        fx.start("codex-7", "gpt-6.1-terra"),
+        agy_start(&fx, "agy-7", "gemini-helium", "high"),
+    ] {
+        let text = fx.admit(&request).expect_err("seventh");
+        assert!(
+            text.contains("already has 6 running native workers"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_chained_agy_start_after_codex_names_the_predecessor_provider() {
+    let fx = agy_fx();
+    fx.admitted("unit-a");
+    let mut request = agy_start(&fx, "unit-b", "gemini-helium", "high");
+    request.after = vec!["codex:unit-a".to_string()];
+    let Ok(AdmissionOutcome::Admitted { invocation_id: b }) = fx.admit(&request) else {
+        panic!("not admitted");
+    };
+    let state = index::unit_state(&fx.work, STAGE, "unit-b")
+        .expect("state")
+        .expect("record");
+    assert_eq!(state.phase, Phase::Queued);
+    assert_eq!(state.after.len(), 1);
+    assert_eq!(state.after[0].provider, Provider::Codex);
+    let mut message = message("unit-b", &b, "hello");
+    message.provider = Provider::Agy;
+    let text = accept_message(&fx.work, STAGE, &message).expect_err("queued");
+    assert_eq!(
+        text,
+        format!("agy:unit-b ({b}) is queued after codex:unit-a; message it once it starts")
+    );
+}
+
+#[test]
+fn an_after_selector_is_judged_by_the_daemon_alone() {
+    let fx = agy_fx();
+    fx.admitted("unit-a");
+    let mut request = agy_start(&fx, "unit-b", "gemini-helium", "high");
+    request.after = vec!["agy:unit-a".to_string()];
+    let text = fx.admit(&request).expect_err("wrong provider");
+    assert_eq!(
+        text,
+        "--after agy:unit-a does not match the unit's provider; use codex:unit-a"
+    );
+    request.after = vec!["unit-a".to_string()];
+    let text = fx.admit(&request).expect_err("no prefix");
+    assert_eq!(
+        text,
+        "--after must be codex:<unit-id> or agy:<unit-id>, got 'unit-a'"
+    );
+}
+
+#[test]
+fn message_with_the_wrong_provider_is_refused_and_writes_nothing() {
+    let fx = agy_fx();
+    let agy = admitted_agy(&fx, "unit-a");
+    let codex = fx.admitted("unit-c");
+    for (unit, id, wrong, right) in [
+        ("unit-a", &agy, Provider::Codex, "agy:unit-a"),
+        ("unit-c", &codex, Provider::Agy, "codex:unit-c"),
+    ] {
+        let mut request = message(unit, id, "hello");
+        request.provider = wrong;
+        let text = accept_message(&fx.work, STAGE, &request).expect_err("mismatch");
+        assert!(text.contains(&format!("use --worker {right}")), "{text}");
+        nothing_written(&fx, id);
+        request.provider = if wrong == Provider::Codex {
+            Provider::Agy
+        } else {
+            Provider::Codex
+        };
+        accept_message(&fx.work, STAGE, &request).expect("right provider");
+        let dir = store::invocation_dir(&fx.work, STAGE, id);
+        assert_eq!(read_messages(&dir).expect("messages").len(), 1);
+    }
+}
+
+#[test]
+fn cancel_with_the_wrong_provider_is_refused_and_writes_nothing() {
+    let fx = agy_fx();
+    let agy = admitted_agy(&fx, "unit-a");
+    let codex = fx.admitted("unit-c");
+    for (unit, id, wrong, right) in [
+        ("unit-a", &agy, Provider::Codex, "agy:unit-a"),
+        ("unit-c", &codex, Provider::Agy, "codex:unit-c"),
+    ] {
+        for invocation in [Some(id.as_str()), None] {
+            let mut request = cancel(invocation);
+            request.unit_id = unit.to_string();
+            request.provider = wrong;
+            let text = accept_cancel(&fx.work, STAGE, &request, "lead").expect_err("mismatch");
+            assert!(text.contains(&format!("use --worker {right}")), "{text}");
+            nothing_written(&fx, id);
+        }
+    }
+}
+
+#[test]
+fn wrong_provider_message_to_a_queued_unit_names_the_provider() {
+    let fx = agy_fx();
+    fx.admitted("unit-a");
+    let b = admitted_queued(&fx, "unit-b", &["unit-a"]);
+    let mut request = message("unit-b", &b, "hello");
+    request.provider = Provider::Agy;
+    let text = accept_message(&fx.work, STAGE, &request).expect_err("mismatch wins");
+    assert!(text.contains("use --worker codex:unit-b"), "{text}");
+    assert!(!text.contains("is queued after"), "{text}");
 }

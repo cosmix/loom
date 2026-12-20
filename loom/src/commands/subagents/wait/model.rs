@@ -4,6 +4,7 @@ use std::str::FromStr;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::native_worker::model::Provider;
 use crate::process::ProcessIdentity;
 use crate::subagent_lifecycle::WorkerIdentity;
 
@@ -19,6 +20,27 @@ pub const EXIT_STALLED: i32 = 6;
 pub enum WorkerKind {
     Claude,
     Codex,
+    Agy,
+}
+
+impl WorkerKind {
+    /// The native provider of this kind; `None` for a Claude subagent.
+    pub fn provider(self) -> Option<Provider> {
+        match self {
+            Self::Claude => None,
+            Self::Codex => Some(Provider::Codex),
+            Self::Agy => Some(Provider::Agy),
+        }
+    }
+
+    /// The selector prefix of this kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Agy => "agy",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -32,12 +54,13 @@ impl FromStr for WorkerSpec {
 
     fn from_str(value: &str) -> Result<Self> {
         let Some((kind, id)) = value.split_once(':') else {
-            bail!("worker must use claude:<agent-id> or codex:<unit-id>");
+            bail!("worker must use claude:<agent-id>, codex:<unit-id> or agy:<unit-id>");
         };
         let kind = match kind {
             "claude" => WorkerKind::Claude,
             "codex" => WorkerKind::Codex,
-            _ => bail!("worker kind must be 'claude' or 'codex'"),
+            "agy" => WorkerKind::Agy,
+            _ => bail!("worker kind must be 'claude', 'codex' or 'agy'"),
         };
         if kind == WorkerKind::Claude && is_named_spawn_id(id) {
             bail!(
@@ -80,7 +103,7 @@ pub struct EvidenceReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoundWorker {
     pub worker: WorkerSpec,
-    /// `None` for a native Codex worker, which is read from its own record.
+    /// `None` for a native worker, which is read from its own record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle_identity: Option<WorkerIdentity>,
     /// `<stage_id>/<invocation_id>` of the native record the worker is bound to.

@@ -8,6 +8,7 @@ use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::dispute_budgets::{spent, ApprovalBaseline, MAX_DISPUTES_PER_KIND};
 use crate::models::stage::AcceptanceCriterion;
 use crate::native_worker::model::NativeManifest;
+use crate::native_worker::model::Provider;
 use crate::native_worker::store::create_invocation;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::stage_service::{handle_dispute_criteria, Response};
@@ -488,6 +489,7 @@ fn a_refused_approve_writes_no_baseline_and_cancels_no_job() {
 /// Admit a native worker for `test-stage` with no terminal event.
 fn admit_native_worker(work_dir: &std::path::Path, unit: &str) {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "test-stage".to_string(),
         unit_id: unit.to_string(),

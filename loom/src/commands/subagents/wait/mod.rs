@@ -114,7 +114,7 @@ fn reject_legacy_form(request: &WatchRequest) -> Result<()> {
     if request.legacy_dir.is_some() || request.workers.is_empty() {
         bail!(
             "watch no longer polls a transcript directory; run `loom subagents watch --worker \
-             claude:<agent-id> --worker codex:<unit-id> --timeout 3600`, and use `loom subagents \
+             claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600`, and use `loom subagents \
              list` or `loom subagents harvest` for a one-shot diagnostic"
         );
     }
@@ -187,7 +187,7 @@ fn own_wait(
 
 /// Reports on a human-readable wait while it runs: delegates every evidence
 /// read to `inner` and, after each poll that continues, writes progress lines
-/// for the active native Codex workers.
+/// for the active native workers.
 struct ProgressReporter<'a> {
     inner: &'a LifecycleEvidence,
     last_emit: Cell<Option<DateTime<Utc>>>,
@@ -222,7 +222,7 @@ impl EvidenceSource for ProgressReporter<'_> {
     }
 }
 
-/// Write one line per active native Codex worker saying how long ago its
+/// Write one line per active native worker saying how long ago its
 /// provider last made progress, or, while it is queued, which predecessors it
 /// waits behind. Writes on the first call, then at most once
 /// per [`PROGRESS_EVENT_INTERVAL_SECS`]; a call inside the interval reads and
@@ -241,7 +241,8 @@ fn emit_active_native_progress(
     let mut natives = workers
         .iter()
         .filter(|worker| {
-            worker.worker.kind == WorkerKind::Codex && worker.native_invocation.is_some()
+            matches!(worker.worker.kind, WorkerKind::Codex | WorkerKind::Agy)
+                && worker.native_invocation.is_some()
         })
         .peekable();
     if natives.peek().is_none() {

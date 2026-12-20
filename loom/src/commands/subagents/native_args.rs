@@ -1,10 +1,13 @@
 use std::{io::Write, path::PathBuf};
 
-use crate::native_worker::{ids::validate_unit_id, model::Delivery};
+use crate::native_worker::{
+    ids::validate_unit_id,
+    model::{Delivery, Provider},
+};
 
 #[derive(Debug, clap::Args)]
 pub struct StartArgs {
-    #[arg(long, value_parser = ["codex"])]
+    #[arg(long, value_parser = ["codex", "agy"])]
     pub provider: String,
     #[arg(long = "unit-id")]
     pub unit: String,
@@ -14,9 +17,10 @@ pub struct StartArgs {
     pub model: String,
     #[arg(long)]
     pub effort: String,
-    /// Start only after this worker succeeds, `codex:<unit-id>`; repeat for each predecessor.
-    /// The unit waits queued, holding no slot of the six-worker cap.
-    #[arg(long = "after", value_name = "codex:<unit-id>")]
+    /// Start only after this worker succeeds, `<provider>:<unit-id>` (`codex:<unit-id>` or
+    /// `agy:<unit-id>`); repeat for each predecessor. The unit waits queued, holding no slot of
+    /// the six-worker cap.
+    #[arg(long = "after", value_name = "<provider>:<unit-id>")]
     pub after: Vec<String>,
 }
 
@@ -99,12 +103,12 @@ impl From<DeliveryArg> for Delivery {
 
 pub(super) const EXIT_REFUSED: i32 = 3;
 
-pub(super) fn parse_worker(worker: &str) -> Result<String, String> {
-    worker
-        .strip_prefix("codex:")
-        .filter(|unit| validate_unit_id(unit).is_ok())
-        .map(str::to_owned)
-        .ok_or_else(|| format!("--worker must be codex:<unit-id>, got '{worker}'"))
+/// The provider and bare unit id of a `codex:<unit-id>` or `agy:<unit-id>` selector.
+pub(super) fn parse_worker(worker: &str) -> Result<(Provider, String), String> {
+    Provider::parse_selector(worker)
+        .filter(|(_, unit)| validate_unit_id(unit).is_ok())
+        .map(|(provider, unit)| (provider, unit.to_owned()))
+        .ok_or_else(|| format!("--worker must be codex:<unit-id> or agy:<unit-id>, got '{worker}'"))
 }
 
 pub(super) fn refuse(err: &mut dyn Write, command: &str, reason: &str) -> i32 {

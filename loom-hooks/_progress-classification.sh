@@ -177,12 +177,12 @@ _loom_progress_subagents_watch_is_owned() {
 	while ((i < n)) && [[ "${LOOM_TOKENS[$i]}" != "%%SEP%%" ]]; do
 		tok="${LOOM_TOKENS[$i]}"
 		case "$tok" in
-		--worker=claude:?* | --worker=codex:?*) return 0 ;;
+		--worker=claude:?* | --worker=codex:?* | --worker=agy:?*) return 0 ;;
 		--worker=*) ;;
 		--worker)
 			i=$((i + 1))
 			((i < n)) && [[ "${LOOM_TOKENS[$i]}" != "%%SEP%%" ]] || return 1
-			case "${LOOM_TOKENS[$i]}" in claude:?* | codex:?*) return 0 ;; esac
+			case "${LOOM_TOKENS[$i]}" in claude:?* | codex:?* | agy:?*) return 0 ;; esac
 			;;
 		esac
 		i=$((i + 1))

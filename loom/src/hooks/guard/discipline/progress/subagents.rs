@@ -79,7 +79,7 @@ fn watch_key(workers: BTreeSet<&str>) -> Option<String> {
     if !workers.iter().any(|worker| {
         worker
             .split_once(':')
-            .is_some_and(|(kind, id)| matches!(kind, "claude" | "codex") && !id.is_empty())
+            .is_some_and(|(kind, id)| matches!(kind, "claude" | "codex" | "agy") && !id.is_empty())
     }) {
         return None;
     }

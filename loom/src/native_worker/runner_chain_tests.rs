@@ -1,6 +1,7 @@
 //! Queue tests: the pure verdict over in-memory states, and `advance_queues` /
 //! `cancel_queued` over records in a temp work dir. Nothing here spawns.
 
+use crate::native_worker::model::Provider;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -17,6 +18,7 @@ const STAGE: &str = "chain-unit";
 
 fn manifest(unit: &str, created_at: DateTime<Utc>) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: unit.to_string(),
@@ -34,6 +36,7 @@ fn manifest(unit: &str, created_at: DateTime<Utc>) -> NativeManifest {
 
 fn predecessor(state: &NativeUnitState) -> Predecessor {
     Predecessor {
+        provider: state.manifest.provider,
         unit_id: state.manifest.unit_id.clone(),
         invocation_id: state.manifest.invocation_id.clone(),
     }
@@ -144,6 +147,7 @@ impl Fx {
         let manifest = manifest(unit, Utc::now() - chrono::Duration::seconds(age_secs));
         let dir = create_invocation(&self.work, &manifest, b"brief").expect("record");
         let pred = Predecessor {
+            provider: Provider::Codex,
             unit_id: unit.to_string(),
             invocation_id: manifest.invocation_id,
         };
@@ -286,6 +290,7 @@ fn a_cascade_settles_one_hop_per_pass() {
     let pred = fx.settled("pred", Outcome::Failed);
     let mid_dir = fx.queued("mid", 2, &[pred]);
     let mid = Predecessor {
+        provider: Provider::Codex,
         unit_id: "mid".to_string(),
         invocation_id: mid_dir.file_name().expect("name").to_string_lossy().into(),
     };
@@ -300,4 +305,16 @@ fn a_cascade_settles_one_hop_per_pass() {
         reason.contains("ended cancelled: predecessor codex:pred"),
         "{reason}"
     );
+}
+
+#[test]
+fn verdict_names_an_agy_predecessor_by_its_provider() {
+    let mut a = done(Outcome::TimedOut, Ownership::Released);
+    a.manifest.provider = Provider::Agy;
+    let unit = queued_after(&[&a]);
+    let expected = format!(
+        "predecessor agy:pred ({}) ended timed_out: deadline expired",
+        a.manifest.invocation_id
+    );
+    assert_eq!(verdict(&unit, &[a]), Verdict::Cancel(expected));
 }

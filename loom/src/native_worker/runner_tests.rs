@@ -2,6 +2,7 @@
 //! `with_program`; it appends its arguments to `calls.log`. Every test waits
 //! for the processes it started, so none is left running.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -67,6 +68,7 @@ impl Fx {
     fn record(&self, created_at: DateTime<Utc>) -> (String, PathBuf) {
         let invocation_id = mint_invocation_id().expect("id");
         let manifest = NativeManifest {
+            provider: Provider::Codex,
             v: 1,
             stage_id: STAGE.to_string(),
             unit_id: "unit-a".to_string(),
@@ -324,6 +326,7 @@ fn a_lost_supervisor_with_live_namespace_members_is_left_unverified() {
 /// `unit-b` queued after `pred`, admitted `age_secs` ago.
 fn queued_after(fx: &Fx, pred: &str, age_secs: i64) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: "unit-b".to_string(),
@@ -338,6 +341,7 @@ fn queued_after(fx: &Fx, pred: &str, age_secs: i64) -> PathBuf {
         created_at: Utc::now() - chrono::Duration::seconds(age_secs),
     };
     let after = [crate::native_worker::model::Predecessor {
+        provider: Provider::Codex,
         unit_id: "unit-a".to_string(),
         invocation_id: pred.to_string(),
     }];

@@ -12,6 +12,76 @@ pub use super::ids::{
     REPORT_DEFAULT_BYTES, SETTLEMENT_RESERVE_BYTES, SETTLEMENT_TEXT_BYTES,
 };
 
+/// The provider that runs a native worker unit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    #[default]
+    Codex,
+    Agy,
+}
+
+impl Provider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Agy => "agy",
+        }
+    }
+
+    /// `codex:<unit>` -> `Some((Codex, "<unit>"))`, `agy:<unit>` -> `Some((Agy, "<unit>"))`,
+    /// anything else (other prefix, no colon, empty unit) -> None. No unit-id validation.
+    pub fn parse_selector(value: &str) -> Option<(Provider, &str)> {
+        let (prefix, unit) = value.split_once(':')?;
+        if unit.is_empty() {
+            return None;
+        }
+        let provider = match prefix {
+            "codex" => Self::Codex,
+            "agy" => Self::Agy,
+            _ => return None,
+        };
+        Some((provider, unit))
+    }
+
+    /// `<provider>:<unit>`
+    pub fn selector(self, unit: &str) -> String {
+        format!("{}:{unit}", self.as_str())
+    }
+
+    /// serde skip predicate: a Codex record keeps the bytes it has today.
+    pub fn is_codex(&self) -> bool {
+        matches!(self, Self::Codex)
+    }
+}
+
+impl std::fmt::Display for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for Provider {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "codex" => Ok(Self::Codex),
+            "agy" => Ok(Self::Agy),
+            _ => Err(format!("unknown provider '{value}'")),
+        }
+    }
+}
+
+/// The one text every refusal of a wrong-prefix `--worker` selector prints.
+pub fn provider_mismatch(selector: Provider, actual: Provider, unit: &str) -> String {
+    format!(
+        "{} does not match the unit's provider; use --worker {}",
+        selector.selector(unit),
+        actual.selector(unit)
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeManifest {
@@ -27,6 +97,8 @@ pub struct NativeManifest {
     pub effort: String,
     pub deadline_secs: u64,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Provider::is_codex")]
+    pub provider: Provider,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -120,6 +192,17 @@ pub enum NativeEvent {
     TurnCompleted {
         turn_id: String,
         status: String,
+    },
+    /// Token usage of one answered agy prompt, written once per `session/prompt`.
+    Usage {
+        turn_id: String,
+        model: String,
+        effort: String,
+        input: u64,
+        cache_read: u64,
+        cache_write: u64,
+        output: u64,
+        thought: u64,
     },
     Message {
         message_id: String,
@@ -250,6 +333,8 @@ pub struct CancelRequest {
 pub struct Predecessor {
     pub unit_id: String,
     pub invocation_id: String,
+    #[serde(default, skip_serializing_if = "Provider::is_codex")]
+    pub provider: Provider,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

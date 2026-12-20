@@ -19,7 +19,7 @@ pub(super) fn push_stage_warnings(
     warn_unpaired_checks(stage, warnings);
     warn_missing_bookends(stage, resolved_type, warnings);
     warn_ultracode_on_knowledge_stage(stage, resolved_type, warnings);
-    warn_codex_lane_misuse(stage, resolved_type, warnings);
+    warn_lane_misuse(stage, resolved_type, warnings);
 }
 
 fn warn_workdir_prefix_in_acceptance(stage: &StageDefinition, warnings: &mut Vec<String>) {
@@ -152,30 +152,35 @@ fn warn_ultracode_on_knowledge_stage(
     }
 }
 
-fn warn_codex_lane_misuse(
-    stage: &StageDefinition,
-    resolved_type: StageType,
-    warnings: &mut Vec<String>,
-) {
-    // Licensing the codex lane on a knowledge-shaped or verification-gate stage is
+fn warn_lane_misuse(stage: &StageDefinition, resolved_type: StageType, warnings: &mut Vec<String>) {
+    // Licensing a worker lane on a knowledge-shaped or verification-gate stage is
     // likely unintended: those stages lean on Claude-native `loom memory`/`loom
     // knowledge` curation and adversarial review judgment, not routine delegated
-    // implementation. Warn on the lane being licensed at all, wherever it is listed —
+    // implementation. Warn on each lane being licensed at all, wherever it is listed —
     // an available lane on such a stage is an invitation to misroute the work.
+    let type_name = match resolved_type {
+        StageType::Knowledge => Some("knowledge"),
+        StageType::KnowledgeDistill => Some("knowledge-distill"),
+        StageType::IntegrationVerify => Some("integration-verify"),
+        _ => None,
+    };
+    let Some(type_name) = type_name else {
+        return;
+    };
     if stage.implementers.includes_codex() {
-        let type_name = match resolved_type {
-            StageType::Knowledge => Some("knowledge"),
-            StageType::KnowledgeDistill => Some("knowledge-distill"),
-            StageType::IntegrationVerify => Some("integration-verify"),
-            _ => None,
-        };
-        if let Some(type_name) = type_name {
-            warnings.push(format!(
-                "Stage '{}': listing codex in implementers on a {} stage is likely \
-                 unintended. Codex handles routine implementation work, not knowledge \
-                 curation or adversarial verification judgment.",
-                stage.id, type_name
-            ));
-        }
+        warnings.push(format!(
+            "Stage '{}': listing codex in implementers on a {} stage is likely \
+             unintended. Codex handles routine implementation work, not knowledge \
+             curation or adversarial verification judgment.",
+            stage.id, type_name
+        ));
+    }
+    if stage.implementers.includes_agy() {
+        warnings.push(format!(
+            "Stage '{}': listing agy in implementers on a {} stage is likely \
+             unintended. Agy handles routine implementation work, not knowledge \
+             curation or adversarial verification judgment.",
+            stage.id, type_name
+        ));
     }
 }

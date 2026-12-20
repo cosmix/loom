@@ -12,7 +12,7 @@ use crate::{
     native_worker::{
         ids::{MAX_RECORD_BYTES, REPORT_DEFAULT_BYTES},
         index,
-        model::NativeUnitState,
+        model::{provider_mismatch, NativeUnitState},
         store,
     },
     relay::emit::EnvSnapshot,
@@ -62,17 +62,23 @@ fn read_state(
     command: &str,
     err: &mut dyn Write,
 ) -> Result<NativeUnitState, i32> {
-    let unit = parse_worker(worker).map_err(|reason| refuse(err, command, &reason))?;
+    let (provider, unit) = parse_worker(worker).map_err(|reason| refuse(err, command, &reason))?;
     let stage =
         stage.ok_or_else(|| refuse(err, command, "--stage or LOOM_STAGE_ID is required"))?;
     validate_id(stage)
         .map_err(|error| refuse(err, command, &format!("invalid --stage: {error:#}")))?;
     match index::unit_state(work_dir, stage, &unit) {
-        Ok(Some(state)) => Ok(state),
+        Ok(Some(state)) if state.manifest.provider == provider => Ok(state),
+        Ok(Some(state)) => Err(refuse(
+            err,
+            command,
+            &provider_mismatch(provider, state.manifest.provider, &unit),
+        )),
         Ok(None) => {
             let _ = writeln!(
                 err,
-                "no native worker record for codex:{unit} in stage {stage}"
+                "no native worker record for {} in stage {stage}",
+                provider.selector(&unit)
             );
             Err(1)
         }
@@ -124,7 +130,11 @@ fn status_json(state: &NativeUnitState) -> Value {
 
 fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
     let manifest = &state.manifest;
-    writeln!(out, "worker: codex:{}", manifest.unit_id)?;
+    writeln!(
+        out,
+        "worker: {}",
+        manifest.provider.selector(&manifest.unit_id)
+    )?;
     writeln!(out, "stage: {}", manifest.stage_id)?;
     writeln!(out, "invocation: {}", manifest.invocation_id)?;
     writeln!(out, "phase: {}", enum_text(&state.phase))?;
@@ -167,8 +177,9 @@ fn write_after_line(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> 
         .iter()
         .map(|predecessor| {
             format!(
-                "codex:{} ({})",
-                predecessor.unit_id, predecessor.invocation_id
+                "{} ({})",
+                predecessor.provider.selector(&predecessor.unit_id),
+                predecessor.invocation_id
             )
         })
         .collect::<Vec<_>>()
@@ -272,8 +283,8 @@ fn write_missing_report(state: &NativeUnitState, err: &mut dyn Write) -> Result<
     });
     writeln!(
         err,
-        "no report is stored for codex:{} ({}, phase {}){ended}",
-        manifest.unit_id,
+        "no report is stored for {} ({}, phase {}){ended}",
+        manifest.provider.selector(&manifest.unit_id),
         manifest.invocation_id,
         enum_text(&state.phase)
     )?;

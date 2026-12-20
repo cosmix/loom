@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use super::kind::RequestKind;
 use crate::fs::memory::MemoryEntry;
 use crate::models::dispute::{FileReplacement, MAX_REPLACEMENT_BYTES};
-use crate::native_worker::model::Delivery;
+use crate::native_worker::model::{Delivery, Provider};
 use crate::plan::schema::ContractChoices;
 use crate::stage_service::StageRequest;
 use crate::telemetry::TelemetryEvent;
@@ -233,7 +233,7 @@ fn decode_telemetry(payload: &Value) -> Result<TelemetryEvent> {
     Ok(event)
 }
 
-/// Lead-issued commands for native Codex workers.
+/// Lead-issued commands for native workers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkerControlPayload {
@@ -243,10 +243,12 @@ pub enum WorkerControlPayload {
         brief_sha256: String,
         model: String,
         effort: String,
-        /// Units that must succeed before this one starts (`--after`), without the
-        /// `codex:` prefix; omitted when empty, so an unchained start is unchanged.
+        /// Selectors (`codex:<unit>` or `agy:<unit>`) of the units that must succeed
+        /// before this one starts (`--after`); omitted when empty, so an unchained
+        /// start is unchanged.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         after: Vec<String>,
+        provider: Provider,
     },
     Message {
         unit_id: String,
@@ -254,11 +256,13 @@ pub enum WorkerControlPayload {
         message_id: String,
         delivery: Delivery,
         text: String,
+        provider: Provider,
     },
     Cancel {
         unit_id: String,
         invocation_id: String,
         reason: String,
+        provider: Provider,
     },
 }
 

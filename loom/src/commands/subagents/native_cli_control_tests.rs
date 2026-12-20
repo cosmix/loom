@@ -183,3 +183,42 @@ fn release_refuses_a_begun_macos_spawn_without_an_identity() {
     h.refused("no boundary identity was recorded");
     assert_eq!(ownership(&h), Ownership::Unverified);
 }
+
+fn message_to(worker: &str) -> SubagentsCommand {
+    SubagentsCommand::Message(MessageArgs {
+        worker: worker.into(),
+        invocation: INV.into(),
+        delivery: DeliveryArg::Steer,
+        message_id: "msg-0123456789abcdef0123456789abcdef".into(),
+        text: Some("hi".into()),
+        file: None,
+    })
+}
+
+fn cancel_of(worker: &str) -> SubagentsCommand {
+    SubagentsCommand::Cancel(CancelArgs {
+        worker: worker.into(),
+        invocation: Some(INV.into()),
+        stage: None,
+        reason: "stop".into(),
+    })
+}
+
+#[test]
+fn message_and_cancel_payloads_carry_the_selector_provider() {
+    for (worker, expected) in [("agy:u1", Provider::Agy), ("codex:u1", Provider::Codex)] {
+        let mut h = Harness::new();
+        assert_eq!(h.run(message_to(worker)), 0);
+        let WorkerControlPayload::Message { provider, .. } = h.payload() else {
+            panic!("expected a message payload");
+        };
+        assert_eq!(provider, expected);
+
+        let mut h = Harness::new();
+        assert_eq!(h.run(cancel_of(worker)), 0);
+        let WorkerControlPayload::Cancel { provider, .. } = h.payload() else {
+            panic!("expected a cancel payload");
+        };
+        assert_eq!(provider, expected);
+    }
+}

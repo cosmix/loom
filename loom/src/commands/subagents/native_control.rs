@@ -126,6 +126,7 @@ fn cancel_session(
         unit_id: request.unit_id,
         invocation_id: invocation_id.to_owned(),
         reason: request.reason,
+        provider: request.provider,
     };
     relay_request(
         context,
@@ -138,7 +139,7 @@ fn cancel_session(
 }
 
 fn cancel_request(args: &CancelArgs) -> Result<CancelRequestIn, String> {
-    let unit_id = parse_worker(&args.worker)?;
+    let (provider, unit_id) = parse_worker(&args.worker)?;
     if let Some(id) = &args.invocation {
         validate_invocation_id(id).map_err(|error| format!("invalid --invocation: {error}"))?;
     }
@@ -150,6 +151,7 @@ fn cancel_request(args: &CancelArgs) -> Result<CancelRequestIn, String> {
         unit_id,
         invocation_id: args.invocation.clone(),
         reason: reason.into(),
+        provider,
     })
 }
 

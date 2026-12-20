@@ -4,6 +4,7 @@
 //! [`run_lifecycle`] measures. Callers are `#[serial_test::serial]`: the
 //! fixture pins `HOME`, which is process-wide.
 
+use crate::native_worker::model::Provider;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -92,6 +93,7 @@ fn write_fixture_home(home: &Path) {
 /// An invocation record as admission leaves it, under `work_dir`.
 fn admitted_record(work_dir: &Path, worktree: &Path) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: UNIT.to_string(),

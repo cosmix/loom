@@ -17,7 +17,7 @@ fn disposition_unverified_for_corrupt_events() {
         .blocker("stage")
         .unwrap();
     assert!(
-        blocker.contains("damaged native Codex worker record"),
+        blocker.contains("damaged native worker record"),
         "{blocker}"
     );
     assert!(!blocker.contains("loom subagents release"), "{blocker}");

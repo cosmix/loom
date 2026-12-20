@@ -1,6 +1,7 @@
 //! Contract of stage runtime-and-dashboard-server: a journal filled to its cap
 //! still has room for the records that settle the invocation.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,7 @@ const CHUNKS: [usize; 4] = [1024 * 1024, 64 * 1024, 4 * 1024, 200];
 
 fn record(work: &Path) -> PathBuf {
     let manifest = NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "journal-contract".to_string(),
         unit_id: "unit-a".to_string(),

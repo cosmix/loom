@@ -34,7 +34,7 @@ impl RequestKind {
     /// daemon commits for a session, `check`, a host verification job, and
     /// `complete`, the host job whose passing run lets the daemon complete
     /// the stage), and `subagents:control`, the lead's start, message and
-    /// cancel of a native Codex worker.
+    /// cancel of a native worker.
     pub fn all() -> [RequestKind; 13] {
         [
             RequestKind::Memory,

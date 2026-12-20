@@ -8,12 +8,13 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 
 use super::ids::{validate_invocation_id, validate_stage_id};
-use super::model::{EventRecord, NativeEvent, NativeUnitState, Ownership, Phase};
+use super::model::{EventRecord, NativeEvent, NativeUnitState, Ownership, Phase, Provider};
 use super::store::{invocation_dir, read_events, read_manifest, stage_dir, StoreError};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum NativeDisposition {
     None,
+    /// `<provider>:<unit>` selectors, newest first.
     Active(Vec<String>),
     Unverified(String),
 }
@@ -23,15 +24,15 @@ impl NativeDisposition {
         match self {
             Self::None => None,
             Self::Active(units) => Some(format!(
-                "stage '{stage_id}' has running native Codex workers ({}); cancel each with 'loom subagents cancel --stage {stage_id} --worker codex:<unit> --reason <text>' and wait for it to stop",
+                "stage '{stage_id}' has running native workers ({}); cancel each with 'loom subagents cancel --stage {stage_id} --worker <provider>:<unit> --reason <text>' and wait for it to stop",
                 units.join(", ")
             )),
             Self::Unverified(cause) if is_unproven_ownership(cause) => Some(format!(
-                "stage '{stage_id}' has a native Codex worker whose processes could not be proven stopped ({cause}); inspect the worktree, then run 'loom subagents release --stage {stage_id} --invocation <invocation id>'"
+                "stage '{stage_id}' has a native worker whose processes could not be proven stopped ({cause}); inspect the worktree, then run 'loom subagents release --stage {stage_id} --invocation <invocation id>'"
             )),
             // `release` cannot read a damaged record, so the remedy is manual.
             Self::Unverified(cause) => Some(format!(
-                "stage '{stage_id}' has a damaged native Codex worker record ({cause}); confirm no process of that worker still runs, then remove the damaged path under .loom/work/native-workers/{stage_id}/"
+                "stage '{stage_id}' has a damaged native worker record ({cause}); confirm no process of that worker still runs, then remove the damaged path under .loom/work/native-workers/{stage_id}/"
             )),
         }
     }
@@ -216,10 +217,11 @@ pub fn stage_disposition(work_dir: &Path, stage_id: &str) -> NativeDisposition {
     }
     let mut active = Vec::new();
     for unit in units {
-        if (unit.phase != Phase::Terminal || unit.ownership == Ownership::Held)
-            && !active.contains(&unit.manifest.unit_id)
-        {
-            active.push(unit.manifest.unit_id);
+        if unit.phase != Phase::Terminal || unit.ownership == Ownership::Held {
+            let selector = unit.manifest.provider.selector(&unit.manifest.unit_id);
+            if !active.contains(&selector) {
+                active.push(selector);
+            }
         }
     }
     if active.is_empty() {
@@ -252,11 +254,13 @@ pub fn stage_threads(work_dir: &Path, stage_id: &str) -> Vec<NativeThread> {
     threads_in(&load_stage(work_dir, stage_id))
 }
 
-/// The Codex threads `records` started, in the records' order.
+/// The Codex threads `records` started, in the records' order. Agy units are left out:
+/// the feed looks up Codex rollout files by thread id, and an ACP session id has none.
 pub fn threads_in(records: &StageRecords) -> Vec<NativeThread> {
     records
         .units
         .iter()
+        .filter(|(unit, _)| unit.manifest.provider == Provider::Codex)
         .filter_map(|(unit, events)| {
             let thread_id = unit.thread_id.clone()?;
             let started_at = events.iter().rev().find_map(|record| match &record.event {

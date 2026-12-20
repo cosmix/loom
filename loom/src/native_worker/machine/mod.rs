@@ -16,7 +16,7 @@ use handoff::Handoff;
 use messages::MessageBook;
 
 mod handoff;
-mod messages;
+pub(in crate::native_worker) mod messages;
 #[cfg(test)]
 mod startup_contract_tests;
 #[cfg(test)]
@@ -33,7 +33,7 @@ mod tests_messages;
 mod tests_turns;
 mod turns;
 
-pub use handoff::HANDOFF_TURN_SECS;
+pub use handoff::{HANDOFF_PROMPT, HANDOFF_REPORT_HEADER, HANDOFF_TURN_SECS};
 
 /// One monotonic budget, armed at `Input::Start`, for `initialize` plus `thread/start`.
 /// Revisit if a cold Codex start legitimately needs longer.
@@ -281,7 +281,7 @@ impl Machine {
 /// Longest method name a refusal event keeps; the reply still names the full method.
 const MAX_REFUSED_METHOD_BYTES: usize = 256;
 
-fn bounded_method(mut method: String) -> String {
+pub(in crate::native_worker) fn bounded_method(mut method: String) -> String {
     method.truncate(method.floor_char_boundary(MAX_REFUSED_METHOD_BYTES));
     method
 }

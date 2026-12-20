@@ -3,12 +3,14 @@ use super::super::model::{
 };
 use super::super::store::{create_invocation, EventLog};
 use super::*;
+use crate::native_worker::model::Provider;
 use chrono::TimeZone;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
 pub(super) fn manifest(unit: &str, serial: u8, at: i64) -> NativeManifest {
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: "stage".into(),
         unit_id: unit.into(),
@@ -206,7 +208,7 @@ fn disposition_none_without_stage_dir() {
 fn disposition_active_for_running_unit() {
     let work = TempDir::new().unwrap();
     admit(work.path(), "unit", 1, 0, &[running()]);
-    let active = NativeDisposition::Active(vec!["unit".into()]);
+    let active = NativeDisposition::Active(vec!["codex:unit".into()]);
     assert_eq!(stage_disposition(work.path(), "stage"), active);
 }
 
@@ -214,7 +216,7 @@ fn disposition_active_for_running_unit() {
 fn disposition_active_for_terminal_unit_still_held() {
     let work = TempDir::new().unwrap();
     admit(work.path(), "unit", 1, 0, &[terminal()]);
-    let active = NativeDisposition::Active(vec!["unit".into()]);
+    let active = NativeDisposition::Active(vec!["codex:unit".into()]);
     assert_eq!(stage_disposition(work.path(), "stage"), active);
 }
 
@@ -260,7 +262,7 @@ fn disposition_counts_worker_from_any_session() {
     let mut prior = manifest("prior", 1, 0);
     prior.owner_session_id = "previous-session".into();
     create_invocation(work.path(), &prior, b"brief").unwrap();
-    let active = NativeDisposition::Active(vec!["prior".into()]);
+    let active = NativeDisposition::Active(vec!["codex:prior".into()]);
     assert_eq!(stage_disposition(work.path(), "stage"), active);
 }
 
@@ -270,7 +272,7 @@ fn disposition_deduplicates_units_in_newest_order() {
     admit(work.path(), "a", 1, 0, &[running()]);
     admit(work.path(), "b", 2, 1, &[running()]);
     admit(work.path(), "a", 3, 2, &[running()]);
-    let active = NativeDisposition::Active(vec!["a".into(), "b".into()]);
+    let active = NativeDisposition::Active(vec!["codex:a".into(), "codex:b".into()]);
     assert_eq!(stage_disposition(work.path(), "stage"), active);
 }
 
@@ -300,13 +302,13 @@ fn unit_state_errors_when_a_sibling_record_is_corrupt() {
 #[test]
 fn blocker_texts_are_exact() {
     assert_eq!(NativeDisposition::None.blocker("stage"), None);
-    assert_eq!(NativeDisposition::Active(vec!["a".into(), "b".into()]).blocker("stage").unwrap(),
-        "stage 'stage' has running native Codex workers (a, b); cancel each with 'loom subagents cancel --stage stage --worker codex:<unit> --reason <text>' and wait for it to stop");
+    assert_eq!(NativeDisposition::Active(vec!["codex:a".into(), "codex:b".into()]).blocker("stage").unwrap(),
+        "stage 'stage' has running native workers (codex:a, codex:b); cancel each with 'loom subagents cancel --stage stage --worker <provider>:<unit> --reason <text>' and wait for it to stop");
     let id = format!("inv-{:032x}", 1);
     assert_eq!(NativeDisposition::Unverified(format!("{id}: processes not proven stopped")).blocker("stage").unwrap(),
-        format!("stage 'stage' has a native Codex worker whose processes could not be proven stopped ({id}: processes not proven stopped); inspect the worktree, then run 'loom subagents release --stage stage --invocation <invocation id>'"));
+        format!("stage 'stage' has a native worker whose processes could not be proven stopped ({id}: processes not proven stopped); inspect the worktree, then run 'loom subagents release --stage stage --invocation <invocation id>'"));
     assert_eq!(NativeDisposition::Unverified(format!("{id}: line 1: bad")).blocker("stage").unwrap(),
-        format!("stage 'stage' has a damaged native Codex worker record ({id}: line 1: bad); confirm no process of that worker still runs, then remove the damaged path under .loom/work/native-workers/stage/"));
+        format!("stage 'stage' has a damaged native worker record ({id}: line 1: bad); confirm no process of that worker still runs, then remove the damaged path under .loom/work/native-workers/stage/"));
 }
 
 #[test]
@@ -373,6 +375,7 @@ fn stage_units_requires_initial_admitted_event() {
 fn queued() -> NativeEvent {
     NativeEvent::Queued {
         after: vec![super::super::model::Predecessor {
+            provider: Provider::Codex,
             unit_id: "unit-a".into(),
             invocation_id: format!("inv-{:032x}", 9),
         }],
@@ -417,4 +420,37 @@ fn a_late_queued_record_never_lowers_the_phase() {
     let state = folded(&[NativeEvent::Admitted, running(), queued()]);
     assert_eq!(state.phase, Phase::Running);
     assert!(state.after.is_empty());
+}
+
+#[test]
+fn stage_threads_drops_an_agy_unit_but_jobs_keep_it() {
+    let work = TempDir::new().unwrap();
+    for (unit, serial, provider, thread) in [
+        ("codex-unit", 1, Provider::Codex, "thread"),
+        ("agy-unit", 2, Provider::Agy, "session"),
+    ] {
+        let mut record = manifest(unit, serial, i64::from(serial));
+        record.provider = provider;
+        let dir = create_invocation(work.path(), &record, b"brief").unwrap();
+        let mut log = EventLog::open(&dir).unwrap();
+        log.append(NativeEvent::ThreadStarted {
+            thread_id: thread.into(),
+        })
+        .unwrap();
+    }
+    let threads = stage_threads(work.path(), "stage");
+    let ids: Vec<&str> = threads.iter().map(|t| t.thread_id.as_str()).collect();
+    assert_eq!(ids, ["thread"]);
+    let jobs = jobs_in(&load_stage(work.path(), "stage"));
+    let kept: Vec<(&str, Provider, Option<&str>)> = jobs
+        .iter()
+        .map(|job| (job.unit_id.as_str(), job.provider, job.thread_id.as_deref()))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            ("codex-unit", Provider::Codex, Some("thread")),
+            ("agy-unit", Provider::Agy, Some("session")),
+        ]
+    );
 }

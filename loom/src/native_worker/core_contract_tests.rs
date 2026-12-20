@@ -1,6 +1,7 @@
 //! Contract tests for the native worker core: ids, record store, index, framing, policy and
 //! the reducer. Frozen before the implementation; see common.md sections 5 to 11.
 
+use crate::native_worker::model::Provider;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,7 @@ const TURN: &str = "turn-1";
 fn manifest(workspace: &Path) -> NativeManifest {
     let brief = b"brief";
     NativeManifest {
+        provider: Provider::Codex,
         v: 1,
         stage_id: STAGE.to_string(),
         unit_id: "c1".to_string(),

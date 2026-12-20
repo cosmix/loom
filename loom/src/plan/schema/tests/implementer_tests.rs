@@ -200,6 +200,21 @@ fn codex_lane_on_knowledge_stage_warns_in_preflight() {
 }
 
 #[test]
+fn agy_lane_on_knowledge_stage_warns_in_preflight() {
+    let mut stage = make_stage("explore", "Explore Codebase");
+    stage.stage_type = Some(StageType::Knowledge);
+    stage.implementers = Implementers::new(vec![Implementer::Agy]);
+
+    let warnings = validate_structural_preflight(&[stage], None);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("implementers") && w.contains("explore") && w.contains("agy")),
+        "expected an implementers advisory naming agy for the knowledge stage, got: {warnings:?}"
+    );
+}
+
+#[test]
 fn codex_warns_on_knowledge_stage_even_when_only_secondary() {
     // The advisory is about the lane being AVAILABLE on a stage whose work is
     // curation, not about which lane is first-listed — a knowledge stage that
@@ -235,7 +250,7 @@ fn implementer_display_matches_serde_representation() {
     // conventions.md requires Display to mirror the serde form. Nothing else
     // calls Display today, so without this the two could silently diverge and
     // a log line would disagree with the value written to a stage file.
-    for variant in [Implementer::Claude, Implementer::Codex] {
+    for variant in [Implementer::Claude, Implementer::Codex, Implementer::Agy] {
         let serialized = crate::yaml::to_string(&variant).expect("serialize implementer");
         assert_eq!(
             variant.to_string(),

@@ -1,5 +1,5 @@
 //! Test harness for the runtime contracts: an invocation-record fixture, a scripted
-//! codex app-server peer and a stepping clock.
+//! peer and a stepping clock.
 
 pub(crate) mod clock;
 pub(crate) mod peer;
@@ -10,10 +10,13 @@ use std::path::PathBuf;
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 
-use crate::native_worker::model::{NativeManifest, NATIVE_DEADLINE_SECS};
+use crate::native_worker::model::{NativeManifest, Provider, NATIVE_DEADLINE_SECS};
 use crate::native_worker::store::create_invocation;
 
+// Each test module compiles its own #[path] copy and some use neither re-export.
+#[allow(unused_imports)]
 pub(crate) use clock::SteppingClock;
+#[allow(unused_imports)]
 pub(crate) use peer::{End, ScriptedPeer};
 
 pub(crate) const STAGE: &str = "native-runtime";
@@ -32,6 +35,24 @@ pub(crate) struct Invocation {
 }
 
 pub(crate) fn invocation() -> Invocation {
+    invocation_with(Provider::Codex, "gpt-6.1-terra", "xhigh")
+}
+
+/// An agy record on gemini-helium at high effort, as `loom subagents start --provider agy`
+/// writes it.
+#[allow(dead_code)]
+pub(crate) fn agy_invocation() -> Invocation {
+    agy_invocation_with("gemini-helium", "high")
+}
+
+/// An agy record on the given model and effort.
+#[allow(dead_code)]
+pub(crate) fn agy_invocation_with(model: &str, effort: &str) -> Invocation {
+    invocation_with(Provider::Agy, model, effort)
+}
+
+#[allow(dead_code)]
+fn invocation_with(provider: Provider, model: &str, effort: &str) -> Invocation {
     let tmp = tempfile::TempDir::new().expect("temp dir");
     let work = tmp.path().join("work");
     let workspace = tmp.path().join("worktree");
@@ -46,10 +67,11 @@ pub(crate) fn invocation() -> Invocation {
         workspace_root: workspace.clone(),
         brief_path: workspace.join("brief.md"),
         brief_sha256: hex::encode(Sha256::digest(BRIEF)),
-        model: "gpt-6.1-terra".to_string(),
-        effort: "xhigh".to_string(),
+        model: model.to_string(),
+        effort: effort.to_string(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        provider,
     };
     let dir = create_invocation(&work, &manifest, BRIEF).expect("create invocation");
     Invocation {
