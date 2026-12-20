@@ -65,9 +65,11 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
    failed once; gpt-6.3-astra or gpt-6-luna only when the user or the plan
-   asks. Otherwise
-   terra- and sol-tier work goes to sonnet, and boilerplate and simple unit
-   tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   asks. AGY (effort high) takes the same pieces under the same rules when
+   the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
+   at effort medium where it runs sol, gemini-4-carbon only on request.
+   Otherwise terra-, sol-, helium- and neon-tier work goes to sonnet, and
+   boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
    on failing tests, or are too large to brief in that detail. A piece between
@@ -76,9 +78,10 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku or codex wrote (those return to sonnet or haiku, whichever wrote the
-   piece, and escalate only on a failed fix; code codex wrote goes to
-   `loom-software-engineer` and never back to codex), and no mainstream feature
+   haiku, codex or agy wrote (those return to sonnet or haiku, whichever wrote
+   the piece, and escalate only on a failed fix; code a native worker wrote
+   goes to `loom-software-engineer` and never back to its lane), and no
+   mainstream feature
    code. The
    orchestrator passes no `effort` to opus on a first attempt. LEAD
    (loom-lead-engineer, opus, effort medium) owns one self-contained
@@ -99,11 +102,11 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. Codex writes first
-   implementations only: a failing test, failed criterion or finding in code
-   codex wrote starts at sonnet and never returns to codex. Codex terra, sol,
-   then Claude at the tier the piece needs applies only to a job that returned
-   no usable work. Never skip a tier or rerun one on the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. Native workers write
+   first implementations only: a failing test, failed criterion or finding in
+   code codex or agy wrote starts at sonnet and never returns to that lane.
+   Codex terra then sol, or agy helium then neon, then Claude at the tier the
+   piece needs applies only to a job that returned no usable work. Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at

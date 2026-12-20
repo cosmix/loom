@@ -66,7 +66,7 @@ declared-skill rules: Codex opens no skill files. Keep a concern's code, consume
 together in dependency order, spanning several files where cohesive. Waves follow dependencies
 on another job's result on disk; never slice jobs into waves by the cap of 6.
 
-Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
+Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex or agy, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md) and [Agy Implementers](agy-implementers.md).
 
 ### Lead engineer rows
 

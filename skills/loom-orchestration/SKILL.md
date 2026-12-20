@@ -83,7 +83,7 @@ Two subagents never write one file; serialize in one subagent or split stages. E
 
 **Declared skills.** A stage may list `skills: [<skill-name>, ...]` (full names such as
 `loom-rust`). Pass declared skills and their signal-named invocation to applicable Claude briefs.
-For Codex, quote applicable rules in briefs; it does not open skills.
+For Codex and agy, quote applicable rules in briefs; they do not open skills.
 
 **Sibling-read ledger.** Each agent writes its reads ledger to
 `$LOOM_WORK_DIR/hooks/reads/<LOOM_SESSION_ID>/<agent-id>.tsv` (outside a stage, a per-session
@@ -93,23 +93,23 @@ lines that a sibling already requested whole and unchanged, the read guard appen
 (the latest row per path is current). Before the next briefs, read it: a file
 several subagents each read whole belongs in the brief as quoted `file:line` ranges.
 
-**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns and Codex units, spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the Codex unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
+**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns and Codex or agy units, spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
 
 1. **Exit 0** — every bound worker has fresh, correlated success evidence; a recorded `SubagentHandback` counts without its `SubagentStop`.
 2. **Exit 2** — the wait deadline passed. This is not proof that any worker died.
 3. **Exit 3** — a bound worker failed or was cancelled.
 4. **Exit 4** — a wait for this parent session already exists: `AlreadyWaiting` for the same worker set or `Busy` for a different set. No second monitor was started.
 5. **Exit 5** — worker identity or terminal evidence is unknown. This is never success.
-6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native codex) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
+6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native unit) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
 
 Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. An exit 6 stall is no proof of termination. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).
 
 **2-level cap:** main agent → coordinators → workers. Spawn each coordinator as `loom-lead-engineer`
 (pass `model: sonnet` unless its territory's integration needs judgment); the other engineer types
 are leaves. Spawn workers BY AGENT TYPE — untyped spawns are denied inside a stage, and outside one unless they pass `model`.
-Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
-main agent alone runs `loom subagents start --provider codex` as shown in the signal. Each worker has a
-1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3.
+Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex or agy in `implementers`, the
+main agent alone runs `loom subagents start --provider codex|agy` as shown in the signal. Each worker has a
+1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` or `--after agy:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Native tiers: Rule 7 point 3.
 
 With an `EXECUTION PLAN` block, parse ALL assignments and spawn ALL in ONE message; hierarchical
 plans spawn COORDINATORS, not workers. Every prompt carries the preamble, assignment, files
@@ -188,9 +188,11 @@ After each wave of workers returns, the main agent compiles the tree once before
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
    failed once; gpt-6.3-astra or gpt-6-luna only when the user or the plan
-   asks. Otherwise
-   terra- and sol-tier work goes to sonnet, and boilerplate and simple unit
-   tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   asks. AGY (effort high) takes the same pieces under the same rules when
+   the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
+   at effort medium where it runs sol, gemini-4-carbon only on request.
+   Otherwise terra-, sol-, helium- and neon-tier work goes to sonnet, and
+   boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
    on failing tests, or are too large to brief in that detail. A piece between
@@ -199,9 +201,10 @@ After each wave of workers returns, the main agent compiles the tree once before
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku or codex wrote (those return to sonnet or haiku, whichever wrote the
-   piece, and escalate only on a failed fix; code codex wrote goes to
-   `loom-software-engineer` and never back to codex), and no mainstream feature
+   haiku, codex or agy wrote (those return to sonnet or haiku, whichever wrote
+   the piece, and escalate only on a failed fix; code a native worker wrote
+   goes to `loom-software-engineer` and never back to its lane), and no
+   mainstream feature
    code. The
    orchestrator passes no `effort` to opus on a first attempt. LEAD
    (loom-lead-engineer, opus, effort medium) owns one self-contained
@@ -222,18 +225,18 @@ After each wave of workers returns, the main agent compiles the tree once before
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. Codex writes first
-   implementations only: a failing test, failed criterion or finding in code
-   codex wrote starts at sonnet and never returns to codex. Codex terra, sol,
-   then Claude at the tier the piece needs applies only to a job that returned
-   no usable work. Never skip a tier or rerun one on the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. Native workers write
+   first implementations only: a failing test, failed criterion or finding in
+   code codex or agy wrote starts at sonnet and never returns to that lane.
+   Codex terra then sol, or agy helium then neon, then Claude at the tier the
+   piece needs applies only to a job that returned no usable work. Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
    `effort: high`.
 
 A signal's `## Model Budget` `Routing:` line directs lane choice; it never overrides `implementers`,
-the codex-unavailable instruction or the tier this rule names.
+a lane-unavailable instruction or the tier this rule names.
 
 Keep each assignment within point 3's size; decompose via Rule 6 instead of escalating for
 context headroom. The cheaper the tier, the fuller the brief: paths, `file:line` ranges (opus and

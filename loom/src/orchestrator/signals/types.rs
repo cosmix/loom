@@ -78,11 +78,14 @@ pub struct EmbeddedContext {
     pub dependency_findings: Option<String>,
     /// Whether the stage is licensed for ultracode Workflow orchestration
     pub ultracode: bool,
-    /// Which agent lanes this stage may spawn subagents from, in preference order
+    /// Which agent lanes this stage may spawn subagents from, in the order the plan lists
+    /// them; the order carries no preference.
     pub implementers: Implementers,
     /// Native Codex availability from `crate::codex::codex_lane()` at context
     /// build time. The formatters use it to render launch or fallback guidance.
     pub codex_lane: CodexLane,
+    /// Native agy availability from `crate::agy::agy_lane()` at context build time.
+    pub agy_lane: crate::agy::AgyLane,
     /// Fresh provider quota and routing guidance for this signal.
     pub model_budget: Option<String>,
     /// Per-subagent response budget in seconds, when the stage sets one

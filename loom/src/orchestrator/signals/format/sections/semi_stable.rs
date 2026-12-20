@@ -3,9 +3,10 @@
 use crate::fs::docs_root::DocsRoot;
 use crate::models::stage::StageType;
 use crate::orchestrator::signals::format::{
-    brief::format_stage_brief, codex::format_codex_implementers_section,
-    helpers::format_subagent_timeout_section, sandbox_section::format_sandbox_section,
-    section_boxes::append_knowledge_updates_required_box, skills::format_skill_recommendations,
+    agy::format_agy_implementers_section, brief::format_stage_brief,
+    codex::format_codex_implementers_section, helpers::format_subagent_timeout_section,
+    sandbox_section::format_sandbox_section, section_boxes::append_knowledge_updates_required_box,
+    skills::format_skill_recommendations,
 };
 use crate::orchestrator::signals::retrieval::STAGE_QUERY_INPUTS;
 use crate::orchestrator::signals::types::EmbeddedContext;
@@ -88,10 +89,10 @@ const ULTRACODE_SECTION: &str = concat!(
     "Workflow agents are subagents (Rule 5 applies — no commits, no stage completion);\n",
     "the stage's gate runs after them and the main agent commits. Do not exceed the stage's\n",
     "scope just because orchestration is available.\n",
-    "Workflow fan-out spawns CLAUDE subagents only: the codex lane (gpt-6.1-terra /\n",
-    "gpt-6.2-sol / gpt-6.3-astra / gpt-6-luna) is NOT addressable from a Workflow script.\n",
-    "On a stage licensed for both, codex work follows the Codex Implementers section's launch\n",
-    "rules, outside the Workflow.\n\n",
+    "Workflow fan-out spawns CLAUDE subagents only: the native lanes (codex: gpt-6.1-terra /\n",
+    "gpt-6.2-sol / gpt-6.3-astra / gpt-6-luna; agy: gemini-helium / gemini-4-neon /\n",
+    "gemini-4-carbon) are NOT addressable from a Workflow script. On a stage licensed for\n",
+    "one, its work follows that lane's Implementers section's launch rules, outside the Workflow.\n\n",
 );
 
 /// SEMI-STABLE section: per-stage content (brief, facts), never per-session
@@ -117,12 +118,7 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
         StageType::Standard | StageType::IntegrationVerify => {}
     }
 
-    if embedded_context.implementers.includes_codex() {
-        content.push_str(&format_codex_implementers_section(
-            &embedded_context.implementers,
-            &embedded_context.codex_lane,
-        ));
-    }
+    push_implementer_lanes(&mut content, embedded_context);
 
     // Tell the session the same explicit budget the orchestrator measures from outside.
     if let Some(timeout_secs) = embedded_context.subagent_timeout_secs {
@@ -144,6 +140,23 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
     }
 
     content
+}
+
+/// The Implementers section of each native lane the stage lists.
+fn push_implementer_lanes(content: &mut String, embedded_context: &EmbeddedContext) {
+    if embedded_context.implementers.includes_codex() {
+        content.push_str(&format_codex_implementers_section(
+            &embedded_context.implementers,
+            &embedded_context.codex_lane,
+        ));
+    }
+    if embedded_context.implementers.includes_agy() {
+        content.push_str(&format_agy_implementers_section(
+            &embedded_context.implementers,
+            &embedded_context.agy_lane,
+            &embedded_context.codex_lane,
+        ));
+    }
 }
 
 fn push_knowledge_management(

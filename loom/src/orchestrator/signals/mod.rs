@@ -25,6 +25,10 @@ mod v2_section;
 mod wrap;
 
 #[cfg(test)]
+mod agy_doctrine_contract_tests;
+#[cfg(test)]
+mod agy_lane_contract_tests;
+#[cfg(test)]
 mod allocation_contract_tests;
 #[cfg(test)]
 mod delegation_doctrine_contract_tests;

@@ -46,6 +46,7 @@ Where other doctrine already governs something, this skill points at it: subagen
 | `references/bookend-stages.md` | Writing a bookend stage and Section 3's short forms leave a question open |
 | `references/stage-sizing.md` | Sizing workers, `subagent_timeout_secs`, or writing a description an orchestrator decomposes |
 | `references/codex-implementers.md` | Choosing each stage's implementation lanes (codex, Claude, or both), or a stage lists codex in `implementers` |
+| `references/agy-implementers.md` | Weighing the agy lane for a piece, or a stage lists agy in `implementers` |
 | `references/parallelization.md` | More than about six workers, an agent team, or an ultracode stage |
 | `references/verification-rules.md` | Writing any `acceptance` or `wiring_tests` entry, or a criterion about an artifact the stage will produce |
 | `references/sandbox.md` | Configuring `sandbox`, or a criterion writes files or needs a host resource, network, or `HOME` |
@@ -166,7 +167,7 @@ times A's leftover context times the cache-read rate (0.1) is less than 1.25 tim
 and orientation (about 55,000 tokens). Bundle short tasks and keep long ones apart. Assign implementation to subagents within orchestration Rule 7's small-change rule.
 
 **Tier every row downward.** Every row of a worker table starts at `haiku`
-(`loom-software-developer`) or `codex terra`. It moves to `sonnet` or `codex sol` only
+(`loom-software-developer`), `codex terra` or `agy helium`. It moves to `sonnet`, `codex sol` or `agy neon` only
 when the plan prose names the decision the brief cannot settle or the exploration the
 piece needs, and to `opus` only when it names the cross-module invariant, concurrency or
 security risk that tests will not catch. Settle a decision that one lookup can answer in the brief.
@@ -175,7 +176,7 @@ security risk that tests will not catch. Settle a decision that one lookup can a
 (registration in a module root or CLI table, config plumbing, fixtures, contained unit
 tests, doc and doctrine sync) are two rows. Put the hard core on the tier it needs and
 pin its public signature and visibility in `Shared context`. Put ALL the companions in ONE
-`haiku` or `codex terra` row. One row for the companions also keeps the table clear of
+`haiku`, `codex terra` or `agy helium` row. One row for the companions also keeps the table clear of
 the warning for four or more single-path rows.
 
 **A haiku brief settles four things.** (1) Exact file paths, symbol names and module
@@ -188,14 +189,14 @@ brief and respawn at haiku.
 
 Route a review round's fixes to ONE worker at the tier its hardest finding needs, using
 `loom-software-developer` when every finding is mechanical, lint, doc or a single assertion
-and `loom-software-engineer` otherwise. A round with a finding in code codex wrote starts at
+and `loom-software-engineer` otherwise. A round with a finding in code codex or agy wrote starts at
 `loom-software-engineer`.
 
 **Stage descriptions carry decomposable detail:** exact file paths, signatures, `file:line` patterns to follow (and which property of the pattern NOT to copy), step-by-step subtasks, integration wiring (`mod.rs`, registry, route), and the error-handling approach. If you cannot write that, go back to Section 1. A stage changing a logic-risk area (listed in the orchestration skill's `references/logic-probe.md`) carries an `INVARIANTS:` line naming the properties the change must preserve. The orchestrator passes that line to the prober and every reviewer, and a supplied invariant is what makes the prober effective. Full text, a worked example, `subagent_timeout_secs` (an idle budget, default 300) and the waiting protocol: `references/stage-sizing.md`.
 
 **Frontend and visual work.** A stage that creates or changes anything a person sees (pages, components, styling, layout, dashboards, UI copy, CLI/TUI presentation) declares `loom-frontend-design` in `skills:` and carries this line in its description: `UI WORK: every agent and subagent that writes, fixes or reviews UI code loads loom-frontend-design before starting; one design brief is written first and quoted verbatim into every worker and codex brief.` The description names the design language to keep (theme or token file, component library, a reference screen) or states that the stage sets a new direction, and the stage verifies rendered output at the skill's viewport widths whenever the project can render it.
 
-**Implementation lanes.** Judge each piece against both lanes. Codex takes straightforward, well-specified pieces when the stage licenses it, it is available and quota has room: gpt-6.1-terra for implementation, integration tests, boilerplate, scaffolding and simple unit tests; gpt-6.2-sol for a substantial well-specified unit or a terra unit that failed once. Use gpt-6-luna only when the user or the plan asks and gpt-6.3-astra likewise only on request. Claude takes the rest. A well-specified concern is:
+**Implementation lanes.** Judge each piece against every lane; no lane is first or default. Codex takes straightforward, well-specified pieces when the stage licenses it, it is available and quota has room: gpt-6.1-terra for implementation, integration tests, boilerplate, scaffolding and simple unit tests; gpt-6.2-sol for a substantial well-specified unit or a terra unit that failed once. Use gpt-6-luna only when the user or the plan asks and gpt-6.3-astra likewise only on request. Claude takes the rest. A well-specified concern is:
 code, consumers and tests together in dependency order in one brief, possibly across several files.
 Two jobs never write one file. Each job starts near 23,000 tokens; per file-sized change at high effort, gpt-6.2-sol takes about 3 minutes and 50,000 tokens of context, gpt-6.1-terra about 1 minute
 and 20,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it. A terra unit of boilerplate or wiring runs at `--effort medium`. Keep peak context at most about 250,000 tokens and finish well inside 1500000 ms: about 4 to 6 changes on sol, about 12 on terra. Re-split a
@@ -204,9 +205,10 @@ which justifies cohesive bundles; never bundle unrelated concerns to fill a job.
 at once; waves follow real dependencies, never that cap, and a job that needs only an earlier job of its unit queues behind it with `--after codex:<unit>`. Hand each unit an absolute brief path; without a committed brief, write it under the
 worktree scratch directory first. Quote applicable skill rules there: declared skills are for Claude
 workers, and Codex opens no skill files. Codex runs no fixture-backed tests and touches no git or `.loom/`. Codex writes first implementations only: a failing test, failed criterion or review finding in code codex wrote goes to a Claude fix worker, never back to codex. Codex also fits a bounded exploratory piece inside the files it owns, using the navigation kit. Claude fits open-ended exploration, fixture-backed test convergence, UI design and debugging.
-Mixed stages list both lanes (order is informational); list codex on a stage with a straightforward, well-specified piece, `["claude"]` otherwise. Run `loom usage --quota` before choosing lanes. Check availability and ask the user ONCE to confirm
+Mixed stages list every lane they use (order is informational); list codex on a stage with a straightforward, well-specified piece, `["claude"]` otherwise. Run `loom usage --quota` before choosing lanes. Check availability and ask the user ONCE to confirm
 a per-stage lane recommendation with one-line reasons; if unavailable, say so and plan on Claude. Descriptions say "start N codex units" and wave tables say `codex`. The stage signal carries the launch commands.
 Model selection, anchors, brief-path restrictions and checks: `references/codex-implementers.md`.
+Agy is a second native lane under the same rules (one concern per job, the shared cap of 6, the 1500 s deadline, first implementations only, fixes to a Claude worker): gemini-helium where codex runs terra, gemini-4-neon at `--effort medium` where it runs sol, gemini-4-carbon only on request. Each agy job starts near 13,000 tokens; no per-change rates are measured, so size it like a Codex job. Availability, tier words and limits: `references/agy-implementers.md`.
 
 ### Context ceiling (`context_ceiling_tokens`)
 
@@ -259,7 +261,7 @@ Each worker's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<work
 
 `Worker | Role | Tier | Files owned | Shared context | Brief path`
 
-Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a sub-system row (Section 5, Lead engineer). The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex astra` or `codex luna` only on request.
+Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a sub-system row (Section 5, Lead engineer). The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex astra` or `codex luna` only on request. Agy units start with `--provider agy`: tier `agy helium` or `agy neon`, with `agy carbon` only on request.
 
 **A `Files owned` cell holds paths only.** `loom plan verify` parses the table: it splits the cell on `,` and `;`, strips one trailing `(annotation)` and backticks, and treats every remaining string as a path. Prose in the cell becomes a bogus path that warns as outside the stage's `files:`; a row with the wrong column count makes the whole table claim nothing. It also warns when two workers claim one path, and when four or more rows each own exactly one path (group them).
 
@@ -386,7 +388,7 @@ Read `references/plan-template.md` when writing YAML. It contains the complete p
 - Smallest complete scope chosen; every additional stage cites Q1–Q4; no speculative features, wrappers, dependencies or configuration.
 - Every promised capability has one owner and behavioral proof; consumer-side wiring is covered; overview agrees with YAML.
 - Bookends ordered; stages fit one session; model/effort overrides justified; summary, skills, working_dir and ownership declared; every stage with visual or UI work declares `loom-frontend-design` and carries the `UI WORK:` line.
-- Confirm lanes once per the lane reference. Every row starts at haiku or codex terra and states what moved it up. A stage with mechanical work has a haiku or terra row.
+- Confirm lanes once per the lane reference. Every row starts at haiku, codex terra or agy helium and states what moved it up. A stage with mechanical work has a haiku, terra or helium row.
 - v2: package adapters detected; risk-based contracts reject named wrong implementations; harness and ratchet files declared; IV runs the full suite.
 - Checks cover owned files, execute real behavior, select tests, and fail on a plausible regression; no ceremonial tests for trivial edits. Preserve mandatory v2 contracts and gates.
 - Baseline checks run in the planned worktree/sandbox; produced-artifact checks tried on good and broken fixtures; timeouts and ungrantable resources resolved.

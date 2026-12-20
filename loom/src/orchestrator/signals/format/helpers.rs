@@ -27,7 +27,7 @@ pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String {
         "## Subagent Response Budget\n\n\
          This stage's heartbeat budget is {timeout_secs}s. A worker started in the foreground \
          returns its own result and needs no watch. For workers started with \
-         `run_in_background: true` (and for Codex workers), run ONE \
+         `run_in_background: true` (and for native workers), run ONE \
          `loom subagents watch --worker ... --timeout 3600` through the Bash tool's \
          `run_in_background`, naming every such worker in that single owned wait; never issue \
          another watch. The budget is the idle threshold for a stall, never a deadline on the \
@@ -70,7 +70,7 @@ fn stall_consequences(timeout_secs: u64) -> String {
 const STALL_HOLDS: &[&str] = &[
     "a running host job of this stage",
     "a foreground command whose CPU time is still growing",
-    "a native Codex worker that has not stopped",
+    "a native worker that has not stopped",
     "a completion blocker recorded for this stage",
     "a Claude subagent of this session that is still running",
 ];

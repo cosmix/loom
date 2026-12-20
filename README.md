@@ -12,7 +12,7 @@
 
 Loop engineering is sold as the whole of software development: state a high-level goal, and an agent loops until finished software comes out. It does get there, by brute force, paying in tokens for every wrong turn and rediscovering what an engineer on the team already knew.
 
-Loom is for engineers who would rather spend their own judgment than someone else's compute. You discuss, theorise, test, explore, and plan the system, and put your experience into that plan. Loom implements it with Claude Code (and optionally Codex) sessions running in parallel across isolated git worktrees. It checks every stage's work itself, then checks all of it together in a final integration-verify stage. Along the way it records its own mistakes and distils them into a knowledge base the next plan starts from. You can watch from a terminal dashboard or a browser, steer any session, or take the keyboard at any time.
+Loom is for engineers who would rather spend their own judgment than someone else's compute. You discuss, theorise, test, explore, and plan the system, and put your experience into that plan. Loom implements it with Claude Code (and optionally Codex or agy) sessions running in parallel across isolated git worktrees. It checks every stage's work itself, then checks all of it together in a final integration-verify stage. Along the way it records its own mistakes and distils them into a knowledge base the next plan starts from. You can watch from a terminal dashboard or a browser, steer any session, or take the keyboard at any time.
 
 <p align="center">
   <img src="doc/images/loom-webui.gif" alt="A loom run in the web dashboard: the plan as a dependency graph, a stage's detail dialog, its live terminal with control taken over, the ledger, the settings, and a stage completing and freeing the stages that depend on it" width="880">
@@ -31,7 +31,7 @@ Loom is for engineers who would rather spend their own judgment than someone els
 - **Done means verified** — loom runs each stage's acceptance criteria itself and inspects the tree for stubs, unwired code, and code nothing calls. The agent's own account of its work does not count. Once every stage has merged, an `integration-verify` stage reviews and tests the combined work as one system. ([Verification Model](#verification-model))
 - **Rules enforced by hooks** — commit discipline, worktree boundaries, and subagent limits fire from shell hooks, so they hold whatever the model intends. ([Deterministic guardrails](#deterministic-guardrails))
 - **Contained by default** — sessions run in a filesystem and network sandbox and cannot write loom's own state, hooks, or config. ([Sandbox Configuration](#sandbox-configuration))
-- **Expensive models only where judgment is needed** — the orchestrator plans and commits, one `loom check` is the gate; implementation goes to the cheapest subagent that can do the piece, Claude or Codex. ([Model Allocation](#model-allocation))
+- **Expensive models only where judgment is needed** — the orchestrator plans and commits, one `loom check` is the gate; implementation goes to the cheapest subagent that can do the piece, Claude, Codex or agy. ([Model Allocation](#model-allocation))
 - **Survives crashes and context limits** — all state is plain files. The daemon spots dead and hung sessions and retries them, and a handoff is written before a session runs out of context. ([Crash recovery and liveness](#crash-recovery-and-liveness))
 - **Watch it live, steer when you want** — `loom status --live` is a dashboard in your terminal. `loom status --web` is the same run in a browser: the plan as a dependency graph, a ledger of every stage, usage statistics across all your projects, and terminals you can watch read-only or take over. ([Primary Commands](#primary-commands), [Web Dashboard](#web-dashboard))
 
@@ -77,7 +77,7 @@ However you wrote it, validate the plan file before you spend anything on it:
 loom plan verify doc/plans/PLAN-<name>.md
 ```
 
-Then read it yourself and check that it captured your intent in enough detail. For longer plans, `loom pressure doc/plans/PLAN-<name>.md` has two model families (Claude and Codex) review it adversarially and harden it. Without the `codex` CLI or its pressure skill, `loom pressure` runs the Claude review alone and says so.
+Then read it yourself and check that it captured your intent in enough detail. For longer plans, `loom pressure doc/plans/PLAN-<name>.md` has Claude review it adversarially and harden it, joined by a Codex review when the `codex` CLI and its pressure skill are installed and by an agy review when agy is signed in for loom (`loom agy login`). With neither, `loom pressure` runs the Claude review alone and says so.
 
 ### 3. Run it
 
@@ -402,7 +402,7 @@ Everything loom does, one line each, grouped by what you are doing at the time. 
 - Schedule independent stages across a dependency DAG, each in its own git worktree. ([Parallel execution and progressive merge](#parallel-execution-and-progressive-merge))
 - Merge finished stages back progressively, spawning a dedicated session on a real conflict. ([Parallel execution and progressive merge](#parallel-execution-and-progressive-merge))
 - Run every session in its own detached tmux server, usable over SSH and WSL. ([Terminal Sessions](#terminal-sessions))
-- Delegate implementation to Claude or Codex subagent lanes, chosen per stage. ([Model Allocation](#model-allocation))
+- Delegate implementation to Claude, Codex or agy lanes, chosen per piece. ([Model Allocation](#model-allocation))
 - Use subagents for concrete file-level tasks and an agent team for work that needs discussion across agents. ([Agent Teams (Experimental)](#agent-teams-experimental))
 - Write a context handoff before a session's token ceiling forces a restart. ([Other Commands](#other-commands))
 - Detect crashed or hung sessions and retry or escalate them automatically. ([Crash recovery and liveness](#crash-recovery-and-liveness))
@@ -592,6 +592,7 @@ Loom is under active development. Signed binaries are published for Linux x86_64
 | `tmux`                     | every orchestrated session runs in a detached tmux server           | yes; `loom run` refuses to start without it, `loom init <plan>` warns                   |
 | `sccache`                  | shared dependency compiles across stage worktrees                   | optional                                                                                |
 | `codex` CLI                | the codex implementer lane and the second review of `loom pressure` | optional                                                                                |
+| `agy` (Antigravity CLI)    | the agy implementer lane, the agy review of `loom pressure`, and the agy backend of `loom ask` | optional; sign loom in once with `loom agy login` |
 
 ### Install script
 
@@ -626,7 +627,7 @@ It then runs `install.sh`, which installs `loom-*` prefixed agents and skills (n
 ### Platform Support
 
 - Linux x86_64: primary development and full CI test runs; signed release binary
-- macOS (Apple Silicon): supported for build/terminal integration; native Codex workers run under a Seatbelt boundary when the host passes their qualification probes (see [Native Codex workers](#native-codex-workers)); CI does build-only verification; signed release binary
+- macOS (Apple Silicon): supported for build/terminal integration; native Codex workers run under a Seatbelt boundary when the host passes their qualification probes (see [Native Codex workers](#native-codex-workers)); the agy lane is measured on Linux only and untested on macOS; CI does build-only verification; signed release binary
 - macOS (Intel): builds from source; no release binary is published
 - Windows via WSL2: supported — WSL2 runs the Linux x86_64 binary unmodified. Install tmux inside WSL — see [Running under WSL](#running-under-wsl). Native Windows, outside WSL, is unsupported.
 - Linux ARM64: builds from source; no release binary is published yet
@@ -662,14 +663,14 @@ loom check <stage-id> [--suggest] [--no-cache] [--criterion <n>]...   # without 
 loom check <stage-id> --contracts [--replacement <frozen-file>=<path>]...   # Plan version 2: run the stage's contracts; with --replacement, trial an edited copy of a frozen file
 loom check <stage-id> --static   # Run only the gates that read the tree (wiring, reachable, unwired files, duplicate symbols, knowledge, frozen-file hashes, test integrity); exempt from the check timing refusals; exits non-zero on a gap
 loom check <stage-id> --criterion <n> --at-base   # run the criterion against the stage's base commit as a host job and record the result as base evidence (needs --criterion; not with --contracts)
-loom pressure <plan-path> [--rounds N] [--claude-model M] [--claude-effort E] [--codex-model M] [--codex-effort E] [--address-model M] [--address-effort E] [--dry-run]
+loom pressure <plan-path> [--rounds N] [--claude-model M] [--claude-effort E] [--codex-model M] [--codex-effort E] [--agy-model M] [--agy-effort E] [--address-model M] [--address-effort E] [--dry-run]
 ```
 
 When `loom run` stops — every stage settled, or interrupted by `loom stop` — it prints stages by outcome: `Completed`; `Failed` (`Blocked`, `MergeConflict`, `CompletedWithFailures`, `MergeBlocked`, `NeedsHumanReview` — terminal, needing intervention); `Unfinished` (`WaitingForDeps`, `Queued`, `Executing`, `WaitingForInput`, `NeedsAdjudication` — still in progress when the run stopped); and `Needs Handoff`. The run succeeds only when `Failed`, `Unfinished`, and `Needs Handoff` are all empty.
 
 `loom pressure` hardens a plan before you run it by combining two external agents over `--rounds` rounds (default 1, or `pressure.rounds`). Each round runs both pressure-tests in parallel: Claude `/pressure` edits the plan in place in the foreground (you watch it live), while Codex `$pressure` writes an independent review next to it (`codex-<plan>.md`) in the background (its output is captured to a temp log to keep the terminal clean). Once both finish, Claude `/address` folds the review back in. Claude stays interactive and auto-closes when done; Codex runs from the repo root. A Claude step or Codex review that shows no progress for `pressure.step_timeout_secs` seconds (default 1800; Claude transcript growth, Codex log growth and terminal input count as progress, so a session you are using is never stopped) is killed, the run exits non-zero, no `## Pressure tests` record is written, and running `loom pressure <plan>` again resumes. Requires the `claude` CLI on PATH. When the `codex` CLI or its pressure skill (`~/.codex/skills/pressure/`) is missing, the run is Claude-only: each round is `/pressure` alone, no `/address` runs, and the terminal, the dry run and the record say so. When Codex runs but leaves no review, for example because its model is unavailable to the account, that round's `/address` is skipped and the record names the round. `--dry-run` prints the exact commands without spawning anything.
 
-Each of the three steps spawns with an independently selectable model and reasoning effort: `--claude-model`/`--claude-effort` for `/pressure` (model accepts `haiku`, `sonnet`, `opus`, or `fable`; effort accepts `low`, `medium`, `high`, `xhigh`, or `max`), `--address-model`/`--address-effort` for `/address` (same value sets), and `--codex-model`/`--codex-effort` for `$pressure` (model accepts `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, or `gpt-6-luna`; effort accepts `low`, `medium`, `high`, or `xhigh` — no `max`, that value is Claude-only). Absent a flag, each key falls back independently: the project config's `.loom/work/config.toml` `[pressure]` section first (if it sets that key), then `~/.loom/config.toml` (`loom config -k pressure.claude_model <value>`), then its built-in default. Both pressure review steps default to effort `high`. `--rounds` resolves the same way: the flag, then the project `[pressure] rounds`, then `~/.loom/config.toml` (`loom config -k pressure.rounds <n>`, at least 1), then 1. `[pressure]` resolves per key, so a project section that sets only `claude_model` still lets `codex_effort` fall through to your user config.
+Each of the three steps spawns with an independently selectable model and reasoning effort: `--claude-model`/`--claude-effort` for `/pressure` (model accepts `haiku`, `sonnet`, `opus`, or `fable`; effort accepts `low`, `medium`, `high`, `xhigh`, or `max`), `--address-model`/`--address-effort` for `/address` (same value sets), and `--codex-model`/`--codex-effort` for `$pressure` (model accepts `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, or `gpt-6-luna`; effort accepts `low`, `medium`, `high`, or `xhigh` — no `max`, that value is Claude-only). Absent a flag, each key falls back independently: the project config's `.loom/work/config.toml` `[pressure]` section first (if it sets that key), then `~/.loom/config.toml` (`loom config -k pressure.claude_model <value>`), then its built-in default. Both pressure review steps default to effort `high`. `--rounds` resolves the same way: the flag, then the project `[pressure] rounds`, then `~/.loom/config.toml` (`loom config -k pressure.rounds <n>`, at least 1), then 1. `[pressure]` resolves per key, so a project section that sets only `claude_model` still lets `codex_effort` fall through to your user config. `--agy-model`/`--agy-effort` select the agy review's model (`gemini-helium`, `gemini-4-neon` or `gemini-4-carbon`) and effort (`low`, `medium`, `high` or `xhigh`; `gemini-4-carbon` stops at `high`) and resolve the same way through `pressure.agy_model` and `pressure.agy_effort`. The agy review runs read-only inside loom's worker boundary; loom saves its answer to `agy-<plan file name>` in the plan's directory, beside the Codex review's `codex-<plan file name>`, and `/address` folds in whichever review exists.
 
 When the codex model is unavailable to the account (codex rejects it as not supported or not found), `loom pressure` retries with the same family's nearest newer version first and then the nearest older one, never another tier; every listed family currently has one model, so no fallback is tried. The fallback notice prints after the Claude session ends. When no model in the family is available, the terminal names the model, the round continues without a Codex review and its `/address` is skipped.
 
@@ -681,6 +682,8 @@ A run that finishes all its rounds appends one line to a `## Pressure tests` sec
 | `pressure.claude_effort`  | `high`       |
 | `pressure.codex_model`    | `gpt-6.2-sol` |
 | `pressure.codex_effort`   | `high`       |
+| `pressure.agy_model`      | `gemini-4-carbon` |
+| `pressure.agy_effort`     | `high`       |
 | `pressure.address_model`  | `opus`        |
 | `pressure.address_effort` | `high`        |
 
@@ -825,22 +828,22 @@ loom usage --quota                                                           # P
 loom usage --compare <artifact.json> [--json]                                # Offline paired evaluation: exit 0 supported, 1 rejected, 2 inconclusive (doc/loom/knowledge/architecture/token-accounting-and-receipts.md)
 loom usage --run-evidence <declaration.json> --project <dir> --since <rfc3339> --until <rfc3339> [--claude-root <dir>] [--codex-root <dir>]
                                                                              # Print one run's RunEvidence for --compare
-loom ask --question <Q> --paths <P>... [--backend claude|codex] [--model <M>] [--timeout-secs <N>] [--json]
-loom ask --eval <cases.json> [--backend claude|codex] [--model <M>] [--timeout-secs <N>]
+loom ask --question <Q> --paths <P>... [--backend claude|codex|agy] [--model <M>] [--timeout-secs <N>] [--json]
+loom ask --eval <cases.json> [--backend claude|codex|agy] [--model <M>] [--timeout-secs <N>]
                                                                              # Evaluation only: one-shot worker answers a question about named files; --eval scores a backend against a cases file (exit 0 at 90% accuracy)
 loom subagents list | harvest [--id <id>] [--json]                           # One-shot diagnostics only: list shows liveness and, in its PARENT column and the --json rows' parent field, the agent that spawned each subagent (`-` in the table and null in JSON for one the main session spawned); harvest prints a terminal report (optionally one agent's); watch below waits for completion
 loom subagents watch --worker <kind>:<id> [--worker <kind>:<id> ...] [--session <claude-parent-uuid>] --timeout <secs> [--json]
                                                                              # One owned wait, inside a loom stage only (needs LOOM_STAGE_ID/LOOM_SESSION_ID/LOOM_WORK_DIR): exit 0 all bound workers have fresh correlated success (a recorded `SubagentHandback` counts); 2 deadline passed; 3 worker failed/cancelled
-                                                                             # kind is claude (spawned agent ID) or codex (the --unit-id of a native start); exit 4 AlreadyWaiting/Busy (no second monitor)
-                                                                             # Exit 5 identity/evidence unknown; --dir or no --worker is rejected with migration guidance; exit 6 bound worker hung: no Claude transcript growth or Codex provider progress past the stall budget
-loom subagents start --provider codex --unit-id <unit> --brief <absolute path> --model <model> --effort <effort> [--after codex:<unit>]...
+                                                                             # kind is claude (spawned agent ID), codex or agy (the --unit-id of a native start); exit 4 AlreadyWaiting/Busy (no second monitor)
+                                                                             # Exit 5 identity/evidence unknown; --dir or no --worker is rejected with migration guidance; exit 6 bound worker hung: no Claude transcript growth or native provider progress past the stall budget
+loom subagents start --provider codex|agy --unit-id <unit> --brief <absolute path> --model <model> --effort <effort> [--after codex:<unit>|agy:<unit>]...
                                                                              # Stage main agent only. Relays a worker start. Read the verdict with loom request status <id> --wait 90.
-loom subagents message --worker codex:<unit> --invocation <id> --delivery steer|next-turn --message-id <id> (--text <text> | --file <path>)
+loom subagents message --worker codex|agy:<unit> --invocation <id> --delivery steer|next-turn --message-id <id> (--text <text> | --file <path>)
                                                                              # Relays a steer or next-turn message to a running worker
-loom subagents cancel --worker codex:<unit> --invocation <id> --reason <text>
+loom subagents cancel --worker codex|agy:<unit> --invocation <id> --reason <text>
                                                                              # Relays a cancel inside a stage. An operator outside a session passes --stage <stage> in place of --invocation.
-loom subagents status --worker codex:<unit> [--stage <stage>] [--json]       # One-shot state of the unit's newest worker
-loom subagents result --worker codex:<unit> [--stage <stage>] [--full] [--json]
+loom subagents status --worker codex|agy:<unit> [--stage <stage>] [--json]       # One-shot state of the unit's newest worker
+loom subagents result --worker codex|agy:<unit> [--stage <stage>] [--full] [--json]
                                                                              # The worker's final report once it has ended
 loom subagents release --stage <stage> --invocation <id>                     # Operator only. Records that a worker's processes are gone after an unverified stop
 loom attach [stage-id]                                                       # omit the id for a tiled overview
@@ -875,7 +878,7 @@ loom completions [<shell>] [--install]
 
 `loom usage` reads the spawning agent of each subagent from Claude Code's `agent-<id>.meta.json` sidecar. Its **Teams** block (`agents.teams` in `--json`) lists every agent that spawned subagents, and every `loom-lead-engineer` even when it spawned none, as `<type> / <agent id>: <n> members`, with the member types, the lead's own S2 cost, the team's input, output and S2, and the stage. A team counts direct and indirect members once each and leaves out the lead's own requests. `parent_model` compares each subagent's model with the agent that spawned it: the main session for a top-level subagent, the lead for a member of its team. A parent counts only within the member's own session and project directory, and an agent on a parent cycle belongs to no team.
 
-`loom ask` is an **evaluation instrument**, not a tool for agents. It starts one worker with no tools, no settings and no project instructions, hands it the named files (400,000 bytes at most; credential files, symlinks and paths outside the project are refused) and prints its answer with a usage line. `loom ask --eval` runs a JSON cases file and reports accuracy, worker tokens, latency and what reading the files directly would have cost. The Claude lane is the default; the Codex lane is experimental until an isolation probe passes against the real provider. Nothing in loom's agents, skills or hooks tells an agent to call it, and none should until the evaluation and replays show a saving.
+`loom ask` is an **evaluation instrument**, not a tool for agents. It starts one worker with no tools, no settings and no project instructions, hands it the named files (400,000 bytes at most; credential files, symlinks and paths outside the project are refused) and prints its answer with a usage line. `loom ask --eval` runs a JSON cases file and reports accuracy, worker tokens, latency and what reading the files directly would have cost. The Claude lane is the default; the Codex lane is experimental until an isolation probe passes against the real provider. `--backend agy` asks agy (`gemini-helium` at effort `low` by default) in one print-mode call inside loom's worker boundary. Nothing in loom's agents, skills or hooks tells an agent to call it, and none should until the evaluation and replays show a saving.
 
 `loom usage --project` also reads the transcripts of the project's removed stage worktrees. Each provider reports `measured` or `partial` with reasons such as unreadable records or transcripts, unparseable lines, ambiguous rows, or a native worker thread with a missing rollout. Project-scoped Codex usage matches rollouts to threads in the project's native worker records. Use `--all` to include every Codex rollout. `--run-evidence` takes the run identities from the declaration (the fields of the artifact contract, minus the measured ones) and measures tokens, retries, fixes, the critical path and the open review findings of the stages that started inside the `--since`/`--until` window; both bounds must be RFC3339, and a stage straddling either bound aborts the producer. It refuses usage from a provider the declaration does not assign. Review severities critical, major, minor and unspecified map to critical, high, medium and low. An artifact may declare `"token_rule": "net-total"` and `"latency_tolerance_ms"`. Produced evidence always carries `notification_latency_ms: null`, so a comparison of produced runs reads `missing-latency-evidence` unless the artifact declares `latency_tolerance_ms`; produced evidence needs that declaration to reach `supported-candidate`.
 
@@ -915,6 +918,8 @@ The keys, with their built-in defaults:
 | `pressure.claude_effort`           | `high`       | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `pressure.codex_model`             | `gpt-6.2-sol` | `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`            | per key       |
 | `pressure.codex_effort`            | `high`       | `low`, `medium`, `high`, `xhigh`                                         | per key       |
+| `pressure.agy_model`               | `gemini-4-carbon` | `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`                 | per key       |
+| `pressure.agy_effort`              | `high`       | `low`, `medium`, `high`, `xhigh` (`gemini-4-carbon`: up to `high`)       | per key       |
 | `pressure.address_model`           | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `pressure.address_effort`          | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `pressure.rounds`                  | `1`           | integer, at least 1                                                      | per key       |
@@ -1144,7 +1149,7 @@ into `.loom/work/config.toml`'s `[context]` section at `loom init`.
 | `regression_test`                  | Conditionally required | Required when `bug_fix` is `true`: `file` (test path, relative to `working_dir`) plus optional `must_contain` patterns                                                                                                               |
 | `model`                            | No                     | Model for this stage's main agent; one of `haiku`, `sonnet`, `opus`, `fable` (any other value fails when the plan is parsed); omit to use the stage type's configured default ([Model Allocation](#model-allocation)), overridable via `[models]` in either config file, or set here as a deliberate per-stage override         |
 | `reasoning_effort`                 | No                     | `low`, `medium`, `high`, `xhigh`, `max`; omit to use the stage type's configured default ([Model Allocation](#model-allocation)), overridable the same way                                                                           |
-| `implementers`                     | No                     | Licensed agent lanes as a list, first = preferred for routine work: `["codex", "claude"]`. Default `["claude"]`. Listing a lane makes it available, not mandatory — a stage mixes lanes per subagent                                 |
+| `implementers`                     | No                     | Licensed agent lanes as a list of `claude`, `codex` and `agy`, such as `["claude", "codex"]`; list order means nothing and the lane is chosen per piece. Default `["claude"]`. Listing a lane makes it available, not mandatory — a stage mixes lanes per subagent                                 |
 | `ultracode`                        | No                     | License this stage for large multi-agent fan-out; per-stage opt-in (default `false`)                                                                                                                                                 |
 | `skills`                           | No                     | Skills this stage's agents need, by catalog name (`["loom-rust", "loom-debugging"]`). `loom plan verify` rejects an empty, duplicate or unknown name; the signal lists each as a skill to load before the detected ones, and a subagent's brief names them|
 | `consumer_deferred`                | No                     | One line (at most 300 bytes) saying why no consumer of the stage's new units exists in the plan; satisfies the wiring-coverage warning and the version 1 leaf rule for a stage with artifacts and no wiring, and waives nothing else |
@@ -1411,13 +1416,14 @@ Merge resolvers start on `models.merge_model` and `models.merge_effort`. Later a
 
 Adjudication runs on `models.adjudication_model` and `models.adjudication_effort`. An integrity dispute made only of assertion edits uses `models.adjudication_edit_model` and `models.adjudication_edit_effort`.
 
-The orchestrator decomposes the work, hands each subagent full context, then runs the gate and commits. In a `standard` stage the gate is the orchestrator's `loom check`, the only place the full suite runs, and a fix round re-checks with `--criterion <n>`; an `integration-verify` stage keeps its own gate. Either way the orchestrator owns the fixes and the commit. It makes a change itself only when that is cheaper than a spawn: at most 20 changed lines in at most 2 files it has already read, proven by one command; a fable session delegates even those. The orchestrator uses as few workers as the work allows. It spawns Claude workers **by agent type** and starts native Codex workers with an explicit model.
+The orchestrator decomposes the work, hands each subagent full context, then runs the gate and commits. In a `standard` stage the gate is the orchestrator's `loom check`, the only place the full suite runs, and a fix round re-checks with `--criterion <n>`; an `integration-verify` stage keeps its own gate. Either way the orchestrator owns the fixes and the commit. It makes a change itself only when that is cheaper than a spawn: at most 20 changed lines in at most 2 files it has already read, proven by one command; a fable session delegates even those. The orchestrator uses as few workers as the work allows. It spawns Claude workers **by agent type** and starts native Codex and agy workers with an explicit model.
 
 | Agent                           | Model                                                               | Use for                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `loom-software-engineer` | Sonnet (effort medium) | Pieces that need open-ended exploration or are too large to brief in detail. Takes `effort: high` to debug or converge failing tests. |
 | `loom-software-developer` | Haiku (effort high) | The default for a brief that settles every decision. Callers pass `effort: medium` for mechanical edits. |
 | Native Codex worker             | Codex GPT-6.1 Terra or GPT-6.2 Sol (GPT-6.3 Astra or GPT-6 Luna on explicit request) | Codex lane, licensed only on stages listing codex in `implementers` and chosen per piece: Terra for well-specified implementation, integration tests, boilerplate, scaffolding and simple unit tests; Sol for a substantial well-specified unit or a Terra unit that failed once; Astra or Luna only when the user or plan asks                           |
+| Native agy worker               | agy gemini-helium or gemini-4-neon (gemini-4-carbon on explicit request) | Agy lane, licensed only on stages listing agy in `implementers`, chosen per piece and run under the Codex lane's rules: helium for well-specified implementation, integration tests, boilerplate, scaffolding and simple unit tests; neon at effort medium for a substantial well-specified unit or a helium unit that failed once; carbon only when the user or plan asks |
 | `loom-senior-software-engineer` | Opus (effort medium)                                                | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; a failed attempt is respawned at `effort: high`                                                                                                                                                                |
 | `loom-lead-engineer`            | Opus (effort medium)                                                | Owns one self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled: designs it with a team of at most 3 typed subagents, briefs their pieces and reviews and verifies their work; never a small or single-file change, one hard piece, pieces whose interfaces are already pinned, or reading alone |
 | `loom-code-reviewer`            | Opus                                                                | Read-only code, security, and architecture review                                                                                                                                                                                                                                                                                                |
@@ -1430,9 +1436,9 @@ Fable-tier work — visual/UI design or extremely challenging algorithmic design
 
 `loom-lead-engineer` is the one implementer type that spawns subagents. It fits a stage that holds a self-contained sub-system whose 2-3 narrow pieces share a design decision not yet settled; pieces that share none, or whose interfaces the plan or the orchestrator already pinned, go to workers directly, one hard piece to `loom-senior-software-engineer`, and reading to `Explore` at `effort: medium` (Haiku to locate, `model: sonnet` to read behaviour). It is also the coordinator of a 2-level hierarchy (spawned with `model: sonnet` when its territory needs no design judgment). Its team members are leaves; the stage's main agent keeps the gate, the review loop and git.
 
-The [native Codex worker](#native-codex-workers) row requires the `codex` CLI and a qualified worker boundary. If either is unavailable, `loom run` warns and continues, and the stage signal names the fallback.
+The [native Codex worker](#native-codex-workers) row requires the `codex` CLI and a qualified worker boundary. If either is unavailable, `loom run` warns and continues, and the stage signal names the fallback. The [native agy worker](#native-agy-workers) row needs the `agy` CLI, a qualified worker boundary and loom's own agy sign-in (`loom agy login`), with the same fallback.
 
-This is why savings come from delegation rather than downgrade: an untyped subagent inherits the spawning session's model, so the spawn guard denies it inside a stage and, elsewhere, when it names no `model`. A failure against clear acceptance moves the work up one tier: Haiku to Sonnet, Sonnet to Opus at medium, Opus at medium to Opus at `effort: high`; Codex Terra to Sol, then Claude. Only after an Opus implementer fails at `effort: high` does `loom-advisor` diagnose, which is rare. `loom usage` attributes every transcript to its stage and every subagent to its requested model, from the worktree directory name and the spawn record when no hook ledger exists, so a misrouting shows in `by_agent_model`.
+This is why savings come from delegation rather than downgrade: an untyped subagent inherits the spawning session's model, so the spawn guard denies it inside a stage and, elsewhere, when it names no `model`. A failure against clear acceptance moves the work up one tier: Haiku to Sonnet, Sonnet to Opus at medium, Opus at medium to Opus at `effort: high`; Codex Terra to Sol or agy helium to neon, then Claude. Only after an Opus implementer fails at `effort: high` does `loom-advisor` diagnose, which is rare. `loom usage` attributes every transcript to its stage and every subagent to its requested model, from the worktree directory name and the spawn record when no hook ledger exists, so a misrouting shows in `by_agent_model`.
 
 A stage omits `model` and `reasoning_effort` by default, so the stage type's configured default applies. Set either field only as a deliberate per-stage override (`low`, `medium`, `high`, `xhigh`, `max` for effort). `ultracode: true` licenses a stage for large multi-agent fan-out; it is per-stage opt-in so the cost decision stays explicit.
 
@@ -1452,6 +1458,31 @@ loom subagents cancel --worker codex:<unit> --invocation <id> --reason <text>
 Only the stage's main agent can start, message or cancel a worker, and each of those commands runs alone in its own Bash call. While a worker of the stage runs, or its processes cannot be proven stopped, `loom stage reset`, `retry` (even with `--force`), `skip`, `commit`, `loom check` and `loom stage complete` are refused; an operator checks a worker with `loom subagents status` and, after inspecting the worktree, clears an unverified one with `loom subagents release --stage <stage> --invocation <id>`.
 
 Native workers use a bubblewrap PID namespace on Linux. On macOS they run under one Seatbelt profile (`sandbox-exec`): the profile denies by default, grants the worktree and the worker's private temp directory and Codex home, denies writes to `.git`, `.loom` and `.claude`, and hides your own `~/.codex`, `.loom/work` and the Cargo configuration files above the worktree. macOS has no pid namespace, so loom proves a worker's processes gone from the process table (its session, group and environment marker) rather than from a namespace, and a worker's session files move into your Codex sessions directory only after that proof, so its tokens count in the totals after the worker is released rather than while it runs. macOS qualifies the lane with three live probes (`sandbox-exec` runs, a payload is confined, and Codex honours a controlled `CODEX_HOME`); a Codex installed as a script wrapper, or running loom from inside another sandbox, fails them. Known macOS limits: Codex's auth copy is read-only, so a token refresh does not persist; there is no pseudo-terminal grant; worker suites that bind `127.0.0.1` fail by design. If the host fails qualification, the stage signal reports why Codex is unavailable and routes the work to Claude. Loom's tests drive the worker with a scripted peer, so on a new host check that `codex --version` is 0.169.0 (the version the protocol was measured against) and run one real job on a disposable worktree, confirming that the report arrives, `git status` shows only the briefed files, and `loom usage` attributes the thread.
+
+### Native agy workers
+
+A stage that lists `agy` in `implementers` may hand well-specified pieces to the Antigravity
+CLI (`agy`), started by the stage's main agent with
+`loom subagents start --provider agy` and watched, harvested, steered and cancelled through the
+same `loom subagents` commands with the selector `agy:<unit>`. Agy units follow the Codex unit
+rules: one concern per job, at most 6 running and 32 queued native workers per stage across
+both lanes, the 1500 s deadline, first implementations only. The models are gemini-helium at
+effort high, gemini-4-neon at effort medium for a substantial unit or a helium unit that failed
+once, and gemini-4-carbon only on request. Each worker runs inside the same worker boundary as a
+Codex worker, with a private agy state directory whose rules file is loom's AGENTS.md doctrine;
+agy's own command sandbox adds no network isolation, so the boundary's allowlist proxy is the
+only network limit.
+
+Loom keeps its own agy login, apart from the operator's. Sign it in once:
+
+```bash
+loom agy login          # runs agy's no-browser sign-in against loom's login home
+loom agy status         # CLI found, boundary qualified, login signed in
+loom agy status --live  # also runs one small confined prompt
+```
+
+When the lane is unavailable, `loom run` warns and the stage signal sends the agy work to
+Claude. The lane is measured on Linux; macOS is untested.
 
 ## Sandbox Configuration
 

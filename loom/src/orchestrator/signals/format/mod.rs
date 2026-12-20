@@ -7,11 +7,17 @@ use crate::models::worktree::Worktree;
 use super::cache::{stable_prefix_for, SignalMetrics};
 use super::types::{DependencyStatus, EmbeddedContext};
 
+mod agy;
+#[cfg(test)]
+mod agy_tests;
 mod brief;
 pub(crate) mod budget;
 mod codex;
+#[cfg(test)]
+mod codex_golden_tests;
 mod dependency_section;
 mod helpers;
+mod native_doctrine;
 mod sandbox_section;
 mod section_boxes;
 mod sections;
@@ -25,6 +31,7 @@ pub use skills::format_skill_recommendations;
 // The recovery signal is built outside the fresh-signal path and reuses its
 // semi-stable, goal-backward, dependency and recitation sections; see
 // recovery_sections.rs.
+pub(super) use agy::log_agy_lane_warning;
 pub(crate) use brief::{
     format_knowledge_brief, format_knowledge_brief_with, format_stage_brief, PullFooter,
     REFERENCE_DATA_SENTENCE,
