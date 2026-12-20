@@ -62,7 +62,12 @@ async function mountWithOptions(raw: Record<string, unknown>) {
 // One top-level it() per contract carrying the whole contract name: vitest joins describe and it
 // with " > ", so loom's space-joined -t filter would select nothing under a describe block.
 it("a missing codex leaves the pressure dialog startable as a Claude-only run", async () => {
-  const base = { ...optionsFixture, available: true, disabled_reason: null };
+  const base = {
+    ...optionsFixture,
+    available: true,
+    disabled_reason: null,
+    agy_missing: "agy is not installed.",
+  };
   await mountWithOptions({ ...base, codex_missing: MISSING });
 
   expect((await screen.findAllByText(/The codex CLI is not installed\./)).length).toBeGreaterThan(

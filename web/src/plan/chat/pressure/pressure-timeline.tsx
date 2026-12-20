@@ -76,6 +76,13 @@ function RoundToggle({
   );
 }
 
+function aheadWords(run: PressureRunView): string {
+  if (run.codex && run.agy) return "All reviews again, then Claude addresses them.";
+  return run.codex || run.agy
+    ? "Both reviews again, then Claude addresses them."
+    : "The Claude review again.";
+}
+
 /** A round that has not started: one stop, with what the round before it took. */
 function AheadRound({ run, round }: { run: PressureRunView; round: RailRound }): JSX.Element {
   const estimate = round.shape === "ahead" ? round.estimateMs : null;
@@ -88,30 +95,33 @@ function AheadRound({ run, round }: { run: PressureRunView; round: RailRound }):
         title={`Round ${round.round} of ${run.rounds}`}
         clock={estimate !== null && <span className="rail-clock">~{took(estimate)}</span>}
       >
-        <p className="rail-meta">
-          {run.codex
-            ? "Both reviews again, then Claude addresses them."
-            : "The Claude review again."}
-        </p>
+        <p className="rail-meta">{aheadWords(run)}</p>
       </StopBody>
     </RailBlock>
   );
 }
 
-/** What a round that is over came to, by whether its address step ran. */
-function foldWords(round: DrawnRound): string {
+/** What a round that is over came to, by the reviewers the run has and whether its address step ran. */
+function foldWords(run: PressureRunView, round: DrawnRound): string {
   if (round.address === null) return "Claude reviewed the plan";
-  return round.address.state === "skipped"
-    ? "Claude reviewed the plan; Codex wrote no review"
-    : "Both reviews addressed";
+  const skipped = round.address.state === "skipped";
+  if (run.codex && run.agy) {
+    return skipped
+      ? "Claude reviewed the plan; neither Codex nor Agy wrote a review"
+      : "All reviews addressed";
+  }
+  const name = run.agy ? "Agy" : "Codex";
+  return skipped ? `Claude reviewed the plan; ${name} wrote no review` : "Both reviews addressed";
 }
 
 /** A round that is over, as one stop: what its last step settled and the files it touched. */
 function FoldedRound({
+  run,
   round,
   onOpen,
   focusToggle,
 }: {
+  run: PressureRunView;
   round: DrawnRound;
   onOpen: () => void;
   focusToggle: boolean;
@@ -142,7 +152,7 @@ function FoldedRound({
         }
       >
         <p className="rail-meta">
-          {foldWords(round)} · {compactTokens(tokens)} tokens
+          {foldWords(run, round)} · {compactTokens(tokens)} tokens
         </p>
         <div className="rail-out">
           {reply !== null && <StepReply markdown={reply} clamp more={false} />}
@@ -179,8 +189,9 @@ function RoundName({
 }
 
 /**
- * Two reviews run side by side, so the line splits for them and joins before the address step. A
- * Claude-only run's one review, or the one that started before a run ended, is on the line alone.
+ * Reviews run side by side, so the line splits for every one that runs and joins before the
+ * address step. A Claude-only run's one review, or the one that started before a run ended, is on
+ * the line alone.
  */
 function Reviews({
   run,
@@ -226,9 +237,9 @@ function Round({
     setOpened(to);
   };
   if (round.shape === "folded" && !opened) {
-    return <FoldedRound round={round} onOpen={flip(true)} focusToggle={touched} />;
+    return <FoldedRound run={run} round={round} onOpen={flip(true)} focusToggle={touched} />;
   }
-  const reviews = [round.review, round.second].filter((stop) => stop !== null);
+  const reviews = [round.review, round.second, round.agy].filter((stop) => stop !== null);
   return (
     <>
       <RoundName

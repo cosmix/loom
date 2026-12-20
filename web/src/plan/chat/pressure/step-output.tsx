@@ -122,7 +122,7 @@ export function StepFiles({
 }
 
 /**
- * A written Codex review: its first lines as a quote in the reading face, then the report. Every
+ * A written Codex or Agy review: its first lines as a quote in the reading face, then the report. Every
  * round writes the same file, so `current` is false for a round whose review a later one replaced:
  * it keeps the quote it already read and says where the file went.
  */

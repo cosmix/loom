@@ -39,17 +39,18 @@ describe("sectionRows", () => {
     expect(sections[1]?.rows).toHaveLength(1);
   });
 
-  it("pairs pressure into three rows labelled claude, codex, address with their captions, then the rounds and step-timeout keys", () => {
+  it("pairs pressure into four rows labelled claude, codex, agy, address with their captions, then the rounds and step-timeout keys", () => {
     const pressure = sections[2];
-    expect(pressure?.rows).toHaveLength(5);
-    for (const index of [3, 4]) {
+    expect(pressure?.rows).toHaveLength(6);
+    for (const index of [4, 5]) {
       expect(pressure?.rows[index]?.kind).toBe("single");
     }
-    const pairs = (pressure?.rows ?? []).slice(0, 3) as PairRow[];
-    expect(pairs.map((row) => row.label)).toEqual(["claude", "codex", "address"]);
+    const pairs = (pressure?.rows ?? []).slice(0, 4) as PairRow[];
+    expect(pairs.map((row) => row.label)).toEqual(["claude", "codex", "agy", "address"]);
     expect(pairs.map((row) => row.caption)).toEqual([
       "/pressure, Claude",
       "$pressure, Codex",
+      "agy review",
       "/address reconciliation",
     ]);
     expect(pressure?.caption).toBe("who runs each step of loom pressure");

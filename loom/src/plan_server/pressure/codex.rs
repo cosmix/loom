@@ -158,6 +158,7 @@ impl CodexHalf {
                 return PressureResult {
                     verdict: env.stop_verdict(&label),
                     codex_model_used: None,
+                    agy_model_used: None,
                 };
             }
         };
@@ -181,6 +182,7 @@ impl CodexHalf {
         PressureResult {
             verdict,
             codex_model_used: model_used,
+            agy_model_used: None,
         }
     }
 

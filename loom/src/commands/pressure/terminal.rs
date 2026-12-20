@@ -11,6 +11,7 @@ use crate::claude::ClaudeOutcome;
 use crate::pressure::codex_run::{CodexOutcome, CodexRetirement, CodexRun};
 use crate::pressure::{PressureResult, StepVerdict};
 
+use super::agy::{stop_agy, AgyReviewer, AgyStopSlot, AGY_STOP_LIMIT};
 use super::spawn::{claude_should_stop, run_claude_foreground, should_stop};
 
 pub(super) struct TerminalDriver<'a> {
@@ -26,20 +27,28 @@ pub(super) struct TerminalDriver<'a> {
     pub(super) loom_bin: &'a Path,
     /// Stops the Codex runs below on a termination signal ([`retire_on_signal`]).
     pub(super) retirement: CodexRetirement,
+    /// None when the run has no agy review.
+    pub(super) agy: Option<AgyReviewer>,
 }
 
-/// Stop every run started through `retirement` when this process gets SIGINT,
-/// SIGTERM or SIGHUP (the `ctrlc` crate's `termination` feature), then exit
-/// 130. Codex leads its own process group, so without this a Ctrl-C ends the
-/// driver and leaves Codex running. The crate allows one handler per process,
-/// and `loom pressure` installs no other.
+/// Stop the agy review registered in `agy` and every run started through
+/// `retirement` when this process gets SIGINT, SIGTERM or SIGHUP (the `ctrlc`
+/// crate's `termination` feature), then exit 130. Codex leads its own process
+/// group, so without this a Ctrl-C ends the driver and leaves Codex running; the
+/// agy review is ended by its own owner thread, which the stop wakes. The crate
+/// allows one handler per process, and `loom pressure` installs no other.
 ///
 /// The run ends before its record step, so the handler prints `notice` (from
 /// [`interrupted_notice`]): the foreground Claude session outlives a SIGTERM
 /// or SIGHUP sent to `loom` alone (`dev-install.sh`'s `pkill -x loom`) and
 /// finishes its review, which otherwise reads as a completed run.
-pub(super) fn retire_on_signal(retirement: CodexRetirement, notice: String) -> Result<()> {
+pub(super) fn retire_on_signal(
+    retirement: CodexRetirement,
+    agy: AgyStopSlot,
+    notice: String,
+) -> Result<()> {
     ctrlc::set_handler(move || {
+        stop_agy(&agy, AGY_STOP_LIMIT);
         if let Err(error) = retirement.retire() {
             eprintln!("\n{error:#}");
         }
@@ -50,14 +59,20 @@ pub(super) fn retire_on_signal(retirement: CodexRetirement, notice: String) -> R
 }
 
 /// What an interrupted run tells the terminal: no `## Pressure tests` record was
-/// written, and where the Codex review was left; `report` is None on a
-/// Claude-only run.
-pub(super) fn interrupted_notice(plan: &str, report: Option<&Path>) -> String {
-    let review = report.map_or_else(String::new, |report| {
-        format!("; the Codex review, if written, is at {}", report.display())
-    });
+/// written, and where the reviews were left; `codex` is None on a run without
+/// Codex and `agy` None on a run without an agy review.
+pub(super) fn interrupted_notice(plan: &str, codex: Option<&Path>, agy: Option<&Path>) -> String {
+    let left = |name: &str, report: Option<&Path>| {
+        report.map_or_else(String::new, |report| {
+            format!(
+                "; the {name} review, if written, is at {}",
+                report.display()
+            )
+        })
+    };
+    let (codex, agy) = (left("Codex", codex), left("agy", agy));
     format!(
-        "! pressure run interrupted: {plan} was not recorded as pressure-tested{review}. \
+        "! pressure run interrupted: {plan} was not recorded as pressure-tested{codex}{agy}. \
          Run `loom pressure {plan}` again to record one."
     )
 }
@@ -116,6 +131,7 @@ impl TerminalDriver<'_> {
             return Ok(PressureResult {
                 verdict: step_verdict(round, "/pressure", claude_reason),
                 codex_model_used: None,
+                agy_model_used: None,
             });
         }
         let outcome = wait_codex(codex_run, self.codex_log)?;
@@ -127,7 +143,30 @@ impl TerminalDriver<'_> {
         Ok(PressureResult {
             verdict: step_verdict(round, "/pressure", codex_reason),
             codex_model_used: Some(outcome.model_used),
+            agy_model_used: None,
         })
+    }
+
+    /// Claude `/pressure`, with the Codex review beside it when `codex` is Some.
+    fn run_claude_and_codex(
+        &self,
+        round: u32,
+        claude: &str,
+        codex: Option<&str>,
+    ) -> Result<PressureResult> {
+        let Some(codex) = codex else {
+            let reason = claude_should_stop(self.run_claude_pressure(claude)?);
+            return Ok(PressureResult {
+                verdict: step_verdict(round, "/pressure", reason),
+                codex_model_used: None,
+                agy_model_used: None,
+            });
+        };
+        let path = self
+            .codex_path
+            .context("a Codex review was asked for without a codex binary")?;
+        let codex_run = self.start_codex(path, codex)?;
+        self.run_both(round, claude, codex_run)
     }
 }
 
@@ -141,19 +180,20 @@ impl crate::pressure::PressureDriver for TerminalDriver<'_> {
         round: u32,
         claude: &str,
         codex: Option<&str>,
+        agy: Option<&str>,
     ) -> Result<PressureResult> {
-        let Some(codex) = codex else {
-            let reason = claude_should_stop(self.run_claude_pressure(claude)?);
-            return Ok(PressureResult {
-                verdict: step_verdict(round, "/pressure", reason),
-                codex_model_used: None,
-            });
+        let Some(invocation) = agy else {
+            return self.run_claude_and_codex(round, claude, codex);
         };
-        let path = self
-            .codex_path
-            .context("a Codex review was asked for without a codex binary")?;
-        let codex_run = self.start_codex(path, codex)?;
-        self.run_both(round, claude, codex_run)
+        let reviewer = self
+            .agy
+            .as_ref()
+            .context("an agy review was asked for without an agy reviewer")?;
+        let ended = reviewer.run_beside(round, self.repo_root, invocation, || {
+            self.run_claude_and_codex(round, claude, codex)
+        })?;
+        ended.print();
+        Ok(ended.result)
     }
 
     fn run_address(&mut self, round: u32, slash: &str) -> Result<StepVerdict> {
@@ -164,11 +204,22 @@ impl crate::pressure::PressureDriver for TerminalDriver<'_> {
 
     fn address_skipped(&mut self, round: u32) -> Result<StepVerdict> {
         println!(
-            "{} round {round}: Codex wrote no review; /address skipped",
-            "!".yellow().bold()
+            "{} {}",
+            "!".yellow().bold(),
+            address_skipped_line(round, self.agy.is_some())
         );
         Ok(StepVerdict::Continue)
     }
+}
+
+/// The line a skipped `/address` prints. A run without agy keeps the Codex-only wording.
+pub(super) fn address_skipped_line(round: u32, agy: bool) -> String {
+    let who = if agy {
+        "no reviewer wrote a review"
+    } else {
+        "Codex wrote no review"
+    };
+    format!("round {round}: {who}; /address skipped")
 }
 
 /// Keep the foreground failure intact after stopping the concurrent worker.
@@ -225,22 +276,26 @@ fn codex_review_line(report: &Path, model: &str) -> (bool, String) {
 
 /// Wait with a spinner once the foreground Claude session releases the TTY.
 fn wait_codex(run: CodexRun, log_path: &Path) -> Result<CodexOutcome> {
+    let message = format!(
+        "waiting for codex review… (output → {})",
+        log_path.display()
+    );
+    spin_while(&message, Duration::from_millis(200), || !run.is_finished());
+    run.join()
+}
+
+/// Show a spinner beside `message`, checking `busy` every `interval`, then clear the line.
+pub(super) fn spin_while(message: &str, interval: Duration, busy: impl Fn() -> bool) {
     const FRAMES: [&str; 4] = ["⠋", "⠙", "⠹", "⠸"];
     let mut i = 0usize;
-    while !run.is_finished() {
-        print!(
-            "\r{} waiting for codex review… (output → {})",
-            FRAMES[i % FRAMES.len()],
-            log_path.display()
-        );
+    while busy() {
+        print!("\r{} {message}", FRAMES[i % FRAMES.len()]);
         let _ = std::io::stdout().flush();
         i += 1;
-        thread::sleep(Duration::from_millis(200));
+        thread::sleep(interval);
     }
-    // Clear the spinner line.
     print!("\r\x1b[K");
     let _ = std::io::stdout().flush();
-    run.join()
 }
 
 /// Print fallback notes only after the foreground Claude session has exited.

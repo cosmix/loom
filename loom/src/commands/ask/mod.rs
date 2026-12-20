@@ -2,6 +2,7 @@
 //! that has no tools, no settings and no project instructions, or score a
 //! backend against a cases file with `--eval`.
 
+mod agy;
 mod backend;
 mod eval;
 mod payload;
@@ -42,7 +43,7 @@ pub struct AskArgs {
     /// Provider CLI that answers
     #[arg(long, value_enum, default_value_t = Backend::Claude)]
     pub backend: Backend,
-    /// Model (default: haiku on claude, the luna tier on codex; codex accepts its listed models)
+    /// Model (default: haiku on claude, the luna tier on codex, gemini-helium on agy; codex and agy accept their listed models)
     #[arg(long, value_name = "M")]
     pub model: Option<String>,
     /// Seconds one worker may run (1 to 86400)
@@ -77,7 +78,14 @@ impl AskRequest {
                     crate::codex::CODEX_MODELS.join(", ")
                 ),
             },
-            _ => Ok(model),
+            Backend::Agy => match crate::agy::resolve_agy_model(model) {
+                Some(listed) => Ok(listed),
+                None => anyhow::bail!(
+                    "unknown agy model `{model}`; known models: {}",
+                    crate::agy::AGY_MODELS.join(", ")
+                ),
+            },
+            Backend::Claude => Ok(model),
         }
     }
 }
@@ -130,15 +138,18 @@ fn ask_documents(documents: &[Document], request: &AskRequest) -> Result<WorkerR
     let payload = payload::assemble(backend.stdin_lead(), documents, &request.question);
     // The model first: a bad model is the user's error, whatever binaries exist.
     let model = request.model()?;
-    let program = backend.binary()?;
+    let Some(lane) = backend.process() else {
+        return agy::ask(payload, model, request.timeout);
+    };
+    let program = lane.binary()?;
     let finished = run::run_worker(&run::Worker {
         program: &program,
-        args: &backend.args(model),
-        env: backend.child_env(),
+        args: &lane.args(model),
+        env: lane.child_env(),
         payload: &payload,
         timeout: request.timeout,
     })?;
-    let mut reply = backend.parse(&finished.stdout)?;
+    let mut reply = lane.parse(&finished.stdout)?;
     reply.latency_ms = finished.latency_ms;
     Ok(reply)
 }
@@ -181,4 +192,10 @@ fn answer(root: &Path, args: &AskArgs) -> Result<()> {
 }
 
 #[cfg(test)]
+mod agy_contract_tests;
+#[cfg(test)]
+mod agy_tests;
+#[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod dispatch_tests;

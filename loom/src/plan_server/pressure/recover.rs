@@ -1,8 +1,9 @@
-//! What a pressure run leaves behind: the decision on a recorded Codex process, and the report
-//! of a run the last server never finished.
+//! What a pressure run leaves behind: the decision on a recorded Codex process, the stop of a
+//! running agy review, and the reports of a run the last server never finished.
 //!
 //! Plan 7's start-up recovery tears a live pressure session down and terminates its verified
-//! `codex` child; this module deletes that run's Codex report and names the run on the terminal.
+//! `codex` child; this module deletes that run's Codex and agy reports, reclaims the agy run
+//! directories through their leases, and names the run on the terminal.
 //! Missing evidence never destroys: a process whose start time cannot be verified is left alone.
 
 use std::path::{Component, Path};
@@ -12,12 +13,13 @@ use std::time::{Duration, Instant};
 use super::baseline;
 use super::codex::{CONFIG_CHANGED, NOT_EXITED};
 use super::config_guard::{changed, snapshot};
+use crate::agy::print::PrintStop;
 use crate::plan_server::lifecycle::safe;
 use crate::plan_session::bridge::RecoveryReport;
 use crate::plan_session::kind::SessionKind;
 use crate::planning::guidance::StartBlocks;
 use crate::planning::runtime::RuntimePaths;
-use crate::pressure::paths::codex_report_path;
+use crate::pressure::paths::{agy_report_path, codex_report_path};
 use crate::process::{
     terminate_verified, verify_process_identity, IdentityStatus, ProcessIdentity,
 };
@@ -61,9 +63,36 @@ pub(super) fn terminate_codex(identity: ProcessIdentity) -> Option<String> {
     }
 }
 
-/// For every pressure session recovery ended: delete `codex-<plan file>` beside its plan and
-/// return the line naming the interrupted run, one per plan.
-pub(super) fn interrupted_runs(root: &Path, report: &RecoveryReport) -> Vec<String> {
+/// How long a stop waits for an agy review's owner thread to retire its boundary.
+pub(super) const AGY_STOP_WAIT: Duration = Duration::from_secs(10);
+
+/// Stop a running agy review through its stop handle: the run's owner thread alone signals and
+/// reaps the boundary. False, with a warning, when its teardown did not finish in time; the
+/// run's lease keeps its directory for the sweep then.
+pub(super) fn stop_agy(stop: &PrintStop) -> bool {
+    let finished = stop.stop_and_wait(AGY_STOP_WAIT);
+    warn_unfinished_agy(finished);
+    finished
+}
+
+/// Warn when an agy review's teardown did not finish within [`AGY_STOP_WAIT`].
+pub(super) fn warn_unfinished_agy(finished: bool) {
+    if !finished {
+        tracing::warn!(
+            "an agy review did not finish its teardown within {} s",
+            AGY_STOP_WAIT.as_secs()
+        );
+    }
+}
+
+/// For every pressure session recovery ended: delete `codex-<plan file>` and `agy-<plan file>`
+/// beside its plan and return the line naming the interrupted run, one per plan. Then `sweep`
+/// reclaims the agy run directories whose leases prove them released; its error is logged.
+pub(super) fn interrupted_runs(
+    root: &Path,
+    report: &RecoveryReport,
+    sweep: fn() -> anyhow::Result<usize>,
+) -> Vec<String> {
     let mut plans: Vec<&Path> = Vec::new();
     for session in report.torn_down.iter().chain(&report.closed) {
         if let SessionKind::Pressure { plan } = &session.kind {
@@ -72,7 +101,7 @@ pub(super) fn interrupted_runs(root: &Path, report: &RecoveryReport) -> Vec<Stri
             }
         }
     }
-    plans
+    let lines = plans
         .into_iter()
         .map(|plan| {
             delete_report(root, plan);
@@ -81,7 +110,11 @@ pub(super) fn interrupted_runs(root: &Path, report: &RecoveryReport) -> Vec<Stri
                 safe(&plan.display().to_string())
             )
         })
-        .collect()
+        .collect();
+    if let Err(error) = sweep() {
+        tracing::warn!(error = %format!("{error:#}"), "cannot sweep the agy run directories");
+    }
+    lines
 }
 
 /// The plan path comes from a session record on disk: only a plain path under `<root>/plans/`
@@ -99,6 +132,10 @@ fn delete_report(root: &Path, plan: &Path) {
     let report = codex_report_path(&root.join(plan));
     if let Err(error) = crate::claude::remove_if_exists(&report) {
         tracing::warn!(%error, "cannot delete an interrupted run's Codex report");
+    }
+    let report = agy_report_path(&root.join(plan));
+    if let Err(error) = crate::claude::remove_if_exists(&report) {
+        tracing::warn!(%error, "cannot delete an interrupted run's agy report");
     }
 }
 

@@ -1,7 +1,8 @@
 //! Contract `pressure-checklist-states-the-gate-policy`: item 4 of the
 //! /pressure checklist states the gate policy the code enforces (scoped tests
 //! in standard stages, the one full-suite run in integration-verify), and the
-//! Claude command and the Codex skill state it in the same words.
+//! Claude command, the Codex skill and the agy review prompt state it in the
+//! same words.
 
 use std::path::PathBuf;
 
@@ -33,7 +34,11 @@ fn policy_question<'a>(relative: &str, line: &'a str) -> &'a str {
 
 #[test]
 fn pressure_checklist_states_the_gate_policy() {
-    let files = ["commands/pressure.md", "codex/skills/pressure/SKILL.md"];
+    let files = [
+        "commands/pressure.md",
+        "codex/skills/pressure/SKILL.md",
+        "loom/src/pressure/agy_review.md",
+    ];
     let mut questions = Vec::new();
     for relative in files {
         let line = item_four(relative);
@@ -54,5 +59,9 @@ fn pressure_checklist_states_the_gate_policy() {
     assert_eq!(
         questions[0], questions[1],
         "the Claude command and the Codex skill must state the same gate policy"
+    );
+    assert_eq!(
+        questions[0], questions[2],
+        "the Claude command and the agy review prompt must state the same gate policy"
     );
 }

@@ -20,6 +20,7 @@ use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::pressure::PressureRunView;
 use crate::plan_session::bridge::BridgeEvent;
 use crate::plan_session::kind::SessionKind;
+use crate::pressure::agy_review::AgySpawn;
 
 /// What a refused authoring start says while a run holds the slot.
 pub(super) const PAUSE_REASON: &str = "A pressure run is in progress.";
@@ -40,6 +41,12 @@ pub(crate) struct Tools {
     pub(crate) codex_exit_grace: Duration,
     /// Replaces the configured no-progress bound of a Claude step.
     pub(crate) step_idle: Option<Duration>,
+    /// Whether this host can run the agy review now.
+    pub(crate) agy_lane: fn() -> crate::agy::AgyLane,
+    /// Replaces the host's agy review start ([`crate::pressure::agy_env::agy_spawn`]).
+    pub(crate) agy_spawn: Option<AgySpawn>,
+    /// Reclaims the run directories of agy runs a crashed server left behind.
+    pub(crate) agy_sweep: fn() -> anyhow::Result<usize>,
 }
 
 impl Tools {
@@ -50,6 +57,9 @@ impl Tools {
             chat_close: Duration::from_secs(605),
             codex_exit_grace: Duration::from_secs(10),
             step_idle: None,
+            agy_lane: crate::agy::agy_lane,
+            agy_spawn: None,
+            agy_sweep: crate::agy::home::sweep_run_homes,
         }
     }
 }
@@ -59,6 +69,8 @@ pub struct PressureRuns {
     ctx: Weak<PlanContext>,
     pub(super) sessions: Arc<dyn PressureSessions>,
     pub(super) tools: Tools,
+    /// Starts one agy review run.
+    pub(super) agy_spawn: AgySpawn,
     running: Arc<PressureRunning>,
     current: Mutex<Option<Arc<Run>>>,
     events: Mutex<Option<Sender<BridgeEvent>>>,
@@ -178,10 +190,15 @@ pub(crate) fn install_with(
     tools: Tools,
 ) {
     let running = Arc::clone(ctx.services().pressure_running());
+    let agy_spawn = match tools.agy_spawn {
+        Some(spawn) => spawn,
+        None => crate::pressure::agy_env::agy_spawn(),
+    };
     let runs = Arc::new(PressureRuns {
         ctx: Arc::downgrade(ctx),
         sessions: Arc::clone(&sessions),
         tools,
+        agy_spawn,
         running,
         current: Mutex::new(None),
         events: Mutex::new(None),
@@ -205,8 +222,9 @@ pub(crate) fn install_with(
     let root = ctx.root().to_path_buf();
     let runtime = ctx.runtime().clone();
     let grace = runs.tools.codex_exit_grace;
+    let sweep = runs.tools.agy_sweep;
     sessions.on_recovered(Box::new(move |report| {
-        for message in interrupted_runs(&root, report) {
+        for message in interrupted_runs(&root, report, sweep) {
             line(&message);
         }
         if let Some(message) = check_baseline(&root, &runtime, report, grace) {
@@ -242,7 +260,8 @@ fn send_on_open(ctx: &PlanContext, runs: &Arc<PressureRuns>) {
 }
 
 /// Ctrl-C stops the run as Stop does; the drain waits for the run's thread (it finishes
-/// quickly: the steps are torn down and Codex is terminated), the abort waits for nothing.
+/// quickly: the steps are torn down, Codex is terminated and a running agy review is stopped
+/// through its stop handle), the abort waits for nothing.
 fn register_shutdown(ctx: &PlanContext, runs: &Arc<PressureRuns>) {
     let (drain, abort) = (Arc::downgrade(runs), Arc::downgrade(runs));
     ctx.shutdown().register(ShutdownHook {

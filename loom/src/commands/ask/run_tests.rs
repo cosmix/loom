@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use clap::{CommandFactory, Parser};
 
 use super::{is_scrubbed, run_worker, Finished, Worker, SESSION_VARS, STDOUT_CAP};
-use crate::commands::ask::backend::{printable, Backend};
+use crate::commands::ask::backend::{printable, Backend, ProcessLane};
 use crate::commands::ask::AskArgs;
 
 const CLAUDE_CAPTURE: &str = include_str!("../../../tests/fixtures/ask/ask-claude.json");
@@ -79,7 +79,7 @@ fn control_characters_are_stripped_from_the_answer() {
     let hostile =
         CLAUDE_CAPTURE.replace("\"result\":\"ok\"", "\"result\":\"o\\u001b]0;x\\u0007k\"");
     assert_ne!(hostile, CLAUDE_CAPTURE, "the capture lost its result field");
-    let reply = Backend::Claude.parse(&hostile).expect("parse");
+    let reply = ProcessLane::Claude.parse(&hostile).expect("parse");
     assert_eq!(reply.answer, "o]0;xk");
 }
 
@@ -117,7 +117,7 @@ fn an_absurd_timeout_is_a_usage_error() {
 
 #[test]
 fn claude_capture_parses_and_an_error_result_fails() {
-    let reply = Backend::Claude.parse(CLAUDE_CAPTURE).expect("parse");
+    let reply = ProcessLane::Claude.parse(CLAUDE_CAPTURE).expect("parse");
     assert_eq!(reply.answer, "ok");
     let counts = (
         reply.input_tokens,
@@ -128,12 +128,12 @@ fn claude_capture_parses_and_an_error_result_fails() {
     assert_eq!(counts, (2, 0, 608, 4));
     let errored =
         CLAUDE_CAPTURE.replace("\"subtype\":\"success\"", "\"subtype\":\"error_max_turns\"");
-    assert!(Backend::Claude.parse(&errored).is_err());
+    assert!(ProcessLane::Claude.parse(&errored).is_err());
 }
 
 #[test]
 fn codex_capture_subtracts_cached_input() {
-    let reply = Backend::Codex.parse(CODEX_CAPTURE).expect("parse");
+    let reply = ProcessLane::Codex.parse(CODEX_CAPTURE).expect("parse");
     assert_eq!(reply.answer, "ok");
     let counts = (
         reply.input_tokens,
@@ -151,7 +151,7 @@ fn codex_fails_closed() {
     for extra in [tool, failed] {
         let output = format!("{extra}\n{CODEX_CAPTURE}");
         assert!(
-            Backend::Codex.parse(&output).is_err(),
+            ProcessLane::Codex.parse(&output).is_err(),
             "{extra} was accepted"
         );
     }
@@ -160,7 +160,7 @@ fn codex_fails_closed() {
         .filter(|line| !line.contains("turn.completed"))
         .map(|line| format!("{line}\n"))
         .collect();
-    assert!(Backend::Codex.parse(&unfinished).is_err());
+    assert!(ProcessLane::Codex.parse(&unfinished).is_err());
 }
 
 #[test]
@@ -196,7 +196,10 @@ fn codex_fails_closed_on_a_tool_item_in_any_phase() {
         for item in [r#"{"id":"x","type":"command_execution"}"#, r#"{"id":"x"}"#] {
             let row = format!(r#"{{"type":"{phase}","item":{item}}}"#);
             let output = format!("{row}\n{CODEX_CAPTURE}");
-            assert!(Backend::Codex.parse(&output).is_err(), "{row} was accepted");
+            assert!(
+                ProcessLane::Codex.parse(&output).is_err(),
+                "{row} was accepted"
+            );
         }
     }
 }
@@ -209,7 +212,7 @@ fn codex_message_and_reasoning_may_stream_through_every_phase() {
         r#"{"type":"item.completed","item":{"id":"r","type":"reasoning","text":"hm"}}"#,
     ]
     .join("\n");
-    let reply = Backend::Codex
+    let reply = ProcessLane::Codex
         .parse(&format!("{stream}\n{CODEX_CAPTURE}"))
         .expect("parse");
     assert_eq!(reply.answer, "ok");

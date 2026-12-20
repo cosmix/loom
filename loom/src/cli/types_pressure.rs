@@ -1,5 +1,5 @@
-//! `loom pressure` CLI args: pressure-test a plan with alternating Claude and
-//! Codex review rounds.
+//! `loom pressure` CLI args: pressure-test a plan with Claude, Codex and agy
+//! review rounds.
 //!
 //! `Commands::Pressure` wraps [`PressureArgs`] as a tuple variant
 //! (`Pressure(PressureArgs)`), the same shape `Commands::Config` uses for
@@ -43,7 +43,7 @@ impl clap::builder::TypedValueParser for CodexModelParser {
 /// Flags for `loom pressure`.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "The Codex review and /address are skipped when codex or its pressure skill is not installed."
+    after_help = "The Codex review is skipped when codex or its pressure skill is not installed, and the agy review when agy is unavailable; /address is skipped when neither reviews."
 )]
 pub struct PressureArgs {
     /// Path to the plan file (repo-relative or absolute; a bare filename
@@ -54,7 +54,7 @@ pub struct PressureArgs {
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub rounds: Option<u32>,
 
-    /// Print the planned steps without spawning Claude or Codex
+    /// Print the planned steps without spawning Claude, Codex or agy
     #[arg(long)]
     pub dry_run: bool,
 
@@ -62,7 +62,7 @@ pub struct PressureArgs {
     pub models: PressureModelFlags,
 }
 
-/// The six per-invocation model/effort overrides for one pressure run. Each
+/// The eight per-invocation model/effort overrides for one pressure run. Each
 /// beats both config tiers; an omitted flag falls through to
 /// `.loom/work/config.toml`, then `~/.loom/config.toml`, then the built-in.
 #[derive(clap::Args, Debug, Clone, Default)]
@@ -90,6 +90,14 @@ pub struct PressureModelFlags {
     /// Claude reasoning effort for the /address step (default: high, or pressure.address_effort)
     #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::models::stage::ALLOWED_REASONING_EFFORTS))]
     pub address_effort: Option<String>,
+
+    /// Agy model for the agy review (default: gemini-4-carbon, or pressure.agy_model)
+    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::agy::AGY_MODELS))]
+    pub agy_model: Option<String>,
+
+    /// Agy effort for the agy review (default: high, or pressure.agy_effort); checked against the model when the run starts
+    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::agy::AGY_EFFORTS))]
+    pub agy_effort: Option<String>,
 }
 
 #[cfg(test)]
@@ -125,6 +133,23 @@ mod tests {
     fn codex_model_flag_rejects_an_id_that_does_not_resolve() {
         assert!(parse_model("gpt-0.1-nova").is_err());
         assert!(parse_model("gpt-999-astra").is_err());
+    }
+
+    #[test]
+    fn agy_effort_flag_rejects_an_effort_agy_does_not_name() {
+        assert!(Cli::try_parse_from(["loom", "--agy-effort", "max"]).is_err());
+        let cli = Cli::try_parse_from(["loom", "--agy-effort", "xhigh"]).unwrap();
+        assert_eq!(cli.flags.agy_effort.as_deref(), Some("xhigh"));
+    }
+
+    #[test]
+    fn agy_model_flag_lists_the_three_models() {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        let help = command.render_long_help().to_string();
+        for model in crate::agy::AGY_MODELS {
+            assert!(help.contains(model), "{model} missing from help");
+        }
+        assert!(Cli::try_parse_from(["loom", "--agy-model", "gemini-9"]).is_err());
     }
 
     #[test]

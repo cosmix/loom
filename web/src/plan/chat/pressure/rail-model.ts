@@ -11,7 +11,8 @@ export type RailStop = PressureStepView | QueuedStop;
 /**
  * A round on the rail. `ahead` is a round not yet started, one stop; `folded` is a round that is
  * over, one stop that opens into its steps; `open` is drawn step by step. A stop is null when the
- * run ended before the step started, or when a Claude-only run has no such step.
+ * run ended before the step started, or when the run has no such step (no Codex, no agy, and no
+ * address step without a reviewer).
  */
 export type RailRound =
   | { shape: "ahead"; round: number; estimateMs: number | null }
@@ -20,6 +21,7 @@ export type RailRound =
       round: number;
       review: RailStop | null;
       second: RailStop | null;
+      agy: RailStop | null;
       address: RailStop | null;
       tookMs: number | null;
     };
@@ -27,16 +29,43 @@ export type RailRound =
 export const ROW_TEXT: Record<PressureStepKind, string> = {
   claude_pressure: "Claude reviews the plan",
   codex: "Codex reviews the plan",
+  agy: "Agy reviews the plan",
   claude_address: "Claude addresses both reviews",
 };
 /** What a step still ahead will do, under its name. */
 export const WILL_TEXT: Record<PressureStepKind, string> = {
   claude_pressure: "With a team, against the code.",
   codex: "On its own, in the background.",
+  agy: "On its own, read-only.",
   claude_address: "Folds both reviews into the plan.",
 };
+/** The reviewers of a run: which of Codex and agy it runs. */
+function reviewerNames(run: PressureRunView): string[] {
+  return [run.codex ? "Codex" : null, run.agy ? "Agy" : null].filter((name) => name !== null);
+}
+
+/** The row of a step: the address step names the reviews the run has. */
+export function rowText(run: PressureRunView, kind: PressureStepKind): string {
+  if (kind === "claude_address" && run.codex && run.agy)
+    return "Claude addresses the three reviews";
+  return ROW_TEXT[kind];
+}
+
+/** What a step ahead will do, under its name; the address step counts the run's reviews. */
+export function willText(run: PressureRunView, kind: PressureStepKind): string {
+  if (kind === "claude_address" && run.codex && run.agy) {
+    return "Folds the three reviews into the plan.";
+  }
+  return WILL_TEXT[kind];
+}
+
 /** The whole row of an address step that did not run. */
-export const SKIPPED_TEXT = "Skipped: Codex wrote no review";
+export function skippedText(run: PressureRunView): string {
+  const names = reviewerNames(run);
+  return names.length === 2
+    ? "Skipped: no reviewer wrote a review"
+    : `Skipped: ${names[0] ?? "Codex"} wrote no review`;
+}
 export const RECORD_TEXT = "Log the run at the end of the plan";
 
 // The server accepts 1 to 10 rounds (the form offers 1 to 3); the cap keeps a malformed count in
@@ -53,8 +82,10 @@ function stopOf(
   round: number,
   kind: PressureStepKind,
 ): RailStop | null {
-  // A Claude-only run has no Codex review and so no address step.
-  if (!run.codex && kind !== "claude_pressure") return null;
+  // A run without a reviewer has no address step; a reviewer that is off has no stop.
+  if (kind === "codex" && !run.codex) return null;
+  if (kind === "agy" && !run.agy) return null;
+  if (kind === "claude_address" && !run.codex && !run.agy) return null;
   const live = run.ended === null;
   const found = steps.findLast((step) => step.kind === kind);
   return found ?? (live ? { round, kind, state: "queued" } : null);
@@ -64,8 +95,8 @@ function stopOf(
  * From the round's first start to the end of its closing step: the address step, done or skipped,
  * or the review of a Claude-only run. Null until that step has ended.
  */
-function roundTook(steps: PressureStepView[], codex: boolean): number | null {
-  const last = codex ? "claude_address" : "claude_pressure";
+function roundTook(steps: PressureStepView[], reviewed: boolean): number | null {
+  const last = reviewed ? "claude_address" : "claude_pressure";
   const closing = steps.findLast((step) => step.kind === last);
   if (!closing || (closing.state !== "done" && closing.state !== "skipped")) return null;
   // A skipped step has no work of its own: the round ended with the last step that did.
@@ -92,7 +123,7 @@ export function railRounds(run: PressureRunView): RailRound[] {
   let before: number | null = null;
   for (const round of [...numbers].sort((left, right) => left - right)) {
     const steps = run.steps.filter((step) => step.round === round);
-    const tookMs = roundTook(steps, run.codex);
+    const tookMs = roundTook(steps, run.codex || run.agy);
     if (steps.length === 0 && round !== run.round) {
       rounds.push({ shape: "ahead", round, estimateMs: before });
     } else {
@@ -101,6 +132,7 @@ export function railRounds(run: PressureRunView): RailRound[] {
         round,
         review: stopOf(run, steps, round, "claude_pressure"),
         second: stopOf(run, steps, round, "codex"),
+        agy: stopOf(run, steps, round, "agy"),
         address: stopOf(run, steps, round, "claude_address"),
         tookMs,
       });
@@ -131,17 +163,21 @@ function inRunOrder(run: PressureRunView): PressureStepView[] {
 
 /** The last Claude step that finished: its reply is the one shown whole. */
 export function lastFinishedClaude(run: PressureRunView): PressureStepView | null {
-  const finished = (step: PressureStepView) => step.state === "done" && step.kind !== "codex";
+  const finished = (step: PressureStepView) =>
+    step.state === "done" && step.kind !== "codex" && step.kind !== "agy";
   return inRunOrder(run).findLast(finished) ?? null;
 }
 
 /**
- * The Codex step whose review the report file holds now. Every round writes the same file, so an
- * earlier round's review is gone once a later one is written.
+ * The step of `kind` (a reviewer) whose review the report file holds now. Every round writes the
+ * same file, so an earlier round's review is gone once a later one is written.
  */
-export function latestWrittenReview(run: PressureRunView): PressureStepView | null {
+export function latestWrittenReview(
+  run: PressureRunView,
+  kind: "codex" | "agy",
+): PressureStepView | null {
   const written = (step: PressureStepView) =>
-    step.kind === "codex" && step.codex?.state === "review_written";
+    step.kind === kind && (step.codex ?? step.agy)?.state === "review_written";
   return inRunOrder(run).findLast(written) ?? null;
 }
 

@@ -21,8 +21,9 @@ use clap::{Arg, Command, CommandFactory};
 use std::path::Path;
 
 pub use commands::{
-    complete_codex_model_names, complete_commands, complete_flag_choices, complete_flags,
-    complete_model_names, complete_shell_types, complete_subcommands, complete_trigger_types,
+    complete_agy_model_names, complete_codex_model_names, complete_commands, complete_flag_choices,
+    complete_flags, complete_model_names, complete_shell_types, complete_subcommands,
+    complete_trigger_types,
 };
 pub use knowledge::{complete_knowledge_files, complete_knowledge_scopes};
 pub use memory::complete_memory_entry_types;
@@ -224,6 +225,10 @@ fn complete_flag_value(
         }
         "--codex-model" => {
             let results = complete_codex_model_names(prefix)?;
+            Ok(Some(results))
+        }
+        "--agy-model" => {
+            let results = complete_agy_model_names(prefix)?;
             Ok(Some(results))
         }
         "--trigger" => {

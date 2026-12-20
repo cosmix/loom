@@ -151,6 +151,50 @@
       }
     },
     {
+      "name": "pressure.agy_model",
+      "help": "agy model loom pressure uses for the agy review",
+      "kind": {
+        "type": "enum",
+        "variants": ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"]
+      },
+      "scopes": ["user", "project"],
+      "default": "gemini-4-carbon",
+      "user": {
+        "value": "gemini-4-carbon",
+        "set": false
+      },
+      "project": {
+        "value": "gemini-4-carbon",
+        "set": false
+      },
+      "effective": {
+        "value": "gemini-4-carbon",
+        "source": "default"
+      }
+    },
+    {
+      "name": "pressure.agy_effort",
+      "help": "agy reasoning effort loom pressure uses for the agy review",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
       "name": "pressure.address_model",
       "help": "Claude model loom pressure uses for the /address reconciliation step",
       "kind": {

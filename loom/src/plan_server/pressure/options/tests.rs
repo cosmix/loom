@@ -2,6 +2,7 @@ use super::*;
 
 use std::fs;
 
+use crate::agy::AGY_EFFORTS;
 use crate::plan_server::authoring::Take;
 use crate::plan_server::context::BindInfo;
 use crate::plan_server::prereq::ReadOnly;
@@ -13,13 +14,16 @@ use tempfile::TempDir;
 
 type SlotField = fn(&mut PressureSlots) -> &mut String;
 
-const SLOT_VOCABULARIES: [(SlotField, &[&str]); 6] = [
+const SLOT_VOCABULARIES: [(SlotField, &[&str]); 8] = [
     (|s| &mut s.claude_model, CLAUDE_MODELS),
     (|s| &mut s.claude_effort, ALLOWED_REASONING_EFFORTS),
     (|s| &mut s.codex_model, CODEX_MODELS),
     (|s| &mut s.codex_effort, CODEX_EFFORTS),
     (|s| &mut s.address_model, CLAUDE_MODELS),
     (|s| &mut s.address_effort, ALLOWED_REASONING_EFFORTS),
+    (|s| &mut s.agy_model, AGY_MODELS),
+    // Every effort: the slots' model (neon) offers all four.
+    (|s| &mut s.agy_effort, AGY_EFFORTS),
 ];
 
 fn project(files: &[(&str, &str)]) -> (TempDir, Project) {
@@ -40,6 +44,8 @@ fn slots() -> PressureSlots {
         claude_effort: ALLOWED_REASONING_EFFORTS[0].into(),
         codex_model: CODEX_MODELS[0].into(),
         codex_effort: CODEX_EFFORTS[0].into(),
+        agy_model: crate::agy::AGY_MODEL_NEON.into(),
+        agy_effort: "high".into(),
         address_model: CLAUDE_MODELS[0].into(),
         address_effort: ALLOWED_REASONING_EFFORTS[0].into(),
     }
@@ -87,6 +93,10 @@ fn assert_disabled(result: PressureOptions, reason: &str) {
     );
 }
 
+fn no_agy() -> AgyLane {
+    AgyLane::Unavailable("agy CLI not found".into())
+}
+
 fn ready() -> CodexAvailability {
     CodexAvailability::from_parts(Some("/usr/bin/codex".into()), true)
 }
@@ -96,7 +106,7 @@ fn ready() -> CodexAvailability {
 fn a_missing_codex_binary_leaves_read_only_to_disable() {
     let (_temp, ctx, browser) = context(true);
     let none = CodexAvailability::from_parts(None, false);
-    let result = options_for(&ctx, &browser, &none);
+    let result = options_with(&ctx, &browser, &none, &no_agy());
     assert_eq!(result.codex_missing.as_deref(), none.missing_reason());
     assert!(result.codex_missing.is_some());
     assert_disabled(result, disabled_reason::READ_ONLY);
@@ -107,7 +117,7 @@ fn a_missing_codex_binary_leaves_read_only_to_disable() {
 fn a_missing_skill_leaves_read_only_and_running_to_disable() {
     let skill_missing = CodexAvailability::from_parts(Some("/usr/bin/codex".into()), false);
     let (_temp, ctx, browser) = context(true);
-    let result = options_for(&ctx, &browser, &skill_missing);
+    let result = options_with(&ctx, &browser, &skill_missing, &no_agy());
     assert_eq!(
         result.codex_missing.as_deref(),
         skill_missing.missing_reason()
@@ -117,7 +127,7 @@ fn a_missing_skill_leaves_read_only_and_running_to_disable() {
     let (_temp, ctx, browser) = context(false);
     ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
     assert_disabled(
-        options_for(&ctx, &browser, &skill_missing),
+        options_with(&ctx, &browser, &skill_missing, &no_agy()),
         disabled_reason::RUNNING,
     );
 }
@@ -127,7 +137,7 @@ fn a_missing_skill_leaves_read_only_and_running_to_disable() {
 fn read_only_precedes_running() {
     let (_temp, ctx, browser) = context(true);
     assert_disabled(
-        options_for(&ctx, &browser, &ready()),
+        options_with(&ctx, &browser, &ready(), &no_agy()),
         disabled_reason::READ_ONLY,
     );
 }
@@ -139,7 +149,7 @@ fn another_holder_precedes_running() {
     ctx.require_authoring(&holder, Take::TakeIfFree).unwrap();
     let viewer = BrowserId::parse(&"b".repeat(32)).unwrap();
     assert_disabled(
-        options_for(&ctx, &viewer, &ready()),
+        options_with(&ctx, &viewer, &ready(), &no_agy()),
         disabled_reason::NOT_HOLDER,
     );
 }
@@ -150,7 +160,7 @@ fn running_disables_the_holder() {
     let (_temp, ctx, browser) = context(false);
     ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
     assert_disabled(
-        options_for(&ctx, &browser, &ready()),
+        options_with(&ctx, &browser, &ready(), &no_agy()),
         disabled_reason::RUNNING,
     );
 }
@@ -167,7 +177,7 @@ fn available_with_free_authoring_or_the_requesters_lease() {
         if held {
             ctx.require_authoring(&browser, Take::TakeIfFree).unwrap();
         }
-        let result = options_for(&ctx, &browser, &ready());
+        let result = options_with(&ctx, &browser, &ready(), &no_agy());
         assert!(result.available);
         assert_eq!(result.disabled_reason, None);
         assert!(!result.running);
@@ -262,7 +272,7 @@ fn resolve_start_replaces_a_superseded_codex_model_and_leaves_others_for_validat
 
 #[test]
 #[serial_test::serial]
-fn invalid_model_refuses_each_of_the_six_slots() {
+fn invalid_model_refuses_each_slot() {
     let (_temp, project) = project(&[("doc/plans/PLAN-a.md", "# A\n")]);
     for (field, _) in SLOT_VOCABULARIES {
         for invalid in ["", "unknown", "HIGH"] {
@@ -328,4 +338,73 @@ fn config_blocked_fails_closed_on_malformed_state() {
     StartBlocks::block(&runtime, "hooks changed", &[]).unwrap();
     fs::write(runtime.dir.join("config-block.json"), "not json").unwrap();
     assert_eq!(validate_config(&runtime), Err("config_blocked".into()));
+}
+
+#[test]
+fn carbon_offers_no_xhigh() {
+    let carbon = PressureSlots {
+        agy_model: crate::agy::AGY_MODEL_CARBON.into(),
+        agy_effort: "xhigh".into(),
+        ..slots()
+    };
+    assert_eq!(validate_slots(&carbon), Err("invalid_model".into()));
+}
+
+#[test]
+#[serial_test::serial]
+fn agy_missing_carries_the_lane_reason() {
+    let (_temp, ctx, browser) = context(false);
+    let result = options_with(&ctx, &browser, &ready(), &no_agy());
+    assert_eq!(result.agy_missing.as_deref(), Some("agy CLI not found"));
+    let native = options_with(&ctx, &browser, &ready(), &AgyLane::Native);
+    assert_eq!(native.agy_missing, None);
+    assert_eq!(native.agy_models, AGY_MODELS);
+    let carbon = &native.agy_efforts[crate::agy::AGY_MODEL_CARBON];
+    assert_eq!(carbon, &["low", "medium", "high"]);
+}
+
+#[test]
+#[serial_test::serial]
+fn without_agy_a_start_takes_the_agy_defaults() {
+    let (_temp, project) = project(&[("doc/plans/PLAN-a.md", "# A\n")]);
+    let mut request = start("doc/plans/PLAN-a.md");
+    request.slots.agy_model = crate::agy::AGY_MODEL_CARBON.into();
+    request.slots.agy_effort = "xhigh".into();
+    let mut native = request.clone();
+    settle_agy_slots(&mut native, &AgyLane::Native);
+    assert_eq!(
+        validate_start(&project, &native),
+        Err("invalid_model".into())
+    );
+    settle_agy_slots(&mut request, &no_agy());
+    assert_eq!(request.slots.agy_model, DEFAULT_PRESSURE_AGY_MODEL);
+    assert_eq!(request.slots.agy_effort, DEFAULT_PRESSURE_AGY_EFFORT);
+    assert_eq!(validate_start(&project, &request), Ok(()));
+}
+
+#[cfg(unix)]
+#[test]
+#[serial_test::serial]
+fn a_plans_shelf_outside_the_repository_is_why_agy_is_missing() {
+    let (_temp, ctx, browser) = context(false);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let plans = ctx.root().join("doc/plans");
+    fs::rename(&plans, elsewhere.path().join("plans")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path().join("plans"), &plans).unwrap();
+    let result = options_with(&ctx, &browser, &ready(), &AgyLane::Native);
+    let reason = result
+        .agy_missing
+        .expect("the shelf is outside the repository");
+    assert!(reason.contains("is outside the repository"), "{reason}");
+}
+
+#[test]
+#[serial_test::serial]
+fn a_configured_agy_effort_its_model_lacks_falls_back_to_the_defaults() {
+    let config = "[pressure]\nagy_model = \"gemini-4-carbon\"\nagy_effort = \"xhigh\"\n";
+    let (_temp, project) = project(&[(".loom/work/config.toml", config)]);
+    let defaults = default_slots(&project.root);
+    assert_eq!(defaults.agy_model, DEFAULT_PRESSURE_AGY_MODEL);
+    assert_eq!(defaults.agy_effort, DEFAULT_PRESSURE_AGY_EFFORT);
+    assert_eq!(validate_slots(&defaults), Ok(()));
 }

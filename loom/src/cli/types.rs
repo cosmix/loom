@@ -181,7 +181,7 @@ pub enum Commands {
         args: crate::commands::usage::UsageArgs,
     },
 
-    /// Pressure-test a plan with alternating Claude and Codex review rounds
+    /// Pressure-test a plan with Claude, Codex and agy review rounds
     Pressure(crate::cli::types_pressure::PressureArgs),
 
     /// Stop the running daemon

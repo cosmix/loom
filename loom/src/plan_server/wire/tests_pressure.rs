@@ -4,7 +4,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 use super::pressure::{
-    CodexState, PressureConfigBlock, PressureOptions, PressureRunView, PressureStart,
+    AgyState, CodexState, PressureConfigBlock, PressureOptions, PressureRunView, PressureStart,
     PressureStepKind, RunEndKind, StepState,
 };
 
@@ -100,11 +100,13 @@ fn assert_all_in_schema<T: Serialize + std::fmt::Debug>(values: &[T]) {
     }
 }
 
+/// The matches fail to compile when a variant is added, so the lists below stay complete.
 #[test]
-fn enum_values_are_in_schema() {
+fn step_enum_values_are_in_schema() {
     match PressureStepKind::Codex {
         PressureStepKind::ClaudePressure
         | PressureStepKind::Codex
+        | PressureStepKind::Agy
         | PressureStepKind::ClaudeAddress => {}
     }
     match StepState::Running {
@@ -114,21 +116,10 @@ fn enum_values_are_in_schema() {
         | StepState::Stopped
         | StepState::Skipped => {}
     }
-    match CodexState::Running {
-        CodexState::Running
-        | CodexState::ReviewWritten
-        | CodexState::NoReview
-        | CodexState::Failed => {}
-    }
-    match RunEndKind::Recorded {
-        RunEndKind::Recorded
-        | RunEndKind::Stopped
-        | RunEndKind::Failed
-        | RunEndKind::Interrupted => {}
-    }
     assert_all_in_schema(&[
         PressureStepKind::ClaudePressure,
         PressureStepKind::Codex,
+        PressureStepKind::Agy,
         PressureStepKind::ClaudeAddress,
     ]);
     assert_all_in_schema(&[
@@ -138,11 +129,36 @@ fn enum_values_are_in_schema() {
         StepState::Stopped,
         StepState::Skipped,
     ]);
+}
+
+#[test]
+fn status_enum_values_are_in_schema() {
+    match CodexState::Running {
+        CodexState::Running
+        | CodexState::ReviewWritten
+        | CodexState::NoReview
+        | CodexState::Failed => {}
+    }
+    match AgyState::Running {
+        AgyState::Running | AgyState::ReviewWritten | AgyState::NoReview | AgyState::Failed => {}
+    }
+    match RunEndKind::Recorded {
+        RunEndKind::Recorded
+        | RunEndKind::Stopped
+        | RunEndKind::Failed
+        | RunEndKind::Interrupted => {}
+    }
     assert_all_in_schema(&[
         CodexState::Running,
         CodexState::ReviewWritten,
         CodexState::NoReview,
         CodexState::Failed,
+    ]);
+    assert_all_in_schema(&[
+        AgyState::Running,
+        AgyState::ReviewWritten,
+        AgyState::NoReview,
+        AgyState::Failed,
     ]);
     assert_all_in_schema(&[
         RunEndKind::Recorded,

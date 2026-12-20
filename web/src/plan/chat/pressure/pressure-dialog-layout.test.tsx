@@ -87,13 +87,15 @@ it("explains the reviewers in the hero and preserves the consequences", async ()
     screen.getByRole("dialog", { name: "Pressure-test a plan" }).getAttribute("aria-describedby"),
   ).toBeTruthy();
   expect(
-    screen.getByText("Two reviewers read the plan at once, then an editor addresses both reviews."),
+    screen.getByText(
+      "Three reviewers read the plan at once, then an editor addresses the three reviews.",
+    ),
   ).toBeTruthy();
   const consequences = within(screen.getByRole("list", { name: "Consequences" }));
   expect(consequences.getAllByRole("listitem")).toHaveLength(3);
   expect(consequences.getByText(/This takes a while\. Time grows with the 2 rounds/)).toBeTruthy();
   expect(
-    consequences.getByText(/each round running two reviews then an address step\./),
+    consequences.getByText(/each round running three reviews then an address step\./),
   ).toBeTruthy();
   expect(consequences.getByText(/the plan and its brief bundle/).textContent).toBe(
     "Edits the plan and its brief bundle",

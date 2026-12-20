@@ -10,6 +10,7 @@ export type ActivityKind =
   | "summaries"
   | "pressure"
   | "codex"
+  | "agy"
   | "drafting"
   | "running"
   | "starting"
@@ -24,6 +25,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "running",
   "pressure",
   "codex",
+  "agy",
   "drafting",
   "summaries",
   "starting",
@@ -36,6 +38,7 @@ export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
   running: "Plan running",
   pressure: "Pressure test",
   codex: "Codex reviewing",
+  agy: "Agy reviewing",
   drafting: "Drafting a document",
   summaries: "Rebuilding summaries",
   starting: "Session starting",
@@ -53,6 +56,7 @@ export const PROGRESS_KINDS = [
   "running",
   "pressure",
   "codex",
+  "agy",
   "drafting",
   "summaries",
   "starting",
@@ -65,6 +69,7 @@ export type YourTurnKind = Exclude<ActivityKind, ProgressKind>;
 export const STATE_WORD_KINDS = [
   "running",
   "codex",
+  "agy",
   "drafting",
   "summaries",
   "starting",
@@ -153,6 +158,7 @@ export const ACTIVITY_TONES: Record<ActivityKind, ActivityTone> = {
   running: "executing",
   summaries: "executing",
   codex: "executing",
+  agy: "executing",
   starting: "executing",
   pressure: "ring",
   drafting: "ring",

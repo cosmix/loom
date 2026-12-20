@@ -16,7 +16,7 @@ import {
   unconfirmedSendsAtom,
 } from "@/plan/chat/model";
 import { sameMessage } from "@/plan/chat/model-identity";
-import { codexRunsAlone } from "@/plan/chat/pressure/steps";
+import { reviewerRunsAlone } from "@/plan/chat/pressure/steps";
 import { pressureRunAtom } from "@/plan/chat/pressure/use-pressure";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -69,7 +69,7 @@ function useMayResend(item: UserItem, turn: Turn): boolean {
   const canAuthor = useAtomValue(canAuthorAtom);
   const session = useAtomValue(sessionAtom);
   const stopping = useAtomValue(stoppingAtom);
-  const codexAlone = codexRunsAlone(useAtomValue(pressureRunAtom));
+  const reviewerAlone = reviewerRunsAlone(useAtomValue(pressureRunAtom));
   const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
   const resent = useAtomValue(resentItemsAtom).has(resendKey(turn, item.id));
   const inCurrentChat = useAtomValue(turnsAtom).some(
@@ -78,7 +78,7 @@ function useMayResend(item: UserItem, turn: Turn): boolean {
   // An ended chat takes no messages: its composer, when the user opens one, starts a new chat
   // and offers no Resend (ComposerArea), so there is nothing left to resend into.
   const blocked =
-    composerBlock(session, { stopping, readOnly, codexAlone }) ?? session?.state === "ended";
+    composerBlock(session, { stopping, readOnly, reviewerAlone }) ?? session?.state === "ended";
   return canAuthor && item.origin === null && inCurrentChat && !blocked && !resent;
 }
 

@@ -21,6 +21,7 @@ import {
   type ActivitiesInput,
 } from "./use-activities";
 import {
+  agyStep,
   claudeStep,
   codexStep,
   pressure,
@@ -253,6 +254,22 @@ it("uses workspace state until a run strip arrives, then trusts daemon status", 
       runState: { workspace: "stopped", active_plan: "PLAN-example.md" },
     }),
   ).toEqual([]);
+});
+
+it("lists a running agy step as one agy activity, and drops it once it wrote its review", () => {
+  const step = agyStep(1, startedMs);
+  const run = { ...pressure([step]), codex: false, agy: true };
+  const agy = deriveActivities({ ...empty, pressureRun: run });
+  expect(agy.map((item) => item.kind)).toEqual(["pressure", "agy"]);
+  expect(agy[1]?.id).toBe(`agy:doc/plans/PLAN-example.md:${startedMs}:1`);
+  expect(agy[1] && ACTIVITY_LABELS[agy[1].kind]).toBe("Agy reviewing");
+  const written = { ...step.agy!, state: "review_written" as const, report_path: "review.md" };
+  expect(
+    deriveActivities({
+      ...empty,
+      pressureRun: { ...run, steps: [{ ...step, agy: written }] },
+    }).map((item) => item.kind),
+  ).toEqual(["pressure"]);
 });
 
 it("reports concurrent Codex work and removes completed reviews and pressure runs", () => {

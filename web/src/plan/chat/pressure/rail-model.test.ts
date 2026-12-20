@@ -7,6 +7,9 @@ import {
   latestWrittenReview,
   previousTook,
   railRounds,
+  rowText,
+  skippedText,
+  willText,
 } from "./rail-model";
 
 it("gives a live run a place for every round: the current one open, the next one ahead", () => {
@@ -77,7 +80,7 @@ it("names the last finished Claude step and the review the report file holds, in
   const run = railRun([later, secondCodex, address!, { ...codex!, codex: written }, review!]);
 
   expect(lastFinishedClaude(run)).toBe(later);
-  expect(latestWrittenReview(run)).toBe(secondCodex);
+  expect(latestWrittenReview(run, "codex")).toBe(secondCodex);
   expect(lastFinishedClaude(railRun([railStep(1, "codex", "done")]))).toBeNull();
 });
 
@@ -89,4 +92,43 @@ it("lists every edited path once, in the order first seen, passing over stops th
     railStep(1, "claude_address", "done", { edits: ["b.md", "c.md", "a.md"] }),
   ];
   expect(editedPaths(steps)).toEqual(["a.md", "b.md", "c.md"]);
+});
+
+it("draws an agy stop beside Codex when both run, and none when agy is off", () => {
+  const steps = [railStep(1, "claude_pressure", "running"), railStep(1, "agy", "running")];
+  const both = railRounds(railRun(steps, { agy: true }))[0]!;
+  if (both.shape === "ahead") throw new Error("round 1 is ahead");
+  expect(both.second).toEqual({ round: 1, kind: "codex", state: "queued" });
+  expect(both.agy).toMatchObject({ kind: "agy", state: "running" });
+  expect(both.address).toEqual({ round: 1, kind: "claude_address", state: "queued" });
+
+  const codexOnly = railRounds(railRun(steps.slice(0, 1)))[0]!;
+  expect(codexOnly).toMatchObject({ agy: null });
+});
+
+it("closes an agy-only round with its address step and reads the agy review", () => {
+  const steps = [
+    railStep(1, "claude_pressure", "done"),
+    railStep(1, "agy", "done"),
+    railStep(1, "claude_address", "done"),
+  ];
+  const run = railRun(steps, { codex: false, agy: true, round: 2 });
+  expect(railRounds(run)[0]).toMatchObject({ shape: "folded", tookMs: 1000, second: null });
+  expect(latestWrittenReview(run, "agy")).toBe(steps[1]);
+  expect(latestWrittenReview(run, "codex")).toBeNull();
+  expect(lastFinishedClaude(run)).toBe(steps[2]);
+});
+
+it("words the address and skipped rows by the reviewers the run has", () => {
+  const codexOnly = railRun([]);
+  const agyOnly = railRun([], { codex: false, agy: true });
+  const both = railRun([], { agy: true });
+  expect(rowText(codexOnly, "claude_address")).toBe("Claude addresses both reviews");
+  expect(rowText(agyOnly, "claude_address")).toBe("Claude addresses both reviews");
+  expect(rowText(both, "claude_address")).toBe("Claude addresses the three reviews");
+  expect(willText(both, "claude_address")).toBe("Folds the three reviews into the plan.");
+  expect(willText(codexOnly, "agy")).toBe("On its own, read-only.");
+  expect(skippedText(codexOnly)).toBe("Skipped: Codex wrote no review");
+  expect(skippedText(agyOnly)).toBe("Skipped: Agy wrote no review");
+  expect(skippedText(both)).toBe("Skipped: no reviewer wrote a review");
 });

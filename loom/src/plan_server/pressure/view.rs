@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::plan_server::wire::pressure::{
-    CodexState, CodexStatus, PressureEnd, PressureRunView, PressureStepKind, PressureStepView,
-    RunEndKind, StepState,
+    AgyState, AgyStatus, CodexState, CodexStatus, PressureEnd, PressureRunView, PressureStepKind,
+    PressureStepView, RunEndKind, StepState,
 };
 use crate::plan_session::model::{ChatSnapshot, Item, Turn};
 use crate::plan_stats::all_tokens;
@@ -49,11 +49,12 @@ pub(super) struct RunView(PressureRunView);
 
 impl RunView {
     /// A run that has started no step yet (the open chat may still be closing).
-    pub(super) fn new(plan: &str, rounds: u32, codex: bool) -> Self {
+    pub(super) fn new(plan: &str, rounds: u32, codex: bool, agy: bool) -> Self {
         RunView(PressureRunView {
             plan: plan.to_owned(),
             rounds,
             codex,
+            agy,
             round: 1,
             step: PressureStepKind::ClaudePressure,
             started_ms: now_ms(),
@@ -118,6 +119,32 @@ impl RunView {
         }
     }
 
+    /// agy started beside round `round`'s `/pressure` step; the step shown stays Claude's.
+    pub(super) fn begin_agy(&mut self, round: u32, model: &str, effort: &str) {
+        let mut step = running_step(round, PressureStepKind::Agy, None, model, effort);
+        step.agy = Some(AgyStatus {
+            model: model.to_owned(),
+            state: AgyState::Running,
+            report_path: None,
+            error: None,
+        });
+        self.0.steps.push(step);
+    }
+
+    /// The Claude half of the round (and Codex, if any) finished and agy still runs.
+    pub(super) fn agy_alone(&mut self) {
+        self.0.step = PressureStepKind::Agy;
+    }
+
+    /// agy finished with `status`.
+    pub(super) fn finish_agy(&mut self, round: u32, state: StepState, status: AgyStatus) {
+        if let Some(step) = self.find(round, &PressureStepKind::Agy) {
+            step.state = state;
+            step.ended_ms = Some(now_ms());
+            step.agy = Some(status);
+        }
+    }
+
     /// A Claude step ended in `state` with what it used and changed.
     pub(super) fn finish_claude(
         &mut self,
@@ -162,6 +189,9 @@ impl RunView {
                 {
                     codex.state = CodexState::NoReview;
                 }
+                if let Some(agy) = step.agy.as_mut().filter(|a| a.state == AgyState::Running) {
+                    agy.state = AgyState::NoReview;
+                }
             }
         }
         self.0.ended = Some(end);
@@ -191,6 +221,7 @@ fn running_step(
         ended_ms: None,
         tokens: None,
         codex: None,
+        agy: None,
         edits: Vec::new(),
         reply: None,
     }
@@ -294,5 +325,7 @@ pub(super) fn now_ms() -> u64 {
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
+#[cfg(test)]
+mod agy_contract_tests;
 #[cfg(test)]
 mod tests;

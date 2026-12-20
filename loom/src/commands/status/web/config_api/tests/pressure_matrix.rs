@@ -1,13 +1,15 @@
 use super::*;
 use crate::fs::work_dir::{read_pressure_config, PressureConfig};
 
-fn pressure_values(config: &PressureConfig) -> [(&'static str, Option<ConfigValue>); 8] {
+fn pressure_values(config: &PressureConfig) -> [(&'static str, Option<ConfigValue>); 10] {
     let text = |value: Option<&str>| value.map(|value| ConfigValue::Text(value.to_owned()));
     [
         ("pressure.claude_model", text(config.claude_model())),
         ("pressure.claude_effort", text(config.claude_effort())),
         ("pressure.codex_model", text(config.codex_model())),
         ("pressure.codex_effort", text(config.codex_effort())),
+        ("pressure.agy_model", text(config.agy_model())),
+        ("pressure.agy_effort", text(config.agy_effort())),
         ("pressure.address_model", text(config.address_model())),
         ("pressure.address_effort", text(config.address_effort())),
         ("pressure.rounds", config.rounds().map(ConfigValue::Number)),

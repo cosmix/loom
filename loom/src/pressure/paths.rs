@@ -79,11 +79,21 @@ pub fn resolve_plan_path(arg: &str, repo_root: &Path) -> Result<ResolvedPlan> {
 
 /// Sibling report path for a plan: `codex-<basename>` next to the plan.
 pub fn codex_report_path(fs_path: &Path) -> PathBuf {
+    prefixed_sibling(fs_path, "codex-")
+}
+
+/// Sibling report path for a plan: `agy-<basename>` next to the plan. Loom
+/// writes it from agy's answer; agy never writes a file.
+pub fn agy_report_path(fs_path: &Path) -> PathBuf {
+    prefixed_sibling(fs_path, "agy-")
+}
+
+fn prefixed_sibling(fs_path: &Path, prefix: &str) -> PathBuf {
     let file_name = fs_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let report_name = format!("codex-{file_name}");
+    let report_name = format!("{prefix}{file_name}");
     match fs_path.parent() {
         Some(dir) => dir.join(report_name),
         None => PathBuf::from(report_name),

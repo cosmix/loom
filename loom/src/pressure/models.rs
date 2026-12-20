@@ -1,11 +1,11 @@
-//! Resolves the six per-slot model/effort values one `loom pressure` run
+//! Resolves the eight per-slot model/effort values one `loom pressure` run
 //! spawns with.
 //!
 //! Each slot is independently selectable, precedence CLI flag > project
 //! `.loom/work/config.toml` `[pressure]` > operator's `~/.loom/config.toml`
 //! `[pressure]` > built-in default — the same precedence
 //! [`crate::user_config::UserConfig`]'s other resolved getters follow, just
-//! spread across six getters and a fourth (project) tier instead of one.
+//! spread across eight getters and a fourth (project) tier instead of one.
 
 use std::path::Path;
 use std::time::Duration;
@@ -14,7 +14,7 @@ use crate::cli::types_pressure::PressureModelFlags;
 use crate::fs::work_dir::{read_pressure_config, PressureConfig, WorkDir};
 use crate::user_config::UserConfig;
 
-/// The six model/effort slots one pressure run spawns with, each resolved
+/// The eight model/effort slots one pressure run spawns with, each resolved
 /// flag > project `[pressure]` > user `[pressure]` > built-in default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PressureModels {
@@ -30,6 +30,10 @@ pub struct PressureModels {
     pub address: String,
     /// Claude reasoning effort for the `/address` step.
     pub address_effort: String,
+    /// agy model family for the agy review.
+    pub agy: String,
+    /// agy effort for the agy review.
+    pub agy_effort: String,
 }
 
 /// Resolve one slot: the flag, else the project value, else the user value —
@@ -40,7 +44,7 @@ fn slot(flag: Option<String>, project: Option<&str>, user: &str) -> String {
 }
 
 impl PressureModels {
-    /// Resolve all six slots. `project` and `user` are passed in (rather than
+    /// Resolve all eight slots. `project` and `user` are passed in (rather than
     /// read here) so tests can exercise precedence against constructed
     /// configs without touching the filesystem — `PressureConfig::default()`
     /// and `UserConfig::default()` give all-defaults.
@@ -79,6 +83,16 @@ impl PressureModels {
                 flags.address_effort,
                 project.address_effort(),
                 user.pressure_address_effort(),
+            ),
+            agy: slot(
+                flags.agy_model,
+                project.agy_model(),
+                user.pressure_agy_model(),
+            ),
+            agy_effort: slot(
+                flags.agy_effort,
+                project.agy_effort(),
+                user.pressure_agy_effort(),
             ),
         }
     }

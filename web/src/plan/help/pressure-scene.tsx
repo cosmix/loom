@@ -53,6 +53,7 @@ function step(
     ended_ms: null,
     tokens: { input: 2400, cache_write: 200, cache_read: 1000, output: 600 },
     codex: null,
+    agy: null,
     edits: [],
     reply: null,
     ...fields,
@@ -71,6 +72,7 @@ function runningStore() {
   return seededStore({
     plan: samplePath("plans/PLAN-atlas.md"),
     codex: true,
+    agy: false,
     rounds: 2,
     round: 1,
     step: "claude_pressure",
@@ -146,7 +148,7 @@ export const PRESSURE_SCENES: readonly PlannerHelpScene[] = [
 ];
 
 export const PRESSURE_TIPS: readonly string[] = [
-  "A pressure round is a Claude review of the plan and its briefs; with Codex installed, a second review runs beside it and an address step then folds both in.",
+  "A pressure round is a Claude review of the plan and its briefs; with Codex or Agy installed, a second review runs beside it, one from each when both are, and an address step then folds them in.",
   "A finished run summarizes the edited files and links to the diff of the changes.",
   "A test starts from the Pressure test button on a written plan's page, and it ends an open authoring chat with its closing write.",
 ];

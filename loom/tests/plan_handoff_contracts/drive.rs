@@ -70,6 +70,8 @@ pub fn start(plan: &str) -> PressureStart {
         claude_effort: loom::claude::DEFAULT_PRESSURE_CLAUDE_EFFORT.to_string(),
         codex_model: loom::codex::DEFAULT_PRESSURE_CODEX_MODEL.to_string(),
         codex_effort: loom::codex::DEFAULT_PRESSURE_CODEX_EFFORT.to_string(),
+        agy_model: loom::agy::DEFAULT_PRESSURE_AGY_MODEL.to_string(),
+        agy_effort: loom::agy::DEFAULT_PRESSURE_AGY_EFFORT.to_string(),
         address_model: loom::claude::DEFAULT_PRESSURE_CLAUDE_MODEL.to_string(),
         address_effort: loom::claude::DEFAULT_PRESSURE_ADDRESS_EFFORT.to_string(),
     };

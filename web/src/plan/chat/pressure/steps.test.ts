@@ -10,7 +10,7 @@ import {
 
 import { railRun, railStep } from "./pressure-test-harness";
 import {
-  codexRunsAlone,
+  reviewerRunsAlone,
   endWords,
   pressureProgress,
   runEndMs,
@@ -25,6 +25,7 @@ const ended: PressureEnd = { kind: "recorded", by: null, step: null, reason: nul
 it.each<[PressureStepKind, string]>([
   ["claude_pressure", "/pressure"],
   ["codex", "Codex"],
+  ["agy", "Agy"],
   ["claude_address", "/address"],
 ])("labels %s as %s", (kind, label) => {
   expect(stepLabel(kind)).toBe(label);
@@ -53,13 +54,13 @@ it("returns null when there is no run or no matching session", () => {
 
 it("reports Codex alone when the ongoing run's current step is codex", () => {
   expect(run.step).toBe("codex");
-  expect(codexRunsAlone(run)).toBe(true);
+  expect(reviewerRunsAlone(run)).toBe("codex");
 });
 
 it("does not report Codex alone while Claude /pressure runs beside a running Codex step", () => {
   const claude: PressureStepView = { ...run.steps[0]!, state: "running", ended_ms: null };
 
-  expect(codexRunsAlone({ ...run, step: "claude_pressure", steps: [claude, codex] })).toBe(false);
+  expect(reviewerRunsAlone({ ...run, step: "claude_pressure", steps: [claude, codex] })).toBe(null);
 });
 
 it.each<PressureStepKind>(["claude_pressure", "claude_address"])(
@@ -67,19 +68,31 @@ it.each<PressureStepKind>(["claude_pressure", "claude_address"])(
   (step) => {
     const latest: PressureStepView = { ...codex, kind: step, session_id: "next", codex: null };
 
-    expect(codexRunsAlone({ ...run, step, steps: [...run.steps, latest] })).toBe(false);
+    expect(reviewerRunsAlone({ ...run, step, steps: [...run.steps, latest] })).toBe(null);
   },
 );
 
 it.each<PressureEnd["kind"]>(["recorded", "stopped", "failed", "interrupted"])(
   "does not report Codex alone when the run ended as %s",
   (kind) => {
-    expect(codexRunsAlone({ ...run, ended: { ...ended, kind } })).toBe(false);
+    expect(reviewerRunsAlone({ ...run, ended: { ...ended, kind } })).toBe(null);
   },
 );
 
 it("does not report Codex alone without a run", () => {
-  expect(codexRunsAlone(null)).toBe(false);
+  expect(reviewerRunsAlone(null)).toBe(null);
+});
+
+it("reports Agy alone when the run's current step is agy, and neither once it ended", () => {
+  const agyRun: typeof run = { ...run, agy: true, step: "agy" };
+  expect(reviewerRunsAlone(agyRun)).toBe("agy");
+  expect(reviewerRunsAlone({ ...agyRun, ended: { ...ended, kind: "stopped" } })).toBeNull();
+});
+
+it("counts three steps a round for one reviewer and four for both", () => {
+  expect(pressureProgress({ ...run, rounds: 1, codex: false, agy: true }).total).toBe(3);
+  expect(pressureProgress({ ...run, rounds: 1, codex: true, agy: true }).total).toBe(4);
+  expect(pressureProgress({ ...run, rounds: 1, codex: false, agy: false }).total).toBe(1);
 });
 
 it("ends the run at the last step that has an end timestamp", () => {

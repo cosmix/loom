@@ -17,6 +17,7 @@ import type { Store } from "@/state/store";
 
 import { visibleControls } from "../visible-controls";
 import {
+  AgyMissingNote,
   CodexMissingNote,
   PressureConsequences,
   PressureHero,
@@ -69,7 +70,7 @@ export function PressureDialog() {
       }}
     >
       <DialogContent className="max-h-[calc(100%-8px)] gap-0 overflow-y-auto rounded-[16px] border border-border bg-card p-0 ring-0 sm:max-w-[min(660px,100%)]">
-        <PressureHero claudeOnly={options?.ok === true && options.value.codex_missing !== null} />
+        <PressureHero reviewers={options?.ok === true ? reviewersOf(options.value) : 2} />
         {options?.ok && refreshed ? (
           <PressureForm
             key={dialog.plan}
@@ -107,6 +108,7 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
   const session = useAtomValue(sessionAtom);
   const { plan, setPlan, slots, setSlots } = usePressureFields(options, initialPlan);
   const reason = useStartReason(options);
+  const reviewers = reviewersOf(options);
   const { submit, pending, error } = usePressureStart(plan, slots, reason, close);
 
   return (
@@ -119,7 +121,12 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
             setRounds={(rounds) => setSlots({ ...slots, rounds })}
           />
           <ModelRows options={options} slots={slots} setSlots={setSlots} />
-          {options.codex_missing !== null && <CodexMissingNote reason={options.codex_missing} />}
+          {options.codex_missing !== null && (
+            <CodexMissingNote reason={options.codex_missing} claudeOnly={reviewers === 0} />
+          )}
+          {options.agy_missing !== null && (
+            <AgyMissingNote reason={options.agy_missing} claudeOnly={reviewers === 0} />
+          )}
           <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <span
               aria-hidden="true"
@@ -132,7 +139,7 @@ function PressureForm({ options, initialPlan, close }: PressureFormProps) {
           rounds={slots.rounds}
           pausesChats={options.pauses_chats}
           chatName={isActiveSession(session) && session.kind === "authoring" ? session.name : null}
-          claudeOnly={options.codex_missing !== null}
+          reviewers={reviewers}
         />
         {error !== null && <ActionError message={error} />}
       </fieldset>
@@ -210,7 +217,27 @@ function usePressureStart(
   return { submit, pending, error };
 }
 
-function modelRows(options: PressureOptions) {
+/** How many of Codex and Agy can run: a missing one leaves its review out of the run. */
+function reviewersOf(options: PressureOptions): number {
+  return Number(options.codex_missing === null) + Number(options.agy_missing === null);
+}
+
+/** `slots` with one field set; a new agy model that lacks the chosen effort takes its last. */
+function withField(
+  options: PressureOptions,
+  slots: PressureSlots,
+  key: keyof PressureSlots,
+  value: string,
+): PressureSlots {
+  const next = { ...slots, [key]: value };
+  if (key !== "agy_model") return next;
+  const efforts = options.agy_efforts[value] ?? [];
+  return efforts.includes(next.agy_effort)
+    ? next
+    : { ...next, agy_effort: efforts.at(-1) ?? next.agy_effort };
+}
+
+function modelRows(options: PressureOptions, slots: PressureSlots) {
   return [
     {
       label: "/pressure",
@@ -225,6 +252,13 @@ function modelRows(options: PressureOptions) {
       effort: "codex_effort",
       models: options.codex_models,
       efforts: options.codex_efforts,
+    },
+    {
+      label: "Agy",
+      model: "agy_model",
+      effort: "agy_effort",
+      models: options.agy_models,
+      efforts: options.agy_efforts[slots.agy_model] ?? [],
     },
     {
       label: "/address",
@@ -245,7 +279,7 @@ function ModelRows({
   slots: PressureSlots;
   setSlots: (slots: PressureSlots) => void;
 }) {
-  const [review, secondReview, address] = modelRows(options).map((row) => (
+  const [review, secondReview, agyReview, address] = modelRows(options, slots).map((row) => (
     <fieldset
       key={row.model}
       className="m-0 grid min-w-0 grid-cols-[minmax(0,1.5fr)_auto_minmax(0,1fr)] items-center gap-1.5 p-0"
@@ -256,7 +290,7 @@ function ModelRows({
         name={row.model}
         value={slots[row.model]}
         values={row.models}
-        onChange={(value) => setSlots({ ...slots, [row.model]: value })}
+        onChange={(value) => setSlots(withField(options, slots, row.model, value))}
       />
       <span aria-hidden="true" className="font-mono text-[13px] text-muted-foreground">
         ·
@@ -266,16 +300,18 @@ function ModelRows({
         name={row.effort}
         value={slots[row.effort]}
         values={row.efforts}
-        onChange={(value) => setSlots({ ...slots, [row.effort]: value })}
+        onChange={(value) => setSlots(withField(options, slots, row.effort, value))}
       />
     </fieldset>
   ));
   return (
     <RoundDiagram
       rounds={slots.rounds}
-      claudeOnly={options.codex_missing !== null}
+      codexSkipped={options.codex_missing !== null}
+      agySkipped={options.agy_missing !== null}
       review={review}
       secondReview={secondReview}
+      agyReview={agyReview}
       address={address}
     />
   );

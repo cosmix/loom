@@ -2,6 +2,7 @@
 //! `tmux`, against a planning context in a scratch directory. Every test is serial: the
 //! fixture sets `LOOM_HOME`, `CODEX_HOME` and `PATH`.
 
+mod agy;
 mod authoring;
 #[cfg(test)]
 mod baseline_contract_tests;
@@ -137,12 +138,23 @@ impl Fixture {
     }
 
     fn build(read_only: bool, step_idle: Option<Duration>) -> Fixture {
+        Fixture::build_with(read_only, |tools| Tools { step_idle, ..tools }, |_| {})
+    }
+
+    /// A fixture whose run tools are `adjust`ed and whose project `prepare` extends before the
+    /// planning context loads it.
+    pub(super) fn build_with(
+        read_only: bool,
+        adjust: impl FnOnce(Tools) -> Tools,
+        prepare: impl FnOnce(&Path),
+    ) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let (bin, tools, root) = (base.join("bin"), base.join("tools"), base.join("project"));
         script(&bin.join("codex"), FAKE_CODEX);
         script(&tools.join("tmux"), FAKE_TMUX);
         project(&root);
+        prepare(&root);
         let mut env = EnvGuard(Vec::new());
         env.set("LOOM_HOME", base.join("loom-home"));
         let skill = base.join("codex-home/skills/pressure");
@@ -159,11 +171,7 @@ impl Fixture {
         let rebuilds = Rebuilds::new_for_test(summaries.clone(), None, broadcast);
         ctx.services().set_rebuilds(Arc::clone(&rebuilds));
         let fake = FakeSessions::new(ctx.runtime().sessions.clone());
-        let replaced = Tools {
-            step_idle,
-            ..tools_at(&tools)
-        };
-        install_with(&ctx, fake.clone(), replaced);
+        install_with(&ctx, fake.clone(), adjust(tools_at(&tools)));
         let holder = BrowserId::mint().unwrap();
         Fixture {
             ctx,
@@ -295,7 +303,26 @@ fn tools_at(dir: &Path) -> Tools {
         chat_close: Duration::from_secs(5),
         codex_exit_grace: Duration::from_secs(2),
         step_idle: None,
+        agy_lane: no_agy_lane,
+        agy_spawn: Some(no_agy_spawn),
+        agy_sweep: no_agy_sweep,
     }
+}
+
+/// No test reaches a real agy or the operator's loom user directory.
+pub(super) fn no_agy_lane() -> crate::agy::AgyLane {
+    crate::agy::AgyLane::Unavailable("agy is not part of this test".into())
+}
+
+fn no_agy_spawn(
+    _request: &crate::agy::print::PrintRequest,
+    _stop: &crate::agy::print::PrintStop,
+) -> anyhow::Result<Box<dyn crate::pressure::agy_review::AgyProcess>> {
+    anyhow::bail!("agy is not part of this test")
+}
+
+fn no_agy_sweep() -> anyhow::Result<usize> {
+    Ok(0)
 }
 
 fn project(root: &Path) {
@@ -359,6 +386,8 @@ pub(super) fn start_body(plan: &str, rounds: u32) -> Value {
         "claude_effort": "high",
         "codex_model": "gpt-6.2-sol",
         "codex_effort": "high",
+        "agy_model": "gemini-4-carbon",
+        "agy_effort": "high",
         "address_model": "sonnet",
         "address_effort": "medium",
     })

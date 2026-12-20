@@ -16,6 +16,8 @@ pub(super) struct PressureSection {
     claude_effort: Option<String>,
     codex_model: Option<String>,
     codex_effort: Option<String>,
+    agy_model: Option<String>,
+    agy_effort: Option<String>,
     address_model: Option<String>,
     address_effort: Option<String>,
     rounds: Option<u32>,
@@ -42,6 +44,8 @@ impl PressureSection {
                 "codex_effort",
                 crate::codex::CODEX_EFFORTS,
             ),
+            agy_model: parse::get_enum(doc, "pressure", "agy_model", crate::agy::AGY_MODELS),
+            agy_effort: parse::get_enum(doc, "pressure", "agy_effort", crate::agy::AGY_EFFORTS),
             address_model: parse::get_enum(
                 doc,
                 "pressure",
@@ -94,6 +98,24 @@ impl UserConfig {
             .codex_effort
             .as_deref()
             .unwrap_or(crate::codex::DEFAULT_PRESSURE_CODEX_EFFORT)
+    }
+
+    /// agy model `loom pressure` uses for the agy review, absent a
+    /// `--agy-model` flag. Default: [`crate::agy::DEFAULT_PRESSURE_AGY_MODEL`].
+    pub fn pressure_agy_model(&self) -> &str {
+        self.pressure
+            .agy_model
+            .as_deref()
+            .unwrap_or(crate::agy::DEFAULT_PRESSURE_AGY_MODEL)
+    }
+
+    /// agy reasoning effort `loom pressure` uses for the agy review, absent a
+    /// `--agy-effort` flag. Default: [`crate::agy::DEFAULT_PRESSURE_AGY_EFFORT`].
+    pub fn pressure_agy_effort(&self) -> &str {
+        self.pressure
+            .agy_effort
+            .as_deref()
+            .unwrap_or(crate::agy::DEFAULT_PRESSURE_AGY_EFFORT)
     }
 
     /// Claude model `loom pressure` uses for the `/address` reconciliation
@@ -152,6 +174,14 @@ impl UserConfig {
                 ConfigValue::Text(self.pressure_codex_effort().to_string()),
                 self.origin_of(self.pressure.codex_effort.as_ref()),
             ),
+            "pressure.agy_model" => (
+                ConfigValue::Text(self.pressure_agy_model().to_string()),
+                self.origin_of(self.pressure.agy_model.as_ref()),
+            ),
+            "pressure.agy_effort" => (
+                ConfigValue::Text(self.pressure_agy_effort().to_string()),
+                self.origin_of(self.pressure.agy_effort.as_ref()),
+            ),
             "pressure.address_model" => (
                 ConfigValue::Text(self.pressure_address_model().to_string()),
                 self.origin_of(self.pressure.address_model.as_ref()),
@@ -177,11 +207,13 @@ impl UserConfig {
     /// the blank line separating sections.
     pub(super) fn pressure_toml(&self) -> String {
         format!(
-            "[pressure]\nclaude_model = {}\nclaude_effort = {}\ncodex_model = {}\ncodex_effort = {}\naddress_model = {}\naddress_effort = {}\nrounds = {}\nstep_timeout_secs = {}\n",
+            "[pressure]\nclaude_model = {}\nclaude_effort = {}\ncodex_model = {}\ncodex_effort = {}\nagy_model = {}\nagy_effort = {}\naddress_model = {}\naddress_effort = {}\nrounds = {}\nstep_timeout_secs = {}\n",
             ConfigValue::Text(self.pressure_claude_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_claude_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_codex_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_codex_effort().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.pressure_agy_model().to_string()).to_toml_literal(),
+            ConfigValue::Text(self.pressure_agy_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_address_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.pressure_address_effort().to_string()).to_toml_literal(),
             ConfigValue::Number(self.pressure_rounds()).to_toml_literal(),

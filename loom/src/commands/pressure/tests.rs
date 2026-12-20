@@ -123,6 +123,8 @@ fn dry_run_of(models: &PressureModels, codex_log: &str) -> String {
         models,
         codex: &CodexAvailability::Ready("/usr/bin/codex".into()),
         loom_bin: Path::new("/usr/local/bin/loom"),
+        agy_report: Path::new("/repo/doc/plans/agy-PLAN-foo.md"),
+        agy: &agy::AgyPlan::Unavailable,
     })
 }
 
@@ -143,8 +145,9 @@ fn test_render_dry_run_quotes_arguments_with_spaces() {
 fn test_render_dry_run_shows_real_argv() {
     let out = dry_run_of(&default_models(), "/tmp/loom-pressure-codex-1.log");
     assert!(out.contains("Dry run: 1 round"));
-    assert!(out.contains("  4. write the ## Pressure tests record in doc/plans/PLAN-foo.md\n"));
-    assert!(out.ends_with("  5. delete report /repo/doc/plans/codex-PLAN-foo.md\n"));
+    assert!(out.contains("  5. write the ## Pressure tests record in doc/plans/PLAN-foo.md\n"));
+    assert!(out.contains("  6. delete report /repo/doc/plans/codex-PLAN-foo.md\n"));
+    assert!(out.ends_with("  7. delete report /repo/doc/plans/agy-PLAN-foo.md\n"));
     assert!(out.contains("--permission-mode auto --model opus --effort high"));
     assert!(out.contains("--append-system-prompt"));
     assert!(out.contains("/pressure doc/plans/PLAN-foo.md"));
@@ -160,8 +163,12 @@ fn test_render_dry_run_shows_real_argv() {
     assert!(out.contains("loom-pressure-codex-1.log"));
     assert!(out.contains(".loom/work/pressure/claude-1.done"));
     assert!(out.contains(
-        "Models:                  claude=opus/high  codex=gpt-6.2-sol/high  address=opus/high"
+        "Models:                  claude=opus/high  codex=gpt-6.2-sol/high  address=opus/high\n"
     ));
+    // A host without the agy lane previews the header it showed before agy existed.
+    for absent in ["Reviewers:", "Agy report", "agy=", "agy review skipped"] {
+        assert!(!out.contains(absent), "{absent:?} shown:\n{out}");
+    }
 }
 
 #[test]
@@ -175,6 +182,8 @@ fn test_render_dry_run_shows_a_non_default_model_selection_per_step() {
         codex_effort: "medium".to_string(),
         address: "sonnet".to_string(),
         address_effort: "max".to_string(),
+        agy: "gemini-4-neon".to_string(),
+        agy_effort: "medium".to_string(),
     };
     let out = dry_run_of(&models, "/tmp/loom-pressure-codex-1.log");
     // The header shows model AND effort for all three slots.
@@ -372,8 +381,174 @@ fn test_outcome_lines_stopped_is_silent() {
 #[test]
 fn models_line_names_no_address_model_without_codex() {
     let models = default_models();
-    let without = super::dry_run::models_line(&models, false);
+    let without = super::dry_run::models_line(&models, false, None);
     assert_eq!(without, "claude=opus/high  codex=not installed");
-    assert!(!without.contains("address="));
-    assert!(super::dry_run::models_line(&models, true).contains("address=opus/high"));
+    assert_eq!(
+        super::dry_run::models_line(&models, true, None),
+        "claude=opus/high  codex=gpt-6.2-sol/high  address=opus/high"
+    );
+    let agy_only = super::dry_run::models_line(&models, false, Some("gemini-4-carbon-high"));
+    assert_eq!(
+        agy_only,
+        "claude=opus/high  codex=not installed  address=opus/high  agy=gemini-4-carbon-high"
+    );
+}
+
+thread_local! {
+    static AGY_SPAWNS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn counting_spawn(
+    request: &crate::agy::print::PrintRequest,
+    stop: &crate::agy::print::PrintStop,
+) -> anyhow::Result<Box<dyn crate::pressure::agy_review::AgyProcess>> {
+    AGY_SPAWNS.with(|count| count.set(count.get() + 1));
+    crate::pressure::agy_env::test_support::recording_spawn(request, stop)
+}
+
+/// A repository with `doc/plans/PLAN-x.md`, a plan outside it, a symlink in `doc/plans` to
+/// that plan, and an alias of `doc/plans`.
+#[cfg(unix)]
+struct PlanLayout {
+    _repo: TempDir,
+    _other: TempDir,
+    root: PathBuf,
+    plans: PathBuf,
+    inside: PathBuf,
+    outside: PathBuf,
+    link: PathBuf,
+}
+
+#[cfg(unix)]
+impl PlanLayout {
+    fn new() -> Self {
+        let repo = TempDir::new().unwrap();
+        let root = canonical(&repo);
+        let plans = root.join("doc/plans");
+        fs::create_dir_all(&plans).unwrap();
+        let inside = plans.join("PLAN-x.md");
+        fs::write(&inside, "# plan\n").unwrap();
+        let other = TempDir::new().unwrap();
+        let outside = canonical(&other).join("PLAN-y.md");
+        fs::write(&outside, "# plan\n").unwrap();
+        let link = plans.join("PLAN-link.md");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        std::os::unix::fs::symlink(&plans, root.join("plans-alias")).unwrap();
+        Self {
+            _repo: repo,
+            _other: other,
+            root,
+            plans,
+            inside,
+            outside,
+            link,
+        }
+    }
+
+    /// The preview of a one-round run of `plan` on a host without Codex.
+    fn dry_run(&self, plan: &Path, models: &PressureModels, agy: &agy::AgyPlan) -> String {
+        let report = crate::pressure::paths::codex_report_path(plan);
+        let agy_report = crate::pressure::paths::agy_report_path(plan);
+        let invocation = plan.to_string_lossy().into_owned();
+        render_dry_run(&DryRun {
+            rounds: 1,
+            invocation: &invocation,
+            report: &report,
+            repo_root: &self.root,
+            marker: Path::new("/repo/.loom/work/pressure/claude-1.done"),
+            codex_log: Path::new("/repo/.loom/work/pressure/codex-1.log"),
+            models,
+            codex: &crate::pressure::agy_env::test_support::no_codex(),
+            loom_bin: Path::new("/usr/local/bin/loom"),
+            agy_report: &agy_report,
+            agy,
+        })
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn agy_sees_only_plans_inside_the_repository() {
+    use crate::pressure::agy_review::agy_plan_visible;
+
+    let layout = PlanLayout::new();
+    let root = &layout.root;
+    for plan in [&layout.outside, &layout.link] {
+        let reason = agy_plan_visible(root, plan).expect_err("outside the repository");
+        assert!(reason.contains("is outside the repository"), "{reason}");
+    }
+    assert_eq!(agy_plan_visible(root, &layout.inside), Ok(()));
+    assert_eq!(
+        agy_plan_visible(root, &root.join("plans-alias/PLAN-x.md")),
+        Ok(())
+    );
+    let missing = agy_plan_visible(root, &layout.plans.join("PLAN-gone.md")).unwrap_err();
+    assert!(
+        missing.starts_with("cannot resolve the plan path"),
+        "{missing}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn external_plan_skips_agy_with_a_reason() {
+    use crate::pressure::agy_env::test_support::{install, native, no_codex};
+    use crate::pressure::agy_review::agy_plan_visible;
+
+    let layout = PlanLayout::new();
+    let _seam = install(native, counting_spawn, no_codex);
+    let models = default_models();
+    let decide = |plan: &Path| {
+        let visible = agy_plan_visible(&layout.root, plan);
+        agy::AgyPlan::decide(&models, crate::pressure::agy_env::agy_lane(), visible).unwrap()
+    };
+    let decision = decide(&layout.outside);
+    let agy::AgyPlan::Skip(reason) = &decision else {
+        panic!("an external plan runs no agy review: {decision:?}");
+    };
+    assert!(reason.contains("is outside the repository"), "{reason}");
+    assert_eq!(
+        decide(&layout.inside),
+        agy::AgyPlan::Run {
+            label: "gemini-4-carbon-high".into()
+        }
+    );
+
+    let out = layout.dry_run(&layout.outside, &models, &decision);
+    assert!(
+        out.contains(&format!("agy review skipped: {reason}")),
+        "{out}"
+    );
+    assert!(!out.contains("read-only review"), "{out}");
+    assert_eq!(AGY_SPAWNS.with(std::cell::Cell::get), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unavailable_agy_lane_prints_no_agy_line() {
+    let layout = PlanLayout::new();
+    let models = default_models();
+    let lane = crate::agy::AgyLane::Unavailable("agy CLI not found".into());
+    let decision = agy::AgyPlan::decide(&models, lane, Err("outside".into())).unwrap();
+    assert_eq!(decision, agy::AgyPlan::Unavailable);
+    assert_eq!(decision.skip_notice(), None);
+    let out = layout.dry_run(&layout.inside, &models, &decision);
+    // The header, above the step list (whose stale-report deletes name the agy file).
+    let header = out.split("\n  1. ").next().unwrap();
+    for absent in ["agy", "Agy", "Reviewers:"] {
+        assert!(!header.contains(absent), "{absent:?} shown:\n{out}");
+    }
+}
+
+#[test]
+fn an_effort_the_model_does_not_offer_fails_whatever_the_lane() {
+    let mut models = default_models();
+    models.agy_effort = "xhigh".into();
+    let error = agy::AgyPlan::decide(&models, crate::agy::AgyLane::Native, Ok(()))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("agy effort xhigh is not offered by gemini-4-carbon"),
+        "{error}"
+    );
 }

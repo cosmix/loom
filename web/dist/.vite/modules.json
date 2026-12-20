@@ -2040,6 +2040,7 @@
   "src/plan/chat/panel-collapse.tsx",
   "src/plan/chat/panel-head.tsx",
   "src/plan/chat/panel.tsx",
+  "src/plan/chat/pressure/agy-status.tsx",
   "src/plan/chat/pressure/codex-status.tsx",
   "src/plan/chat/pressure/elapsed.tsx",
   "src/plan/chat/pressure/file-chip.tsx",

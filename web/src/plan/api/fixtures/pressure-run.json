@@ -2,6 +2,7 @@
   "plan": "doc/plans/PLAN-example.md",
   "rounds": 2,
   "codex": true,
+  "agy": false,
   "round": 2,
   "step": "codex",
   "started_ms": 1000,
@@ -18,6 +19,7 @@
       "ended_ms": 2000,
       "tokens": { "input": 100, "cache_write": 25, "cache_read": 30, "output": 20 },
       "codex": null,
+      "agy": null,
       "edits": ["doc/plans/PLAN-example.md"],
       "reply": "Two findings held up against the code. Both are in the plan now."
     },
@@ -37,6 +39,7 @@
         "report_path": null,
         "log_tail": null
       },
+      "agy": null,
       "edits": [],
       "reply": null
     }

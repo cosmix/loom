@@ -367,3 +367,59 @@ it("closes a recorded Claude-only run with its record line", () => {
 
   expect(within(stop("Run end")).getByText(line)).toBeTruthy();
 });
+
+it("splits the line for Claude, Codex and Agy when all three review, and names them folded", () => {
+  const both = railRun(
+    [
+      railStep(1, "claude_pressure", "running"),
+      railStep(1, "codex", "running"),
+      railStep(1, "agy", "running"),
+    ],
+    { agy: true },
+  );
+  const { container } = mount(both);
+  const fork = container.querySelector<HTMLElement>(".rail-fork")!;
+
+  expect([...fork.children].map((child) => child.className)).toEqual([
+    "rail-split",
+    "rail-body",
+    "rail-body",
+    "rail-body",
+    "rail-join",
+  ]);
+  expect(within(fork).getByText("Agy reviews the plan")).toBeTruthy();
+  expect(
+    within(stop("Round 1 /address")).getByText("Claude addresses the three reviews"),
+  ).toBeTruthy();
+  const arrows = container.querySelectorAll('.plan-arrow-spinner[data-busy="true"]');
+  expect([...arrows].map((arrow) => arrow.getAttribute("data-kind"))).toEqual([
+    "claude_pressure",
+    "codex",
+    "agy",
+  ]);
+});
+
+it("draws an agy-only run without a Codex stop, and says Agy where Codex stood when skipped", () => {
+  const steps = [
+    railStep(1, "claude_pressure", "done"),
+    railStep(1, "agy", "done"),
+    railStep(1, "claude_address", "skipped", { session_id: null }),
+  ];
+  const { container } = mount(railRun(steps, { codex: false, agy: true, rounds: 1 }));
+
+  expect(container.querySelector('[aria-label="Round 1 Codex"]')).toBeNull();
+  expect(stop("Round 1 Agy")).toBeTruthy();
+  expect(within(stop("Round 1 /address")).getByText("Skipped: Agy wrote no review")).toBeTruthy();
+});
+
+it("folds a round of both reviewers as all reviews addressed", () => {
+  const steps = (round: number) => [
+    ...finishedRound(round, "Folded in.").slice(0, 2),
+    railStep(round, "agy", "done"),
+    ...finishedRound(round, "Folded in.").slice(2),
+  ];
+  const run = railRun([...steps(1), railStep(2, "claude_pressure", "running")], { agy: true });
+  mount(run);
+
+  expect(within(stop("Round 1")).getByText(/^All reviews addressed/)).toBeTruthy();
+});

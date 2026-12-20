@@ -170,6 +170,7 @@ export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
 export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
   "pressure.claude": "/pressure, Claude",
   "pressure.codex": "$pressure, Codex",
+  "pressure.agy": "agy review",
   "pressure.address": "/address reconciliation",
   "models.code_reviewer": "loom-code-reviewer subagent",
   "models.contract_writer": "contract test writer",

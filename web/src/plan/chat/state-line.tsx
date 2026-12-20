@@ -5,7 +5,7 @@ import type { PressureRunView } from "@/plan/api/schema-pressure";
 import { waitsOnBackground } from "./background-fold";
 import { endedByAgent, userWrote } from "./closing";
 import { pendingPermissionsAtom, turnsAtom } from "./model";
-import { ROW_TEXT } from "./pressure/rail-model";
+import { rowText } from "./pressure/rail-model";
 import { usePressureRun } from "./pressure/use-pressure";
 import { panelSessionAtom } from "./session-home";
 import { Untrusted } from "./visible-controls";
@@ -141,7 +141,7 @@ export function StateLine() {
   // A live run announces its round and the step it is on, once per step.
   const words =
     run?.ended === null
-      ? `${runWords(run)} · ${ROW_TEXT[run.step]}`
+      ? `${runWords(run)} · ${rowText(run, run.step)}`
       : stateWords(session, pending, userWrote(turns) && !endedByAgent(turns));
   const elsewhere = announcedElsewhere(session);
   return (

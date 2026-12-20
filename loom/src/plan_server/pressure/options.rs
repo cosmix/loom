@@ -4,6 +4,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::agy::{
+    agy_efforts, AgyLane, AGY_MODELS, DEFAULT_PRESSURE_AGY_EFFORT, DEFAULT_PRESSURE_AGY_MODEL,
+};
 use crate::claude::CLAUDE_MODELS;
 use crate::cli::types_pressure::PressureModelFlags;
 use crate::codex::{resolve_codex_model, CODEX_EFFORTS, CODEX_MODELS};
@@ -19,6 +22,7 @@ use crate::planning::kinds::plans_dir;
 use crate::planning::project::Project;
 use crate::planning::runtime::{server_runtime_paths, RuntimePaths};
 use crate::planning::slug::{PlanEntry, PlanState};
+use crate::pressure::agy_review::agy_plan_visible;
 use crate::pressure::availability::CodexAvailability;
 use crate::pressure::models::resolve_for;
 
@@ -32,10 +36,24 @@ pub fn options(ctx: &PlanContext, browser: &BrowserId) -> PressureOptions {
     options_for(ctx, browser, &CodexAvailability::detect())
 }
 
+/// The options with this host's agy lane: the installed runs' tools when present.
 fn options_for(
     ctx: &PlanContext,
     browser: &BrowserId,
     codex: &CodexAvailability,
+) -> PressureOptions {
+    let lane = match ctx.services().pressure_runs() {
+        Some(runs) => (runs.tools.agy_lane)(),
+        None => crate::agy::agy_lane(),
+    };
+    options_with(ctx, browser, codex, &lane)
+}
+
+fn options_with(
+    ctx: &PlanContext,
+    browser: &BrowserId,
+    codex: &CodexAvailability,
+    agy: &AgyLane,
 ) -> PressureOptions {
     let running = ctx.services().pressure_running().0.load(Ordering::SeqCst);
     let other_holder = ctx
@@ -47,15 +65,34 @@ fn options_for(
         available: reason.is_none(),
         disabled_reason: reason.map(str::to_owned),
         codex_missing: codex.missing_reason().map(str::to_owned),
+        agy_missing: agy_missing(ctx, agy),
         plans: written_plans(&ctx.project()),
         defaults: default_slots(ctx.root()),
         claude_models: strings(CLAUDE_MODELS),
         claude_efforts: strings(ALLOWED_REASONING_EFFORTS),
         codex_models: strings(CODEX_MODELS),
         codex_efforts: strings(CODEX_EFFORTS),
+        agy_models: strings(AGY_MODELS),
+        agy_efforts: AGY_MODELS
+            .iter()
+            .map(|model| ((*model).to_owned(), strings(agy_efforts(model))))
+            .collect(),
         running,
         pauses_chats: pauses_chats(ctx),
         config_block: config_block(ctx.runtime()),
+    }
+}
+
+/// Why no run would include the agy review: the lane's reason, or, with a ready lane, a plans
+/// shelf that resolves outside the repository (agy sees only the repository).
+fn agy_missing(ctx: &PlanContext, lane: &AgyLane) -> Option<String> {
+    match lane {
+        AgyLane::Unavailable(reason) if reason.is_empty() => Some("agy is unavailable".to_owned()),
+        AgyLane::Unavailable(reason) => Some(reason.clone()),
+        AgyLane::Native => {
+            let shelf = ctx.root().join(ctx.docs_root().unwrap_or_default().plans());
+            agy_plan_visible(ctx.root(), &shelf).err()
+        }
     }
 }
 
@@ -103,13 +140,20 @@ fn first_disabled_reason(
 }
 
 fn default_slots(root: &Path) -> PressureSlots {
-    let models = resolve_for(root, PressureModelFlags::default());
+    let mut models = resolve_for(root, PressureModelFlags::default());
+    // A configured effort the configured model does not offer (xhigh with carbon) is no default.
+    if !agy_efforts(&models.agy).contains(&models.agy_effort.as_str()) {
+        models.agy = DEFAULT_PRESSURE_AGY_MODEL.to_owned();
+        models.agy_effort = DEFAULT_PRESSURE_AGY_EFFORT.to_owned();
+    }
     PressureSlots {
         rounds: 1,
         claude_model: models.claude,
         claude_effort: models.claude_effort,
         codex_model: models.codex,
         codex_effort: models.codex_effort,
+        agy_model: models.agy,
+        agy_effort: models.agy_effort,
         address_model: models.address,
         address_effort: models.address_effort,
     }
@@ -174,6 +218,15 @@ pub fn resolve_start(start: &mut PressureStart) {
     }
 }
 
+/// Without a ready agy lane no run includes the agy review, so its slots are replaced with the
+/// defaults: a configured pair no model offers cannot refuse a Claude-only or Codex-only start.
+pub fn settle_agy_slots(start: &mut PressureStart, lane: &AgyLane) {
+    if *lane != AgyLane::Native {
+        start.slots.agy_model = DEFAULT_PRESSURE_AGY_MODEL.to_owned();
+        start.slots.agy_effort = DEFAULT_PRESSURE_AGY_EFFORT.to_owned();
+    }
+}
+
 /// Return a stable route error code. Host prerequisites and authoring belong to
 /// the route gate; this validates the selected plan, slots and persistent block.
 pub fn validate_start(project: &Project, start: &PressureStart) -> Result<(), String> {
@@ -194,6 +247,8 @@ fn validate_slots(slots: &PressureSlots) -> Result<(), String> {
         (slots.codex_effort.as_str(), CODEX_EFFORTS),
         (slots.address_model.as_str(), CLAUDE_MODELS),
         (slots.address_effort.as_str(), ALLOWED_REASONING_EFFORTS),
+        (slots.agy_model.as_str(), AGY_MODELS),
+        (slots.agy_effort.as_str(), agy_efforts(&slots.agy_model)),
     ]
     .into_iter()
     .all(|(value, allowed)| allowed.contains(&value));
@@ -213,6 +268,8 @@ fn validate_config(runtime: &RuntimePaths) -> Result<(), String> {
     }
 }
 
+#[cfg(test)]
+mod agy_contract_tests;
 #[cfg(test)]
 mod fallback_contract_tests;
 #[cfg(test)]
