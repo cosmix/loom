@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_HISTORY_BYTES: usize = 16 * 1024 * 1024;
 const HISTORY_RETENTION_SECS: i64 = 30 * 24 * 60 * 60;
-pub(super) const PROVIDERS: [&str; 2] = ["claude", "codex"];
+pub(super) const PROVIDERS: [&str; 3] = ["claude", "codex", "agy"];
 
 struct HistoryFile {
     provider: &'static str,
@@ -113,11 +113,11 @@ fn ensure_history_dir(work_root: &Path) -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn load_history_files(dir: &Path) -> Result<[HistoryFile; 2]> {
-    Ok([
-        load_history_file(dir, PROVIDERS[0])?,
-        load_history_file(dir, PROVIDERS[1])?,
-    ])
+fn load_history_files(dir: &Path) -> Result<Vec<HistoryFile>> {
+    PROVIDERS
+        .iter()
+        .map(|provider| load_history_file(dir, provider))
+        .collect()
 }
 
 fn load_history_file(dir: &Path, provider: &'static str) -> Result<HistoryFile> {
@@ -136,7 +136,7 @@ fn load_history_file(dir: &Path, provider: &'static str) -> Result<HistoryFile> 
     })
 }
 
-fn bound_history(files: &mut [HistoryFile; 2], now: i64, max_bytes: usize) -> Result<()> {
+fn bound_history(files: &mut [HistoryFile], now: i64, max_bytes: usize) -> Result<()> {
     let cutoff = now.saturating_sub(HISTORY_RETENTION_SECS);
     for file in files.iter_mut() {
         let row_count = file.rows.len();
@@ -144,9 +144,9 @@ fn bound_history(files: &mut [HistoryFile; 2], now: i64, max_bytes: usize) -> Re
         file.changed |= file.rows.len() != row_count;
     }
     let mut bytes = total_history_bytes(files)?;
-    let mut starts = [0, 0];
+    let mut starts = vec![0; files.len()];
     while bytes > max_bytes {
-        let Some(index) = oldest_file_index(files, starts) else {
+        let Some(index) = oldest_file_index(files, &starts) else {
             break;
         };
         let row = &files[index].rows[starts[index]];
@@ -162,22 +162,27 @@ fn bound_history(files: &mut [HistoryFile; 2], now: i64, max_bytes: usize) -> Re
     Ok(())
 }
 
-fn oldest_file_index(files: &[HistoryFile; 2], starts: [usize; 2]) -> Option<usize> {
-    let left = files[0].rows.get(starts[0]);
-    let right = files[1].rows.get(starts[1]);
-    match (left, right) {
-        (Some(left), Some(right)) => Some(usize::from(right.observed_at < left.observed_at)),
-        (Some(_), None) => Some(0),
-        (None, Some(_)) => Some(1),
-        (None, None) => None,
+/// The file whose next row has the strictly smallest `observed_at`; ties go
+/// to the lowest index.
+fn oldest_file_index(files: &[HistoryFile], starts: &[usize]) -> Option<usize> {
+    let mut oldest: Option<(usize, i64)> = None;
+    for (index, (file, start)) in files.iter().zip(starts).enumerate() {
+        let Some(row) = file.rows.get(*start) else {
+            continue;
+        };
+        if oldest.is_none_or(|(_, observed_at)| row.observed_at < observed_at) {
+            oldest = Some((index, row.observed_at));
+        }
     }
+    oldest.map(|(index, _)| index)
 }
 
-fn total_history_bytes(files: &[HistoryFile; 2]) -> Result<usize> {
-    let first = history_bytes(&files[0].rows)?;
-    first
-        .checked_add(history_bytes(&files[1].rows)?)
-        .context("quota history size overflow")
+fn total_history_bytes(files: &[HistoryFile]) -> Result<usize> {
+    files.iter().try_fold(0_usize, |total, file| {
+        total
+            .checked_add(history_bytes(&file.rows)?)
+            .context("quota history size overflow")
+    })
 }
 
 fn history_bytes(rows: &[StoredPoint]) -> Result<usize> {
@@ -189,7 +194,7 @@ fn history_bytes(rows: &[StoredPoint]) -> Result<usize> {
     })
 }
 
-fn write_history_files(dir: &Path, files: &[HistoryFile; 2]) -> Result<()> {
+fn write_history_files(dir: &Path, files: &[HistoryFile]) -> Result<()> {
     for file in files {
         if file.changed {
             let path = history_path_in(dir, file.provider);

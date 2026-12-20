@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import planStatsJson from "@/api/fixtures/plan-stats-snapshot.json";
 import fixtureJson from "@/api/fixtures/snapshot.json";
 import { parseSnapshot, snapshotSchema, stageStatusSchema } from "@/api/schema";
+import { quotaLeftSchema } from "@/api/token-schema";
 
 const validBlocker = {
   state: "pending",
@@ -42,7 +43,9 @@ describe("token flow schema", () => {
 
   it("rejects an unknown agent key", () => {
     const invalid = structuredClone(fixtureJson);
-    Object.assign(invalid.status.tokens.stages[0].agents[0], { unexpected: true });
+    Object.assign(invalid.status.tokens.stages[0].agents[0], {
+      unexpected: true,
+    });
 
     expect(snapshotSchema.safeParse(invalid).success).toBe(false);
   });
@@ -260,6 +263,28 @@ describe("snapshot schema", () => {
     expect(quota.claude?.windows.map((window) => window.kind)).toEqual(["five-hour", "seven-day"]);
     expect(quota.codex?.windows).toHaveLength(1);
     expect(quota.codex?.plan).toBe("pro");
+  });
+
+  it("parses a quota block without an agy key, agy undefined", () => {
+    const withoutAgy = structuredClone(fixtureJson) as {
+      status: { quota: Record<string, unknown> };
+    };
+    delete withoutAgy.status.quota.agy;
+
+    const parsed = snapshotSchema.parse(withoutAgy);
+
+    expect(parsed.status.quota.agy).toBeUndefined();
+    expect(snapshotSchema.parse(fixtureJson).status.quota.agy?.windows).toHaveLength(2);
+  });
+
+  it("accepts a quota_left entry for agy", () => {
+    expect(
+      quotaLeftSchema.safeParse({
+        provider: "agy",
+        minutes_left: 90,
+        lasts_to_reset: false,
+      }).success,
+    ).toBe(true);
   });
 
   it("rejects a status without quota", () => {

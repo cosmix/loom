@@ -71,7 +71,7 @@ export const planFlowSchema = z
   .strict();
 export const quotaLeftSchema = z
   .object({
-    provider: z.enum(["claude", "codex"]),
+    provider: z.enum(["claude", "codex", "agy"]),
     minutes_left: z.number().int().nonnegative().nullable(),
     lasts_to_reset: z.boolean(),
   })

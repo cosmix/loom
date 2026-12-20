@@ -94,7 +94,7 @@ struct LastFlow {
 struct LastQuota {
     left: Vec<QuotaLeft>,
     computed_at: i64,
-    stamps: [Option<FileStamp>; 4],
+    stamps: [Option<FileStamp>; 6],
 }
 
 impl PassMemo {

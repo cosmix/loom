@@ -27,7 +27,10 @@ const HEALTH_TONE: Record<QuotaHealth, Tone> = {
   red: "blocked",
 };
 
-const WINDOW_SECS: Record<WindowKind, number> = { "five-hour": 18000, "seven-day": 604800 };
+const WINDOW_SECS: Record<WindowKind, number> = {
+  "five-hour": 18000,
+  "seven-day": 604800,
+};
 
 function localTime(epochSecs: number): string {
   return formatStamp(epochSecs * 1000);
@@ -53,11 +56,12 @@ export function QuotaMeters({
   return (
     <div className={cn("quota-meters", className)}>
       <div className="quota-providers">
-        {PROVIDERS.map(({ name, label }) => {
-          const quota = snapshot[name];
-          return quota === null ? (
-            <GhostProviderGroup key={name} provider={name} label={label} />
-          ) : (
+        {PROVIDERS.map(({ name, label, ghost }) => {
+          const quota = snapshot[name] ?? null;
+          if (quota === null) {
+            return ghost ? <GhostProviderGroup key={name} provider={name} label={label} /> : null;
+          }
+          return (
             <ProviderGroup
               key={name}
               provider={name}

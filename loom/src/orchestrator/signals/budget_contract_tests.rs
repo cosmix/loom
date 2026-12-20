@@ -37,6 +37,7 @@ fn stale_or_failed_readings_are_not_printed_as_current() {
             window(WindowKind::SevenDay, 50.0, Some(NOW + 172_800)),
             Some("timeout"),
         )),
+        agy: None,
     };
 
     let section = format_model_budget_section(&snapshot, NOW);
@@ -56,6 +57,7 @@ fn pressure_needs_a_window_that_does_not_reset_soon() {
             None,
         )),
         codex: None,
+        agy: None,
     };
 
     let far = format_model_budget_section(&pressed(172_800), NOW)

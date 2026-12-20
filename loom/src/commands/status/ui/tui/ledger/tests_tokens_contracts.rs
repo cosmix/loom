@@ -178,6 +178,7 @@ fn pinned_snapshot() -> QuotaSnapshot {
             plan: Some("pro".to_owned()),
             error: None,
         }),
+        agy: None,
     }
 }
 
@@ -302,6 +303,7 @@ fn quota_line_shows_time_left() {
             error: None,
         }),
         codex: None,
+        agy: None,
     };
     let estimate = |minutes_left, lasts_to_reset| {
         let left = [QuotaLeft {

@@ -430,7 +430,7 @@ Everything loom does, one line each, grouped by what you are doing at the time. 
 - Follow the run in a live terminal dashboard, one row per stage with its state, models, activity, context use, and merge status. ([Primary Commands](#primary-commands))
 - Watch the same ledger and a dependency graph in the browser, with settings and remote access. ([Web Dashboard](#web-dashboard))
 - Take control of a stage's live session from a browser terminal. ([Web Dashboard Terminals](#web-dashboard-terminals))
-- See Claude and Codex quota bars with reset countdowns wherever the ledger renders. ([Web Dashboard](#web-dashboard))
+- See Claude, Codex and Agy quota bars with reset countdowns wherever the ledger renders; Agy appears only once it has a reading. ([Web Dashboard](#web-dashboard))
 - Report what a run actually spent per provider, and compare a policy change against paired runs. ([Other Commands](#other-commands))
 - List and attach to any live session by stage or session ID. ([Other Commands](#other-commands))
 

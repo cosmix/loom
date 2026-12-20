@@ -5,11 +5,13 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Cached quota state for both providers, as read from disk.
+/// Cached quota state for every provider, as read from disk.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QuotaSnapshot {
     pub claude: Option<ProviderQuota>,
     pub codex: Option<ProviderQuota>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agy: Option<ProviderQuota>,
 }
 
 /// One provider's last-known quota, as last written by the poller.
@@ -19,7 +21,7 @@ pub struct ProviderQuota {
     pub observed_at: i64,
     /// Zero to two windows, five-hour first.
     pub windows: Vec<QuotaWindow>,
-    /// Codex `planType`; `None` for Claude.
+    /// Codex `planType`; `None` for Claude and agy.
     pub plan: Option<String>,
     /// Last poll failure, already flattened with `inline_safe`; `None` after
     /// a success.

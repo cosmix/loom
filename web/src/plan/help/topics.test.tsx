@@ -118,7 +118,10 @@ it("renders the sample project and its spine without throwing", () => {
   const { container } = render(<GettingAroundScene />);
 
   expect(
-    within(container).getByRole("button", { name: "Switch feature, current: atlas", hidden: true }),
+    within(container).getByRole("button", {
+      name: "Switch feature, current: atlas",
+      hidden: true,
+    }),
   ).toBeDefined();
   expect(container.querySelectorAll(SPINE)).toHaveLength(1);
 });
@@ -139,7 +142,11 @@ it.each(["/", "/files", "/f/other/product"])(
       }),
     ).toBeDefined();
     expect(container.querySelectorAll(SPINE)).toHaveLength(1);
-    expect(router.state.location).toMatchObject({ pathname, search: "?help=open", hash: "#topic" });
+    expect(router.state.location).toMatchObject({
+      pathname,
+      search: "?help=open",
+      hash: "#topic",
+    });
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(globalThis.WebSocket).not.toHaveBeenCalled();
   },
@@ -230,7 +237,10 @@ it("reads the Coverage and Findings wells from the sample trace", () => {
     hidden: true,
   });
   expect(coverage.closest("li")!.textContent).toContain("2 headings open in 03 and 04");
-  const findings = spine.getByRole("link", { name: "Findings 2 open", hidden: true });
+  const findings = spine.getByRole("link", {
+    name: "Findings 2 open",
+    hidden: true,
+  });
   expect(findings.closest("li")!.textContent).toContain("from the 01-loop review and your reviews");
   expect(findings.closest("li")!.textContent).toContain("2 decided");
   // Twelve headings and four findings, one dot each; the strip is for sight alone.
@@ -256,6 +266,7 @@ it("states the current planner behavior in the notes, tips and intros", () => {
   const aroundTips = (around!.tips ?? []).join(" ");
   expect(aroundTips).toContain("product overview");
   expect(aroundTips).toContain("Claude and Codex limits");
+  expect(aroundTips).toContain("third group for agy");
   expect(aroundTips).toContain("rebuild statistics");
   expect(aroundTips).toMatch(/Unfinished.*continue or delete/);
   expect(aroundTips).toMatch(/Standalone plans stay folded/);

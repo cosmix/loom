@@ -270,6 +270,7 @@ mod tests {
             quota: QuotaSnapshot {
                 claude: None,
                 codex: None,
+                agy: None,
             },
             tokens: None,
             activity: Vec::new(),

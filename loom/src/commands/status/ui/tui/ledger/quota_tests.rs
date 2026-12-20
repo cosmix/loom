@@ -48,6 +48,7 @@ fn snapshot() -> QuotaSnapshot {
     QuotaSnapshot {
         claude: Some(claude()),
         codex: Some(codex()),
+        agy: None,
     }
 }
 
@@ -167,6 +168,7 @@ fn four_windows_drop_the_bars_before_truncating() {
     let snapshot = QuotaSnapshot {
         claude: Some(claude()),
         codex: Some(codex),
+        agy: None,
     };
 
     let medium = quota_line(&snapshot, &[], NOW, 90);
@@ -185,6 +187,7 @@ fn a_single_provider_has_no_separator() {
     let snapshot = QuotaSnapshot {
         claude: Some(claude()),
         codex: None,
+        agy: None,
     };
     let line = quota_line(&snapshot, &[], NOW, 120).to_string();
     assert!(line.contains("claude 5h"));
@@ -196,6 +199,7 @@ fn a_missing_provider_is_a_dimmed_placeholder_sized_to_the_layout() {
     let only_codex = QuotaSnapshot {
         claude: None,
         codex: Some(codex()),
+        agy: None,
     };
     let full = quota_line(&only_codex, &[], NOW, 120);
     assert!(full
@@ -224,6 +228,7 @@ fn stale_data_is_noted_at_the_far_right() {
     let snapshot = QuotaSnapshot {
         claude: Some(claude),
         codex: Some(codex()),
+        agy: None,
     };
     let line = quota_line(&snapshot, &[], NOW, 120);
     assert_eq!(line.width(), 120);
@@ -239,6 +244,7 @@ fn a_poll_error_is_noted_after_the_meters() {
     let snapshot = QuotaSnapshot {
         claude: Some(claude()),
         codex: Some(codex),
+        agy: None,
     };
     let line = quota_line(&snapshot, &[], NOW, 120);
     let note = line
@@ -257,6 +263,7 @@ fn an_overlong_error_is_truncated_into_the_room_left_or_dropped() {
     let snapshot = QuotaSnapshot {
         claude: Some(claude()),
         codex: Some(codex),
+        agy: None,
     };
 
     let full = quota_line(&snapshot, &[], NOW, 120);
@@ -323,7 +330,55 @@ fn has_quota_needs_either_provider() {
     assert!(has_quota(&QuotaSnapshot {
         claude: None,
         codex: Some(codex()),
+        agy: None,
     }));
+    assert!(has_quota(&QuotaSnapshot {
+        claude: None,
+        codex: None,
+        agy: Some(agy()),
+    }));
+}
+
+fn agy() -> ProviderQuota {
+    ProviderQuota {
+        observed_at: NOW - 60,
+        windows: vec![
+            window(WindowKind::FiveHour, 22.0, 1_788_535_800),
+            window(WindowKind::SevenDay, 54.0, 1_788_998_400),
+        ],
+        plan: None,
+        error: None,
+    }
+}
+
+fn with_agy(agy: ProviderQuota) -> QuotaSnapshot {
+    QuotaSnapshot {
+        agy: Some(agy),
+        ..snapshot()
+    }
+}
+
+#[test]
+fn three_readings_are_cut_at_the_end_of_a_64_column_line() {
+    let line = quota_line(&with_agy(agy()), &[], NOW, 64);
+    assert!(line.to_string().chars().count() <= 64);
+    assert!(line.to_string().starts_with(" claude"));
+}
+
+#[test]
+fn an_agy_error_note_reads_with_the_warning_glyph() {
+    let mut failed = agy();
+    failed.error = Some("quota read failed".to_owned());
+    let line = quota_line(&with_agy(failed), &[], NOW, 240).to_string();
+    assert!(line.contains("⚠ agy: quota read failed"), "{line}");
+}
+
+#[test]
+fn a_stale_agy_reading_adds_an_age_note() {
+    let mut stale = agy();
+    stale.observed_at = NOW - 2 * 3600;
+    let line = quota_line(&with_agy(stale), &[], NOW, 240).to_string();
+    assert!(line.contains("· agy 120m old"), "{line}");
 }
 
 fn left(minutes_left: Option<u32>, lasts_to_reset: bool) -> [QuotaLeft; 1] {

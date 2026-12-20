@@ -153,3 +153,201 @@ fn projection_schedules_the_next_poll_from_the_account_state() {
     assert_eq!(state.interval, RATE_LIMIT_MIN_BACKOFF);
     assert!(state.next_due >= before + RATE_LIMIT_MIN_BACKOFF);
 }
+
+fn agy_state_after_success(root: &Path) -> ProviderState {
+    let mut state = ProviderState::new();
+    apply_agy_poll(
+        root,
+        &mut state,
+        Some(Ok(successful_quota(epoch_now() - 5))),
+    );
+    state
+}
+
+fn native_lane() -> AgyLane {
+    AgyLane::Native
+}
+
+fn unavailable_lane() -> AgyLane {
+    AgyLane::Unavailable("no agy".to_string())
+}
+
+fn read_until_stopped(
+    _now: i64,
+    shutdown: &Arc<AtomicBool>,
+) -> anyhow::Result<Option<ProviderQuota>> {
+    while !shutdown.load(Ordering::SeqCst) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    Ok(None)
+}
+
+fn read_error_after_stop(
+    _now: i64,
+    shutdown: &Arc<AtomicBool>,
+) -> anyhow::Result<Option<ProviderQuota>> {
+    shutdown.store(true, Ordering::SeqCst);
+    Err(anyhow::anyhow!("agy exited"))
+}
+
+fn read_error(_now: i64, _shutdown: &Arc<AtomicBool>) -> anyhow::Result<Option<ProviderQuota>> {
+    Err(anyhow::anyhow!("agy exited"))
+}
+
+fn read_must_not_run(
+    _now: i64,
+    _shutdown: &Arc<AtomicBool>,
+) -> anyhow::Result<Option<ProviderQuota>> {
+    panic!("the agy read must not run");
+}
+
+#[test]
+fn apply_agy_poll_none_clears_the_cache() {
+    let dir = tempdir().unwrap();
+    let mut state = agy_state_after_success(dir.path());
+    assert!(cache::provider_path(dir.path(), "agy").is_file());
+
+    apply_agy_poll(dir.path(), &mut state, None);
+
+    assert!(!cache::provider_path(dir.path(), "agy").exists());
+    assert!(state.last_error.is_none());
+}
+
+#[test]
+fn apply_agy_poll_some_ok_writes_cache_and_history() {
+    let dir = tempdir().unwrap();
+    let state = agy_state_after_success(dir.path());
+
+    assert!(cache::read_provider(dir.path(), "agy").is_some());
+    assert_eq!(
+        super::super::read_history(dir.path(), "agy", 0, None)
+            .points
+            .len(),
+        1
+    );
+    assert!(state.last_error.is_none());
+}
+
+#[test]
+fn apply_agy_poll_some_err_keeps_the_windows() {
+    let dir = tempdir().unwrap();
+    let mut state = agy_state_after_success(dir.path());
+
+    apply_agy_poll(dir.path(), &mut state, Some(Err(anyhow::anyhow!("boom"))));
+
+    let cached = cache::read_provider(dir.path(), "agy").unwrap();
+    assert_eq!(cached.windows.len(), 1);
+    assert_eq!(cached.error.as_deref(), Some("boom"));
+    assert_eq!(state.last_error.as_deref(), Some("boom"));
+    assert_eq!(state.interval, POLL_INTERVAL * 2);
+}
+
+#[test]
+fn shutdown_during_a_blocked_agy_read_joins_within_the_budget() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let _ = agy_state_after_success(&root);
+    let cache_path = cache::provider_path(&root, "agy");
+    let before = std::fs::read(&cache_path).unwrap();
+    let points = super::super::read_history(&root, "agy", 0, None)
+        .points
+        .len();
+
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (thread_root, thread_flag) = (root.clone(), Arc::clone(&shutdown));
+    thread::spawn(move || {
+        let mut state = ProviderState::new();
+        poll_agy_with(
+            &thread_root,
+            &mut state,
+            &thread_flag,
+            native_lane,
+            read_until_stopped,
+        );
+        let _ = tx.send((state.last_error, state.interval));
+    });
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+    shutdown.store(true, Ordering::SeqCst);
+
+    let (last_error, interval) = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the poll must end within the daemon's join budget");
+    assert_eq!(std::fs::read(&cache_path).unwrap(), before);
+    assert_eq!(
+        super::super::read_history(&root, "agy", 0, None)
+            .points
+            .len(),
+        points
+    );
+    assert!(last_error.is_none());
+    assert_eq!(interval, POLL_INTERVAL);
+}
+
+#[test]
+fn an_error_that_races_a_stop_is_not_a_failure() {
+    let dir = tempdir().unwrap();
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut state = ProviderState::new();
+
+    poll_agy_with(
+        dir.path(),
+        &mut state,
+        &flag,
+        native_lane,
+        read_error_after_stop,
+    );
+
+    assert!(state.last_error.is_none());
+    assert!(cache::read_provider(dir.path(), "agy").is_none());
+}
+
+#[test]
+fn an_error_without_a_stop_is_a_failure() {
+    let dir = tempdir().unwrap();
+    let _ = agy_state_after_success(dir.path());
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut state = ProviderState::new();
+
+    poll_agy_with(dir.path(), &mut state, &flag, native_lane, read_error);
+
+    assert_eq!(state.last_error.as_deref(), Some("agy exited"));
+    assert_eq!(state.interval, POLL_INTERVAL * 2);
+    let cached = std::fs::read_to_string(cache::provider_path(dir.path(), "agy")).unwrap();
+    assert!(cached.contains("agy exited"));
+}
+
+#[test]
+fn a_stop_before_the_read_never_calls_it() {
+    let dir = tempdir().unwrap();
+    let flag = Arc::new(AtomicBool::new(true));
+    let mut state = ProviderState::new();
+
+    poll_agy_with(
+        dir.path(),
+        &mut state,
+        &flag,
+        native_lane,
+        read_must_not_run,
+    );
+
+    assert!(state.last_error.is_none());
+}
+
+#[test]
+fn an_unavailable_lane_clears_the_cache_without_reading() {
+    let dir = tempdir().unwrap();
+    let _ = agy_state_after_success(dir.path());
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut state = ProviderState::new();
+
+    poll_agy_with(
+        dir.path(),
+        &mut state,
+        &flag,
+        unavailable_lane,
+        read_must_not_run,
+    );
+
+    assert!(!cache::provider_path(dir.path(), "agy").exists());
+}

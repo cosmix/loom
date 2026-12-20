@@ -150,7 +150,7 @@ fn quota_inputs_are_the_files_the_quota_writers_create() {
         plan: None,
         error: None,
     };
-    for provider in ["claude", "codex"] {
+    for provider in ["claude", "codex", "agy"] {
         write_history(&fx, provider, &[row(NOW - 30, 62.0, Some(RESET), false)]);
         write_provider(&fx.work_root, provider, &snapshot).expect("snapshot");
     }

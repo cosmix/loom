@@ -1,10 +1,11 @@
 //! Provider quota tracking: an on-disk cache, HTTP/subprocess pollers for
-//! Claude and Codex, and the daemon thread that keeps them warm.
+//! Claude, Codex and agy, and the daemon thread that keeps them warm.
 //!
 //! `loom status` and the web dashboard both read [`read_snapshot`] - neither
 //! polls directly, so a missing or stale cache never blocks status
 //! reporting. See [`poller`] for the thread that populates the cache.
 
+pub mod agy;
 pub mod cache;
 pub mod claude;
 pub mod codex;
@@ -16,6 +17,8 @@ mod shared;
 
 #[cfg(test)]
 mod account_switch_contract_tests;
+#[cfg(test)]
+mod agy_contract_tests;
 #[cfg(test)]
 mod freshness_contract_tests;
 
@@ -31,13 +34,14 @@ pub use model::*;
 
 use std::path::Path;
 
-/// Read the cached quota snapshot for both providers. Each provider is read
+/// Read the cached quota snapshot for each provider. Each provider is read
 /// independently, so a missing or corrupt cache file for one never hides the
-/// other.
+/// others.
 pub fn read_snapshot(work_root: &Path) -> QuotaSnapshot {
     QuotaSnapshot {
         claude: cache::read_provider(work_root, "claude"),
         codex: cache::read_provider(work_root, "codex"),
+        agy: cache::read_provider(work_root, "agy"),
     }
 }
 

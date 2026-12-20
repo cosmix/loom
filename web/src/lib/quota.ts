@@ -2,7 +2,7 @@ import type { ProviderQuota, QuotaWindow, WindowKind } from "@/api/schema";
 import { formatElapsed } from "@/lib/format";
 
 export type QuotaHealth = "green" | "yellow" | "red";
-export type ProviderName = "claude" | "codex";
+export type ProviderName = "claude" | "codex" | "agy";
 
 export const STALE_AFTER_SECS = 600;
 
@@ -62,10 +62,19 @@ export function ageText(observedAt: number, nowSecs: number): string | null {
   return `${formatReset(age)} old`;
 }
 
-/** Both providers in display order, with the name a person reads ("Claude", not "claude"). */
-export const PROVIDERS: ReadonlyArray<{ name: ProviderName; label: string }> = [
-  { name: "claude", label: "Claude" },
-  { name: "codex", label: "Codex" },
+/**
+ * Every provider in display order, with the name a person reads ("Claude", not "claude").
+ * `ghost` providers draw a placeholder group while they have no reading; agy
+ * draws nothing until it has one.
+ */
+export const PROVIDERS: ReadonlyArray<{
+  name: ProviderName;
+  label: string;
+  ghost: boolean;
+}> = [
+  { name: "claude", label: "Claude", ghost: true },
+  { name: "codex", label: "Codex", ghost: true },
+  { name: "agy", label: "Agy", ghost: false },
 ];
 
 /** The two windows every provider slot shows, in order. */

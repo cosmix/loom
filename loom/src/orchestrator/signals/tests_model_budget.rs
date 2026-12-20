@@ -101,3 +101,21 @@ fn knowledge_and_contract_signals_never_carry_the_budget() {
         assert!(!signal.contains("## Model Budget"), "{signal}");
     }
 }
+
+#[test]
+fn agy_quota_reaches_the_stage_signal() {
+    let temp = tempfile::tempdir().unwrap();
+    let reading = ProviderQuota {
+        observed_at: chrono::Utc::now().timestamp(),
+        windows: vec![QuotaWindow {
+            kind: WindowKind::FiveHour,
+            used_percent: 10.0,
+            resets_at: None,
+        }],
+        plan: None,
+        error: None,
+    };
+    crate::quota::cache::write_provider(temp.path(), "agy", &reading).unwrap();
+    let signal = generated_signal(temp.path());
+    assert!(signal.contains("Agy: 5h"), "{signal}");
+}
