@@ -45,7 +45,7 @@ impl AcpMachine {
         } else {
             "superseded".into()
         };
-        let mut actions = self.completion_events(&slot.turn_id, status, value);
+        let mut actions = self.completion_events(&slot, status, value);
         if slot.kind == SlotKind::NextTurn {
             actions.extend(self.messages.delivered_for_turn(&slot.turn_id));
         }
@@ -74,23 +74,19 @@ impl AcpMachine {
         actions
     }
 
-    /// `TurnCompleted`, then `Usage` when the answer carries a usage object.
-    fn completion_events(&self, turn_id: &str, status: String, value: &Value) -> Vec<Action> {
+    /// `TurnCompleted`, then a `Usage` for what the answer's usage adds to the
+    /// snapshots already journaled for the turn (all of it when there were none).
+    fn completion_events(&self, slot: &Slot, status: String, value: &Value) -> Vec<Action> {
         let mut actions = vec![Action::Persist(NativeEvent::TurnCompleted {
-            turn_id: turn_id.to_owned(),
+            turn_id: slot.turn_id.clone(),
             status,
         })];
         if let Some(usage) = wire::usage(value) {
-            actions.push(Action::Persist(NativeEvent::Usage {
-                turn_id: turn_id.to_owned(),
-                model: self.config.model.clone(),
-                effort: self.config.effort.clone(),
-                input: usage.input,
-                cache_read: usage.cache_read,
-                cache_write: usage.cache_write,
-                output: usage.output,
-                thought: usage.thought,
-            }));
+            let remainder = usage.minus(slot.usage);
+            if !remainder.is_zero() || slot.usage.is_zero() {
+                let (model, effort) = (self.config.model.clone(), self.config.effort.clone());
+                actions.push(usage_action(&slot.turn_id, model, effort, remainder));
+            }
         }
         actions
     }
@@ -207,6 +203,25 @@ impl AcpMachine {
             None => Vec::new(),
         }
     }
+}
+
+/// A `Usage` journal event of `usage` for `turn_id`.
+pub(super) fn usage_action(
+    turn_id: &str,
+    model: String,
+    effort: String,
+    usage: wire::PromptUsage,
+) -> Action {
+    Action::Persist(NativeEvent::Usage {
+        turn_id: turn_id.to_owned(),
+        model,
+        effort,
+        input: usage.input,
+        cache_read: usage.cache_read,
+        cache_write: usage.cache_write,
+        output: usage.output,
+        thought: usage.thought,
+    })
 }
 
 fn succeeded(text: &PromptText, refusal: Option<&str>) -> Decision {

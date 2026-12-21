@@ -1,7 +1,7 @@
 //! Agy worker usage as provider rows. Loom's own native-worker journal is the
-//! source: one `Usage` event per answered prompt, attributed to its stage.
+//! source: the `Usage` events of one answered prompt (a turn) are one row, attributed to its stage.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::native_threads::{NativeThreads, StageUsage};
 use super::provider_normalization::project_basename;
@@ -23,7 +23,8 @@ pub(super) fn normalize(
     };
     let mut invocations = HashSet::new();
     let mut rows = Vec::new();
-    for usage in &threads.agy_usage {
+    let turns = per_turn(&threads.agy_usage);
+    for usage in &turns {
         let selected = selected_stages.is_none_or(|stages| stages.contains(&usage.stage_id));
         if !selected || !range.includes(usage.row.at) {
             continue;
@@ -37,6 +38,33 @@ pub(super) fn normalize(
     }
     diagnostics.files_seen = invocations.len();
     (rows, diagnostics)
+}
+
+/// One row per invocation and turn: a turn journals its usage in several
+/// `Usage` events (one per model step, then the remainder of the answer).
+/// The row takes the counts' sum and the last event's time and sequence.
+fn per_turn(events: &[StageUsage]) -> Vec<StageUsage> {
+    let mut turns: Vec<StageUsage> = Vec::new();
+    let mut index: HashMap<(&str, &str), usize> = HashMap::new();
+    for event in events {
+        let key = (event.row.invocation_id.as_str(), event.row.turn_id.as_str());
+        let Some(&at) = index.get(&key) else {
+            index.insert(key, turns.len());
+            turns.push(event.clone());
+            continue;
+        };
+        let (merged, row) = (&mut turns[at].row, &event.row);
+        merged.input = merged.input.saturating_add(row.input);
+        merged.cache_read = merged.cache_read.saturating_add(row.cache_read);
+        merged.cache_write = merged.cache_write.saturating_add(row.cache_write);
+        merged.output = merged.output.saturating_add(row.output);
+        merged.thought = merged.thought.saturating_add(row.thought);
+        if (row.at, row.seq) > (merged.at, merged.seq) {
+            merged.at = row.at;
+            merged.seq = row.seq;
+        }
+    }
+    turns
 }
 
 fn token_vector(usage: &StageUsage) -> ProviderTokenVector {

@@ -67,6 +67,36 @@ fn row_maps_every_field_and_project_is_a_basename() {
 }
 
 #[test]
+fn several_usage_events_of_one_turn_are_one_row_with_the_sum() {
+    let work = tempfile::tempdir().unwrap();
+    seed(
+        work.path(),
+        "s1",
+        1,
+        &[
+            ("p1", 10, 40, 3, 5, 2),
+            ("p1", 20, 10, 0, 7, 1),
+            ("p2", 1, 0, 0, 1, 0),
+        ],
+    );
+    let (rows, diagnostics) = normalize(&NativeThreads::load(Some(work.path())), &since(1), None);
+    assert_eq!(rows.len(), 2);
+    let p1 = rows
+        .iter()
+        .find(|row| {
+            row.request_id
+                .as_deref()
+                .is_some_and(|id| id.ends_with(":p1"))
+        })
+        .expect("p1 row");
+    assert_eq!(p1.tokens.fresh_input_tokens, Some(30));
+    assert_eq!(p1.tokens.cache_read_input_tokens, Some(50));
+    assert_eq!(p1.tokens.output_tokens, Some(12));
+    assert_eq!(p1.tokens.thinking_output_tokens, Some(3));
+    assert_eq!(diagnostics.files_seen, 1);
+}
+
+#[test]
 fn rows_outside_the_range_are_dropped() {
     let work = tempfile::tempdir().unwrap();
     seed(work.path(), "s1", 1, &[("p1", 1, 0, 0, 1, 0)]);

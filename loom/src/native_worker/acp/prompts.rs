@@ -8,6 +8,7 @@
 
 use super::super::machine::messages::message_action;
 use super::super::model::{ControlMessage, Delivery, MessageState, NativeEvent};
+use super::answers::usage_action;
 use super::report::PromptText;
 use super::{wire, AcpMachine, Action, Phase, Request};
 
@@ -28,6 +29,8 @@ pub(super) struct Slot {
     pub turn_id: String,
     pub kind: SlotKind,
     pub text: PromptText,
+    /// The usage already journaled for this turn's `Usage` events.
+    pub usage: wire::PromptUsage,
 }
 
 /// A prompt that answered while a newer one was outstanding: what it said and
@@ -53,6 +56,7 @@ impl AcpMachine {
             turn_id: turn_id.clone(),
             kind,
             text: PromptText::default(),
+            usage: wire::PromptUsage::default(),
         });
         let actions = vec![
             Action::Send(wire::prompt(id, &self.session_id, texts)),
@@ -63,19 +67,37 @@ impl AcpMachine {
         (turn_id, actions)
     }
 
-    /// Adds an update's text to the oldest slot; dropped when there is none.
-    pub(super) fn on_notification(&mut self, method: &str, params: &serde_json::Value) {
+    /// Adds an update's text to the oldest slot, and journals the growth of
+    /// its turn usage; dropped when there is no slot.
+    pub(super) fn on_notification(
+        &mut self,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Vec<Action> {
         if self.phase != Phase::Running {
-            return;
+            return Vec::new();
         }
+        let update = wire::parse_update(method, params, &self.session_id);
+        let (model, effort) = (self.config.model.clone(), self.config.effort.clone());
         let Some(slot) = self.slots.first_mut() else {
-            return;
+            return Vec::new();
         };
-        match wire::parse_update(method, params, &self.session_id) {
+        match update {
             wire::Update::Text(text) => slot.text.push(&text),
             wire::Update::Tool => slot.text.tool_started(),
+            wire::Update::Usage(snapshot) => {
+                let delta = snapshot.minus(slot.usage);
+                if delta.is_zero() {
+                    return Vec::new();
+                }
+                // Keep the larger of each field so a snapshot that dips cannot
+                // be counted twice when it grows back.
+                slot.usage = wire::PromptUsage::max(snapshot, slot.usage);
+                return vec![usage_action(&slot.turn_id, model, effort, delta)];
+            }
             wire::Update::Other => {}
         }
+        Vec::new()
     }
 
     pub(super) fn on_control(&mut self, message: ControlMessage) -> Vec<Action> {

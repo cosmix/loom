@@ -11,6 +11,7 @@ pub(super) struct StageThread {
     pub(super) stage_id: String,
 }
 
+#[derive(Clone)]
 pub(super) struct StageUsage {
     pub(super) stage_id: String,
     pub(super) row: index::NativeUsage,

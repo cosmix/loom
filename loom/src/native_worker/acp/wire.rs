@@ -84,8 +84,8 @@ pub(super) fn stop_reason(result: &Value) -> String {
         .to_owned()
 }
 
-/// Token counts of one answered prompt; a missing field is 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Token counts of one prompt, or of a turn so far; a missing field is 0.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct PromptUsage {
     pub input: u64,
     pub cache_read: u64,
@@ -94,8 +94,36 @@ pub(super) struct PromptUsage {
     pub thought: u64,
 }
 
-pub(super) fn usage(result: &Value) -> Option<PromptUsage> {
-    let usage = result.get("usage")?.as_object()?;
+impl PromptUsage {
+    /// Field-wise `self - other`, each field saturating at 0.
+    pub(super) fn minus(self, other: Self) -> Self {
+        Self {
+            input: self.input.saturating_sub(other.input),
+            cache_read: self.cache_read.saturating_sub(other.cache_read),
+            cache_write: self.cache_write.saturating_sub(other.cache_write),
+            output: self.output.saturating_sub(other.output),
+            thought: self.thought.saturating_sub(other.thought),
+        }
+    }
+
+    /// Field-wise maximum.
+    pub(super) fn max(self, other: Self) -> Self {
+        Self {
+            input: self.input.max(other.input),
+            cache_read: self.cache_read.max(other.cache_read),
+            cache_write: self.cache_write.max(other.cache_write),
+            output: self.output.max(other.output),
+            thought: self.thought.max(other.thought),
+        }
+    }
+
+    pub(super) fn is_zero(self) -> bool {
+        self == Self::default()
+    }
+}
+
+fn usage_of(object: &Value) -> Option<PromptUsage> {
+    let usage = object.as_object()?;
     let field = |name: &str| usage.get(name).and_then(Value::as_u64).unwrap_or(0);
     Some(PromptUsage {
         input: field("inputTokens"),
@@ -106,6 +134,10 @@ pub(super) fn usage(result: &Value) -> Option<PromptUsage> {
     })
 }
 
+pub(super) fn usage(result: &Value) -> Option<PromptUsage> {
+    usage_of(result.get("usage")?)
+}
+
 /// What a `session/update` means to the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Update {
@@ -113,6 +145,8 @@ pub(super) enum Update {
     Text(String),
     /// A `tool_call` or `tool_call_update`: the after-tool text starts afresh.
     Tool,
+    /// A `usage_update` carrying the turn's cumulative usage so far.
+    Usage(PromptUsage),
     Other,
 }
 
@@ -131,6 +165,8 @@ pub(super) fn parse_update(method: &str, params: &Value, session_id: &str) -> Up
             }
         }
         Some("tool_call" | "tool_call_update") => Update::Tool,
+        Some("usage_update") => usage_of(&update["_meta"]["antigravity"]["turnUsage"])
+            .map_or(Update::Other, Update::Usage),
         _ => Update::Other,
     }
 }

@@ -32,6 +32,8 @@ mod tests;
 mod tests_limits;
 #[cfg(test)]
 mod tests_steer;
+#[cfg(test)]
+mod tests_usage;
 mod wire;
 
 pub use prompts::MAX_PROMPTS_IN_FLIGHT;
@@ -217,10 +219,7 @@ impl AcpMachine {
                 Some(request) => self.on_response(id, request, result),
                 None => Vec::new(),
             },
-            Incoming::Notification { method, params } => {
-                self.on_notification(&method, &params);
-                Vec::new()
-            }
+            Incoming::Notification { method, params } => self.on_notification(&method, &params),
             Incoming::ServerRequest { id, method, params } => vec![
                 Action::Send(wire::server_reply(&id, &method, &params)),
                 Action::Persist(NativeEvent::ServerRequestRefused {
