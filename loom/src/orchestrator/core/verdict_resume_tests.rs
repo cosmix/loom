@@ -8,6 +8,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use chrono::{Duration, Utc};
+
 use super::verdict_apply_tests::{
     handoff_work_dir, orchestrator_for, running_tmux_session, stage_needing_adjudication,
     write_dispute_request, write_verdict,
@@ -15,12 +17,18 @@ use super::verdict_apply_tests::{
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::fs::verdict_wait_lease::{VerdictWaitLease, LEASE_FILE};
+use crate::host_verify::apply::{apply_finished, Applied};
+use crate::host_verify::submit::cancel;
 use crate::models::dispute::{
     applied_marker, dispute_dir, verdict_file, Citation, DisputeVerdict, DisputeVerdictRecord,
     CLOSED_MARKER,
 };
 use crate::models::session::Session;
 use crate::models::stage::StageStatus;
+use crate::orchestrator::core::verdict_completion::tests::{
+    queue_verdict_job, write_accepted_integrity_dispute,
+};
+use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
 use crate::orchestrator::terminal::launch::{session_scratch_dir, write_test_pid_identity};
 use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
 
@@ -251,6 +259,116 @@ fn the_sweep_retires_a_survivor_behind_a_closed_orphan() {
 
     assert!(!crate::process::is_process_alive(stand_in.pid()));
     assert_eq!(load_stage(STAGE, &work).unwrap().session, None);
+}
+
+fn assert_session_waits(work: &Path, session: &Session, stand_in: &Orphan) {
+    let stage = load_stage(STAGE, work).unwrap();
+    assert_eq!(stage.status, StageStatus::NeedsAdjudication);
+    assert_eq!(stage.session.as_deref(), Some(session.id.as_str()));
+    assert!(crate::process::is_process_alive(stand_in.pid()));
+}
+
+fn held_completion(work: &Path, root: &Path) -> (Session, Orphan, VerdictWaitLease) {
+    let (session, stand_in) = disputing_stage(work);
+    write_accepted_integrity_dispute(work);
+    let lease = take_lease(work, &session);
+    // Keep a job deciding the stage across sweeps so a missing Complete run
+    // cannot hand it back during the pass that applies the verdict.
+    queue_verdict_job(work);
+
+    run_verdict_pass(work, root);
+
+    assert!(applied_marker(&work.join("disputes"), STAGE, 1).exists());
+    assert_session_waits(work, &session, &stand_in);
+    (session, stand_in, lease)
+}
+
+#[test]
+fn a_held_verdict_keeps_a_session_that_holds_the_lease_across_sweeps() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (session, stand_in, _lease) = held_completion(&work, temp.path());
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_session_waits(&work, &session, &stand_in);
+}
+
+#[test]
+fn the_sweep_retires_a_kept_session_that_died() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (_session, stand_in, _lease) = held_completion(&work, temp.path());
+    let pid = stand_in.pid();
+    drop(stand_in);
+    assert!(!crate::process::is_process_alive(pid));
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_session_released(&work);
+}
+
+fn assert_session_released(work: &Path) {
+    let stage = load_stage(STAGE, work).unwrap();
+    assert!(matches!(
+        stage.status,
+        StageStatus::NeedsAdjudication | StageStatus::Queued
+    ));
+    assert_eq!(stage.session, None);
+}
+
+fn write_wait_heartbeat(work: &Path, session: &Session, age_seconds: i64) {
+    let mut heartbeat = Heartbeat::new(STAGE.to_string(), session.id.clone());
+    heartbeat.timestamp = Utc::now() - Duration::seconds(age_seconds);
+    heartbeat.progress_at = Some(heartbeat.timestamp);
+    write_heartbeat(work, &heartbeat).unwrap();
+}
+
+#[test]
+fn the_sweep_keeps_a_kept_session_between_wait_calls() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (session, stand_in, lease) = held_completion(&work, temp.path());
+    drop(lease);
+    write_wait_heartbeat(&work, &session, 60);
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_session_waits(&work, &session, &stand_in);
+}
+
+#[test]
+fn the_sweep_retires_a_kept_session_past_the_grace() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (session, stand_in, lease) = held_completion(&work, temp.path());
+    drop(lease);
+    write_wait_heartbeat(&work, &session, 700);
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_session_released(&work);
+    assert!(!crate::process::is_process_alive(stand_in.pid()));
+}
+
+#[test]
+fn an_operator_hold_during_the_held_completion_retires_the_session() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (_session, stand_in, _lease) = held_completion(&work, temp.path());
+    hold(&work);
+    let cancelled = cancel(&work, STAGE, "the job ended").unwrap().unwrap();
+    let applied = apply_finished(&work, &cancelled).unwrap();
+    assert!(matches!(applied, Applied::Ignored(_)), "{applied:?}");
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_held_and_retired(&work, &stand_in);
 }
 
 #[test]

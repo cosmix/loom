@@ -16,10 +16,13 @@ use crate::daemon::{
     current_session_id, try_send_request, user_credential, DaemonReach, Request, Response,
 };
 use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
-use crate::models::dispute::{CriterionField, CriterionTarget, DisputeKind, FileReplacement};
+use crate::models::dispute::{CriterionTarget, DisputeKind};
 use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
-use crate::relay::RequestKind;
 use crate::stage_service::StageRequest;
+
+#[path = "dispute_wording.rs"]
+mod wording;
+use wording::Wording;
 
 use super::dispute_next_step::{budget_note, next_step, queued_report, relayed_report, Filing};
 
@@ -158,133 +161,6 @@ impl Dispute {
             },
         }
     }
-
-    fn wording(&self) -> Wording {
-        let (subject, stands, command) = self.subject();
-        let (successor, rpc, relay_kind) = match self.kind {
-            DisputeKind::Criterion { .. } => (
-                "against the amended criteria",
-                "DisputeCriteria",
-                RequestKind::Dispute,
-            ),
-            DisputeKind::Findings { .. }
-            | DisputeKind::Integrity { .. }
-            | DisputeKind::ImpactTests { .. } => (
-                "with the verdict applied, unless the verdict accepts this dispute (for findings: upholds \
-                 none) and loom's rerun of the completion of the tree your latest `loom stage complete` ran \
-                 on passes, when loom completes the stage without one",
-                "FileDispute",
-                RequestKind::FileDispute,
-            ),
-            _ => (
-                "with the verdict applied",
-                "FileDispute",
-                RequestKind::FileDispute,
-            ),
-        };
-        Wording {
-            subject,
-            stands,
-            successor,
-            command,
-            rpc,
-            relay_kind,
-        }
-    }
-
-    /// What the dispute names, the refusal's `stands` phrase, and its command.
-    fn subject(&self) -> (String, &'static str, &'static str) {
-        match &self.kind {
-            DisputeKind::Criterion {
-                criterion_indices,
-                field,
-                owner_stage,
-            } => (
-                criterion_subject(*field, criterion_indices, owner_stage.as_deref()),
-                "The criterion stands",
-                "stage dispute-criteria",
-            ),
-            DisputeKind::Findings { finding_ids, .. } => (
-                format!("findings {}", finding_ids.join(", ")),
-                "The findings stand",
-                "stage dispute-findings",
-            ),
-            DisputeKind::Contract {
-                contract_ids,
-                replacements,
-            } => (
-                contract_subject(contract_ids, replacements),
-                "The disputed contracts stand",
-                "stage dispute-contract",
-            ),
-            DisputeKind::Integrity { event_ids, .. } => (
-                format!("integrity events {}", event_ids.join(", ")),
-                "The integrity events stand",
-                "stage dispute-integrity",
-            ),
-            DisputeKind::ImpactTests { test_ids, .. } => (
-                format!("impact tests {}", test_ids.join(", ")),
-                "The impact-test failures stand",
-                "stage dispute-criteria",
-            ),
-            // Loom files this kind itself; no command sends it, and the
-            // daemon refuses it from every transport.
-            DisputeKind::FreezeRefusal { .. } => (
-                "the refused contract freeze".to_string(),
-                "The refused freeze is with the adjudicator; this session's turn is over.",
-                "stage contracts freeze",
-            ),
-        }
-    }
-}
-
-/// `contract a`, `contracts a, b`, and `with replacements for <file>, ...`
-/// when the filing replaces frozen files.
-fn contract_subject(ids: &[String], replacements: &[FileReplacement]) -> String {
-    let noun = if ids.len() == 1 {
-        "contract"
-    } else {
-        "contracts"
-    };
-    let mut subject = format!("{noun} {}", ids.join(", "));
-    if !replacements.is_empty() {
-        let files: Vec<&str> = replacements.iter().map(|r| r.file.as_str()).collect();
-        subject.push_str(&format!(" with replacements for {}", files.join(", ")));
-    }
-    subject
-}
-
-/// `criterion 13`, `criteria 13, 14`, `wiring 1, 2`, or `stage 'a' wiring 3`
-/// for another stage's wiring.
-fn criterion_subject(field: CriterionField, indices: &[usize], owner: Option<&str>) -> String {
-    let list = indices
-        .iter()
-        .map(usize::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
-    if let Some(owner) = owner {
-        return format!("stage '{owner}' {} {list}", field.as_str());
-    }
-    match field {
-        CriterionField::Acceptance if indices.len() == 1 => format!("criterion {list}"),
-        CriterionField::Acceptance => format!("criteria {list}"),
-        other => format!("{} {list}", other.as_str()),
-    }
-}
-
-/// How the commands name a dispute, and the relay kind it travels as.
-struct Wording {
-    /// What the confirmation says was disputed: `criteria 2, 3`.
-    subject: String,
-    /// The refusal when no daemon listens ends `<stands> until a daemon is running.`
-    stands: &'static str,
-    /// What the fresh session starts against once the verdict is applied.
-    successor: &'static str,
-    /// The command a relay notice names.
-    command: &'static str,
-    /// The RPC an unexpected answer is reported against.
-    rpc: &'static str,
-    relay_kind: RequestKind,
 }
 
 /// In Relay mode the dispute goes to the relay hook; otherwise the daemon
@@ -342,6 +218,21 @@ fn send_via_relay(
         writeln!(sink.stderr(), "{note}").context("failed to write the replacement note")?;
     }
     let line = context.emit(wording.relay_kind, payload, wording.command, false, sink)?;
+    if let Err(error) = super::verdict_wait::record_filing(
+        &context.scratch_dir,
+        &dispute.stage_id,
+        &context.session_id,
+        &line.id,
+        &wording::invoked_command(std::env::args()),
+    ) {
+        let _ = writeln!(
+            sink.stderr(),
+            "loom could not record this filing for `loom stage verdict` ({error}): run `loom \
+             request status {} --wait 90` before `loom stage verdict {} --wait 540`.",
+            line.id,
+            dispute.stage_id
+        );
+    }
     let budget = budget_note(&dispute.stage_id, &dispute.kind, Filing::Unfiled);
     let step = relayed_report(budget, &dispute.stage_id, wording.successor, &line.id);
     writeln!(sink.stderr(), "{step}").context("failed to write the next step")

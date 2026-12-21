@@ -169,7 +169,7 @@ fn spawn_for(
     repo_root: &Path,
 ) -> Result<Session> {
     let session = Session::new_adjudication(&job.stage.id)
-        .with_adjudication_slot(job.request.kind.adjudication_slot());
+        .with_adjudication_slot(super::slot::slot_for(work_dir, &job.request));
     let signal_path = crate::orchestrator::signals::generate_adjudication_signal(
         &session,
         &job.stage,

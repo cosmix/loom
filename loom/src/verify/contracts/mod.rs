@@ -19,6 +19,8 @@ pub mod changes;
 pub mod choices;
 pub mod collection;
 pub mod completion;
+#[cfg(test)]
+mod dispute_expand_contract_tests;
 pub mod drift;
 #[cfg(test)]
 mod drift_contract_tests;

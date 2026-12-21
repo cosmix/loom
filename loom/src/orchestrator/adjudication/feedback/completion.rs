@@ -63,8 +63,7 @@ pub fn append_completion_failures(
 fn completion_failures_section(failures: &[String]) -> String {
     let mut body = String::from(
         "\n### Completion after the verdict\n\nThe verdict changed nothing in the plan, so loom \
-         tried to complete the stage on the committed tree without a session. It did not \
-         complete:\n\n",
+         tried to complete the stage on the committed tree. It did not complete:\n\n",
     );
     let mut listed = 0;
     for failure in failures.iter().take(MAX_COMPLETION_FAILURES) {

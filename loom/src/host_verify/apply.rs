@@ -56,7 +56,8 @@ pub enum Applied {
     FreezeRefused(String),
     /// No stage transition or checkpoint. The reason includes any check charge.
     Ignored(String),
-    /// The stage went back to a fresh session, for the reason given.
+    /// The stage went back to its waiting session, or to a fresh one when none
+    /// waits, for the reason given.
     HandedBack(String),
 }
 
@@ -99,7 +100,7 @@ fn describe(applied: &Applied) -> String {
         Applied::FreezeAccepted { files } => format!("froze the contracts ({files} files)"),
         Applied::FreezeRefused(message) => freeze::refused_note(message),
         Applied::Ignored(reason) => reason.clone(),
-        Applied::HandedBack(reason) => format!("handed the stage to a fresh session: {reason}"),
+        Applied::HandedBack(reason) => format!("handed the stage back: {reason}"),
     }
 }
 

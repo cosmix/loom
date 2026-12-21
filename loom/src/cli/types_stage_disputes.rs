@@ -195,9 +195,9 @@ pub struct DisputeContractArgs {
     #[arg(value_parser = clap_id_validator)]
     pub stage_id: String,
 
-    /// Id of a frozen contract, as `loom stage contracts show` lists it. One
-    /// filing names every contract a change touches.
-    #[arg(long = "contract", required = true, num_args = 1..)]
+    /// Id of a frozen contract, as `loom stage contracts show` lists it.
+    /// Optional when a `--replacement` is given: loom adds every contract a replaced file holds.
+    #[arg(long = "contract", required_unless_present = "replacement", num_args = 1..)]
     pub contract: Vec<String>,
 
     /// Why the contract is wrong (max 500 chars).

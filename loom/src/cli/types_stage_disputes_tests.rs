@@ -154,3 +154,32 @@ fn tests_and_indexes_do_not_mix() {
         assert!(error.to_string().contains(expected), "{args:?}: {error}");
     }
 }
+
+#[test]
+fn dispute_contract_parses_a_replacement_without_a_contract() {
+    let cli = Cli::try_parse_from([
+        "loom",
+        "stage",
+        "dispute-contract",
+        "s1",
+        "--replacement",
+        "x=1",
+        "--reason",
+        "r",
+    ])
+    .unwrap();
+    let Commands::Stage {
+        command: StageCommands::DisputeContract(args),
+    } = cli.command
+    else {
+        panic!("wrong command")
+    };
+    assert!(args.contract.is_empty());
+}
+
+#[test]
+fn dispute_contract_without_a_contract_or_a_replacement_is_refused() {
+    assert!(
+        Cli::try_parse_from(["loom", "stage", "dispute-contract", "s1", "--reason", "r"]).is_err()
+    );
+}

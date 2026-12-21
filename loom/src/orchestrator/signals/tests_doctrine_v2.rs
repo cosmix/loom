@@ -121,12 +121,12 @@ fn verdict_completion_doctrine_agrees_across_every_surface() {
         (
             "skills/loom-plan-writer/SKILL.md",
             PLAN_WRITER_SKILL,
-            "lets the daemon complete the stage without a session",
+            "lets the daemon complete the stage while your waiting session keeps waiting",
         ),
         (
             "references/v2-contracts.md",
             V2_CONTRACTS,
-            "lets the daemon complete the stage without a session",
+            "lets the daemon complete the stage while your waiting session keeps waiting",
         ),
         (
             "skills/loom-orchestration/SKILL.md",

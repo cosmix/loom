@@ -1,11 +1,11 @@
 //! Where a stage goes once a verdict on one of its disputes is applied: back
 //! to `Queued`, held in `NeedsAdjudication` while a sibling is unanswered, or
-//! held there with no session for the daemon's completion run when the last
+//! held there for the daemon's completion run when the last
 //! verdict changed nothing the agent must act on.
 //!
-//! The completion hold is derived, never stored: `NeedsAdjudication`, no
-//! session, every dispute applied. A crash anywhere after the verdict persists
-//! therefore leaves nothing stale; the daemon's next sweep finds the stage.
+//! The completion hold is derived from `NeedsAdjudication` and the dispute
+//! records. The stage can keep naming the session that waited for the verdict.
+//! The daemon's next sweep can recover the hold from disk after a crash.
 
 use anyhow::Result;
 use std::path::Path;
@@ -14,6 +14,8 @@ use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{applied_marker, dispute_dir, request_file};
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::monitor::heartbeat::refresh_for_resume;
+use crate::stage_service::dispute_is_orphaned;
 
 use super::{apply_receipt::verdict_receipt, dispute_ids, feedback, is_closed};
 
@@ -53,7 +55,7 @@ pub(crate) fn unapplied_dispute_count(work_dir: &Path, stage: &Stage) -> usize {
                     .tally
                     .request_receipts
                     .contains_key(&verdict_receipt(*id))
-                && !crate::stage_service::dispute_is_orphaned(stage, *id)
+                && !dispute_is_orphaned(stage, *id)
         })
         .count()
 }
@@ -135,29 +137,44 @@ pub(super) fn hold_for_completion_or_remaining_disputes(
     Ok(())
 }
 
-/// `NeedsAdjudication` with no session and every dispute applied.
-pub(crate) fn is_verdict_held(work_dir: &Path, stage: &Stage) -> bool {
-    stage.status == StageStatus::NeedsAdjudication
-        && stage.session.is_none()
-        && unapplied_dispute_count(work_dir, stage) == 0
+/// A reset can close a dispute without judging it. Require the newest
+/// published dispute to carry an applied verdict before treating a named
+/// session as one kept for the completion run.
+fn settled_by_verdict(work_dir: &Path, stage: &Stage) -> bool {
+    let root = work_dir.join("disputes");
+    dispute_ids(&root.join(&stage.id))
+        .into_iter()
+        .filter(|id| {
+            request_file(&root, &stage.id, *id).exists() && !dispute_is_orphaned(stage, *id)
+        })
+        .max()
+        .is_some_and(|id| applied_marker(&root, &stage.id, id).exists())
 }
 
-/// Whether the daemon should run the stage's completion: the verdict hold,
-/// and not held by the operator (`loom stage hold`), whose stage the daemon
-/// never completes.
+/// `NeedsAdjudication` with no unapplied disputes. If the stage names a
+/// session, its newest published dispute must carry an applied verdict.
+pub(crate) fn is_verdict_held(work_dir: &Path, stage: &Stage) -> bool {
+    stage.status == StageStatus::NeedsAdjudication
+        && unapplied_dispute_count(work_dir, stage) == 0
+        && (stage.session.is_none() || settled_by_verdict(work_dir, stage))
+}
+
+/// Whether the daemon can run the completion: the stage is verdict-held
+/// (possibly naming its waiting session) and no operator hold is active.
 pub(crate) fn is_held_for_completion(work_dir: &Path, stage: &Stage) -> bool {
     is_verdict_held(work_dir, stage) && !stage.held
 }
 
-/// Re-queue a verdict-held stage for a fresh session, then append `failures`
-/// (when any) to its feedback. Returns whether the saved stage is `Queued`;
-/// `Ok(false)` changes nothing, because the stage is no longer verdict-held
-/// (a new dispute, a reset, a session). The operator's hold is left as it is.
+/// Hand a verdict-held stage back to its waiting session, or re-queue it
+/// when sessionless, then append `failures` to its feedback. Returns whether
+/// the saved stage is queued or running the resumed session. An operator
+/// hold with a named session defers hand-back until the sweep retires it.
 ///
 /// The failures follow the transition, so a failed transition the caller
 /// retries never lists them twice. Every caller runs on the daemon's
 /// scheduling thread, which also spawns the fresh session, so its signal
-/// reads them. A failed append after the transition is logged: an `Err`
+/// reads them. The resumed session reads them through its verdict wait.
+/// A failed append after the transition is logged: an `Err`
 /// would only have the caller retry a hand-back that already happened.
 ///
 /// Takes the stage's dispute lock, so it must never run while the caller
@@ -169,28 +186,53 @@ pub(crate) fn hand_back_held_stage(
 ) -> Result<bool> {
     let _claim = lock_stage_dispute_dir_for_daemon(&work_dir.join("disputes").join(stage_id))?;
     let stage = load_stage(stage_id, work_dir)?;
-    if !is_verdict_held(work_dir, &stage) {
+    if !is_verdict_held(work_dir, &stage) || (stage.held && stage.session.is_some()) {
         return Ok(false);
     }
+    let mut resumed = None;
     let saved = update_stage(stage_id, work_dir, |s| {
-        if s.status == StageStatus::NeedsAdjudication && s.session.is_none() {
-            s.try_transition(StageStatus::Queued)?;
+        if s.status == StageStatus::NeedsAdjudication {
+            match s.session.clone() {
+                None => s.try_transition(StageStatus::Queued)?,
+                Some(session) if !s.held => {
+                    s.resume_from_verdict(&session)?;
+                    resumed = Some(session);
+                }
+                Some(_) => {}
+            }
         }
         Ok(())
     })?;
-    let moved = saved.status == StageStatus::Queued;
-    if moved {
-        if let Err(error) = feedback::append_completion_failures(work_dir, stage_id, failures) {
-            tracing::warn!(target: "loom::adjudication", stage = %stage_id,
-                error = %format!("{error:#}"),
-                "the fresh session's feedback lacks the verdict completion's failures");
-        }
-        tracing::info!(
-            target: "loom::adjudication",
-            stage = %stage_id,
-            failures = failures.len(),
-            "handed the verdict-held stage to a fresh session",
-        );
+    let resumed = resumed
+        .filter(|id| saved.status == StageStatus::Executing && saved.session.as_ref() == Some(id));
+    if saved.status != StageStatus::Queued && resumed.is_none() {
+        return Ok(false);
     }
-    Ok(moved)
+    finish_hand_back(work_dir, stage_id, failures, resumed.as_deref());
+    Ok(true)
+}
+
+fn finish_hand_back(work_dir: &Path, stage_id: &str, failures: &[String], resumed: Option<&str>) {
+    if let Err(error) = feedback::append_completion_failures(work_dir, stage_id, failures) {
+        tracing::warn!(target: "loom::adjudication", stage = %stage_id,
+            error = %format!("{error:#}"),
+            "the stage's feedback lacks the verdict completion's failures");
+    }
+    let message = if let Some(session_id) = resumed {
+        if let Err(error) = refresh_for_resume(
+            work_dir,
+            stage_id,
+            session_id,
+            "resumed after a failed verdict completion",
+        ) {
+            tracing::warn!(target: "loom::adjudication", stage = %stage_id,
+                session = %session_id, %error,
+                "could not refresh the heartbeat of a session resumed after a failed verdict completion");
+        }
+        "resumed the waiting session with the verdict completion's failures"
+    } else {
+        "handed the verdict-held stage to a fresh session"
+    };
+    tracing::info!(target: "loom::adjudication", stage = %stage_id,
+        failures = failures.len(), "{message}");
 }

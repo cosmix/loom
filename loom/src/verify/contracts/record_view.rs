@@ -103,6 +103,22 @@ pub(crate) fn contracts_held_by(
         .collect()
 }
 
+/// Expand named contracts with current contracts held by the files.
+pub(crate) fn expand_contract_ids(
+    record: Option<&FreezeRecord>,
+    contracts: &[ContractSpec],
+    named: &[String],
+    files: &[&str],
+) -> Vec<String> {
+    let mut ids = named.to_vec();
+    for id in contracts_held_by(record, contracts, files) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 fn contract_flags(ids: &[String]) -> String {
     ids.iter()
         .map(|id| format!("--contract {id}"))
@@ -112,7 +128,7 @@ fn contract_flags(ids: &[String]) -> String {
 
 /// The refusal for a filing that replaces `file` but leaves contracts the file
 /// holds out of `named`; `None` when it names them all. The daemon's
-/// admission and the client's precheck share this text.
+/// admission refuses with this text.
 pub(crate) fn undisputed_refusal(
     record: &FreezeRecord,
     contracts: &[ContractSpec],

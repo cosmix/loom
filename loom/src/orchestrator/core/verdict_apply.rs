@@ -80,9 +80,9 @@ impl Orchestrator {
     /// --wait`, the stage's only agent, alive and holding the verdict-wait
     /// lease: it is kept, unless the operator holds the stage. A verdict that
     /// re-queues the stage resumes it in place (`Executing`, same session,
-    /// signal rewritten); a verdict that holds the stage for completion or
-    /// escalates it, or an operator hold written meanwhile, retires it
-    /// afterwards under the same claim.
+    /// signal rewritten). When the verdict holds for completion, the stage
+    /// keeps naming the waiting session. An escalation or an operator hold
+    /// written meanwhile retires the session under the same claim.
     ///
     /// Ends by starting the completion of every stage a verdict left held
     /// (`start_verdict_completions`), once every verdict's claim has dropped.
@@ -108,10 +108,10 @@ impl Orchestrator {
     /// One stage's lock or verdict failing is reported and left for the next
     /// tick: it must not stop any other stage, or the daemon.
     ///
-    /// A session that waits for this verdict (`waiting_session_to_keep`) is
-    /// not retired first: the apply resumes it on a re-queue, and
-    /// `settle_kept_session` retires it, still under the claim, when the
-    /// verdict settles the stage any other way.
+    /// A session that waits for this verdict (`waiting_session_to_keep`)
+    /// resumes on a re-queue and stays named on a completion hold.
+    /// `settle_kept_session` handles escalation and operator holds under
+    /// the same claim.
     fn apply_one_verdict(&mut self, work_dir: &Path, stage_id: &str, dispute_id: u32) {
         let Some((claim, retire)) = self.claim_verdict(work_dir, stage_id, dispute_id) else {
             return;

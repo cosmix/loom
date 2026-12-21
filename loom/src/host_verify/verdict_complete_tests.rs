@@ -197,6 +197,50 @@ fn a_cancelled_run_goes_to_a_fresh_session_without_failures() {
 
 #[test]
 #[serial_test::serial]
+fn a_stopped_run_resumes_the_kept_session_with_one_line() {
+    for (state, word) in [
+        (JobState::Cancelled, "cancelled"),
+        (JobState::Interrupted, "interrupted"),
+    ] {
+        let fx = Fixture::new(StageType::Standard, 1);
+        update_stage(STAGE, &fx.work_dir, |s| {
+            s.status = StageStatus::NeedsAdjudication;
+            s.session = Some("session-kept".to_string());
+            Ok(())
+        })
+        .expect("hold the stage with a kept session");
+        let dispute_dir = fx.work_dir.join("disputes").join(STAGE).join("1");
+        std::fs::create_dir_all(&dispute_dir).expect("create dispute dir");
+        std::fs::write(dispute_dir.join("request.md"), "---\n---\n").expect("write request");
+        std::fs::write(dispute_dir.join("applied.marker"), "applied").expect("write marker");
+
+        let mut record = fx.record(JobKind::VerdictComplete, state);
+        record.session_id = STAGE_BOUND_SESSION.to_string();
+        store::save_current(&fx.work_dir, &record).expect("save the stage-bound record");
+
+        let applied = apply::apply_finished(&fx.work_dir, &record).expect("apply the job");
+
+        let Applied::HandedBack(reason) = applied else {
+            panic!("expected HandedBack for {word}, got {applied:?}");
+        };
+        assert!(reason.contains(word), "{reason}");
+        assert!(reason.contains("loom stage complete"), "{reason}");
+        let stage = fx.load_stage();
+        assert_eq!(stage.status, StageStatus::Executing);
+        assert_eq!(stage.session.as_deref(), Some("session-kept"));
+        let notes = feedback_of(&fx);
+        let bullets: Vec<&str> = notes.lines().filter(|l| l.starts_with("- ")).collect();
+        assert_eq!(bullets.len(), 1, "{notes}");
+        assert!(bullets[0].contains(word), "{notes}");
+        assert!(
+            bullets[0].contains(&format!("loom stage complete {STAGE}")),
+            "{notes}"
+        );
+    }
+}
+
+#[test]
+#[serial_test::serial]
 fn a_pass_while_another_job_decides_the_stage_is_ignored() {
     let fx = held(StageType::Standard, 1);
     let record = verdict_job(&fx, JobState::Passed, &[("acceptance-0", true)]);

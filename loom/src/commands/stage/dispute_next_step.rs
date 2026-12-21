@@ -39,13 +39,17 @@ pub(super) fn next_step(stage_id: &str, successor: &str) -> String {
     )
 }
 
-/// What follows the relay notice. The daemon has applied nothing yet, and `loom stage verdict`
-/// refuses until it has.
+/// What follows the relay notice. `loom stage verdict --wait` waits for this
+/// filing to reach the daemon and for every verdict to be applied.
 pub(super) fn relayed_next_step(stage_id: &str, successor: &str, request_id: &str) -> String {
     format!(
-        "Do not end your turn. Once the `LOOM relay: received` line confirms the filing, see it \
-         applied with `loom request status {request_id} --wait 90`. {}",
-        wait_steps(stage_id, successor)
+        "Do not end your turn. File every other dispute you have, each kind with its own \
+         command, then run `loom stage verdict {stage_id} --wait 540` in the foreground, with a \
+         shell-call timeout longer than 540 s (again while it prints `pending`). It waits until \
+         the daemon has filed this request ({request_id}) and applied every verdict, then prints \
+         what changed; continue with what it prints. A session that ends its turn instead is \
+         retired when the verdict is applied, and a fresh session starts {successor}. Do not run \
+         `loom stage complete` while a dispute is open."
     )
 }
 

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::*;
+use crate::commands::stage::dispute_refile::dispute_contract_command;
 use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
@@ -164,10 +165,12 @@ fn a_symlinked_replacement_is_refused_even_outside_the_worktree() {
 fn a_replacement_within_the_byte_bound_can_still_exceed_the_ticket_bound() {
     // U+0001 is one byte and six when JSON-escaped: 31 KiB passes the byte
     // bound and encodes to about 186 KiB.
+    let (_tmp, work, _worktree, _scratch) = site();
     let text = "\u{1}".repeat(31 * 1024);
     assert!(text.len() <= MAX_REPLACEMENT_BYTES);
 
-    let error = ensure_fits_ticket(&contract_dispute(text), "why", None).unwrap_err();
+    let error =
+        ensure_fits_ticket(&work, "s1", &contract_dispute(text), &[], "why", None).unwrap_err();
 
     let message = format!("{error:#}");
     assert!(message.contains("32768"), "{message}");
@@ -180,19 +183,21 @@ fn a_replacement_within_the_byte_bound_can_still_exceed_the_ticket_bound() {
 
 #[test]
 fn a_plain_30_kib_replacement_fits_the_ticket() {
+    let (_tmp, work, _worktree, _scratch) = site();
     let text = "let x = 1;\n".repeat(30 * 1024 / 11);
 
-    ensure_fits_ticket(&contract_dispute(text), "why", None).unwrap();
+    ensure_fits_ticket(&work, "s1", &contract_dispute(text), &[], "why", None).unwrap();
 }
 
 #[test]
 fn a_dispute_without_a_replacement_is_never_measured() {
+    let (_tmp, work, _worktree, _scratch) = site();
     let kind = DisputeKind::Contract {
         contract_ids: vec!["rejects-x".to_string()],
         replacements: Vec::new(),
     };
 
-    ensure_fits_ticket(&kind, &"r".repeat(10 * 1024 * 1024), None).unwrap();
+    ensure_fits_ticket(&work, "s1", &kind, &[], &"r".repeat(10 * 1024 * 1024), None).unwrap();
 }
 
 /// Two scratch files and the `<frozen-file>=<path>` values that replace the
@@ -219,8 +224,8 @@ fn several_contracts_and_replacements_all_reach_the_ticket_payload() {
     let (_tmp, work, _worktree, scratch) = site();
     let values = two_replacements(&scratch, "fn a() {}\n", "fn b() {}\n");
 
-    let kind = snapshot(&work, "s1", contract_target(values)).unwrap();
-    ensure_fits_ticket(&kind, "why", None).unwrap();
+    let kind = snapshot(&work, "s1", contract_target(values), "why", None).unwrap();
+    ensure_fits_ticket(&work, "s1", &kind, &[], "why", None).unwrap();
     let dispute = Dispute::of_kind("s1".to_string(), kind, "why".to_string(), None);
     let payload = serde_json::to_value(dispute.queued()).unwrap();
 
@@ -247,11 +252,21 @@ fn replacements_that_fit_alone_but_not_together_are_refused_and_split_by_file() 
     let full = "x".repeat(MAX_REPLACEMENT_BYTES);
     let values = two_replacements(&scratch, &full, &full);
 
-    let one_file = snapshot(&work, "s1", contract_target(values[..1].to_vec())).unwrap();
-    ensure_fits_ticket(&one_file, "why", None).unwrap();
+    let one_file = snapshot(
+        &work,
+        "s1",
+        contract_target(values[..1].to_vec()),
+        "why",
+        None,
+    )
+    .unwrap();
+    ensure_fits_ticket(&work, "s1", &one_file, &values[..1], "why", None).unwrap();
 
-    let both = snapshot(&work, "s1", contract_target(values)).unwrap();
-    let error = format!("{:#}", ensure_fits_ticket(&both, "why", None).unwrap_err());
+    let both = snapshot(&work, "s1", contract_target(values.clone()), "why", None).unwrap();
+    let error = format!(
+        "{:#}",
+        ensure_fits_ticket(&work, "s1", &both, &values, "why", None).unwrap_err()
+    );
     assert!(error.contains(&MAX_TICKET_BYTES.to_string()), "{error}");
     assert!(error.contains("separate filings, one file each"), "{error}");
 }
@@ -305,25 +320,203 @@ fn filing(work: &Path, scratch: &Path, ids: &[&str]) -> Result<DisputeKind> {
             contract_ids: ids.iter().map(|id| id.to_string()).collect(),
             replacements: vec![format!("{CONTRACT_FILE}={}", path.display())],
         },
+        "why",
+        None,
     )
 }
 
 #[test]
-fn a_filing_leaving_a_replaced_files_contract_out_is_refused_before_sending() {
+fn a_filing_naming_one_contract_files_every_contract_of_the_replaced_file() {
     let (_tmp, work, _worktree, scratch) = site();
     freeze_two_contracts(&work);
-
-    let error = format!("{:#}", filing(&work, &scratch, &["rejects-x"]).unwrap_err());
-
-    assert!(error.contains("add `--contract rejects-y`"), "{error}");
+    let DisputeKind::Contract { contract_ids, .. } =
+        filing(&work, &scratch, &["rejects-x"]).unwrap()
+    else {
+        panic!("wrong kind")
+    };
+    assert_eq!(contract_ids, ["rejects-x", "rejects-y"]);
 }
 
 #[test]
-fn a_filing_naming_every_contract_of_the_replaced_file_passes_the_precheck() {
+fn a_filing_without_contracts_files_every_contract_of_the_replaced_file() {
     let (_tmp, work, _worktree, scratch) = site();
     freeze_two_contracts(&work);
+    let DisputeKind::Contract { contract_ids, .. } = filing(&work, &scratch, &[]).unwrap() else {
+        panic!("wrong kind")
+    };
+    assert_eq!(contract_ids, ["rejects-x", "rejects-y"]);
+}
 
-    let kind = filing(&work, &scratch, &["rejects-x", "rejects-y"]).unwrap();
+#[test]
+fn a_filing_without_a_freeze_record_keeps_the_named_contracts() {
+    let (_tmp, work, _worktree, scratch) = site();
+    let DisputeKind::Contract { contract_ids, .. } =
+        filing(&work, &scratch, &["rejects-x"]).unwrap()
+    else {
+        panic!("wrong kind")
+    };
+    assert_eq!(contract_ids, ["rejects-x"]);
+}
 
-    assert!(matches!(kind, DisputeKind::Contract { .. }));
+#[test]
+fn dispute_contract_command_quotes_a_reason_with_spaces_and_quotes() {
+    let filed = Filed {
+        stage_id: "s1",
+        reason: "it's wrong",
+        evidence_commit: None,
+    };
+    let command = dispute_contract_command(&filed, &["c".into()], &["a=b".into()]);
+    assert_eq!(
+        shell_words::split(&command).unwrap(),
+        [
+            "loom",
+            "stage",
+            "dispute-contract",
+            "s1",
+            "--contract",
+            "c",
+            "--replacement",
+            "a=b",
+            "--reason",
+            "it's wrong"
+        ]
+    );
+}
+
+#[test]
+fn a_ticket_size_refusal_ends_with_one_command_per_file() {
+    let (_tmp, work, _worktree, scratch) = site();
+    let full = "x".repeat(MAX_REPLACEMENT_BYTES);
+    let values = two_replacements(&scratch, &full, &full);
+    let kind = snapshot(&work, "s1", contract_target(values.clone()), "why", None).unwrap();
+    let error = ensure_fits_ticket(&work, "s1", &kind, &values, "why", None)
+        .unwrap_err()
+        .to_string();
+    let lines: Vec<_> = error.lines().rev().take(2).collect();
+    // The daemon admits a filing only when the stage's one trial receipt covers
+    // exactly its replacement set, so each file's filing follows its own trial.
+    assert!(lines.iter().all(|line| {
+        line.starts_with("loom check s1 --contracts --replacement ")
+            && line.contains(" && loom stage dispute-contract s1 ")
+            && line.matches("--replacement").count() == 2
+    }));
+}
+
+#[test]
+fn a_ticket_size_refusal_keeps_the_evidence_commit() {
+    let (_tmp, work, _worktree, scratch) = site();
+    let full = "x".repeat(MAX_REPLACEMENT_BYTES);
+    let values = two_replacements(&scratch, &full, &full);
+    let kind = snapshot(&work, "s1", contract_target(values.clone()), "why", None).unwrap();
+    let commit = "abc1234".to_string();
+    let error = ensure_fits_ticket(&work, "s1", &kind, &values, "why", Some(&commit))
+        .unwrap_err()
+        .to_string();
+    for line in error.lines().rev().take(2) {
+        assert!(line.ends_with("--evidence-commit abc1234"), "{line}");
+    }
+}
+
+/// Two replacements inside the worktree that share a basename, then one
+/// outside it: `(raw values, parsed files, outside path)`.
+fn copy_out_replacements(
+    worktree: &Path,
+    scratch: &Path,
+) -> (Vec<String>, Vec<(String, PathBuf)>, PathBuf) {
+    for dir in ["one", "two"] {
+        std::fs::create_dir_all(worktree.join(dir)).unwrap();
+        std::fs::write(worktree.join(dir).join("same.rs"), "text").unwrap();
+    }
+    let outside = scratch.join("outside.rs");
+    std::fs::write(&outside, "text").unwrap();
+    let raw = vec![
+        format!(
+            "tests/a_contract.rs={}",
+            worktree.join("one/same.rs").display()
+        ),
+        format!(
+            "tests/b_contract.rs={}",
+            worktree.join("two/same.rs").display()
+        ),
+        format!("tests/c_contract.rs={}", outside.display()),
+    ];
+    let files = parse_replacements(&raw).unwrap();
+    (raw, files, outside)
+}
+
+/// Two replacements inside the worktree that share a basename, one outside.
+#[test]
+fn copy_out_rewrites_every_worktree_replacement_under_a_distinct_name() {
+    let (_tmp, work, worktree, scratch) = site();
+    let (raw, files, outside) = copy_out_replacements(&worktree, &scratch);
+    let commit = "abc1234".to_string();
+    let filed = Filed {
+        stage_id: "s1",
+        reason: "why",
+        evidence_commit: Some(&commit),
+    };
+
+    let command =
+        copy_out_correction(&work, &filed, &["c".to_string()], &raw, &files, &scratch).unwrap();
+
+    let steps: Vec<_> = command.split(" && ").collect();
+    assert_eq!(steps.len(), 4, "{command}");
+    assert!(
+        steps[0].starts_with("cp ") && steps[0].ends_with("0-same.rs"),
+        "{command}"
+    );
+    assert!(
+        steps[1].starts_with("cp ") && steps[1].ends_with("1-same.rs"),
+        "{command}"
+    );
+    assert!(
+        steps[2].starts_with("loom check s1 --contracts"),
+        "{command}"
+    );
+    assert!(
+        !steps[2].contains(&worktree.display().to_string()),
+        "{command}"
+    );
+    assert!(
+        steps[2].contains(&outside.display().to_string()),
+        "{command}"
+    );
+    assert!(steps[3].ends_with("--evidence-commit abc1234"), "{command}");
+}
+
+#[test]
+fn copy_out_has_nothing_to_say_when_no_replacement_is_in_the_worktree() {
+    let (_tmp, work, _worktree, scratch) = site();
+    let raw = two_replacements(&scratch, "a", "b");
+    let files = parse_replacements(&raw).unwrap();
+    let filed = Filed {
+        stage_id: "s1",
+        reason: "why",
+        evidence_commit: None,
+    };
+
+    assert!(copy_out_correction(&work, &filed, &[], &raw, &files, &scratch).is_none());
+}
+
+#[test]
+fn a_filing_naming_no_contract_whose_files_hold_none_is_refused() {
+    let (_tmp, work, _worktree, scratch) = site();
+    freeze_two_contracts(&work);
+    let path = scratch.join("harness.rs");
+    std::fs::write(&path, "text").unwrap();
+    let error = snapshot(
+        &work,
+        "s1",
+        DisputeTarget::Contract {
+            contract_ids: vec![],
+            replacements: vec![format!("tests/harness.rs={}", path.display())],
+        },
+        "why",
+        None,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains(
+        "the filing names no contract, and no replaced file holds a current contract of stage s1"
+    ));
 }

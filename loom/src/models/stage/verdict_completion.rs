@@ -25,19 +25,13 @@ impl Stage {
         self.try_transition(StageStatus::Completed)
     }
 
-    /// NeedsAdjudication -> Completed for the daemon's verdict completion; refuses any other status or a stage that names a session.
+    /// NeedsAdjudication -> Completed for the daemon's verdict completion; refuses any other status.
     pub fn complete_from_verdict(&mut self) -> Result<()> {
         ensure!(
             self.status == StageStatus::NeedsAdjudication,
             "stage '{}' is {}, not awaiting adjudication; the verdict completion completes only a held stage",
             self.id,
             self.status
-        );
-        ensure!(
-            self.session.is_none(),
-            "stage '{}' names session '{}'; the verdict completion completes only a sessionless stage",
-            self.id,
-            self.session.as_deref().unwrap_or_default()
         );
         self.try_transition(StageStatus::Completed)?;
         self.close_reason = None;
@@ -92,13 +86,13 @@ mod tests {
     }
 
     #[test]
-    fn verdict_completion_refuses_a_stage_naming_a_session() {
+    fn verdict_completion_completes_a_held_stage_naming_its_waiting_session() {
         let mut stage = stage_in(StageStatus::NeedsAdjudication);
         stage.session = Some("session-1".to_string());
-        let err = stage.complete_from_verdict().unwrap_err().to_string();
-        assert!(err.contains("session-1"), "{err}");
-        assert_eq!(stage.status, StageStatus::NeedsAdjudication);
-        assert!(stage.completed_at.is_none());
+        stage.complete_from_verdict().unwrap();
+        assert_eq!(stage.status, StageStatus::Completed);
+        assert!(stage.completed_at.is_some());
+        assert_eq!(stage.session.as_deref(), Some("session-1"));
     }
 
     #[test]
