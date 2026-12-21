@@ -56,7 +56,11 @@ impl Repo {
         let scratch = TempDir::new().unwrap();
         std::fs::create_dir_all(scratch.path().join("bin")).unwrap();
         std::fs::create_dir_all(scratch.path().join("loom-home")).unwrap();
-        std::os::unix::fs::symlink("/bin/true", scratch.path().join("bin/claude")).unwrap();
+        // A script, since macOS has no /bin/true to link to.
+        let claude = scratch.path().join("bin/claude");
+        std::fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&claude, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
         Self {
             root,
             scratch,
