@@ -9,7 +9,7 @@
 | File | Description | Lines |
 | --- | --- | --- |
 | [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 248 |
-| [entry-points.md](entry-points.md) | Key files agents should read first | 97 |
+| [entry-points.md](entry-points.md) | Key files agents should read first | 99 |
 | [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 208 |
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
@@ -22,7 +22,7 @@
 
 | Topic | Blurb | Lines |
 | --- | --- | --- |
-| [adjudication-lifecycle](architecture/adjudication-lifecycle.md) |  | 176 |
+| [adjudication-lifecycle](architecture/adjudication-lifecycle.md) |  | 178 |
 | [agy-boundary](architecture/agy-boundary.md) | agy login, run homes, boundary launch | 39 |
 | [agy-quota-and-accounting](architecture/agy-quota-and-accounting.md) | agy quota, budget routing, usage, token flow | 21 |
 | [agy-worker-lane](architecture/agy-worker-lane.md) | agy workers: ACP machine, supervisor, selectors | 48 |
@@ -42,12 +42,12 @@
 | [global-statistics](architecture/global-statistics.md) | Statistics view: reader, routes, wire fixture | 63 |
 | [hook-system](architecture/hook-system.md) |  | 396 |
 | [host-git-routing](architecture/host-git-routing.md) | Which git directory each host git call is pinned to | 30 |
-| [kept-pass-reuse](architecture/kept-pass-reuse.md) | Kept-pass ledger, check recording, vouching | 47 |
+| [kept-pass-reuse](architecture/kept-pass-reuse.md) | Gate results record and self-starting gate | 47 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
 | [merge-flow](architecture/merge-flow.md) |  | 165 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 182 |
-| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 307 |
+| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 313 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
@@ -79,7 +79,7 @@
 | [terminal-backends](architecture/terminal-backends.md) |  | 198 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 270 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 262 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 342 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 331 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 145 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
@@ -91,7 +91,7 @@
 | [context-and-source-graph](entry-points/context-and-source-graph.md) |  | 80 |
 | [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 134 |
 | [hooks](entry-points/hooks.md) |  | 141 |
-| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 270 |
+| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 272 |
 | [remote-control](entry-points/remote-control.md) | RC | 96 |
 
 ### patterns
@@ -99,8 +99,8 @@
 | Topic | Blurb | Lines |
 | --- | --- | --- |
 | [canonical-helpers](patterns/canonical-helpers.md) |  | 90 |
-| [cli-process-and-conventions](patterns/cli-process-and-conventions.md) |  | 229 |
-| [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 166 |
+| [cli-process-and-conventions](patterns/cli-process-and-conventions.md) |  | 225 |
+| [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 122 |
 | [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 123 |
 | [hooks-deliver-the-answer](patterns/hooks-deliver-the-answer.md) | A hook that carries the result beats a hint | 37 |
 | [merge-and-recovery](patterns/merge-and-recovery.md) |  | 116 |
@@ -108,7 +108,7 @@
 | [remote-control](patterns/remote-control.md) | RC | 51 |
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 148 |
 | [stage-daemon-channels](patterns/stage-daemon-channels.md) |  | 211 |
-| [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 229 |
+| [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 228 |
 | [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 208 |
 
 ### conventions
@@ -119,13 +119,13 @@
 | [commits](conventions/commits.md) | Format | 24 |
 | [config-plan-and-gate-rules](conventions/config-plan-and-gate-rules.md) |  | 46 |
 | [defect-triage](conventions/defect-triage.md) | Blocking and security defects are fixed when found, not deferred | 9 |
-| [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 162 |
+| [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 163 |
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 258 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 238 |
 | [plan-web](conventions/plan-web.md) |  | 265 |
-| [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
+| [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
 
 ### mistakes
@@ -158,7 +158,7 @@
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges | 62 |
 | [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 399 |
 | [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits on state already held or on any answer race async writes | 25 |
-| [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | Kept-pass invalidation, background restore, HOME race, zero-test filters | 83 |
+| [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | State invalidation, restore, HOME race, zero-test filters | 83 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 329 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 57 |
@@ -226,6 +226,7 @@
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
 | [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 397 |
 | [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
+| [tail-and-shape-delivery](mistakes/tail-and-shape-delivery.md) | Stage tail cost and unsafe rerun | 53 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
 | [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) |  | 398 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
@@ -248,13 +249,13 @@
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 337 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
 | [claude-quota-poller](concerns/claude-quota-poller.md) | Claude quota poller: expired-token 401s, refresh backoff, stale locks | 21 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 351 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 355 |
 | [codex-accounting-followups](concerns/codex-accounting-followups.md) | Proposals | 9 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
-| [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 117 |
+| [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 115 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 22 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1, after_stage flake | 15 |
-| [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items after the pass reuse plan | 35 |
+| [gate-pass-reuse-followups](concerns/gate-pass-reuse-followups.md) | Open gate history, overview and guard items | 35 |
 | [global-statistics-followups](concerns/global-statistics-followups.md) | Open statistics-view items and proposed checks | 40 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
@@ -262,7 +263,7 @@
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
-| [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults, open suggestions, recurring-slip proposals | 74 |
+| [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults and open suggestions | 72 |
 | [native-agy-qualification](concerns/native-agy-qualification.md) | agy unmeasured behaviour, exposure, checklist | 84 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 125 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
@@ -281,8 +282,9 @@
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 100 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open suggestions, proposed checks after exits plan | 80 |
-| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 97 |
+| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open gaps and proposed checks | 67 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 79 |
+| [tail-and-shape-followups](concerns/tail-and-shape-followups.md) | Open gate and dispute limits | 54 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 295 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | Reachable entries the graph cannot satisfy | 63 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Gate bugs: dispute budget, stale wiring, ignored-file scan | 13 |

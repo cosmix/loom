@@ -1,6 +1,6 @@
 # Gate Pass Reuse Followups
 
-> Open gate history, overview and guard items after the pass reuse plan
+> Open gate history, overview and guard items
 
 ## Gate History and Statistics Suggestions
 

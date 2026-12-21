@@ -1,6 +1,6 @@
 # Model Routing Followups
 
-> Unmeasured routing defaults, open suggestions, recurring-slip proposals
+> Unmeasured routing defaults and open suggestions
 
 ## Routing Defaults Not Yet Measured
 
@@ -69,6 +69,4 @@ Each already has a mistakes entry; prose has not stopped it.
 
 ## Loom Does Not Build Without Default Features
 
-`verify/impact_tests/reach/vouch.rs:10` imports `context::extract::rust`, which
-`context/extract/mod.rs:64` gates behind the `source-graph` feature. A crate depending on loom by
-path keeps default features.
+The library type-checks without default features (`cargo check --no-default-features --lib`). Binaries and tests are not checked in that configuration.

@@ -24,7 +24,7 @@ Sandbox path rules, permission sync, `excludedCommands` matching, settings env l
 
 ## Stage Build Cache Delivery
 
-The stage cache plan forwarded host proxy settings that can hold credentials, shared one root between consumers whose sockets bubblewrap cannot separate, read seeds from an environment that lacked them, and lost review rounds and gate runs to edits made while they ran. → [Stage Build Cache Delivery](mistakes/ci-gate-rollout.md#forwarding-the-hosts-goproxy-and-maven_opts-into-sessions-leaked-credentials)
+The stage cache plan forwarded host proxy settings that can hold credentials, shared one root between consumers whose sockets bubblewrap cannot separate, read seeds from an environment that lacked them, and lost review rounds and gate runs to edits made while they ran. → [Stage Build Cache Delivery](mistakes/ci-gate-rollout.md#forwarding-the-hosts-goproxy-and-maven_opts-into-sessions-leaked-credentials). Slow stage tails, a by-name rerun that could record a wrong pass, a brief crossing a layering boundary, a self-matching wait and a base that did not compile: [tail-and-shape-delivery](mistakes/tail-and-shape-delivery.md).
 
 ## Session Identity: Backend Metadata Must Be Persisted
 

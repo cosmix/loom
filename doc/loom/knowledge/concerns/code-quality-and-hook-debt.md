@@ -349,3 +349,7 @@ It recurs with any heredoc or multi-line script whose text names stage completio
 ## The Pre-Commit Maintainability Gate Reads the Working Tree
 
 `loom/.githooks/pre-commit` runs `cargo test --test maintainability` against the working tree, unstaged edits included. A commit of unrelated staged files in the main checkout is refused when another session sharing that checkout has an unstaged function over the limit. The partial-staging guard covers only staged paths. Open option: run the gate on the index (a temporary checkout of the staged tree), so unstaged work outside the commit cannot block it.
+
+## Recurrence: rustfmt Over a Shared Worktree List
+
+A worker ran rustfmt on a `git diff` file list that held another worker's files and a `mod.rs`, which rustfmt follows into child modules ([first occurrence](../mistakes/review-remediation-stage-practice.md#rustfmt-reached-files-the-stage-did-not-own)). Proposal: a PreToolUse hook that refuses `rustfmt` from a subagent when an argument is a `mod.rs` or a command substitution of `git diff`.

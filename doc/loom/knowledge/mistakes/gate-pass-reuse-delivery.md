@@ -1,6 +1,6 @@
 # Gate Pass Reuse Delivery
 
-> Kept-pass invalidation, background restore, HOME race, zero-test filters
+> State invalidation, restore, HOME race, zero-test filters
 
 ## A State Invalidation Placed Beside Its Consumer Missed Early Exits
 
@@ -64,13 +64,13 @@
 
 ## A Closed-Selection Check Refused an Empty `[workspace]` Table
 
-**What happened:** `cargo_test/closed.rs::selection_closed` refused any manifest with a `[workspace]` table, so the package's own empty `[workspace]` (the usual way to stop cargo's parent search) lost its `Kept` origin in the job-level fixture. The host's `loom check integration-verify` caught it; the test skips inside a stage session.
+**What happened:** the check that a cargo selection was closed refused any manifest with a `[workspace]` table, so a package's own empty `[workspace]` (the usual way to stop cargo's parent search) failed the job-level fixture. The host's `loom check integration-verify` caught it; the test skips inside a stage session.
 
 **Why:** the table was read as "this package belongs to a workspace".
 
-**Prevention:** a package manifest whose `[workspace]` has `members` and `default-members` absent, empty or only `.` is its own root and closed; its ancestors are not searched. A test that skips inside a stage session is exercised by the host job, so read that result.
+**Prevention:** a manifest whose `[workspace]` has `members` and `default-members` absent, empty or only `.` is its own root. A test that skips inside a stage session is exercised by the host job, so read that result.
 
-**Fix:** `lists_only_itself` in `closed.rs`.
+**Fix:** the closed-selection code went away with test vouching; the rule applies to any future workspace detection.
 
 ## A Scripted Fixture Rewrite Anchored on Text Inside a String Constant
 
