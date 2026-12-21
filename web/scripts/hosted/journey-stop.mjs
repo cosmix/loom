@@ -88,6 +88,9 @@ async function watchDrain(h, exit) {
   const exited = exit.then(() => null);
   let samples = 0;
   while (true) {
+    // The first probes race the signal handler; the server marks itself stopping before it logs
+    // "stopping", so a probe sent after that line must see the drain.
+    const signalled = operatorLog(h).some(({ event }) => event === "stopping");
     const probes = Promise.all([probe(h, "/readyz"), probe(h, "/healthz")]).catch((error) => {
       // A probe can lose its connection just as the process exits.
       return Promise.race([
@@ -99,6 +102,10 @@ async function watchDrain(h, exit) {
     });
     const answers = await Promise.race([exited, probes]);
     if (answers === null) break;
+    if (!signalled && answers[0][0] !== 503) {
+      if ((await Promise.race([exited, delay(50)])) === null) break;
+      continue;
+    }
     assert.deepEqual(answers[0], [503, "stopping"], "readiness while draining");
     assert.deepEqual(answers[1], [200, "ok"], "health while draining");
     samples += 1;
