@@ -1,15 +1,16 @@
 //! The completion the daemon runs for a stage a verdict left held
-//! (`JobKind::VerdictComplete`): `NeedsAdjudication`, no session, every
-//! dispute applied. Submission refuses a stage the completion gates refuse,
-//! completes it from the stage's latest `loom stage complete` run when that
-//! run passed on its committed tree (`verdict_reuse`), and otherwise queues
-//! one job bound to the stage when that run still counts for the tree;
-//! application completes the stage from a passing run, or hands it back to a
-//! fresh session (`adjudication::hand_back_held_stage`).
+//! (`JobKind::VerdictComplete`): `NeedsAdjudication`, every dispute applied,
+//! sessionless or naming its kept waiting session. Submission refuses a stage
+//! the completion gates refuse, completes it from the stage's latest
+//! `loom stage complete` run when that run passed on its committed tree
+//! (`verdict_reuse`), and otherwise queues one job bound to the stage when
+//! that run still counts for the tree; application completes the stage from a
+//! passing run, or hands it back (`adjudication::hand_back_held_stage`:
+//! resumes the kept session, or queues a fresh one when sessionless).
 //!
-//! No session owns the job, so nothing here loads, retires or checkpoints
-//! one: the receipt of a completion is `stage.completed_commit` and the job's
-//! `applied` marker.
+//! The job itself is bound to the stage (`STAGE_BOUND_SESSION`), so nothing
+//! here retires or checkpoints a session: the receipt of a completion is
+//! `stage.completed_commit` and the job's `applied` marker.
 
 use std::path::Path;
 
@@ -44,8 +45,8 @@ const ON_HOLD: &str = "it is on hold, so loom does not run its completion";
 /// What submitting a held stage's completion did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum VerdictStart {
-    /// The stage is not verdict-held (a reset, a new dispute, a session):
-    /// nothing was queued, and no hand-back is owed.
+    /// The stage is not verdict-held (a reset, a new dispute): nothing was
+    /// queued, and no hand-back is owed.
     NotHeld,
     /// The stage's verdict completion job, not yet finished or applied.
     Waiting(String),
@@ -55,15 +56,15 @@ pub(crate) enum VerdictStart {
     /// `loom stage complete` run, which passed there; nothing was queued.
     Reused { job: String, commit: String },
     /// The completion gates refuse the stage, so no run could complete it;
-    /// nothing was queued, and the refusal is the fresh session's failure.
+    /// nothing was queued, and the refusal is the hand-back failure.
     GatesRefused(String),
-    /// Why the stage needs a fresh session instead; nothing was queued.
+    /// Why the stage must be handed back instead; nothing was queued.
     Ineligible(String),
 }
 
 /// Queue the completion run of the verdict-held `stage` at its committed
 /// HEAD, unless it is not verdict-held, a job already decides it, or the
-/// stage cannot be completed without a session (`Ineligible`), as when the
+/// stage cannot be completed by the daemon (`Ineligible`), as when the
 /// operator holds it. A deciding job is waited for even under the operator's
 /// hold: its child still runs in the worktree, so the stage goes back only
 /// once the job's application is recorded.
@@ -180,7 +181,8 @@ fn submit_at(
         Submission::Queued(job) | Submission::Joined(job) => VerdictStart::Submitted(job.id),
         Submission::Waiting { pending, .. } => VerdictStart::Submitted(pending.id),
         Submission::Superseded { queued, .. } => VerdictStart::Submitted(queued.id),
-        // A refusal is deterministic: a fresh session beats retrying it every tick.
+        // A refusal is deterministic: handing the stage back to a session beats
+        // retrying it every tick.
         Submission::Refused(reason) => VerdictStart::Ineligible(reason),
     })
 }
@@ -194,7 +196,7 @@ pub(crate) fn latest_completion_head(work_dir: &Path, stage_id: &str) -> Result<
 }
 
 /// Apply the finished verdict completion `record`: complete the held stage
-/// from a passing run, or hand it back to a fresh session.
+/// from a passing run, or hand it back.
 pub(super) fn apply_verdict_completion(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
     let stage = load_stage(&record.stage_id, work_dir)?;
     if stage.status == StageStatus::Completed {
@@ -212,7 +214,9 @@ pub(super) fn apply_verdict_completion(work_dir: &Path, record: &JobRecord) -> R
     match record.state {
         JobState::Passed => apply_passed(work_dir, record),
         JobState::Failed => hand_back(work_dir, record, failure_lines(work_dir, record)?),
-        JobState::Cancelled | JobState::Interrupted => hand_back(work_dir, record, Vec::new()),
+        JobState::Cancelled | JobState::Interrupted => {
+            hand_back(work_dir, record, stopped_run_feedback(&stage, record))
+        }
         JobState::Queued | JobState::Running => {
             Ok(Applied::Ignored("the job has not finished".to_string()))
         }
@@ -220,9 +224,9 @@ pub(super) fn apply_verdict_completion(work_dir: &Path, record: &JobRecord) -> R
 }
 
 /// Why `record` no longer decides `stage`, if it does not: the stage left its
-/// verdict hold (a dispute filed meanwhile, a reset, a session, the
-/// operator's hold, which the next sweep hands back), or another unfinished
-/// job is the stage's current one.
+/// verdict hold (a dispute filed meanwhile, a reset, the operator's hold,
+/// which the next sweep hands back), or another unfinished job is the stage's
+/// current one.
 fn not_deciding(work_dir: &Path, stage: &Stage, record: &JobRecord) -> Result<Option<String>> {
     if !is_held_for_completion(work_dir, stage) {
         return Ok(Some(NOT_HELD.to_string()));
@@ -299,7 +303,8 @@ fn bind_and_complete_held(
     stage.complete_from_verdict()
 }
 
-/// Re-queue the held stage, appending `failures` to its feedback.
+/// Hand the held stage back (resuming its kept session, or re-queueing when
+/// sessionless), appending `failures` to its feedback.
 fn hand_back(work_dir: &Path, record: &JobRecord, failures: Vec<String>) -> Result<Applied> {
     if !hand_back_held_stage(work_dir, &record.stage_id, &failures)? {
         return Ok(Applied::Ignored(NOT_HELD.to_string()));
@@ -309,6 +314,24 @@ fn hand_back(work_dir: &Path, record: &JobRecord, failures: Vec<String>) -> Resu
         |failure| bound_failure(failure),
     );
     Ok(Applied::HandedBack(reason))
+}
+
+/// Feedback for a stopped (`Cancelled` or `Interrupted`) completion run: one
+/// line telling the kept session to run `loom stage complete` again, or empty
+/// when the stage is sessionless.
+fn stopped_run_feedback(stage: &Stage, record: &JobRecord) -> Vec<String> {
+    if stage.session.is_none() {
+        return Vec::new();
+    }
+    let state = match record.state {
+        JobState::Cancelled => "cancelled",
+        JobState::Interrupted => "interrupted",
+        _ => return Vec::new(),
+    };
+    vec![format!(
+        "the daemon's completion run was {state}; run `loom stage complete {}` again",
+        stage.id
+    )]
 }
 
 /// One entry per failed check of the run (the result's, else the progress it

@@ -10,6 +10,7 @@ pub(crate) mod contracts;
 mod dispute_criteria;
 mod dispute_kinds;
 mod dispute_next_step;
+mod dispute_refile;
 mod dispute_transport;
 mod human_review;
 mod integrity_status;
@@ -44,6 +45,8 @@ mod native_gate_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod verdict_filing_contract_tests;
+#[cfg(test)]
 mod verdict_wait_contract_tests;
 
 // Re-export public API
@@ -66,4 +69,4 @@ pub(crate) use review_status::stage_worktree_and_target;
 pub use skip_retry::{retry, skip};
 pub use state::{block, hold, release, reset, resume_from_waiting, waiting};
 pub use verdict_wait::verdict_wait;
-pub(crate) use verdict_wait::MAX_VERDICT_WAIT_SECS;
+pub(crate) use verdict_wait::{has_filing_in_flight, MAX_VERDICT_WAIT_SECS};

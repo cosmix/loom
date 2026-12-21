@@ -1,21 +1,25 @@
-//! Which verdicts hold a stage for the daemon's completion run when siblings
-//! are in play, and how `hand_back_held_stage` re-queues a held stage, each
-//! driven from the files the daemon reads.
+//! Which verdicts hold a stage for the daemon's completion run, and how
+//! `hand_back_held_stage` resumes its waiting session or re-queues it.
 
+use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::contract_verdict_fixtures::{contract_kind, rulings_verdict};
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
-use super::{feedback, hand_back_held_stage, is_held_for_completion, AdjudicatorRegistry};
+use super::{
+    feedback, hand_back_held_stage, is_held_for_completion, is_verdict_held, AdjudicatorRegistry,
+};
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
-    Citation, ContractRulingKind, DisputeKind, DisputeVerdict, FindingSnapshot, PlanPatch,
+    applied_marker, dispute_dir, Citation, ContractRulingKind, DisputeKind, DisputeVerdict,
+    FindingSnapshot, PlanPatch, CLOSED_MARKER,
 };
 use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat, write_heartbeat, Heartbeat};
 use crate::testrun::TestTarget;
 use crate::verify::impact_tests::selection_digest;
 
@@ -203,6 +207,104 @@ fn hand_back_requeues_a_held_stage_and_lists_its_failures_after_the_notice() {
     assert!(
         section.contains("\n- criterion 1 failed\n- wiring failed\n"),
         "{section}"
+    );
+}
+
+#[test]
+fn hand_back_resumes_the_session_a_held_stage_names() {
+    let tmp = work_dir();
+    let work = tmp.path();
+    let stage = Stage {
+        session: Some("session-1".to_string()),
+        ..make_stage("s1")
+    };
+    verdict_held(work, &stage);
+    let notice = feedback::read_feedback(work, "s1").unwrap().unwrap();
+    let mut heartbeat = Heartbeat::new("s1".to_string(), "session-1".to_string());
+    heartbeat.timestamp -= TimeDelta::seconds(540);
+    heartbeat.progress_at = Some(heartbeat.timestamp);
+    write_heartbeat(work, &heartbeat).unwrap();
+    let failures = [
+        "criterion 1 failed".to_string(),
+        "wiring failed".to_string(),
+    ];
+
+    let called_at = Utc::now();
+    assert!(hand_back_held_stage(work, "s1", &failures).unwrap());
+
+    let saved = load_stage("s1", work).unwrap();
+    assert_eq!(saved.status, StageStatus::Executing);
+    assert_eq!(saved.session, stage.session);
+    let content = feedback::read_feedback(work, "s1").unwrap().unwrap();
+    let section = content
+        .strip_prefix(notice.as_str())
+        .expect("the verdict notice stays first");
+    assert!(section.contains("\n- criterion 1 failed\n- wiring failed\n"));
+    let refreshed = read_heartbeat(&heartbeat_path(work, "s1")).unwrap();
+    assert_eq!(refreshed.session_id, "session-1");
+    assert!(refreshed.timestamp >= called_at);
+    assert_eq!(refreshed.progress_at, Some(refreshed.timestamp));
+}
+
+#[test]
+fn hand_back_leaves_an_operator_held_stage_with_a_session_alone() {
+    let tmp = work_dir();
+    let work = tmp.path();
+    let stage = Stage {
+        session: Some("session-1".to_string()),
+        held: true,
+        ..make_stage("s1")
+    };
+    let saved = verdict_held(work, &stage);
+    assert!(is_verdict_held(work, &saved));
+    let before = stage_files(work);
+    let notice = feedback::read_feedback(work, "s1").unwrap();
+
+    assert!(!hand_back_held_stage(work, "s1", &["failed".to_string()]).unwrap());
+
+    assert_eq!(stage_files(work), before);
+    assert_eq!(feedback::read_feedback(work, "s1").unwrap(), notice);
+}
+
+fn stage_with_newer_closed_dispute(work: &Path) -> Stage {
+    let mut stage = Stage {
+        session: Some("session-1".to_string()),
+        ..make_stage("s1")
+    };
+    stage
+        .tally
+        .request_receipts
+        .insert("dispute-published:1".to_string(), 1);
+    stage
+        .tally
+        .request_receipts
+        .insert("dispute-published:2".to_string(), 2);
+    let saved = verdict_held(work, &stage);
+    write_request(work, "s1", 2, integrity());
+    let dir = dispute_dir(&work.join("disputes"), "s1", 2);
+    std::fs::write(dir.join(CLOSED_MARKER), "").unwrap();
+    saved
+}
+
+#[test]
+fn a_session_on_a_stage_whose_newest_dispute_was_closed_unjudged_is_not_verdict_held() {
+    let tmp = work_dir();
+    let stage = stage_with_newer_closed_dispute(tmp.path());
+
+    assert!(!is_verdict_held(tmp.path(), &stage));
+}
+
+#[test]
+fn a_session_on_a_stage_whose_newest_dispute_carries_its_applied_marker_is_verdict_held() {
+    let tmp = work_dir();
+    let work = tmp.path();
+    let stage = stage_with_newer_closed_dispute(work);
+    std::fs::write(applied_marker(&work.join("disputes"), "s1", 2), "").unwrap();
+
+    assert!(is_verdict_held(work, &stage));
+    assert_eq!(
+        load_stage("s1", work).unwrap().session.as_deref(),
+        Some("session-1")
     );
 }
 

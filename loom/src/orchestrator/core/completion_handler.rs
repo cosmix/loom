@@ -6,8 +6,8 @@
 use anyhow::Result;
 use chrono::Utc;
 
-use crate::fs::session_files::mark_session_terminal_reason;
-use crate::models::session::{SessionExitReason, SessionStatus};
+use crate::fs::session_files::{load_session_exact, mark_session_terminal_reason};
+use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::orchestrator::signals::remove_signal;
 
 use super::Orchestrator;
@@ -76,8 +76,11 @@ impl Orchestrator {
     }
 
     fn retire_completed_stage_session(&mut self, stage_id: &str) {
-        let active_session = self.active_sessions.remove(stage_id);
-        if let Some(session) = active_session {
+        let session = self
+            .active_sessions
+            .remove(stage_id)
+            .or_else(|| self.untracked_completed_stage_session(stage_id));
+        if let Some(session) = session {
             if let Err(e) = remove_signal(&session.id, &self.config.work_dir) {
                 tracing::warn!(
                     stage_id = %stage_id,
@@ -94,6 +97,41 @@ impl Orchestrator {
                     "Failed to kill session during completion; the agent process may \
                      still be running. Continuing with merge."
                 );
+            }
+        }
+    }
+
+    fn untracked_completed_stage_session(&self, stage_id: &str) -> Option<Session> {
+        let stage = match self.load_stage(stage_id) {
+            Ok(stage) => stage,
+            Err(error) => {
+                tracing::warn!(
+                    stage_id = %stage_id,
+                    %error,
+                    "Failed to load completed stage while retiring session; continuing with merge"
+                );
+                return None;
+            }
+        };
+        let session_id = stage.session?;
+        match load_session_exact(&self.config.work_dir, &session_id) {
+            Ok(Some(session))
+                if matches!(
+                    session.session_type,
+                    SessionType::Stage | SessionType::Knowledge
+                ) =>
+            {
+                Some(session)
+            }
+            Ok(_) => None,
+            Err(error) => {
+                tracing::warn!(
+                    stage_id = %stage_id,
+                    session_id = %session_id,
+                    %error,
+                    "Failed to load untracked completed stage session; continuing with merge"
+                );
+                None
             }
         }
     }
@@ -119,6 +157,10 @@ impl Orchestrator {
 #[cfg(test)]
 #[path = "knowledge_completion_tests.rs"]
 mod knowledge_completion_tests;
+
+#[cfg(test)]
+#[path = "completion_retire_tests.rs"]
+mod retire_tests;
 
 #[cfg(test)]
 mod terminal_reason_tests {

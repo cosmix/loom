@@ -142,7 +142,10 @@ fn record_outcome(
                 None => None,
             };
             let model = session.and_then(|s| s.launch_model).unwrap_or_else(|| {
-                resolve_adjudication_model_effort(work_dir, kind.adjudication_slot()).0
+                let fallback_slot = super::read_request(work_dir, stage_id, dispute_id)
+                    .map(|request| super::slot::slot_for(work_dir, &request))
+                    .unwrap_or_else(|_| kind.adjudication_slot());
+                resolve_adjudication_model_effort(work_dir, fallback_slot).0
             });
             persist_verdict(
                 work_dir, stage_id, dispute_id, &v, &model, attempt, session_id,

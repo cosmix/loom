@@ -3,7 +3,7 @@
 //! A session alive, recorded on the stage and holding the verdict-wait lease
 //! continues with its verdict; any other live session is still retired, a
 //! sibling dispute still unanswered holds the stage in adjudication, and a
-//! verdict that lets the daemon finish the stage itself retires the kept one.
+//! verdict that lets the daemon finish the stage itself keeps the one that waits.
 //! The kill is observed through a real stand-in process, as
 //! `verdict_retirement_tests.rs` does.
 
@@ -225,7 +225,7 @@ fn an_unanswered_sibling_keeps_the_stage_in_adjudication() {
 }
 
 #[test]
-fn a_held_verdict_retires_the_kept_session() {
+fn a_held_verdict_keeps_the_waiting_session() {
     require_orphan_signals!();
     let temp = handoff_work_dir();
     let work = temp.path().join(".loom").join("work");
@@ -237,11 +237,14 @@ fn a_held_verdict_retires_the_kept_session() {
 
     assert_applied(&work, 1);
     assert!(
-        !crate::process::is_process_alive(stand_in.pid()),
-        "no session may run beside the daemon's own completion of the stage"
+        crate::process::is_process_alive(stand_in.pid()),
+        "the daemon's completion must keep the session that waited"
     );
     let stage = load_stage("test-stage", &work).unwrap();
-    assert_eq!(stage.session, None);
-    assert_ne!(stage.status, StageStatus::Executing);
+    assert_eq!(stage.session.as_deref(), Some(session.id.as_str()));
+    assert!(matches!(
+        stage.status,
+        StageStatus::NeedsAdjudication | StageStatus::Executing
+    ));
     drop(lease);
 }

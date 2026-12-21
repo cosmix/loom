@@ -48,6 +48,7 @@ pub mod record;
 mod requeue;
 mod scan;
 pub mod session;
+pub(crate) mod slot;
 pub mod verdict;
 mod verdict_contract;
 mod verdict_freeze_refusal;
@@ -75,6 +76,8 @@ mod narrowing_contract_tests;
 mod notice_contract_tests;
 #[cfg(test)]
 mod reachable_verdict_contract_tests;
+#[cfg(test)]
+mod slot_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

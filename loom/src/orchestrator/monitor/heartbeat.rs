@@ -25,6 +25,31 @@ pub use super::heartbeat_store::{
     remove_heartbeat, stage_context_tokens, write_heartbeat,
 };
 
+/// Record progress at a verdict resume so the watchdog measures silence
+/// from the resume. Preserve the existing heartbeat details for that session.
+pub fn refresh_for_resume(
+    work_dir: &Path,
+    stage_id: &str,
+    session_id: &str,
+    activity: &str,
+) -> anyhow::Result<()> {
+    use super::heartbeat_store::{heartbeat_path, read_heartbeat, write_heartbeat};
+
+    let now = Utc::now();
+    let heartbeat = match read_heartbeat(&heartbeat_path(work_dir, stage_id)) {
+        Ok(mut heartbeat) if heartbeat.session_id == session_id => {
+            heartbeat.timestamp = now;
+            heartbeat.progress_at = Some(now);
+            heartbeat.activity_kind = Some(ActivityKind::Progress);
+            heartbeat
+        }
+        _ => Heartbeat::new(stage_id.to_string(), session_id.to_string())
+            .with_activity(activity.to_string()),
+    };
+    write_heartbeat(work_dir, &heartbeat)?;
+    Ok(())
+}
+
 /// Default timeout for considering a session hung (5 minutes)
 pub use crate::models::stage::DEFAULT_HUNG_TIMEOUT_SECS;
 

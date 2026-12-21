@@ -159,3 +159,40 @@ fn the_trial_line_names_every_held_contract_and_is_absent_when_none() {
     assert!(line.ends_with("--contract a1 --contract a3"), "{line}");
     assert_eq!(filing_line(&[]), None);
 }
+
+#[test]
+fn expansion_adds_every_contract_the_replaced_file_holds() {
+    let pairs = [
+        held("a1", "tests/a.rs"),
+        held("a2", "tests/a.rs"),
+        held("b1", "tests/b.rs"),
+    ];
+    let record = record(pairs.iter().map(|p| p.0.clone()).collect());
+    let specs: Vec<_> = pairs.iter().map(|p| p.1.clone()).collect();
+    assert_eq!(
+        expand_contract_ids(Some(&record), &specs, &["a2".into()], &["tests/a.rs"]),
+        ["a2", "a1"]
+    );
+}
+
+#[test]
+fn expansion_without_files_is_the_named_list() {
+    assert_eq!(
+        expand_contract_ids(None, &[], &["z".into(), "z".into()], &[]),
+        ["z", "z"]
+    );
+}
+
+#[test]
+fn expansion_keeps_a_named_id_the_stage_no_longer_lists() {
+    let (entry, spec) = held("a", "tests/a.rs");
+    assert_eq!(
+        expand_contract_ids(
+            Some(&record(vec![entry])),
+            &[spec],
+            &["gone".into()],
+            &["tests/a.rs"]
+        ),
+        ["gone", "a"]
+    );
+}

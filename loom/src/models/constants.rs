@@ -99,3 +99,8 @@ pub const DAEMON_BACKSTOP_WINDOW_FRACTION: f32 = 0.95;
 /// When a session hasn't sent a heartbeat for this duration,
 /// it is considered stale (possibly hung).
 pub const STALENESS_THRESHOLD_SECS: u64 = 300; // 5 minutes
+
+/// The longest one `loom stage verdict --wait` call waits. A session's shell
+/// tool ends a command at 600 s, and a killed command skips the deadline
+/// handshake. The orchestrator derives its kept-session grace from it.
+pub const MAX_VERDICT_WAIT_SECS: u64 = 540;

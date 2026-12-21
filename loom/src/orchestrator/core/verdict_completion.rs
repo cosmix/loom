@@ -1,17 +1,15 @@
 //! The sweep that ends every verdict pass: a stage the verdict left held
-//! (`NeedsAdjudication`, no session, every dispute applied) is completed from
-//! its latest `loom stage complete` run when that run passed on its committed
-//! tree, else gets the daemon's completion run there, or goes back to a fresh
-//! session when the completion gates refuse it or no run can decide it.
+//! is completed from its latest `loom stage complete` run when that run
+//! passed on its committed tree, or gets the daemon's completion run there.
+//! If the completion cannot start, the waiting session resumes with the cause
+//! in its feedback. A sessionless stage goes back to the queue.
 //!
 //! It reads the stage files, never `self.graph`: the graph's statuses were
 //! synced earlier in the tick, before this pass applied the verdicts.
 //!
-//! Before that, a stage in `NeedsAdjudication` with every dispute applied,
-//! its newest published one by a verdict, that still names a session (a crash
-//! between a held verdict's transaction and the retirement of the session that
-//! waited for it, or a retirement that left survivors) has its agents retired
-//! under the dispute lock, which is taken and dropped inside that step.
+//! A named session stays while it waits on the verdict completion. The sweep
+//! retires it under the dispute lock if it stops waiting, dies, or the operator
+//! holds the stage. An unconfirmed retirement is retried on the next sweep.
 //!
 //! Lock order, per stage: the admission lock, then the dispute lock and the
 //! stage file (a hand-back or a completion from the stored run) or the
@@ -32,12 +30,8 @@ use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
 use crate::fs::stage_admission;
 use crate::fs::stage_store::{list_all_stages, load_stage};
 use crate::host_verify::verdict_complete::{submit_verdict_completion, VerdictStart};
-use crate::models::dispute::applied_marker;
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::adjudication::{
-    dispute_ids, hand_back_held_stage, is_verdict_held, unapplied_dispute_count,
-};
-use crate::stage_service::dispute_is_orphaned;
+use crate::orchestrator::adjudication::{hand_back_held_stage, is_verdict_held};
 use crate::verify::contracts::refusal::run_output_line;
 
 use super::{clear_status_line, Orchestrator};
@@ -57,33 +51,34 @@ impl Orchestrator {
             }
         };
         for stage in stages {
-            let stage = if is_settled_with_session(&work_dir, &stage) {
-                self.retire_left_session(&work_dir, &stage.id);
-                match load_stage(&stage.id, &work_dir) {
-                    Ok(reloaded) => reloaded,
-                    Err(_) => continue,
-                }
-            } else {
-                stage
-            };
-            // Checked again under the lock; a stage with an open dispute, a
-            // session or another status takes no lock at all.
-            if is_verdict_held(&work_dir, &stage) {
-                start_verdict_completion(&work_dir, &stage.id);
+            if !is_verdict_held(&work_dir, &stage) {
+                continue;
             }
+            if stage.session.is_some()
+                && !self.kept_session_waits(&stage, Utc::now())
+                && !self.retire_left_session(&work_dir, &stage.id)
+            {
+                continue;
+            }
+            start_verdict_completion(&work_dir, &stage.id);
         }
     }
 
-    /// Retire the session left on a settled stage, re-checked under the
-    /// stage's dispute lock, which drops before this returns.
-    fn retire_left_session(&mut self, work_dir: &Path, stage_id: &str) {
+    /// Recheck the need to retire under the dispute lock. Defer completion
+    /// and hand-back if retirement is needed and the session may still be alive.
+    fn retire_left_session(&mut self, work_dir: &Path, stage_id: &str) -> bool {
         let disputes = work_dir.join("disputes").join(stage_id);
         let Ok(_claim) = lock_stage_dispute_dir_for_daemon(&disputes) else {
-            return;
+            return false;
         };
-        match load_stage(stage_id, work_dir) {
-            Ok(stage) if is_settled_with_session(work_dir, &stage) => {}
-            _ => return,
+        let Ok(stage) = load_stage(stage_id, work_dir) else {
+            return false;
+        };
+        if !is_verdict_held(work_dir, &stage)
+            || stage.session.is_none()
+            || self.kept_session_waits(&stage, Utc::now())
+        {
+            return true;
         }
         let survivors = match self.retire_disputing_agents(stage_id) {
             Ok(survivors) => survivors,
@@ -91,7 +86,7 @@ impl Orchestrator {
                 tracing::warn!(target: "loom::adjudication", stage = %stage_id,
                     error = %format!("{error:#}"),
                     "could not retire the session left on a settled stage; retrying next tick");
-                return;
+                return false;
             }
         };
         if !survivors.is_empty() {
@@ -99,22 +94,8 @@ impl Orchestrator {
                 survivors = %survivors.join(", "),
                 "sessions survived retirement on a settled stage; retrying next tick");
         }
+        survivors.is_empty()
     }
-}
-
-/// `NeedsAdjudication` with every dispute applied, the newest published one by
-/// a verdict (not closed unjudged by a reset), still naming a session. A newer
-/// request no filing published is never judged, so it does not count.
-fn is_settled_with_session(work_dir: &Path, stage: &Stage) -> bool {
-    let disputes = work_dir.join("disputes");
-    stage.status == StageStatus::NeedsAdjudication
-        && stage.session.is_some()
-        && unapplied_dispute_count(work_dir, stage) == 0
-        && dispute_ids(&disputes.join(&stage.id))
-            .into_iter()
-            .filter(|id| !dispute_is_orphaned(stage, *id))
-            .max()
-            .is_some_and(|newest| applied_marker(&disputes, &stage.id, newest).exists())
 }
 
 /// Submit the held stage's completion run or complete it from the run that
@@ -134,16 +115,10 @@ fn start_verdict_completion(work_dir: &Path, stage_id: &str) {
     let Some((reason, failures)) = hand_back_cause(stage_id, started) else {
         return;
     };
-    let release = if stage.held {
-        " once it is released"
-    } else {
-        ""
-    };
-    let message = format!("{reason}; a fresh session starts with the verdict{release}");
-    hand_back(work_dir, stage_id, &failures, &message);
+    hand_back(work_dir, stage_id, &failures, &reason);
 }
 
-/// Why the stage goes back to a fresh session and the failures its feedback
+/// Why the stage is handed back and the failures its feedback
 /// lists, or `None` once the submission settled it (a job decides it, or it
 /// completed) or it is no longer held.
 fn hand_back_cause(stage_id: &str, started: Result<VerdictStart>) -> Option<(String, Vec<String>)> {
@@ -174,7 +149,7 @@ fn hand_back_cause(stage_id: &str, started: Result<VerdictStart>) -> Option<(Str
             let first = refusal.lines().next().unwrap_or_default().to_string();
             Some((first, vec![refusal]))
         }
-        Ok(VerdictStart::Ineligible(reason)) => Some((reason, Vec::new())),
+        Ok(VerdictStart::Ineligible(reason)) => Some((reason.clone(), vec![reason])),
         Err(error) => {
             let line = run_output_line(&format!("{error:#}"));
             Some((line.clone(), vec![line]))
@@ -191,20 +166,34 @@ fn admitted_stage(work_dir: &Path, stage_id: &str) -> Result<(OwnedFd, Stage)> {
     Ok((admission, load_stage(stage_id, work_dir)?))
 }
 
-/// Re-queue the held stage for a fresh session and tell the operator
-/// `message`. A failure is logged; the next tick's sweep tries again.
-fn hand_back(work_dir: &Path, stage_id: &str, failures: &[String], message: &str) {
+/// Hand the stage back and report which session will take it. A failed
+/// hand-back is logged for the next sweep to retry.
+fn hand_back(work_dir: &Path, stage_id: &str, failures: &[String], reason: &str) {
     match hand_back_held_stage(work_dir, stage_id, failures) {
         Ok(true) => {
+            let message = match load_stage(stage_id, work_dir) {
+                Ok(stage) if stage.status == StageStatus::Executing => {
+                    "the session that waited resumes with the verdict"
+                }
+                Ok(stage) if stage.held => {
+                    "a fresh session starts with the verdict once it is released"
+                }
+                Ok(_) => "a fresh session starts with the verdict",
+                Err(error) => {
+                    tracing::warn!(target: "loom::adjudication", stage = %stage_id, %error,
+                        "could not reload the stage after handing back its verdict");
+                    return;
+                }
+            };
             clear_status_line();
-            eprintln!("Stage '{stage_id}': {message}");
+            eprintln!("Stage '{stage_id}': {reason}; {message}");
         }
         Ok(false) => {}
         Err(error) => tracing::warn!(target: "loom::adjudication", stage = %stage_id,
             error = %format!("{error:#}"),
-            "could not hand the verdict-held stage to a fresh session; retrying next tick"),
+            "could not hand back the verdict-held stage; retrying next tick"),
     }
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

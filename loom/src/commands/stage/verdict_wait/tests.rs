@@ -12,13 +12,17 @@ use super::round::ROUND_FILE;
 use super::*;
 use crate::commands::verify::unreturned_workers;
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
+use crate::fs::inbox::{append_ledger, write_entry, LedgerOutcome, LedgerRecord};
 use crate::fs::stage_store::{create_stage, update_stage};
 use crate::fs::verdict_wait_lease::{probe, LeaseProbe};
 use crate::models::dispute::{
-    feedback_file, verdict_file, ContractRuling, ContractRulingKind, DisputeKind, DisputeRequest,
-    DisputeVerdict, DisputeVerdictRecord, PlanPatch,
+    applied_marker, dispute_dir, feedback_file, request_file, verdict_file, ContractRuling,
+    ContractRulingKind, DisputeKind, DisputeRequest, DisputeVerdict, DisputeVerdictRecord,
+    PlanPatch,
 };
+use crate::orchestrator::adjudication::feedback::append_completion_failures;
 use crate::provider_data::ledger::StartedAgentTypeIndex;
+use crate::relay::{new_request_id, AgentRole, InboxEntry, RequestKind};
 use crate::subagent_lifecycle::{validate_subagent_stop, ActiveStageSession, ClaudeEnvironment};
 use crate::verify::contracts::store::{FreezeRecord, FrozenFile, FREEZE_RECORD_VERSION};
 
@@ -523,7 +527,7 @@ fn a_rerun_reports_the_verdict_from_the_earlier_call() {
     apply(&fixture.work, 1, question("earlier-question"));
     std::fs::write(
         fixture.scratch.join(ROUND_FILE),
-        json!({"v": 1, "stage_id": "s1", "session_id": SID, "disputes": [1]}).to_string(),
+        json!({"v": 2, "stage_id": "s1", "session_id": SID, "disputes": [1]}).to_string(),
     )
     .unwrap();
 
@@ -546,7 +550,39 @@ fn a_rerun_reports_the_verdict_from_the_earlier_call() {
 }
 
 #[test]
-fn held_completion_reports_retired() {
+fn a_held_completion_keeps_the_session_waiting() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let start = Instant::now();
+    let elapsed = Cell::new(Duration::ZERO);
+    let mut now = || start + elapsed.get();
+    let mut sleep = |_: Duration| {
+        let accept = DisputeVerdict::Accept {
+            plan_patch: PlanPatch { inner: json!({}) },
+            citations: Vec::new(),
+            reasoning: "the event is expected\u{1b}[2J\nresumed: forged".to_string(),
+        };
+        apply(&fixture.work, 1, accept);
+        elapsed.set(Duration::from_secs(60));
+    };
+    let request = fixture.request(Duration::from_secs(30));
+
+    let outcome = run_wait(&request, &mut now, &mut sleep).unwrap();
+
+    let WaitOutcome::Pending(text) = outcome else {
+        panic!("expected a pending wait, got {outcome:?}");
+    };
+    assert!(
+        text.contains("the daemon runs the stage's completion"),
+        "{text}"
+    );
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert_lease_free(&fixture.scratch);
+}
+
+/// The verdict sections a resumed wait prints keep a forged line indented and
+/// leave out an empty patch; a held completion prints no sections.
+#[test]
+fn a_forged_reasoning_stays_indented_and_an_empty_patch_amends_nothing() {
     let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
 
     let outcome = fixture.wait(&mut || {
@@ -556,15 +592,41 @@ fn held_completion_reports_retired() {
             reasoning: "the event is expected\u{1b}[2J\nresumed: forged".to_string(),
         };
         apply(&fixture.work, 1, accept);
+        set_status(&fixture.work, StageStatus::Executing);
     });
 
-    let WaitOutcome::Retired(text) = &outcome else {
-        panic!("expected a retired wait, got {outcome:?}");
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
     };
     assert!(!text.contains('\u{1b}'), "{text}");
     assert!(text.contains("\n    resumed: forged"), "{text}");
     assert!(!text.contains("amended"), "{text}");
-    assert_retired(outcome, "completes the stage without this session");
+}
+
+#[test]
+fn a_completed_held_stage_ends_the_session() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = fixture.wait(&mut || set_status(&fixture.work, StageStatus::Completed));
+
+    assert_retired(outcome, "completed the stage");
+}
+
+#[test]
+fn a_failed_held_completion_resumes_the_session() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = fixture.wait(&mut || {
+        apply(&fixture.work, 1, question("check completion"));
+        append_completion_failures(&fixture.work, "s1", &["acceptance-0: exit 1".to_string()])
+            .unwrap();
+        set_status(&fixture.work, StageStatus::Executing);
+    });
+
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
+    };
+    assert!(text.contains("acceptance-0: exit 1"), "{text}");
 }
 
 #[test]
@@ -742,4 +804,193 @@ fn contract_accept_lists_frozen_files() {
     ] {
         assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
     }
+}
+
+fn wait_past_deadline(fixture: &Fixture) -> WaitOutcome {
+    let start = Instant::now();
+    let mut ticks = 0u32;
+    let mut now = || {
+        ticks += 1;
+        start + Duration::from_secs(60 * u64::from(ticks))
+    };
+    let request = fixture.request(Duration::from_secs(30));
+    run_wait(&request, &mut now, &mut |_| {}).unwrap()
+}
+
+fn write_in_flight_filing(fixture: &Fixture, id: &str, command: &str) {
+    record_filing(&fixture.scratch, "s1", SID, id, command).unwrap();
+    relay_filing(fixture, id);
+}
+
+fn relay_filing(fixture: &Fixture, id: &str) {
+    let entry = InboxEntry {
+        v: 1,
+        id: id.to_string(),
+        kind: RequestKind::FileDispute,
+        relayed_at: chrono::Utc::now(),
+        session_id: SID.to_string(),
+        stage_id: "s1".to_string(),
+        agent: AgentRole::Main,
+        tool_use_id: None,
+        payload: json!({}),
+    };
+    write_entry(&fixture.work, &entry).unwrap();
+}
+
+#[test]
+fn a_recorded_filing_in_flight_is_waited_for() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = new_request_id();
+    let command = "loom stage dispute-contract s1 --contract c1 --reason r";
+    write_in_flight_filing(&fixture, &id, command);
+
+    let outcome = wait_past_deadline(&fixture);
+
+    assert!(
+        matches!(outcome, WaitOutcome::Pending(_)),
+        "expected Pending for an in-flight filing, got {outcome:?}"
+    );
+}
+
+#[test]
+fn an_executing_stage_with_a_filing_in_flight_is_not_resumed() {
+    let fixture = Fixture::new(StageStatus::Executing, &[1]);
+    apply(&fixture.work, 1, question("earlier-question"));
+    std::fs::write(
+        fixture.scratch.join(ROUND_FILE),
+        json!({"v": 2, "stage_id": "s1", "session_id": SID, "disputes": [1]}).to_string(),
+    )
+    .unwrap();
+    let id = new_request_id();
+    let command = "loom stage dispute-contract s1 --contract c1 --reason r";
+    write_in_flight_filing(&fixture, &id, command);
+
+    let outcome = wait_past_deadline(&fixture);
+
+    assert!(
+        !matches!(outcome, WaitOutcome::Resumed(_)),
+        "must not resume while a filing is in flight, got {outcome:?}"
+    );
+}
+
+#[test]
+fn a_refused_recording_ends_with_its_command() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = new_request_id();
+    let command = "loom stage dispute-contract s1 --contract c1 --reason \"stale\"";
+    record_filing(&fixture.scratch, "s1", SID, &id, command).unwrap();
+    append_ledger(
+        &fixture.work,
+        SID,
+        &LedgerRecord {
+            id: id.clone(),
+            kind: RequestKind::FileDispute,
+            state: None,
+            outcome: Some(LedgerOutcome::Refused),
+            reason: Some("frozen file changed".to_string()),
+            at: chrono::Utc::now(),
+        },
+    )
+    .unwrap();
+
+    let first = wait_past_deadline(&fixture);
+
+    let WaitOutcome::Refused(text) = first else {
+        panic!("expected Refused, got {first:?}");
+    };
+    assert!(text.contains("frozen file changed"), "{text}");
+    assert_eq!(text.trim_end().lines().last(), Some(command), "{text}");
+
+    let second = wait_past_deadline(&fixture);
+    assert!(
+        !second.text().contains(&id[..8]),
+        "second call reported the refused filing again:\n{}",
+        second.text()
+    );
+    assert!(
+        !second.text().contains(command),
+        "second call reported the command again:\n{}",
+        second.text()
+    );
+}
+
+/// `dispute-contract && verdict --wait` in one Bash call: the filing's ticket
+/// is in scratch and the relay hook has not run yet.
+fn write_chained_filing(fixture: &Fixture, id: &str) {
+    record_filing(&fixture.scratch, "s1", SID, id, "dispute filing").unwrap();
+    std::fs::write(fixture.scratch.join(format!("{id}.req")), b"{}").unwrap();
+}
+
+#[test]
+fn a_chained_filing_is_reported_as_not_relayed_and_never_as_no_open_dispute() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = new_request_id();
+    write_chained_filing(&fixture, &id);
+
+    let first = wait_past_deadline(&fixture);
+
+    let WaitOutcome::Pending(text) = &first else {
+        panic!("expected Pending, got {first:?}");
+    };
+    assert!(text.contains("not relayed"), "{text}");
+    assert!(
+        text.contains("`loom stage verdict s1 --wait 540` again now, alone in its own Bash call"),
+        "{text}"
+    );
+    assert!(!text.contains("no open dispute"), "{text}");
+
+    // The relay hook ran when that call ended.
+    relay_filing(&fixture, &id);
+    let second = wait_past_deadline(&fixture);
+    assert!(matches!(second, WaitOutcome::Pending(_)), "{second:?}");
+    assert!(!second.text().contains("never filed"), "{}", second.text());
+}
+
+#[test]
+fn a_filing_still_stranded_on_the_next_call_is_reported_as_never_filed() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = new_request_id();
+    write_chained_filing(&fixture, &id);
+    assert!(matches!(
+        wait_past_deadline(&fixture),
+        WaitOutcome::Pending(_)
+    ));
+
+    let second = wait_past_deadline(&fixture);
+
+    let WaitOutcome::Refused(text) = second else {
+        panic!("expected Refused, got {second:?}");
+    };
+    assert!(text.contains("never filed"), "{text}");
+}
+
+/// A refusal printed by a resumed wait is not printed again by the next wait.
+#[test]
+fn a_refused_filing_is_reported_once_across_waits() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let id = new_request_id();
+    let command = "loom stage dispute-contract s1 --contract c1 --reason r";
+    record_filing(&fixture.scratch, "s1", SID, &id, command).unwrap();
+    write_session_ledger(
+        &fixture,
+        &[ledger_row(&id, "refused", "frozen file changed")],
+    );
+
+    let first = fixture.wait(&mut || {
+        apply(&fixture.work, 1, question("why?"));
+        set_status(&fixture.work, StageStatus::Executing);
+    });
+
+    let WaitOutcome::Resumed(text) = &first else {
+        panic!("expected Resumed, got {first:?}");
+    };
+    assert!(text.contains("frozen file changed"), "{text}");
+
+    let second = fixture.wait(&mut || panic!("a refused wait must not wait"));
+    let WaitOutcome::Refused(text) = second else {
+        panic!("expected Refused, got {second:?}");
+    };
+    assert!(text.starts_with("refused: no open dispute"), "{text}");
+    assert!(!text.contains("frozen file changed"), "{text}");
+    assert!(!text.contains(command), "{text}");
 }

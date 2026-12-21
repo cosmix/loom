@@ -3,28 +3,34 @@
 //! A session blocked in `loom stage verdict --wait` holds the verdict-wait
 //! lease in its scratch directory. At apply time, under the dispute claim,
 //! the daemon keeps such a session instead of retiring it: a verdict that
-//! re-queues the stage resumes it (`Stage::resume_from_verdict`), and every
-//! other outcome that leaves the stage settled retires it afterwards, still
-//! under the claim. See `apply_one_verdict` for the order.
+//! re-queues the stage resumes it (`Stage::resume_from_verdict`), and a
+//! verdict that holds for completion keeps it waiting. Escalation or an
+//! operator hold retires it under the claim. See `apply_one_verdict`.
 
-use chrono::Utc;
+use chrono::{DateTime, TimeDelta, Utc};
 
+use crate::fs::session_files::load_session_exact;
 use crate::fs::verdict_wait_lease::{self, LeaseProbe};
 use crate::git;
 use crate::handoff::find_continuation_handoff_name;
+use crate::models::constants::MAX_VERDICT_WAIT_SECS;
 use crate::models::session::{Session, SessionStatus, SessionType};
-use crate::models::stage::StageStatus;
+use crate::models::stage::{Stage, StageStatus};
 use crate::models::worktree::Worktree;
 use crate::orchestrator::adjudication::unapplied_dispute_count;
 use crate::orchestrator::busy::{self, BusyOp};
-use crate::orchestrator::monitor::heartbeat::ActivityKind;
-use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat, write_heartbeat, Heartbeat};
+use crate::orchestrator::monitor::heartbeat::refresh_for_resume;
+use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat};
 use crate::orchestrator::signals::{generate_signal_with_skills, SignalInputs};
 use crate::orchestrator::terminal::launch::session_scratch_dir;
 use crate::orchestrator::tick::Phase;
 
 use super::super::stage_executor::get_dependency_status;
 use super::super::{clear_status_line, Orchestrator};
+
+/// How long a kept session may go without holding the verdict-wait lease
+/// before the sweep retires it: one full wait call plus a model turn.
+const KEPT_WAIT_GRACE_SECS: i64 = MAX_VERDICT_WAIT_SECS as i64 + 120;
 
 impl Orchestrator {
     /// The stage's only retirable agent when it is a `SessionType::Stage` session, `Running`,
@@ -42,14 +48,7 @@ impl Orchestrator {
             return None;
         }
         let session = agents.pop()?;
-        if session.id != named
-            || session.session_type != SessionType::Stage
-            || session.status != SessionStatus::Running
-        {
-            return None;
-        }
-        // One probe: an error is doubt, and doubt means today's retirement.
-        if !self.backend.is_session_alive(&session).unwrap_or(false) {
+        if session.id != named || !self.is_running_stage_session(&session) {
             return None;
         }
         let scratch = session_scratch_dir(&self.config.work_dir, &session.id).ok()?;
@@ -57,12 +56,52 @@ impl Orchestrator {
             .then_some(session)
     }
 
-    /// After an apply attempt with a kept session, still under the dispute claim. Reloads the
-    /// stage: `Executing` naming the session -> refresh its heartbeat and return it;
-    /// `NeedsAdjudication` with `unapplied_dispute_count == 0`, `NeedsHumanReview`, or
-    /// `Queued` (a hold written after the probe), naming it ->
-    /// `retire_stage_agents(stage_id, <that status>)`, reporting survivors as
-    /// `retire_agents_for_verdict` does; otherwise nothing.
+    fn is_running_stage_session(&self, session: &Session) -> bool {
+        session.session_type == SessionType::Stage
+            && session.status == SessionStatus::Running
+            && matches!(self.backend.is_session_alive(session), Ok(true))
+    }
+
+    /// The named, live stage session still waits if its lease is held or it
+    /// has a recent heartbeat between wait calls. An operator hold or any
+    /// error makes the session eligible for retirement.
+    pub(in crate::orchestrator::core) fn kept_session_waits(
+        &self,
+        stage: &Stage,
+        now: DateTime<Utc>,
+    ) -> bool {
+        let Some(session_id) = stage.session.as_deref().filter(|_| !stage.held) else {
+            return false;
+        };
+        let work_dir = &self.config.work_dir;
+        let Ok(Some(session)) = load_session_exact(work_dir, session_id) else {
+            return false;
+        };
+        if session.stage_id.as_deref() != Some(stage.id.as_str())
+            || !self.is_running_stage_session(&session)
+        {
+            return false;
+        }
+        let Ok(scratch) = session_scratch_dir(work_dir, session_id) else {
+            return false;
+        };
+        match verdict_wait_lease::probe(&scratch, &stage.id, session_id) {
+            LeaseProbe::Held => true,
+            LeaseProbe::Free => {
+                read_heartbeat(&heartbeat_path(work_dir, &stage.id)).is_ok_and(|heartbeat| {
+                    heartbeat.session_id == session_id
+                        && now.signed_duration_since(heartbeat.timestamp)
+                            < TimeDelta::seconds(KEPT_WAIT_GRACE_SECS)
+                })
+            }
+            LeaseProbe::Foreign | LeaseProbe::Unreadable => false,
+        }
+    }
+
+    /// Reload the stage under the dispute claim. Refresh the named session's
+    /// heartbeat on resume or when the last verdict holds for completion.
+    /// Return the session on resume so the caller can rewrite its signal.
+    /// Retire the session on escalation or an operator hold.
     pub(super) fn settle_kept_session(
         &mut self,
         stage_id: &str,
@@ -80,40 +119,36 @@ impl Orchestrator {
         if stage.session.as_deref() != Some(kept.id.as_str()) {
             return None;
         }
-        let settled = match stage.status {
+        match stage.status {
             StageStatus::Executing => {
                 self.refresh_resume_heartbeat(stage_id, &kept.id);
                 return Some(kept.clone());
             }
-            StageStatus::NeedsAdjudication => {
-                unapplied_dispute_count(&self.config.work_dir, &stage) == 0
+            StageStatus::NeedsAdjudication if !stage.held => {
+                if unapplied_dispute_count(&self.config.work_dir, &stage) == 0 {
+                    self.refresh_resume_heartbeat(stage_id, &kept.id);
+                }
+                return None;
             }
-            StageStatus::NeedsHumanReview | StageStatus::Queued => true,
-            _ => false,
-        };
-        if settled {
-            let result = self.retire_stage_agents(stage_id, stage.status.clone());
-            report_kept_retirement(stage_id, dispute_id, result);
+            StageStatus::NeedsAdjudication
+            | StageStatus::NeedsHumanReview
+            | StageStatus::Queued => {}
+            _ => return None,
         }
+        let result = self.retire_stage_agents(stage_id, stage.status);
+        report_kept_retirement(stage_id, dispute_id, result);
         None
     }
 
     /// The resumed session's heartbeat shows progress now, so the silence
     /// watchdog measures from the resume and the watcher clears a hung latch.
     fn refresh_resume_heartbeat(&self, stage_id: &str, session_id: &str) {
-        let work_dir = &self.config.work_dir;
-        let now = Utc::now();
-        let heartbeat = match read_heartbeat(&heartbeat_path(work_dir, stage_id)) {
-            Ok(mut heartbeat) if heartbeat.session_id == session_id => {
-                heartbeat.timestamp = now;
-                heartbeat.progress_at = Some(now);
-                heartbeat.activity_kind = Some(ActivityKind::Progress);
-                heartbeat
-            }
-            _ => Heartbeat::new(stage_id.to_string(), session_id.to_string())
-                .with_activity("resumed after a verdict".to_string()),
-        };
-        if let Err(error) = write_heartbeat(work_dir, &heartbeat) {
+        if let Err(error) = refresh_for_resume(
+            &self.config.work_dir,
+            stage_id,
+            session_id,
+            "resumed after a verdict",
+        ) {
             tracing::warn!(stage = %stage_id, session = %session_id, %error,
                 "could not refresh the heartbeat of a session resumed after its verdict");
         }

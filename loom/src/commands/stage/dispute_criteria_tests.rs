@@ -106,6 +106,16 @@ impl RelaySink for VecSink {
     }
 }
 
+/// The `.req` tickets in a scratch directory; the verdict-wait round file
+/// the filing also records there is not a ticket.
+fn ticket_files(scratch_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(scratch_dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "req"))
+        .collect()
+}
+
 #[test]
 fn relay_mode_writes_exactly_one_ticket_with_truncated_failure_output() {
     use crate::{models::session::SessionType, relay::emit::test_support::context_for};
@@ -125,10 +135,7 @@ fn relay_mode_writes_exactly_one_ticket_with_truncated_failure_output() {
     )
     .unwrap();
 
-    let tickets: Vec<_> = fs::read_dir(&fixture.context.scratch_dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let tickets = ticket_files(&fixture.context.scratch_dir);
     assert_eq!(tickets.len(), 1);
     let bytes = fs::read(&tickets[0]).unwrap();
     let ticket = crate::relay::Ticket::decode(&bytes).unwrap();
@@ -214,11 +221,7 @@ fn relay_mode_dispute_carries_its_field_and_owner_stage() {
     )
     .unwrap();
 
-    let ticket_path = fs::read_dir(&fixture.context.scratch_dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .next()
-        .unwrap();
+    let ticket_path = ticket_files(&fixture.context.scratch_dir).remove(0);
     let ticket = crate::relay::Ticket::decode(&fs::read(ticket_path).unwrap()).unwrap();
     assert_eq!(ticket.payload["field"], "wiring");
     assert_eq!(ticket.payload["criterion_indices"], serde_json::json!([1]));
@@ -284,10 +287,7 @@ fn a_file_dispute_relays_one_ticket_under_its_own_kind() {
 
     send(contract_dispute(), relay, &fixture.cwd, &mut sink).unwrap();
 
-    let tickets: Vec<_> = fs::read_dir(&fixture.context.scratch_dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let tickets = ticket_files(&fixture.context.scratch_dir);
     assert_eq!(tickets.len(), 1);
     let ticket = crate::relay::Ticket::decode(&fs::read(&tickets[0]).unwrap()).unwrap();
     assert_eq!(ticket.kind, RequestKind::FileDispute);

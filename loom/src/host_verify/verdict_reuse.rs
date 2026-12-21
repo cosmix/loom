@@ -37,7 +37,7 @@ pub(super) fn decides(work_dir: &Path, latest: &JobRecord, result: &JobResult) -
 }
 
 /// Complete the held stage from `latest`'s passing `result`. A binding the
-/// stored run no longer satisfies leaves the stage to a fresh session; one
+/// stored run no longer satisfies hands the stage back (`hand_back_held_stage`); one
 /// whose stage left its hold meanwhile hands nothing back
 /// (`hand_back_held_stage` refuses a stage that is not held).
 pub(super) fn complete_from_run(
@@ -104,12 +104,12 @@ pub(super) fn latest_of(
 
 const UNORDERED: &str = "the stage's host job history cannot be ordered";
 
-/// The result of the latest completion run `record` when it can stand for a
-/// completion without a session, else why it cannot: it left a result bound
-/// to the stage's current check definition, and it passed or failed only its
-/// impact tests. A sibling verdict that amended criteria, re-froze contracts
-/// or changed the plan moves the policy, and the stage then needs a session
-/// that reads the new one.
+/// The result of the latest completion run `record` when it can stand for
+/// the daemon's completion of a held stage, else why it cannot: it left a
+/// result bound to the stage's current check definition, and it passed or
+/// failed only its impact tests. A sibling verdict that amended criteria,
+/// re-froze contracts or changed the plan moves the policy, and the stage
+/// then needs a session that reads the new one.
 pub(super) fn counted_result(
     work_dir: &Path,
     stage: &Stage,
@@ -136,10 +136,10 @@ pub(super) fn counted_result(
 
 /// Impact tests run in the child, so the run an accepted impact-tests dispute
 /// follows always failed; the rerun counts the accepted failure as a note.
-/// Any other failed check, or a pipeline error, needs the agent. The kept
-/// outcomes of a failed run are held passes; the verdict completion it queues
-/// reruns them, because `kept::eligible` admits only `Complete` and `Check` and
-/// `child_complete::forget_unless_eligible` drops the stored passes.
+/// Any other failed check, or a pipeline error, needs the agent. The held
+/// outcomes of a failed run are passes the stage's record of results keeps;
+/// the verdict completion it queues is a continued run that holds them again
+/// and executes only the checks that failed or have no result.
 pub(super) fn run_counts(state: JobState, result: &JobResult) -> bool {
     let failed: Vec<&str> = result
         .criteria

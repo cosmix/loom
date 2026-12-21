@@ -37,7 +37,7 @@ pub(super) fn resumed(work_dir: &Path, stage: &Stage, ids: &[u32]) -> String {
     let ruled = load_ruled(work_dir, &stage.id, ids);
     let mut out = format!(
         "resumed: stage {} is Executing again with this session. What follows replaces what \
-         your\nsignal said about these entries; the signal file is being rewritten to match.\n",
+         your\nsignal said about these entries.\n",
         stage.id
     );
     out.push_str(&sections(&ruled));
@@ -379,5 +379,22 @@ fn wire<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(name)) => name,
         _ => "unknown".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resumed_prints_the_completion_failures() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stage = Stage::new("s1".to_string(), None);
+        feedback::append_completion_failures(tmp.path(), &stage.id, &["criterion 1 failed".into()])
+            .unwrap();
+        let text = resumed(tmp.path(), &stage, &[]);
+        assert!(text.contains("### Completion after the verdict"), "{text}");
+        assert!(text.contains("- criterion 1 failed"), "{text}");
+        assert!(!text.contains("being rewritten"), "{text}");
     }
 }

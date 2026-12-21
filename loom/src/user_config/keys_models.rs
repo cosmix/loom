@@ -111,14 +111,14 @@ pub const MODELS_KEYS: &[KeySpec] = &[
         section: "models",
         field: "adjudication_edit_model",
         kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
-        help: "Model that adjudicates an integrity dispute made only of assertion edits",
+        help: "Model that adjudicates an integrity dispute made only of assertion edits, or a contract dispute whose replacements keep every assertion statement",
     },
     KeySpec {
         name: "models.adjudication_edit_effort",
         section: "models",
         field: "adjudication_edit_effort",
         kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
-        help: "Reasoning effort for an integrity dispute made only of assertion edits",
+        help: "Reasoning effort for an integrity dispute made only of assertion edits, or a contract dispute whose replacements keep every assertion statement",
     },
     KeySpec {
         name: "models.merge_model",

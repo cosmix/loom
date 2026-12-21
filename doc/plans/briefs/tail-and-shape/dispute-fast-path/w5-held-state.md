@@ -122,3 +122,7 @@ The third command runs w6's sweep tests and the frozen `event_handler::verdict_k
 ## Report
 
 Files changed; the final `is_verdict_held` and `kept_session_waits` bodies; every doc or doctrine sentence you found that this change makes false and did not rewrite; test results quoted.
+
+## Settled by the orchestrator (supersedes the constant's path above)
+
+`MAX_VERDICT_WAIT_SECS` now lives in `crate::models::constants::MAX_VERDICT_WAIT_SECS` (`pub const`, 540). `commands::stage` re-exports it. Import it from `crate::models::constants` in orchestrator code, never from `crate::commands` (the layering contract forbids it). The earlier stop on this point is resolved: do the whole brief. `verdict_completion.rs` (w6) already calls `kept_session_waits`; write it first so the crate compiles.

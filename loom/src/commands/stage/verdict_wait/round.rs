@@ -2,7 +2,7 @@
 //! covers, kept across a `pending` rerun so a verdict applied during an
 //! earlier call is still reported.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::fs::safe_read::{is_not_found, read_bounded_no_follow};
 
 pub(super) const ROUND_FILE: &str = "verdict-wait-round.json";
-const ROUND_VERSION: u32 = 1;
+const ROUND_VERSION: u32 = 2;
 const MAX_ROUND_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -24,6 +24,17 @@ struct Record {
     stage_id: String,
     session_id: String,
     disputes: BTreeSet<u32>,
+    #[serde(default)]
+    filings: BTreeMap<String, String>,
+    /// Filings whose request ticket an earlier call found in the scratch
+    /// directory with no inbox entry: the relay hook runs after the Bash call
+    /// that filed, so one call may find a ticket not yet relayed.
+    #[serde(default)]
+    unrelayed: BTreeSet<String>,
+    /// A refused filing was shown to the session; the ledger's newest refusal
+    /// must not be shown again once the round ends.
+    #[serde(default)]
+    refusal_shown: bool,
 }
 
 #[derive(Debug)]
@@ -57,6 +68,9 @@ impl Round {
                 stage_id: stage_id.to_string(),
                 session_id: session_id.to_string(),
                 disputes: BTreeSet::new(),
+                filings: BTreeMap::new(),
+                unrelayed: BTreeSet::new(),
+                refusal_shown: false,
             });
         Ok(Self { path, record })
     }
@@ -66,6 +80,31 @@ impl Round {
         let before = self.record.disputes.len();
         self.record.disputes.extend(ids);
         self.record.disputes.len() != before
+    }
+
+    pub(super) fn filings(&self) -> &BTreeMap<String, String> {
+        &self.record.filings
+    }
+    pub(super) fn add_filing(&mut self, id: &str, command: &str) -> Result<()> {
+        if !self.record.filings.contains_key(id) && self.record.filings.len() >= 16 {
+            anyhow::bail!("too many recorded filings");
+        }
+        self.record
+            .filings
+            .insert(id.to_owned(), command.to_owned());
+        self.record.refusal_shown = false;
+        Ok(())
+    }
+    pub(super) fn settle_filing(&mut self, id: &str) {
+        self.record.filings.remove(id);
+        self.record.unrelayed.remove(id);
+    }
+    /// Notes that filing `id` has an unrelayed ticket; true the first time.
+    pub(super) fn note_unrelayed(&mut self, id: &str) -> bool {
+        self.record.unrelayed.insert(id.to_owned())
+    }
+    pub(super) fn mark_refusal_shown(&mut self) {
+        self.record.refusal_shown = true;
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -94,8 +133,16 @@ impl Round {
             .with_context(|| format!("failed to publish {}", self.path.display()))
     }
 
-    pub(super) fn remove(&self) -> Result<()> {
-        remove_if_present(&self.path)
+    /// Ends the round. After a refused filing was shown the file stays, empty,
+    /// so the next wait does not read the same refusal back from the ledger.
+    pub(super) fn finish(&mut self) -> Result<()> {
+        if !self.record.refusal_shown {
+            return remove_if_present(&self.path);
+        }
+        self.record.disputes.clear();
+        self.record.filings.clear();
+        self.record.unrelayed.clear();
+        self.save()
     }
 }
 

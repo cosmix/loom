@@ -270,7 +270,7 @@ mod tests {
             content,
             "The adjudicator accepted your dispute.\n\n### Completion after the verdict\n\n\
              The verdict changed nothing in the plan, so loom tried to complete the stage on the \
-             committed tree without a session. It did not complete:\n\n- criterion 2 failed\n\n\
+             committed tree. It did not complete:\n\n- criterion 2 failed\n\n\
              Action: address these, commit, then run `loom stage complete`.\n"
         );
     }

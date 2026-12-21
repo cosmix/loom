@@ -1,6 +1,7 @@
 //! Briefing for a dispute over frozen behavioural contracts: one filing, one
 //! judge, a ruling for each contract.
 
+#[cfg(test)]
 use std::fs;
 use std::path::Path;
 
@@ -21,6 +22,9 @@ pub(super) use replacement::{REPLACEMENT_DIFF_HEADING, REPLACEMENT_HEADING};
 
 #[path = "contract_verdict.rs"]
 mod verdict;
+
+#[path = "contract_fast.rs"]
+mod fast;
 
 /// The evidence headings whose fences the truncation pass halves
 /// (`truncate.rs`): a contract file appears in up to three of them, so they go
@@ -52,7 +56,11 @@ pub(super) fn writer_test_unrunnable(
 pub(super) fn build(input: &KindPromptInput<'_>) -> Prompt {
     let record = store::load_freeze(input.work_dir, &input.stage.id).map_err(|e| format!("{e:#}"));
     Prompt {
-        instructions: build_instructions(input, &record),
+        instructions: if fast::applies(input) {
+            fast::instructions(input)
+        } else {
+            build_instructions(input, &record)
+        },
         evidence: build_evidence(input, &record),
     }
 }
@@ -323,24 +331,7 @@ fn frozen_content(
         .map_err(|e| format!("(freeze record unreadable: {e})"))?
         .as_ref()
         .ok_or_else(|| "(the contracts are not frozen)".to_string())?;
-    let wanted = normalize(file);
-    let Some(recorded) = record
-        .files
-        .iter()
-        .find(|recorded| normalize(&recorded.path) == wanted)
-    else {
-        return Err("(frozen file unavailable: file absent from freeze record)".to_string());
-    };
-    let path = store::frozen_file_path_for_record(input.work_dir, record, &recorded.path);
-    let work_dir = fs::canonicalize(input.work_dir)
-        .map_err(|_| "(frozen file work directory unavailable)".to_string())?;
-    let relative = path
-        .strip_prefix(input.work_dir)
-        .map_err(|_| "(frozen file path escapes the work directory)".to_string())?;
-    let bytes =
-        crate::fs::safe_read::read_bounded(&work_dir, relative, store::MAX_FROZEN_FILE_BYTES)
-            .map_err(|_| "(frozen file unavailable)".to_string())?;
-    String::from_utf8(bytes).map_err(|_| "(frozen file unreadable as UTF-8 text)".to_string())
+    crate::orchestrator::adjudication::slot::read_frozen(input.work_dir, record, file)
 }
 
 /// The fenced `content`, or its unavailability message.
