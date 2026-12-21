@@ -4,11 +4,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use clap::Parser;
 use serde_json::json;
 use tempfile::TempDir;
 
 use super::{next_step, refusal, unreturned_workers, REFUSED_EXIT};
-use crate::commands::verify::CheckSelection;
+use crate::commands::verify::{CheckArgs, CheckSelection};
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::stage::{Stage, StageType};
 use crate::native_worker::gate::tests::seed_active_worker;
@@ -16,7 +17,7 @@ use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
 };
-use crate::verify::review::store::{load_rounds, write_round, ReviewRound, RECORD_VERSION};
+use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 
 pub(super) const STAGE: &str = "s1";
 pub(super) const SESSION: &str = "session-1";
@@ -125,10 +126,16 @@ fn record_round(work: &Path) {
     write_round(work, STAGE, &round).unwrap();
 }
 
-pub(super) fn damage_round(work: &Path) {
-    let dir = work.join("reviews").join(STAGE);
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("round-1.json"), "{").unwrap();
+#[derive(Parser)]
+struct Probe {
+    #[command(flatten)]
+    check: CheckArgs,
+}
+
+fn args(flags: &[&str]) -> CheckArgs {
+    Probe::try_parse_from(std::iter::once("check").chain(flags.iter().copied()))
+        .expect("flags parse")
+        .check
 }
 
 /// A standard stage's lead session asking for `selection`, not joining.
@@ -208,60 +215,35 @@ fn an_active_native_codex_worker_refuses() {
 }
 
 #[test]
-fn a_recorded_round_refuses_a_full_check_only() {
-    let work = TempDir::new().unwrap();
-    assert_eq!(refused(work.path(), &CheckSelection::All, false), None);
-    record_round(work.path());
-
-    let text = refused(work.path(), &CheckSelection::All, false).expect("refused");
-
-    assert!(text.contains("loom stage complete s1"), "{text}");
-    assert!(text.contains("loom check s1 --criterion <n>"), "{text}");
-    for selection in [
-        CheckSelection::Criteria(vec![1]),
-        CheckSelection::Contracts,
-        CheckSelection::AtBase(vec![1]),
-    ] {
-        assert_eq!(refused(work.path(), &selection, false), None);
-    }
-}
-
-#[test]
-fn an_unreadable_round_store_refuses_a_full_check_only() {
-    let work = TempDir::new().unwrap();
-    damage_round(work.path());
-
-    let text = refused(work.path(), &CheckSelection::All, false).expect("refused");
-
-    assert!(text.contains("cannot be read"), "{text}");
-    assert!(text.contains("invalid review round 1"), "{text}");
-    assert!(text.contains("--force"), "{text}");
-    for selection in [
-        CheckSelection::Criteria(vec![0]),
-        CheckSelection::AtBase(vec![0]),
-    ] {
-        assert_eq!(refused(work.path(), &selection, false), None);
-    }
-    assert_eq!(refused(work.path(), &CheckSelection::All, true), None);
-}
-
-#[test]
-fn a_scoped_round_does_not_refuse_a_full_check() {
+fn a_recorded_round_does_not_refuse_a_full_check() {
     let work = TempDir::new().unwrap();
     record_round(work.path());
-    let path = work.path().join("reviews").join(STAGE).join("round-1.json");
-    let mut round: ReviewRound = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    round.scope = Some(vec!["src/a.rs".to_string()]);
-    fs::write(&path, serde_json::to_string(&round).unwrap()).unwrap();
 
     assert_eq!(refused(work.path(), &CheckSelection::All, false), None);
 }
 
 #[test]
-fn force_passes_both_refusals() {
+fn a_logic_prober_or_explorer_out_does_not_refuse() {
+    let work = TempDir::new().unwrap();
+    start(work.path(), "loom-logic-prober", "prober-1", SESSION);
+    start(work.path(), "Explore", "explorer-1", SESSION);
+
+    assert_eq!(refused(work.path(), &CheckSelection::All, false), None);
+}
+
+#[test]
+fn rerun_and_no_cache_each_force_a_run() {
+    assert!(args(&["--rerun"]).forces_run());
+    assert!(args(&["--no-cache"]).forces_run());
+    assert!(args(&["--rerun", "--no-cache"]).forces_run());
+    assert!(!args(&[]).forces_run());
+    assert!(!args(&["--force"]).forces_run());
+}
+
+#[test]
+fn force_passes_the_worker_refusal() {
     let work = TempDir::new().unwrap();
     start(work.path(), "loom-software-engineer", "agent-7", SESSION);
-    record_round(work.path());
 
     assert!(refused(work.path(), &CheckSelection::All, false).is_some());
     assert_eq!(refused(work.path(), &CheckSelection::All, true), None);
@@ -331,25 +313,24 @@ fn step(
 }
 
 #[test]
-fn a_passed_full_check_says_not_to_run_it_again() {
+fn a_passed_full_check_says_the_result_is_recorded() {
     let line = step(&CheckSelection::All, JobState::Passed, &[]).unwrap();
 
-    assert!(line.starts_with("Next: these passes are stored for this tree."));
-    assert!(line.contains("Do not run loom check again."), "{line}");
+    assert!(
+        line.starts_with("Next: the gate passed on this tree."),
+        "{line}"
+    );
+    assert!(line.contains("runs nothing"), "{line}");
     assert!(line.contains("loom stage complete"), "{line}");
 }
 
 #[test]
 fn completion_is_described_as_verifying_every_criterion() {
-    let work = TempDir::new().unwrap();
-    record_round(work.path());
     let line = step(&CheckSelection::All, JobState::Passed, &[]).unwrap();
-    let refusal_text = refused(work.path(), &CheckSelection::All, false).expect("refused");
 
     assert!(line.contains("verifies every criterion"), "{line}");
-    assert!(line.contains("version 2"), "{line}");
-    assert!(!line.contains("unchanged tree"), "{line}");
-    assert!(!refusal_text.contains("unchanged tree"), "{refusal_text}");
+    assert!(line.contains("recorded results"), "{line}");
+    assert!(!line.contains("version 2"), "{line}");
 }
 
 #[test]
@@ -391,11 +372,12 @@ fn a_failed_contract_names_the_contracts_check() {
 }
 
 #[test]
-fn a_passed_selection_says_not_to_run_a_full_check() {
+fn a_passed_selection_continues_to_the_re_review() {
     let line = step(&CheckSelection::Criteria(vec![2]), JobState::Passed, &[]).unwrap();
 
     assert!(line.starts_with("Next: selected criteria pass."), "{line}");
-    assert!(line.contains("Do not run a full loom check"), "{line}");
+    assert!(line.contains("re-review"), "{line}");
+    assert!(!line.contains("Do not run"), "{line}");
 }
 
 #[test]
@@ -528,57 +510,4 @@ fn the_dedupe_by_agent_id_survives() {
     start_naming(work.path(), "other-parent", "agent-7", &absent);
 
     assert_eq!(unreturned(work.path()), [engineer("agent-7")]);
-}
-
-/// No stage file exists, so the sweep cannot record the reviewer's round, as
-/// in a session that cannot write the store.
-#[test]
-fn a_handed_back_reviewer_is_out_until_its_round_is_recorded() {
-    let work = TempDir::new().unwrap();
-    let transcript = handback_transcript(work.path(), "reviewer-9");
-    let reviewer = ("loom-code-reviewer", "reviewer-9");
-    start_typed(work.path(), "parent", reviewer, &transcript);
-    record_round(work.path());
-    let mut iv = stage(StageType::IntegrationVerify);
-    iv.plan_version = 2;
-    let full = || {
-        let selection = (&CheckSelection::All, false);
-        refusal(&context("stage"), &iv, work.path(), selection, || false)
-    };
-
-    let text = full().expect("an unrecorded report keeps the reviewer out");
-    assert!(text.contains("loom-code-reviewer reviewer-9"), "{text}");
-    assert!(text.contains("no recorded review round"), "{text}");
-    assert!(text.contains("loom check s1 --criterion <n>"), "{text}");
-    assert!(text.contains("--force"), "{text}");
-
-    let mut round = load_rounds(work.path(), STAGE).unwrap().remove(0);
-    round.round = 2;
-    round.agent_id = "reviewer-9".to_string();
-    round.harvested_at = "2026-09-14T09:00:00Z".parse().unwrap();
-    write_round(work.path(), STAGE, &round).unwrap();
-    let text = full().expect("a round from before the latest start is an earlier report");
-    assert!(text.contains("loom-code-reviewer reviewer-9"), "{text}");
-
-    round.round = 3;
-    round.harvested_at = chrono::Utc::now();
-    write_round(work.path(), STAGE, &round).unwrap();
-
-    assert_eq!(full(), None);
-}
-
-/// A version 1 stage never records a round, so none is waited for.
-#[test]
-fn a_handed_back_reviewer_of_a_version_1_stage_is_not_out() {
-    let work = TempDir::new().unwrap();
-    let transcript = handback_transcript(work.path(), "reviewer-9");
-    let reviewer = ("loom-code-reviewer", "reviewer-9");
-    start_typed(work.path(), "parent", reviewer, &transcript);
-    let mut iv = stage(StageType::IntegrationVerify);
-    iv.plan_version = 1;
-
-    let selection = (&CheckSelection::All, false);
-    let text = refusal(&context("stage"), &iv, work.path(), selection, || false);
-
-    assert_eq!(text, None);
 }

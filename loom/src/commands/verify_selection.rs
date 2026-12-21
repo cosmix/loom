@@ -28,9 +28,15 @@ pub(super) const AT_BASE_NEEDS_SESSION: &str =
 pub struct CheckArgs {
     /// Skip the acceptance-criterion pass cache lookup: run every criterion
     /// for real even if an identical tree already passed it. Passes are
-    /// still stored, so a later `loom stage complete` can reuse them.
+    /// still stored, so a later `loom stage complete` can reuse them. It also
+    /// skips the recorded result of an unchanged tree.
     #[arg(long = "no-cache")]
     pub no_cache: bool,
+
+    /// Run the gate again on an unchanged tree instead of returning its
+    /// recorded result. Every criterion runs, as with --no-cache.
+    #[arg(long = "rerun")]
+    pub rerun: bool,
 
     /// Run only the acceptance criterion at this 0-based index, the number in
     /// its `[criterion <n>]` label (repeatable). A subset run skips the
@@ -55,12 +61,8 @@ pub struct CheckArgs {
     #[arg(long = "at-base")]
     pub at_base: bool,
 
-    /// Override the timing refusals of a stage session: a check while a
-    /// worker is out; in a standard stage, a second full check once a review
-    /// round is recorded; in an integration-verify stage, a full check before
-    /// a review round is recorded with no open finding. Use it only when the
-    /// named worker has returned, the rounds belong to an earlier attempt of
-    /// the stage, or every open finding is under a filed dispute.
+    /// Override the refusal of a check while a worker this session started is
+    /// out. Use it only when the named worker has returned.
     #[arg(long = "force")]
     pub force: bool,
 
@@ -70,6 +72,14 @@ pub struct CheckArgs {
     /// non-zero on any gap. Not refused by the timing rules.
     #[arg(long = "static")]
     pub static_only: bool,
+}
+
+impl CheckArgs {
+    /// Whether this check runs every criterion under the refresh cache policy:
+    /// --rerun or --no-cache.
+    pub(crate) fn forces_run(&self) -> bool {
+        self.no_cache || self.rerun
+    }
 }
 
 /// What one `loom check` runs.
@@ -96,7 +106,7 @@ pub enum CheckSelection {
 /// `--replacement` without `--contracts`, `--at-base` without `--criterion`
 /// or with `--contracts`, `--static` with any of those, and a malformed or
 /// repeated replacement are refused, so no flag is silently dropped.
-/// `--no-cache` and `--force` change nothing under `--static`.
+/// `--no-cache`, `--rerun` and `--force` change nothing under `--static`.
 pub fn check_selection(args: &CheckArgs) -> Result<CheckSelection> {
     if args.static_only {
         return static_selection(args);

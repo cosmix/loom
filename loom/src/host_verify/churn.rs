@@ -7,6 +7,7 @@ use anyhow::Result;
 use super::{binding_failed, binding_reason, completing_session, Applied};
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::host_verify::run_fingerprint::failing_fingerprint;
+use crate::host_verify::submit::quiet::requested_only_by_autorun;
 use crate::host_verify::{
     apply_rejection, excerpt, store, CriterionOutcome, JobRecord, JobResult, JobState,
 };
@@ -14,6 +15,18 @@ use crate::models::dispute::strip_control;
 use crate::models::session::Session;
 use crate::models::stage::{RunKind, Stage, StageStatus, MAX_FAILED_RUNS};
 use crate::stage_service::ownership::matches_attempt;
+
+/// Why an unjoined daemon check is not charged to the stage's failed-run budget.
+///
+/// The daemon starts a gate job at every quiet point; a failure no session
+/// asked for or read must not park the stage. Returning before
+/// `record_failed_run` leaves `record.submission_order` out of
+/// `applied_orders`, so when a session later reads that failure the answer
+/// carries the same order with a new job id, is not a replay, and is charged
+/// once as that session's check; any further answer is a replay. A daemon
+/// check a session joined (its `requests` hold a session request id) is
+/// charged as at the stage base.
+const UNJOINED_AUTORUN: &str = "a check the daemon started and no session joined is not counted";
 
 /// The statuses in which an owning session's completion run is applied: a
 /// session whose run is still going can ask the user or file a dispute.
@@ -77,6 +90,9 @@ pub(crate) fn charge_check(work_dir: &Path, record: &JobRecord) -> Result<Applie
     }
     if record.at_base {
         return Ok(Applied::Ignored("checks at base do not count".into()));
+    }
+    if requested_only_by_autorun(record) {
+        return Ok(Applied::Ignored(UNJOINED_AUTORUN.into()));
     }
     let stage = load_stage(&record.stage_id, work_dir)?;
     if stage.status != StageStatus::Executing {

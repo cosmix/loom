@@ -10,6 +10,10 @@
 //! - a failed run: a `ToolFailed` attempt with one criterion per outcome, so
 //!   a block is still refused while an `acceptance-<i>` fails.
 //!
+//! A job that answers an earlier run (`submit::recorded`) files its attempt
+//! under the run's job id, so an answer adds no observation, charges no repeat
+//! and spends no evidence nonce the run did not.
+//!
 //! The attempts carry the stage environment policy and the host's `TARGET_OS`.
 
 use std::collections::HashSet;
@@ -19,6 +23,7 @@ use anyhow::{Context, Result};
 use chrono::{SecondsFormat, Utc};
 
 use super::apply::Applied;
+use super::submit::recorded::evidence_nonce;
 use super::{new_job_id, store, CriterionOutcome, JobRecord, JobResult};
 use crate::fs::session_files::load_session_exact;
 use crate::handoff::completion::policy::effective_policy_hash;
@@ -48,16 +53,17 @@ pub(super) fn record_acceptance(
         .policy_hash
         .as_deref()
         .context("a passing completion run carries its policy hash")?;
+    let nonce = evidence_nonce(work_dir, record)?;
     let verified = attempt(
-        stage,
-        record,
+        (stage, record),
+        &nonce,
         policy,
         CompletionPhase::VerifiedPendingAck,
         result,
     );
     record_attempt_handoff(session, stage, &verified, work_dir)?;
     let receipt = AcceptedReceipt {
-        evidence_nonce: record.id.clone(),
+        evidence_nonce: nonce,
         completion_nonce: new_job_id(),
         commit: result.head.clone(),
         attestation: None,
@@ -68,6 +74,7 @@ pub(super) fn record_acceptance(
 
 /// Whether the session's checkpoint already holds the signed receipt of `record`.
 pub(super) fn receipt_recorded(work_dir: &Path, record: &JobRecord) -> Result<bool> {
+    let nonce = evidence_nonce(work_dir, record)?;
     let checkpoint = crate::handoff::load_trusted_session_checkpoint(
         &record.stage_id,
         &record.session_id,
@@ -75,7 +82,7 @@ pub(super) fn receipt_recorded(work_dir: &Path, record: &JobRecord) -> Result<bo
     )?;
     Ok(checkpoint
         .and_then(|checkpoint| checkpoint.accepted)
-        .is_some_and(|receipt| receipt.evidence_nonce == record.id))
+        .is_some_and(|receipt| receipt.evidence_nonce == nonce))
 }
 
 /// Record that the passing run `record` was not applied because `reason`, a
@@ -100,9 +107,10 @@ pub(super) fn record_rejection(
         )));
     };
     let policy = policy_of(stage, result, work_dir)?;
+    let nonce = evidence_nonce(work_dir, record)?;
     let verified = attempt(
-        stage,
-        record,
+        (stage, record),
+        &nonce,
         &policy,
         CompletionPhase::VerifiedPendingAck,
         result,
@@ -139,7 +147,14 @@ pub(super) fn record_failure(
         },
     };
     let policy = policy_of(stage, &result, work_dir)?;
-    let mut failed = attempt(stage, record, &policy, CompletionPhase::ToolFailed, &result);
+    let nonce = evidence_nonce(work_dir, record)?;
+    let mut failed = attempt(
+        (stage, record),
+        &nonce,
+        &policy,
+        CompletionPhase::ToolFailed,
+        &result,
+    );
     let diagnostic = first_failure(&result.criteria)
         .or_else(|| result.error.clone())
         .or_else(|| record.detail.clone());
@@ -164,11 +179,11 @@ fn with_boundary_failure(
     failed
 }
 
-/// The attempt of job `record` in `phase`, one criterion per outcome of
-/// `result`, bound to `policy`.
+/// The attempt of job `record` in `phase`, filed under `nonce`, one criterion
+/// per outcome of `result`, bound to `policy`.
 fn attempt(
-    stage: &Stage,
-    record: &JobRecord,
+    (stage, record): (&Stage, &JobRecord),
+    nonce: &str,
     policy: &str,
     phase: CompletionPhase,
     result: &JobResult,
@@ -180,7 +195,7 @@ fn attempt(
         commit: record.head.clone(),
         check_definition_hash: policy.to_string(),
         exact_command: format!("loom stage complete {}", stage.id),
-        evidence_nonce: record.id.clone(),
+        evidence_nonce: nonce.to_string(),
         verification: VerificationCheckpoint {
             criteria: criteria(&result.criteria),
             environment_policy: STAGE_ENVIRONMENT_POLICY.to_string(),

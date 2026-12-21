@@ -2,7 +2,9 @@
 //! the runner after the session inboxes drain, recovery once at startup, and
 //! a graceful stop when the run ends. Every job the runner ends is applied
 //! here (`host_verify::apply::apply_finished`), and so is every job a restart
-//! interrupted or left unapplied. While no runner can be built, each tick
+//! interrupted or left unapplied. The tick also remembers each ended gate job
+//! for decision C2, records each answered job in the gate history, and starts
+//! a stage's gate job for decision C1. While no runner can be built, each tick
 //! tries again and fails every queued job with the reason.
 //!
 //! A failed application stays in its job directory with a durable attempt
@@ -14,11 +16,16 @@ use std::path::Path;
 use anyhow::Result;
 
 use super::Orchestrator;
-use crate::host_verify::apply_retry::{apply_pending, apply_record};
+use crate::host_verify::apply_retry::{apply_pending, apply_record, unapplied_terminal_records};
 use crate::host_verify::history::record_ended;
 use crate::host_verify::runner::{fail_queued, HostJobRunner, RunnerConfig};
+use crate::host_verify::store::{load_job_file, save_job_file};
 use crate::host_verify::submit::cancel;
+use crate::host_verify::submit::recorded::{remember_run, RECORDED_FROM_FILE};
 use crate::host_verify::JobRecord;
+
+/// Marks an answered job whose line was already written to the gate history.
+const ANSWERED_RECORDED_FILE: &str = "gate-run-recorded";
 
 /// The runner the daemon starts with: the running loom binary's
 /// `stage verify-host`. `None`, logged, when that binary cannot be located:
@@ -43,6 +50,7 @@ impl Orchestrator {
     /// stop the orchestrator.
     pub fn tick_host_jobs(&mut self) {
         let work_dir = self.config.work_dir.clone();
+        record_answered(&work_dir);
         apply_pending(&work_dir);
         if self.host_jobs.is_none() {
             self.host_jobs = retry_runner(&work_dir);
@@ -55,6 +63,7 @@ impl Orchestrator {
                 log_records("host job ended", &ended);
                 for record in &ended {
                     record_gate_run(&work_dir, record);
+                    remember_ended(&work_dir, record);
                     apply_record(&work_dir, record);
                 }
             }
@@ -62,6 +71,7 @@ impl Orchestrator {
                 tracing::warn!(error = %format!("{error:#}"), "host job tick failed");
             }
         }
+        self.autorun_gates();
     }
 
     /// End the job in `stage_id`'s worktree before a landing's gates run there.
@@ -101,6 +111,7 @@ impl Orchestrator {
         log_records("host job ended", &ended);
         for record in &ended {
             record_gate_run(&self.config.work_dir, record);
+            remember_ended(&self.config.work_dir, record);
             apply_record(&self.config.work_dir, record);
         }
     }
@@ -175,6 +186,59 @@ fn record_gate_run(work_dir: &Path, record: &JobRecord) {
     }
 }
 
+/// Remember an ended job for decision C2's unchanged-tree answer. A failure is
+/// logged and changes nothing about how the job is applied.
+fn remember_ended(work_dir: &Path, record: &JobRecord) {
+    if let Err(error) = remember_run(work_dir, record) {
+        tracing::warn!(stage = %record.stage_id, job = %record.id,
+            error = %format!("{error:#}"), "could not remember the ended gate run");
+    }
+}
+
+/// Record each unapplied answered job in the gate history once. An answered
+/// job never runs, so it never passes the runner's ended list; the marker
+/// prevents duplicate lines while application is retried across ticks.
+fn record_answered(work_dir: &Path) {
+    let records = match unapplied_terminal_records(work_dir) {
+        Ok(records) => records,
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"),
+                "could not list unapplied host jobs for gate history");
+            return;
+        }
+    };
+    for record in &records {
+        if !needs_answered_history(work_dir, record) {
+            continue;
+        }
+        record_gate_run(work_dir, record);
+        if let Err(error) = save_job_file(
+            work_dir,
+            &record.stage_id,
+            &record.id,
+            ANSWERED_RECORDED_FILE,
+            b"1",
+        ) {
+            tracing::warn!(stage = %record.stage_id, job = %record.id,
+                error = %format!("{error:#}"),
+                "could not write gate-run-recorded marker for gate history");
+        }
+    }
+}
+
+fn needs_answered_history(work_dir: &Path, record: &JobRecord) -> bool {
+    let has = |file: &str| match load_job_file(work_dir, &record.stage_id, &record.id, file) {
+        Ok(bytes) => Some(bytes.is_some()),
+        Err(error) => {
+            tracing::warn!(stage = %record.stage_id, job = %record.id, file,
+                error = %format!("{error:#}"),
+                "could not read job marker for answered gate history");
+            None
+        }
+    };
+    has(RECORDED_FROM_FILE) == Some(true) && has(ANSWERED_RECORDED_FILE) == Some(false)
+}
+
 fn log_records(message: &str, records: &[JobRecord]) {
     for record in records {
         tracing::info!(
@@ -186,6 +250,8 @@ fn log_records(message: &str, records: &[JobRecord]) {
     }
 }
 
+#[path = "gate_autorun.rs"]
+mod gate_autorun;
 #[cfg(test)]
 #[path = "host_jobs_tests.rs"]
 mod tests;

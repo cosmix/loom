@@ -13,9 +13,14 @@ use crate::fs::session_files::save_session;
 use crate::host_verify::apply_retry::apply_record;
 use crate::host_verify::history::{read, HISTORY_FILE};
 use crate::host_verify::runner::{HostJobRunner, RunnerConfig};
-use crate::host_verify::store::{load_current, load_job_file, save_current, save_job_file};
+use crate::host_verify::store::{
+    load_current, load_job_file, save_current, save_job_file, save_result,
+};
+use crate::host_verify::submit::recorded::{
+    last_full_check, note_gate_inputs, persist_recorded_answer, recorded_answer, remember_run,
+};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
-use crate::host_verify::{JobKind, JobRecord, JobState};
+use crate::host_verify::{JobKind, JobRecord, JobResult, JobState};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::ExecutionGraph;
@@ -456,4 +461,69 @@ fn an_application_that_fails_ten_times_is_marked_failed() {
     let stage = crate::fs::stage_store::load_stage(STAGE, &work).unwrap();
     assert_eq!(stage.status, StageStatus::Executing, "never applied again");
     assert!(daemon_refusal(&work, STAGE).unwrap().is_some());
+}
+
+#[test]
+fn an_answered_job_reaches_the_gate_history_once() {
+    let (_temp, work, mut orchestrator) = orchestrator();
+    contract_writer(&work);
+    std::fs::write(work.join("sessions/session-a.md"), "not a session record").unwrap();
+    let now = Utc::now();
+    let mut source = queue(&work, JobKind::Complete);
+    note_gate_inputs(&work, &source);
+    source.state = JobState::Failed;
+    source.started_at = Some(now);
+    source.finished_at = Some(now);
+    save_current(&work, &source).unwrap();
+    let result = JobResult {
+        job_id: source.id.clone(),
+        head: source.head.clone(),
+        passed: false,
+        criteria: Vec::new(),
+        error: None,
+        policy_hash: None,
+    };
+    save_result(&work, STAGE, &result).unwrap();
+    remember_run(&work, &source).unwrap();
+    save_job_file(&work, STAGE, &source.id, "applied", b"done").unwrap();
+
+    let request = SubmitRequest {
+        stage_id: STAGE,
+        session_id: "session-a",
+        request_id: "r2",
+        kind: JobKind::Complete,
+        head: &source.head,
+        tree_digest: &source.tree_digest,
+        cache: CachePolicy::Use,
+        criteria: None,
+    };
+    let answer = recorded_answer(&work, &request, now).expect("source run answers request");
+    persist_recorded_answer(&work, &answer).unwrap();
+    save_current(&work, &answer.record).unwrap();
+
+    orchestrator.tick_host_jobs();
+    orchestrator.tick_host_jobs();
+
+    assert_eq!(marker(&work, &answer.record), None, "stays unapplied");
+    assert_one_history_line_for(&work, &answer.record.id);
+    assert_eq!(
+        load_job_file(&work, STAGE, &answer.record.id, "gate-run-recorded").unwrap(),
+        Some(b"1".to_vec())
+    );
+}
+
+#[test]
+fn a_job_the_runner_ended_is_remembered_for_the_unchanged_tree() {
+    let (_temp, work, mut orchestrator) = orchestrator();
+    orchestrator.set_host_job_runner(shell_runner(&work, PASS));
+    let job = queue(&work, JobKind::Check);
+    note_gate_inputs(&work, &job);
+
+    tick_until(&mut orchestrator, &work, |r| r.state.is_terminal());
+
+    let remembered = last_full_check(&work, STAGE)
+        .unwrap()
+        .expect("ended gate job is remembered");
+    assert_eq!(remembered.record.id, job.id);
+    assert_eq!(remembered.record.state, JobState::Passed);
 }

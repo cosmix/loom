@@ -1,9 +1,10 @@
-//! Queueing, joining, waiting and cancelling a stage's host jobs.
+//! Queueing, joining, answering and cancelling a stage's host jobs.
 //!
 //! The current slot controls the runner; uncovered checks of its session and
-//! tree share a waiting slot. Cancellation writes state, and the runner kills
-//! a child whose record is no longer `Running`. Every read-modify-write happens
-//! under `store::lock_stage`.
+//! tree share a waiting slot. Without a live job, a recorded result on an
+//! unchanged tree answers a matching request, and other requests queue.
+//! Cancellation writes state, and the runner kills a child whose record is
+//! no longer `Running`. Every read-modify-write happens under `store::lock_stage`.
 
 use std::path::Path;
 
@@ -16,9 +17,14 @@ use crate::verify::criteria::CachePolicy;
 
 use super::{bounded_detail, new_job_id, pending, store, JobKind, JobRecord, JobState};
 use coverage::{add_request, covers, waits_behind, widen};
+use recorded::{note_gate_inputs, persist_recorded_answer, recorded_answer};
 
 #[path = "submit_coverage.rs"]
 mod coverage;
+#[path = "submit_quiet.rs"]
+pub(crate) mod quiet;
+#[path = "submit_recorded.rs"]
+pub(crate) mod recorded;
 
 /// Why a check waits behind a completion or contract run of its stage.
 const CHECK_BEHIND_RUN: &str =
@@ -43,7 +49,7 @@ pub struct SubmitRequest<'a> {
 pub enum Submission {
     /// A new job was queued.
     Queued(JobRecord),
-    /// The request joined the stage's running or queued job.
+    /// The request joined a live job or was answered with a recorded result.
     Joined(JobRecord),
     /// A check waits behind the live check of the same session and tree.
     Waiting {
@@ -62,7 +68,9 @@ pub enum Submission {
 /// The job file of a trial's replacement files, a JSON `[FileReplacement]` laid over frozen files.
 pub(crate) const REPLACEMENTS_FILE: &str = "replacements.json";
 
-/// Queue, join, wait behind a check of the same session and tree, or supersede.
+/// Join, wait behind a check of the same session and tree, or supersede.
+/// Without a live job, answer from a matching recorded result on the unchanged
+/// tree or queue a new job.
 /// A check never cancels a completion or contract run (common.md 3.3).
 pub fn submit(
     work_dir: &Path,
@@ -117,7 +125,7 @@ fn submit_selection(
     }
     let lock = store::lock_stage(work_dir, request.stage_id)?;
     let Some(mut current) = live_current(&lock, work_dir, request.stage_id)? else {
-        return queue(work_dir, request, selection, now).map(Submission::Queued);
+        return queue_or_answer(work_dir, request, selection, now);
     };
     if covers(&current, request, own) {
         add_request(&mut current, request.request_id);
@@ -141,6 +149,34 @@ fn submit_selection(
         cancelled: Box::new(current),
         queued: Box::new(queued),
     })
+}
+
+/// A request no live job covers (decision C2): the recorded result of the
+/// same kind and selection on this HEAD, tree and gate inputs answers it as a
+/// new terminal job, so nothing runs; anything else queues. A recorded
+/// answer is written before it becomes current, as a trial's replacements
+/// are, so neither the runner nor the session sees a terminal record without
+/// its result.
+fn queue_or_answer(
+    work_dir: &Path,
+    request: &SubmitRequest<'_>,
+    selection: Selection<'_>,
+    now: DateTime<Utc>,
+) -> Result<Submission> {
+    if matches!(selection, Selection::Criteria) {
+        if let Some(answer) = recorded_answer(work_dir, request, now) {
+            persist_recorded_answer(work_dir, &answer)?;
+            persist_queued(work_dir, &answer.record)?;
+            tracing::info!(
+                stage = %answer.record.stage_id,
+                job = %answer.record.id,
+                source_job = %answer.from.job_id,
+                "host job answered from a recorded result",
+            );
+            return Ok(Submission::Joined(answer.record));
+        }
+    }
+    queue(work_dir, request, selection, now).map(Submission::Queued)
 }
 
 /// Why the request's tree binding or selection is malformed, if it is. Every
@@ -221,7 +257,7 @@ fn new_record(
     selection: Selection<'_>,
     now: DateTime<Utc>,
 ) -> Result<JobRecord> {
-    Ok(JobRecord {
+    let record = JobRecord {
         id: new_job_id(),
         submission_order: store::next_submission_order(work_dir, request.stage_id)?,
         stage_id: request.stage_id.to_string(),
@@ -240,7 +276,9 @@ fn new_record(
         finished_at: None,
         pid: None,
         detail: None,
-    })
+    };
+    note_gate_inputs(work_dir, &record);
+    Ok(record)
 }
 
 fn queue(
@@ -325,8 +363,15 @@ fn wait_behind(
 }
 
 #[cfg(test)]
+#[path = "submit_answer_tests.rs"]
+mod answer_tests;
+#[cfg(test)]
+mod autorun_contract_tests;
+#[cfg(test)]
 #[path = "submit_cache_tests.rs"]
 mod cache_tests;
 #[cfg(test)]
 #[path = "submit_native_hold_tests.rs"]
 pub(crate) mod native_hold_tests;
+#[cfg(test)]
+mod recorded_contract_tests;
