@@ -203,16 +203,17 @@ fn run_wait_within(
     };
     round.save()?;
     let mut refused = check.refused;
-    let outcome = wait_loop(
-        request,
-        &mut round,
-        lease,
-        handshake,
-        &crashed,
-        &mut refused,
-        now,
-        sleep,
-    )?;
+    let outcome = match wait_loop(request, &mut round, &crashed, &mut refused, now, sleep)? {
+        Some(outcome) => outcome,
+        None => at_deadline(
+            request,
+            &mut round,
+            lease,
+            handshake,
+            &crashed,
+            &mut refused,
+        )?,
+    };
     Ok(with_refusals(outcome, &refused))
 }
 
@@ -255,21 +256,19 @@ fn acquire_lease(request: &WaitRequest<'_>) -> std::result::Result<VerdictWaitLe
         .map_err(|error| format!("refused: {error:#}; run this again once that is cleared"))
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The settled outcome, or `None` once the timeout has passed.
 fn wait_loop(
     request: &WaitRequest<'_>,
     round: &mut Round,
-    lease: VerdictWaitLease,
-    handshake: Duration,
     crashed: &[u32],
     refused: &mut Vec<RecordedRefusal>,
     now: &mut dyn FnMut() -> Instant,
     sleep: &mut dyn FnMut(Duration),
-) -> Result<WaitOutcome> {
+) -> Result<Option<WaitOutcome>> {
     let deadline = now() + request.timeout;
     loop {
         if let Some(outcome) = settled(request, round, crashed, refused)? {
-            return Ok(outcome);
+            return Ok(Some(outcome));
         }
         let current = now();
         if current >= deadline {
@@ -277,7 +276,7 @@ fn wait_loop(
         }
         sleep(POLL_INTERVAL.min(deadline - current));
     }
-    at_deadline(request, round, lease, handshake, crashed, refused)
+    Ok(None)
 }
 
 /// Why this session may not wait: the stage names another session.

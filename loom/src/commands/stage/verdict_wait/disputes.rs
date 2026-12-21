@@ -74,7 +74,6 @@ pub(super) fn no_open_dispute_report(request: &WaitRequest<'_>, crashed: &[u32])
     report::no_open_dispute(request.stage_id, crashed, refused.as_ref())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn early_refusal(
     request: &WaitRequest<'_>,
     round: &Round,

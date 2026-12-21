@@ -20,7 +20,7 @@ use crate::models::{
     session::SessionType,
     stage::{Stage, StageStatus},
 };
-use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat};
+use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat, Heartbeat};
 use crate::orchestrator::Orchestrator;
 use crate::plan_session::spool::read_payload;
 use crate::subagent_lifecycle::store::ChildDisposition;
@@ -190,26 +190,25 @@ pub(crate) fn block_line(
     idle_block(
         work_dir,
         &stage,
-        session_id,
+        &heartbeat,
         scratch,
         &scratch_fd,
-        heartbeat.timestamp,
         children_quiet,
         background_tasks,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn idle_block(
     work_dir: &Path,
     stage: &Stage,
-    session_id: &str,
+    heartbeat: &Heartbeat,
     scratch: &Path,
     scratch_fd: &OwnedFd,
-    timestamp: DateTime<Utc>,
     children_quiet: Option<bool>,
     background_tasks: u32,
 ) -> Option<String> {
+    let session_id = heartbeat.session_id.as_str();
+    let timestamp = heartbeat.timestamp;
     let role = stop_role(stage, work_dir, session_id)?;
     let host_job_live = match load_current(work_dir, &stage.id) {
         Ok(job) => job.is_some_and(|job| !job.state.is_terminal()),
