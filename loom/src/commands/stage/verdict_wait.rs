@@ -11,6 +11,7 @@ mod filings;
 #[cfg(test)]
 mod filings_tests;
 mod held;
+mod polling;
 mod refusals;
 mod refused_filing;
 mod report;
@@ -24,17 +25,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use self::disputes::{
-    crashed_filings, dispute_lock, early_refusal, is_held_completion, open_dispute_ids,
-    with_refusals,
-};
-use self::filings::{check_filings, FilingCheck, RecordedRefusal};
+use self::disputes::{crashed_filings, early_refusal, open_dispute_ids, with_refusals};
+use self::filings::{check_filings, FilingCheck, LedgerFailures};
+use self::polling::Wait;
 use self::round::Round;
 use crate::commands::common::resolve_work_dir;
 use crate::fs::stage_store::load_stage;
 use crate::fs::verdict_wait_lease::VerdictWaitLease;
-use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::adjudication::unapplied_dispute_count;
+use crate::models::stage::Stage;
 
 pub(crate) use filings::has_filing_in_flight;
 pub(super) use filings::record_filing;
@@ -79,13 +77,6 @@ impl WaitOutcome {
             | Self::Refused(text) => text,
         }
     }
-}
-
-/// What the stage file and dispute directory say right now.
-enum Observation {
-    Resumed(Box<Stage>),
-    Retired(String),
-    Waiting,
 }
 
 /// CLI entry: prints the outcome and exits 2 on a refusal.
@@ -202,18 +193,18 @@ fn run_wait_within(
         Err(refusal) => return Ok(WaitOutcome::Refused(refusal)),
     };
     round.save()?;
-    let mut refused = check.refused;
-    let outcome = wait_loop(
+    let mut ledger = LedgerFailures::default();
+    ledger.record(&check.unreadable);
+    let mut wait = Wait {
         request,
-        &mut round,
-        lease,
         handshake,
-        &crashed,
-        &mut refused,
-        now,
-        sleep,
-    )?;
-    Ok(with_refusals(outcome, &refused))
+        round,
+        crashed,
+        refused: check.refused,
+        ledger,
+    };
+    let outcome = wait.run(lease, now, sleep)?;
+    Ok(with_refusals(outcome, &wait.refused))
 }
 
 /// The outcome that ends the call before any wait: a filing the orchestrator
@@ -236,15 +227,10 @@ fn before_wait(
     }
     // `worker_refusal` comes after the open-dispute check: a session with
     // nothing to wait for must never be told to end its turn and wait.
-    let early = early_refusal(
-        request,
-        round,
-        stage,
-        crashed,
-        check,
-        had_round_file,
-        filings_changed,
-    )?;
+    let early = early_refusal(request, round, stage, crashed, check, had_round_file);
+    if early.is_some() && (!check.refused.is_empty() || filings_changed) {
+        round.save()?;
+    }
     Ok(early
         .or_else(|| report::worker_refusal(request))
         .map(WaitOutcome::Refused))
@@ -253,31 +239,6 @@ fn before_wait(
 fn acquire_lease(request: &WaitRequest<'_>) -> std::result::Result<VerdictWaitLease, String> {
     VerdictWaitLease::acquire(request.scratch_dir, request.stage_id, request.session_id)
         .map_err(|error| format!("refused: {error:#}; run this again once that is cleared"))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn wait_loop(
-    request: &WaitRequest<'_>,
-    round: &mut Round,
-    lease: VerdictWaitLease,
-    handshake: Duration,
-    crashed: &[u32],
-    refused: &mut Vec<RecordedRefusal>,
-    now: &mut dyn FnMut() -> Instant,
-    sleep: &mut dyn FnMut(Duration),
-) -> Result<WaitOutcome> {
-    let deadline = now() + request.timeout;
-    loop {
-        if let Some(outcome) = settled(request, round, crashed, refused)? {
-            return Ok(outcome);
-        }
-        let current = now();
-        if current >= deadline {
-            break;
-        }
-        sleep(POLL_INTERVAL.min(deadline - current));
-    }
-    at_deadline(request, round, lease, handshake, crashed, refused)
 }
 
 /// Why this session may not wait: the stage names another session.
@@ -297,101 +258,4 @@ fn session_refusal(request: &WaitRequest<'_>) -> Result<Option<String>> {
 fn load(request: &WaitRequest<'_>) -> Result<Stage> {
     load_stage(request.stage_id, request.work_dir)
         .with_context(|| format!("failed to read stage {}", request.stage_id))
-}
-
-fn observe(request: &WaitRequest<'_>, crashed: &[u32], in_flight: bool) -> Result<Observation> {
-    let unapplied = unapplied_dispute_count(request.work_dir, &load(request)?);
-    // Read again after counting: the status judged must be no older than the
-    // count, or an apply between the two would read as a held completion.
-    let stage = load(request)?;
-    if stage.session.as_deref() != Some(request.session_id) {
-        return Ok(Observation::Retired(
-            "the daemon released this session".to_string(),
-        ));
-    }
-    Ok(match stage.status {
-        // A filing in flight has written its request and not yet published it,
-        // so the count skips it as orphaned. Listed after the stage load; a
-        // request a crashed filing left is in `crashed` and does not count.
-        StageStatus::Executing
-            if !in_flight && unapplied == 0 && open_dispute_ids(request, crashed).is_empty() =>
-        {
-            Observation::Resumed(Box::new(stage))
-        }
-        StageStatus::Completed => Observation::Retired(
-            "the daemon's completion run passed and completed the stage; end your turn, and the \
-             daemon ends this session"
-                .to_string(),
-        ),
-        StageStatus::Executing | StageStatus::NeedsAdjudication => Observation::Waiting,
-        status => Observation::Retired(format!("the stage is {status}")),
-    })
-}
-
-/// The final outcome when the wait is over, with the round ended;
-/// `None` while a verdict is still outstanding.
-fn settled(
-    request: &WaitRequest<'_>,
-    round: &mut Round,
-    crashed: &[u32],
-    refused: &mut Vec<RecordedRefusal>,
-) -> Result<Option<WaitOutcome>> {
-    let stage = load(request)?;
-    let before_filings = round.filings().len();
-    let before_disputes = round.ids().len();
-    let check = check_filings(request, round, &stage)?;
-    let changed = round.filings().len() != before_filings || round.ids().len() != before_disputes;
-    refused.extend(check.refused);
-    let outcome = match observe(request, crashed, !check.in_flight.is_empty())? {
-        Observation::Resumed(stage) => {
-            WaitOutcome::Resumed(report::resumed(request.work_dir, &stage, &round.ids()))
-        }
-        Observation::Retired(reason) => WaitOutcome::Retired(report::retired(
-            request.work_dir,
-            request.stage_id,
-            &round.ids(),
-            &reason,
-        )),
-        Observation::Waiting => {
-            if round.add(open_dispute_ids(request, crashed)) || changed {
-                round.save()?;
-            }
-            return Ok(None);
-        }
-    };
-    round.finish()?;
-    Ok(Some(outcome))
-}
-
-/// Gives the lease up. Under the stage dispute lock the daemon either saw the
-/// lease and resumes (reported here) or sees none and retires, and an
-/// undecided stage reports pending. When the lock stays held past `handshake`,
-/// the daemon may be applying a verdict after it saw the lease: the stage is
-/// read once more after the timeout, and an undecided one reports busy, which
-/// tells the session to run the command again at once.
-fn at_deadline(
-    request: &WaitRequest<'_>,
-    round: &mut Round,
-    lease: VerdictWaitLease,
-    handshake: Duration,
-    crashed: &[u32],
-    refused: &mut Vec<RecordedRefusal>,
-) -> Result<WaitOutcome> {
-    let lock = dispute_lock(request, handshake).inspect_err(|error| {
-        tracing::warn!("verdict wait ends without the dispute lock: {error:#}")
-    });
-    if let Some(outcome) = settled(request, round, crashed, refused)? {
-        return Ok(outcome);
-    }
-    drop(lease);
-    let (stage_id, secs) = (request.stage_id, request.timeout.as_secs());
-    if lock.is_err() {
-        return Ok(WaitOutcome::Busy(report::busy(stage_id, secs)));
-    }
-    let text = if is_held_completion(request)? {
-        held::completion_pending(request.work_dir, stage_id, secs)
-    } else {
-        report::pending(request.work_dir, stage_id, &round.ids(), secs)
-    };
-    Ok(WaitOutcome::Pending(text))
 }

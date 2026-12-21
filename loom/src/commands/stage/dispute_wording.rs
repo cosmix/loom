@@ -135,8 +135,14 @@ pub(super) struct Wording {
 }
 
 /// The command this process runs, as `loom <args>`, quoted for a POSIX shell.
+/// A control character inside an argument becomes a space, so the line can be
+/// printed as it is.
 pub(super) fn invoked_command(args: impl IntoIterator<Item = String>) -> String {
-    format!("loom {}", shell_words::join(args.into_iter().skip(1)))
+    let args = args
+        .into_iter()
+        .skip(1)
+        .map(|arg| arg.replace(char::is_control, " "));
+    format!("loom {}", shell_words::join(args))
 }
 
 #[cfg(test)]
@@ -166,6 +172,21 @@ mod tests {
                 "--reason",
                 "it's broken here",
             ]
+        );
+    }
+
+    #[test]
+    fn invoked_command_replaces_control_characters_inside_an_argument() {
+        let args = ["loom", "--reason", "first\nsecond\u{1b}[2J\tthird"]
+            .into_iter()
+            .map(String::from);
+
+        let command = invoked_command(args);
+
+        assert!(!command.contains(char::is_control), "{command:?}");
+        assert_eq!(
+            shell_words::split(&command).expect("quoted command parses"),
+            vec!["loom", "--reason", "first second [2J third"]
         );
     }
 }

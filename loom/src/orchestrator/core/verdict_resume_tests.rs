@@ -371,6 +371,25 @@ fn an_operator_hold_during_the_held_completion_retires_the_session() {
     assert_held_and_retired(&work, &stand_in);
 }
 
+/// A wait that has locked the lease and not yet written its record probes as
+/// foreign; the recent heartbeat still counts.
+#[test]
+fn the_sweep_keeps_a_session_whose_lease_probes_foreign_between_heartbeats() {
+    require_orphan_signals!();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom/work");
+    let (session, stand_in, lease) = held_completion(&work, temp.path());
+    drop(lease);
+    let dir = scratch_dir(&work, &session);
+    std::fs::remove_file(dir.join(LEASE_FILE)).unwrap();
+    let _holder = foreign_lease(&dir);
+    write_wait_heartbeat(&work, &session, 60);
+
+    run_verdict_pass(&work, temp.path());
+
+    assert_session_waits(&work, &session, &stand_in);
+}
+
 #[test]
 fn the_sweep_retires_a_session_left_on_a_settled_stage() {
     require_orphan_signals!();

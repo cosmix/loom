@@ -75,16 +75,12 @@ pub const EVIDENCE_ACTION: &str =
 /// A contract dispute never asks the agent to edit the frozen file: that edit
 /// is forbidden, and a replacement travels with the dispute instead.
 pub fn evidence_action(stage_id: &str, kind: &DisputeKind) -> String {
-    let DisputeKind::Contract { contract_ids, .. } = kind else {
+    if !matches!(kind, DisputeKind::Contract { .. }) {
         return EVIDENCE_ACTION.to_string();
-    };
-    let contracts: String = contract_ids
-        .iter()
-        .map(|id| format!(" --contract {id}"))
-        .collect();
+    }
     format!(
         "answer these in your next dispute. Never edit a frozen file. If a contract must \
-         change, re-file `loom stage dispute-contract {stage_id}{contracts} \
+         change, re-file `loom stage dispute-contract {stage_id} \
          --replacement <frozen-file>=<path> --reason \"...\"` with one whole replacement \
          per frozen file that changes; an earlier replacement is not carried over."
     )

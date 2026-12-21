@@ -189,3 +189,68 @@ fn an_unreadable_status_counts_as_in_flight() {
 
     assert!(has_filing_in_flight(&work, &scratch, "s1", "session-1"));
 }
+
+/// The arguments of a contract filing with 40 contracts and a quoted reason.
+fn long_filing() -> Vec<String> {
+    let mut args: Vec<String> = ["loom", "stage", "dispute-contract", "s1", "--reason"]
+        .map(String::from)
+        .to_vec();
+    args.push(format!("it's wrong: \"{}\"", "r".repeat(480)));
+    for index in 0..40 {
+        args.push("--contract".to_string());
+        args.push(format!("{index:0>100}"));
+    }
+    args
+}
+
+/// `args` as the command line a dispute command records.
+fn quoted(args: &[String]) -> String {
+    format!("loom {}", shell_words::join(args.iter().skip(1)))
+}
+
+fn recorded_refusal(args: &[String]) -> String {
+    let (_dir, work, scratch) = dirs();
+    let id = crate::relay::new_request_id();
+    let command = quoted(args);
+    record_filing(&scratch, "s1", "session-1", &id, &command).unwrap();
+    let (check, _round) = check_of(&work, &scratch);
+    refusal_section(&check.refused)
+}
+
+#[test]
+fn a_long_filing_is_printed_whole_and_parses_back() {
+    let args = long_filing();
+
+    let section = recorded_refusal(&args);
+
+    let line = section.lines().last().unwrap().trim_start();
+    assert!(line.len() > 2048, "{}", line.len());
+    assert_eq!(shell_words::split(line).unwrap(), args);
+}
+
+#[test]
+fn a_command_above_the_cap_is_not_printed_in_part() {
+    let args = vec!["loom".to_string(), "x".repeat(40 * 1024)];
+
+    let section = recorded_refusal(&args);
+
+    assert!(!section.contains("xxx"), "{section}");
+    assert!(
+        section.contains("run the same dispute command again"),
+        "{section}"
+    );
+}
+
+#[test]
+fn sixteen_long_filings_stay_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = quoted(&long_filing());
+    for _ in 0..16 {
+        let id = crate::relay::new_request_id();
+        record_filing(dir.path(), "s1", "session-1", &id, &command).unwrap();
+    }
+
+    let round = Round::load_or_new(dir.path(), "s1", "session-1").unwrap();
+
+    assert_eq!(round.filings().len(), 16);
+}

@@ -63,7 +63,7 @@ impl Orchestrator {
     }
 
     /// The named, live stage session still waits if its lease is held or it
-    /// has a recent heartbeat between wait calls. An operator hold or any
+    /// has a recent heartbeat, whatever else the lease probes as. An operator hold or any
     /// error makes the session eligible for retirement.
     pub(in crate::orchestrator::core) fn kept_session_waits(
         &self,
@@ -87,14 +87,15 @@ impl Orchestrator {
         };
         match verdict_wait_lease::probe(&scratch, &stage.id, session_id) {
             LeaseProbe::Held => true,
-            LeaseProbe::Free => {
+            // A wait that locked the lease and has not yet written its record
+            // probes as foreign, so only the heartbeat can rule it out.
+            LeaseProbe::Free | LeaseProbe::Foreign | LeaseProbe::Unreadable => {
                 read_heartbeat(&heartbeat_path(work_dir, &stage.id)).is_ok_and(|heartbeat| {
                     heartbeat.session_id == session_id
                         && now.signed_duration_since(heartbeat.timestamp)
                             < TimeDelta::seconds(KEPT_WAIT_GRACE_SECS)
                 })
             }
-            LeaseProbe::Foreign | LeaseProbe::Unreadable => false,
         }
     }
 

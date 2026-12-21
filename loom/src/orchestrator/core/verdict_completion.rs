@@ -9,7 +9,8 @@
 //!
 //! A named session stays while it waits on the verdict completion. The sweep
 //! retires it under the dispute lock if it stops waiting, dies, or the operator
-//! holds the stage. An unconfirmed retirement is retried on the next sweep.
+//! holds the stage; a completion run already queued or running goes on. An
+//! unconfirmed retirement is retried on the next sweep.
 //!
 //! Lock order, per stage: the admission lock, then the dispute lock and the
 //! stage file (a hand-back or a completion from the stored run) or the
@@ -80,7 +81,7 @@ impl Orchestrator {
         {
             return true;
         }
-        let survivors = match self.retire_disputing_agents(stage_id) {
+        let survivors = match self.retire_left_waiter(stage_id) {
             Ok(survivors) => survivors,
             Err(error) => {
                 tracing::warn!(target: "loom::adjudication", stage = %stage_id,

@@ -19,6 +19,7 @@ use crate::orchestrator::terminal::launch::{session_process_status, SessionProce
 
 use super::super::Orchestrator;
 use super::takedown_evidence::{include_assigned_session, retain_missing_identity};
+use super::takedown_jobs::HostJobs;
 
 impl Orchestrator {
     /// Every agent the daemon can find for `stage_id`: the one it tracks in
@@ -155,7 +156,18 @@ impl Orchestrator {
         agents: Vec<Session>,
         reason: SessionExitReason,
     ) -> Result<Vec<String>> {
-        self.cancel_host_job(stage_id);
+        self.cancel_host_job(stage_id, HostJobs::Cancel);
+        self.kill_agents(stage_id, agents, reason)
+    }
+
+    /// The kill loop of [`Self::take_down_agents`], which leaves the stage's
+    /// host job to the caller.
+    fn kill_agents(
+        &mut self,
+        stage_id: &str,
+        agents: Vec<Session>,
+        reason: SessionExitReason,
+    ) -> Result<Vec<String>> {
         let mut survivors = Vec::new();
         for session in &agents {
             let identity_was_missing = self.identity_evidence_missing(session);
@@ -208,23 +220,6 @@ impl Orchestrator {
             )
     }
 
-    /// Cancel the stage's host job: its result would be for agents this
-    /// takedown removes. Every takedown, retirement, handoff, stall requeue,
-    /// park and contract hand-off reaches it through `take_down_agents`. A
-    /// failure is logged; the takedown goes on.
-    fn cancel_host_job(&self, stage_id: &str) {
-        let work_dir = &self.config.work_dir;
-        let cancelled =
-            crate::host_verify::submit::cancel(work_dir, stage_id, "stage agents taken down");
-        if let Err(error) = cancelled {
-            tracing::warn!(
-                stage = %stage_id,
-                error = %format!("{error:#}"),
-                "could not cancel the stage's host job",
-            );
-        }
-    }
-
     /// Whether `session`'s process is gone, waiting up to
     /// `config.kill_confirm_timeout` for it.
     ///
@@ -275,6 +270,19 @@ impl Orchestrator {
         self.retire_stage_agents(stage_id, StageStatus::NeedsAdjudication)
     }
 
+    /// [`Self::retire_disputing_agents`] for a session that stopped waiting
+    /// for the verdict completion: the daemon's run of it goes on.
+    pub(in crate::orchestrator::core) fn retire_left_waiter(
+        &mut self,
+        stage_id: &str,
+    ) -> Result<Vec<String>> {
+        self.retire_agents(
+            stage_id,
+            StageStatus::NeedsAdjudication,
+            HostJobs::KeepVerdictCompletion,
+        )
+    }
+
     /// Retire every agent working `stage_id` while it is in `expected`: write
     /// each a `Retired` handoff, kill it, and clear `stage.session` once every
     /// agent is confirmed gone, only if the stage is still in `expected`. A
@@ -283,6 +291,15 @@ impl Orchestrator {
         &mut self,
         stage_id: &str,
         expected: StageStatus,
+    ) -> Result<Vec<String>> {
+        self.retire_agents(stage_id, expected, HostJobs::Cancel)
+    }
+
+    fn retire_agents(
+        &mut self,
+        stage_id: &str,
+        expected: StageStatus,
+        jobs: HostJobs,
     ) -> Result<Vec<String>> {
         let stage = self.load_stage(stage_id)?;
         if stage.status != expected {
@@ -308,7 +325,8 @@ impl Orchestrator {
             }
         }
 
-        let survivors = self.take_down_agents(stage_id, agents, SessionExitReason::Replaced)?;
+        self.cancel_host_job(stage_id, jobs);
+        let survivors = self.kill_agents(stage_id, agents, SessionExitReason::Replaced)?;
         if survivors.is_empty() {
             self.update_stage(stage_id, |s| {
                 if s.status == expected {

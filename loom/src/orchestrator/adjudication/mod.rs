@@ -112,7 +112,8 @@ pub(crate) use closed_disputes::{close_open_disputes_locked, fail_close_once};
 pub use escalation::Escalation;
 pub(crate) use plan_patch::normalize as normalize_plan_patch;
 pub(crate) use requeue::{
-    hand_back_held_stage, is_held_for_completion, is_verdict_held, unapplied_dispute_count,
+    hand_back_held_stage, hand_back_held_stage_with, is_held_for_completion, is_verdict_held,
+    unapplied_dispute_count,
 };
 pub(crate) use scan::{dispute_ids, read_verdict_record};
 pub use session::{

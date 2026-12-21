@@ -30,23 +30,44 @@ pub(super) fn refused_filings(_stage_id: &str, refused: &[RecordedRefusal]) -> S
     text.push_str(
         &refused
             .iter()
-            .map(|filing| filing.command.as_str())
+            .map(|filing| match filing.command.as_str() {
+                "" => UNPRINTED_COMMAND,
+                command => command,
+            })
             .collect::<Vec<_>>()
             .join("\n"),
     );
     text
 }
 
+/// Stands for a command the filing did not keep whole.
+const UNPRINTED_COMMAND: &str =
+    "(run the same dispute command again: it is too long to repeat here)";
+
 pub(super) fn refusal_section(refused: &[RecordedRefusal]) -> String {
     refused
         .iter()
         .map(|filing| {
+            let again = match filing.command.as_str() {
+                "" => format!("Fix it and {UNPRINTED_COMMAND}."),
+                command => format!("Fix it and file again with:\n  {command}"),
+            };
             format!(
-                "the daemon refused filing {}: {}. Fix it and file again with:\n  {}\n",
+                "the daemon refused filing {}: {}. {again}\n",
                 filing.id.chars().take(8).collect::<String>(),
                 strip_control(&filing.reason, &[]),
-                filing.command
             )
         })
         .collect()
+}
+
+/// The end of a wait that cannot learn what became of filing `id`.
+pub(super) fn ledger_unreadable(stage_id: &str, id: &str, error: &str, secs: u64) -> String {
+    format!(
+        "refused: the request ledger cannot be read, so loom cannot tell what became of dispute \
+         filing {}: {}\nThe filing stays recorded. Fix what the error names, then run `loom \
+         stage verdict {stage_id} --wait {secs}` again.",
+        id.chars().take(8).collect::<String>(),
+        strip_control(error, &[])
+    )
 }

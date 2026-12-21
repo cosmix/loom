@@ -11,6 +11,7 @@ use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::{
     feedback, hand_back_held_stage, is_held_for_completion, is_verdict_held, AdjudicatorRegistry,
 };
+use crate::fs::session_files::save_session;
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     applied_marker, dispute_dir, Citation, ContractRulingKind, DisputeKind, DisputeVerdict,
@@ -18,6 +19,7 @@ use crate::models::dispute::{
 };
 use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::models::integrity::{EventKind, IntegrityEvent};
+use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat, write_heartbeat, Heartbeat};
 use crate::testrun::TestTarget;
@@ -264,6 +266,29 @@ fn hand_back_leaves_an_operator_held_stage_with_a_session_alone() {
 
     assert_eq!(stage_files(work), before);
     assert_eq!(feedback::read_feedback(work, "s1").unwrap(), notice);
+}
+
+#[test]
+fn hand_back_queues_a_fresh_session_when_the_named_one_has_ended() {
+    let tmp = work_dir();
+    let work = tmp.path();
+    let mut session = Session::new();
+    session.assign_to_stage("s1".to_string());
+    session.status = SessionStatus::Crashed;
+    save_session(&session, work).unwrap();
+    let stage = Stage {
+        session: Some(session.id.clone()),
+        ..make_stage("s1")
+    };
+    verdict_held(work, &stage);
+
+    assert!(hand_back_held_stage(work, "s1", &["criterion 1 failed".to_string()]).unwrap());
+
+    let saved = load_stage("s1", work).unwrap();
+    assert_eq!(saved.status, StageStatus::Queued);
+    assert_eq!(saved.session, None);
+    let content = feedback::read_feedback(work, "s1").unwrap().unwrap();
+    assert!(content.contains("\n- criterion 1 failed\n"), "{content}");
 }
 
 fn stage_with_newer_closed_dispute(work: &Path) -> Stage {
