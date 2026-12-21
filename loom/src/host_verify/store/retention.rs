@@ -14,12 +14,18 @@ use super::{
 };
 use crate::fs::safe_fs;
 use crate::fs::safe_read::{list_dir_no_follow, EntryKind};
+use crate::host_verify::submit::recorded::RECORDED_FROM_FILE;
 
-/// Job directories a stage keeps; older ones go when a job is queued.
+/// Run directories a stage keeps; older ones go when a job is queued.
 const KEPT_JOB_DIRS: usize = 3;
+/// Directories of recorded answers a stage keeps. They ran nothing, so they
+/// never count against the runs.
+const KEPT_ANSWER_DIRS: usize = 2;
 
-/// Remove old applied job directories beyond the three newest. An unmarked
-/// job may still need application after `current.json` advances or a restart.
+/// Remove old applied job directories: recorded answers beyond the newest two,
+/// then runs beyond the three newest, never the newest run of a kind. An
+/// unmarked job may still need application after `current.json` advances or a
+/// restart.
 pub(crate) fn prune_jobs(work_dir: &Path, stage_id: &str, keep: &str) -> Result<()> {
     let rel = stage_rel(stage_id)?;
     let root = open_root(work_dir)?;
@@ -36,7 +42,8 @@ pub(crate) fn prune_jobs(work_dir: &Path, stage_id: &str, keep: &str) -> Result<
         }
     }
     jobs.sort_unstable_by(|a, b| b.cmp(a));
-    for (_, name) in jobs.into_iter().skip(KEPT_JOB_DIRS) {
+    let newest_first = jobs.into_iter().map(|(_, name)| name);
+    for name in surplus(work_dir, stage_id, newest_first)? {
         if name != keep
             && load_job_file(work_dir, stage_id, &name, "applied")?.is_some()
             && !awaiting_retire(work_dir, stage_id, &name)
@@ -49,6 +56,38 @@ pub(crate) fn prune_jobs(work_dir: &Path, stage_id: &str, keep: &str) -> Result<
         }
     }
     Ok(())
+}
+
+/// The directories of `newest_first` that are no longer wanted, answers first.
+fn surplus(
+    work_dir: &Path,
+    stage_id: &str,
+    newest_first: impl Iterator<Item = String>,
+) -> Result<Vec<String>> {
+    let (mut answers, mut runs) = (Vec::new(), Vec::new());
+    for name in newest_first {
+        match load_job_file(work_dir, stage_id, &name, RECORDED_FROM_FILE)? {
+            Some(_) => answers.push(name),
+            None => runs.push(name),
+        }
+    }
+    let mut kinds = Vec::new();
+    let mut old_runs = Vec::new();
+    for (position, name) in runs.into_iter().enumerate() {
+        // An unreadable record names no kind, so it is kept only by its age.
+        let kind = load_job_record(work_dir, stage_id, &name)
+            .ok()
+            .flatten()
+            .map(|record| record.kind);
+        let newest_of_kind = kind.is_some_and(|kind| !kinds.contains(&kind));
+        kinds.extend(kind);
+        if position >= KEPT_JOB_DIRS && !newest_of_kind {
+            old_runs.push(name);
+        }
+    }
+    let mut surplus = answers.split_off(answers.len().min(KEPT_ANSWER_DIRS));
+    surplus.append(&mut old_runs);
+    Ok(surplus)
 }
 
 /// How long after `finished_at` a cancelled job that ran may still be held by

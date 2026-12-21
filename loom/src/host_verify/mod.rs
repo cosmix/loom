@@ -64,6 +64,8 @@ mod child_results_tests;
 #[cfg(test)]
 mod history_contract_tests;
 #[cfg(test)]
+mod rerun_rules_tests;
+#[cfg(test)]
 mod results_contract_tests;
 #[cfg(test)]
 mod runner_orphan_contract_tests;

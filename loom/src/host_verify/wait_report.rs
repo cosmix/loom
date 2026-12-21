@@ -14,6 +14,7 @@ use super::run_fingerprint::failing_fingerprint;
 use super::store::{job_dir, job_ids, load_job_record, read_progress, unfinished_logs};
 use super::wait::{PendingSince, WaitOutcome, WaitSite};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
+use crate::context::untrusted::terminal_safe;
 use crate::fs::stage_store::load_stage;
 use crate::models::stage::{RunKind, MAX_FAILED_RUNS};
 use crate::utils::format_elapsed;
@@ -195,10 +196,10 @@ fn finished_text(
     write_marks(&mut text, &outcomes);
     let error = result.and_then(|result| result.error.as_deref());
     if let Some(error) = error {
-        let _ = writeln!(text, "{error}");
+        let _ = writeln!(text, "{}", terminal_safe(error));
     }
     if let Some(detail) = &record.detail {
-        let _ = writeln!(text, "{detail}");
+        let _ = writeln!(text, "{}", terminal_safe(detail));
     }
     if word == "stopped" {
         let logs = unfinished_log_paths(site.work_dir, site.stage_id, &record.id, &outcomes);

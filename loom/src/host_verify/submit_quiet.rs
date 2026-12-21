@@ -5,7 +5,6 @@
 //! The writer predicate lives here, not in `commands`, because no module
 //! outside `commands` may import that one (`layering_contracts`).
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
@@ -16,25 +15,19 @@ use serde::{Deserialize, Serialize};
 use super::{Submission, SubmitRequest};
 use crate::host_verify::store_fs::{create_dirs, open_root, read_json, replace_file};
 use crate::host_verify::{store, JobKind, JobRecord, JobState};
-use crate::native_worker::index::{stage_disposition, stage_units};
-use crate::provider_data::ledger::json_lines;
-use crate::subagent_lifecycle::claude_running::{
-    started_workers, stopped_since, worker_handed_back, StartedWorker,
-};
-use crate::subagent_lifecycle::LifecycleRecord;
+#[cfg(test)]
 use crate::verify::review::gate::REVIEWER_AGENT_TYPE;
 
-/// Agent types that read the tree and never write it.
-pub(crate) const READ_ONLY_AGENT_TYPES: [&str; 4] = [
-    REVIEWER_AGENT_TYPE,
-    "loom-logic-prober",
-    "Explore",
-    "loom-advisor",
-];
+#[path = "submit_quiet_writers.rs"]
+mod writers;
+#[cfg(test)]
+pub(crate) use writers::READ_ONLY_AGENT_TYPES;
+pub(crate) use writers::{tree_writers, workers_out, TreeWriters};
+
 /// Every request id the daemon's own check carries starts with this.
 pub(crate) const AUTORUN_REQUEST_PREFIX: &str = "autorun-";
-const MARKER_FILE: &str = "autorun.json";
-const QUIET_FILE: &str = "autorun-quiet.json";
+pub(super) const MARKER_FILE: &str = "autorun.json";
+pub(super) const QUIET_FILE: &str = "autorun-quiet.json";
 const MARKER_MAX_BYTES: usize = 4096;
 
 /// How long no writer may have been out, or started, before the daemon checks.
@@ -44,93 +37,6 @@ const MARKER_MAX_BYTES: usize = 4096;
 /// and can fail on a half-written tree. Revisit when a stage's waves routinely
 /// start more than 90 seconds apart.
 pub(crate) const QUIET_PERIOD_SECS: i64 = 90;
-
-/// The session's subagents that write the stage's tree, and its native units.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TreeWriters {
-    /// `(agent type, agent id)` of each writing subagent still out.
-    pub(crate) out: Vec<(String, String)>,
-    /// Why a native unit is active or unverifiable, if one is.
-    pub(crate) native: Option<String>,
-    /// Whether any writer or native unit ever started.
-    pub(crate) started: bool,
-    /// Identifies the set of writer starts; any new start changes it.
-    pub(crate) quiet_key: String,
-}
-
-impl TreeWriters {
-    pub(crate) fn writing(&self) -> bool {
-        !self.out.is_empty() || self.native.is_some()
-    }
-}
-
-fn is_writer(agent_type: &str) -> bool {
-    !READ_ONLY_AGENT_TYPES.contains(&agent_type)
-}
-
-pub(crate) fn tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) -> TreeWriters {
-    let out = workers_out(work_dir, stage_id, session_id, worker_handed_back)
-        .into_iter()
-        .filter(|(agent_type, _)| is_writer(agent_type))
-        .collect();
-    let native = stage_disposition(work_dir, stage_id).blocker(stage_id);
-    let starts: Vec<StartedWorker> = started_workers(work_dir, stage_id, session_id)
-        .into_iter()
-        .filter(|worker| is_writer(&worker.agent_type))
-        .collect();
-    let mut units: Vec<(String, String)> = stage_units(work_dir, stage_id)
-        .into_iter()
-        .filter_map(Result::ok)
-        .map(|unit| (unit.manifest.unit_id, unit.manifest.invocation_id))
-        .collect();
-    units.sort();
-    let mut text = String::new();
-    for worker in &starts {
-        let started = worker.started.to_rfc3339();
-        let parent = &worker.parent_session_id;
-        text.push_str(&format!(
-            "claude\t{parent}\t{}\t{started}\n",
-            worker.agent_id
-        ));
-    }
-    for (unit, invocation) in &units {
-        text.push_str(&format!("native\t{unit}\t{invocation}\n"));
-    }
-    TreeWriters {
-        out,
-        native,
-        started: !starts.is_empty() || !units.is_empty(),
-        quiet_key: crate::utils::sha256_hex(text.as_bytes()),
-    }
-}
-
-/// `(agent type, agent id)` of each worker this session started that has no
-/// recorded stop since its latest start and that `done` does not count as
-/// returned, in start order.
-pub(crate) fn workers_out(
-    work_dir: &Path,
-    stage_id: &str,
-    session_id: &str,
-    done: impl Fn(&StartedWorker) -> bool,
-) -> Vec<(String, String)> {
-    let dir = work_dir.join("subagents").join(stage_id);
-    let records = lifecycle_records(&dir.join("lifecycle.jsonl"));
-    let mut seen = HashSet::new();
-    started_workers(work_dir, stage_id, session_id)
-        .into_iter()
-        .filter(|worker| !stopped_since(&records, stage_id, session_id, worker) && !done(worker))
-        .filter(|worker| seen.insert(worker.agent_id.clone()))
-        .map(|worker| (worker.agent_type, worker.agent_id))
-        .collect()
-}
-
-/// The stage's lifecycle journal rows that parse, in file order.
-fn lifecycle_records(journal: &Path) -> Vec<LifecycleRecord> {
-    json_lines(journal)
-        .into_iter()
-        .filter_map(|row| serde_json::from_value(row).ok())
-        .collect()
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AutorunKind {
@@ -183,8 +89,17 @@ pub(crate) fn decide_autorun(view: &AutorunView<'_>) -> AutorunAction {
             _ => AutorunAction::Wait,
         };
     }
-    if view.live.is_some() {
-        return AutorunAction::Wait;
+    if let Some(job) = view.live {
+        // A writer that started and returned between two ticks was never seen
+        // writing, yet the daemon's running check is of the tree before it.
+        let outdated = view.marker.is_some_and(|marker| {
+            marker.session_id == view.session_id && marker.quiet_key != view.quiet_key
+        });
+        return if outdated && is_own_autorun(job) {
+            AutorunAction::CancelOwn
+        } else {
+            AutorunAction::Wait
+        };
     }
     let fresh = view.marker.is_none_or(|marker| {
         marker.session_id != view.session_id || marker.quiet_key != view.quiet_key
@@ -252,8 +167,10 @@ pub(crate) fn settled_quiet(
 
 /// Whether the marker's quiet point still counts as decided. It stops holding
 /// when its job was interrupted (a daemon restart), cancelled before any
-/// session joined it, or is gone from disk: the point may never have got its
-/// check, so it is decided again.
+/// session joined it, or is gone from disk before it was seen decided: the
+/// point may never have got its check, so it is decided again. A job seen
+/// ended and decided is dropped from the marker, so that pruning its directory
+/// later cannot reopen the point.
 pub(crate) fn marker_holds(
     work_dir: &Path,
     stage_id: &str,
@@ -267,21 +184,27 @@ pub(crate) fn marker_holds(
         Some(job) => Some(job),
         None => store::load_job_record(work_dir, stage_id, job_id)?,
     };
-    // A job no longer on disk does not hold. `store::prune_jobs` keeps only the
-    // newest job directories and prunes applied Cancelled and Interrupted jobs
-    // like any other, so a missing record cannot be read as "decided": the job
-    // may be exactly a check that never ran. Deciding again is safe for a job
-    // that did run: `evaluate` compares HEAD, tree and gate inputs with the last
-    // ended full check and, when they match, saves a marker without a job
-    // instead of submitting a duplicate.
-    Ok(match job {
-        None => false,
-        Some(job) => match job.state {
-            JobState::Interrupted => false,
-            JobState::Cancelled => !requested_only_by_autorun(&job),
-            _ => true,
-        },
-    })
+    // A missing record cannot be read as "decided": `store::prune_jobs` prunes
+    // Cancelled and Interrupted jobs like any other, so it may be exactly a
+    // check that never ran. Deciding again is safe for one that did: `evaluate`
+    // compares HEAD, tree and gate inputs with the last ended full check and,
+    // when they match, saves a marker without a job.
+    let Some(job) = job else {
+        return Ok(false);
+    };
+    let holds = match job.state {
+        JobState::Interrupted => false,
+        JobState::Cancelled => !requested_only_by_autorun(&job),
+        _ => true,
+    };
+    if holds && job.state.is_terminal() {
+        let decided = AutorunMarker {
+            job_id: None,
+            ..marker.clone()
+        };
+        save_autorun_marker(work_dir, stage_id, &decided)?;
+    }
+    Ok(holds)
 }
 
 /// The stage's current job when it has not ended, else its waiting job when
@@ -356,7 +279,7 @@ pub(crate) fn save_autorun_marker(
     save_stage_json(work_dir, stage_id, MARKER_FILE, marker)
 }
 
-fn stage_rel(stage_id: &str) -> Result<PathBuf> {
+pub(super) fn stage_rel(stage_id: &str) -> Result<PathBuf> {
     crate::validation::validate_id(stage_id)?;
     Ok(Path::new(store::VERIFICATION_DIR).join(stage_id))
 }

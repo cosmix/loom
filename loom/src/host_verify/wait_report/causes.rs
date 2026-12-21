@@ -122,7 +122,7 @@ fn is_code_shaped(token: &str) -> bool {
 }
 
 /// Run `work` on a named background thread, returning `None` on spawn failure,
-/// panic, or timeout.
+/// panic, or timeout. A panic in `work` is still printed by the panic hook.
 pub(super) fn run_bounded<T: Send + 'static>(
     deadline: Duration,
     work: impl FnOnce() -> T + Send + 'static,

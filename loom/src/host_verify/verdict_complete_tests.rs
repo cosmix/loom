@@ -7,16 +7,20 @@
 use chrono::Utc;
 
 use super::{latest_completion_head, submit_verdict_completion, VerdictStart, STAGE_BOUND_SESSION};
+use crate::fs::session_files::{load_session_exact, save_session};
 use crate::fs::stage_store::update_stage;
 use crate::host_verify::apply::{self, Applied, APPLIED_MARKER};
-use crate::host_verify::tests_complete_support::{ignored, Fixture, STAGE};
+use crate::host_verify::tests_complete_support::{ignored, Fixture, SESSION, STAGE};
 use crate::host_verify::{
     apply_retry, runner, store, CriterionOutcome, JobKind, JobRecord, JobResult, JobState,
 };
+use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
+use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
+use crate::test_stand_in::{orphan, require_orphan_signals};
 use crate::verify::criteria::{format_criterion_result, CriterionResult};
 
 /// A fixture whose stage a verdict held: `NeedsAdjudication`, no session.
@@ -435,6 +439,83 @@ fn the_sweep_hands_back_a_stage_the_gates_refuse_without_a_job() {
     assert!(feedback_of(&fx).contains("completion gates"));
     let current = store::load_current(&fx.work_dir, STAGE).expect("load the current record");
     assert_eq!(current.map(|record| record.id), Some(passed.id));
+}
+
+/// The held stage names the fixture's session, with its dispute applied.
+fn held_with_kept_session() -> Fixture {
+    let fx = Fixture::new(StageType::Standard, 2);
+    update_stage(STAGE, &fx.work_dir, |s| {
+        s.status = StageStatus::NeedsAdjudication;
+        s.session = Some(SESSION.to_string());
+        Ok(())
+    })
+    .expect("hold the stage with a kept session");
+    let dispute_dir = fx.work_dir.join("disputes").join(STAGE).join("1");
+    std::fs::create_dir_all(&dispute_dir).expect("create dispute dir");
+    std::fs::write(dispute_dir.join("request.md"), "---\n---\n").expect("write request");
+    std::fs::write(dispute_dir.join("applied.marker"), "applied").expect("write marker");
+    fx
+}
+
+fn kept_session(fx: &Fixture) -> Session {
+    load_session_exact(&fx.work_dir, SESSION)
+        .expect("load the session")
+        .expect("the session record")
+}
+
+#[test]
+#[serial_test::serial]
+fn a_stopped_run_tells_an_ended_session_nothing_and_queues_a_fresh_one() {
+    let fx = held_with_kept_session();
+    let mut session = kept_session(&fx);
+    session.status = SessionStatus::Crashed;
+    save_session(&session, &fx.work_dir).expect("end the session");
+    let record = verdict_job(&fx, JobState::Cancelled, &[]);
+
+    let applied = apply::apply_finished(&fx.work_dir, &record).expect("apply the job");
+
+    assert_eq!(
+        applied,
+        Applied::HandedBack("the run was cancelled".to_string())
+    );
+    let stage = fx.load_stage();
+    assert_eq!(stage.status, StageStatus::Queued);
+    assert_eq!(stage.session, None);
+    assert_eq!(feedback::read_feedback(&fx.work_dir, STAGE).unwrap(), None);
+}
+
+#[test]
+#[serial_test::serial]
+fn a_kept_session_that_dies_leaves_the_completion_run_alive() {
+    require_orphan_signals!();
+    let fx = held_with_kept_session();
+    fx.record_review(false);
+    let stand_in = orphan();
+    write_test_pid_identity(&fx.work_dir, &kept_session(&fx), stand_in.pid()).unwrap();
+    let mut job = verdict_job(&fx, JobState::Running, &[("acceptance-0", true)]);
+    drop(stand_in);
+    let mut daemon = orchestrator(&fx);
+
+    sweep(&mut daemon);
+
+    let current = store::load_current(&fx.work_dir, STAGE)
+        .expect("load the current record")
+        .expect("a current record");
+    assert_eq!(
+        (current.id.as_str(), current.state),
+        (job.id.as_str(), JobState::Running)
+    );
+    let stage = fx.load_stage();
+    assert_eq!(stage.status, StageStatus::NeedsAdjudication);
+    assert_eq!(stage.session, None);
+
+    job.state = JobState::Passed;
+    job.finished_at = Some(Utc::now());
+    store::save_current(&fx.work_dir, &job).expect("finish the job");
+    let applied = apply::apply_finished(&fx.work_dir, &job).expect("apply the job");
+
+    assert!(matches!(applied, Applied::Completed { .. }), "{applied:?}");
+    assert_eq!(fx.load_stage().status, StageStatus::Completed);
 }
 
 /// A failed `cargo test` criterion as the child renders it: the real
