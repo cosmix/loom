@@ -34,7 +34,7 @@ pub(super) struct GraphLoad {
 type LoadedGraph = (ResolvedGraph, Option<String>);
 
 impl GraphLoad {
-    fn empty() -> Self {
+    pub(super) fn empty() -> Self {
         Self {
             graph: None,
             project_root: None,

@@ -82,7 +82,7 @@ pub(crate) fn confidence_word(confidence: Confidence) -> Option<&'static str> {
 }
 
 /// `<path>`, plus the line span and the `#<anchor>` each when present.
-fn render_pointer(item: &ContextItem) -> String {
+pub(crate) fn render_pointer(item: &ContextItem) -> String {
     let mut rendered = item.pointer.path.display().to_string();
     if let Some(span) = render_span(item) {
         rendered.push_str(&span);

@@ -9,6 +9,7 @@ use crate::verify::contracts::store::{
 use crate::verify::contracts::test_support::{
     contract, write_files, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID, PACKAGE_MANIFEST,
 };
+use crate::verify::criteria::CachedRun;
 use chrono::Utc;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -111,7 +112,7 @@ fn completion_fails_when_frozen_contract_changed() {
 
     assert!(error.contains(CONTRACT_FILE), "{error}");
     assert!(error.contains("loom stage contracts restore s1"), "{error}");
-    let dispute = "dispute-contract s1 --contract <id> [--contract <id> ...] --replacement";
+    let dispute = "dispute-contract s1 --replacement";
     let trial = "loom check s1 --contracts --replacement <frozen-file>=<path>";
     assert!(error.contains(dispute) && error.contains(trial), "{error}");
 }

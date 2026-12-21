@@ -16,7 +16,7 @@ use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, FileReplacement};
 use crate::models::stage::Stage;
 use crate::verify::completion::FROZEN_FILES_LABEL;
-use crate::verify::contracts::completion::{self, ContractCheck};
+use crate::verify::contracts::completion::{self, ContractCheck, ContractVerdict};
 use crate::verify::contracts::drift::{drift_lines, expecting};
 use crate::verify::contracts::frozen_restore::undo_trial_overlay;
 use crate::verify::contracts::site::{stage_site, ContractSite};
@@ -98,30 +98,35 @@ fn worktree_root(tree: &JobTree) -> Result<&Path> {
 }
 
 /// One outcome per contract, after a `frozen-files` outcome when a frozen
-/// file is not as the check expects.
+/// file is not as the check expects. A failing contract's summary ends with
+/// the labelled output block of its run.
 fn record_check(progress: &Progress, check: &ContractCheck) {
     if !check.drift.is_empty() {
         let drift = check.drift.join("\n");
         progress.record(outcome(FROZEN_FILES_LABEL, false, &drift), None);
     }
     for contract in &check.contracts {
-        let mut summary = if contract.failures.is_empty() {
-            format!("contract '{}' passes", contract.id)
-        } else {
-            contract.failures.join("\n")
-        };
-        if let Some(marker) = contract.marker {
-            summary.push_str(&format!(
-                "\nThe output names a restriction of the confined runner ('{marker}'): advice \
-                 only, it changes no result."
-            ));
-        }
         let label = format!("contract:{}", contract.id);
+        let summary = contract_summary(contract);
         progress.record(
             outcome(&label, contract.failures.is_empty(), &summary),
             None,
         );
     }
+}
+
+/// A contract's summary, dropping its output block whole when the full
+/// summary exceeds `SUMMARY_MAX_BYTES` and would be cut inside the fence.
+fn contract_summary(contract: &ContractVerdict) -> String {
+    let full = contract.failure_summary();
+    if full.len() <= super::child::SUMMARY_MAX_BYTES {
+        return full;
+    }
+    ContractVerdict {
+        output: None,
+        ..contract.clone()
+    }
+    .failure_summary()
 }
 
 fn outcome(label: &str, passed: bool, summary: &str) -> CriterionOutcome {
@@ -328,3 +333,7 @@ fn live_overlay(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Vec<Fil
         _ => Ok(Vec::new()),
     }
 }
+
+#[cfg(test)]
+#[path = "child_contracts_tests.rs"]
+mod tests;
