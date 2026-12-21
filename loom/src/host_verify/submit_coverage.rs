@@ -15,9 +15,11 @@ const MAX_REQUESTS: usize = 16;
 /// policy at least as strong as the requested one, and every criterion the request selects. The
 /// kinds match, except that a completion, which verifies every criterion, also answers a check
 /// of any selection; a completion joins only its own session's. A check under the policy `Use`
-/// accepts a stored pass, so it may read a kept outcome of a `Use` completion; a `--no-cache`
-/// check asks for a run, and only a job at least as strong, which keeps nothing, answers it. A contracts check or a check at the base (`own`, or the current job's) answers
-/// nothing else and is answered by nothing: a trial's replacement bytes are its own selection.
+/// accepts a held result, so a `Use` completion that held a passed check answers it; a
+/// `--no-cache` or `--rerun` check asks for every check to run, and only a job at least as strong,
+/// which holds nothing, answers it. A contracts check or a check at the base (`own`, or the
+/// current job's) answers nothing else and is answered by nothing: a trial's replacement bytes
+/// are its own selection.
 pub(super) fn covers(current: &JobRecord, request: &SubmitRequest<'_>, own: bool) -> bool {
     !own && !current.contracts
         && !current.at_base

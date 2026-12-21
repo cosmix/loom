@@ -12,7 +12,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 
 use super::store::{load_current, load_job_record};
-use super::wait::WaitSite;
+use super::wait::{WaitOutcome, WaitSite};
 use super::{JobKind, JobRecord, JobState};
 use crate::fs::inbox::{read_ledger, LedgerOutcome};
 use crate::verify::contracts::trial::{trial_files, TrialFile};
@@ -62,6 +62,38 @@ fn selection_key(site: &WaitSite<'_>) -> String {
         }
     }
     crate::utils::sha256_hex(text.as_bytes())[..16].to_string()
+}
+
+/// Whether `state` matches this call's HEAD, selection, flags and digest.
+/// Replacement trials skip the digest comparison because the daemon's own
+/// overlay changes the digest while the trial runs.
+pub(super) fn state_matches(
+    site: &WaitSite<'_>,
+    state: &RequestState,
+    head: &str,
+    digest: &str,
+) -> bool {
+    let is_trial = site.contracts.is_some_and(|files| !files.is_empty());
+    state.head == head
+        && (is_trial || state.tree_digest == digest)
+        && state.cache == site.cache
+        && state.criteria.as_deref() == site.criteria
+        && state.contracts == site.contracts.map(trial_files)
+        && state.at_base == site.at_base
+}
+
+/// A passed completion, and a freeze job that passed or failed, are decided
+/// only once the daemon applies them, so their request outlives the job until
+/// the caller `release`s it.
+pub(super) fn awaits_application(site: &WaitSite<'_>, outcome: &WaitOutcome) -> bool {
+    let WaitOutcome::Finished(record, _) = outcome else {
+        return false;
+    };
+    match site.kind {
+        JobKind::Complete => record.state == JobState::Passed,
+        JobKind::Freeze => matches!(record.state, JobState::Passed | JobState::Failed),
+        _ => false,
+    }
 }
 
 pub(super) fn read_state(path: &Path) -> Option<RequestState> {

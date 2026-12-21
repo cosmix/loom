@@ -46,7 +46,7 @@ pub(crate) use timing::unreturned_workers;
 /// a symlink); outside a loom workspace this bails.
 pub fn execute(stage_id: &str, suggest: bool, args: &CheckArgs) -> Result<()> {
     let selection = check_selection(args)?;
-    let cache = cache_policy_for(args.no_cache);
+    let cache = cache_policy_for(args.forces_run());
     let work_dir = crate::commands::common::work_dir_path()?;
     session_relay::run(stage_id, &work_dir, suggest, &selection, args)?;
     let stage = load_stage(stage_id, &work_dir)

@@ -60,7 +60,7 @@ pub(super) fn run(
                 stage_id,
                 work_dir,
                 (selection, args.force),
-                args.no_cache,
+                args.forces_run(),
                 &mut out,
             )?;
             let _ = out.flush();

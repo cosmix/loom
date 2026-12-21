@@ -13,10 +13,11 @@ use chrono::{DateTime, Utc};
 
 use super::digest::{head, knowledge_tree_digest, tree_digest};
 use super::store::{load_result, read_progress};
+use super::submit::recorded::recorded_line;
 use super::wait_report::{report, site_heading, site_refusal, unfinished_log_paths};
 use super::wait_state::{
-    find_job, job_id_of, ledger_outcome, read_state, remove_state_if_owned, state_path,
-    write_state, RequestState,
+    awaits_application, find_job, job_id_of, ledger_outcome, read_state, remove_state_if_owned,
+    state_matches, state_path, write_state, RequestState,
 };
 use super::{JobKind, JobRecord, JobResult, JobState};
 use crate::fs::inbox::LedgerOutcome;
@@ -196,7 +197,8 @@ fn drive(
     if awaits_application(site, &outcome) {
         // The caller follows the application, reports it, then `release`s. A
         // finished freeze job is reported here: the caller prints only how
-        // the daemon applied it.
+        // the daemon applied it. A passed completion is reported by its caller
+        // after the daemon applies it, so it gets no Recorded line here.
         if site.kind == JobKind::Freeze {
             report(site, &head, &outcome, out)?;
         }
@@ -206,34 +208,14 @@ fn drive(
         remove_state_if_owned(&path, &state.request_id)?;
     }
     report(site, &head, &outcome, out)?;
-    Ok(outcome)
-}
-
-/// Whether `state` matches this call's HEAD, selection, flags and digest.
-/// Replacement trials skip the digest comparison because the daemon's own
-/// overlay changes the digest while the trial runs.
-fn state_matches(site: &WaitSite<'_>, state: &RequestState, head: &str, digest: &str) -> bool {
-    let is_trial = site.contracts.is_some_and(|files| !files.is_empty());
-    state.head == head
-        && (is_trial || state.tree_digest == digest)
-        && state.cache == site.cache
-        && state.criteria.as_deref() == site.criteria
-        && state.contracts == site.contracts.map(trial_files)
-        && state.at_base == site.at_base
-}
-
-/// A passed completion, and a freeze job that passed or failed, are decided
-/// only once the daemon applies them, so their request outlives the job until
-/// the caller [`release`]s it.
-fn awaits_application(site: &WaitSite<'_>, outcome: &WaitOutcome) -> bool {
-    let WaitOutcome::Finished(record, _) = outcome else {
-        return false;
-    };
-    match site.kind {
-        JobKind::Complete => record.state == JobState::Passed,
-        JobKind::Freeze => matches!(record.state, JobState::Passed | JobState::Failed),
-        _ => false,
+    if let WaitOutcome::Finished(record, _) = &outcome {
+        // An error reading the marker prints nothing: the report already holds the result.
+        if let Ok(Some(line)) = recorded_line(site.work_dir, record) {
+            writeln!(out, "{line}")?;
+            out.flush()?;
+        }
     }
+    Ok(outcome)
 }
 
 /// The request id [`wait_or_request`] would follow, or `None` if it would relay
@@ -392,3 +374,6 @@ fn poll(site: &WaitSite<'_>, state: &RequestState) -> Result<Poll> {
 #[cfg(test)]
 #[path = "tests_wait_freeze.rs"]
 mod freeze_tests;
+#[cfg(test)]
+#[path = "tests_wait_recorded.rs"]
+mod recorded_tests;

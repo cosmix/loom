@@ -4,8 +4,8 @@ use std::fs;
 
 use super::super::super::apply::APPLIED_MARKER;
 use super::super::super::tests_complete_support::{Fixture, STAGE};
-use super::super::super::{store, JobKind, JobRecord, JobState};
-use super::charge_failed_run;
+use super::super::super::{new_job_id, store, JobKind, JobRecord, JobState};
+use super::{charge_failed_run, UNJOINED_AUTORUN};
 use crate::fs::stage_store::update_stage;
 use crate::models::stage::{RunKind, StageStatus, StageType};
 
@@ -156,4 +156,74 @@ fn a_refused_run_of_a_parked_stage_clears_nothing() {
         .unwrap();
     };
     assert_eq!(counter_after_refusing(park), 1);
+}
+
+fn failed_check(fx: &Fixture, order: u64, requests: &[&str]) -> JobRecord {
+    let mut record = fx.finished(JobKind::Check, JobState::Failed, &[("acceptance-0", false)]);
+    record.submission_order = order;
+    record.requests = requests.iter().map(|id| id.to_string()).collect();
+    record
+}
+
+fn answer_of(fx: &Fixture, source: &JobRecord, request_id: &str) -> JobRecord {
+    let mut answer = source.clone();
+    answer.id = new_job_id();
+    answer.requests = vec![request_id.to_string()];
+    let mut result = store::load_result(&fx.work_dir, STAGE, &source.id)
+        .unwrap()
+        .unwrap();
+    result.job_id = answer.id.clone();
+    store::save_result(&fx.work_dir, STAGE, &result).unwrap();
+    answer
+}
+
+#[test]
+#[serial_test::serial]
+fn an_unjoined_daemon_check_that_fails_is_not_charged() {
+    let fx = Fixture::new(StageType::Standard, 1);
+    let record = failed_check(&fx, 1, &["autorun-1"]);
+
+    fx.apply(&record).unwrap();
+
+    let marker = store::load_job_file(&fx.work_dir, STAGE, &record.id, APPLIED_MARKER)
+        .unwrap()
+        .expect("applied marker written");
+    assert_eq!(String::from_utf8(marker).unwrap(), UNJOINED_AUTORUN);
+    let retry = fx.load_stage().retry;
+    assert_eq!(retry.failed_runs_job, None);
+    assert!(!retry.applied_orders.contains(&record.submission_order));
+}
+
+#[test]
+#[serial_test::serial]
+fn a_daemon_check_a_session_joined_is_charged() {
+    let fx = Fixture::new(StageType::Standard, 1);
+    let record = failed_check(&fx, 1, &["autorun-1", "r1"]);
+
+    fx.apply(&record).unwrap();
+
+    let retry = fx.load_stage().retry;
+    assert_eq!(retry.failed_runs_job.as_deref(), Some(record.id.as_str()));
+    assert!(retry.applied_orders.contains(&record.submission_order));
+}
+
+#[test]
+#[serial_test::serial]
+fn the_first_answer_to_an_unjoined_daemon_failure_is_charged_once() {
+    let fx = Fixture::new(StageType::Standard, 1);
+    let source = failed_check(&fx, 1, &["autorun-1"]);
+    fx.apply(&source).unwrap();
+
+    let first = answer_of(&fx, &source, "r2");
+    fx.apply(&first).unwrap();
+    let after_first = fx.load_stage().retry;
+    assert_eq!(
+        after_first.failed_runs_job.as_deref(),
+        Some(first.id.as_str())
+    );
+    assert!(after_first.applied_orders.contains(&1));
+
+    let second = answer_of(&fx, &source, "r3");
+    fx.apply(&second).unwrap();
+    assert_eq!(fx.load_stage().retry, after_first);
 }

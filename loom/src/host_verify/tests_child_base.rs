@@ -263,6 +263,7 @@ fn at_base_needs_a_criterion_and_no_contracts() {
     use crate::commands::verify::{check_selection, CheckArgs, CheckSelection};
     let args = |criterion: Vec<usize>, contracts: bool| CheckArgs {
         no_cache: false,
+        rerun: false,
         criterion,
         contracts,
         replacement: Vec::new(),

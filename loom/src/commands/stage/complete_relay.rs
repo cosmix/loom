@@ -24,6 +24,7 @@ use crate::host_verify::apply::APPLIED_MARKER;
 use crate::host_verify::excerpt::{
     head_and_tail, EXCERPT_HEAD_BYTES, EXCERPT_TAIL_BYTES, REJECTION_FILE,
 };
+use crate::host_verify::submit::recorded::evidence_nonce;
 use crate::host_verify::wait::{self, TicketSink, WaitOutcome, WaitSite};
 use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus, StageType};
@@ -256,10 +257,12 @@ fn application(site: &WaitSite<'_>, record: &JobRecord) -> Result<Option<Applica
         return Ok(None);
     };
     let checkpoint = load_session_checkpoint(site.stage_id, site.session_id, site.work_dir)?;
+    // A recorded answer files its attempt under the run it answers.
+    let nonce = evidence_nonce(site.work_dir, record)?;
     let rejection = checkpoint
         .and_then(|checkpoint| checkpoint.latest)
         .filter(|attempt| {
-            attempt.phase == CompletionPhase::DaemonRejected && attempt.evidence_nonce == record.id
+            attempt.phase == CompletionPhase::DaemonRejected && attempt.evidence_nonce == nonce
         });
     if let Some(attempt) = rejection {
         let reason = attempt
