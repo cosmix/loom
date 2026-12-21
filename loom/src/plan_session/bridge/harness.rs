@@ -190,7 +190,22 @@ impl Harness {
         self.working(&s);
         self.spool(&s, "Stop", json!({}));
         self.wait_state(&s, SessionState::Idle);
+        // The state reads Idle before the driver publishes the turn's `TurnEnded`: a test that
+        // counts ended turns from here would otherwise count the opening's among its own.
+        wait_until("the opening turns ended", || self.turns_ended(&s));
         s
+    }
+
+    /// Every turn `s` started has its `TurnEnded` recorded.
+    fn turns_ended(&self, s: &Sess) -> bool {
+        let count = |ended: bool| {
+            self.count_events(|event| match event {
+                BridgeEvent::TurnStarted { id, .. } => !ended && *id == s.id,
+                BridgeEvent::TurnEnded { id, .. } => ended && *id == s.id,
+                _ => false,
+            })
+        };
+        count(false) == count(true)
     }
 
     pub(super) fn working(&self, s: &Sess) {
