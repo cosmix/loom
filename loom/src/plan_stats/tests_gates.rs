@@ -6,6 +6,7 @@ use super::gates::gate_stats;
 use super::record::{GateCriterion, GateStats};
 use super::tests_fixture::at;
 use crate::host_verify::history::{GateCriterionRun, GateRun};
+use crate::host_verify::results::RunClass;
 use crate::host_verify::{new_job_id, JobKind, JobState, RunOrigin};
 
 fn criterion(index: usize, ms: Option<u64>, origin: Option<RunOrigin>) -> GateCriterionRun {
@@ -14,6 +15,8 @@ fn criterion(index: usize, ms: Option<u64>, origin: Option<RunOrigin>) -> GateCr
         passed: true,
         duration_ms: ms,
         origin,
+        held_pass: false,
+        by_name: None,
     }
 }
 
@@ -22,6 +25,8 @@ fn run_of(state: JobState, secs: i64, criteria: Vec<GateCriterionRun>) -> GateRu
         job_id: new_job_id(),
         kind: JobKind::Complete,
         state,
+        class: RunClass::First,
+        waited_secs: 0,
         started_at: Some(at(0)),
         finished_at: Some(at(0) + Duration::seconds(secs)),
         criteria,
@@ -43,24 +48,41 @@ fn the_pinned_example_comes_out_of_its_history() {
     first.extend(untimed(5, RunOrigin::Cached));
     let mut second = untimed(4, RunOrigin::Kept);
     // An outcome without an origin counts as one that ran.
-    second.push(criterion(3, Some(210_000), None));
-    let runs = [
-        run_of(JobState::Passed, 300, first),
-        run_of(JobState::Failed, 200, second),
-        run_of(JobState::Passed, 100, Vec::new()),
-    ];
+    let mut rerun = criterion(3, Some(210_000), None);
+    rerun.by_name = Some(2);
+    second.push(rerun);
+    let mut first_run = run_of(JobState::Passed, 300, first);
+    first_run.waited_secs = 5;
+    let mut second_run = run_of(JobState::Failed, 200, second);
+    second_run.class = RunClass::Continued;
+    second_run.waited_secs = 7;
+    let mut third_run = run_of(JobState::Passed, 100, untimed(3, RunOrigin::Ran));
+    third_run.class = RunClass::Answered;
+    let runs = [first_run, second_run, third_run];
     let expected = GateStats {
         runs: 3,
         failed: 1,
         wall_secs: 600,
+        runs_first: 1,
+        runs_continued: 1,
+        runs_confirming: 0,
+        runs_forced: 0,
+        runs_answered: 1,
+        wait_secs: 12,
         criteria_run: 14,
         criteria_cached: 5,
-        criteria_kept: 4,
+        criteria_held: 4,
+        criteria_answered: 3,
+        held_pass_secs: 0,
+        reruns_by_name: 1,
+        tests_by_name: 2,
+        reruns_whole: 0,
         slowest: vec![GateCriterion {
             label: "acceptance-3".to_string(),
             secs: 410,
             runs: 2,
         }],
+        retired_kept: None,
     };
     assert_eq!(gate_stats(&runs), Some(expected));
 }
@@ -128,8 +150,135 @@ fn a_planted_label_reaches_neither_the_counts_nor_the_slowest_list() {
         passed: true,
         duration_ms: Some(9_000),
         origin: Some(RunOrigin::Ran),
+        held_pass: false,
+        by_name: None,
     };
     let stats = gate_stats(&[run_of(JobState::Passed, 9, vec![planted])]).unwrap();
     assert_eq!(stats.criteria_run, 0);
     assert!(stats.slowest.is_empty());
+}
+
+fn held_criterion(index: usize, ms: u64, origin: RunOrigin) -> GateCriterionRun {
+    let mut c = criterion(index, Some(ms), Some(origin));
+    c.held_pass = true;
+    c
+}
+
+#[test]
+fn held_pass_seconds_are_zero_outside_forced_and_confirming_runs() {
+    let mut first = run_of(
+        JobState::Passed,
+        10,
+        vec![criterion(0, Some(2_000), Some(RunOrigin::Ran))],
+    );
+    first.class = RunClass::First;
+    let mut continued = run_of(
+        JobState::Passed,
+        10,
+        vec![criterion(0, Some(2_000), Some(RunOrigin::Ran))],
+    );
+    continued.class = RunClass::Continued;
+    let mut answered = run_of(
+        JobState::Passed,
+        10,
+        vec![criterion(0, Some(2_000), Some(RunOrigin::Ran))],
+    );
+    answered.class = RunClass::Answered;
+    assert_eq!(
+        gate_stats(&[first, continued, answered])
+            .unwrap()
+            .held_pass_secs,
+        0
+    );
+
+    let mut forced = run_of(
+        JobState::Passed,
+        10,
+        vec![
+            held_criterion(0, 3_400, RunOrigin::Ran),
+            held_criterion(1, 5_000, RunOrigin::Kept),
+        ],
+    );
+    forced.class = RunClass::Forced;
+    let mut confirming = run_of(
+        JobState::Passed,
+        10,
+        vec![held_criterion(2, 1_600, RunOrigin::Ran)],
+    );
+    confirming.class = RunClass::Confirming;
+    assert_eq!(gate_stats(&[forced, confirming]).unwrap().held_pass_secs, 5);
+}
+
+#[test]
+fn an_answered_job_counts_as_answered() {
+    let mut answered = run_of(
+        JobState::Passed,
+        5,
+        vec![
+            criterion(0, None, Some(RunOrigin::Ran)),
+            criterion(1, None, Some(RunOrigin::Kept)),
+        ],
+    );
+    answered.class = RunClass::Answered;
+    let stats = gate_stats(&[answered]).unwrap();
+    assert_eq!(stats.runs_answered, 1);
+    assert_eq!(stats.criteria_answered, 2);
+    assert_eq!(
+        (
+            stats.criteria_run,
+            stats.criteria_cached,
+            stats.criteria_held
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn wait_seconds_come_from_queue_and_start() {
+    let mut a = run_of(JobState::Passed, 1, Vec::new());
+    a.waited_secs = 5;
+    let mut b = run_of(JobState::Passed, 1, Vec::new());
+    b.waited_secs = 7;
+    let mut c = run_of(JobState::Passed, 1, Vec::new());
+    c.waited_secs = -3;
+    assert_eq!(gate_stats(&[a, b, c]).unwrap().wait_secs, 12);
+}
+
+#[test]
+fn a_record_from_before_the_run_classes_still_parses() {
+    let old = r#"{"runs":2,"failed":1,"wall_secs":600,"criteria_run":14,"criteria_cached":5,"criteria_kept":3,"slowest":[]}"#;
+    let parsed: GateStats = serde_json::from_str(old).unwrap();
+    assert_eq!(parsed.retired_kept, Some(3));
+    assert_eq!(
+        (
+            parsed.runs_first,
+            parsed.runs_continued,
+            parsed.runs_confirming,
+            parsed.runs_forced,
+            parsed.runs_answered,
+            parsed.wait_secs,
+            parsed.criteria_held,
+            parsed.criteria_answered,
+            parsed.held_pass_secs,
+            parsed.reruns_by_name,
+            parsed.tests_by_name,
+            parsed.reruns_whole,
+        ),
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    );
+    assert!(!parsed.has_run_classes());
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert!(!serialized.contains("criteria_kept"), "{serialized}");
+
+    let with_class = GateStats {
+        runs: 1,
+        runs_first: 1,
+        ..parsed.clone()
+    };
+    assert!(with_class.has_run_classes());
+    let zero_runs = GateStats { runs: 0, ..parsed };
+    assert!(zero_runs.has_run_classes());
+
+    let unknown = r#"{"runs":2,"failed":1,"wall_secs":600,"criteria_run":14,"criteria_cached":5,"criteria_kept":3,"slowest":[],"extra":1}"#;
+    assert!(serde_json::from_str::<GateStats>(unknown).is_err());
 }

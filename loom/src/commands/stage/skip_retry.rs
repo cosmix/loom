@@ -1,9 +1,11 @@
 //! Skip and retry commands for stages
 
-use anyhow::{bail, Result};
 use std::path::Path;
 
+use anyhow::{bail, Context, Result};
+
 use crate::fs::stage_store::{load_stage, update_stage};
+use crate::host_verify::results;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::signals::RecoveryReason;
 use crate::orchestrator::skip::skip_stage;
@@ -80,10 +82,16 @@ fn retry_in(work_dir: &Path, stage_id: String, force: bool, context: Option<Stri
             attempt: recovery_attempt,
             context: context.as_deref(),
         };
-        recovery::requeue_with_recovery(work_dir, &stage_id, &mut stage, original, force, &recovery)
+        recovery::requeue_with_recovery(
+            work_dir, &stage_id, &mut stage, original, force, &recovery,
+        )?;
     } else {
-        requeue_without_recovery(work_dir, &stage_id, &mut stage, original, force)
+        requeue_without_recovery(work_dir, &stage_id, &mut stage, original, force)?;
     }
+    // After the requeue cancelled the old attempt's host job: a job that is no
+    // longer running cannot record results, so none can follow this removal.
+    results::forget(work_dir, &stage_id)
+        .context("cannot drop the recorded gate results of the stage")
 }
 
 /// Refuse a stage whose status cannot be retried, or whose retry budget is

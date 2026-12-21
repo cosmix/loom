@@ -10,7 +10,7 @@ use anyhow::Result;
 use tempfile::TempDir;
 
 use super::static_gates::run_static;
-use super::{run_checks_with, VerificationChecks};
+use super::{run_checks, VerificationChecks};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::{git, TestRepo};
 
@@ -82,16 +82,12 @@ fn knowledge_outcomes(fixture: &Fixture, stage: &Stage) -> [Result<()>; 2] {
         work_dir: &fixture.work_dir,
     };
     let mut full = None;
-    let ran = run_checks_with(
-        &checks,
-        &mut |label, checked| {
-            if label == KNOWLEDGE_LABEL {
-                full = Some(checked);
-            }
-            Ok(())
-        },
-        None,
-    );
+    let ran = run_checks(&checks, &mut |label, checked| {
+        if label == KNOWLEDGE_LABEL {
+            full = Some(checked);
+        }
+        Ok(())
+    });
     ran.expect("the completion checks run");
     let mut gates = None;
     let ran = run_static(&checks, &mut |label, checked| {

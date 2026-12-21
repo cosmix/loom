@@ -9,8 +9,6 @@ use crate::context::source_graph::{file_node_id, SourceNode, UNIQUE_NAME_CONFIDE
 use crate::testrun::languages;
 use crate::verify::goal_backward::reachable::REACHABLE_KINDS;
 
-pub(super) mod vouch;
-
 /// Test nodes keyed by id.
 pub(super) type TestNodes<'g> = BTreeMap<&'g str, &'g SourceNode>;
 

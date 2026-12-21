@@ -73,14 +73,26 @@ fn server_gates() -> GateStats {
         runs: 3,
         failed: 1,
         wall_secs: 600,
+        runs_first: 1,
+        runs_continued: 1,
+        runs_confirming: 0,
+        runs_forced: 0,
+        runs_answered: 1,
+        wait_secs: 12,
         criteria_run: 14,
         criteria_cached: 5,
-        criteria_kept: 4,
+        criteria_held: 4,
+        criteria_answered: 3,
+        held_pass_secs: 0,
+        reruns_by_name: 1,
+        tests_by_name: 2,
+        reruns_whole: 0,
         slowest: vec![GateCriterion {
             label: "acceptance-3".to_owned(),
             secs: 410,
             runs: 2,
         }],
+        retired_kept: None,
     }
 }
 

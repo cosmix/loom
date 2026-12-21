@@ -323,7 +323,6 @@ fn only_cargo_test_gives_run_evidence() {
         let adapter = registry::by_name(name).expect("registered");
         let argv = words(command);
         assert!(adapter.recognizes(&argv), "{name} recognises {command}");
-        assert!(!adapter.selection_equivalent(&argv), "{name}");
         assert_eq!(adapter.passed_tests(&empty), None, "{name}");
     }
 }

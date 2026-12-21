@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use crate::git;
 use crate::git::target_guard;
 use crate::git::BaseBranchError;
+use crate::host_verify::results;
 use crate::models::failure::FailureType;
 use crate::models::stage::Stage;
 use crate::orchestrator::scheduling_report::BlockReason;
@@ -89,12 +90,26 @@ impl Orchestrator {
             return Ok(None);
         };
 
-        let worktree = match git::get_or_create_worktree(
+        // `get_or_create_worktree` reuses only a registered worktree and
+        // replaces an empty leftover directory, so a directory that exists is
+        // not proof that the checkout is the one the results belong to.
+        let worktree_path = self.config.repo_root.join(".worktrees").join(stage_id);
+        let existed = worktree_path.join(".git").exists()
+            && git::worktree::is_valid_git_worktree(&worktree_path, &self.config.repo_root)
+                .unwrap_or(false);
+        let worktree = git::get_or_create_worktree(
             stage_id,
             &self.config.repo_root,
             Some(resolved.branch_name()),
             start_point.as_deref(),
-        ) {
+        );
+        let worktree = match worktree {
+            Ok(wt) if !existed => results::forget(&self.config.work_dir, stage_id)
+                .context("cannot drop the recorded gate results of the stage")
+                .map(|()| wt),
+            other => other,
+        };
+        let worktree = match worktree {
             Ok(wt) => wt,
             Err(e) => {
                 let err_msg = format!("{e:#}");

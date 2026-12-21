@@ -41,28 +41,6 @@ pub(super) fn select_command(
     (!commands.is_empty()).then(|| commands.join(" && "))
 }
 
-/// Whether [`select_command`]'s command for `targets` holds a part that builds
-/// and visits every target of the package (`cargo test -- <names>`): its output
-/// cannot say which binary printed a passing line, and a same-named test of
-/// another binary may have.
-pub(super) fn has_unscoped_part(
-    root: &Path,
-    package: &Path,
-    adapter: &dyn TestRunnerAdapter,
-    targets: &[TestTarget],
-) -> bool {
-    if !matches!(
-        adapter.selection_names(),
-        SelectionNames::LibtestPaths { .. }
-    ) {
-        return false;
-    }
-    let (_, unscoped) = split_by_scope(root, package, adapter, targets);
-    adapter
-        .select_command(&unscoped, &root.join(package))
-        .is_some()
-}
-
 /// The scoped commands of `targets` and the targets left unscoped. A runner
 /// that cannot name a build target selects every test unscoped rather than one
 /// command per target.

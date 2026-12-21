@@ -381,10 +381,22 @@ fn gates(runs: u32, failed: u32, wall_secs: i64) -> GateStats {
         runs,
         failed,
         wall_secs,
+        runs_first: 0,
+        runs_continued: 0,
+        runs_confirming: 0,
+        runs_forced: 0,
+        runs_answered: 0,
+        wait_secs: 0,
         criteria_run: 0,
         criteria_cached: 0,
-        criteria_kept: 0,
+        criteria_held: 0,
+        criteria_answered: 0,
+        held_pass_secs: 0,
+        reruns_by_name: 0,
+        tests_by_name: 0,
+        reruns_whole: 0,
         slowest: Vec::new(),
+        retired_kept: None,
     }
 }
 

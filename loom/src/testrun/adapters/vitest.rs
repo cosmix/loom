@@ -132,6 +132,10 @@ impl TestRunnerAdapter for Vitest {
     fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::failed::read_both(out, crate::testrun::failed::vitest)
     }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        crate::testrun::rerun_argv::vitest(argv, failed, VALUE_FLAGS)
+    }
 }
 
 #[cfg(test)]

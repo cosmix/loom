@@ -3,11 +3,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{TimeZone, Utc};
+use chrono::{Duration, TimeZone, Utc};
 use tempfile::TempDir;
 
 use super::history::{read, record_ended, GateRun, HISTORY_FILE, MAX_RUN_CRITERIA};
-use super::store::{append_progress, job_dir, save_current, save_result, VERIFICATION_DIR};
+use super::results::{save_run_facts, CriterionFact, RunClass, RunFacts};
+use super::store::{
+    append_progress, job_dir, save_current, save_job_file, save_result, VERIFICATION_DIR,
+};
 use super::{new_job_id, CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::verify::criteria::CachePolicy;
 
@@ -215,4 +218,84 @@ fn a_stage_id_that_leaves_the_directory_is_refused() {
     assert!(record_ended(&work, &record).is_err());
     assert!(read(&work, "../alpha").is_err());
     assert!(!work.join(HISTORY_FILE).exists());
+}
+
+#[test]
+fn a_run_records_its_class_and_the_seconds_it_waited() {
+    let (_dir, work) = state_root();
+    let mut continued = job(JobKind::Check, JobState::Passed);
+    continued.started_at = Some(continued.queued_at + Duration::seconds(40));
+    continued.finished_at = Some(continued.queued_at + Duration::seconds(50));
+    save(&work, &continued, vec![outcome("acceptance-0", 10)]);
+    let facts = RunFacts {
+        class: RunClass::Continued,
+        criteria: Vec::new(),
+    };
+    save_run_facts(&work, STAGE, &continued.id, &facts).unwrap();
+    record_ended(&work, &continued).unwrap();
+
+    let no_facts = job(JobKind::Check, JobState::Passed);
+    save(&work, &no_facts, vec![outcome("acceptance-0", 10)]);
+    record_ended(&work, &no_facts).unwrap();
+
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].class, RunClass::Continued);
+    assert_eq!(runs[0].waited_secs, 40);
+    assert_eq!(runs[1].class, RunClass::First);
+    assert_eq!(runs[1].waited_secs, 0);
+    assert!(!runs[1].criteria[0].held_pass);
+    assert_eq!(runs[1].criteria[0].by_name, None);
+}
+
+#[test]
+fn a_criterion_takes_its_facts_by_label() {
+    let (_dir, work) = state_root();
+    let check = job(JobKind::Check, JobState::Failed);
+    save(
+        &work,
+        &check,
+        vec![outcome("acceptance-0", 10), outcome("acceptance-1", 20)],
+    );
+    let facts = RunFacts {
+        class: RunClass::Continued,
+        criteria: vec![CriterionFact {
+            label: "acceptance-1".to_string(),
+            held_pass: true,
+            by_name: Some(3),
+        }],
+    };
+    save_run_facts(&work, STAGE, &check.id, &facts).unwrap();
+    record_ended(&work, &check).unwrap();
+
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1);
+    let first = &runs[0].criteria[0];
+    let second = &runs[0].criteria[1];
+    assert_eq!(
+        (first.label.as_str(), first.held_pass, first.by_name),
+        ("acceptance-0", false, None)
+    );
+    assert_eq!(
+        (second.label.as_str(), second.held_pass, second.by_name),
+        ("acceptance-1", true, Some(3))
+    );
+}
+
+#[test]
+fn a_job_with_a_recorded_from_file_is_recorded_as_answered() {
+    let (_dir, work) = state_root();
+    let check = job(JobKind::Check, JobState::Passed);
+    save(&work, &check, vec![outcome("acceptance-0", 10)]);
+    let facts = RunFacts {
+        class: RunClass::Forced,
+        criteria: Vec::new(),
+    };
+    save_run_facts(&work, STAGE, &check.id, &facts).unwrap();
+    save_job_file(&work, STAGE, &check.id, "recorded-from", b"prev-job").unwrap();
+    record_ended(&work, &check).unwrap();
+
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].class, RunClass::Answered);
 }

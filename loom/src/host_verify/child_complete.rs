@@ -11,11 +11,9 @@
 //! test integrity and the review gate are checked when the daemon applies the
 //! result. Those checks run only once acceptance passes, as on the operator's
 //! path; each one then runs even after an earlier one failed, so one run names
-//! every failing check. An eligible run keeps passes of earlier jobs
-//! (`child_kept`): its last acceptance phase, the kept test-runner criteria
-//! the impact-selected tests do not vouch for, runs after the checks passed,
-//! and it stores its passes once its tree is known not to have moved. The
-//! result carries the snapshot's policy hash, which the application binds.
+//! every failing check. The stage record plans which criteria run and stores
+//! their outcomes after the snapshot is validated. The result carries the
+//! snapshot's policy hash, which the application binds.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -23,19 +21,16 @@ use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::child::{completion_config, finish, run_acceptance, JobTree, Progress};
-use super::child_kept::{self, forget_kept, KeptRun};
+use super::child::{completion_config, finish, JobTree, Progress};
 use super::child_policy::explicit_policy;
+use super::child_results::{self, GateJob};
 use super::excerpt::head_and_tail;
 use super::{CriterionOutcome, JobRecord, JobResult};
 use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
-use crate::host_verify::kept::{eligible, keeps_passes};
 use crate::models::stage::{Stage, StageType};
 use crate::verify::completion::static_gates::{ensure_clean, run_static};
-use crate::verify::completion::{
-    run_checks_with, OutputStream, VerificationChecks, VouchSlot, IMPACT_TESTS_LABEL,
-};
+use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IMPACT_TESTS_LABEL};
 use crate::verify::criteria::CachePolicy;
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
 use crate::verify::impact_tests::observed_impact;
@@ -106,7 +101,6 @@ fn verify(
 ) -> Result<Option<String>> {
     let stage = load_stage(&record.stage_id, work_dir)
         .with_context(|| format!("Failed to load stage '{}'", record.stage_id))?;
-    forget_unless_eligible(&stage, work_dir, record);
     super::child_policy::ensure_bound_stage(&stage, work_dir)?;
     if stage.plan_version == 2 && stage.stage_type == StageType::Standard {
         learned.impact = Some(ObservedImpact::default());
@@ -123,32 +117,38 @@ fn verify(
         record.head
     );
     learned.policy = Some(snapshot.policy.clone());
+    let config = completion_config(&stage, &tree, work_dir, record.cache, progress)?;
+    let job = GateJob {
+        work_dir,
+        stage: &stage,
+        tree: &tree,
+        record,
+        config: &config,
+        cache: record.cache,
+    };
+    let mut plan = child_results::open(&job)?;
     run_static_phase(&stage, &tree, work_dir, record.cache, progress)?;
-    let kept =
-        run_completion_acceptance(&stage, &tree, work_dir, record, &snapshot.policy, progress)?;
+    child_results::run(&mut plan, &job, progress)?;
     progress.take_failure()?;
     if !progress.any_failed() {
-        let job = (&stage, &tree, work_dir, record);
-        run_after_acceptance(job, kept.as_ref(), progress, learned)?;
+        run_after_acceptance(&job, progress, learned)?;
     }
     let changed = tree.differences(record)?;
     if changed.is_none() {
         snapshot.validate(&stage, work_dir)?;
-        if let Some(kept) = kept {
-            child_kept::store_passes(kept, work_dir, &stage.id, &progress.outcomes());
-        }
+        child_results::store(&plan, &job, &progress.outcomes(), progress);
     }
     Ok(changed)
 }
 
 /// What runs once acceptance passed: a knowledge stage's session check, or
-/// every completion check and then the kept criteria's last phase.
+/// every completion check.
 fn run_after_acceptance(
-    (stage, tree, work_dir, record): (&Stage, &JobTree, &Path, &JobRecord),
-    kept: Option<&KeptRun>,
+    job: &GateJob<'_>,
     progress: &Progress,
     learned: &mut Learned,
 ) -> Result<()> {
+    let (stage, tree, work_dir) = (job.stage, job.tree, job.work_dir);
     if tree.knowledge {
         let session = stage.session.as_deref().with_context(|| {
             crate::verify::completion::knowledge::no_session_recovery(&stage.id)
@@ -158,44 +158,9 @@ fn run_after_acceptance(
             .context("completion repository is unavailable")?;
         return crate::verify::completion::knowledge::check_session(&repo, work_dir, session);
     }
-    let cache = explicit_policy(record.cache);
-    let slot = VouchSlot::default();
-    run_completion_checks(stage, tree, work_dir, cache, progress, learned, &slot)?;
-    progress.take_failure()?;
-    if let Some(kept) = kept {
-        let checks_passed = !progress.any_failed();
-        child_kept::run_last_phase(kept, stage, tree, progress, checks_passed, slot.take())?;
-        progress.take_failure()?;
-    }
-    Ok(())
-}
-
-/// A completion that stores no pass forgets the stored ones before anything can
-/// stop it: one of them could fail in this run and still be kept by the next.
-/// Only completion jobs reach this module.
-fn forget_unless_eligible(stage: &Stage, work_dir: &Path, record: &JobRecord) {
-    if keeps_passes(stage) && !eligible(stage, record.kind, record.cache) {
-        forget_kept(work_dir, &stage.id);
-    }
-}
-
-/// The acceptance phases. An eligible run keeps passes bound to the session,
-/// the policy and the stage's merge base, and returns what its last phase and
-/// its store need; any other run executes every criterion.
-pub(super) fn run_completion_acceptance(
-    stage: &Stage,
-    tree: &JobTree,
-    work_dir: &Path,
-    record: &JobRecord,
-    policy: &str,
-    progress: &Arc<Progress>,
-) -> Result<Option<KeptRun>> {
-    if !eligible(stage, record.kind, record.cache) {
-        run_acceptance(stage, tree, work_dir, record.cache, progress)?;
-        return Ok(None);
-    }
-    let config = completion_config(stage, tree, work_dir, record.cache, progress)?;
-    child_kept::run_keeping(stage, tree, work_dir, record, policy, config, progress)
+    let cache = explicit_policy(job.cache);
+    run_completion_checks(stage, tree, work_dir, cache, progress, learned)?;
+    progress.take_failure()
 }
 
 /// The daemon's view of the stage's completion checks.
@@ -253,8 +218,7 @@ fn run_static_phase(
     ensure_clean(&outcome)
 }
 
-/// Every completion check, each recorded as an outcome under its label; the
-/// impact gate leaves the files it vouches for in `slot`.
+/// Every completion check, each recorded as an outcome under its label.
 fn run_completion_checks(
     stage: &Stage,
     tree: &JobTree,
@@ -262,7 +226,6 @@ fn run_completion_checks(
     cache: Option<CachePolicy>,
     progress: &Progress,
     learned: &mut Learned,
-    slot: &VouchSlot,
 ) -> Result<()> {
     let policy = std::env::var(super::BUDGET_POLICY_ENV).ok();
     let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
@@ -273,7 +236,7 @@ fn run_completion_checks(
         record_goal_gaps(progress, label, &checked);
         Ok(())
     };
-    run_checks_with(&checks, sink, Some(slot))
+    run_checks(&checks, sink)
 }
 
 /// A failed goal-backward check is one outcome for the whole check. Its

@@ -1,5 +1,5 @@
 //! Tests for which criteria a host child runs: a check's selection, and the
-//! cached passes a completion reuses from a check on the same tree. Each
+//! recorded passes a completion holds from an earlier check. Each
 //! starts loom's real confinement, so each is serial and skips where it
 //! cannot start.
 
@@ -7,7 +7,7 @@ use serial_test::serial;
 
 use super::store;
 use super::tests_child::{confinement_unavailable, git, labels_and_verdicts, Fixture, STAGE};
-use super::{JobKind, JobRecord, JobResult, JobState};
+use super::{JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::fs::session_files::save_session;
 use crate::models::session::Session;
 use crate::models::stage::StageType;
@@ -19,7 +19,6 @@ fn a_waiting_selection_reuses_the_pass_the_running_check_stored() {
     if confinement_unavailable("a_waiting_selection_reuses_the_pass_the_running_check_stored") {
         return;
     }
-    // Identical commands intentionally share a cache key across criteria.
     let fx = Fixture::new(&["true", "printf second"], StageType::Standard);
     let mut first = fx.job(JobState::Running, CachePolicy::Use);
     first.criteria = Some(vec![0]);
@@ -30,19 +29,19 @@ fn a_waiting_selection_reuses_the_pass_the_running_check_stored() {
     store::save_current(&fx.work_dir, &next).unwrap();
     let result = fx.run(&next);
     assert!(result.passed, "{result:?}");
-    let cached = result
+    let held = result
         .criteria
         .iter()
         .find(|c| c.label == "acceptance-0")
         .unwrap();
-    assert!(cached.summary.contains("(cached)"));
-    assert_eq!(cached.log, None);
+    assert_eq!(held.origin, Some(RunOrigin::Kept));
+    assert_eq!(held.log, None);
     let ran = result
         .criteria
         .iter()
         .find(|c| c.label == "acceptance-1")
         .unwrap();
-    assert!(!ran.summary.contains("(cached)"));
+    assert_eq!(ran.origin, Some(RunOrigin::Ran));
     assert!(ran.log.is_some());
 }
 
@@ -65,8 +64,8 @@ fn a_check_with_a_selection_runs_only_its_criteria() {
 
 #[test]
 #[serial]
-fn a_complete_after_a_passing_check_reuses_every_cached_pass() {
-    if confinement_unavailable("a_complete_after_a_passing_check_reuses_every_cached_pass") {
+fn a_complete_after_a_passing_check_holds_every_recorded_pass() {
+    if confinement_unavailable("a_complete_after_a_passing_check_holds_every_recorded_pass") {
         return;
     }
     let fx = Fixture::new(
@@ -76,16 +75,16 @@ fn a_complete_after_a_passing_check_reuses_every_cached_pass() {
     assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
     let completion = complete(&fx);
 
-    assert_every_acceptance_cached(&fx, &completion, &fx.run(&completion));
+    assert_every_acceptance_held(&fx, &completion, &fx.run(&completion));
 }
 
 /// A completion runs on a commit whose content a check passed uncommitted:
-/// the pass cache keys on content, never on the commit or the index.
+/// the stage record holds the check's passes across the new HEAD.
 #[test]
 #[serial]
-fn a_complete_on_the_commit_of_a_checked_dirty_tree_reuses_every_cached_pass() {
+fn a_complete_on_the_commit_of_a_checked_dirty_tree_holds_every_recorded_pass() {
     if confinement_unavailable(
-        "a_complete_on_the_commit_of_a_checked_dirty_tree_reuses_every_cached_pass",
+        "a_complete_on_the_commit_of_a_checked_dirty_tree_holds_every_recorded_pass",
     ) {
         return;
     }
@@ -99,7 +98,7 @@ fn a_complete_on_the_commit_of_a_checked_dirty_tree_reuses_every_cached_pass() {
     git(&fx.worktree, &["commit", "-q", "-m", "checked content"]);
     let completion = complete(&fx);
 
-    assert_every_acceptance_cached(&fx, &completion, &fx.run(&completion));
+    assert_every_acceptance_held(&fx, &completion, &fx.run(&completion));
 }
 
 /// Make the fixture's job session a merge resolver.
@@ -109,18 +108,22 @@ fn resolver_session(fx: &Fixture, id: &str) {
     save_session(&session, &fx.work_dir).unwrap();
 }
 
-/// After a handback the stage session's Complete job must run every criterion:
-/// `land_stage_merge` runs no acceptance gate of its own.
 #[test]
 #[serial]
-fn a_resolvers_check_stores_no_pass_a_complete_could_reuse() {
-    if confinement_unavailable("a_resolvers_check_stores_no_pass_a_complete_could_reuse") {
+fn a_resolvers_check_records_a_pass_for_completion_without_caching_it() {
+    if confinement_unavailable("a_resolvers_check_records_a_pass_for_completion_without_caching_it")
+    {
         return;
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
-    let check = fx.job(JobState::Running, CachePolicy::Use);
+    let mut check = fx.job(JobState::Running, CachePolicy::Use);
+    check.session_id = "session-resolver".into();
     resolver_session(&fx, &check.session_id);
-    assert!(fx.run(&check).passed);
+    store::save_current(&fx.work_dir, &check).unwrap();
+    let check_result = fx.run(&check);
+    assert!(check_result.passed, "{check_result:?}");
+    assert_eq!(check_result.criteria[0].origin, Some(RunOrigin::Ran));
+    assert!(!fx.work_dir.join("acceptance-cache").exists());
     let completion = complete(&fx);
 
     let result = fx.run(&completion);
@@ -130,12 +133,8 @@ fn a_resolvers_check_stores_no_pass_a_complete_could_reuse() {
         .iter()
         .find(|outcome| outcome.label == "acceptance-0")
         .expect("the criterion's outcome");
-    assert!(
-        !acceptance.summary.contains("(cached)"),
-        "{}",
-        acceptance.summary
-    );
-    assert!(acceptance.log.is_some(), "the criterion ran");
+    assert_eq!(acceptance.origin, Some(RunOrigin::Kept));
+    assert_eq!(acceptance.log, None);
 }
 
 #[test]
@@ -147,19 +146,19 @@ fn a_resolvers_check_reads_no_pass_another_session_stored() {
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
     let stage_check = fx.job(JobState::Running, CachePolicy::Use);
     assert!(fx.run(&stage_check).passed);
-    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
-    assert!(
-        cached.criteria[0].summary.contains("(cached)"),
-        "the fixture never reaches the pass cache: {cached:?}"
-    );
-    let check = fx.job(JobState::Running, CachePolicy::Use);
+    let held = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    assert_eq!(held.criteria[0].origin, Some(RunOrigin::Kept), "{held:?}");
+    let mut check = fx.job(JobState::Running, CachePolicy::Use);
+    check.session_id = "session-resolver".into();
     resolver_session(&fx, &check.session_id);
+    store::save_current(&fx.work_dir, &check).unwrap();
 
     let result = fx.run(&check);
 
     assert!(result.passed, "{result:?}");
-    assert!(
-        !result.criteria[0].summary.contains("(cached)"),
+    assert_eq!(
+        result.criteria[0].origin,
+        Some(RunOrigin::Ran),
         "{result:?}"
     );
 }
@@ -171,7 +170,7 @@ fn complete(fx: &Fixture) -> JobRecord {
     completion
 }
 
-fn assert_every_acceptance_cached(fx: &Fixture, completion: &JobRecord, result: &JobResult) {
+fn assert_every_acceptance_held(fx: &Fixture, completion: &JobRecord, result: &JobResult) {
     let acceptance: Vec<_> = result
         .criteria
         .iter()
@@ -179,52 +178,13 @@ fn assert_every_acceptance_cached(fx: &Fixture, completion: &JobRecord, result: 
         .collect();
     assert_eq!(acceptance.len(), 2, "{result:?}");
     for outcome in acceptance {
-        assert!(outcome.summary.contains("(cached)"), "{}", outcome.summary);
-        assert_eq!(outcome.log, None, "a cached answer has no output");
+        assert_eq!(outcome.origin, Some(RunOrigin::Kept), "{outcome:?}");
+        assert!(outcome.passed, "{outcome:?}");
+        assert_eq!(outcome.log, None);
     }
     let groups = store::load_groups(&fx.work_dir, STAGE, &completion.id).unwrap();
     assert!(
         groups.is_empty(),
         "the completion spawned criteria: {groups:?}"
     );
-}
-
-/// The kept analogue: a merge resolver's check stores no kept pass, while a
-/// stage session's check on the same stage does. The commands run unconfined,
-/// so this runs where loom's confinement cannot start.
-#[test]
-#[serial]
-fn a_resolvers_check_stores_no_kept_pass() {
-    use super::child::run_job;
-    use super::tests_complete_support::{Fixture as CompleteFixture, STAGE as COMPLETE_STAGE};
-    use crate::fs::stage_store::update_stage;
-    use crate::models::stage::CommandConfinement;
-
-    let fx = CompleteFixture::new(StageType::Standard, 2);
-    update_stage(COMPLETE_STAGE, &fx.work_dir, |stage| {
-        stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
-        Ok(())
-    })
-    .expect("run the stage's commands unconfined");
-    let kept = || store::load_kept(&fx.work_dir, COMPLETE_STAGE).expect("load the kept passes");
-    let check = |resolver: bool| {
-        let record = fx.record(JobKind::Check, JobState::Running);
-        if resolver {
-            let mut session = Session::new_merge(format!("loom/{COMPLETE_STAGE}"), "main".into());
-            session.id = record.session_id.clone();
-            save_session(&session, &fx.work_dir).unwrap();
-        }
-        run_job(&fx.work_dir, COMPLETE_STAGE, &record.id).expect("run_job")
-    };
-
-    let stage_check = check(false);
-    assert!(
-        kept().is_some(),
-        "the fixture never stores a pass: {stage_check:?}"
-    );
-
-    let resolved = check(true);
-
-    assert!(resolved.passed, "{resolved:?}");
-    assert_eq!(kept(), None);
 }

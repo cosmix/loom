@@ -19,9 +19,20 @@ const PINNED_GATES = {
   runs: 3,
   failed: 1,
   wall_secs: 600,
+  runs_first: 1,
+  runs_continued: 1,
+  runs_confirming: 0,
+  runs_forced: 0,
+  runs_answered: 1,
+  wait_secs: 12,
   criteria_run: 14,
   criteria_cached: 5,
-  criteria_kept: 4,
+  criteria_held: 4,
+  criteria_answered: 3,
+  held_pass_secs: 0,
+  reruns_by_name: 1,
+  tests_by_name: 2,
+  reruns_whole: 0,
   slowest: [{ label: "acceptance-3", secs: 410, runs: 2 }],
 };
 
@@ -51,7 +62,23 @@ function tile(label: string): string {
 it("gate tile shows the plan total", () => {
   const last = sampleRecordJson.stages.length - 1;
   const lastGates = { ...PINNED_GATES, runs: 1, failed: 0, wall_secs: 300 };
-  Object.assign(lastGates, { criteria_run: 0, criteria_cached: 0, criteria_kept: 0, slowest: [] });
+  Object.assign(lastGates, {
+    runs_first: 0,
+    runs_continued: 0,
+    runs_confirming: 0,
+    runs_forced: 0,
+    runs_answered: 0,
+    wait_secs: 0,
+    criteria_run: 0,
+    criteria_cached: 0,
+    criteria_held: 0,
+    criteria_answered: 0,
+    held_pass_secs: 0,
+    reruns_by_name: 0,
+    tests_by_name: 0,
+    reruns_whole: 0,
+    slowest: [],
+  });
   render(<PlanKpis record={record({ 0: PINNED_GATES, [last]: lastGates })} />);
   const gate = tile("Gate time");
   expect(gate).toContain("15m");

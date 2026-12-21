@@ -276,7 +276,6 @@ fn a_record_over_the_bound_loses_phase_spans_not_totals() {
 
 #[test]
 fn unknown_keys_and_other_schema_versions_are_refused() {
-    assert_ne!(SCHEMA_VERSION, 1, "version 1 is the previous format");
     let parse =
         |value: &serde_json::Value| PlanStatsRecord::from_json(&serde_json::to_vec(value).unwrap());
     let record = plan_record();
@@ -284,8 +283,11 @@ fn unknown_keys_and_other_schema_versions_are_refused() {
     assert_eq!(parse(&value).unwrap(), record);
 
     value["schema_version"] = 1.into();
+    assert_eq!(parse(&value).unwrap(), record);
+
+    value["schema_version"] = 0.into();
     let previous = format!("{:#}", parse(&value).unwrap_err());
-    assert!(previous.contains("schema version 1"), "{previous}");
+    assert!(previous.contains("schema version 0"), "{previous}");
 
     value["schema_version"] = (SCHEMA_VERSION + 1).into();
     let future = format!("{:#}", parse(&value).unwrap_err());

@@ -158,6 +158,10 @@ impl TestRunnerAdapter for GoTest {
     fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::failed::read_both(out, crate::testrun::failed::go)
     }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        crate::testrun::rerun_argv::go_test(argv, failed, VALUE_FLAGS)
+    }
 }
 
 /// Go JSON carries both output lines and test events; count events once,

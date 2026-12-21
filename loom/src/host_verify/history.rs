@@ -9,7 +9,7 @@
 //! ever reaches the cap.
 
 use std::cmp::Reverse;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::child_progress::acceptance_label;
+use super::results::{self, CriterionFact, RunClass, RunFacts};
 use super::{store, CriterionOutcome, JobKind, JobRecord, JobState, RunOrigin};
 use crate::fs::jsonl_spool;
 
@@ -27,6 +28,8 @@ pub struct GateRun {
     pub job_id: String,
     pub kind: JobKind,
     pub state: JobState,
+    pub(crate) class: RunClass,
+    pub waited_secs: i64,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub criteria: Vec<GateCriterionRun>,
@@ -42,6 +45,10 @@ pub struct GateCriterionRun {
     pub duration_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<RunOrigin>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_pass: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_name: Option<u32>,
 }
 
 /// File name under `verification/<stage>/`.
@@ -52,6 +59,9 @@ pub const MAX_RUN_CRITERIA: usize = 256;
 
 /// Most bytes of one line: [`MAX_RUN_CRITERIA`] outcomes of about 110 bytes fit.
 const RECORD_LIMIT: usize = 64 * 1024;
+/// Job file written by `host_verify::submit::recorded` (gate-autorun) when a
+/// request is answered from a recorded result; the seam test pins both.
+const RECORDED_FROM_FILE: &str = "recorded-from";
 
 /// Whether a job of `kind` in `state` is a gate run: an ended check or completion.
 pub(crate) fn is_gate_run(kind: JobKind, state: JobState) -> bool {
@@ -75,13 +85,23 @@ pub fn record_ended(work_dir: &Path, record: &JobRecord) -> Result<()> {
         return Ok(());
     }
     let (root, relative) = location(work_dir, &record.stage_id)?;
+    let facts = load_facts(work_dir, record);
+    let answered = is_answered(work_dir, record);
+    let class = if answered {
+        RunClass::Answered
+    } else {
+        // A job that wrote no facts executed nothing a record could have held.
+        facts.as_ref().map_or(RunClass::First, |facts| facts.class)
+    };
     let run = GateRun {
         job_id: record.id.clone(),
         kind: record.kind,
         state: record.state,
+        class,
+        waited_secs: waited_secs(record),
         started_at: record.started_at,
         finished_at: record.finished_at,
-        criteria: acceptance_runs(record, load_outcomes(work_dir, record)),
+        criteria: acceptance_runs(record, load_outcomes(work_dir, record), facts.as_ref()),
     };
     jsonl_spool::append(&root, &relative, &run, RECORD_LIMIT)
         .with_context(|| format!("cannot record the gate run of stage '{}'", record.stage_id))
@@ -121,17 +141,60 @@ fn load_outcomes(work_dir: &Path, record: &JobRecord) -> Vec<CriterionOutcome> {
     })
 }
 
+/// Whole seconds the job waited between queueing and start, never below zero.
+fn waited_secs(record: &JobRecord) -> i64 {
+    match record.started_at {
+        Some(started) => (started - record.queued_at).num_seconds().max(0),
+        None => 0,
+    }
+}
+
+/// The run facts written by the child; a read error is logged and treated as absent.
+fn load_facts(work_dir: &Path, record: &JobRecord) -> Option<RunFacts> {
+    results::load_run_facts(work_dir, &record.stage_id, &record.id).unwrap_or_else(|error| {
+        tracing::warn!(stage = %record.stage_id, job = %record.id,
+            error = %format!("{error:#}"), "gate run recorded without its run facts");
+        None
+    })
+}
+
+/// Whether the job carries the marker written for a recorded answer.
+fn is_answered(work_dir: &Path, record: &JobRecord) -> bool {
+    match store::load_job_file(work_dir, &record.stage_id, &record.id, RECORDED_FROM_FILE) {
+        Ok(Some(_)) => true,
+        Ok(None) => false,
+        Err(error) => {
+            tracing::warn!(stage = %record.stage_id, job = %record.id,
+                error = %format!("{error:#}"), "cannot check whether the gate run was answered");
+            false
+        }
+    }
+}
+
 /// The acceptance outcomes of `outcomes`, at most [`MAX_RUN_CRITERIA`] of them.
-fn acceptance_runs(record: &JobRecord, outcomes: Vec<CriterionOutcome>) -> Vec<GateCriterionRun> {
+fn acceptance_runs(
+    record: &JobRecord,
+    outcomes: Vec<CriterionOutcome>,
+    facts: Option<&RunFacts>,
+) -> Vec<GateCriterionRun> {
+    let by_label: HashMap<&str, &CriterionFact> = facts
+        .into_iter()
+        .flat_map(|facts| facts.criteria.iter())
+        .map(|fact| (fact.label.as_str(), fact))
+        .collect();
     let mut runs: Vec<(usize, GateCriterionRun)> = outcomes
         .into_iter()
         .filter_map(|outcome| {
             let index = acceptance_index(&outcome.label)?;
+            let label = acceptance_label(index);
+            let fact = by_label.get(label.as_str()).copied();
             let run = GateCriterionRun {
-                label: acceptance_label(index),
+                label,
                 passed: outcome.passed,
                 duration_ms: outcome.duration_ms,
                 origin: outcome.origin,
+                held_pass: fact.is_some_and(|fact| fact.held_pass),
+                by_name: fact.and_then(|fact| fact.by_name),
             };
             Some((index, run))
         })

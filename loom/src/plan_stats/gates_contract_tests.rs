@@ -11,6 +11,7 @@ use super::gates::gate_stats;
 use super::tests_fixture::{finished, work_dir, PLAN_TABLE};
 use super::{GateCriterion, GateStats, StageStats};
 use crate::host_verify::history::{record_ended, GateCriterionRun, GateRun};
+use crate::host_verify::results::RunClass;
 use crate::host_verify::store::{save_current, save_result};
 use crate::host_verify::{
     new_job_id, CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin,
@@ -27,6 +28,8 @@ fn criterion(label: &str, passed: bool, ms: Option<u64>, origin: RunOrigin) -> G
         passed,
         duration_ms: ms,
         origin: Some(origin),
+        held_pass: false,
+        by_name: None,
     }
 }
 
@@ -35,6 +38,8 @@ fn gate_run(kind: JobKind, state: JobState, secs: i64, criteria: Vec<GateCriteri
         job_id: new_job_id(),
         kind,
         state,
+        class: RunClass::First,
+        waited_secs: 0,
         started_at: Some(nine()),
         finished_at: Some(nine() + Duration::seconds(secs)),
         criteria,
@@ -83,9 +88,20 @@ fn gate_stats_sums_runs_and_origins() {
         runs: 3,
         failed: 1,
         wall_secs: 600,
+        runs_first: 3,
+        runs_continued: 0,
+        runs_confirming: 0,
+        runs_forced: 0,
+        runs_answered: 0,
+        wait_secs: 0,
         criteria_run: 4,
         criteria_cached: 1,
-        criteria_kept: 1,
+        criteria_held: 1,
+        criteria_answered: 0,
+        held_pass_secs: 0,
+        reruns_by_name: 0,
+        tests_by_name: 0,
+        reruns_whole: 0,
         slowest: vec![
             GateCriterion {
                 label: "acceptance-3".to_string(),
@@ -98,6 +114,7 @@ fn gate_stats_sums_runs_and_origins() {
                 runs: 1,
             },
         ],
+        retired_kept: None,
     };
     assert_eq!(gate_stats(&runs), Some(expected));
     assert_eq!(gate_stats(&[]), None);
@@ -127,7 +144,11 @@ fn stage_json() -> Value {
 fn gates_json() -> Value {
     json!({
         "runs": 3, "failed": 1, "wall_secs": 600,
-        "criteria_run": 14, "criteria_cached": 5, "criteria_kept": 4,
+        "runs_first": 1, "runs_continued": 1, "runs_confirming": 0,
+        "runs_forced": 0, "runs_answered": 1, "wait_secs": 12,
+        "criteria_run": 14, "criteria_cached": 5, "criteria_held": 4,
+        "criteria_answered": 3, "held_pass_secs": 0,
+        "reruns_by_name": 1, "tests_by_name": 2, "reruns_whole": 0,
         "slowest": [{ "label": "acceptance-3", "secs": 410, "runs": 2 }]
     })
 }

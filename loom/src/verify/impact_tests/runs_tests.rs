@@ -157,10 +157,7 @@ fn cached_zero_test_tail(tests_executed: Option<u64>) -> ProbeRun {
     const ZERO_TEST_BLOCK: &str = "running 0 tests\n\n\
         test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
     ProbeRun {
-        cached: Some(CachedRun {
-            tests_executed,
-            passed: None,
-        }),
+        cached: Some(CachedRun { tests_executed }),
         ..ProbeRun::finished(ZERO_TEST_BLOCK.repeat(2), "", Some(0))
     }
 }
@@ -169,37 +166,7 @@ fn cached_zero_test_tail(tests_executed: Option<u64>) -> ProbeRun {
 fn a_cached_pass_is_judged_by_its_recorded_count() {
     let run = cached_zero_test_tail(Some(3));
     let verdict = judge("cargo test x".to_string(), cargo(), &run);
-    assert!(matches!(
-        verdict,
-        Run::Passed {
-            note: None,
-            passed: None,
-            ..
-        }
-    ));
-}
-
-#[test]
-fn a_cached_pass_returns_its_recorded_names() {
-    let names = vec!["a::t1".to_string(), "a::t2".to_string()];
-    for passed in [Some(names), None] {
-        let run = ProbeRun {
-            cached: Some(CachedRun {
-                tests_executed: Some(2),
-                passed: passed.clone(),
-            }),
-            ..cached_zero_test_tail(Some(2))
-        };
-        let Run::Passed {
-            passed: judged,
-            note: None,
-            ..
-        } = judge("cargo test x".to_string(), cargo(), &run)
-        else {
-            panic!("expected a pass based on the recorded count");
-        };
-        assert_eq!(judged, passed);
-    }
+    assert!(matches!(verdict, Run::Passed { note: None, .. }));
 }
 
 #[test]
@@ -208,7 +175,6 @@ fn incomplete_capture_is_inconclusive_even_with_a_pass_or_cached_count() {
         None,
         Some(CachedRun {
             tests_executed: Some(3),
-            passed: None,
         }),
     ] {
         let mut run = cached_zero_test_tail(Some(3));
@@ -424,66 +390,4 @@ fn an_incomplete_failing_capture_keeps_the_bind_note() {
         let note = failure.note.unwrap_or_default();
         assert_eq!(note.contains("allow_local_binding"), refused, "{note}");
     }
-}
-
-#[test]
-fn a_name_shared_by_two_selected_binaries_is_ambiguous_evidence() {
-    let targets = ["tests/one.rs", "tests/two.rs"].map(|file| TestTarget {
-        file: file.into(),
-        name: Some("same".into()),
-    });
-    let passed = unambiguous_passes(
-        Path::new("pkg"),
-        "cargo-test",
-        &targets,
-        vec!["same".into()],
-    );
-    assert_eq!(passed.count(), 0);
-}
-
-/// Answers every command with a pass printing `stdout`.
-struct Reports(&'static str);
-
-impl ProbeRunner for Reports {
-    fn run(&self, _command: &str, _package_dir: &Path) -> Result<ProbeRun> {
-        Ok(finished(self.0, "", Some(0)))
-    }
-}
-
-const ONE_OK: &str = "running 1 test\ntest a::t ... ok\n\n\
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
-
-/// `cargo test -- <names>` runs every binary of the package, so an `ok` line
-/// of a same-named test of an unselected binary could be the one printed.
-#[test]
-fn a_group_with_an_unscoped_part_keeps_no_passed_names() {
-    let root = TempDir::new().unwrap();
-    let mut selection = Selection::new(root.path(), &Reports(ONE_OK), BTreeSet::new());
-
-    selection.run_group(Path::new(""), cargo(), &named(["a::t".to_string()]));
-
-    assert_eq!(selection.ran, ["cargo test -- a::t"]);
-    assert!(selection.passed.is_empty(), "{:?}", selection.passed);
-}
-
-#[test]
-fn a_group_whose_every_part_is_scoped_keeps_its_passed_names() {
-    let root = TempDir::new().unwrap();
-    let manifest = "[package]\nname = \"fx\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
-    for (path, text) in [
-        ("Cargo.toml", manifest),
-        ("src/lib.rs", "mod a;\n"),
-        ("src/a.rs", ""),
-    ] {
-        let path = root.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-    let mut selection = Selection::new(root.path(), &Reports(ONE_OK), BTreeSet::new());
-
-    selection.run_group(Path::new(""), cargo(), &named(["a::t".to_string()]));
-
-    assert_eq!(selection.ran, ["cargo test --lib -- --exact a::t"]);
-    let kept = (PathBuf::new(), "cargo-test", "a::t".to_string());
-    assert_eq!(selection.passed, BTreeSet::from([kept]));
 }

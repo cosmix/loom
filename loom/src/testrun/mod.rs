@@ -21,6 +21,10 @@ mod libtest;
 mod outcome;
 pub mod recognize;
 pub mod registry;
+pub mod rerun;
+mod rerun_argv;
+#[cfg(test)]
+mod rerun_tests;
 #[cfg(test)]
 mod tests;
 mod unfinished;
@@ -231,25 +235,16 @@ pub trait TestRunnerAdapter: Sync {
         None
     }
 
+    /// The criterion's own argv narrowed to the failed tests, keeping every
+    /// other argument. If the runner cannot name them, returns `None` and the
+    /// caller runs the whole command.
+    fn failed_only_argv(&self, _argv: &[String], _failed: &[String]) -> Option<Vec<String>> {
+        None
+    }
+
     /// The names of the tests this output reports as run and passed, in the form
     /// `select_command` takes them; `None` when the adapter cannot tell.
     fn passed_tests(&self, _out: &RunOutput<'_>) -> Option<Vec<String>> {
         None
-    }
-
-    /// Whether the command the impact-selected tests gate builds from this adapter
-    /// stands in for `argv`: same build configuration, same environment, no test the
-    /// gate's command would leave out for a reason other than its name. `false`
-    /// unless the adapter is sure.
-    fn selection_equivalent(&self, _argv: &[String]) -> bool {
-        false
-    }
-
-    /// Whether every test the command `argv` runs in `dir` belongs to code the
-    /// gate's graph binds: no other package of the repository can be exercised,
-    /// so no test outside the gate's reach can be what makes the run pass.
-    /// `false` unless the adapter is sure.
-    fn selection_closed(&self, _argv: &[String], _dir: &Path) -> bool {
-        false
     }
 }

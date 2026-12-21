@@ -110,7 +110,7 @@ fn plans_are_newest_first_by_end_and_refusals_are_classified() {
     future["added_later"] = json!(true);
     write_record(home.path(), "c", &future);
     let mut previous = record("g", T10, Vec::new());
-    previous["schema_version"] = json!(1);
+    previous["schema_version"] = json!(0);
     write_record(home.path(), "g", &previous);
     let mut added = record("h", T10, Vec::new());
     added["added_now"] = json!(true);
@@ -131,7 +131,7 @@ fn plans_are_newest_first_by_end_and_refusals_are_classified() {
     assert_eq!(stats.plans[0].project.as_deref(), Some("alpha"));
     assert_eq!(
         stats.skipped.unsupported, 2,
-        "a future and a previous version"
+        "a future version and one before the oldest readable"
     );
     assert_eq!(stats.skipped.oversize, 1);
     assert_eq!(

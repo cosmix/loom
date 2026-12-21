@@ -27,9 +27,9 @@ pub mod child;
 mod child_base;
 mod child_complete;
 mod child_contracts;
-mod child_kept;
 pub(crate) mod child_policy;
 mod child_progress;
+mod child_results;
 mod child_watchdog;
 pub mod digest;
 pub mod excerpt;
@@ -39,8 +39,8 @@ mod freeze_prepare;
 mod freeze_refuse;
 pub(crate) mod gates;
 pub mod history;
-pub mod kept;
 pub(crate) mod pending;
+pub(crate) mod results;
 mod run_fingerprint;
 pub mod runner;
 mod runner_records;
@@ -60,11 +60,11 @@ mod apply_retry_contract_tests;
 #[cfg(test)]
 mod child_cache_tests;
 #[cfg(test)]
+mod child_results_tests;
+#[cfg(test)]
 mod history_contract_tests;
 #[cfg(test)]
-mod kept_contract_tests;
-#[cfg(test)]
-mod kept_reuse_contract_tests;
+mod results_contract_tests;
 #[cfg(test)]
 mod runner_orphan_contract_tests;
 #[cfg(test)]
@@ -109,10 +109,6 @@ mod tests_freeze_refusal;
 mod tests_goal_gaps;
 #[cfg(test)]
 mod tests_history;
-#[cfg(test)]
-mod tests_kept;
-#[cfg(test)]
-mod tests_kept_vouched;
 #[cfg(test)]
 mod tests_live_log;
 #[cfg(test)]
@@ -258,8 +254,7 @@ pub enum RunOrigin {
     Ran,
     /// A pass on an unchanged tree was read from the pass cache.
     Cached,
-    /// A pass of an earlier job of the stage was kept: held while another
-    /// criterion fails, or vouched for by the impact-selected tests.
+    /// A passing result recorded by an earlier job of the stage was held and not run again.
     Kept,
 }
 

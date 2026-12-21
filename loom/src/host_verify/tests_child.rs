@@ -11,7 +11,7 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use super::child::run_job;
-use super::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
+use super::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::fs::stage_store::save_stage;
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
@@ -346,21 +346,21 @@ fn the_spawn_observer_records_groups_only_during_the_job() {
 
 #[test]
 #[serial]
-fn a_no_cache_job_runs_a_criterion_the_cache_would_answer() {
-    if confinement_unavailable("a_no_cache_job_runs_a_criterion_the_cache_would_answer") {
+fn a_no_cache_job_runs_a_criterion_the_record_would_hold() {
+    if confinement_unavailable("a_no_cache_job_runs_a_criterion_the_record_would_hold") {
         return;
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
     assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
-    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
-    let outcome = &cached.criteria[0];
-    assert!(outcome.summary.contains("(cached)"), "{}", outcome.summary);
-    assert_eq!(outcome.log, None, "a cached answer has no output");
+    let held = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    let outcome = &held.criteria[0];
+    assert_eq!(outcome.origin, Some(RunOrigin::Kept));
+    assert_eq!(outcome.log, None);
 
     let fresh = fx.run(&fx.job(JobState::Running, CachePolicy::Refresh));
     let outcome = &fresh.criteria[0];
     assert!(fresh.passed);
-    assert!(!outcome.summary.contains("(cached)"), "{}", outcome.summary);
+    assert_eq!(outcome.origin, Some(RunOrigin::Ran));
     assert_eq!(outcome.log.as_deref(), Some("acceptance-0.log"));
 }
 
@@ -382,8 +382,8 @@ fn a_bypass_job_runs_the_criterion_and_stores_no_pass() {
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
     assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
-    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
-    assert!(cached.criteria[0].summary.contains("(cached)"));
+    let held = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    assert_eq!(held.criteria[0].origin, Some(RunOrigin::Kept));
     let records = pass_records(&fx);
     assert_eq!(records.len(), 1);
     // Keep the seed open so a replacement cannot reuse its inode.
@@ -392,7 +392,7 @@ fn a_bypass_job_runs_the_criterion_and_stores_no_pass() {
     let bypass = fx.run(&fx.job(JobState::Running, CachePolicy::Bypass));
 
     assert!(bypass.passed);
-    assert!(!bypass.criteria[0].summary.contains("(cached)"));
+    assert_eq!(bypass.criteria[0].origin, Some(RunOrigin::Ran));
     assert_eq!(bypass.criteria[0].log.as_deref(), Some("acceptance-0.log"));
     assert_eq!(pass_records(&fx), records);
     assert_eq!(
@@ -412,10 +412,12 @@ fn a_refresh_job_stores_the_pass_it_proved() {
 
     let fresh = fx.run(&fx.job(JobState::Running, CachePolicy::Refresh));
     assert!(fresh.passed);
+    assert_eq!(fresh.criteria[0].origin, Some(RunOrigin::Ran));
     assert_eq!(fresh.criteria[0].log.as_deref(), Some("acceptance-0.log"));
     assert_eq!(pass_records(&fx).len(), 1);
 
-    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
-    assert!(cached.passed);
-    assert!(cached.criteria[0].summary.contains("(cached)"));
+    let held = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    assert!(held.passed);
+    assert_eq!(held.criteria[0].origin, Some(RunOrigin::Kept));
+    assert_eq!(held.criteria[0].log, None);
 }
