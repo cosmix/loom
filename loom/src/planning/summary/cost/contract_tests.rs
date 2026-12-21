@@ -13,8 +13,8 @@ const FIXTURE: &str = concat!(
 
 /// Two more lines of one streamed message: the same `message.id`, the output growing.
 const STREAMED: [&str; 2] = [
-    r#"{"type":"assistant","uuid":"b1","parentUuid":"a3","isSidechain":false,"timestamp":"2026-10-27T10:00:04.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_011CXb","message":{"id":"msg_011CStream2","model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"Two runs failed."}],"stop_reason":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":120,"cache_read_input_tokens":57000,"output_tokens":5}},"apiBlockIndex":0}"#,
-    r#"{"type":"assistant","uuid":"b2","parentUuid":"b1","isSidechain":false,"timestamp":"2026-10-27T10:00:05.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_011CXb","message":{"id":"msg_011CStream2","model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"Two runs failed on the lint step."}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":120,"cache_read_input_tokens":57000,"output_tokens":480}},"apiBlockIndex":0}"#,
+    r#"{"type":"assistant","uuid":"b1","parentUuid":"a3","isSidechain":false,"timestamp":"2026-10-27T10:00:04.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_011CXb","message":{"id":"msg_011CStream2","model":"claude-opus-5-6","role":"assistant","content":[{"type":"text","text":"Two runs failed."}],"stop_reason":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":120,"cache_read_input_tokens":57000,"output_tokens":5}},"apiBlockIndex":0}"#,
+    r#"{"type":"assistant","uuid":"b2","parentUuid":"b1","isSidechain":false,"timestamp":"2026-10-27T10:00:05.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_011CXb","message":{"id":"msg_011CStream2","model":"claude-opus-5-6","role":"assistant","content":[{"type":"text","text":"Two runs failed on the lint step."}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":120,"cache_read_input_tokens":57000,"output_tokens":480}},"apiBlockIndex":0}"#,
 ];
 
 fn output_tokens(line: &str) -> Option<u64> {
@@ -69,7 +69,7 @@ fn document_line(id: &str, source_bytes: u64) -> CostLine {
         trigger: Trigger::Background,
         summaries: vec![id.to_string()],
         level: Level::Document,
-        model: Some("claude-sonnet-5-5".to_string()),
+        model: Some("claude-sonnet-5-6".to_string()),
         source_bytes: Some(source_bytes),
         // Fresh tokens are input + cache writes + output: 12_000. Cache reads never count.
         tokens: TokenVector {

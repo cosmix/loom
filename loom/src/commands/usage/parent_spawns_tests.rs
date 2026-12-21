@@ -66,7 +66,7 @@ fn write_transcript(path: &Path) {
         "timestamp": "2026-08-30T00:01:00Z",
         "message": {
             "id": "m1",
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": [{"type": "text", "text": "done"}],
             "usage": {"input_tokens": 1}
         }

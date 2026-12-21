@@ -244,7 +244,7 @@ fn claimed(paths: &RuntimePaths) -> Vec<String> {
 }
 
 /// A subagent transcript line: an assistant Bash `tool_use` running `COMMAND`.
-const BASH_LINE: &str = r#"{"type":"assistant","uuid":"x1","parentUuid":null,"isSidechain":true,"agentId":"x","timestamp":"2026-10-29T10:00:01.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_x1","message":{"id":"msg_x1","model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"tool_use","id":"toolu_x1","name":"Bash","input":{"command":"COMMAND","description":"Brief the summary"}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":40}}}"#;
+const BASH_LINE: &str = r#"{"type":"assistant","uuid":"x1","parentUuid":null,"isSidechain":true,"agentId":"x","timestamp":"2026-10-29T10:00:01.000Z","sessionId":"105e2c4a-7f1b-4c3d-9a8e-2b6d0f1e3a57","requestId":"req_x1","message":{"id":"msg_x1","model":"claude-sonnet-5-6","role":"assistant","content":[{"type":"tool_use","id":"toolu_x1","name":"Bash","input":{"command":"COMMAND","description":"Brief the summary"}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":40}}}"#;
 
 #[test]
 fn claims_cleared_on_session_end() {

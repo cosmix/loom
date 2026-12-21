@@ -227,7 +227,7 @@ fn write_section_transcripts(claude: &Path, project: &Path) {
     let stage = claude.join(format!("{}--worktrees-stage-a", slug(project)));
     let watch = json!({
         "type": "assistant", "timestamp": "2026-10-14T06:00:04Z", "sessionId": "s1",
-        "message": {"id": "m2", "model": "claude-opus-5-5",
+        "message": {"id": "m2", "model": "claude-opus-5-6",
             "content": bash_use("tu2", "loom subagents watch --timeout 60"),
             "usage": {"input_tokens": 40, "cache_creation_input_tokens": 0,
                 "cache_read_input_tokens": 0, "output_tokens": 3}}

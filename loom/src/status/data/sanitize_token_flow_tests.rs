@@ -39,7 +39,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
         kind: AgentKind::Main,
         agent_type: Some("loom-software-engineer".into()),
         parent: None,
-        model: Some("claude-opus-5-5".into()),
+        model: Some("claude-opus-5-6".into()),
         active: true,
         total: usage_of(value),
         rate: usage_of(value),

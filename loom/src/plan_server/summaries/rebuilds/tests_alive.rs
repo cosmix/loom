@@ -271,7 +271,7 @@ fn a_session_the_bridge_runs_is_never_ended_by_the_tick() {
 pub(super) fn usage_records(output: u64) -> Vec<Value> {
     let usage = json!({"input_tokens": 10, "cache_creation_input_tokens": 200,
         "cache_read_input_tokens": 3000, "output_tokens": output});
-    let message = json!({"id": "msg-1", "model": "claude-opus-4-1", "role": "assistant",
+    let message = json!({"id": "msg-1", "model": "claude-opus-5-6", "role": "assistant",
         "content": [{"type": "text", "text": "sealed"}], "usage": usage});
     vec![
         json!({"type": "assistant", "uuid": "u-1", "requestId": "req-1",

@@ -75,7 +75,7 @@ fn request(minute: u32) -> Entry {
         input: 1,
         ..ClaudeUsage::default()
     };
-    request_of(minute, "claude-sonnet-5", usage)
+    request_of(minute, "claude-sonnet-5-6", usage)
 }
 
 fn request_of(minute: u32, model: &str, usage: ClaudeUsage) -> Entry {
@@ -245,7 +245,7 @@ fn a_row_copied_under_the_same_uuid_is_charged_once() {
             "timestamp": format!("2026-08-30T00:{minute:02}:00Z"),
             "message": {
                 "id": format!("m{minute}"),
-                "model": "claude-sonnet-5",
+                "model": "claude-sonnet-5-6",
                 "content": [],
                 "usage": {"input_tokens": 1}
             }
@@ -315,7 +315,7 @@ fn each_transcript_settles_alone_and_the_merged_tail_keeps_its_cost() {
         vec![
             request(0),
             request(1),
-            request_of(2, "claude-sonnet-5", reads),
+            request_of(2, "claude-sonnet-5-6", reads),
         ],
         Vec::new(),
     );

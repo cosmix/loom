@@ -5,14 +5,14 @@ use serde_json::{json, Value};
 
 #[test]
 fn test_parse_line_captured_sample_returns_usage() {
-    let line = r#"{"type":"assistant","timestamp":"2026-09-30T21:09:35.379Z","isSidechain":true,"agentId":"a04baa183f888b773","sessionId":"01ed9f4c-608e-4e2c-8edf-05d26adcd4d6","message":{"id":"msg_011CfaJtKtxUSKsEhtf2ECes","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":14477,"cache_read_input_tokens":4542,"cache_creation":{"ephemeral_5m_input_tokens":14477,"ephemeral_1h_input_tokens":0},"output_tokens":20,"service_tier":"standard","inference_geo":"not_available"}}}"#;
+    let line = r#"{"type":"assistant","timestamp":"2026-09-30T21:09:35.379Z","isSidechain":true,"agentId":"a04baa183f888b773","sessionId":"01ed9f4c-608e-4e2c-8edf-05d26adcd4d6","message":{"id":"msg_011CfaJtKtxUSKsEhtf2ECes","model":"claude-sonnet-5-6","usage":{"input_tokens":2,"cache_creation_input_tokens":14477,"cache_read_input_tokens":4542,"cache_creation":{"ephemeral_5m_input_tokens":14477,"ephemeral_1h_input_tokens":0},"output_tokens":20,"service_tier":"standard","inference_geo":"not_available"}}}"#;
 
     assert_eq!(
         parse_observation(line),
         ClaudeObservation::Usage {
             message_id: Some("msg_011CfaJtKtxUSKsEhtf2ECes".into()),
             timestamp: DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap(),
-            model: Some("claude-sonnet-5-5".into()),
+            model: Some("claude-sonnet-5-6".into()),
             effort: None,
             usage: TokenUsage {
                 input: 2,

@@ -40,7 +40,7 @@ fn archived_record() -> Value {
             "tokens": tokens,
         }],
         "models": [{
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "effort": null,
             "lane": "claude",
             "agents": 1,

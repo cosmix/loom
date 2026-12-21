@@ -57,7 +57,7 @@ fn agents() -> Vec<AgentFlow> {
     let mut sub = agent(
         "a04baa183f888b773",
         AgentKind::Subagent,
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         sub_usage,
         12_600,
     );
@@ -66,7 +66,7 @@ fn agents() -> Vec<AgentFlow> {
         agent(
             "main-01ed9f4c",
             AgentKind::Main,
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             main_usage,
             7_100,
         ),

@@ -44,7 +44,7 @@ fn fixture_agents() -> Vec<AgentFlow> {
                 "main-01ed9f4c",
                 AgentKind::Main,
                 None,
-                "claude-opus-5-5",
+                "claude-opus-5-6",
                 "high",
             ),
             None,
@@ -57,7 +57,7 @@ fn fixture_agents() -> Vec<AgentFlow> {
                 "a04baa183f888b773",
                 AgentKind::Subagent,
                 Some("loom-software-engineer"),
-                "claude-sonnet-5-5",
+                "claude-sonnet-5-6",
                 "medium",
             ),
             None,
@@ -90,12 +90,12 @@ fn fixture_models() -> Vec<ModelUsage> {
     };
     vec![
         entry(
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             "medium",
             usage(50_000, 900_000, 13_000_000, 160_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "xhigh",
             usage(30_000, 450_000, 7_000_000, 80_000),
         ),
@@ -105,7 +105,7 @@ fn fixture_models() -> Vec<ModelUsage> {
             usage(30_000, 300_000, 4_000_000, 50_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "high",
             usage(10_000, 150_000, 2_000_000, 20_000),
         ),

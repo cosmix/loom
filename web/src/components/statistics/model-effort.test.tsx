@@ -21,9 +21,9 @@ function use(
 /// One plan whose usage is 60% sonnet at high, 30% sol at xhigh and 10% opus with no effort
 /// recorded.
 const MODELS = [
-  use("claude-sonnet-5-5", "high", 600, 4),
+  use("claude-sonnet-5-6", "high", 600, 4),
   use("gpt-6.2-sol", "xhigh", 300, 2, "codex"),
-  use("claude-opus-5-5", null, 100, 1),
+  use("claude-opus-5-6", null, 100, 1),
 ];
 
 const RATE = { input: 1, cache_write: 1, cache_read: 1, output: 1 };
@@ -69,9 +69,9 @@ describe("model and effort", () => {
       "Cache hit",
     ]);
     expect(rows()).toEqual([
-      ["claude-sonnet-5-5", "high", "Claude", "4", "600", "60%", "50%"],
+      ["claude-sonnet-5-6", "high", "Claude", "4", "600", "60%", "50%"],
       ["gpt-6.2-sol", "xhigh", "Codex", "2", "300", "30%", "50%"],
-      ["claude-opus-5-5", "not recorded", "Claude", "1", "100", "10%", "50%"],
+      ["claude-opus-5-6", "not recorded", "Claude", "1", "100", "10%", "50%"],
     ]);
   });
 
@@ -156,17 +156,17 @@ describe("model and effort", () => {
 
 describe("model and effort under cost", () => {
   const MIXED = [
-    use("claude-sonnet-5-5", "high", 600_000, 4),
+    use("claude-sonnet-5-6", "high", 600_000, 4),
     use("claude-haiku-5-5", "high", 900_000, 3),
     use("gpt-6.2-sol", "xhigh", 300_000, 2, "codex"),
   ];
-  const rates = { "claude-sonnet-5-5": RATE };
+  const rates = { "claude-sonnet-5-6": RATE };
 
   it("never shows a model without a rate as free", () => {
     const section = show(MIXED, { unit: "cost" }, rates);
 
     expect(rows()).toEqual([
-      ["claude-sonnet-5-5", "high", "Claude", "4", "$1.20", "100%", "50%"],
+      ["claude-sonnet-5-6", "high", "Claude", "4", "$1.20", "100%", "50%"],
       ["claude-haiku-5-5", "high", "Claude", "3", "unpriced", "—", "50%"],
       ["gpt-6.2-sol", "xhigh", "Codex", "2", "unpriced", "—", "50%"],
     ]);

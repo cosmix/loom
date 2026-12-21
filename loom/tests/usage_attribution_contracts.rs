@@ -16,7 +16,7 @@ fn assistant(minute: u32, id: &str, content: Value) -> String {
         "sessionId": "s1",
         "message": {
             "id": id,
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": content,
             "usage": {
                 "input_tokens": 10,

@@ -166,7 +166,7 @@ fn spawned_by(transcript: &Path, parent: &str) {
 }
 
 fn add_agent(fx: &Fixture, id: &str, ts: i64, tokens: u64) -> std::path::PathBuf {
-    let line = claude_line(id, ts, "claude-sonnet-5-5", &usage(0, tokens, 0, 0));
+    let line = claude_line(id, ts, "claude-sonnet-5-6", &usage(0, tokens, 0, 0));
     fx.add_subagent(SESSION_UUID, &format!("agent-{id}.jsonl"), &body(&[line]))
 }
 

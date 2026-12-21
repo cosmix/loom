@@ -39,7 +39,7 @@ function run(data: GlobalStats, chosen: Partial<StatsParams>): Concurrency {
 it("the agy lane counts agy workers and nothing else", () => {
   const ten = at(17, 10);
   const models: PlanModelStats[] = [
-    model("claude-sonnet-5-5"),
+    model("claude-sonnet-5-6"),
     model("gpt-6.1-terra", usage(100), "codex"),
     { ...model("gemini-helium"), lane: "agy" },
   ];

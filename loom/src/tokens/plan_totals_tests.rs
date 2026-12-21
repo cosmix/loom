@@ -10,7 +10,7 @@ use crate::tokens::tracker::{final_scan, CHECKPOINT_FILE};
 use std::collections::BTreeSet;
 use std::fs;
 
-const OPUS: &str = "claude-opus-5-5";
+const OPUS: &str = "claude-opus-5-6";
 
 fn entry(model: &str, effort: Option<&str>, total: TokenUsage) -> model::ModelUsage {
     model::ModelUsage {

@@ -58,7 +58,7 @@ export function model(id: string, tokens = usage(100), lane: ModelLane = "claude
 export function plan(
   id: string,
   stages: StageDigest[],
-  models = [model("claude-sonnet-5-5")],
+  models = [model("claude-sonnet-5-6")],
   project: string | null = "alpha",
 ): PlanDigest {
   const starts = stages.flatMap((s) => s.hours.map(([start]) => start));

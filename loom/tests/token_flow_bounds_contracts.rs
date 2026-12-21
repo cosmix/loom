@@ -56,7 +56,7 @@ fn oversized_flow_sheds_idle_series() {
             &agent,
             &msg,
             now - 1800,
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             &usage(0, 100, 0, 0),
         );
         fx.add_subagent(&uuid(1), &agent, &body(&[line]));

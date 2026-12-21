@@ -14,8 +14,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-pub const MAIN_MODEL: &str = "claude-opus-5-5";
-pub const SUB_MODEL: &str = "claude-sonnet-5-5";
+pub const MAIN_MODEL: &str = "claude-opus-5-6";
+pub const SUB_MODEL: &str = "claude-sonnet-5-6";
 
 // ---------------------------------------------------------------- sidecars
 

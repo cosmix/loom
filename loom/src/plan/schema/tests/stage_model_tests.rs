@@ -39,7 +39,7 @@ fn accepts_each_allowed_model() {
 
 #[test]
 fn rejects_invalid_models() {
-    for model in ["claude-opus-5", "opus[1m]", "opus; rm -rf /", ""] {
+    for model in ["claude-opus-5-6", "opus[1m]", "opus; rm -rf /", ""] {
         let yaml = plan_yaml_with_model(model);
         let err = crate::yaml::from_str::<LoomMetadata>(&yaml)
             .expect_err("invalid model must be rejected");

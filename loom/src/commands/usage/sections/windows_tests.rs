@@ -20,7 +20,7 @@ fn windows_exclude_synthetic_requests_just_like_totals() {
         first_user_entry: None,
         rule5_preamble_in_hook_context: false,
         entries: vec![
-            Entry::Assistant(Box::new(request("claude-sonnet-5", 100))),
+            Entry::Assistant(Box::new(request("claude-sonnet-5-6", 100))),
             Entry::Assistant(Box::new(request(SYNTHETIC_MODEL, 999))),
         ],
         attachments: Vec::new(),

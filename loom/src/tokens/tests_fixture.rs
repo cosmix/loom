@@ -99,7 +99,7 @@ pub(super) fn bulky_body(tag: &str, now: i64) -> String {
             claude_line(
                 &format!("{tag}{n:0>1200}"),
                 now - 60,
-                "claude-opus-5-5",
+                "claude-opus-5-6",
                 &one,
             )
         })

@@ -48,7 +48,7 @@ fn parse_one(file: DiscoveredFile) -> super::transcript::Transcript {
 fn stage_comes_from_worktree_project_slug_without_ledger() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("session-1.jsonl");
-    write_transcript(&path, "claude-opus-5");
+    write_transcript(&path, "claude-opus-5-6");
 
     let transcript = parse_one(DiscoveredFile {
         path,
@@ -67,7 +67,7 @@ fn write_parent_with_spawn(project: &Path, session_id: &str) {
         "timestamp": "2026-08-30T00:00:30Z",
         "message": {
             "id": "m0",
-            "model": "claude-opus-5",
+            "model": "claude-opus-5-6",
             "content": [{
                 "type": "tool_use",
                 "id": "toolu_1",

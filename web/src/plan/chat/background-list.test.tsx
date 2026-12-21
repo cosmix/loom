@@ -276,7 +276,7 @@ it("an agent row adds its model and tokens, and a figure that is not set draws n
   const list = await openList([RUNNING, SHELL, QUIET, { ...fresh, tokens_per_min: null }]);
 
   expect(part(row(list, RUNNING.label!), "figures")).toBe(
-    "claude-sonnet-5-5 · 48.2k tokens · 3.1k/m",
+    "claude-sonnet-5-6 · 48.2k tokens · 3.1k/m",
   );
   // A stalled agent's rate of zero is left out; its total stands.
   expect(part(row(list, QUIET.label!), "figures")).toBe("claude-haiku-5 · 9.1k tokens");

@@ -35,7 +35,7 @@ fn fixture_agents() -> Vec<AgentFlow> {
     let mut main = agent(
         "main-01ed9f4c",
         AgentKind::Main,
-        "claude-opus-5-5",
+        "claude-opus-5-6",
         usage(40_000, 600_000, 9_000_000, 100_000),
         usage(600, 12_000, 200_000, 1_600),
     );
@@ -43,7 +43,7 @@ fn fixture_agents() -> Vec<AgentFlow> {
     let mut subagent = agent(
         "a04baa183f888b773",
         AgentKind::Subagent,
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         usage(50_000, 900_000, 13_000_000, 160_000),
         usage(1_200, 21_000, 350_000, 3_000),
     );

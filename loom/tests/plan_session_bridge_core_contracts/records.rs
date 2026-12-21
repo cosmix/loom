@@ -31,7 +31,7 @@ pub fn assistant(uuid: &str, message_id: &str, secs: u32, block: Value, usage: V
         "type": "assistant", "uuid": uuid, "parentUuid": null, "isSidechain": false,
         "timestamp": stamp(secs), "sessionId": SID, "requestId": "req_011CXa",
         "message": {
-            "id": message_id, "model": "claude-opus-5-5", "role": "assistant",
+            "id": message_id, "model": "claude-opus-5-6", "role": "assistant",
             "content": [block], "stop_reason": "tool_use", "usage": usage,
         },
         "apiBlockIndex": 0,

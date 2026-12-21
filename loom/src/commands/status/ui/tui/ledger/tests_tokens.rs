@@ -58,7 +58,7 @@ fn section4_agents() -> Vec<AgentFlow> {
     let mut sub = agent(
         "a04baa183f888b773",
         AgentKind::Subagent,
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         [
             usage(50_000, 900_000, 13_000_000, 160_000),
             usage(1_200, 21_000, 350_000, 3_000),
@@ -70,7 +70,7 @@ fn section4_agents() -> Vec<AgentFlow> {
         agent(
             "main-01ed9f4c",
             AgentKind::Main,
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             [
                 usage(40_000, 600_000, 9_000_000, 100_000),
                 usage(600, 12_000, 200_000, 1_600),
@@ -255,8 +255,8 @@ fn live_and_models_flow() -> TokenFlow {
     stage.agents.truncate(2);
     flow.stages = vec![stage];
     flow.models = [
-        ("claude-sonnet-5-5", "medium"),
-        ("claude-opus-5-5", "xhigh"),
+        ("claude-sonnet-5-6", "medium"),
+        ("claude-opus-5-6", "xhigh"),
         ("gpt-6.2-sol", "xhigh"),
     ]
     .into_iter()

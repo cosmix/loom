@@ -13,7 +13,7 @@ use lines::*;
 use loom::tokens::{read_flow, BUCKET_SECS, MAX_MODEL_KEYS, STAGE_SERIES_LEN};
 use support::*;
 
-const OPUS: &str = "claude-opus-5-5";
+const OPUS: &str = "claude-opus-5-6";
 
 #[test]
 fn claude_usage_split_by_turn_effort() {

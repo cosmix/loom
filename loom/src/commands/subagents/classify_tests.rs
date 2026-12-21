@@ -309,7 +309,7 @@ fn assistant_row(request_id: &str, content: Value, input_tokens: u64) -> Value {
         "timestamp": AGED_TIMESTAMP,
         "message": {
             "role": "assistant",
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": content,
             "usage": {"input_tokens": input_tokens},
         },
@@ -352,7 +352,7 @@ fn analyze_carries_agent_type_model_requests_and_peak_tokens() {
     .unwrap();
 
     assert_eq!(summary.agent_type.as_deref(), Some("review"));
-    assert_eq!(summary.model.as_deref(), Some("claude-sonnet-5"));
+    assert_eq!(summary.model.as_deref(), Some("claude-sonnet-5-6"));
     assert_eq!(summary.request_count, Some(2));
     assert_eq!(summary.peak_resident_tokens, Some(2000));
 }

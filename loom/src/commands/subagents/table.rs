@@ -225,7 +225,7 @@ mod tests {
         let mut summary = super::super::summary::empty("agent".into(), 0, None);
         summary.model = Some("gpt-6.1-terra (requested)".into());
         assert_eq!(model_width(&[summary.clone()]), 25);
-        summary.model = Some("claude-opus-5".into());
+        summary.model = Some("claude-opus-5-6".into());
         assert_eq!(model_width(&[summary]), 14);
     }
 
@@ -244,8 +244,8 @@ mod tests {
     #[test]
     fn display_model_leaves_an_undated_id_alone() {
         assert_eq!(
-            display_model(Some("claude-opus-5")).as_deref(),
-            Some("opus-5")
+            display_model(Some("claude-opus-5-6")).as_deref(),
+            Some("opus-5-6")
         );
     }
 }

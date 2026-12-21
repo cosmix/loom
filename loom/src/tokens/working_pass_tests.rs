@@ -14,7 +14,7 @@ const NOW: i64 = 1_788_523_200;
 const NOW_BUCKET: i64 = NOW / BUCKET_SECS;
 
 fn line(msg_id: &str, ts: i64) -> String {
-    claude_line(msg_id, ts, "claude-opus-5-5", &usage(0, 10, 0, 0))
+    claude_line(msg_id, ts, "claude-opus-5-6", &usage(0, 10, 0, 0))
 }
 
 /// Stage `alpha` whose main session used tokens in the two buckets before `NOW`'s

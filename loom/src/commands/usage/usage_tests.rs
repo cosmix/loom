@@ -101,7 +101,7 @@ fn parse_all_attaches_authoritative_agent_type_from_starts_ledger() {
         write_done_transcript(
             temp.path(),
             "Prompt quotes loom-software-engineer.",
-            "claude-opus-5",
+            "claude-opus-5-6",
         ),
         "session-1",
     )];
@@ -133,7 +133,7 @@ fn parse_all_records_ledger_absence_without_disabling_prompt_fallback() {
             "{\"type\":\"user\",\"timestamp\":\"2026-08-30T00:00:00Z\",",
             "\"message\":{\"content\":\"Spawned as loom-software-engineer.\"}}\n",
             "{\"type\":\"assistant\",\"timestamp\":\"2026-08-30T00:01:00Z\",",
-            "\"message\":{\"id\":\"m1\",\"model\":\"claude-sonnet-5\",",
+            "\"message\":{\"id\":\"m1\",\"model\":\"claude-sonnet-5-6\",",
             "\"content\":[{\"type\":\"text\",\"text\":\"done\"}],",
             "\"usage\":{\"input_tokens\":1}}}\n"
         ),
@@ -179,7 +179,7 @@ fn parse_all_does_not_join_a_start_from_another_parent_session() {
         &transcript_path,
         concat!(
             "{\"type\":\"assistant\",\"timestamp\":\"2026-08-30T00:01:00Z\",",
-            "\"message\":{\"model\":\"claude-sonnet-5\",\"content\":[],",
+            "\"message\":{\"model\":\"claude-sonnet-5-6\",\"content\":[],",
             "\"usage\":{\"input_tokens\":1}}}\n"
         ),
     )

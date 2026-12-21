@@ -15,7 +15,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-pub const MAIN_MODEL: &str = "claude-opus-5-5";
+pub const MAIN_MODEL: &str = "claude-opus-5-6";
 pub const THREAD_ID: &str = "01a1396b-2aa4-7d93-9e18-d54685ff45df";
 pub const BAD: [char; 3] = ['\u{1b}', '\u{202e}', '\n'];
 

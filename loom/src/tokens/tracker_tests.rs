@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const OPUS: &str = "claude-opus-5-5";
+const OPUS: &str = "claude-opus-5-6";
 
 fn line(msg_id: &str, ts: i64, cache_write: u64) -> String {
     claude_line(msg_id, ts, OPUS, &usage(0, cache_write, 0, 0))
@@ -59,7 +59,7 @@ fn late_subagent_file_is_picked_up_and_unchanged_files_add_nothing() {
     fx.add_session("alpha", SESSION_UUID, &body(&[line("m1", now - 90, 100)]));
     assert_eq!(alpha_total(&fx, now).cache_write, 100);
 
-    let sub = claude_line("s1", now - 60, "claude-sonnet-5-5", &usage(0, 40, 0, 0));
+    let sub = claude_line("s1", now - 60, "claude-sonnet-5-6", &usage(0, 40, 0, 0));
     fx.add_subagent(SESSION_UUID, "agent-a04baa183f888b773.jsonl", &body(&[sub]));
     let flow = fx.scan(now);
 

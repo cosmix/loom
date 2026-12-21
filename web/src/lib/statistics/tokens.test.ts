@@ -41,7 +41,7 @@ describe("tokens in a selection", () => {
     plan(
       "three",
       [stage([hour(at(3, 9), 100), hour(at(3, 10), 100), hour(at(3, 11), 100)], usage(7))],
-      [model("claude-sonnet-5-5", usage(1000, 2000, 3000, 4000))],
+      [model("claude-sonnet-5-6", usage(1000, 2000, 3000, 4000))],
     ),
   ]);
 

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 fn a_line_written_after_the_tracker_ends_is_counted_by_the_final_scan() {
     let fx = Fixture::new();
     let now = unix_now();
-    let first = claude_line("m1", now - 90, "claude-opus-5-5", &usage(0, 100, 0, 0));
+    let first = claude_line("m1", now - 90, "claude-opus-5-6", &usage(0, 100, 0, 0));
     let transcript = fx.add_session(
         "alpha",
         "a1b2c3d4-0000-4000-8000-000000000010",
@@ -37,7 +37,7 @@ fn a_line_written_after_the_tracker_ends_is_counted_by_the_final_scan() {
     assert!(tracker.take_thread().is_none(), "the thread was joined");
     tracker.stop_and_join();
 
-    let last = claude_line("m2", now - 30, "claude-opus-5-5", &usage(0, 7, 0, 0));
+    let last = claude_line("m2", now - 30, "claude-opus-5-6", &usage(0, 7, 0, 0));
     append(&transcript, &last);
     final_scan(&fx.work_root, Some(&fx.codex_sessions()), now).expect("final scan");
 

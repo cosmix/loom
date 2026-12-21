@@ -38,7 +38,7 @@ function run(data: GlobalStats, chosen: Partial<StatsParams> = {}, stepSecs = 36
 }
 
 const TEN = at(17, 10);
-const CLAUDE = model("claude-sonnet-5-5");
+const CLAUDE = model("claude-sonnet-5-6");
 const CODEX = model("gpt-6.1-terra", usage(100), "codex");
 
 // Tuesday 17 November from 10:00, three cells:
@@ -118,7 +118,7 @@ describe("concurrencyOf", () => {
 
   it("keeps agy workers out of the claude lane and counts them in all", () => {
     const digest = withWorking(
-      plan("mixed", [stage([hour(TEN, 3600)])], [model("claude-sonnet-5-5")]),
+      plan("mixed", [stage([hour(TEN, 3600)])], [model("claude-sonnet-5-6")]),
       TEN,
       [1],
       [0],

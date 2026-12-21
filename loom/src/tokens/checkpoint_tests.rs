@@ -29,7 +29,7 @@ fn populated() -> Checkpoint {
     main.ingest(&claude_line(
         "msg_1",
         NOW,
-        "claude-opus-5-5",
+        "claude-opus-5-6",
         &usage(1, 2, 3, 4),
     ));
     main.file.offset = 100;

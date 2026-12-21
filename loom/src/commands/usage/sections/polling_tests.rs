@@ -8,7 +8,7 @@ fn request(tools: &[(&str, &str)], input: u64) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
-        model: "claude-sonnet-5".to_owned(),
+        model: "claude-sonnet-5-6".to_owned(),
         usage: ClaudeUsage {
             input,
             output: 7,

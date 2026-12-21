@@ -65,7 +65,7 @@ The side-process stdout is in `probe-notes/p2-side-initialize.side-loom-ui-disab
 Every Agent call launches asynchronously. The `tool_result` user record carries:
 
 ```json
-{"agentId":"<AGENT-1>","canContinueAgent":false,"canReadOutputFile":true,"description":"probe background agent","isAsync":true,"outputFile":"<CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output","resolvedModel":"claude-sonnet-5-5","status":"async_launched"}
+{"agentId":"<AGENT-1>","canContinueAgent":false,"canReadOutputFile":true,"description":"probe background agent","isAsync":true,"outputFile":"<CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output","resolvedModel":"claude-sonnet-5-6","status":"async_launched"}
 ```
 
 The result text begins `Async agent launched successfully.`. The `tool_use` input is `{description, prompt, run_in_background, subagent_type}`, and the tool name is `Agent`. The model sent `run_in_background` as the string `"true"`, the string `"false"`, or left it out; all three gave this same result in this probe. Field transcripts from later versions also show a foreground Agent result with `status: "completed"`, and a teammate spawn with `status: "teammate_spawned"`. The launch result has no `backgroundTaskId`.
@@ -156,7 +156,7 @@ Evidence: `transcripts/p1-background-agent.jsonl`, `probe-notes/p1-background-ag
 Every agent meta file has this shape:
 
 ```json
-{"agentType":"general-purpose","isBuiltIn":true,"launchedWithDefaults":true,"description":"probe background agent","toolUseId":"toolu_01R8syXXM5FyPbtwVW56YbLd","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"pickedEffortModel":"claude-sonnet-5-5","finished":true}
+{"agentType":"general-purpose","isBuiltIn":true,"launchedWithDefaults":true,"description":"probe background agent","toolUseId":"toolu_01R8syXXM5FyPbtwVW56YbLd","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"pickedEffortModel":"claude-sonnet-5-6","finished":true}
 ```
 
 - `toolUseId` is the spawning call's id.
@@ -356,7 +356,7 @@ The menu is closed when the line has arguments. It is open for a bare name, with
 ### /effort and /model
 
 - `/effort high` prints `Set effort level to high (saved as your default for new sessions): …`, so it writes the user default. `/effort turbo` prints `Invalid argument: turbo. Valid options are: low, medium, high, xhigh, max, auto, ultracode [on|off]`. The headless `argumentHint` matches that list.
-- `/model haiku` opens a `Switch model?` confirm dialog. Escape leaves ``Kept model as `Sonnet 5.5` ``. `PostModelSwitch` never fired. The settings diff around it is empty, but the switch was cancelled, so the diff proves nothing.
+- `/model haiku` opens a `Switch model?` confirm dialog. Escape leaves ``Kept model as `Sonnet 5.6` ``. `PostModelSwitch` never fired. The settings diff around it is empty, but the switch was cancelled, so the diff proves nothing.
 - Bare `/model` opens the `Select model` picker, which says `Your pick becomes the default for new sessions`.
 - `Stop` and `SubagentStop` payloads carry `effort: {"level": "low"}`.
 

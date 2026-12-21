@@ -7,7 +7,7 @@ Claude Code: 2.1.321 (Claude Code)
 ````text
 
  ▐▛███▛█   Claude Code v2.1.321
-▝▜██████▀  Sonnet 5.5 with low effort · <PLAN>
+▝▜██████▀  Sonnet 5.6 with low effort · <PLAN>
  ▝▝   ▝▝   <BASE>/project
 
 

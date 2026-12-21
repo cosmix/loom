@@ -16,7 +16,7 @@ import {
 
 import { AgentsWorking, coverageText } from "./agents-working";
 
-const BOTH_LANES = [model("claude-sonnet-5-5"), model("gpt-6.2-sol", usage(100), "codex")];
+const BOTH_LANES = [model("claude-sonnet-5-6"), model("gpt-6.2-sol", usage(100), "codex")];
 
 /// A plan working on Wednesday 18 November from 09:00: four cells of five minutes with 1, 3,
 /// 14 and 2 agents, the busiest 6 main, 4 subagents and 4 codex.

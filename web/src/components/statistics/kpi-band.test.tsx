@@ -108,8 +108,8 @@ describe("statistics totals", () => {
         view={view({
           unit: "cost",
           unitLabel: "Cost at your rates",
-          unpriced: ["claude-sonnet-5-5"],
-          models: [{ model: "claude-sonnet-5-5" }],
+          unpriced: ["claude-sonnet-5-6"],
+          models: [{ model: "claude-sonnet-5-6" }],
           kpis: { ...base.kpis, value: { current: 0, previous: 0 } },
         })}
       />,

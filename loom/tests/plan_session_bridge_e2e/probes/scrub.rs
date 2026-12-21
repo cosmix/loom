@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn attribution_inside_json_strings_is_scrubbed_and_the_line_still_parses() {
-        let record = r#"{"p":"- End commits with:\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n- PRs: x `Co-Authored-By: Claude <noreply@anthropic.com>`. 🤖 Generated with [Claude Code](https://claude.com/claude-code)\nmail noreply@anthropic.com","q":"Generated with [Claude Code]"}"#;
+        let record = r#"{"p":"- End commits with:\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n- PRs: x `Co-Authored-By: Claude <noreply@anthropic.com>`. 🤖 Generated with [Claude Code](https://claude.com/claude-code)\nmail noreply@anthropic.com","q":"Generated with [Claude Code]"}"#;
         let got = text(record);
         let parsed: Value = serde_json::from_str(&got).unwrap();
         let want = "- End commits with:\n<ATTRIBUTION>\n- PRs: x `<ATTRIBUTION>`. <ATTRIBUTION>\nmail <ATTRIBUTION>";

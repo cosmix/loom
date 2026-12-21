@@ -67,7 +67,7 @@ describe("StageTokens", () => {
     expect(lanes).toHaveLength(3);
     expect(lanes.filter((lane) => lane.textContent?.includes("codex"))).toHaveLength(1);
     expect(lanes[0]?.textContent).toContain("main session");
-    expect(lanes[0]?.textContent).toContain("claude-opus-5-5/high · main-01ed9f4c");
+    expect(lanes[0]?.textContent).toContain("claude-opus-5-6/high · main-01ed9f4c");
     expect(lanes[0]?.textContent).not.toMatch(/\b(live|idle)\b/);
     const dot = within(lanes[0] as HTMLElement).getByRole("img", { name: "live" });
     expect(dot.dataset.state).toBe("live");
@@ -118,7 +118,7 @@ describe("StageTokens", () => {
     renderTokens("server");
 
     const lane = within(screen.getAllByTestId("token-lane")[0] as HTMLElement);
-    const model = lane.getByText("claude-opus-5-5/high", { exact: true });
+    const model = lane.getByText("claude-opus-5-6/high", { exact: true });
     const id = lane.getByText("main-01ed9f4c", { exact: true });
     expect(model.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(model.classList).toContain("shrink-0");

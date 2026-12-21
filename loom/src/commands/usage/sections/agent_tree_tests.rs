@@ -15,7 +15,7 @@ fn request(output: u64) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
-        model: "claude-sonnet-5".to_owned(),
+        model: "claude-sonnet-5-6".to_owned(),
         usage,
         tool_uses: Vec::new(),
         thinking_chars: 0,
@@ -193,8 +193,8 @@ fn a_parentless_agent_is_compared_with_the_main_session_of_its_own_project() {
     member.project_slug = "p2".to_owned();
 
     let report = super::super::agents::build(&[
-        main_session("p1", "claude-opus-5"),
-        main_session("p2", "claude-sonnet-5"),
+        main_session("p1", "claude-opus-5-6"),
+        main_session("p2", "claude-sonnet-5-6"),
         member,
     ]);
 

@@ -257,8 +257,8 @@ fn v1_plan_with_model(model: &str) -> String {
 
 #[test]
 fn stage_model_outside_the_allowlist_is_rejected() {
-    let rejected = loom::yaml::from_str::<LoomMetadata>(&v1_plan_with_model("claude-opus-5"));
-    let err = rejected.expect_err("model claude-opus-5 is not an allowed alias");
+    let rejected = loom::yaml::from_str::<LoomMetadata>(&v1_plan_with_model("claude-opus-5-6"));
+    let err = rejected.expect_err("model claude-opus-5-6 is not an allowed alias");
     assert!(
         err.to_string().contains("invalid model"),
         "error does not name the invalid model: {err}"

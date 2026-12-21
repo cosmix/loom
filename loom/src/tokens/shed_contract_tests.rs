@@ -9,7 +9,7 @@ use super::tests_fixture::{
 use std::fs;
 use std::path::Path;
 
-const OPUS: &str = "claude-opus-5-5";
+const OPUS: &str = "claude-opus-5-6";
 
 /// The first message of the main transcript's `bulky_body`, revised: the same
 /// id one second after the original, with other usage.

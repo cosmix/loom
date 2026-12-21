@@ -27,7 +27,7 @@ fn tool_row(n: usize, name: &str, input: Value) -> String {
         "requestId": format!("req_{n}"),
         "message": {
             "id": format!("msg_{n}"),
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": [{
                 "type": "tool_use",
                 "id": format!("toolu_{n}"),

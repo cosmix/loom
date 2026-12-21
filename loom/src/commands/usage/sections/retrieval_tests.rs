@@ -20,7 +20,7 @@ fn transcript(
     agent_type: Option<&str>,
     tools: Vec<ToolUse>,
 ) -> Transcript {
-    let mut turn = request("claude-sonnet-5", 0);
+    let mut turn = request("claude-sonnet-5-6", 0);
     turn.tool_uses = tools;
     Transcript {
         path: std::path::PathBuf::from("test.jsonl"),

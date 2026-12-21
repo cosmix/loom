@@ -34,7 +34,7 @@ describe("TokenFlowPanel", () => {
       expect(within(panel).getByText(label)).toBeTruthy();
     }
     const legend = within(screen.getByRole("list", { name: "models" }));
-    expect(legend.getByText("claude-opus-5-5")).toBeTruthy();
+    expect(legend.getByText("claude-opus-5-6")).toBeTruthy();
     expect(within(panel).getByText("server")).toBeTruthy();
     for (const label of ["−30m", "−15m", "now"]) {
       expect(panel.textContent).toContain(label);

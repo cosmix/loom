@@ -8,7 +8,7 @@ fn request(tool_uses: Vec<ToolUse>) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
-        model: "claude-sonnet-5".to_owned(),
+        model: "claude-sonnet-5-6".to_owned(),
         usage: ClaudeUsage::default(),
         tool_uses,
         thinking_chars: 0,

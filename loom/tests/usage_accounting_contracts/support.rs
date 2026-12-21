@@ -104,7 +104,7 @@ pub fn assistant(session: &str, id: &str, ts: &str, output: u64, content: Value)
         "sessionId": session,
         "message": {
             "id": id,
-            "model": "claude-opus-5-5",
+            "model": "claude-opus-5-6",
             "content": content,
             "usage": usage_json(10, output)
         }
@@ -129,7 +129,7 @@ pub fn subagent(
         "sessionId": session,
         "message": {
             "id": id,
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "content": content,
             "usage": usage_json(10, output)
         }

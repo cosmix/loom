@@ -17,7 +17,7 @@
     "trigger": "background",
     "summaries": ["demo/product/section_01"],
     "level": "document",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-sonnet-5-6",
     "source_bytes": 12480,
     "tokens": {
       "fresh_input": 1840,

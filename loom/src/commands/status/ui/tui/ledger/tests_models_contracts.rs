@@ -33,12 +33,12 @@ fn entry(model: &str, effort: &str, total: TokenUsage) -> ModelUsage {
 fn models() -> Vec<ModelUsage> {
     vec![
         entry(
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             "medium",
             usage(50_000, 900_000, 13_000_000, 160_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "xhigh",
             usage(30_000, 450_000, 7_000_000, 80_000),
         ),
@@ -48,7 +48,7 @@ fn models() -> Vec<ModelUsage> {
             usage(30_000, 300_000, 4_000_000, 50_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "high",
             usage(10_000, 150_000, 2_000_000, 20_000),
         ),
@@ -65,7 +65,7 @@ fn flow() -> TokenFlow {
         kind: AgentKind::Main,
         agent_type: None,
         parent: None,
-        model: Some("claude-opus-5-5".to_owned()),
+        model: Some("claude-opus-5-6".to_owned()),
         active: true,
         total,
         rate,
@@ -134,11 +134,11 @@ fn pane_shows_model_breakdown() {
     let shown = rows(&data, 132, 60);
 
     assert!(
-        has_row(&shown, &["claude-sonnet-5-5", "50%", "1.11M"]),
+        has_row(&shown, &["claude-sonnet-5-6", "50%", "1.11M"]),
         "no sonnet row with its 50% share and 1.11M fresh: {shown:#?}"
     );
     assert!(
-        has_row(&shown, &["claude-opus-5-5", "34%"]),
+        has_row(&shown, &["claude-opus-5-6", "34%"]),
         "no opus row whose share sums its two efforts (34%): {shown:#?}"
     );
     assert!(contains(&shown, "xhigh"), "no xhigh effort row: {shown:#?}");

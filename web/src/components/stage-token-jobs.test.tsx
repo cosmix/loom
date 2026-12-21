@@ -33,7 +33,7 @@ describe("StageTokens codex jobs and effort", () => {
     expect(within(codex).getByText("codex", { exact: true })).toBeTruthy();
     expect(codex.textContent).not.toContain("codex job");
     expect(codex.textContent).toContain("gpt-6.2-sol/xhigh · codex-01a1396b");
-    expect(lanes[1]?.textContent).toContain("claude-sonnet-5-5/medium · a04baa183f888b773");
+    expect(lanes[1]?.textContent).toContain("claude-sonnet-5-6/medium · a04baa183f888b773");
   });
 
   it("joins a codex lane to its job: outcome chip with its reason, run time and deadline", () => {

@@ -47,10 +47,10 @@ fn transcript(models: &[&str]) -> Transcript {
 /// `<synthetic>` row in the by-model breakdown.
 #[test]
 fn synthetic_rows_are_excluded_from_the_model_breakdown() {
-    let transcripts = vec![transcript(&[SYNTHETIC_MODEL, "claude-sonnet-5"])];
+    let transcripts = vec![transcript(&[SYNTHETIC_MODEL, "claude-sonnet-5-6"])];
     let report = build(&transcripts);
     assert_eq!(report.rows.len(), 1);
-    assert_eq!(report.rows[0].model, "claude-sonnet-5");
+    assert_eq!(report.rows[0].model, "claude-sonnet-5-6");
     assert_eq!(report.rows[0].requests, 1);
 }
 

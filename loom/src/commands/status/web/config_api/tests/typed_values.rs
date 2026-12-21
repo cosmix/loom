@@ -143,7 +143,7 @@ fn an_off_list_project_value_falls_through_like_the_daemon() {
     scratch.write_project(
         "models",
         "standard_model",
-        toml_edit::Value::from("claude-opus-5"),
+        toml_edit::Value::from("claude-opus-5-6"),
     );
 
     let payload = parse(&scratch.base);
@@ -180,7 +180,7 @@ fn an_invalid_project_value_can_be_replaced_and_cleared() {
         scratch.write_project(
             "models",
             "standard_model",
-            toml_edit::Value::from("claude-opus-5"),
+            toml_edit::Value::from("claude-opus-5-6"),
         );
         repair_invalid_project_value(&scratch);
     }

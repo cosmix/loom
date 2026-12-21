@@ -12,7 +12,7 @@ fn transcript_with_input_tokens(directory: &std::path::Path) -> std::path::PathB
         "timestamp": "2020-01-01T00:00:00.000Z",
         "message": {
             "role": "assistant",
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": [{"type": "text", "text": "done"}],
             "usage": {"input_tokens": 40_000},
         },

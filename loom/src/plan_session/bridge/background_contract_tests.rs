@@ -48,7 +48,7 @@ fn launch(h: &Harness, s: &Sess, tool_use: &str, agent: &str) {
     let call = assistant_tools(&format!("msg_{tool_use}"), &[(tool_use, "Agent", input)]);
     h.record(s, call);
     let result = json!({"isAsync": true, "status": "async_launched", "agentId": agent,
-        "description": "probe background agent", "resolvedModel": "claude-sonnet-5-5",
+        "description": "probe background agent", "resolvedModel": "claude-sonnet-5-6",
         "outputFile": format!("/tmp/tasks/{agent}.output"), "canReadOutputFile": true,
         "canContinueAgent": false});
     h.record(s, tool_result(tool_use, result));

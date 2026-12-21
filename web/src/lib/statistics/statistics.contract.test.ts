@@ -69,7 +69,7 @@ function stats(plans: ReturnType<typeof plan>[]): statistics.GlobalStats {
 }
 
 const sonnet = (tokens: Usage): ModelUse => ({
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   lane: "claude",
   tokens,
 });
@@ -97,7 +97,7 @@ describe("statistics contract", () => {
     const now = new Date(2026, 10, 20, 12);
     const million = usage(1_000_000, 0, 0, 1_000_000);
     const card: rates.RateCard = {
-      "claude-sonnet-5-5": { input: 3, cache_write: 3.75, cache_read: 0.3, output: 15 },
+      "claude-sonnet-5-6": { input: 3, cache_write: 3.75, cache_read: 0.3, output: 15 },
     };
     const data = stats([
       plan(
@@ -111,7 +111,7 @@ describe("statistics contract", () => {
     const result = view.buildView(data, chosen, card, now);
 
     expect(rates.usageCost("claude-mystery-1", million, card)).toBeNull();
-    expect(rates.usageCost("claude-sonnet-5-5", million, card)).toBeCloseTo(18);
+    expect(rates.usageCost("claude-sonnet-5-6", million, card)).toBeCloseTo(18);
     expect(result.unpriced).toEqual(["claude-mystery-1"]);
     expect(result.kpis.value.current).toBeCloseTo(18);
     expect(result.plans.map((row) => row.value)).toEqual([expect.closeTo(18)]);
@@ -183,7 +183,7 @@ describe("statistics contract", () => {
       plan(
         "claude-plan",
         [[local(3, 10), 3600]],
-        [{ model: "claude-opus-5-5", lane: "claude", tokens: usage(500) }, sonnet(usage(400))],
+        [{ model: "claude-opus-5-6", lane: "claude", tokens: usage(500) }, sonnet(usage(400))],
       ),
       plan(
         "codex-plan",
@@ -201,8 +201,8 @@ describe("statistics contract", () => {
     const codex = view.buildView(data, { ...span, lane: "codex" }, NO_RATES, now);
 
     expect(all.models.map((row) => row.model).sort()).toEqual([
-      "claude-opus-5-5",
-      "claude-sonnet-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "gpt-6.1-terra",
     ]);
     expect(codex.models.map((row) => row.model)).toEqual(["gpt-6.1-terra"]);

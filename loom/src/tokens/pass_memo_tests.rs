@@ -10,7 +10,7 @@ use crate::tokens::tracker::CHECKPOINT_FILE;
 use std::collections::HashSet;
 use std::fs;
 
-const OPUS: &str = "claude-opus-5-5";
+const OPUS: &str = "claude-opus-5-6";
 
 fn line(msg_id: &str, ts: i64, cache_write: u64) -> String {
     claude_line(msg_id, ts, OPUS, &usage(0, cache_write, 0, 0))

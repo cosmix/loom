@@ -14,7 +14,7 @@ function shaped(id: string, stages: number, wallHours: number, tokens = 1200): P
   const digest = plan(
     id,
     Array.from({ length: stages }, () => stage([hour(at(18, 9), 3600)])),
-    [model("claude-sonnet-5-5", usage(tokens))],
+    [model("claude-sonnet-5-6", usage(tokens))],
   );
   return { ...digest, wall_secs: wallHours * 3600 };
 }

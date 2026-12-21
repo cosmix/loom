@@ -168,7 +168,7 @@ pub fn declaration(run_id: &str, revision: &str) -> Value {
         "environment_id": "linux-x86-test",
         "acceptance_contract_digest": "sha256:contract-a",
         "implementation_revision": revision,
-        "assignments": [{"provider": "claude", "model": "claude-sonnet-5-5", "effort": "medium"}],
+        "assignments": [{"provider": "claude", "model": "claude-sonnet-5-6", "effort": "medium"}],
         "accepted": true,
         "required_checks": [{"command_id": "gate", "contract_id": "c1", "verdict": "passed"}],
         "reviewed_dimensions": [{"dimension": "correctness", "independent": true, "verdict": "passed"}],
@@ -269,7 +269,7 @@ fn assistant(ts: &str, output: u64) -> String {
         "sessionId": "s1",
         "message": {
             "id": "m1",
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "content": [],
             "usage": {
                 "input_tokens": 10,

@@ -7,7 +7,7 @@ use super::*;
 /// as a rewrite: no model row, and no inflated totals.
 #[test]
 fn synthetic_row_following_a_large_residency_request_is_not_a_rewrite() {
-    let previous = request("claude-sonnet-5", 20_000);
+    let previous = request("claude-sonnet-5-6", 20_000);
     let current = request(SYNTHETIC_MODEL, 0);
     let transcript = Transcript {
         path: std::path::PathBuf::from("test.jsonl"),

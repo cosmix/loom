@@ -33,7 +33,7 @@ const main: AgentFlow = {
   kind: "main",
   agent_type: null,
   parent: null,
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   effort: "high",
   unit_id: null,
   active: true,
@@ -46,7 +46,7 @@ const subagent: AgentFlow = {
   kind: "subagent",
   agent_type: "loom-software-engineer",
   parent: null,
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   effort: "medium",
   unit_id: null,
   active: true,
@@ -185,8 +185,8 @@ it.each([
 
 it("modelRates sorts fixture models by fresh rate", () => {
   expect(modelRates(flow)).toEqual([
-    { model: "claude-sonnet-5-5", perMinute: 25200 },
-    { model: "claude-opus-5-5", perMinute: 14200 },
+    { model: "claude-sonnet-5-6", perMinute: 25200 },
+    { model: "claude-opus-5-6", perMinute: 14200 },
     { model: "gpt-6.2-sol", perMinute: 3800 },
   ]);
 });
@@ -206,7 +206,7 @@ it("modelRates sums repeated models and unknown models across stages including i
 
   expect(modelRates({ ...flow, stages })).toEqual([
     { model: "unknown", perMinute: 29000 },
-    { model: "claude-opus-5-5", perMinute: 28400 },
+    { model: "claude-opus-5-6", perMinute: 28400 },
   ]);
 });
 
@@ -252,10 +252,10 @@ it("lastValues keeps the last N values and pads a short series on the left", () 
 });
 
 const models: ModelUsage[] = [
-  { model: "claude-sonnet-5-5", effort: "medium", total: usage(50000, 900000, 13000000, 160000) },
-  { model: "claude-opus-5-5", effort: "xhigh", total: usage(30000, 450000, 7000000, 80000) },
+  { model: "claude-sonnet-5-6", effort: "medium", total: usage(50000, 900000, 13000000, 160000) },
+  { model: "claude-opus-5-6", effort: "xhigh", total: usage(30000, 450000, 7000000, 80000) },
   { model: "gpt-6.2-sol", effort: "xhigh", total: usage(30000, 300000, 4000000, 50000) },
-  { model: "claude-opus-5-5", effort: "high", total: usage(10000, 150000, 2000000, 20000) },
+  { model: "claude-opus-5-6", effort: "high", total: usage(10000, 150000, 2000000, 20000) },
 ];
 
 it("weighted prices each kind of token by its cost weight", () => {
@@ -267,8 +267,8 @@ it("modelShares sums efforts per model and shares out the weighted total", () =>
   const shares = modelShares(models);
 
   expect(shares.map((s) => [s.model, s.fresh, s.weighted])).toEqual([
-    ["claude-sonnet-5-5", 1110000, 3275000],
-    ["claude-opus-5-5", 740000, 2190000],
+    ["claude-sonnet-5-6", 1110000, 3275000],
+    ["claude-opus-5-6", 740000, 2190000],
     ["gpt-6.2-sol", 380000, 1055000],
   ]);
   expect(shares[0].share).toBeCloseTo(0.5023, 4);
@@ -302,12 +302,12 @@ it("modelGroups keeps each model's efforts in input order with its token totals"
   const groups = modelGroups(models);
 
   expect(groups.map((g) => g.model)).toEqual([
-    "claude-sonnet-5-5",
-    "claude-opus-5-5",
+    "claude-sonnet-5-6",
+    "claude-opus-5-6",
     "gpt-6.2-sol",
   ]);
   expect(groups[1]).toEqual({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     fresh: 740000,
     weighted: 2190000,
     cacheRead: 9000000,

@@ -57,7 +57,7 @@ pub fn assistant_tools(tools: &[(&str, &str, Value)]) -> Value {
         )
         .collect();
     json!({"type": "assistant", "message": {"id": "msg_contracts_1", "role": "assistant",
-        "model": "claude-opus-5-5", "content": content, "stop_reason": "tool_use",
+        "model": "claude-opus-5-6", "content": content, "stop_reason": "tool_use",
         "usage": {"input_tokens": 2, "output_tokens": 9}}})
 }
 

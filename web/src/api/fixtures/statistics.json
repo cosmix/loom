@@ -31,7 +31,7 @@
       ],
       "models": [
         {
-          "model": "claude-sonnet-5-5",
+          "model": "claude-sonnet-5-6",
           "effort": "high",
           "lane": "claude",
           "agents": 2,
@@ -126,7 +126,7 @@
       ],
       "models": [
         {
-          "model": "claude-opus-5-5",
+          "model": "claude-opus-5-6",
           "effort": "medium",
           "lane": "claude",
           "agents": 3,

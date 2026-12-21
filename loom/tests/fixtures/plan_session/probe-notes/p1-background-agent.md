@@ -7,7 +7,7 @@ Claude Code: 2.1.321 (Claude Code)
 ````text
 
  ▐▛███▛█   Claude Code v2.1.321
-▝▜██████▀  Sonnet 5.5 with low effort · <PLAN>
+▝▜██████▀  Sonnet 5.6 with low effort · <PLAN>
  ▝▝   ▝▝   <BASE>/project
 
 
@@ -62,7 +62,7 @@ Claude Code: 2.1.321 (Claude Code)
 ````text
 
  ▐▛███▛█   Claude Code v2.1.321
-▝▜██████▀  Sonnet 5.5 with low effort · <PLAN>
+▝▜██████▀  Sonnet 5.6 with low effort · <PLAN>
  ▝▝   ▝▝   <BASE>/project
 
 
@@ -119,7 +119,7 @@ call:
 {"caller":{"type":"direct"},"id":"toolu_01R8syXXM5FyPbtwVW56YbLd","input":{"description":"probe background agent","prompt":"Run the shell command `sleep 20` with the Bash tool, then reply with the single word DONE.","run_in_background":"true","subagent_type":"general-purpose"},"name":"Agent","type":"tool_use"}
 
 result record:
-{"cwd":"<BASE>/project","entrypoint":"cli","gitBranch":"main","isSidechain":false,"message":{"content":[{"content":[{"text":"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: <AGENT-1> (internal ID - do not mention to user.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: <CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.","type":"text"}],"tool_use_id":"toolu_01R8syXXM5FyPbtwVW56YbLd","type":"tool_result"}],"role":"user"},"parentUuid":"3b2cc008-b3fe-4150-aa98-c67d4169cf48","permissionDecision":{"decision":"accept","reasonType":"classifier","source":"config"},"promptId":"4d63a82e-0156-4d9d-afac-e8beb3518bff","serverClassifierContext":{"context":{"git_state":{"branch":null,"cwd":"<BASE>/project","default_branch":null,"root":"<BASE>/project","status":{"clean":false,"counts":{"modified":0,"staged":0,"untracked":null,"untracked_normal":1},"porcelain":null,"truncated":false},"visibility":{"origin":null,"push_remote":"origin","remotes":[],"visibility_cache":[]}},"live_cwd":"<BASE>/project","platform":"linux"},"request":"d4ff18c4-6307-4eac-9eae-2269195e5901"},"sessionId":"<SESSION-1>","session_id":"<SESSION-1>","sourceToolAssistantUUID":"3b2cc008-b3fe-4150-aa98-c67d4169cf48","timestamp":"2026-11-10T07:06:33.613Z","toolUseResult":{"agentId":"<AGENT-1>","canContinueAgent":false,"canReadOutputFile":true,"description":"probe background agent","isAsync":true,"outputFile":"<CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output","prompt":"Run the shell command `sleep 20` with the Bash tool, then reply with the single word DONE.","resolvedModel":"claude-sonnet-5-5","status":"async_launched"},"type":"user","userType":"external","uuid":"94df87d5-186f-457e-948c-c8826ec625af","version":"2.1.321"}
+{"cwd":"<BASE>/project","entrypoint":"cli","gitBranch":"main","isSidechain":false,"message":{"content":[{"content":[{"text":"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: <AGENT-1> (internal ID - do not mention to user.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: <CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.","type":"text"}],"tool_use_id":"toolu_01R8syXXM5FyPbtwVW56YbLd","type":"tool_result"}],"role":"user"},"parentUuid":"3b2cc008-b3fe-4150-aa98-c67d4169cf48","permissionDecision":{"decision":"accept","reasonType":"classifier","source":"config"},"promptId":"4d63a82e-0156-4d9d-afac-e8beb3518bff","serverClassifierContext":{"context":{"git_state":{"branch":null,"cwd":"<BASE>/project","default_branch":null,"root":"<BASE>/project","status":{"clean":false,"counts":{"modified":0,"staged":0,"untracked":null,"untracked_normal":1},"porcelain":null,"truncated":false},"visibility":{"origin":null,"push_remote":"origin","remotes":[],"visibility_cache":[]}},"live_cwd":"<BASE>/project","platform":"linux"},"request":"d4ff18c4-6307-4eac-9eae-2269195e5901"},"sessionId":"<SESSION-1>","session_id":"<SESSION-1>","sourceToolAssistantUUID":"3b2cc008-b3fe-4150-aa98-c67d4169cf48","timestamp":"2026-11-10T07:06:33.613Z","toolUseResult":{"agentId":"<AGENT-1>","canContinueAgent":false,"canReadOutputFile":true,"description":"probe background agent","isAsync":true,"outputFile":"<CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output","prompt":"Run the shell command `sleep 20` with the Bash tool, then reply with the single word DONE.","resolvedModel":"claude-sonnet-5-6","status":"async_launched"},"type":"user","userType":"external","uuid":"94df87d5-186f-457e-948c-c8826ec625af","version":"2.1.321"}
 ````
 
 ## Task notification arriving while idle
@@ -134,7 +134,7 @@ opened a turn: true
 
 ````text
 meta file:
-{"agentType":"general-purpose","isBuiltIn":true,"launchedWithDefaults":true,"description":"probe background agent","toolUseId":"toolu_01R8syXXM5FyPbtwVW56YbLd","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"pickedEffortModel":"claude-sonnet-5-5","finished":true}
+{"agentType":"general-purpose","isBuiltIn":true,"launchedWithDefaults":true,"description":"probe background agent","toolUseId":"toolu_01R8syXXM5FyPbtwVW56YbLd","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"pickedEffortModel":"claude-sonnet-5-6","finished":true}
 
 records: 24
 last assistant stop_reason: "tool_use"

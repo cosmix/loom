@@ -10,13 +10,13 @@ fn counts_only_distinct_non_null_request_ids() {
         serde_json::json!({
             "type": "assistant",
             "requestId": "request-1",
-            "message": {"model": "claude-sonnet-5"},
+            "message": {"model": "claude-sonnet-5-6"},
         }),
         serde_json::json!({"type": "user", "requestId": null, "message": {}}),
         serde_json::json!({
             "type": "assistant",
             "requestId": "request-1",
-            "message": {"model": "claude-opus-5"},
+            "message": {"model": "claude-opus-5-6"},
         }),
         serde_json::json!({
             "type": "assistant",
@@ -27,7 +27,7 @@ fn counts_only_distinct_non_null_request_ids() {
 
     let metrics = extract(&entries);
     assert_eq!(metrics.request_count, 2);
-    assert_eq!(metrics.model.as_deref(), Some("claude-sonnet-5"));
+    assert_eq!(metrics.model.as_deref(), Some("claude-sonnet-5-6"));
 }
 
 #[test]
@@ -83,12 +83,12 @@ fn model_is_taken_from_first_assistant_row_that_names_one() {
         serde_json::json!({"type": "assistant", "message": {}}),
         serde_json::json!({
             "type": "assistant",
-            "message": {"model": "claude-opus-5"},
+            "message": {"model": "claude-opus-5-6"},
         }),
     ];
 
     let metrics = extract(&entries);
-    assert_eq!(metrics.model.as_deref(), Some("claude-opus-5"));
+    assert_eq!(metrics.model.as_deref(), Some("claude-opus-5-6"));
 }
 
 /// A synthetic API-error row (Claude Code writes `model: "<synthetic>"` on an
@@ -103,10 +103,10 @@ fn synthetic_error_row_does_not_latch_as_the_model() {
         }),
         serde_json::json!({
             "type": "assistant",
-            "message": {"model": "claude-sonnet-5"},
+            "message": {"model": "claude-sonnet-5-6"},
         }),
     ];
 
     let metrics = extract(&entries);
-    assert_eq!(metrics.model.as_deref(), Some("claude-sonnet-5"));
+    assert_eq!(metrics.model.as_deref(), Some("claude-sonnet-5-6"));
 }

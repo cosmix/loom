@@ -205,15 +205,15 @@ fn parent_models_skips_a_synthetic_first_request() {
         Scope::Main,
         "session-1",
         None,
-        &[SYNTHETIC_MODEL, "claude-sonnet-5"],
+        &[SYNTHETIC_MODEL, "claude-sonnet-5-6"],
     );
     let parents = parent_models(&[main]);
     assert_eq!(
         parents.get("session-1").map(String::as_str),
-        Some("claude-sonnet-5")
+        Some("claude-sonnet-5-6")
     );
 
-    let sub = transcript(Scope::Subagent, "session-1", None, &["claude-sonnet-5"]);
+    let sub = transcript(Scope::Subagent, "session-1", None, &["claude-sonnet-5-6"]);
     let subs: Vec<&Transcript> = vec![&sub];
     let index = SubagentIndex::new(std::slice::from_ref(&sub));
     let matches = parent_matches(&subs, &parents, &index);
@@ -229,12 +229,12 @@ fn by_agent_model_excludes_synthetic_rows_from_grouping() {
         Scope::Subagent,
         "session-1",
         Some("You are spawned as loom-software-engineer for this task."),
-        &[SYNTHETIC_MODEL, "claude-sonnet-5"],
+        &[SYNTHETIC_MODEL, "claude-sonnet-5-6"],
     );
     let subs: Vec<&Transcript> = vec![&sub];
     let rows = by_agent_model(&subs);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].model, "claude-sonnet-5");
+    assert_eq!(rows[0].model, "claude-sonnet-5-6");
     assert_eq!(rows[0].requests, 1);
 }
 
@@ -246,12 +246,12 @@ fn tiny_subagents_model_skips_a_synthetic_first_request() {
         Scope::Subagent,
         "session-1",
         None,
-        &[SYNTHETIC_MODEL, "claude-sonnet-5"],
+        &[SYNTHETIC_MODEL, "claude-sonnet-5-6"],
     );
     let subs: Vec<&Transcript> = vec![&sub];
     let tiny = tiny_subagents(&subs);
     assert_eq!(tiny.len(), 1);
-    assert_eq!(tiny[0].model, "claude-sonnet-5");
+    assert_eq!(tiny[0].model, "claude-sonnet-5-6");
 }
 
 // --- Window-filtering defect: `build` must skip a window-emptied file -----
@@ -270,7 +270,7 @@ fn build_excludes_a_transcript_with_no_in_window_request() {
 /// counted.
 #[test]
 fn build_counts_a_transcript_with_an_in_window_request() {
-    let present = transcript(Scope::Subagent, "session-1", None, &["claude-sonnet-5"]);
+    let present = transcript(Scope::Subagent, "session-1", None, &["claude-sonnet-5-6"]);
     let report = build(&[present]);
     assert_eq!(report.subagent_transcripts, 1);
 }
@@ -279,10 +279,10 @@ fn build_counts_a_transcript_with_an_in_window_request() {
 /// per requested model, so a model override is visible against what ran.
 #[test]
 fn requested_model_splits_rows_of_one_agent_type() {
-    let mut sonnet = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5"]);
+    let mut sonnet = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5-6"]);
     sonnet.agent_type = Some("loom-software-engineer".to_owned());
     sonnet.requested_model = Some("sonnet".to_owned());
-    let mut ambiguous = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5"]);
+    let mut ambiguous = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5-6"]);
     ambiguous.agent_type = Some("loom-software-engineer".to_owned());
     ambiguous.requested_model = Some("ambiguous".to_owned());
 
@@ -304,8 +304,12 @@ fn each_row_counts_its_transcripts_once() {
         item.agent_type = Some("loom-software-engineer".to_owned());
         item
     };
-    let long = typed(&["claude-sonnet-5", "claude-sonnet-5", "claude-sonnet-5"]);
-    let short = typed(&["claude-sonnet-5"]);
+    let long = typed(&[
+        "claude-sonnet-5-6",
+        "claude-sonnet-5-6",
+        "claude-sonnet-5-6",
+    ]);
+    let short = typed(&["claude-sonnet-5-6"]);
     let cheap = typed(&["claude-haiku-5", "claude-haiku-5"]);
 
     let rows = by_agent_model(&[&long, &short, &cheap]);
@@ -316,7 +320,7 @@ fn each_row_counts_its_transcripts_once() {
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
         counts,
-        [("claude-haiku-5", 1, 2), ("claude-sonnet-5", 2, 4)]
+        [("claude-haiku-5", 1, 2), ("claude-sonnet-5-6", 2, 4)]
             .into_iter()
             .collect()
     );
@@ -335,11 +339,11 @@ fn rendered_agent_type_carries_no_escape_byte() {
     let tiny = TinySubagent {
         agent_type: hostile.to_owned(),
         agent_id: "agent-1".to_owned(),
-        model: "claude-sonnet-5".to_owned(),
+        model: "claude-sonnet-5-6".to_owned(),
         output: 3,
         input: 5,
     };
-    let mut sub = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5"]);
+    let mut sub = transcript(Scope::Subagent, "s", None, &["claude-sonnet-5-6"]);
     sub.agent_type = Some(hostile.to_owned());
     let rows = by_agent_model(&[&sub]);
 

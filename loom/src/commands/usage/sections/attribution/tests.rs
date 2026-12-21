@@ -41,7 +41,7 @@ fn request(minute: u32, usage: ClaudeUsage, tool_uses: Vec<ToolUse>) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: Some(format!("m{minute}")),
         timestamp: at(minute),
-        model: "claude-sonnet-5".to_owned(),
+        model: "claude-sonnet-5-6".to_owned(),
         usage,
         tool_uses,
         thinking_chars: 0,
@@ -327,7 +327,7 @@ fn assistant_row(timestamp: &str, id: &str) -> String {
         "timestamp": timestamp,
         "message": {
             "id": id,
-            "model": "claude-sonnet-5",
+            "model": "claude-sonnet-5-6",
             "content": [{"type": "text", "text": "ok"}],
             "usage": {"input_tokens": 1}
         }

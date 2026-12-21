@@ -36,7 +36,7 @@ fn transcript_line(id: &str, output: u64) -> String {
         "timestamp": "2026-10-28T09:00:00Z",
         "message": {
             "id": id,
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "usage": {
                 "input_tokens": 2,
                 "cache_creation_input_tokens": 3,

@@ -6,7 +6,7 @@ use crate::commands::usage::transcript::{Entry, Scope};
 
 #[test]
 fn totals_excludes_synthetic_requests_from_the_report_count() {
-    let real = request("claude-sonnet-5", 100);
+    let real = request("claude-sonnet-5-6", 100);
     let synthetic = request(SYNTHETIC_MODEL, 0);
     let transcript = Transcript {
         path: std::path::PathBuf::from("test.jsonl"),
@@ -41,7 +41,7 @@ fn totals_excludes_synthetic_requests_from_the_report_count() {
 
 #[test]
 fn measured_thinking_subfield_does_not_change_legacy_totals_shape() {
-    let mut measured = request("claude-sonnet-5", 100);
+    let mut measured = request("claude-sonnet-5-6", 100);
     measured.usage.output = 10;
     measured.thinking_chars = 20;
     measured.normalization.thinking_output_tokens = Some(4);

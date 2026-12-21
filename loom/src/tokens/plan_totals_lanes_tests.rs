@@ -19,7 +19,7 @@ fn rollout(ts: i64) -> String {
 /// A stage `alpha` with one Claude transcript and one native Codex thread.
 fn both_lanes(now: i64) -> Fixture {
     let fx = Fixture::new();
-    let claude = claude_line("m1", now - 90, "claude-opus-5-5", &usage(10, 100, 0, 5));
+    let claude = claude_line("m1", now - 90, "claude-opus-5-6", &usage(10, 100, 0, 5));
     fx.add_session("alpha", SESSION_UUID, &body(&[claude]));
     fx.add_codex_thread("alpha", THREAD_ID);
     fx

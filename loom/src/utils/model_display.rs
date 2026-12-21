@@ -36,7 +36,7 @@ mod tests {
     fn normalizes_prefix_and_date_without_splitting_unicode() {
         for (input, expected) in [
             ("claude-haiku-4-5-20251001", "haiku-4-5"),
-            ("claude-opus-5", "opus-5"),
+            ("claude-opus-5-6", "opus-5-6"),
             ("模型-20250101", "模型"),
             ("模型-2025abcd", "模型-2025abcd"),
             ("-20250101", "-20250101"),

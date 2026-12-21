@@ -35,7 +35,7 @@ fn sample_flow() -> TokenFlow {
                 kind: AgentKind::Main,
                 agent_type: None,
                 parent: None,
-                model: Some("claude-opus-5-5".into()),
+                model: Some("claude-opus-5-6".into()),
                 active: true,
                 total: usage,
                 rate: usage,

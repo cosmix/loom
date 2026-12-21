@@ -19,12 +19,12 @@ fn entry(model: &str, effort: Option<&str>, usage: [u64; 4]) -> ModelUsage {
 fn four() -> Vec<ModelUsage> {
     vec![
         entry(
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             Some("medium"),
             [50_000, 900_000, 13_000_000, 160_000],
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             Some("xhigh"),
             [30_000, 450_000, 7_000_000, 80_000],
         ),
@@ -34,7 +34,7 @@ fn four() -> Vec<ModelUsage> {
             [30_000, 300_000, 4_000_000, 50_000],
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             Some("high"),
             [10_000, 150_000, 2_000_000, 20_000],
         ),
@@ -55,10 +55,10 @@ fn test_title_and_model_rows_in_share_order() {
     assert_eq!(rows[0], " BY MODEL · weighted share · fresh so far");
     // Weighted: sonnet 50k + 1125k + 800k + 1300k = 3275k; opus 1692.5k + 497.5k
     // = 2190k; sol 1055k; sum 6520k, so 50%, 34% and 16%. The numbers are fresh.
-    for needle in ["claude-sonnet-5-5", "50%", "1.11M"] {
+    for needle in ["claude-sonnet-5-6", "50%", "1.11M"] {
         assert!(rows[1].contains(needle), "{needle}: {rows:#?}");
     }
-    for needle in ["claude-opus-5-5", "34%", "740k"] {
+    for needle in ["claude-opus-5-6", "34%", "740k"] {
         assert!(rows[3].contains(needle), "{needle}: {rows:#?}");
     }
 }

@@ -6,7 +6,7 @@ use crate::tokens::tests_fixture::{claude_line, claude_line_effort, codex_count,
 use serde_json::json;
 
 const NOW: i64 = 1_788_523_200;
-const SONNET: &str = "claude-sonnet-5-5";
+const SONNET: &str = "claude-sonnet-5-6";
 
 fn observation(usage: TokenUsage) -> super::Observation {
     super::Observation::new(

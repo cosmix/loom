@@ -72,8 +72,8 @@ describe("TokenModels", () => {
     const pie = screen.getByRole("img", { name: "weighted token share by model" });
     const slices = Array.from(pie.querySelectorAll("[data-model]"));
     expect(slices.map((slice) => slice.getAttribute("data-model"))).toEqual([
-      "claude-sonnet-5-5",
-      "claude-opus-5-5",
+      "claude-sonnet-5-6",
+      "claude-opus-5-6",
       "gpt-6.2-sol",
     ]);
     expect(pie.querySelectorAll("text")).toHaveLength(0);
@@ -136,7 +136,7 @@ describe("TokenModels", () => {
       return cells[cells.length - 5]?.textContent;
     });
     expect(efforts).toEqual(["medium", "xhigh", "high", "xhigh"]);
-    const opus = within(table).getByText("claude-opus-5-5");
+    const opus = within(table).getByText("claude-opus-5-6");
     expect(opus.getAttribute("rowspan")).toBe("2");
   });
 
@@ -153,7 +153,7 @@ describe("TokenModels", () => {
       "Cache write",
       "Cache read",
     ]);
-    const sonnet = within(table).getByRole("row", { name: /claude-sonnet-5-5/ });
+    const sonnet = within(table).getByRole("row", { name: /claude-sonnet-5-6/ });
     const cells = within(sonnet).getAllByRole("cell");
     expect(cells.slice(2).map((cell) => cell.textContent)).toEqual([
       "1.11M",

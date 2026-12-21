@@ -23,12 +23,12 @@ fn entry(model: &str, effort: &str, total: TokenUsage) -> ModelUsage {
 fn four_models() -> Vec<ModelUsage> {
     vec![
         entry(
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             "medium",
             usage(50_000, 900_000, 13_000_000, 160_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "xhigh",
             usage(30_000, 450_000, 7_000_000, 80_000),
         ),
@@ -38,7 +38,7 @@ fn four_models() -> Vec<ModelUsage> {
             usage(30_000, 300_000, 4_000_000, 50_000),
         ),
         entry(
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "high",
             usage(10_000, 150_000, 2_000_000, 20_000),
         ),
@@ -55,7 +55,7 @@ fn flow(active: bool, models: Vec<ModelUsage>) -> TokenFlow {
         kind: AgentKind::Main,
         agent_type: None,
         parent: None,
-        model: Some("claude-opus-5-5".into()),
+        model: Some("claude-opus-5-6".into()),
         active,
         total,
         rate,
@@ -114,7 +114,7 @@ fn test_block_follows_the_live_rows_after_a_blank_line() {
     let title = position(&rows, "BY MODEL");
     assert_eq!(title, live.len() + 1);
     assert!(rows[title - 1].trim().is_empty());
-    assert!(position(&rows, "claude-sonnet-5-5") > title);
+    assert!(position(&rows, "claude-sonnet-5-6") > title);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn test_block_shows_without_an_active_agent() {
     ));
     assert!(rows[0].contains("no active agent"));
     assert!(position(&rows, "BY MODEL") > 0);
-    assert!(position(&rows, "claude-sonnet-5-5") > 0);
+    assert!(position(&rows, "claude-sonnet-5-6") > 0);
 }
 
 #[test]

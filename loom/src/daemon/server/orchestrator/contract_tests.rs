@@ -12,7 +12,7 @@ fn transcript_line(cache_write: u64) -> String {
     let line = serde_json::json!({
         "type": "assistant", "timestamp": at.to_rfc3339(), "isSidechain": false,
         "sessionId": "01ed9f4c-608e-4e2c-8edf-05d26adcd4d6",
-        "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {
+        "message": {"id": "m1", "model": "claude-opus-5-6", "usage": {
             "input_tokens": 0, "cache_creation_input_tokens": cache_write,
             "cache_read_input_tokens": 0, "output_tokens": 0}}
     });
