@@ -35,6 +35,20 @@ pub(super) fn single_anchor(conn: &Connection, thread: &str) -> Result<AnchorRow
     Ok(anchor)
 }
 
+/// The follower pins an unversioned anchor to the version whose text its offsets index,
+/// changing only `anchor_version`. The pin names the passage already read, so an acceptance
+/// that read the anchor before the pin still holds; any other change means the passage moved.
+pub(super) fn same_passage(now: &AnchorRow, read: &AnchorRow) -> bool {
+    now == read
+        || (read.anchor_version.is_none()
+            && now.anchor_version.is_some()
+            && *read
+                == AnchorRow {
+                    anchor_version: None,
+                    ..now.clone()
+                })
+}
+
 /// For replies, capture the current selected passage before entering the comment transaction.
 pub fn against_text(ctx: &PlanContext, thread: &str) -> Result<String> {
     let db = Records::of(ctx).context("Comments require hosted mode.")?;

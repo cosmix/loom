@@ -15,7 +15,7 @@ use crate::plan_server::records::Records;
 
 mod passage;
 pub use passage::{against_text, attach};
-use passage::{changed, check, path, read_edit, single_anchor, Edit};
+use passage::{changed, check, path, read_edit, same_passage, single_anchor, Edit};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AcceptDecision {
@@ -152,7 +152,7 @@ fn claim(
     let versions = live.versions.get().context("Versions unavailable.")?;
     let baseline = versions.pin_current(path(&edit.anchor)?, Author::Person(person.clone()))?;
     db.write(|tx| {
-        if single_anchor(tx, &edit.anchor.thread)? != edit.anchor {
+        if !same_passage(&single_anchor(tx, &edit.anchor.thread)?, &edit.anchor) {
             return anyhow::Ok(None);
         }
         records::answer_suggestion(

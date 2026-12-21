@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::super::anchor::Anchor;
 use super::super::threads;
-use super::passage::passage_check;
+use super::passage::{passage_check, same_passage};
 use super::*;
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::plan_server::records::people;
@@ -90,6 +90,46 @@ fn test_accept_two_deciders_apply_only_once() -> Result<()> {
     );
     server.stop()?;
     Ok(())
+}
+
+// A decider that read the anchor before the follower pinned it must still claim the suggestion.
+#[test]
+fn test_claim_treats_only_a_version_pin_as_the_same_passage() {
+    let read = AnchorRow {
+        id: "a".into(),
+        thread: "t".into(),
+        feature: "alpha".into(),
+        ord: 0,
+        doc_key: DOC.into(),
+        doc_path: DOC.into(),
+        quote: "alpha".into(),
+        anchor_start: 2,
+        anchor_end: 7,
+        anchor_version: None,
+        placement: AnchorPlacement::Anchored,
+    };
+    let pinned = AnchorRow {
+        anchor_version: Some("v1".into()),
+        ..read.clone()
+    };
+    assert!(same_passage(&read, &read));
+    assert!(same_passage(&pinned, &read));
+    assert!(!same_passage(&read, &pinned));
+    let moved = AnchorRow {
+        anchor_start: 3,
+        ..pinned.clone()
+    };
+    assert!(!same_passage(&moved, &read));
+    let repinned = AnchorRow {
+        anchor_version: Some("v2".into()),
+        ..pinned.clone()
+    };
+    assert!(!same_passage(&repinned, &pinned));
+    let removed = AnchorRow {
+        placement: AnchorPlacement::PassageRemoved,
+        ..pinned
+    };
+    assert!(!same_passage(&removed, &read));
 }
 
 #[test]
