@@ -35,7 +35,7 @@
 | [contract-collection](architecture/contract-collection.md) |  | 128 |
 | [contract-phase](architecture/contract-phase.md) | Freeze | 285 |
 | [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
-| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 187 |
+| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 185 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 355 |
