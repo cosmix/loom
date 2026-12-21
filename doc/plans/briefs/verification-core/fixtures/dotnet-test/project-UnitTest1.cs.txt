@@ -1,0 +1,24 @@
+namespace FixtureDotnet;
+
+public class FixtureTests
+{
+    private static int Add(int a, int b) => a + b;
+
+    [Fact]
+    public void AlphaPasses()
+    {
+        Assert.Equal(4, Add(2, 2));
+    }
+
+    [Fact]
+    public void BetaFails()
+    {
+        Assert.Equal(5, Add(2, 2));
+    }
+
+    [Fact]
+    public void GammaPasses()
+    {
+        Assert.True(Add(1, 1) == 2);
+    }
+}

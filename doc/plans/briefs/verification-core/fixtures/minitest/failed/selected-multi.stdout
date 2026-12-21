@@ -1,0 +1,19 @@
+Run options: -n "/^(?:MultiTest#test_two_fails|MultiTest#test_five_raises)$/" --seed 55307
+
+# Running:
+
+EF
+
+Finished in 0.003501s, 571.3355 runs/s, 285.6678 assertions/s.
+
+  1) Error:
+MultiTest#test_five_raises:
+TypeError: five
+    test/multi_test.rb:21:in `test_five_raises'
+
+  2) Failure:
+MultiTest#test_two_fails [test/multi_test.rb:9]:
+Expected: 3
+  Actual: 2
+
+2 runs, 1 assertions, 1 failures, 1 errors, 0 skips

@@ -1,0 +1,3 @@
+command: python3 -m unittest test_multi
+exit: 1
+cwd: .

@@ -1,0 +1,16 @@
+const test = require('node:test');
+const assert = require('node:assert');
+
+test('hash # and back\\slash', () => {
+  assert.strictEqual(1, 2);
+});
+
+test('multi\nline', () => {
+  assert.strictEqual(1, 2);
+});
+
+test('skipped one', { skip: true }, () => {});
+
+test('todo one', { todo: true }, () => {
+  assert.strictEqual(1, 2);
+});

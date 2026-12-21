@@ -1,0 +1,3 @@
+command: bun test nested.test.js
+exit: 1
+cwd: .

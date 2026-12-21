@@ -1,0 +1,25 @@
+# Provenance of the `failed/` scenarios
+
+Every scenario below was captured on 2026-12-20 on linux/x86_64 from the project in `failed/PROJECT.md`, with flutter 3.24.1, each run alone under `nice -n 19 timeout 300`. Scrubbed, and nothing else: the project directory to `/home/user/project`, the SDK directory to `/home/user/flutter`, the user name to `user`. The scenarios of the top-level directory (`one-pass`, `one-fail`, `no-match`, `suite`, `build-error`, variants) were captured earlier; see `fixtures/README.md`. Scenarios under `failed/` are invisible to `fixture_support::scenarios`, so `every_fixture_classifies_as_expected` does not read them.
+
+| Scenario | Type | Runner version | Command | Scrubbed |
+| --- | --- | --- | --- | --- |
+| failed/forms-compact | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/forms-expanded | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/forms-failures-only | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/forms-github | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/forms-json | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/pattern-compact | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/widget-compact | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/setup-fails | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/load-and-test-fail | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/two-files-compact | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+| failed/two-files-expanded | captured | flutter 3.24.1, Dart 3.5.1 | see its .meta | project path, SDK path, user name |
+
+## Uncovered failure forms
+
+No evidence on any rung; the parser returns `None` for them:
+
+- `--retry`, `integration_test` runs and `--platform chrome`.
+- `--reporter json` and `--reporter github`: captured, `None` by the count rule.
+- Windows quoting of the rerun line.

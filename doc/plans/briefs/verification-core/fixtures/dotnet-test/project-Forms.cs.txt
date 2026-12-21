@@ -1,0 +1,49 @@
+namespace FixtureDotnet;
+
+public class ErrorTests
+{
+    [Fact]
+    public void Throws()
+    {
+        throw new InvalidOperationException("boom");
+    }
+}
+
+public class TheoryTests
+{
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 2)]
+    [InlineData(3, 4)]
+    public void Adds(int a, int b)
+    {
+        Assert.Equal(a, b);
+    }
+}
+
+public class Outer
+{
+    public class Inner
+    {
+        [Fact]
+        public void NestedFails()
+        {
+            Assert.True(false);
+        }
+    }
+}
+
+public class NamedTests
+{
+    [Fact(DisplayName = "adds (1+1) | equals = 2 & more")]
+    public void Pattern()
+    {
+        Assert.True(false);
+    }
+
+    [Fact(DisplayName = "has some spaces")]
+    public void Spaces()
+    {
+        Assert.True(false);
+    }
+}

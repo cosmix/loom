@@ -1,0 +1,14 @@
+Run options: -n "/^test_two_fails$/" --seed 26475
+
+# Running:
+
+F
+
+Finished in 0.001287s, 776.9778 runs/s, 776.9778 assertions/s.
+
+  1) Failure:
+MultiTest#test_two_fails [test/multi_test.rb:9]:
+Expected: 3
+  Actual: 2
+
+1 runs, 1 assertions, 1 failures, 0 errors, 0 skips

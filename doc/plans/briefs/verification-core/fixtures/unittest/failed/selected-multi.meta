@@ -1,0 +1,3 @@
+command: python3 -m unittest test_multi.MultiTests.test_two_fails test_multi.MultiTests.test_five_raises -v
+exit: 1
+cwd: .

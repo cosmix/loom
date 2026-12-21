@@ -1,0 +1,41 @@
+test_eight_unexpected_success (test_multi.MultiTests.test_eight_unexpected_success) ... unexpected success
+test_five_raises (test_multi.MultiTests.test_five_raises) ... ERROR
+test_four_fails (test_multi.MultiTests.test_four_fails) ... FAIL
+test_one_passes (test_multi.MultiTests.test_one_passes) ... ok
+test_seven_expected (test_multi.MultiTests.test_seven_expected) ... expected failure
+test_six_skips (test_multi.MultiTests.test_six_skips) ... skipped 'not today'
+test_three_passes (test_multi.MultiTests.test_three_passes) ... ok
+test_two_fails (test_multi.MultiTests.test_two_fails) ... FAIL
+
+======================================================================
+ERROR: test_five_raises (test_multi.MultiTests.test_five_raises)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/project/test_multi.py", line 18, in test_five_raises
+    raise TypeError("five")
+TypeError: five
+
+======================================================================
+FAIL: test_four_fails (test_multi.MultiTests.test_four_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/project/test_multi.py", line 15, in test_four_fails
+    self.assertEqual(4, 5)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: 4 != 5
+
+======================================================================
+FAIL: test_two_fails (test_multi.MultiTests.test_two_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/project/test_multi.py", line 9, in test_two_fails
+    self.assertEqual(2, 3)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: 2 != 3
+
+======================================================================
+UNEXPECTED SUCCESS: test_eight_unexpected_success (test_multi.MultiTests.test_eight_unexpected_success)
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+FAILED (failures=2, errors=1, skipped=1, expected failures=1, unexpected successes=1)

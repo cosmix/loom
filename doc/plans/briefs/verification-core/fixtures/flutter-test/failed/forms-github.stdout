@@ -1,0 +1,35 @@
+
+::group::❌ outer inner deep fails (failed)
+Expected: <3>
+  Actual: <2>
+
+package:matcher                                     expect
+package:flutter_test/src/widget_tester.dart 480:18  expect
+test/forms_test.dart 10:9                           main.<fn>.<fn>.<fn>
+::endgroup::
+✅ outer inner deep passes
+✅ outer sibling passes
+::group::❌ name with spaces (parens) [brackets] + * ? and a ' quote (failed)
+Expected: <6>
+  Actual: <5>
+
+package:matcher                                     expect
+package:flutter_test/src/widget_tester.dart 480:18  expect
+test/forms_test.dart 21:5                           main.<fn>
+::endgroup::
+::group::❌ throws outside an assertion (failed)
+Bad state: boom
+test/forms_test.dart 24:5  main.<fn>
+::endgroup::
+::group::❌ async error (failed)
+Invalid argument(s): late
+dart:async                  new Future.error
+test/forms_test.dart 27:11  main.<fn>
+::endgroup::
+::group::❌ times out (failed)
+TimeoutException after 0:00:00.300000: Test timed out after 0.3 seconds.
+dart:isolate  _RawReceivePort._handleMessage
+::endgroup::
+✅ plain pass
+
+::error::3 tests passed, 5 failed.

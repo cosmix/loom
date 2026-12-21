@@ -1,0 +1,45 @@
+
+multi.test.js:
+3 | test('one_passes', () => {
+4 |   expect(1).toBe(1);
+5 | });
+6 | 
+7 | test('two_fails', () => {
+8 |   expect(2).toBe(3);
+                ^
+error: expect(received).toBe(expected)
+
+Expected: 3
+Received: 2
+
+      at <anonymous> (/home/user/project/multi.test.js:8:13)
+(fail) two_fails [0.09ms]
+11 | test('three_passes', () => {
+12 |   expect(3).toBe(3);
+13 | });
+14 | 
+15 | test('four_fails', () => {
+16 |   expect(4).toBe(5);
+                 ^
+error: expect(received).toBe(expected)
+
+Expected: 5
+Received: 4
+
+      at <anonymous> (/home/user/project/multi.test.js:16:13)
+(fail) four_fails [0.04ms]
+15 | test('four_fails', () => {
+16 |   expect(4).toBe(5);
+17 | });
+18 | 
+19 | test('five_throws', () => {
+20 |   throw new TypeError('five');
+                                 ^
+TypeError: five
+      at <anonymous> (/home/user/project/multi.test.js:20:29)
+(fail) five_throws [0.05ms]
+
+ 2 pass
+ 3 fail
+ 4 expect() calls
+Ran 5 tests across 1 file. [11.00ms]

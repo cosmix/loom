@@ -1,0 +1,16 @@
+test_alpha_passes (test_error.ErrorTests.test_alpha_passes) ... ok
+test_boom_raises (test_error.ErrorTests.test_boom_raises) ... ERROR
+test_gamma_passes (test_error.ErrorTests.test_gamma_passes) ... ok
+
+======================================================================
+ERROR: test_boom_raises (test_error.ErrorTests.test_boom_raises)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/project/test_error.py", line 9, in test_boom_raises
+    raise RuntimeError("boom")
+RuntimeError: boom
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+FAILED (errors=1)

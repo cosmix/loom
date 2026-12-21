@@ -1,0 +1,38 @@
+00:00 +0: loading /home/user/project/test/fixture_test.dart                                                                                         00:00 +0 -1: loading /home/user/project/test/broken_test.dart [E]                                                                                   
+  Failed to load "/home/user/project/test/broken_test.dart": Compilation failed for testPath=/home/user/project/test/broken_test.dart
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/broken_test.dart -p vm --plain-name 'loading /home/user/project/test/broken_test.dart'
+00:00 +0 -2: loading /home/user/project/test/fixture_test.dart [E]                                                                                  
+  Error: the Dart compiler exited unexpectedly.
+  package:flutter_tools/src/base/common.dart 10:3  throwToolExit
+  package:flutter_tools/src/compile.dart 897:9     DefaultResidentCompiler._compile.<fn>
+  dart:async/zone.dart 1407:47                     _rootRunUnary
+  dart:async/zone.dart 1308:19                     _CustomZone.runUnary
+  dart:async/future_impl.dart 861:45               Future._propagateToListeners.handleValueCallback
+  dart:async/future_impl.dart 890:13               Future._propagateToListeners
+  dart:async/future_impl.dart 786:9                Future._propagateToListeners
+  dart:async/future_impl.dart 666:5                Future._completeWithValue
+  dart:async/future_impl.dart 736:7                Future._asyncCompleteWithValue.<fn>
+  dart:async/zone.dart 1399:13                     _rootRun
+  dart:async/zone.dart 1301:19                     _CustomZone.run
+  dart:async/zone.dart 1209:7                      _CustomZone.runGuarded
+  dart:async/zone.dart 1249:23                     _CustomZone.bindCallbackGuarded.<fn>
+  dart:async/schedule_microtask.dart 40:21         _microtaskLoop
+  dart:async/schedule_microtask.dart 49:5          _startMicrotaskLoop
+  dart:isolate-patch/isolate_patch.dart 118:13     _runPendingImmediateCallback
+  dart:isolate-patch/isolate_patch.dart 185:5      _RawReceivePort._handleMessage
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/fixture_test.dart -p vm --plain-name 'loading /home/user/project/test/fixture_test.dart'
+00:01 +0 -2: /home/user/project/test/fixture_test.dart: alpha_passes                                                                                00:01 +1 -2: /home/user/project/test/fixture_test.dart: alpha_passes                                                                                00:01 +1 -2: /home/user/project/test/fixture_test.dart: beta_fails                                                                                  00:01 +1 -3: /home/user/project/test/fixture_test.dart: beta_fails [E]                                                                              
+  Expected: <5>
+    Actual: <4>
+  deliberate failure
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 480:18  expect
+  test/fixture_test.dart 9:5                          main.<fn>
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/fixture_test.dart -p vm --plain-name 'beta_fails'
+00:01 +1 -3: /home/user/project/test/fixture_test.dart: gamma_passes                                                                                00:01 +2 -3: /home/user/project/test/fixture_test.dart: gamma_passes                                                                                00:01 +2 -3: Some tests failed.                                                                                                                                                                        

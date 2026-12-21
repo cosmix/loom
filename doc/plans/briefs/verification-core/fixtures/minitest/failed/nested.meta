@@ -1,0 +1,3 @@
+command: ruby -Itest test/nested_test.rb
+exit: 1
+cwd: .

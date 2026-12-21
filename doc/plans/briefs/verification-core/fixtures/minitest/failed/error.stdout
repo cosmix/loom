@@ -1,0 +1,14 @@
+Run options: --seed 26801
+
+# Running:
+
+E..
+
+Finished in 0.002215s, 1354.2844 runs/s, 902.8563 assertions/s.
+
+  1) Error:
+ErrorTest#test_boom_raises:
+RuntimeError: boom
+    test/error_test.rb:9:in `test_boom_raises'
+
+3 runs, 2 assertions, 0 failures, 1 errors, 0 skips

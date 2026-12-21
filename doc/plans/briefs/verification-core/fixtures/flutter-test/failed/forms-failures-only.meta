@@ -1,0 +1,3 @@
+command: flutter test --no-pub test/forms_test.dart --reporter failures-only
+exit: 1
+cwd: .

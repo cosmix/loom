@@ -1,0 +1,3 @@
+command: ruby -Itest test/names_test.rb
+exit: 1
+cwd: .

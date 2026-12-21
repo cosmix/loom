@@ -1,0 +1,16 @@
+Building for debugging...
+Build complete! (0.30s)
+Test Suite 'All tests' started at 2026-12-20 10:00:00.000
+Test Suite 'ModuleTests.xctest' started at 2026-12-20 10:00:00.000
+Test Suite 'ModuleTests.xctest' passed at 2026-12-20 10:00:00.000
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 seconds
+Test Suite 'All tests' passed at 2026-12-20 10:00:00.000
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 seconds
+◇ Test run started.
+↳ Testing Library Version: 6.0
+◇ Suite FooSuite started.
+◇ Test addsUp() started.
+✘ Test addsUp() recorded an issue at FooSuite.swift:9:5: Expectation failed: (1 + 1) == 3
+✘ Test addsUp() failed after 0.001 seconds with 1 issue.
+✘ Suite FooSuite failed after 0.001 seconds with 1 issue.
+✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.

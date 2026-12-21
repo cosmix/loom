@@ -1,0 +1,26 @@
+import unittest
+
+
+class Outer:
+    class InnerTests(unittest.TestCase):
+        def test_deep_fails(self):
+            self.assertEqual(1, 2)
+
+        def test_deep_passes(self):
+            self.assertEqual(1, 1)
+
+
+class SubTests(unittest.TestCase):
+    def test_with_subtests(self):
+        for i in range(3):
+            with self.subTest(i=i):
+                self.assertEqual(i % 2, 0)
+
+
+class FixtureBroken(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise RuntimeError("class setup failed")
+
+    def test_never_runs(self):
+        pass

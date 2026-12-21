@@ -1,0 +1,19 @@
+Run options: -n "/^(?:Widget::when nested#test_0001_also fails|Widget#test_0001_rejects an invalid value)$/" --seed 61711
+
+# Running:
+
+FF
+
+Finished in 0.001769s, 1130.3209 runs/s, 1130.3209 assertions/s.
+
+  1) Failure:
+Widget#test_0001_rejects an invalid value [test/nested_test.rb:17]:
+Expected: 2
+  Actual: 1
+
+  2) Failure:
+Widget::when nested#test_0001_also fails [test/nested_test.rb:26]:
+Expected: 3
+  Actual: 1
+
+2 runs, 2 assertions, 2 failures, 0 errors, 0 skips

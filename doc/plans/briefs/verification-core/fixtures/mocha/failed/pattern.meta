@@ -1,0 +1,3 @@
+command: bunx mocha names.test.js
+exit: 1
+cwd: .

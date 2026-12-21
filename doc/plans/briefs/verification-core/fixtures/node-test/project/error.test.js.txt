@@ -1,0 +1,14 @@
+const test = require('node:test');
+const assert = require('node:assert');
+
+test('alpha_passes', () => {
+  assert.strictEqual(1, 1);
+});
+
+test('boom_throws', () => {
+  throw new Error('boom');
+});
+
+test('gamma_passes', async () => {
+  assert.strictEqual(2, 2);
+});

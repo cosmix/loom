@@ -1,0 +1,25 @@
+const { describe, it, test } = require('node:test');
+const assert = require('node:assert');
+
+describe('outer', () => {
+  describe('inner', () => {
+    it('deep_fails', () => {
+      assert.strictEqual(1, 2);
+    });
+    it('deep_passes', () => {
+      assert.strictEqual(1, 1);
+    });
+  });
+  it('shallow_fails', () => {
+    assert.strictEqual(2, 3);
+  });
+});
+
+test('parent_with_subtests', async (t) => {
+  await t.test('child_passes', () => {
+    assert.strictEqual(1, 1);
+  });
+  await t.test('child_fails', () => {
+    assert.strictEqual(1, 2);
+  });
+});

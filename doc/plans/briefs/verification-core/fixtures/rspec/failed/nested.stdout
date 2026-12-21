@@ -1,0 +1,34 @@
+
+Widget
+  accepts a valid value
+  rejects an invalid value (FAILED - 1)
+  when nested
+    also fails (FAILED - 2)
+
+Failures:
+
+  1) Widget rejects an invalid value
+     Failure/Error: expect(1).to eq(2)
+
+       expected: 2
+            got: 1
+
+       (compared using ==)
+     # ./spec/nested_spec.rb:6:in `block (2 levels) in <top (required)>'
+
+  2) Widget when nested also fails
+     Failure/Error: expect(1).to eq(2)
+
+       expected: 2
+            got: 1
+
+       (compared using ==)
+     # ./spec/nested_spec.rb:14:in `block (2 levels) in <top (required)>'
+
+Finished in 0.00211 seconds (files took 0.07 seconds to load)
+3 examples, 2 failures
+
+Failed examples:
+
+rspec ./spec/nested_spec.rb:6 # Widget rejects an invalid value
+rspec ./spec/nested_spec.rb:14 # Widget when nested also fails

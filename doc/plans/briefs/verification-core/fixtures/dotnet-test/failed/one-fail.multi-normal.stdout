@@ -1,0 +1,185 @@
+Build started 12/20/2026 7:42:27 PM.
+     1>Project "/home/user/project/FixtureDotnet.csproj" on node 1 (Restore target(s)).
+     1>_GetAllRestoreProjectPathItems:
+         Determining projects to restore...
+     1>Project "/home/user/project/FixtureDotnet.csproj" (1) is building "/home/user/project/FixtureDotnet.csproj" (1:6) on node 1 (_GenerateProjectRestoreGraph target(s)).
+     1>AddPrunePackageReferences:
+         Loading prune package data from PrunePackageData folder
+         Failed to load prune package data from PrunePackageData folder, loading from targeting packs instead
+         Looking for targeting packs in /usr/lib/dotnet/packs/Microsoft.NETCore.App.Ref
+         Pack directories found: /usr/lib/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16
+         Found package overrides file /usr/lib/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/data/PackageOverrides.txt
+     1>Done Building Project "/home/user/project/FixtureDotnet.csproj" (_GenerateProjectRestoreGraph target(s)).
+     1>Restore:
+         X.509 certificate chain validation will use the fallback certificate bundle at '/usr/lib/dotnet/sdk/10.0.116/trustedroots/codesignctl.pem'.
+         X.509 certificate chain validation will use the fallback certificate bundle at '/usr/lib/dotnet/sdk/10.0.116/trustedroots/timestampctl.pem'.
+         Assets file has not changed. Skipping assets file writing. Path: /home/user/project/obj/project.assets.json
+         Restored /home/user/project/FixtureDotnet.csproj (in 56 ms).
+         
+         NuGet Config files used:
+             /home/user/.nuget/NuGet/NuGet.Config
+         
+         Feeds used:
+             https://api.nuget.org/v3/index.json
+             /usr/lib/dotnet/library-packs
+         All projects are up-to-date for restore.
+     1>Done Building Project "/home/user/project/FixtureDotnet.csproj" (Restore target(s)).
+   1:7>Project "/home/user/project/FixtureDotnet.csproj" on node 1 (VSTest target(s)).
+     1>BuildProject:
+         Build started, please wait...
+   1:7>Project "/home/user/project/FixtureDotnet.csproj" (1:7) is building "/home/user/project/FixtureDotnet.csproj" (1:8) on node 1 (default targets).
+     1>GenerateTargetFrameworkMonikerAttribute:
+       Skipping target "GenerateTargetFrameworkMonikerAttribute" because all output files are up-to-date with respect to the input files.
+       CoreGenerateAssemblyInfo:
+       Skipping target "CoreGenerateAssemblyInfo" because all output files are up-to-date with respect to the input files.
+       _GenerateSourceLinkFile:
+         Source Link is empty, file 'obj/Debug/net10.0/FixtureDotnet.sourcelink.json' does not exist.
+       CoreCompile:
+       Skipping target "CoreCompile" because all output files are up-to-date with respect to the input files.
+       _CopyOutOfDateSourceItemsToOutputDirectory:
+       Skipping target "_CopyOutOfDateSourceItemsToOutputDirectory" because all output files are up-to-date with respect to the input files.
+       GenerateBuildDependencyFile:
+       Skipping target "GenerateBuildDependencyFile" because all output files are up-to-date with respect to the input files.
+       GenerateBuildRuntimeConfigurationFiles:
+       Skipping target "GenerateBuildRuntimeConfigurationFiles" because all output files are up-to-date with respect to the input files.
+       CopyFilesToOutputDirectory:
+         FixtureDotnet -> /home/user/project/bin/Debug/net10.0/FixtureDotnet.dll
+     1>Done Building Project "/home/user/project/FixtureDotnet.csproj" (default targets).
+     1>BuildProject:
+         Build completed.
+         
+Test run for /home/user/project/bin/Debug/net10.0/FixtureDotnet.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.07]   Discovering: FixtureDotnet
+[xUnit.net 00:00:00.11]   Discovered:  FixtureDotnet
+[xUnit.net 00:00:00.14]   Starting:    FixtureDotnet
+[xUnit.net 00:00:00.18]       System.InvalidOperationException : boom
+[xUnit.net 00:00:00.18]       Stack Trace:
+[xUnit.net 00:00:00.18]         /home/user/project/Forms.cs(8,0): at FixtureDotnet.ErrorTests.Throws()
+[xUnit.net 00:00:00.18]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.18]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 1
+[xUnit.net 00:00:00.19]       Actual:   2
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(20,0): at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.True() Failure
+[xUnit.net 00:00:00.19]       Expected: True
+[xUnit.net 00:00:00.19]       Actual:   False
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(31,0): at FixtureDotnet.Outer.Inner.NestedFails()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.True() Failure
+[xUnit.net 00:00:00.19]       Expected: True
+[xUnit.net 00:00:00.19]       Actual:   False
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(47,0): at FixtureDotnet.NamedTests.Spaces()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 5
+[xUnit.net 00:00:00.19]       Actual:   4
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/UnitTest1.cs(16,0): at FixtureDotnet.FixtureTests.BetaFails()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.True() Failure
+[xUnit.net 00:00:00.19]       Expected: True
+[xUnit.net 00:00:00.19]       Actual:   False
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(41,0): at FixtureDotnet.NamedTests.Pattern()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 3
+[xUnit.net 00:00:00.19]       Actual:   4
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(20,0): at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b)
+[xUnit.net 00:00:00.19]            at InvokeStub_TheoryTests.Adds(Object, Span`1)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Passed FixtureDotnet.FixtureTests.AlphaPasses [5 ms]
+  Failed FixtureDotnet.ErrorTests.Throws [1 ms]
+  Error Message:
+   System.InvalidOperationException : boom
+  Stack Trace:
+     at FixtureDotnet.ErrorTests.Throws() in /home/user/project/Forms.cs:line 8
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed FixtureDotnet.TheoryTests.Adds(a: 1, b: 2) [6 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   2
+  Stack Trace:
+     at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b) in /home/user/project/Forms.cs:line 20
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed FixtureDotnet.Outer+Inner.NestedFails [2 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at FixtureDotnet.Outer.Inner.NestedFails() in /home/user/project/Forms.cs:line 31
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed has some spaces [2 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at FixtureDotnet.NamedTests.Spaces() in /home/user/project/Forms.cs:line 47
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed FixtureDotnet.FixtureTests.BetaFails [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 5
+Actual:   4
+  Stack Trace:
+     at FixtureDotnet.FixtureTests.BetaFails() in /home/user/project/UnitTest1.cs:line 16
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Passed FixtureDotnet.FixtureTests.GammaPasses [< 1 ms]
+  Failed adds (1+1) | equals = 2 & more [< 1 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at FixtureDotnet.NamedTests.Pattern() in /home/user/project/Forms.cs:line 41
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed FixtureDotnet.TheoryTests.Adds(a: 3, b: 4) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 3
+Actual:   4
+  Stack Trace:
+     at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b) in /home/user/project/Forms.cs:line 20
+   at InvokeStub_TheoryTests.Adds(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:00.22]   Finished:    FixtureDotnet
+  Passed FixtureDotnet.TheoryTests.Adds(a: 2, b: 2) [< 1 ms]
+
+Total tests: 10
+     Passed: 3
+     Failed: 7
+ Total time: 0.6366 Seconds
+       _VSTestConsole:
+         MSB4181: The "VSTestTask" task returned false but did not log an error.
+     1>Done Building Project "/home/user/project/FixtureDotnet.csproj" (VSTest target(s)) -- FAILED.
+
+Build FAILED.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.64
