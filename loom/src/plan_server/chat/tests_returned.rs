@@ -180,7 +180,11 @@ fn input_returned_after_the_context_dropped_is_reported_unsaved() {
 
     let kept = bridge.return_input("session-1", vec![KEPT.to_owned()]);
     assert_eq!(kept, Ok(()), "a live context saves the input");
+    // Background threads upgrade their weak handle for a moment on each tick; the context is
+    // gone only once the last of those holds ends.
+    let weak = Arc::downgrade(&ctx);
     drop(ctx);
+    wait_until("the context to drop", || weak.strong_count() == 0);
     let lost = bridge.return_input("session-1", vec![KEPT.to_owned()]);
     assert!(
         lost.is_err(),
