@@ -132,3 +132,13 @@ separate check, and expect to need a fresh review round after a base move.
 **Prevention:** a public identifier is never a bearer credential or reversible from one. Derive it with a keyed one-way function, and review every endpoint that lists ids with that in mind.
 
 **Fix:** the open-planner id is a keyed hash of the cookie, under a per-server secret.
+
+## A Drain Journey Probed Readiness in the Same Instant It Sent SIGTERM
+
+**What happened:** the hosted `stop` journey failed once in CI with "readiness while draining": its first `/readyz` probe answered before the planner had marked itself stopping.
+
+**Why:** `watchDrain` starts probing at the signal, and the planner sets `is_stopping` only when the signal handler runs `stop.rs` (`mark_stopping`, then the `stopping` operator event).
+
+**Prevention:** a journey that asserts on drain behavior samples the operator log before each probe and requires the drained answer only once `stopping` was logged before that probe was sent.
+
+**Fix:** `journey-stop.mjs` skips non-503 readiness answers sent before `stopping` appears in the log.

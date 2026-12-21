@@ -101,3 +101,13 @@
 **Why:** an unanchored match pattern covers more than the target.
 
 **Prevention:** stop a server with `VP=$!; kill $VP`; anchor a copy's excludes (`--exclude=/loom/target`).
+
+## Two Concurrent Suggestion Accepts Both Asked to Confirm an Unchanged Passage
+
+**What happened:** `test_accept_two_deciders_apply_only_once` failed once in CI: both concurrent accepts returned `ConfirmChanged` with identical before and after text, so nothing was applied.
+
+**Why:** `claim` in `collab/comments/suggest.rs` compared the whole `AnchorRow` to decide the passage was unchanged. The anchor follower worker pins unversioned anchors on its own schedule, changing only `anchor_version` from NULL to a version, so an accept whose read and claim straddled the pin took the harmless pin for a moved passage.
+
+**Prevention:** an optimistic-concurrency guard compares only the fields whose change invalidates the operation; before using `!=` on a row as a guard, list every background writer of that row and decide for each whether its write conflicts.
+
+**Fix:** `passage::same_passage` treats a NULL-to-version pin with identical offsets and placement as the same passage; `claim` uses it. Regressions: the concurrent race test and `test_claim_treats_only_a_version_pin_as_the_same_passage`.

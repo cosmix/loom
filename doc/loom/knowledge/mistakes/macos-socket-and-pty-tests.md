@@ -1,6 +1,6 @@
 # Macos Socket And Pty Tests
 
-> macOS setsockopt EINVAL after peer close; PTY 1 KiB reads in pacing tests
+> macOS-only test faults: setsockopt EINVAL, PTY 1 KiB reads, no /bin/true
 
 ## Socket Tests That Unwrap setsockopt After the Peer Closed
 
@@ -43,3 +43,13 @@
 **Why:** a loaded runner stretches every wake-up and start-up window. `Denied` from `macos_procs.rs` also covers transient `KERN_PROCARGS2` failures.
 **Prevention:** measure a deadline from the instant the test controls and leave headroom of the same order as the budget. Any test that reads `HOME`-derived paths is `#[serial]` and isolates `HOME`. Poll a census until a bound before calling a host refused, since a real confinement refuses for the whole bound.
 **Fix:** `plan_server/shutdown_tests.rs`, `fs/permissions/drift/tests.rs`, `native_worker/boundary/quiescence_tests.rs` (`census_refused` polls up to `SETTLE`).
+
+## A Test Stubbed a Binary as a Symlink to /bin/true, Which macOS Lacks
+
+**What happened:** three `commands::pressure::dispatch_tests` cases failed on the macOS nightly lib and host-lane jobs with "claude binary not found in PATH": the fixture put a `bin/claude` symlink to `/bin/true` first on PATH. Linux CI passed.
+
+**Why:** macOS ships `true` only at `/usr/bin/true`, so the link dangled and the claude lookup skipped it. The dry-run case passed because it never resolves claude.
+
+**Prevention:** a test that needs a stub executable on PATH writes a `#!/bin/sh` script with mode 0755 into its scratch directory; never link to or exec `/bin/true` in a test that runs on macOS.
+
+**Fix:** the fixture writes `bin/claude` as an `exit 0` script.

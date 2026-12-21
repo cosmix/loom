@@ -21,3 +21,23 @@
 **Prevention:** a bridge call that publishes a delta is delivered eventually, never before it returns: after `set_owner` and similar calls, wait until `session_access` shows the value before asserting on scope. To make the interleaving deterministic, add a temporary sleep at the top of the `drain_outbox` loop in `flush.rs` on the driver thread; tests that fail only then read state ahead of delivery (a test that must win the flush claim itself fails under that probe for an unrelated reason).
 
 **Fix:** the test waits until the session's access names the plan.
+
+## A Test Asserted a Dropped Context Was Gone While a Background Thread Still Held It
+
+**What happened:** `input_returned_after_the_context_dropped_is_reported_unsaved` failed once on the macOS lib lane: after `drop(ctx)`, `bridge.return_input` still saved the input.
+
+**Why:** the chat publisher (`hosted_publish::run`) and other listeners upgrade their `Weak<PlanContext>` for the length of one tick. A `drop` in the test that lands inside such a tick leaves the context alive until the tick ends.
+
+**Prevention:** after dropping a context to test what happens without it, keep a `Weak` and `wait_until` its `strong_count()` is 0 before asserting.
+
+**Fix:** the test waits for the strong count to reach 0.
+
+## A Bridge Test Harness Treated Idle as the End of the Opening Turn
+
+**What happened:** `an_answer_flushed_after_its_stop_stays_out_of_the_next_question` timed out on the macOS lib lane waiting for `ended_turns == ended + 1`.
+
+**Why:** `Harness::idle` returned once the session read Idle, but the driver publishes the opening turn's `TurnEnded` later, from `run_effects` after the step lock drops (`Bridge::turn_ending` documents the order). A delayed driver let tests sample `ended` one short, so the late opening `TurnEnded` either satisfied `+ 1` early (siblings passed for the wrong reason) or pushed the count to `+ 2`.
+
+**Prevention:** before sampling an event count, wait until the event that ends the phase is recorded; the session state alone does not prove it.
+
+**Fix:** `Harness::idle` waits until every `TurnStarted` for the session has its `TurnEnded`.
