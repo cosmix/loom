@@ -10,7 +10,7 @@ use serial_test::serial;
 use std::path::PathBuf;
 
 /// DESIGN D16 BLOCK-E, copied from the design so the renderer is pinned to it.
-const BLOCK_E: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const BLOCK_E: &str = "**Review order (plan v2):** the gate runs itself and the review runs beside it. One fix worker handles all findings and failed criteria; when it returns, the daemon starts the gate again and only the checks that failed run. Read `loom check <stage-id>` and run `loom check <stage-id> --static` after each fix round and before the commit, then one re-review on the follow-up model, then complete. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
 
 fn v2_stage() -> Stage {
     Stage {
@@ -98,10 +98,10 @@ fn frozen_contracts_block_teaches_the_replacement_dispute() {
          `$LOOM_SCRATCH_DIR`, edit the copy there, run the stage's formatter check on it, trial \
          it with `loom check s1 --contracts --replacement <frozen-file>=<path>` (one \
          `--replacement` for each file), and when the trial passes file ONE `loom stage \
-         dispute-contract s1 --contract <contract-id> [--contract <contract-id> ...] \
-         --replacement <frozen-file>=<path> --reason \"...\"` naming every affected contract, \
-         with the same `--replacement` values. On accept the daemon writes it into the \
-         worktree, uncommitted: stage it with `git add` and commit it. The latest review round \
+         dispute-contract s1 --replacement <frozen-file>=<path> --reason \"...\"` with the \
+         same `--replacement` values; loom names the contracts of each replaced file. On accept \
+         the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
+         it. The latest review round \
          still covers it."
     ));
     // One sequence: no bullet files a replacement before its trial.
@@ -207,7 +207,7 @@ fn review_gate_block_carries_block_e_verbatim() {
         assert!(content.contains("File every dispute from one review round in one command"));
         assert!(content.contains("`loom stage verdict s1 --wait 540`"));
         assert!(content.contains("`scope:`"));
-        assert!(content.contains("once every worker that writes a logic-risk file has returned"));
+        assert!(content.contains("when the last writing worker returns"));
         assert!(!content.contains("each filing ends this session by design"));
         assert!(content.contains("`loom stage dispute-integrity s1 --event <id> ... --reason ...`"));
         assert!(

@@ -67,19 +67,13 @@ Consequences for how you write a plan:
     3. Wire `pub mod retry;` into src/http/mod.rs.
     4. Use thiserror for errors, matching src/http/error.rs.
     Spawn ONE loom-software-developer (haiku) subagent (or one codex terra unit) with this same detail;
-    then `loom check` for the gate; commit.
+    then read `loom check <stage-id>` (the daemon starts the gate itself); commit.
 ```
 
 Give this task to `loom-software-engineer` only if a decision stays open that the description
 cannot settle, such as how the retry budget interacts with streaming callers.
 
-**Size Claude assignments by cost.** About 400,000 tokens is a ceiling, not a target.
-Measured sonnet workers peak at a median of 86,000. Merge task B into worker A when B's turns
-times A's leftover context times the cache-read rate (0.1) is less than 1.25 times B's startup
-and orientation (about 55,000 tokens). Bundle short tasks and keep long ones apart. Send all
-findings of one review round to ONE fix worker before one re-review. Beyond about six Claude
-assignments, consider a hierarchy (`SKILL.md` Section 5) to keep coordinators thin. Codex job
-sizing uses the measured model rates, context and deadline in `codex-implementers.md`.
+**Size Claude assignments by independent piece.** About 400,000 tokens is a ceiling, not a target. Measured sonnet workers peak at a median of 86,000. A spawn costs about 28,000 tokens of boot and a brief: small beside a stage, and never the reason to make one worker do two independent pieces in turn. Pieces that can run at the same time each get a worker; two share a worker only when they must run in order, edit one file, or one is the mechanical companion of the other. Split a worker expected to run past about 30 minutes. Send all findings of one review round to ONE fix worker before one re-review. Past about six workers in one stage, add a stage beside it behind the skeleton; a stage that must hold more uses a hierarchy (`SKILL.md` Section 5), so their reports do not crowd the stage agent's context. Codex job sizing uses the measured model rates, context and deadline in `codex-implementers.md`.
 
 **Estimate the critical path in minutes.** The slowest worker chain, plus the logic probe, plus one review round and its fixes; past 90 minutes the stage is split at a seam or its description says why not (`SKILL.md` Section 4).
 

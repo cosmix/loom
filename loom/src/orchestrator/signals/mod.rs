@@ -61,6 +61,8 @@ mod routing_signal_contract_tests;
 #[cfg(test)]
 mod session_start_doctrine_contract_tests;
 #[cfg(test)]
+mod tail_shape_doctrine_contract_tests;
+#[cfg(test)]
 mod verdict_doctrine_contract_tests;
 
 #[cfg(test)]

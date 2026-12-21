@@ -1,6 +1,6 @@
 # Canonical Plan Template
 
-Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the necessity test in ../SKILL.md requires them. This is the canonical bookend template.
+Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the change is too large for one session; the shape rule in ../SKILL.md Section 5 says how to split it. This is the canonical bookend template.
 
 ````markdown
 # Plan: [Title]
@@ -88,6 +88,8 @@ loom:
         MEMORY: record mistakes/decisions/surprises via loom memory immediately;
         NEVER loom knowledge (implementation stage); NEVER auto-memory.
       dependencies: ["knowledge-bootstrap"]
+      # dependency_why: { <dependency id>: "<one sentence>" }  only for a dependency that itself depends on an implementation stage: what this stage needs from that stage's finished work
+      # scoped to this stage: Rust shown; TypeScript `bunx vitest run <path>`, Python `uv run pytest <file>`, Go `go test ./<pkg>/...`
       acceptance: ["cargo test --lib feature_a::"]
       files: ["src/feature_a/**", "tests/feature_a_contracts.rs"]
       working_dir: "."
@@ -109,17 +111,11 @@ loom:
         CONTEXT: read the plan's Overview, any Decisions section and the
         stage sections it concerns, by line range (doc/plans/), loom memory show --all,
         doc/loom/knowledge/INDEX.md and only the relevant sections.
-        LOGIC PROBE: before the reviewers, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into exactly one first-round reviewer brief, the reviewer covering those files.
+        LOGIC PROBE: beside the first review round, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into the fix worker's brief and the follow-up reviewer's brief.
         CODE REVIEW: spawn parallel loom-code-reviewer subagents (security,
         architecture, test coverage); fix ALL findings with an engineer agent.
         Every finding is fixed or disputed, never deferred.
-        BUILD & TEST (zero tolerance — fix ALL warnings/errors): run
-        `loom check integration-verify` once, only after a review round has
-        returned with no open finding and every worker has returned (loom
-        refuses a full run earlier); until then prove a fix with
-        --criterion <n> and --static. It carries the full suite, lint as
-        errors and the build; a specific test's proof goes in stdout_contains
-        on the full-suite criterion, not a second filtered run.
+        BUILD & TEST (zero tolerance — fix ALL warnings/errors): the daemon starts the gate with the session; read it with `loom check integration-verify`, and send its failures and the first review round's findings to one fix worker together. After a fix only the checks that failed run again, and `loom stage complete` confirms once by running every check on the final tree. It carries the full suite, lint as errors and the build; a specific test's proof goes in stdout_contains on the full-suite criterion, not a second filtered run.
         SUGGESTIONS: weigh every pending reviewer suggestion the signal lists;
         resolve each one implemented with loom memory resolve <id>
         --outcome implemented --reason <what changed>; leave the rest pending.
@@ -129,6 +125,8 @@ loom:
         knowledge file contradicted by the tree: loom memory note "stale-knowledge: ...".
       dependencies: ["stage-a"]
       acceptance:
+        # Unscoped gates; Rust shown. TypeScript: `bunx vitest run`, `bunx eslint .`, `bunx tsc --noEmit`;
+        # Python: `uv run pytest`, `uv run ruff check .`; Go: `go test ./...`, `go vet ./...`, `go build ./...`
         - "cargo test"             # the full test command: required on integration-verify in v2
         - "cargo clippy -- -D warnings"
         - "cargo build"

@@ -10,14 +10,13 @@ rules in each worker brief.
 
 ## Section 5 — Parallelization
 
-> ⚠️ **STAGES ARE EXPENSIVE** — each creates a worktree, spawns a session, costs real time and tokens. STRONGLY prefer subagents within ONE stage over additional stages.
->
-> ⚠️ **BIAS TOWARD AS FEW SUBAGENTS AS POSSIBLE.** Fewer, larger-context subagents with well-scoped disjoint file territories beat many tiny ones — every subagent spin-up costs coordination overhead and a slice of context, and a well-specified subagent can absorb more work than a narrowly-scoped one. Before fanning out, ask whether ONE subagent (or a small number, each owning a whole disjoint territory) can do it; split further only when a territory is a whole separate job or a single subagent's assignment would blow its own context budget. Group small tasks into ONE subagent, never one subagent per task or per file — four files with a one-line edit each is ONE subagent. The `>~6 worker tasks?` column below counts subagents after grouping, never raw tasks.
+The shape rule and the worker rule are in `SKILL.md` Section 5; this section holds examples.
 
 Classic mistakes:
 
-- 4 stages each editing an independent config file → 1 stage with as few subagents as the file territories require.
-- A cohesive feature split BY LAYER (schema / runtime / doctrine, or model / service / controller) because each layer imports the one before it. Every one of those is a compile-order dependency, so they all answer NO to Q1: one stage, a foundation step for the shared contract, then parallel subagents over disjoint files. This is the most common fragmentation there is, because "B imports A" feels like a stage boundary when it is only a compile ordering.
+- A chain of stages in which each waits for the last because it imports a signature the first could have merged as a stub → one skeleton stage, then stages side by side.
+- 4 stages each editing an independent config file, when the whole change fits one session → 1 stage with one worker per file territory.
+- A change too large for one stage split by layer (schema, then runtime, then doctrine) so that each layer waits for the one before → split by territory behind a skeleton instead; the layers' shared signatures and registrations are the skeleton's.
 
 ### Subagent file exclusivity (CRITICAL)
 
@@ -54,8 +53,8 @@ description: |
 
   | Worker | Role     | Tier   | Files owned      | Shared context            | Brief path |
   | ------ | -------- | ------ | ---------------- | -------------------------- | ---------- |
-  | W1     | Auth     | sonnet | src/auth/*.rs     | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w1-auth.md |
-  | W2     | Logging  | sonnet | src/logging/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w2-logging.md |
+  | W1     | Auth     | sonnet (why: the token-refresh edge cases are open decisions the brief cannot settle) | src/auth/*.rs     | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w1-auth.md |
+  | W2     | Logging  | sonnet (why: the log sink choice against the existing config is open) | src/logging/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w2-logging.md |
   | W3     | Metrics  | haiku  | src/metrics/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w3-metrics.md |
 ```
 
@@ -83,8 +82,7 @@ Do not use one for a small or single-file change (a worker), one hard piece
 whose interfaces with each other the plan already pinned (workers directly), or reading alone
 (`Explore`). The interfaces in the first condition are the lead's outer boundary; a pinned interface
 between its own pieces means the plan settled the design and workers take them. Two leads in one
-stage own disjoint territories, like any two rows. A lead counts as one subagent toward the
-`>~6 worker tasks?` column;
+stage own disjoint territories, like any two rows. A lead counts as one worker toward the more-than-about-6-workers count;
 a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelization.md`).
 
 The lead is one table row. Its brief states the problem, the constraints, the interfaces it must
@@ -106,8 +104,8 @@ description: |
 
   | Worker | Role            | Tier        | Files owned         | Shared context             | Brief path |
   | ------ | --------------- | ----------- | ------------------- | -------------------------- | ---------- |
-  | L1     | Export pipeline | lead (opus) | src/export/**       | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/l1-export.md |
-  | W1     | Settings page   | sonnet      | src/ui/settings.rs  | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/w1-settings.md |
+  | L1     | Export pipeline | lead (opus) (why: the export store layout is undecided and three files share it) | src/export/**       | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/l1-export.md |
+  | W1     | Settings page   | sonnet (why: the settings page state handling needs iteration on failing tests) | src/ui/settings.rs  | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/w1-settings.md |
   | W2     | Config examples | haiku       | doc/export-options.md, examples/export.toml | src/config.rs (read-only) | doc/plans/briefs/export/add-export/w2-config-examples.md |
 ```
 
@@ -130,7 +128,7 @@ description: |
 - id: build-check
   working_dir: "loom"          # Cargo.toml lives in loom/
   acceptance:
-    - "cargo test --lib feature::"     # scoped to this stage's own module
+    - "cargo test --lib feature::"     # scoped to this stage's own module (TypeScript `bunx vitest run <path>`, Python `uv run pytest <file>`, Go `go test ./<pkg>/...`)
     - "./target/debug/myapp --help"    # ✅  (or bare "myapp --help" if on PATH)
   artifacts: ["src/feature.rs"]        # ✅ resolves to loom/src/feature.rs
   # ❌ "loom/src/feature.rs" would become loom/loom/src/feature.rs
@@ -147,9 +145,9 @@ Follow the failure, dispute and block rules in `../SKILL.md` Section 9.
 
 ## Section 10 — Merge vs. separate, sequential stages
 
-**Merge vs. separate stages** — independent file changes belong in ONE stage with parallel subagents (worktree + session + merge ×1), NOT one stage each (×N cost, N merges, conflict risk). Separate stages only when the Stage Necessity Test (`SKILL.md` Section 5) forces it: a merge-order dependency, file overlap, a named verification checkpoint, or a context-budget overflow. A compile-order dependency is a foundation step, not a stage boundary.
+**Merge vs. separate stages** — independent file changes that fit one session belong in ONE stage with one worker per independent piece (worktree + session + merge ×1). A change too large for one session is split by territory into stages that run side by side behind a skeleton stage (`SKILL.md` Section 5), never into a chain. A compile-order dependency (B imports a type A writes) is settled by the skeleton, not by a dependency edge.
 
-**Sequential stages when files overlap** — two edits to the SAME file can't run in parallel; chain them with `dependencies` so loom serializes the worktrees (no merge conflict):
+**Sequential stages when files overlap** — give a file two stages would both edit to one of them, after the skeleton has merged the shared lines. When both must change it, in order, chain them with `dependencies` so loom serializes the worktrees (no merge conflict):
 
 ```yaml
 - id: add-auth-to-handler
@@ -167,3 +165,5 @@ Follow the failure, dispute and block rules in `../SKILL.md` Section 9.
       pattern: "log_request"
       description: "Request logging added to handler"
 ```
+
+A chain that makes the plan deeper than two states its reason in the stage key `dependency_why`, a map from a dependency's id to one sentence: `dependency_why: { api: "the docs build reads the registry the api fills" }`. `loom plan verify` warns on a missing or blank reason and on a key that is no dependency of the stage, and `--strict` fails the warning.

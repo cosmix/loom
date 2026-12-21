@@ -85,10 +85,10 @@ fn append_frozen_contract_commands(content: &mut String, id: &str) {
          `$LOOM_SCRATCH_DIR`, edit the copy there, run the stage's formatter check on it, trial \
          it with `loom check {id} --contracts --replacement <frozen-file>=<path>` (one \
          `--replacement` for each file), and when the trial passes file ONE `loom stage \
-         dispute-contract {id} --contract <contract-id> [--contract <contract-id> ...] \
-         --replacement <frozen-file>=<path> --reason \"...\"` naming every affected contract, \
-         with the same `--replacement` values. On accept the daemon writes it into the \
-         worktree, uncommitted: stage it with `git add` and commit it. The latest review round \
+         dispute-contract {id} --replacement <frozen-file>=<path> --reason \"...\"` with the \
+         same `--replacement` values; loom names the contracts of each replaced file. On accept \
+         the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
+         it. The latest review round \
          still covers it.\n\
          - Run `loom check {id} --contracts` as soon as the contract tests compile, before the \
          rest of the work. A contract that fails there for a reason no implementation can \

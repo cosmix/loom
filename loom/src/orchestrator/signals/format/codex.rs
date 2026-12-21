@@ -73,17 +73,19 @@ fn push_codex_intro(content: &mut String, implementers: &Implementers) {
         content.push_str(
             "This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -\n\
              list order means nothing. Codex takes straightforward, well-specified pieces when its\n\
-             quota has room (terra: implementation, integration tests, boilerplate, scaffolding, simple\n\
-             unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna and astra:\n\
-             only when the user or plan asks); Claude takes the rest.\n\
+             quota has room (luna: mechanical work only: scaffolding, very small and easy unit tests,\n\
+             boilerplate, minor UI layout fixes; terra: implementation, integration tests and the other\n\
+             unit tests; sol: a substantial well-specified unit or a terra unit that failed once;\n\
+             astra: a unit the lower tiers failed, or when the user or plan asks); Claude takes the rest.\n\
              Codex for one file set and loom-software-engineer (sonnet) for another in one stage is\n\
              the intended shape, not a contradiction.\n",
         );
     } else {
         content.push_str(
-            "Codex takes this stage's straightforward, well-specified pieces: terra implementation, integration\n\
-             tests, boilerplate, scaffolding and simple unit tests; sol a substantial well-specified unit\n\
-             or a terra unit that failed once; luna and astra only when the user or plan asks. The\n\
+            "Codex takes this stage's straightforward, well-specified pieces: luna mechanical work only\n\
+             (scaffolding, very small and easy unit tests, boilerplate, minor UI layout fixes); terra\n\
+             implementation, integration tests and the other unit tests; sol a substantial well-specified unit\n\
+             or a terra unit that failed once; astra only after the lower tiers failed or when the user or plan asks. The\n\
              Claude escalation paths below were never implementation lanes and still apply.\n",
         );
     }

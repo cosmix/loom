@@ -12,6 +12,7 @@ use super::super::cache::{
     generate_integration_verify_stable_prefix, generate_knowledge_distill_stable_prefix,
     generate_knowledge_stable_prefix, generate_stable_prefix,
 };
+use super::super::format::format_signal_content;
 use super::super::generate::generate_signal_with_metrics;
 use super::super::merge::format_merge_signal_content;
 use super::super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
@@ -137,6 +138,29 @@ fn recitation_carries_the_stage_end_sequence() {
         "the stage end sequence recap must be recited AFTER the task list, at \
          the end of the recitation section for maximum attention"
     );
+}
+
+#[test]
+fn stage_end_sequence_has_no_retired_check_timing() {
+    let content = format_signal_content(
+        &create_test_session(),
+        &create_test_stage(),
+        &create_test_worktree(),
+        &[],
+        None,
+        None,
+        &Default::default(),
+    );
+    assert!(content.contains("which verifies every criterion."));
+    for retired in [
+        concat!("ONCE, ", "beside"),
+        concat!("Run no `loom check` ", "between"),
+    ] {
+        assert!(
+            !content.contains(retired),
+            "standard stage signal still contains `{retired}`"
+        );
+    }
 }
 
 #[test]

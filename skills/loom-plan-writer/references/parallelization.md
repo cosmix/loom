@@ -37,23 +37,23 @@ description: |
 
   | Worker | Role | Tier | Files owned | Shared context | Brief path |
   | ------ | ---- | ---- | ------------ | --------------- | ---------- |
-  | Coordinator A | REST | lead (sonnet) | src/api/rest/** | — | doc/plans/briefs/endpoints-plan/add-endpoints/coord-a.md |
+  | Coordinator A | REST | lead (sonnet) (why: the handler layout is shared and undecided) | src/api/rest/** | — | doc/plans/briefs/endpoints-plan/add-endpoints/coord-a.md |
   | A1 | users.rs | codex terra | src/api/rest/users.rs | src/api/rest/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/a1-users.md |
   | A2 | orders.rs | codex terra | src/api/rest/orders.rs | src/api/rest/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/a2-orders.md |
   | A3 | billing.rs | haiku | src/api/rest/billing.rs | src/api/rest/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/a3-billing.md |
-  | A4 | REST tests | sonnet | tests/api/rest/** | src/api/rest/** (read-only) | doc/plans/briefs/endpoints-plan/add-endpoints/a4-tests.md |
-  | Coordinator B | GraphQL | lead (sonnet) | src/api/graphql/** | — | doc/plans/briefs/endpoints-plan/add-endpoints/coord-b.md |
+  | A4 | REST tests | sonnet (why: fixture-backed test convergence) | tests/api/rest/** | src/api/rest/** (read-only) | doc/plans/briefs/endpoints-plan/add-endpoints/a4-tests.md |
+  | Coordinator B | GraphQL | lead (sonnet) (why: the handler layout is shared and undecided) | src/api/graphql/** | — | doc/plans/briefs/endpoints-plan/add-endpoints/coord-b.md |
   | B1 | queries.rs | codex terra | src/api/graphql/queries.rs | src/api/graphql/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/b1-queries.md |
   | B2 | mutations.rs | codex terra | src/api/graphql/mutations.rs | src/api/graphql/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/b2-mutations.md |
   | B3 | subscriptions.rs | haiku | src/api/graphql/subscriptions.rs | src/api/graphql/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/b3-subscriptions.md |
-  | B4 | GraphQL tests | sonnet | tests/api/graphql/** | src/api/graphql/** (read-only) | doc/plans/briefs/endpoints-plan/add-endpoints/b4-tests.md |
+  | B4 | GraphQL tests | sonnet (why: fixture-backed test convergence) | tests/api/graphql/** | src/api/graphql/** (read-only) | doc/plans/briefs/endpoints-plan/add-endpoints/b4-tests.md |
 
-  Coordinator A verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test rest_api
-  Coordinator B verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test graphql
+  Coordinator A verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test rest_api   # TypeScript `bunx vitest run tests/rest`, Python `uv run pytest tests/test_rest.py`, Go `go test ./rest/...`
+  Coordinator B verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test graphql   # same shape in the other ecosystems
   Territories are DISJOINT. Workers NEVER spawn subagents.
-  Coordinators return compact summaries only. The main agent's single
-  `loom check` is the gate — a coordinator's scoped check never substitutes
-  for it.
+  Coordinators return compact summaries only. The stage's full check is the gate;
+  the daemon starts it when the last worker returns, and a coordinator's scoped
+  check never substitutes for it.
 ```
 
 In a hierarchical plan, assign Codex and agy rows to the main agent. The worker table names their implementer as `codex` or `agy`, and the stage signal carries their launch commands.

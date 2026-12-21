@@ -64,7 +64,7 @@ impl Default for Stage {
 /// Every implementation stage's MAIN AGENT is an orchestrator: it reads
 /// context, plans the work, and delegates implementation to subagents (haiku
 /// workers for extremely simple or highly detailed pieces, codex terra/sol
-/// workers for well-specified pieces (gpt-6.3-astra or gpt-6-luna only on explicit request), sonnet workers
+/// workers for well-specified pieces (gpt-6-luna for mechanical work only; gpt-6.3-astra after a lower tier failed or on explicit request), sonnet workers
 /// for open-ended exploration or iteration on failing tests, opus workers only for
 /// architecture across modules, new algorithms, concurrency and distributed
 /// systems, security-sensitive code, and bugs of unknown cause). Model

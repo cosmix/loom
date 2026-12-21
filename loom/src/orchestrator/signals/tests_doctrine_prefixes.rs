@@ -37,15 +37,14 @@ fn settled_completion_doctrine_present_in_all_stable_prefixes() {
     }
 }
 
-/// A standard stage's gate is the orchestrator's single `loom check`;
-/// integration-verify keeps its own gate, so the gate block must not reach its
-/// prefix.
+/// The standard prefix carries the gate paragraph. Integration-verify keeps
+/// its own gate paragraph.
 #[test]
 fn only_the_standard_prefix_carries_the_loom_check_gate_block() {
-    let needle = "**The gate is `loom check`**";
+    let needle = "The gate runs itself";
     assert!(
         generate_stable_prefix().contains(needle),
-        "the standard stable prefix must tell the orchestrator to run `loom check` for the gate"
+        "the standard stable prefix must say the daemon starts the gate"
     );
     assert!(
         !generate_integration_verify_stable_prefix().contains(needle),
@@ -138,7 +137,7 @@ fn integration_verify_prefix_retains_required_quality_and_isolation_guards() {
         "Exit code 0 does NOT mean success",
         "warnings even when tests pass",
         "is a BLOCKER, not a workaround",
-        "failed criteria are re-checked with `--criterion` after those fixes",
+        "the gate passed again after those fixes",
         "Build/test/sandbox",
         "Knowledge Brief",
         "Binding rules: ~/.claude/CLAUDE.md",
@@ -201,7 +200,7 @@ fn integration_verify_prefix_assigns_one_canonical_gate_owner() {
     let prefix = generate_integration_verify_stable_prefix();
 
     for needle in [
-        "The IV orchestrator runs `loom check integration-verify`; it carries the COMPLETE suite",
+        "`loom check integration-verify` carries the COMPLETE suite",
         "every full run goes through `loom check integration-verify [--criterion <n>]`, never a bare test runner",
         "immutable tree, environment, and criterion contract",
         "Give reviewers the check summaries and evidence pointers",
@@ -211,11 +210,11 @@ fn integration_verify_prefix_assigns_one_canonical_gate_owner() {
         "evidence pointer when available",
         "A missing receipt means run the check",
         "orchestrator re-evaluates invalidated checks",
-        "only the repaired criteria cache decides reuse",
+        "only the failed checks run again",
         "stale evidence never waives a failing gate",
         "its verdict can list criteria it did not select",
-        "It runs that full gate ONCE",
-        "refuses a full run earlier",
+        "The daemon starts that gate with the session",
+        "runs nothing on an unchanged tree",
     ] {
         assert!(
             prefix.contains(needle),

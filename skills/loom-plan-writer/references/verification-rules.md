@@ -12,11 +12,10 @@ Read when: writing any `acceptance` or `wiring_tests` entry, prescribing a test,
 
 **A criterion is worth the plausible wrong implementations it rejects.** Before a criterion or a prescribed test enters the plan, name the near-miss it fails on: the implementation an agent could write while believing it correct (follows the symlink, runs on the setting's default, handles the first run and breaks on the retry). A check that the correct implementation and that near-miss both pass is worth nothing, however specific it reads; a check that only an empty stub fails is worth little more. If you cannot name one, the check proves presence and says nothing about behaviour. In a `version: 2` plan the behavioural part lives in each standard stage's `contracts`: `rejects` states the wrong implementation, and loom freezes the test before implementation starts (`v2-contracts.md`). Acceptance then carries the build, the lint and the stage's filtered tests.
 
-**Per-stage gate coverage — the producing stage gets its own signal.** Each stage's `acceptance` must include every repo-wide gate (lint, typecheck, the tests covering its files, build/bundle budget) that would catch defects in the files THAT stage writes; deferring lint/typecheck to a downstream dependent stage means the defect surfaces where it wasn't written (a logged #1 recurring failure). If a stage edits file X, its acceptance runs the command that exercises X — a spike that edits a shared test file runs every test in that file, not only its own subsystem's. **Copy the repo's FULL canonical gate VERBATIM** — read the real scripts (`package.json` / Makefile / cargo aliases) and use them: frozen-lockfile install, typecheck across ALL configs, lint with warnings-as-errors, format-check, the stage's filtered tests (the unfiltered run belongs to integration-verify, rule 6 below), build. Scoped subsets (`eslint src/foo`, a single-config `tsc --noEmit`, lint without `--max-warnings=0`, skipping `format:check`) under-cover the stage's own files — a logged repeat failure across four plans.
+**Per-stage gate coverage — the producing stage gets its own signal.** A standard stage's acceptance lists checks scoped to what the stage touches: its own tests, selected by file, name, target or package as the project's runner allows, and the project's lint, typecheck and build in a scoped form where the tool can scope (to the changed files or to the stage's package). Examples: Rust `cargo test --lib <module>::` and `cargo clippy -p <crate>`; TypeScript `bunx vitest run <path>`, `bunx eslint <files>` and `bunx tsc --noEmit -p <package tsconfig>`; Python `uv run pytest <file>` and `uv run ruff check <files>`; Go `go test ./<pkg>/...` and `go vet ./<pkg>/...`. The unscoped gates (the full suite, and the repository's lint, typecheck and build over the whole repository) are listed in integration-verify only, and so is a tool that cannot scope. A scoped command covers every file the stage owns: a subset that leaves one of them out under-covers it. Deferring a check on a file the stage writes to a downstream dependent stage means the defect surfaces where it wasn't written (a logged #1 recurring failure). If a stage edits file X, its acceptance runs the command that exercises X — a spike that edits a shared test file runs every test in that file, not only its own subsystem's.
 
-**Every gate must be GREEN at BASELINE, in the environment that will run it.** "Copy the full
-canonical gate" is a floor on COVERAGE, never a licence to ship a command the plan's author has
-never watched pass. Acceptance is what `loom stage complete` runs, so a criterion that is red for
+**Every gate must be GREEN at BASELINE, in the environment that will run it.** A command the plan's
+author has never watched pass does not belong in the plan, however much it covers. Acceptance is what `loom stage complete` runs, so a criterion that is red for
 reasons the stage's diff cannot touch does not report a problem — it STRANDS a finished,
 committed stage, and the agent cannot wave it through (`--no-verify` needs a one-time operator
 proof derived from `.loom/work/admin.token`, which the session sandbox denies by design). Acceptance runs in the daemon's
@@ -24,7 +23,7 @@ host job (`loom check <stage-id>` runs the same job). Before any
 command enters `acceptance`:
 
 1. **Run it, at HEAD, before the plan exists.** Not "it is the repo's standard command" — RUN it.
-   Record the observed baseline in the plan prose (`cargo test --all-targets` at HEAD: N passed,
+   Record the observed baseline in the plan prose (`cargo test --all-targets`, `bunx vitest run`, or `uv run pytest` at HEAD: N passed,
    0 failed) so a stage agent inheriting a red gate can tell your evidence from your assumption.
 2. **Run it where the STAGE will run it** — in the daemon's host job, under loom's confinement (no
    network; the tree and a private scratch writable), never the session's sandbox and not from
@@ -54,20 +53,23 @@ command enters `acceptance`:
    `H=$(mktemp -d "${TMPDIR:-/tmp}/<name>.XXXXXX") && [ -n "$H" ] && ...`. Repair at run time
    with `loom stage amend --field acceptance|wiring|wiring-tests|artifacts|reachable`.
 6. **The full suite runs once, in integration-verify.** A standard stage's acceptance proves the
-   code that stage wrote: `cargo test --lib <module>::`, `cargo test --test <target>`, or a name
-   filter over its own tests, plus the build and lint lines. Do not put `cargo test --all-targets`
-   (or an unfiltered `cargo test` or `cargo nextest run`) on every stage: each copy runs the whole
+   code that stage wrote: `cargo test --lib <module>::`, `cargo test --test <target>`,
+   `bunx vitest run <path>`, `uv run pytest <file>`, `go test ./<pkg>/...`, or a name
+   filter over its own tests, plus the scoped lint, typecheck and build lines (`cargo clippy -p <crate>`,
+   `bunx eslint <files>`, `bunx tsc --noEmit -p <package tsconfig>`, `uv run ruff check <files>`,
+   `go vet ./<pkg>/...`). Do not put `cargo test --all-targets`
+   (or an unfiltered `cargo test`, `cargo nextest run`, `bunx vitest run`, `uv run pytest` or `go test ./...`) on every stage: each copy runs the whole
    suite in the agent's own checks, again in `loom stage complete`, and again for every
    adjudication of that criterion.
-   Reserve the unfiltered run for the integration-verify stage, and let sandbox-sensitive tests
+   Reserve the unfiltered run and the repository's unscoped lint, typecheck and build for the integration-verify stage, and let sandbox-sensitive tests
    self-skip rather than carrying a `--skip` list. `loom plan verify` warns when a full-suite run
    appears outside integration-verify. A stage description lists no shell gate beyond
    `loom check` plus the steps acceptance cannot carry, and lint and format are acceptance
-   criteria, so the orchestrator's one `loom check` covers them and a fix round re-runs only
-   `loom check <stage-id> --criterion <n>`. In integration-verify, put a specific test's proof
+   criteria, so the gate the daemon starts covers them and a fix round needs no extra command. In integration-verify, put a specific test's proof
    into `stdout_contains` on the full-suite criterion instead of a second filtered run.
    The dry run counts executed tests per runner and directory and warns at
-   half of the integration-verify suite (200 tests or more), so it catches `cargo test --lib` or a list
+   half of the integration-verify suite (200 tests or more), so it catches `cargo test --lib`,
+   `bunx vitest run` with no path, `uv run pytest` with no file, or a list
    of top-level directories: narrow to the changed modules. Output with no test count is not checked.
 
 **Criteria about an artifact the stage has yet to PRODUCE — the baseline rule cannot reach them.**

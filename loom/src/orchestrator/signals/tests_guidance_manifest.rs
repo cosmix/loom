@@ -28,7 +28,7 @@ const FROZEN_LINES: &[&str] = &[
     r#"### 4. COMMIT AND COMPLETE (HOOK-ENFORCED)"#,
     r#"### 5. SUBAGENT RESTRICTIONS"#,
     r#"### 6. SUBAGENTS"#,
-    r#"- Group small tasks into ONE subagent, never one per task or file; two subagents never write one file."#,
+    r#"- ONE WORKER PER INDEPENDENT PIECE: pieces that can run at the same time each get a worker; two pieces share a worker only when they run in order, edit one file, or one is the mechanical companion of the other. Two subagents never write one file."#,
     r#"- Subagents are ONE-SHOT: brief completely, wait, harvest once, let it end. A follow-up is a fresh spawn of the same type."#,
     r#"- Never pass `name` to a subagent spawn (agent teams are the exception): a named spawn idles as a teammate instead of stopping, so `loom subagents watch` cannot bind it and a named `loom-code-reviewer` records no review round."#,
     r#"- Inside a loom stage, wait for a Claude-only wave with foreground parallel `Agent` calls, and for `run_in_background` spawns and Codex or agy workers with one background `loom subagents watch`; never poll. Outside a stage the watch exits 5 (no `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`) and a background Agent-tool subagent reports its own completion."#,
@@ -161,10 +161,10 @@ const RELOCATIONS: &[Relocation] = &[
         needle: r#"**When the stage cannot finish.**"#,
     },
     Relocation {
-        item: "R3 failed criteria are re-checked one by one",
+        item: "R3 the gate runs itself",
         frozen: None,
         home: PREFIX_HOME,
-        needle: r#"--criterion <n>"#,
+        needle: r#"The gate runs itself"#,
     },
 ];
 

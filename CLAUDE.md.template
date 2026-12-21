@@ -66,7 +66,7 @@ The graph covers tracked files only: a file created this session is invisible un
 
 ### 2. NO PLACEHOLDERS
 
-No incomplete markers, stubs, `pass` bodies, empty functions, or pseudocode. Write complete code. Unknown? Ask (interactive) or resolve per Discipline A (autonomous). Complex? Decompose.
+No incomplete markers, stubs, `pass` bodies, empty functions, or pseudocode. Write complete code. Unknown? Ask (interactive) or resolve per Discipline A (autonomous). Complex? Decompose. A skeleton stage of a plan is the one exception: its stub bodies fail loudly when called and name the stage that replaces them, and the plan's integration-verify lists a check that none remains.
 
 ### 3. CONTEXT CEILING = HANDOFF
 
@@ -89,19 +89,19 @@ loom stage complete <stage-id>
 
 Stage `git add <specific-files>` only, never `-A` or `.`; never run `git commit`.
 
-**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, `loom check` ran once beside the final review, and every finding and failed criterion is fixed and re-reviewed (`loom-orchestration` skill). In a standard stage no `loom check` runs between the last review round and `loom stage complete`, except `loom check <stage-id> --static` after each fix round and before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
+**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, the stage's gate passed, and every finding and failed criterion is fixed and re-reviewed (`loom-orchestration` skill). `loom check <stage-id> --static` runs after each fix round and before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
 
 Commits follow Conventional Commits: `type(scope): description`, type `feat` `fix` `refactor` `test` `docs` or `chore`, one commit per concern.
 
 ### 5. SUBAGENT RESTRICTIONS
 
-Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`; fixes select `--criterion <n>`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex and agy workers use their own preamble.
+Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex and agy workers use their own preamble.
 
 ### 6. SUBAGENTS
 
 Load the `loom-orchestration` skill before spawning: it holds the shapes, ownership table, preambles and waiting protocol. Four rules bind every spawn:
 
-- Group small tasks into ONE subagent, never one per task or file; two subagents never write one file.
+- ONE WORKER PER INDEPENDENT PIECE: pieces that can run at the same time each get a worker; two pieces share a worker only when they run in order, edit one file, or one is the mechanical companion of the other. Two subagents never write one file.
 - Subagents are ONE-SHOT: brief completely, wait, harvest once, let it end. A follow-up is a fresh spawn of the same type.
 - Never pass `name` to a subagent spawn (agent teams are the exception): a named spawn idles as a teammate instead of stopping, so `loom subagents watch` cannot bind it and a named `loom-code-reviewer` records no review round.
 - Inside a loom stage, wait for a Claude-only wave with foreground parallel `Agent` calls, and for `run_in_background` spawns and Codex or agy workers with one background `loom subagents watch`; never poll. Outside a stage the watch exits 5 (no `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`) and a background Agent-tool subagent reports its own completion.
@@ -119,13 +119,13 @@ Check skills and agents first; the prompt-submit hook names matches and their in
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
 | `Explore` | Haiku; `model: sonnet` to read behaviour | Codebase exploration past one lookup, at `effort: medium` (`effort: high` only to trace concurrency or a state machine); an omitted `model` locates on haiku; a main session on opus or fable never sweeps the codebase itself |
 | `loom-advisor` | Fable | Rare read-only diagnosis after an opus failure at effort high; returns a diagnosis and next step |
-| Native Codex or agy worker | codex: gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.3-astra or gpt-6-luna only on explicit request. agy: gemini-helium; gemini-4-neon at `--effort medium` for substantial units; gemini-4-carbon only on explicit request | On stages listing codex or agy in `implementers`, the main agent runs `loom subagents start --provider codex|agy` with `--model <tier> --effort high` (codex `medium` for boilerplate and wiring; `xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; native workers write first implementations only, so fixes go to a Claude worker |
+| Native Codex or agy worker | codex: gpt-6-luna for mechanical work only; gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.3-astra when the lower tiers fail or on explicit request. agy: gemini-helium; gemini-4-neon at `--effort medium` for substantial units; gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks | On stages listing codex or agy in `implementers`, the main agent runs `loom subagents start --provider codex|agy` with `--model <tier> --effort high` (codex `medium` for boilerplate and wiring; `xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; a failed native unit moves up its own provider's ladder (codex luna, terra, sol, astra; agy helium, neon, carbon); a fix for returned work goes to a Claude worker |
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 
 Outside a loom stage, with the Codex plugin installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`; agy runs only as a native worker inside a stage. Pick the lane per piece: codex or agy for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, a lane-unavailable instruction or this rule's tier.
 
-Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to as few subagents as possible at the cheapest capable tier, escalating one tier only after a failed attempt.
+Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to one worker per independent piece at the cheapest capable tier, escalating one tier only after a failed attempt.
 
 ### 8. NATIVE TOOLS AND CODE FORMATTING
 
@@ -185,7 +185,7 @@ In a knowledge-distill stage every memory ends with `loom memory resolve`; `loom
 
 ### 13. SILENT FAILURE DETECTION
 
-Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, the main agent disputes a wrong check, or one that fails only because of where completion runs (no network, git metadata, timeout, sandbox denial), naming every such criterion in one `loom stage dispute-criteria <stage-id> --criterion-index <n> ...` filing, and blocks only a credential, a host install or a decision only a person can make with `loom stage block <stage-id> "<what is needed and why>"` (refused while the latest `loom stage complete` shows a failure a dispute covers); a subagent reports either to its orchestrator. After a dispute, run `loom stage verdict <stage-id> --wait 540` in the foreground, shell timeout above the wait (again while it prints `pending`).
+Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, the main agent disputes a wrong check, or one that fails only because of where completion runs (no network, git metadata, timeout, sandbox denial), naming every such criterion in one `loom stage dispute-criteria <stage-id> --criterion-index <n> ...` filing, and blocks only a credential, a host install or a decision only a person can make with `loom stage block <stage-id> "<what is needed and why>"` (refused while the latest `loom stage complete` shows a failure a dispute covers); a subagent reports either to its orchestrator. After filing, run `loom stage verdict <stage-id> --wait 540` once, in the foreground, shell timeout above the wait. It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`.
 
 ### 14. TOKEN EFFICIENCY (HARD REQUIREMENT)
 

@@ -1,5 +1,5 @@
-//! Frozen contract: every stable prefix and the v2 standard signal tell the agent to wait on the
-//! verdict after filing, never that filing ends the session.
+//! Every stable prefix and the v2 standard signal tell the agent to file its disputes and then
+//! run the verdict wait once, which reports a refused filing and prints the verdict.
 
 use crate::models::stage::{Stage, StageType};
 
@@ -9,11 +9,16 @@ use super::cache::{
 };
 use super::v2_section::append_v2_section;
 
-const REQUIRED: [&str; 2] = [
+const REQUIRED: [&str; 3] = [
     "loom stage verdict <stage-id> --wait 540",
     "again while it prints `pending`",
+    "reports a refused filing with the command to rerun",
 ];
-const RETIRED: [&str; 2] = ["Filing ends your session", "Else a new session starts"];
+const RETIRED: [&str; 3] = [
+    "Filing ends your session",
+    "Else a new session starts",
+    concat!("Ending your turn ", "gets you replaced"),
+];
 
 #[test]
 fn every_prefix_names_the_verdict_wait() {

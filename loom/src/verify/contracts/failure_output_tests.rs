@@ -72,7 +72,6 @@ fn a_cached_run_has_no_excerpt() {
     let mut run = ProbeRun::finished("failure", "", Some(1));
     run.cached = Some(crate::verify::criteria::CachedRun {
         tests_executed: Some(1),
-        passed: None,
     });
     assert!(failure_excerpt(None, &run).is_none());
 }

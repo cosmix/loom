@@ -34,12 +34,12 @@ const SKILLS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../skills");
 
 /// BLOCK-E - the plan-v2 review order, verbatim (DESIGN D16). The v2 review
 /// section of a stage signal and the orchestration skill carry it byte for byte.
-const BLOCK_E: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const BLOCK_E: &str = "**Review order (plan v2):** the gate runs itself and the review runs beside it. One fix worker handles all findings and failed criteria; when it returns, the daemon starts the gate again and only the checks that failed run. Read `loom check <stage-id>` and run `loom check <stage-id> --static` after each fix round and before the commit, then one re-review on the follow-up model, then complete. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
 
 /// BLOCK-F - when the stage cannot finish, verbatim. The standard,
 /// integration-verify and knowledge-distill stable prefixes carry it byte for
 /// byte; the orchestration skill, which those sessions load, does not repeat it.
-const BLOCK_F: &str = "**When the stage cannot finish.** Fix what you can. Dispute wrong criteria, wiring, contracts, findings or test-integrity events: `loom stage dispute-criteria` (`--field` for wiring, wiring-tests, artifacts, impact-tests), `dispute-contract` (repeat `--contract <id>`; `--replacement <file>=<path>` for frozen files), `dispute-findings` or `dispute-integrity`. File each kind with its own command (a round's findings in one), then run `loom stage verdict <stage-id> --wait 540` in the foreground, shell timeout above 540 s (again while it prints `pending`), and act on its output. Ending your turn gets you replaced; if the verdict changes nothing, loom reruns completion on your last-completed tree and completes on a pass. Never undo, weaken or defer correct work to avoid filing. Dispute environment-only failures (network, git metadata, timeout, sandbox) in one `loom stage dispute-criteria` filing (repeat `--criterion-index <n>`). `loom stage block <stage-id> \"<what is needed and why>\"` is for needs only a person can meet. A disputable failure in the latest `loom stage complete` bars it. Before a dispute, commit and run `loom stage complete`. A commit the repository's hook refuses: fix what the hook names; it outranks a plan instruction, and a ratchet-file entry may always be lowered or removed. Record the deviation with `loom memory decision`. A refused commit never stops a filing. Never end a turn asking the operator to act mid-stage.";
+const BLOCK_F: &str = "**When the stage cannot finish.** Fix what you can. Dispute wrong criteria, wiring, contracts, findings or test-integrity events: `loom stage dispute-criteria` (`--field` for wiring, wiring-tests, artifacts, impact-tests), `dispute-contract` (`--replacement <file>=<path>` for each frozen file you replace; loom names that file's contracts), `dispute-findings` or `dispute-integrity`. File each kind with its own command (a round's findings in one), one after another, then run `loom stage verdict <stage-id> --wait 540` once, in the foreground, shell timeout above 540 s. It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`. If the verdict changes nothing, loom reruns completion on your last-completed tree and completes on a pass. Never undo, weaken or defer correct work to avoid filing. Dispute environment-only failures (network, git metadata, timeout, sandbox) in one `loom stage dispute-criteria` filing (repeat `--criterion-index <n>`). `loom stage block <stage-id> \"<what is needed and why>\"` is for needs only a person can meet. A disputable failure in the latest `loom stage complete` bars it. Before a dispute, commit and run `loom stage complete`. A commit the repository's hook refuses: fix what the hook names; it outranks a plan instruction, and a ratchet-file entry may always be lowered or removed. Record the deviation with `loom memory decision`. A refused commit never stops a filing. Never end a turn asking the operator to act mid-stage.";
 
 /// The body of the `## <heading>` section of `markdown`: everything after the
 /// heading line up to the next level-2 heading or the end. `None` when no line
@@ -111,9 +111,8 @@ fn block_f_agrees_across_every_surface() {
     }
 }
 
-/// What follows a verdict, as every agent-facing surface states it: a verdict that changes
-/// nothing lets the daemon complete the stage, and no surface still says that every verdict
-/// starts a fresh session.
+/// A verdict that changes nothing lets the daemon complete the stage while it keeps the
+/// waiting session.
 #[test]
 fn verdict_completion_doctrine_agrees_across_every_surface() {
     let prefix = super::cache::generate_stable_prefix();
@@ -121,12 +120,12 @@ fn verdict_completion_doctrine_agrees_across_every_surface() {
         (
             "skills/loom-plan-writer/SKILL.md",
             PLAN_WRITER_SKILL,
-            "lets the daemon complete the stage while your waiting session keeps waiting",
+            "while the session that waited keeps waiting",
         ),
         (
             "references/v2-contracts.md",
             V2_CONTRACTS,
-            "lets the daemon complete the stage while your waiting session keeps waiting",
+            "while the session that waited keeps waiting",
         ),
         (
             "skills/loom-orchestration/SKILL.md",
@@ -148,6 +147,7 @@ fn verdict_completion_doctrine_agrees_across_every_surface() {
             "the daemon starts a fresh session with the verdict, so the agent never waits on it",
             "the daemon restarts with the verdict",
             "the daemon starts a fresh one with the verdict",
+            concat!("a failing rerun starts ", "a fresh session"),
         ] {
             assert!(
                 !text.contains(stale),

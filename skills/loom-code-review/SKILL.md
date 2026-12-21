@@ -109,7 +109,7 @@ which runs through `loom check <stage-id>`.
 - **Dependencies:** confirm required packages/data/services exist; a manifest or config entry
   alone does not establish availability.
 - **Probe report:** when the change touches a logic-risk area or the stage description carries an
-  `INVARIANTS:` line, the `loom-logic-prober` runs once, before the first review round. A confirmed
+  `INVARIANTS:` line, the `loom-logic-prober` runs once, beside the first review round; its report reaches the fix worker and the follow-up reviewer. A confirmed
   probe in its `## Probe Report` is a finding unless reading the code refutes it; a refuted one is
   a suggestion that cites the refuting `file:line`. Unconfirmed entries are judged by reading.
 - **Review protocol:** the `loom-code-reviewer` agent's `loom-review` schema governs stage

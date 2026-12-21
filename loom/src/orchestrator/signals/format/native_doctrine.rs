@@ -145,8 +145,8 @@ const VERDICT_CHAIN_AND_FIRST_ONLY: &str = concat!(
     "  and cancels it, naming the predecessor, when one failed, timed out or was cancelled. A queued job holds\n",
     "  none of the 6 slots (a stage holds at most 32 queued) and has no stall clock, so one watch with a\n",
     "  `--worker {provider}:<unit-id>` per job covers the chain. Order work in a chain, never in a wave.\n",
-    "- {upper} WRITES FIRST IMPLEMENTATIONS ONLY: once the stage has a full (unscoped) review round,\n",
-    "  `loom subagents start --provider {provider}` is refused (exit 3). Fixes go to a Claude worker.\n",
+    "- {upper} TAKES NO FIXES: once the stage has a full (unscoped) review round,\n",
+    "  `loom subagents start --provider {provider}` is refused (exit 3). Fixes of returned work go to a Claude worker.\n",
 );
 
 const WAIT_HEAD: &str = concat!(
@@ -240,7 +240,7 @@ role after an opus failure - route by what the task needs, not by what the stage
 
 const VERIFICATION_BULLET: &str = "\
 - VERIFICATION NEVER GOES TO {upper}: {provider} subagents implement and report, never verify,\n\
-commit, or run `loom stage complete`. The gate is the orchestrator's\n\
-single `loom check` (integration-verify keeps its own gate); YOU own the six-dimension review\n\
+commit, or run `loom stage complete`. The gate is the stage's gate, which the daemon starts\n\
+when the last worker returns (integration-verify keeps its own gate); YOU own the six-dimension review\n\
 and commit at the end of the stage through `loom stage commit` - never take a {provider}\n\
 agent's word its own work is correct, and never have {provider} review its own output.\n\n";
