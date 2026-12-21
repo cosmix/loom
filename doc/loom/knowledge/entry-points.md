@@ -92,6 +92,8 @@ Each topic file holds the full section for its area; this file only points to th
 ## Static Gates, Verdict Wait and Chained Codex Units
 
 - `loom check <stage-id> --static`: `commands/verify_static.rs`, `verify/completion/static_gates.rs`.
-- `loom stage verdict <stage-id> --wait <secs>`: `commands/stage/verdict_wait.rs`, `fs/verdict_wait_lease.rs`, `orchestrator/core/verdict_resume.rs`.
+- `loom stage verdict <stage-id> --wait <secs>`: `commands/stage/verdict_wait.rs` (waits for filings and verdicts once), `fs/verdict_wait_lease.rs`, `orchestrator/core/verdict_resume.rs`, `commands/hook/idle_stop_dispute.rs`.
+- `loom check --rerun`, the self-starting gate and the record of results: `orchestrator/core/gate_autorun.rs`, `host_verify/results.rs` ([kept-pass-reuse](architecture/kept-pass-reuse.md)).
+- `loom plan verify` shape block: `plan/schema/structural_checks/shape.rs`, `commands/plan/verify/shape_print.rs`.
 - `loom subagents start --provider codex --after codex:<unit>`: `native_worker/admission_chain.rs`, `runner_chain.rs`, `machine/handoff.rs`; the fix-lane refusal is `commands/subagents/fix_lane.rs`.
 - Scoped review rounds: `verify/review/store_scope.rs`, `commands/hook/review_harvest_scope.rs`.

@@ -30,7 +30,7 @@
 
 **Prevention:** A verdict-apply path needs an explicit answer for "what happens to the agent that filed the dispute?" Leaving it alive and re-queueing the stage hands its successor a stale, indistinguishable-looking session instead of a fresh start.
 
-**Fix:** `retire_disputing_agents` (`loom/src/orchestrator/core/event_handler/stage_takedown.rs`) runs before every verdict apply: writes a `HandoffOrigin::Retired` handoff, kills the session, confirms it is gone, and clears `stage.session`. Verdict application defers if any such agent survives the takedown. One session is now exempt: a live stage session holding the verdict-wait lease (`loom stage verdict --wait`) is resumed on a re-queue, or retired under the same dispute claim when the verdict holds or escalates the stage ([current behaviour](../architecture/adjudication-lifecycle.md#retirement-and-fresh-session-boundary)).
+**Fix:** `retire_disputing_agents` (`loom/src/orchestrator/core/event_handler/stage_takedown.rs`) runs before every verdict apply: writes a `HandoffOrigin::Retired` handoff, kills the session, confirms it is gone, and clears `stage.session`. Verdict application defers if any such agent survives the takedown. One session is exempt: a live stage session holding the verdict-wait lease ([current behaviour](../architecture/adjudication-lifecycle.md#retirement-and-fresh-session-boundary)).
 
 ## Failed Adoption Mutated the Stage and Returned "Handled"
 

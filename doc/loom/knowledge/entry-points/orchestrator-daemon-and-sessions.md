@@ -262,9 +262,11 @@ so the children reach the parent's private helpers via `use super::*` without wi
 
 Design and gates: [Native Codex Workers](../architecture/codex-concurrency.md).
 
-## Gate Reuse, Gate Statistics and the Breadth Check
+## Gate Results, Gate Statistics and the Breadth Check
 
-- `loom/src/host_verify/kept.rs`, `store/kept.rs` — which passes a retried completion keeps; the run is `child_complete.rs::run_completion_acceptance`.
-- `loom/src/host_verify/history.rs` — the per-stage gate run history, written by `orchestrator/core/host_jobs.rs`.
-- `loom/src/plan_stats/gates.rs` — `StageStats.gates`; web `web/src/api/schema-gates.ts`, `components/plan-overview/plan-math.ts`.
-- `loom/src/commands/plan/verify/dry_run_breadth.rs` — the dry run's breadth warning.
+- `loom/src/host_verify/results.rs`, `child_results.rs`, `child_rerun.rs`: the [record of results](../architecture/kept-pass-reuse.md), what a job executes, the rerun by name.
+- `loom/src/host_verify/submit_quiet.rs`, `submit_recorded.rs`, `orchestrator/core/gate_autorun.rs`: the self-starting gate and the recorded answer.
+- `loom/src/testrun/accounting.rs`, `rerun.rs`, `rerun_argv.rs`: whether failed names account for a run, and the narrowed command.
+- `loom/src/host_verify/history.rs`: the per-stage gate run history, written by `orchestrator/core/host_jobs.rs`.
+- `loom/src/plan_stats/gates.rs`: `StageStats.gates`; web `web/src/api/schema-gates.ts`, `components/plan-overview/plan-math.ts`.
+- `loom/src/commands/plan/verify/dry_run_breadth.rs`: the dry run's breadth warning.

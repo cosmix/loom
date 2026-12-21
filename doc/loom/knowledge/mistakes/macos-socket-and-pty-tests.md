@@ -35,7 +35,7 @@
 **What happened:** two lib tests failed only in the macOS nightly. One made a criterion fail to start with a 200,000-byte argument; the other compared a resolved checkout root to the raw temp dir path.
 **Why:** the per-argument limit (`MAX_ARG_STRLEN`, 128 KiB) is Linux-only, since macOS has only the total `ARG_MAX`. And macOS's temp dir sits under the `/var` -> `/private/var` link, so a canonicalized root differs from the raw path.
 **Prevention:** make a spawn fail structurally, with a NUL byte in an argument (`Command::spawn` refuses it on every Unix); compare a resolved path with `canonicalize()` on both sides.
-**Fix:** `host_verify/tests_kept.rs` (`a_check_that_errs_after_a_failure_removes_the_failed_pass`), `map/quick/tests.rs` (`a_subdirectory_reads_the_checkout_it_is_in`).
+**Fix:** both tests; the second is `map/quick/tests.rs` (`a_subdirectory_reads_the_checkout_it_is_in`).
 
 ## Load-Sensitive macOS Test Assumptions: Deadline Headroom, HOME Races, One-Shot Census Reads
 

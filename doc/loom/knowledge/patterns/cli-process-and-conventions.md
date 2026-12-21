@@ -63,18 +63,14 @@ Scope rule: code stages ONLY. Documentation stages (`knowledge`, `knowledge-dist
 
 ## Stage Necessity Test
 
-Before creating ANY stage beyond the bookends, it must answer YES to one of four questions
-(`skills/loom-plan-writer/SKILL.md`) and the plan prose must NAME which one:
+Plans are shaped for the shortest critical path (`skills/loom-plan-writer/SKILL.md`, "PLAN FOR THE SHORTEST CRITICAL PATH"):
 
-- **Q1** — does another stage need this stage's code _merged_ before it can start? Only a
-  MERGE-ORDER dependency counts. "B imports A" is compile-order → foundation step in ONE stage.
-- **Q2** — does another stage write files this stage also writes? (file conflict)
-- **Q3** — does later work need a verification checkpoint on this first? Name what would go
-  undetected without it; "it would be tidy" is not a checkpoint.
-- **Q4** — would the combined work blow a single session's context budget?
+- One stage when the whole change fits one session.
+- With more than one, a skeleton stage merges first: every shared signature, type and registration line, with stub bodies that fail loudly and name the replacing stage. Every other implementation stage depends on it alone and runs beside the others.
+- A dependency between implementation stages exists only when one needs the other's finished behaviour or output; one that makes the plan deeper than two carries a `dependency_why` reason.
+- One worker per independent piece; a stage goes beside another when two would contend for a checkout resource.
 
-All NO → merge into ONE stage with parallel subagents over disjoint files. See
-[Stage Fragmentation](../mistakes.md) for the detection rule and the cost of getting this wrong.
+`loom plan verify` prints depth, level widths, the `loom run -p` value and each edge's shared files. See [Stage Fragmentation](../mistakes.md) for the cost of serial stages.
 
 ## CLI Subcommand Registration Pattern
 

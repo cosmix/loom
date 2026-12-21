@@ -199,3 +199,7 @@ invariant is what makes the probe effective. Rule and template: `skills/loom-pla
 `references/plan-template.md`. An integration-verify description says "logic prober" and does not spell
 the agent type: the description is pasted into every reviewer brief, and the brief carrying the probe
 report must not name that type.
+
+## A Worker Row Above the Floor Lanes States Why
+
+In a worker table, a Tier cell other than `haiku`, `codex terra`, `codex luna` or `agy helium` (or those lanes' model and agent names) ends with `(why: <reason>)`, naming the open decision, cross-module invariant, or concurrency or security risk. `loom plan verify` warns otherwise, so `--strict` fails (`plan/schema/structural_checks/worker_table/tier.rs`). One worker takes one independent piece.
