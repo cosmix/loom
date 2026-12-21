@@ -5,7 +5,7 @@
 ## Contract Phase: A Second Writer Session Before the Implementer
 
 A v2 `standard` stage with `contracts` and no `freeze.json` starts a `SessionType::Contract` session
-first (`Session::new_contract`, tracking key `loom-contract-<stage_id>`, `LOOM_SESSION_TYPE=contract`).
+first (`Session::new_contract`, tracking key `loom-v2-contract-<stage_id>`, from `Session::derive_tracking_key`, `LOOM_SESSION_TYPE=contract`).
 The stage stays `Executing` across both sessions: no new `StageStatus`, no new edge. The spawn tail of
 `start_stage` lives in `orchestrator/core/stage_spawn.rs` so the contract-exit handler reuses it.
 `spawn_contract_session` takes the `Session` by value, like `spawn_session`.

@@ -68,10 +68,10 @@ poll loop.
 
 **The worktree identifies the stage; the envelope carries the session id.** The daemon checks the session against the freshly locked stage before applying the request. Legacy records without a session id are discarded, so a previous attempt cannot control a later one.
 
-**The guarantee holds only against worktree agents.** Main-checkout sessions
-(Knowledge, Merge, Adjudication) run with the whole checkout writable, every
-`.worktrees/<id>/.loom/*-spool.jsonl` included, so one of them can append a request the daemon
-attributes to another stage. Closing that is part of the pending `.loom` confinement work; see
+**Main-checkout sessions cannot append to a worktree's spools.** Knowledge, Merge and Adjudication
+sessions run with the checkout writable, but the capsule for a session with no worktree denies
+writes to the checkout's `.worktrees` and `.claude` (`sandbox/control_surfaces/session_denies.rs`),
+so no `.worktrees/<id>/.loom/*-spool.jsonl` is reachable from them. See also
 [Live State Pollution](../mistakes/live-state-pollution.md).
 
 Two rules the drain depends on:

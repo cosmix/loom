@@ -30,11 +30,12 @@ The runtime loop lives in `loom/src/orchestrator/core/run.rs`. `run_tick` execut
 8. drain_stage_spools(&synced)
 9. drain_session_inboxes()
 10. tick_host_jobs()
-11. sweep_merged_leftovers()
-12. dispute_refused_freezes()
-13. hand_off_frozen_contract_phases()
-14. start_ready_stages()
-15. monitor.poll() → handle_events() [automatic mode]
+11. tick_native_workers()
+12. sweep_merged_leftovers()
+13. dispute_refused_freezes()
+14. hand_off_frozen_contract_phases()
+15. start_ready_stages()
+16. monitor.poll() → handle_events() [automatic mode]
 ```
 
 The sync returns the stage ids it loaded, and the spool drain visits those instead of scanning the stage directory again; the target branch is resolved once per tick (`target_hold.rs::begin_tick_target`). Per-tick memory (merge retries, one skip log per `SkipReason`) lives in `TickStates` (`core/tick_state.rs`), and `forget_stage` clears it when a stage starts or leaves Completed, Queued or WaitingForDeps. The tick marks only graph nodes not already completed.

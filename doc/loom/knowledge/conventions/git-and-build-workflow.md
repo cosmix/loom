@@ -252,3 +252,7 @@ The GitHub runner image carries third-party package sources loom installs nothin
 ## Formatting and Linting Web Files in a Worktree
 
 Inside `.worktrees/<stage>/web`, `bunx oxfmt <file>` and `bunx oxlint <file>` report no target files, because the path is ignored. Check one file's format with `bunx oxfmt --stdin-filepath=<file> < <file> | diff <file> -`, or run the package's whole-project scripts.
+
+## Plan Commits Stay Local
+
+Plans and briefs under `doc/plans/` are committed locally, because a stage worktree is created from committed history and reads them there. Those commits do not go to the remote: before a push the plan files are taken out of tracking again, and the files stay on disk. An untracked `doc/plans/` on the main branch between runs is the normal state. Commit a plan and its briefs again before `loom run`, and never report the untracked directory as lost work.
