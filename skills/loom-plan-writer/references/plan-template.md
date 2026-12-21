@@ -186,4 +186,4 @@ loom:
 <!-- END loom METADATA -->
 ````
 
-**Sequential stages when files overlap** — two stages editing the SAME file chain with `dependencies` so loom serializes the worktrees (example in `authoring-detail.md`). **Large fan-out (>~6 workers)** — an `EXECUTION PLAN - HIERARCHICAL` table; example in `parallelization.md`.
+**When files overlap** — the shared lines go to the skeleton stage and the file to one owner; chain two stages with `dependencies` only when neither can own it (`authoring-detail.md`). **Large fan-out (>~6 workers)** — an `EXECUTION PLAN - HIERARCHICAL` table; example in `parallelization.md`.

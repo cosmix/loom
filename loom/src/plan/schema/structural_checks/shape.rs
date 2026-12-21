@@ -8,7 +8,7 @@ use super::super::detect::detect_stage_type;
 use super::super::types::{StageDefinition, StageType};
 use super::{glob_prefixes_overlap, transitive_dependencies};
 
-/// Worker rows on a floor lane and above it (see w1: worker_tier_counts).
+/// Worker rows on a floor lane and above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TierCounts {
     pub floor: usize,

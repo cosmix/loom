@@ -204,10 +204,11 @@ pub enum Commands {
 
     /// Run goal-backward verification for a stage
     ///
-    /// Validates OUTCOMES beyond acceptance criteria:
-    /// - TRUTHS: Observable behaviors that must work
+    /// Validates the stage's acceptance criteria, artifacts, wiring and wiring tests:
+    /// - ACCEPTANCE: Each acceptance criterion runs and passes
     /// - ARTIFACTS: Files that exist with real implementation
     /// - WIRING: Critical connections between components
+    /// - WIRING TESTS: Tests that pin those connections
     Check {
         /// Stage ID to verify (alphanumeric, dash, underscore only; max 128 characters)
         #[arg(value_parser = clap_id_validator)]

@@ -42,18 +42,34 @@ pub(super) fn check_dependency_reasons(stages: &[StageDefinition]) -> Vec<String
                         .get(dep)
                         .is_none_or(|s| s.trim().is_empty())
                 {
-                    let b = &stage.id;
-                    let a = dep;
-                    warnings.push(format!("Stage '{b}': depends on stage '{a}', which itself depends on an implementation stage, so this edge makes the plan deeper than two levels, and dependency_why has no reason for it. State what '{b}' needs from the finished work of '{a}' (behaviour its tests call, or output its text quotes) in dependency_why: {{ {a}: \"<one sentence>\" }}, or move the shared file or type into the first stage and drop the dependency."));
+                    warnings.push(missing_reason(&stage.id, dep));
                 }
             }
         }
         for key in stage.dependency_why.keys() {
             if !stage.dependencies.contains(key) {
-                let b = &stage.id;
-                warnings.push(format!("Stage '{b}': dependency_why names '{key}', which is not a dependency of '{b}'; remove the entry or add the dependency."));
+                warnings.push(stray_reason(&stage.id, key));
             }
         }
     }
     warnings
+}
+
+/// Stage `b` states no reason for its edge to stage `a`.
+fn missing_reason(b: &str, a: &str) -> String {
+    format!(
+        "Stage '{b}': depends on stage '{a}', which itself depends on an implementation stage, \
+         so this edge makes the plan deeper than two levels, and dependency_why has no reason \
+         for it. State what '{b}' needs from the finished work of '{a}' (behaviour its tests \
+         call, or output its text quotes) in dependency_why: {{ {a}: \"<one sentence>\" }}, or \
+         move the shared file or type into the first stage and drop the dependency."
+    )
+}
+
+/// Stage `b` gives a reason for `key`, which it does not depend on.
+fn stray_reason(b: &str, key: &str) -> String {
+    format!(
+        "Stage '{b}': dependency_why names '{key}', which is not a dependency of '{b}'; remove \
+         the entry or add the dependency."
+    )
 }

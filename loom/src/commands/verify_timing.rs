@@ -38,7 +38,8 @@ const SELECTION_PASSED: &str =
 
 const IV_FULL_PASSED: &str = "Next: the full gate passed on this tree. Run \
      loom check <stage> --static, then loom stage commit and loom stage complete, which \
-     verifies every criterion; its pass cache answers an unchanged tree.";
+     runs every criterion once more on the committed tree unless a run that executed every \
+     criterion already passed on that exact commit and tree.";
 
 /// The stage kinds the timing rules cover.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -163,25 +164,19 @@ fn failed_step(
             indices.clone_from(selected);
         }
     }
-    let mut commands = Vec::new();
-    if !indices.is_empty() {
-        let flags: String = indices
-            .iter()
-            .map(|index| format!(" --criterion {index}"))
-            .collect();
-        commands.push(format!("loom check {stage_id}{flags}"));
-    }
-    if failed().any(|outcome| outcome.label.starts_with("contract")) {
-        commands.push(format!("loom check {stage_id} --contracts"));
-    }
+    let rerun =
+        !indices.is_empty() || failed().any(|outcome| outcome.label.starts_with("contract"));
     let head = "Next: give every failed criterion and every review finding to ONE fix worker.";
-    if commands.is_empty() {
+    if !rerun {
         return format!(
             "{head} Then continue to the re-review: loom stage complete re-runs the \
              goal-backward checks."
         );
     }
-    format!("{head} After it returns, run: {}", commands.join("; "))
+    format!(
+        "{head} After it returns the daemon starts the gate again and only the failed checks \
+         run; read it with: loom check {stage_id}"
+    )
 }
 
 #[cfg(test)]

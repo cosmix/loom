@@ -77,7 +77,7 @@ fn shared_text(shared: &[String]) -> String {
     let shown = shared
         .iter()
         .take(SHARED_SHOWN)
-        .cloned()
+        .map(|entry| single_line(entry))
         .collect::<Vec<_>>()
         .join(", ");
     match shared.len().saturating_sub(SHARED_SHOWN) {

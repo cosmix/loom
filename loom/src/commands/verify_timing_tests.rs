@@ -334,7 +334,7 @@ fn completion_is_described_as_verifying_every_criterion() {
 }
 
 #[test]
-fn a_failed_check_names_the_failed_criteria_for_one_fix_worker() {
+fn a_failed_check_reads_the_gate_for_one_fix_worker() {
     let outcomes = [
         outcome("acceptance-0", true),
         outcome("acceptance-3", false),
@@ -346,29 +346,26 @@ fn a_failed_check_names_the_failed_criteria_for_one_fix_worker() {
         let line = step(&selection, JobState::Failed, &outcomes).unwrap();
         assert!(line.contains("to ONE fix worker"), "{line}");
         assert!(
-            line.ends_with("run: loom check s1 --criterion 3 --criterion 5"),
+            line.ends_with("only the failed checks run; read it with: loom check s1"),
             "{line}"
         );
     }
 }
 
 #[test]
-fn a_failed_selection_without_outcomes_rechecks_the_selection() {
+fn a_failed_selection_without_outcomes_reads_the_gate() {
     let line = step(&CheckSelection::Criteria(vec![1, 2]), JobState::Failed, &[]).unwrap();
 
-    assert!(
-        line.ends_with("loom check s1 --criterion 1 --criterion 2"),
-        "{line}"
-    );
+    assert!(line.ends_with("read it with: loom check s1"), "{line}");
 }
 
 #[test]
-fn a_failed_contract_names_the_contracts_check() {
+fn a_failed_contract_reads_the_gate() {
     let outcomes = [outcome("acceptance-0", true), outcome("contract:c1", false)];
 
     let line = step(&CheckSelection::All, JobState::Failed, &outcomes).unwrap();
 
-    assert!(line.ends_with("run: loom check s1 --contracts"), "{line}");
+    assert!(line.ends_with("read it with: loom check s1"), "{line}");
 }
 
 #[test]
