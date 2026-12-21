@@ -19,15 +19,24 @@ use super::{normalize, resolve_adapter};
 use crate::fs::safe_read::read_bounded;
 use crate::models::stage::{Stage, StageType};
 use crate::plan::schema::ContractSpec;
-use crate::testrun::{classify, registry, RunOutcome, RunOutput, TestRunnerAdapter};
+use crate::testrun::{registry, RunOutput, TestRunnerAdapter};
+#[path = "completion_judge.rs"]
+mod judgement;
+use judgement::judge;
+#[path = "failure_output.rs"]
+mod failure_output;
+use failure_output::failure_excerpt;
 #[path = "completion_report.rs"]
 mod report;
-pub use report::{guidance, ContractCheck, ContractVerdict};
+pub use report::{
+    guidance, is_contract_label, output_span, without_output, ContractCheck, ContractVerdict,
+    OUTPUT_LABEL,
+};
 
 use super::trial::TrialFile;
 use crate::verify::criteria::{
     confined_stage_cache, plan_confinement, plan_local_binding, resolve_confinement, CachePolicy,
-    CachedRun, CriteriaConfig, CriteriaProbe, ProbeRun, ProbeRunner,
+    CriteriaConfig, CriteriaProbe, ProbeRun, ProbeRunner,
 };
 use crate::verify::environment::environment_marker;
 
@@ -125,13 +134,13 @@ fn findings_with(
         // fill what the plan left open.
         let effective = store::effective_contract(&record, contract);
         let recorded = store::recorded_cwd(&record, contract);
-        let (failures, marker) = run_contract(&effective, recorded, &place, runner, &mut rejected)?;
-        let id = contract.id.clone();
-        contracts.push(ContractVerdict {
-            id,
-            failures,
-            marker,
-        });
+        contracts.push(run_contract(
+            &effective,
+            recorded,
+            &place,
+            runner,
+            &mut rejected,
+        )?);
     }
     Ok(ContractCheck { drift, contracts })
 }
@@ -173,7 +182,7 @@ fn run_contract(
     place: &Place<'_>,
     runner: &dyn ProbeRunner,
     rejected: &mut FailedBuilds<()>,
-) -> Result<(Vec<String>, Option<&'static str>)> {
+) -> Result<ContractVerdict> {
     let adapter = resolve_adapter(contract, place.acceptance_dir);
     let resolved = match resolve_run(
         contract,
@@ -185,7 +194,7 @@ fn run_contract(
         Ok(resolved) => resolved,
         Err(error) => {
             let failure = format!("contract '{}' cannot be run: {error:#}", contract.id);
-            return Ok((vec![failure], None));
+            return Ok(verdict(&contract.id, vec![failure], None, None));
         }
     };
     let mut failures = collection_problems(contract, place, &resolved.cwd)?;
@@ -195,7 +204,7 @@ fn run_contract(
             "contract '{}' was not run: the build it shares with contract '{first}' failed",
             contract.id
         ));
-        return Ok((failures, None));
+        return Ok(verdict(&contract.id, failures, None, None));
     }
     let run = runner
         .run(&resolved.command, &resolved.dir)
@@ -206,13 +215,29 @@ fn run_contract(
         }
     }
     let Some(failure) = judge(contract, adapter, &resolved.command, &run) else {
-        return Ok((failures, None));
+        return Ok(verdict(&contract.id, failures, None, None));
     };
     failures.push(match run.bind_note() {
         Some(note) => format!("{failure}; {note}"),
         None => failure,
     });
-    Ok((failures, environment_marker(&run.stdout, &run.stderr)))
+    let output = failure_excerpt(adapter, &run);
+    let marker = environment_marker(&run.stdout, &run.stderr);
+    Ok(verdict(&contract.id, failures, marker, output))
+}
+
+fn verdict(
+    id: &str,
+    failures: Vec<String>,
+    marker: Option<&'static str>,
+    output: Option<String>,
+) -> ContractVerdict {
+    ContractVerdict {
+        id: id.to_owned(),
+        failures,
+        marker,
+        output,
+    }
 }
 
 /// Whether `run` ended with the compiler rejecting the code. A cached run is a
@@ -281,87 +306,6 @@ fn collection_problems(
         .collect())
 }
 
-/// Why `run` does not count as a pass, if it does not.
-fn judge(
-    contract: &ContractSpec,
-    adapter: Option<&dyn TestRunnerAdapter>,
-    command: &str,
-    run: &ProbeRun,
-) -> Option<String> {
-    let id = &contract.id;
-    if run.timed_out {
-        return Some(format!("contract '{id}' timed out running `{command}`"));
-    }
-    if !run.output_complete {
-        return Some(format!(
-            "contract '{id}' output capture was incomplete: `{command}`"
-        ));
-    }
-    if let Some(cached) = &run.cached {
-        return judge_cached(contract, adapter, command, run.exit_code, cached);
-    }
-    let output = RunOutput {
-        stdout: &run.stdout,
-        stderr: &run.stderr,
-        exit_code: run.exit_code,
-    };
-    let outcome = adapter.map(|adapter| classify(&adapter.parse(&output), run.exit_code));
-    match outcome {
-        Some(RunOutcome::Passed) => None,
-        Some(RunOutcome::Failed) => Some(format!("contract '{id}' fails: `{command}`")),
-        Some(RunOutcome::BuildFailed) => {
-            Some(format!("contract '{id}' does not build: `{command}`"))
-        }
-        Some(RunOutcome::NotSelected) => Some(format!(
-            "contract '{id}': contract test not selected; `{command}` ran no test named '{}'",
-            contract.test.as_deref().unwrap_or_default()
-        )),
-        Some(RunOutcome::Unparsed) | None => judge_exit_code(id, adapter, command, run.exit_code),
-    }
-}
-
-/// A certified cache hit already proved the exit code and, under the
-/// zero-test guard, the count of tests run. Its output is a tail that may hold
-/// only the trailing `running 0 tests` blocks of other test binaries, so the
-/// recorded count decides instead of a re-parse.
-fn judge_cached(
-    contract: &ContractSpec,
-    adapter: Option<&dyn TestRunnerAdapter>,
-    command: &str,
-    exit_code: Option<i32>,
-    cached: &CachedRun,
-) -> Option<String> {
-    let id = &contract.id;
-    match cached.tests_executed {
-        Some(0) => Some(format!(
-            "contract '{id}': contract test not selected; `{command}` ran no test named '{}'",
-            contract.test.as_deref().unwrap_or_default()
-        )),
-        Some(_) if exit_code == Some(0) => None,
-        _ => judge_exit_code(id, adapter, command, exit_code),
-    }
-}
-
-/// No readable test counts: the exit code decides, and a pass says so.
-fn judge_exit_code(
-    id: &str,
-    adapter: Option<&dyn TestRunnerAdapter>,
-    command: &str,
-    exit_code: Option<i32>,
-) -> Option<String> {
-    let runner = adapter.map_or("no test-runner adapter", |adapter| adapter.name());
-    if exit_code == Some(0) {
-        eprintln!(
-            "warning: contract '{id}' passed on its exit code alone ({runner} output not parsed)"
-        );
-        return None;
-    }
-    let exit = exit_code.map_or_else(|| "a signal".to_string(), |code| format!("exit {code}"));
-    Some(format!(
-        "contract '{id}' ended with {exit} ({runner} output not parsed): `{command}`"
-    ))
-}
-
 #[cfg(test)]
 #[path = "completion_tests.rs"]
 mod tests;
@@ -381,3 +325,10 @@ mod share_tests;
 #[cfg(test)]
 #[path = "completion_bind_refusal_tests.rs"]
 mod bind_refusal_tests;
+
+#[cfg(test)]
+mod failure_output_contract_tests;
+
+#[cfg(test)]
+#[path = "completion_output_tests.rs"]
+mod output_tests;

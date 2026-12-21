@@ -9,12 +9,9 @@ use anyhow::Result;
 use chrono::Utc;
 
 use super::digest;
-use super::excerpt::{
-    read_head_and_tail, EXCERPT_HEAD_BYTES, EXCERPT_TAIL_BYTES, REPORT_EXCERPT_BUDGET_BYTES,
-};
+use super::excerpt::REPORT_EXCERPT_BUDGET_BYTES;
 use super::run_fingerprint::failing_fingerprint;
 use super::store::{job_dir, job_ids, load_job_record, read_progress, unfinished_logs};
-use super::store_fs::{open_root, refuse_unsafe};
 use super::wait::{PendingSince, WaitOutcome, WaitSite};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::fs::stage_store::load_stage;
@@ -23,10 +20,12 @@ use crate::utils::format_elapsed;
 use crate::verify::completion::guidance::failure_guidance;
 use crate::verify::contracts::completion::guidance;
 use crate::verify::contracts::store::trial_filing_line;
-use crate::verify::criteria::output::summary_head;
+
+mod causes;
+mod failure;
+use failure::write_failure;
 
 const SHORT_HEAD: usize = 12;
-const EXCERPT_BYTES: usize = EXCERPT_HEAD_BYTES + EXCERPT_TAIL_BYTES;
 
 /// The line a passing trial ends with.
 const TRIAL_PASSED: &str = "Trial passed: file the dispute with the same --replacement values.";
@@ -192,10 +191,7 @@ fn finished_text(
     };
     let dir = job_dir(site.work_dir, site.stage_id, &record.id)?;
     let mut text = format!("{}\n", site_heading(site, word, head));
-    let mut remaining = REPORT_EXCERPT_BUDGET_BYTES;
-    for outcome in outcomes.iter().filter(|outcome| !outcome.passed) {
-        write_failure(&mut text, site.work_dir, &dir, outcome, &mut remaining);
-    }
+    write_failures(&mut text, site, &dir, &outcomes);
     write_marks(&mut text, &outcomes);
     let error = result.and_then(|result| result.error.as_deref());
     if let Some(error) = error {
@@ -210,10 +206,7 @@ fn finished_text(
         let _ = writeln!(text, "Run the same command again to request a new run.");
     }
     if record.state == JobState::Failed {
-        write_failure_guidance(&mut text, site, &outcomes);
-        if let Some(line) = run_limit(site, record, &outcomes, error) {
-            let _ = writeln!(text, "{line}");
-        }
+        write_failed_tail(&mut text, site, record, &outcomes, error);
     }
     if let (true, Some(replacements)) = (word == "passed", site.contracts) {
         if !replacements.is_empty() {
@@ -223,6 +216,34 @@ fn finished_text(
         }
     }
     Ok(text)
+}
+
+/// Prints every failed outcome, sharing one excerpt budget across them.
+fn write_failures(
+    text: &mut String,
+    site: &WaitSite<'_>,
+    dir: &Path,
+    outcomes: &[CriterionOutcome],
+) {
+    let mut remaining = REPORT_EXCERPT_BUDGET_BYTES;
+    for outcome in outcomes.iter().filter(|outcome| !outcome.passed) {
+        let stage_outcome = (site.stage_id, outcome);
+        write_failure(text, site.work_dir, dir, stage_outcome, &mut remaining);
+    }
+}
+
+fn write_failed_tail(
+    text: &mut String,
+    site: &WaitSite<'_>,
+    record: &JobRecord,
+    outcomes: &[CriterionOutcome],
+    error: Option<&str>,
+) {
+    write_failure_guidance(text, site, outcomes);
+    if let Some(line) = run_limit(site, record, outcomes, error) {
+        let _ = writeln!(text, "{line}");
+    }
+    text.push_str(&causes::recorded_causes(site.work_dir, outcomes));
 }
 
 fn write_failure_guidance(text: &mut String, site: &WaitSite<'_>, outcomes: &[CriterionOutcome]) {
@@ -292,70 +313,6 @@ fn write_marks(text: &mut String, outcomes: &[CriterionOutcome]) {
     }
 }
 
-fn write_failure(
-    text: &mut String,
-    work_dir: &Path,
-    dir: &Path,
-    outcome: &CriterionOutcome,
-    remaining: &mut usize,
-) {
-    let summary = outcome.summary.trim_end();
-    let Some(log) = &outcome.log else {
-        let _ = writeln!(text, "{summary}");
-        return;
-    };
-    let path = absolute(dir, log);
-    let path_display = path.display();
-    if !outcome.label.starts_with("acceptance-") {
-        let _ = writeln!(text, "{summary}\nfull log: {path_display}");
-        return;
-    }
-    let first = summary.lines().next().unwrap_or_default();
-    if *remaining == 0 {
-        let _ = writeln!(text, "{first}\n    full log: {path_display}");
-        return;
-    }
-    let Some((excerpt, len)) = acceptance_excerpt(work_dir, dir, log) else {
-        let _ = writeln!(text, "{summary}\n    full log: {path_display}");
-        return;
-    };
-    // The omission marker is not log content: charging it would leave room for
-    // two full excerpts in a budget sized for three.
-    let bytes = excerpt.len().min(EXCERPT_BYTES);
-    if bytes > *remaining {
-        let _ = writeln!(text, "{first}\n    full log: {path_display}");
-        return;
-    }
-    *remaining -= bytes;
-    let _ = writeln!(text, "{}", summary_head(summary));
-    write_output(text, &path, &excerpt, len);
-}
-
-fn write_output(text: &mut String, path: &Path, excerpt: &str, len: u64) {
-    let path = path.display();
-    if len > EXCERPT_BYTES as u64 {
-        let _ = writeln!(
-            text,
-            "    output (first {EXCERPT_HEAD_BYTES} and last {EXCERPT_TAIL_BYTES} of \
-             {len} bytes; full log: {path}):"
-        );
-    } else {
-        let _ = writeln!(text, "    output (full log: {path}):");
-    }
-    for line in excerpt.lines() {
-        let _ = writeln!(text, "    {line}");
-    }
-}
-
-fn acceptance_excerpt(work_dir: &Path, dir: &Path, log: &str) -> Option<(String, u64)> {
-    let index = log.strip_prefix("acceptance-")?.strip_suffix(".log")?;
-    index.parse::<usize>().ok()?;
-    let path = dir.join(log);
-    let relative = path.strip_prefix(work_dir).ok()?;
-    refuse_unsafe(&open_root(work_dir).ok()?, relative).ok()?;
-    read_head_and_tail(&path, EXCERPT_HEAD_BYTES, EXCERPT_TAIL_BYTES).ok()
-}
-
 fn absolute(dir: &Path, name: &str) -> PathBuf {
     std::path::absolute(dir.join(name)).unwrap_or_else(|_| dir.join(name))
 }
@@ -390,3 +347,6 @@ fn write_unfinished(text: &mut String, logs: &[PathBuf], state: &str) {
         let _ = writeln!(text, "{label} {state}; log so far: {}", log.display());
     }
 }
+
+#[cfg(test)]
+mod causes_contract_tests;

@@ -1,6 +1,7 @@
 //! The two halves of one retrieval: [`capture`] reads the catalog, both
-//! freshness layers and the resolved graph once; [`retrieve_with`] ranks and
-//! packs one query against that capture.
+//! freshness layers and (when the query reads the source channel) the resolved
+//! graph once; [`retrieve_with`] ranks and packs one query against that
+//! capture.
 //!
 //! [`super::retrieve_for_stage`] runs them back to back. A caller that scores
 //! many queries over one corpus (`loom knowledge eval`) captures once, so every
@@ -13,7 +14,7 @@ use super::{ResolvedRoots, StageQuery};
 use crate::context::config::RetrievalConfig;
 use crate::context::fuse::fuse;
 use crate::context::pack::pack;
-use crate::context::schema::ContextPack;
+use crate::context::schema::{Channel, ContextPack};
 use crate::context::store::StoreState;
 use crate::fs::knowledge::catalog::Catalog;
 use anyhow::Result;
@@ -45,12 +46,16 @@ pub(crate) fn capture(query: &StageQuery) -> Result<Captured> {
     let roots = resolve_roots_optional(&query.work_dir_hint)?;
     let config = RetrievalConfig::load(&roots.main_project_root);
     let (catalog, mut state) = resolve_catalog(&roots.store, roots.knowledge_root.as_deref())?;
-    let graph_load = graph::load_resolved_graph(
-        &query.work_dir_hint,
-        &roots.store,
-        &state.semantic.revision,
-        &query.overlay,
-    );
+    let graph_load = if query.scope.contains(&Channel::Source) {
+        graph::load_resolved_graph(
+            &query.work_dir_hint,
+            &roots.store,
+            &state.semantic.revision,
+            &query.overlay,
+        )
+    } else {
+        GraphLoad::empty()
+    };
     graph_load.apply_freshness(&mut state);
     Ok(Captured {
         roots,
@@ -94,4 +99,37 @@ pub(crate) fn retrieve_with(
         windows::attach_windows(&mut retrieved, graph, project_root, query.surface);
     }
     Ok(retrieved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn knowledge_project() -> TempDir {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join(".loom").join("work")).unwrap();
+        let knowledge = root.join("doc/loom/knowledge");
+        fs::create_dir_all(&knowledge).unwrap();
+        fs::write(
+            knowledge.join("architecture.md"),
+            "# Architecture\n\n## Overview\n\nThe orchestrator polls stage files.\n",
+        )
+        .unwrap();
+        temp
+    }
+
+    #[test]
+    fn a_query_without_the_source_channel_loads_no_graph() {
+        let temp = knowledge_project();
+        let mut query = StageQuery::new(temp.path().join(".loom/work"), "orchestrator");
+        query.scope = vec![Channel::Knowledge];
+
+        let captured = capture(&query).unwrap();
+
+        assert!(captured.graph_load.graph.is_none());
+        assert!(captured.graph_load.served_revision.is_none());
+    }
 }
