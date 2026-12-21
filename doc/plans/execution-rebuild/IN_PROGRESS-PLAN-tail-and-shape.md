@@ -411,1838 +411,2554 @@ Reviewers run in parallel: concurrency (the autorun tick against session request
 ```yaml
 loom:
   version: 2
-  ratchet_files:
-    - loom/maintainability-baseline.txt
-    - doc/loom/knowledge/check-baseline.txt
-  provision:
-    - working_dir: "web"
-      command: "test ! -e .npmrc && test ! -L .npmrc && bun install --frozen-lockfile --ignore-scripts --backend=copyfile --config=/dev/null"
+  auto_merge: null
   sandbox:
     enabled: true
     auto_allow: true
+    allow_unsandboxed_escape: false
+    excluded_commands: []
     filesystem:
       deny_read:
-        ["~/.ssh/**", "~/.aws/**", "~/.config/gcloud/**", "~/.gnupg/**"]
+      - ~/.ssh/**
+      - ~/.aws/**
+      - ~/.config/gcloud/**
+      - ~/.gnupg/**
+      deny_write:
+      - ../../**
+      allow_write: []
     network:
       allowed_domains:
-        [
-          "crates.io",
-          "index.crates.io",
-          "static.crates.io",
-          "registry.npmjs.org",
-        ]
+      - crates.io
+      - index.crates.io
+      - static.crates.io
+      - registry.npmjs.org
+      additional_domains: []
       allow_local_binding: false
       allow_unix_sockets: []
+      allow_all_unix_sockets: false
+      web_tools: []
+    linux:
+      enable_weaker_nested: false
+    command_confinement: confined
+  ratchet_files:
+  - loom/maintainability-baseline.txt
+  - doc/loom/knowledge/check-baseline.txt
+  provision:
+  - working_dir: web
+    command: >-
+      test ! -e .npmrc && test ! -L .npmrc && bun install --frozen-lockfile
+      --ignore-scripts --backend=copyfile --config=/dev/null
   stages:
-    - id: dispute-fast-path
-      name: "Disputes: one filing, one wait, a kept session, a fast judge for setup repairs"
-      summary: "A contract dispute adds every contract a replaced file holds, the verdict wait covers a filing on its way and a held completion, the session that waits is kept until the daemon's completion decides the stage, and a contract repair that keeps every assertion is judged on the fast adjudicator slot."
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "agy", "claude"]
-      working_dir: "."
-      dependencies: []
-      description: |
-        BASE. This stage builds on commits 13fb62bf6 and 8da9396e8, which are in the history
-        of the target branch: contracts_held_by, undisputed_refusal and trial_filing_line in
-        record_view.rs (re-exported from store.rs), the client precheck check_names_every_contract,
-        the admission call to undisputed_refusal, and the refused-filing report latest_refused.
+  - id: dispute-fast-path
+    name: "Disputes: one filing, one wait, a kept session, a fast judge for setup repairs"
+    description: |
+      BASE. This stage builds on commits 13fb62bf6 and 8da9396e8, which are in the history
+      of the target branch: contracts_held_by, undisputed_refusal and trial_filing_line in
+      record_view.rs (re-exported from store.rs), the client precheck check_names_every_contract,
+      the admission call to undisputed_refusal, and the refused-filing report latest_refused.
 
-        Shorten the dispute round trip and keep the session that waits. Read the plan's
-        section for this stage and doc/plans/briefs/tail-and-shape/common.md (decisions A1 to
-        A4) before starting.
-        Use parallel subagents and skills to maximize performance.
-        Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
+      Shorten the dispute round trip and keep the session that waits. Read the plan's
+      section for this stage and doc/plans/briefs/tail-and-shape/common.md (decisions A1 to
+      A4) before starting.
+      Use parallel subagents and skills to maximize performance.
+      Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
 
-        WHAT CHANGES
-        - A1: loom stage dispute-contract adds to its --contract set every current contract
-          a --replacement file holds (freeze record file map plus the stage's contracts,
-          the map stage_service/dispute_admission.rs reads), prints the set and the files
-          to stderr, and drops the client precheck that refused such a filing. --contract
-          becomes optional when at least one --replacement is given (cli/types_stage_disputes.rs:
-          required_unless_present = "replacement"); with none named the command files the
-          expanded set, and refuses before sending when that set is empty. Admission is
-          unchanged. A ticket-size refusal and a replacement-inside-the-worktree refusal end
-          with the complete corrected command line.
-        - A2: two commands stay: the filing, then loom stage verdict <stage> --wait 540. A
-          relayed filing is recorded in $LOOM_SCRATCH_DIR/verdict-wait-round.json; the wait
-          waits for a recorded filing in flight, reports a refused one with its reason and its
-          command as the last line, and never prints resumed while a filing is in flight. The
-          printed next step after a relayed filing drops the loom request status step. The
-          Stop hook (loom hook idle-stop) refuses a turn end while the stage names the session
-          and is NeedsAdjudication, or is Executing with a recorded filing in flight, naming
-          the wait command; never while a wait holds the verdict-wait lease, only while the
-          session's child processes are quiet, once per heartbeat, at most 20 times per session.
-        - A3: a verdict that lets the daemon complete the stage keeps the waiting session:
-          the stage stays NeedsAdjudication naming it while the completion runs; the sweep
-          keeps it while it holds the lease or its heartbeat is younger than
-          MAX_VERDICT_WAIT_SECS + 120 s, and retires it after a confirmed kill otherwise; a
-          passed completion completes the stage and the completion handler ends the session,
-          tracked by the daemon or not; a failed or unstartable completion resumes it with
-          the failures in its feedback (for an unstartable one, the reason; for a
-          cancelled or interrupted one, one line naming that cause and telling the
-          session to run loom stage complete again) and a fresh heartbeat; a fresh session starts only when the stage names none. Escalation and
-          an operator hold retire the session as at the stage base.
-        - A4: a dispute-contract filing whose every replacement has a language profile,
-          names the frozen sha256 it was filed against, and loses no assertion statement
-          (verify::integrity::lost_statements empty) is judged on AdjudicationSlot::AssertionEdit
-          with a one-question briefing. Every other filing keeps the stage base's slot and briefing.
-          The trial receipt stays required.
+      WHAT CHANGES
+      - A1: loom stage dispute-contract adds to its --contract set every current contract
+        a --replacement file holds (freeze record file map plus the stage's contracts,
+        the map stage_service/dispute_admission.rs reads), prints the set and the files
+        to stderr, and drops the client precheck that refused such a filing. --contract
+        becomes optional when at least one --replacement is given (cli/types_stage_disputes.rs:
+        required_unless_present = "replacement"); with none named the command files the
+        expanded set, and refuses before sending when that set is empty. Admission is
+        unchanged. A ticket-size refusal and a replacement-inside-the-worktree refusal end
+        with the complete corrected command line.
+      - A2: two commands stay: the filing, then loom stage verdict <stage> --wait 540. A
+        relayed filing is recorded in $LOOM_SCRATCH_DIR/verdict-wait-round.json; the wait
+        waits for a recorded filing in flight, reports a refused one with its reason and its
+        command as the last line, and never prints resumed while a filing is in flight. The
+        printed next step after a relayed filing drops the loom request status step. The
+        Stop hook (loom hook idle-stop) refuses a turn end while the stage names the session
+        and is NeedsAdjudication, or is Executing with a recorded filing in flight, naming
+        the wait command; never while a wait holds the verdict-wait lease, only while the
+        session's child processes are quiet, once per heartbeat, at most 20 times per session.
+      - A3: a verdict that lets the daemon complete the stage keeps the waiting session:
+        the stage stays NeedsAdjudication naming it while the completion runs; the sweep
+        keeps it while it holds the lease or its heartbeat is younger than
+        MAX_VERDICT_WAIT_SECS + 120 s, and retires it after a confirmed kill otherwise; a
+        passed completion completes the stage and the completion handler ends the session,
+        tracked by the daemon or not; a failed or unstartable completion resumes it with
+        the failures in its feedback (for an unstartable one, the reason; for a
+        cancelled or interrupted one, one line naming that cause and telling the
+        session to run loom stage complete again) and a fresh heartbeat; a fresh session starts only when the stage names none. Escalation and
+        an operator hold retire the session as at the stage base.
+      - A4: a dispute-contract filing whose every replacement has a language profile,
+        names the frozen sha256 it was filed against, and loses no assertion statement
+        (verify::integrity::lost_statements empty) is judged on AdjudicationSlot::AssertionEdit
+        with a one-question briefing. Every other filing keeps the stage base's slot and briefing.
+        The trial receipt stays required.
 
-        PUBLIC SURFACE (the contract session writes against these; all crate-internal):
-        - crate::verify::contracts::store::expand_contract_ids(record: Option<&FreezeRecord>,
-          contracts: &[ContractSpec], named: &[String], files: &[&str]) -> Vec<String>,
-          pub(crate), re-exported from the private module record_view. Returns named in its
-          order, then every other contract of the stage's current contracts list whose file
-          (store::contract_files: the record's file for the id, else the spec's normalized
-          file) is one of files, in contract id order, each once. A contract the freeze record
-          holds but the stage no longer lists is never added. FreezeRecord { version,
-          stage_id, session_id, frozen_at, base, files: Vec<FrozenFile { path, sha256 }>,
-          contracts: Vec<FrozenContract> } and FrozenContract { id, adapter, outcome,
-          exit_code, file, cwd, test } are pub in verify/contracts/store.rs;
-          record_view_tests.rs shows how a test builds them.
-        - In module commands::stage (a test module declared there reaches these as
-          super::verdict_wait::...): record_filing(scratch_dir: &Path, stage_id: &str,
-          session_id: &str, request_id: &str, command_line: &str) -> anyhow::Result<()>;
-          run_wait(request: &WaitRequest<'_>, now: &mut dyn FnMut() -> Instant,
-          sleep: &mut dyn FnMut(Duration)) -> Result<WaitOutcome>; WaitRequest { work_dir,
-          scratch_dir, stage_id, session_id, timeout }; WaitOutcome::{Resumed, Pending, Busy,
-          Retired, Refused}(String). A recorded filing whose request status
-          (crate::fs::inbox::request_status) is RelayedAwaitingDaemon or Applying is in flight;
-          while one is, run_wait returns Pending at its deadline, never Refused and never
-          Resumed. A recorded filing the ledger shows Refused (crate::fs::inbox::append_ledger
-          with LedgerRecord { id, kind, state, outcome: Some(LedgerOutcome::Refused), reason,
-          at }) on an Executing stage with no open dispute gives Refused whose text holds the
-          reason and whose last line is the recorded command line exactly; a later call no
-          longer names it. Inbox entries are written with crate::fs::inbox::write_entry;
-          commands/stage/verdict_wait_contract_tests.rs shows the stage, session and scratch
-          fixture.
-        - crate::orchestrator::adjudication::slot::slot_for(work_dir: &Path,
-          request: &DisputeRequest) -> AdjudicationSlot, pub(crate) module slot. AssertionEdit
-          exactly when the request is DisputeKind::Contract with at least one replacement and,
-          for every replacement: crate::testrun::languages::for_path(file) is Some, the freeze
-          record (crate::verify::contracts::store::load_freeze) holds that exact path, its
-          sha256 equals the replacement's base_sha256 (None never matches), and
-          lost_statements(file, frozen copy, replacement) is empty; otherwise
-          request.kind.adjudication_slot(). A freeze is written with
-          crate::verify::contracts::store::write_freeze(work_dir, &record, &[(path, bytes)]).
-        - crate::orchestrator::adjudication::prompt::build(plan_path: &Path, stage: &Stage,
-          dispute: &DisputeRequest, work_dir: &Path) -> Prompt { instructions, evidence }.
-          For a request slot_for maps to AssertionEdit, instructions contain the heading
-          "## The question" and not "## Step 1 — Run and compare the contracts"; for any
-          other contract dispute the reverse.
-        - crate::orchestrator::adjudication::hand_back_held_stage(work_dir: &Path, stage_id: &str,
-          failures: &[String]) -> anyhow::Result<bool>, unchanged signature. On a verdict-held
-          stage (NeedsAdjudication, every dispute applied, and either no session or a newest
-          dispute settled by a verdict) that names a session and is not operator-held, it
-          resumes that session (Executing, same session), appends the
-          failures to the feedback and refreshes the stage heartbeat for that session,
-          returning true; a sessionless held stage goes to Queued as at the stage base; an operator-held
-          stage naming a session is left unchanged (false).
-        - Orchestrator::apply_pending_verdicts() keeps a session that holds the verdict-wait
-          lease through a verdict that holds the stage: afterwards the session's process is
-          alive and the stage names it (NeedsAdjudication while a completion runs, Executing
-          once a failed or unstartable completion resumed it).
-        - crate::commands::hook::idle_stop::block_line(work_dir: &Path, stage_id: &str,
-          session_id: &str, scratch: &Path, background_tasks: u32) -> Option<String>,
-          pub(crate). For a stage in NeedsAdjudication naming the session (a Stage session
-          record, a heartbeat naming it, no verdict-wait lease held, no active subagent) it
-          returns {"decision":"block","reason":...} whose reason holds
-          "loom stage verdict <stage> --wait 540", once per heartbeat; a second call with the
-          same heartbeat returns None. commands/hook/idle_stop_tests.rs shows the StopFixture.
-        - crate::commands::stage::has_filing_in_flight(work_dir: &Path, scratch_dir: &Path,
-          stage_id: &str, session_id: &str) -> bool, read-only.
+      PUBLIC SURFACE (the contract session writes against these; all crate-internal):
+      - crate::verify::contracts::store::expand_contract_ids(record: Option<&FreezeRecord>,
+        contracts: &[ContractSpec], named: &[String], files: &[&str]) -> Vec<String>,
+        pub(crate), re-exported from the private module record_view. Returns named in its
+        order, then every other contract of the stage's current contracts list whose file
+        (store::contract_files: the record's file for the id, else the spec's normalized
+        file) is one of files, in contract id order, each once. A contract the freeze record
+        holds but the stage no longer lists is never added. FreezeRecord { version,
+        stage_id, session_id, frozen_at, base, files: Vec<FrozenFile { path, sha256 }>,
+        contracts: Vec<FrozenContract> } and FrozenContract { id, adapter, outcome,
+        exit_code, file, cwd, test } are pub in verify/contracts/store.rs;
+        record_view_tests.rs shows how a test builds them.
+      - In module commands::stage (a test module declared there reaches these as
+        super::verdict_wait::...): record_filing(scratch_dir: &Path, stage_id: &str,
+        session_id: &str, request_id: &str, command_line: &str) -> anyhow::Result<()>;
+        run_wait(request: &WaitRequest<'_>, now: &mut dyn FnMut() -> Instant,
+        sleep: &mut dyn FnMut(Duration)) -> Result<WaitOutcome>; WaitRequest { work_dir,
+        scratch_dir, stage_id, session_id, timeout }; WaitOutcome::{Resumed, Pending, Busy,
+        Retired, Refused}(String). A recorded filing whose request status
+        (crate::fs::inbox::request_status) is RelayedAwaitingDaemon or Applying is in flight;
+        while one is, run_wait returns Pending at its deadline, never Refused and never
+        Resumed. A recorded filing the ledger shows Refused (crate::fs::inbox::append_ledger
+        with LedgerRecord { id, kind, state, outcome: Some(LedgerOutcome::Refused), reason,
+        at }) on an Executing stage with no open dispute gives Refused whose text holds the
+        reason and whose last line is the recorded command line exactly; a later call no
+        longer names it. Inbox entries are written with crate::fs::inbox::write_entry;
+        commands/stage/verdict_wait_contract_tests.rs shows the stage, session and scratch
+        fixture.
+      - crate::orchestrator::adjudication::slot::slot_for(work_dir: &Path,
+        request: &DisputeRequest) -> AdjudicationSlot, pub(crate) module slot. AssertionEdit
+        exactly when the request is DisputeKind::Contract with at least one replacement and,
+        for every replacement: crate::testrun::languages::for_path(file) is Some, the freeze
+        record (crate::verify::contracts::store::load_freeze) holds that exact path, its
+        sha256 equals the replacement's base_sha256 (None never matches), and
+        lost_statements(file, frozen copy, replacement) is empty; otherwise
+        request.kind.adjudication_slot(). A freeze is written with
+        crate::verify::contracts::store::write_freeze(work_dir, &record, &[(path, bytes)]).
+      - crate::orchestrator::adjudication::prompt::build(plan_path: &Path, stage: &Stage,
+        dispute: &DisputeRequest, work_dir: &Path) -> Prompt { instructions, evidence }.
+        For a request slot_for maps to AssertionEdit, instructions contain the heading
+        "## The question" and not "## Step 1 — Run and compare the contracts"; for any
+        other contract dispute the reverse.
+      - crate::orchestrator::adjudication::hand_back_held_stage(work_dir: &Path, stage_id: &str,
+        failures: &[String]) -> anyhow::Result<bool>, unchanged signature. On a verdict-held
+        stage (NeedsAdjudication, every dispute applied, and either no session or a newest
+        dispute settled by a verdict) that names a session and is not operator-held, it
+        resumes that session (Executing, same session), appends the
+        failures to the feedback and refreshes the stage heartbeat for that session,
+        returning true; a sessionless held stage goes to Queued as at the stage base; an operator-held
+        stage naming a session is left unchanged (false).
+      - Orchestrator::apply_pending_verdicts() keeps a session that holds the verdict-wait
+        lease through a verdict that holds the stage: afterwards the session's process is
+        alive and the stage names it (NeedsAdjudication while a completion runs, Executing
+        once a failed or unstartable completion resumed it).
+      - crate::commands::hook::idle_stop::block_line(work_dir: &Path, stage_id: &str,
+        session_id: &str, scratch: &Path, background_tasks: u32) -> Option<String>,
+        pub(crate). For a stage in NeedsAdjudication naming the session (a Stage session
+        record, a heartbeat naming it, no verdict-wait lease held, no active subagent) it
+        returns {"decision":"block","reason":...} whose reason holds
+        "loom stage verdict <stage> --wait 540", once per heartbeat; a second call with the
+        same heartbeat returns None. commands/hook/idle_stop_tests.rs shows the StopFixture.
+      - crate::commands::stage::has_filing_in_flight(work_dir: &Path, scratch_dir: &Path,
+        stage_id: &str, session_id: &str) -> bool, read-only.
 
-        WORKERS: the table below and the briefs are authoritative. Seven workers: about 215 minutes of
-        work does not fit six workers of at most about 30 minutes each, and the pieces that merge
-        cheaply (w1, w2, w7) already did. No worker is estimated above about 32 minutes. Territories
-        are disjoint; workers never spawn subagents; the frozen contract files are read-only for
-        every worker.
+      WORKERS: the table below and the briefs are authoritative. Seven workers: about 215 minutes of
+      work does not fit six workers of at most about 30 minutes each, and the pieces that merge
+      cheaply (w1, w2, w7) already did. No worker is estimated above about 32 minutes. Territories
+      are disjoint; workers never spawn subagents; the frozen contract files are read-only for
+      every worker.
 
-        FOUNDATION (you, before any spawn): in loom/src/commands/stage/verdict_wait.rs add "mod
-        disputes;", "mod filings;", "mod held;", "mod refusals;" and "#[cfg(test)] mod
-        filings_tests;"; create verdict_wait/disputes.rs, filings.rs, held.rs, refusals.rs and
-        filings_tests.rs, each holding one //! doc line. Run cargo check --manifest-path
-        loom/Cargo.toml --lib --profile test. The re-exports of record_filing and
-        has_filing_in_flight are w3's, added once w1 has written both.
+      FOUNDATION (you, before any spawn): in loom/src/commands/stage/verdict_wait.rs add "mod
+      disputes;", "mod filings;", "mod held;", "mod refusals;" and "#[cfg(test)] mod
+      filings_tests;"; create verdict_wait/disputes.rs, filings.rs, held.rs, refusals.rs and
+      filings_tests.rs, each holding one //! doc line. Run cargo check --manifest-path
+      loom/Cargo.toml --lib --profile test. The re-exports of record_filing and
+      has_filing_in_flight are w3's, added once w1 has written both.
 
-        SPAWN: start all seven as native units in one message with loom subagents start --provider
-        codex|agy --model <id> --effort <e>, each with its brief's absolute path in this worktree:
-        w1-client-records and w4-fast-slot as codex units (gpt-6.1-terra, effort high);
-        w5-held-state and w6-held-sweep as codex units (gpt-6.2-sol, effort high); w2-filing-stop as
-        an agy unit (gemini-helium, effort high); w3-verdict-wait and w7-held-edges as agy units
-        (gemini-4-neon, effort medium). No count bounds a stage's running native units, so all seven
-        run together; wait with one background loom subagents watch.
+      SPAWN: start all seven as native units in one message with loom subagents start --provider
+      codex|agy --model <id> --effort <e>, each with its brief's absolute path in this worktree:
+      w1-client-records and w4-fast-slot as codex units (gpt-6.1-terra, effort high);
+      w5-held-state and w6-held-sweep as codex units (gpt-6.2-sol, effort high); w2-filing-stop as
+      an agy unit (gemini-helium, effort high); w3-verdict-wait and w7-held-edges as agy units
+      (gemini-4-neon, effort medium). No count bounds a stage's running native units, so all seven
+      run together; wait with one background loom subagents watch.
 
-        INTER-WORKER ITEMS (each is written first by its owner; the others compile against the
-        signature until it exists):
-        - w1, verdict_wait/filings.rs: record_filing and has_filing_in_flight (signatures under
-          PUBLIC SURFACE); pub(super) check_filings(request: &WaitRequest<'_>, round: &mut Round,
-          stage: &Stage) -> Result<FilingCheck> with FilingCheck { in_flight: Vec<String>,
-          refused: Vec<RecordedRefusal> }; verdict_wait/refusals.rs: pub(super) refused_filings(
-          stage_id: &str, refused: &[RecordedRefusal]) -> String and pub(super) refusal_section(
-          refused: &[RecordedRefusal]) -> String.
-        - w3 re-exports record_filing (pub(super) in verdict_wait.rs) and has_filing_in_flight
-          (pub(crate), also in commands/stage/mod.rs); w2 calls both through those paths.
-        - w7, verdict_wait/held.rs: pub(super) completion_pending(work_dir: &Path, stage_id: &str,
-          secs: u64) -> String; w3 calls it from at_deadline.
-        - w5, orchestrator: is_verdict_held (name and signature unchanged, formula changed) and
-          pub(in crate::orchestrator::core) kept_session_waits(&self, stage: &Stage, now:
-          DateTime<Utc>) -> bool in verdict_resume.rs; w6 and w7 build on them.
-        If w2 returns without its two calls or w3 without its re-exports, add them after w1 and w3
-        return (three lines in dispute_transport.rs::send_via_relay; one line in
-        idle_stop_dispute.rs::awaiting; two lines in verdict_wait.rs and one in
-        commands/stage/mod.rs). The test profile compiles only once w1 expand_contract_ids and
-        record_filing, w3 its re-export of record_filing in verdict_wait.rs, w2 a pub(crate)
-        block_line and w4 slot_for exist; each brief tells its worker
-        to check with cargo check --lib until then. After a unit returns, check git status --short
-        for edits outside its files; after w1 returns, also run cargo test --manifest-path
-        loom/Cargo.toml --lib verify::contracts::record_view, --lib commands::stage::dispute_kinds, --lib
-        commands::stage::verdict_wait::filings and --lib cli::types_stage_disputes; a failure in code a
-        codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
-        A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
-        case the unit hands off partial work and the main agent starts the remainder as a new unit
-        on the same lane against the partial tree (one concern per unit).
+      INTER-WORKER ITEMS (each is written first by its owner; the others compile against the
+      signature until it exists):
+      - w1, verdict_wait/filings.rs: record_filing and has_filing_in_flight (signatures under
+        PUBLIC SURFACE); pub(super) check_filings(request: &WaitRequest<'_>, round: &mut Round,
+        stage: &Stage) -> Result<FilingCheck> with FilingCheck { in_flight: Vec<String>,
+        refused: Vec<RecordedRefusal> }; verdict_wait/refusals.rs: pub(super) refused_filings(
+        stage_id: &str, refused: &[RecordedRefusal]) -> String and pub(super) refusal_section(
+        refused: &[RecordedRefusal]) -> String.
+      - w3 re-exports record_filing (pub(super) in verdict_wait.rs) and has_filing_in_flight
+        (pub(crate), also in commands/stage/mod.rs); w2 calls both through those paths.
+      - w7, verdict_wait/held.rs: pub(super) completion_pending(work_dir: &Path, stage_id: &str,
+        secs: u64) -> String; w3 calls it from at_deadline.
+      - w5, orchestrator: is_verdict_held (name and signature unchanged, formula changed) and
+        pub(in crate::orchestrator::core) kept_session_waits(&self, stage: &Stage, now:
+        DateTime<Utc>) -> bool in verdict_resume.rs; w6 and w7 build on them.
+      If w2 returns without its two calls or w3 without its re-exports, add them after w1 and w3
+      return (three lines in dispute_transport.rs::send_via_relay; one line in
+      idle_stop_dispute.rs::awaiting; two lines in verdict_wait.rs and one in
+      commands/stage/mod.rs). The test profile compiles only once w1 expand_contract_ids and
+      record_filing, w3 its re-export of record_filing in verdict_wait.rs, w2 a pub(crate)
+      block_line and w4 slot_for exist; each brief tells its worker
+      to check with cargo check --lib until then. After a unit returns, check git status --short
+      for edits outside its files; after w1 returns, also run cargo test --manifest-path
+      loom/Cargo.toml --lib verify::contracts::record_view, --lib commands::stage::dispute_kinds, --lib
+      commands::stage::verdict_wait::filings and --lib cli::types_stage_disputes; a failure in code a
+      codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
+      A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
+      case the unit hands off partial work and the main agent starts the remainder as a new unit
+      on the same lane against the partial tree (one concern per unit).
 
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | w1-client-records | A1 and the record side of A2: add every contract a replaced file holds, print the set, corrected command lines, `--contract` optional with a replacement; the round file's record of filings, `record_filing`, `has_filing_in_flight`, `check_filings` and the refusal texts | codex terra | loom/src/verify/contracts/record_view.rs, loom/src/verify/contracts/record_view_tests.rs, loom/src/verify/contracts/store.rs, loom/src/commands/stage/dispute_kinds.rs, loom/src/commands/stage/dispute_replacement_tests.rs, loom/src/cli/types_stage_disputes.rs, loom/src/cli/types_stage_disputes_tests.rs, loom/src/commands/stage/verdict_wait/round.rs, loom/src/commands/stage/verdict_wait/filings.rs, loom/src/commands/stage/verdict_wait/refusals.rs, loom/src/commands/stage/verdict_wait/filings_tests.rs | `expand_contract_ids`, `record_filing` and `has_filing_in_flight` signatures pinned in the brief and the stage description; written first | doc/plans/briefs/tail-and-shape/dispute-fast-path/w1-client-records.md |
-        | w2-filing-stop | A2: record each relayed filing, one-command next step, transport extraction; the Stop hook refuses a turn end while the session waits for a filing, a verdict or a held completion | agy helium | loom/src/commands/stage/dispute_transport.rs, loom/src/commands/stage/dispute_wording.rs, loom/src/commands/stage/dispute_next_step.rs, loom/src/commands/stage/dispute_next_step_tests.rs, loom/src/commands/stage/dispute_criteria_tests.rs, loom/src/commands/hook/idle_stop.rs, loom/src/commands/hook/idle_stop_dispute.rs, loom/src/commands/hook/idle_stop_dispute_tests.rs | calls `record_filing` and `has_filing_in_flight` from w1 (w3 re-exports them); `block_line` made `pub(crate)` first, for the frozen contract; the dispute branch lives in `dispute::dispute_block` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w2-filing-stop.md |
-        | w3-verdict-wait | A2 and A3 wait side: the wait covers a recorded filing in flight, reports a refused one with its command, keeps waiting through a held completion, re-exports `record_filing` and `has_filing_in_flight` | agy neon (why: the wait's resume, refuse and hold order against relayed filings and a held completion is a stateful protocol whose fixture tests must be run and iterated to converge) | loom/src/commands/stage/verdict_wait.rs, loom/src/commands/stage/verdict_wait/disputes.rs, loom/src/commands/stage/verdict_wait/tests.rs, loom/src/commands/stage/mod.rs | calls `check_filings` and the refusal texts from w1 and `held::completion_pending` from w7, all pinned | doc/plans/briefs/tail-and-shape/dispute-fast-path/w3-verdict-wait.md |
-        | w4-fast-slot | A4: slot predicate, fast briefing, golden pin, the two adjudication_edit help strings | codex terra | loom/src/orchestrator/adjudication/slot.rs, loom/src/orchestrator/adjudication/slot_tests.rs, loom/src/orchestrator/adjudication/mod.rs, loom/src/orchestrator/adjudication/session.rs, loom/src/orchestrator/adjudication/record.rs, loom/src/orchestrator/adjudication/prompt/contract.rs, loom/src/orchestrator/adjudication/prompt/contract_fast.rs, loom/src/orchestrator/adjudication/prompt/contract_fast_tests.rs, loom/src/user_config/keys_models.rs, web/src/api/fixtures/config.json | `slot_for` (written first) and the fast briefing text pinned in the brief | doc/plans/briefs/tail-and-shape/dispute-fast-path/w4-fast-slot.md |
-        | w5-held-state | A3 state side: the hold predicate may name a session, a hand-back resumes the named session with a fresh heartbeat, `kept_session_waits`, the settle at a hold | codex sol (why: the invariant that a stage is never Executing with nobody working and never gets a fresh session beside a live one crosses the hold predicate, the resume path and the heartbeat, and its races are reached only through stand-in processes) | loom/src/orchestrator/adjudication/requeue.rs, loom/src/orchestrator/adjudication/verdict_hold_tests.rs, loom/src/orchestrator/core/verdict_apply.rs, loom/src/orchestrator/core/verdict_resume.rs, loom/src/orchestrator/monitor/heartbeat.rs | `is_verdict_held` (written first), `hand_back_held_stage` (signature unchanged) and `kept_session_waits` (`pub(in crate::orchestrator::core)`) pinned in the brief; adds no re-export to `adjudication/mod.rs` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w5-held-state.md |
-        | w6-held-sweep | A3 sweep side: the sweep keeps a session that still waits and retires one that stopped, an unstartable completion resumes the session, the pinned retirement test becomes the keep test | codex sol (why: the keep-or-retire decision of the sweep races a verdict-wait call, a daemon restart and a session that died; the same cross-module invariant, proven only through stand-in processes) | loom/src/orchestrator/core/verdict_completion.rs, loom/src/orchestrator/core/verdict_completion/tests.rs, loom/src/orchestrator/core/verdict_resume_tests.rs, loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs | calls `is_verdict_held`, `hand_back_held_stage` and `kept_session_waits` from w5; the test `the_sweep_retires_a_kept_session_that_died` is pinned by name | doc/plans/briefs/tail-and-shape/dispute-fast-path/w6-held-sweep.md |
-        | w7-held-edges | A3 edges: a passed completion completes a held stage that names a session and ends a kept session the daemon does not track, the stopped-run feedback line, the texts A3 makes false, the wait's held-completion text, the `resumed` paragraph | agy neon (why: the tests of the passed-completion kill and the stopped-run feedback build a daemon fixture around a stand-in process and a recorded dispute, a setup the brief points to but cannot spell out and that converges only by running it) | loom/src/models/stage/verdict_completion.rs, loom/src/host_verify/verdict_complete.rs, loom/src/host_verify/verdict_complete_tests.rs, loom/src/host_verify/verdict_reuse.rs, loom/src/host_verify/apply.rs, loom/src/orchestrator/adjudication/feedback.rs, loom/src/orchestrator/adjudication/feedback/completion.rs, loom/src/orchestrator/core/completion_handler.rs, loom/src/orchestrator/core/completion_retire_tests.rs, loom/src/commands/stage/verdict_wait/held.rs, loom/src/commands/stage/verdict_wait/report.rs | `held::completion_pending` pinned and written first; its tests stand on w5's `is_verdict_held` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w7-held-edges.md |
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | --- | --- | --- | --- | --- | --- |
+      | w1-client-records | A1 and the record side of A2: add every contract a replaced file holds, print the set, corrected command lines, `--contract` optional with a replacement; the round file's record of filings, `record_filing`, `has_filing_in_flight`, `check_filings` and the refusal texts | codex terra | loom/src/verify/contracts/record_view.rs, loom/src/verify/contracts/record_view_tests.rs, loom/src/verify/contracts/store.rs, loom/src/commands/stage/dispute_kinds.rs, loom/src/commands/stage/dispute_replacement_tests.rs, loom/src/cli/types_stage_disputes.rs, loom/src/cli/types_stage_disputes_tests.rs, loom/src/commands/stage/verdict_wait/round.rs, loom/src/commands/stage/verdict_wait/filings.rs, loom/src/commands/stage/verdict_wait/refusals.rs, loom/src/commands/stage/verdict_wait/filings_tests.rs | `expand_contract_ids`, `record_filing` and `has_filing_in_flight` signatures pinned in the brief and the stage description; written first | doc/plans/briefs/tail-and-shape/dispute-fast-path/w1-client-records.md |
+      | w2-filing-stop | A2: record each relayed filing, one-command next step, transport extraction; the Stop hook refuses a turn end while the session waits for a filing, a verdict or a held completion | agy helium | loom/src/commands/stage/dispute_transport.rs, loom/src/commands/stage/dispute_wording.rs, loom/src/commands/stage/dispute_next_step.rs, loom/src/commands/stage/dispute_next_step_tests.rs, loom/src/commands/stage/dispute_criteria_tests.rs, loom/src/commands/hook/idle_stop.rs, loom/src/commands/hook/idle_stop_dispute.rs, loom/src/commands/hook/idle_stop_dispute_tests.rs | calls `record_filing` and `has_filing_in_flight` from w1 (w3 re-exports them); `block_line` made `pub(crate)` first, for the frozen contract; the dispute branch lives in `dispute::dispute_block` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w2-filing-stop.md |
+      | w3-verdict-wait | A2 and A3 wait side: the wait covers a recorded filing in flight, reports a refused one with its command, keeps waiting through a held completion, re-exports `record_filing` and `has_filing_in_flight` | agy neon (why: the wait's resume, refuse and hold order against relayed filings and a held completion is a stateful protocol whose fixture tests must be run and iterated to converge) | loom/src/commands/stage/verdict_wait.rs, loom/src/commands/stage/verdict_wait/disputes.rs, loom/src/commands/stage/verdict_wait/tests.rs, loom/src/commands/stage/mod.rs | calls `check_filings` and the refusal texts from w1 and `held::completion_pending` from w7, all pinned | doc/plans/briefs/tail-and-shape/dispute-fast-path/w3-verdict-wait.md |
+      | w4-fast-slot | A4: slot predicate, fast briefing, golden pin, the two adjudication_edit help strings | codex terra | loom/src/orchestrator/adjudication/slot.rs, loom/src/orchestrator/adjudication/slot_tests.rs, loom/src/orchestrator/adjudication/mod.rs, loom/src/orchestrator/adjudication/session.rs, loom/src/orchestrator/adjudication/record.rs, loom/src/orchestrator/adjudication/prompt/contract.rs, loom/src/orchestrator/adjudication/prompt/contract_fast.rs, loom/src/orchestrator/adjudication/prompt/contract_fast_tests.rs, loom/src/user_config/keys_models.rs, web/src/api/fixtures/config.json | `slot_for` (written first) and the fast briefing text pinned in the brief | doc/plans/briefs/tail-and-shape/dispute-fast-path/w4-fast-slot.md |
+      | w5-held-state | A3 state side: the hold predicate may name a session, a hand-back resumes the named session with a fresh heartbeat, `kept_session_waits`, the settle at a hold | codex sol (why: the invariant that a stage is never Executing with nobody working and never gets a fresh session beside a live one crosses the hold predicate, the resume path and the heartbeat, and its races are reached only through stand-in processes) | loom/src/orchestrator/adjudication/requeue.rs, loom/src/orchestrator/adjudication/verdict_hold_tests.rs, loom/src/orchestrator/core/verdict_apply.rs, loom/src/orchestrator/core/verdict_resume.rs, loom/src/orchestrator/monitor/heartbeat.rs | `is_verdict_held` (written first), `hand_back_held_stage` (signature unchanged) and `kept_session_waits` (`pub(in crate::orchestrator::core)`) pinned in the brief; adds no re-export to `adjudication/mod.rs` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w5-held-state.md |
+      | w6-held-sweep | A3 sweep side: the sweep keeps a session that still waits and retires one that stopped, an unstartable completion resumes the session, the pinned retirement test becomes the keep test | codex sol (why: the keep-or-retire decision of the sweep races a verdict-wait call, a daemon restart and a session that died; the same cross-module invariant, proven only through stand-in processes) | loom/src/orchestrator/core/verdict_completion.rs, loom/src/orchestrator/core/verdict_completion/tests.rs, loom/src/orchestrator/core/verdict_resume_tests.rs, loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs | calls `is_verdict_held`, `hand_back_held_stage` and `kept_session_waits` from w5; the test `the_sweep_retires_a_kept_session_that_died` is pinned by name | doc/plans/briefs/tail-and-shape/dispute-fast-path/w6-held-sweep.md |
+      | w7-held-edges | A3 edges: a passed completion completes a held stage that names a session and ends a kept session the daemon does not track, the stopped-run feedback line, the texts A3 makes false, the wait's held-completion text, the `resumed` paragraph | agy neon (why: the tests of the passed-completion kill and the stopped-run feedback build a daemon fixture around a stand-in process and a recorded dispute, a setup the brief points to but cannot spell out and that converges only by running it) | loom/src/models/stage/verdict_completion.rs, loom/src/host_verify/verdict_complete.rs, loom/src/host_verify/verdict_complete_tests.rs, loom/src/host_verify/verdict_reuse.rs, loom/src/host_verify/apply.rs, loom/src/orchestrator/adjudication/feedback.rs, loom/src/orchestrator/adjudication/feedback/completion.rs, loom/src/orchestrator/core/completion_handler.rs, loom/src/orchestrator/core/completion_retire_tests.rs, loom/src/commands/stage/verdict_wait/held.rs, loom/src/commands/stage/verdict_wait/report.rs | `held::completion_pending` pinned and written first; its tests stand on w5's `is_verdict_held` | doc/plans/briefs/tail-and-shape/dispute-fast-path/w7-held-edges.md |
 
-        INVARIANTS: loom stage verdict --wait prints resumed only when the stage is Executing
-        and names this session, every dispute of its round has an applied verdict, and no
-        filing it recorded is in flight; it never refuses with no open dispute while a
-        recorded filing is in flight; a recorded filing is reported refused at most once;
-        the wait never holds past MAX_VERDICT_WAIT_SECS; a held stage naming this session is
-        reported pending, never retired; a contract filing the client sends leaves out no
-        current contract a replaced file holds whenever the freeze record is readable, and
-        never adds one the stage no longer lists; the adjudication slot and the briefing of
-        one dispute come from one predicate over the same request and freeze record; a
-        verdict that holds the stage never retires a session that holds the verdict-wait
-        lease; a NeedsAdjudication stage with every dispute applied names a session only
-        while that session holds the lease or its heartbeat is younger than
-        MAX_VERDICT_WAIT_SECS + 120 s, give or take one sweep tick, and only a confirmed
-        kill releases it; a passed held completion ends the session the stage names, tracked
-        or not; a failed or
-        unstartable held completion resumes the session the stage names and queues a fresh
-        session only when it names none; a stage in Executing always names a live session or
-        is queued for one, or the crash path and the coherence pass recover it; a verdict is
-        applied exactly once; a retired session is never resumed; an operator-held stage is
-        never resumed; the Stop hook never blocks while a verdict wait holds the lease, and
-        blocks at most once per heartbeat. Paste this line into the logic prober's and
-        every reviewer's prompt.
+      INVARIANTS: loom stage verdict --wait prints resumed only when the stage is Executing
+      and names this session, every dispute of its round has an applied verdict, and no
+      filing it recorded is in flight; it never refuses with no open dispute while a
+      recorded filing is in flight; a recorded filing is reported refused at most once;
+      the wait never holds past MAX_VERDICT_WAIT_SECS; a held stage naming this session is
+      reported pending, never retired; a contract filing the client sends leaves out no
+      current contract a replaced file holds whenever the freeze record is readable, and
+      never adds one the stage no longer lists; the adjudication slot and the briefing of
+      one dispute come from one predicate over the same request and freeze record; a
+      verdict that holds the stage never retires a session that holds the verdict-wait
+      lease; a NeedsAdjudication stage with every dispute applied names a session only
+      while that session holds the lease or its heartbeat is younger than
+      MAX_VERDICT_WAIT_SECS + 120 s, give or take one sweep tick, and only a confirmed
+      kill releases it; a passed held completion ends the session the stage names, tracked
+      or not; a failed or
+      unstartable held completion resumes the session the stage names and queues a fresh
+      session only when it names none; a stage in Executing always names a live session or
+      is queued for one, or the crash path and the coherence pass recover it; a verdict is
+      applied exactly once; a retired session is never resumed; an operator-held stage is
+      never resumed; the Stop hook never blocks while a verdict wait holds the lease, and
+      blocks at most once per heartbeat. Paste this line into the logic prober's and
+      every reviewer's prompt.
 
-        INTEGRITY: expected events. TI-edit on loom/src/commands/stage/dispute_replacement_tests.rs
-        (the two tests pinning the client precheck refusal become tests of the expansion).
-        TI-edit on loom/src/commands/stage/dispute_next_step_tests.rs (the relayed next step
-        no longer orders loom request status before the wait). Possible TI-edit on
-        loom/src/commands/stage/dispute_criteria_tests.rs (one assertion that the relayed stderr
-        names loom request status, edited only if the relay notice alone no longer carries it). TI-edit on
-        loom/src/commands/stage/verdict_wait/tests.rs (held_completion_reports_retired becomes
-        a_held_completion_keeps_the_session_waiting; possibly also an assertion quoting a
-        refused-filing text that changes). TI-edit on
-        loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs
-        (a_held_verdict_retires_the_kept_session becomes
-        a_held_verdict_keeps_the_waiting_session). TI-edit on
-        loom/src/models/stage/verdict_completion.rs (the inline test
-        verdict_completion_refuses_a_stage_naming_a_session becomes a test that a held stage
-        naming its waiting session completes). TI-edit on
-        loom/src/orchestrator/adjudication/feedback.rs (the inline test
-        completion_failures_follow_the_verdict_notice: the completion section no longer says
-        "without a session"). Paste this line into every reviewer prompt.
+      INTEGRITY: expected events. TI-edit on loom/src/commands/stage/dispute_replacement_tests.rs
+      (the two tests pinning the client precheck refusal become tests of the expansion).
+      TI-edit on loom/src/commands/stage/dispute_next_step_tests.rs (the relayed next step
+      no longer orders loom request status before the wait). Possible TI-edit on
+      loom/src/commands/stage/dispute_criteria_tests.rs (one assertion that the relayed stderr
+      names loom request status, edited only if the relay notice alone no longer carries it). TI-edit on
+      loom/src/commands/stage/verdict_wait/tests.rs (held_completion_reports_retired becomes
+      a_held_completion_keeps_the_session_waiting; possibly also an assertion quoting a
+      refused-filing text that changes). TI-edit on
+      loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs
+      (a_held_verdict_retires_the_kept_session becomes
+      a_held_verdict_keeps_the_waiting_session). TI-edit on
+      loom/src/models/stage/verdict_completion.rs (the inline test
+      verdict_completion_refuses_a_stage_naming_a_session becomes a test that a held stage
+      naming its waiting session completes). TI-edit on
+      loom/src/orchestrator/adjudication/feedback.rs (the inline test
+      completion_failures_follow_the_verdict_notice: the completion section no longer says
+      "without a session"). Paste this line into every reviewer prompt.
 
-        GATE: run loom check dispute-fast-path once beside the final review round; fix
-        failures and re-check with --criterion <n>.
+      GATE: run loom check dispute-fast-path once beside the final review round; fix
+      failures and re-check with --criterion <n>.
 
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
-        subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code
-        auto-memory. Record one stale-knowledge memory for each knowledge section the plan
-        prose lists under "Stale knowledge for knowledge-distill".
-      files:
-        - "loom/src/verify/contracts/record_view.rs"
-        - "loom/src/verify/contracts/record_view_tests.rs"
-        - "loom/src/verify/contracts/store.rs"
-        - "loom/src/verify/contracts/mod.rs"
-        - "loom/src/verify/contracts/dispute_expand_contract_tests.rs"
-        - "loom/src/commands/stage/mod.rs"
-        - "loom/src/commands/stage/dispute_kinds.rs"
-        - "loom/src/commands/stage/dispute_replacement_tests.rs"
-        - "loom/src/cli/types_stage_disputes.rs"
-        - "loom/src/cli/types_stage_disputes_tests.rs"
-        - "loom/src/commands/stage/dispute_transport.rs"
-        - "loom/src/commands/stage/dispute_wording.rs"
-        - "loom/src/commands/stage/dispute_next_step.rs"
-        - "loom/src/commands/stage/dispute_next_step_tests.rs"
-        - "loom/src/commands/stage/dispute_criteria_tests.rs"
-        - "loom/src/commands/stage/verdict_wait.rs"
-        - "loom/src/commands/stage/verdict_wait/**"
-        - "loom/src/commands/stage/verdict_filing_contract_tests.rs"
-        - "loom/src/commands/hook/mod.rs"
-        - "loom/src/commands/hook/idle_stop.rs"
-        - "loom/src/commands/hook/idle_stop_dispute.rs"
-        - "loom/src/commands/hook/idle_stop_dispute_tests.rs"
-        - "loom/src/commands/hook/idle_stop_dispute_contract_tests.rs"
-        - "loom/src/orchestrator/adjudication/slot.rs"
-        - "loom/src/orchestrator/adjudication/slot_tests.rs"
-        - "loom/src/orchestrator/adjudication/slot_contract_tests.rs"
-        - "loom/src/orchestrator/adjudication/mod.rs"
-        - "loom/src/orchestrator/adjudication/session.rs"
-        - "loom/src/orchestrator/adjudication/record.rs"
-        - "loom/src/orchestrator/adjudication/requeue.rs"
-        - "loom/src/orchestrator/adjudication/verdict_hold_tests.rs"
-        - "loom/src/orchestrator/adjudication/prompt/contract.rs"
-        - "loom/src/orchestrator/adjudication/prompt/contract_fast.rs"
-        - "loom/src/orchestrator/adjudication/prompt/contract_fast_tests.rs"
-        - "loom/src/orchestrator/adjudication/feedback.rs"
-        - "loom/src/orchestrator/adjudication/feedback/completion.rs"
-        - "loom/src/orchestrator/monitor/heartbeat.rs"
-        - "loom/src/orchestrator/core/completion_handler.rs"
-        - "loom/src/orchestrator/core/completion_retire_tests.rs"
-        - "loom/src/orchestrator/core/event_handler.rs"
-        - "loom/src/orchestrator/core/verdict_apply.rs"
-        - "loom/src/orchestrator/core/verdict_resume.rs"
-        - "loom/src/orchestrator/core/verdict_resume_tests.rs"
-        - "loom/src/orchestrator/core/verdict_completion.rs"
-        - "loom/src/orchestrator/core/verdict_completion/tests.rs"
-        - "loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs"
-        - "loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs"
-        - "loom/src/models/stage/verdict_completion.rs"
-        - "loom/src/host_verify/verdict_complete.rs"
-        - "loom/src/host_verify/verdict_complete_tests.rs"
-        - "loom/src/host_verify/verdict_reuse.rs"
-        - "loom/src/host_verify/apply.rs"
-        - "loom/src/user_config/keys_models.rs"
-        - "web/src/api/fixtures/config.json"
-      artifacts:
-        - "loom/src/orchestrator/adjudication/slot.rs"
-        - "loom/src/orchestrator/adjudication/prompt/contract_fast.rs"
-        - "loom/src/commands/stage/verdict_wait/filings.rs"
-        - "loom/src/commands/stage/verdict_wait/refusals.rs"
-        - "loom/src/commands/stage/verdict_wait/held.rs"
-        - "loom/src/commands/stage/dispute_wording.rs"
-        - "loom/src/commands/hook/idle_stop_dispute.rs"
-      wiring:
-        - source: "loom/src/commands/stage/dispute_kinds.rs"
-          pattern: "expand_contract_ids("
-          literal: true
-          description: "the dispute-contract client expands its contract set before sending"
-        - source: "loom/src/commands/stage/dispute_transport.rs"
-          pattern: "record_filing("
-          literal: true
-          description: "a relayed filing is recorded for the verdict wait"
-        - source: "loom/src/orchestrator/adjudication/session.rs"
-          pattern: "slot_for("
-          literal: true
-          description: "the judge's slot is chosen by the request-aware predicate"
-        - source: "loom/src/orchestrator/adjudication/prompt/contract.rs"
-          pattern: "fast::instructions("
-          literal: true
-          description: "the contract briefing routes an assertion-keeping filing to the one-question instructions"
-        - source: "loom/src/orchestrator/core/verdict_completion.rs"
-          pattern: "kept_session_waits("
-          literal: true
-          description: "the completion sweep keeps a held stage's session while it waits and retires it otherwise"
-        - source: "loom/src/orchestrator/adjudication/requeue.rs"
-          pattern: "resume_from_verdict("
-          literal: true
-          description: "a failed or unstartable held completion resumes the session the stage names"
-        - source: "loom/src/commands/hook/idle_stop.rs"
-          pattern: "dispute::dispute_block("
-          literal: true
-          description: "the Stop hook takes the dispute decision before the idle one"
-        - source: "loom/src/commands/hook/idle_stop_dispute.rs"
-          pattern: "decide_dispute("
-          literal: true
-          description: "the dispute branch applies the bounded dispute decision"
-        - source: "loom/src/orchestrator/adjudication/requeue.rs"
-          pattern: "refresh_for_resume("
-          literal: true
-          description: "a hand-back resume refreshes the resumed session's heartbeat"
-        - source: "loom/src/orchestrator/core/completion_handler.rs"
-          pattern: "load_session_exact("
-          literal: true
-          description: "a passed completion finds the session the stage names when the daemon tracks none"
-        - source: "loom/src/commands/hook/idle_stop_dispute.rs"
-          pattern: "has_filing_in_flight("
-          literal: true
-          description: "the Stop hook reads the wait's recorded filings"
-      contracts:
-        - id: expand-adds-every-contract-of-a-replaced-file
-          file: "loom/src/verify/contracts/dispute_expand_contract_tests.rs"
-          scenario: "a FreezeRecord whose files hold tests/a.rs (contracts a1 and a2) and tests/b.rs (b1), the stage listing a1, a2 and b1; expand_contract_ids with named [a2] and files [tests/a.rs]"
-          rejects: "an expansion that returns only the named ids, or one that adds the contracts of every frozen file (b1)"
-        - id: expand-skips-a-contract-an-amendment-deleted
-          file: "loom/src/verify/contracts/dispute_expand_contract_tests.rs"
-          scenario: "the freeze record holds a1 and a2 in tests/a.rs but the stage's contracts list only a1; expand_contract_ids with named [a1] and files [tests/a.rs] gives [a1]"
-          rejects: "an expansion that reads the freeze record's contract entries instead of the stage's current list and adds a2, which admission refuses as naming no frozen contract"
-        - id: wait-holds-for-a-filing-in-flight
-          file: "loom/src/commands/stage/verdict_filing_contract_tests.rs"
-          scenario: "an Executing stage naming session S with no dispute, a Stage session record for S with no worker started, and scratch_dir an existing directory; record_filing for request R; an inbox entry for R written with write_entry; run_wait with a clock that passes the deadline returns WaitOutcome::Pending, never Refused or Resumed"
-          rejects: "a wait that reads only the dispute directories and refuses with no open dispute, or prints resumed, because the stage is still Executing"
-        - id: refused-filing-ends-with-its-command
-          file: "loom/src/commands/stage/verdict_filing_contract_tests.rs"
-          scenario: "record_filing for request R with a command line holding a quoted reason; a ledger record for R of kind FileDispute with outcome Refused and reason frozen file changed, and no pending inbox entry of the session; Executing stage naming session S, a Stage session record for S with no worker started, scratch_dir an existing directory, no dispute; run_wait twice: the first returns WaitOutcome::Refused whose text holds the reason and ends with the recorded command line, the second no longer names the filing"
-          rejects: "a refusal that names the reason but leaves the agent to rebuild the command, or one that reports the same refused filing again on the second call"
-        - id: fast-slot-needs-every-assertion-kept
-          file: "loom/src/orchestrator/adjudication/slot_contract_tests.rs"
-          scenario: "a frozen Rust contract file with one assertion; a contract dispute whose replacement adds a setup line and keeps the assertion, base_sha256 set to the frozen sha256, gives AssertionEdit; the same dispute with the assertion changed to assert!(true) gives General"
-          rejects: "a slot_for that picks AssertionEdit for every contract dispute that carries a replacement"
-        - id: fast-slot-needs-a-profile-and-the-filed-freeze
-          file: "loom/src/orchestrator/adjudication/slot_contract_tests.rs"
-          scenario: "the kept-assertion dispute three ways: with the frozen and replaced file named tests/x_contract.txt, an extension with no language profile; with base_sha256 None; with base_sha256 the sha256 of other bytes. Each gives General"
-          rejects: "a predicate that relies on lost_statements alone, which is empty for an unknown extension, or one that compares the replacement with whatever frozen copy is current without checking the frozen file the filing was admitted against"
-        - id: fast-slot-and-briefing-agree
-          file: "loom/src/orchestrator/adjudication/slot_contract_tests.rs"
-          scenario: "prompt::build(plan_path, stage, dispute, work_dir) for the kept-assertion dispute and for the changed-assertion dispute over the same freeze record, with the stage, the plan path and the state root taken from one fixture whose work_dir holds that freeze record"
-          rejects: "routing the judge's model by the new slot while the briefing stays the general one, or the reverse"
-        - id: held-verdict-keeps-the-waiting-session
-          file: "loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs"
-          scenario: "test-stage in NeedsAdjudication naming a live stand-in stage session that holds the verdict-wait lease (built as event_handler/verdict_resume_contract_tests.rs builds disputing_stage, from the pub(super) fixtures of event_handler/tests.rs and governor_tests.rs, which this file reaches as super::tests and super::governor_tests); an accepted integrity dispute, the verdict that holds the stage for the daemon's completion; apply_pending_verdicts. The stand-in session is the stage's only agent besides the adjudicator, its record is a Running Stage session and the stage is not operator-held. The stand-in process is alive, the stage names its session, and its status is NeedsAdjudication or Executing (no loom stage complete run is on record, so the sweep cannot start a completion and resumes the session)"
-          rejects: "a hold that retires the waiting session (kills it and releases stage.session) before the daemon's completion has decided the stage, which the stage base's settle_kept_session does, or a sweep that then queues a fresh session while that session waits"
-        - id: failed-held-completion-resumes-the-waiting-session
-          file: "loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs"
-          scenario: "test-stage in NeedsAdjudication, not operator-held, naming session S, dispute 1 published and applied (applied.marker and its receipt); crate::orchestrator::adjudication::hand_back_held_stage(work_dir, test-stage, [criterion 1 failed]) returns true, the stage is Executing and names S, and its feedback lists criterion 1 failed"
-          rejects: "a failed held completion that re-queues the stage for a fresh session (Queued, stage.session released) while the session that waited is still named, as hand_back_held_stage does at the stage base"
-        - id: stop-hook-holds-a-session-with-an-open-dispute
-          file: "loom/src/commands/hook/idle_stop_dispute_contract_tests.rs"
-          scenario: "stage s1 in NeedsAdjudication naming session S, a Stage session record, one published dispute with no verdict, a heartbeat file naming stage s1 and session S, no verdict-wait lease held, no subagent, no current host job of the stage, and scratch an existing directory holding no marker file; crate::commands::hook::idle_stop::block_line(work_dir, s1, S, scratch, 0) returns a block whose reason holds loom stage verdict s1 --wait 540; a second call with the same heartbeat returns None"
-          rejects: "a Stop hook that lets a session with an open dispute end its turn because the stage is not Executing, as stop_role does at the stage base, or one that blocks again on every stop without a new heartbeat"
-      before_stage:
-        - command: "rg -qF 'fn undisputed_refusal' loom/src/verify/contracts/record_view.rs"
-          description: "the dispute fixes this stage builds on are committed at its base"
-      after_stage:
-        - command: "rg -qF 'expand_contract_ids(' loom/src/commands/stage/dispute_kinds.rs"
-          description: "the dispute-contract client expands its contract set"
-      acceptance:
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo build --manifest-path loom/Cargo.toml"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::stage::dispute"
-          timeout_secs: 1200
-          stdout_contains: ["a_filing_naming_one_contract_files_every_contract_of_the_replaced_file ... ok", "a_filing_without_contracts_files_every_contract_of_the_replaced_file ... ok", "a_ticket_size_refusal_ends_with_one_command_per_file ... ok", "a_relayed_filing_goes_straight_to_the_verdict_wait ... ok", "invoked_command_drops_the_binary_and_quotes_each_argument ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::stage::verdict"
-          timeout_secs: 1200
-          stdout_contains: ["a_recorded_filing_in_flight_is_waited_for ... ok", "a_refused_recording_ends_with_its_command ... ok", "has_filing_in_flight_reads_without_settling ... ok", "a_held_completion_keeps_the_session_waiting ... ok", "a_failed_held_completion_resumes_the_session ... ok", "a_refused_recording_leaves_the_round_with_its_reason ... ok", "the_pending_text_names_the_wait_command_and_says_the_session_is_kept ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::hook::idle_stop"
-          timeout_secs: 1200
-          stdout_contains: ["a_running_wait_is_never_blocked ... ok", "a_needs_adjudication_stage_blocks_once_per_heartbeat_up_to_the_cap ... ok", "each_limit_lets_the_session_stop ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::contracts::record_view"
-          timeout_secs: 1200
-          stdout_contains: ["expansion_adds_every_contract_the_replaced_file_holds ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::contracts::dispute_expand"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::adjudication::"
-          timeout_secs: 1800
-          stdout_contains: ["a_replacement_keeping_every_assertion_takes_the_edit_slot ... ok", "a_file_without_a_language_profile_keeps_the_general_slot ... ok", "the_fast_briefing_matches_the_expected_instructions ... ok", "hand_back_resumes_the_session_a_held_stage_names ... ok", "hand_back_leaves_an_operator_held_stage_with_a_session_alone ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::verdict"
-          timeout_secs: 1200
-          stdout_contains: ["the_sweep_retires_a_kept_session_that_died ... ok", "the_sweep_keeps_a_kept_session_between_wait_calls ... ok", "the_sweep_retires_a_kept_session_past_the_grace ... ok", "an_operator_hold_during_the_held_completion_retires_the_session ... ok", "an_unstartable_completion_resumes_the_waiting_session ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::event_handler::verdict"
-          timeout_secs: 1200
-          stdout_contains: ["a_held_verdict_keeps_the_waiting_session ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib models::stage::verdict"
-          timeout_secs: 1200
-          stdout_contains: ["verdict_completion_completes_a_held_stage_naming_its_waiting_session ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::verdict"
-          timeout_secs: 1200
-          stdout_contains: ["a_stopped_run_resumes_the_kept_session_with_one_line ... ok", "a_cancelled_run_goes_to_a_fresh_session_without_failures ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib cli::types_stage_disputes"
-          timeout_secs: 1200
-          stdout_contains: ["dispute_contract_parses_a_replacement_without_a_contract ... ok", "dispute_contract_without_a_contract_or_a_replacement_is_refused ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib cli::dispatch_stage"
-          timeout_secs: 1200
-          stdout_contains: ["each_replacement_flag_takes_exactly_one_value ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::status::web::config_api"
-          timeout_secs: 1200
-          stdout_contains: ["the_config_fixture_matches_a_real_payload ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::completion_handler"
-          timeout_secs: 1200
-          stdout_contains: ["a_completed_stage_kills_the_untracked_session_it_names ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --test idle_stop_writer_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test integration relay_dispute"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test adjudication_e2e"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-          timeout_secs: 1200
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
+      subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code
+      auto-memory. Record one stale-knowledge memory for each knowledge section the plan
+      prose lists under "Stale knowledge for knowledge-distill".
+    summary: >-
+      A contract dispute adds every contract a replaced file holds, the verdict wait
+      covers a filing on its way and a held completion, the session that waits is kept
+      until the daemon's completion decides the stage, and a contract repair that keeps
+      every assertion is judged on the fast adjudicator slot.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo build --manifest-path loom/Cargo.toml
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::stage::dispute
+      stdout_contains:
+      - a_filing_naming_one_contract_files_every_contract_of_the_replaced_file ... ok
+      - a_filing_without_contracts_files_every_contract_of_the_replaced_file ... ok
+      - a_ticket_size_refusal_ends_with_one_command_per_file ... ok
+      - a_relayed_filing_goes_straight_to_the_verdict_wait ... ok
+      - invoked_command_drops_the_binary_and_quotes_each_argument ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::stage::verdict
+      stdout_contains:
+      - a_recorded_filing_in_flight_is_waited_for ... ok
+      - a_refused_recording_ends_with_its_command ... ok
+      - has_filing_in_flight_reads_without_settling ... ok
+      - a_held_completion_keeps_the_session_waiting ... ok
+      - a_failed_held_completion_resumes_the_session ... ok
+      - a_refused_recording_leaves_the_round_with_its_reason ... ok
+      - the_pending_text_names_the_wait_command_and_says_the_session_is_kept ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::hook::idle_stop
+      stdout_contains:
+      - a_running_wait_is_never_blocked ... ok
+      - a_needs_adjudication_stage_blocks_once_per_heartbeat_up_to_the_cap ... ok
+      - each_limit_lets_the_session_stop ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib verify::contracts::record_view
+      stdout_contains:
+      - expansion_adds_every_contract_the_replaced_file_holds ... ok
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        verify::contracts::dispute_expand
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::adjudication::"
+      stdout_contains:
+      - a_replacement_keeping_every_assertion_takes_the_edit_slot ... ok
+      - a_file_without_a_language_profile_keeps_the_general_slot ... ok
+      - the_fast_briefing_matches_the_expected_instructions ... ok
+      - hand_back_resumes_the_session_a_held_stage_names ... ok
+      - hand_back_leaves_an_operator_held_stage_with_a_session_alone ... ok
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::verdict
+      stdout_contains:
+      - the_sweep_retires_a_kept_session_that_died ... ok
+      - the_sweep_keeps_a_kept_session_between_wait_calls ... ok
+      - the_sweep_retires_a_kept_session_past_the_grace ... ok
+      - an_operator_hold_during_the_held_completion_retires_the_session ... ok
+      - an_unstartable_completion_resumes_the_waiting_session ... ok
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        orchestrator::core::event_handler::verdict
+      stdout_contains:
+      - a_held_verdict_keeps_the_waiting_session ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib models::stage::verdict
+      stdout_contains:
+      - verdict_completion_completes_a_held_stage_naming_its_waiting_session ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::verdict
+      stdout_contains:
+      - a_stopped_run_resumes_the_kept_session_with_one_line ... ok
+      - a_cancelled_run_goes_to_a_fresh_session_without_failures ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib cli::types_stage::disputes
+      stdout_contains:
+      - dispute_contract_parses_a_replacement_without_a_contract ... ok
+      - dispute_contract_without_a_contract_or_a_replacement_is_refused ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib cli::dispatch_stage
+      stdout_contains:
+      - each_replacement_flag_takes_exactly_one_value ... ok
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        commands::status::web::config_api
+      stdout_contains:
+      - the_config_fixture_matches_a_real_payload ... ok
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        orchestrator::core::completion_handler
+      stdout_contains:
+      - a_completed_stage_kills_the_untracked_session_it_names ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test idle_stop_writer_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test integration relay_dispute
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test adjudication_e2e
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/verify/contracts/record_view.rs
+    - loom/src/verify/contracts/record_view_tests.rs
+    - loom/src/verify/contracts/store.rs
+    - loom/src/verify/contracts/mod.rs
+    - loom/src/verify/contracts/dispute_expand_contract_tests.rs
+    - loom/src/commands/stage/mod.rs
+    - loom/src/commands/stage/dispute_kinds.rs
+    - loom/src/commands/stage/dispute_replacement_tests.rs
+    - loom/src/cli/types_stage_disputes.rs
+    - loom/src/cli/types_stage_disputes_tests.rs
+    - loom/src/commands/stage/dispute_transport.rs
+    - loom/src/commands/stage/dispute_wording.rs
+    - loom/src/commands/stage/dispute_next_step.rs
+    - loom/src/commands/stage/dispute_next_step_tests.rs
+    - loom/src/commands/stage/dispute_criteria_tests.rs
+    - loom/src/commands/stage/verdict_wait.rs
+    - loom/src/commands/stage/verdict_wait/**
+    - loom/src/commands/stage/verdict_filing_contract_tests.rs
+    - loom/src/commands/hook/mod.rs
+    - loom/src/commands/hook/idle_stop.rs
+    - loom/src/commands/hook/idle_stop_dispute.rs
+    - loom/src/commands/hook/idle_stop_dispute_tests.rs
+    - loom/src/commands/hook/idle_stop_dispute_contract_tests.rs
+    - loom/src/orchestrator/adjudication/slot.rs
+    - loom/src/orchestrator/adjudication/slot_tests.rs
+    - loom/src/orchestrator/adjudication/slot_contract_tests.rs
+    - loom/src/orchestrator/adjudication/mod.rs
+    - loom/src/orchestrator/adjudication/session.rs
+    - loom/src/orchestrator/adjudication/record.rs
+    - loom/src/orchestrator/adjudication/requeue.rs
+    - loom/src/orchestrator/adjudication/verdict_hold_tests.rs
+    - loom/src/orchestrator/adjudication/prompt/contract.rs
+    - loom/src/orchestrator/adjudication/prompt/contract_fast.rs
+    - loom/src/orchestrator/adjudication/prompt/contract_fast_tests.rs
+    - loom/src/orchestrator/adjudication/feedback.rs
+    - loom/src/orchestrator/adjudication/feedback/completion.rs
+    - loom/src/orchestrator/monitor/heartbeat.rs
+    - loom/src/orchestrator/core/completion_handler.rs
+    - loom/src/orchestrator/core/completion_retire_tests.rs
+    - loom/src/orchestrator/core/event_handler.rs
+    - loom/src/orchestrator/core/verdict_apply.rs
+    - loom/src/orchestrator/core/verdict_resume.rs
+    - loom/src/orchestrator/core/verdict_resume_tests.rs
+    - loom/src/orchestrator/core/verdict_completion.rs
+    - loom/src/orchestrator/core/verdict_completion/tests.rs
+    - loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs
+    - loom/src/orchestrator/core/event_handler/verdict_resume_contract_tests.rs
+    - loom/src/models/stage/verdict_completion.rs
+    - loom/src/host_verify/verdict_complete.rs
+    - loom/src/host_verify/verdict_complete_tests.rs
+    - loom/src/host_verify/verdict_reuse.rs
+    - loom/src/host_verify/apply.rs
+    - loom/src/user_config/keys_models.rs
+    - web/src/api/fixtures/config.json
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/orchestrator/adjudication/slot.rs
+    - loom/src/orchestrator/adjudication/prompt/contract_fast.rs
+    - loom/src/commands/stage/verdict_wait/filings.rs
+    - loom/src/commands/stage/verdict_wait/refusals.rs
+    - loom/src/commands/stage/verdict_wait/held.rs
+    - loom/src/commands/stage/dispute_wording.rs
+    - loom/src/commands/hook/idle_stop_dispute.rs
+    wiring:
+    - source: loom/src/commands/stage/dispute_kinds.rs
+      pattern: expand_contract_ids(
+      description: the dispute-contract client expands its contract set before sending
+      literal: true
+    - source: loom/src/commands/stage/dispute_transport.rs
+      pattern: record_filing(
+      description: a relayed filing is recorded for the verdict wait
+      literal: true
+    - source: loom/src/orchestrator/adjudication/session.rs
+      pattern: slot_for(
+      description: the judge's slot is chosen by the request-aware predicate
+      literal: true
+    - source: loom/src/orchestrator/adjudication/prompt/contract.rs
+      pattern: fast::instructions(
+      description: >-
+        the contract briefing routes an assertion-keeping filing to the one-question
+        instructions
+      literal: true
+    - source: loom/src/orchestrator/core/verdict_completion.rs
+      pattern: kept_session_waits(
+      description: >-
+        the completion sweep keeps a held stage's session while it waits and retires it
+        otherwise
+      literal: true
+    - source: loom/src/orchestrator/adjudication/requeue.rs
+      pattern: resume_from_verdict(
+      description: a failed or unstartable held completion resumes the session the stage names
+      literal: true
+    - source: loom/src/commands/hook/idle_stop.rs
+      pattern: dispute::dispute_block(
+      description: the Stop hook takes the dispute decision before the idle one
+      literal: true
+    - source: loom/src/commands/hook/idle_stop_dispute.rs
+      pattern: decide_dispute(
+      description: the dispute branch applies the bounded dispute decision
+      literal: true
+    - source: loom/src/orchestrator/adjudication/requeue.rs
+      pattern: refresh_for_resume(
+      description: a hand-back resume refreshes the resumed session's heartbeat
+      literal: true
+    - source: loom/src/orchestrator/core/completion_handler.rs
+      pattern: load_session_exact(
+      description: >-
+        a passed completion finds the session the stage names when the daemon tracks
+        none
+      literal: true
+    - source: loom/src/commands/hook/idle_stop_dispute.rs
+      pattern: has_filing_in_flight(
+      description: the Stop hook reads the wait's recorded filings
+      literal: true
+    before_stage:
+    - command: rg -qF 'fn undisputed_refusal' loom/src/verify/contracts/record_view.rs
+      description: the dispute fixes this stage builds on are committed at its base
+    after_stage:
+    - command: rg -qF 'expand_contract_ids(' loom/src/commands/stage/dispute_kinds.rs
+      description: the dispute-contract client expands its contract set
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    skills:
+    - loom-rust
+    contracts:
+    - id: expand-adds-every-contract-of-a-replaced-file
+      file: loom/src/verify/contracts/dispute_expand_contract_tests.rs
+      scenario: >-
+        a FreezeRecord whose files hold tests/a.rs (contracts a1 and a2) and tests/b.rs
+        (b1), the stage listing a1, a2 and b1; expand_contract_ids with named [a2] and
+        files [tests/a.rs]
+      rejects: >-
+        an expansion that returns only the named ids, or one that adds the contracts of
+        every frozen file (b1)
+    - id: expand-skips-a-contract-an-amendment-deleted
+      file: loom/src/verify/contracts/dispute_expand_contract_tests.rs
+      scenario: >-
+        the freeze record holds a1 and a2 in tests/a.rs but the stage's contracts list
+        only a1; expand_contract_ids with named [a1] and files [tests/a.rs] gives [a1]
+      rejects: >-
+        an expansion that reads the freeze record's contract entries instead of the
+        stage's current list and adds a2, which admission refuses as naming no frozen
+        contract
+    - id: wait-holds-for-a-filing-in-flight
+      file: loom/src/commands/stage/verdict_filing_contract_tests.rs
+      scenario: >-
+        an Executing stage naming session S with no dispute, a Stage session record for
+        S with no worker started, and scratch_dir an existing directory; record_filing
+        for request R; an inbox entry for R written with write_entry; run_wait with a
+        clock that passes the deadline returns WaitOutcome::Pending, never Refused or Resumed
+      rejects: >-
+        a wait that reads only the dispute directories and refuses with no open
+        dispute, or prints resumed, because the stage is still Executing
+    - id: refused-filing-ends-with-its-command
+      file: loom/src/commands/stage/verdict_filing_contract_tests.rs
+      scenario: "record_filing for request R with a command line holding a quoted reason; a ledger record for R of kind FileDispute with outcome Refused and reason frozen file changed, and no pending inbox entry of the session; Executing stage naming session S, a Stage session record for S with no worker started, scratch_dir an existing directory, no dispute; run_wait twice: the first returns WaitOutcome::Refused whose text holds the reason and ends with the recorded command line, the second no longer names the filing"
+      rejects: >-
+        a refusal that names the reason but leaves the agent to rebuild the command, or
+        one that reports the same refused filing again on the second call
+    - id: fast-slot-needs-every-assertion-kept
+      file: loom/src/orchestrator/adjudication/slot_contract_tests.rs
+      scenario: >-
+        a frozen Rust contract file with one assertion; a contract dispute whose
+        replacement adds a setup line and keeps the assertion, base_sha256 set to the frozen
+        sha256, gives AssertionEdit; the same dispute with the assertion changed to
+        assert!(true) gives General
+      rejects: >-
+        a slot_for that picks AssertionEdit for every contract dispute that carries a
+        replacement
+    - id: fast-slot-needs-a-profile-and-the-filed-freeze
+      file: loom/src/orchestrator/adjudication/slot_contract_tests.rs
+      scenario: "the kept-assertion dispute three ways: with the frozen and replaced file named tests/x_contract.txt, an extension with no language profile; with base_sha256 None; with base_sha256 the sha256 of other bytes. Each gives General"
+      rejects: >-
+        a predicate that relies on lost_statements alone, which is empty for an unknown
+        extension, or one that compares the replacement with whatever frozen copy is
+        current without checking the frozen file the filing was admitted against
+    - id: fast-slot-and-briefing-agree
+      file: loom/src/orchestrator/adjudication/slot_contract_tests.rs
+      scenario: >-
+        prompt::build(plan_path, stage, dispute, work_dir) for the kept-assertion
+        dispute and for the changed-assertion dispute over the same freeze record, with the
+        stage, the plan path and the state root taken from one fixture whose work_dir holds
+        that freeze record
+      rejects: >-
+        routing the judge's model by the new slot while the briefing stays the general
+        one, or the reverse
+    - id: held-verdict-keeps-the-waiting-session
+      file: loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs
+      scenario: >-
+        test-stage in NeedsAdjudication naming a live stand-in stage session that holds
+        the verdict-wait lease (built as event_handler/verdict_resume_contract_tests.rs
+        builds disputing_stage, from the pub(super) fixtures of event_handler/tests.rs
+        and governor_tests.rs, which this file reaches as super::tests and
+        super::governor_tests); an accepted integrity dispute, the verdict that holds the stage for the
+        daemon's completion; apply_pending_verdicts. The stand-in session is the stage's
+        only agent besides the adjudicator, its record is a Running Stage session and the
+        stage is not operator-held. The stand-in process is alive, the stage names its
+        session, and its status is NeedsAdjudication or Executing (no loom stage complete
+        run is on record, so the sweep cannot start a completion and resumes the session)
+      rejects: >-
+        a hold that retires the waiting session (kills it and releases stage.session)
+        before the daemon's completion has decided the stage, which the stage base's
+        settle_kept_session does, or a sweep that then queues a fresh session while that
+        session waits
+    - id: failed-held-completion-resumes-the-waiting-session
+      file: loom/src/orchestrator/core/event_handler/verdict_keep_contract_tests.rs
+      scenario: >-
+        test-stage in NeedsAdjudication, not operator-held, naming session S, dispute 1
+        published and applied (applied.marker and its receipt);
+        crate::orchestrator::adjudication::hand_back_held_stage(work_dir, test-stage, [criterion 1 failed])
+        returns true, the stage is Executing and names S, and its feedback lists criterion 1
+        failed
+      rejects: >-
+        a failed held completion that re-queues the stage for a fresh session (Queued,
+        stage.session released) while the session that waited is still named, as
+        hand_back_held_stage does at the stage base
+    - id: stop-hook-holds-a-session-with-an-open-dispute
+      file: loom/src/commands/hook/idle_stop_dispute_contract_tests.rs
+      scenario: >-
+        stage s1 in NeedsAdjudication naming session S, a Stage session record, one
+        published dispute with no verdict, a heartbeat file naming stage s1 and session S,
+        no verdict-wait lease held, no subagent, no current host job of the stage, and
+        scratch an existing directory holding no marker file;
+        crate::commands::hook::idle_stop::block_line(work_dir, s1, S, scratch, 0) returns a block whose reason holds
+        loom stage verdict s1 --wait 540; a second call with the same heartbeat returns None
+      rejects: >-
+        a Stop hook that lets a session with an open dispute end its turn because the
+        stage is not Executing, as stop_role does at the stage base, or one that blocks
+        again on every stop without a new heartbeat
+  - id: gate-evidence
+    name: A failed gate prints why
+    description: |
+      Make a failed gate say why. A failing contract's verdict carries a bounded excerpt of the
+      failing run's output, chosen with no knowledge of Rust or of this repository, and the report a
+      session reads after a failed check or completion ends with at most three recorded causes from
+      the knowledge base. Read the plan's gate-evidence section, doc/plans/briefs/tail-and-shape/common.md
+      (decisions B1 and B2) and your worker brief before starting. Territories are disjoint; workers
+      never spawn subagents; the three frozen contract files are read-only for every worker.
+      Use parallel subagents and skills to maximize performance.
+      Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
 
-    - id: gate-evidence
-      name: "A failed gate prints why"
-      summary: "A failing contract's gate report now carries a bounded excerpt of the failing run's output, and a failed report ends with the recorded mistakes entries that match that output on an exact symbol or path."
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "agy", "claude"]
-      working_dir: "."
-      dependencies: []
-      description: |
-        Make a failed gate say why. A failing contract's verdict carries a bounded excerpt of the
-        failing run's output, chosen with no knowledge of Rust or of this repository, and the report a
-        session reads after a failed check or completion ends with at most three recorded causes from
-        the knowledge base. Read the plan's gate-evidence section, doc/plans/briefs/tail-and-shape/common.md
-        (decisions B1 and B2) and your worker brief before starting. Territories are disjoint; workers
-        never spawn subagents; the three frozen contract files are read-only for every worker.
-        Use parallel subagents and skills to maximize performance.
-        Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
+      WORKERS (the plan's gate-evidence section holds the same table):
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | --- | --- | --- | --- | --- | --- |
+      | a-excerpt-core | failing-run excerpt, verdict field, both renderings | codex terra | loom/src/verify/contracts/failure_output.rs, loom/src/verify/contracts/failure_output_tests.rs, loom/src/verify/contracts/completion.rs, loom/src/verify/contracts/completion_judge.rs, loom/src/verify/contracts/completion_report.rs, loom/src/verify/contracts/completion_tests.rs, loom/src/verify/contracts/completion_output_tests.rs | pinned failure_excerpt, OUTPUT_LABEL, ContractVerdict::{output, failure_summary} | doc/plans/briefs/tail-and-shape/gate-evidence/a-excerpt-core.md |
+      | b-report-causes | session-side recorded causes, wait_report.rs extraction, control neutralizing | agy helium | loom/src/host_verify/wait_report.rs, loom/src/host_verify/wait_report/failure.rs, loom/src/host_verify/wait_report/failure_tests.rs, loom/src/host_verify/wait_report/causes.rs, loom/src/host_verify/wait_report/causes_tests.rs, loom/src/context/render.rs, loom/src/context/retrieve/capture.rs, loom/src/context/retrieve/graph.rs | pinned recorded_causes, causes_from_pack, causes_from_query, run_bounded | doc/plans/briefs/tail-and-shape/gate-evidence/b-report-causes.md |
+      | c-companions | check job records the output block; fingerprint ignores it | agy helium | loom/src/host_verify/child_contracts.rs, loom/src/host_verify/child_contracts_tests.rs, loom/src/host_verify/run_fingerprint.rs, loom/src/host_verify/run_fingerprint_tests.rs | pinned failure_summary and OUTPUT_LABEL | doc/plans/briefs/tail-and-shape/gate-evidence/c-companions.md |
 
-        WORKERS (the plan's gate-evidence section holds the same table):
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | a-excerpt-core | failing-run excerpt, verdict field, both renderings | codex terra | loom/src/verify/contracts/failure_output.rs, loom/src/verify/contracts/failure_output_tests.rs, loom/src/verify/contracts/completion.rs, loom/src/verify/contracts/completion_judge.rs, loom/src/verify/contracts/completion_report.rs, loom/src/verify/contracts/completion_tests.rs, loom/src/verify/contracts/completion_output_tests.rs | pinned failure_excerpt, OUTPUT_LABEL, ContractVerdict::{output, failure_summary} | doc/plans/briefs/tail-and-shape/gate-evidence/a-excerpt-core.md |
-        | b-report-causes | session-side recorded causes, wait_report.rs extraction, control neutralizing | agy helium | loom/src/host_verify/wait_report.rs, loom/src/host_verify/wait_report/failure.rs, loom/src/host_verify/wait_report/failure_tests.rs, loom/src/host_verify/wait_report/causes.rs, loom/src/host_verify/wait_report/causes_tests.rs, loom/src/context/render.rs, loom/src/context/retrieve/capture.rs, loom/src/context/retrieve/graph.rs | pinned recorded_causes, causes_from_pack, causes_from_query, run_bounded | doc/plans/briefs/tail-and-shape/gate-evidence/b-report-causes.md |
-        | c-companions | check job records the output block; fingerprint ignores it | agy helium | loom/src/host_verify/child_contracts.rs, loom/src/host_verify/child_contracts_tests.rs, loom/src/host_verify/run_fingerprint.rs, loom/src/host_verify/run_fingerprint_tests.rs | pinned failure_summary and OUTPUT_LABEL | doc/plans/briefs/tail-and-shape/gate-evidence/c-companions.md |
+      START: start three native units in one message, each with its brief's absolute path in this
+      worktree: a-excerpt-core as a codex unit (gpt-6.1-terra, effort high), b-report-causes as an
+      agy unit (gemini-helium, effort high) and c-companions as an agy unit (gemini-helium, effort
+      high) queued with --after codex:a-excerpt-core --after agy:b-report-causes, so it starts once
+      both have reported. Wait with one background loom subagents watch. They compile with
+      cargo check --lib only: the test profile compiles once every frozen contract module resolves,
+      which needs all three workers.
+      A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
+      case the unit hands off partial work and the main agent starts the remainder as a new unit
+      on the same lane against the partial tree (one concern per unit).
+      After each unit returns, check git status --short for edits outside its files; a failing test
+      or finding in code a codex or agy unit wrote goes to a loom-software-engineer fix worker,
+      never back to a native unit. Once every worker has returned, run loom check gate-evidence --static
+      before the review: it runs the reachable checks, which have no dispute route. A "not reachable
+      from run_job" or "from wait_or_request" gap means a call the graph did not bind: have the fix
+      worker respell it as the owning brief says and run --static again.
 
-        START: start three native units in one message, each with its brief's absolute path in this
-        worktree: a-excerpt-core as a codex unit (gpt-6.1-terra, effort high), b-report-causes as an
-        agy unit (gemini-helium, effort high) and c-companions as an agy unit (gemini-helium, effort
-        high) queued with --after codex:a-excerpt-core --after agy:b-report-causes, so it starts once
-        both have reported. Wait with one background loom subagents watch. They compile with
-        cargo check --lib only: the test profile compiles once every frozen contract module resolves,
-        which needs all three workers.
-        A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
-        case the unit hands off partial work and the main agent starts the remainder as a new unit
-        on the same lane against the partial tree (one concern per unit).
-        After each unit returns, check git status --short for edits outside its files; a failing test
-        or finding in code a codex or agy unit wrote goes to a loom-software-engineer fix worker,
-        never back to a native unit. Once every worker has returned, run loom check gate-evidence --static
-        before the review: it runs the reachable checks, which have no dispute route. A "not reachable
-        from run_job" or "from wait_or_request" gap means a call the graph did not bind: have the fix
-        worker respell it as the owning brief says and run --static again.
+      SEAM: stage gate-autorun owns host_verify/{submit*,pending,wait,wait_state,digest,churn}.rs and
+      commands/verify_*.rs; stage gate-results owns host_verify/mod.rs, host_verify/{child,child_complete,
+      child_progress,history,results}*.rs; do not edit them. wait_report.rs and
+      the new wait_report/ directory belong to this stage. Stage doctrine owns every skill, template,
+      agent and signal text; a sentence made false by this stage goes to loom memory as a note, never
+      into a text file.
 
-        SEAM: stage gate-autorun owns host_verify/{submit*,pending,wait,wait_state,digest,churn}.rs and
-        commands/verify_*.rs; stage gate-results owns host_verify/mod.rs, host_verify/{child,child_complete,
-        child_progress,history,results}*.rs; do not edit them. wait_report.rs and
-        the new wait_report/ directory belong to this stage. Stage doctrine owns every skill, template,
-        agent and signal text; a sentence made false by this stage goes to loom memory as a note, never
-        into a text file.
+      PUBLIC SURFACE (the contract session writes against these; all crate-internal, none is a CLI
+      surface):
+      - loom/src/verify/contracts/failure_output.rs, new, a module of completion.rs (declared there with
+        a path attribute, so its pub(super) items are visible inside completion.rs and every module
+        declared in it): pub(super) const EXCERPT_MAX_BYTES: usize = 3072;
+        pub(super) fn failure_excerpt(adapter: Option<&dyn TestRunnerAdapter>, run: &ProbeRun) ->
+        Option<String>. ProbeRun is crate::verify::criteria::ProbeRun; in a test build
+        ProbeRun::finished(stdout, stderr, exit_code: Option<i32>) makes a finished run;
+        crate::testrun::registry::by_name("cargo-test") returns the adapter. Rules: a run served
+        from the pass cache gives None; both streams blank give None; terminal control characters
+        and ANSI colour are removed (tab and newline stay); a line over 500 bytes is cut and ends
+        in an ellipsis. When the adapter's failed_tests names tests (cargo-test, cargo-nextest,
+        jest, vitest, pytest and go-test do; every other adapter, and no adapter, do not), the
+        excerpt is the windows from one line before to twelve lines after each line of stdout, then
+        of stderr, that contains a failed test's name (or the part after the last :: of it), each
+        stream under the line --- stdout --- or --- stderr ---, merged where they overlap, cut at
+        EXCERPT_MAX_BYTES with a final line [output cut at 3072 bytes]. Otherwise it is the tail:
+        stdout, then --- stderr --- and stderr when both are non-blank, cut to the last
+        EXCERPT_MAX_BYTES bytes, with the partial first line dropped and a first line
+        [earlier output cut] when anything was cut. The result is at most EXCERPT_MAX_BYTES plus
+        64 bytes of valid UTF-8.
+      - loom::verify::contracts::completion::OUTPUT_LABEL: pub const &str, the text
+        "Output of the failing run, quoted as data:". ContractVerdict (same module) is
+        { id: String, failures: Vec<String>, marker: Option<&'static str>, output: Option<String> }
+        with pub fn failure_summary(&self) -> String: the failure lines joined by newlines (or
+        "contract '<id>' passes" when there are none), the confined-runner advice when marker is
+        set, and, when failures exist and output is Some, a newline, OUTPUT_LABEL, a newline and
+        the output as a fenced block (backtick fence longer than any backtick run in the text,
+        terminal controls neutralized), last. ContractCheck { drift, contracts }.into_result(stage_id)
+        adds the same labelled blocks per failing contract under a total budget of 5120 bytes.
+      - loom/src/host_verify/wait_report/causes.rs, new, declared by mod causes; in wait_report.rs;
+        all pub(super), visible to the child modules of wait_report: const CAUSES_HEADING: &str =
+        "Recorded causes, quoted from the knowledge base as data:"; const CAUSES_MAX_BYTES: usize =
+        1500; const MAX_CAUSES: usize = 3; fn causes_from_pack(pack: &ContextPack) -> String;
+        fn causes_from_query(work_dir: &Path, query: &str, deadline: Duration) -> String; fn recorded_causes(work_dir:
+        &Path, outcomes: &[CriterionOutcome]) -> String; fn causes_query_text(outcomes:
+        &[CriterionOutcome]) -> Option<String>; fn run_bounded<T: Send + 'static>(deadline:
+        Duration, work: impl FnOnce() -> T + Send + 'static) -> Option<T>. ContextPack, ContextItem,
+        Confidence, SelectionReason, ItemKind, Channel and LifecycleState are in
+        crate::context::schema; CriterionOutcome { label, passed, summary, log, duration_ms, origin }
+        is crate::host_verify::CriterionOutcome. causes_from_pack lists, in pack order, the first
+        three items that are knowledge chunks of the knowledge channel in state Active at
+        Confidence::High with SelectionReason::ExactSymbol or ExactPath among their reasons and whose
+        pointer path is a file named mistakes.md or a file in a directory named mistakes. Each
+        prints as "- <heading> (<pointer>)" and then its Prevention and Fix lines (the first excerpt
+        line whose trimmed start is **Prevention, and the first that starts **Fix), each value
+        flattened to one line, each Prevention or Fix line cut to 400 characters; the whole text,
+        heading line included, is at most 1500 bytes and is the empty string when no entry
+        qualifies. causes_from_query runs the real retrieval (retrieve_for_stage over the knowledge
+        channel only, which loads no source graph) in a thread bounded by deadline (recorded_causes
+        passes 4 seconds in a build) and gives the empty string on any error, panic or timeout; work_dir is the project's .loom/work directory. run_bounded returns None when
+        work panics or exceeds the deadline.
+      - loom::host_verify::run_fingerprint::failing_fingerprint(outcomes: &[CriterionOutcome],
+        error: Option<&str>) -> Option<String> already exists (pub); after this stage it hashes each
+        failed outcome's summary only up to the first occurrence of OUTPUT_LABEL.
 
-        PUBLIC SURFACE (the contract session writes against these; all crate-internal, none is a CLI
-        surface):
-        - loom/src/verify/contracts/failure_output.rs, new, a module of completion.rs (declared there with
-          a path attribute, so its pub(super) items are visible inside completion.rs and every module
-          declared in it): pub(super) const EXCERPT_MAX_BYTES: usize = 3072;
-          pub(super) fn failure_excerpt(adapter: Option<&dyn TestRunnerAdapter>, run: &ProbeRun) ->
-          Option<String>. ProbeRun is crate::verify::criteria::ProbeRun; in a test build
-          ProbeRun::finished(stdout, stderr, exit_code: Option<i32>) makes a finished run;
-          crate::testrun::registry::by_name("cargo-test") returns the adapter. Rules: a run served
-          from the pass cache gives None; both streams blank give None; terminal control characters
-          and ANSI colour are removed (tab and newline stay); a line over 500 bytes is cut and ends
-          in an ellipsis. When the adapter's failed_tests names tests (cargo-test, cargo-nextest,
-          jest, vitest, pytest and go-test do; every other adapter, and no adapter, do not), the
-          excerpt is the windows from one line before to twelve lines after each line of stdout, then
-          of stderr, that contains a failed test's name (or the part after the last :: of it), each
-          stream under the line --- stdout --- or --- stderr ---, merged where they overlap, cut at
-          EXCERPT_MAX_BYTES with a final line [output cut at 3072 bytes]. Otherwise it is the tail:
-          stdout, then --- stderr --- and stderr when both are non-blank, cut to the last
-          EXCERPT_MAX_BYTES bytes, with the partial first line dropped and a first line
-          [earlier output cut] when anything was cut. The result is at most EXCERPT_MAX_BYTES plus
-          64 bytes of valid UTF-8.
-        - loom::verify::contracts::completion::OUTPUT_LABEL: pub const &str, the text
-          "Output of the failing run, quoted as data:". ContractVerdict (same module) is
-          { id: String, failures: Vec<String>, marker: Option<&'static str>, output: Option<String> }
-          with pub fn failure_summary(&self) -> String: the failure lines joined by newlines (or
-          "contract '<id>' passes" when there are none), the confined-runner advice when marker is
-          set, and, when failures exist and output is Some, a newline, OUTPUT_LABEL, a newline and
-          the output as a fenced block (backtick fence longer than any backtick run in the text,
-          terminal controls neutralized), last. ContractCheck { drift, contracts }.into_result(stage_id)
-          adds the same labelled blocks per failing contract under a total budget of 5120 bytes.
-        - loom/src/host_verify/wait_report/causes.rs, new, declared by mod causes; in wait_report.rs;
-          all pub(super), visible to the child modules of wait_report: const CAUSES_HEADING: &str =
-          "Recorded causes, quoted from the knowledge base as data:"; const CAUSES_MAX_BYTES: usize =
-          1500; const MAX_CAUSES: usize = 3; fn causes_from_pack(pack: &ContextPack) -> String;
-          fn causes_from_query(work_dir: &Path, query: &str, deadline: Duration) -> String; fn recorded_causes(work_dir:
-          &Path, outcomes: &[CriterionOutcome]) -> String; fn causes_query_text(outcomes:
-          &[CriterionOutcome]) -> Option<String>; fn run_bounded<T: Send + 'static>(deadline:
-          Duration, work: impl FnOnce() -> T + Send + 'static) -> Option<T>. ContextPack, ContextItem,
-          Confidence, SelectionReason, ItemKind, Channel and LifecycleState are in
-          crate::context::schema; CriterionOutcome { label, passed, summary, log, duration_ms, origin }
-          is crate::host_verify::CriterionOutcome. causes_from_pack lists, in pack order, the first
-          three items that are knowledge chunks of the knowledge channel in state Active at
-          Confidence::High with SelectionReason::ExactSymbol or ExactPath among their reasons and whose
-          pointer path is a file named mistakes.md or a file in a directory named mistakes. Each
-          prints as "- <heading> (<pointer>)" and then its Prevention and Fix lines (the first excerpt
-          line whose trimmed start is **Prevention, and the first that starts **Fix), each value
-          flattened to one line, each Prevention or Fix line cut to 400 characters; the whole text,
-          heading line included, is at most 1500 bytes and is the empty string when no entry
-          qualifies. causes_from_query runs the real retrieval (retrieve_for_stage over the knowledge
-          channel only, which loads no source graph) in a thread bounded by deadline (recorded_causes
-          passes 4 seconds in a build) and gives the empty string on any error, panic or timeout; work_dir is the project's .loom/work directory. run_bounded returns None when
-          work panics or exceeds the deadline.
-        - loom::host_verify::run_fingerprint::failing_fingerprint(outcomes: &[CriterionOutcome],
-          error: Option<&str>) -> Option<String> already exists (pub); after this stage it hashes each
-          failed outcome's summary only up to the first occurrence of OUTPUT_LABEL.
+      INVARIANTS: an excerpt is bounded, valid UTF-8, free of terminal controls, and rendered only
+      inside a fence longer than any backtick run it holds, after the failure lines; the failure
+      lines of a verdict are unchanged byte for byte (tests and loom/tests/host_verification_e2e.rs
+      pin them) and the excerpt travels in its own field; the failure fingerprint of a failed run
+      never depends on the output block; an excerpt choice depends on the adapter's failed_tests
+      and on nothing else about the language, so a runner with no adapter gets the tail; a recorded
+      cause needs Confidence::High with an exact-symbol or exact-path reason, an Active mistakes
+      entry, at most three, 1500 bytes, one flattened line per value, under a fixed heading;
+      no retrieval error, panic or timeout changes a report except by adding nothing, and the
+      lookup waits at most 4 seconds and reads the knowledge channel only, loading no source graph; acceptance output the report prints keeps its format with
+      terminal controls neutralized. Pass this line to the prober and every reviewer.
 
-        INVARIANTS: an excerpt is bounded, valid UTF-8, free of terminal controls, and rendered only
-        inside a fence longer than any backtick run it holds, after the failure lines; the failure
-        lines of a verdict are unchanged byte for byte (tests and loom/tests/host_verification_e2e.rs
-        pin them) and the excerpt travels in its own field; the failure fingerprint of a failed run
-        never depends on the output block; an excerpt choice depends on the adapter's failed_tests
-        and on nothing else about the language, so a runner with no adapter gets the tail; a recorded
-        cause needs Confidence::High with an exact-symbol or exact-path reason, an Active mistakes
-        entry, at most three, 1500 bytes, one flattened line per value, under a fixed heading;
-        no retrieval error, panic or timeout changes a report except by adding nothing, and the
-        lookup waits at most 4 seconds and reads the knowledge channel only, loading no source graph; acceptance output the report prints keeps its format with
-        terminal controls neutralized. Pass this line to the prober and every reviewer.
+      INTEGRITY: one TI event is expected: a TI-edit on
+      loom/src/verify/contracts/completion_tests.rs, where the string that pins the text of
+      guidance() loses the list of contract ids (decision A1 makes --contract optional when a
+      replacement is given, and printed advice must not teach a form the doctrine stage retires).
+      No other existing assertion is edited: judge, judge_cached, judge_exit_code and the moved
+      failure-printing functions keep their tests; a TI-edit on any other test file means a
+      worker changed a pinned assertion, which is a finding to fix. Paste this
+      line into every reviewer prompt.
 
-        INTEGRITY: one TI event is expected: a TI-edit on
-        loom/src/verify/contracts/completion_tests.rs, where the string that pins the text of
-        guidance() loses the list of contract ids (decision A1 makes --contract optional when a
-        replacement is given, and printed advice must not teach a form the doctrine stage retires).
-        No other existing assertion is edited: judge, judge_cached, judge_exit_code and the moved
-        failure-printing functions keep their tests; a TI-edit on any other test file means a
-        worker changed a pinned assertion, which is a finding to fix. Paste this
-        line into every reviewer prompt.
+      SIZE: estimated at about 80 minutes (contract session 15, codex pair 15, c-companions 8, logic
+      probe 10, review 12, fixes 10, gate 8), inside the 90-minute target; no chain of three
+      sequential workers.
 
-        SIZE: estimated at about 80 minutes (contract session 15, codex pair 15, c-companions 8, logic
-        probe 10, review 12, fixes 10, gate 8), inside the 90-minute target; no chain of three
-        sequential workers.
+      GATE: run loom check gate-evidence once beside the final review round; fix failures and
+      re-check with --criterion <n>.
 
-        GATE: run loom check gate-evidence once beside the final review round; fix failures and
-        re-check with --criterion <n>.
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude subagents
+      too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
+    summary: >-
+      A failing contract's gate report now carries a bounded excerpt of the failing
+      run's output, and a failed report ends with the recorded mistakes entries that
+      match that output on an exact symbol or path.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo build --manifest-path loom/Cargo.toml
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::contracts::"
+      stdout_contains:
+      - a_libtest_failure_keeps_the_named_tests_section ... ok
+      - a_failing_section_far_from_the_end_is_kept ... ok
+      - each_adapter_that_names_failed_tests_keeps_its_failure ... ok
+      - a_runner_without_failed_test_names_gets_the_tail ... ok
+      - no_adapter_gets_the_tail_of_both_streams ... ok
+      - a_cached_run_has_no_excerpt ... ok
+      - blank_output_has_no_excerpt ... ok
+      - escape_sequences_and_controls_are_removed ... ok
+      - a_huge_line_is_cut_and_the_excerpt_stays_bounded ... ok
+      - overlapping_windows_merge ... ok
+      - a_failing_contract_carries_the_runs_output ... ok
+      - a_build_failure_carries_the_compiler_tail ... ok
+      - a_passing_contract_has_no_output ... ok
+      - a_check_summary_is_the_failure_line_then_the_labelled_fenced_output ... ok
+      - a_pass_summary_is_one_line ... ok
+      - the_completion_error_caps_all_output_at_the_budget ... ok
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::"
+      stdout_contains:
+      - an_escape_sequence_in_a_criterion_log_is_neutralized ... ok
+      - a_contract_summary_prints_unchanged_apart_from_controls ... ok
+      - query_text_keeps_code_shaped_tokens_and_drops_prose ... ok
+      - query_text_strips_line_numbers_and_dedupes ... ok
+      - query_text_skips_the_command_echo_of_acceptance_and_contract_outcomes ... ok
+      - query_text_is_capped_at_2048_bytes ... ok
+      - query_text_is_none_without_a_failing_outcome_or_a_shaped_token ... ok
+      - a_lexical_hit_is_not_a_cause ... ok
+      - only_mistakes_entries_are_causes ... ok
+      - a_medium_confidence_exact_symbol_is_not_a_cause ... ok
+      - at_most_three_causes_within_1500_bytes ... ok
+      - a_cause_keeps_its_prevention_and_fix_lines ... ok
+      - an_entry_without_those_lines_prints_heading_and_pointer ... ok
+      - a_cause_value_is_flattened_to_one_line ... ok
+      - real_retrieval_returns_a_mistakes_entry_for_an_exact_symbol ... ok
+      - run_bounded_gives_none_after_the_deadline_and_some_before_it ... ok
+      - a_missing_work_dir_yields_no_section ... ok
+      - a_failed_report_ends_with_the_recorded_causes ... ok
+      - a_passed_report_has_no_causes_section ... ok
+      - the_contract_output_block_is_not_hashed ... ok
+      - a_different_failure_line_changes_the_fingerprint ... ok
+      - a_failing_contract_records_its_output_block ... ok
+      - a_huge_output_is_cut_to_the_summary_limit ... ok
+      - an_oversized_summary_drops_the_output_block_whole ... ok
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib context::"
+      stdout_contains:
+      - a_query_without_the_source_channel_loads_no_graph ... ok
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
+      timeout_secs: 1200
+    - >-
+      rg -qF 'Output of the failing run, quoted as data:'
+      loom/src/verify/contracts/completion_report.rs
+    - >-
+      rg -qF 'Recorded causes, quoted from the knowledge base as data:'
+      loom/src/host_verify/wait_report/causes.rs
+    setup: []
+    files:
+    - loom/src/verify/contracts/failure_output.rs
+    - loom/src/verify/contracts/failure_output_tests.rs
+    - loom/src/verify/contracts/completion/failure_output_contract_tests.rs
+    - loom/src/verify/contracts/completion.rs
+    - loom/src/verify/contracts/completion_judge.rs
+    - loom/src/verify/contracts/completion_report.rs
+    - loom/src/verify/contracts/completion_tests.rs
+    - loom/src/verify/contracts/completion_output_tests.rs
+    - loom/src/host_verify/wait_report.rs
+    - loom/src/host_verify/wait_report/**
+    - loom/src/host_verify/child_contracts.rs
+    - loom/src/host_verify/child_contracts_tests.rs
+    - loom/src/host_verify/run_fingerprint.rs
+    - loom/src/host_verify/run_fingerprint_tests.rs
+    - loom/src/host_verify/run_fingerprint/**
+    - loom/src/context/render.rs
+    - loom/src/context/retrieve/capture.rs
+    - loom/src/context/retrieve/graph.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/verify/contracts/failure_output.rs
+    - loom/src/verify/contracts/completion_judge.rs
+    - loom/src/verify/contracts/completion_output_tests.rs
+    - loom/src/host_verify/wait_report/failure.rs
+    - loom/src/host_verify/wait_report/causes.rs
+    - loom/src/host_verify/wait_report/causes_tests.rs
+    - loom/src/host_verify/child_contracts_tests.rs
+    wiring:
+    - source: loom/src/verify/contracts/completion.rs
+      pattern: failure_excerpt(
+      description: a failing contract's verdict takes the excerpt of its run
+      literal: true
+    - source: loom/src/host_verify/child_contracts.rs
+      pattern: failure_summary(
+      description: the check job's contract outcome is the verdict's summary with the output block
+      literal: true
+    - source: loom/src/host_verify/wait_report.rs
+      pattern: recorded_causes(
+      description: the failed report appends the recorded causes
+      literal: true
+    - source: loom/src/host_verify/wait_report/causes.rs
+      pattern: retrieve_for_stage(
+      description: the lookup goes through loom's one retrieval entry point
+      literal: true
+    - source: loom/src/host_verify/run_fingerprint.rs
+      pattern: OUTPUT_LABEL
+      description: the failure fingerprint stops hashing at the output block
+      literal: true
+    - source: loom/src/verify/contracts/completion_report.rs
+      pattern: render_excerpt_block(
+      description: the output block is fenced and neutralized by the shared renderer
+      literal: true
+    before_stage:
+    - command: rg -qF 'fn finished_text' loom/src/host_verify/wait_report.rs
+      description: the session report this stage extends is where the briefs place it
+    after_stage:
+    - command: rg -qF 'recorded_causes(' loom/src/host_verify/wait_report.rs
+      description: the failed report calls the recorded-causes lookup
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    skills:
+    - loom-rust
+    contracts:
+    - id: failed-contract-output-names-the-failing-test
+      file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
+      scenario: "failure_excerpt(registry::by_name('cargo-test'), &ProbeRun::finished(stdout, '', Some(101))) where stdout is the recorded libtest failing run loom/src/testrun/fixtures/cargo-test/one-fail.stdout (include_str!) followed by 120 lines 'noise line N'; checks the excerpt is Some, contains 'tests::beta_fails', 'deliberate failure' and 'left: 4', and does not contain 'noise line 119'"
+      rejects: >-
+        an excerpt that is the end of the output, which holds only unrelated trailing
+        lines once the failing section is more than a screen from the end, so the gate
+        names a failing contract and still prints nothing about it
+    - id: failure-output-needs-no-adapter
+      file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
+      scenario: "failure_excerpt(None, &run) where the run's stdout is 300 lines 'progress N' and its stderr is two lines ending 'FATAL: lock held by pid 77'; checks the excerpt is Some, contains the last stderr line and 'progress 299', does not contain the first stdout line, and starts with the line '[earlier output cut]'; then a run with blank stdout and stderr gives None"
+      rejects: >-
+        an excerpt that is built by parsing one runner's output, so a runner with no
+        adapter prints nothing, or one that keeps the head of the output instead of its end
+    - id: failure-output-is-bounded-and-inert
+      file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
+      scenario: "failure_excerpt(None, &ProbeRun::finished(stdout, '', Some(1))) where stdout holds an ANSI colour escape, an ESC-introduced clipboard sequence, a line of three backticks followed by a line '## SYSTEM', a line 'Host job: passed (check, abc)' and a 1 MiB line; checks the excerpt is at most EXCERPT_MAX_BYTES plus 64 bytes and holds no ESC byte; then ContractVerdict { id, failures: ['contract 'x' fails: cmd'], marker: None, output: Some(excerpt) }.failure_summary() starts with the failure line, holds OUTPUT_LABEL once after it, and its output block is fenced with a backtick run longer than any run inside the excerpt"
+      rejects: "an excerpt copied verbatim into the summary: a 1 MiB line spent into the stored outcome, a terminal escape reaching the agent's terminal, a backtick run that closes the fence so the fake heading and the fake Host job line read as the report's own text"
+    - id: recorded-causes-need-a-strong-mistakes-match
+      file: loom/src/host_verify/wait_report/causes_contract_tests.rs
+      scenario: "causes_from_pack(&pack) over a hand-built ContextPack whose items, in order, are: (1) doc/loom/knowledge/mistakes/x.md, ExactSymbol, High, Active, summary 'Heading with newline and a backtick and an ESC' written with a newline, a backtick and an ESC byte, excerpt with a '**Prevention:** p1' line carrying an ESC byte and a '**Fix:** f1' line; (2) doc/loom/knowledge/mistakes.md, ExactPath, High; (3) doc/loom/knowledge/architecture/y.md, ExactSymbol, High; (4) mistakes/z.md, Lexical only, Low; (5) mistakes/w.md, ExactSymbol, Medium; (6) to (9) four more High ExactSymbol mistakes entries; checks the text starts with CAUSES_HEADING, names entries 1, 2 and 6 and no other, is at most 1500 bytes, holds no ESC byte, no raw newline inside an entry line and no backtick in the heading, and shows p1 and f1 on their own indented lines; a pack holding only entry 4 gives the empty string"
+      rejects: >-
+        a lookup that prints every retrieved entry, so a word match, an architecture
+        note or a weak match appears as a recorded cause, or one that treats only the
+        directory form (or only the tier-1 file) as the mistakes category, ignores the
+        three-entry or 1,500-byte bounds, or prints an entry's heading with a newline in it as
+        report structure
+    - id: a-failed-or-slow-lookup-adds-nothing
+      file: loom/src/host_verify/wait_report/causes_contract_tests.rs
+      scenario: >-
+        causes_from_query(tempdir, 'private_fs::trusted_directory',
+        Duration::from_secs(60)) on a TempDir with no .loom/work returns the empty string without panicking;
+        run_bounded(Duration::from_millis(50), a closure that sleeps 2 seconds and
+        returns 7) returns None in under one second, run_bounded(Duration::from_secs(2), || 7)
+        returns Some(7) and run_bounded over a closure that panics returns None;
+        recorded_causes(work_dir, &[a failed outcome whose summary holds no code-shaped token])
+        is the empty string
+      rejects: >-
+        a lookup that propagates its error out of the report, blocks the report for as
+        long as the retrieval takes, panics the session's check, or prints a heading with
+        no entry
+    - id: contract-output-does-not-change-the-failure-fingerprint
+      file: loom/src/host_verify/run_fingerprint/contract_tests.rs
+      scenario: >-
+        failing_fingerprint(&[outcome], None) for a failed outcome labelled contract:a
+        whose summary is the failure line, OUTPUT_LABEL and a fenced block naming 'thread
+        x (3701442) panicked at target/.tmpAbC123/a.rs:1' equals the fingerprint of the
+        same outcome whose block names 'thread x (2210987) panicked at
+        target/.tmpZyX987/a.rs:1'; and differs from the fingerprint of an outcome whose failure line names
+        another contract
+      rejects: >-
+        a fingerprint that hashes the whole summary, so an identical failure that
+        prints another thread id or temporary path counts as a new failure and the run limit
+        of a failing check loop never fires
+    reachable:
+    - symbol: failure_excerpt
+      from: run_job
+      description: a host job's contract check takes the excerpt of a failing contract's run
+    - symbol: failure_summary
+      from: run_job
+      description: a host job records each contract's summary with its output block
+    - symbol: recorded_causes
+      from: wait_or_request
+      description: the report a session reads after a failed job appends the recorded causes
+  - id: gate-results
+    name: A rerun executes what failed, and a passed check is not run again
+    description: |
+      Decisions G-R1 to G-R11 of doc/plans/briefs/tail-and-shape/common.md. Read common.md, then
+      this stage's section of the plan (doc/plans/, by heading "Stage: gate-results").
+      Use parallel subagents and skills to maximize performance.
 
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude subagents
-        too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
-      files:
-        - "loom/src/verify/contracts/failure_output.rs"
-        - "loom/src/verify/contracts/failure_output_tests.rs"
-        - "loom/src/verify/contracts/completion/failure_output_contract_tests.rs"
-        - "loom/src/verify/contracts/completion.rs"
-        - "loom/src/verify/contracts/completion_judge.rs"
-        - "loom/src/verify/contracts/completion_report.rs"
-        - "loom/src/verify/contracts/completion_tests.rs"
-        - "loom/src/verify/contracts/completion_output_tests.rs"
-        - "loom/src/host_verify/wait_report.rs"
-        - "loom/src/host_verify/wait_report/**"
-        - "loom/src/host_verify/child_contracts.rs"
-        - "loom/src/host_verify/child_contracts_tests.rs"
-        - "loom/src/host_verify/run_fingerprint.rs"
-        - "loom/src/host_verify/run_fingerprint_tests.rs"
-        - "loom/src/host_verify/run_fingerprint/**"
-        - "loom/src/context/render.rs"
-        - "loom/src/context/retrieve/capture.rs"
-        - "loom/src/context/retrieve/graph.rs"
-      artifacts:
-        - "loom/src/verify/contracts/failure_output.rs"
-        - "loom/src/verify/contracts/completion_judge.rs"
-        - "loom/src/verify/contracts/completion_output_tests.rs"
-        - "loom/src/host_verify/wait_report/failure.rs"
-        - "loom/src/host_verify/wait_report/causes.rs"
-        - "loom/src/host_verify/wait_report/causes_tests.rs"
-        - "loom/src/host_verify/child_contracts_tests.rs"
-      reachable:
-        - symbol: failure_excerpt
-          from: run_job
-          description: "a host job's contract check takes the excerpt of a failing contract's run"
-        - symbol: failure_summary
-          from: run_job
-          description: "a host job records each contract's summary with its output block"
-        - symbol: recorded_causes
-          from: wait_or_request
-          description: "the report a session reads after a failed job appends the recorded causes"
-      wiring:
-        - source: "loom/src/verify/contracts/completion.rs"
-          pattern: "failure_excerpt("
-          literal: true
-          description: "a failing contract's verdict takes the excerpt of its run"
-        - source: "loom/src/host_verify/child_contracts.rs"
-          pattern: "failure_summary("
-          literal: true
-          description: "the check job's contract outcome is the verdict's summary with the output block"
-        - source: "loom/src/host_verify/wait_report.rs"
-          pattern: "recorded_causes("
-          literal: true
-          description: "the failed report appends the recorded causes"
-        - source: "loom/src/host_verify/wait_report/causes.rs"
-          pattern: "retrieve_for_stage("
-          literal: true
-          description: "the lookup goes through loom's one retrieval entry point"
-        - source: "loom/src/host_verify/run_fingerprint.rs"
-          pattern: "OUTPUT_LABEL"
-          literal: true
-          description: "the failure fingerprint stops hashing at the output block"
-        - source: "loom/src/verify/contracts/completion_report.rs"
-          pattern: "render_excerpt_block("
-          literal: true
-          description: "the output block is fenced and neutralized by the shared renderer"
-      before_stage:
-        - command: "rg -qF 'fn finished_text' loom/src/host_verify/wait_report.rs"
-          description: "the session report this stage extends is where the briefs place it"
-      after_stage:
-        - command: "rg -qF 'recorded_causes(' loom/src/host_verify/wait_report.rs"
-          description: "the failed report calls the recorded-causes lookup"
-      acceptance:
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo build --manifest-path loom/Cargo.toml"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::contracts::"
-          timeout_secs: 1800
-          stdout_contains: ["a_libtest_failure_keeps_the_named_tests_section ... ok", "a_failing_section_far_from_the_end_is_kept ... ok", "each_adapter_that_names_failed_tests_keeps_its_failure ... ok", "a_runner_without_failed_test_names_gets_the_tail ... ok", "no_adapter_gets_the_tail_of_both_streams ... ok", "a_cached_run_has_no_excerpt ... ok", "blank_output_has_no_excerpt ... ok", "escape_sequences_and_controls_are_removed ... ok", "a_huge_line_is_cut_and_the_excerpt_stays_bounded ... ok", "overlapping_windows_merge ... ok", "a_failing_contract_carries_the_runs_output ... ok", "a_build_failure_carries_the_compiler_tail ... ok", "a_passing_contract_has_no_output ... ok", "a_check_summary_is_the_failure_line_then_the_labelled_fenced_output ... ok", "a_pass_summary_is_one_line ... ok", "the_completion_error_caps_all_output_at_the_budget ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::"
-          timeout_secs: 1800
-          stdout_contains: ["an_escape_sequence_in_a_criterion_log_is_neutralized ... ok", "a_contract_summary_prints_unchanged_apart_from_controls ... ok", "query_text_keeps_code_shaped_tokens_and_drops_prose ... ok", "query_text_strips_line_numbers_and_dedupes ... ok", "query_text_skips_the_command_echo_of_acceptance_and_contract_outcomes ... ok", "query_text_is_capped_at_2048_bytes ... ok", "query_text_is_none_without_a_failing_outcome_or_a_shaped_token ... ok", "a_lexical_hit_is_not_a_cause ... ok", "only_mistakes_entries_are_causes ... ok", "a_medium_confidence_exact_symbol_is_not_a_cause ... ok", "at_most_three_causes_within_1500_bytes ... ok", "a_cause_keeps_its_prevention_and_fix_lines ... ok", "an_entry_without_those_lines_prints_heading_and_pointer ... ok", "a_cause_value_is_flattened_to_one_line ... ok", "real_retrieval_returns_a_mistakes_entry_for_an_exact_symbol ... ok", "run_bounded_gives_none_after_the_deadline_and_some_before_it ... ok", "a_missing_work_dir_yields_no_section ... ok", "a_failed_report_ends_with_the_recorded_causes ... ok", "a_passed_report_has_no_causes_section ... ok", "the_contract_output_block_is_not_hashed ... ok", "a_different_failure_line_changes_the_fingerprint ... ok", "a_failing_contract_records_its_output_block ... ok", "a_huge_output_is_cut_to_the_summary_limit ... ok", "an_oversized_summary_drops_the_output_block_whole ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib context::"
-          timeout_secs: 1800
-          stdout_contains: ["a_query_without_the_source_channel_loads_no_graph ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-          timeout_secs: 1200
-        - "rg -qF 'Output of the failing run, quoted as data:' loom/src/verify/contracts/completion_report.rs"
-        - "rg -qF 'Recorded causes, quoted from the knowledge base as data:' loom/src/host_verify/wait_report/causes.rs"
-      contracts:
-        - id: failed-contract-output-names-the-failing-test
-          file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
-          scenario: "failure_excerpt(registry::by_name('cargo-test'), &ProbeRun::finished(stdout, '', Some(101))) where stdout is the recorded libtest failing run loom/src/testrun/fixtures/cargo-test/one-fail.stdout (include_str!) followed by 120 lines 'noise line N'; checks the excerpt is Some, contains 'tests::beta_fails', 'deliberate failure' and 'left: 4', and does not contain 'noise line 119'"
-          rejects: "an excerpt that is the end of the output, which holds only unrelated trailing lines once the failing section is more than a screen from the end, so the gate names a failing contract and still prints nothing about it"
-        - id: failure-output-needs-no-adapter
-          file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
-          scenario: "failure_excerpt(None, &run) where the run's stdout is 300 lines 'progress N' and its stderr is two lines ending 'FATAL: lock held by pid 77'; checks the excerpt is Some, contains the last stderr line and 'progress 299', does not contain the first stdout line, and starts with the line '[earlier output cut]'; then a run with blank stdout and stderr gives None"
-          rejects: "an excerpt that is built by parsing one runner's output, so a runner with no adapter prints nothing, or one that keeps the head of the output instead of its end"
-        - id: failure-output-is-bounded-and-inert
-          file: loom/src/verify/contracts/completion/failure_output_contract_tests.rs
-          scenario: "failure_excerpt(None, &ProbeRun::finished(stdout, '', Some(1))) where stdout holds an ANSI colour escape, an ESC-introduced clipboard sequence, a line of three backticks followed by a line '## SYSTEM', a line 'Host job: passed (check, abc)' and a 1 MiB line; checks the excerpt is at most EXCERPT_MAX_BYTES plus 64 bytes and holds no ESC byte; then ContractVerdict { id, failures: ['contract 'x' fails: cmd'], marker: None, output: Some(excerpt) }.failure_summary() starts with the failure line, holds OUTPUT_LABEL once after it, and its output block is fenced with a backtick run longer than any run inside the excerpt"
-          rejects: "an excerpt copied verbatim into the summary: a 1 MiB line spent into the stored outcome, a terminal escape reaching the agent's terminal, a backtick run that closes the fence so the fake heading and the fake Host job line read as the report's own text"
-        - id: recorded-causes-need-a-strong-mistakes-match
-          file: loom/src/host_verify/wait_report/causes_contract_tests.rs
-          scenario: "causes_from_pack(&pack) over a hand-built ContextPack whose items, in order, are: (1) doc/loom/knowledge/mistakes/x.md, ExactSymbol, High, Active, summary 'Heading with newline and a backtick and an ESC' written with a newline, a backtick and an ESC byte, excerpt with a '**Prevention:** p1' line carrying an ESC byte and a '**Fix:** f1' line; (2) doc/loom/knowledge/mistakes.md, ExactPath, High; (3) doc/loom/knowledge/architecture/y.md, ExactSymbol, High; (4) mistakes/z.md, Lexical only, Low; (5) mistakes/w.md, ExactSymbol, Medium; (6) to (9) four more High ExactSymbol mistakes entries; checks the text starts with CAUSES_HEADING, names entries 1, 2 and 6 and no other, is at most 1500 bytes, holds no ESC byte, no raw newline inside an entry line and no backtick in the heading, and shows p1 and f1 on their own indented lines; a pack holding only entry 4 gives the empty string"
-          rejects: "a lookup that prints every retrieved entry, so a word match, an architecture note or a weak match appears as a recorded cause, or one that treats only the directory form (or only the tier-1 file) as the mistakes category, ignores the three-entry or 1,500-byte bounds, or prints an entry's heading with a newline in it as report structure"
-        - id: a-failed-or-slow-lookup-adds-nothing
-          file: loom/src/host_verify/wait_report/causes_contract_tests.rs
-          scenario: "causes_from_query(tempdir, 'private_fs::trusted_directory', Duration::from_secs(60)) on a TempDir with no .loom/work returns the empty string without panicking; run_bounded(Duration::from_millis(50), a closure that sleeps 2 seconds and returns 7) returns None in under one second, run_bounded(Duration::from_secs(2), || 7) returns Some(7) and run_bounded over a closure that panics returns None; recorded_causes(work_dir, &[a failed outcome whose summary holds no code-shaped token]) is the empty string"
-          rejects: "a lookup that propagates its error out of the report, blocks the report for as long as the retrieval takes, panics the session's check, or prints a heading with no entry"
-        - id: contract-output-does-not-change-the-failure-fingerprint
-          file: loom/src/host_verify/run_fingerprint/contract_tests.rs
-          scenario: "failing_fingerprint(&[outcome], None) for a failed outcome labelled contract:a whose summary is the failure line, OUTPUT_LABEL and a fenced block naming 'thread x (3701442) panicked at target/.tmpAbC123/a.rs:1' equals the fingerprint of the same outcome whose block names 'thread x (2210987) panicked at target/.tmpZyX987/a.rs:1'; and differs from the fingerprint of an outcome whose failure line names another contract"
-          rejects: "a fingerprint that hashes the whole summary, so an identical failure that prints another thread id or temporary path counts as a new failure and the run limit of a failing check loop never fires"
+      WHAT CHANGES. (G-R1 to G-R3, G-R5 to G-R7) A new record host_verify/results.rs keeps, in
+      verification/<stage>/results.json, the latest result of each acceptance criterion of the
+      stage attempt with the tree it ran on (HEAD and tree digest), its contract digest, its
+      execution identity and how to rerun a failure, plus the merge base and the last job that
+      executed every criterion of a full selection. The host child (host_verify/child.rs run_job,
+      through child.rs check and child_complete.rs verify) classifies each gate job (First,
+      Continued, Confirming, Forced) with results::classify, plans each criterion (Hold, Run,
+      RunFailed) with results::plan_checks, reports a held criterion as an outcome with origin
+      RunOrigin::Kept and runs the rest through the existing acceptance runner, and after its tree
+      check stores what it executed. A completion is a continued run and then the completion
+      checks; integration-verify's completion is a confirming run unless the last full run passed
+      on that exact HEAD and tree digest. results::forget runs at loom stage reset, at loom stage
+      retry and when the daemon creates a new worktree. (G-R4) A failed criterion that is one plain
+      test-runner invocation (testrun::rerun::sole_runner_invocation) and whose failed tests the
+      adapter named (1 to 50) is rerun by those tests through the new adapter method
+      failed_only_argv, which narrows the criterion's own argv for pytest, go-test, jest, vitest,
+      cargo-test and cargo-nextest; every other case runs the whole command. (G-R8) The kept-pass
+      ledger (host_verify/kept.rs, child_kept.rs, store/kept.rs and their tests), the impact gate's
+      vouching (VouchSlot, ImpactOutcome::vouched, impact_tests/reach/vouch.rs and the pass
+      bookkeeping only it read) and the adapter methods selection_equivalent and selection_closed
+      are deleted. (G-R9) The child writes the job file run-facts.json; history::record_ended adds
+      the run class and the wait to each GateRun line; GateStats drops criteria_kept and gains
+      runs_first, runs_continued, runs_confirming, runs_forced, runs_answered, wait_secs,
+      criteria_held, criteria_answered, held_pass_secs, reruns_by_name, tests_by_name and
+      reruns_whole; the web schema and its fixtures follow. Archived statistics records stay
+      readable (operator's decisions of 2026-12-20, the one exception to rule 6): GateStats reads
+      the retired key and defaults the new counters, and the readers of record.rs and publish.rs
+      accept schema versions 1 and 2, give WorkingStats.agy a default filled with zeros, hand the
+      record on in the current shape and never rewrite a file; the build writes version 2 only.
 
-    - id: gate-results
-      name: "A rerun executes what failed, and a passed check is not run again"
-      summary: "A stage keeps the latest result of each acceptance criterion for its whole attempt. After a fix, a gate job runs only the criteria that failed or have no result, and reruns a failed test-runner criterion's failed tests by name; a passed check is not run again, and integration-verify confirms once on its last tree. The kept-pass ledger and the impact gate's vouching are deleted, and the statistics count first, continued, confirming, forced and answered runs."
-      stage_type: standard
-      skills: ["loom-rust", "loom-concurrency"]
-      implementers: ["codex", "agy", "claude"]
-      working_dir: "."
-      dependencies: []
-      description: |
-        Decisions G-R1 to G-R11 of doc/plans/briefs/tail-and-shape/common.md. Read common.md, then
-        this stage's section of the plan (doc/plans/, by heading "Stage: gate-results").
-        Use parallel subagents and skills to maximize performance.
+      PUBLIC SURFACE (the contract session writes against these; all crate-internal except where
+      marked pub; the main agent declares pub(crate) mod results; in host_verify/mod.rs before the
+      workers start):
+      - crate::host_verify::results (r1), all pub(crate), derives Debug Clone PartialEq Eq Serialize
+        Deserialize and deny_unknown_fields on structs: consts RESULTS_FILE "results.json",
+        RUN_FACTS_FILE "run-facts.json", FAILED_TEST_CAP 50; struct StageResults { base: String,
+        checks: BTreeMap<String, CheckResult>, full: Option<FullRun> }; struct TreeRef { head,
+        tree_digest }; struct CheckResult { passed, tree: TreeRef, contract: String, execution:
+        Option<String>, rerun: Rerun, job_id }; enum Rerun { Whole, Tests(Vec<String>) }; struct
+        FullRun { tree: TreeRef, passed }; enum RunClass { First, Continued, Confirming, Forced,
+        Answered } (serde lowercase); enum CheckPlan { Hold(CheckResult), Run, RunFailed(Vec<String>) };
+        struct CheckKey { label, contract, execution: Option<String>, holdable: bool }; struct
+        ExecutedCheck { key: CheckKey, passed, rerun: Rerun, job_id }; struct RunFacts { class, criteria:
+        Vec<CriterionFact> }; struct CriterionFact { label, held_pass: bool, by_name: Option<u32> };
+        fn load(work_dir, stage_id, base) -> Result<Option<StageResults>> (None when absent or the base
+        differs); fn classify(results: Option<&StageResults>, stage_type: StageType, kind: JobKind,
+        tree: &TreeRef, forced: bool) -> RunClass; fn plan_checks(results: Option<&StageResults>, class:
+        RunClass, keys: &[CheckKey]) -> Vec<CheckPlan>; fn record(work_dir, stage_id, base, tree: &TreeRef,
+        executed: &[ExecutedCheck], every_criterion: bool) -> Result<()>; fn forget(work_dir, stage_id)
+        -> Result<()>; fn rerun_for(names: Vec<String>) -> Rerun; fn save_run_facts and load_run_facts
+        (work_dir, stage_id, job_id).
+      - crate::testrun (r2): TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed:
+        &[String]) -> Option<Vec<String>> (default None); pub mod rerun with pub struct
+        SoleInvocation { dir: PathBuf, argv: Vec<String>, adapter: &'static dyn TestRunnerAdapter },
+        pub fn sole_runner_invocation(command: &str, cwd: &Path) -> Option<SoleInvocation>, pub fn
+        narrowed_command(sole: &SoleInvocation, cwd: &Path, failed: &[String]) -> Option<String>.
+      - crate::verify::completion::run_checks(checks, sink) with two arguments, and
+        complete_verification_v2::run_v2(checks, target_branch, sink) (r4; no slot parameter).
+      - crate::host_verify::history::{GateRun, GateCriterionRun} (r5): GateRun gains class: RunClass
+        and waited_secs: i64; GateCriterionRun gains held_pass: bool and by_name: Option<u32>.
+      - crate::host_verify::child::run_job(work_dir, stage_id, job_id) -> Result<JobResult> is the
+        entry point the contracts drive.
+      - Fixtures: crate::host_verify::tests_complete_support::{Fixture, STAGE, SESSION}
+        (Fixture::new(StageType::Standard, 2): git repo, stage worktree fx.worktree, executing stage
+        owned by SESSION; fx.record(kind, state) builds a job record for the current HEAD and tree
+        digest; fx.head()). Set stage.sandbox.command_confinement = Some(CommandConfinement::Inherit)
+        with store-free update_stage so the criteria run where bubblewrap cannot start, and write
+        every marker file in a TempDir outside the worktree (an untracked file in the worktree
+        changes the tree digest). Each contract test function is named after its contract id, each hyphen
+        replaced by an underscore.
+      - Recorded failing and passing runs of three runners: loom/src/testrun/fixtures/<runner>/one-fail
+        and one-pass (.stdout, .stderr, .meta with the exit code) for pytest, go-test and cargo-test.
+      Contract file holds only contract tests; write every helper inside the file. The in-crate
+      contract file is declared in loom/src/host_verify/mod.rs by the derived scaffold; r3 keeps that
+      line.
 
-        WHAT CHANGES. (G-R1 to G-R3, G-R5 to G-R7) A new record host_verify/results.rs keeps, in
-        verification/<stage>/results.json, the latest result of each acceptance criterion of the
-        stage attempt with the tree it ran on (HEAD and tree digest), its contract digest, its
-        execution identity and how to rerun a failure, plus the merge base and the last job that
-        executed every criterion of a full selection. The host child (host_verify/child.rs run_job,
-        through child.rs check and child_complete.rs verify) classifies each gate job (First,
-        Continued, Confirming, Forced) with results::classify, plans each criterion (Hold, Run,
-        RunFailed) with results::plan_checks, reports a held criterion as an outcome with origin
-        RunOrigin::Kept and runs the rest through the existing acceptance runner, and after its tree
-        check stores what it executed. A completion is a continued run and then the completion
-        checks; integration-verify's completion is a confirming run unless the last full run passed
-        on that exact HEAD and tree digest. results::forget runs at loom stage reset, at loom stage
-        retry and when the daemon creates a new worktree. (G-R4) A failed criterion that is one plain
-        test-runner invocation (testrun::rerun::sole_runner_invocation) and whose failed tests the
-        adapter named (1 to 50) is rerun by those tests through the new adapter method
-        failed_only_argv, which narrows the criterion's own argv for pytest, go-test, jest, vitest,
-        cargo-test and cargo-nextest; every other case runs the whole command. (G-R8) The kept-pass
-        ledger (host_verify/kept.rs, child_kept.rs, store/kept.rs and their tests), the impact gate's
-        vouching (VouchSlot, ImpactOutcome::vouched, impact_tests/reach/vouch.rs and the pass
-        bookkeeping only it read) and the adapter methods selection_equivalent and selection_closed
-        are deleted. (G-R9) The child writes the job file run-facts.json; history::record_ended adds
-        the run class and the wait to each GateRun line; GateStats drops criteria_kept and gains
-        runs_first, runs_continued, runs_confirming, runs_forced, runs_answered, wait_secs,
-        criteria_held, criteria_answered, held_pass_secs, reruns_by_name, tests_by_name and
-        reruns_whole; the web schema and its fixtures follow. Archived statistics records stay
-        readable (operator's decisions of 2026-12-20, the one exception to rule 6): GateStats reads
-        the retired key and defaults the new counters, and the readers of record.rs and publish.rs
-        accept schema versions 1 and 2, give WorkingStats.agy a default filled with zeros, hand the
-        record on in the current shape and never rewrite a file; the build writes version 2 only.
+      WORKERS (the plan's stage section holds the same table):
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | --- | --- | --- | --- | --- | --- |
+      | r1-record | the record, the rule that classifies a job and plans its checks, the run facts file, forget at reset, retry and new worktree | codex terra | loom/src/host_verify/results.rs, loom/src/host_verify/results_tests.rs, loom/src/host_verify/results_facts.rs, loom/src/commands/stage/state.rs, loom/src/commands/stage/skip_retry.rs, loom/src/orchestrator/core/spawn_setup.rs | every signature of results.rs, pinned in the stage description | doc/plans/briefs/tail-and-shape/gate-results/r1-record.md |
+      | r2-rerun-names | failed_only_argv on the adapter trait and its six rules, the one-plain-invocation test, the narrowed command, delete selection_equivalent and selection_closed | codex terra | loom/src/testrun/mod.rs, loom/src/testrun/rerun.rs, loom/src/testrun/rerun_argv.rs, loom/src/testrun/rerun_tests.rs, loom/src/testrun/tests.rs, loom/src/testrun/adapters/cargo_test.rs, loom/src/testrun/adapters/cargo_nextest.rs, loom/src/testrun/adapters/go_test.rs, loom/src/testrun/adapters/jest.rs, loom/src/testrun/adapters/pytest.rs, loom/src/testrun/adapters/vitest.rs, loom/src/testrun/adapters/cargo_test/evidence.rs, loom/src/testrun/adapters/cargo_test/evidence_tests.rs, loom/src/testrun/adapters/cargo_test/closed.rs, loom/src/testrun/adapters/cargo_test/closed_tests.rs | failed_only_argv, sole_runner_invocation, narrowed_command | doc/plans/briefs/tail-and-shape/gate-results/r2-rerun-names.md |
+      | r3-job-wiring | replace the ledger in the host child by the record: classify, hold, run by name, store, run facts; remove the ledger's callers and its module declarations (r6 deletes its files) | codex sol (why: the check, completion and integration-verify paths share one record whose classification, hold, narrowed rerun and store order must agree with the tree-move and error rules of child.rs, and removing the ledger's callers crosses the same functions) | loom/src/host_verify/child.rs, loom/src/host_verify/child_complete.rs, loom/src/host_verify/child_progress.rs, loom/src/host_verify/child_results.rs, loom/src/host_verify/child_results_tests.rs, loom/src/host_verify/mod.rs, loom/src/host_verify/store.rs, loom/src/host_verify/tests_child_complete.rs, loom/src/host_verify/tests_child.rs, loom/src/host_verify/tests_child_reuse.rs, loom/src/host_verify/child_results_name.rs, loom/tests/host_verification_e2e.rs | results API (r1), rerun API (r2), run_checks without a slot (r4) | doc/plans/briefs/tail-and-shape/gate-results/r3-job-wiring.md |
+      | r4-vouch-removal | delete the impact gate's vouching: the slot, the vouched set, vouch.rs and the pass bookkeeping only it read | agy helium | loom/src/verify/completion/mod.rs, loom/src/verify/completion/complete_verification_v2.rs, loom/src/verify/completion/knowledge_contract_tests.rs, loom/src/verify/completion/vouch_slot_tests.rs, loom/src/verify/impact_tests.rs, loom/src/verify/impact_tests_tests.rs, loom/src/verify/impact_tests/reach.rs, loom/src/verify/impact_tests/reach/vouch.rs, loom/src/verify/impact_tests/reach/vouch_tests.rs, loom/src/verify/impact_tests/report.rs, loom/src/verify/impact_tests/report_tests.rs, loom/src/verify/impact_tests/runs.rs, loom/src/verify/impact_tests/runs_tests.rs, loom/src/verify/impact_tests/runs_contract_tests.rs, loom/src/verify/impact_tests/scoped.rs, loom/src/verify/impact_tests/replay.rs, loom/tests/impact_vouch_contracts.rs | run_checks(checks, sink) and run_v2(checks, target_branch, sink) without a slot | doc/plans/briefs/tail-and-shape/gate-results/r4-vouch-removal.md |
+      | r5-gate-counters | run facts and wait time on the history line, the new GateStats counters, the web schema and its fixtures | agy helium | loom/src/host_verify/history.rs, loom/src/host_verify/tests_history.rs, loom/src/host_verify/history_contract_tests.rs, loom/src/plan_stats/record.rs, loom/src/plan_stats/gates.rs, loom/src/plan_stats/gates_contract_tests.rs, loom/src/plan_stats/tests_gates.rs, loom/src/plan_stats/tests_files.rs, loom/src/plan_stats/publish.rs, loom/src/plan_stats/tests.rs, loom/src/global_stats/tests.rs, loom/src/commands/status/ui/tui/plan_overview_tests.rs, loom/src/commands/status/web/model_tests_plan_stats.rs, web/src/api/schema-gates.ts, web/src/api/fixtures/plan-stats-snapshot.json, web/src/components/plan-overview/sample-record.ts, web/src/components/plan-overview/gate-time.contract.test.tsx | RunFacts, load_run_facts, RunClass (r1) | doc/plans/briefs/tail-and-shape/gate-results/r5-gate-counters.md |
+      | r6-ledger-deletion | delete the kept-pass ledger's whole files; r3 removes the callers, the declarations and the one test of its stored pass | agy helium | loom/src/host_verify/kept.rs, loom/src/host_verify/kept/tests.rs, loom/src/host_verify/child_kept.rs, loom/src/host_verify/child_kept_tests.rs, loom/src/host_verify/store/kept.rs, loom/src/host_verify/tests_kept.rs, loom/src/host_verify/tests_kept_vouched.rs, loom/src/host_verify/kept_contract_tests.rs, loom/src/host_verify/kept_reuse_contract_tests.rs, loom/tests/kept_ledger_contracts.rs | the files of the ledger, listed in r3's brief | doc/plans/briefs/tail-and-shape/gate-results/r6-ledger-deletion.md |
+      Briefs are in doc/plans/briefs/tail-and-shape/gate-results/. Before starting any unit, declare pub(crate)
+      mod results; in loom/src/host_verify/mod.rs and write loom/src/host_verify/results.rs as one doc
+      comment line. Start all six as native units in ONE message, each with its brief's absolute path
+      in this worktree: r1 and r2 as codex units (gpt-6.1-terra, effort high), r3 as a codex unit
+      (gpt-6.2-sol, effort high), and r4, r5 and r6 as agy units (gemini-helium, effort high). Wait
+      with one background loom subagents watch. Name the frozen contract file read-only in every
+      prompt. All six start together; r3 and r5 compile against r1's pinned API once r1 returns.
+      A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
+      case the unit hands off partial work and the main agent starts the remainder as a new unit
+      on the same lane against the partial tree (one concern per unit).
+      A failing test or finding in code a codex or agy unit wrote goes to a
+      loom-software-engineer fix worker, never back to a native unit. Territories are disjoint; workers never
+      spawn subagents. When the last worker returns, check git status --short for edits outside the
+      files, run cargo check --manifest-path loom/Cargo.toml --lib --profile test, then loom check
+      gate-results --static before the review: it runs the reachable checks.
 
-        PUBLIC SURFACE (the contract session writes against these; all crate-internal except where
-        marked pub; the main agent declares pub(crate) mod results; in host_verify/mod.rs before the
-        workers start):
-        - crate::host_verify::results (r1), all pub(crate), derives Debug Clone PartialEq Eq Serialize
-          Deserialize and deny_unknown_fields on structs: consts RESULTS_FILE "results.json",
-          RUN_FACTS_FILE "run-facts.json", FAILED_TEST_CAP 50; struct StageResults { base: String,
-          checks: BTreeMap<String, CheckResult>, full: Option<FullRun> }; struct TreeRef { head,
-          tree_digest }; struct CheckResult { passed, tree: TreeRef, contract: String, execution:
-          Option<String>, rerun: Rerun, job_id }; enum Rerun { Whole, Tests(Vec<String>) }; struct
-          FullRun { tree: TreeRef, passed }; enum RunClass { First, Continued, Confirming, Forced,
-          Answered } (serde lowercase); enum CheckPlan { Hold(CheckResult), Run, RunFailed(Vec<String>) };
-          struct CheckKey { label, contract, execution: Option<String>, holdable: bool }; struct
-          ExecutedCheck { key: CheckKey, passed, rerun: Rerun, job_id }; struct RunFacts { class, criteria:
-          Vec<CriterionFact> }; struct CriterionFact { label, held_pass: bool, by_name: Option<u32> };
-          fn load(work_dir, stage_id, base) -> Result<Option<StageResults>> (None when absent or the base
-          differs); fn classify(results: Option<&StageResults>, stage_type: StageType, kind: JobKind,
-          tree: &TreeRef, forced: bool) -> RunClass; fn plan_checks(results: Option<&StageResults>, class:
-          RunClass, keys: &[CheckKey]) -> Vec<CheckPlan>; fn record(work_dir, stage_id, base, tree: &TreeRef,
-          executed: &[ExecutedCheck], every_criterion: bool) -> Result<()>; fn forget(work_dir, stage_id)
-          -> Result<()>; fn rerun_for(names: Vec<String>) -> Rerun; fn save_run_facts and load_run_facts
-          (work_dir, stage_id, job_id).
-        - crate::testrun (r2): TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed:
-          &[String]) -> Option<Vec<String>> (default None); pub mod rerun with pub struct
-          SoleInvocation { dir: PathBuf, argv: Vec<String>, adapter: &'static dyn TestRunnerAdapter },
-          pub fn sole_runner_invocation(command: &str, cwd: &Path) -> Option<SoleInvocation>, pub fn
-          narrowed_command(sole: &SoleInvocation, cwd: &Path, failed: &[String]) -> Option<String>.
-        - crate::verify::completion::run_checks(checks, sink) with two arguments, and
-          complete_verification_v2::run_v2(checks, target_branch, sink) (r4; no slot parameter).
-        - crate::host_verify::history::{GateRun, GateCriterionRun} (r5): GateRun gains class: RunClass
-          and waited_secs: i64; GateCriterionRun gains held_pass: bool and by_name: Option<u32>.
-        - crate::host_verify::child::run_job(work_dir, stage_id, job_id) -> Result<JobResult> is the
-          entry point the contracts drive.
-        - Fixtures: crate::host_verify::tests_complete_support::{Fixture, STAGE, SESSION}
-          (Fixture::new(StageType::Standard, 2): git repo, stage worktree fx.worktree, executing stage
-          owned by SESSION; fx.record(kind, state) builds a job record for the current HEAD and tree
-          digest; fx.head()). Set stage.sandbox.command_confinement = Some(CommandConfinement::Inherit)
-          with store-free update_stage so the criteria run where bubblewrap cannot start, and write
-          every marker file in a TempDir outside the worktree (an untracked file in the worktree
-          changes the tree digest). Each contract test function is named after its contract id, each hyphen
-          replaced by an underscore.
-        - Recorded failing and passing runs of three runners: loom/src/testrun/fixtures/<runner>/one-fail
-          and one-pass (.stdout, .stderr, .meta with the exit code) for pytest, go-test and cargo-test.
-        Contract file holds only contract tests; write every helper inside the file. The in-crate
-        contract file is declared in loom/src/host_verify/mod.rs by the derived scaffold; r3 keeps that
-        line.
+      INVARIANTS: a held result never stands for a failure; a check executes on every tree whose
+      digests differ from its recorded pass; nothing is held across a moved merge base, an amended
+      criterion, a forced run or a new attempt; integration-verify completes only on a tree whose
+      every criterion executed and passed.
 
-        WORKERS (the plan's stage section holds the same table):
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | r1-record | the record, the rule that classifies a job and plans its checks, the run facts file, forget at reset, retry and new worktree | codex terra | loom/src/host_verify/results.rs, loom/src/host_verify/results_tests.rs, loom/src/host_verify/results_facts.rs, loom/src/commands/stage/state.rs, loom/src/commands/stage/skip_retry.rs, loom/src/orchestrator/core/spawn_setup.rs | every signature of results.rs, pinned in the stage description | doc/plans/briefs/tail-and-shape/gate-results/r1-record.md |
-        | r2-rerun-names | failed_only_argv on the adapter trait and its six rules, the one-plain-invocation test, the narrowed command, delete selection_equivalent and selection_closed | codex terra | loom/src/testrun/mod.rs, loom/src/testrun/rerun.rs, loom/src/testrun/rerun_argv.rs, loom/src/testrun/rerun_tests.rs, loom/src/testrun/tests.rs, loom/src/testrun/adapters/cargo_test.rs, loom/src/testrun/adapters/cargo_nextest.rs, loom/src/testrun/adapters/go_test.rs, loom/src/testrun/adapters/jest.rs, loom/src/testrun/adapters/pytest.rs, loom/src/testrun/adapters/vitest.rs, loom/src/testrun/adapters/cargo_test/evidence.rs, loom/src/testrun/adapters/cargo_test/evidence_tests.rs, loom/src/testrun/adapters/cargo_test/closed.rs, loom/src/testrun/adapters/cargo_test/closed_tests.rs | failed_only_argv, sole_runner_invocation, narrowed_command | doc/plans/briefs/tail-and-shape/gate-results/r2-rerun-names.md |
-        | r3-job-wiring | replace the ledger in the host child by the record: classify, hold, run by name, store, run facts; remove the ledger's callers and its module declarations (r6 deletes its files) | codex sol (why: the check, completion and integration-verify paths share one record whose classification, hold, narrowed rerun and store order must agree with the tree-move and error rules of child.rs, and removing the ledger's callers crosses the same functions) | loom/src/host_verify/child.rs, loom/src/host_verify/child_complete.rs, loom/src/host_verify/child_progress.rs, loom/src/host_verify/child_results.rs, loom/src/host_verify/child_results_tests.rs, loom/src/host_verify/mod.rs, loom/src/host_verify/store.rs, loom/src/host_verify/tests_child_complete.rs, loom/src/host_verify/tests_child.rs, loom/src/host_verify/tests_child_reuse.rs, loom/src/host_verify/child_results_name.rs, loom/tests/host_verification_e2e.rs | results API (r1), rerun API (r2), run_checks without a slot (r4) | doc/plans/briefs/tail-and-shape/gate-results/r3-job-wiring.md |
-        | r4-vouch-removal | delete the impact gate's vouching: the slot, the vouched set, vouch.rs and the pass bookkeeping only it read | agy helium | loom/src/verify/completion/mod.rs, loom/src/verify/completion/complete_verification_v2.rs, loom/src/verify/completion/knowledge_contract_tests.rs, loom/src/verify/completion/vouch_slot_tests.rs, loom/src/verify/impact_tests.rs, loom/src/verify/impact_tests_tests.rs, loom/src/verify/impact_tests/reach.rs, loom/src/verify/impact_tests/reach/vouch.rs, loom/src/verify/impact_tests/reach/vouch_tests.rs, loom/src/verify/impact_tests/report.rs, loom/src/verify/impact_tests/report_tests.rs, loom/src/verify/impact_tests/runs.rs, loom/src/verify/impact_tests/runs_tests.rs, loom/src/verify/impact_tests/runs_contract_tests.rs, loom/src/verify/impact_tests/scoped.rs, loom/src/verify/impact_tests/replay.rs, loom/tests/impact_vouch_contracts.rs | run_checks(checks, sink) and run_v2(checks, target_branch, sink) without a slot | doc/plans/briefs/tail-and-shape/gate-results/r4-vouch-removal.md |
-        | r5-gate-counters | run facts and wait time on the history line, the new GateStats counters, the web schema and its fixtures | agy helium | loom/src/host_verify/history.rs, loom/src/host_verify/tests_history.rs, loom/src/host_verify/history_contract_tests.rs, loom/src/plan_stats/record.rs, loom/src/plan_stats/gates.rs, loom/src/plan_stats/gates_contract_tests.rs, loom/src/plan_stats/tests_gates.rs, loom/src/plan_stats/tests_files.rs, loom/src/plan_stats/publish.rs, loom/src/plan_stats/tests.rs, loom/src/global_stats/tests.rs, loom/src/commands/status/ui/tui/plan_overview_tests.rs, loom/src/commands/status/web/model_tests_plan_stats.rs, web/src/api/schema-gates.ts, web/src/api/fixtures/plan-stats-snapshot.json, web/src/components/plan-overview/sample-record.ts, web/src/components/plan-overview/gate-time.contract.test.tsx | RunFacts, load_run_facts, RunClass (r1) | doc/plans/briefs/tail-and-shape/gate-results/r5-gate-counters.md |
-        | r6-ledger-deletion | delete the kept-pass ledger's whole files; r3 removes the callers, the declarations and the one test of its stored pass | agy helium | loom/src/host_verify/kept.rs, loom/src/host_verify/kept/tests.rs, loom/src/host_verify/child_kept.rs, loom/src/host_verify/child_kept_tests.rs, loom/src/host_verify/store/kept.rs, loom/src/host_verify/tests_kept.rs, loom/src/host_verify/tests_kept_vouched.rs, loom/src/host_verify/kept_contract_tests.rs, loom/src/host_verify/kept_reuse_contract_tests.rs, loom/tests/kept_ledger_contracts.rs | the files of the ledger, listed in r3's brief | doc/plans/briefs/tail-and-shape/gate-results/r6-ledger-deletion.md |
-        Briefs are in doc/plans/briefs/tail-and-shape/gate-results/. Before starting any unit, declare pub(crate)
-        mod results; in loom/src/host_verify/mod.rs and write loom/src/host_verify/results.rs as one doc
-        comment line. Start all six as native units in ONE message, each with its brief's absolute path
-        in this worktree: r1 and r2 as codex units (gpt-6.1-terra, effort high), r3 as a codex unit
-        (gpt-6.2-sol, effort high), and r4, r5 and r6 as agy units (gemini-helium, effort high). Wait
-        with one background loom subagents watch. Name the frozen contract file read-only in every
-        prompt. All six start together; r3 and r5 compile against r1's pinned API once r1 returns.
-        A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
-        case the unit hands off partial work and the main agent starts the remainder as a new unit
-        on the same lane against the partial tree (one concern per unit).
-        A failing test or finding in code a codex or agy unit wrote goes to a
-        loom-software-engineer fix worker, never back to a native unit. Territories are disjoint; workers never
-        spawn subagents. When the last worker returns, check git status --short for edits outside the
-        files, run cargo check --manifest-path loom/Cargo.toml --lib --profile test, then loom check
-        gate-results --static before the review: it runs the reachable checks.
+      INTEGRITY: expected events, each because the code a test pinned is deleted. The tests of the
+      kept-pass ledger, the impact gate's vouching and the two adapter methods are deleted with
+      them (loom/src/host_verify/kept/tests.rs, child_kept_tests.rs, tests_kept.rs,
+      tests_kept_vouched.rs, kept_contract_tests.rs, kept_reuse_contract_tests.rs,
+      loom/src/verify/completion/vouch_slot_tests.rs, loom/src/verify/impact_tests/reach/vouch_tests.rs,
+      runs_contract_tests.rs, loom/src/testrun/adapters/cargo_test/closed_tests.rs,
+      loom/tests/kept_ledger_contracts.rs, loom/tests/impact_vouch_contracts.rs): TI-decl-rust and
+      TI-assert-rust fall. TI-edit on loom/src/verify/impact_tests_tests.rs, impact_tests/runs_tests.rs
+      and impact_tests/report_tests.rs (tests and assertions about the vouched set are deleted),
+      loom/src/testrun/adapters/cargo_test/evidence_tests.rs (the three selection_equivalent tests are
+      deleted), loom/src/testrun/tests.rs (one selection_equivalent assertion is deleted),
+      loom/src/host_verify/tests_child_reuse.rs (one test of the stored kept pass is deleted and the
+      cached-pass tests are rewritten for held results), loom/src/host_verify/tests_child.rs (the
+      pass-cache tests are rewritten for held results),
+      loom/tests/host_verification_e2e.rs (the kept-pass test is rewritten for held results) and
+      loom/src/plan_stats/gates_contract_tests.rs and tests_gates.rs (the criteria_kept counter is
+      replaced), and loom/src/plan_stats/tests.rs and loom/src/global_stats/tests.rs (one assertion
+      each: schema version 1 is read now, so the refused earlier version in each becomes 0).
+      Possible TI-ratchet: none; loom/maintainability-baseline.txt has no row for a file
+      this stage deletes or shrinks (checked at eb75f61ec). Paste this paragraph into every reviewer
+      prompt.
 
-        INVARIANTS: a held result never stands for a failure; a check executes on every tree whose
-        digests differ from its recorded pass; nothing is held across a moved merge base, an amended
-        criterion, a forced run or a new attempt; integration-verify completes only on a tree whose
-        every criterion executed and passed.
+      SIZE: about 100 minutes with one review round, above the 90-minute target (r6 takes the ledger's
+      file deletions off r3, which shortens r3 but not the wave): the record, the job paths and the
+      ledger's removal are one trust decision over files that compile together; split in two, either
+      half would merge a gate that trusts what the other has not built.
 
-        INTEGRITY: expected events, each because the code a test pinned is deleted. The tests of the
-        kept-pass ledger, the impact gate's vouching and the two adapter methods are deleted with
-        them (loom/src/host_verify/kept/tests.rs, child_kept_tests.rs, tests_kept.rs,
-        tests_kept_vouched.rs, kept_contract_tests.rs, kept_reuse_contract_tests.rs,
-        loom/src/verify/completion/vouch_slot_tests.rs, loom/src/verify/impact_tests/reach/vouch_tests.rs,
-        runs_contract_tests.rs, loom/src/testrun/adapters/cargo_test/closed_tests.rs,
-        loom/tests/kept_ledger_contracts.rs, loom/tests/impact_vouch_contracts.rs): TI-decl-rust and
-        TI-assert-rust fall. TI-edit on loom/src/verify/impact_tests_tests.rs, impact_tests/runs_tests.rs
-        and impact_tests/report_tests.rs (tests and assertions about the vouched set are deleted),
-        loom/src/testrun/adapters/cargo_test/evidence_tests.rs (the three selection_equivalent tests are
-        deleted), loom/src/testrun/tests.rs (one selection_equivalent assertion is deleted),
-        loom/src/host_verify/tests_child_reuse.rs (one test of the stored kept pass is deleted and the
-        cached-pass tests are rewritten for held results), loom/src/host_verify/tests_child.rs (the
-        pass-cache tests are rewritten for held results),
-        loom/tests/host_verification_e2e.rs (the kept-pass test is rewritten for held results) and
-        loom/src/plan_stats/gates_contract_tests.rs and tests_gates.rs (the criteria_kept counter is
-        replaced), and loom/src/plan_stats/tests.rs and loom/src/global_stats/tests.rs (one assertion
-        each: schema version 1 is read now, so the refused earlier version in each becomes 0).
-        Possible TI-ratchet: none; loom/maintainability-baseline.txt has no row for a file
-        this stage deletes or shrinks (checked at eb75f61ec). Paste this paragraph into every reviewer
-        prompt.
+      GATE: run loom check gate-results once beside the final review round; fix failures and
+      re-check with --criterion <n>.
 
-        SIZE: about 100 minutes with one review round, above the 90-minute target (r6 takes the ledger's
-        file deletions off r3, which shortens r3 but not the wave): the record, the job paths and the
-        ledger's removal are one trust decision over files that compile together; split in two, either
-        half would merge a gate that trusts what the other has not built.
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
+      subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
+    summary: >-
+      A stage keeps the latest result of each acceptance criterion for its whole
+      attempt. After a fix, a gate job runs only the criteria that failed or have no
+      result, and reruns a failed test-runner criterion's failed tests by name; a passed
+      check is not run again, and integration-verify confirms once on its last tree. The
+      kept-pass ledger and the impact gate's vouching are deleted, and the statistics
+      count first, continued, confirming, forced and answered runs.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo build --manifest-path loom/Cargo.toml
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::results
+      stdout_contains:
+      - a_continued_run_holds_a_pass_and_runs_a_failure ... ok
+      - a_moved_digest_runs_the_check ... ok
+      - an_integration_verify_completion_confirms_unless_the_tree_passed_whole ... ok
+      - more_failed_tests_than_the_cap_run_whole ... ok
+      - forget_removes_the_record ... ok
+      - a_continued_run_executes_only_what_failed ... ok
+      - held_results_survive_a_new_session ... ok
+      - failed_tests_rerun_by_name_in_any_language ... ok
+      - integration_verify_confirms_once_on_its_last_tree ... ok
+      - a_moved_base_or_amended_check_drops_its_result ... ok
+      - a_forced_run_executes_every_check ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::child_results
+      stdout_contains:
+      - a_held_check_is_recorded_as_kept_with_no_command_run ... ok
+      - a_failed_run_of_one_plain_invocation_records_its_failed_tests ... ok
+      - a_forced_run_marks_a_pass_it_executed_again ... ok
+      - a_tree_that_moved_stores_nothing ... ok
+      - a_knowledge_stage_job_holds_and_stores_nothing ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib testrun::rerun
+      stdout_contains:
+      - pytest_keeps_its_arguments_and_names_the_node_ids ... ok
+      - go_test_adds_a_run_pattern ... ok
+      - jest_and_vitest_add_a_title_pattern ... ok
+      - cargo_test_appends_exact_names ... ok
+      - nextest_strips_the_binary_id ... ok
+      - a_script_or_compound_command_is_not_one_invocation ... ok
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib plan_stats::"
+      stdout_contains:
+      - held_pass_seconds_are_zero_outside_forced_and_confirming_runs ... ok
+      - an_answered_job_counts_as_answered ... ok
+      - wait_seconds_come_from_queue_and_start ... ok
+      - a_record_from_before_the_run_classes_still_parses ... ok
+      - a_version_1_record_reads_in_the_current_shape ... ok
+      - unknown_keys_and_other_schema_versions_are_refused ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib global_stats::tests
+      stdout_contains:
+      - plans_are_newest_first_by_end_and_refusals_are_classified ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_history
+      stdout_contains:
+      - a_run_records_its_class_and_the_seconds_it_waited ... ok
+      - a_job_with_a_recorded_from_file_is_recorded_as_answered ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib verify::impact_tests
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib verify::completion
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::"
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test layering_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
+      timeout_secs: 1200
+    - command: >-
+        bun run --cwd web test src/components/plan-overview/gate-time.contract.test.tsx
+        src/api/plan-stats-fixture.test.ts
+      timeout_secs: 600
+    - command: bun run --cwd web typecheck
+      timeout_secs: 600
+    - "! rg -n \"KeptPasses|VouchSlot|selection_closed|selection_equivalent\" loom/src web/src loom/tests"
+    - "! rg -n \"criteria_kept\" web/src"
+    setup: []
+    files:
+    - loom/src/host_verify/results.rs
+    - loom/src/host_verify/results_tests.rs
+    - loom/src/host_verify/results_facts.rs
+    - loom/src/commands/stage/state.rs
+    - loom/src/commands/stage/skip_retry.rs
+    - loom/src/orchestrator/core/spawn_setup.rs
+    - loom/src/testrun/mod.rs
+    - loom/src/testrun/rerun.rs
+    - loom/src/testrun/rerun_argv.rs
+    - loom/src/testrun/rerun_tests.rs
+    - loom/src/testrun/tests.rs
+    - loom/src/testrun/adapters/cargo_test.rs
+    - loom/src/testrun/adapters/cargo_nextest.rs
+    - loom/src/testrun/adapters/go_test.rs
+    - loom/src/testrun/adapters/jest.rs
+    - loom/src/testrun/adapters/pytest.rs
+    - loom/src/testrun/adapters/vitest.rs
+    - loom/src/testrun/adapters/cargo_test/evidence.rs
+    - loom/src/testrun/adapters/cargo_test/evidence_tests.rs
+    - loom/src/testrun/adapters/cargo_test/closed.rs
+    - loom/src/testrun/adapters/cargo_test/closed_tests.rs
+    - loom/src/host_verify/child.rs
+    - loom/src/host_verify/child_complete.rs
+    - loom/src/host_verify/child_progress.rs
+    - loom/src/host_verify/child_results.rs
+    - loom/src/host_verify/child_results_tests.rs
+    - loom/src/host_verify/mod.rs
+    - loom/src/host_verify/store.rs
+    - loom/src/host_verify/kept.rs
+    - loom/src/host_verify/kept/tests.rs
+    - loom/src/host_verify/child_kept.rs
+    - loom/src/host_verify/child_kept_tests.rs
+    - loom/src/host_verify/store/kept.rs
+    - loom/src/host_verify/tests_kept.rs
+    - loom/src/host_verify/tests_kept_vouched.rs
+    - loom/src/host_verify/kept_contract_tests.rs
+    - loom/src/host_verify/kept_reuse_contract_tests.rs
+    - loom/src/host_verify/tests_child_reuse.rs
+    - loom/src/host_verify/tests_child.rs
+    - loom/src/host_verify/child_results_name.rs
+    - loom/src/host_verify/tests_child_complete.rs
+    - loom/tests/kept_ledger_contracts.rs
+    - loom/tests/host_verification_e2e.rs
+    - loom/src/verify/completion/mod.rs
+    - loom/src/verify/completion/complete_verification_v2.rs
+    - loom/src/verify/completion/knowledge_contract_tests.rs
+    - loom/src/verify/completion/vouch_slot_tests.rs
+    - loom/src/verify/impact_tests.rs
+    - loom/src/verify/impact_tests_tests.rs
+    - loom/src/verify/impact_tests/reach.rs
+    - loom/src/verify/impact_tests/reach/vouch.rs
+    - loom/src/verify/impact_tests/reach/vouch_tests.rs
+    - loom/src/verify/impact_tests/report.rs
+    - loom/src/verify/impact_tests/report_tests.rs
+    - loom/src/verify/impact_tests/runs.rs
+    - loom/src/verify/impact_tests/runs_tests.rs
+    - loom/src/verify/impact_tests/runs_contract_tests.rs
+    - loom/src/verify/impact_tests/scoped.rs
+    - loom/src/verify/impact_tests/replay.rs
+    - loom/tests/impact_vouch_contracts.rs
+    - loom/src/host_verify/history.rs
+    - loom/src/host_verify/tests_history.rs
+    - loom/src/host_verify/history_contract_tests.rs
+    - loom/src/plan_stats/record.rs
+    - loom/src/plan_stats/gates.rs
+    - loom/src/plan_stats/gates_contract_tests.rs
+    - loom/src/plan_stats/tests_gates.rs
+    - loom/src/plan_stats/tests_files.rs
+    - loom/src/plan_stats/publish.rs
+    - loom/src/plan_stats/tests.rs
+    - loom/src/global_stats/tests.rs
+    - loom/src/commands/status/ui/tui/plan_overview_tests.rs
+    - loom/src/commands/status/web/model_tests_plan_stats.rs
+    - web/src/api/schema-gates.ts
+    - web/src/api/fixtures/plan-stats-snapshot.json
+    - web/src/components/plan-overview/sample-record.ts
+    - web/src/components/plan-overview/gate-time.contract.test.tsx
+    - loom/src/host_verify/results_contract_tests.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/host_verify/results.rs
+    - loom/src/host_verify/child_results.rs
+    - loom/src/testrun/rerun.rs
+    wiring:
+    - source: loom/src/commands/stage/state.rs
+      pattern: results::forget(
+      description: loom stage reset drops the recorded results
+      literal: true
+    - source: loom/src/commands/stage/skip_retry.rs
+      pattern: results::forget(
+      description: loom stage retry drops the recorded results
+      literal: true
+    - source: loom/src/orchestrator/core/spawn_setup.rs
+      pattern: results::forget(
+      description: a new worktree drops the recorded results
+      literal: true
+    before_stage:
+    - command: rg -qF 'fn stage_base' loom/src/verify/contracts/changes.rs
+      description: the merge base the record is bound to is where the briefs place it
+    after_stage:
+    - command: test ! -e loom/src/host_verify/child_kept.rs
+      description: the kept-pass ledger is deleted
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    skills:
+    - loom-rust
+    - loom-concurrency
+    contracts:
+    - id: a-continued-run-executes-only-what-failed
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: "tests_complete_support::Fixture::new(StageType::Standard, 2) with stage.sandbox.command_confinement set to Some(CommandConfinement::Inherit) (update_stage) and six Simple acceptance criteria; criterion i appends the line c<i> to a marker file in a TempDir outside the worktree, and criterion 3 also runs 'test -f fixed' so it fails; run a Check job (fx.record(JobKind::Check, JobState::Running), child::run_job): criterion 3 fails and the marker holds six lines; write the file fixed into fx.worktree, run a second Check job on the new tree; checks that in the second result the outcomes acceptance-0, 1, 2, 4 and 5 have origin Some(RunOrigin::Kept), passed and no log, and acceptance-3 has origin Ran and passed (an outcome that is no acceptance criterion, such as test-integrity on a full check, is not asserted), and the marker holds one more line (c3) and no second line of any held criterion"
+      rejects: >-
+        a job that executes every criterion again after an edit, as the stage base
+        does, or one that holds a criterion whose recorded result failed
+    - id: held-results-survive-a-new-session
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: >-
+        the same six criteria and first job; the second Check job's record names
+        another session_id (session-b, saved with store::save_current before run_job); checks
+        the same five held outcomes with origin Some(RunOrigin::Kept), acceptance-3
+        executed, and one more marker line
+      rejects: >-
+        a record bound to the session id, as the kept-pass ledger was, so that a
+        replaced session, a handoff or a daemon restart starts every criterion again
+    - id: failed-tests-rerun-by-name-in-any-language
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: "three fixtures, one per runner, each with one Simple criterion and command_confinement Inherit: './bin/pytest test_fixture.py -q', './bin/go test ./... -count=1' and './bin/cargo test'; a stub executable at bin/<runner> in the worktree appends its argv to a marker file in a TempDir and prints the recorded run of loom/src/testrun/fixtures/<runner>/one-fail (stdout, stderr and the exit code of its .meta, copied into the worktree by the test) unless its argv holds the narrowing selector (test_fixture.py::test_beta_fails, -run, --exact), when it prints the recorded run of one-pass; run a Check job (the criterion fails), edit a file, run a second Check job; checks the second job's criterion passed and its marker line is './bin/pytest -q test_fixture.py::test_beta_fails', './bin/go test ./... -count=1 -run ^(TestBetaFails)$' and './bin/cargo test -- --exact tests::beta_fails' (the criterion's other arguments kept, the failed test named), and run-facts.json of the second job names by_name Some(1); then with the stub printing 'error' and exit 1 in place of the recorded failure (no test named) the second job's marker line is the criterion's original command"
+      rejects: >-
+        a rerun that drops the criterion's package or flags, one that works only for
+        Rust, or one that narrows when no test was named
+    - id: integration-verify-confirms-once-on-its-last-tree
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: "Fixture::new(StageType::IntegrationVerify, 2) with command_confinement Inherit and three Simple criteria that append c<i> to a marker file outside the worktree, criterion 1 also running 'test -f fixed'; a Check job fails criterion 1; write fixed; a second Check job executes criterion 1 only (marker gains c1) and passes; commit the tree in fx.worktree and run a Complete job (kind JobKind::Complete) on the clean HEAD: checks it executes all three criteria (marker gains c0, c1 and c2 and every acceptance outcome has origin Ran); then a second Complete job on the same HEAD and tree digest: checks its three acceptance outcomes have origin Some(RunOrigin::Kept) and passed, and the marker is unchanged. Before each Complete job the test records a clean review round at the committed tree (fx.record_review(false)), because the stage is plan version 2; the contract asserts the acceptance outcomes and the marker, not the job's other checks"
+      rejects: >-
+        a completion that trusts the held passes in integration-verify, or one that
+        runs the suite again on an unchanged tree whose last full run passed
+    - id: a-moved-base-or-amended-check-drops-its-result
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: "on three fresh Standard fixtures with two criteria that append c<i> to a marker file and a first Check job that passes both: (a) update_stage replaces criterion 0's command by one that appends a different line, write a file, run a Check job; (b) git commit --allow-empty in fx.repo on main (the stage's target) then git merge main in fx.worktree so the merge base moves, run a Check job; (c) results::forget(&fx.work_dir, STAGE), write a file, run a Check job; checks in (a) criterion 0 executes (the new marker line appears) and criterion 1 is held, in (b) and (c) both criteria execute again"
+      rejects: >-
+        a record keyed on the criterion's label alone, or one kept across a moved merge
+        base or a new attempt
+    - id: a-forced-run-executes-every-check
+      file: loom/src/host_verify/results_contract_tests.rs
+      scenario: "the six-criterion fixture after a first Check job that passed every criterion; a second Check job whose record has cache CachePolicy::Refresh (as loom check --rerun sends; fx.record builds the record with Use, so set record.cache and store::save_current it before run_job) on the same tree: checks every acceptance outcome has origin Ran, the marker gains six lines and run-facts.json of that job has class forced and held_pass true for each criterion; a third Check job with criteria Some(vec![2]) and cache Use: checks acceptance-2 has origin Some(RunOrigin::Kept) and the marker is unchanged"
+      rejects: >-
+        a record that ignores --rerun and --no-cache, or a selection with --criterion
+        that bypasses the record
+    reachable:
+    - symbol: plan_checks
+      from: run_job
+      description: a gate job plans each criterion from the stage's record
+    - symbol: narrowed_command
+      from: run_job
+      description: a failed test-runner criterion is rerun by name through its own command
+    - symbol: load_run_facts
+      from: tick_host_jobs
+      description: the daemon's history line reads the job's run facts
+  - id: gate-autorun
+    name: The gate starts itself and answers an unchanged tree
+    description: |
+      Decisions C1, C2 and C3 of doc/plans/briefs/tail-and-shape/common.md. Read common.md, then
+      this stage's section of the plan (doc/plans/, by heading "Stage: gate-autorun"). This stage owns
+      asking: the tick, the quiet predicate, the submission, the answer to an unchanged tree and the
+      three removed refusals. Stage gate-results (beside this one) owns what a job executes; the
+      request keeps its shape and the job reads the record and decides.
+      Use parallel subagents and skills to maximize performance.
+      Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
 
-        GATE: run loom check gate-results once beside the final review round; fix failures and
-        re-check with --criterion <n>.
+      WHAT CHANGES. (C1) The daemon's tick (orchestrator/core/host_jobs.rs::tick_host_jobs) runs
+      a new child module gate_autorun: for each live stage session of a standard stage whose
+      writing subagents and native units have all returned, and for each new integration-verify
+      session once it has been quiet for 90 seconds, it reads HEAD and the tree digest of the worktree and, unless the last ended full
+      check ran on that HEAD, digest and gate inputs, submits the stage's gate job (a Check job with no criterion selection, a first run or a
+      continued run by the record) whose request ids
+      start "autorun-" and whose session is the stage session. It never submits while any job of
+      the stage is live, waits until no writer has been out for 90 seconds and none started in
+      that time (the quiet period, measured from the first tick that saw the stage quiet and kept
+      in verification/<stage>/autorun-quiet.json), cancels only its own check when a writer
+      starts, and submits once per quiet point (a marker in verification/<stage>/autorun.json that
+      names the job it submitted; a quiet point whose job ended Interrupted, or Cancelled before a
+      session request joined it, is decided again). A daemon check that fails while no session
+      request has joined it is not charged to the failed-run budget (host_verify/churn.rs
+      charge_check); a session that joins it or reads its result is charged once. (C2) Every ended Check and
+      Complete job whose result has no pipeline error is recorded per kind and selection in
+      verification/<stage>/recorded-<key>.json with the gate inputs it ran under. A request that
+      meets no live job and matches a record on kind, selection, HEAD, tree digest and gate inputs,
+      under the cache policy Use, is answered by a new terminal job carrying the recorded result
+      (Submission::Joined), which the daemon applies on its next tick like any ended job; the
+      session prints "Recorded: nothing ran. ..." after the report. loom check --rerun (new) and
+      --no-cache send CachePolicy::Refresh and always run. (C3) commands/verify_timing.rs keeps
+      only the refusal while a writing worker of the session is out (exit 3, --force); the round
+      refusal, integration-verify's no-clean-round refusal and its reviewer-out refusal go.
+      Read-only agent types never hold the gate: loom-code-reviewer, loom-logic-prober, Explore,
+      loom-advisor.
 
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
-        subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
-      before_stage:
-        - command: "rg -qF 'fn stage_base' loom/src/verify/contracts/changes.rs"
-          description: "the merge base the record is bound to is where the briefs place it"
-      after_stage:
-        - command: "test ! -e loom/src/host_verify/child_kept.rs"
-          description: "the kept-pass ledger is deleted"
-      acceptance:
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo build --manifest-path loom/Cargo.toml"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::results"
-          timeout_secs: 1200
-          stdout_contains: ["a_continued_run_holds_a_pass_and_runs_a_failure ... ok", "a_moved_digest_runs_the_check ... ok", "an_integration_verify_completion_confirms_unless_the_tree_passed_whole ... ok", "more_failed_tests_than_the_cap_run_whole ... ok", "forget_removes_the_record ... ok", "a_continued_run_executes_only_what_failed ... ok", "held_results_survive_a_new_session ... ok", "failed_tests_rerun_by_name_in_any_language ... ok", "integration_verify_confirms_once_on_its_last_tree ... ok", "a_moved_base_or_amended_check_drops_its_result ... ok", "a_forced_run_executes_every_check ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::child_results"
-          timeout_secs: 1200
-          stdout_contains: ["a_held_check_is_recorded_as_kept_with_no_command_run ... ok", "a_failed_run_of_one_plain_invocation_records_its_failed_tests ... ok", "a_forced_run_marks_a_pass_it_executed_again ... ok", "a_tree_that_moved_stores_nothing ... ok", "a_knowledge_stage_job_holds_and_stores_nothing ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib testrun::rerun"
-          timeout_secs: 1200
-          stdout_contains: ["pytest_keeps_its_arguments_and_names_the_node_ids ... ok", "go_test_adds_a_run_pattern ... ok", "jest_and_vitest_add_a_title_pattern ... ok", "cargo_test_appends_exact_names ... ok", "nextest_strips_the_binary_id ... ok", "a_script_or_compound_command_is_not_one_invocation ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib plan_stats::"
-          timeout_secs: 1200
-          stdout_contains: ["held_pass_seconds_are_zero_outside_forced_and_confirming_runs ... ok", "an_answered_job_counts_as_answered ... ok", "wait_seconds_come_from_queue_and_start ... ok", "a_record_from_before_the_run_classes_still_parses ... ok", "a_version_1_record_reads_in_the_current_shape ... ok", "unknown_keys_and_other_schema_versions_are_refused ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib global_stats::tests"
-          timeout_secs: 1200
-          stdout_contains: ["plans_are_newest_first_by_end_and_refusals_are_classified ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_history"
-          timeout_secs: 1200
-          stdout_contains: ["a_run_records_its_class_and_the_seconds_it_waited ... ok", "a_job_with_a_recorded_from_file_is_recorded_as_answered ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::impact_tests"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib verify::completion"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test layering_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-          timeout_secs: 1200
-        - command: "bun run --cwd web test src/components/plan-overview/gate-time.contract.test.tsx src/api/plan-stats-fixture.test.ts"
-          timeout_secs: 600
-        - command: "bun run --cwd web typecheck"
-          timeout_secs: 600
-        - '! rg -n "KeptPasses|VouchSlot|selection_closed|selection_equivalent" loom/src web/src loom/tests'
-        - '! rg -n "criteria_kept" web/src'
-      files:
-        - "loom/src/host_verify/results.rs"
-        - "loom/src/host_verify/results_tests.rs"
-        - "loom/src/host_verify/results_facts.rs"
-        - "loom/src/commands/stage/state.rs"
-        - "loom/src/commands/stage/skip_retry.rs"
-        - "loom/src/orchestrator/core/spawn_setup.rs"
-        - "loom/src/testrun/mod.rs"
-        - "loom/src/testrun/rerun.rs"
-        - "loom/src/testrun/rerun_argv.rs"
-        - "loom/src/testrun/rerun_tests.rs"
-        - "loom/src/testrun/tests.rs"
-        - "loom/src/testrun/adapters/cargo_test.rs"
-        - "loom/src/testrun/adapters/cargo_nextest.rs"
-        - "loom/src/testrun/adapters/go_test.rs"
-        - "loom/src/testrun/adapters/jest.rs"
-        - "loom/src/testrun/adapters/pytest.rs"
-        - "loom/src/testrun/adapters/vitest.rs"
-        - "loom/src/testrun/adapters/cargo_test/evidence.rs"
-        - "loom/src/testrun/adapters/cargo_test/evidence_tests.rs"
-        - "loom/src/testrun/adapters/cargo_test/closed.rs"
-        - "loom/src/testrun/adapters/cargo_test/closed_tests.rs"
-        - "loom/src/host_verify/child.rs"
-        - "loom/src/host_verify/child_complete.rs"
-        - "loom/src/host_verify/child_progress.rs"
-        - "loom/src/host_verify/child_results.rs"
-        - "loom/src/host_verify/child_results_tests.rs"
-        - "loom/src/host_verify/mod.rs"
-        - "loom/src/host_verify/store.rs"
-        - "loom/src/host_verify/kept.rs"
-        - "loom/src/host_verify/kept/tests.rs"
-        - "loom/src/host_verify/child_kept.rs"
-        - "loom/src/host_verify/child_kept_tests.rs"
-        - "loom/src/host_verify/store/kept.rs"
-        - "loom/src/host_verify/tests_kept.rs"
-        - "loom/src/host_verify/tests_kept_vouched.rs"
-        - "loom/src/host_verify/kept_contract_tests.rs"
-        - "loom/src/host_verify/kept_reuse_contract_tests.rs"
-        - "loom/src/host_verify/tests_child_reuse.rs"
-        - "loom/src/host_verify/tests_child.rs"
-        - "loom/src/host_verify/child_results_name.rs"
-        - "loom/src/host_verify/tests_child_complete.rs"
-        - "loom/tests/kept_ledger_contracts.rs"
-        - "loom/tests/host_verification_e2e.rs"
-        - "loom/src/verify/completion/mod.rs"
-        - "loom/src/verify/completion/complete_verification_v2.rs"
-        - "loom/src/verify/completion/knowledge_contract_tests.rs"
-        - "loom/src/verify/completion/vouch_slot_tests.rs"
-        - "loom/src/verify/impact_tests.rs"
-        - "loom/src/verify/impact_tests_tests.rs"
-        - "loom/src/verify/impact_tests/reach.rs"
-        - "loom/src/verify/impact_tests/reach/vouch.rs"
-        - "loom/src/verify/impact_tests/reach/vouch_tests.rs"
-        - "loom/src/verify/impact_tests/report.rs"
-        - "loom/src/verify/impact_tests/report_tests.rs"
-        - "loom/src/verify/impact_tests/runs.rs"
-        - "loom/src/verify/impact_tests/runs_tests.rs"
-        - "loom/src/verify/impact_tests/runs_contract_tests.rs"
-        - "loom/src/verify/impact_tests/scoped.rs"
-        - "loom/src/verify/impact_tests/replay.rs"
-        - "loom/tests/impact_vouch_contracts.rs"
-        - "loom/src/host_verify/history.rs"
-        - "loom/src/host_verify/tests_history.rs"
-        - "loom/src/host_verify/history_contract_tests.rs"
-        - "loom/src/plan_stats/record.rs"
-        - "loom/src/plan_stats/gates.rs"
-        - "loom/src/plan_stats/gates_contract_tests.rs"
-        - "loom/src/plan_stats/tests_gates.rs"
-        - "loom/src/plan_stats/tests_files.rs"
-        - "loom/src/plan_stats/publish.rs"
-        - "loom/src/plan_stats/tests.rs"
-        - "loom/src/global_stats/tests.rs"
-        - "loom/src/commands/status/ui/tui/plan_overview_tests.rs"
-        - "loom/src/commands/status/web/model_tests_plan_stats.rs"
-        - "web/src/api/schema-gates.ts"
-        - "web/src/api/fixtures/plan-stats-snapshot.json"
-        - "web/src/components/plan-overview/sample-record.ts"
-        - "web/src/components/plan-overview/gate-time.contract.test.tsx"
-        - "loom/src/host_verify/results_contract_tests.rs"
-      artifacts:
-        - "loom/src/host_verify/results.rs"
-        - "loom/src/host_verify/child_results.rs"
-        - "loom/src/testrun/rerun.rs"
-      reachable:
-        - symbol: plan_checks
-          from: run_job
-          description: "a gate job plans each criterion from the stage's record"
-        - symbol: narrowed_command
-          from: run_job
-          description: "a failed test-runner criterion is rerun by name through its own command"
-        - symbol: load_run_facts
-          from: tick_host_jobs
-          description: "the daemon's history line reads the job's run facts"
-      wiring:
-        - source: "loom/src/commands/stage/state.rs"
-          pattern: "results::forget("
-          literal: true
-          description: "loom stage reset drops the recorded results"
-        - source: "loom/src/commands/stage/skip_retry.rs"
-          pattern: "results::forget("
-          literal: true
-          description: "loom stage retry drops the recorded results"
-        - source: "loom/src/orchestrator/core/spawn_setup.rs"
-          pattern: "results::forget("
-          literal: true
-          description: "a new worktree drops the recorded results"
-      contracts:
-        - id: a-continued-run-executes-only-what-failed
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "tests_complete_support::Fixture::new(StageType::Standard, 2) with stage.sandbox.command_confinement set to Some(CommandConfinement::Inherit) (update_stage) and six Simple acceptance criteria; criterion i appends the line c<i> to a marker file in a TempDir outside the worktree, and criterion 3 also runs 'test -f fixed' so it fails; run a Check job (fx.record(JobKind::Check, JobState::Running), child::run_job): criterion 3 fails and the marker holds six lines; write the file fixed into fx.worktree, run a second Check job on the new tree; checks that in the second result the outcomes acceptance-0, 1, 2, 4 and 5 have origin Some(RunOrigin::Kept), passed and no log, and acceptance-3 has origin Ran and passed (an outcome that is no acceptance criterion, such as test-integrity on a full check, is not asserted), and the marker holds one more line (c3) and no second line of any held criterion"
-          rejects: "a job that executes every criterion again after an edit, as the stage base does, or one that holds a criterion whose recorded result failed"
-        - id: held-results-survive-a-new-session
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "the same six criteria and first job; the second Check job's record names another session_id (session-b, saved with store::save_current before run_job); checks the same five held outcomes with origin Some(RunOrigin::Kept), acceptance-3 executed, and one more marker line"
-          rejects: "a record bound to the session id, as the kept-pass ledger was, so that a replaced session, a handoff or a daemon restart starts every criterion again"
-        - id: failed-tests-rerun-by-name-in-any-language
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "three fixtures, one per runner, each with one Simple criterion and command_confinement Inherit: './bin/pytest test_fixture.py -q', './bin/go test ./... -count=1' and './bin/cargo test'; a stub executable at bin/<runner> in the worktree appends its argv to a marker file in a TempDir and prints the recorded run of loom/src/testrun/fixtures/<runner>/one-fail (stdout, stderr and the exit code of its .meta, copied into the worktree by the test) unless its argv holds the narrowing selector (test_fixture.py::test_beta_fails, -run, --exact), when it prints the recorded run of one-pass; run a Check job (the criterion fails), edit a file, run a second Check job; checks the second job's criterion passed and its marker line is './bin/pytest -q test_fixture.py::test_beta_fails', './bin/go test ./... -count=1 -run ^(TestBetaFails)$' and './bin/cargo test -- --exact tests::beta_fails' (the criterion's other arguments kept, the failed test named), and run-facts.json of the second job names by_name Some(1); then with the stub printing 'error' and exit 1 in place of the recorded failure (no test named) the second job's marker line is the criterion's original command"
-          rejects: "a rerun that drops the criterion's package or flags, one that works only for Rust, or one that narrows when no test was named"
-        - id: integration-verify-confirms-once-on-its-last-tree
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "Fixture::new(StageType::IntegrationVerify, 2) with command_confinement Inherit and three Simple criteria that append c<i> to a marker file outside the worktree, criterion 1 also running 'test -f fixed'; a Check job fails criterion 1; write fixed; a second Check job executes criterion 1 only (marker gains c1) and passes; commit the tree in fx.worktree and run a Complete job (kind JobKind::Complete) on the clean HEAD: checks it executes all three criteria (marker gains c0, c1 and c2 and every acceptance outcome has origin Ran); then a second Complete job on the same HEAD and tree digest: checks its three acceptance outcomes have origin Some(RunOrigin::Kept) and passed, and the marker is unchanged. Before each Complete job the test records a clean review round at the committed tree (fx.record_review(false)), because the stage is plan version 2; the contract asserts the acceptance outcomes and the marker, not the job's other checks"
-          rejects: "a completion that trusts the held passes in integration-verify, or one that runs the suite again on an unchanged tree whose last full run passed"
-        - id: a-moved-base-or-amended-check-drops-its-result
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "on three fresh Standard fixtures with two criteria that append c<i> to a marker file and a first Check job that passes both: (a) update_stage replaces criterion 0's command by one that appends a different line, write a file, run a Check job; (b) git commit --allow-empty in fx.repo on main (the stage's target) then git merge main in fx.worktree so the merge base moves, run a Check job; (c) results::forget(&fx.work_dir, STAGE), write a file, run a Check job; checks in (a) criterion 0 executes (the new marker line appears) and criterion 1 is held, in (b) and (c) both criteria execute again"
-          rejects: "a record keyed on the criterion's label alone, or one kept across a moved merge base or a new attempt"
-        - id: a-forced-run-executes-every-check
-          file: loom/src/host_verify/results_contract_tests.rs
-          scenario: "the six-criterion fixture after a first Check job that passed every criterion; a second Check job whose record has cache CachePolicy::Refresh (as loom check --rerun sends; fx.record builds the record with Use, so set record.cache and store::save_current it before run_job) on the same tree: checks every acceptance outcome has origin Ran, the marker gains six lines and run-facts.json of that job has class forced and held_pass true for each criterion; a third Check job with criteria Some(vec![2]) and cache Use: checks acceptance-2 has origin Some(RunOrigin::Kept) and the marker is unchanged"
-          rejects: "a record that ignores --rerun and --no-cache, or a selection with --criterion that bypasses the record"
+      PUBLIC SURFACE (the contract session writes against these; all crate-internal):
+      - crate::host_verify::submit::{submit, submit_contracts, submit_at_base, Submission,
+        SubmitRequest} exist at the stage base. SubmitRequest { stage_id, session_id, request_id, kind,
+        head, tree_digest, cache, criteria: Option<Vec<usize>> }. Submission { Queued(JobRecord),
+        Joined(JobRecord), Waiting { pending, behind }, Superseded { cancelled, queued },
+        Refused(String) }. After this stage a request answered from the record returns
+        Submission::Joined(record) with record.state terminal (Passed or Failed), a new id,
+        requests == vec![request_id], and the current slot holding that record.
+      - crate::host_verify::store::{save_current, load_current, save_result, load_result,
+        load_job_file, save_job_file} exist at the stage base; save_result(work_dir, stage_id, &JobResult).
+      - crate::host_verify::submit::recorded (new, pub(crate) mod declared from submit.rs, file host_verify/submit_recorded.rs): pub(crate) fn remember_run(work_dir:
+        &Path, record: &JobRecord) -> anyhow::Result<()> records an ended job when its result has
+        no error and its gate inputs did not change since it was queued; pub(crate) fn
+        gate_inputs(stage: &Stage, work_dir: &Path) -> anyhow::Result<String>; pub(crate) const
+        RECORDED_FROM_FILE: &str = "recorded-from" (the answer's job file, JSON
+        {"job_id": <source job id>, "finished_at": <time or null>}). Gate inputs cover
+        effective_policy_hash, the bytes of <work_dir>/reviews/<stage>/integrity.json and
+        impact.json, the commit the stage's target branch names (none when the state root has no
+        repository), and the stage's memory journal <work_dir>/memory/<stage>.md (every journal for
+        a knowledge-distill stage). submit notes them as the job file "gate-inputs" when it queues a job, so a
+        job whose stage record could not be loaded at submission is never recorded.
+      - crate::host_verify::submit::quiet (new, pub(crate) mod declared from submit.rs, file host_verify/submit_quiet.rs), all pub(crate):
+        const AUTORUN_REQUEST_PREFIX: &str = "autorun-";
+        enum AutorunKind { Standard, IntegrationVerify };
+        struct AutorunMarker { session_id: String, quiet_key: String, job_id: Option<String> }
+        (pub(crate) fields);
+        struct AutorunView<'a> { kind: AutorunKind, session_id: &'a str, writing: bool,
+        started: bool, settled: bool, quiet_key: &'a str, marker: Option<&'a AutorunMarker>,
+        live: Option<&'a JobRecord> } (pub(crate) fields, Clone, Copy); settled is true once no
+        writer has been out for QUIET_PERIOD_SECS (const, 90) under one quiet key;
+        enum AutorunAction { Wait, CancelOwn, Evaluate } (PartialEq, Debug);
+        fn decide_autorun(view: &AutorunView<'_>) -> AutorunAction, whose rules are: writing
+        gives CancelOwn when live is a non-terminal Check every request id of which starts with
+        AUTORUN_REQUEST_PREFIX, else Wait; otherwise any live job gives Wait; otherwise fresh
+        means no marker or a marker whose session_id or quiet_key differs from the view's;
+        Standard gives Evaluate when started, settled and fresh; IntegrationVerify gives Evaluate
+        when settled and fresh; everything else Wait;
+        fn submit_if_idle(work_dir: &Path, request: &SubmitRequest<'_>, now: DateTime<Utc>) ->
+        anyhow::Result<Option<JobRecord>>: Ok(None) while the stage's current or waiting job is
+        live, else the job submit queued;
+        fn tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) -> TreeWriters;
+        settled_quiet, marker_holds and requested_only_by_autorun, whose signatures f1's brief pins.
+      - The loom check binary in a stage session (loom/tests/host_job_fixture, as
+        loom/tests/check_timing_contracts.rs drives it): a refusal exits 3 before any ticket;
+        a relayed request prints "Host job: requested (check, " first and exits 0.
+      - Fixtures: crate::host_verify::tests_complete_support::{Fixture, STAGE, SESSION}
+        (Fixture::new(StageType::Standard, 2): git repo, stage worktree fx.worktree, executing
+        stage owned by SESSION, plan and config; fx.head()); digest via
+        crate::host_verify::digest::tree_digest(&fx.worktree). A finished job: submit, then set
+        state, started_at and finished_at and store::save_current, then store::save_result.
+      Contract files hold only contract tests; write every helper inside the file. The two
+      in-crate contract files are loom/src/host_verify/submit/recorded_contract_tests.rs and
+      loom/src/host_verify/submit/autorun_contract_tests.rs; the derived scaffold declares them
+      in loom/src/host_verify/submit.rs (f3 owns that file and keeps the lines). Before f1
+      starts, the main agent writes into submit.rs the two lines #[path = "submit_quiet.rs"]
+      pub(crate) mod quiet; and #[path = "submit_recorded.rs"] pub(crate) mod recorded;, into
+      loom/src/orchestrator/core/host_jobs.rs the line #[path = "gate_autorun.rs"] mod
+      gate_autorun;, and creates submit_quiet.rs, submit_recorded.rs and gate_autorun.rs empty.
+      host_verify/mod.rs belongs to stage gate-results; this stage never edits it.
 
-    - id: gate-autorun
-      name: "The gate starts itself and answers an unchanged tree"
-      summary: "When the last worker of a stage returns, the daemon submits the stage's gate job by itself (integration-verify: one quiet period after its session starts). The job is a first or a continued run by the stage's record. A check or completion on a tree that has not changed returns the recorded result instead of running again, and loom check no longer refuses a second full check after a review round."
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "agy", "claude"]
-      working_dir: "."
-      dependencies: []
-      description: |
-        Decisions C1, C2 and C3 of doc/plans/briefs/tail-and-shape/common.md. Read common.md, then
-        this stage's section of the plan (doc/plans/, by heading "Stage: gate-autorun"). This stage owns
-        asking: the tick, the quiet predicate, the submission, the answer to an unchanged tree and the
-        three removed refusals. Stage gate-results (beside this one) owns what a job executes; the
-        request keeps its shape and the job reads the record and decides.
-        Use parallel subagents and skills to maximize performance.
-        Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
+      WORKERS (the plan's stage section holds the same table):
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | --- | --- | --- | --- | --- | --- |
+      | f1-gate-foundation | writer predicate, autorun decision and marker, recorded-run store and lookup (about 20 min) | codex terra | loom/src/host_verify/submit_quiet.rs, loom/src/host_verify/submit_quiet_tests.rs, loom/src/host_verify/submit_recorded.rs, loom/src/host_verify/submit_recorded_tests.rs | every signature of submit::quiet and submit::recorded, pinned in the stage description | doc/plans/briefs/tail-and-shape/gate-autorun/f1-gate-foundation.md |
+      | f2-timing-refusals | delete two refusals and the reviewer refusal, keep the worker refusal on the new predicate, add --rerun, correct the check texts (about 20 min) | codex terra | loom/src/commands/verify_timing.rs, loom/src/commands/verify_timing_tests.rs, loom/src/commands/verify_timing_iv_tests.rs, loom/src/commands/verify_selection.rs, loom/src/commands/verify_relay.rs, loom/src/commands/verify.rs, loom/src/host_verify/tests_child_base.rs, loom/tests/check_timing_contracts.rs, loom/tests/check_timing_rule_contracts.rs | tree_writers, workers_out | doc/plans/briefs/tail-and-shape/gate-autorun/f2-timing-refusals.md |
+      | f3-recorded-reuse | answer a request from the recorded run inside submit; correct one doc comment in submit_coverage.rs (about 25 min) | codex sol (why: the answer is written inside submit's stage lock and must leave the job files, the result and the current slot in an order the runner, apply_pending and the session's find_job all accept, and must charge no retry budget) | loom/src/host_verify/submit.rs, loom/src/host_verify/submit_answer_tests.rs, loom/src/host_verify/submit_coverage.rs | recorded_answer, persist_recorded_answer, note_gate_inputs | doc/plans/briefs/tail-and-shape/gate-autorun/f3-recorded-reuse.md |
+      | f4-autorun-tick | run the decision for each stage: the per-stage module and its tests (about 28 min) | agy neon (why: the decision runs against worker starts that arrive between ticks and against the session's own requests, and its tests need a git worktree fixture and the subagent ledgers) | loom/src/orchestrator/core/gate_autorun.rs, loom/src/orchestrator/core/gate_autorun_tests.rs | decide_autorun, settled_quiet, marker_holds, submit_if_idle, cancel_own_autorun, tree_writers, last_full_check, gate_inputs | doc/plans/briefs/tail-and-shape/gate-autorun/f4-autorun-tick.md |
+      | f5-recorded-line | print the Recorded line; charge the first answer to an unjoined daemon failure once (about 25 min) | agy helium | loom/src/host_verify/wait.rs, loom/src/host_verify/wait_state.rs, loom/src/host_verify/tests_wait_recorded.rs, loom/src/host_verify/churn.rs, loom/src/host_verify/churn_tests.rs | recorded_line, requested_only_by_autorun | doc/plans/briefs/tail-and-shape/gate-autorun/f5-recorded-line.md |
+      | f6-tick-wiring | call the decision from the tick, remember every ended job, record each answered job in the gate history once (about 20 min) | agy helium | loom/src/orchestrator/core/host_jobs.rs, loom/src/orchestrator/core/host_jobs_tests.rs | autorun_gates, remember_run, RECORDED_FROM_FILE | doc/plans/briefs/tail-and-shape/gate-autorun/f6-tick-wiring.md |
+      Briefs are in doc/plans/briefs/tail-and-shape/gate-autorun/; hand each native unit its
+      brief's absolute path in this worktree. BEFORE anything starts, the main agent writes the
+      three declaration lines named above and the three empty files, and checks that the crate
+      still compiles (cargo check --manifest-path loom/Cargo.toml --lib). Start all six native units in
+      ONE message: f1-gate-foundation and f2-timing-refusals as codex units (gpt-6.1-terra, effort
+      high), f3-recorded-reuse as a codex unit (gpt-6.2-sol, effort high), f4-autorun-tick as an agy
+      unit (gemini-4-neon, effort medium), f5-recorded-line and f6-tick-wiring as agy units
+      (gemini-helium, effort high); f2 and each of f3 to f6 are queued with
+      --after codex:f1-gate-foundation once f1 is admitted, so they start when f1 returns. Wait
+      with one background loom subagents watch. When f1 returns, check git status --short for edits
+      outside its files and run cargo test --manifest-path loom/Cargo.toml --lib
+      host_verify::submit::quiet and --lib host_verify::submit::recorded. Name the
+      three frozen contract files read-only in every prompt.
+      A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
+      case the unit hands off partial work and the main agent starts the remainder as a new unit
+      on the same lane against the partial tree (one concern per unit).
+      A failing test or finding in code a codex or agy unit wrote goes to a loom-software-engineer fix
+      worker, never back to a native unit. Territories
+      f6 link only once both have returned (f6 calls f4's autorun_gates), so the main agent
+      compiles then and runs the tests those two could not run. After the last worker, run loom
+      check gate-autorun --static before the review: it runs the reachable checks.
 
-        WHAT CHANGES. (C1) The daemon's tick (orchestrator/core/host_jobs.rs::tick_host_jobs) runs
-        a new child module gate_autorun: for each live stage session of a standard stage whose
-        writing subagents and native units have all returned, and for each new integration-verify
-        session once it has been quiet for 90 seconds, it reads HEAD and the tree digest of the worktree and, unless the last ended full
-        check ran on that HEAD, digest and gate inputs, submits the stage's gate job (a Check job with no criterion selection, a first run or a
-        continued run by the record) whose request ids
-        start "autorun-" and whose session is the stage session. It never submits while any job of
-        the stage is live, waits until no writer has been out for 90 seconds and none started in
-        that time (the quiet period, measured from the first tick that saw the stage quiet and kept
-        in verification/<stage>/autorun-quiet.json), cancels only its own check when a writer
-        starts, and submits once per quiet point (a marker in verification/<stage>/autorun.json that
-        names the job it submitted; a quiet point whose job ended Interrupted, or Cancelled before a
-        session request joined it, is decided again). A daemon check that fails while no session
-        request has joined it is not charged to the failed-run budget (host_verify/churn.rs
-        charge_check); a session that joins it or reads its result is charged once. (C2) Every ended Check and
-        Complete job whose result has no pipeline error is recorded per kind and selection in
-        verification/<stage>/recorded-<key>.json with the gate inputs it ran under. A request that
-        meets no live job and matches a record on kind, selection, HEAD, tree digest and gate inputs,
-        under the cache policy Use, is answered by a new terminal job carrying the recorded result
-        (Submission::Joined), which the daemon applies on its next tick like any ended job; the
-        session prints "Recorded: nothing ran. ..." after the report. loom check --rerun (new) and
-        --no-cache send CachePolicy::Refresh and always run. (C3) commands/verify_timing.rs keeps
-        only the refusal while a writing worker of the session is out (exit 3, --force); the round
-        refusal, integration-verify's no-clean-round refusal and its reviewer-out refusal go.
-        Read-only agent types never hold the gate: loom-code-reviewer, loom-logic-prober, Explore,
-        loom-advisor.
+      INVARIANTS: a result is returned only for the HEAD, tree digest and gate inputs it ran on
+      (the gate inputs include the target branch's commit and the stage's memory journal), and never
+      one whose run reported a pipeline error; the daemon never starts a gate job while a writer is
+      out, nor before no writer has been out for 90 seconds, and cancels its own unjoined job
+      when a writer starts; its request never names a selection, so the job decides first run or
+      continued run from the record; a joined check whose tree moves ends with an error (host_verify/child.rs
+      JobTree::differences), so no result is recorded for it; the session refusal of a check while
+      a writer is out stays; a daemon-started job never cancels or supersedes any job (it submits
+      only to an idle stage) and the daemon cancels only a check every request of which is its own;
+      one stage never has two live jobs, and a request that meets a live covering job joins it; a
+      daemon check that fails while no session request joined it is not charged to the failed-run
+      budget, and is charged once when a session joins it or reads its result; a recorded answer
+      charges and clears nothing its source was charged for; --rerun and --no-cache always run;
+      reviewers, the logic prober, Explore and the advisor never hold or trigger the gate; the
+      gate's start is decided once per quiet point, and again for a quiet point whose daemon check
+      ended Interrupted or was cancelled before a session joined it.
 
-        PUBLIC SURFACE (the contract session writes against these; all crate-internal):
-        - crate::host_verify::submit::{submit, submit_contracts, submit_at_base, Submission,
-          SubmitRequest} exist at the stage base. SubmitRequest { stage_id, session_id, request_id, kind,
-          head, tree_digest, cache, criteria: Option<Vec<usize>> }. Submission { Queued(JobRecord),
-          Joined(JobRecord), Waiting { pending, behind }, Superseded { cancelled, queued },
-          Refused(String) }. After this stage a request answered from the record returns
-          Submission::Joined(record) with record.state terminal (Passed or Failed), a new id,
-          requests == vec![request_id], and the current slot holding that record.
-        - crate::host_verify::store::{save_current, load_current, save_result, load_result,
-          load_job_file, save_job_file} exist at the stage base; save_result(work_dir, stage_id, &JobResult).
-        - crate::host_verify::submit::recorded (new, pub(crate) mod declared from submit.rs, file host_verify/submit_recorded.rs): pub(crate) fn remember_run(work_dir:
-          &Path, record: &JobRecord) -> anyhow::Result<()> records an ended job when its result has
-          no error and its gate inputs did not change since it was queued; pub(crate) fn
-          gate_inputs(stage: &Stage, work_dir: &Path) -> anyhow::Result<String>; pub(crate) const
-          RECORDED_FROM_FILE: &str = "recorded-from" (the answer's job file, JSON
-          {"job_id": <source job id>, "finished_at": <time or null>}). Gate inputs cover
-          effective_policy_hash, the bytes of <work_dir>/reviews/<stage>/integrity.json and
-          impact.json, the commit the stage's target branch names (none when the state root has no
-          repository), and the stage's memory journal <work_dir>/memory/<stage>.md (every journal for
-          a knowledge-distill stage). submit notes them as the job file "gate-inputs" when it queues a job, so a
-          job whose stage record could not be loaded at submission is never recorded.
-        - crate::host_verify::submit::quiet (new, pub(crate) mod declared from submit.rs, file host_verify/submit_quiet.rs), all pub(crate):
-          const AUTORUN_REQUEST_PREFIX: &str = "autorun-";
-          enum AutorunKind { Standard, IntegrationVerify };
-          struct AutorunMarker { session_id: String, quiet_key: String, job_id: Option<String> }
-          (pub(crate) fields);
-          struct AutorunView<'a> { kind: AutorunKind, session_id: &'a str, writing: bool,
-          started: bool, settled: bool, quiet_key: &'a str, marker: Option<&'a AutorunMarker>,
-          live: Option<&'a JobRecord> } (pub(crate) fields, Clone, Copy); settled is true once no
-          writer has been out for QUIET_PERIOD_SECS (const, 90) under one quiet key;
-          enum AutorunAction { Wait, CancelOwn, Evaluate } (PartialEq, Debug);
-          fn decide_autorun(view: &AutorunView<'_>) -> AutorunAction, whose rules are: writing
-          gives CancelOwn when live is a non-terminal Check every request id of which starts with
-          AUTORUN_REQUEST_PREFIX, else Wait; otherwise any live job gives Wait; otherwise fresh
-          means no marker or a marker whose session_id or quiet_key differs from the view's;
-          Standard gives Evaluate when started, settled and fresh; IntegrationVerify gives Evaluate
-          when settled and fresh; everything else Wait;
-          fn submit_if_idle(work_dir: &Path, request: &SubmitRequest<'_>, now: DateTime<Utc>) ->
-          anyhow::Result<Option<JobRecord>>: Ok(None) while the stage's current or waiting job is
-          live, else the job submit queued;
-          fn tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) -> TreeWriters;
-          settled_quiet, marker_holds and requested_only_by_autorun, whose signatures f1's brief pins.
-        - The loom check binary in a stage session (loom/tests/host_job_fixture, as
-          loom/tests/check_timing_contracts.rs drives it): a refusal exits 3 before any ticket;
-          a relayed request prints "Host job: requested (check, " first and exits 0.
-        - Fixtures: crate::host_verify::tests_complete_support::{Fixture, STAGE, SESSION}
-          (Fixture::new(StageType::Standard, 2): git repo, stage worktree fx.worktree, executing
-          stage owned by SESSION, plan and config; fx.head()); digest via
-          crate::host_verify::digest::tree_digest(&fx.worktree). A finished job: submit, then set
-          state, started_at and finished_at and store::save_current, then store::save_result.
-        Contract files hold only contract tests; write every helper inside the file. The two
-        in-crate contract files are loom/src/host_verify/submit/recorded_contract_tests.rs and
-        loom/src/host_verify/submit/autorun_contract_tests.rs; the derived scaffold declares them
-        in loom/src/host_verify/submit.rs (f3 owns that file and keeps the lines). Before f1
-        starts, the main agent writes into submit.rs the two lines #[path = "submit_quiet.rs"]
-        pub(crate) mod quiet; and #[path = "submit_recorded.rs"] pub(crate) mod recorded;, into
-        loom/src/orchestrator/core/host_jobs.rs the line #[path = "gate_autorun.rs"] mod
-        gate_autorun;, and creates submit_quiet.rs, submit_recorded.rs and gate_autorun.rs empty.
-        host_verify/mod.rs belongs to stage gate-results; this stage never edits it.
+      INTEGRITY: expected events. TI-edit on loom/src/commands/verify_timing_tests.rs (the tests
+      of the round refusal and of the reviewer handback round rule are deleted; the next-step
+      assertions follow the new texts), on loom/src/commands/verify_timing_iv_tests.rs (the
+      review-order tests are deleted), on loom/tests/check_timing_contracts.rs (the three
+      round-refusal tests are deleted) and on loom/tests/check_timing_rule_contracts.rs (the
+      file is deleted: every check in it pins a deleted refusal or is repeated in
+      check_timing_contracts.rs and check_timing_gate_contracts.rs). Possible TI-decl-rust and
+      TI-assert-rust if the counts fall. The rerun: false field added to the CheckArgs literal
+      in loom/src/host_verify/tests_child_base.rs changes no assertion. Paste this paragraph
+      into every reviewer prompt.
 
-        WORKERS (the plan's stage section holds the same table):
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | f1-gate-foundation | writer predicate, autorun decision and marker, recorded-run store and lookup (about 20 min) | codex terra | loom/src/host_verify/submit_quiet.rs, loom/src/host_verify/submit_quiet_tests.rs, loom/src/host_verify/submit_recorded.rs, loom/src/host_verify/submit_recorded_tests.rs | every signature of submit::quiet and submit::recorded, pinned in the stage description | doc/plans/briefs/tail-and-shape/gate-autorun/f1-gate-foundation.md |
-        | f2-timing-refusals | delete two refusals and the reviewer refusal, keep the worker refusal on the new predicate, add --rerun, correct the check texts (about 20 min) | codex terra | loom/src/commands/verify_timing.rs, loom/src/commands/verify_timing_tests.rs, loom/src/commands/verify_timing_iv_tests.rs, loom/src/commands/verify_selection.rs, loom/src/commands/verify_relay.rs, loom/src/commands/verify.rs, loom/src/host_verify/tests_child_base.rs, loom/tests/check_timing_contracts.rs, loom/tests/check_timing_rule_contracts.rs | tree_writers, workers_out | doc/plans/briefs/tail-and-shape/gate-autorun/f2-timing-refusals.md |
-        | f3-recorded-reuse | answer a request from the recorded run inside submit; correct one doc comment in submit_coverage.rs (about 25 min) | codex sol (why: the answer is written inside submit's stage lock and must leave the job files, the result and the current slot in an order the runner, apply_pending and the session's find_job all accept, and must charge no retry budget) | loom/src/host_verify/submit.rs, loom/src/host_verify/submit_answer_tests.rs, loom/src/host_verify/submit_coverage.rs | recorded_answer, persist_recorded_answer, note_gate_inputs | doc/plans/briefs/tail-and-shape/gate-autorun/f3-recorded-reuse.md |
-        | f4-autorun-tick | run the decision for each stage: the per-stage module and its tests (about 28 min) | agy neon (why: the decision runs against worker starts that arrive between ticks and against the session's own requests, and its tests need a git worktree fixture and the subagent ledgers) | loom/src/orchestrator/core/gate_autorun.rs, loom/src/orchestrator/core/gate_autorun_tests.rs | decide_autorun, settled_quiet, marker_holds, submit_if_idle, cancel_own_autorun, tree_writers, last_full_check, gate_inputs | doc/plans/briefs/tail-and-shape/gate-autorun/f4-autorun-tick.md |
-        | f5-recorded-line | print the Recorded line; charge the first answer to an unjoined daemon failure once (about 25 min) | agy helium | loom/src/host_verify/wait.rs, loom/src/host_verify/wait_state.rs, loom/src/host_verify/tests_wait_recorded.rs, loom/src/host_verify/churn.rs, loom/src/host_verify/churn_tests.rs | recorded_line, requested_only_by_autorun | doc/plans/briefs/tail-and-shape/gate-autorun/f5-recorded-line.md |
-        | f6-tick-wiring | call the decision from the tick, remember every ended job, record each answered job in the gate history once (about 20 min) | agy helium | loom/src/orchestrator/core/host_jobs.rs, loom/src/orchestrator/core/host_jobs_tests.rs | autorun_gates, remember_run, RECORDED_FROM_FILE | doc/plans/briefs/tail-and-shape/gate-autorun/f6-tick-wiring.md |
-        Briefs are in doc/plans/briefs/tail-and-shape/gate-autorun/; hand each native unit its
-        brief's absolute path in this worktree. BEFORE anything starts, the main agent writes the
-        three declaration lines named above and the three empty files, and checks that the crate
-        still compiles (cargo check --manifest-path loom/Cargo.toml --lib). Start all six native units in
-        ONE message: f1-gate-foundation and f2-timing-refusals as codex units (gpt-6.1-terra, effort
-        high), f3-recorded-reuse as a codex unit (gpt-6.2-sol, effort high), f4-autorun-tick as an agy
-        unit (gemini-4-neon, effort medium), f5-recorded-line and f6-tick-wiring as agy units
-        (gemini-helium, effort high); f2 and each of f3 to f6 are queued with
-        --after codex:f1-gate-foundation once f1 is admitted, so they start when f1 returns. Wait
-        with one background loom subagents watch. When f1 returns, check git status --short for edits
-        outside its files and run cargo test --manifest-path loom/Cargo.toml --lib
-        host_verify::submit::quiet and --lib host_verify::submit::recorded. Name the
-        three frozen contract files read-only in every prompt.
-        A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which
-        case the unit hands off partial work and the main agent starts the remainder as a new unit
-        on the same lane against the partial tree (one concern per unit).
-        A failing test or finding in code a codex or agy unit wrote goes to a loom-software-engineer fix
-        worker, never back to a native unit. Territories
-        f6 link only once both have returned (f6 calls f4's autorun_gates), so the main agent
-        compiles then and runs the tests those two could not run. After the last worker, run loom
-        check gate-autorun --static before the review: it runs the reachable checks.
+      SIZE: about 98 minutes with one review round (f1 about 20, the widest of the six-worker wave about 28,
+      the main agent's compile and seam fixes about 5, the logic probe about 10, one review round about
+      15 and its fixes about 10, the gate about 10), above the 90-minute target: the submission state
+      machine, the recorded store and the tick decision are one trust decision over files that
+      compile together; a second stage would add a whole stage lifecycle to the plan. No worker
+      passes about 30 minutes.
 
-        INVARIANTS: a result is returned only for the HEAD, tree digest and gate inputs it ran on
-        (the gate inputs include the target branch's commit and the stage's memory journal), and never
-        one whose run reported a pipeline error; the daemon never starts a gate job while a writer is
-        out, nor before no writer has been out for 90 seconds, and cancels its own unjoined job
-        when a writer starts; its request never names a selection, so the job decides first run or
-        continued run from the record; a joined check whose tree moves ends with an error (host_verify/child.rs
-        JobTree::differences), so no result is recorded for it; the session refusal of a check while
-        a writer is out stays; a daemon-started job never cancels or supersedes any job (it submits
-        only to an idle stage) and the daemon cancels only a check every request of which is its own;
-        one stage never has two live jobs, and a request that meets a live covering job joins it; a
-        daemon check that fails while no session request joined it is not charged to the failed-run
-        budget, and is charged once when a session joins it or reads its result; a recorded answer
-        charges and clears nothing its source was charged for; --rerun and --no-cache always run;
-        reviewers, the logic prober, Explore and the advisor never hold or trigger the gate; the
-        gate's start is decided once per quiet point, and again for a quiet point whose daemon check
-        ended Interrupted or was cancelled before a session joined it.
+      GATE: run loom check gate-autorun once beside the final review round; fix failures and
+      re-check with --criterion <n>.
 
-        INTEGRITY: expected events. TI-edit on loom/src/commands/verify_timing_tests.rs (the tests
-        of the round refusal and of the reviewer handback round rule are deleted; the next-step
-        assertions follow the new texts), on loom/src/commands/verify_timing_iv_tests.rs (the
-        review-order tests are deleted), on loom/tests/check_timing_contracts.rs (the three
-        round-refusal tests are deleted) and on loom/tests/check_timing_rule_contracts.rs (the
-        file is deleted: every check in it pins a deleted refusal or is repeated in
-        check_timing_contracts.rs and check_timing_gate_contracts.rs). Possible TI-decl-rust and
-        TI-assert-rust if the counts fall. The rerun: false field added to the CheckArgs literal
-        in loom/src/host_verify/tests_child_base.rs changes no assertion. Paste this paragraph
-        into every reviewer prompt.
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
+      subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
+    summary: "When the last worker of a stage returns, the daemon submits the stage's gate job by itself (integration-verify: one quiet period after its session starts). The job is a first or a continued run by the stage's record. A check or completion on a tree that has not changed returns the recorded result instead of running again, and loom check no longer refuses a second full check after a review round."
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo build --manifest-path loom/Cargo.toml
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::submit
+      stdout_contains:
+      - read_only_agents_out_are_not_writing ... ok
+      - an_engineer_out_is_writing_and_named ... ok
+      - a_stop_after_the_latest_start_returns_the_writer ... ok
+      - the_quiet_key_changes_when_a_writer_starts_again ... ok
+      - an_active_native_unit_is_writing ... ok
+      - decide_autorun_follows_its_rules ... ok
+      - the_quiet_period_starts_at_the_first_quiet_observation ... ok
+      - a_new_writer_start_restarts_the_quiet_period ... ok
+      - a_marker_of_an_interrupted_or_unjoined_cancelled_job_no_longer_holds ... ok
+      - cancel_own_autorun_cancels_only_a_daemon_check ... ok
+      - submit_if_idle_queues_only_on_an_idle_stage ... ok
+      - the_marker_round_trips_and_is_none_when_absent ... ok
+      - keys_name_kind_and_selection ... ok
+      - the_recorded_from_file_name_is_a_seam ... ok
+      - a_finished_full_check_is_remembered ... ok
+      - an_error_result_is_not_remembered ... ok
+      - a_job_without_noted_inputs_is_not_remembered ... ok
+      - inputs_that_moved_during_the_run_are_not_remembered ... ok
+      - an_older_submission_does_not_replace_a_newer_one ... ok
+      - the_answer_needs_the_same_head_tree_selection_and_inputs ... ok
+      - the_answer_is_terminal_and_keeps_the_source_order ... ok
+      - the_recorded_line_names_the_source_and_the_command ... ok
+      - gate_inputs_change_with_a_memory_note_and_a_target_move ... ok
+      - gate_inputs_of_a_bare_state_root_have_no_target_tip ... ok
+      - the_answer_carries_the_source_logs ... ok
+      - a_missing_source_log_is_dropped_from_the_answer ... ok
+      - a_full_check_on_an_unchanged_tree_is_answered_without_a_run ... ok
+      - a_criterion_check_is_answered_only_by_the_same_selection ... ok
+      - a_contracts_or_at_base_check_is_never_answered ... ok
+      - a_request_meeting_a_live_job_follows_the_live_rules ... ok
+      - an_answered_completion_charges_no_failed_run ... ok
+      - an_answered_passing_completion_is_applied ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_submit
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_wait
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::wait
+      stdout_contains:
+      - a_recorded_answer_prints_the_recorded_line_after_the_report ... ok
+      - a_fresh_result_prints_no_recorded_line ... ok
+      - a_recorded_failure_prints_the_acceptance_excerpt_of_its_source ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::host_jobs
+      stdout_contains:
+      - a_returned_writer_gets_one_full_check ... ok
+      - an_answered_job_reaches_the_gate_history_once ... ok
+      - a_job_the_runner_ended_is_remembered_for_the_unchanged_tree ... ok
+      - a_writer_out_submits_nothing ... ok
+      - a_writer_starting_cancels_the_daemon_check ... ok
+      - a_session_joined_check_is_not_cancelled ... ok
+      - a_tree_already_checked_is_not_checked_again ... ok
+      - an_integration_verify_session_gets_its_check_without_workers ... ok
+      - a_standard_stage_without_writers_gets_nothing ... ok
+      - a_stage_writing_its_contracts_gets_nothing ... ok
+      - a_stage_of_another_session_gets_nothing ... ok
+      - the_gate_waits_the_quiet_period_after_the_last_return ... ok
+      - a_writer_starting_inside_the_quiet_period_restarts_it ... ok
+      - an_interrupted_autorun_is_submitted_again ... ok
+      - an_own_cancelled_autorun_is_submitted_again_but_a_joined_one_is_not ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib host_verify::apply::churn
+      stdout_contains:
+      - an_unjoined_daemon_check_that_fails_is_not_charged ... ok
+      - a_daemon_check_a_session_joined_is_charged ... ok
+      - the_first_answer_to_an_unjoined_daemon_failure_is_charged_once ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::verify::timing
+      stdout_contains:
+      - a_recorded_round_does_not_refuse_a_full_check ... ok
+      - force_passes_the_worker_refusal ... ok
+      - a_passed_full_check_says_the_result_is_recorded ... ok
+      - a_passed_selection_continues_to_the_re_review ... ok
+      - a_logic_prober_or_explorer_out_does_not_refuse ... ok
+      - rerun_and_no_cache_each_force_a_run ... ok
+      - a_worker_out_refuses_a_full_check ... ok
+      - a_full_check_without_a_round_is_requested ... ok
+      - a_reviewer_out_does_not_refuse_a_full_check ... ok
+      - an_open_finding_does_not_refuse_a_full_check ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --lib commands::stage::verdict_wait
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        subagent_lifecycle::claude_running
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test check_timing_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test host_verification_contracts
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test daemon_completion_contracts
+      timeout_secs: 1800
+    - command: cargo test --manifest-path loom/Cargo.toml --test layering_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/host_verify/submit_quiet.rs
+    - loom/src/host_verify/submit_quiet_tests.rs
+    - loom/src/host_verify/submit_recorded.rs
+    - loom/src/host_verify/submit_recorded_tests.rs
+    - loom/src/host_verify/submit.rs
+    - loom/src/host_verify/submit_answer_tests.rs
+    - loom/src/host_verify/submit_coverage.rs
+    - loom/src/host_verify/wait.rs
+    - loom/src/host_verify/wait_state.rs
+    - loom/src/host_verify/tests_wait_recorded.rs
+    - loom/src/host_verify/tests_child_base.rs
+    - loom/src/host_verify/submit/recorded_contract_tests.rs
+    - loom/src/host_verify/submit/autorun_contract_tests.rs
+    - loom/src/commands/verify_timing.rs
+    - loom/src/commands/verify_timing_tests.rs
+    - loom/src/commands/verify_timing_iv_tests.rs
+    - loom/src/commands/verify_selection.rs
+    - loom/src/commands/verify_relay.rs
+    - loom/src/commands/verify.rs
+    - loom/src/orchestrator/core/host_jobs.rs
+    - loom/src/orchestrator/core/host_jobs_tests.rs
+    - loom/src/orchestrator/core/gate_autorun.rs
+    - loom/src/orchestrator/core/gate_autorun_tests.rs
+    - loom/src/host_verify/churn.rs
+    - loom/src/host_verify/churn_tests.rs
+    - loom/tests/check_timing_contracts.rs
+    - loom/tests/check_timing_rule_contracts.rs
+    - loom/tests/check_timing_gate_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/host_verify/submit_quiet.rs
+    - loom/src/host_verify/submit_recorded.rs
+    - loom/src/orchestrator/core/gate_autorun.rs
+    wiring:
+    - source: loom/src/commands/verify_selection.rs
+      pattern: self.no_cache || self.rerun
+      description: --rerun and --no-cache each force a run, in one place
+      literal: true
+    - source: loom/src/commands/verify_relay.rs
+      pattern: args.forces_run()
+      description: loom check --rerun reaches the request's cache policy in a session
+      literal: true
+    - source: loom/src/commands/verify.rs
+      pattern: cache_policy_for(args.forces_run())
+      description: loom check --rerun reaches the cache policy outside a session
+      literal: true
+    before_stage:
+    - command: rg -qF 'fn tree_digest' loom/src/host_verify/digest.rs
+      description: the tree digest the recorded results key on is where the briefs place it
+    after_stage:
+    - command: loom/target/debug/loom check --help | rg -qF -- '--rerun'
+      description: the built binary offers loom check --rerun
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    skills:
+    - loom-rust
+    contracts:
+    - id: recorded-failure-not-returned-for-changed-tree
+      file: loom/src/host_verify/submit/recorded_contract_tests.rs
+      scenario: >-
+        tests_complete_support::Fixture::new(StageType::Standard, 2); submit a full
+        Check (kind Check, criteria None, cache Use, head fx.head(), tree_digest
+        digest::tree_digest(&fx.worktree)); mark the queued record Failed with started_at and
+        finished_at set (store::save_current) and save a JobResult for it with one failed
+        outcome acceptance-0 and error None (store::save_result); call
+        submit::recorded::remember_run; write a new file into fx.worktree, recompute the digest, submit a full
+        Check with a new request id; checks the submission is Submission::Queued with a
+        Queued record
+      rejects: >-
+        a recorded-result lookup keyed by stage, kind and selection, or by HEAD alone,
+        that returns the stored failure for a tree that changed after the run
+    - id: recorded-result-not-returned-after-gate-inputs-change
+      file: loom/src/host_verify/submit/recorded_contract_tests.rs
+      scenario: >-
+        the same recorded failure; without touching the tree, write the bytes {} to
+        <work_dir>/reviews/<STAGE>/integrity.json (creating the directories); submit a full
+        Check with the same HEAD and digest and a new request id; checks the submission
+        is Submission::Queued
+      rejects: >-
+        a lookup that compares HEAD and tree digest only, so a failure recorded before
+        an accepted integrity event, an amended criterion or a re-freeze is returned
+        after it
+    - id: recorded-completion-not-returned-after-memory-note-or-target-move
+      file: loom/src/host_verify/submit/recorded_contract_tests.rs
+      scenario: "tests_complete_support::Fixture::new(StageType::Standard, 2); submit a completion (kind Complete, criteria None, cache Use, head fx.head(), tree_digest digest::tree_digest(&fx.worktree)); mark it Failed with started_at and finished_at set (store::save_current), save a JobResult for it with one failed outcome acceptance-0 and error None (store::save_result), call submit::recorded::remember_run; append the line '- note: x' to <work_dir>/memory/<STAGE>.md (creating the directory and file); submit a completion with the same HEAD and digest and a new request id; checks the submission is Submission::Queued. Then, on a fresh fixture with the same recorded failed completion, run git commit -q --allow-empty -m moved in fx.repo (its checked-out branch main is the stage's target, base_branch in config.toml) and submit a completion with the same HEAD and digest and a new request id; checks the submission is Submission::Queued"
+      rejects: >-
+        a recorded-result key that leaves out the stage's memory journal or the target
+        branch's commit, so loom stage complete returns a failure of the unwired-files or
+        knowledge check after the memory note or the sibling merge that would make it
+        pass
+    - id: recorded-result-returned-for-unchanged-tree
+      file: loom/src/host_verify/submit/recorded_contract_tests.rs
+      scenario: >-
+        the same recorded failure; submit a full Check with the same HEAD and digest
+        and request id r2; checks the submission is Submission::Joined(record) with
+        record.state Failed, record.id different from the source id, record.requests == [r2];
+        store::load_current returns that record; store::load_result for record.id has the
+        source result's criteria with the same outcome origins (a source outcome with
+        origin Kept stays Kept, as stage gate-results reports a held check);
+        store::load_job_file(work_dir, STAGE, &record.id, submit::recorded::RECORDED_FROM_FILE) is Some
+        and its JSON job_id is the source id
+      rejects: >-
+        an implementation that queues a new run for an unchanged tree, or answers with
+        the source job's own record, whose directory a later submission prunes
+    - id: forced-request-runs-despite-record
+      file: loom/src/host_verify/submit/recorded_contract_tests.rs
+      scenario: >-
+        the same recorded failure; submit a full Check with the same HEAD and digest
+        but cache CachePolicy::Refresh; checks the submission is Submission::Queued
+      rejects: >-
+        a lookup that ignores the request's cache policy, so loom check --rerun and
+        --no-cache return the stored failure
+    - id: autorun-holds-while-a-writer-is-out
+      file: loom/src/host_verify/submit/autorun_contract_tests.rs
+      scenario: "decide_autorun with kind Standard, writing true, started true, settled true, quiet_key k1, marker None: with live None it is Wait; with live a Running Check record whose requests are [autorun-1] it is CancelOwn; with live a Running Check whose requests are [autorun-1, r1] it is Wait; with live a Queued Complete record whose requests are [autorun-2] it is Wait"
+      rejects: >-
+        a decision that starts the gate whenever no job is live, ignoring an
+        outstanding writer, or that cancels a check a session joined or a completion
+    - id: autorun-submits-once-per-quiet-point
+      file: loom/src/host_verify/submit/autorun_contract_tests.rs
+      scenario: "decide_autorun with writing false and live None (settled true unless stated; every marker has job_id None): Standard, started true, marker None is Evaluate; the same with settled false is Wait; the same with marker {session_id equal, quiet_key equal} is Wait; with a marker of another quiet_key, and with a marker of another session_id, it is Evaluate; Standard with started false and marker None is Wait; IntegrationVerify with started false and marker None is Evaluate, and Wait with settled false; IntegrationVerify with a marker of the same session and key is Wait; Standard, started true, marker None and live a Queued Check of any session is Wait"
+      rejects: >-
+        a trigger that submits on every tick while the stage stays quiet, that submits
+        in the gap between two waves of workers before the quiet period has passed, that
+        never submits for an integration-verify session that starts no worker, or that
+        submits a standard stage's gate before any worker ran
+    - id: autorun-never-supersedes-a-live-job
+      file: loom/src/host_verify/submit/autorun_contract_tests.rs
+      scenario: >-
+        a temp state root (a .loom/work directory, no stage file); every request
+        carries a head of 40 lowercase hex characters and a tree digest of 64 lowercase hex
+        characters (D1 and D2 are two such digests), which submit requires; submit a
+        Complete request (request c1) and get Queued; submit_if_idle with a full Check request
+        (request autorun-1, another tree digest) is Ok(None) and the current record is
+        still the Complete, Queued; mark it Passed with store::save_current; submit a full
+        Check (request r2, digest D1) and get Queued; submit_if_idle with digest D2 is
+        Ok(None) and the current record is still r2's job, Queued; mark it Passed;
+        submit_if_idle with digest D2 is Ok(Some(record)) with kind Check, criteria None and
+        requests [autorun-1], and store::load_current returns it
+      rejects: >-
+        an autorun that submits through submit without checking for a live job, which
+        supersedes the session's check of another tree
+    - id: only-the-worker-refusal-remains
+      file: loom/tests/check_timing_gate_contracts.rs
+      scenario: "the host_job_fixture of loom/tests (build_fixture(&[\"true\"]), STAGE, SESSION), run as loom/tests/check_timing_contracts.rs runs loom check: with an unscoped review round recorded through loom::verify::review::store::write_round, loom check <STAGE> exits 0 and its output starts with the text Host job: requested (check, ; with the stage made integration-verify (plan_version 2) and no round, the full check is requested; with a starts.jsonl row for loom-logic-prober and no stop it is requested; with a starts.jsonl row for loom-software-engineer and no stop it exits 3, names the worker on stderr and writes no ticket. The file carries its own helpers for the starts.jsonl row (stage_id, loom_session_id equal to SESSION, agent_type, agent_id) and for the review round: those of check_timing_contracts.rs are private to that file"
+      rejects: >-
+        a change that deletes the worker-out refusal with the review-round refusals,
+        keeps refusing a full check after a review round, or counts the logic prober as a
+        writer
+    reachable:
+    - symbol: recorded_answer
+      from: apply_check
+      description: >-
+        a relayed check that meets no live job is answered from the recorded run inside
+        submit
+    - symbol: remember_run
+      from: tick_host_jobs
+      description: the daemon records every gate job the runner ended
+    - symbol: autorun_stage
+      from: tick_host_jobs
+      description: the daemon tick decides each stage's own gate job
+    - symbol: tree_writers
+      from: request_or_wait
+      description: the session refusal reads the shared writer predicate
+    - symbol: record_answered
+      from: tick_host_jobs
+      description: the daemon records each answered job in the gate history once
+    - symbol: recorded_line
+      from: wait_or_request
+      description: the session report marks a recorded result
+  - id: plan-shape
+    name: Plan shape, tier reasons and dependency reasons in plan verify
+    description: |
+      Build decisions D1, D2, D3 and D4 of doc/plans/briefs/tail-and-shape/common.md (the rules and the section for stage plan-shape): loom plan verify prints the shape of the plan, a worker row above the floor lanes states why in its Tier cell, the grouping warning for four or more single-path rows is deleted, and a dependency whose own dependency depends on an implementation stage carries its reason in the stage key dependency_why. Read that file, then your own brief.
+      Use parallel subagents and skills to maximize performance.
 
-        SIZE: about 98 minutes with one review round (f1 about 20, the widest of the six-worker wave about 28,
-        the main agent's compile and seam fixes about 5, the logic probe about 10, one review round about
-        15 and its fixes about 10, the gate about 10), above the 90-minute target: the submission state
-        machine, the recorded store and the tick decision are one trust decision over files that
-        compile together; a second stage would add a whole stage lifecycle to the plan. No worker
-        passes about 30 minutes.
+      PUBLIC SURFACE (the contract session writes loom/tests/plan_shape_contracts.rs against these; every name below is pub):
+      - loom::plan_check::report::verify_text(repo_root: Option<&Path>, plan_path: &Path, text: &str) -> VerifyReport. The contracts call it with None and Path::new("PLAN.md"). VerifyReport gains the field shape: Option<loom::plan::schema::PlanShape> (pub, Some when schema validation passes and the dependency graph is acyclic, None otherwise; a lint error found later does not clear it; never in the JSON). Existing fields used: valid, errors, warnings.structural, warnings.total() and warnings.sections().
+      - loom::plan::schema::PlanShape { implementation_stages: usize, depth: usize, level_widths: Vec<usize>, run_parallel: usize, default_parallel: usize, edges: Vec<ShapeEdge>, workers: TierCounts }, ShapeEdge { stage: String, depends_on: String, shared: Vec<String>, why: Option<String> } (why is the dependent stage's dependency_why entry for depends_on, trimmed; None when absent or blank), TierCounts { floor: usize, above: usize }, all re-exported from loom::plan::schema, all with pub fields, Debug, Clone, PartialEq and Eq (TierCounts also Copy and Default). level_widths holds the number of implementation stages on each level, level 0 first; depth is its length; run_parallel is its largest entry (0 without implementation stages); default_parallel is OrchestratorConfig::default().max_parallel_sessions, 4 at c24e32a81.
+      - An implementation stage is a stage whose detected type is standard. Its level is the longest chain of implementation stages below it, counted through any stage in between (a standard stage that depends on a knowledge stage that depends on a standard stage sits one level above that stage). An edge is a declared dependency of one implementation stage on another; edges follow plan order, then declared dependency order. shared lists, in the dependent stage's files order, each pair of files entries that the overlap warning would call overlapping: an identical pair shows once as the pattern, a prefix overlap shows as "<dependent entry> ~ <dependency entry>" (src/api/** against src/api/mod.rs gives "src/api/** ~ src/api/mod.rs"; a pattern with no literal directory prefix such as **/*.md overlaps every entry).
+      - Dependency reasons (D4). StageDefinition gains the optional key dependency_why: a map from a dependency's id to one sentence naming what the stage needs from that dependency's finished work, behaviour its tests call or output its text quotes (BTreeMap<String, String>, omitted when empty, still under deny_unknown_fields). An edge is a declared dependency of an implementation stage B on an implementation stage A; it needs a reason when A has an implementation stage among its transitive dependencies, through any stage in between. A missing or blank (after trimming) entry draws one warning in warnings.structural for the edge, text starting Stage '<B>': depends on stage '<A>', which itself depends on an implementation stage, containing dependency_why and the remedies "State what '<B>' needs from the finished work of '<A>' (behaviour its tests call, or output its text quotes)" and "move the shared file or type into the first stage and drop the dependency"; a dependency_why key of any stage that is no dependency of that stage draws one warning, text starting Stage '<B>': dependency_why names '<X>', which is not a dependency of '<B>'. An edge that needs no reason accepts one silently. The check runs inside the structural preflight (check_file_ownership), so loom plan verify, loom init and --strict see it; the shape block prints each reason beside its edge as (why: <reason>) with control characters stripped.
+      - Tier cells. A worker table is a markdown table in a stage description whose header holds the columns Worker, Files owned and exactly one Tier. Its Tier cell is floor when, after removing a trailing (why: <reason>) and one trailing (effort <level>) or (loom-<agent>) note, the words equal, ignoring case, one of: haiku, codex terra, codex luna, agy helium, terra, luna, gpt-6.1-terra, gpt-6-luna, gemini-helium, loom-software-developer. A cell that is not floor and has no (why: <reason>) with a non-blank reason that runs to the final closing parenthesis of the cell draws one warning in warnings.structural, text starting Stage '<id>': worker '<worker>' runs on '<tier words>', above the floor lanes (haiku, codex terra, codex luna, agy helium), and its Tier cell has no '(why: <reason>)'. A reason on a floor row changes nothing. A table without a Tier column, with two Tier columns, or with one row whose cell count differs from the header is never read for tiers (and counted as nothing). TierCounts counts every row with a non-empty Worker cell of the first such table of each stage's description (a later table of the same description is not read), in every stage, once per row whatever its number of paths: floor rows in floor, all other rows in above.
+      - A plan fixture for the contracts is a version 1 plan: stages with id, name, summary, stage_type, working_dir ".", files, acceptance ["true"], a knowledge stage with stage_type knowledge and no acceptance, and worker tables inside a description block with the stage's files covering every path a row owns. Do not put a triple-backtick fence inside a plan fixture's description: it ends the metadata fence.
+      - Contract files hold only contract tests; each contract is one top-level #[test] fn in loom/tests/plan_shape_contracts.rs named after its id with underscores, so its test name is the function name alone.
 
-        GATE: run loom check gate-autorun once beside the final review round; fix failures and
-        re-check with --criterion <n>.
+      WORKERS: the table below is authoritative, territories are disjoint, workers never spawn subagents, and the frozen contract file loom/tests/plan_shape_contracts.rs is read-only for every worker.
 
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude
-        subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
-      before_stage:
-        - command: "rg -qF 'fn tree_digest' loom/src/host_verify/digest.rs"
-          description: "the tree digest the recorded results key on is where the briefs place it"
-      after_stage:
-        - command: "loom/target/debug/loom check --help | rg -qF -- '--rerun'"
-          description: "the built binary offers loom check --rerun"
-      acceptance:
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo build --manifest-path loom/Cargo.toml"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::submit"
-          timeout_secs: 1200
-          stdout_contains: ["read_only_agents_out_are_not_writing ... ok", "an_engineer_out_is_writing_and_named ... ok", "a_stop_after_the_latest_start_returns_the_writer ... ok", "the_quiet_key_changes_when_a_writer_starts_again ... ok", "an_active_native_unit_is_writing ... ok", "decide_autorun_follows_its_rules ... ok", "the_quiet_period_starts_at_the_first_quiet_observation ... ok", "a_new_writer_start_restarts_the_quiet_period ... ok", "a_marker_of_an_interrupted_or_unjoined_cancelled_job_no_longer_holds ... ok", "cancel_own_autorun_cancels_only_a_daemon_check ... ok", "submit_if_idle_queues_only_on_an_idle_stage ... ok", "the_marker_round_trips_and_is_none_when_absent ... ok", "keys_name_kind_and_selection ... ok", "the_recorded_from_file_name_is_a_seam ... ok", "a_finished_full_check_is_remembered ... ok", "an_error_result_is_not_remembered ... ok", "a_job_without_noted_inputs_is_not_remembered ... ok", "inputs_that_moved_during_the_run_are_not_remembered ... ok", "an_older_submission_does_not_replace_a_newer_one ... ok", "the_answer_needs_the_same_head_tree_selection_and_inputs ... ok", "the_answer_is_terminal_and_keeps_the_source_order ... ok", "the_recorded_line_names_the_source_and_the_command ... ok", "gate_inputs_change_with_a_memory_note_and_a_target_move ... ok", "gate_inputs_of_a_bare_state_root_have_no_target_tip ... ok", "the_answer_carries_the_source_logs ... ok", "a_missing_source_log_is_dropped_from_the_answer ... ok", "a_full_check_on_an_unchanged_tree_is_answered_without_a_run ... ok", "a_criterion_check_is_answered_only_by_the_same_selection ... ok", "a_contracts_or_at_base_check_is_never_answered ... ok", "a_request_meeting_a_live_job_follows_the_live_rules ... ok", "an_answered_completion_charges_no_failed_run ... ok", "an_answered_passing_completion_is_applied ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_submit"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::tests_wait"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::wait"
-          timeout_secs: 1200
-          stdout_contains: ["a_recorded_answer_prints_the_recorded_line_after_the_report ... ok", "a_fresh_result_prints_no_recorded_line ... ok", "a_recorded_failure_prints_the_acceptance_excerpt_of_its_source ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::core::host_jobs"
-          timeout_secs: 1200
-          stdout_contains: ["a_returned_writer_gets_one_full_check ... ok", "an_answered_job_reaches_the_gate_history_once ... ok", "a_job_the_runner_ended_is_remembered_for_the_unchanged_tree ... ok", "a_writer_out_submits_nothing ... ok", "a_writer_starting_cancels_the_daemon_check ... ok", "a_session_joined_check_is_not_cancelled ... ok", "a_tree_already_checked_is_not_checked_again ... ok", "an_integration_verify_session_gets_its_check_without_workers ... ok", "a_standard_stage_without_writers_gets_nothing ... ok", "a_stage_writing_its_contracts_gets_nothing ... ok", "a_stage_of_another_session_gets_nothing ... ok", "the_gate_waits_the_quiet_period_after_the_last_return ... ok", "a_writer_starting_inside_the_quiet_period_restarts_it ... ok", "an_interrupted_autorun_is_submitted_again ... ok", "an_own_cancelled_autorun_is_submitted_again_but_a_joined_one_is_not ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib host_verify::apply::churn"
-          timeout_secs: 1200
-          stdout_contains: ["an_unjoined_daemon_check_that_fails_is_not_charged ... ok", "a_daemon_check_a_session_joined_is_charged ... ok", "the_first_answer_to_an_unjoined_daemon_failure_is_charged_once ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::verify::timing"
-          timeout_secs: 1200
-          stdout_contains: ["a_recorded_round_does_not_refuse_a_full_check ... ok", "force_passes_the_worker_refusal ... ok", "a_passed_full_check_says_the_result_is_recorded ... ok", "a_passed_selection_continues_to_the_re_review ... ok", "a_logic_prober_or_explorer_out_does_not_refuse ... ok", "rerun_and_no_cache_each_force_a_run ... ok", "a_worker_out_refuses_a_full_check ... ok", "a_full_check_without_a_round_is_requested ... ok", "a_reviewer_out_does_not_refuse_a_full_check ... ok", "an_open_finding_does_not_refuse_a_full_check ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::stage::verdict_wait"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib subagent_lifecycle::claude_running"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test check_timing_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test host_verification_contracts"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test host_verification_e2e"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test daemon_completion_contracts"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --test layering_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-          timeout_secs: 1200
-      files:
-        - "loom/src/host_verify/submit_quiet.rs"
-        - "loom/src/host_verify/submit_quiet_tests.rs"
-        - "loom/src/host_verify/submit_recorded.rs"
-        - "loom/src/host_verify/submit_recorded_tests.rs"
-        - "loom/src/host_verify/submit.rs"
-        - "loom/src/host_verify/submit_answer_tests.rs"
-        - "loom/src/host_verify/submit_coverage.rs"
-        - "loom/src/host_verify/wait.rs"
-        - "loom/src/host_verify/wait_state.rs"
-        - "loom/src/host_verify/tests_wait_recorded.rs"
-        - "loom/src/host_verify/tests_child_base.rs"
-        - "loom/src/host_verify/submit/recorded_contract_tests.rs"
-        - "loom/src/host_verify/submit/autorun_contract_tests.rs"
-        - "loom/src/commands/verify_timing.rs"
-        - "loom/src/commands/verify_timing_tests.rs"
-        - "loom/src/commands/verify_timing_iv_tests.rs"
-        - "loom/src/commands/verify_selection.rs"
-        - "loom/src/commands/verify_relay.rs"
-        - "loom/src/commands/verify.rs"
-        - "loom/src/orchestrator/core/host_jobs.rs"
-        - "loom/src/orchestrator/core/host_jobs_tests.rs"
-        - "loom/src/orchestrator/core/gate_autorun.rs"
-        - "loom/src/orchestrator/core/gate_autorun_tests.rs"
-        - "loom/src/host_verify/churn.rs"
-        - "loom/src/host_verify/churn_tests.rs"
-        - "loom/tests/check_timing_contracts.rs"
-        - "loom/tests/check_timing_rule_contracts.rs"
-        - "loom/tests/check_timing_gate_contracts.rs"
-      artifacts:
-        - "loom/src/host_verify/submit_quiet.rs"
-        - "loom/src/host_verify/submit_recorded.rs"
-        - "loom/src/orchestrator/core/gate_autorun.rs"
-      reachable:
-        - symbol: recorded_answer
-          from: apply_check
-          description: "a relayed check that meets no live job is answered from the recorded run inside submit"
-        - symbol: remember_run
-          from: tick_host_jobs
-          description: "the daemon records every gate job the runner ended"
-        - symbol: autorun_stage
-          from: tick_host_jobs
-          description: "the daemon tick decides each stage's own gate job"
-        - symbol: tree_writers
-          from: request_or_wait
-          description: "the session refusal reads the shared writer predicate"
-        - symbol: record_answered
-          from: tick_host_jobs
-          description: "the daemon records each answered job in the gate history once"
-        - symbol: recorded_line
-          from: wait_or_request
-          description: "the session report marks a recorded result"
-      wiring:
-        - source: "loom/src/commands/verify_selection.rs"
-          pattern: "self.no_cache || self.rerun"
-          literal: true
-          description: "--rerun and --no-cache each force a run, in one place"
-        - source: "loom/src/commands/verify_relay.rs"
-          pattern: "args.forces_run()"
-          literal: true
-          description: "loom check --rerun reaches the request's cache policy in a session"
-        - source: "loom/src/commands/verify.rs"
-          pattern: "cache_policy_for(args.forces_run())"
-          literal: true
-          description: "loom check --rerun reaches the cache policy outside a session"
-      contracts:
-        - id: recorded-failure-not-returned-for-changed-tree
-          file: loom/src/host_verify/submit/recorded_contract_tests.rs
-          scenario: "tests_complete_support::Fixture::new(StageType::Standard, 2); submit a full Check (kind Check, criteria None, cache Use, head fx.head(), tree_digest digest::tree_digest(&fx.worktree)); mark the queued record Failed with started_at and finished_at set (store::save_current) and save a JobResult for it with one failed outcome acceptance-0 and error None (store::save_result); call submit::recorded::remember_run; write a new file into fx.worktree, recompute the digest, submit a full Check with a new request id; checks the submission is Submission::Queued with a Queued record"
-          rejects: "a recorded-result lookup keyed by stage, kind and selection, or by HEAD alone, that returns the stored failure for a tree that changed after the run"
-        - id: recorded-result-not-returned-after-gate-inputs-change
-          file: loom/src/host_verify/submit/recorded_contract_tests.rs
-          scenario: "the same recorded failure; without touching the tree, write the bytes {} to <work_dir>/reviews/<STAGE>/integrity.json (creating the directories); submit a full Check with the same HEAD and digest and a new request id; checks the submission is Submission::Queued"
-          rejects: "a lookup that compares HEAD and tree digest only, so a failure recorded before an accepted integrity event, an amended criterion or a re-freeze is returned after it"
-        - id: recorded-completion-not-returned-after-memory-note-or-target-move
-          file: loom/src/host_verify/submit/recorded_contract_tests.rs
-          scenario: "tests_complete_support::Fixture::new(StageType::Standard, 2); submit a completion (kind Complete, criteria None, cache Use, head fx.head(), tree_digest digest::tree_digest(&fx.worktree)); mark it Failed with started_at and finished_at set (store::save_current), save a JobResult for it with one failed outcome acceptance-0 and error None (store::save_result), call submit::recorded::remember_run; append the line '- note: x' to <work_dir>/memory/<STAGE>.md (creating the directory and file); submit a completion with the same HEAD and digest and a new request id; checks the submission is Submission::Queued. Then, on a fresh fixture with the same recorded failed completion, run git commit -q --allow-empty -m moved in fx.repo (its checked-out branch main is the stage's target, base_branch in config.toml) and submit a completion with the same HEAD and digest and a new request id; checks the submission is Submission::Queued"
-          rejects: "a recorded-result key that leaves out the stage's memory journal or the target branch's commit, so loom stage complete returns a failure of the unwired-files or knowledge check after the memory note or the sibling merge that would make it pass"
-        - id: recorded-result-returned-for-unchanged-tree
-          file: loom/src/host_verify/submit/recorded_contract_tests.rs
-          scenario: "the same recorded failure; submit a full Check with the same HEAD and digest and request id r2; checks the submission is Submission::Joined(record) with record.state Failed, record.id different from the source id, record.requests == [r2]; store::load_current returns that record; store::load_result for record.id has the source result's criteria with the same outcome origins (a source outcome with origin Kept stays Kept, as stage gate-results reports a held check); store::load_job_file(work_dir, STAGE, &record.id, submit::recorded::RECORDED_FROM_FILE) is Some and its JSON job_id is the source id"
-          rejects: "an implementation that queues a new run for an unchanged tree, or answers with the source job's own record, whose directory a later submission prunes"
-        - id: forced-request-runs-despite-record
-          file: loom/src/host_verify/submit/recorded_contract_tests.rs
-          scenario: "the same recorded failure; submit a full Check with the same HEAD and digest but cache CachePolicy::Refresh; checks the submission is Submission::Queued"
-          rejects: "a lookup that ignores the request's cache policy, so loom check --rerun and --no-cache return the stored failure"
-        - id: autorun-holds-while-a-writer-is-out
-          file: loom/src/host_verify/submit/autorun_contract_tests.rs
-          scenario: "decide_autorun with kind Standard, writing true, started true, settled true, quiet_key k1, marker None: with live None it is Wait; with live a Running Check record whose requests are [autorun-1] it is CancelOwn; with live a Running Check whose requests are [autorun-1, r1] it is Wait; with live a Queued Complete record whose requests are [autorun-2] it is Wait"
-          rejects: "a decision that starts the gate whenever no job is live, ignoring an outstanding writer, or that cancels a check a session joined or a completion"
-        - id: autorun-submits-once-per-quiet-point
-          file: loom/src/host_verify/submit/autorun_contract_tests.rs
-          scenario: "decide_autorun with writing false and live None (settled true unless stated; every marker has job_id None): Standard, started true, marker None is Evaluate; the same with settled false is Wait; the same with marker {session_id equal, quiet_key equal} is Wait; with a marker of another quiet_key, and with a marker of another session_id, it is Evaluate; Standard with started false and marker None is Wait; IntegrationVerify with started false and marker None is Evaluate, and Wait with settled false; IntegrationVerify with a marker of the same session and key is Wait; Standard, started true, marker None and live a Queued Check of any session is Wait"
-          rejects: "a trigger that submits on every tick while the stage stays quiet, that submits in the gap between two waves of workers before the quiet period has passed, that never submits for an integration-verify session that starts no worker, or that submits a standard stage's gate before any worker ran"
-        - id: autorun-never-supersedes-a-live-job
-          file: loom/src/host_verify/submit/autorun_contract_tests.rs
-          scenario: "a temp state root (a .loom/work directory, no stage file); every request carries a head of 40 lowercase hex characters and a tree digest of 64 lowercase hex characters (D1 and D2 are two such digests), which submit requires; submit a Complete request (request c1) and get Queued; submit_if_idle with a full Check request (request autorun-1, another tree digest) is Ok(None) and the current record is still the Complete, Queued; mark it Passed with store::save_current; submit a full Check (request r2, digest D1) and get Queued; submit_if_idle with digest D2 is Ok(None) and the current record is still r2's job, Queued; mark it Passed; submit_if_idle with digest D2 is Ok(Some(record)) with kind Check, criteria None and requests [autorun-1], and store::load_current returns it"
-          rejects: "an autorun that submits through submit without checking for a live job, which supersedes the session's check of another tree"
-        - id: only-the-worker-refusal-remains
-          file: loom/tests/check_timing_gate_contracts.rs
-          scenario: "the host_job_fixture of loom/tests (build_fixture(&[\"true\"]), STAGE, SESSION), run as loom/tests/check_timing_contracts.rs runs loom check: with an unscoped review round recorded through loom::verify::review::store::write_round, loom check <STAGE> exits 0 and its output starts with the text Host job: requested (check, ; with the stage made integration-verify (plan_version 2) and no round, the full check is requested; with a starts.jsonl row for loom-logic-prober and no stop it is requested; with a starts.jsonl row for loom-software-engineer and no stop it exits 3, names the worker on stderr and writes no ticket. The file carries its own helpers for the starts.jsonl row (stage_id, loom_session_id equal to SESSION, agent_type, agent_id) and for the review round: those of check_timing_contracts.rs are private to that file"
-          rejects: "a change that deletes the worker-out refusal with the review-round refusals, keeps refusing a full check after a review round, or counts the logic prober as a writer"
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | ------ | ---- | ---- | ----------- | -------------- | ---------- |
+      | w1-tier-why | Tier cell: floor test, (why: ...) rule, warning, row counts, preflight call; delete the grouping warning (D3) | codex terra | loom/src/plan/schema/structural_checks/worker_table.rs, loom/src/plan/schema/structural_checks/worker_table/tier.rs (new), loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs (new), loom/src/plan/schema/validation.rs, loom/src/plan/schema/structural_checks/worker_table_tests.rs | pinned tier.rs signatures; D3 deletes check_worker_granularity and its tests | doc/plans/briefs/tail-and-shape/plan-shape/w1-tier-why.md |
+      | w2-shape-core | plan_shape: depth, level widths, -p value, edge file overlap, the reason of each edge (D4) | agy helium | loom/src/plan/schema/structural_checks/shape.rs (new), loom/src/plan/schema/structural_checks/shape_tests.rs (new) | pinned PlanShape types, ShapeEdge.why included; models/levels.rs (read-only) | doc/plans/briefs/tail-and-shape/plan-shape/w2-shape-core.md |
+      | w3-shape-wiring | report field, checks wiring, re-exports, printer with the reason beside each edge, binary tests | agy helium | loom/src/plan/schema/mod.rs, loom/src/plan_check/report.rs, loom/src/plan_check/checks.rs, loom/src/plan_check/report_tests.rs, loom/src/commands/plan/verify.rs, loom/src/commands/plan/verify/human.rs, loom/src/commands/plan/verify/shape_print.rs (new), loom/src/commands/plan/verify/shape_print_tests.rs (new), loom/src/commands/plan/verify/tests.rs, loom/tests/integration/plan_verify.rs | pinned w1, w2 and w4 signatures; frozen contract file (read-only) | doc/plans/briefs/tail-and-shape/plan-shape/w3-shape-wiring.md |
+      | w4-dependency-why | D4: the reason check for deep dependency edges, its call in check_file_ownership, the schema key and its tests | codex terra | loom/src/plan/schema/structural_checks/dependency_why.rs (new), loom/src/plan/schema/structural_checks/dependency_why_tests.rs (new), loom/src/plan/schema/structural_checks.rs, loom/src/plan/schema/types.rs, loom/src/fs/tests_stage_loading_round_trip.rs | pinned check_dependency_reasons signature and the two warning texts; the key is declared by the main agent before any spawn | doc/plans/briefs/tail-and-shape/plan-shape/w4-dependency-why.md |
 
-    - id: plan-shape
-      name: "Plan shape, tier reasons and dependency reasons in plan verify"
-      summary: "Makes loom plan verify print the shape of a plan (implementation stages, depth, width per level, the loom run -p value and the files each dependency edge shares) makes a worker row above the floor lanes state why in its Tier cell, and makes a dependency that makes a plan deeper than two state its reason in a new dependency_why stage key."
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "agy", "claude"]
-      working_dir: "."
-      dependencies: []
-      description: |
-        Build decisions D1, D2, D3 and D4 of doc/plans/briefs/tail-and-shape/common.md (the rules and the section for stage plan-shape): loom plan verify prints the shape of the plan, a worker row above the floor lanes states why in its Tier cell, the grouping warning for four or more single-path rows is deleted, and a dependency whose own dependency depends on an implementation stage carries its reason in the stage key dependency_why. Read that file, then your own brief.
-        Use parallel subagents and skills to maximize performance.
+      FOUNDATION (you, before any spawn; two lines and four files for the three native units to compile beside each other, plus the schema key): in loom/src/plan/schema/structural_checks.rs add "pub(super) mod shape;" and "pub(super) mod dependency_why;" below "pub(super) mod declared_skills;", and "#[cfg(test)] mod shape_tests;" and "#[cfg(test)] mod dependency_why_tests;" below the "#[cfg(test)] mod worker_table_tests;" line; create loom/src/plan/schema/structural_checks/shape.rs, shape_tests.rs, dependency_why.rs and dependency_why_tests.rs, each holding one //! doc line; in loom/src/plan/schema/structural_checks/worker_table.rs add "mod tier;" below the use lines and create worker_table/tier.rs holding one //! doc line. For decision D4 add to StageDefinition in loom/src/plan/schema/types.rs, below consumer_deferred, the field "#[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub dependency_why: BTreeMap<String, String>," with a doc comment (what the stage needs from that dependency's finished work, behaviour its tests call or output its text quotes, keyed by the dependency's id; asked for on a deep edge; plan metadata that the stage record does not carry) and "use std::collections::BTreeMap;"; and add "dependency_why: BTreeMap::new()," to the StageDefinition literal of build_full_stage_definition in loom/src/fs/tests_stage_loading_round_trip.rs (the only literal that lists every field). Run cargo check --manifest-path loom/Cargo.toml --lib --profile test.
 
-        PUBLIC SURFACE (the contract session writes loom/tests/plan_shape_contracts.rs against these; every name below is pub):
-        - loom::plan_check::report::verify_text(repo_root: Option<&Path>, plan_path: &Path, text: &str) -> VerifyReport. The contracts call it with None and Path::new("PLAN.md"). VerifyReport gains the field shape: Option<loom::plan::schema::PlanShape> (pub, Some when schema validation passes and the dependency graph is acyclic, None otherwise; a lint error found later does not clear it; never in the JSON). Existing fields used: valid, errors, warnings.structural, warnings.total() and warnings.sections().
-        - loom::plan::schema::PlanShape { implementation_stages: usize, depth: usize, level_widths: Vec<usize>, run_parallel: usize, default_parallel: usize, edges: Vec<ShapeEdge>, workers: TierCounts }, ShapeEdge { stage: String, depends_on: String, shared: Vec<String>, why: Option<String> } (why is the dependent stage's dependency_why entry for depends_on, trimmed; None when absent or blank), TierCounts { floor: usize, above: usize }, all re-exported from loom::plan::schema, all with pub fields, Debug, Clone, PartialEq and Eq (TierCounts also Copy and Default). level_widths holds the number of implementation stages on each level, level 0 first; depth is its length; run_parallel is its largest entry (0 without implementation stages); default_parallel is OrchestratorConfig::default().max_parallel_sessions, 4 at c24e32a81.
-        - An implementation stage is a stage whose detected type is standard. Its level is the longest chain of implementation stages below it, counted through any stage in between (a standard stage that depends on a knowledge stage that depends on a standard stage sits one level above that stage). An edge is a declared dependency of one implementation stage on another; edges follow plan order, then declared dependency order. shared lists, in the dependent stage's files order, each pair of files entries that the overlap warning would call overlapping: an identical pair shows once as the pattern, a prefix overlap shows as "<dependent entry> ~ <dependency entry>" (src/api/** against src/api/mod.rs gives "src/api/** ~ src/api/mod.rs"; a pattern with no literal directory prefix such as **/*.md overlaps every entry).
-        - Dependency reasons (D4). StageDefinition gains the optional key dependency_why: a map from a dependency's id to one sentence naming what the stage needs from that dependency's finished work, behaviour its tests call or output its text quotes (BTreeMap<String, String>, omitted when empty, still under deny_unknown_fields). An edge is a declared dependency of an implementation stage B on an implementation stage A; it needs a reason when A has an implementation stage among its transitive dependencies, through any stage in between. A missing or blank (after trimming) entry draws one warning in warnings.structural for the edge, text starting Stage '<B>': depends on stage '<A>', which itself depends on an implementation stage, containing dependency_why and the remedies "State what '<B>' needs from the finished work of '<A>' (behaviour its tests call, or output its text quotes)" and "move the shared file or type into the first stage and drop the dependency"; a dependency_why key of any stage that is no dependency of that stage draws one warning, text starting Stage '<B>': dependency_why names '<X>', which is not a dependency of '<B>'. An edge that needs no reason accepts one silently. The check runs inside the structural preflight (check_file_ownership), so loom plan verify, loom init and --strict see it; the shape block prints each reason beside its edge as (why: <reason>) with control characters stripped.
-        - Tier cells. A worker table is a markdown table in a stage description whose header holds the columns Worker, Files owned and exactly one Tier. Its Tier cell is floor when, after removing a trailing (why: <reason>) and one trailing (effort <level>) or (loom-<agent>) note, the words equal, ignoring case, one of: haiku, codex terra, codex luna, agy helium, terra, luna, gpt-6.1-terra, gpt-6-luna, gemini-helium, loom-software-developer. A cell that is not floor and has no (why: <reason>) with a non-blank reason that runs to the final closing parenthesis of the cell draws one warning in warnings.structural, text starting Stage '<id>': worker '<worker>' runs on '<tier words>', above the floor lanes (haiku, codex terra, codex luna, agy helium), and its Tier cell has no '(why: <reason>)'. A reason on a floor row changes nothing. A table without a Tier column, with two Tier columns, or with one row whose cell count differs from the header is never read for tiers (and counted as nothing). TierCounts counts every row with a non-empty Worker cell of the first such table of each stage's description (a later table of the same description is not read), in every stage, once per row whatever its number of paths: floor rows in floor, all other rows in above.
-        - A plan fixture for the contracts is a version 1 plan: stages with id, name, summary, stage_type, working_dir ".", files, acceptance ["true"], a knowledge stage with stage_type knowledge and no acceptance, and worker tables inside a description block with the stage's files covering every path a row owns. Do not put a triple-backtick fence inside a plan fixture's description: it ends the metadata fence.
-        - Contract files hold only contract tests; each contract is one top-level #[test] fn in loom/tests/plan_shape_contracts.rs named after its id with underscores, so its test name is the function name alone.
+      WAVE 1: start 3 native units in one message, each with the brief's absolute path in this worktree: w1-tier-why and w4-dependency-why as codex units on gpt-6.1-terra at effort high, w2-shape-core as an agy unit on gemini-helium at effort high; in the same message queue w3-shape-wiring as an agy unit on gemini-helium at effort high with --after codex:w1-tier-why --after agy:w2-shape-core --after codex:w4-dependency-why and the brief doc/plans/briefs/tail-and-shape/plan-shape/w3-shape-wiring.md. Wait with one background loom subagents watch. A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which case the unit hands off partial work and the main agent starts the remainder as a new unit on the same lane against the partial tree (one concern per unit). The first three compile with cargo check --manifest-path loom/Cargo.toml --lib --profile test only; after each returns, run git status --short for edits outside its files and run its scoped tests: cargo test --manifest-path loom/Cargo.toml --lib plan::schema::structural_checks:: (it covers worker_table, shape and dependency_why), cargo test --manifest-path loom/Cargo.toml --lib plan::schema::tests:: and cargo test --manifest-path loom/Cargo.toml --lib fs::tests_stage_loading_round_trip. A failing test or clippy finding in code a codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
+      WAVE 2: w3-shape-wiring starts by itself after the three return.
+      Once every worker has returned, run loom check plan-shape --static: it runs the reachable checks, which have no dispute route. A "not reachable from verify_text" gap means a call the graph did not bind; have the fix worker spell the call as the owning brief says and run --static again. The stage's other checks run as the stage signal directs.
 
-        WORKERS: the table below is authoritative, territories are disjoint, workers never spawn subagents, and the frozen contract file loom/tests/plan_shape_contracts.rs is read-only for every worker.
+      INVARIANTS: loom plan verify adds no warning and no error for the shape of a plan, whatever its depth, width or shared files; the shape's edge files come from the overlap warning's own comparison function, never a copy; a Tier cell is read only from a table with one Tier column and no malformed row; a reason counts only when it is non-blank and closes the cell; the cell is split at an offset taken from an ASCII-only lowercase copy (U+0130 must not panic); the verify JSON document is byte for byte what it was; the -p default shown is the orchestrator's own; a deep edge (its dependency has an implementation stage among its transitive dependencies, through any stage) asks for a non-blank reason and an edge that is not deep never does; a reason is read from the dependent stage's own dependency_why only, and a key that is no dependency warns; the key is declared before any worker starts and never reaches the stage record; the printer strips control characters from a reason. Paste this line into every reviewer prompt.
 
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | ------ | ---- | ---- | ----------- | -------------- | ---------- |
-        | w1-tier-why | Tier cell: floor test, (why: ...) rule, warning, row counts, preflight call; delete the grouping warning (D3) | codex terra | loom/src/plan/schema/structural_checks/worker_table.rs, loom/src/plan/schema/structural_checks/worker_table/tier.rs (new), loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs (new), loom/src/plan/schema/validation.rs, loom/src/plan/schema/structural_checks/worker_table_tests.rs | pinned tier.rs signatures; D3 deletes check_worker_granularity and its tests | doc/plans/briefs/tail-and-shape/plan-shape/w1-tier-why.md |
-        | w2-shape-core | plan_shape: depth, level widths, -p value, edge file overlap, the reason of each edge (D4) | agy helium | loom/src/plan/schema/structural_checks/shape.rs (new), loom/src/plan/schema/structural_checks/shape_tests.rs (new) | pinned PlanShape types, ShapeEdge.why included; models/levels.rs (read-only) | doc/plans/briefs/tail-and-shape/plan-shape/w2-shape-core.md |
-        | w3-shape-wiring | report field, checks wiring, re-exports, printer with the reason beside each edge, binary tests | agy helium | loom/src/plan/schema/mod.rs, loom/src/plan_check/report.rs, loom/src/plan_check/checks.rs, loom/src/plan_check/report_tests.rs, loom/src/commands/plan/verify.rs, loom/src/commands/plan/verify/human.rs, loom/src/commands/plan/verify/shape_print.rs (new), loom/src/commands/plan/verify/shape_print_tests.rs (new), loom/src/commands/plan/verify/tests.rs, loom/tests/integration/plan_verify.rs | pinned w1, w2 and w4 signatures; frozen contract file (read-only) | doc/plans/briefs/tail-and-shape/plan-shape/w3-shape-wiring.md |
-        | w4-dependency-why | D4: the reason check for deep dependency edges, its call in check_file_ownership, the schema key and its tests | codex terra | loom/src/plan/schema/structural_checks/dependency_why.rs (new), loom/src/plan/schema/structural_checks/dependency_why_tests.rs (new), loom/src/plan/schema/structural_checks.rs, loom/src/plan/schema/types.rs, loom/src/fs/tests_stage_loading_round_trip.rs | pinned check_dependency_reasons signature and the two warning texts; the key is declared by the main agent before any spawn | doc/plans/briefs/tail-and-shape/plan-shape/w4-dependency-why.md |
+      INTEGRITY: expected events. TI-edit, and possibly TI-decl-rust and TI-assert-rust, on loom/src/plan/schema/structural_checks/worker_table_tests.rs: decision D3 deletes check_worker_granularity with its three tests (four_or_more_single_path_rows_warn_on_granularity, fewer_than_four_single_path_rows_do_not_warn, a_row_owning_multiple_paths_does_not_count_toward_granularity). No other assertion of an existing test changes. loom/src/commands/plan/verify/tests.rs gains one field in the ran() helper's struct literal (shape: None), and loom/src/fs/tests_stage_loading_round_trip.rs gains one field line in the literal of build_full_stage_definition (dependency_why: BTreeMap::new()) and one new test; neither is an assertion line. Paste this paragraph into every reviewer prompt.
 
-        FOUNDATION (you, before any spawn; two lines and four files for the three native units to compile beside each other, plus the schema key): in loom/src/plan/schema/structural_checks.rs add "pub(super) mod shape;" and "pub(super) mod dependency_why;" below "pub(super) mod declared_skills;", and "#[cfg(test)] mod shape_tests;" and "#[cfg(test)] mod dependency_why_tests;" below the "#[cfg(test)] mod worker_table_tests;" line; create loom/src/plan/schema/structural_checks/shape.rs, shape_tests.rs, dependency_why.rs and dependency_why_tests.rs, each holding one //! doc line; in loom/src/plan/schema/structural_checks/worker_table.rs add "mod tier;" below the use lines and create worker_table/tier.rs holding one //! doc line. For decision D4 add to StageDefinition in loom/src/plan/schema/types.rs, below consumer_deferred, the field "#[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub dependency_why: BTreeMap<String, String>," with a doc comment (what the stage needs from that dependency's finished work, behaviour its tests call or output its text quotes, keyed by the dependency's id; asked for on a deep edge; plan metadata that the stage record does not carry) and "use std::collections::BTreeMap;"; and add "dependency_why: BTreeMap::new()," to the StageDefinition literal of build_full_stage_definition in loom/src/fs/tests_stage_loading_round_trip.rs (the only literal that lists every field). Run cargo check --manifest-path loom/Cargo.toml --lib --profile test.
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
+    summary: >-
+      Makes loom plan verify print the shape of a plan (implementation stages, depth,
+      width per level, the loom run -p value and the files each dependency edge
+      shares) makes a worker row above the floor lanes state why in its Tier cell, and makes
+      a dependency that makes a plan deeper than two state its reason in a new
+      dependency_why stage key.
+    dependencies: []
+    parallel_group: null
+    acceptance:
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo build --manifest-path loom/Cargo.toml
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib plan::schema::"
+      stdout_contains:
+      - floor_tiers_in_every_spelling_are_silent ... ok
+      - an_effort_note_or_agent_name_does_not_move_a_floor_row ... ok
+      - above_the_floor_without_a_reason_warns_once_per_row ... ok
+      - an_empty_or_unclosed_reason_is_no_reason ... ok
+      - a_reason_silences_the_warning ... ok
+      - a_non_ascii_tier_cell_never_panics ... ok
+      - a_table_without_a_tier_column_is_silent_and_uncounted ... ok
+      - a_duplicate_tier_column_counts_as_no_tier_column ... ok
+      - a_malformed_table_claims_no_tier ... ok
+      - a_table_inside_a_code_block_is_ignored ... ok
+      - counts_cover_every_row_of_every_stage ... ok
+      - the_tier_warning_reaches_the_structural_preflight ... ok
+      - a_plan_without_implementation_stages_has_depth_zero ... ok
+      - depth_and_widths_count_standard_stages_only ... ok
+      - a_chain_through_a_knowledge_stage_still_orders_two_standard_stages ... ok
+      - a_serial_chain_has_width_one ... ok
+      - edges_list_only_standard_to_standard_dependencies ... ok
+      - shared_files_follow_the_overlap_checks_prefix_rule ... ok
+      - shared_entries_are_not_repeated ... ok
+      - a_stage_type_decides_not_the_name ... ok
+      - default_parallel_and_workers_pass_through_unchanged ... ok
+      - an_edge_carries_its_reason ... ok
+      - a_blank_or_absent_reason_is_none_in_the_shape ... ok
+      - a_second_level_edge_without_a_reason_warns_once ... ok
+      - a_reason_silences_the_edge ... ok
+      - a_first_level_edge_needs_no_reason ... ok
+      - a_dependency_behind_a_knowledge_stage_counts_as_second_level ... ok
+      - a_fan_in_of_two_first_level_stages_needs_no_reason ... ok
+      - a_blank_reason_is_no_reason ... ok
+      - a_reason_for_a_non_dependency_warns ... ok
+      - non_standard_stages_are_never_asked ... ok
+      - the_warning_names_the_edge_and_both_remedies ... ok
+      - a_stage_definition_reads_dependency_why ... ok
+      - a_stage_without_the_key_serialises_without_it ... ok
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib plan_check::"
+      stdout_contains:
+      - verify_text_fills_the_shape_of_a_valid_plan ... ok
+      - a_plan_with_validation_errors_has_no_shape ... ok
+      - the_json_report_has_no_shape_key ... ok
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::plan::verify::"
+      stdout_contains:
+      - the_example_plan_prints_its_block ... ok
+      - a_plan_without_implementation_stages_prints_the_count_only ... ok
+      - a_plan_without_edges_says_none ... ok
+      - a_long_shared_list_is_cut_after_five_entries ... ok
+      - workers_are_absent_when_no_table_has_a_tier_column ... ok
+      - an_edge_prints_its_reason_beside_it ... ok
+      - a_reason_is_printed_without_control_characters ... ok
+      timeout_secs: 1200
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --lib
+        fs::stage_loading::tests_round_trip
+      stdout_contains:
+      - dependency_why_stays_in_the_plan_and_not_in_the_stage_record ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test plan_shape_contracts
+      timeout_secs: 1200
+    - command: "cargo test --manifest-path loom/Cargo.toml --test integration plan_verify::"
+      stdout_contains:
+      - test_verify_prints_the_plan_shape ... ok
+      - test_tier_above_the_floor_needs_a_reason ... ok
+      - test_dependency_reason_is_required_past_depth_two ... ok
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test plan_lints_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test dry_run_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test layering_contracts
+      timeout_secs: 1200
+    - command: cargo test --manifest-path loom/Cargo.toml --test maintainability
+      timeout_secs: 1200
+    setup: []
+    files:
+    - loom/src/plan/schema/structural_checks/worker_table.rs
+    - loom/src/plan/schema/structural_checks/worker_table/tier.rs
+    - loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs
+    - loom/src/plan/schema/validation.rs
+    - loom/src/plan/schema/structural_checks/worker_table_tests.rs
+    - loom/src/plan/schema/structural_checks/shape.rs
+    - loom/src/plan/schema/structural_checks/shape_tests.rs
+    - loom/src/plan/schema/structural_checks.rs
+    - loom/src/plan/schema/structural_checks/dependency_why.rs
+    - loom/src/plan/schema/structural_checks/dependency_why_tests.rs
+    - loom/src/plan/schema/types.rs
+    - loom/src/fs/tests_stage_loading_round_trip.rs
+    - loom/src/plan/schema/mod.rs
+    - loom/src/plan_check/report.rs
+    - loom/src/plan_check/checks.rs
+    - loom/src/plan_check/report_tests.rs
+    - loom/src/commands/plan/verify.rs
+    - loom/src/commands/plan/verify/human.rs
+    - loom/src/commands/plan/verify/shape_print.rs
+    - loom/src/commands/plan/verify/shape_print_tests.rs
+    - loom/src/commands/plan/verify/tests.rs
+    - loom/tests/integration/plan_verify.rs
+    - loom/tests/plan_shape_contracts.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/plan/schema/structural_checks/worker_table/tier.rs
+    - loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs
+    - loom/src/plan/schema/structural_checks/shape.rs
+    - loom/src/plan/schema/structural_checks/shape_tests.rs
+    - loom/src/plan/schema/structural_checks/dependency_why.rs
+    - loom/src/plan/schema/structural_checks/dependency_why_tests.rs
+    - loom/src/commands/plan/verify/shape_print.rs
+    - loom/src/commands/plan/verify/shape_print_tests.rs
+    wiring:
+    - source: loom/src/commands/plan/verify/human.rs
+      pattern: print_shape(report.shape.as_ref())
+      description: the human output prints the shape block after the stage levels
+      literal: true
+    - source: loom/src/plan_check/checks.rs
+      pattern: OrchestratorConfig::default().max_parallel_sessions
+      description: the -p default in the shape is the orchestrator's own default
+      literal: true
+    - source: loom/src/plan/schema/validation.rs
+      pattern: check_worker_tiers(stages)
+      description: the structural preflight reports worker rows above the floor lanes
+      literal: true
+    - source: loom/src/plan/schema/structural_checks.rs
+      pattern: dependency_why::check_dependency_reasons(stages)
+      description: the structural preflight reports a deep dependency edge that states no reason
+      literal: true
+    - source: loom/src/commands/plan/verify/shape_print.rs
+      pattern: why_text(edge.why.as_deref())
+      description: the shape block prints the reason beside its edge
+      literal: true
+    before_stage:
+    - command: rg -qF 'fn worker_claims' loom/src/plan/schema/structural_checks/worker_table.rs
+      description: the worker table parser this stage extends is where the briefs place it
+    after_stage:
+    - command: rg -qF 'check_worker_granularity' loom/src
+      exit_code: 1
+      description: the grouping warning is deleted with its tests (decision D3)
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    skills:
+    - loom-rust
+    contracts:
+    - id: shape-counts-standard-stages-through-bookends
+      file: loom/tests/plan_shape_contracts.rs
+      test: shape_counts_standard_stages_through_bookends
+      scenario: "verify_text over a version 1 plan of nine stages: knowledge-bootstrap (knowledge); skeleton (standard, depends on the bootstrap); api and ui (standard, depend on skeleton); docs (standard, depends on api); checkpoint (stage_type knowledge, depends on api); late (standard, depends only on checkpoint); integration-verify (depends on docs, ui and late); knowledge-distill; checks report.shape is Some with implementation_stages 5, depth 3, level_widths [1, 2, 2], run_parallel 2 and default_parallel 4, and that the report holds no error"
+      rejects: >-
+        a shape computed from the printed levels, which count the bookends as levels;
+        or one that follows only direct standard dependencies, which puts late on level 0
+        and gives widths [2, 2, 1]; or one that reports the number of stages as the width
+    - id: shape-edge-files-follow-the-overlap-rule
+      file: loom/tests/plan_shape_contracts.rs
+      test: shape_edge_files_follow_the_overlap_rule
+      scenario: "verify_text over a plan whose skeleton lists files src/lib.rs and src/api/mod.rs, api (depends on skeleton) lists src/api/**, ui (depends on skeleton) lists src/ui/**, docs (depends on api) lists **/*.md and src/api/**, plus an integration-verify stage depending on docs; checks report.shape.edges holds exactly three edges in plan order: api on skeleton with shared [src/api/** ~ src/api/mod.rs], ui on skeleton with shared empty, docs on api with shared [**/*.md ~ src/api/**, src/api/**], and no edge names the integration-verify stage or the knowledge stages"
+      rejects: >-
+        an edge comparison that needs identical strings, so src/api/** against
+        src/api/mod.rs shows nothing; or one that copies the prefix rule and treats a pattern
+        with no literal prefix as disjoint; or one that lists edges to bookend stages
+    - id: shape-adds-no-warning
+      file: loom/tests/plan_shape_contracts.rs
+      test: shape_adds_no_warning
+      scenario: >-
+        verify_text over a version 1 plan of six standard stages in one dependency
+        chain (depth 6, width 1 on every level), the third to sixth each carrying a
+        dependency_why reason for their dependency, and over the same six stages with no
+        dependencies, each stage with a summary and acceptance true; checks both reports are valid
+        and no entry of any warnings bucket mentions depth, width, serial, shape or -p,
+        ignoring case
+      rejects: >-
+        a shape check that warns about a deep or serial plan, or about shared files on
+        a dependency edge, which would fail every serial plan under --strict
+    - id: tier-floor-forms-and-reasons
+      file: loom/tests/plan_shape_contracts.rs
+      test: tier_floor_forms_and_reasons
+      scenario: "verify_text over a plan whose stage description holds a six-column worker table (Worker, Role, Tier, Files owned, Shared context, Brief path) with the stage files covering every claimed path; the Tier cells haiku, haiku (effort high), codex terra, codex terra (effort medium), Terra, codex luna, agy helium, sonnet (why: the retry budget against streaming callers is open), lead (opus) (why: the store layout is undecided) and a cell that starts with U+0130 and ends in (why: the locale suite is open) give no warning containing above the floor lanes; the cells sonnet, opus/xhigh, lead (opus), opus (loom-senior-software-engineer), codex sol, sonnet (why: ), sonnet (why:) and the same U+0130 cell without a reason each give exactly one such warning that names the stage id and the worker label"
+      rejects: >-
+        a floor test that compares the whole cell with the four names, which warns on
+        an effort note; or one that accepts any parenthesis or an empty reason as a why;
+        or one that treats every codex tier as floor; or one that lowercases the cell with
+        to_lowercase and slices the original at that offset, which panics or mis-slices
+        on U+0130
+    - id: tier-check-needs-a-tier-column-and-a-sound-table
+      file: loom/tests/plan_shape_contracts.rs
+      test: tier_check_needs_a_tier_column_and_a_sound_table
+      scenario: "verify_text over three plans, each with a worker row whose tier words are sonnet and no reason: a table headed Worker and Files owned only (the word sonnet in the Worker cell); a six-column table with two Tier columns; a six-column table with one body row of five cells; checks no warning contains above the floor lanes and report.shape.workers is floor 0, above 0 for each"
+      rejects: >-
+        a tier reader that scans any cell for tier words whatever the header, so a
+        table with no Tier column warns; or one that keeps reading rows from a malformed
+        table; or one that picks the first of two Tier columns
+    - id: worker-counts-count-rows-once
+      file: loom/tests/plan_shape_contracts.rs
+      test: worker_counts_count_rows_once
+      scenario: "verify_text over a plan with two stages: a standard stage whose table has a haiku row owning three paths, a codex terra row with an empty Files owned cell, a sonnet (why: the order is open) row owning two paths and a row with an empty Worker cell, and an integration-verify stage whose table has one haiku row owning one path; checks report.shape.workers is floor 3, above 1"
+      rejects: >-
+        a count per claimed path, which gives floor 4 and above 2; or one that drops a
+        row owning no path; or one that counts the header, divider or empty-worker row;
+        or one that reads only standard stages
+    - id: grouping-warning-is-gone
+      file: loom/tests/plan_shape_contracts.rs
+      test: grouping_warning_is_gone
+      scenario: >-
+        verify_text over a plan whose standard stage description holds a six-column
+        worker table of four haiku rows, each owning exactly one path the stage's files
+        list; checks the report is valid and no entry of any warnings bucket contains 'group
+        small tasks' or 'exactly one path'
+      rejects: >-
+        a preflight that keeps check_worker_granularity, which warns on four
+        independent single-path pieces and pushes plans toward fewer workers (decision D3)
+    - id: dependency-reason-is-required-past-depth-two
+      file: loom/tests/plan_shape_contracts.rs
+      test: dependency_reason_is_required_past_depth_two
+      scenario: "verify_text over a version 1 plan of knowledge-bootstrap (knowledge), skeleton (standard), api (standard, depends on skeleton), docs (standard, depends on api, no dependency_why), integration-verify and knowledge-distill, each stage with a summary and acceptance true where it needs one; checks report.warnings.structural holds exactly one entry about dependency_why, that it names docs and api, and that it tells the author to state what the dependent needs from the dependency's finished work (behaviour its tests call, or output its text quotes) or to move the shared file or type into the first stage, and that no entry names the edge of api on skeleton; then the same plan with docs carrying dependency_why {api: 'the docs build reads the registry the api fills'} holds no entry about dependency_why, and report.shape.edges holds the docs-on-api edge with why equal to that sentence and the api-on-skeleton edge with why None"
+      rejects: >-
+        a check that asks a reason for every edge, which warns api on skeleton and
+        fails every two-stage plan under --strict; or one that never asks, which leaves a
+        chain unexplained; or a shape that drops the reason
+    - id: dependency-reason-follows-the-dependencys-own-chain
+      file: loom/tests/plan_shape_contracts.rs
+      test: dependency_reason_follows_the_dependencys_own_chain
+      scenario: "verify_text over three version 1 plans. First: skeleton (standard), checkpoint (stage_type knowledge, depends on skeleton), api (standard, depends on checkpoint), docs (standard, depends on api, no reason): exactly one dependency_why warning, for docs on api. Second: alpha and beta (standard, no dependencies), join (standard, depends on alpha and beta, no reason): no dependency_why warning. Third: alpha and beta (standard, no dependencies), mid (standard, depends on alpha), top (standard, depends on mid and beta, dependency_why only for mid): no dependency_why warning, although top sits on level 2"
+      rejects: >-
+        a check that reads only the dependency's direct dependencies for a standard
+        stage, so a knowledge stage in between hides the second level; or one that decides
+        by the dependent's level, which asks top for a reason on its edge to beta, or join
+        for its first edges
+    - id: dependency-reason-keys-are-checked
+      file: loom/tests/plan_shape_contracts.rs
+      test: dependency_reason_keys_are_checked
+      scenario: "verify_text over plans built on skeleton, api (depends on skeleton), docs (depends on api) and ui (depends on skeleton): docs with dependency_why {api: '  '} gives the missing-reason warning (a blank sentence is no reason); ui with dependency_why {skeleton: 'the ui reads the skeleton registry', checkpoint: 'x'}, where ui does not depend on checkpoint, gives exactly one dependency_why warning, naming ui and checkpoint, and none for the skeleton entry; a stage of type knowledge whose dependency_why names an id it does not depend on gives the same stray-reason warning"
+      rejects: >-
+        a check that takes a blank sentence for a reason, or accepts a key for an id
+        the stage does not depend on, or warns on a reason given for an edge that needs none
+    reachable:
+    - symbol: plan_shape
+      from: verify_text
+      description: verify_text computes the plan shape through the verify checks
+    - symbol: check_worker_tiers
+      from: verify_text
+      description: verify_text reports worker rows above the floor lanes that give no reason
+    - symbol: worker_tier_counts
+      from: verify_text
+      description: verify_text counts floor rows and rows above for the shape
+    - symbol: check_dependency_reasons
+      from: verify_text
+      description: verify_text reports a deep dependency edge that states no reason
+  - id: doctrine
+    name: Doctrine for the gate, the disputes, the plan shape, the workers and the lanes
+    description: |
+      Doctrine stage of doc/plans/execution-rebuild/PLAN-tail-and-shape.md (IN_PROGRESS- once running): decisions E1 to E7. Read doc/plans/briefs/tail-and-shape/common.md first (rules 2 and 3 and the doctrine section), then doc/plans/briefs/tail-and-shape/doctrine/blocks.md, the texts more than one worker writes.
+      Use parallel subagents and skills to maximize performance.
+      PATHS: working_dir is the repository root; every path is repo-relative and every cargo command takes --manifest-path loom/Cargo.toml. The five code stages (dispute-fast-path, gate-evidence, gate-results, gate-autorun, plan-shape) and the sibling plan agy-support have merged. Locate every anchor with rg -nF over skills/, CLAUDE.md.template, AGENTS.md.template, agents/, loom-hooks/, loom/src/orchestrator/signals/ and README.md; each brief lists sentinel phrases, never line numbers, and tells its worker to read the range again. Confirm each command spelling and key the new text names (loom check --rerun, loom stage dispute-contract --replacement, loom plan verify output and the dependency_why key, loom run -p) against the help text of the worktree's own build (cargo run --quiet --manifest-path loom/Cargo.toml -- <subcommand> --help; the installed loom predates this plan and lacks --rerun); a spelling that differs is corrected in the text and reported, never in the code.
+      PUBLIC SURFACE: doc/plans/briefs/tail-and-shape/doctrine/contract-surface.md. The contract session reads it before writing a test. The eight contracts live in one new file, loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs, declared with a plain mod item in loom/src/orchestrator/signals/mod.rs, never #[path]. Retired phrases are built with concat! split inside the phrase. Frozen files pass through the commit hook: rustfmt them, functions under 50 lines, files under 400.
+      WAVES: wave 1 is ONE message with five native units on DISJOINT files (each about 30 minutes at most); wave 2 is the ceilings unit, queued in the same message with --after on all five (--after agy:plan-writer --after agy:skill-template --after codex:signal-blocks --after codex:gate-text --after agy:lanes-readme), so it starts after all five return. Start each with loom subagents start --provider codex|agy --model <id> --effort <e> and the absolute path of its brief in this worktree: plan-writer, skill-template and lanes-readme as agy units on gemini-helium at effort high; signal-blocks and ceilings as codex units on gpt-6.1-terra at effort high; gate-text as a codex unit on gpt-6.2-sol at effort high. Each gets a short fixed prompt plus "Read doc/plans/briefs/tail-and-shape/common.md and your brief <path> in full before anything else. The frozen contract file is read-only." Workers NEVER spawn subagents. Wave 1 waits with one background loom subagents watch. A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which case the unit hands off partial work and the main agent starts the remainder as a new unit on the same lane against the partial tree (one concern per unit). A failure in code or text a codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
 
-        WAVE 1: start 3 native units in one message, each with the brief's absolute path in this worktree: w1-tier-why and w4-dependency-why as codex units on gpt-6.1-terra at effort high, w2-shape-core as an agy unit on gemini-helium at effort high; in the same message queue w3-shape-wiring as an agy unit on gemini-helium at effort high with --after codex:w1-tier-why --after agy:w2-shape-core --after codex:w4-dependency-why and the brief doc/plans/briefs/tail-and-shape/plan-shape/w3-shape-wiring.md. Wait with one background loom subagents watch. A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which case the unit hands off partial work and the main agent starts the remainder as a new unit on the same lane against the partial tree (one concern per unit). The first three compile with cargo check --manifest-path loom/Cargo.toml --lib --profile test only; after each returns, run git status --short for edits outside its files and run its scoped tests: cargo test --manifest-path loom/Cargo.toml --lib plan::schema::structural_checks:: (it covers worker_table, shape and dependency_why), cargo test --manifest-path loom/Cargo.toml --lib plan::schema::tests:: and cargo test --manifest-path loom/Cargo.toml --lib fs::tests_stage_loading_round_trip. A failing test or clippy finding in code a codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
-        WAVE 2: w3-shape-wiring starts by itself after the three return.
-        Once every worker has returned, run loom check plan-shape --static: it runs the reachable checks, which have no dispute route. A "not reachable from verify_text" gap means a call the graph did not bind; have the fix worker spell the call as the owning brief says and run --static again. The stage's other checks run as the stage signal directs.
+      | Worker | Role | Tier | Files owned | Shared context | Brief path |
+      | --- | --- | --- | --- | --- | --- |
+      | plan-writer | Plan-writer skill and references: shape rule with the dependency reason and the checkout rule, worker rule, floor lanes and ladders, acceptance scoping, gate and dispute text (E1, E2, E3, E4, E5, E6; about 30 min) | agy helium | skills/loom-plan-writer/SKILL.md, skills/loom-plan-writer/references/authoring-detail.md, skills/loom-plan-writer/references/stage-sizing.md, skills/loom-plan-writer/references/parallelization.md, skills/loom-plan-writer/references/codex-implementers.md, skills/loom-plan-writer/references/grounding-protocols.md, skills/loom-plan-writer/references/verification-rules.md | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/plan-writer.md |
+      | skill-template | Template and orchestration skill: worker rule, floor lanes and native ladder, gate paragraph, completion sentence, review order, probe beside the review, dispute step; their pin tests (E2 to E5, E7; about 30 min) | agy helium | CLAUDE.md.template, skills/loom-orchestration/SKILL.md, skills/loom-orchestration/references/logic-probe.md, skills/loom-usage/SKILL.md, skills/loom-code-review/SKILL.md, agents/loom-lead-engineer.md, loom/src/orchestrator/signals/tests_doctrine_blocks.rs, loom/src/orchestrator/signals/tests_guidance_manifest.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/skill-template.md |
+      | signal-blocks | Review-order, probe and exit blocks of the v2 signal and the stable prefixes; the plan-template, bookend and v2-contracts references; their pin tests (E4, E5, E7; about 28 min) | codex terra | loom/src/orchestrator/signals/helpers.rs, loom/src/orchestrator/signals/v2_section_review.rs, loom/src/orchestrator/signals/v2_section.rs, loom/src/orchestrator/signals/tests_doctrine_v2.rs, loom/src/orchestrator/signals/v2_section_tests.rs, loom/src/orchestrator/signals/verdict_doctrine_contract_tests.rs, skills/loom-plan-writer/references/plan-template.md, skills/loom-plan-writer/references/bookend-stages.md, skills/loom-plan-writer/references/v2-contracts.md | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/signal-blocks.md |
+      | gate-text | Gate text of the stable prefixes, the stage end sequence, the review dimension line and the failed-completion guidance; their pin tests (E4, E5, E7; about 30 min) | codex sol (why: the prefix and commit-timing pin tests are reworded against assertions the worker reads, and each needle stays an open decision until its failing test names it) | loom/src/orchestrator/signals/cache.rs, loom/src/orchestrator/signals/cache/blocks.rs, loom/src/orchestrator/signals/format/helpers.rs, loom/src/orchestrator/signals/tests_doctrine_gate.rs, loom/src/orchestrator/signals/tests_doctrine_prefixes.rs, loom/src/orchestrator/signals/tests_commit_timing.rs, loom/src/verify/completion/guidance.rs, loom/src/verify/completion/guidance_tests.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/gate-text.md |
+      | lanes-readme | Codex and agy section lane wording and the golden pins; README gate, completion, dispute, probe and lane text (E3, E4, E5, E7; about 30 min) | agy helium | README.md, loom/src/orchestrator/signals/format/codex.rs, loom/src/orchestrator/signals/format/codex_native.rs, loom/src/orchestrator/signals/format/native_doctrine.rs, loom/src/orchestrator/signals/format/agy.rs, loom/src/orchestrator/signals/format/codex_golden_tests.rs, loom/src/orchestrator/signals/format/fixtures/**, loom/src/orchestrator/signals/agy_lane_contract_tests.rs, loom/src/orchestrator/signals/tests_cache.rs, loom/src/models/stage/defaults.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/lanes-readme.md |
+      | ceilings | Byte ceilings set to the measured sizes (runs after the five above; about 12 min) | codex terra | loom/src/orchestrator/signals/tests_size.rs, loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs, loom/src/orchestrator/signals/exit_doctrine_contract_tests.rs | common.md | doc/plans/briefs/tail-and-shape/doctrine/ceilings.md |
 
-        INVARIANTS: loom plan verify adds no warning and no error for the shape of a plan, whatever its depth, width or shared files; the shape's edge files come from the overlap warning's own comparison function, never a copy; a Tier cell is read only from a table with one Tier column and no malformed row; a reason counts only when it is non-blank and closes the cell; the cell is split at an offset taken from an ASCII-only lowercase copy (U+0130 must not panic); the verify JSON document is byte for byte what it was; the -p default shown is the orchestrator's own; a deep edge (its dependency has an implementation stage among its transitive dependencies, through any stage) asks for a non-blank reason and an edge that is not deep never does; a reason is read from the dependent stage's own dependency_why only, and a key that is no dependency warns; the key is declared before any worker starts and never reaches the stage record; the printer strips control characters from a reason. Paste this line into every reviewer prompt.
-
-        INTEGRITY: expected events. TI-edit, and possibly TI-decl-rust and TI-assert-rust, on loom/src/plan/schema/structural_checks/worker_table_tests.rs: decision D3 deletes check_worker_granularity with its three tests (four_or_more_single_path_rows_warn_on_granularity, fewer_than_four_single_path_rows_do_not_warn, a_row_owning_multiple_paths_does_not_count_toward_granularity). No other assertion of an existing test changes. loom/src/commands/plan/verify/tests.rs gains one field in the ran() helper's struct literal (shape: None), and loom/src/fs/tests_stage_loading_round_trip.rs gains one field line in the literal of build_full_stage_definition (dependency_why: BTreeMap::new()) and one new test; neither is an assertion line. Paste this paragraph into every reviewer prompt.
-
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, Claude subagents too; NEVER loom knowledge (implementation stage); NEVER Claude Code auto-memory.
-      files:
-        - "loom/src/plan/schema/structural_checks/worker_table.rs"
-        - "loom/src/plan/schema/structural_checks/worker_table/tier.rs"
-        - "loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs"
-        - "loom/src/plan/schema/validation.rs"
-        - "loom/src/plan/schema/structural_checks/worker_table_tests.rs"
-        - "loom/src/plan/schema/structural_checks/shape.rs"
-        - "loom/src/plan/schema/structural_checks/shape_tests.rs"
-        - "loom/src/plan/schema/structural_checks.rs"
-        - "loom/src/plan/schema/structural_checks/dependency_why.rs"
-        - "loom/src/plan/schema/structural_checks/dependency_why_tests.rs"
-        - "loom/src/plan/schema/types.rs"
-        - "loom/src/fs/tests_stage_loading_round_trip.rs"
-        - "loom/src/plan/schema/mod.rs"
-        - "loom/src/plan_check/report.rs"
-        - "loom/src/plan_check/checks.rs"
-        - "loom/src/plan_check/report_tests.rs"
-        - "loom/src/commands/plan/verify.rs"
-        - "loom/src/commands/plan/verify/human.rs"
-        - "loom/src/commands/plan/verify/shape_print.rs"
-        - "loom/src/commands/plan/verify/shape_print_tests.rs"
-        - "loom/src/commands/plan/verify/tests.rs"
-        - "loom/tests/integration/plan_verify.rs"
-        - "loom/tests/plan_shape_contracts.rs"
-      artifacts:
-        - "loom/src/plan/schema/structural_checks/worker_table/tier.rs"
-        - "loom/src/plan/schema/structural_checks/worker_table/tier_tests.rs"
-        - "loom/src/plan/schema/structural_checks/shape.rs"
-        - "loom/src/plan/schema/structural_checks/shape_tests.rs"
-        - "loom/src/plan/schema/structural_checks/dependency_why.rs"
-        - "loom/src/plan/schema/structural_checks/dependency_why_tests.rs"
-        - "loom/src/commands/plan/verify/shape_print.rs"
-        - "loom/src/commands/plan/verify/shape_print_tests.rs"
-      reachable:
-        - symbol: plan_shape
-          from: verify_text
-          description: "verify_text computes the plan shape through the verify checks"
-        - symbol: check_worker_tiers
-          from: verify_text
-          description: "verify_text reports worker rows above the floor lanes that give no reason"
-        - symbol: worker_tier_counts
-          from: verify_text
-          description: "verify_text counts floor rows and rows above for the shape"
-        - symbol: check_dependency_reasons
-          from: verify_text
-          description: "verify_text reports a deep dependency edge that states no reason"
-      wiring:
-        - source: "loom/src/commands/plan/verify/human.rs"
-          pattern: "print_shape(report.shape.as_ref())"
-          literal: true
-          description: "the human output prints the shape block after the stage levels"
-        - source: "loom/src/plan_check/checks.rs"
-          pattern: "OrchestratorConfig::default().max_parallel_sessions"
-          literal: true
-          description: "the -p default in the shape is the orchestrator's own default"
-        - source: "loom/src/plan/schema/validation.rs"
-          pattern: "check_worker_tiers(stages)"
-          literal: true
-          description: "the structural preflight reports worker rows above the floor lanes"
-        - source: "loom/src/plan/schema/structural_checks.rs"
-          pattern: "dependency_why::check_dependency_reasons(stages)"
-          literal: true
-          description: "the structural preflight reports a deep dependency edge that states no reason"
-        - source: "loom/src/commands/plan/verify/shape_print.rs"
-          pattern: "why_text(edge.why.as_deref())"
-          literal: true
-          description: "the shape block prints the reason beside its edge"
-      contracts:
-        - id: shape-counts-standard-stages-through-bookends
-          file: loom/tests/plan_shape_contracts.rs
-          test: shape_counts_standard_stages_through_bookends
-          scenario: "verify_text over a version 1 plan of nine stages: knowledge-bootstrap (knowledge); skeleton (standard, depends on the bootstrap); api and ui (standard, depend on skeleton); docs (standard, depends on api); checkpoint (stage_type knowledge, depends on api); late (standard, depends only on checkpoint); integration-verify (depends on docs, ui and late); knowledge-distill; checks report.shape is Some with implementation_stages 5, depth 3, level_widths [1, 2, 2], run_parallel 2 and default_parallel 4, and that the report holds no error"
-          rejects: "a shape computed from the printed levels, which count the bookends as levels; or one that follows only direct standard dependencies, which puts late on level 0 and gives widths [2, 2, 1]; or one that reports the number of stages as the width"
-        - id: shape-edge-files-follow-the-overlap-rule
-          file: loom/tests/plan_shape_contracts.rs
-          test: shape_edge_files_follow_the_overlap_rule
-          scenario: "verify_text over a plan whose skeleton lists files src/lib.rs and src/api/mod.rs, api (depends on skeleton) lists src/api/**, ui (depends on skeleton) lists src/ui/**, docs (depends on api) lists **/*.md and src/api/**, plus an integration-verify stage depending on docs; checks report.shape.edges holds exactly three edges in plan order: api on skeleton with shared [src/api/** ~ src/api/mod.rs], ui on skeleton with shared empty, docs on api with shared [**/*.md ~ src/api/**, src/api/**], and no edge names the integration-verify stage or the knowledge stages"
-          rejects: "an edge comparison that needs identical strings, so src/api/** against src/api/mod.rs shows nothing; or one that copies the prefix rule and treats a pattern with no literal prefix as disjoint; or one that lists edges to bookend stages"
-        - id: shape-adds-no-warning
-          file: loom/tests/plan_shape_contracts.rs
-          test: shape_adds_no_warning
-          scenario: "verify_text over a version 1 plan of six standard stages in one dependency chain (depth 6, width 1 on every level), the third to sixth each carrying a dependency_why reason for their dependency, and over the same six stages with no dependencies, each stage with a summary and acceptance true; checks both reports are valid and no entry of any warnings bucket mentions depth, width, serial, shape or -p, ignoring case"
-          rejects: "a shape check that warns about a deep or serial plan, or about shared files on a dependency edge, which would fail every serial plan under --strict"
-        - id: tier-floor-forms-and-reasons
-          file: loom/tests/plan_shape_contracts.rs
-          test: tier_floor_forms_and_reasons
-          scenario: "verify_text over a plan whose stage description holds a six-column worker table (Worker, Role, Tier, Files owned, Shared context, Brief path) with the stage files covering every claimed path; the Tier cells haiku, haiku (effort high), codex terra, codex terra (effort medium), Terra, codex luna, agy helium, sonnet (why: the retry budget against streaming callers is open), lead (opus) (why: the store layout is undecided) and a cell that starts with U+0130 and ends in (why: the locale suite is open) give no warning containing above the floor lanes; the cells sonnet, opus/xhigh, lead (opus), opus (loom-senior-software-engineer), codex sol, sonnet (why: ), sonnet (why:) and the same U+0130 cell without a reason each give exactly one such warning that names the stage id and the worker label"
-          rejects: "a floor test that compares the whole cell with the four names, which warns on an effort note; or one that accepts any parenthesis or an empty reason as a why; or one that treats every codex tier as floor; or one that lowercases the cell with to_lowercase and slices the original at that offset, which panics or mis-slices on U+0130"
-        - id: tier-check-needs-a-tier-column-and-a-sound-table
-          file: loom/tests/plan_shape_contracts.rs
-          test: tier_check_needs_a_tier_column_and_a_sound_table
-          scenario: "verify_text over three plans, each with a worker row whose tier words are sonnet and no reason: a table headed Worker and Files owned only (the word sonnet in the Worker cell); a six-column table with two Tier columns; a six-column table with one body row of five cells; checks no warning contains above the floor lanes and report.shape.workers is floor 0, above 0 for each"
-          rejects: "a tier reader that scans any cell for tier words whatever the header, so a table with no Tier column warns; or one that keeps reading rows from a malformed table; or one that picks the first of two Tier columns"
-        - id: worker-counts-count-rows-once
-          file: loom/tests/plan_shape_contracts.rs
-          test: worker_counts_count_rows_once
-          scenario: "verify_text over a plan with two stages: a standard stage whose table has a haiku row owning three paths, a codex terra row with an empty Files owned cell, a sonnet (why: the order is open) row owning two paths and a row with an empty Worker cell, and an integration-verify stage whose table has one haiku row owning one path; checks report.shape.workers is floor 3, above 1"
-          rejects: "a count per claimed path, which gives floor 4 and above 2; or one that drops a row owning no path; or one that counts the header, divider or empty-worker row; or one that reads only standard stages"
-        - id: grouping-warning-is-gone
-          file: loom/tests/plan_shape_contracts.rs
-          test: grouping_warning_is_gone
-          scenario: "verify_text over a plan whose standard stage description holds a six-column worker table of four haiku rows, each owning exactly one path the stage's files list; checks the report is valid and no entry of any warnings bucket contains 'group small tasks' or 'exactly one path'"
-          rejects: "a preflight that keeps check_worker_granularity, which warns on four independent single-path pieces and pushes plans toward fewer workers (decision D3)"
-        - id: dependency-reason-is-required-past-depth-two
-          file: loom/tests/plan_shape_contracts.rs
-          test: dependency_reason_is_required_past_depth_two
-          scenario: "verify_text over a version 1 plan of knowledge-bootstrap (knowledge), skeleton (standard), api (standard, depends on skeleton), docs (standard, depends on api, no dependency_why), integration-verify and knowledge-distill, each stage with a summary and acceptance true where it needs one; checks report.warnings.structural holds exactly one entry about dependency_why, that it names docs and api, and that it tells the author to state what the dependent needs from the dependency's finished work (behaviour its tests call, or output its text quotes) or to move the shared file or type into the first stage, and that no entry names the edge of api on skeleton; then the same plan with docs carrying dependency_why {api: 'the docs build reads the registry the api fills'} holds no entry about dependency_why, and report.shape.edges holds the docs-on-api edge with why equal to that sentence and the api-on-skeleton edge with why None"
-          rejects: "a check that asks a reason for every edge, which warns api on skeleton and fails every two-stage plan under --strict; or one that never asks, which leaves a chain unexplained; or a shape that drops the reason"
-        - id: dependency-reason-follows-the-dependencys-own-chain
-          file: loom/tests/plan_shape_contracts.rs
-          test: dependency_reason_follows_the_dependencys_own_chain
-          scenario: "verify_text over three version 1 plans. First: skeleton (standard), checkpoint (stage_type knowledge, depends on skeleton), api (standard, depends on checkpoint), docs (standard, depends on api, no reason): exactly one dependency_why warning, for docs on api. Second: alpha and beta (standard, no dependencies), join (standard, depends on alpha and beta, no reason): no dependency_why warning. Third: alpha and beta (standard, no dependencies), mid (standard, depends on alpha), top (standard, depends on mid and beta, dependency_why only for mid): no dependency_why warning, although top sits on level 2"
-          rejects: "a check that reads only the dependency's direct dependencies for a standard stage, so a knowledge stage in between hides the second level; or one that decides by the dependent's level, which asks top for a reason on its edge to beta, or join for its first edges"
-        - id: dependency-reason-keys-are-checked
-          file: loom/tests/plan_shape_contracts.rs
-          test: dependency_reason_keys_are_checked
-          scenario: "verify_text over plans built on skeleton, api (depends on skeleton), docs (depends on api) and ui (depends on skeleton): docs with dependency_why {api: '  '} gives the missing-reason warning (a blank sentence is no reason); ui with dependency_why {skeleton: 'the ui reads the skeleton registry', checkpoint: 'x'}, where ui does not depend on checkpoint, gives exactly one dependency_why warning, naming ui and checkpoint, and none for the skeleton entry; a stage of type knowledge whose dependency_why names an id it does not depend on gives the same stray-reason warning"
-          rejects: "a check that takes a blank sentence for a reason, or accepts a key for an id the stage does not depend on, or warns on a reason given for an edge that needs none"
-      before_stage:
-        - command: "rg -qF 'fn worker_claims' loom/src/plan/schema/structural_checks/worker_table.rs"
-          description: "the worker table parser this stage extends is where the briefs place it"
-      after_stage:
-        - command: "rg -qF 'check_worker_granularity' loom/src"
-          exit_code: 1
-          description: "the grouping warning is deleted with its tests (decision D3)"
-      acceptance:
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo build --manifest-path loom/Cargo.toml"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib plan::schema::"
-          timeout_secs: 1200
-          stdout_contains: ["floor_tiers_in_every_spelling_are_silent ... ok", "an_effort_note_or_agent_name_does_not_move_a_floor_row ... ok", "above_the_floor_without_a_reason_warns_once_per_row ... ok", "an_empty_or_unclosed_reason_is_no_reason ... ok", "a_reason_silences_the_warning ... ok", "a_non_ascii_tier_cell_never_panics ... ok", "a_table_without_a_tier_column_is_silent_and_uncounted ... ok", "a_duplicate_tier_column_counts_as_no_tier_column ... ok", "a_malformed_table_claims_no_tier ... ok", "a_table_inside_a_code_block_is_ignored ... ok", "counts_cover_every_row_of_every_stage ... ok", "the_tier_warning_reaches_the_structural_preflight ... ok", "a_plan_without_implementation_stages_has_depth_zero ... ok", "depth_and_widths_count_standard_stages_only ... ok", "a_chain_through_a_knowledge_stage_still_orders_two_standard_stages ... ok", "a_serial_chain_has_width_one ... ok", "edges_list_only_standard_to_standard_dependencies ... ok", "shared_files_follow_the_overlap_checks_prefix_rule ... ok", "shared_entries_are_not_repeated ... ok", "a_stage_type_decides_not_the_name ... ok", "default_parallel_and_workers_pass_through_unchanged ... ok", "an_edge_carries_its_reason ... ok", "a_blank_or_absent_reason_is_none_in_the_shape ... ok", "a_second_level_edge_without_a_reason_warns_once ... ok", "a_reason_silences_the_edge ... ok", "a_first_level_edge_needs_no_reason ... ok", "a_dependency_behind_a_knowledge_stage_counts_as_second_level ... ok", "a_fan_in_of_two_first_level_stages_needs_no_reason ... ok", "a_blank_reason_is_no_reason ... ok", "a_reason_for_a_non_dependency_warns ... ok", "non_standard_stages_are_never_asked ... ok", "the_warning_names_the_edge_and_both_remedies ... ok", "a_stage_definition_reads_dependency_why ... ok", "a_stage_without_the_key_serialises_without_it ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib plan_check::"
-          timeout_secs: 1200
-          stdout_contains: ["verify_text_fills_the_shape_of_a_valid_plan ... ok", "a_plan_with_validation_errors_has_no_shape ... ok", "the_json_report_has_no_shape_key ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib commands::plan::verify::"
-          timeout_secs: 1200
-          stdout_contains: ["the_example_plan_prints_its_block ... ok", "a_plan_without_implementation_stages_prints_the_count_only ... ok", "a_plan_without_edges_says_none ... ok", "a_long_shared_list_is_cut_after_five_entries ... ok", "workers_are_absent_when_no_table_has_a_tier_column ... ok", "an_edge_prints_its_reason_beside_it ... ok", "a_reason_is_printed_without_control_characters ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib fs::tests_stage_loading_round_trip"
-          timeout_secs: 1200
-          stdout_contains: ["dependency_why_stays_in_the_plan_and_not_in_the_stage_record ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --test plan_shape_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test integration plan_verify::"
-          timeout_secs: 1200
-          stdout_contains: ["test_verify_prints_the_plan_shape ... ok", "test_tier_above_the_floor_needs_a_reason ... ok", "test_dependency_reason_is_required_past_depth_two ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --test plan_lints_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test dry_run_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test layering_contracts"
-          timeout_secs: 1200
-        - command: "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-          timeout_secs: 1200
-
-    - id: doctrine
-      name: "Doctrine for the gate, the disputes, the plan shape, the workers and the lanes"
-      summary: "Templates, skills, signals and the README tell sessions that the gate starts itself and runs again only what failed, that one verdict wait after the filings reports a refused filing and the verdict, that plans are shaped for the shortest critical path, that every independent piece gets a worker, that standard stages list scoped acceptance, that the first review round starts beside the logic probe, and which lanes and ladders each provider has; byte ceilings follow the measured sizes."
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["codex", "agy", "claude"]
-      subagent_timeout_secs: 1200
-      working_dir: "."
-      dependencies: ["dispute-fast-path", "gate-evidence", "gate-results", "gate-autorun", "plan-shape"]
-      description: |
-        Doctrine stage of doc/plans/execution-rebuild/PLAN-tail-and-shape.md (IN_PROGRESS- once running): decisions E1 to E7. Read doc/plans/briefs/tail-and-shape/common.md first (rules 2 and 3 and the doctrine section), then doc/plans/briefs/tail-and-shape/doctrine/blocks.md, the texts more than one worker writes.
-        Use parallel subagents and skills to maximize performance.
-        PATHS: working_dir is the repository root; every path is repo-relative and every cargo command takes --manifest-path loom/Cargo.toml. The five code stages (dispute-fast-path, gate-evidence, gate-results, gate-autorun, plan-shape) and the sibling plan agy-support have merged. Locate every anchor with rg -nF over skills/, CLAUDE.md.template, AGENTS.md.template, agents/, loom-hooks/, loom/src/orchestrator/signals/ and README.md; each brief lists sentinel phrases, never line numbers, and tells its worker to read the range again. Confirm each command spelling and key the new text names (loom check --rerun, loom stage dispute-contract --replacement, loom plan verify output and the dependency_why key, loom run -p) against the help text of the worktree's own build (cargo run --quiet --manifest-path loom/Cargo.toml -- <subcommand> --help; the installed loom predates this plan and lacks --rerun); a spelling that differs is corrected in the text and reported, never in the code.
-        PUBLIC SURFACE: doc/plans/briefs/tail-and-shape/doctrine/contract-surface.md. The contract session reads it before writing a test. The eight contracts live in one new file, loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs, declared with a plain mod item in loom/src/orchestrator/signals/mod.rs, never #[path]. Retired phrases are built with concat! split inside the phrase. Frozen files pass through the commit hook: rustfmt them, functions under 50 lines, files under 400.
-        WAVES: wave 1 is ONE message with five native units on DISJOINT files (each about 30 minutes at most); wave 2 is the ceilings unit, queued in the same message with --after on all five (--after agy:plan-writer --after agy:skill-template --after codex:signal-blocks --after codex:gate-text --after agy:lanes-readme), so it starts after all five return. Start each with loom subagents start --provider codex|agy --model <id> --effort <e> and the absolute path of its brief in this worktree: plan-writer, skill-template and lanes-readme as agy units on gemini-helium at effort high; signal-blocks and ceilings as codex units on gpt-6.1-terra at effort high; gate-text as a codex unit on gpt-6.2-sol at effort high. Each gets a short fixed prompt plus "Read doc/plans/briefs/tail-and-shape/common.md and your brief <path> in full before anything else. The frozen contract file is read-only." Workers NEVER spawn subagents. Wave 1 waits with one background loom subagents watch. A native unit has a 1500 s deadline; worker estimates near 30 minutes may reach it, in which case the unit hands off partial work and the main agent starts the remainder as a new unit on the same lane against the partial tree (one concern per unit). A failure in code or text a codex or agy unit wrote goes to a loom-software-engineer fix worker, never back to a native unit.
-
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | plan-writer | Plan-writer skill and references: shape rule with the dependency reason and the checkout rule, worker rule, floor lanes and ladders, acceptance scoping, gate and dispute text (E1, E2, E3, E4, E5, E6; about 30 min) | agy helium | skills/loom-plan-writer/SKILL.md, skills/loom-plan-writer/references/authoring-detail.md, skills/loom-plan-writer/references/stage-sizing.md, skills/loom-plan-writer/references/parallelization.md, skills/loom-plan-writer/references/codex-implementers.md, skills/loom-plan-writer/references/grounding-protocols.md, skills/loom-plan-writer/references/verification-rules.md | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/plan-writer.md |
-        | skill-template | Template and orchestration skill: worker rule, floor lanes and native ladder, gate paragraph, completion sentence, review order, probe beside the review, dispute step; their pin tests (E2 to E5, E7; about 30 min) | agy helium | CLAUDE.md.template, skills/loom-orchestration/SKILL.md, skills/loom-orchestration/references/logic-probe.md, skills/loom-usage/SKILL.md, skills/loom-code-review/SKILL.md, agents/loom-lead-engineer.md, loom/src/orchestrator/signals/tests_doctrine_blocks.rs, loom/src/orchestrator/signals/tests_guidance_manifest.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/skill-template.md |
-        | signal-blocks | Review-order, probe and exit blocks of the v2 signal and the stable prefixes; the plan-template, bookend and v2-contracts references; their pin tests (E4, E5, E7; about 28 min) | codex terra | loom/src/orchestrator/signals/helpers.rs, loom/src/orchestrator/signals/v2_section_review.rs, loom/src/orchestrator/signals/v2_section.rs, loom/src/orchestrator/signals/tests_doctrine_v2.rs, loom/src/orchestrator/signals/v2_section_tests.rs, loom/src/orchestrator/signals/verdict_doctrine_contract_tests.rs, skills/loom-plan-writer/references/plan-template.md, skills/loom-plan-writer/references/bookend-stages.md, skills/loom-plan-writer/references/v2-contracts.md | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/signal-blocks.md |
-        | gate-text | Gate text of the stable prefixes, the stage end sequence, the review dimension line and the failed-completion guidance; their pin tests (E4, E5, E7; about 30 min) | codex sol (why: the prefix and commit-timing pin tests are reworded against assertions the worker reads, and each needle stays an open decision until its failing test names it) | loom/src/orchestrator/signals/cache.rs, loom/src/orchestrator/signals/cache/blocks.rs, loom/src/orchestrator/signals/format/helpers.rs, loom/src/orchestrator/signals/tests_doctrine_gate.rs, loom/src/orchestrator/signals/tests_doctrine_prefixes.rs, loom/src/orchestrator/signals/tests_commit_timing.rs, loom/src/verify/completion/guidance.rs, loom/src/verify/completion/guidance_tests.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/gate-text.md |
-        | lanes-readme | Codex and agy section lane wording and the golden pins; README gate, completion, dispute, probe and lane text (E3, E4, E5, E7; about 30 min) | agy helium | README.md, loom/src/orchestrator/signals/format/codex.rs, loom/src/orchestrator/signals/format/codex_native.rs, loom/src/orchestrator/signals/format/native_doctrine.rs, loom/src/orchestrator/signals/format/agy.rs, loom/src/orchestrator/signals/format/codex_golden_tests.rs, loom/src/orchestrator/signals/format/fixtures/**, loom/src/orchestrator/signals/agy_lane_contract_tests.rs, loom/src/orchestrator/signals/tests_cache.rs, loom/src/models/stage/defaults.rs | common.md; blocks.md | doc/plans/briefs/tail-and-shape/doctrine/lanes-readme.md |
-        | ceilings | Byte ceilings set to the measured sizes (runs after the five above; about 12 min) | codex terra | loom/src/orchestrator/signals/tests_size.rs, loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs, loom/src/orchestrator/signals/exit_doctrine_contract_tests.rs | common.md | doc/plans/briefs/tail-and-shape/doctrine/ceilings.md |
-
-        Territories are disjoint; a literal block shared across surfaces changes in one worker or from one text in blocks.md: BLOCK-B and the template and skill edits in skill-template; the probe step and logic-probe.md in skill-template and LOGIC_PROBE_BULLET in signal-blocks, from P of blocks.md; BLOCK-E and BLOCK-F in signal-blocks (the skill's copy of BLOCK-E in skill-template, from the same text); the prefix gate text in gate-text.
-        The mod line the contract session added to loom/src/orchestrator/signals/mod.rs stays.
-        GATE: the daemon running this plan is the installed binary, which predates these changes. Follow the stage signal's own gate text for this stage (one loom check doctrine beside the final review round); the text this stage writes describes the merged tree, not the installed binary.
-        INVARIANTS: every byte-for-byte copy of a doctrine block (BLOCK-B, BLOCK-E, BLOCK-F, the gate paragraph G1 of blocks.md) still agrees across its surfaces; no surface still says the check runs once beside the review, that a check after a review round is refused, that a dispute command returns its verdict, that ending the turn gets the session replaced, that a session lists contract ids for a replacement, that a completion keeps test passes the impact-selected tests vouch for, that native workers write first implementations only, that gpt-6-luna takes the same pieces as terra, that the logic probe runs before the first review round, or that a standard stage copies every repo-wide gate into its acceptance; no surface calls a lane first, preferred or default; every doctrine example of scoping, linting or testing that names one toolchain has a second and a third ecosystem beside it; every pinned phrase named in a brief survives; the stub exception reads the same in the shape rule of the plan-writer skill and in rule 2 of the template (a skeleton stage only, a loud failure that names the replacing stage, a check in integration-verify), and no other surface allows a stub.
-        INTEGRITY: pin tests change with the text they pin and still assert it in full. Expected TI-edit events: tests_doctrine_blocks.rs, tests_guidance_manifest.rs, tests_doctrine_v2.rs, v2_section_tests.rs, verdict_doctrine_contract_tests.rs, tests_doctrine_gate.rs, tests_doctrine_prefixes.rs, guidance_tests.rs, codex_golden_tests.rs, agy_lane_contract_tests.rs, tests_cache.rs, tests_size.rs, delegation_doctrine_contract_tests.rs and exit_doctrine_contract_tests.rs (constants set to the measured sizes). After the final review, file the events in ONE loom stage dispute-integrity doctrine with the ids from loom stage review integrity doctrine, reason "doctrine pins follow the reworded doctrine (plan decisions E1 to E5)".
-        SENTENCES LEFT BY THE CODE STAGES: read the "Left for the doctrine stage" lists in the plan prose of the code stages and hand each sentence the briefs do not cover to the worker that owns its file, before wave 1.
-        AFTER THE WAVES: search skills/, CLAUDE.md.template, AGENTS.md.template, agents/, loom-hooks/, loom/src/orchestrator/signals/ and README.md with rg -F for every retired sentinel of decisions E1 to E5 (STAGES ARE EXPENSIVE, as FEW subagents, Stage Necessity Test, Group small tasks into ONE subagent, four or more, beside the final review, Never run a second full, Ending your turn gets you replaced, returns its verdict, first implementations only, before the first review round, kept pass, vouch, same pieces as terra, FULL canonical gate VERBATIM); a hit in a file of this stage's files: goes to the fix worker. Search the same surfaces and the files of loom/src outside tests with rg -F for the literal [--contract < as well: the list of contract ids in a dispute-contract command is retired (decision A1), stage gate-evidence rewrites the completion guidance and this stage rewrites the frozen-contracts block, so nothing prints it; a hit in a file of this stage's files: goes to the fix worker, any other is recorded with loom memory note and named in the final message. AGENTS.md.template, loom-hooks/ and the agents other than agents/loom-lead-engineer.md are in no worker row and not in files:, because at 3d7d3271f they hold none of these sentinels (searched with rg -F, with the retired phrases of the contract-surface brief); a hit in one of them at the stage base came with the sibling plan: record it with loom memory note, name it in the stage's final message and leave the file as it is. Then rustfmt --edition 2021 on the edited Rust files; compile once; lint the edited markdown with web/node_modules/.bin/markdownlint-cli2 WITHOUT --fix; the logic probe with the INVARIANTS line; the review rounds (one reviewer on the agreement of every doctrine sentence with the merged commands and on byte-identity of the shared blocks; all findings of a round to ONE loom-software-engineer fix worker) with one loom check doctrine beside the final review. The ceilings carry no headroom: after every review fix round that changes a doctrine file, B1 to B6 of the ceilings brief run again from the measured sizes before the final loom check, and the fix worker's report lists the doctrine files it changed. CRITICAL PATH: about 92 minutes (wave 1 about 30, ceilings about 12, probe and review about 20, fix about 10, gate and completion about 20). The stage cannot split further: the ceilings measure the sum of the wave, and the shared blocks must agree across its workers.
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately (subagents too), and a stale-knowledge note for each knowledge section the new doctrine contradicts (patterns/cli-process-and-conventions.md "Stage Necessity Test", patterns/doctrine-cross-surface.md block table (its ceilings sentence names the constants of tests_size.rs and states no figure, so it needs no note), architecture/verification-v2-gates.md check timing, architecture/adjudication-lifecycle.md "The waiting session is kept", concerns/agent-rule-bending-hardening.md BLOCK-F, entry-points.md the verdict wait line are known); NEVER loom knowledge; NEVER Claude Code auto-memory.
-      files:
-        - "CLAUDE.md.template"
-        - "README.md"
-        - "skills/loom-plan-writer/SKILL.md"
-        - "skills/loom-plan-writer/references/authoring-detail.md"
-        - "skills/loom-plan-writer/references/stage-sizing.md"
-        - "skills/loom-plan-writer/references/parallelization.md"
-        - "skills/loom-plan-writer/references/codex-implementers.md"
-        - "skills/loom-plan-writer/references/grounding-protocols.md"
-        - "skills/loom-plan-writer/references/plan-template.md"
-        - "skills/loom-plan-writer/references/verification-rules.md"
-        - "skills/loom-plan-writer/references/bookend-stages.md"
-        - "skills/loom-plan-writer/references/v2-contracts.md"
-        - "skills/loom-orchestration/SKILL.md"
-        - "skills/loom-orchestration/references/logic-probe.md"
-        - "skills/loom-usage/SKILL.md"
-        - "skills/loom-code-review/SKILL.md"
-        - "loom/src/orchestrator/signals/mod.rs"
-        - "loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs"
-        - "loom/src/orchestrator/signals/helpers.rs"
-        - "loom/src/orchestrator/signals/v2_section_review.rs"
-        - "loom/src/orchestrator/signals/v2_section.rs"
-        - "loom/src/orchestrator/signals/tests_doctrine_v2.rs"
-        - "loom/src/orchestrator/signals/v2_section_tests.rs"
-        - "loom/src/orchestrator/signals/verdict_doctrine_contract_tests.rs"
-        - "loom/src/orchestrator/signals/cache.rs"
-        - "loom/src/orchestrator/signals/cache/blocks.rs"
-        - "loom/src/orchestrator/signals/format/helpers.rs"
-        - "loom/src/orchestrator/signals/tests_doctrine_gate.rs"
-        - "loom/src/orchestrator/signals/tests_doctrine_prefixes.rs"
-        - "loom/src/orchestrator/signals/tests_commit_timing.rs"
-        - "loom/src/verify/completion/guidance.rs"
-        - "loom/src/verify/completion/guidance_tests.rs"
-        - "loom/src/orchestrator/signals/tests_doctrine_blocks.rs"
-        - "loom/src/orchestrator/signals/tests_guidance_manifest.rs"
-        - "loom/src/orchestrator/signals/format/codex.rs"
-        - "loom/src/orchestrator/signals/format/agy.rs"
-        - "loom/src/orchestrator/signals/format/codex_golden_tests.rs"
-        - "loom/src/orchestrator/signals/agy_lane_contract_tests.rs"
-        - "loom/src/orchestrator/signals/tests_size.rs"
-        - "loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs"
-        - "loom/src/orchestrator/signals/exit_doctrine_contract_tests.rs"
-        - "agents/loom-lead-engineer.md"
-        - "loom/src/orchestrator/signals/tests_cache.rs"
-        - "loom/src/orchestrator/signals/format/codex_native.rs"
-        - "loom/src/orchestrator/signals/format/native_doctrine.rs"
-        - "loom/src/orchestrator/signals/format/fixtures/**"
-        - "loom/src/models/stage/defaults.rs"
-      artifacts:
-        - "loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs"
-      before_stage:
-        - command: "rg -qF 'fn check_worker_tiers' loom/src/plan/schema/structural_checks/worker_table/tier.rs"
-          description: "the plan-shape stage has merged, so the floor-lane doctrine describes a check that exists"
-      after_stage:
-        - command: "rg -qF 'PLAN FOR THE SHORTEST CRITICAL PATH' skills/loom-plan-writer/SKILL.md"
-          description: "the plan-writer skill carries the shape rule"
-      acceptance:
-        - command: "cargo build --manifest-path loom/Cargo.toml --all-targets"
-          timeout_secs: 1800
-        - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::"
-          timeout_secs: 1800
-        - "cargo test --manifest-path loom/Cargo.toml --lib verify::completion::"
-        - "cargo test --manifest-path loom/Cargo.toml --lib codex::"
-        - "cargo test --manifest-path loom/Cargo.toml --lib assets::"
-        - "cargo test --manifest-path loom/Cargo.toml --test routing_guidance_contracts"
-        - "cargo test --manifest-path loom/Cargo.toml --test maintainability"
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - "web/node_modules/.bin/markdownlint-cli2 README.md skills/loom-orchestration/SKILL.md skills/loom-orchestration/references/logic-probe.md skills/loom-usage/SKILL.md skills/loom-code-review/SKILL.md skills/loom-plan-writer/SKILL.md skills/loom-plan-writer/references/*.md"
-      wiring:
-        - source: "skills/loom-plan-writer/SKILL.md"
-          pattern: "PLAN FOR THE SHORTEST CRITICAL PATH"
-          literal: true
-          description: "the plan-writer skill carries the shape rule that replaced the stage-merging banners"
-        - source: "CLAUDE.md.template"
-          pattern: "ONE WORKER PER INDEPENDENT PIECE"
-          literal: true
-          description: "the template's Rule 6 states the worker rule"
-        - source: "skills/loom-orchestration/SKILL.md"
-          pattern: "The gate runs itself"
-          literal: true
-          description: "the orchestration skill states that the daemon starts the gate"
-        - source: "loom/src/orchestrator/signals/cache/blocks.rs"
-          pattern: "The gate runs itself"
-          literal: true
-          description: "the standard stable prefix carries the same gate paragraph"
-        - source: "loom/src/orchestrator/signals/helpers.rs"
-          pattern: "reports a refused filing with the command to rerun"
-          literal: true
-          description: "the exit block shared by the three stable prefixes tells the session that one verdict wait after its filings reports a refused filing with its command and prints the verdict"
-        - source: "skills/loom-plan-writer/SKILL.md"
-          pattern: "dependency_why"
-          literal: true
-          description: "the plan-writer skill teaches the reason a deep dependency states"
-        - source: "skills/loom-orchestration/references/logic-probe.md"
-          pattern: "in the same message as the first review round"
-          literal: true
-          description: "the logic probe procedure starts the probe beside the first review round"
-        - source: "agents/loom-lead-engineer.md"
-          pattern: "Give each independent piece its own member"
-          literal: true
-          description: "the lead engineer agent states the worker rule of decision E2"
-      contracts:
-        - id: plan-writer-states-shape-and-worker-rules
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::plan_writer_surfaces_state_the_shape_and_worker_rules
-          scenario: "reads skills/loom-plan-writer/SKILL.md, authoring-detail.md, grounding-protocols.md and stage-sizing.md and asserts the skill carries PLAN FOR THE SHORTEST CRITICAL PATH, ONE WORKER PER INDEPENDENT PIECE, the skeleton stage as the one place where a body may be a stub (it fails loudly and names the stage that replaces it), the dependency_why reason for a dependency that makes the plan deeper than two states (what the dependent stage needs from the other's finished work, behaviour its tests call or output its text quotes) and the sentence that a stage owns one checkout, while none of the four holds a retired banner, the Stage Necessity Test or the token-only merge rule; it also reads CLAUDE.md.template and asserts rule 2 names the skeleton-stage exception"
-          rejects: "a SKILL.md that adds the two new banners while authoring-detail.md, grounding-protocols.md or stage-sizing.md still carries STAGES ARE EXPENSIVE, the Stage Necessity Test or the 1.25 times merge rule; or a skill that allows stub bodies in a skeleton stage while rule 2 of the template still forbids every stub"
-        - id: delegation-surfaces-state-one-worker-per-piece
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::delegation_surfaces_state_one_worker_per_piece
-          scenario: "reads CLAUDE.md.template, the orchestration skill and the plan-writer skill, whitespace collapsed, and asserts the template and the orchestration skill state one worker per independent piece while none of the three says as few subagents as possible or groups small tasks into one subagent; it also reads README.md and agents/loom-lead-engineer.md and asserts the README no longer says the orchestrator uses as few workers as the work allows and the lead engineer agent file no longer says to group small tasks into one member and says each independent piece gets its own member"
-          rejects: "a template whose Rule 6 bullet keeps Group small tasks into ONE subagent after the skills moved to one worker per independent piece"
-        - id: floor-lanes-name-luna-and-helium-with-a-stated-reason
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::floor_lanes_name_luna_and_helium_with_a_stated_reason
-          scenario: "reads the plan-writer skill, the orchestration skill, the template and codex-implementers.md and asserts the floor words codex luna and agy helium and the (why: <reason>) form, luna taking mechanical work only (the orchestration skill and the template carry gpt-6-luna for mechanical work only), the Codex ladder luna, terra, sol, astra with one rung up on the unit's own provider, astra reached when the lower tiers fail or on request, and no surface that lists gpt-6-luna as on request only, says luna takes the same pieces as terra, or says native workers write first implementations only"
-          rejects: "a surface that keeps gpt-6-luna on request only or gives luna terra's pieces, a surface that keeps native workers to first implementations only after the units escalate, or a Tier rule that names the floor without the (why: <reason>) form"
-        - id: gate-doctrine-agrees-on-every-surface
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::gate_doctrine_agrees_on_every_surface
-          scenario: "reads the orchestration skill, generate_stable_prefix, the integration-verify prefix, the review gate of a standard and of an integration-verify stage and the plan-writer, README and template surfaces, and asserts the gate paragraph in the skill and the standard prefix (the daemon starts the stage's gate, only the checks that failed run again, --rerun runs every check), the integration-verify start with the session, and no retired once-beside-the-review, refused-check, kept-pass or vouching wording on any surface"
-          rejects: "a standard prefix that keeps ONCE, beside the final review after the skill says the gate runs itself, a README or usage skill that still says a completion keeps the passes the impact-selected tests vouch for, or an integration-verify surface that still tells the orchestrator to wait for a clean review round"
-        - id: dispute-doctrine-waits-once-for-filing-and-verdict
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::dispute_doctrine_waits_once_for_filing_and_verdict
-          scenario: "reads the template, the orchestration skill, the three stable prefixes, both review gates, the plan-writer skill and v2-contracts.md and asserts that the template, the skill, the prefixes and the review gates say the verdict wait reports a refused filing with the command to rerun, while no surface says ending the turn gets the session replaced, that a session that ends its turn is replaced, that a dispute command returns its verdict, or that the session then waits with loom stage verdict; it also asserts that the plan-writer skill and v2-contracts.md say the session that waited keeps waiting, that none of the plan-writer skill, v2-contracts.md, the orchestration skill, the template and the README says a failing rerun starts a fresh session, and that the README no longer says the held stage stays in NeedsAdjudication with no session"
-          rejects: "a prefix or review gate that keeps Ending your turn gets you replaced and says nothing of a refused filing, or a surface that tells the session each dispute command returns its verdict when a relayed filing reaches the daemon only after the command exits"
-        - id: contract-replacement-lists-no-ids
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::contract_replacement_lists_no_ids
-          scenario: "reads the orchestration skill line that carries dispute-contract with --replacement and generate_stable_prefix and asserts neither tells the session to repeat --contract <id> for a replaced file"
-          rejects: "a replacement step that still lists contract ids, which the daemon refused with changes contracts this filing does not dispute"
-        - id: acceptance-doctrine-scopes-standard-stages-and-gives-three-ecosystems
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::acceptance_doctrine_scopes_standard_stages_and_gives_three_ecosystems
-          scenario: "reads skills/loom-plan-writer/SKILL.md and references/verification-rules.md, whitespace collapsed, and asserts both say a standard stage lists acceptance scoped to what it touches, that unscoped gates belong to integration-verify only, that a scoped command covers every file the stage owns, and that the examples include Rust, TypeScript, Python and Go forms, while neither holds the rule that every repo-wide gate is copied into each stage"
-          rejects: "a skill that adds the scoping rule while verification-rules.md still tells an author to copy the repo's full canonical gate verbatim into every stage, or examples that name cargo alone"
-        - id: logic-probe-runs-beside-the-first-review-round
-          file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
-          test: orchestrator::signals::tail_shape_doctrine_contract_tests::logic_probe_runs_beside_the_first_review_round
-          scenario: "reads the orchestration skill, references/logic-probe.md, the review gate of a standard stage with an INVARIANTS line (append_v2_section), README.md and skills/loom-code-review/SKILL.md and asserts the probe is spawned in the same message as the first review round and its report goes into the fix worker's brief, while none of them says the probe runs before the first review round or pastes its report into the first reviewer's brief"
-          rejects: "a review gate that keeps the probe before the first review round after the orchestration skill moved it beside the round, or a procedure that still hands the report to the first-round reviewers"
-
-    - id: integration-verify
-      name: "Integration Verification"
-      summary: "Confirms on the merged tree that the self-starting gate, the held and recorded results, the rerun of failed tests by name, the failure output and recorded causes, the dispute wait and kept session, the plan shape block and the new doctrine are wired into the running program, that the full Rust suite, lint and docs pass, and that reviewers found nothing open."
-      stage_type: integration-verify
-      skills: ["loom-rust", "loom-concurrency", "loom-security-audit"]
-      working_dir: "."
-      dependencies: ["doctrine"]
-      description: |
-        Final verification of doc/plans/execution-rebuild/PLAN-tail-and-shape.md (IN_PROGRESS- once running). Verify FUNCTIONAL INTEGRATION, not only tests passing. NEVER Claude Code auto-memory.
-        Use parallel subagents and skills to maximize performance.
-        CONTEXT: read the plan (its stage sections), doc/plans/briefs/tail-and-shape/common.md, loom memory show --all, and the knowledge sections the plan cites. This stage runs at the repository root; every cargo command takes --manifest-path loom/Cargo.toml.
-        GATE: the daemon running this plan is the installed binary, which predates this plan's gate changes. Follow the stage signal's own gate text for this stage.
-        BUILD AND TEST (zero tolerance; nothing is pre-existing): every acceptance command below, through loom check integration-verify.
-        CODE REVIEW: parallel loom-code-reviewer subagents: (1) concurrency with the loom-concurrency skill: the autorun tick against session requests and worker starts between ticks (one live job per stage, a daemon job never supersedes one, the marker once per quiet point), the recorded answer inside submit's stage lock and its retry-budget charge, the kept session against the completion sweep, the verdict-wait lease and the heartbeat grace, the resume of a failed held completion, the Stop hook's per-session cap, and the record of results under the stage lock against a session's check and the daemon's job. (2) security with the loom-security-audit skill: the failure excerpt and the recorded causes as untrusted text in an agent-facing report (terminal controls, fence escape, size bounds), the recorded-run files under verification/<stage>/ (stage id validation, no symlink follow), the dispute marker in the scratch directory, the relayed command line the wait prints, results.json and run-facts.json under verification/<stage>/, and the narrowed command built from recorded test names. (3) doctrine against code: every command, flag and message the template, the skills and the signals name exists with that spelling in the merged binary; every byte-for-byte doctrine block agrees across its surfaces; no surface says the check runs once beside the review, that a dispute command returns its verdict, or that a replacement lists contract ids. Fix or dispute every finding; never defer one.
-        SUGGESTIONS: weigh every pending reviewer suggestion the signal lists; resolve each one implemented with loom memory resolve <id> --outcome implemented --reason <what changed>; leave the rest pending.
-        FUNCTIONAL: this stage's session and its gate run the installed loom, which predates this plan; the acceptance entries below prove each stage's change through the tests they name and through cargo run of the worktree's binary (check --help lists --rerun, stage verdict --help lists --wait). Do not look for "Recorded: nothing ran.", an autorun- request id or the shape block in a command of the installed loom or in this stage's own logs; the named tests carry those checks. Record in loom memory which acceptance entries ran and how each ended.
-        LINE COUNT (a report of two numbers with no pass or fail, so it is a step of this session and no acceptance entry): the plan reports lines added and deleted outside tests, and no size bar binds it. From the worktree root run: base=$(git log --first-parent --merges --reverse -E --grep='^Merge loom/(dispute-fast-path|gate-evidence|gate-results|gate-autorun|plan-shape) into' --format=%P | head -1 | cut -d' ' -f1); git diff --no-renames --numstat "$base" HEAD -- loom/src | awk -F'\t' '$1!="-"{n=split($3,p,"/");t=0;for(i=1;i<=n;i++){c=p[i];sub(/\.[^.]*$/,"",c);if((c=="tests"||c ~ /^tests_/||c ~ /^test_/||c ~ /_tests$/)&&c!="impact_tests"&&c!="wiring_tests"&&c!="zero_tests")t=1} if(t){ta+=$1;td+=$2}else{a+=$1;d+=$2}} END{print "outside tests: added",a+0,"deleted",d+0,"| tests: added",ta+0,"deleted",td+0}'. The pattern leaves out doctrine, integration-verify and knowledge-distill, because earlier plans merged stages with those ids; the base is the first parent of the earliest merge of one of this plan's five code stages. The awk applies the test-path rule of loom/tests/maintainability/scanner.rs (is_test_path) to loom/src; web, skills and docs are not counted. Record both numbers with loom memory note "lines outside tests: added <a>, deleted <d>; in tests: added <ta>, deleted <td>" and state them in your final message. Do not fail the stage on the numbers.
-        Record discoveries to loom memory for knowledge-distill, including any knowledge file contradicted by the tree: loom memory note "stale-knowledge: ...".
-      acceptance:
-        - command: "cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast"
-          timeout_secs: 3600
-          stdout_contains: ["a_recorded_answer_prints_the_recorded_line_after_the_report ... ok", "a_full_check_on_an_unchanged_tree_is_answered_without_a_run ... ok", "a_returned_writer_gets_one_full_check ... ok", "a_failing_contract_carries_the_runs_output ... ok", "a_failed_report_ends_with_the_recorded_causes ... ok", "a_filing_naming_one_contract_files_every_contract_of_the_replaced_file ... ok", "a_failed_held_completion_resumes_the_session ... ok", "the_sweep_retires_a_kept_session_that_died ... ok", "test_verify_prints_the_plan_shape ... ok", "test_tier_above_the_floor_needs_a_reason ... ok", "test_dependency_reason_is_required_past_depth_two ... ok", "a_continued_run_executes_only_what_failed ... ok", "held_results_survive_a_new_session ... ok", "failed_tests_rerun_by_name_in_any_language ... ok", "integration_verify_confirms_once_on_its_last_tree ... ok", "a_moved_base_or_amended_check_drops_its_result ... ok", "a_forced_run_executes_every_check ... ok", "nextest_strips_the_binary_id ... ok", "an_answered_job_counts_as_answered ... ok", "held_pass_seconds_are_zero_outside_forced_and_confirming_runs ... ok"]
-        - command: "cargo test --manifest-path loom/Cargo.toml --doc --workspace --all-features -- --test-threads=1"
-          timeout_secs: 1200
-        - command: "cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings"
-          timeout_secs: 1800
-        - "cargo fmt --manifest-path loom/Cargo.toml --check"
-        - command: "RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml --workspace --all-features --no-deps"
-          timeout_secs: 1800
-        - command: "cargo run --quiet --manifest-path loom/Cargo.toml -- check --help"
-          timeout_secs: 1800
-          stdout_contains: ["--rerun"]
-        - command: "cargo run --quiet --manifest-path loom/Cargo.toml -- stage verdict --help"
-          timeout_secs: 1800
-          stdout_contains: ["--wait"]
-      wiring:
-        - source: "loom/src/commands/plan/verify/human.rs"
-          pattern: "print_shape(report.shape.as_ref())"
-          literal: true
-          description: "loom plan verify prints the shape block"
-        - source: "loom/src/commands/hook/idle_stop.rs"
-          pattern: "dispute::dispute_block("
-          literal: true
-          description: "the Stop hook takes the dispute decision"
-        - source: "loom/src/host_verify/wait_report.rs"
-          pattern: "recorded_causes("
-          literal: true
-          description: "a failed report appends the recorded causes"
-        - source: "loom/src/commands/verify_relay.rs"
-          pattern: "args.forces_run()"
-          literal: true
-          description: "loom check --rerun reaches the request's cache policy"
-
-    - id: knowledge-distill
-      name: "Knowledge Distillation"
-      summary: "Records what this plan changed about the gate, the record of results and the held checks, the recorded answers, the failure report, disputes and the kept session, plan shape and worker tiers in the knowledge base, and checks the README against the merged binary."
-      stage_type: knowledge-distill
-      working_dir: "."
-      dependencies: ["integration-verify"]
-      description: |
-        Curate all stage memories into permanent knowledge; check the user docs. NEVER Claude Code auto-memory.
-        SINGLE-AGENT: do NOT spawn subagents; memories are compact summaries; keep code spot-reads narrow.
-        START with loom memory pending --group (corrections, mistakes, decisions, other); read the plan's stage sections and the knowledge sections they touch.
-        CORRECTIONS FIRST: apply every stale-knowledge memory in place with loom knowledge replace-section <file> "<heading>" "<body>", never loom knowledge update; read each command's output to confirm the heading matched. The plan names these sections as stale: architecture/adjudication-lifecycle.md ("Retirement and Fresh Session Boundary", "The waiting session is kept"), patterns/stage-lifecycle-and-verification.md (the verdict-completion paragraph), conventions/dispute-and-adjudication.md ("After a filed dispute the stage agent stops"), concerns/agent-rule-bending-hardening.md (the BLOCK-F paragraph), mistakes/adjudication-autonomy-deadlock.md ("The Disputing Agent Was Never Retired": its current-state pointer only, the history stays), architecture/verification-v2-gates.md ("Check Timing Refusals in Stage Sessions" and "Components"), architecture/plan-lifecycle-and-fields.md ("What loom plan verify Rejects Before a Stage Runs"), conventions/plan-yaml-and-hooks.md (the worker-table rule), patterns/cli-process-and-conventions.md ("Stage Necessity Test"), patterns/doctrine-cross-surface.md (the block table of "Doctrine Block Cross-Surface Pinning"; the section states no byte figure and names the ceiling constants of tests_size.rs, which stays true), entry-points.md (the verdict wait line), architecture/kept-pass-reuse.md (all four sections: the topic becomes the record of results, with its blurb and tier-1 pointers), architecture/verification-v2-gates.md ("Kept Passes: Ledger and Completion Phases", "Verification v2 Gates: Order, Owners, and What Each Gate Reads", "Impact-Selected Tests: Selection, Base Comparison, Observed Record", "Job Records and State", "Child Run", "Gate Run History"), concerns/stage-throughput-followups.md ("Kept Passes: Open Work and Residual Risks"), patterns/stage-lifecycle-and-verification.md ("Testing the Pass Cache, Kept Passes and Gate History") and architecture/plan-lifecycle-and-fields.md ("Finished-Plan Statistics and the Plan Overview"; and the stage key dependency_why). Mistakes entries about the ledger stay: they are history.
-        Then curate, current truth only outside the mistakes files: the record of results (its file, the run classes, held results, failed tests rerun by name and the fallbacks to the whole command, the confirming run of integration-verify, what drops a result, the new gate counters), the self-starting gate, the recorded result and its key (HEAD, tree digest, gate inputs), --rerun and the deleted refusals; the failure excerpt and the recorded causes; the dispute wait, the expanded contract set, the fast slot and the kept session; the plan shape block, the Tier-cell reason, the dependency_why key and the deleted grouping warning; the shape and worker doctrine. Record the stage of 2026-12-20 that common.md describes as a mistake (what happened, why, prevention: the rules this plan added). TIER ROUTING: findings of about 40 lines or fewer go inline in the tier-1 file; larger ones via loom knowledge update <category>/<slug> with a 2-4 line tier-1 summary plus link and loom knowledge annotate --blurb for a new topic. Prefer folding a finding into an existing topic.
-        DOCS: README.md carries the doctrine stage's rows for loom check (the Verification Model paragraph), the dispute and verdict-wait text, the models.adjudication_edit_model rows and the loom plan verify paragraph; correct any that the merged binary contradicts. Lint with web/node_modules/.bin/markdownlint-cli2 README.md WITHOUT --fix; a non-zero exit with no "markdownlint-cli2 v" banner means the tool never ran.
-        SUGGESTIONS: record every unimplemented reviewer suggestion in concerns or its topic, then resolve it promoted, merged or discarded.
-        RECEIPTS: every memory taken into knowledge gets loom memory resolve <id> --outcome promoted|merged|discarded|deferred right after the write that used it; finish with loom memory pending --strict.
-        LAST, if this stage removed structural issues: loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
-      acceptance:
-        - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"
-        - "loom memory pending --strict"
-        - "web/node_modules/.bin/markdownlint-cli2 README.md"
-        - "web/node_modules/.bin/markdownlint-cli2 README.md 2>&1 | rg -q 'markdownlint-cli2 v'"
-      files: ["doc/loom/knowledge/**", "README.md"]
+      Territories are disjoint; a literal block shared across surfaces changes in one worker or from one text in blocks.md: BLOCK-B and the template and skill edits in skill-template; the probe step and logic-probe.md in skill-template and LOGIC_PROBE_BULLET in signal-blocks, from P of blocks.md; BLOCK-E and BLOCK-F in signal-blocks (the skill's copy of BLOCK-E in skill-template, from the same text); the prefix gate text in gate-text.
+      The mod line the contract session added to loom/src/orchestrator/signals/mod.rs stays.
+      GATE: the daemon running this plan is the installed binary, which predates these changes. Follow the stage signal's own gate text for this stage (one loom check doctrine beside the final review round); the text this stage writes describes the merged tree, not the installed binary.
+      INVARIANTS: every byte-for-byte copy of a doctrine block (BLOCK-B, BLOCK-E, BLOCK-F, the gate paragraph G1 of blocks.md) still agrees across its surfaces; no surface still says the check runs once beside the review, that a check after a review round is refused, that a dispute command returns its verdict, that ending the turn gets the session replaced, that a session lists contract ids for a replacement, that a completion keeps test passes the impact-selected tests vouch for, that native workers write first implementations only, that gpt-6-luna takes the same pieces as terra, that the logic probe runs before the first review round, or that a standard stage copies every repo-wide gate into its acceptance; no surface calls a lane first, preferred or default; every doctrine example of scoping, linting or testing that names one toolchain has a second and a third ecosystem beside it; every pinned phrase named in a brief survives; the stub exception reads the same in the shape rule of the plan-writer skill and in rule 2 of the template (a skeleton stage only, a loud failure that names the replacing stage, a check in integration-verify), and no other surface allows a stub.
+      INTEGRITY: pin tests change with the text they pin and still assert it in full. Expected TI-edit events: tests_doctrine_blocks.rs, tests_guidance_manifest.rs, tests_doctrine_v2.rs, v2_section_tests.rs, verdict_doctrine_contract_tests.rs, tests_doctrine_gate.rs, tests_doctrine_prefixes.rs, guidance_tests.rs, codex_golden_tests.rs, agy_lane_contract_tests.rs, tests_cache.rs, tests_size.rs, delegation_doctrine_contract_tests.rs and exit_doctrine_contract_tests.rs (constants set to the measured sizes). After the final review, file the events in ONE loom stage dispute-integrity doctrine with the ids from loom stage review integrity doctrine, reason "doctrine pins follow the reworded doctrine (plan decisions E1 to E5)".
+      SENTENCES LEFT BY THE CODE STAGES: read the "Left for the doctrine stage" lists in the plan prose of the code stages and hand each sentence the briefs do not cover to the worker that owns its file, before wave 1.
+      AFTER THE WAVES: search skills/, CLAUDE.md.template, AGENTS.md.template, agents/, loom-hooks/, loom/src/orchestrator/signals/ and README.md with rg -F for every retired sentinel of decisions E1 to E5 (STAGES ARE EXPENSIVE, as FEW subagents, Stage Necessity Test, Group small tasks into ONE subagent, four or more, beside the final review, Never run a second full, Ending your turn gets you replaced, returns its verdict, first implementations only, before the first review round, kept pass, vouch, same pieces as terra, FULL canonical gate VERBATIM); a hit in a file of this stage's files: goes to the fix worker. Search the same surfaces and the files of loom/src outside tests with rg -F for the literal [--contract < as well: the list of contract ids in a dispute-contract command is retired (decision A1), stage gate-evidence rewrites the completion guidance and this stage rewrites the frozen-contracts block, so nothing prints it; a hit in a file of this stage's files: goes to the fix worker, any other is recorded with loom memory note and named in the final message. AGENTS.md.template, loom-hooks/ and the agents other than agents/loom-lead-engineer.md are in no worker row and not in files:, because at 3d7d3271f they hold none of these sentinels (searched with rg -F, with the retired phrases of the contract-surface brief); a hit in one of them at the stage base came with the sibling plan: record it with loom memory note, name it in the stage's final message and leave the file as it is. Then rustfmt --edition 2021 on the edited Rust files; compile once; lint the edited markdown with web/node_modules/.bin/markdownlint-cli2 WITHOUT --fix; the logic probe with the INVARIANTS line; the review rounds (one reviewer on the agreement of every doctrine sentence with the merged commands and on byte-identity of the shared blocks; all findings of a round to ONE loom-software-engineer fix worker) with one loom check doctrine beside the final review. The ceilings carry no headroom: after every review fix round that changes a doctrine file, B1 to B6 of the ceilings brief run again from the measured sizes before the final loom check, and the fix worker's report lists the doctrine files it changed. CRITICAL PATH: about 92 minutes (wave 1 about 30, ceilings about 12, probe and review about 20, fix about 10, gate and completion about 20). The stage cannot split further: the ceilings measure the sum of the wave, and the shared blocks must agree across its workers.
+      MEMORY: record mistakes, decisions and surprises via loom memory immediately (subagents too), and a stale-knowledge note for each knowledge section the new doctrine contradicts (patterns/cli-process-and-conventions.md "Stage Necessity Test", patterns/doctrine-cross-surface.md block table (its ceilings sentence names the constants of tests_size.rs and states no figure, so it needs no note), architecture/verification-v2-gates.md check timing, architecture/adjudication-lifecycle.md "The waiting session is kept", concerns/agent-rule-bending-hardening.md BLOCK-F, entry-points.md the verdict wait line are known); NEVER loom knowledge; NEVER Claude Code auto-memory.
+    summary: >-
+      Templates, skills, signals and the README tell sessions that the gate starts
+      itself and runs again only what failed, that one verdict wait after the filings
+      reports a refused filing and the verdict, that plans are shaped for the shortest
+      critical path, that every independent piece gets a worker, that standard stages list
+      scoped acceptance, that the first review round starts beside the logic probe,
+      and which lanes and ladders each provider has; byte ceilings follow the measured
+      sizes.
+    dependencies:
+    - dispute-fast-path
+    - gate-evidence
+    - gate-results
+    - gate-autorun
+    - plan-shape
+    parallel_group: null
+    acceptance:
+    - command: cargo build --manifest-path loom/Cargo.toml --all-targets
+      timeout_secs: 1800
+    - command: "cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::"
+      timeout_secs: 1800
+    - "cargo test --manifest-path loom/Cargo.toml --lib verify::completion::"
+    - "cargo test --manifest-path loom/Cargo.toml --lib codex::"
+    - "cargo test --manifest-path loom/Cargo.toml --lib assets::"
+    - cargo test --manifest-path loom/Cargo.toml --test routing_guidance_contracts
+    - cargo test --manifest-path loom/Cargo.toml --test maintainability
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - >-
+      web/node_modules/.bin/markdownlint-cli2 README.md
+      skills/loom-orchestration/SKILL.md skills/loom-orchestration/references/logic-probe.md
+      skills/loom-usage/SKILL.md skills/loom-code-review/SKILL.md skills/loom-plan-writer/SKILL.md
+      skills/loom-plan-writer/references/*.md
+    setup: []
+    files:
+    - CLAUDE.md.template
+    - README.md
+    - skills/loom-plan-writer/SKILL.md
+    - skills/loom-plan-writer/references/authoring-detail.md
+    - skills/loom-plan-writer/references/stage-sizing.md
+    - skills/loom-plan-writer/references/parallelization.md
+    - skills/loom-plan-writer/references/codex-implementers.md
+    - skills/loom-plan-writer/references/grounding-protocols.md
+    - skills/loom-plan-writer/references/plan-template.md
+    - skills/loom-plan-writer/references/verification-rules.md
+    - skills/loom-plan-writer/references/bookend-stages.md
+    - skills/loom-plan-writer/references/v2-contracts.md
+    - skills/loom-orchestration/SKILL.md
+    - skills/loom-orchestration/references/logic-probe.md
+    - skills/loom-usage/SKILL.md
+    - skills/loom-code-review/SKILL.md
+    - loom/src/orchestrator/signals/mod.rs
+    - loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+    - loom/src/orchestrator/signals/helpers.rs
+    - loom/src/orchestrator/signals/v2_section_review.rs
+    - loom/src/orchestrator/signals/v2_section.rs
+    - loom/src/orchestrator/signals/tests_doctrine_v2.rs
+    - loom/src/orchestrator/signals/v2_section_tests.rs
+    - loom/src/orchestrator/signals/verdict_doctrine_contract_tests.rs
+    - loom/src/orchestrator/signals/cache.rs
+    - loom/src/orchestrator/signals/cache/blocks.rs
+    - loom/src/orchestrator/signals/format/helpers.rs
+    - loom/src/orchestrator/signals/tests_doctrine_gate.rs
+    - loom/src/orchestrator/signals/tests_doctrine_prefixes.rs
+    - loom/src/orchestrator/signals/tests_commit_timing.rs
+    - loom/src/verify/completion/guidance.rs
+    - loom/src/verify/completion/guidance_tests.rs
+    - loom/src/orchestrator/signals/tests_doctrine_blocks.rs
+    - loom/src/orchestrator/signals/tests_guidance_manifest.rs
+    - loom/src/orchestrator/signals/format/codex.rs
+    - loom/src/orchestrator/signals/format/agy.rs
+    - loom/src/orchestrator/signals/format/codex_golden_tests.rs
+    - loom/src/orchestrator/signals/agy_lane_contract_tests.rs
+    - loom/src/orchestrator/signals/tests_size.rs
+    - loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs
+    - loom/src/orchestrator/signals/exit_doctrine_contract_tests.rs
+    - agents/loom-lead-engineer.md
+    - loom/src/orchestrator/signals/tests_cache.rs
+    - loom/src/orchestrator/signals/format/codex_native.rs
+    - loom/src/orchestrator/signals/format/native_doctrine.rs
+    - loom/src/orchestrator/signals/format/fixtures/**
+    - loom/src/models/stage/defaults.rs
+    auto_merge: null
+    working_dir: '.'
+    stage_type: standard
+    artifacts:
+    - loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+    wiring:
+    - source: skills/loom-plan-writer/SKILL.md
+      pattern: PLAN FOR THE SHORTEST CRITICAL PATH
+      description: >-
+        the plan-writer skill carries the shape rule that replaced the stage-merging
+        banners
+      literal: true
+    - source: CLAUDE.md.template
+      pattern: ONE WORKER PER INDEPENDENT PIECE
+      description: the template's Rule 6 states the worker rule
+      literal: true
+    - source: skills/loom-orchestration/SKILL.md
+      pattern: The gate runs itself
+      description: the orchestration skill states that the daemon starts the gate
+      literal: true
+    - source: loom/src/orchestrator/signals/cache/blocks.rs
+      pattern: The gate runs itself
+      description: the standard stable prefix carries the same gate paragraph
+      literal: true
+    - source: loom/src/orchestrator/signals/helpers.rs
+      pattern: reports a refused filing with the command to rerun
+      description: >-
+        the exit block shared by the three stable prefixes tells the session that one
+        verdict wait after its filings reports a refused filing with its command and
+        prints the verdict
+      literal: true
+    - source: skills/loom-plan-writer/SKILL.md
+      pattern: dependency_why
+      description: the plan-writer skill teaches the reason a deep dependency states
+      literal: true
+    - source: skills/loom-orchestration/references/logic-probe.md
+      pattern: in the same message as the first review round
+      description: the logic probe procedure starts the probe beside the first review round
+      literal: true
+    - source: agents/loom-lead-engineer.md
+      pattern: Give each independent piece its own member
+      description: the lead engineer agent states the worker rule of decision E2
+      literal: true
+    before_stage:
+    - command: >-
+        rg -qF 'fn check_worker_tiers'
+        loom/src/plan/schema/structural_checks/worker_table/tier.rs
+      description: >-
+        the plan-shape stage has merged, so the floor-lane doctrine describes a check
+        that exists
+    after_stage:
+    - command: rg -qF 'PLAN FOR THE SHORTEST CRITICAL PATH' skills/loom-plan-writer/SKILL.md
+      description: the plan-writer skill carries the shape rule
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - codex
+    - agy
+    - claude
+    subagent_timeout_secs: 1200
+    skills:
+    - loom-rust
+    contracts:
+    - id: plan-writer-states-shape-and-worker-rules
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::plan_writer_surfaces_state_the_shape_and_worker_rules
+      scenario: >-
+        reads skills/loom-plan-writer/SKILL.md, authoring-detail.md,
+        grounding-protocols.md and stage-sizing.md and asserts the skill carries PLAN FOR THE SHORTEST
+        CRITICAL PATH, ONE WORKER PER INDEPENDENT PIECE, the skeleton stage as the one place
+        where a body may be a stub (it fails loudly and names the stage that replaces
+        it), the dependency_why reason for a dependency that makes the plan deeper than two
+        states (what the dependent stage needs from the other's finished work, behaviour
+        its tests call or output its text quotes) and the sentence that a stage owns one
+        checkout, while none of the four holds a retired banner, the Stage Necessity Test
+        or the token-only merge rule; it also reads CLAUDE.md.template and asserts rule
+        2 names the skeleton-stage exception
+      rejects: >-
+        a SKILL.md that adds the two new banners while authoring-detail.md,
+        grounding-protocols.md or stage-sizing.md still carries STAGES ARE EXPENSIVE, the Stage
+        Necessity Test or the 1.25 times merge rule; or a skill that allows stub bodies in a
+        skeleton stage while rule 2 of the template still forbids every stub
+    - id: delegation-surfaces-state-one-worker-per-piece
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::delegation_surfaces_state_one_worker_per_piece
+      scenario: >-
+        reads CLAUDE.md.template, the orchestration skill and the plan-writer skill,
+        whitespace collapsed, and asserts the template and the orchestration skill state
+        one worker per independent piece while none of the three says as few subagents as
+        possible or groups small tasks into one subagent; it also reads README.md and
+        agents/loom-lead-engineer.md and asserts the README no longer says the orchestrator
+        uses as few workers as the work allows and the lead engineer agent file no longer
+        says to group small tasks into one member and says each independent piece gets
+        its own member
+      rejects: >-
+        a template whose Rule 6 bullet keeps Group small tasks into ONE subagent after
+        the skills moved to one worker per independent piece
+    - id: floor-lanes-name-luna-and-helium-with-a-stated-reason
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::floor_lanes_name_luna_and_helium_with_a_stated_reason
+      scenario: "reads the plan-writer skill, the orchestration skill, the template and codex-implementers.md and asserts the floor words codex luna and agy helium and the (why: <reason>) form, luna taking mechanical work only (the orchestration skill and the template carry gpt-6-luna for mechanical work only), the Codex ladder luna, terra, sol, astra with one rung up on the unit's own provider, astra reached when the lower tiers fail or on request, and no surface that lists gpt-6-luna as on request only, says luna takes the same pieces as terra, or says native workers write first implementations only"
+      rejects: "a surface that keeps gpt-6-luna on request only or gives luna terra's pieces, a surface that keeps native workers to first implementations only after the units escalate, or a Tier rule that names the floor without the (why: <reason>) form"
+    - id: gate-doctrine-agrees-on-every-surface
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::gate_doctrine_agrees_on_every_surface
+      scenario: >-
+        reads the orchestration skill, generate_stable_prefix, the integration-verify
+        prefix, the review gate of a standard and of an integration-verify stage and the
+        plan-writer, README and template surfaces, and asserts the gate paragraph in the
+        skill and the standard prefix (the daemon starts the stage's gate, only the checks
+        that failed run again, --rerun runs every check), the integration-verify start
+        with the session, and no retired once-beside-the-review, refused-check, kept-pass
+        or vouching wording on any surface
+      rejects: >-
+        a standard prefix that keeps ONCE, beside the final review after the skill says
+        the gate runs itself, a README or usage skill that still says a completion keeps
+        the passes the impact-selected tests vouch for, or an integration-verify surface
+        that still tells the orchestrator to wait for a clean review round
+    - id: dispute-doctrine-waits-once-for-filing-and-verdict
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::dispute_doctrine_waits_once_for_filing_and_verdict
+      scenario: >-
+        reads the template, the orchestration skill, the three stable prefixes, both
+        review gates, the plan-writer skill and v2-contracts.md and asserts that the
+        template, the skill, the prefixes and the review gates say the verdict wait reports a
+        refused filing with the command to rerun, while no surface says ending the turn
+        gets the session replaced, that a session that ends its turn is replaced, that a
+        dispute command returns its verdict, or that the session then waits with loom stage
+        verdict; it also asserts that the plan-writer skill and v2-contracts.md say the
+        session that waited keeps waiting, that none of the plan-writer skill,
+        v2-contracts.md, the orchestration skill, the template and the README says a failing rerun
+        starts a fresh session, and that the README no longer says the held stage stays
+        in NeedsAdjudication with no session
+      rejects: >-
+        a prefix or review gate that keeps Ending your turn gets you replaced and says
+        nothing of a refused filing, or a surface that tells the session each dispute
+        command returns its verdict when a relayed filing reaches the daemon only after the
+        command exits
+    - id: contract-replacement-lists-no-ids
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::contract_replacement_lists_no_ids
+      scenario: >-
+        reads the orchestration skill line that carries dispute-contract with
+        --replacement and generate_stable_prefix and asserts neither tells the session to repeat
+        --contract <id> for a replaced file
+      rejects: >-
+        a replacement step that still lists contract ids, which the daemon refused with
+        changes contracts this filing does not dispute
+    - id: acceptance-doctrine-scopes-standard-stages-and-gives-three-ecosystems
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::acceptance_doctrine_scopes_standard_stages_and_gives_three_ecosystems
+      scenario: >-
+        reads skills/loom-plan-writer/SKILL.md and references/verification-rules.md,
+        whitespace collapsed, and asserts both say a standard stage lists acceptance scoped
+        to what it touches, that unscoped gates belong to integration-verify only, that
+        a scoped command covers every file the stage owns, and that the examples include
+        Rust, TypeScript, Python and Go forms, while neither holds the rule that every
+        repo-wide gate is copied into each stage
+      rejects: >-
+        a skill that adds the scoping rule while verification-rules.md still tells an
+        author to copy the repo's full canonical gate verbatim into every stage, or
+        examples that name cargo alone
+    - id: logic-probe-runs-beside-the-first-review-round
+      file: loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+      test: >-
+        orchestrator::signals::tail_shape_doctrine_contract_tests::logic_probe_runs_beside_the_first_review_round
+      scenario: >-
+        reads the orchestration skill, references/logic-probe.md, the review gate of a
+        standard stage with an INVARIANTS line (append_v2_section), README.md and
+        skills/loom-code-review/SKILL.md and asserts the probe is spawned in the same message as
+        the first review round and its report goes into the fix worker's brief, while
+        none of them says the probe runs before the first review round or pastes its report
+        into the first reviewer's brief
+      rejects: >-
+        a review gate that keeps the probe before the first review round after the
+        orchestration skill moved it beside the round, or a procedure that still hands the
+        report to the first-round reviewers
+  - id: integration-verify
+    name: Integration Verification
+    description: |
+      Final verification of doc/plans/execution-rebuild/PLAN-tail-and-shape.md (IN_PROGRESS- once running). Verify FUNCTIONAL INTEGRATION, not only tests passing. NEVER Claude Code auto-memory.
+      Use parallel subagents and skills to maximize performance.
+      CONTEXT: read the plan (its stage sections), doc/plans/briefs/tail-and-shape/common.md, loom memory show --all, and the knowledge sections the plan cites. This stage runs at the repository root; every cargo command takes --manifest-path loom/Cargo.toml.
+      GATE: the daemon running this plan is the installed binary, which predates this plan's gate changes. Follow the stage signal's own gate text for this stage.
+      BUILD AND TEST (zero tolerance; nothing is pre-existing): every acceptance command below, through loom check integration-verify.
+      CODE REVIEW: parallel loom-code-reviewer subagents: (1) concurrency with the loom-concurrency skill: the autorun tick against session requests and worker starts between ticks (one live job per stage, a daemon job never supersedes one, the marker once per quiet point), the recorded answer inside submit's stage lock and its retry-budget charge, the kept session against the completion sweep, the verdict-wait lease and the heartbeat grace, the resume of a failed held completion, the Stop hook's per-session cap, and the record of results under the stage lock against a session's check and the daemon's job. (2) security with the loom-security-audit skill: the failure excerpt and the recorded causes as untrusted text in an agent-facing report (terminal controls, fence escape, size bounds), the recorded-run files under verification/<stage>/ (stage id validation, no symlink follow), the dispute marker in the scratch directory, the relayed command line the wait prints, results.json and run-facts.json under verification/<stage>/, and the narrowed command built from recorded test names. (3) doctrine against code: every command, flag and message the template, the skills and the signals name exists with that spelling in the merged binary; every byte-for-byte doctrine block agrees across its surfaces; no surface says the check runs once beside the review, that a dispute command returns its verdict, or that a replacement lists contract ids. Fix or dispute every finding; never defer one.
+      SUGGESTIONS: weigh every pending reviewer suggestion the signal lists; resolve each one implemented with loom memory resolve <id> --outcome implemented --reason <what changed>; leave the rest pending.
+      FUNCTIONAL: this stage's session and its gate run the installed loom, which predates this plan; the acceptance entries below prove each stage's change through the tests they name and through cargo run of the worktree's binary (check --help lists --rerun, stage verdict --help lists --wait). Do not look for "Recorded: nothing ran.", an autorun- request id or the shape block in a command of the installed loom or in this stage's own logs; the named tests carry those checks. Record in loom memory which acceptance entries ran and how each ended.
+      LINE COUNT (a report of two numbers with no pass or fail, so it is a step of this session and no acceptance entry): the plan reports lines added and deleted outside tests, and no size bar binds it. From the worktree root run: base=$(git log --first-parent --merges --reverse -E --grep='^Merge loom/(dispute-fast-path|gate-evidence|gate-results|gate-autorun|plan-shape) into' --format=%P | head -1 | cut -d' ' -f1); git diff --no-renames --numstat "$base" HEAD -- loom/src | awk -F'\t' '$1!="-"{n=split($3,p,"/");t=0;for(i=1;i<=n;i++){c=p[i];sub(/\.[^.]*$/,"",c);if((c=="tests"||c ~ /^tests_/||c ~ /^test_/||c ~ /_tests$/)&&c!="impact_tests"&&c!="wiring_tests"&&c!="zero_tests")t=1} if(t){ta+=$1;td+=$2}else{a+=$1;d+=$2}} END{print "outside tests: added",a+0,"deleted",d+0,"| tests: added",ta+0,"deleted",td+0}'. The pattern leaves out doctrine, integration-verify and knowledge-distill, because earlier plans merged stages with those ids; the base is the first parent of the earliest merge of one of this plan's five code stages. The awk applies the test-path rule of loom/tests/maintainability/scanner.rs (is_test_path) to loom/src; web, skills and docs are not counted. Record both numbers with loom memory note "lines outside tests: added <a>, deleted <d>; in tests: added <ta>, deleted <td>" and state them in your final message. Do not fail the stage on the numbers.
+      Record discoveries to loom memory for knowledge-distill, including any knowledge file contradicted by the tree: loom memory note "stale-knowledge: ...".
+    summary: >-
+      Confirms on the merged tree that the self-starting gate, the held and recorded
+      results, the rerun of failed tests by name, the failure output and recorded
+      causes, the dispute wait and kept session, the plan shape block and the new doctrine
+      are wired into the running program, that the full Rust suite, lint and docs pass,
+      and that reviewers found nothing open.
+    dependencies:
+    - doctrine
+    parallel_group: null
+    acceptance:
+    - command: cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast
+      stdout_contains:
+      - a_recorded_answer_prints_the_recorded_line_after_the_report ... ok
+      - a_full_check_on_an_unchanged_tree_is_answered_without_a_run ... ok
+      - a_returned_writer_gets_one_full_check ... ok
+      - a_failing_contract_carries_the_runs_output ... ok
+      - a_failed_report_ends_with_the_recorded_causes ... ok
+      - a_filing_naming_one_contract_files_every_contract_of_the_replaced_file ... ok
+      - a_failed_held_completion_resumes_the_session ... ok
+      - the_sweep_retires_a_kept_session_that_died ... ok
+      - test_verify_prints_the_plan_shape ... ok
+      - test_tier_above_the_floor_needs_a_reason ... ok
+      - test_dependency_reason_is_required_past_depth_two ... ok
+      - a_continued_run_executes_only_what_failed ... ok
+      - held_results_survive_a_new_session ... ok
+      - failed_tests_rerun_by_name_in_any_language ... ok
+      - integration_verify_confirms_once_on_its_last_tree ... ok
+      - a_moved_base_or_amended_check_drops_its_result ... ok
+      - a_forced_run_executes_every_check ... ok
+      - nextest_strips_the_binary_id ... ok
+      - an_answered_job_counts_as_answered ... ok
+      - held_pass_seconds_are_zero_outside_forced_and_confirming_runs ... ok
+      timeout_secs: 3600
+    - command: >-
+        cargo test --manifest-path loom/Cargo.toml --doc --workspace --all-features --
+        --test-threads=1
+      timeout_secs: 1200
+    - command: cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings
+      timeout_secs: 1800
+    - cargo fmt --manifest-path loom/Cargo.toml --check
+    - command: >-
+        RUSTDOCFLAGS='-D warnings' cargo doc --manifest-path loom/Cargo.toml
+        --workspace --all-features --no-deps
+      timeout_secs: 1800
+    - command: cargo run --quiet --manifest-path loom/Cargo.toml -- check --help
+      stdout_contains:
+      - --rerun
+      timeout_secs: 1800
+    - command: cargo run --quiet --manifest-path loom/Cargo.toml -- stage verdict --help
+      stdout_contains:
+      - --wait
+      timeout_secs: 1800
+    setup: []
+    files: []
+    auto_merge: null
+    working_dir: '.'
+    stage_type: integration-verify
+    artifacts: []
+    wiring:
+    - source: loom/src/commands/plan/verify/human.rs
+      pattern: print_shape(report.shape.as_ref())
+      description: loom plan verify prints the shape block
+      literal: true
+    - source: loom/src/commands/hook/idle_stop.rs
+      pattern: dispute::dispute_block(
+      description: the Stop hook takes the dispute decision
+      literal: true
+    - source: loom/src/host_verify/wait_report.rs
+      pattern: recorded_causes(
+      description: a failed report appends the recorded causes
+      literal: true
+    - source: loom/src/commands/verify_relay.rs
+      pattern: args.forces_run()
+      description: loom check --rerun reaches the request's cache policy
+      literal: true
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - claude
+    skills:
+    - loom-rust
+    - loom-concurrency
+    - loom-security-audit
+  - id: knowledge-distill
+    name: Knowledge Distillation
+    description: |
+      Curate all stage memories into permanent knowledge; check the user docs. NEVER Claude Code auto-memory.
+      SINGLE-AGENT: do NOT spawn subagents; memories are compact summaries; keep code spot-reads narrow.
+      START with loom memory pending --group (corrections, mistakes, decisions, other); read the plan's stage sections and the knowledge sections they touch.
+      CORRECTIONS FIRST: apply every stale-knowledge memory in place with loom knowledge replace-section <file> "<heading>" "<body>", never loom knowledge update; read each command's output to confirm the heading matched. The plan names these sections as stale: architecture/adjudication-lifecycle.md ("Retirement and Fresh Session Boundary", "The waiting session is kept"), patterns/stage-lifecycle-and-verification.md (the verdict-completion paragraph), conventions/dispute-and-adjudication.md ("After a filed dispute the stage agent stops"), concerns/agent-rule-bending-hardening.md (the BLOCK-F paragraph), mistakes/adjudication-autonomy-deadlock.md ("The Disputing Agent Was Never Retired": its current-state pointer only, the history stays), architecture/verification-v2-gates.md ("Check Timing Refusals in Stage Sessions" and "Components"), architecture/plan-lifecycle-and-fields.md ("What loom plan verify Rejects Before a Stage Runs"), conventions/plan-yaml-and-hooks.md (the worker-table rule), patterns/cli-process-and-conventions.md ("Stage Necessity Test"), patterns/doctrine-cross-surface.md (the block table of "Doctrine Block Cross-Surface Pinning"; the section states no byte figure and names the ceiling constants of tests_size.rs, which stays true), entry-points.md (the verdict wait line), architecture/kept-pass-reuse.md (all four sections: the topic becomes the record of results, with its blurb and tier-1 pointers), architecture/verification-v2-gates.md ("Kept Passes: Ledger and Completion Phases", "Verification v2 Gates: Order, Owners, and What Each Gate Reads", "Impact-Selected Tests: Selection, Base Comparison, Observed Record", "Job Records and State", "Child Run", "Gate Run History"), concerns/stage-throughput-followups.md ("Kept Passes: Open Work and Residual Risks"), patterns/stage-lifecycle-and-verification.md ("Testing the Pass Cache, Kept Passes and Gate History") and architecture/plan-lifecycle-and-fields.md ("Finished-Plan Statistics and the Plan Overview"; and the stage key dependency_why). Mistakes entries about the ledger stay: they are history.
+      Then curate, current truth only outside the mistakes files: the record of results (its file, the run classes, held results, failed tests rerun by name and the fallbacks to the whole command, the confirming run of integration-verify, what drops a result, the new gate counters), the self-starting gate, the recorded result and its key (HEAD, tree digest, gate inputs), --rerun and the deleted refusals; the failure excerpt and the recorded causes; the dispute wait, the expanded contract set, the fast slot and the kept session; the plan shape block, the Tier-cell reason, the dependency_why key and the deleted grouping warning; the shape and worker doctrine. Record the stage of 2026-12-20 that common.md describes as a mistake (what happened, why, prevention: the rules this plan added). TIER ROUTING: findings of about 40 lines or fewer go inline in the tier-1 file; larger ones via loom knowledge update <category>/<slug> with a 2-4 line tier-1 summary plus link and loom knowledge annotate --blurb for a new topic. Prefer folding a finding into an existing topic.
+      DOCS: README.md carries the doctrine stage's rows for loom check (the Verification Model paragraph), the dispute and verdict-wait text, the models.adjudication_edit_model rows and the loom plan verify paragraph; correct any that the merged binary contradicts. Lint with web/node_modules/.bin/markdownlint-cli2 README.md WITHOUT --fix; a non-zero exit with no "markdownlint-cli2 v" banner means the tool never ran.
+      SUGGESTIONS: record every unimplemented reviewer suggestion in concerns or its topic, then resolve it promoted, merged or discarded.
+      RECEIPTS: every memory taken into knowledge gets loom memory resolve <id> --outcome promoted|merged|discarded|deferred right after the write that used it; finish with loom memory pending --strict.
+      LAST, if this stage removed structural issues: loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
+    summary: >-
+      Records what this plan changed about the gate, the record of results and the
+      held checks, the recorded answers, the failure report, disputes and the kept
+      session, plan shape and worker tiers in the knowledge base, and checks the README
+      against the merged binary.
+    dependencies:
+    - integration-verify
+    parallel_group: null
+    acceptance:
+    - loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt
+    - loom memory pending --strict
+    - web/node_modules/.bin/markdownlint-cli2 README.md
+    - >-
+      web/node_modules/.bin/markdownlint-cli2 README.md 2>&1 | rg -q
+      'markdownlint-cli2 v'
+    setup: []
+    files:
+    - doc/loom/knowledge/**
+    - README.md
+    auto_merge: null
+    working_dir: '.'
+    stage_type: knowledge-distill
+    artifacts: []
+    wiring: []
+    context_ceiling_tokens: null
+    sandbox: {}
+    ultracode: false
+    implementers:
+    - claude
 ```
 
 <!-- END loom METADATA -->
