@@ -243,7 +243,7 @@ pub(super) use groups::load_group_anchors;
 pub use groups::load_groups;
 pub(crate) use groups::start_guarded_group;
 pub(crate) use live_log::{open_live_log, unfinished_logs};
-pub(crate) use order::next_submission_order;
+pub(crate) use order::{last_submission_order, next_submission_order};
 pub(crate) use retention::{cancelled_after_start, prune_jobs};
 pub(crate) use slots::{clear_pending, load_pending, save_job_copy, save_pending};
 

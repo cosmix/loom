@@ -132,6 +132,10 @@ impl TestRunnerAdapter for Jest {
         crate::testrun::failed::read_both(out, crate::testrun::failed::jest)
     }
 
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::jest(&self.parse(out), out, names.len())
+    }
+
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
         crate::testrun::rerun_argv::jest(argv, failed, VALUE_FLAGS)
     }

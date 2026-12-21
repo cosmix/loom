@@ -312,7 +312,7 @@ fn needs_more_evidence_counts_a_round_and_never_asks_for_an_edit() {
     assert!(notice.contains("Never edit a frozen file."), "{notice}");
     assert!(
         notice.contains(
-            "loom stage dispute-contract s1 --contract rejects-x \
+            "loom stage dispute-contract s1 \
              --replacement <frozen-file>=<path> --reason \"...\""
         ),
         "{notice}"

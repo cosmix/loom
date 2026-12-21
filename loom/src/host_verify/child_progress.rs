@@ -9,10 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use anyhow::{bail, Result};
 
 use super::child::SUMMARY_MAX_BYTES;
-use super::child_results::rerun_of;
+use super::child_results::rerun_of_criterion;
 use super::results::Rerun;
 use super::{store, CriterionOutcome, RunOrigin};
 use crate::models::dispute::truncate_to_byte_limit;
+use crate::models::stage::AcceptanceCriterion;
 use crate::verify::criteria::{format_criterion_result, CriterionResult, LiveOutput};
 
 /// The label, and log name, of acceptance criterion `index` in a job.
@@ -27,7 +28,7 @@ pub(super) struct Progress {
     work_dir: PathBuf,
     stage_id: String,
     job_id: String,
-    rerun_context: OnceLock<(Vec<String>, PathBuf)>,
+    rerun_context: OnceLock<(Vec<AcceptanceCriterion>, PathBuf)>,
     state: Mutex<ProgressState>,
 }
 
@@ -53,8 +54,8 @@ impl Progress {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn watch_reruns(&self, commands: Vec<String>, cwd: PathBuf) {
-        let _ = self.rerun_context.set((commands, cwd));
+    pub(super) fn watch_reruns(&self, criteria: Vec<AcceptanceCriterion>, cwd: PathBuf) {
+        let _ = self.rerun_context.set((criteria, cwd));
     }
 
     pub(super) fn rerun(&self, index: usize) -> Rerun {
@@ -68,9 +69,9 @@ impl Progress {
     /// Record acceptance criterion `index`. A result answered from the cache
     /// captured no output and gets no log.
     pub(super) fn acceptance(&self, index: usize, result: &CriterionResult, setup: &[String]) {
-        let rerun = self.rerun_context.get().and_then(|(commands, cwd)| {
-            let command = commands.get(index)?;
-            Some(rerun_of(command, cwd, result))
+        let rerun = self.rerun_context.get().and_then(|(criteria, cwd)| {
+            let criterion = criteria.get(index)?;
+            Some(rerun_of_criterion(criterion, cwd, result))
         });
         self.acceptance_with_rerun(index, result, setup, rerun.unwrap_or(Rerun::Whole));
     }

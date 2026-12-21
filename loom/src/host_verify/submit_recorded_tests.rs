@@ -411,3 +411,76 @@ fn a_missing_source_log_is_dropped_from_the_answer() {
         None
     );
 }
+
+#[test]
+#[serial]
+fn forget_drops_the_remembered_runs_and_the_daemons_markers() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let source = failed_check(&fx);
+    remember_run(&fx.work_dir, &source).unwrap();
+    let stage_dir = fx.work_dir.join("verification").join(STAGE);
+    let markers = ["autorun.json", "autorun-quiet.json"];
+    for name in markers {
+        fs::write(stage_dir.join(name), b"{}").unwrap();
+    }
+
+    crate::host_verify::results::forget(&fx.work_dir, STAGE).unwrap();
+
+    assert!(last_full_check(&fx.work_dir, STAGE).unwrap().is_none());
+    for name in markers {
+        assert!(!stage_dir.join(name).exists(), "{name}");
+    }
+}
+
+#[test]
+#[serial]
+fn a_run_that_ended_before_forget_is_not_remembered_after_it() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let source = failed_check(&fx);
+
+    crate::host_verify::results::forget(&fx.work_dir, STAGE).unwrap();
+    remember_run(&fx.work_dir, &source).unwrap();
+    assert!(last_full_check(&fx.work_dir, STAGE).unwrap().is_none());
+
+    let later = failed_check(&fx);
+    remember_run(&fx.work_dir, &later).unwrap();
+    let run = last_full_check(&fx.work_dir, STAGE).unwrap();
+    assert_eq!(run.map(|run| run.record.id), Some(later.id));
+}
+
+#[test]
+#[serial]
+fn a_malformed_remembered_run_counts_as_absent() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let source = failed_check(&fx);
+    let stored = fx
+        .work_dir
+        .join("verification")
+        .join(STAGE)
+        .join("recorded-check-all.json");
+    fs::write(&stored, b"{not json").unwrap();
+
+    assert!(last_full_check(&fx.work_dir, STAGE).unwrap().is_none());
+    remember_run(&fx.work_dir, &source).unwrap();
+    let run = last_full_check(&fx.work_dir, STAGE).unwrap();
+    assert_eq!(run.map(|run| run.record.id), Some(source.id));
+}
+
+#[test]
+#[serial]
+fn an_answered_subset_names_its_criteria_in_the_rerun_command() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let queued = queue(&fx, JobKind::Check, Some(vec![0, 2]), CachePolicy::Use);
+    let outcomes = vec![outcome("acceptance-0", None)];
+    let source = end(&fx, &queued, JobState::Failed, outcomes);
+    remember_run(&fx.work_dir, &source).unwrap();
+    let answer = answer_for(&fx, JobKind::Check, Some(vec![0, 2])).expect("an answer");
+    persist_recorded_answer(&fx.work_dir, &answer).unwrap();
+
+    let line = recorded_line(&fx.work_dir, &answer.record)
+        .unwrap()
+        .unwrap();
+
+    let command = "loom check stage-a --criterion 0 --criterion 2 --rerun runs it again.";
+    assert!(line.ends_with(command), "{line}");
+}

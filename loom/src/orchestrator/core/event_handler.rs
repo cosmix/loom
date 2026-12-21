@@ -23,6 +23,7 @@ mod session_dispatch;
 mod stage_takedown;
 mod stalled_judge;
 mod takedown_evidence;
+mod takedown_jobs;
 
 use handoff_state::mark_needs_handoff;
 use human_review::announce_needs_human_review;

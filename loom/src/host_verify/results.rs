@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::store::{self, VERIFICATION_DIR};
 use super::store_fs::{open_root, read_in, replace_file};
-use super::{JobKind, JobState};
+use super::{submit, JobKind, JobState};
 use crate::fs::safe_fs;
 use crate::models::stage::StageType;
 use crate::validation::validate_id;
@@ -248,10 +248,13 @@ fn merge_checks(results: &mut StageResults, tree: &TreeRef, executed: &[Executed
     }
 }
 
+/// Drop everything the stage's attempt recorded: the gate results, the
+/// remembered runs and the daemon's markers.
 pub(crate) fn forget(work_dir: &Path, stage_id: &str) -> Result<()> {
     let rel = results_path(stage_id)?;
     let _lock = store::lock_stage(work_dir, stage_id)?;
-    remove_locked(work_dir, &rel)
+    remove_locked(work_dir, &rel)?;
+    submit::forget::forget_locked(work_dir, stage_id)
 }
 
 fn results_path(stage_id: &str) -> Result<PathBuf> {

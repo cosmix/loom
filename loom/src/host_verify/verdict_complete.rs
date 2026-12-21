@@ -29,7 +29,7 @@ use crate::handoff::completion::content::committed_content;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::adjudication::feedback::bound_failure;
 use crate::orchestrator::adjudication::{
-    hand_back_held_stage, is_held_for_completion, is_verdict_held,
+    hand_back_held_stage, hand_back_held_stage_with, is_held_for_completion, is_verdict_held,
 };
 use crate::verify::contracts::refusal::run_output_line;
 use crate::verify::criteria::CachePolicy;
@@ -215,7 +215,9 @@ pub(super) fn apply_verdict_completion(work_dir: &Path, record: &JobRecord) -> R
         JobState::Passed => apply_passed(work_dir, record),
         JobState::Failed => hand_back(work_dir, record, failure_lines(work_dir, record)?),
         JobState::Cancelled | JobState::Interrupted => {
-            hand_back(work_dir, record, stopped_run_feedback(&stage, record))
+            hand_back_with(work_dir, record, |resumes| {
+                stopped_run_feedback(resumes, record)
+            })
         }
         JobState::Queued | JobState::Running => {
             Ok(Applied::Ignored("the job has not finished".to_string()))
@@ -306,9 +308,19 @@ fn bind_and_complete_held(
 /// Hand the held stage back (resuming its kept session, or re-queueing when
 /// sessionless), appending `failures` to its feedback.
 fn hand_back(work_dir: &Path, record: &JobRecord, failures: Vec<String>) -> Result<Applied> {
-    if !hand_back_held_stage(work_dir, &record.stage_id, &failures)? {
+    hand_back_with(work_dir, record, |_| failures)
+}
+
+/// [`hand_back`] with the failures composed under the hand-back's lock from
+/// whether a session still waits to resume.
+fn hand_back_with(
+    work_dir: &Path,
+    record: &JobRecord,
+    failures: impl FnOnce(bool) -> Vec<String>,
+) -> Result<Applied> {
+    let Some(failures) = hand_back_held_stage_with(work_dir, &record.stage_id, failures)? else {
         return Ok(Applied::Ignored(NOT_HELD.to_string()));
-    }
+    };
     let reason = failures.first().map_or_else(
         || format!("the run was {:?}", record.state).to_lowercase(),
         |failure| bound_failure(failure),
@@ -318,9 +330,9 @@ fn hand_back(work_dir: &Path, record: &JobRecord, failures: Vec<String>) -> Resu
 
 /// Feedback for a stopped (`Cancelled` or `Interrupted`) completion run: one
 /// line telling the kept session to run `loom stage complete` again, or empty
-/// when the stage is sessionless.
-fn stopped_run_feedback(stage: &Stage, record: &JobRecord) -> Vec<String> {
-    if stage.session.is_none() {
+/// when no session waits to resume.
+fn stopped_run_feedback(resumes: bool, record: &JobRecord) -> Vec<String> {
+    if !resumes {
         return Vec::new();
     }
     let state = match record.state {
@@ -330,7 +342,7 @@ fn stopped_run_feedback(stage: &Stage, record: &JobRecord) -> Vec<String> {
     };
     vec![format!(
         "the daemon's completion run was {state}; run `loom stage complete {}` again",
-        stage.id
+        record.stage_id
     )]
 }
 

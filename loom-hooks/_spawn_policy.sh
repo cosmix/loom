@@ -266,7 +266,7 @@ loom_native_lane_refusal() {
 	printf '%s\n' "⛔ BLOCKED: Codex plugin agent ${1} cannot be spawned inside a loom stage." '' \
 		'Start each Codex unit from the main agent in its own Bash call:' \
 		'  loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high' \
-		'Use --effort medium for a terra boilerplate unit; gpt-6.3-astra only on request.' \
+		'Use --effort medium for a terra boilerplate unit; gpt-6-luna for mechanical work only; gpt-6.3-astra after a lower tier failed or on request.' \
 		'When the signal reports the Codex lane UNAVAILABLE, give the unit to a Claude worker.' >&2 || true
 }
 

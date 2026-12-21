@@ -207,9 +207,9 @@ const RUNNERS: [RunnerCase; 3] = [
     RunnerCase {
         fixtures: "cargo-test",
         stub: "cargo",
-        command: "./bin/cargo test",
+        command: "./bin/cargo test --lib",
         selector: " --exact ",
-        narrowed: "./bin/cargo test -- --exact tests::beta_fails",
+        narrowed: "./bin/cargo test --lib -- --exact tests::beta_fails",
     },
 ];
 

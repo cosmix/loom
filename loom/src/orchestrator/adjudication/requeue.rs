@@ -11,6 +11,7 @@ use anyhow::Result;
 use std::path::Path;
 
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
+use crate::fs::session_files::load_session_exact;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{applied_marker, dispute_dir, request_file};
 use crate::models::stage::{Stage, StageStatus};
@@ -168,7 +169,10 @@ pub(crate) fn is_held_for_completion(work_dir: &Path, stage: &Stage) -> bool {
 /// Hand a verdict-held stage back to its waiting session, or re-queue it
 /// when sessionless, then append `failures` to its feedback. Returns whether
 /// the saved stage is queued or running the resumed session. An operator
-/// hold with a named session defers hand-back until the sweep retires it.
+/// hold with a named session defers hand-back until the sweep retires it. A
+/// named session whose record has ended is released and the stage re-queued:
+/// the crash path has already dealt with it, so nothing would recover a
+/// resume.
 ///
 /// The failures follow the transition, so a failed transition the caller
 /// retries never lists them twice. Every caller runs on the daemon's
@@ -184,16 +188,37 @@ pub(crate) fn hand_back_held_stage(
     stage_id: &str,
     failures: &[String],
 ) -> Result<bool> {
+    let handed = hand_back_held_stage_with(work_dir, stage_id, |_| failures.to_vec())?;
+    Ok(handed.is_some())
+}
+
+/// [`hand_back_held_stage`] with the failures composed under the dispute lock
+/// from whether a session still waits to resume. Returns them when the stage
+/// was handed back.
+pub(crate) fn hand_back_held_stage_with(
+    work_dir: &Path,
+    stage_id: &str,
+    failures: impl FnOnce(bool) -> Vec<String>,
+) -> Result<Option<Vec<String>>> {
     let _claim = lock_stage_dispute_dir_for_daemon(&work_dir.join("disputes").join(stage_id))?;
     let stage = load_stage(stage_id, work_dir)?;
     if !is_verdict_held(work_dir, &stage) || (stage.held && stage.session.is_some()) {
-        return Ok(false);
+        return Ok(None);
     }
+    let ended = stage
+        .session
+        .clone()
+        .filter(|id| session_has_ended(work_dir, id));
+    let failures = failures(stage.session.is_some() && ended.is_none());
     let mut resumed = None;
     let saved = update_stage(stage_id, work_dir, |s| {
         if s.status == StageStatus::NeedsAdjudication {
             match s.session.clone() {
                 None => s.try_transition(StageStatus::Queued)?,
+                Some(session) if !s.held && ended.as_ref() == Some(&session) => {
+                    s.release_session();
+                    s.try_transition(StageStatus::Queued)?;
+                }
                 Some(session) if !s.held => {
                     s.resume_from_verdict(&session)?;
                     resumed = Some(session);
@@ -206,10 +231,19 @@ pub(crate) fn hand_back_held_stage(
     let resumed = resumed
         .filter(|id| saved.status == StageStatus::Executing && saved.session.as_ref() == Some(id));
     if saved.status != StageStatus::Queued && resumed.is_none() {
-        return Ok(false);
+        return Ok(None);
     }
-    finish_hand_back(work_dir, stage_id, failures, resumed.as_deref());
-    Ok(true)
+    finish_hand_back(work_dir, stage_id, &failures, resumed.as_deref());
+    Ok(Some(failures))
+}
+
+/// Whether the record of `session_id` is in a terminal state. A missing or
+/// unreadable record says nothing about the session.
+fn session_has_ended(work_dir: &Path, session_id: &str) -> bool {
+    matches!(
+        load_session_exact(work_dir, session_id),
+        Ok(Some(session)) if session.status.is_terminal()
+    )
 }
 
 fn finish_hand_back(work_dir: &Path, stage_id: &str, failures: &[String], resumed: Option<&str>) {

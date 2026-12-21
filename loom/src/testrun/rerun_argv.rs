@@ -49,7 +49,8 @@ pub(in crate::testrun) fn pytest(
     failed: &[String],
     value_flags: &[&str],
 ) -> Option<Vec<String>> {
-    if !valid_names(failed) || failed.iter().any(|name| name.starts_with('-')) {
+    // pytest reads an `@file` word as more arguments.
+    if !valid_names(failed) || failed.iter().any(|name| name.starts_with(['-', '@'])) {
         return None;
     }
     let (mut head, args) = split_args(argv, &["pytest"])?;

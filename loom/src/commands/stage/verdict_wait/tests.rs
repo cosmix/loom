@@ -20,6 +20,7 @@ use crate::models::dispute::{
     ContractRulingKind, DisputeKind, DisputeRequest, DisputeVerdict, DisputeVerdictRecord,
     PlanPatch,
 };
+use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::feedback::append_completion_failures;
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::relay::{new_request_id, AgentRole, InboxEntry, RequestKind};
@@ -962,6 +963,100 @@ fn a_filing_still_stranded_on_the_next_call_is_reported_as_never_filed() {
         panic!("expected Refused, got {second:?}");
     };
     assert!(text.contains("never filed"), "{text}");
+}
+
+/// The daemon appends a hand-back's failures after it makes the stage
+/// Executing, both under the dispute lock.
+#[test]
+fn a_resume_seen_during_a_hand_back_waits_for_its_failures() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let work = fixture.work.clone();
+    let mut daemon = None;
+
+    let outcome = fixture.wait(&mut || {
+        apply(&work, 1, question("why?"));
+        let claim = lock_stage_dispute_dir_for_daemon(&work.join("disputes/s1")).unwrap();
+        set_status(&work, StageStatus::Executing);
+        let work = work.clone();
+        daemon = Some(std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            append_completion_failures(&work, "s1", &["criterion 1 failed".to_string()]).unwrap();
+            drop(claim);
+        }));
+    });
+    daemon.expect("the wait slept once").join().unwrap();
+
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
+    };
+    assert!(text.contains("criterion 1 failed"), "{text}");
+}
+
+/// A recorded filing whose status cannot be read: the inbox root is a file.
+fn unreadable_filing(fixture: &Fixture) -> String {
+    let id = new_request_id();
+    let command = "loom stage dispute-contract s1 --contract c1 --reason r";
+    record_filing(&fixture.scratch, "s1", SID, &id, command).unwrap();
+    std::fs::write(fixture.work.join("inbox"), b"not a directory").unwrap();
+    id
+}
+
+fn assert_ledger_failure(fixture: &Fixture, outcome: WaitOutcome, id: &str) {
+    let WaitOutcome::Refused(text) = outcome else {
+        panic!("expected a wait ended by the ledger, got {outcome:?}");
+    };
+    assert!(text.contains("request ledger"), "{text}");
+    assert!(text.contains(&id[..8]), "{text}");
+    let round = std::fs::read_to_string(fixture.scratch.join(ROUND_FILE)).unwrap();
+    assert!(round.contains(id), "the filing stays recorded: {round}");
+    assert_lease_free(&fixture.scratch);
+}
+
+#[test]
+fn a_lastingly_unreadable_ledger_ends_the_wait_after_five_polls() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = unreadable_filing(&fixture);
+    let sleeps = Cell::new(0);
+
+    let outcome = fixture.wait(&mut || {
+        sleeps.set(sleeps.get() + 1);
+        assert!(sleeps.get() < 10, "the wait never gave up");
+    });
+
+    // The check before the wait and four polls of the loop.
+    assert_eq!(sleeps.get(), 3);
+    assert_ledger_failure(&fixture, outcome, &id);
+}
+
+#[test]
+fn a_ledger_unreadable_on_every_poll_ends_the_wait_at_its_deadline() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = unreadable_filing(&fixture);
+
+    let outcome = wait_past_deadline(&fixture);
+
+    assert_ledger_failure(&fixture, outcome, &id);
+}
+
+#[test]
+fn one_unreadable_ledger_read_changes_nothing() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+    let id = unreadable_filing(&fixture);
+    let start = Instant::now();
+    let mut ticks = 0u32;
+    let mut now = || {
+        ticks += 1;
+        start + Duration::from_secs(20 * u64::from(ticks))
+    };
+    let request = fixture.request(Duration::from_secs(30));
+    let mut repair = |_: Duration| {
+        std::fs::remove_file(fixture.work.join("inbox")).unwrap();
+        relay_filing(&fixture, &id);
+    };
+
+    let outcome = run_wait(&request, &mut now, &mut repair).unwrap();
+
+    assert!(matches!(outcome, WaitOutcome::Pending(_)), "{outcome:?}");
 }
 
 /// A refusal printed by a resumed wait is not printed again by the next wait.

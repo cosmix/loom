@@ -423,3 +423,36 @@ fn pruning_keeps_an_old_job_with_a_live_group_guardian() {
 
     assert!(job_dir(&work, STAGE, &old.id).unwrap().exists());
 }
+
+#[test]
+fn recorded_answers_never_evict_the_runs_they_answer() {
+    let (_dir, work) = state_root();
+    let save = |kind: JobKind, answered: bool, age_secs: u64| {
+        let mut job = record(JobState::Passed);
+        job.kind = kind;
+        save_current(&work, &job).unwrap();
+        save_job_file(&work, STAGE, &job.id, "applied", b"done").unwrap();
+        if answered {
+            save_job_file(&work, STAGE, &job.id, "recorded-from", b"{}").unwrap();
+        }
+        age(&work, &job.id, age_secs);
+        job.id
+    };
+    let completion = save(JobKind::Complete, false, 1_000);
+    let checks: Vec<String> = (0..3)
+        .map(|at| save(JobKind::Check, false, 2_000 + at))
+        .collect();
+    let answers: Vec<String> = (0..4)
+        .map(|at| save(JobKind::Check, true, 3_000 + at))
+        .collect();
+
+    prune_jobs(&work, STAGE, &answers[3]).unwrap();
+
+    let kept = |id: &String| job_dir(&work, STAGE, id).unwrap().exists();
+    assert!(kept(&completion), "the newest completion run was pruned");
+    for check in &checks {
+        assert!(kept(check), "an answer evicted a real run");
+    }
+    let answered: Vec<bool> = answers.iter().map(kept).collect();
+    assert_eq!(answered, [false, false, true, true]);
+}

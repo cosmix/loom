@@ -446,3 +446,34 @@ fn the_marker_round_trips_and_is_none_when_absent() {
     save_autorun_marker(&work, STAGE, &replaced).unwrap();
     assert_eq!(load_autorun_marker(&work, STAGE).unwrap(), Some(replaced));
 }
+
+#[test]
+fn a_marker_seen_decided_stays_decided_after_its_job_is_pruned() {
+    let (_dir, work) = state_root();
+    let done = job(JobKind::Check, JobState::Passed, &["autorun-1"]);
+    save_current(&work, &done).unwrap();
+    save_autorun_marker(&work, STAGE, &marker("s1", "k1", Some(done.id.clone()))).unwrap();
+    let load = || load_autorun_marker(&work, STAGE).unwrap().unwrap();
+    assert!(marker_holds(&work, STAGE, &load()).unwrap());
+
+    save_current(&work, &job(JobKind::Check, JobState::Passed, &["r1"])).unwrap();
+    fs::remove_dir_all(store::job_dir(&work, STAGE, &done.id).unwrap()).unwrap();
+
+    assert!(marker_holds(&work, STAGE, &load()).unwrap());
+}
+
+#[test]
+fn a_writer_that_came_and_went_between_ticks_cancels_the_own_check() {
+    let own = job(JobKind::Check, JobState::Running, &["autorun-1"]);
+    let standard = view(AutorunKind::Standard);
+    let same = marker("s1", "k1", Some(own.id.clone()));
+    let other_key = marker("s1", "k0", Some(own.id.clone()));
+    let other_session = marker("s0", "k0", Some(own.id.clone()));
+    let live = with_live(standard, &own);
+    check_cases(&[
+        (with_marker(live, &other_key), CancelOwn),
+        (with_marker(live, &same), Wait),
+        (with_marker(live, &other_session), Wait),
+        (live, Wait),
+    ]);
+}

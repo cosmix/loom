@@ -81,21 +81,17 @@ pub(super) fn early_refusal(
     crashed: &[u32],
     check: &FilingCheck,
     had_round_file: bool,
-    filings_changed: bool,
-) -> Result<Option<String>> {
+) -> Option<String> {
     if !round.is_empty() || !check.in_flight.is_empty() || stage.status != StageStatus::Executing {
-        return Ok(None);
+        return None;
     }
-    if !check.refused.is_empty() || filings_changed {
-        round.save()?;
-    }
-    Ok(Some(if !check.refused.is_empty() {
+    Some(if !check.refused.is_empty() {
         refusals::refused_filings(request.stage_id, &check.refused)
     } else if had_round_file {
         report::no_open_dispute(request.stage_id, crashed, None)
     } else {
         no_open_dispute_report(request, crashed)
-    }))
+    })
 }
 
 pub(super) fn is_held_completion(request: &WaitRequest<'_>) -> Result<bool> {
@@ -126,6 +122,6 @@ pub(super) fn with_refusals(outcome: WaitOutcome, refused: &[RecordedRefusal]) -
         WaitOutcome::Pending(text) => WaitOutcome::Pending(append(text)),
         WaitOutcome::Busy(text) => WaitOutcome::Busy(append(text)),
         WaitOutcome::Retired(text) => WaitOutcome::Retired(append(text)),
-        WaitOutcome::Refused(text) => WaitOutcome::Refused(text),
+        WaitOutcome::Refused(text) => WaitOutcome::Refused(append(text)),
     }
 }

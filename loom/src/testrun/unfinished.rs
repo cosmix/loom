@@ -15,8 +15,8 @@ use super::RunOutput;
 
 static GO_PACKAGE_END: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^(?:ok|FAIL)\s+\S+\s+(?:[\d.]+s|\(cached\)|\[[^\]\n]*\])"));
-static GO_RUN: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^=== RUN\s+(\S+)$"));
-static GO_END: LazyLock<Regex> =
+pub(super) static GO_RUN: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^=== RUN\s+(\S+)$"));
+pub(super) static GO_END: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^\s*--- (?:PASS|FAIL|SKIP): (\S+) \("));
 static PYTEST_SESSION: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^=+ test session starts =+$"));

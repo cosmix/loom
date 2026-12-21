@@ -12,16 +12,17 @@ use super::results::{
     self, CheckKey, CheckPlan, CheckResult, CriterionFact, ExecutedCheck, Rerun, RunClass,
     RunFacts, StageResults, TreeRef,
 };
-use super::{CriterionOutcome, JobRecord, RunOrigin};
+use super::{CriterionOutcome, JobKind, JobRecord, RunOrigin};
 use crate::models::dispute::truncate_to_byte_limit;
-use crate::models::stage::{AcceptanceCriterion, Stage};
-use crate::testrun::rerun::{narrowed_command, sole_runner_invocation};
-use crate::testrun::{classify, RunOutcome, RunOutput};
+use crate::models::stage::{Stage, StageType};
 use crate::verify::contracts::changes::stage_base;
-use crate::verify::criteria::{
-    held_contract_and_execution_digests, run_acceptance_with_config, CachePolicy, CriteriaConfig,
-    CriterionResult,
-};
+use crate::verify::criteria::{held_contract_and_execution_digests, CachePolicy, CriteriaConfig};
+
+#[path = "child_rerun.rs"]
+mod rerun;
+#[cfg(test)]
+pub(super) use rerun::rerun_of;
+pub(super) use rerun::{rerun_of_criterion, run_by_name};
 
 pub(super) struct GateJob<'a> {
     pub(super) work_dir: &'a Path,
@@ -55,18 +56,7 @@ pub(super) fn open(job: &GateJob<'_>) -> Result<GatePlan> {
         Some(base) => results::load(job.work_dir, &job.stage.id, base)?,
         None => None,
     };
-    let class = if job.tree.knowledge {
-        RunClass::First
-    } else {
-        results::classify(
-            results.as_ref(),
-            job.stage.stage_type,
-            job.record.kind,
-            &tree_ref,
-            job.cache != CachePolicy::Use,
-        )
-    };
-    let plans = results::plan_checks(results.as_ref(), class, &keys);
+    let (class, plans) = plan_job(job, results.as_ref(), &tree_ref, &keys);
     let mut plan = GatePlan {
         results,
         class,
@@ -84,6 +74,49 @@ pub(super) fn open(job: &GateJob<'_>) -> Result<GatePlan> {
         .collect();
     save_facts(job, &plan);
     Ok(plan)
+}
+
+/// The job's class and what it does with each criterion.
+fn plan_job(
+    job: &GateJob<'_>,
+    results: Option<&StageResults>,
+    tree: &TreeRef,
+    keys: &[CheckKey],
+) -> (RunClass, Vec<CheckPlan>) {
+    let class = if job.tree.knowledge {
+        RunClass::First
+    } else {
+        results::classify(
+            results,
+            job.stage.stage_type,
+            job.record.kind,
+            tree,
+            job.cache != CachePolicy::Use,
+        )
+    };
+    let plans = results::plan_checks(results, class, keys);
+    // A full run stays on record after a later check failed or passed on
+    // another tree, so it alone does not show every criterion ran on this one.
+    let confirms = matches!(
+        job.record.kind,
+        JobKind::Complete | JobKind::VerdictComplete
+    );
+    if class == RunClass::Continued
+        && job.stage.stage_type == StageType::IntegrationVerify
+        && confirms
+        && !held_on(keys, &plans, tree)
+    {
+        let class = RunClass::Confirming;
+        return (class, results::plan_checks(results, class, keys));
+    }
+    (class, plans)
+}
+
+/// Whether every holdable criterion is held from a run on `tree`.
+fn held_on(keys: &[CheckKey], plans: &[CheckPlan], tree: &TreeRef) -> bool {
+    keys.iter().zip(plans).all(|(key, plan)| {
+        !key.holdable || matches!(plan, CheckPlan::Hold(result) if result.tree == *tree)
+    })
 }
 
 fn selected_indices(job: &GateJob<'_>) -> Result<Vec<usize>> {
@@ -160,12 +193,7 @@ fn save_facts(job: &GateJob<'_>, plan: &GatePlan) {
 
 pub(super) fn run(plan: &mut GatePlan, job: &GateJob<'_>, progress: &Arc<Progress>) -> Result<()> {
     if let Some(cwd) = &job.tree.paths.acceptance_dir {
-        let commands = job
-            .stage
-            .acceptance
-            .iter()
-            .map(|criterion| criterion.command().to_owned());
-        progress.watch_reruns(commands.collect(), cwd.clone());
+        progress.watch_reruns(job.stage.acceptance.clone(), cwd.clone());
     }
     let result = run_plans(plan, job, progress);
     save_facts(job, plan);
@@ -204,79 +232,6 @@ fn run_plans(plan: &mut GatePlan, job: &GateJob<'_>, progress: &Progress) -> Res
         }
     }
     Ok(())
-}
-
-pub(super) fn run_by_name(
-    job: &GateJob<'_>,
-    index: usize,
-    names: &[String],
-    progress: &Progress,
-) -> Option<u32> {
-    let count = u32::try_from(names.len()).ok()?;
-    let cwd = job.tree.paths.acceptance_dir.as_deref()?;
-    let sole = sole_runner_invocation(job.stage.acceptance[index].command(), cwd)?;
-    let narrowed = narrowed_command(&sole, cwd, names)?;
-    let mut stage = job.stage.clone();
-    match &mut stage.acceptance[index] {
-        AcceptanceCriterion::Simple(command) => *command = narrowed,
-        AcceptanceCriterion::Extended(check) => {
-            check.command = narrowed;
-            check.stdout_contains.clear();
-        }
-    }
-    let mut config = job.config.clone().with_only(Some(BTreeSet::from([index])));
-    config.observer = None;
-    config.live_output = None;
-    config.cache = CachePolicy::Bypass;
-    let acceptance = run_acceptance_with_config(&stage, Some(cwd), &config).ok()?;
-    let [result] = acceptance.results() else {
-        return None;
-    };
-    let output = captured_output(result)?;
-    let summary = sole.adapter.parse(&output);
-    let (result, rerun) = match classify(&summary, output.exit_code) {
-        // A pass stands for the whole criterion only when the narrowed run
-        // executed every name it was given; a smaller count means a stop or a
-        // load failure hid tests.
-        RunOutcome::Passed if result.success && summary.executed >= Some(u64::from(count)) => {
-            (result.clone(), Rerun::Whole)
-        }
-        RunOutcome::Failed => {
-            let failed = sole
-                .adapter
-                .failed_tests(&output)
-                .filter(|names| !names.is_empty())?;
-            let mut result = result.clone();
-            result.success = false;
-            (result, results::rerun_for(failed))
-        }
-        _ => return None,
-    };
-    progress.acceptance_with_rerun(index, &result, &job.stage.setup, rerun);
-    Some(count)
-}
-
-pub(super) fn rerun_of(command: &str, cwd: &Path, result: &CriterionResult) -> Rerun {
-    fn failed_names(command: &str, cwd: &Path, result: &CriterionResult) -> Option<Vec<String>> {
-        if result.success {
-            return None;
-        }
-        let output = captured_output(result)?;
-        let sole = sole_runner_invocation(command, cwd)?;
-        if classify(&sole.adapter.parse(&output), output.exit_code) != RunOutcome::Failed {
-            return None;
-        }
-        sole.adapter.failed_tests(&output)
-    }
-    failed_names(command, cwd, result).map_or(Rerun::Whole, results::rerun_for)
-}
-
-fn captured_output(result: &CriterionResult) -> Option<RunOutput<'_>> {
-    (!result.timed_out && result.output_complete).then_some(RunOutput {
-        stdout: &result.stdout,
-        stderr: &result.stderr,
-        exit_code: result.exit_code,
-    })
 }
 
 pub(super) fn held_outcome(index: usize, command: &str, result: &CheckResult) -> CriterionOutcome {

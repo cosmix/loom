@@ -6,6 +6,9 @@ use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
 use crate::fs::stage_store::create_stage;
+use crate::host_verify::submit::quiet::AUTORUN_REQUEST_PREFIX;
+use crate::host_verify::submit::{submit, Submission, SubmitRequest};
+use crate::host_verify::JobKind;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
 use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
@@ -241,6 +244,29 @@ fn an_unreadable_host_job_record_lets_the_session_stop() {
 
         fs::remove_file(current).unwrap();
         assert!(fixture.block().is_some(), "{session_type}");
+    }
+}
+
+/// A check only the daemon asked for wakes nobody, so it holds no turn open.
+#[test]
+fn a_check_the_daemon_started_by_itself_does_not_let_the_session_stop() {
+    let autorun = format!("{AUTORUN_REQUEST_PREFIX}1");
+    for (request_id, blocked) in [(autorun.as_str(), true), ("r1", false)] {
+        let fixture = StopFixture::new(SessionType::Stage);
+        let request = SubmitRequest {
+            stage_id: STAGE_ID,
+            session_id: SESSION_ID,
+            request_id,
+            kind: JobKind::Check,
+            head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            cache: crate::verify::criteria::CachePolicy::Use,
+            criteria: None,
+        };
+        let submission = submit(fixture.work.path(), &request, timestamp()).unwrap();
+        assert!(matches!(submission, Submission::Queued(_)));
+
+        assert_eq!(fixture.block().is_some(), blocked, "{request_id}");
     }
 }
 

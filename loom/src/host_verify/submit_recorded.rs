@@ -9,8 +9,8 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::quiet::{load_stage_json, save_stage_json};
-use super::SubmitRequest;
+use super::quiet::{save_stage_json, stage_rel};
+use super::{forget, SubmitRequest};
 use crate::fs::safe_fs::MAX_LOG_BYTES;
 use crate::fs::stage_store::load_stage;
 use crate::host_verify::store_fs::read_in;
@@ -106,17 +106,24 @@ fn recorded_file(key: &str) -> String {
     format!("recorded-{key}.json")
 }
 
-/// The run remembered under `key`, if any.
+/// The run remembered under `key`, if any. A file that does not parse counts
+/// as absent: it only costs a run.
 pub(crate) fn load_recorded(
     work_dir: &Path,
     stage_id: &str,
     key: &str,
 ) -> Result<Option<RecordedRun>> {
-    load_stage_json(
-        work_dir,
-        (stage_id, recorded_file(key).as_str()),
-        MAX_LOG_BYTES,
-    )
+    let rel = stage_rel(stage_id)?.join(recorded_file(key));
+    let Some(bytes) = read_in(work_dir, &rel, MAX_LOG_BYTES)? else {
+        return Ok(None);
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(run) => Ok(Some(run)),
+        Err(error) => {
+            tracing::warn!(path = %rel.display(), %error, "Ignoring a malformed recorded run");
+            Ok(None)
+        }
+    }
 }
 
 /// The last remembered unscoped check.
@@ -162,7 +169,8 @@ fn qualifying_run(work_dir: &Path, record: &JobRecord) -> Result<Option<(String,
 }
 
 /// Remember an ended job as its selection's last result; a job that does not
-/// qualify, or an older one than the stored run, writes nothing.
+/// qualify, one of a discarded attempt, or an older one than the stored run,
+/// writes nothing.
 pub(crate) fn remember_run(work_dir: &Path, record: &JobRecord) -> Result<()> {
     let Some((key, run)) = qualifying_run(work_dir, record)? else {
         return Ok(());
@@ -170,7 +178,7 @@ pub(crate) fn remember_run(work_dir: &Path, record: &JobRecord) -> Result<()> {
     let _lock = store::lock_stage(work_dir, &record.stage_id)?;
     let newer = load_recorded(work_dir, &record.stage_id, &key)?
         .is_some_and(|stored| stored.record.submission_order > record.submission_order);
-    if newer {
+    if newer || forget::forgotten(work_dir, record)? {
         return Ok(());
     }
     save_stage_json(work_dir, &record.stage_id, &recorded_file(&key), &run)
@@ -345,7 +353,15 @@ pub(crate) fn recorded_line(work_dir: &Path, record: &JobRecord) -> Result<Optio
     let stage = &record.stage_id;
     let command = match record.kind {
         JobKind::Complete => format!("loom stage complete {stage} --no-cache"),
-        _ => format!("loom check {stage} --rerun"),
+        _ => {
+            let selection: String = record
+                .criteria
+                .iter()
+                .flatten()
+                .map(|index| format!(" --criterion {index}"))
+                .collect();
+            format!("loom check {stage}{selection} --rerun")
+        }
     };
     Ok(Some(format!(
         "Recorded: nothing ran. Job {} ran this selection on this tree{ended}; this is its result. {command} runs it again.",

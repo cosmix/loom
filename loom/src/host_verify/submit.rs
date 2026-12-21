@@ -21,6 +21,8 @@ use recorded::{note_gate_inputs, persist_recorded_answer, recorded_answer};
 
 #[path = "submit_coverage.rs"]
 mod coverage;
+#[path = "submit_forget.rs"]
+pub(crate) mod forget;
 #[path = "submit_quiet.rs"]
 pub(crate) mod quiet;
 #[path = "submit_recorded.rs"]

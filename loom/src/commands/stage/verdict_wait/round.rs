@@ -15,7 +15,12 @@ use crate::fs::safe_read::{is_not_found, read_bounded_no_follow};
 
 pub(super) const ROUND_FILE: &str = "verdict-wait-round.json";
 const ROUND_VERSION: u32 = 2;
-const MAX_ROUND_BYTES: u64 = 64 * 1024;
+/// Filings one round records at most.
+const MAX_FILINGS: usize = 16;
+/// Largest command line a filing keeps, as the round file encodes it.
+pub(super) const MAX_COMMAND_JSON_BYTES: usize = 32 * 1024;
+/// Every filing's command at its cap, and the rest of the record.
+const MAX_ROUND_BYTES: u64 = (MAX_FILINGS * MAX_COMMAND_JSON_BYTES + 64 * 1024) as u64;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,7 +91,7 @@ impl Round {
         &self.record.filings
     }
     pub(super) fn add_filing(&mut self, id: &str, command: &str) -> Result<()> {
-        if !self.record.filings.contains_key(id) && self.record.filings.len() >= 16 {
+        if !self.record.filings.contains_key(id) && self.record.filings.len() >= MAX_FILINGS {
             anyhow::bail!("too many recorded filings");
         }
         self.record

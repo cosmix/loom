@@ -156,3 +156,23 @@ fn a_recorded_failure_prints_the_acceptance_excerpt_of_its_source() {
     assert!(text.contains("distinctive-beta"), "{text}");
     assert!(text.contains("distinctive-gamma"), "{text}");
 }
+
+#[test]
+fn a_pipeline_error_and_a_job_detail_reach_the_terminal_without_escapes() {
+    let fx = fixture();
+    fx.request("r1");
+    let mut failed = fx.job(OLD_JOB, JobState::Failed, &["r1"]);
+    failed.detail = Some("detail \u{1b}]52;c;aGk=\u{7} end".to_string());
+    save_current(&fx.work_dir, &failed).unwrap();
+    let mut stored = result(&failed, vec![failed_outcome("acceptance-0", "boom", None)]);
+    stored.error = Some("error \u{1b}[8m end".to_string());
+    save_result(&fx.work_dir, STAGE, &stored).unwrap();
+
+    let (_, text) = fx.call(Duration::ZERO, false, "r9");
+
+    assert!(
+        text.contains("detail ") && text.contains("error "),
+        "{text}"
+    );
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+}

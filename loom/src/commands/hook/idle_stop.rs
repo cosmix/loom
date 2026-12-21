@@ -16,11 +16,12 @@ use crate::fs::safe_replace::publish_in_dir;
 use crate::fs::session_files::load_session_exact;
 use crate::fs::work_dir::WorkDir;
 use crate::host_verify::store::load_current;
+use crate::host_verify::submit::quiet::requested_only_by_autorun;
 use crate::models::{
     session::SessionType,
     stage::{Stage, StageStatus},
 };
-use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat, Heartbeat};
+use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat};
 use crate::orchestrator::Orchestrator;
 use crate::plan_session::spool::read_payload;
 use crate::subagent_lifecycle::store::ChildDisposition;
@@ -187,55 +188,66 @@ pub(crate) fn block_line(
     ) {
         return answer;
     }
-    idle_block(
+    let stop = IdleStop {
         work_dir,
-        &stage,
-        &heartbeat,
+        stage: &stage,
+        session_id,
         scratch,
-        &scratch_fd,
+        scratch_fd: &scratch_fd,
+        heartbeat: heartbeat.timestamp,
         children_quiet,
-        background_tasks,
-    )
+    };
+    idle_block(&stop, background_tasks)
 }
 
-fn idle_block(
-    work_dir: &Path,
-    stage: &Stage,
-    heartbeat: &Heartbeat,
-    scratch: &Path,
-    scratch_fd: &OwnedFd,
+/// The stop of a session that no dispute holds.
+struct IdleStop<'a> {
+    work_dir: &'a Path,
+    stage: &'a Stage,
+    session_id: &'a str,
+    scratch: &'a Path,
+    scratch_fd: &'a OwnedFd,
+    heartbeat: DateTime<Utc>,
     children_quiet: Option<bool>,
-    background_tasks: u32,
-) -> Option<String> {
-    let session_id = heartbeat.session_id.as_str();
-    let timestamp = heartbeat.timestamp;
+}
+
+fn idle_block(stop: &IdleStop<'_>, background_tasks: u32) -> Option<String> {
+    let IdleStop {
+        work_dir,
+        stage,
+        session_id,
+        ..
+    } = *stop;
     let role = stop_role(stage, work_dir, session_id)?;
     let host_job_live = match load_current(work_dir, &stage.id) {
-        Ok(job) => job.is_some_and(|job| !job.state.is_terminal()),
+        // A check only the daemon asked for wakes no session when it ends.
+        Ok(job) => {
+            job.is_some_and(|job| !job.state.is_terminal() && !requested_only_by_autorun(&job))
+        }
         Err(_) => true,
     };
     let (blocks_so_far, worked_since_last_block, background_notice_sent) =
-        marker_facts(scratch_fd, timestamp);
+        marker_facts(stop.scratch_fd, stop.heartbeat);
     let facts = StopFacts {
         owns_executing_stage: true,
         stage_session: matches!(role, StopRole::StageWork),
-        children_quiet,
+        children_quiet: stop.children_quiet,
         host_job_live,
         worked_since_last_block,
         blocks_so_far,
         background_tasks,
         background_notice_sent,
     };
-    let reason = block_reason(role, work_dir, &stage.id, session_id, scratch, &facts)?;
+    let reason = block_reason(role, work_dir, &stage.id, session_id, stop.scratch, &facts)?;
     // A block for background tasks leaves the count alone: the session is
     // waiting, not stuck. The notice is given once, so later stops of this
     // session wait without another block.
     let marker = Marker {
         count: blocks_so_far + u32::from(background_tasks == 0),
-        timestamp,
+        timestamp: stop.heartbeat,
         background_notice_sent: background_notice_sent || background_tasks > 0,
     };
-    write_marker(scratch_fd, &marker).ok()?;
+    write_marker(stop.scratch_fd, &marker).ok()?;
     Some(json!({"decision": "block", "reason": reason}).to_string())
 }
 

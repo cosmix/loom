@@ -30,7 +30,7 @@ spawn time. Agy is a third lane that follows every Codex rule below; `agy-implem
 | Context | A shell plus the navigation kit (`loom map --find-all`, `--outline`, `--impact`, `loom knowledge context`), each sub-second, so briefs name anchors. In a worktree the kit answers from the BASE layer and misses earlier units' edits. Doctrine comes from AGENTS.md and the worker prompt | Read, Grep, and Glob on the live tree, CLAUDE.md, the subagent preamble, and loom skills through the Skill tool; fits exploring an unread seam |
 | Checks it can run | At most a compile check. The orchestrator runs the unit's tests after it returns | The tests for the code it wrote and its module, fixture-backed tests included, never the whole suite |
 | Guardrails | The worker boundary keeps `.git`, `.loom` and `.claude` read-only. The orchestrator checks `git status --short` after each unit for edits outside its brief | Loom's hooks guard every Bash call |
-| Escalation | A failed unit goes one rung up on its own provider: luna, terra, sol, astra; then Claude at the tier the piece needs. A timed-out unit is re-split, never restarted as is; work that cannot fit the job limits, or needs architectural judgment, moves to Claude | Haiku, sonnet, opus at medium, opus at high, then `loom-advisor` (fable) after the opus failure at high |
+| Escalation | A failed unit goes one rung up on its own provider: luna, terra, sol, astra. It leaves the provider only when the provider has no room (ceiling, throttle, quota); one that fails on astra is an exception for the main agent and enters no other provider. A timed-out unit is re-split, never restarted as is; work that cannot fit the job limits, or needs architectural judgment, moves to Claude | Haiku, sonnet, opus at medium, opus at high, then `loom-advisor` (fable) after the opus failure at high |
 | Heartbeat | `loom subagents watch` tracks provider progress | SubagentStop refreshes the parent's heartbeat |
 | Availability | Requires the Codex CLI and a host that passes the worker boundary probes. If unavailable, the signal reroutes terra-, luna- and sol-tier work to sonnet, and boilerplate and simple unit tests to haiku | Always available |
 
@@ -62,7 +62,7 @@ usually pass, and they make up a large share of implementation work.
   exploratory piece inside the files a unit owns, using the navigation kit, stays with codex);
 - the piece converges only by running fixture-backed tests, which a codex unit cannot run;
 - visual or UI design (fable, per orchestration Rule 7);
-- unknown-cause debugging, or a job that returned no usable work on terra and then on sol;
+- unknown-cause debugging;
 - architecture, new algorithms, concurrency or security-sensitive code (opus, whatever the list says).
 
 Then write the stage's list. The order carries no routing meaning:
