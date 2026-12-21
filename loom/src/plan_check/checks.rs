@@ -4,20 +4,25 @@ use std::path::Path;
 
 use super::report::{VerifyError, VerifyStageLevel, VerifyWarnings};
 use crate::models::levels::compute_all_levels;
+use crate::orchestrator::OrchestratorConfig;
 use crate::plan::schema::{
-    check_knowledge_recommendations, check_sandbox_recommendations, detect_stage_type,
-    split_lint_findings, v2_lints, validate_structural_preflight, LoomMetadata, StageDefinition,
-    StageType,
+    check_knowledge_recommendations, check_sandbox_recommendations, detect_stage_type, plan_shape,
+    split_lint_findings, v2_lints, validate_structural_preflight, worker_tier_counts, LoomMetadata,
+    PlanShape, StageDefinition, StageType, TierCounts,
 };
 
 /// Sandbox, lint and DAG hard errors go to `hard_errors`, skipped-check notes
-/// to `notes`; returns the soft warnings and the execution levels.
+/// to `notes`; returns the soft warnings, the execution levels and the plan shape.
 pub(super) fn soft_checks(
     metadata: &LoomMetadata,
     repo_root: Option<&Path>,
     hard_errors: &mut Vec<VerifyError>,
     notes: &mut Vec<String>,
-) -> (VerifyWarnings, Vec<Vec<VerifyStageLevel>>) {
+) -> (
+    VerifyWarnings,
+    Vec<Vec<VerifyStageLevel>>,
+    Option<PlanShape>,
+) {
     let stages = &metadata.loom.stages;
     hard_errors.extend(sandbox_policy_errors(metadata));
     let context = v2_lints::LintContext {
@@ -35,11 +40,23 @@ pub(super) fn soft_checks(
     };
     warnings.structural.extend(lint_warns);
     let mut levels = Vec::new();
+    let mut shape = None;
     match dag_levels(stages) {
-        Ok(by_level) => levels = by_level,
+        Ok(by_level) => {
+            levels = by_level;
+            shape = Some(shape_of(stages));
+        }
         Err(error) => hard_errors.push(error),
     }
-    (warnings, levels)
+    (warnings, levels, shape)
+}
+
+/// The plan's shape. The -p default is the orchestrator's own, so the verify output never
+/// disagrees with what `loom run` does.
+fn shape_of(stages: &[StageDefinition]) -> PlanShape {
+    let (floor, above) = worker_tier_counts(stages);
+    let default_parallel = OrchestratorConfig::default().max_parallel_sessions;
+    plan_shape(stages, default_parallel, TierCounts { floor, above })
 }
 
 /// Sandbox policy hard errors: run the SAME merge + validation that

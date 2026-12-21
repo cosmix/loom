@@ -279,6 +279,134 @@ loom:
 "#
 }
 
+const SHAPE_PLAN_HEAD: &str = r#"# Shape Plan
+
+<!-- loom METADATA -->
+
+```yaml
+loom:
+  version: 1
+  stages:
+"#;
+
+const KNOWLEDGE_BOOTSTRAP_STAGE: &str = r#"    - id: knowledge-bootstrap
+      name: "Knowledge Bootstrap"
+      summary: "Seed project knowledge."
+      stage_type: knowledge
+      working_dir: "."
+"#;
+
+const API_STAGE: &str = r#"    - id: api
+      name: "API"
+      summary: "Implement API endpoints."
+      stage_type: standard
+      working_dir: "."
+      dependencies:
+        - skeleton
+      files:
+        - "src/api/**"
+      acceptance:
+        - "true"
+"#;
+
+const UI_STAGE: &str = r#"    - id: ui
+      name: "UI"
+      summary: "Implement UI components."
+      stage_type: standard
+      working_dir: "."
+      dependencies:
+        - skeleton
+      files:
+        - "src/ui/**"
+      acceptance:
+        - "true"
+"#;
+
+const INTEGRATION_VERIFY_STAGE: &str = r#"    - id: integration-verify
+      name: "Integration Verify"
+      summary: "Verify combined stages."
+      stage_type: integration-verify
+      working_dir: "."
+      dependencies:
+        - docs
+        - ui
+      acceptance:
+        - "true"
+"#;
+
+const KNOWLEDGE_DISTILL_STAGE: &str = r#"    - id: knowledge-distill
+      name: "Knowledge Distill"
+      summary: "Record distilled knowledge."
+      stage_type: knowledge-distill
+      working_dir: "."
+      dependencies:
+        - integration-verify
+```
+
+<!-- END loom METADATA -->
+"#;
+
+/// The skeleton stage; `tier` fills w2's Tier cell.
+fn skeleton_stage(tier: &str) -> String {
+    format!(
+        r#"    - id: skeleton
+      name: "Skeleton"
+      summary: "Stubs and shared types."
+      stage_type: standard
+      working_dir: "."
+      dependencies:
+        - knowledge-bootstrap
+      files:
+        - "src/lib.rs"
+        - "src/api/mod.rs"
+      description: |
+        | Worker | Role | Tier | Files owned | Shared context | Brief path |
+        | --- | --- | --- | --- | --- | --- |
+        | w1 | Stubs | haiku | src/lib.rs | - | - |
+        | w2 | Registry | {tier} | src/api/mod.rs | - | - |
+      acceptance:
+        - "true"
+"#
+    )
+}
+
+/// The docs stage; `docs_why` is spliced as a line before its files when it is not empty.
+fn docs_stage(docs_why: &str) -> String {
+    let docs_why_line = if docs_why.is_empty() {
+        String::new()
+    } else {
+        format!("      {docs_why}\n")
+    };
+    format!(
+        r#"    - id: docs
+      name: "Docs"
+      summary: "Document the registry."
+      stage_type: standard
+      working_dir: "."
+      dependencies:
+        - api
+{docs_why_line}      files:
+        - "docs/**"
+      acceptance:
+        - "true"
+"#
+    )
+}
+
+/// The example plan for plan-shape verification; `tier` fills w2's Tier cell and `docs_why`
+/// is spliced as a line into the `docs` stage.
+fn shape_plan(tier: &str, docs_why: &str) -> String {
+    let mut plan = String::from(SHAPE_PLAN_HEAD);
+    plan.push_str(KNOWLEDGE_BOOTSTRAP_STAGE);
+    plan.push_str(&skeleton_stage(tier));
+    plan.push_str(API_STAGE);
+    plan.push_str(UI_STAGE);
+    plan.push_str(&docs_stage(docs_why));
+    plan.push_str(INTEGRATION_VERIFY_STAGE);
+    plan.push_str(KNOWLEDGE_DISTILL_STAGE);
+    plan
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 fn write_plan(dir: &std::path::Path, filename: &str, content: &str) -> std::path::PathBuf {
@@ -1000,4 +1128,113 @@ fn test_no_metadata_block() {
     let val: serde_json::Value = serde_json::from_str(&stdout).expect("JSON must be valid");
     assert!(val["plan"]["id"].is_null(), "plan.id should be null");
     assert!(!val["errors"].as_array().unwrap().is_empty());
+}
+
+const DOCS_WHY_LINE: &str =
+    r#"dependency_why: { api: "the docs build reads the registry the api fills" }"#;
+
+#[test]
+fn test_verify_prints_the_plan_shape() {
+    let temp = TempDir::new().unwrap();
+    let plan = write_plan(
+        temp.path(),
+        "PLAN-shape.md",
+        &shape_plan(
+            "sonnet (why: the registry order is undecided)",
+            DOCS_WHY_LINE,
+        ),
+    );
+    let out = run_verify(&plan, &["--no-color"]);
+    assert!(
+        out.status.success(),
+        "expected exit 0, stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let expected = "\
+Plan shape
+  Implementation stages: 4
+  Depth: 3
+  Width by level: 1, 2, 1
+  loom run -p 2 runs the widest level at once (default: 4)
+  Edges between implementation stages:
+    api depends on skeleton: shares src/api/** ~ src/api/mod.rs
+    ui depends on skeleton: shares no files
+    docs depends on api: shares no files (why: the docs build reads the registry the api fills)
+  Workers: 1 on a floor lane, 1 above it";
+    assert!(
+        stdout.contains(expected),
+        "expected block:\n{expected}\n\nactual stdout:\n{stdout}"
+    );
+}
+
+#[test]
+fn test_tier_above_the_floor_needs_a_reason() {
+    let temp = TempDir::new().unwrap();
+    let missing = write_plan(
+        temp.path(),
+        "PLAN-tier-missing.md",
+        &shape_plan("sonnet", DOCS_WHY_LINE),
+    );
+    let out = run_verify(&missing, &[]);
+    assert!(
+        out.status.success(),
+        "expected exit 0 without --strict, stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("above the floor lanes"), "stdout: {stdout}");
+
+    let strict = run_verify(&missing, &["--strict"]);
+    assert!(!strict.status.success(), "expected non-zero with --strict");
+
+    let explained = write_plan(
+        temp.path(),
+        "PLAN-tier-ok.md",
+        &shape_plan(
+            "sonnet (why: the registry order is undecided)",
+            DOCS_WHY_LINE,
+        ),
+    );
+    let ok = run_verify(&explained, &[]);
+    let ok_stdout = String::from_utf8_lossy(&ok.stdout);
+    assert!(
+        !ok_stdout.contains("above the floor lanes"),
+        "stdout: {ok_stdout}"
+    );
+}
+
+#[test]
+fn test_dependency_reason_is_required_past_depth_two() {
+    let temp = TempDir::new().unwrap();
+    let missing = write_plan(temp.path(), "PLAN-why-missing.md", &shape_plan("haiku", ""));
+    let out = run_verify(&missing, &[]);
+    assert!(
+        out.status.success(),
+        "expected exit 0 without --strict, stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("dependency_why") && stdout.contains("docs") && stdout.contains("api"),
+        "stdout: {stdout}"
+    );
+
+    let strict = run_verify(&missing, &["--strict"]);
+    assert!(!strict.status.success(), "expected non-zero with --strict");
+
+    let explained = write_plan(
+        temp.path(),
+        "PLAN-why-ok.md",
+        &shape_plan("haiku", DOCS_WHY_LINE),
+    );
+    let ok = run_verify(&explained, &["--no-color"]);
+    let ok_stdout = String::from_utf8_lossy(&ok.stdout);
+    assert!(!ok_stdout.contains("dependency_why"), "stdout: {ok_stdout}");
+    assert!(
+        ok_stdout.contains(
+            "docs depends on api: shares no files (why: the docs build reads the registry the api fills)"
+        ),
+        "stdout: {ok_stdout}"
+    );
 }

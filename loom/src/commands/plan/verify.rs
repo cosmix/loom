@@ -14,6 +14,9 @@ mod dry_run_classify;
 mod dry_run_describe;
 mod dry_run_exec;
 mod human;
+mod shape_print;
+#[cfg(test)]
+mod shape_print_tests;
 #[cfg(test)]
 mod tests;
 

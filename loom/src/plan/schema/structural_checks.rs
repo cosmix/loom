@@ -10,6 +10,12 @@ use crate::planning::kinds::is_feature_name;
 use super::types::StageDefinition;
 
 pub(super) mod declared_skills;
+pub(super) mod dependency_why;
+#[cfg(test)]
+mod dependency_why_tests;
+pub(super) mod shape;
+#[cfg(test)]
+mod shape_tests;
 pub(super) mod worker_table;
 #[cfg(test)]
 mod worker_table_tests;
@@ -146,11 +152,13 @@ pub(super) fn check_overlapping_files_without_dependency(
 /// Collect file-ownership warnings that are safe to report before workers run.
 ///
 /// Stage-level glob overlap remains the source of DAG concurrency warnings;
-/// the optional description table adds only intra-stage write-owner advice.
+/// the optional description table adds only intra-stage write-owner advice,
+/// and the reason each deep dependency edge states is checked.
 pub(super) fn check_file_ownership(stages: &[StageDefinition]) -> Vec<String> {
     let mut warnings = check_overlapping_files_without_dependency(stages);
     warnings.extend(worker_table::check_worker_table_ownership(stages));
     warnings.extend(check_missing_summaries(stages));
+    warnings.extend(dependency_why::check_dependency_reasons(stages));
     warnings
 }
 

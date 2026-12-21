@@ -10,7 +10,7 @@ use crate::plan::parser::{
     extract_plan_name, extract_yaml_metadata_with_ranges, parse_error_text, parse_metadata,
     ExtractedMetadata,
 };
-use crate::plan::schema::{base_tree, LoomMetadata, ValidationError};
+use crate::plan::schema::{base_tree, LoomMetadata, PlanShape, ValidationError};
 
 const MAX_FILE_BYTES: u64 = 1_048_576; // 1 MiB
 
@@ -94,6 +94,11 @@ pub struct VerifyReport {
     /// Checks that were skipped, and why; never counted as warnings.
     pub notes: Vec<String>,
     pub levels: Vec<Vec<VerifyStageLevel>>,
+    /// The shape of the plan's implementation stages; None while verification stopped, schema
+    /// validation failed or the dependency graph is invalid. The human output prints it; the
+    /// JSON document omits it.
+    #[serde(skip)]
+    pub shape: Option<PlanShape>,
     #[serde(skip)]
     pub yaml_location: Option<YamlLocation>,
     #[serde(skip)]
@@ -121,6 +126,7 @@ impl VerifyReport {
             warnings: VerifyWarnings::default(),
             notes: Vec::new(),
             levels: Vec::new(),
+            shape: None,
             yaml_location: None,
             metadata: MetadataPresence::Present,
             stopped: true,
@@ -227,11 +233,13 @@ fn validate(
     let mut errors: Vec<VerifyError> = Vec::new();
     let mut warnings = VerifyWarnings::default();
     let mut levels = Vec::new();
+    let mut shape = None;
     let mut notes: Vec<String> = Vec::new();
     match crate::plan::schema::validate(metadata) {
         Err(errs) => errors.extend(errs.into_iter().map(VerifyError::from)),
         Ok(()) => {
-            (warnings, levels) = checks::soft_checks(metadata, repo_root, &mut errors, &mut notes);
+            (warnings, levels, shape) =
+                checks::soft_checks(metadata, repo_root, &mut errors, &mut notes);
         }
     }
     if let Some(root) = repo_root {
@@ -257,6 +265,7 @@ fn validate(
         warnings,
         notes,
         levels,
+        shape,
         yaml_location: None,
         metadata: MetadataPresence::Present,
         stopped: false,
