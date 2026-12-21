@@ -1,8 +1,8 @@
 import type { Provider } from "@/lib/tokens";
 
-/// Each vendor's mark as one path on a 24 unit grid. `claude` (16.41.0) and `openai` (13.0.0,
-/// the set dropped it in later releases) come from the simple-icons set; the `agy` mark, a
-/// capital A, is drawn here.
+/// Each vendor's mark as one path on a 24 unit grid, from the simple-icons set: `claude` and
+/// `agy` (the Google Gemini mark) from 16.41.0, `openai` from 13.0.0 (the set dropped it in
+/// later releases).
 const MARKS: Record<Provider, { name: string; path: string }> = {
   claude: {
     name: "Claude",
@@ -14,7 +14,7 @@ const MARKS: Record<Provider, { name: string; path: string }> = {
   },
   agy: {
     name: "Agy",
-    path: "M10.2 2h3.6l7.4 20h-3.9l-1.7-4.9H8.4L6.7 22H2.8L10.2 2Zm-.7 11.9h5l-2.5-7.3-2.5 7.3Z",
+    path: "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81",
   },
 };
 
