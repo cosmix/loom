@@ -89,15 +89,15 @@ fn push_agy_intro(content: &mut String, implementers: &Implementers) {
              order means nothing and no lane is first or default. agy takes straightforward,\n\
              well-specified pieces when its quota has room ({AGY_MODEL_HELIUM}: implementation, integration\n\
              tests, boilerplate, scaffolding, simple unit tests; {AGY_MODEL_NEON} at effort {AGY_SUBSTANTIAL_EFFORT}: a substantial\n\
-             well-specified unit or a helium unit that failed once; {AGY_MODEL_CARBON}: only when the user or plan\n\
-             asks); Claude takes the rest.\n"
+             well-specified unit or a helium unit that failed once; {AGY_MODEL_CARBON}: when the lower tiers\n\
+             fail the piece, or when the user or plan asks); Claude takes the rest.\n"
         ));
     } else {
         content.push_str(&format!(
             "agy takes this stage's straightforward, well-specified pieces: {AGY_MODEL_HELIUM} implementation,\n\
              integration tests, boilerplate, scaffolding and simple unit tests; {AGY_MODEL_NEON} at effort\n\
              {AGY_SUBSTANTIAL_EFFORT} a substantial well-specified unit or a helium unit that failed once;\n\
-             {AGY_MODEL_CARBON} only when the user or plan asks. The Claude escalation paths below were never\n\
+             {AGY_MODEL_CARBON} when the lower tiers fail the piece, or when the user or plan asks. The Claude escalation paths below were never\n\
              implementation lanes and still apply.\n"
         ));
     }
@@ -108,7 +108,7 @@ fn push_model_lines(content: &mut String) {
         concat!(
             "  `--model {HELIUM}` for implementation, integration tests, boilerplate, scaffolding and simple unit tests;\n",
             "  `--model {NEON} --effort {MEDIUM}` for a substantial well-specified unit or a helium unit that failed once;\n",
-            "  `--model {CARBON}` only when the user or plan asks.\n",
+            "  `--model {CARBON}` when the lower tiers fail the piece, or when the user or plan asks.\n",
         ),
         HELIUM = AGY_MODEL_HELIUM,
         NEON = AGY_MODEL_NEON,
@@ -152,9 +152,11 @@ fn push_scope_head(content: &mut String) {
     content.push_str(&format!(
         "- WHAT AGY IS FOR: {AGY_MODEL_HELIUM} takes implementation, integration tests,\n\
          boilerplate, scaffolding and simple unit tests; {AGY_MODEL_NEON} takes substantial units and failed\n\
-         helium units; {AGY_MODEL_CARBON} only on request. agy writes first implementations only: a failing\n\
-         test, failed criterion or review finding in code agy wrote goes to a Claude fix worker\n\
-         (`loom-software-engineer`, then the ladder), never back to agy.\n"
+         helium units; {AGY_MODEL_CARBON} when the lower tiers fail the piece, or when the user or plan asks. A unit whose own attempt fails its checks\n\
+         goes one rung up on its own provider (helium, neon, carbon) with its partial work, its report\n\
+         and the failing output. A failing test, failed criterion or review finding in code agy wrote,\n\
+         found after its unit returned, goes to a Claude fix worker (`loom-software-engineer`, then\n\
+         the ladder), never back to agy.\n"
     ));
 }
 
@@ -163,8 +165,8 @@ fn push_short_form(content: &mut String) {
     content.push_str(concat!(
         "Agy units follow every rule of the Codex Implementers section above: start, verdict, chain,\n",
         "one watch per wave, harvest, steer and cancel, unit size and deadline, the shared limit of 6\n",
-        "running workers, first implementations only, the brief, the blast radius and verification. Only\n",
-        "these differ:\n",
+        "running workers, the ladder (a failed unit moves up its own provider's ladder; fixes of returned work go to a Claude worker), the brief, the blast radius and verification.\n",
+        "Only these differ:\n",
         "- LANE CHOICE: agy takes the pieces codex would take; choose the lane per piece by its nature and\n",
         "  each lane's quota. List order means nothing and no lane is first or default.\n",
     ));

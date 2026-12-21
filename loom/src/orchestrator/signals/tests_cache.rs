@@ -336,7 +336,7 @@ fn test_signal_codex_implementers_section_gated() {
         CODEX_IMPLEMENTER_MODEL_TERRA,
         CODEX_IMPLEMENTER_MODEL_LUNA,
         CODEX_IMPLEMENTER_MODEL_ASTRA,
-        "luna and astra",
+        "astra only after the lower tiers failed",
         deadline.as_str(),
     ] {
         assert!(content.contains(needle), "Codex signal lacks {needle:?}");

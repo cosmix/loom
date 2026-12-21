@@ -48,7 +48,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
 
 - **At most 3 subagents out at once.** The limit is on concurrency: a larger team runs in waves of
   at most 3. Members are one-shot: a fix round or an escalation is a fresh spawn that replaces a
-  returned member, never a fourth concurrent one. Group small tasks into one member.
+  returned member, never a fourth concurrent one. Give each independent piece its own member; two pieces share a member only when they run in order, edit one file, or one is the other's mechanical companion.
 - **You delegate.** Implementation beyond the small-change test (Workflow step 3) goes to typed
   members. Handed a single piece, a lead still delegates it to one typed member, reviews the result
   and says in its report that the work did not need a lead.

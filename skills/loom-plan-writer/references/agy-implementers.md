@@ -18,7 +18,7 @@ measured on Linux; macOS is untested.
 | --- | --- | --- | --- |
 | `agy helium` | gemini-helium | high | implementation, integration tests, boilerplate, scaffolding, simple unit tests |
 | `agy neon` | gemini-4-neon | medium | a substantial well-specified unit, or a helium unit that failed once |
-| `agy carbon` | gemini-4-carbon | high | only when the user or the plan asks |
+| `agy carbon` | gemini-4-carbon | high | when the lower tiers fail the piece, or when the user or the plan asks |
 
 A worker-table row may start at `agy helium` wherever it could start at `codex terra`, and moves
 to `agy neon` where it would move to `codex sol`. `--effort xhigh` follows the Codex rule: only

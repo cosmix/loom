@@ -38,11 +38,15 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    (file:line, root cause, the change to make, signatures, patterns to match,
    acceptance) and spawn. The diagnosis being yours does not make a large
    change yours.
-3. EVERYTHING BEYOND POINT 1 IS DELEGATED, to as FEW subagents as the work
-   allows, at the CHEAPEST tier that can do the piece. Size each assignment so
-   the subagent typically finishes under about 400,000 tokens, and never split
-   below what that needs: every extra spawn pays the boot cost again. Pick PER
-   SUBAGENT by what that piece needs, never once for the whole stage, and
+3. EVERYTHING BEYOND POINT 1 IS DELEGATED, one worker per independent piece,
+   at the CHEAPEST tier that can do the piece. Pieces that can run at the same
+   time each get a worker; two pieces share a worker only when they must run
+   in order, edit one file, or one is the mechanical companion of the other.
+   A spawn costs about 28,000 tokens of boot and a brief: small beside a
+   stage, and never the reason to make one worker do two independent pieces in
+   turn. Split a worker expected to run past about 30 minutes; keep each under
+   about 400,000 tokens. Pick PER SUBAGENT by what that piece needs, never once
+   for the whole stage, and
    default downward. HAIKU (loom-software-developer, effort high; pass
    `effort: medium` for mechanical edits): the default for a piece whose brief
    settles every decision — files, visibility, exact change, check command.
@@ -64,11 +68,12 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6.3-astra or gpt-6-luna only when the user or the plan
-   asks. AGY (effort high) takes the same pieces under the same rules when
+   failed once; gpt-6-luna for mechanical work only (scaffolding, very small and
+   easy unit tests, boilerplate, minor UI layout fixes); gpt-6.3-astra when the
+   lower GPT tiers fail the piece, or when the user or the plan asks. AGY (effort high) takes the same pieces under the same rules when
    the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
-   at effort medium where it runs sol, gemini-4-carbon only on request.
-   Otherwise terra-, sol-, helium- and neon-tier work goes to sonnet, and
+   at effort medium where it runs sol, gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks.
+   Otherwise terra-, luna-, sol-, helium- and neon-tier work goes to sonnet, and
    boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
@@ -91,10 +96,9 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    pieces whose interfaces are already pinned (workers directly) or reading
    alone (`Explore`). FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
-   stage the GATE is the orchestrator's single `loom check` (a fix round
-   re-checks with `--criterion <n>`); an integration-verify stage runs the
-   gate its own signal names. Either way the orchestrator owns fixes and the
-   commit. Spawn BY AGENT TYPE.
+   stage the GATE is the gate the daemon starts when your last worker returns;
+   an integration-verify stage's gate starts with the session. Either way the
+   orchestrator reads the result, owns fixes and the commit. Spawn BY AGENT TYPE.
 4. FAILURE MOVES THE WORK UP ONE TIER. A failure misses clear acceptance:
    a failing test, a correctness finding. A vague brief, or a worker that
    stopped on an open decision, is an orchestrator failure: complete the
@@ -102,11 +106,16 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. Native workers write
-   first implementations only: a failing test, failed criterion or finding in
-   code codex or agy wrote starts at sonnet and never returns to that lane.
-   Codex terra then sol, or agy helium then neon, then Claude at the tier the
-   piece needs applies only to a job that returned no usable work. Never skip a tier or rerun one on the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. A native unit whose
+   own attempt fails its checks, or that returned no usable work, is started
+   again one rung up on its own provider (Codex luna, terra, sol, astra; agy
+   helium, neon, carbon) with its partial work, its report and the failing
+   output; a unit leaves its provider only when the provider has no room
+   (ceiling, throttle, quota), and one that fails at the top rung of its ladder
+   is an exception for the main agent and enters no other provider. A failing
+   test, failed criterion or review finding in code a native worker wrote, found
+   after its unit returned, starts at sonnet and never returns to that lane.
+   Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
@@ -221,4 +230,17 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("Filing ends the ", "session"),
     concat!("ends this session ", "by design"),
     concat!("ends the stage session ", "by design"),
+    // Retired by tail-and-shape doctrine (decisions E1-E7).
+    concat!("as FEW ", "subagents"),
+    concat!("AS FEW ", "SUBAGENTS AS POSSIBLE"),
+    concat!("STAGES ARE ", "EXPENSIVE"),
+    concat!("Never run a ", "second full"),
+    concat!("run `loom check` ", "once beside"),
+    concat!("Ending your turn ", "gets you replaced"),
+    concat!("A session that ends its turn ", "instead is replaced"),
+    concat!("gpt-6.3-astra or ", "gpt-6-luna only"),
+    concat!("Group small tasks ", "into one member"),
+    concat!("Native workers write ", "first implementations only"),
+    concat!("before the first review ", "and the one"),
+    concat!("runs again only ", "what a change can affect"),
 ];

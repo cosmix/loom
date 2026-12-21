@@ -1,6 +1,6 @@
-//! Native workers (codex and agy) write first implementations only. Once a review round covering the
-//! whole change is recorded, a start would be a fix, and fixes for code a native worker wrote go to a
-//! Claude worker.
+//! A native unit (codex or agy) whose own attempt fails moves up its provider's ladder. Once a review
+//! round covering the whole change is recorded, a start would be a fix of returned work, and fixes for
+//! code a native worker wrote go to a Claude worker, so the start is refused here.
 
 use anyhow::{Context, Result};
 

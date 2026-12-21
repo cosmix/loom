@@ -48,16 +48,11 @@ sweeps the codebase itself: it reads the cheaper tiers' conclusions with `file:l
 
 The commit is legitimate only once all three hold: (1) every subagent, coordinator, team, and
 Workflow returned and was absorbed (an abandoned one counts only if you recorded
-why); (2) the gate ran on the complete tree (in a standard stage, your single
-`loom check <stage-id>`, beside the final review); (3) the mini
-adversarial code review returned, every finding and failed criterion is fixed, the failed criteria
-are re-checked with `loom check <stage-id> --criterion <n>`, the re-review is clean. `loom stage complete` verifies every criterion itself and runs again only what a change can affect, so no `loom check` runs between the last review round and it, except `loom check <stage-id> --static` after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. Loom bounds the loops: the eighth counted failed completion run (a failed `loom check` run counts only when its failure repeats the previous failed run's) and the fourth full-change review round that leaves a finding open park the stage for an operator; scoped review rounds are not counted, `loom stage review status <stage-id>` prints the review budget, and a `Run limit:` notice names the count on the seventh and eighth. A handoff never
+why); (2) the gate passed on the complete tree (in a standard stage the daemon runs it when your last worker returns, and `loom check <stage-id>` reads it); (3) the mini
+adversarial code review returned, every finding and failed criterion is fixed, the re-review is clean. `loom stage complete` verifies every criterion itself from the recorded results: a check that passed is held, a check that failed or has no result runs again, and the completion checks run on the committed tree. `loom check <stage-id> --static` runs after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. Loom bounds the loops: the eighth counted failed completion run (a failed `loom check` run counts only when its failure repeats the previous failed run's) and the fourth full-change review round that leaves a finding open park the stage for an operator; scoped review rounds are not counted, `loom stage review status <stage-id>` prints the review budget, and a `Run limit:` notice names the count on the seventh and eighth. A handoff never
 justifies committing unverified work; record uncommitted files in it.
 
-Never run `loom check` while a worker is out (the reviewer is the exception, for the single full
-check): a check on a tree still being edited is void. Never run a second full one. A standard
-stage's `loom check` refuses both (exit 3; `--static` is exempt); `--force` overrides it when the named worker has in
-fact returned or the rounds are left from an earlier attempt.
+The gate runs itself. When your last worker returns, the daemon starts the stage's gate. After a fix, only the checks that failed run again (failed tests by name where the runner names them), and a check that passed is not run again in this stage attempt. `loom check <stage-id>` returns the gate's current result and runs nothing on an unchanged tree; `loom check <stage-id> --rerun` runs every check. A failed report prints the failing output and the recorded causes that match it: read both before you brief a fix. Never run a check while a worker is out.
 
 Commit with `git add <specific-files>` then `loom stage commit <stage-id> -m "type(scope):
 description"`, and wait for it with `loom request status <id> --wait 90`; never run `git commit`.
@@ -161,11 +156,15 @@ After each wave of workers returns, the main agent compiles the tree once before
    (file:line, root cause, the change to make, signatures, patterns to match,
    acceptance) and spawn. The diagnosis being yours does not make a large
    change yours.
-3. EVERYTHING BEYOND POINT 1 IS DELEGATED, to as FEW subagents as the work
-   allows, at the CHEAPEST tier that can do the piece. Size each assignment so
-   the subagent typically finishes under about 400,000 tokens, and never split
-   below what that needs: every extra spawn pays the boot cost again. Pick PER
-   SUBAGENT by what that piece needs, never once for the whole stage, and
+3. EVERYTHING BEYOND POINT 1 IS DELEGATED, one worker per independent piece,
+   at the CHEAPEST tier that can do the piece. Pieces that can run at the same
+   time each get a worker; two pieces share a worker only when they must run
+   in order, edit one file, or one is the mechanical companion of the other.
+   A spawn costs about 28,000 tokens of boot and a brief: small beside a
+   stage, and never the reason to make one worker do two independent pieces in
+   turn. Split a worker expected to run past about 30 minutes; keep each under
+   about 400,000 tokens. Pick PER SUBAGENT by what that piece needs, never once
+   for the whole stage, and
    default downward. HAIKU (loom-software-developer, effort high; pass
    `effort: medium` for mechanical edits): the default for a piece whose brief
    settles every decision — files, visibility, exact change, check command.
@@ -187,11 +186,12 @@ After each wave of workers returns, the main agent compiles the tree once before
    planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
    boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6.3-astra or gpt-6-luna only when the user or the plan
-   asks. AGY (effort high) takes the same pieces under the same rules when
+   failed once; gpt-6-luna for mechanical work only (scaffolding, very small and
+   easy unit tests, boilerplate, minor UI layout fixes); gpt-6.3-astra when the
+   lower GPT tiers fail the piece, or when the user or the plan asks. AGY (effort high) takes the same pieces under the same rules when
    the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
-   at effort medium where it runs sol, gemini-4-carbon only on request.
-   Otherwise terra-, sol-, helium- and neon-tier work goes to sonnet, and
+   at effort medium where it runs sol, gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks.
+   Otherwise terra-, luna-, sol-, helium- and neon-tier work goes to sonnet, and
    boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
@@ -214,10 +214,9 @@ After each wave of workers returns, the main agent compiles the tree once before
    pieces whose interfaces are already pinned (workers directly) or reading
    alone (`Explore`). FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
-   stage the GATE is the orchestrator's single `loom check` (a fix round
-   re-checks with `--criterion <n>`); an integration-verify stage runs the
-   gate its own signal names. Either way the orchestrator owns fixes and the
-   commit. Spawn BY AGENT TYPE.
+   stage the GATE is the gate the daemon starts when your last worker returns;
+   an integration-verify stage's gate starts with the session. Either way the
+   orchestrator reads the result, owns fixes and the commit. Spawn BY AGENT TYPE.
 4. FAILURE MOVES THE WORK UP ONE TIER. A failure misses clear acceptance:
    a failing test, a correctness finding. A vague brief, or a worker that
    stopped on an open decision, is an orchestrator failure: complete the
@@ -225,11 +224,16 @@ After each wave of workers returns, the main agent compiles the tree once before
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. Native workers write
-   first implementations only: a failing test, failed criterion or finding in
-   code codex or agy wrote starts at sonnet and never returns to that lane.
-   Codex terra then sol, or agy helium then neon, then Claude at the tier the
-   piece needs applies only to a job that returned no usable work. Never skip a tier or rerun one on the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. A native unit whose
+   own attempt fails its checks, or that returned no usable work, is started
+   again one rung up on its own provider (Codex luna, terra, sol, astra; agy
+   helium, neon, carbon) with its partial work, its report and the failing
+   output; a unit leaves its provider only when the provider has no room
+   (ceiling, throttle, quota), and one that fails at the top rung of its ladder
+   is an exception for the main agent and enters no other provider. A failing
+   test, failed criterion or review finding in code a native worker wrote, found
+   after its unit returned, starts at sonnet and never returns to that lane.
+   Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
@@ -254,20 +258,19 @@ sandbox): run `loom check <stage-id> --contracts` once they compile; a plain `lo
 <stage-id>` runs them after the goal-backward checks. A wrong contract is disputed; a frozen file
 changes only by replacement: copy it to `$LOOM_SCRATCH_DIR`, edit the copy, format-check it,
 trial it with `loom check <stage-id> --contracts --replacement <frozen-file>=<path>`, then file
-ONE `loom stage dispute-contract <stage-id> --contract <id>... --replacement <frozen-file>=<path>
---reason "..."` for all affected contracts (refused without a passing trial of those bytes at
+ONE `loom stage dispute-contract <stage-id> --replacement <frozen-file>=<path> --reason "..."` (repeat `--replacement` per file; loom names the contracts of each replaced file) (refused without a passing trial of those bytes at
 HEAD). An accept writes it to the worktree.
 
 **The review loop** (standard and integration-verify stages):
 
-0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE once every worker that writes a logic-risk file has returned (others may still be out), before the first review and the one `loom check`. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the first reviewer brief that covers those files.
-1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints; the guard refuses a mismatch.
+0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE when the last writing worker returns, in the same message as the first review round; the reviewers do not wait for its report. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the fix worker's brief with the round's findings and into the follow-up reviewer's brief; the first-round reviewers never receive it.
+1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. In the first round, spawn the reviewers in the same message as the logic probe.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
    `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
    paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
-   and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate or ends the one-check window; the final round is unscoped.
+   and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate; the final round is unscoped.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), tree match and changed files. Review changed files and findings; list each open id under `resolved` or `unresolved`.
@@ -275,11 +278,11 @@ HEAD). An accept writes it to the worktree.
 3. Findings block completion; a `minor` one becomes a `[minor]` suggestion. Suggestions never block.
    Fix and re-review or dispute each finding. `resolved` later, or a judge's `dismiss` or `defer`,
    closes it; `uphold` does not.
-4. File every dispute you have, each kind with its own command; a round's findings in one:
+4. File every dispute you have, each kind with its own command, one after another; a round's findings in one:
    `loom stage dispute-findings <stage-id> --finding <id> ... --reason "..."`.
-   Then run `loom stage verdict <stage-id> --wait 540` in the foreground, with a shell-call timeout above the wait, again while it prints `pending`, and follow what it prints. A session that ends its turn instead is replaced; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means `NeedsHumanReview`; each dispute command prints what is left.
+   Then run `loom stage verdict <stage-id> --wait 540` once, in the foreground, with a shell-call timeout above the wait. It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`. A verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means `NeedsHumanReview`; each dispute command prints what is left.
 
-**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` verifies every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
+**Review order (plan v2):** the gate runs itself and the review runs beside it. One fix worker handles all findings and failed criteria; when it returns, the daemon starts the gate again and only the checks that failed run. Read `loom check <stage-id>` and run `loom check <stage-id> --static` after each fix round and before the commit, then one re-review on the follow-up model, then complete. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
 
 **Test integrity** (standard, integration-verify). Completion compares test files to base.
 Fewer declarations or assertions in a language, assertion statements lost or changed in a test file

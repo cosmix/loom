@@ -3,9 +3,10 @@
 Implementation lanes licensed for this stage: claude, codex.
 This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -
 list order means nothing. Codex takes straightforward, well-specified pieces when its
-quota has room (terra: implementation, integration tests, boilerplate, scaffolding, simple
-unit tests; sol: a substantial well-specified unit or a terra unit that failed once; luna and astra:
-only when the user or plan asks); Claude takes the rest.
+quota has room (luna: mechanical work only: scaffolding, very small and easy unit tests,
+boilerplate, minor UI layout fixes; terra: implementation, integration tests and the other
+unit tests; sol: a substantial well-specified unit or a terra unit that failed once;
+astra: a unit the lower tiers failed, or when the user or plan asks); Claude takes the rest.
 Codex for one file set and loom-software-engineer (sonnet) for another in one stage is
 the intended shape, not a contradiction.
 Codex may take a bounded exploratory piece: one that explores an unfamiliar path inside the
@@ -27,8 +28,8 @@ and verification never moves to codex - see below.
   in the command, one per tier:
   `--model gpt-6.1-terra` for implementation, integration tests, boilerplate, scaffolding and simple unit tests;
   `--model gpt-6.2-sol` for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once;
-  `--model gpt-6-luna` only when the user or plan asks;
-  `--model gpt-6.3-astra` only when the user or plan asks.
+  `--model gpt-6-luna` for mechanical work only;
+  `--model gpt-6.3-astra` after a lower tier failed or when the user or plan asks.
 - The start command only writes a relay ticket and exits 0; its last output line names the request id.
   Read the verdict in a SEPARATE Bash call: `loom request status <id> --wait 90`. It prints
   `native worker <unit-id> admitted as <invocation id>` (keep that invocation id: message and cancel
@@ -42,8 +43,8 @@ and verification never moves to codex - see below.
   and cancels it, naming the predecessor, when one failed, timed out or was cancelled. A queued job holds
   none of the 6 slots (a stage holds at most 32 queued) and has no stall clock, so one watch with a
   `--worker codex:<unit-id>` per job covers the chain. Order work in a chain, never in a wave.
-- CODEX WRITES FIRST IMPLEMENTATIONS ONLY: once the stage has a full (unscoped) review round,
-  `loom subagents start --provider codex` is refused (exit 3). Fixes go to a Claude worker.
+- CODEX TAKES NO FIXES: once the stage has a full (unscoped) review round,
+  `loom subagents start --provider codex` is refused (exit 3). Fixes of returned work go to a Claude worker.
 - WAIT with ONE background `loom subagents watch --worker codex:<unit-id> --timeout 3600` for the WHOLE
   wave: start every unit first, then pass one `--worker codex:<unit-id>` per admitted unit (and one
   `--worker claude:<agent-id>` per Claude subagent in the wave) through the Bash tool's
@@ -108,19 +109,21 @@ and verification never moves to codex - see below.
   `loom stage reset`, `loom stage retry` (even with `--force`), `loom stage skip`, `loom stage commit`,
   `loom check` and `loom stage complete` are refused, naming the worker: cancel it and wait for its
   terminal record first.
-- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and
-simple unit tests; sol takes substantial units and failed terra units;
-luna and astra only on request.
-Codex writes first implementations only: a failing test, failed criterion or review finding in
-code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never
-back to codex.
+- WHAT CODEX IS FOR: luna takes mechanical work only (scaffolding, very small and easy unit
+tests, boilerplate, minor UI layout fixes); terra takes implementation, integration tests and
+the other unit tests; sol takes substantial units and failed terra units; astra takes a unit
+the lower tiers failed, or is chosen on request.
+A unit whose own attempt fails its checks goes one rung up on its own provider (luna, terra,
+sol, astra) with its partial work, its report and the failing output. A failing test, failed
+criterion or review finding in code codex wrote, found after its unit returned, goes to a
+Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex.
 Codex takes these pieces when the stage licenses it, it is available and quota has room. Not
 opus work (architecture across modules, new algorithms, concurrency, security-sensitive
 code), fable work (visual/UI design, hard algorithmic design), or loom-advisor's
 role after an opus failure - route by what the task needs, not by what the stage lists.
 - VERIFICATION NEVER GOES TO CODEX: codex subagents implement and report, never verify,
-commit, or run `loom stage complete`. The gate is the orchestrator's
-single `loom check` (integration-verify keeps its own gate); YOU own the six-dimension review
+commit, or run `loom stage complete`. The gate is the stage's gate, which the daemon starts
+when the last worker returns (integration-verify keeps its own gate); YOU own the six-dimension review
 and commit at the end of the stage through `loom stage commit` - never take a codex
 agent's word its own work is correct, and never have codex review its own output.
 

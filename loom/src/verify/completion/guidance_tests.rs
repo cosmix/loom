@@ -14,6 +14,7 @@ fn failure_guidance_names_every_route() {
         "--criterion-index <n> flag",
         "never blocked",
         "loom stage verdict s1 --wait 540",
+        "reports a refused filing with the command to rerun",
     ] {
         assert!(text.contains(route), "missing `{route}` in:\n{text}");
     }

@@ -70,9 +70,9 @@ pub(super) fn append_subagent_ceiling_block(content: &mut String) {
     content.push_str("- A turn that ends with zero files written, on a task that asked for files, counts as a FAILED unit of work even if the report reads well. If genuinely blocked, name the real blocker - the hook line above is the only thing that counts as a context blocker.\n\n");
 }
 
-/// Where a standard stage's gate runs, stated as the opening line of its
+/// How the daemon runs a standard stage's gate, stated at the start of its
 /// completion rules.
-const ORCHESTRATOR_GATE: &str = "**The gate is `loom check`**: once every worker returned, format and run `loom check <stage-id>` ONCE, beside the final review and steps outside acceptance. After the fix worker returns, run `loom check <stage-id> --criterion <n> ...` for failed criteria and `--static`, lint and format. Never check while a worker is out (the reviewer excepted) or run a second full check. The full suite runs only through `loom check`, never a bare runner.\n\n";
+const ORCHESTRATOR_GATE: &str = "The gate runs itself. When your last worker returns, the daemon starts the stage's gate. After a fix, only the checks that failed run again (failed tests by name where the runner names them), and a check that passed is not run again in this stage attempt. `loom check <stage-id>` returns the gate's current result and runs nothing on an unchanged tree; `loom check <stage-id> --rerun` runs every check. A failed report prints the failing output and the recorded causes that match it: read both before you brief a fix. Never run a check while a worker is out. The full suite runs only through `loom check`, never a bare runner.\n\n";
 
 /// Open a STANDARD stage's `**Completion:**` list with `ORCHESTRATOR_GATE`. The
 /// integration-verify prefix opens its list without it: that stage keeps its
@@ -112,7 +112,7 @@ pub(crate) fn append_adversarial_review(content: &mut String) {
 /// its own parallel subagent. `loom-code-reviewer` is READ-ONLY, so its
 /// findings go to an engineer to fix.
 pub(super) fn append_review_dimension_details(content: &mut String) {
-    content.push_str("**Review Dimension Details** — spawn these as PARALLEL subagents; `loom-code-reviewer` is READ-ONLY, so hand its findings to an engineer to fix:\n\n");
+    content.push_str("**Review Dimension Details** — spawn these as PARALLEL subagents, in the same message as the logic probe when the plan has one (they do not wait for its report); `loom-code-reviewer` is READ-ONLY, so hand its findings to an engineer to fix:\n\n");
     content.push_str(&format!("1. **Security** — invoke {}: OWASP Top 10, hardcoded secrets, dependency CVEs, boundary sanitization, error-message leakage.\n", crate::skills::skill_invocation("loom-security-audit")));
     content.push_str("2. **Architecture** — module coupling, swallowed errors, over/under-abstraction, naming consistency, dead code and unreachable paths.\n");
     content.push_str("3. **Build/test/sandbox** — spawn this one as `loom-software-engineer`, since `loom-code-reviewer` has no Bash. It runs `loom check integration-verify --criterion <n>` for the criteria it needs (a full run belongs to the orchestrator and is refused from a subagent; never a bare test runner in the shell) and inspects the summaries and log pointers, including ALL stderr and warnings even when tests pass; any \"blocked\", \"denied\", \"connection refused\" or \"failed to download\" is a BLOCKER, not a workaround. Exit code 0 does NOT mean success.\n");

@@ -13,8 +13,8 @@ pub(crate) fn failure_guidance(stage_id: &str) -> String {
         format!("  Fix the issues and run 'loom stage complete {stage_id}' again\n"),
         format!(
             "  A check no correct implementation could pass gets a dispute, never a weakened fix. \
-             Commit first, file each dispute, then run `loom stage verdict {stage_id} --wait 540` \
-             in the foreground (shell-call timeout above 540 s) and continue with what it prints:"
+             Commit first, then file each dispute, one after another, then run `loom stage verdict {stage_id} --wait 540` once, in the foreground (shell-call timeout above 540 s). \
+             It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`. The dispute commands:"
         ),
         format!("{dispute} --criterion-index <n> --reason \"<why>\"  ([criterion n])"),
         format!("{dispute} --field wiring --criterion-index <n> --reason \"<why>\"  ([wiring n])"),

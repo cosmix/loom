@@ -10,10 +10,10 @@ convergence, verification, review and planning. No lane is first or default: jud
 nature and by quota, and license accordingly; the stage's orchestrator picks the lane per piece at
 spawn time. Agy is a third lane that follows every Codex rule below; `agy-implementers.md` holds only what differs.
 
-- **Codex lane:** one codex unit per job, running gpt-6.1-terra (implementation, integration
+- **Codex lane:** one codex unit per job, running gpt-6-luna for mechanical work only (scaffolding, very small and easy unit tests, boilerplate, minor UI layout fixes), gpt-6.1-terra (implementation, integration
   tests, boilerplate, scaffolding, simple unit tests), gpt-6.2-sol (a substantial well-specified unit
-  (about 4 to 6 file-sized changes) or a terra unit that failed once), or `gpt-6.3-astra` or
-  `gpt-6-luna` only when the user or the plan explicitly asks for it. Run at effort high
+  (about 4 to 6 file-sized changes) or a terra unit that failed once), or `gpt-6.3-astra` when the
+  lower tiers fail the piece or the user or the plan asks for it. Run at effort high
   (`medium` for a terra unit of boilerplate or wiring, `xhigh` only for a unit the plan marks as
   algorithmically hard). Use `codex` as the implementer in the plan. The stage signal carries the
   launch commands.
@@ -25,14 +25,14 @@ spawn time. Agy is a third lane that follows every Codex rule below; `agy-implem
 | Concern | Codex lane | Claude lane |
 | --- | --- | --- |
 | Claude-side cost | A few orchestrator calls per job. The implementation tokens run on Codex | Every spawn pays the same boot, and every implementation token bills at the tier's rate, rising from haiku through sonnet and opus to fable |
-| Work per spawn | One concern covering code, consumers and tests in dependency order. Keep peak context at most about 250,000 tokens and finish within the 1500 s deadline | About 400,000 tokens is a ceiling; measured sonnet workers peak at a median of 86,000. Bundle short tasks by the cost rule in stage-sizing.md |
+| Work per spawn | One concern covering code, consumers and tests in dependency order. Keep peak context at most about 250,000 tokens and finish within the 1500 s deadline | About 400,000 tokens is a ceiling; measured sonnet workers peak at a median of 86,000. Put independent pieces in separate workers (`SKILL.md` Section 4) |
 | Parallelism | Up to 6 units at once over disjoint files (the doctrine cap), started only by the stage's main agent. Unreachable from an ultracode Workflow | Foreground parallel `Agent` calls in one message, or background spawns waited on by one `loom subagents watch`; ultracode Workflow fan-out over tens of agents |
 | Context | A shell plus the navigation kit (`loom map --find-all`, `--outline`, `--impact`, `loom knowledge context`), each sub-second, so briefs name anchors. In a worktree the kit answers from the BASE layer and misses earlier units' edits. Doctrine comes from AGENTS.md and the worker prompt | Read, Grep, and Glob on the live tree, CLAUDE.md, the subagent preamble, and loom skills through the Skill tool; fits exploring an unread seam |
 | Checks it can run | At most a compile check. The orchestrator runs the unit's tests after it returns | The tests for the code it wrote and its module, fixture-backed tests included, never the whole suite |
 | Guardrails | The worker boundary keeps `.git`, `.loom` and `.claude` read-only. The orchestrator checks `git status --short` after each unit for edits outside its brief | Loom's hooks guard every Bash call |
-| Escalation | Terra, then sol, then Claude at the tier the piece needs. A timed-out unit is re-split, never restarted as is; work that cannot fit the job limits, or needs architectural judgment, moves to Claude | Haiku, sonnet, opus at medium, opus at high, then `loom-advisor` (fable) after the opus failure at high |
+| Escalation | A failed unit goes one rung up on its own provider: luna, terra, sol, astra; then Claude at the tier the piece needs. A timed-out unit is re-split, never restarted as is; work that cannot fit the job limits, or needs architectural judgment, moves to Claude | Haiku, sonnet, opus at medium, opus at high, then `loom-advisor` (fable) after the opus failure at high |
 | Heartbeat | `loom subagents watch` tracks provider progress | SubagentStop refreshes the parent's heartbeat |
-| Availability | Requires the Codex CLI and a host that passes the worker boundary probes. If unavailable, the signal reroutes terra- and sol-tier work to sonnet, and boilerplate and simple unit tests to haiku | Always available |
+| Availability | Requires the Codex CLI and a host that passes the worker boundary probes. If unavailable, the signal reroutes terra-, luna- and sol-tier work to sonnet, and boilerplate and simple unit tests to haiku | Always available |
 
 Sources: BLOCK-A (subagent preamble), orchestration Rule 7, and knowledge
 `architecture/codex-concurrency.md`, `architecture/orchestrator-loop.md` (unit deadline, unit verification
@@ -57,7 +57,7 @@ usually pass, and they make up a large share of implementation work.
 
 **Claude** when any of these holds:
 
-- the work is a fix: a failing test, failed criterion or review finding in code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex; the ladder's codex step applies only to a job that returned no usable work;
+- the work is a fix: A unit whose own attempt fails its checks goes one rung up on its own provider (luna, terra, sol, astra) with its partial work, its report and the failing output. A failing test, failed criterion or review finding in code codex wrote, found after its unit returned, goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex;
 - the change needs open-ended exploration across modules, or the design is unsettled (a bounded
   exploratory piece inside the files a unit owns, using the navigation kit, stays with codex);
 - the piece converges only by running fixture-backed tests, which a codex unit cannot run;
@@ -103,16 +103,16 @@ After the stage list is settled and before writing stage YAML:
    ```
 
 Listing codex is safe even if the executing machine might lack it: `loom run` warns at startup and
-the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate and simple unit tests to haiku, so the plan needs no fallback wiring.
+the stage signal reroutes terra-, luna- and sol-tier work to sonnet, and boilerplate and simple unit tests to haiku, so the plan needs no fallback wiring.
 
 ## Writing codex stages
 
 1. In each codex stage's description, name the implementer and the fan-out explicitly, e.g. "Start N
-   codex units, each with the tier-appropriate model — `gpt-6.1-terra` (implementation, integration
+   codex units, each with the tier-appropriate model — `gpt-6-luna` (mechanical pieces), `gpt-6.1-terra` (implementation, integration
    tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified
-   unit or a terra unit that failed once) or, only on explicit request, `gpt-6.3-astra` or
-   `gpt-6-luna`. Give each unit a DISJOINT file set. Use effort high by default and medium for
-   terra boilerplate or wiring. Run `loom check` for the gate, then commit yourself." In a wave
+   unit or a terra unit that failed once) or `gpt-6.3-astra` after a lower tier failed or on explicit request.
+   Give each unit a DISJOINT file set. Use effort high by default and medium for
+   terra boilerplate or wiring. The daemon starts the gate when the last worker returns; read `loom check <stage-id>`, then commit yourself." In a wave
    or ownership table the implementer column says `codex`. Leave launch
    commands to the stage signal. When a stage mixes lanes, say which work goes to which lane, and put
    EVERY unit — both lanes — in ONE file-ownership table. File exclusivity is enforced across lanes:
@@ -141,8 +141,8 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
    the done condition and proof command, and traps. A stage's declared skills are for Claude
    workers: quote applicable rules in the Codex brief.
 
-   **⚠️ CODEX UNITS NAME ANCHORS, NOT EXHAUSTIVE DETAIL.** A codex subagent is `gpt-6.1-terra`,
-   `gpt-6.2-sol` or, on request, `gpt-6.3-astra` or `gpt-6-luna` with a shell, and no Read tool — but it is not blind: loom
+   **⚠️ CODEX UNITS NAME ANCHORS, NOT EXHAUSTIVE DETAIL.** A codex subagent is `gpt-6-luna`,
+   `gpt-6.1-terra`, `gpt-6.2-sol` or `gpt-6.3-astra` with a shell, and no Read tool — but it is not blind: loom
    hands every codex prompt the source-graph navigation kit (`loom map --find-all`, `--outline`,
    `--impact`, `loom knowledge context --query`), each answering in under a second. It looks up a
    signature, a call site, or a surrounding pattern itself, so the plan does not paste them. In a
@@ -189,7 +189,7 @@ The stage's main agent starts each unit with `loom subagents start --provider co
 □ Codex availability checked; if available, ONE AskUserQuestion confirmed a per-stage lane recommendation with a one-line reason each, and every `implementers:` list matches the answer; if unavailable, the user was told and no stage lists codex
 □ Lanes follow the per-stage rule: straightforward, well-specified concerns (code, consumers and tests together, pinned interfaces, mechanical acceptance) license codex; a bounded exploratory piece inside the owned files, using the navigation kit, licenses codex; open-ended exploration across modules, fixture-backed test convergence, UI design, and debugging license Claude; codex never on bookend stages; every list is a non-empty YAML sequence with no repeated lane
 □ Every codex job is one concern, possibly several files, sized by measured model rates for at most about 250,000 tokens of peak context and well inside 1500000 ms; an xhigh unit (only one the plan marks as algorithmically hard) budgets twice the high-effort time. Its brief names files owned/read, entry symbols, done condition, proof command and traps; two jobs never write one file
-□ Every codex unit names an absolute brief path inside the stage worktree, at most 256 KiB; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or, only on explicit request, `gpt-6.3-astra` or `gpt-6-luna` — effort high by default, medium for terra boilerplate or wiring, xhigh only for a unit the plan marks as algorithmically hard; an overrun of the 1500000 ms deadline is re-split against its partial tree
+□ Every codex unit names an absolute brief path inside the stage worktree, at most 256 KiB; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6-luna` (mechanical pieces), `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or `gpt-6.3-astra` after a lower tier failed or on explicit request — effort high by default, medium for terra boilerplate or wiring, xhigh only for a unit the plan marks as algorithmically hard; an overrun of the 1500000 ms deadline is re-split against its partial tree
 □ The plan names `codex` as the implementer and leaves launch commands to the stage signal
 □ No wave exists only to respect the cap of 6; order work inside a job first, then use waves only for dependencies on another job's result on disk
 □ Every unit id matches `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (no dot); no codex unit sits under a coordinator, because only the stage's main agent can start one; at most 6 units run at once

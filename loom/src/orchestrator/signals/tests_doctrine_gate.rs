@@ -1,6 +1,5 @@
-//! A standard stage's gate is the orchestrator's single `loom check`; no
-//! guidance surface sends it to a verifier subagent, and the surfaces that
-//! describe the flow agree on `loom check` and `--criterion`.
+//! The daemon starts a standard stage's gate. The stable prefix and skill
+//! describe how to read its result and how completion verifies every criterion.
 
 use std::path::Path;
 
@@ -38,7 +37,7 @@ fn no_gate_surface_names_the_retired_agent() {
     ] {
         assert!(
             !text.contains(RETIRED_AGENT),
-            "{label} still names {RETIRED_AGENT}; the gate is the orchestrator's `loom check`"
+            "{label} still assigns the daemon's gate to {RETIRED_AGENT}"
         );
     }
 }
@@ -50,22 +49,27 @@ fn gate_block_and_orchestration_skill_state_the_check_flow() {
         ("standard stable prefix gate block", prefix.as_str()),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
     ] {
-        for needle in ["loom check", "--criterion"] {
+        for needle in ["loom check", "The gate runs itself"] {
             assert!(text.contains(needle), "{label} lost `{needle}`");
         }
     }
 }
 
-/// Completion verifies every criterion itself, so the standard signal and the
-/// orchestration skill both forbid a `loom check` after the last review round.
+/// The standard signal and the orchestration skill both say that completion
+/// verifies every criterion itself.
 #[test]
-fn signal_and_skill_forbid_a_check_before_completion() {
-    let sentence = "no `loom check` runs between the last review round and it";
+fn signal_and_skill_state_that_completion_verifies_every_criterion() {
+    let sentence = "verifies every criterion itself";
+    let retired = concat!("no `loom check` ", "runs between");
     for (label, text) in [
         ("standard stable prefix", generate_stable_prefix().as_str()),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
     ] {
         assert!(text.contains(sentence), "{label} lost `{sentence}`");
+        assert!(
+            !text.contains(retired),
+            "{label} still forbids a check before completion"
+        );
     }
 }
 

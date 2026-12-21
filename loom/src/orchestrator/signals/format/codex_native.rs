@@ -37,8 +37,8 @@ fn push_model_lines(content: &mut String) {
         concat!(
             "  `--model {TERRA}` for implementation, integration tests, boilerplate, scaffolding and simple unit tests;\n",
             "  `--model {SOL}` for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once;\n",
-            "  `--model {LUNA}` only when the user or plan asks;\n",
-            "  `--model {ASTRA}` only when the user or plan asks.\n",
+            "  `--model {LUNA}` for mechanical work only;\n",
+            "  `--model {ASTRA}` after a lower tier failed or when the user or plan asks.\n",
         ),
         TERRA = CODEX_IMPLEMENTER_MODEL_TERRA,
         SOL = CODEX_IMPLEMENTER_MODEL_SOL,
@@ -80,12 +80,14 @@ fn push_kit_and_blast(content: &mut String) {
 /// Push the head of the lane-scope bullet.
 fn push_scope_head(content: &mut String) {
     content.push_str(
-        "- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and\n\
-         simple unit tests; sol takes substantial units and failed terra units;\n\
-         luna and astra only on request.\n\
-         Codex writes first implementations only: a failing test, failed criterion or review finding in\n\
-         code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never\n\
-         back to codex.\n",
+        "- WHAT CODEX IS FOR: luna takes mechanical work only (scaffolding, very small and easy unit\n\
+         tests, boilerplate, minor UI layout fixes); terra takes implementation, integration tests and\n\
+         the other unit tests; sol takes substantial units and failed terra units; astra takes a unit\n\
+         the lower tiers failed, or is chosen on request.\n\
+         A unit whose own attempt fails its checks goes one rung up on its own provider (luna, terra,\n\
+         sol, astra) with its partial work, its report and the failing output. A failing test, failed\n\
+         criterion or review finding in code codex wrote, found after its unit returned, goes to a\n\
+         Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex.\n",
     );
 }
 
