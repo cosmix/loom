@@ -20,8 +20,10 @@ static LIBTEST_FAILED: LazyLock<Regex> = LazyLock::new(|| {
 static NEXTEST_FAILED: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^\s*(?:FAIL|SIGSEGV|SIGABRT|TIMEOUT) \[\s*[\d.]+s\] (.+?)\s*$"));
 static GO_FAILED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^\s*--- FAIL: (\S+) \("));
+/// A node id holds spaces only inside its `[...]` parameter, where ` - ` is
+/// part of the id too.
 static PYTEST_FAILED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)^(?:FAILED|ERROR) (\S+?)(?: - .*)?\s*$"));
+    LazyLock::new(|| pattern(r"(?m)^(?:FAILED|ERROR) ([^\s\[]+(?:\[.*?\])?)(?: - .*)?\s*$"));
 static VITEST_FAILED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^ FAIL  (.+ > .+?)\s*$"));
 static JEST_FAILED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^  ● (.+?)\s*$"));
 

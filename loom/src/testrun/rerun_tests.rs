@@ -370,6 +370,39 @@ fn a_run_that_stops_at_the_first_failure_is_not_narrowed() {
 }
 
 #[test]
+fn an_early_stop_is_read_in_short_and_in_environment_words() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let cwd = temp.path();
+    for (command, name) in [
+        ("jest -b", "a"),
+        ("go test -v -test.failfast", "TestX"),
+        ("GOFLAGS=-failfast go test -v ./...", "TestX"),
+        ("GOFLAGS='-mod=mod -failfast' go test -v ./...", "TestX"),
+        ("PYTEST_ADDOPTS=--maxfail=1 pytest", "a.py::t"),
+        (
+            "GOFLAGS='-failfast -buildvcs=false' go test -v ./...",
+            "TestX",
+        ),
+    ] {
+        let sole = sole_runner_invocation(command, cwd).unwrap();
+        assert!(
+            narrowed_command(&sole, cwd, &[name.to_string()]).is_none(),
+            "{command}"
+        );
+    }
+    for (command, name) in [
+        ("go test -v -failfast=false", "TestX"),
+        ("pytest -b", "a.py::t"),
+    ] {
+        let sole = sole_runner_invocation(command, cwd).unwrap();
+        assert!(
+            narrowed_command(&sole, cwd, &[name.to_string()]).is_some(),
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn nextest_is_narrowed_only_when_the_run_did_not_fail_fast() {
     let temp = tempfile::TempDir::new().unwrap();
     let cwd = temp.path();

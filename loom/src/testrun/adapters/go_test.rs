@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::testrun::command::{distinct, regex_literal, shell_quote, shell_word, shell_words};
+use crate::testrun::go_events::decoded_output;
 use crate::testrun::recognize::{
     combined_output, command_args, count_matches, has_flag, pattern, positionals,
     summary_from_counts,
@@ -159,49 +160,17 @@ impl TestRunnerAdapter for GoTest {
         crate::testrun::failed::read_both(out, crate::testrun::failed::go)
     }
 
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::go_test(&self.parse(out), out, names)
+    }
+
+    fn counted_tests(&self, names: &[String]) -> usize {
+        crate::testrun::accounting::go_top_level(names)
+    }
+
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
         crate::testrun::rerun_argv::go_test(argv, failed, VALUE_FLAGS)
     }
-}
-
-/// Go JSON carries both output lines and test events; count events once,
-/// excluding subtests, rather than counting their echoed output twice.
-fn decoded_output(raw: &str) -> (String, Option<(u64, u64, u64)>) {
-    let mut text = String::new();
-    let mut counts = (0, 0, 0);
-    let mut saw_test = false;
-    for line in raw.lines() {
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
-            text.push_str(line);
-            text.push('\n');
-            continue;
-        };
-        if let Some(output) = event["Output"].as_str() {
-            text.push_str(output);
-        }
-        let Some(test) = event["Test"].as_str().filter(|test| !test.contains('/')) else {
-            continue;
-        };
-        if test.is_empty() {
-            continue;
-        }
-        match event["Action"].as_str() {
-            Some("pass") => {
-                counts.0 += 1;
-                saw_test = true;
-            }
-            Some("fail") => {
-                counts.1 += 1;
-                saw_test = true;
-            }
-            Some("skip") => {
-                counts.2 += 1;
-                saw_test = true;
-            }
-            _ => {}
-        }
-    }
-    (text, saw_test.then_some(counts))
 }
 
 #[cfg(test)]

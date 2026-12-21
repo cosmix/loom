@@ -204,6 +204,10 @@ impl TestRunnerAdapter for CargoTest {
         crate::testrun::failed::read_both(out, crate::testrun::failed::libtest)
     }
 
+    fn names_every_failure(&self, argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::cargo_test(&self.parse(out), argv, out, names.len())
+    }
+
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
         crate::testrun::rerun_argv::cargo_test(argv, failed, CARGO_VALUE_FLAGS, LIBTEST_VALUE_FLAGS)
     }

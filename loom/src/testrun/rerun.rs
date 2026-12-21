@@ -67,25 +67,33 @@ pub fn narrowed_command(sole: &SoleInvocation, cwd: &Path, failed: &[String]) ->
 
 /// Flags that end a run at the first failure: a narrowed pass of the names it
 /// reran would then stand for tests that never ran.
-const EARLY_STOP_FLAGS: [&str; 7] = [
+const EARLY_STOP_FLAGS: [&str; 9] = [
     "-x",
     "--exitfirst",
     "--maxfail",
     "-failfast",
     "--failfast",
+    "-test.failfast",
+    "--test.failfast",
     "--bail",
     "--fail-fast",
 ];
 
-/// Whether the original run may have stopped before running every test.
-/// `cargo nextest` stops at the first failure unless `--no-fail-fast` is given.
-/// Plain `cargo test` also does, but argv cannot show it and the by-name rerun
-/// of its failures is accepted; revisit when the rerun reads the original
-/// output for a skipped target.
+/// Whether argv shows the original run may have stopped before running every
+/// test, in a flag or in an assignment before the runner
+/// (`GOFLAGS=-failfast`); each flag of an assignment is read on its own. `-b`
+/// is jest's `--bail`. `cargo nextest` stops at the first failure unless
+/// `--no-fail-fast` is given. A stop that argv cannot show (plain `cargo test`
+/// stops at the first failing target) is judged where the names are recorded,
+/// by [`TestRunnerAdapter::names_every_failure`].
 fn stops_early(sole: &SoleInvocation) -> bool {
-    let flagged = sole.argv.iter().any(|word| {
-        let name = word.split('=').next().unwrap_or(word);
-        EARLY_STOP_FLAGS.contains(&name) && !word.ends_with("=false")
+    let jest = sole.adapter.name() == "jest";
+    let mut flags = sole.argv.iter().flat_map(|word| word.split_whitespace());
+    let flagged = flags.any(|flag| {
+        !flag.ends_with("=false")
+            && flag
+                .split('=')
+                .any(|part| EARLY_STOP_FLAGS.contains(&part) || (jest && part == "-b"))
     });
     flagged
         || (sole.adapter.name() == "cargo-nextest"

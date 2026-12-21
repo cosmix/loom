@@ -10,12 +10,16 @@
 
 use std::path::Path;
 
+mod accounting;
+#[cfg(test)]
+mod accounting_tests;
 mod adapters;
 pub mod command;
 mod environment;
 mod failed;
 #[cfg(test)]
 mod fixture_support;
+mod go_events;
 pub mod languages;
 mod libtest;
 mod outcome;
@@ -233,6 +237,24 @@ pub trait TestRunnerAdapter: Sync {
     /// default; the gate then shows the end of the output instead.
     fn failed_tests(&self, _out: &RunOutput<'_>) -> Option<Vec<String>> {
         None
+    }
+
+    /// Whether `names`, read by [`Self::failed_tests`], account for every
+    /// failure of the run of `argv` that `out` shows, so that running them
+    /// alone loses none. An override wants evidence in `out` that the run
+    /// reached its end and every other test passed: output it cannot read
+    /// answers `false`. Defaults to the runner's failed count equalling the
+    /// number of names with no test left unfinished; a runner that gives no
+    /// failed count never accounts for one.
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        accounting::counted(self.parse(out).failed, names.len())
+            && accounting::none_unfinished(self.unfinished_tests(out))
+    }
+
+    /// How many tests a run of `names` alone counts as executed when all of
+    /// them run. Defaults to one for each name.
+    fn counted_tests(&self, names: &[String]) -> usize {
+        names.len()
     }
 
     /// The criterion's own argv narrowed to the failed tests, keeping every
