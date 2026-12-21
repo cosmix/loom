@@ -2,6 +2,7 @@
 
 use colored::Colorize;
 
+use super::shape_print::print_shape;
 use crate::commands::graph::colors::stage_color;
 use crate::plan_check::report::{VerifyError, VerifyReport, VerifyStageLevel, VerifyWarnings};
 
@@ -14,6 +15,7 @@ pub(super) fn print_human(report: &VerifyReport, strict: bool) {
     print_errors(&report.errors);
     print_warnings(&report.warnings, &report.notes);
     print_levels(&report.levels);
+    print_shape(report.shape.as_ref());
     print_summary(report.errors.len(), report.warnings.total(), strict);
 }
 

@@ -6,6 +6,26 @@ use std::path::{Path, PathBuf};
 use super::super::types::StageDefinition;
 use crate::fs::lexical::normalize_lexically;
 
+mod tier;
+pub use tier::{check_worker_tiers, worker_tier_counts};
+
+type ClaimedPath = (String, bool);
+
+#[derive(Debug)]
+struct WorkerRow {
+    worker: String,
+    tier: Option<String>,
+    row: usize,
+    paths: Vec<ClaimedPath>,
+}
+
+struct TableHeader {
+    worker: usize,
+    files: usize,
+    tier: Option<usize>,
+    columns: usize,
+}
+
 #[derive(Debug)]
 struct WorkerClaim {
     worker: String,
@@ -31,45 +51,25 @@ pub(super) fn check_worker_table_ownership(stages: &[StageDefinition]) -> Vec<St
     warnings
 }
 
-/// Warn when a stage's worker table over-fragments the work: four or more
-/// rows that each own exactly one path is a signal the plan is spawning one
-/// subagent per file instead of grouping small tasks — every spawn pays the
-/// boot cost regardless of how little work it does.
-///
-/// Reuses [`worker_claims`] rather than re-parsing the table (one malformed
-/// row already makes the whole table claim nothing, per `table_claims`).
-pub fn check_worker_granularity(stages: &[StageDefinition]) -> Vec<String> {
-    let mut warnings = Vec::new();
-
-    for stage in stages {
-        let claims = stage
-            .description
-            .as_deref()
-            .map(worker_claims)
-            .unwrap_or_default();
-
-        let mut paths_per_row: HashMap<usize, usize> = HashMap::new();
-        for claim in &claims {
-            *paths_per_row.entry(claim.row).or_insert(0) += 1;
-        }
-        let single_path_rows = paths_per_row.values().filter(|&&count| count == 1).count();
-
-        if single_path_rows >= 4 {
-            warnings.push(format!(
-                "Stage '{}': worker table has {single_path_rows} rows that each own exactly \
-                 one path — group small tasks into one subagent: every spawn pays the boot cost",
-                stage.id
-            ));
-        }
-    }
-
-    warnings
+fn worker_claims(description: &str) -> Vec<WorkerClaim> {
+    worker_rows(description)
+        .into_iter()
+        .flat_map(|row| {
+            row.paths
+                .into_iter()
+                .map(move |(path, escapes)| WorkerClaim {
+                    worker: row.worker.clone(),
+                    path,
+                    row: row.row,
+                    escapes,
+                })
+        })
+        .collect()
 }
 
-fn worker_claims(description: &str) -> Vec<WorkerClaim> {
+fn worker_rows(description: &str) -> Vec<WorkerRow> {
     let lines: Vec<_> = description.lines().collect();
     let mut in_code_block = false;
-
     for index in 0..lines.len() {
         if lines[index].trim_start().starts_with("```") {
             in_code_block = !in_code_block;
@@ -78,35 +78,30 @@ fn worker_claims(description: &str) -> Vec<WorkerClaim> {
         if in_code_block {
             continue;
         }
-        let Some((worker_column, files_column, column_count, body_start)) =
-            worker_table_header(&lines, index)
-        else {
+        let Some((header, body_start)) = worker_table_header(&lines, index) else {
             continue;
         };
-        if let Some(claims) = table_claims(
-            &lines[body_start..],
-            worker_column,
-            files_column,
-            column_count,
-        ) {
-            return claims;
+        if let Some(rows) = table_rows(&lines[body_start..], &header) {
+            return rows;
         }
     }
-
     Vec::new()
 }
 
-fn worker_table_header(lines: &[&str], index: usize) -> Option<(usize, usize, usize, usize)> {
+fn worker_table_header(lines: &[&str], index: usize) -> Option<(TableHeader, usize)> {
     let header = markdown_row(lines[index])?;
-    let worker_column = named_column(&header, "Worker")?;
-    let files_column = named_column(&header, "Files owned")?;
+    let table = TableHeader {
+        worker: named_column(&header, "Worker")?,
+        files: named_column(&header, "Files owned")?,
+        tier: named_column(&header, "Tier"),
+        columns: header.len(),
+    };
     let body_start = lines
         .get(index + 1)
         .and_then(|line| markdown_row(line))
         .filter(|row| is_divider_row(row, header.len()))
         .map_or(index + 1, |_| index + 2);
-
-    Some((worker_column, files_column, header.len(), body_start))
+    Some((table, body_start))
 }
 
 fn named_column(cells: &[&str], name: &str) -> Option<usize> {
@@ -133,39 +128,31 @@ fn is_divider_row(cells: &[&str], column_count: usize) -> bool {
         })
 }
 
-/// Per the brief's absent-or-malformed rule, one malformed row makes the
-/// whole table claim nothing.
-fn table_claims(
-    lines: &[&str],
-    worker_column: usize,
-    files_column: usize,
-    column_count: usize,
-) -> Option<Vec<WorkerClaim>> {
-    let mut claims = Vec::new();
-
+/// One malformed body row invalidates the whole table.
+fn table_rows(lines: &[&str], header: &TableHeader) -> Option<Vec<WorkerRow>> {
+    let mut rows = Vec::new();
     for (row_index, line) in lines.iter().enumerate() {
         if !line.trim_start().starts_with('|') {
             break;
         }
-        let row = markdown_row(line)?;
-        if row.len() != column_count || is_divider_row(&row, column_count) {
+        let cells = markdown_row(line)?;
+        if cells.len() != header.columns || is_divider_row(&cells, header.columns) {
             return None;
         }
-        let worker = row[worker_column];
-        if worker.is_empty() {
+        if cells[header.worker].is_empty() {
             continue;
         }
-        claims.extend(row[files_column].split([',', ';']).filter_map(|cell| {
-            claim_path(cell).map(|(path, escapes)| WorkerClaim {
-                worker: worker.to_string(),
-                path,
-                row: row_index,
-                escapes,
-            })
-        }));
+        rows.push(WorkerRow {
+            worker: cells[header.worker].to_string(),
+            tier: header.tier.map(|column| cells[column].to_string()),
+            row: row_index,
+            paths: cells[header.files]
+                .split([',', ';'])
+                .filter_map(claim_path)
+                .collect(),
+        });
     }
-
-    Some(claims)
+    Some(rows)
 }
 
 /// A claimed path, lexically normalized; `None` for an empty cell. A path climbing out of

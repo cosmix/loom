@@ -29,6 +29,7 @@ use crate::plan::schema::{
     AcceptanceCriterion, CodeReviewConfig, ContractSpec, Implementers, ReachableCheck,
     StageDefinition, StageSandboxConfig,
 };
+use std::collections::BTreeMap;
 
 fn sample_acceptance_criteria() -> Vec<AcceptanceCriterion> {
     vec![
@@ -177,6 +178,7 @@ fn build_full_stage_definition() -> StageDefinition {
         harness: vec!["tests/fixtures/**".to_string()],
         reachable: vec![sample_reachable_check()],
         consumer_deferred: Some("the consumer is planned for a later plan".to_string()),
+        dependency_why: BTreeMap::new(),
     }
 }
 
@@ -372,4 +374,21 @@ fn a_stage_file_without_consumer_deferred_loads_with_none() {
 
     let loaded = extract_stage_definition(&content).expect("round trip should parse");
     assert_eq!(loaded.consumer_deferred, None);
+}
+
+#[test]
+fn dependency_why_stays_in_the_plan_and_not_in_the_stage_record() {
+    let mut def = build_full_stage_definition();
+    def.dependency_why
+        .insert("dep-a".into(), "finished behaviour".into());
+    let plan = PlanIdentity {
+        id: "plan-id",
+        version: 1,
+        ratchet_files: &[],
+    };
+    let stage = Stage::from_definition(&def, &plan);
+    let content = serialize_stage_to_markdown(&stage).expect("serialize");
+    let extracted = extract_stage_definition(&content).expect("round trip");
+    assert!(extracted.dependency_why.is_empty());
+    assert!(!content.contains("dependency_why"));
 }

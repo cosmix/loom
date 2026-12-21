@@ -230,6 +230,7 @@ fn ran(valid: bool) -> report::VerifyReport {
         warnings: VerifyWarnings::default(),
         notes: Vec::new(),
         levels: Vec::new(),
+        shape: None,
         yaml_location: None,
         metadata: MetadataPresence::Present,
         stopped: false,

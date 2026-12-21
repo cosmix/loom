@@ -1,6 +1,7 @@
 //! Plan YAML schema type definitions
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use super::types_v2::{
     deserialize_consumer_deferred, deserialize_reasoning_effort, deserialize_stage_model,
@@ -310,6 +311,12 @@ pub struct StageDefinition {
         deserialize_with = "deserialize_consumer_deferred"
     )]
     pub consumer_deferred: Option<String>,
+    /// What this stage needs from the finished work of each dependency, keyed
+    /// by the dependency's id: behaviour its tests call or output its text
+    /// quotes. Asked for on a deep dependency edge. Plan metadata: the stage
+    /// record that `loom init` writes does not carry it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dependency_why: BTreeMap<String, String>,
 }
 
 impl StageDefinition {

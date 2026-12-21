@@ -48,3 +48,50 @@ fn a_parse_error_carries_no_context_line() {
     );
     assert!(report.yaml_location.is_some(), "{report:?}");
 }
+
+fn small_valid_plan() -> String {
+    "# Small\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  version: 1\n  stages:\n    \
+     - id: knowledge-bootstrap\n      name: \"Bootstrap\"\n      stage_type: knowledge\n      \
+       working_dir: \".\"\n    \
+     - id: a\n      name: \"A\"\n      stage_type: standard\n      working_dir: \".\"\n      \
+       dependencies: [knowledge-bootstrap]\n      acceptance: [\"true\"]\n    \
+     - id: b\n      name: \"B\"\n      stage_type: standard\n      working_dir: \".\"\n      \
+       dependencies: [a]\n      dependency_why: { a: \"b calls the registry a builds\" }\n      \
+       acceptance: [\"true\"]\n```\n\n<!-- END loom METADATA -->\n"
+        .to_string()
+}
+
+#[test]
+fn verify_text_fills_the_shape_of_a_valid_plan() {
+    let report = verify_text(None, Path::new("PLAN-small.md"), &small_valid_plan());
+    let shape = report.shape.expect("valid plan carries its shape");
+    assert_eq!(shape.implementation_stages, 2);
+    assert_eq!(shape.depth, 2);
+    assert_eq!(shape.level_widths, vec![1, 1]);
+    assert_eq!(shape.default_parallel, 4);
+    assert_eq!(shape.edges.len(), 1);
+    assert_eq!(shape.edges[0].stage, "b");
+    assert_eq!(shape.edges[0].depends_on, "a");
+    assert_eq!(
+        shape.edges[0].why.as_deref(),
+        Some("b calls the registry a builds")
+    );
+}
+
+#[test]
+fn a_plan_with_validation_errors_has_no_shape() {
+    let cycle = "# Cycle\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  version: 1\n  stages:\n    \
+                 - id: a\n      name: \"A\"\n      stage_type: standard\n      working_dir: \".\"\n      \
+                   dependencies: [b]\n      acceptance: [\"true\"]\n    \
+                 - id: b\n      name: \"B\"\n      stage_type: standard\n      working_dir: \".\"\n      \
+                   dependencies: [a]\n      acceptance: [\"true\"]\n```\n\n<!-- END loom METADATA -->\n";
+    let report = verify_text(None, Path::new("PLAN-cycle.md"), cycle);
+    assert!(report.shape.is_none());
+}
+
+#[test]
+fn the_json_report_has_no_shape_key() {
+    let report = verify_text(None, Path::new("PLAN-small.md"), &small_valid_plan());
+    let json = serde_json::to_string(&report).unwrap();
+    assert!(!json.contains("\"shape\""), "{json}");
+}

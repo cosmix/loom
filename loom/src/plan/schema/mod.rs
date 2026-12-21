@@ -17,6 +17,8 @@ mod tests;
 
 pub use detect::{detect_stage_type, detect_stage_type_from_id_name};
 pub use host_paths::stage_host_path_errors;
+pub use structural_checks::shape::{plan_shape, PlanShape, ShapeEdge, TierCounts};
+pub use structural_checks::worker_table::worker_tier_counts;
 pub(crate) use structural_checks::{extract_brief_paths, extract_prefixed_paths};
 pub use types::{
     AcceptanceCriterion, AdjudicationConfig, CodeReviewConfig, CommandConfinement, ContractSpec,
