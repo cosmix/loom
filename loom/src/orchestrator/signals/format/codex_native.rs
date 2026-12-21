@@ -98,7 +98,7 @@ mod tests {
         CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
     };
     use crate::models::stage::{Implementer, Implementers};
-    use crate::native_worker::ids::{MAX_ACTIVE_PER_STAGE, NATIVE_DEADLINE_SECS};
+    use crate::native_worker::ids::NATIVE_DEADLINE_SECS;
     use crate::orchestrator::signals::test_prose::collapse_whitespace;
 
     fn native_text(implementers: &Implementers) -> String {
@@ -123,7 +123,6 @@ mod tests {
             "--timeout 3600",
             "loom request status <id> --wait 90",
             "admitted as",
-            "at most 6 running workers",
             deadline.as_str(),
             "git status --short",
             ".loom/work/",
@@ -173,7 +172,6 @@ mod tests {
     #[test]
     fn native_text_constants_match_the_runtime() {
         assert_eq!(NATIVE_DEADLINE_SECS * 1000, 1_500_000);
-        assert_eq!(MAX_ACTIVE_PER_STAGE, 6);
     }
 
     #[test]

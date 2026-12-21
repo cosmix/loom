@@ -1465,7 +1465,7 @@ A stage that lists `agy` in `implementers` may hand well-specified pieces to the
 CLI (`agy`), started by the stage's main agent with
 `loom subagents start --provider agy` and watched, harvested, steered and cancelled through the
 same `loom subagents` commands with the selector `agy:<unit>`. Agy units follow the Codex unit
-rules: one concern per job, at most 6 running and 32 queued native workers per stage across
+rules: one concern per job, at most 32 queued native workers per stage across
 both lanes, the 1500 s deadline, first implementations only. The models are gemini-helium at
 effort high, gemini-4-neon at effort medium for a substantial unit or a helium unit that failed
 once, and gemini-4-carbon only on request. Each worker runs inside the same worker boundary as a

@@ -1,5 +1,5 @@
 //! Contracts of stage native-ingress: the worker-control relay kind, `start`
-//! admission (idempotence, conflict, per-stage cap, brief containment) and the
+//! admission (idempotence, conflict, brief containment) and the
 //! settlement of a supervisor that died without a terminal record.
 //!
 //! Layout every admission test uses: `<tmp>/repo` is the repository root,
@@ -20,7 +20,7 @@ use super::model::{
 };
 use super::runner::settle_lost_supervisor;
 use super::store::EventLog;
-use super::store::{create_invocation, invocation_dir, read_events, stage_dir, write_boundary};
+use super::store::{create_invocation, read_events, stage_dir, write_boundary};
 use crate::models::session::SessionType;
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::relay::{verdict, MatrixVerdict, RequestKind};
@@ -177,34 +177,13 @@ fn changed_request_for_running_unit_is_refused() {
     assert_eq!(fx.invocations(), vec![first]);
 }
 
-fn settle_released(work: &Path, invocation_id: &str) {
-    let dir = invocation_dir(work, STAGE, invocation_id);
-    let mut log = EventLog::open(&dir).expect("event log");
-    let terminal = NativeEvent::Terminal {
-        outcome: Outcome::Succeeded,
-        reason: "turn completed".to_string(),
-    };
-    log.append(terminal).expect("terminal event");
-    let released = NativeEvent::OwnershipReleased {
-        by: "supervisor".to_string(),
-    };
-    log.append(released).expect("release event");
-}
-
 #[test]
-fn seventh_worker_is_refused() {
+fn a_seventh_worker_is_admitted() {
     let fx = fixture();
-    let ids: Vec<String> = (1..=6)
-        .map(|n| {
-            let unit = format!("unit-{n}");
-            admitted(fx.admit(&fx.start(&unit, MODEL)), &unit)
-        })
-        .collect();
-    let seventh = fx.start("unit-7", MODEL);
-    refused(fx.admit(&seventh), "a seventh active worker");
-    assert_eq!(fx.invocations().len(), 6, "the refused start left a record");
-    settle_released(&fx.work, &ids[0]);
-    admitted(fx.admit(&seventh), "the seventh after one finished");
+    for n in 1..=7 {
+        let unit = format!("unit-{n}");
+        admitted(fx.admit(&fx.start(&unit, MODEL)), &unit);
+    }
     assert_eq!(fx.invocations().len(), 7);
 }
 

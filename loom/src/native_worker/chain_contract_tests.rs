@@ -1,7 +1,6 @@
 //! Contracts of stage codex-lane (plan Decision 7): a unit started with
 //! `--after` is admitted queued, the daemon's runner starts it once every
-//! predecessor succeeded and released, exactly once and only into a free slot
-//! of the per-stage cap, cancels it naming a predecessor that did not succeed,
+//! predecessor succeeded and released, exactly once, cancels it naming a predecessor that did not succeed,
 //! and admission refuses a predecessor that does not exist or is not a unit id.
 //!
 //! The runner fixture is copied from `runner_tests.rs` and the admission
@@ -16,7 +15,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 
 use super::admission::{admit_start, AdmissionOutcome, StartRequest};
-use super::ids::{mint_invocation_id, MAX_ACTIVE_PER_STAGE};
+use super::ids::mint_invocation_id;
 use super::index::unit_state;
 use super::model::{
     NativeEvent, NativeManifest, NativeUnitState, Outcome, Ownership, Phase, Predecessor,
@@ -219,35 +218,6 @@ fn a_timed_out_predecessor_cancels_the_queued_unit() {
         "a cancelled queued unit created a boundary"
     );
     assert!(fx.calls().is_empty(), "the successor was started");
-    runner.cancel_all();
-}
-
-/// A record that holds a slot: its `supervisor.json` names this live process.
-fn active_record(fx: &Fx, unit: &str) {
-    let (_, dir) = fx.record(unit, Utc::now() - chrono::Duration::seconds(60));
-    let own = std::process::id();
-    let start = crate::process::process_start_time(own).expect("start time");
-    let claim = format!("{{\"pid\":{own},\"start\":\"{start}\"}}");
-    fs::write(dir.join("supervisor.json"), claim).expect("claim");
-}
-
-#[test]
-#[serial_test::serial]
-fn a_queued_unit_holds_no_slot_of_the_cap() {
-    let fx = fx();
-    for n in 1..MAX_ACTIVE_PER_STAGE {
-        active_record(&fx, &format!("unit-{n}"));
-    }
-    let p = fx.settled("unit-p", Outcome::Succeeded, "turn completed");
-    let q1_dir = fx.queued("q1", Utc::now() - chrono::Duration::seconds(5), p.clone());
-    let q2_dir = fx.queued("q2", Utc::now(), p);
-    let mut runner = fx.runner(fx.program("exit 0\n"));
-    runner.tick();
-    wait_until("a spawn", || !fx.calls().is_empty());
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(fx.calls(), vec![supervise_line(&q1_dir)]);
-    assert_eq!(fx.state("q2").phase, Phase::Queued, "q2 left the queue");
-    assert_eq!(dequeued_records(&q2_dir), 0);
     runner.cancel_all();
 }
 

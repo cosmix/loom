@@ -191,21 +191,17 @@ fn dequeued(dir: &std::path::Path) -> usize {
 }
 
 #[test]
-fn ready_unit_waits_for_a_slot_and_starts_oldest_first() {
+fn every_ready_unit_starts_oldest_first_beside_six_running_workers() {
     let fx = fx();
-    let active: Vec<_> = (0..MAX_ACTIVE_PER_STAGE)
-        .map(|n| fx.record(&format!("busy-{n}"), 10).1)
-        .collect();
+    for n in 0..6 {
+        fx.record(&format!("busy-{n}"), 10);
+    }
     let pred = fx.settled("pred", Outcome::Succeeded);
     let older = fx.queued("older", 5, std::slice::from_ref(&pred));
     let newer = fx.queued("newer", 1, &[pred]);
-    assert!(advance_queues(&fx.work).is_empty(), "started past the cap");
-    settle(&active[0], Outcome::Succeeded);
     let started = advance_queues(&fx.work);
     let dirs: Vec<_> = started.iter().map(|d| d.dir.clone()).collect();
-    assert_eq!(dirs, vec![older]);
-    assert_eq!(fx.state("newer").phase, Phase::Queued);
-    assert_eq!(dequeued(&newer), 0);
+    assert_eq!(dirs, vec![older, newer]);
 }
 
 #[test]

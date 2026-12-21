@@ -18,8 +18,8 @@ pub struct StartArgs {
     #[arg(long)]
     pub effort: String,
     /// Start only after this worker succeeds, `<provider>:<unit-id>` (`codex:<unit-id>` or
-    /// `agy:<unit-id>`); repeat for each predecessor. The unit waits queued, holding no slot of
-    /// the six-worker cap.
+    /// `agy:<unit-id>`); repeat for each predecessor. The unit waits queued until every
+    /// predecessor has succeeded.
     #[arg(long = "after", value_name = "<provider>:<unit-id>")]
     pub after: Vec<String>,
 }

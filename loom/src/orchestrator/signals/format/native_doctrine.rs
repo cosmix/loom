@@ -138,7 +138,7 @@ const VERDICT_CHAIN_AND_FIRST_ONLY: &str = concat!(
     "  need it) or `native worker <unit-id> already admitted as <invocation id>` when the identical start\n",
     "  was repeated. `refused: <reason>` means nothing started: fix the cause and start again. Repeating\n",
     "  a start for a unit that still runs with the same brief, model and effort is safe; a different\n",
-    "  request for it is refused. The host admits at most 6 running workers per stage.\n",
+    "  request for it is refused.\n",
     "- CHAIN a unit's ordered jobs up front: give each later job `--after {provider}:<earlier unit-id>`\n",
     "  (repeatable), and start it only after `loom request status` shows the earlier one admitted (a `--after`\n",
     "  naming a unit not yet admitted is refused). The host starts it when every predecessor ended in success\n",
@@ -210,9 +210,8 @@ const SIZING_TAIL: &str = concat!(
 const FILL_AND_FAN_OUT: &str = concat!(
     "- Fill only cohesive units: every turn re-reads the whole context, so cost grows with its length squared.\n",
     "  Never bundle unrelated concerns to reach a size. Waves follow real dependencies only: order work\n",
-    "  inside a unit first; a later wave exists only when a unit needs another unit's result on disk. Never\n",
-    "  slice units into waves by the cap of 6.\n",
-    "- PARALLEL FAN-OUT: run up to 6 workers at once, each owning a DISJOINT file set, in the same\n",
+    "  inside a unit first; a later wave exists only when a unit needs another unit's result on disk.\n",
+    "- PARALLEL FAN-OUT: run workers at once, each owning a DISJOINT file set, in the same\n",
     "  file-ownership table as any Claude subagents in the wave; {provider} and Claude units may share a wave.\n",
 );
 

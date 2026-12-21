@@ -12,10 +12,7 @@ use chrono::Utc;
 
 use super::ids::{mint_invocation_id, validate_stage_id, validate_unit_id, IdError};
 use super::index::{self, NativeDisposition};
-use super::model::{
-    NativeManifest, Ownership, Phase, Predecessor, Provider, MAX_ACTIVE_PER_STAGE,
-    NATIVE_DEADLINE_SECS,
-};
+use super::model::{NativeManifest, Ownership, Phase, Predecessor, Provider, NATIVE_DEADLINE_SECS};
 use super::store::{self, StoreError};
 use crate::agy::{agy_efforts, AGY_MODELS};
 use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
@@ -76,7 +73,6 @@ pub fn admit_start(
         return Ok(AdmissionOutcome::AlreadyAdmitted { invocation_id });
     }
     let after = if payload.after.is_empty() {
-        check_capacity(work_dir, &stage.id)?;
         Vec::new()
     } else {
         chain::resolve_predecessors(work_dir, &stage.id, owner_session_id, payload)?
@@ -205,24 +201,6 @@ fn check_running_unit(
         "unit {} is already running as {} with a different request",
         payload.unit_id, manifest.invocation_id
     ))
-}
-
-/// Check 6 for an unchained start: the stage has room for one more running
-/// worker. Queued units hold no slot. A corrupt record was already refused by
-/// check 4.
-fn check_capacity(work_dir: &Path, stage_id: &str) -> Result<(), String> {
-    let active = index::stage_units(work_dir, stage_id)
-        .iter()
-        .filter(|unit| {
-            matches!(unit, Ok(state) if !matches!(state.phase, Phase::Terminal | Phase::Queued))
-        })
-        .count();
-    if active >= MAX_ACTIVE_PER_STAGE {
-        return Err(format!(
-            "stage '{stage_id}' already has {MAX_ACTIVE_PER_STAGE} running native workers; wait for one to finish or cancel one"
-        ));
-    }
-    Ok(())
 }
 
 /// Step 7: the record directory with its manifest, brief copy and `Admitted`,

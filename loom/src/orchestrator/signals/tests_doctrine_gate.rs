@@ -144,7 +144,6 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
         "only for a unit the plan marks as algorithmically hard",
         "pass its absolute path to `--brief`",
         "Loom copies the file at admission",
-        "Never slice units into waves by the cap of 6",
     ] {
         assert!(text.contains(needle), "codex doctrine lost {needle:?}");
     }

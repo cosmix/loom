@@ -16,9 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::native_worker::index;
-use crate::native_worker::model::{
-    NativeEvent, NativeUnitState, Outcome, Ownership, Phase, MAX_ACTIVE_PER_STAGE,
-};
+use crate::native_worker::model::{NativeEvent, NativeUnitState, Outcome, Ownership, Phase};
 use crate::native_worker::store::{self, EventLog, StoreError};
 
 use super::recover::{read_claim, tombstone};
@@ -61,10 +59,6 @@ fn advance_stage(
     units: &[NativeUnitState],
     ready: &mut Vec<Dequeued>,
 ) {
-    let mut active = units
-        .iter()
-        .filter(|unit| !matches!(unit.phase, Phase::Terminal | Phase::Queued))
-        .count();
     for unit in oldest_queued(units) {
         let invocation_id = &unit.manifest.invocation_id;
         let dir = store::invocation_dir(work_dir, stage_id, invocation_id);
@@ -86,16 +80,15 @@ fn advance_stage(
             Verdict::Ready if tombstoned(&dir) => {
                 settle_queued(&dir, DAEMON_STOP_REASON);
             }
-            Verdict::Ready if active < MAX_ACTIVE_PER_STAGE => {
+            Verdict::Ready => {
                 if let Err(error) = append(&dir, NativeEvent::Dequeued) {
                     tracing::warn!(%invocation_id, %error, "cannot dequeue a native worker");
                     continue;
                 }
-                active += 1;
                 let invocation_id = invocation_id.clone();
                 ready.push(Dequeued { invocation_id, dir });
             }
-            Verdict::Ready | Verdict::Wait => {}
+            Verdict::Wait => {}
         }
     }
 }

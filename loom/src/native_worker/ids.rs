@@ -4,8 +4,6 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
 
-/// Maximum simultaneously active workers in a stage.
-pub const MAX_ACTIVE_PER_STAGE: usize = 6;
 /// Most queued (chained, not yet started) workers one stage holds.
 pub const MAX_QUEUED_PER_STAGE: usize = 32;
 /// Most `--after` predecessors one start names.

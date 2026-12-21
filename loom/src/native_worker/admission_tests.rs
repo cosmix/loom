@@ -125,18 +125,12 @@ fn repeated_start_returns_same_invocation_and_changed_request_is_refused() {
 }
 
 #[test]
-fn seventh_worker_is_refused_until_one_ends() {
+fn unchained_starts_beyond_six_are_all_admitted() {
     let fx = fx();
-    let ids: Vec<String> = (1..=6).map(|n| fx.admitted(&format!("unit-{n}"))).collect();
-    let seventh = fx.start("unit-7", "gpt-6.1-terra");
-    let text = fx.admit(&seventh).expect_err("seventh");
-    assert!(text.contains("already has 6 running"), "{text}");
-    assert_eq!(fx.count(), 6);
-    fx.end(&ids[0], released());
-    assert!(matches!(
-        fx.admit(&seventh),
-        Ok(AdmissionOutcome::Admitted { .. })
-    ));
+    for n in 1..=8 {
+        fx.admitted(&format!("unit-{n}"));
+    }
+    assert_eq!(fx.count(), 8);
 }
 
 #[test]
@@ -494,17 +488,13 @@ fn start_after_succeeded_unit_is_queued() {
 }
 
 #[test]
-fn queued_units_do_not_count_against_the_cap() {
+fn a_chained_start_is_admitted_beside_six_running_workers() {
     let fx = fx();
     for n in 1..=6 {
         fx.admitted(&format!("unit-{n}"));
     }
     admitted_queued(&fx, "unit-7", &["unit-1"]);
     assert_eq!(phase_of(&fx, "unit-7"), Phase::Queued);
-    let text = fx
-        .admit(&fx.start("unit-8", "gpt-6.1-terra"))
-        .expect_err("eighth");
-    assert!(text.contains("already has 6 running"), "{text}");
 }
 
 #[test]
@@ -690,25 +680,6 @@ fn an_identical_agy_request_returns_the_existing_invocation() {
         again,
         Ok(AdmissionOutcome::AlreadyAdmitted { invocation_id: id })
     );
-}
-
-#[test]
-fn capacity_counts_both_providers() {
-    let fx = agy_fx();
-    for n in 1..=5 {
-        fx.admitted(&format!("codex-{n}"));
-    }
-    admitted_agy(&fx, "agy-1");
-    for request in [
-        fx.start("codex-7", "gpt-6.1-terra"),
-        agy_start(&fx, "agy-7", "gemini-helium", "high"),
-    ] {
-        let text = fx.admit(&request).expect_err("seventh");
-        assert!(
-            text.contains("already has 6 running native workers"),
-            "{text}"
-        );
-    }
 }
 
 #[test]

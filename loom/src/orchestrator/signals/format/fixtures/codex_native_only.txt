@@ -32,7 +32,7 @@ and verification never moves to codex - see below.
   need it) or `native worker <unit-id> already admitted as <invocation id>` when the identical start
   was repeated. `refused: <reason>` means nothing started: fix the cause and start again. Repeating
   a start for a unit that still runs with the same brief, model and effort is safe; a different
-  request for it is refused. The host admits at most 6 running workers per stage.
+  request for it is refused.
 - CHAIN a unit's ordered jobs up front: give each later job `--after codex:<earlier unit-id>`
   (repeatable), and start it only after `loom request status` shows the earlier one admitted (a `--after`
   naming a unit not yet admitted is refused). The host starts it when every predecessor ended in success
@@ -85,9 +85,8 @@ and verification never moves to codex - see below.
   unit keeps the SAME unit id.
 - Fill only cohesive units: every turn re-reads the whole context, so cost grows with its length squared.
   Never bundle unrelated concerns to reach a size. Waves follow real dependencies only: order work
-  inside a unit first; a later wave exists only when a unit needs another unit's result on disk. Never
-  slice units into waves by the cap of 6.
-- PARALLEL FAN-OUT: run up to 6 workers at once, each owning a DISJOINT file set, in the same
+  inside a unit first; a later wave exists only when a unit needs another unit's result on disk.
+- PARALLEL FAN-OUT: run workers at once, each owning a DISJOINT file set, in the same
   file-ownership table as any Claude subagents in the wave; codex and Claude units may share a wave.
 - WRITE THE BRIEF LIKE A SONNET ONE, PLUS ANCHORS: a file naming files owned/read, entry symbols, the
   done condition and proof command, and traps; pass its absolute path to `--brief`. Loom copies the
