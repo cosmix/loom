@@ -157,6 +157,10 @@ impl TestRunnerAdapter for Pytest {
     fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::failed::read_both(out, crate::testrun::failed::pytest)
     }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        crate::testrun::rerun_argv::pytest(argv, failed, VALUE_FLAGS)
+    }
 }
 
 #[cfg(test)]

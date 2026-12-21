@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::failure::{failure_id, output_tail, package_label};
 pub(super) use super::inconclusive::Inconclusive;
 use super::scoped;
-use super::{TargetName, TargetNames, Witnesses, FULL_SUITE, IMPACT_TIMEOUT};
+use super::{FULL_SUITE, IMPACT_TIMEOUT};
 use crate::models::impact::FailureKind;
 use crate::testrun::{classify, RunOutcome, RunOutput, TestRunnerAdapter, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
@@ -31,7 +31,6 @@ pub(super) enum Run {
     Passed {
         command: String,
         note: Option<String>,
-        passed: Option<Vec<String>>,
     },
     /// It was not run, or proved nothing: why.
     Inconclusive(Inconclusive),
@@ -122,7 +121,6 @@ fn judge_parsed(command: String, adapter: &dyn TestRunnerAdapter, run: &ProbeRun
             return Run::Passed {
                 command,
                 note: None,
-                passed: adapter.passed_tests(&output),
             }
         }
         RunOutcome::NotSelected => {
@@ -133,7 +131,6 @@ fn judge_parsed(command: String, adapter: &dyn TestRunnerAdapter, run: &ProbeRun
             return Run::Passed {
                 command,
                 note: Some(note),
-                passed: None,
             };
         }
         RunOutcome::Failed => FailureKind::Fails {
@@ -203,12 +200,10 @@ fn judge_cached(command: &str, adapter: &dyn TestRunnerAdapter, run: &ProbeRun) 
         )),
         (Some(_), Some(0)) => Some(Run::Passed {
             command: command.to_string(),
-            passed: cached.passed.clone(),
             note: None,
         }),
         (None, Some(0)) => Some(Run::Passed {
             command: command.to_string(),
-            passed: None,
             note: Some(exit_code_note(command, adapter)),
         }),
         _ => None,
@@ -243,9 +238,6 @@ impl Failed {
 pub(in crate::verify) struct Selection<'a> {
     site: Site<'a>,
     pub(super) complete: bool,
-    pub(super) candidates: Witnesses,
-    pub(super) names: TargetNames,
-    pub(super) passed: BTreeSet<TargetName>,
     pub(in crate::verify) ran: Vec<String>,
     pub(in crate::verify) notes: BTreeSet<String>,
     pub(in crate::verify) failed: Vec<Failed>,
@@ -265,9 +257,6 @@ impl<'a> Selection<'a> {
                 place: "this worktree (a plan `provision` entry installs it)",
             },
             complete: true,
-            candidates: Witnesses::new(),
-            names: TargetNames::new(),
-            passed: BTreeSet::new(),
             ran: Vec::new(),
             notes,
             failed: Vec::new(),
@@ -283,24 +272,8 @@ impl<'a> Selection<'a> {
         targets: &[TestTarget],
     ) {
         match self.site.run_selection(package, adapter, targets) {
-            Run::Passed {
-                command,
-                note,
-                passed,
-            } => {
+            Run::Passed { command, note } => {
                 self.complete &= note.is_none();
-                // The output of a group with an unscoped part cannot name the
-                // binary of a passing line: it is evidence for no test.
-                let unscoped = passed.is_some()
-                    && scoped::has_unscoped_part(self.site.root, package, adapter, targets);
-                if let Some(passed) = passed.filter(|_| !unscoped) {
-                    self.passed.extend(unambiguous_passes(
-                        package,
-                        adapter.name(),
-                        targets,
-                        passed,
-                    ));
-                }
                 self.notes.extend(note);
                 self.ran.push(command);
             }
@@ -318,27 +291,6 @@ impl<'a> Selection<'a> {
             }),
         }
     }
-}
-
-/// A package command may chain several test binaries. Their output alone
-/// cannot identify which target passed when they share a libtest name.
-fn unambiguous_passes<'a>(
-    package: &'a Path,
-    runner: &'static str,
-    targets: &'a [TestTarget],
-    passed: Vec<String>,
-) -> impl Iterator<Item = TargetName> + 'a {
-    let mut seen = BTreeSet::new();
-    let mut ambiguous = BTreeSet::new();
-    for name in targets.iter().filter_map(|target| target.name.as_deref()) {
-        if !seen.insert(name) {
-            ambiguous.insert(name);
-        }
-    }
-    passed
-        .into_iter()
-        .filter(move |name| seen.contains(name.as_str()) && !ambiguous.contains(name.as_str()))
-        .map(move |name| (package.to_path_buf(), runner, name))
 }
 
 /// The installed environment `adapter` declares for a run in `package_dir`

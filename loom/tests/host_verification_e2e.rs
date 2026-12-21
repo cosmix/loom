@@ -274,9 +274,8 @@ fn a_failing_host_completion_leaves_the_stage_executing() {
     assert_eq!(outcome.status.code(), Some(1));
 }
 
-/// Make stage-a a version 2 standard stage whose commands run unconfined, the
-/// shape that keeps passes between completions; `checks` are its criteria.
-fn kept_pass_stage(fx: &Fixture, checks: &[&str]) {
+/// Make stage-a a version 2 standard stage with unconfined acceptance criteria.
+fn held_pass_stage(fx: &Fixture, checks: &[&str]) {
     update_stage(STAGE, &fx.work_dir, |stage| {
         stage.plan_version = 2;
         stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
@@ -335,13 +334,13 @@ fn reviewed_completion(fx: &Fixture, file: &str) -> (Orchestrator, String) {
 
 #[test]
 #[serial]
-fn a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none() {
-    if skip("a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none") {
+fn a_repeated_failed_host_completion_holds_the_passed_criterion() {
+    if skip("a_repeated_failed_host_completion_holds_the_passed_criterion") {
         return;
     }
     let _env = daemon_env();
     let fx = build_fixture(&["true"]);
-    kept_pass_stage(&fx, &["true", "test -f a", "test -f b"]);
+    held_pass_stage(&fx, &["true", "test -f a", "test -f b"]);
 
     let _first = reviewed_completion(&fx, "other.txt");
     let outcome = complete_in_session(&fx);
@@ -352,6 +351,7 @@ fn a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none
     let report = String::from_utf8_lossy(&outcome.stdout).into_owned();
     assert_ne!(outcome.status.code(), Some(0), "{report}");
     assert!(report.contains("acceptance-0 (kept)"), "{report}");
+    assert!(report.contains("✗ acceptance-2"), "{report}");
     assert_eq!(origin_of(&fx, &job, "acceptance-0"), Some(RunOrigin::Kept));
     assert_eq!(origin_of(&fx, &job, "acceptance-1"), Some(RunOrigin::Ran));
 
@@ -359,9 +359,10 @@ fn a_repeated_failed_host_completion_lists_the_kept_pass_and_the_pass_holds_none
     let outcome = complete_in_session(&fx);
     let report = String::from_utf8_lossy(&outcome.stdout).into_owned();
     assert_eq!(outcome.status.code(), Some(0), "{report}");
-    for label in ["acceptance-0", "acceptance-1", "acceptance-2"] {
-        assert_eq!(origin_of(&fx, &job, label), Some(RunOrigin::Ran));
+    for label in ["acceptance-0", "acceptance-1"] {
+        assert_eq!(origin_of(&fx, &job, label), Some(RunOrigin::Kept));
     }
+    assert_eq!(origin_of(&fx, &job, "acceptance-2"), Some(RunOrigin::Ran));
     let stage = load_stage(STAGE, &fx.work_dir).expect("load stage");
     assert_eq!(stage.status, StageStatus::Completed);
 }

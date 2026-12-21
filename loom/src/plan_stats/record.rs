@@ -12,7 +12,11 @@ use crate::models::stage::phases::PhaseSpan;
 use crate::tokens::working::halve_max;
 use crate::tokens::TokenUsage;
 
-/// The `schema_version` this build writes and reads.
+/// Oldest `schema_version` this build reads (operator decision, 2026-12-20).
+pub const OLDEST_READABLE_VERSION: u32 = 1;
+
+/// The `schema_version` this build writes; it reads this one and every one
+/// from [`OLDEST_READABLE_VERSION`].
 pub const SCHEMA_VERSION: u32 = 2;
 
 /// Largest encoded record a read accepts and a publish writes. The status frame
@@ -64,6 +68,8 @@ pub struct WorkingStats {
     pub main: Vec<u32>,
     pub subagent: Vec<u32>,
     pub codex: Vec<u32>,
+    /// Absent from version 1 records; padded with zeros on read.
+    #[serde(default)]
     pub agy: Vec<u32>,
 }
 
@@ -114,11 +120,66 @@ pub struct GateStats {
     /// Runs whose state is not `passed`.
     pub failed: u32,
     pub wall_secs: i64,
+    /// Runs with no prior results record.
+    #[serde(default)]
+    pub runs_first: u32,
+    /// Runs that checked a changed tree against a prior results record.
+    #[serde(default)]
+    pub runs_continued: u32,
+    /// Integration-verify completion runs that executed every criterion on an unconfirmed tree.
+    #[serde(default)]
+    pub runs_confirming: u32,
+    /// Runs forced to execute every selected criterion.
+    #[serde(default)]
+    pub runs_forced: u32,
+    /// Runs answered from a recorded result without executing.
+    #[serde(default)]
+    pub runs_answered: u32,
+    /// Total whole seconds runs waited between queueing and start.
+    #[serde(default)]
+    pub wait_secs: i64,
     pub criteria_run: u32,
     pub criteria_cached: u32,
-    pub criteria_kept: u32,
+    /// Acceptance outcomes held from an earlier run outside answered jobs.
+    #[serde(default)]
+    pub criteria_held: u32,
+    /// Acceptance outcomes reported from an answered job.
+    #[serde(default)]
+    pub criteria_answered: u32,
+    /// Whole seconds (rounded down) spent executing criteria that already held a pass.
+    #[serde(default)]
+    pub held_pass_secs: i64,
+    /// Executed acceptance criteria rerun for failed tests by name.
+    #[serde(default)]
+    pub reruns_by_name: u32,
+    /// Total failed tests rerun by name across those criteria.
+    #[serde(default)]
+    pub tests_by_name: u32,
+    /// Criteria executed whole in a continued run; also counts criteria with no earlier result because the history line cannot tell the two apart.
+    #[serde(default)]
+    pub reruns_whole: u32,
     /// The acceptance criteria with the most total time, descending.
     pub slowest: Vec<GateCriterion>,
+    /// Reads the retired `criteria_kept` key of a record written before run classes and is never written (operator decision, 2026-12-20).
+    #[serde(default, skip_serializing, rename = "criteria_kept")]
+    pub retired_kept: Option<u32>,
+}
+
+impl GateStats {
+    /// False when the record counted runs and no run class: a record written
+    /// before run classes existed, whose new counters were never recorded and
+    /// read as zero, rather than a recorded zero.
+    pub fn has_run_classes(&self) -> bool {
+        if self.runs == 0 {
+            return true;
+        }
+        self.runs_first
+            .saturating_add(self.runs_continued)
+            .saturating_add(self.runs_confirming)
+            .saturating_add(self.runs_forced)
+            .saturating_add(self.runs_answered)
+            > 0
+    }
 }
 
 /// One acceptance criterion's time over a stage's gate runs.
@@ -151,15 +212,36 @@ impl PlanStatsRecord {
         serde_json::to_vec_pretty(self).context("cannot encode the plan stats record")
     }
 
-    /// Parse a stored record, refusing a schema version this build does not know.
+    /// Parse a stored record, refusing a schema version outside
+    /// [`OLDEST_READABLE_VERSION`]..=[`SCHEMA_VERSION`].
+    ///
+    /// The file is never rewritten. An older record is returned in the current
+    /// shape with `working.agy` padded with zeros and `schema_version` set to
+    /// [`SCHEMA_VERSION`], because the web schema validates the same record
+    /// (`web/src/api/schema.ts`, `planStatsSchema`, `schema_version: z.literal(2)`,
+    /// reached through `/api/statistics/plans/<id>`) and normalizing on read
+    /// keeps that schema strict.
     pub(super) fn from_json(bytes: &[u8]) -> anyhow::Result<Self> {
-        let record: Self =
+        let mut record: Self =
             serde_json::from_slice(bytes).context("cannot parse the plan stats record")?;
         anyhow::ensure!(
-            record.schema_version == SCHEMA_VERSION,
+            (OLDEST_READABLE_VERSION..=SCHEMA_VERSION).contains(&record.schema_version),
             "plan stats schema version {} is not {SCHEMA_VERSION}",
             record.schema_version
         );
+        if let Some(working) = record.working.as_mut() {
+            let len = [
+                working.main.len(),
+                working.subagent.len(),
+                working.codex.len(),
+                working.agy.len(),
+            ]
+            .into_iter()
+            .max()
+            .unwrap_or(0);
+            working.agy.resize(len, 0);
+        }
+        record.schema_version = SCHEMA_VERSION;
         Ok(record)
     }
 

@@ -194,9 +194,20 @@ fn a_planted_gate_record_is_clamped_trimmed_and_keeps_only_acceptance_labels() {
         runs: 2,
         failed: 1,
         wall_secs: i64::MAX,
+        runs_first: 0,
+        runs_continued: 0,
+        runs_confirming: 0,
+        runs_forced: 0,
+        runs_answered: 0,
+        wait_secs: 0,
         criteria_run: 5,
         criteria_cached: 0,
-        criteria_kept: 0,
+        criteria_held: 0,
+        criteria_answered: 0,
+        held_pass_secs: 0,
+        reruns_by_name: 0,
+        tests_by_name: 0,
+        reruns_whole: 0,
         // Five entries: a label the build never writes comes first and would take a slot.
         slowest: vec![
             slowest("evil\u{1b}[2J\u{202e}label", 99),
@@ -205,6 +216,7 @@ fn a_planted_gate_record_is_clamped_trimmed_and_keeps_only_acceptance_labels() {
             slowest("acceptance-2", 40),
             slowest("acceptance-3", 30),
         ],
+        retired_kept: None,
     });
     write_current(&work_dir, &record).unwrap();
 
@@ -437,7 +449,7 @@ fn a_built_record_names_its_project_and_an_unnamed_one_keeps_the_old_shape() {
 fn a_built_record_reads_the_gate_history_and_leaves_out_an_unreadable_one() {
     let temp = TempDir::new().unwrap();
     let work_dir = finished_state(temp.path());
-    let line = r#"{"job_id":"j1","kind":"check","state":"failed","started_at":"2026-11-21T09:00:00Z","finished_at":"2026-11-21T09:01:30Z","criteria":[]}"#;
+    let line = r#"{"job_id":"j1","kind":"check","state":"failed","class":"first","waited_secs":0,"started_at":"2026-11-21T09:00:00Z","finished_at":"2026-11-21T09:01:30Z","criteria":[]}"#;
     for id in ["a", "b"] {
         std::fs::create_dir_all(work_dir.join("verification").join(id)).unwrap();
     }
@@ -473,4 +485,71 @@ fn a_run_without_a_stats_identity_gets_one_that_a_retry_reuses() {
         finish_plan(&work_dir).unwrap(),
         Published::AlreadyPublished(first)
     );
+}
+
+const VERSION_1_RECORD: &str = r#"{"schema_version":1,"plan_id":"20261121T080000Z-plan-demo-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10","plan_name":"Old plan","started_at":"2026-11-21T09:00:00Z","ended_at":"2026-11-21T09:10:00Z","wall_secs":600,"execution_secs":600,"totals":{"input":1,"cache_write":2,"cache_read":3,"output":4},"stages":[{"id":"a","name":"A","stage_type":"standard","status":"completed","started_at":"2026-11-21T09:00:00Z","completed_at":"2026-11-21T09:10:00Z","execution_secs":600,"model":"gpt-6","effort":null,"phases":[],"tokens":{"input":1,"cache_write":2,"cache_read":3,"output":4},"gates":{"runs":2,"failed":1,"wall_secs":600,"criteria_run":14,"criteria_cached":5,"criteria_kept":3,"slowest":[]}}],"models":[{"model":"gpt-6","effort":null,"lane":"codex","agents":1,"tokens":{"input":1,"cache_write":2,"cache_read":3,"output":4}}],"working":{"start":1795251600,"bucket_secs":30,"main":[1,2,3],"subagent":[0,1,0],"codex":[0,0,1]}}"#;
+
+/// The gate figures a version 1 record lacks read as zero, and its retired
+/// kept count is carried apart.
+fn assert_version_1_gates_are_unrecorded(read: &PlanStatsRecord) {
+    let gates = read.stages[0].gates.as_ref().unwrap();
+    assert_eq!(gates.retired_kept, Some(3));
+    assert_eq!(
+        (
+            gates.runs_first,
+            gates.runs_continued,
+            gates.runs_confirming,
+            gates.runs_forced,
+            gates.runs_answered,
+            gates.wait_secs,
+            gates.criteria_held,
+            gates.criteria_answered,
+            gates.held_pass_secs,
+            gates.reruns_by_name,
+            gates.tests_by_name,
+            gates.reruns_whole,
+        ),
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    );
+    assert!(!gates.has_run_classes());
+}
+
+#[test]
+fn a_version_1_record_reads_in_the_current_shape() {
+    let home = TempDir::new().unwrap();
+    let archive = home.path().join("stats/plans");
+    std::fs::create_dir_all(&archive).unwrap();
+    let path = archive.join(format!("{PLAN_ID}.json"));
+    write_text(&path, VERSION_1_RECORD);
+
+    let read = super::read_archived(home.path(), PLAN_ID).expect("version 1 record reads");
+    assert_eq!(read.schema_version, super::SCHEMA_VERSION);
+    assert_eq!(read.working.as_ref().unwrap().agy, [0, 0, 0]);
+    assert_version_1_gates_are_unrecorded(&read);
+
+    let scan = super::scan_archive(home.path(), 10);
+    assert_eq!((scan.records.len(), scan.unsupported), (1, 0));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), VERSION_1_RECORD);
+
+    let value = serde_json::to_value(&read).unwrap();
+    assert_eq!(value["schema_version"], super::SCHEMA_VERSION);
+    assert!(value["stages"][0]["gates"].get("criteria_kept").is_none());
+
+    let zero_id = "20261121T080000Z-zero-00000000";
+    let future_id = "20261121T100000Z-future-00000000";
+    let with_ver = |id: &str, v: u32| {
+        VERSION_1_RECORD
+            .replace("\"schema_version\":1", &format!("\"schema_version\":{v}"))
+            .replace(PLAN_ID, id)
+    };
+    write_text(
+        &archive.join(format!("{zero_id}.json")),
+        &with_ver(zero_id, 0),
+    );
+    write_text(
+        &archive.join(format!("{future_id}.json")),
+        &with_ver(future_id, super::SCHEMA_VERSION + 1),
+    );
+    let second = super::scan_archive(home.path(), 10);
+    assert_eq!((second.records.len(), second.unsupported), (1, 2));
 }

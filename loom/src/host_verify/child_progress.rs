@@ -1,13 +1,16 @@
 //! The outcomes of a host child's job, recorded as each criterion finishes,
 //! and the logs its criteria write while they run.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyhow::{bail, Result};
 
 use super::child::SUMMARY_MAX_BYTES;
+use super::child_results::rerun_of;
+use super::results::Rerun;
 use super::{store, CriterionOutcome, RunOrigin};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::verify::criteria::{format_criterion_result, CriterionResult, LiveOutput};
@@ -24,6 +27,7 @@ pub(super) struct Progress {
     work_dir: PathBuf,
     stage_id: String,
     job_id: String,
+    rerun_context: OnceLock<(Vec<String>, PathBuf)>,
     state: Mutex<ProgressState>,
 }
 
@@ -31,6 +35,7 @@ pub(super) struct Progress {
 struct ProgressState {
     outcomes: Vec<CriterionOutcome>,
     failure: Option<String>,
+    reruns: BTreeMap<usize, Rerun>,
 }
 
 impl Progress {
@@ -39,6 +44,7 @@ impl Progress {
             work_dir: work_dir.to_path_buf(),
             stage_id: stage_id.to_string(),
             job_id: job_id.to_string(),
+            rerun_context: OnceLock::new(),
             state: Mutex::new(ProgressState::default()),
         }
     }
@@ -47,9 +53,38 @@ impl Progress {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(super) fn watch_reruns(&self, commands: Vec<String>, cwd: PathBuf) {
+        let _ = self.rerun_context.set((commands, cwd));
+    }
+
+    pub(super) fn rerun(&self, index: usize) -> Rerun {
+        self.lock()
+            .reruns
+            .get(&index)
+            .cloned()
+            .unwrap_or(Rerun::Whole)
+    }
+
     /// Record acceptance criterion `index`. A result answered from the cache
     /// captured no output and gets no log.
     pub(super) fn acceptance(&self, index: usize, result: &CriterionResult, setup: &[String]) {
+        let rerun = self.rerun_context.get().and_then(|(commands, cwd)| {
+            let command = commands.get(index)?;
+            Some(rerun_of(command, cwd, result))
+        });
+        self.acceptance_with_rerun(index, result, setup, rerun.unwrap_or(Rerun::Whole));
+    }
+
+    pub(super) fn acceptance_with_rerun(
+        &self,
+        index: usize,
+        result: &CriterionResult,
+        setup: &[String],
+        rerun: Rerun,
+    ) {
+        if !result.success {
+            self.lock().reruns.insert(index, rerun);
+        }
         let summary = format_criterion_result(index, result, setup);
         let outcome = CriterionOutcome {
             label: acceptance_label(index),

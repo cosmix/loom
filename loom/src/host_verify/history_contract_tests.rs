@@ -10,6 +10,7 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use tempfile::TempDir;
 
 use super::history::{read, record_ended, GateCriterionRun, HISTORY_FILE};
+use super::results::RunClass;
 use super::store::{save_current, save_result};
 use super::{new_job_id, CriterionOutcome, JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::verify::criteria::CachePolicy;
@@ -112,6 +113,8 @@ fn history_writes_one_line_per_ended_gate_job() {
     assert_eq!(run.job_id, complete.id);
     assert_eq!(run.kind, JobKind::Complete);
     assert_eq!(run.state, JobState::Failed);
+    assert_eq!(run.class, RunClass::First);
+    assert_eq!(run.waited_secs, 0);
     assert_eq!(run.started_at, Some(nine()));
     assert_eq!(run.finished_at, Some(nine() + Duration::seconds(90)));
     let expected = vec![
@@ -120,12 +123,16 @@ fn history_writes_one_line_per_ended_gate_job() {
             passed: true,
             duration_ms: Some(4000),
             origin: Some(RunOrigin::Ran),
+            held_pass: false,
+            by_name: None,
         },
         GateCriterionRun {
             label: "acceptance-1".to_string(),
             passed: false,
             duration_ms: Some(80000),
             origin: Some(RunOrigin::Ran),
+            held_pass: false,
+            by_name: None,
         },
     ];
     assert_eq!(run.criteria, expected);

@@ -16,7 +16,6 @@ use crate::testrun::{
     RunOutput, RunSummary, SelectionNames, TargetScope, TestRunnerAdapter, TestTarget,
 };
 
-mod closed;
 mod evidence;
 
 pub struct CargoTest;
@@ -205,16 +204,12 @@ impl TestRunnerAdapter for CargoTest {
         crate::testrun::failed::read_both(out, crate::testrun::failed::libtest)
     }
 
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        crate::testrun::rerun_argv::cargo_test(argv, failed, CARGO_VALUE_FLAGS, LIBTEST_VALUE_FLAGS)
+    }
+
     fn passed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         evidence::passed_tests(out)
-    }
-
-    fn selection_equivalent(&self, argv: &[String]) -> bool {
-        evidence::selection_equivalent(argv)
-    }
-
-    fn selection_closed(&self, argv: &[String], dir: &Path) -> bool {
-        closed::selection_closed(argv, dir)
     }
 }
 

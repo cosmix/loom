@@ -187,7 +187,6 @@ fn an_accepted_failure_is_a_note_while_it_fails_exactly_as_accepted() {
     let accepted = accepted(work.path(), fails(2), &["a", "b"]);
 
     let report = judged(&accepted, &["a", "b"]);
-    assert_eq!(report.outcome.vouched, None);
 
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     let notes = report.outcome.notes.join("\n");
@@ -297,14 +296,12 @@ impl crate::verify::impact_tests::base::BaseRunner for TwoFail {
 }
 
 #[test]
-fn a_failure_reproduced_at_base_vouches_for_nothing() {
+fn a_failure_reproduced_at_base_is_a_note() {
     let root = TempDir::new().unwrap();
     crate::test_git::TestRepo::builder().init_in(root.path());
     let mut selection = Selection::new(root.path(), &TwoFail, BTreeSet::new());
     let cargo = registry::by_name("cargo-test").unwrap();
     selection.run_group(Path::new(""), cargo, &targets(&["a", "b"]));
-    // Another group's pass alone would support a conclusive outcome.
-    selection.ran.push("other group".into());
     let base = BaseProbe {
         worktree: root.path(),
         commit: Ok(crate::test_git::git(root.path(), &["rev-parse", "HEAD"])),
@@ -317,5 +314,4 @@ fn a_failure_reproduced_at_base_vouches_for_nothing() {
         .notes
         .iter()
         .any(|note| note.contains("at the stage's base")));
-    assert_eq!(report.outcome.vouched, None);
 }

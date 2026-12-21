@@ -8,9 +8,11 @@ use std::fs;
 use serial_test::serial;
 
 use super::child::run_job;
+use super::tests_child::git;
 use super::tests_complete_support::{Fixture, STAGE};
-use super::{store, JobKind, JobState};
-use crate::models::stage::StageType;
+use super::{store, JobKind, JobState, RunOrigin};
+use crate::fs::stage_store::update_stage;
+use crate::models::stage::{AcceptanceCriterion, CommandConfinement, StageType};
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 
 fn confinement_unavailable(test_name: &str) -> bool {
@@ -77,4 +79,42 @@ fn a_complete_job_on_a_dirty_tree_fails_at_capture() {
     assert!(error.contains("not committed"), "{error}");
     assert!(result.criteria.is_empty(), "nothing ran: {result:?}");
     assert_eq!(result.policy_hash, None, "no snapshot, no policy");
+}
+
+#[test]
+#[serial]
+fn a_completion_after_a_failed_check_holds_the_passed_criterion() {
+    if confinement_unavailable("a_completion_after_a_failed_check_holds_the_passed_criterion") {
+        return;
+    }
+    let fx = Fixture::new(StageType::Standard, 1);
+    update_stage(STAGE, &fx.work_dir, |stage| {
+        stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
+        stage.acceptance = ["true", "test -f fixed"]
+            .into_iter()
+            .map(|command| AcceptanceCriterion::Simple(command.into()))
+            .collect();
+        Ok(())
+    })
+    .unwrap();
+    let check = fx.record(JobKind::Check, JobState::Running);
+    let first = run_job(&fx.work_dir, STAGE, &check.id).unwrap();
+    assert_eq!(first.error, None);
+    assert!(first.criteria[0].passed);
+    assert!(!first.criteria[1].passed);
+    fs::write(fx.worktree.join("fixed"), "fixed\n").unwrap();
+    git(&fx.worktree, &["add", "fixed"]);
+    git(
+        &fx.worktree,
+        &["commit", "-q", "-m", "fix the failing check"],
+    );
+
+    let completion = fx.record(JobKind::Complete, JobState::Running);
+    let result = run_job(&fx.work_dir, STAGE, &completion.id).unwrap();
+
+    assert!(result.passed, "{result:?}");
+    assert_eq!(result.criteria[0].label, "acceptance-0");
+    assert_eq!(result.criteria[0].origin, Some(RunOrigin::Kept));
+    assert_eq!(result.criteria[1].label, "acceptance-1");
+    assert_eq!(result.criteria[1].origin, Some(RunOrigin::Ran));
 }

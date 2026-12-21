@@ -66,7 +66,7 @@ pub fn contract_digests(
     working_dir: Option<&Path>,
     config: &CriteriaConfig,
 ) -> Vec<Option<String>> {
-    let digests = digests(stage, working_dir, config, false);
+    let digests = digests(stage, working_dir, config, false, true);
     digests.into_iter().map(|(contract, _)| contract).collect()
 }
 
@@ -94,16 +94,31 @@ pub fn contract_and_execution_digests(
     working_dir: Option<&Path>,
     config: &CriteriaConfig,
 ) -> Vec<(Option<String>, Option<String>)> {
-    digests(stage, working_dir, config, true)
+    digests(stage, working_dir, config, true, true)
+}
+
+/// Like [`contract_and_execution_digests`], but the contract digest does not
+/// depend on the pass cache accepting the command: a held gate result is keyed
+/// on these digests alone (the recorded tree is not compared), so it needs no
+/// list of the files the command reads. The
+/// execution digest stays `None` for a criterion the pass cache refuses.
+pub fn held_contract_and_execution_digests(
+    stage: &Stage,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Vec<(Option<String>, Option<String>)> {
+    digests(stage, working_dir, config, true, false)
 }
 
 /// Each criterion prepared once; the execution digest only when
-/// `with_execution`, which hashes the executables the command names.
+/// `with_execution`, which hashes the executables the command names. With
+/// `cacheable_only`, a command the pass cache refuses has no contract digest.
 fn digests(
     stage: &Stage,
     working_dir: Option<&Path>,
     config: &CriteriaConfig,
     with_execution: bool,
+    cacheable_only: bool,
 ) -> Vec<(Option<String>, Option<String>)> {
     let setting = RunSetting::new(stage, working_dir, config);
     let acceptance_dir = working_dir.unwrap_or(Path::new("."));
@@ -113,10 +128,11 @@ fn digests(
         .enumerate()
         .map(|(index, criterion)| {
             let prepared = setting.prepare(index, criterion, config);
-            let contract = cache::is_cacheable(&prepared.spec.to_string(), acceptance_dir)
+            let cacheable = cache::is_cacheable(&prepared.spec.to_string(), acceptance_dir);
+            let contract = (cacheable || !cacheable_only)
                 .then(|| prepared.contract.digest())
                 .flatten();
-            let execution = (with_execution && contract.is_some())
+            let execution = (with_execution && cacheable && contract.is_some())
                 .then(|| execution_of(&prepared, &setting, working_dir, config))
                 .flatten();
             (contract, execution)

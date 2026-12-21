@@ -1,11 +1,13 @@
 //! Stage state transition commands
 
-use anyhow::{bail, Context, Result};
 use std::path::Path;
+
+use anyhow::{bail, Context, Result};
 
 use crate::daemon::Response;
 use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
 use crate::fs::stage_store::update_stage;
+use crate::host_verify::results;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{
@@ -226,7 +228,9 @@ fn kill_orphan_session(work_dir: &Path, evidence: &OrphanEvidence) -> Result<()>
 pub fn reset(stage_id: String, hard: bool, kill_session: bool) -> Result<()> {
     let work_dir = crate::commands::common::work_dir_path()?;
     let runtime = loop_recovery::OsRuntime::new(&work_dir);
-    reset_and_cancel(&work_dir, &stage_id, hard, kill_session, &runtime)
+    reset_and_cancel(&work_dir, &stage_id, hard, kill_session, &runtime)?;
+    results::forget(&work_dir, &stage_id)
+        .context("cannot drop the recorded gate results of the stage")
 }
 
 /// Mark a stage as waiting for user input (called by hooks)

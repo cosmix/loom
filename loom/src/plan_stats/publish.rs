@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
-use super::record::{PlanStatsRecord, MAX_RECORD_BYTES, SCHEMA_VERSION};
+use super::record::{PlanStatsRecord, MAX_RECORD_BYTES, OLDEST_READABLE_VERSION, SCHEMA_VERSION};
 use super::sanitize::{is_displayable, sanitize};
 use crate::fs::cache_io;
 use crate::fs::safe_fs::{open_safely, safe_create_dir_all_in_workdir};
@@ -222,7 +222,9 @@ fn read_record(dir: &OwnedFd, name: &Path) -> std::result::Result<PlanStatsRecor
         }
     })?;
     let probe: VersionProbe = serde_json::from_slice(&bytes).map_err(|_| Refused::Unreadable)?;
-    if probe.schema_version != u64::from(SCHEMA_VERSION) {
+    if !(u64::from(OLDEST_READABLE_VERSION)..=u64::from(SCHEMA_VERSION))
+        .contains(&probe.schema_version)
+    {
         return Err(Refused::Unsupported);
     }
     let mut record = PlanStatsRecord::from_json(&bytes).map_err(|_| Refused::Unreadable)?;

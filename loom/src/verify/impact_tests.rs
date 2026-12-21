@@ -41,8 +41,6 @@ mod reach;
 mod replay;
 mod report;
 mod runs;
-#[cfg(test)]
-mod runs_contract_tests;
 mod scoped;
 
 use anyhow::{Context, Result};
@@ -68,7 +66,6 @@ pub use changes::stage_changes;
 pub use failure::check_failure_id;
 pub(crate) use failure::selection_digest;
 pub use observed::{load_observed, record_observed, ObservedImpact};
-pub use reach::vouch::{vouchable, Witnesses};
 pub(crate) use replay::{Replay, ReplayPlan};
 pub use report::ImpactTestsFailed;
 
@@ -100,8 +97,6 @@ pub struct ImpactOutcome {
     pub ran: Vec<String>,
     /// Reached tests left unrun and runs that proved nothing, each with why.
     pub notes: Vec<String>,
-    /// Checkout-relative changed files vouched for, or None for an inconclusive run.
-    pub vouched: Option<BTreeSet<String>>,
 }
 
 /// The criteria configuration selections run under: the plan's confinement,
@@ -177,7 +172,6 @@ fn check(
     };
     let mut report = run_with(&check, &graph, &changes.paths)?;
     if let Some(note) = changes.note {
-        report.outcome.vouched = None;
         report.outcome.notes.push(note);
         report.outcome.notes.sort();
     }
@@ -199,8 +193,6 @@ fn run_with(check: &Check<'_>, graph: &WorktreeGraph, changed: &[PathBuf]) -> Re
     let mut selection = Selection::new(&plan.root, check.runner, plan.notes);
     // The change listing and the project profile must describe the same checkout.
     selection.complete = plan.complete && plan.root == check.base.worktree;
-    selection.candidates = plan.candidates;
-    selection.names = plan.names;
     for ((package, _), (adapter, targets)) in &plan.groups {
         selection.run_group(package, *adapter, targets);
     }
@@ -215,8 +207,6 @@ struct Plan {
     root: PathBuf,
     groups: Groups,
     complete: bool,
-    candidates: Witnesses,
-    names: TargetNames,
     notes: BTreeSet<String>,
 }
 
@@ -229,7 +219,6 @@ fn plan(
     let profile = ProjectProfile::discover(working_dir);
     let contracts = contract_files(stage, working_dir, &profile.root)?;
     let reached = reached_test_nodes(&graph.graph, changed, &contracts);
-    let candidates = vouchable(graph, &profile.root, changed, &contracts);
     let mut notes: BTreeSet<String> = graph
         .degraded
         .iter()
@@ -246,12 +235,9 @@ fn plan(
              ambiguous call matched by name; {FULL_SUITE}"
         )
     }));
-    let (groups, names, complete) =
-        group_targets(&graph.graph, &profile, &reached.selected, &mut notes);
+    let (groups, complete) = group_targets(&graph.graph, &profile, &reached.selected, &mut notes);
     Ok(Plan {
         complete: complete && graph.degraded.is_none(),
-        candidates,
-        names,
         root: profile.root,
         groups,
         notes,
@@ -276,22 +262,14 @@ fn contract_files(stage: &Stage, working_dir: &Path, root: &Path) -> Result<BTre
 /// Targets keyed by package directory and runner name, with that runner.
 type Groups = BTreeMap<(PathBuf, &'static str), (&'static dyn TestRunnerAdapter, Vec<TestTarget>)>;
 
-type TargetName = (PathBuf, &'static str, String);
-struct WitnessTarget {
-    name: Option<TargetName>,
-}
-
-type TargetNames = BTreeMap<String, WitnessTarget>;
-
 /// Reached nodes as runner targets, grouped by the runner of their package.
 fn group_targets(
     graph: &ResolvedGraph,
     profile: &ProjectProfile,
     reached: &TestNodes<'_>,
     notes: &mut BTreeSet<String>,
-) -> (Groups, TargetNames, bool) {
+) -> (Groups, bool) {
     let mut complete = true;
-    let mut names = TargetNames::new();
     let packages = profile.package_details();
     let mut paths = LibtestPaths::new(graph, &profile.root);
     let mut groups = Groups::new();
@@ -310,13 +288,6 @@ fn group_targets(
             complete &= node.kind != SourceNodeKind::Function;
             continue;
         };
-        if node.kind == SourceNodeKind::Function {
-            let name = target
-                .name
-                .as_ref()
-                .map(|name| (package.path.clone(), adapter.name(), name.clone()));
-            names.insert(node.id.clone(), WitnessTarget { name });
-        }
         let (_, targets) = groups
             .entry((package.path.clone(), adapter.name()))
             .or_insert_with(|| (adapter, Vec::new()));
@@ -324,7 +295,7 @@ fn group_targets(
             targets.push(target);
         }
     }
-    (groups, names, complete)
+    (groups, complete)
 }
 
 /// What `node` selects: its file for a runner selecting by file, a function's
