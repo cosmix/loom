@@ -262,6 +262,7 @@ export const planStageStatsSchema = z
     effort: z.string().nullish(),
     phases: z.array(phaseSpanSchema),
     tokens: tokenUsageSchema,
+    review_rounds: z.number().int().nonnegative().optional(),
     gates: gateStatsSchema.optional(),
   })
   .strict();
@@ -287,6 +288,7 @@ export const planStatsSchema = z
     totals: tokenUsageSchema,
     stages: z.array(planStageStatsSchema),
     models: z.array(planModelStatsSchema),
+    languages: z.array(z.string()).optional(),
     working: workingArchiveSchema.optional(),
   })
   .strict();

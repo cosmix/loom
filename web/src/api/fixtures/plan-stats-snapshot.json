@@ -792,6 +792,7 @@
             "cache_read": 50000,
             "output": 700
           },
+          "review_rounds": 3,
           "gates": {
             "runs": 3,
             "failed": 1,
@@ -852,6 +853,7 @@
           }
         }
       ],
+      "languages": ["rust", "typescript"],
       "working": {
         "start": 1788519600,
         "bucket_secs": 30,

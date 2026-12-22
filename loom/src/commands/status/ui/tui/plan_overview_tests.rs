@@ -48,6 +48,7 @@ fn stage(id: &str, from: i64, to: i64, phases: Vec<PhaseSpan>) -> StageStats {
         effort: Some("high".to_string()),
         phases,
         tokens: usage(10, 20, 300, 40),
+        review_rounds: None,
         gates: None,
     }
 }
@@ -59,6 +60,7 @@ fn skipped(id: &str) -> StageStats {
         completed_at: None,
         execution_secs: 0,
         phases: Vec::new(),
+        review_rounds: None,
         ..stage(id, 0, 0, Vec::new())
     }
 }
@@ -92,6 +94,7 @@ fn record(extra: usize) -> PlanStatsRecord {
                 tokens: usage(1_000_000, 6_000_000, 170_000_000, 1_800_000),
             },
         ],
+        languages: None,
         working: None,
     }
 }

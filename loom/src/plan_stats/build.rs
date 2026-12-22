@@ -1,7 +1,7 @@
 //! Deriving a [`PlanStatsRecord`] from the persisted stages and the token totals.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
@@ -21,8 +21,30 @@ use crate::planning::runtime::project_name;
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
 use crate::tokens::BUCKET_SECS;
 
+#[cfg(test)]
+mod contract_tests;
+
 /// Name shown when the config holds none.
 const FALLBACK_PLAN_NAME: &str = "Plan";
+
+/// The 15 language kinds from `LanguageEvidence::project_kind`.
+const LANGUAGE_KINDS: [&str; 15] = [
+    "rust",
+    "typescript",
+    "javascript",
+    "python",
+    "golang",
+    "java",
+    "kotlin",
+    "scala",
+    "csharp",
+    "ruby",
+    "php",
+    "swift",
+    "elixir",
+    "cpp",
+    "dart",
+];
 
 /// Build the record of the initialized run in `work_dir` from its persisted stages.
 ///
@@ -41,17 +63,20 @@ pub fn build(work_dir: &Path) -> Result<PlanStatsRecord> {
     let ids: BTreeSet<String> = stages.iter().map(|stage| stage.id.clone()).collect();
     let tokens = plan_tokens(work_dir, &ids).context("cannot total the plan's tokens")?;
     let histories = gate_histories(work_dir, &ids);
+    let rounds = review_round_counts(work_dir, &ids);
     let mut record = assemble(&run, plan_name, stages, &tokens, &histories)?;
+    apply_review_rounds(&mut record, &rounds);
     record.project = project_of(work_dir);
-    // Flattened like every other string, and refitted: the name adds bytes.
+    record.languages = project_root(work_dir).and_then(|root| project_languages(&root));
+    // Flattened like every other string, and refitted: the added fields add bytes.
     sanitize(&mut record);
     fit_to_limit(&mut record)?;
     Ok(record)
 }
 
-/// The name of the repository `work_dir` (`<repo>/.loom/work`) belongs to, `None`
+/// The repository root `<repo>` for `work_dir` (`<repo>/.loom/work`), or `None`
 /// when it cannot be resolved.
-fn project_of(work_dir: &Path) -> Option<String> {
+fn project_root(work_dir: &Path) -> Option<PathBuf> {
     let root = work_dir.parent()?.parent()?;
     // A relative `.loom/work` leaves an empty root: the current directory.
     let root = if root.as_os_str().is_empty() {
@@ -59,7 +84,27 @@ fn project_of(work_dir: &Path) -> Option<String> {
     } else {
         root
     };
-    project_name(root).ok().filter(|name| !name.is_empty())
+    Some(root.to_path_buf())
+}
+
+/// The name of the repository `work_dir` (`<repo>/.loom/work`) belongs to, `None`
+/// when it cannot be resolved.
+fn project_of(work_dir: &Path) -> Option<String> {
+    let root = project_root(work_dir)?;
+    project_name(&root).ok().filter(|name| !name.is_empty())
+}
+
+/// Language kinds detected in `root`, sorted with duplicates removed. `None` when
+/// the scan hit a limit and found none, since the unscanned part may hold some.
+fn project_languages(root: &Path) -> Option<Vec<String>> {
+    let profile = crate::skills::project::ProjectProfile::discover(root);
+    let detected: BTreeSet<String> = profile
+        .types
+        .into_iter()
+        .map(|project_type| project_type.kind)
+        .filter(|kind| LANGUAGE_KINDS.contains(&kind.as_str()))
+        .collect();
+    (!profile.truncated || !detected.is_empty()).then(|| detected.into_iter().collect())
 }
 
 /// The gate run history of each stage. An unreadable one is logged and left out:
@@ -75,6 +120,35 @@ fn gate_histories(work_dir: &Path, ids: &BTreeSet<String>) -> BTreeMap<String, V
             }
         })
         .collect()
+}
+
+/// Well-formed review round count of each stage. An unreadable store is logged and
+/// left out: the record is still worth publishing without it.
+fn review_round_counts(work_dir: &Path, ids: &BTreeSet<String>) -> BTreeMap<String, u32> {
+    ids.iter()
+        .filter_map(
+            |id| match crate::verify::review::store::load_rounds(work_dir, id) {
+                Ok(rounds) => {
+                    let count = rounds.iter().filter(|round| round.is_well_formed()).count();
+                    Some((id.clone(), u32::try_from(count).unwrap_or(u32::MAX)))
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        stage = %id,
+                        error = %format!("{error:#}"),
+                        "plan statistics leave out the stage's review rounds"
+                    );
+                    None
+                }
+            },
+        )
+        .collect()
+}
+
+fn apply_review_rounds(record: &mut PlanStatsRecord, counts: &BTreeMap<String, u32>) {
+    for stage in &mut record.stages {
+        stage.review_rounds = counts.get(&stage.id).copied();
+    }
 }
 
 /// The record of `run` from its stages, token totals and gate histories, with no file access.
@@ -104,6 +178,8 @@ pub(super) fn assemble(
             .map(|stage| stage_stats(stage, tokens, histories))
             .collect(),
         models: model_stats(tokens),
+        // Filled by `build()`; `assemble` does no file access.
+        languages: None,
         working: working_stats(tokens),
     };
     sanitize(&mut record);
@@ -170,6 +246,8 @@ fn stage_stats(
         effort: stage.reasoning_effort.clone(),
         phases: stage.phases.clone(),
         tokens: tokens.per_stage.get(&stage.id).copied().unwrap_or_default(),
+        // Filled by `build()`; `assemble` does no file access.
+        review_rounds: None,
         gates: histories.get(&stage.id).and_then(|runs| gate_stats(runs)),
     }
 }
@@ -244,4 +322,39 @@ fn drop_phases_to_fit(record: &mut PlanStatsRecord) -> Result<()> {
         stage.phases.clear();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LANGUAGE_KINDS;
+    use crate::language::evidence::LanguageEvidence;
+
+    #[test]
+    fn language_kinds_covers_every_language_evidence_variant() {
+        let all = [
+            LanguageEvidence::Rust,
+            LanguageEvidence::TypeScript,
+            LanguageEvidence::JavaScript,
+            LanguageEvidence::Python,
+            LanguageEvidence::Go,
+            LanguageEvidence::Java,
+            LanguageEvidence::Kotlin,
+            LanguageEvidence::Scala,
+            LanguageEvidence::CSharp,
+            LanguageEvidence::Ruby,
+            LanguageEvidence::Php,
+            LanguageEvidence::Swift,
+            LanguageEvidence::Elixir,
+            LanguageEvidence::Cpp,
+            LanguageEvidence::Dart,
+        ];
+        assert_eq!(LANGUAGE_KINDS.len(), all.len());
+        for language in all {
+            assert!(
+                LANGUAGE_KINDS.contains(&language.project_kind()),
+                "missing language kind {}",
+                language.project_kind()
+            );
+        }
+    }
 }

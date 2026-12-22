@@ -302,3 +302,22 @@ fn unknown_keys_and_other_schema_versions_are_refused() {
     assert!(unknown.contains("unknown field"), "{unknown}");
     assert!(!unknown.contains("schema version"), "{unknown}");
 }
+
+#[test]
+fn sanitize_flattens_languages_and_caps_them() {
+    let mut record = plan_record();
+    let mut languages: Vec<String> = vec![
+        "ru\nst\u{0007}\u{202e}".to_string(),
+        "custom-lang".to_string(),
+    ];
+    languages.extend((2..40).map(|i| format!("lang-{i}")));
+    record.languages = Some(languages);
+
+    super::sanitize::sanitize(&mut record);
+
+    let sanitized = record.languages.as_ref().expect("languages stay present");
+    assert_eq!(sanitized.len(), 32);
+    assert!(!sanitized[0].chars().any(char::is_control));
+    assert!(!sanitized[0].contains(['\n', '\u{202e}']));
+    assert_eq!(sanitized[1], "custom-lang");
+}

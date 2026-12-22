@@ -74,4 +74,50 @@ describe("plan stats schema", () => {
     expect(parsed?.completed_at).toBeNull();
     expect(snapshotSchema.parse(fixtureJson).status.stages[0]?.phases).toBeUndefined();
   });
+
+  it("accepts a record without review_rounds and languages, and with them", () => {
+    const withFields = planStatsSchema.safeParse(sampleRecordJson);
+    expect(withFields.success).toBe(true);
+    expect(withFields.data?.languages).toEqual(["rust", "typescript"]);
+    expect(withFields.data?.stages.map((stage) => stage.review_rounds)).toEqual([3, undefined, 2]);
+
+    const withoutFields = structuredClone(sampleRecordJson) as Record<string, unknown>;
+    delete withoutFields.languages;
+    withoutFields.stages = (withoutFields.stages as Array<Record<string, unknown>>).map((stage) => {
+      const copy = { ...stage };
+      delete copy.review_rounds;
+      return copy;
+    });
+    const parsedWithout = planStatsSchema.safeParse(withoutFields);
+    expect(parsedWithout.success).toBe(true);
+    expect(parsedWithout.data?.languages).toBeUndefined();
+    expect(parsedWithout.data?.stages.every((stage) => stage.review_rounds === undefined)).toBe(
+      true,
+    );
+
+    const zeroAndEmpty = {
+      ...sampleRecordJson,
+      languages: [],
+      stages: [{ ...sampleRecordJson.stages[0], review_rounds: 0 }],
+    };
+    const parsedEdge = planStatsSchema.safeParse(zeroAndEmpty);
+    expect(parsedEdge.success).toBe(true);
+    expect(parsedEdge.data?.languages).toEqual([]);
+    expect(parsedEdge.data?.stages[0]?.review_rounds).toBe(0);
+  });
+
+  it("rejects a negative or fractional review_rounds and a non-string language", () => {
+    const withRounds = (value: unknown) => ({
+      ...sampleRecordJson,
+      stages: [{ ...sampleRecordJson.stages[0], review_rounds: value }],
+    });
+
+    expect(planStatsSchema.safeParse(withRounds(-1)).success).toBe(false);
+    expect(planStatsSchema.safeParse(withRounds(1.5)).success).toBe(false);
+    expect(planStatsSchema.safeParse(withRounds(null)).success).toBe(false);
+    expect(
+      planStatsSchema.safeParse({ ...sampleRecordJson, languages: ["rust", 42] }).success,
+    ).toBe(false);
+    expect(planStatsSchema.safeParse({ ...sampleRecordJson, languages: null }).success).toBe(false);
+  });
 });

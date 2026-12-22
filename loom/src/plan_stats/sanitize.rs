@@ -32,6 +32,9 @@ pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 /// parameters start at the year 1000.
 pub const DISPLAYABLE_SECS: RangeInclusive<i64> = -30_610_224_000..=253_402_300_799;
 
+/// Maximum number of language entries kept in a sanitized record.
+const MAX_LANGUAGES: usize = 32;
+
 /// Whether a reader may show `record`: known names and times a browser can represent.
 pub(super) fn is_displayable(record: &PlanStatsRecord) -> bool {
     has_known_names(record) && has_displayable_times(record)
@@ -99,6 +102,10 @@ pub(super) fn sanitize(record: &mut PlanStatsRecord) {
     clamp_usage(&mut record.totals);
     record.stages.iter_mut().for_each(sanitize_stage);
     record.models.iter_mut().for_each(sanitize_model);
+    if let Some(languages) = record.languages.as_mut() {
+        languages.truncate(MAX_LANGUAGES);
+        languages.iter_mut().for_each(flatten);
+    }
     record.working.iter_mut().for_each(sanitize_working);
 }
 
