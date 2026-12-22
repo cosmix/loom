@@ -11,7 +11,7 @@ use crate::orchestrator::terminal::{require_tmux, tmux_on_path, TMUX_MISSING_MES
 use crate::plan::parser::{parse_plan, ParsedPlan};
 use crate::plan::schema::{
     check_knowledge_recommendations, check_sandbox_recommendations, detect_stage_type,
-    validate_structural_preflight, SandboxConfig, StageDefinition,
+    validate_structural_preflight_with, SandboxConfig, StageDefinition,
 };
 use crate::sandbox::preflight::{sandbox_policy_refusals, SandboxPreflightRefusal};
 use crate::sandbox::{merge_config as merge_sandbox_config, validate_emittable};
@@ -135,7 +135,11 @@ pub fn initialize_with_plan(
     let stages = parsed_plan.stages.clone();
 
     // Run structural preflight validation (non-fatal warnings)
-    let preflight_warnings = validate_structural_preflight(&stages, Some(repo_root));
+    let preflight_warnings = validate_structural_preflight_with(
+        &stages,
+        Some(repo_root),
+        &parsed_plan.metadata.loom.regenerated,
+    );
     for warning in &preflight_warnings {
         println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
     }

@@ -285,7 +285,7 @@ const SHAPE_PLAN_HEAD: &str = r#"# Shape Plan
 
 ```yaml
 loom:
-  version: 1
+  version: 2
   stages:
 "#;
 
@@ -294,6 +294,10 @@ const KNOWLEDGE_BOOTSTRAP_STAGE: &str = r#"    - id: knowledge-bootstrap
       summary: "Seed project knowledge."
       stage_type: knowledge
       working_dir: "."
+      dependencies: []
+      description: "Re-verify the knowledge topics the later stages are briefed from."
+      acceptance:
+        - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"
 "#;
 
 const API_STAGE: &str = r#"    - id: api
@@ -305,6 +309,18 @@ const API_STAGE: &str = r#"    - id: api
         - skeleton
       files:
         - "src/api/**"
+      contracts:
+        - id: api-handles-requests
+          file: "tests/api.rs"
+          test: "api_handles_requests"
+          runner: cargo-test
+          scenario: "a request reaches the handler"
+          rejects: "a handler that drops the request"
+      units:
+        - id: w3-api
+          owns: ["src/api/handlers.rs"]
+          brief: "doc/plans/briefs/shape/api.md"
+          lane: haiku
       acceptance:
         - "true"
 "#;
@@ -318,6 +334,18 @@ const UI_STAGE: &str = r#"    - id: ui
         - skeleton
       files:
         - "src/ui/**"
+      contracts:
+        - id: ui-renders-view
+          file: "tests/ui.rs"
+          test: "ui_renders_view"
+          runner: cargo-test
+          scenario: "the view renders an item"
+          rejects: "a view that skips the item"
+      units:
+        - id: w4-ui
+          owns: ["src/ui/view.rs"]
+          brief: "doc/plans/briefs/shape/ui.md"
+          lane: haiku
       acceptance:
         - "true"
 "#;
@@ -330,8 +358,13 @@ const INTEGRATION_VERIFY_STAGE: &str = r#"    - id: integration-verify
       dependencies:
         - docs
         - ui
+      units:
+        - id: w6-verify
+          owns: []
+          brief: "doc/plans/briefs/shape/verify.md"
+          lane: haiku
       acceptance:
-        - "true"
+        - "cargo test --all-targets"
 "#;
 
 const KNOWLEDGE_DISTILL_STAGE: &str = r#"    - id: knowledge-distill
@@ -341,13 +374,16 @@ const KNOWLEDGE_DISTILL_STAGE: &str = r#"    - id: knowledge-distill
       working_dir: "."
       dependencies:
         - integration-verify
+      description: "Curate the stage memories into knowledge."
+      acceptance:
+        - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"
 ```
 
 <!-- END loom METADATA -->
 "#;
 
-/// The skeleton stage; `tier` fills w2's Tier cell.
-fn skeleton_stage(tier: &str) -> String {
+/// The skeleton stage; `lane` and `why` configure unit `w2`.
+fn skeleton_stage(lane: &str, why: &str) -> String {
     format!(
         r#"    - id: skeleton
       name: "Skeleton"
@@ -359,11 +395,25 @@ fn skeleton_stage(tier: &str) -> String {
       files:
         - "src/lib.rs"
         - "src/api/mod.rs"
-      description: |
-        | Worker | Role | Tier | Files owned | Shared context | Brief path |
-        | --- | --- | --- | --- | --- | --- |
-        | w1 | Stubs | haiku | src/lib.rs | - | - |
-        | w2 | Registry | {tier} | src/api/mod.rs | - | - |
+      contracts:
+        - id: skeleton-registers-types
+          file: "tests/skeleton.rs"
+          test: "skeleton_registers_types"
+          runner: cargo-test
+          scenario: "the registry stores a type"
+          rejects: "a registry that drops the type"
+      units:
+        - id: w1
+          owns: ["src/lib.rs"]
+          brief: "doc/plans/briefs/shape/w1.md"
+          lane: haiku
+          facts: {{settled: true, mechanical: false, risk: none}}
+        - id: w2
+          owns: ["src/api/mod.rs"]
+          brief: "doc/plans/briefs/shape/w2.md"
+          lane: "{lane}"
+          why: "{why}"
+          facts: {{settled: false, mechanical: false, risk: open-design}}
       acceptance:
         - "true"
 "#
@@ -387,24 +437,64 @@ fn docs_stage(docs_why: &str) -> String {
         - api
 {docs_why_line}      files:
         - "docs/**"
+      contracts:
+        - id: docs-lists-registry
+          file: "tests/docs.rs"
+          test: "docs_lists_registry"
+          runner: cargo-test
+          scenario: "the docs quote the registry"
+          rejects: "docs that omit the registry"
+      units:
+        - id: w5-docs
+          owns: ["docs/index.md"]
+          brief: "doc/plans/briefs/shape/docs.md"
+          lane: haiku
       acceptance:
         - "true"
 "#
     )
 }
 
-/// The example plan for plan-shape verification; `tier` fills w2's Tier cell and `docs_why`
-/// is spliced as a line into the `docs` stage.
-fn shape_plan(tier: &str, docs_why: &str) -> String {
+/// The example plan for plan-shape verification; `lane` and `why` configure unit `w2` and
+/// `docs_why` is spliced as a line into the `docs` stage.
+fn shape_plan(lane: &str, why: &str, docs_why: &str) -> String {
     let mut plan = String::from(SHAPE_PLAN_HEAD);
     plan.push_str(KNOWLEDGE_BOOTSTRAP_STAGE);
-    plan.push_str(&skeleton_stage(tier));
+    plan.push_str(&skeleton_stage(lane, why));
     plan.push_str(API_STAGE);
     plan.push_str(UI_STAGE);
     plan.push_str(&docs_stage(docs_why));
     plan.push_str(INTEGRATION_VERIFY_STAGE);
     plan.push_str(KNOWLEDGE_DISTILL_STAGE);
     plan
+}
+
+/// A version 2 plan with one standard stage and one unit on `lane` with `why`.
+fn lane_plan(files: &str, owns: &str, check: &str, lane: &str, why: &str) -> String {
+    let (runner, contract_file) = if check.starts_with("bun ") {
+        ("bun-test", "web/src/store/load.test.ts")
+    } else if check.starts_with("pytest") {
+        ("pytest", "tests/store/test_load.py")
+    } else {
+        ("cargo-test", "tests/store.rs")
+    };
+    format!(
+        "{SHAPE_PLAN_HEAD}{KNOWLEDGE_BOOTSTRAP_STAGE}    - id: build\n      name: \"Build\"\n      \
+         summary: \"Builds the store.\"\n      stage_type: standard\n      working_dir: \".\"\n      \
+         dependencies: [\"knowledge-bootstrap\"]\n      files: [\"{files}\"]\n      \
+         contracts:\n        - id: loads-store\n          file: \"{contract_file}\"\n          \
+         test: \"loads_store\"\n          runner: {runner}\n          \
+         scenario: \"the store loads an entry\"\n          \
+         rejects: \"a loader that drops the entry\"\n      \
+         units:\n        - id: w1-store\n          owns: [\"{owns}\"]\n          \
+         brief: \"doc/plans/briefs/lane/w1.md\"\n          lane: \"{lane}\"\n          \
+         why: \"{why}\"\n          facts: {{settled: false, mechanical: false, risk: open-design}}\n          \
+         check: [\"{check}\"]\n      acceptance:\n        - \"{check}\"\n    \
+         - id: integration-verify\n      name: \"Integration Verify\"\n      \
+         summary: \"Verify combined stages.\"\n      stage_type: integration-verify\n      \
+         working_dir: \".\"\n      dependencies: [\"build\"]\n      \
+         acceptance:\n        - \"cargo test --all-targets\"\n{KNOWLEDGE_DISTILL_STAGE}"
+    )
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -1139,10 +1229,7 @@ fn test_verify_prints_the_plan_shape() {
     let plan = write_plan(
         temp.path(),
         "PLAN-shape.md",
-        &shape_plan(
-            "sonnet (why: the registry order is undecided)",
-            DOCS_WHY_LINE,
-        ),
+        &shape_plan("sonnet", "the registry order is undecided", DOCS_WHY_LINE),
     );
     let out = run_verify(&plan, &["--no-color"]);
     assert!(
@@ -1161,53 +1248,96 @@ Plan shape
     api depends on skeleton: shares src/api/** ~ src/api/mod.rs
     ui depends on skeleton: shares no files
     docs depends on api: shares no files (why: the docs build reads the registry the api fills)
-  Workers: 1 on a floor lane, 1 above it";
+  Workers: 5 on a floor lane, 1 above it";
     assert!(
         stdout.contains(expected),
         "expected block:\n{expected}\n\nactual stdout:\n{stdout}"
     );
 }
 
-#[test]
-fn test_tier_above_the_floor_needs_a_reason() {
-    let temp = TempDir::new().unwrap();
+fn assert_lane_why_rule(dir: &std::path::Path, label: &str, build: impl Fn(&str, &str) -> String) {
     let missing = write_plan(
-        temp.path(),
-        "PLAN-tier-missing.md",
-        &shape_plan("sonnet", DOCS_WHY_LINE),
+        dir,
+        &format!("PLAN-{label}-missing.md"),
+        &build("sonnet", ""),
     );
     let out = run_verify(&missing, &[]);
     assert!(
         out.status.success(),
-        "expected exit 0 without --strict, stderr: {}",
+        "{label}: expected exit 0 without --strict, stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("above the floor lanes"), "stdout: {stdout}");
-
+    assert!(
+        stdout.contains("above the floor lanes"),
+        "{label} stdout: {stdout}"
+    );
     let strict = run_verify(&missing, &["--strict"]);
-    assert!(!strict.status.success(), "expected non-zero with --strict");
+    assert!(
+        !strict.status.success(),
+        "{label}: expected non-zero with --strict"
+    );
 
     let explained = write_plan(
-        temp.path(),
-        "PLAN-tier-ok.md",
-        &shape_plan(
-            "sonnet (why: the registry order is undecided)",
-            DOCS_WHY_LINE,
-        ),
+        dir,
+        &format!("PLAN-{label}-ok.md"),
+        &build("sonnet", "the registry order is undecided"),
     );
     let ok = run_verify(&explained, &[]);
+    assert!(ok.status.success(), "{label}: expected exit 0 with why");
     let ok_stdout = String::from_utf8_lossy(&ok.stdout);
     assert!(
         !ok_stdout.contains("above the floor lanes"),
-        "stdout: {ok_stdout}"
+        "{label} stdout: {ok_stdout}"
     );
+
+    let floor = write_plan(dir, &format!("PLAN-{label}-floor.md"), &build("haiku", ""));
+    let floor_out = run_verify(&floor, &[]);
+    assert!(
+        floor_out.status.success(),
+        "{label}: expected exit 0 on floor"
+    );
+    let floor_stdout = String::from_utf8_lossy(&floor_out.stdout);
+    assert!(
+        !floor_stdout.contains("above the floor lanes"),
+        "{label} stdout: {floor_stdout}"
+    );
+}
+
+#[test]
+fn test_tier_above_the_floor_needs_a_reason() {
+    let temp = TempDir::new().unwrap();
+    assert_lane_why_rule(temp.path(), "rust", |lane, why| {
+        shape_plan(lane, why, DOCS_WHY_LINE)
+    });
+    assert_lane_why_rule(temp.path(), "ts", |lane, why| {
+        lane_plan(
+            "web/src/store/**",
+            "web/src/store/load.ts",
+            "bun test web/src/store",
+            lane,
+            why,
+        )
+    });
+    assert_lane_why_rule(temp.path(), "py", |lane, why| {
+        lane_plan(
+            "src/store/**",
+            "src/store/load.py",
+            "pytest tests/store",
+            lane,
+            why,
+        )
+    });
 }
 
 #[test]
 fn test_dependency_reason_is_required_past_depth_two() {
     let temp = TempDir::new().unwrap();
-    let missing = write_plan(temp.path(), "PLAN-why-missing.md", &shape_plan("haiku", ""));
+    let missing = write_plan(
+        temp.path(),
+        "PLAN-why-missing.md",
+        &shape_plan("haiku", "", ""),
+    );
     let out = run_verify(&missing, &[]);
     assert!(
         out.status.success(),
@@ -1226,7 +1356,7 @@ fn test_dependency_reason_is_required_past_depth_two() {
     let explained = write_plan(
         temp.path(),
         "PLAN-why-ok.md",
-        &shape_plan("haiku", DOCS_WHY_LINE),
+        &shape_plan("haiku", "", DOCS_WHY_LINE),
     );
     let ok = run_verify(&explained, &["--no-color"]);
     let ok_stdout = String::from_utf8_lossy(&ok.stdout);

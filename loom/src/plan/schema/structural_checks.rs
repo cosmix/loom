@@ -5,20 +5,21 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::fs::docs_root::DocsRoot;
+use crate::models::dispute::strip_control;
 use crate::planning::kinds::is_feature_name;
 
+use self::glob_scope::{counted_files, file_entries_overlap};
 use super::types::StageDefinition;
+use super::types_v2::RegeneratedPath;
 
 pub(super) mod declared_skills;
 pub(super) mod dependency_why;
 #[cfg(test)]
 mod dependency_why_tests;
+pub(crate) mod glob_scope;
 pub(super) mod shape;
 #[cfg(test)]
 mod shape_tests;
-pub(super) mod worker_table;
-#[cfg(test)]
-mod worker_table_tests;
 
 /// Warn once per stage without a `summary` (absent or blank).
 ///
@@ -107,6 +108,7 @@ pub(crate) fn extract_prefixed_paths(text: &str, prefix: &str) -> Vec<String> {
 /// expansion - so the check is deterministic and cheap.
 pub(super) fn check_overlapping_files_without_dependency(
     stages: &[StageDefinition],
+    regenerated: &[RegeneratedPath],
 ) -> Vec<String> {
     let mut warnings = Vec::new();
     if stages.len() < 2 {
@@ -122,6 +124,10 @@ pub(super) fn check_overlapping_files_without_dependency(
     let closures: Vec<HashSet<usize>> = (0..stages.len())
         .map(|idx| transitive_dependencies(idx, stages, &index_by_id))
         .collect();
+    let files: Vec<_> = stages
+        .iter()
+        .map(|stage| counted_files(stage, regenerated))
+        .collect();
 
     for i in 0..stages.len() {
         for j in (i + 1)..stages.len() {
@@ -131,15 +137,11 @@ pub(super) fn check_overlapping_files_without_dependency(
                 continue;
             }
 
-            for p1 in &stages[i].files {
-                for p2 in &stages[j].files {
-                    if glob_prefixes_overlap(p1, p2) {
-                        warnings.push(format!(
-                            "Stage '{}': files pattern '{}' overlaps stage '{}' files pattern \
-                             '{}' with no dependency relationship between them — two stages \
-                             that can run concurrently must not both write the same files",
-                            stages[i].id, p1, stages[j].id, p2
-                        ));
+            for p1 in &files[i] {
+                for p2 in &files[j] {
+                    if file_entries_overlap(p1, p2, &stages[i].working_dir, &stages[j].working_dir)
+                    {
+                        warnings.push(overlap_warning(&stages[i].id, p1, &stages[j].id, p2));
                     }
                 }
             }
@@ -149,14 +151,26 @@ pub(super) fn check_overlapping_files_without_dependency(
     warnings
 }
 
+/// The overlap warning, with control characters stripped from the plan's ids and patterns.
+fn overlap_warning(stage: &str, pattern: &str, other: &str, other_pattern: &str) -> String {
+    let [stage, pattern, other, other_pattern] =
+        [stage, pattern, other, other_pattern].map(|text| strip_control(text, &[]));
+    format!(
+        "Stage '{stage}': files pattern '{pattern}' overlaps stage '{other}' files pattern \
+         '{other_pattern}' with no dependency relationship between them — two stages \
+         that can run concurrently must not both write the same files"
+    )
+}
+
 /// Collect file-ownership warnings that are safe to report before workers run.
 ///
-/// Stage-level glob overlap remains the source of DAG concurrency warnings;
-/// the optional description table adds only intra-stage write-owner advice,
-/// and the reason each deep dependency edge states is checked.
-pub(super) fn check_file_ownership(stages: &[StageDefinition]) -> Vec<String> {
-    let mut warnings = check_overlapping_files_without_dependency(stages);
-    warnings.extend(worker_table::check_worker_table_ownership(stages));
+/// Stage-level glob overlap is the source of DAG concurrency warnings, and the
+/// reason each deep dependency edge states is checked.
+pub(super) fn check_file_ownership(
+    stages: &[StageDefinition],
+    regenerated: &[RegeneratedPath],
+) -> Vec<String> {
+    let mut warnings = check_overlapping_files_without_dependency(stages, regenerated);
     warnings.extend(check_missing_summaries(stages));
     warnings.extend(dependency_why::check_dependency_reasons(stages));
     warnings
@@ -165,9 +179,8 @@ pub(super) fn check_file_ownership(stages: &[StageDefinition]) -> Vec<String> {
 /// BFS over `dependencies` to compute the set of stage indices `start`
 /// transitively depends on.
 ///
-/// `pub(super)` so `validation::v2_lints::loom_subcommands` (a descendant of
-/// `plan::schema`) can reuse the same BFS instead of writing a second one.
-pub(super) fn transitive_dependencies(
+/// `pub(crate)` so the plan rules under `plan::schema` can reuse the same BFS instead of writing a second one.
+pub(crate) fn transitive_dependencies(
     start: usize,
     stages: &[StageDefinition],
     index_by_id: &HashMap<&str, usize>,
@@ -187,34 +200,6 @@ pub(super) fn transitive_dependencies(
     }
 
     visited
-}
-
-/// The literal, non-wildcard prefix of a glob pattern: the substring up to
-/// (not including) the first wildcard character, with a trailing `/`
-/// trimmed. A pattern with no wildcard yields the whole literal path.
-fn glob_prefix(pattern: &str) -> &str {
-    let end = pattern.find(['*', '?', '[']).unwrap_or(pattern.len());
-    pattern[..end].trim_end_matches('/')
-}
-
-/// Two glob patterns overlap when one's prefix is a path-component-wise
-/// prefix of the other: equal, or one equals the other plus `/` plus more.
-fn glob_prefixes_overlap(p1: &str, p2: &str) -> bool {
-    let a = glob_prefix(p1);
-    let b = glob_prefix(p2);
-    // An empty literal prefix (e.g. "**/*.rs", where the wildcard starts
-    // the pattern) means the match set is not bounded by any directory, so
-    // it is treated as overlapping everything - "" is not a "/"-joined
-    // prefix of a non-empty path, so the component-wise comparison below
-    // would otherwise call it disjoint. This is deliberately conservative:
-    // the heuristic compares directory prefixes only, never extensions, so
-    // "**/*.rs" and "**/*.md" still warn even though they match no files in
-    // common. A missed overlap costs a stage its work in a merge conflict;
-    // a spurious warning costs a plan author one glance - do not "fix" this.
-    if a.is_empty() || b.is_empty() {
-        return true;
-    }
-    a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
 }
 
 #[cfg(test)]
@@ -243,7 +228,7 @@ mod tests {
             stage("a", &[], &["src/a/**"], None),
             stage("b", &[], &["src/a/config.rs"], None),
         ];
-        let warnings = check_overlapping_files_without_dependency(&stages);
+        let warnings = check_overlapping_files_without_dependency(&stages, &[]);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(warnings[0].contains("src/a/**"));
         assert!(warnings[0].contains("src/a/config.rs"));
@@ -255,10 +240,22 @@ mod tests {
             stage("a", &[], &["**/*.rs"], None),
             stage("b", &[], &["loom/src/plan/**"], None),
         ];
-        let warnings = check_overlapping_files_without_dependency(&stages);
+        let warnings = check_overlapping_files_without_dependency(&stages, &[]);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(warnings[0].contains("**/*.rs"));
         assert!(warnings[0].contains("loom/src/plan/**"));
+    }
+
+    #[test]
+    fn overlap_warnings_strip_control_characters() {
+        let stages = vec![
+            stage("a\u{1b}[2J", &[], &["src/a/**\u{7}"], None),
+            stage("b\r", &[], &["src/a/config\n.rs"], None),
+        ];
+        let warnings = check_overlapping_files_without_dependency(&stages, &[]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(!warnings[0].contains(char::is_control), "{warnings:?}");
+        assert!(warnings[0].contains("src/a/config.rs"), "{warnings:?}");
     }
 
     #[test]
@@ -267,7 +264,7 @@ mod tests {
             stage("a", &[], &["src/a/**"], None),
             stage("b", &[], &["src/b/**"], None),
         ];
-        assert!(check_overlapping_files_without_dependency(&stages).is_empty());
+        assert!(check_overlapping_files_without_dependency(&stages, &[]).is_empty());
     }
 
     #[test]
@@ -276,7 +273,7 @@ mod tests {
             stage("a", &[], &["src/a/**"], None),
             stage("b", &["a"], &["src/a/config.rs"], None),
         ];
-        assert!(check_overlapping_files_without_dependency(&stages).is_empty());
+        assert!(check_overlapping_files_without_dependency(&stages, &[]).is_empty());
     }
 
     #[test]
@@ -286,7 +283,46 @@ mod tests {
             stage("b", &["a"], &[], None),
             stage("c", &["b"], &["src/a/config.rs"], None),
         ];
-        assert!(check_overlapping_files_without_dependency(&stages).is_empty());
+        assert!(check_overlapping_files_without_dependency(&stages, &[]).is_empty());
+    }
+
+    #[test]
+    fn regenerated_overlap_is_silent_but_a_real_overlap_still_warns() {
+        for (generated, generated_entry, source, file, command) in [
+            (
+                "web/dist/**",
+                "web/dist/**",
+                "web/src/**",
+                "web/src/app.ts",
+                "bun run build",
+            ),
+            (
+                "static/**",
+                "static/build/app.js",
+                "pkg/store/**",
+                "pkg/store/app.py",
+                "uv run build-assets",
+            ),
+        ] {
+            let stages = [
+                stage("a", &[], &[generated, source], None),
+                stage("b", &[], &[generated_entry, file], None),
+            ];
+            let unfiltered = check_overlapping_files_without_dependency(&stages, &[]);
+            assert_eq!(unfiltered.len(), 2, "{unfiltered:?}");
+            assert!(unfiltered[0].contains(generated), "{unfiltered:?}");
+
+            let regenerated = [RegeneratedPath {
+                paths: vec![generated.to_string()],
+                command: command.to_string(),
+                working_dir: ".".to_string(),
+            }];
+            let warnings = check_overlapping_files_without_dependency(&stages, &regenerated);
+            assert_eq!(warnings, unfiltered[1..]);
+            assert!(warnings[0].contains(source), "{warnings:?}");
+            assert!(warnings[0].contains(file), "{warnings:?}");
+            assert!(!warnings[0].contains(generated), "{warnings:?}");
+        }
     }
 
     #[test]
