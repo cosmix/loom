@@ -2,7 +2,7 @@ Read doc/plans/briefs/verification-core/common.md first, whole (decision D2.5 an
 
 # adapters-native-mobile / ctest
 
-Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/ctest.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 adds it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
+Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/ctest.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 added it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
 
 The fixture directory is `loom/src/testrun/fixtures/ctest/`. Plan-time captures are under `doc/plans/briefs/verification-core/fixtures/ctest/`.
 
@@ -58,7 +58,8 @@ Copy `doc/plans/briefs/verification-core/fixtures/ctest/failed/` (every file, by
 | name with pattern characters (`x+y`, `a|b`, `q[2]`, `dot.fails`) | captured | `failed/forms-*` |
 | skipped and disabled tests | captured, not failures | listed under `The following tests did not run:`, absent from the failed count |
 | names with spaces | uncovered | this CMake splits them in `CTestTestfile.cmake`; no run shows one |
-| `--repeat`, `--stop-on-failure`, `-T` dashboard runs | uncovered | parser returns `None` when its count rule fails |
+| `--repeat`, `-T` dashboard runs | uncovered | parser returns `None` when its count rule fails |
+| `--stop-on-failure`, `--stop-time`, `--preset` | uncovered | the parser names the failed tests and their count agrees: the count rule cannot see the tests that never ran. The narrowing rule refuses these flags (step 2) |
 
 The parser rests on captured output: it is not unproven. Nothing to mark in `failed.rs`.
 
@@ -90,7 +91,7 @@ Returned names, from `failed/forms-plain` (order of the block): `beta_fails`, `e
 Selection from the runner's own CLI documentation (https://cmake.org/cmake/help/latest/manual/ctest.1.html): `-R <regex>` runs tests whose names match the regular expression (a search, not a full match, so the rule anchors). Observed 2026-12-20 with ctest 4.2.3: a backslash escapes `+ | [ ] .` in the pattern; `-R '^x+y$'` selected `xxy` and not `x+y`; a second `-R` replaces the first (`-R beta -R exits` ran only `exits_one`). One alternation therefore selects several names.
 
 1. `args = command_args(argv, &["ctest"])?`; `head = argv[..argv.len() - args.len()]` (prefix words stay).
-2. `None` when `args` holds `--rerun-failed`, `-I`, `--tests-information`, `-N` or `--show-only` (use `has_flag`; also a word starting `-I` with a value attached).
+2. `None` when `args` holds `--rerun-failed`, `-I`, `--tests-information`, `-N` or `--show-only` (use `has_flag`; also a word starting `-I` with a value attached). **Early stop:** `None` also for `--stop-on-failure` ("Stop running the tests when the first failure happens"), `--stop-time`, and `--preset`, whose `execution.stopOnFailure` does the same from `CMakePresets.json` (https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html): the tests after the stop never ran, and a rerun by name would pass the criterion without them.
 3. Drop each `-R` and `--tests-regex` with the word after it, each `--tests-regex=<v>` word, and each word that starts with `-R` and is longer than `-R` (the joined form `-Rname`). A failed test passed the old filter, so the new one selects a subset of it. Keep every other word, in order: `--test-dir`, `-j`, `--output-on-failure`, `-E`, `-L`, `-LE` and the rest.
 4. Pattern: `^(` + each name through `regex_literal` joined by `|` + `)$`.
 5. Result: `head + kept + ["-R", pattern]`.
@@ -105,6 +106,7 @@ Worked examples (words, before shell quoting):
 | `ctest -R unit -j4 --test-dir build` | `a|b` | `ctest -j4 --test-dir build -R ^(a\|b)$` |
 | `env CI=1 /usr/bin/ctest -Runit` | `q[2]` | `env CI=1 /usr/bin/ctest -R ^(q\[2\])$` |
 | `ctest --rerun-failed` | `t` | `None` |
+| `ctest --test-dir build --stop-on-failure` | `t` | `None` |
 | `ctest --test-dir build` | none | `None` |
 
 ## Tests (in `failed_tests.rs`, names pinned; helper functions of at most 50 lines)
@@ -112,10 +114,11 @@ Worked examples (words, before shell quoting):
 - `a_failing_fixture_names_its_failed_tests`: `failed/forms-plain`, `forms-output-on-failure`, `forms-verbose`, `forms-parallel` give the nine names above; top-level `one-fail` and `suite` give `["beta_fails"]`. Build the `RunOutput` from `load`, and call `ADAPTER.failed_tests`.
 - `a_passing_no_match_or_build_error_run_names_none`: `one-pass`, `no-match`, `build-error`, `killed/plain`, `killed/parallel` give `None`.
 - `a_foreign_failure_line_names_none`: the `one-fail` fixtures of cargo-test, go-test, pytest, vitest, jest give `None`; and a made-up output that holds `The following tests FAILED:` inside a `13: `-prefixed line only gives `None`.
-- `a_count_mismatch_names_none`: `forms-plain` with its last name line deleted, and with one name line duplicated, give `None`.
+- `a_count_mismatch_names_none`: `forms-plain` with its last name line deleted, and with its `x+y` line replaced by a copy of the `a|b` line (8 distinct names, 9 failed), give `None`.
 - `narrowing_keeps_the_other_arguments`: the table rows above, including the one with an `-R` that is replaced and the `None` rows.
 - `a_name_with_pattern_characters_selects_only_itself`: for `x+y`, `a|b`, `q[2]`, `dot.fails`, `a.b`, `c(d)`, `e{1}`, `f^g`, `h$i` (names built in the test) the pattern word equals `^(` + `regex_literal(name)` + `)$`, and no unescaped metacharacter of the name survives (check each of `+ | [ ] . ( ) { } ^ $` is preceded by a backslash in the name part).
 - `a_selection_it_cannot_merge_gives_none`: `--rerun-failed`, `-I 1,3`, `-N`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `ctest --test-dir build` with each of `--stop-on-failure`, `--stop-time 07:00:00`, `--preset ci`, `--preset=ci` added gives `None`; without, `Some`.
 
 ## Check before reporting
 
@@ -141,7 +144,7 @@ The recorded runs at the top of `loom/src/testrun/fixtures/ctest/` (captured bef
 Do it first, before the parser:
 
 1. `rg -n -m1 -F 'runner-projects/ctest' loom/src/testrun/fixtures/ctest/build-error.stderr` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/ctest`; it is the same string in every file.
-2. In each of the 5 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
+2. In each of the 5 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
 3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/ctest` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/ctest` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/ctest` shows as many lines added as deleted.
 4. Once the crate compiles, the adapter's `cargo test` lines of this brief pass on the changed text. A test that fails because it expected the old path: stop and report it with its name, and change no assertion.
 5. Add one sentence to `PROVENANCE.md`, at the scenarios of the directory root: the path of the capture directory is replaced by `/home/user/project` in these 5 files and nothing else in them changed.

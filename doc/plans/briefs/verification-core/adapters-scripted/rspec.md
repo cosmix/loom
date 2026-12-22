@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (decision D2.5 and the r
 
 Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You write two files, a test file and one mod line plus two method bodies in the adapter file. You design nothing: every rule below is settled.
 
-Statements about the repository were read at commit 3d7d3271f (the testrun directory is unchanged at 62beb743c). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/rspec.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
+Statements about the repository were read at commit 3d7d3271f (plan 1 has since changed `testrun/`, adding `rerun.rs`, `rerun_argv.rs`, `accounting.rs` and the trait methods `failed_only_argv`, `names_every_failure` and `counted_tests`; this adapter's file is unchanged). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/rspec.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
 
 ## Files you own
 
@@ -46,7 +46,7 @@ and at the end of the file (the pattern of `testrun/failed.rs`):
 mod tests;
 ```
 
-Use only: `crate::testrun::recognize::{combined_output, command_args, has_flag, pattern}`, `crate::testrun::command::regex_literal`, `regex::Regex`, `std::sync::LazyLock`, `super::ADAPTER` with `use crate::testrun::TestRunnerAdapter;`. Dedupe names with `Vec::contains` (no helper from another module). Every function stays under 50 lines.
+Use only: `crate::testrun::recognize::{combined_output, command_args, has_flag, pattern, positionals}`, `crate::testrun::command::{exact_ruby_regex, regex_literal}`, `regex::Regex`, `std::sync::LazyLock`, `super::ADAPTER` with `use crate::testrun::TestRunnerAdapter;`. Dedupe names with `Vec::contains` (no helper from another module). Every function stays under 50 lines.
 
 Two rules shared by every function of this stage:
 
@@ -73,6 +73,7 @@ Source: the `Failures:` section both the progress and the documentation format p
 Selector, rspec's own documentation: `-E, --example-matches REGEX` runs examples whose full nested name matches the regex, and can be repeated (https://rspec.info/features/3-13/rspec-core/command-line/example-matches-name-option/); `-e` is a substring match (https://rspec.info/features/3-13/rspec-core/command-line/example-name-option/), so it cannot be anchored. The adapter's `single_test_command` already uses `-E` with `exact_ruby_regex`. No selection was run (rspec is not installed): the rule is unproven.
 
 - `WORDS = ["rspec"]`. `None` when any word of `args` is one of `super::FILTER_FLAGS` (`-e`, `-E`, `--example`, `--example-matches`, `-t`, `--tag`, `--only-failures`, `--next-failure`, `--pattern`, `-P`, `--exclude-pattern`, `--bisect`; use `has_flag`), or when an operand (`positionals(&args, super::VALUE_FLAGS)`) holds `:` followed by a digit or a `[` (a location or id selector that rspec combines with the example filter in a way not verified here).
+- **Early stop.** `None` when `args` has `-n` (the short form of `--next-failure`, which `FILTER_FLAGS` lists in its long form only) or a word that starts with `--fail-f` (`--fail-fast`, `--fail-fast=3`): the run ends at the first or the third failure (https://rspec.info/features/3-13/rspec-core/command-line/fail-fast/), the examples after it never ran, and a rerun by name would pass the criterion without them. `--no-fail-fast` stays allowed. Known limit: `--fail-fast` in a `.rspec` file shows in neither the command nor the output.
 - Per name: the two words `-E` and `crate::testrun::command::exact_ruby_regex(name)` (`\A` + escaped name + `\z`). One pair per name, in order, appended after `argv`.
 - Every other word stays, `--format documentation` and the file operands included. A one-liner example with a generated description cannot be selected by its description; the run then executes 0 examples and the gate falls back to the whole command.
 - Examples:
@@ -90,6 +91,7 @@ Selector, rspec's own documentation: `-E, --example-matches REGEX` runs examples
 - `narrowing_keeps_the_other_arguments`: the examples above.
 - `a_name_with_pattern_characters_selects_only_itself`: the pattern word above; `a.b` gives `\Aa\.b\z`.
 - `existing_filters_and_locations_give_none`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `rspec spec/a_spec.rb` with each of `-n`, `--next-failure`, `--fail-fast`, `--fail-fast=3` added gives `None`; with `--no-fail-fast` `Some`.
 
 Foreign output: test `rspec_ignores_other_runners_failures` loads `one-fail` and `suite` of each of these adapters (`cargo-test`, `cargo-nextest`, `go-test`, `pytest`, `vitest`, `jest`, `bun-test`, `mocha`, `node-test`, `minitest`, `rspec`, `unittest`, minus this adapter) and asserts `failed_tests` is `None` for each.
 

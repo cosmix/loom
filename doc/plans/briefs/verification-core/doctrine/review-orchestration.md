@@ -20,7 +20,7 @@ Find each sentinel with `rg -nF` in the file named; read the passage again; appl
 | O2 | `` the fourth full-change review round that leaves a finding open park the stage for an operator; scoped review rounds are not counted, `loom stage review status <stage-id>` prints the review budget, `` | `` the fourth counted review round over one file that leaves a finding open park the stage for an operator (an unscoped round counts for every file, a scoped round for the files it lists); `loom stage review status <stage-id>` prints the review budget and the files due, `` |
 | O3 | `A scoped round never satisfies the review gate` (plan 1 leaves `A scoped round never satisfies the review gate; the final round is unscoped.` or the same with the one-check window) | `A scoped round covers the files it lists. The gate needs every changed file covered at its current content and one unscoped round, so after a fix a round scoped to the files the fix changed is enough; its reviewer reads the callers of what changed.` Replace the whole sentence including its tail. |
 | O4 | `tree match and changed files` | `the files due for review and the files covered`. The next clause `Review changed files and findings;` becomes `Review the files due and the open findings;` |
-| O5 | `the latest` at the end of a line, followed on the next line by `well-formed round matches the current change fingerprint, and no finding, own or carried, is open.` (item 8 of the list under What loom stage complete checks) | `every changed file is covered by a well-formed round at its current content, one well-formed unscoped round exists, and no finding, own or carried, is open.` |
+| O5 | `the latest` at the end of a line, followed on the next two lines by `well-formed round matches the current change fingerprint, and no finding, own or carried, is` and `open.` (item 8 of the list under What loom stage complete checks) | `every changed file is covered by a well-formed round at its current content, one well-formed unscoped round exists, and no finding, own or carried, is open.` |
 | O6 | `Test workers' code and module when confident it is ready; never the full suite. The gate runs it.` (coordinator role block) | `` Workers test their code with `loom test -- <command>`, never the full suite: a standard stage's gate runs it and loom refuses a full run there. The same holds for the main agent's own test runs. `` The next sentence about integration-verify and `never a bare runner` stays. |
 | O7 | `1. Acceptance criteria. A criterion whose test runner selected zero tests fails.` | Keep that sentence and append T4 of blocks.md condensed to this text: |
 
@@ -30,7 +30,7 @@ O7 text, appended after the sentence of its sentinel:
 In a standard stage the criteria run at the same time, each holding one check slot (at most `ceilings.check_commands` slots, default 4; `loom config -k ceilings.check_commands <n>`). They share the stage's checkout and whatever the project's tools keep there, and `setup` prefixes each criterion, so it runs several times at once. A criterion that needs a shared service (a database, a port, a device) carries `exclusive: true` in the extended form and runs alone, as `pytest tests/test_store.py`, `go test ./store/...` or `bun test store.test.ts` would. Integration-verify criteria run one at a time. A wait for a slot counts against no timeout; `loom config --list` shows how long gate jobs waited.
 ```
 
-The skill grows by about 1.3 KB. Run `wc -c skills/loom-orchestration/SKILL.md` before and after and report both: the ceilings worker records the new size.
+The skill stands exactly at its pinned ceiling (27,730 B at 1d0bfb57d) and grows by about 1.2 KB (to about 28,900 B). The bytes come from a raise the plan states and the ceilings worker writes after you return; trim no other passage and add no text beyond the table. Run `wc -c skills/loom-orchestration/SKILL.md` before and after and report both.
 
 ### agents/loom-code-reviewer.md (the file does not grow: `wc -c` before and after)
 
@@ -44,7 +44,7 @@ The skill grows by about 1.3 KB. Run `wc -c skills/loom-orchestration/SKILL.md` 
 | # | Sentinel (find) | Replacement |
 | --- | --- | --- |
 | V1 | `no well-formed review round; the worktree changed since the latest round; any finding open` (a table cell) | `no well-formed unscoped round; a changed file due for review; any finding open` |
-| V2 | `` it records findings but never satisfies the gate, and `loom stage review status` labels it. `` | `` it records findings and covers those files, and the gate also needs one unscoped round; `loom stage review status` labels it and lists the files due for review. `` |
+| V2 | `` it records findings but never satisfies the gate, and `loom stage review status` labels it. `` | `` it records findings and covers those files. The gate fails until every changed file is covered by a review round at its current content, one unscoped round is recorded and no finding is open; `loom stage review status` labels a scoped round and lists the files due for review. `` |
 | V3 | `` A re-review covers the files changed since the previous round plus the open findings; its brief carries the output of `loom stage review status <stage-id>`. `` | `` A re-review covers the files `loom stage review status <stage-id>` lists as due plus the open findings, in a round scoped to them; its brief carries that output and the reviewer reads the callers of what changed. `` |
 | V4 | `changes the change fingerprint and needs another round` | `makes the edited files due, and a round scoped to them covers them` |
 
@@ -55,8 +55,8 @@ Also search `rg -n -i 'full-change|park|four .*round|scoped' skills/loom-plan-wr
 | # | Sentinel (find) | Replacement |
 | --- | --- | --- |
 | G1 | `fails until the latest review round matches the current state of the worktree and no finding is open` (split over two source lines) | `fails until every changed file is covered by a review round at its current content, one unscoped round is recorded and no finding is open` |
-| G2 | `whether the latest round matches the current worktree, and the files changed since that round` | `the files due for review and the files covered` |
-| G3 | `A re-review covers the files changed since the previous round plus the open findings.` | `A re-review covers the files due for review plus the open findings, in a round scoped to them; the reviewer reads the callers of what changed.` |
+| G2 | `whether the latest round matches the current worktree, and the files changed since that round` (split over two source lines) | `the files due for review and the files covered` |
+| G3 | `A re-review covers the files changed since the previous round plus the open findings.` (split over two source lines) | `A re-review covers the files due for review plus the open findings, in a round scoped to them; the reviewer reads the callers of what changed.` |
 | G4 | `A scoped round never satisfies the gate` through `covers the whole change.` | `A scoped round covers the files it lists; the gate needs every changed file covered at its current content and one unscoped round.` |
 
 The sentence `Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.` stays byte for byte (two pin tests assert it).

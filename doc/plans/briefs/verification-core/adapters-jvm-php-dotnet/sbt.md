@@ -6,7 +6,7 @@ Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You wr
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/sbt.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -85,7 +85,7 @@ Text = `strip_ansi(combined_output(out))`, read line by line:
 1. Class list: the lines after `[error] Failed tests:` that match `^\[error\]\s+([A-Za-z_][\w.$]*)\s*$` (stop at the first line that does not): the fully qualified suite classes.
 2. A suite header `^\[info\] ([A-Za-z_][\w.$]*):\s*$` (`[info] FailSpec:`) sets the current suite.
 3. A failed top-level test `^\[info\] - (.+) \*\*\* FAILED \*\*\*\s*$` records (current suite, text). Any other line containing `*** FAILED ***` (an indented scope, `*** ABORTED ***` is not read) sets `nested = true`.
-4. `None` when `nested`, when there is no recorded test or no class list, or when a suite's header resolves to anything but exactly one class (class `== header` or ends with `.<header>`).
+4. `None` when `nested`, when there is no recorded test or no class list, or when the suite of a recorded test resolves to anything but exactly one class of the list (class `== header` or ends with `.<header>`). A header whose suite holds no recorded test is ignored: a real run prints the passing suites too, and they are not in the list of failed classes.
 
 Name form: `"<fully qualified class> <test text>"`, for example `example.FailSpec beta fails` and `example.sub.OtherSpec zeta fails` (a class holds no space, so the first space splits it). Distinct, first-seen order. Count rule: `summary.failed` (`Failed N` + `Errors M` of the `Failed: Total ...` line) equals the distinct names.
 
@@ -94,7 +94,7 @@ Name form: `"<fully qualified class> <test text>"`, for example `example.FailSpe
 Source: the sbt page above; the `-t` option of the ScalaTest runner (exact test name) is unverified.
 
 1. `args = command_args(argv, &["sbt"])?`; `head = &argv[..argv.len() - args.len()]`. `None` when `failed` is empty.
-2. `positionals(&args, &[])` must hold exactly one word and `super::is_full_task(word)` must hold: the one task is `test` or `<project>/test`. Anything else (`testOnly`, `testQuick`, a second command, a quoted multi-word command, no task) gives `None`.
+2. `positionals(&args, &[])` must hold exactly one word and `super::is_full_task(word)` must hold and the word must hold no whitespace (`is_full_task` reads only the first token, so the one word `"test it/test"` would pass it): the one task is `test` or `<project>/test`. Anything else (`testOnly`, `testQuick`, a second command, a quoted multi-word command, no task) gives `None`. This is also the early-stop rule: sbt runs its command words in sequence and stops at the first that fails, so in `sbt a/test b/test` a failure in `a` leaves the tests of `b` unrun, and a rerun by name would pass the criterion without them. One `test` over an aggregate is one command.
 3. Split each name at its first space into class and text. `class` must match `^[A-Za-z_][A-Za-z0-9_.]*$`; `text` must be non-empty, equal to its trim, and hold none of `"`, `\`, `;`, newline: else `None`.
 4. The new task word: `<prefix>testOnly <classes> -- -t "<text1>" -t "<text2>"`, where `prefix` is the task word without its trailing `test` (`core/` or empty), `classes` the distinct classes space-joined, one `-t "<text>"` per distinct text. The word replaces the task word; every other word of `argv` stays. (sbt parses this one word as its own command line; the caller shell-quotes it.)
 
@@ -106,6 +106,7 @@ Source: the sbt page above; the `-t` option of the ScalaTest runner (exact test 
 | `sbt test` | `example.FailSpec say "hi"` | `None` |
 | `sbt test` | `example.FailSpec a;b` | `None` |
 | `sbt "project core" test` | any | `None` |
+| `sbt a/test b/test` | any | `None` |
 
 Texts with regex or glob characters (`a.b (x)*`) are safe: `-t` is an exact match, no pattern.
 
@@ -117,8 +118,10 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `a_passing_no_match_or_build_error_run_names_none`: existing `one-pass`, `no-match`, `build-error`; the existing `one-fail` and `suite` give `None` (no `Failed tests:` block: assert it).
 - `a_foreign_failure_line_names_none`: `cargo-test` and `maven` `one-fail`.
 - `a_count_mismatch_names_none`: `failed/one-fail.scalatest` with `Failed 2` edited to `Failed 3`; with one `*** FAILED ***` line deleted; with an added `[info]   - inner *** FAILED ***` line and `Failed 3` (nested): each `None`.
+- `a_passing_suite_beside_the_failed_one_is_ignored`: `failed/one-fail.scalatest` with the lines `[info] PassSpec:` and `[info] - alpha passes` inserted before the first `[info] FailSpec:` line still gives its two names.
 - `narrowing_keeps_the_other_arguments`: the first two table rows.
-- `a_name_with_pattern_characters_selects_only_itself`: the last four table rows give `None`; `example.FailSpec a.b (x)*` gives `testOnly example.FailSpec -- -t "a.b (x)*"`.
+- `a_name_with_pattern_characters_selects_only_itself`: the four `None` rows from `sbt testOnly` to `sbt "project core" test` hold; `example.FailSpec a.b (x)*` gives `testOnly example.FailSpec -- -t "a.b (x)*"`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `sbt a/test b/test` and `sbt test it/test` give `None`; `sbt a/test` gives `Some`.
 
 ## Do not break existing tests
 

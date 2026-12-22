@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (decision D2.5 and the r
 
 Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. You write two files, a test file and one mod line plus two method bodies in the adapter file. You design nothing: every rule below is settled.
 
-Statements about the repository were read at commit 3d7d3271f (the testrun directory is unchanged at 62beb743c). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/unittest.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
+Statements about the repository were read at commit 3d7d3271f (plan 1 has since changed `testrun/`, adding `rerun.rs`, `rerun_argv.rs`, `accounting.rs` and the trait methods `failed_only_argv`, `names_every_failure` and `counted_tests`; this adapter's file is unchanged). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/unittest.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
 
 ## Files you own
 
@@ -45,11 +45,11 @@ and at the end of the file (the pattern of `testrun/failed.rs`):
 mod tests;
 ```
 
-Use only: `crate::testrun::recognize::{combined_output, command_args, has_flag, pattern}`, `crate::testrun::command::regex_literal`, `regex::Regex`, `std::sync::LazyLock`, `super::ADAPTER` with `use crate::testrun::TestRunnerAdapter;`. Dedupe names with `Vec::contains` (no helper from another module). Every function stays under 50 lines.
+Use only: `crate::testrun::recognize::{combined_output, command_args, has_flag, last_match, pattern, positionals}`, `crate::testrun::command::regex_literal`, `regex::Regex`, `std::sync::LazyLock`, `super::ADAPTER` with `use crate::testrun::TestRunnerAdapter;`. Dedupe names with `Vec::contains` (no helper from another module). Every function stays under 50 lines.
 
 Two rules shared by every function of this stage:
 
-1. **Count agreement.** `failed_tests` returns `Some(names)` only when `names` is not empty and `ADAPTER.parse(out).failed == Some(names.len() as u64)`, where `ADAPTER` is the static of the adapter file (`super::ADAPTER`). Otherwise `None`. Read the adapter's `parse` to see what it counts: `parse(...).failed` is `failures + errors` of the `FAILED (failures=F, errors=E, ...)` line minus loader errors (`_FailedTest`); expected failures and unexpected successes are not counted.
+1. **Count agreement.** `failed_tests` returns `Some(names)` only when `names` is not empty and `ADAPTER.parse(out).failed == Some(names.len() as u64)`, where `ADAPTER` is the static of the adapter file (`super::ADAPTER`). Otherwise `None`. Read the adapter's `parse` to see what it counts: `parse(...).failed` is `failures + errors` of the `FAILED (failures=F, errors=E, ...)` line minus loader errors (`_FailedTest`). At the stage base it miscounts when the line also holds `expected failures=`: the pattern `FAILURES` in `unittest.rs` is greedy and reads the last `failures=` of the line, so `FAILED (failures=2, errors=1, skipped=1, expected failures=1, ...)` counts 1 + 1. Correct it, the one change you make outside the `mod` line and the two method bodies: `(?m)^FAILED \((?:[^\n)]*, )?failures=(\d+)` (a `failures=` that starts an item of the list). Add the test `expected_failures_are_not_counted_as_failures` to the `tests` module of `unittest.rs`: `parse` of a text `Ran 5 tests in 0.1s` with `FAILED (failures=2, errors=1, expected failures=1)` has `failed == Some(3)`, and with `FAILED (errors=1, expected failures=1)` has `Some(1)`.
 2. **Head words.** `failed_only_argv` copies the words in front of the command verbatim (prefixes such as `env`, `bundle exec`, `uv run`, `bunx`) and never adds or removes one. Compute them once: `let args = command_args(argv, WORDS)?; let head = argv.get(..argv.len().checked_sub(args.len())?)?.to_vec();` (`args` is a suffix of `argv`). It returns `None` when `failed` is empty or a name holds a newline or a NUL.
 
 ## Fixtures
@@ -62,16 +62,18 @@ Source: the failure headers between the `====` rules, present with and without `
 - `FAIL: test_beta_fails (test_fixture.FixtureTests.test_beta_fails)` (`one-fail`, `suite`) gives `test_fixture.FixtureTests.test_beta_fails`.
 - `ERROR: test_boom_raises (test_error.ErrorTests.test_boom_raises)` (`failed/error`) gives `test_error.ErrorTests.test_boom_raises`: a raised error is an `ERROR:` block.
 - `FAIL: test_with_subtests (...) (i=1)` (`failed/nested`): the optional trailing group takes the subTest parameters; the same id from several subTests counts once (and then disagrees with the failure count, so `None`).
-- `UNEXPECTED SUCCESS:` and `skipped` lines never match.
+- `skipped` lines never match.
+- Whole result `None` when the last `FAILED (` line holds `unexpected successes=`: such a test failed the run, no `FAIL:` or `ERROR:` header names it and `parse` does not count it, so a rerun of the named tests would pass over it (`failed/multi`, `failed/multi-quiet`).
 - Whole result `None` when an id's method is `setUpClass`, `tearDownClass`, `setUpModule` or `tearDownModule` (`failed/nested`: `ERROR: setUpClass (test_nested.FixtureBroken)`), or a dotted path starts with `unittest.loader.` (a module that failed to import under `discover`, and the `no-match` fixture), or a header does not match the regex (`failed/pattern`: a name with spaces and pattern characters: the method group needs identifier characters, so the failure is not read and count agreement gives `None`). Also `None` for `failed/load-error` (a traceback, no header) and every passing or `no-match` scenario.
 - Form of a returned name: the dotted id, distinct, first-seen order.
-- Expected: `one-fail`, `suite` `["test_fixture.FixtureTests.test_beta_fails"]`; `failed/multi`, `failed/multi-quiet` `["test_multi.MultiTests.test_five_raises","test_multi.MultiTests.test_four_fails","test_multi.MultiTests.test_two_fails"]`; `failed/selected-multi` `["test_multi.MultiTests.test_five_raises","test_multi.MultiTests.test_two_fails"]`; `failed/selected-nested` `["test_nested.Outer.InnerTests.test_deep_fails"]`; `failed/selected-pattern` `None` (a loader error).
+- Expected: `one-fail`, `suite` `["test_fixture.FixtureTests.test_beta_fails"]`; `failed/multi`, `failed/multi-quiet` `None` as captured (an unexpected success); each with the text `, unexpected successes=1` removed (an owned String in the test) `["test_multi.MultiTests.test_five_raises","test_multi.MultiTests.test_four_fails","test_multi.MultiTests.test_two_fails"]`; `failed/selected-multi` `["test_multi.MultiTests.test_five_raises","test_multi.MultiTests.test_two_fails"]`; `failed/selected-nested` `["test_nested.Outer.InnerTests.test_deep_fails"]`; `failed/selected-pattern` `None` (a loader error).
 
 ## Narrowing rule: `failed_only_argv`
 
 Selector, unittest's own command line (`python3 -m unittest -h`): "tests: a list of any number of test modules, classes and test methods", e.g. `python3 -m unittest module.Class.test_method` (https://docs.python.org/3/library/unittest.html#command-line-interface). Dotted ids select exactly one method; there is no pattern syntax, so nothing is escaped. Captured proof on Python 3.14.4: `failed/selected-multi` (two ids, 2 tests), `failed/selected-nested` (an id through a nested class), `failed/selected-pattern` (a method name holding spaces and a dot cannot be selected: it ends as a loader `ERROR`; this is why the parser returns `None` for such a name).
 
 - `WORDS = ["unittest"]` (`command_args` also strips `python3 -m` and `uv run python -m`, which stay in the head). `None` when the operands (`recognize::positionals(&args, super::VALUE_FLAGS)`) include `discover`, or `args` has `-s`, `--start-directory`, `-p`, `--pattern`, `-t` or `--top-level-directory` (the ids would not import from the start directory), or `args` holds `--`.
+- **Early stop.** `None` when `args` may end the run at the first failure (the tests after it never ran, and a rerun by name would pass the criterion without them): a word that starts with `--f` (`--failfast`; argparse accepts any unique prefix, so `--fail` and `--f` too), or a word that matches `^-[A-Za-z]*f` (`-f`, and a short cluster such as `-vf`; `-kfoo` is refused with them, which costs one whole run). Source: `python3 -m unittest -h`, `-f, --failfast  Stop on first fail or error`. Plan 1's own list (`stops_early` in `testrun/rerun.rs`) knows `--failfast` and neither `-f` nor a prefix.
 - Each id must match `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$`, else `None`.
 - Result: the head, then every word of `args` that is an option or an option value (`-v`, `-k x`, `-b`, `--durations 3`: walk `args`, drop a word only when it is an operand, using `super::VALUE_FLAGS` to know which words are values), then the ids. The old operands (modules, paths) are replaced by the ids, which are narrower.
 - Examples:
@@ -84,10 +86,12 @@ Selector, unittest's own command line (`python3 -m unittest -h`): "tests: a list
 - `each_failing_fixture_names_its_failed_tests`: every scenario under "Expected".
 - `a_class_fixture_loader_or_pattern_failure_names_nothing`: `failed/nested`, `failed/pattern`, `failed/load-error`, `failed/selected-pattern`, `no-match` give `None`.
 - `a_passing_run_names_nothing`: `one-pass`, `killed/plain`, `killed/verbose`.
-- `a_count_mismatch_gives_none`: `failed/multi` with `failures=2, errors=1` changed to `failures=1, errors=1` gives `None`.
+- `an_unexpected_success_names_nothing`: `failed/multi` and `failed/multi-quiet` as captured give `None`.
+- `a_count_mismatch_gives_none`: `failed/multi` with `, unexpected successes=1` removed names three tests; the same text with `failures=2, errors=1` changed to `failures=1, errors=1` gives `None`.
 - `the_older_header_form_gives_the_class_dotted_with_the_method`: a string `FAIL: test_x (mod.Cls)` with `FAILED (failures=1)` and `Ran 1 test` gives `["mod.Cls.test_x"]`.
 - `narrowing_replaces_the_operands_and_keeps_the_options`: the examples above.
 - `discover_and_start_directory_give_none`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `python3 -m unittest test_multi` with each of `-f`, `-vf`, `--failfast`, `--fail` added gives `None`; without it, and with `-v -b`, `Some`.
 - `a_name_with_pattern_characters_gives_none`: an id with a space, a `(` or a dot inside the method gives `None`.
 
 Foreign output: test `unittest_ignores_other_runners_failures` loads `one-fail` and `suite` of each of these adapters (`cargo-test`, `cargo-nextest`, `go-test`, `pytest`, `vitest`, `jest`, `bun-test`, `mocha`, `node-test`, `minitest`, `rspec`, `unittest`, minus this adapter) and asserts `failed_tests` is `None` for each.
@@ -118,7 +122,7 @@ The recorded runs at the top of `loom/src/testrun/fixtures/unittest/` (captured 
 Do it first, before the parser:
 
 1. `rg -n -m1 -F 'runner-projects/unittest' loom/src/testrun/fixtures/unittest/one-fail.stderr` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/unittest`; it is the same string in every file.
-2. In each of the 2 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
+2. In each of the 2 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
 3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/unittest` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/unittest` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/unittest` shows as many lines added as deleted.
 4. Once the crate compiles, the adapter's `cargo test` lines of this brief pass on the changed text. A test that fails because it expected the old path: stop and report it with its name, and change no assertion.
 5. Add one sentence to `PROVENANCE.md`, at the scenarios of the directory root: the path of the capture directory is replaced by `/home/user/project` in these 2 files and nothing else in them changed.

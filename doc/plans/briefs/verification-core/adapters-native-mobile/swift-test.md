@@ -2,7 +2,7 @@ Read doc/plans/briefs/verification-core/common.md first, whole (decision D2.5 an
 
 # adapters-native-mobile / swift-test
 
-Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/swift_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 adds it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
+Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/swift_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 added it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
 
 The fixture directory is `loom/src/testrun/fixtures/swift-test/`; it already holds `PROVENANCE.md`, `TESTS.md`, the five documented-format scenarios and `killed/plain` (captured). Plan-time files are under `doc/plans/briefs/verification-core/fixtures/swift-test/`.
 
@@ -90,7 +90,8 @@ Results (checked against the four scenarios and the existing ones): top-level `o
 Selection from the runner's own CLI: `swift test --filter <regex>` runs test cases matching a regular expression; the SwiftPM help text reads "Run test cases that match a regular expression" and documents the form `<test-target>.<test-case>` or `<test-target>.<test-case>/<test>` (source: `Sources/Commands/SwiftTestCommand.swift` in swift-package-manager, `main`, as summarised by WebFetch; `--filter` is repeatable and the patterns are OR'd; `--skip` is repeatable). The summary says the match runs against `<test-case>/<test>` without the target; the adapter's own `single_test_command` and the help text use the target-qualified form. This difference is unverified and is the reason the adapter is unproven. The rule uses the form the adapter already uses.
 
 1. `args = command_args(argv, &["swift", "test"])?`; `head = argv[..argv.len() - args.len()]`.
-2. Each name: split at its LAST `.` into `<Module.Class>` and `<method>`; `None` when there is no `.`, the method or class part is empty, or the name holds `/`. Selector: `regex_literal(class) + "/" + regex_literal(method)`.
+   **Early stop:** `swift test` has no flag in its documentation that ends a run at a failure; a crash prints no total and gives no names (above). Nothing to refuse.
+2. Each name: split at its LAST `.` into `<Module.Class>` and `<method>`; `None` when there is no `.`, the method or class part is empty, or the name holds `/`. Selector: `regex_literal(class) + "/" + regex_literal(method)`; when the class part holds no `.` (the name has no module), put `([^/]*\.)?` in front: XCTest on Linux is believed to print `Class.method` without the module (author's knowledge, no capture), while `--filter` matches the target-qualified `Module.Class/method`, so `^(Class/method)$` alone would select nothing there. A class of the same name in two targets then runs in both, which includes the failed one.
 3. Pattern: `^(` + selectors joined by `|` + `)$`.
 4. Remove each `--filter` with the word after it and each `--filter=<v>` word (a failed test matched the old filter). Keep `--skip`, `--parallel`, `--skip-build`, `--configuration` and every other word.
 5. Result: `head + kept + ["--filter", pattern]`.
@@ -99,7 +100,7 @@ Selection from the runner's own CLI: `swift test --filter <regex>` runs test cas
 | --- | --- | --- |
 | `swift test` | `ModuleTests.FooTests.testFails`, `ModuleTests.BarTests.testWrong` | `swift test --filter ^(ModuleTests\.FooTests/testFails|ModuleTests\.BarTests/testWrong)$` |
 | `swift test --parallel --filter FooTests --skip Slow` | `M.C.t` | `swift test --parallel --skip Slow --filter ^(M\.C/t)$` |
-| `env CI=1 swift test` | `C.m` | `env CI=1 swift test --filter ^(C/m)$` |
+| `env CI=1 swift test` | `C.m` | `env CI=1 swift test --filter ^(([^/]*\.)?C/m)$` |
 | `swift test` | `NoDot` | `None` |
 
 ## Tests (in `failed_tests.rs`, names pinned)

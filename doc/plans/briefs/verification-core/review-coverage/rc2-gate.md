@@ -31,7 +31,7 @@ pub struct Exempt {
 pub struct MovedBase {
     /// Paths the target branch changed between that base and current.base.
     pub between: BTreeSet<String>,
-    /// For each path the latest full round recorded that is no longer a stage change and is in `between`:
+    /// For each path that is no longer a stage change, whose deciding round has this base and is in `between`:
     /// the digest current.base holds (None: symlink, submodule, directory or oversized blob).
     pub held: BTreeMap<String, Option<String>>,
 }
@@ -81,7 +81,7 @@ let open = store::open_among(&rounds, &rulings, &carried);
 `coverage_problems` returns, in this order:
 
 1. When no round `is_full()`: `no_unscoped_round(&rounds)`.
-2. When at least one round `is_well_formed()` and `due_files` is not empty: the due problem, then one problem per `Err` entry of `exempt.moves`.
+2. When at least one round `is_well_formed()` and `due_files` is not empty: the due problem, then one problem per `Err` entry of `exempt.moves`. Call `due_files` for this test and `file_coverage` for the reason groups: the stage's `reachable` check follows `due_files` from `check_completion_gates`, so a body that only filters `file_coverage` fails it.
 
 Delete `stale_review`, `round_covers`, `same_base_changes`, `covers_review` and `no_gate_round`, and the `frozen_cover` and `base_move` imports they used. `covers`, `check_at_completion`, `harvest_hint`, `describe_open`, `failure_message` and the `test_support` module stay. Rewrite the module doc: completion needs every changed file covered by a review round at its current content (`coverage`), one well-formed unscoped round, and no open finding. Rewrite the doc of `check` the same way, and in `daemon/server/observer.rs` the sentence of `check_completion_gates` that says "the latest well-formed review round saw exactly its current changes" to "every changed file is covered by a review round at its current content".
 

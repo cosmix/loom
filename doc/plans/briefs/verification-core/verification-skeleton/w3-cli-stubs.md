@@ -26,7 +26,7 @@ Add two command entries and three stub files. Nothing reaches a stub before its 
 
 ### `loom test`
 
-`loom/src/cli/types.rs`, in `enum Commands` beside `Usage` (types.rs is 326 lines: the variant is inline, no `types_test.rs` is needed; no `types_*.rs` file is required for it):
+`loom/src/cli/types.rs`, in `enum Commands` beside `Usage` (types.rs is 327 lines: the variant is inline, no `types_test.rs` is needed; no `types_*.rs` file is required for it):
 
 ```rust
     /// Run one command as a confined test job in this stage's worktree and wait for its result
@@ -41,7 +41,7 @@ Add two command entries and three stub files. Nothing reaches a stub before its 
     },
 ```
 
-`loom/src/commands/test.rs` (new; `pub mod test;` in `commands/mod.rs`, alphabetical, after `subagents`): `//!` doc line, then
+`loom/src/commands/test.rs` (new; `pub mod test;` in `commands/mod.rs`, alphabetical, after `target`): `//!` doc line, then
 
 ```rust
 /// Entry of `loom test`; the body arrives with stage `worker-tests`.

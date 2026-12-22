@@ -6,7 +6,7 @@ Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. You wri
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/dotnet_test.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -53,11 +53,16 @@ Statements about the repository were read at commit 3d7d3271f. Symbols win over 
 
 ## Layout (pinned)
 
-In `loom/src/testrun/adapters/dotnet_test.rs` add `mod failed;` after the imports, and these two methods inside `impl TestRunnerAdapter for DotnetTest`, after `parse`:
+In `loom/src/testrun/adapters/dotnet_test.rs` add `mod failed;` after the imports, and these three methods inside `impl TestRunnerAdapter for DotnetTest`, after `parse`:
 
 ```rust
     fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && failed::ran_to_the_end(out)
     }
 
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
@@ -70,6 +75,7 @@ In `loom/src/testrun/adapters/dotnet_test/failed.rs`:
 ```rust
 //! The failed tests of a `dotnet test` run (VSTest console logger with xUnit.net) and the narrowing of its command.
 pub(super) fn failed_tests(out: &RunOutput<'_>, summary: &RunSummary) -> Option<Vec<String>>
+pub(super) fn ran_to_the_end(out: &RunOutput<'_>) -> bool
 pub(super) fn failed_only_argv(argv: &[String], failed: &[String]) -> Option<Vec<String>>
 ```
 
@@ -129,7 +135,7 @@ Selector: the VSTest filter property `DisplayName`, which xUnit.net supports and
 
 Steps:
 1. `args = command_args(argv, super::COMMAND)?`; `head = &argv[..argv.len() - args.len()]`.
-2. `None` when `failed` is empty, a name is empty or holds `\n`, `\r` or NUL, or `args` has `--list-tests` or `-t` (`has_flag`).
+2. `None` when `failed` is empty, a name is empty or holds `\n`, `\r` or NUL, or `args` has `--list-tests` or `-t` (`has_flag`). **Early stop:** also `None` when a word of `args`, lower-cased, contains `stoponfail` or `stoponerror` (the run settings `xUnit.StopOnFail=true`, https://xunit.net/docs/config-runsettings, and `NUnit.StopOnError=true`, https://docs.nunit.org/articles/vs-test-adapter/Tips-And-Tricks.html, given after `--`; refused whatever the value), or when `args` has `--stop-on-fail` or `--maximum-failed-tests`: the tests after the stop never ran, and a rerun by name would pass the criterion without them. Known limit: the same settings in a `.runsettings` or `xunit.runner.json` file.
 3. `selector = failed.map(|n| format!("DisplayName={}", super::vstest_escape(n))).join("|")` (`vstest_escape` escapes `\ ( ) & | = ! ~`; keep it as is).
 4. Only words before the first bare `--` of `args` are options of `dotnet test`; later words are run-settings arguments and stay. Count the words equal to `--filter` or starting `--filter=` before `--`: more than one gives `None`; a trailing `--filter` with no value gives `None`.
 5. No `--filter`: insert `--filter` and `selector` as two words just before the first `--`, else at the end.
@@ -146,6 +152,7 @@ Worked examples (argv words; the caller quotes them):
 | `dotnet test --list-tests` | any | `None` |
 | `dotnet test --filter a --filter b` | any | `None` |
 | `dotnet build` | any | `None` |
+| `dotnet test -- xUnit.StopOnFail=true` | any | `None` |
 
 A name holding the filter operators: `Ns.C.M(x: 1) | a=b & c!d~e\f` gives `DisplayName=Ns.C.M\(x: 1\) \| a\=b \& c\!d\~e\\f` (backslash doubled, as `vstest_escape` writes it).
 
@@ -161,8 +168,10 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `the_root_failing_fixtures_name_beta_fails`: the root fixtures `one-fail`, `suite` and their `.nocolor` variants name exactly `FixtureDotnet.FixtureTests.BetaFails` (their stderr holds the `[xUnit.net ...] ... [FAIL]` line, their stdout `Failed:     1`).
 - `a_foreign_failure_line_names_none`: `cargo-test` `one-fail` and `pytest` `one-fail` fixtures give `None`.
 - `a_count_mismatch_names_none`: `one-fail.multi` with one `[xUnit.net ...] ... [FAIL]` stderr line removed gives `None`; with the `Failed!  - Failed:     7` count edited to `8` gives `None`.
+- `a_crashed_test_host_does_not_name_every_failure`: through `ADAPTER.names_every_failure` (plan 1's trait method; `accounting::counted` is its helper), `one-fail.multi` with its seven names is true; the same output with the line `The active test run was aborted. Reason: Test host process crashed` added to stderr is false; with a line `Test Run Aborted.` added to stdout false; a wrong number of names false. `ran_to_the_end` on `strip_ansi(combined_output(out))` is true unless a line holds `test run was aborted` or `Test Run Aborted` (compare without case). A crashed test host still prints the failures it saw and their count, so the count rule agrees while the tests after the crash never ran (D2.5 j); the two texts are the VSTest console's own, written from the author's knowledge and not captured: say so in `PROVENANCE.md`.
 - `narrowing_keeps_the_other_arguments`: every row of the table above, asserted as argv vectors.
 - `a_name_with_pattern_characters_selects_only_itself`: the escaping example above; plus a round trip: the names of `one-fail.pattern-name` narrow `dotnet test` to `--filter DisplayName=adds \(1+1\) \| equals \= 2 \& more`, the exact filter of `one-fail.pattern-name.meta`'s command.
+- `a_command_that_may_stop_early_is_not_narrowed`: `dotnet test` with each of `-- xUnit.StopOnFail=true`, `-- NUnit.StopOnError=true`, `--maximum-failed-tests 1` added gives `None`; without, `Some`.
 
 ## Do not break existing tests
 
@@ -196,7 +205,7 @@ The recorded runs at the top of `loom/src/testrun/fixtures/dotnet-test/` (captur
 Do it first, before the parser:
 
 1. `rg -n -m1 -F 'runner-projects/dotnet-test' loom/src/testrun/fixtures/dotnet-test/build-error.stdout` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/dotnet-test`; it is the same string in every file.
-2. In each of the 9 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
+2. In each of the 9 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
 3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/dotnet-test` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/dotnet-test` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/dotnet-test` shows as many lines added as deleted.
 4. Once the crate compiles, the adapter's `cargo test` lines of this brief pass on the changed text. A test that fails because it expected the old path: stop and report it with its name, and change no assertion.
 5. Add one sentence to `PROVENANCE.md`, at the scenarios of the directory root: the path of the capture directory is replaced by `/home/user/project` in these 9 files and nothing else in them changed.

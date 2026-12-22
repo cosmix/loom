@@ -6,7 +6,7 @@ Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. You wri
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/gradle.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -99,20 +99,24 @@ CLI source: https://docs.gradle.org/current/userguide/java_testing.html, "Test f
 
 1. `args = super::gradle_args(argv)?`; `head = &argv[..argv.len() - args.len()]`.
 2. `None` when `failed` is empty or `has_flag(&args, "--tests")` (a selection exists; adding to it would widen it).
+   **One name only:** `None` when step 3 leaves more than one distinct selector. A passing Gradle run prints no test count (`parse` answers `executed: Some(1)`, a lower bound), so the gate, which wants as many executed tests as names, could never hold a pass over two names, and with several `--tests` a name that matched nothing would not show. With one name an unmatched filter ends the build (`No tests found for given includes`), which `parse` reads as nothing selected, and the whole command runs.
 3. Each name must be `<class> > <test>` (`split_once(" > ")`, test holds no further ` > `). `class` must match `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$` (no `$`, no `*`); `test` must match `^[A-Za-z_][A-Za-z0-9_]*(\(\))?$`, the method is `test` without a trailing `()`. Any other name (display name with spaces, parameterised invocation, nested class) gives `None` for the whole call. The selector is `class.method`; dedupe.
 4. Find the task word: walk `args` skipping the value after each flag of `super::VALUE_FLAGS` and every word that starts with `-`; the words left are task names. Exactly one of them must satisfy `super::is_test_task` and every other one must be `clean`, else `None` (another task could run other tests whole, or a failing narrowed task would hide behind it). Let `i` be the index in `args` of the test task.
-5. Result: `head + args[..=i] + ["--tests", s1, "--tests", s2, ...] + args[i+1..]`.
+   **Early stop:** `None` unless the test task is a path that starts with `:` or `args` has `--continue` (and no `--no-continue`). "By default, Gradle aborts execution and fails the build when any task fails" (https://docs.gradle.org/current/userguide/command_line_interface.html), and a bare `test` names the test task of every project under the current directory: after a failure in the first, the tests of the others never ran, the output does not say that they exist, and a rerun by name would pass the criterion without them. A path names one task; with `--continue` the other projects' test tasks still run. A bare `gradle test` therefore reruns whole. `--fail-fast` is refused by plan 1's `stops_early`. Known limits: `failFast = true` in a build script, and with `--continue` a test task the build makes depend on the failed one.
+5. Result: `head + args[..=i] + ["--tests", s1] + args[i+1..]`.
 
 | Input argv | failed | Output argv |
 | --- | --- | --- |
-| `./gradlew test --info` | `sample.AlphaTest > fails()`, `sample.AlphaTest > boom()` | `./gradlew test --tests sample.AlphaTest.fails --tests sample.AlphaTest.boom --info` |
+| `./gradlew test --continue --info` | `sample.AlphaTest > fails()` | `./gradlew test --tests sample.AlphaTest.fails --continue --info` |
+| `./gradlew test --continue --info` | `sample.AlphaTest > fails()`, `sample.AlphaTest > boom()` | `None` |
 | `gradle clean :app:test -p svc` | `sample.OldTest > fails` | `gradle clean :app:test --tests sample.OldTest.fails -p svc` |
-| `gradle test --tests X` | any | `None` |
-| `gradle test --tests=X` | any | `None` |
-| `gradle test` | `sample.BetaTest > adds two numbers` | `None` |
-| `gradle test` | `sample.OuterTest$InnerTest > inner()` | `None` |
-| `gradle test integrationTest` | any | `None` |
-| `gradle test` | `a.B > m*()` | `None` |
+| `gradle :test --tests X` | any | `None` |
+| `gradle :test --tests=X` | any | `None` |
+| `gradle :test` | `sample.BetaTest > adds two numbers` | `None` |
+| `gradle :test` | `sample.OuterTest$InnerTest > inner()` | `None` |
+| `gradle :test integrationTest` | any | `None` |
+| `gradle :test` | `a.B > m*()` | `None` |
+| `./gradlew test`, `gradle clean test -p svc` | `a.B > m()` | `None` |
 
 A name holds no pattern character after step 3, so a selector matches only that method.
 
@@ -124,8 +128,10 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `a_passing_no_match_or_build_error_run_names_none`: existing `one-pass`, `no-match`, `build-error`.
 - `a_foreign_failure_line_names_none`: `cargo-test` and `pytest` `one-fail` give `None`.
 - `a_count_mismatch_names_none`: `failed/one-fail.multi` with the count line `3 failed` edited to `4 failed`, and with one `FAILED` event line removed, give `None`.
-- `narrowing_keeps_the_other_arguments`: the first two table rows.
-- `a_name_with_pattern_characters_selects_only_itself`: the last four table rows give `None`; a fully-qualified name with digits and underscores (`a.b_1.C2 > m_3()`) gives `a.b_1.C2.m_3`.
+- `narrowing_keeps_the_other_arguments`: the first and the third table rows.
+- `two_names_are_not_narrowed_because_a_pass_prints_no_count`: the second table row; and `ADAPTER.parse` of `> Task :test\n\nBUILD SUCCESSFUL in 1s\n` (exit 0) has `executed == Some(1)` while `ADAPTER.counted_tests` of two names is 2.
+- `a_name_with_pattern_characters_selects_only_itself`: the four rows for a name with spaces, a nested class, a second test task and `m*()` give `None`; on `gradle :test` a fully-qualified name with digits and underscores (`a.b_1.C2 > m_3()`) gives `a.b_1.C2.m_3`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `a.B > m()` on `gradle test`, `./gradlew clean test`, `gradle test --no-continue` gives `None`; on `gradle :test`, `gradle :app:test`, `gradle test --continue` it gives `Some`.
 
 ## Do not break existing tests
 

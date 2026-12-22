@@ -6,7 +6,7 @@ Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You wr
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/phpunit.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -95,6 +95,7 @@ Source: PHPUnit `--filter <pattern>` takes a regular expression; delimiters make
 
 1. `args = super::phpunit_args(argv)?` (also `php vendor/bin/phpunit`); `head = &argv[..argv.len() - args.len()]` (it ends with the phpunit word).
 2. `None` when `failed` is empty, a name holds a newline or NUL, a name lacks `::`, a name holds ` with data set ` (the printed data-set text does not equal the filter's, so it cannot be selected unambiguously), or any of `super::FILTER_FLAGS` is present (`has_flag`: a selection exists).
+   **Early stop:** also `None` when a word of `args` starts with `--stop-on` (`--stop-on-defect`, `-error`, `-failure`, `-warning`, `-risky`, `-deprecation`, `-notice`, `-skipped`, `-incomplete`; https://docs.phpunit.de/en/11.5/textui.html): the tests after the stop never ran, and a rerun by name would pass the criterion without them. Known limit: `stopOnFailure="true"` and its siblings in `phpunit.xml` show in neither the command nor the text this parser reads.
 3. Pattern: `~\A(?:` + each name through `regex_literal` with every `~` then written `\~`, joined by `|` + `)\z~`.
 4. Result: `head + ["--filter", pattern] + args`.
 
@@ -104,6 +105,7 @@ Source: PHPUnit `--filter <pattern>` takes a regular expression; delimiters make
 | `php vendor/bin/phpunit` | `ExampleTest::testBoom`, `ExampleTest::testBetaFails` | `php vendor/bin/phpunit --filter ~\A(?:ExampleTest::testBoom|ExampleTest::testBetaFails)\z~` |
 | `vendor/bin/phpunit --filter x` | any | `None` |
 | `vendor/bin/phpunit --group slow` | any | `None` |
+| `vendor/bin/phpunit --stop-on-failure tests/Unit` | any | `None` |
 | `vendor/bin/phpunit` | `T::testAdds with data set #1 (1, 2)` | `None` |
 
 (In the first row the pattern word holds each backslash of the class doubled, as `regex_literal` writes it.) A name holding pattern characters, `ExampleTest::test.a|b+c(1)~`, becomes `ExampleTest::test\.a\|b\+c\(1\)\~` inside the anchors, so it matches only itself.
@@ -118,7 +120,8 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `a_count_mismatch_names_none`: `failed/one-fail.multi` with `Errors: 1, Failures: 1` edited to `Errors: 1, Failures: 2`; with the error section deleted; each `None`.
 - `risky_and_warning_sections_are_not_failures`: `failed/one-fail.multi` with an added section `There was 1 risky test:` holding `1) ExampleTest::testRisky` and nothing else changed still names the same two tests.
 - `narrowing_keeps_the_other_arguments`: the first two table rows.
-- `a_name_with_pattern_characters_selects_only_itself`: the pattern-character example above; the last three table rows give `None`.
+- `a_name_with_pattern_characters_selects_only_itself`: the pattern-character example above; the `--filter`, `--group` and data-set rows give `None`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `vendor/bin/phpunit tests/Unit` with each of the nine `--stop-on-*` flags above added gives `None`; without, `Some`.
 
 ## Do not break existing tests
 

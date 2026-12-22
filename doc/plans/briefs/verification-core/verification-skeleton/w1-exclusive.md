@@ -8,13 +8,12 @@ Statements about the repository were read at commit 62beb743c; the files named h
 
 Rules: production files at most 400 lines, functions at most 50 (`wc -l` each file you grow; over the limit, report instead of editing past it). Compile with `cargo check --manifest-path loom/Cargo.toml --lib --profile test`; format only your own files with `rustfmt --edition 2021 <files>`. Never run clippy, the whole suite or a formatter over the project. Never run git commit or loom stage commands. Edit only the files under "Files you own". No fetch, no install.
 
-Two files that held a literal at 3d7d3271f are not yours and not in the stage's files: `loom/src/host_verify/child_kept_tests.rs` and `tests_kept_vouched.rs`. Plan 1 deletes both. If either exists at the stage base, stop and report; edit neither.
-
 ## Files you own
 
 - `loom/src/models/stage/checks.rs`
 - `loom/src/models/stage/mod.rs` (only the line `#[cfg(test)] mod exclusive_contract_tests;` that the contract scaffold adds before you start: keep it, change nothing else)
 - `loom/src/host_verify/tests_runner_recovery.rs`
+- `loom/src/host_verify/rerun_rules_tests.rs`
 - `loom/src/verify/budget.rs`
 - `loom/src/models/stage/methods_tests.rs`
 - `loom/src/verify/contracts/format_gate_tests.rs`
@@ -56,12 +55,13 @@ Do not add the field to `CriterionContract` (`loom/src/verify/criteria/cache_con
 
 ### Struct literals
 
-`rg -n 'TruthCheck \{' loom` at 62beb743c finds 53 lines. 8 are function signatures returning `TruthCheck` or `&mut TruthCheck` and 1 is the definition and 1 is the impl: no edit. 43 are struct literals in 26 files. One, `loom/src/verify/contracts/format_gate.rs:225`, ends in `..check.clone()` and needs no edit (it keeps the field of the check it copies). The 42 others get `exclusive: false,` beside the other fields. Where a literal ends in `..Default::default()` or another spread of a `TruthCheck`, leave it. A literal followed by `..Stage::default()` is a `Stage` literal that contains the `TruthCheck` literal: the edit goes inside the `TruthCheck` braces.
+`rg -n 'TruthCheck \{' loom` at 1d0bfb57d finds 52 lines. 8 are function signatures returning `TruthCheck` or `&mut TruthCheck` and 1 is the definition and 1 is the impl: no edit. 42 are struct literals in 24 files. One, `loom/src/verify/contracts/format_gate.rs:225`, ends in `..check.clone()` and needs no edit (it keeps the field of the check it copies). The 41 others, in 23 files, listed below, get `exclusive: false,` beside the other fields. Where a literal ends in `..Default::default()` or another spread of a `TruthCheck`, leave it. A literal followed by `..Stage::default()` is a `Stage` literal that contains the `TruthCheck` literal: the edit goes inside the `TruthCheck` braces.
 
-Sites (file: lines at 62beb743c; re-run the `rg` at the stage base, it is the list that counts; a file you do not find any longer is skipped, a new literal is added):
+Sites (file: lines at 1d0bfb57d; re-run the `rg` at the stage base, it is the list that counts; a file you do not find any longer is skipped, a new literal is added):
 
 ```text
 loom/src/host_verify/tests_runner_recovery.rs: 94, 118
+loom/src/host_verify/rerun_rules_tests.rs: 99
 loom/src/verify/budget.rs: 83
 loom/src/models/stage/methods_tests.rs: 18
 loom/src/verify/contracts/format_gate_tests.rs: 271
@@ -81,7 +81,7 @@ loom/src/plan/tests/amendment_wiring_tests.rs: 240
 loom/src/orchestrator/monitor/judge_watchdog_timeout_tests.rs: 9
 loom/src/orchestrator/core/provision_gate_tests.rs: 146
 loom/src/fs/tests_stage_loading_fields.rs: 60
-loom/src/fs/tests_stage_loading_round_trip.rs: 36, 51
+loom/src/fs/tests_stage_loading_round_trip.rs: 37, 52
 loom/tests/token_optimization_contracts.rs: 32   (FROZEN contract test; the one listed edit)
 ```
 

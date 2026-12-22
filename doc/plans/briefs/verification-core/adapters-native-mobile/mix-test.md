@@ -2,13 +2,13 @@ Read doc/plans/briefs/verification-core/common.md first, whole (decision D2.5 an
 
 # adapters-native-mobile / mix-test
 
-Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/mix_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 adds it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
+Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/mix_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 added it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
 
 The fixture directory is `loom/src/testrun/fixtures/mix-test/`; it already holds `PROVENANCE.md`, `TESTS.md`, the documented-format scenarios and `killed/` (captured on Mix 1.20.5). Plan-time files are under `doc/plans/briefs/verification-core/fixtures/mix-test/`.
 
 ## Files you own
 
-- `loom/src/testrun/adapters/mix_test.rs` (one `mod failed;` line after the imports and two method bodies; no other edit, no existing test touched)
+- `loom/src/testrun/adapters/mix_test.rs` (one `mod failed;` line after the imports and three method bodies; no other edit, no existing test touched)
 - `loom/src/testrun/adapters/mix_test/failed.rs` (new, production, at most 150 lines)
 - `loom/src/testrun/adapters/mix_test/failed_tests.rs` (new, tests, no length cap)
 - `loom/src/testrun/fixtures/mix-test/` (new files only; no existing fixture byte changes)
@@ -24,6 +24,12 @@ In `adapters/mix_test.rs`, inside `impl TestRunnerAdapter for ...`, after the ex
         failed::failed_tests(out, self.parse(out).failed)
     }
 
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && crate::testrun::accounting::none_unfinished(self.unfinished_tests(out))
+            && !failed::stopped_early(out)
+    }
+
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
         failed::failed_only_argv(argv, failed)
     }
@@ -33,6 +39,7 @@ In `adapters/mix_test/failed.rs`:
 
 ```rust
 pub(super) fn failed_tests(out: &RunOutput<'_>, failed_count: Option<u64>) -> Option<Vec<String>>;
+pub(super) fn stopped_early(out: &RunOutput<'_>) -> bool;
 pub(super) fn failed_only_argv(argv: &[String], failed: &[String]) -> Option<Vec<String>>;
 
 #[cfg(test)]
@@ -80,14 +87,18 @@ Text: `strip_ansi(stdout)`, a newline, `strip_ansi(stderr)`. Read it line by lin
 
 Results: `one-fail`, `suite`: `["test/alpha_test.exs:10"]`; `failed/two-failures`: `test/alpha_test.exs:10`, `test/parser_test.exs:22`, `test/lexer_test.exs:14`, `test/quote_test.exs:5`; `failed/two-failures-trace`: `test/alpha_test.exs:10`, `test/parser_test.exs:22`.
 
+## stopped_early rule
+
+`--max-failures <n>`, on the command line or set in `ExUnit.start`/`ExUnit.configure`, ends the suite once `n` tests failed (Mix.Tasks.Test documentation above). The tests after it never ran, the failed count and the names still agree, and a rerun by name would pass the criterion without them. ExUnit then writes `--max-failures reached, aborting test suite` (`lib/ex_unit/lib/ex_unit/cli_formatter.ex`, `handle_cast(:max_failures_reached, ..)`, elixir-lang/elixir `main`, read 2026-12-22), with no newline after it. `stopped_early` is whether the text of the parser rule contains `--max-failures reached, aborting test suite`. It is judged in `names_every_failure`, the trait method plan 1 added for a stop the command does not show: the names still show in the gate report, and the criterion reruns whole.
+
 ## failed_only_argv rule
 
 Selection from the runner's own CLI: `mix test <file>:<line>[:<line>]` (Mix.Tasks.Test documentation above). The adapter's own `single_test_command` selects by `--only test:<name>`; the rule does not use it, because a name can repeat across modules and a location cannot.
 
 1. `args = command_args(argv, &["mix", "test"])?`; `head = argv[..argv.len() - args.len()]`.
-2. `None` when `args` holds `--`, `--only`, `--include`, `--exclude`, `--failed` or `--stale` (use `has_flag`): a line filter is an inclusion that overrides exclusions, and it cannot merge with the others.
+2. `None` when `args` holds `--`, `--only`, `--include`, `--exclude`, `--failed` or `--stale` (use `has_flag`): a line filter is an inclusion that overrides exclusions, and it cannot merge with the others. **Early stop:** `None` also for `--max-failures` (both `--max-failures 1` and `--max-failures=1`).
 3. Each name must match `^([^:\s]+):(\d+)$`, else `None`. Group the names by file in first-seen order; a file's lines join as `<file>:<l1>:<l2>`.
-4. Drop every operand of `args` (a word that does not start with `-` and is not the value after an option of this list: `--seed`, `--max-cases`, `--max-failures`, `--timeout`, `--slowest`, `--formatter`, `--partitions`, `--partition`, `--exit-status`, `--color`; `--opt=value` takes no following word; copy the list as a private constant in `failed.rs`). Keep every other word.
+4. Drop every operand of `args` (a word that does not start with `-` and is not the value after an option of this list: `--seed`, `--max-cases`, `--timeout`, `--slowest`, `--formatter`, `--partitions`, `--partition`, `--exit-status`, `--color`; `--opt=value` takes no following word; copy the list as a private constant in `failed.rs`). Keep every other word.
 5. Result: `head + kept + grouped`.
 
 | argv | failed | result |
@@ -96,6 +107,7 @@ Selection from the runner's own CLI: `mix test <file>:<line>[:<line>]` (Mix.Task
 | `mix test --trace test/a_test.exs test/b_test.exs --seed 0` | `test/a_test.exs:10` | `mix test --trace --seed 0 test/a_test.exs:10` |
 | `env MIX_ENV=test mix test` | `test/a_test.exs:10` | `env MIX_ENV=test mix test test/a_test.exs:10` |
 | `mix test --only slow` | `test/a_test.exs:10` | `None` |
+| `mix test --max-failures 1` | `test/a_test.exs:10` | `None` |
 | `mix test` | `not a location` | `None` |
 
 A file path holding `:` or a space cannot be named: `None` (the name regex fails).
@@ -109,6 +121,7 @@ A file path holding `:` or a space cannot be named: `None` (the name regex fails
 - `narrowing_keeps_the_other_arguments`: the table rows.
 - `a_name_with_pattern_characters_selects_only_itself`: the location form has no pattern: assert that `test/it's [x] (y) + z_test.exs:5` gives `None` (a space) and that `test/a+b_test.exs:5` is passed through as one word unchanged, with no escape character added.
 - `a_selection_it_cannot_merge_gives_none`: `--only`, `--include`, `--exclude`, `--failed`, `--stale`, `--`, an empty list.
+- `a_command_that_may_stop_early_is_not_narrowed`: `mix test` with `--max-failures 1`, `--max-failures=3` gives `None`, `mix test --max-cases 1` `Some`; and `ADAPTER.names_every_failure` is true for `failed/two-failures` with its four names and false for the same text with `--max-failures reached, aborting test suite` added before the `Finished in` line.
 
 ## Check before reporting
 

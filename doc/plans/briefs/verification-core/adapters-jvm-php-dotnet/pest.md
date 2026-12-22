@@ -6,7 +6,7 @@ Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You wr
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/pest.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -89,17 +89,17 @@ Matches `   FAILED  Tests\Feature\ExampleTest > beta fails`; the suite header ` 
 
 ## Narrowing rule: failed_only_argv
 
-Gap on record (D2.5 f): how Pest's `--filter` treats a multi-word title is **unverified**. The rule builds the selector from Pest's generated method name and never from the printed title as a phrase: Pest compiles a test into a method `__pest_evaluable_<description with spaces as underscores>` of a generated class that carries the prefix `P\\` (author's knowledge, not read in Pest's source). If the pattern selects nothing, `parse` reads `No tests found` as not selected and the gate runs the whole command; if it selects more than the named tests, the run still includes them. A narrowed run never turns a failure into a pass.
+Gap on record (D2.5 f): how Pest's `--filter` treats a multi-word title is **unverified** by a run. The tree already settled the form: Pest matches its filter against the printable name `<class>::<title>`, spaces kept and without the `P\\` prefix, and not against the generated method name `__pest_evaluable_...` (`loom/src/testrun/mod.rs`, the doc comment of `single_test_command`; the test `named_pest_test_uses_printable_full_description_and_file` in `adapters/pest.rs`). The rule builds the same form. If the pattern selects nothing, `parse` reads `No tests found` as not selected and the gate runs the whole command; if it selects more than the named tests, the run still includes them. A narrowed run never turns a failure into a pass.
 
-1. `args = super::pest_args(argv)?`; `head = &argv[..argv.len() - args.len()]`. `None` when `failed` is empty or any of `super::FILTER_FLAGS` is present (`has_flag`).
+1. `args = super::pest_args(argv)?`; `head = &argv[..argv.len() - args.len()]`. `None` when `failed` is empty or any of `super::FILTER_FLAGS` is present (`has_flag`). **Early stop:** also `None` when `args` has `--bail` or `--retry`, or a word that starts with `--stop-on` (https://pestphp.com/docs/cli-api-reference: `--retry` runs the non-passing tests first and stops at the first failure): the tests after the stop never ran, and a rerun by name would pass the criterion without them. Known limit: `stopOnFailure="true"` in `phpunit.xml` shows in neither the command nor the output.
 2. Each name: `split_once(" > ")` into class and title (title holds no further ` > `). `class` must match `^[A-Za-z_][A-Za-z0-9_]*(\\[A-Za-z_][A-Za-z0-9_]*)*$`; `title` must match `^[A-Za-z0-9]+( [A-Za-z0-9]+)*$`. Anything else (a dataset name, quotes, punctuation, a `describe` path) gives `None` for the whole call.
-3. Per name: `(?:P\\)?` + `regex_literal(class)` + `::__pest_evaluable_` + title with each space written `_`. Pattern: `~\A(?:` those joined by `|` `)\z~`.
+3. Per name: `regex_literal(class)` + `::` + `regex_literal(title)`. Pattern: `~\A(?:` those joined by `|` `)\z~`.
 4. Result: `head + ["--filter", pattern] + args`.
 
 | Input argv | failed | Output argv |
 | --- | --- | --- |
-| `vendor/bin/pest tests/Feature` | `Tests\Feature\ExampleTest > beta fails` | `vendor/bin/pest --filter ~\A(?:(?:P\\)?Tests\\Feature\\ExampleTest::__pest_evaluable_beta_fails)\z~ tests/Feature` |
-| `php vendor/bin/pest --compact` | `A\B > it can add numbers` | `php vendor/bin/pest --filter ~\A(?:(?:P\\)?A\\B::__pest_evaluable_it_can_add_numbers)\z~ --compact` |
+| `vendor/bin/pest tests/Feature` | `Tests\Feature\ExampleTest > beta fails` | `vendor/bin/pest --filter ~\A(?:Tests\\Feature\\ExampleTest::beta fails)\z~ tests/Feature` |
+| `php vendor/bin/pest --compact` | `A\B > it can add numbers` | `php vendor/bin/pest --filter ~\A(?:A\\B::it can add numbers)\z~ --compact` |
 | `vendor/bin/pest --filter x` | any | `None` |
 | `vendor/bin/pest` | `Tests\Unit\ExampleTest > it adds with data set "(1, 2)"` | `None` |
 | `vendor/bin/pest` | `Tests\Unit\ExampleTest > a (b)+` | `None` |
@@ -116,6 +116,7 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `a_count_mismatch_names_none`: `failed/one-fail.multi` with `2 failed` edited to `3 failed`; with one `FAILED` block heading deleted.
 - `narrowing_keeps_the_other_arguments`: the first two table rows.
 - `a_name_with_pattern_characters_selects_only_itself`: the last two table rows give `None`; a class `A\B+C` gives `None` (the class rule), `A\B` is escaped by `regex_literal`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `vendor/bin/pest tests/Feature` with each of `--bail`, `--retry`, `--stop-on-failure`, `--stop-on-defect` added gives `None`; without, `Some`.
 
 ## Do not break existing tests
 

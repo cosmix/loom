@@ -33,7 +33,7 @@ Rules: production files at most 400 lines, functions at most 50 (`wc -l` each fi
 
 ## Task
 
-A test job is a `JobRecord` with `kind: JobKind::Test`, `head` and `tree_digest` empty, `session_id` empty, `cache` default, `criteria: None`, stored under `<state root>/verification/<stage>/tests/<job>/` and never named by `current.json` or `pending.json`. At 62beb743c every runner and child step reaches its record through `current.json`; you add one routing function and use it at six sites, so a test job is started, held, settled, overrun, killed and interrupted like a gate job and a gate job's path is unchanged. No cap on host jobs is added.
+A test job is a `JobRecord` with `kind: JobKind::Test`, `head` and `tree_digest` empty, `session_id` empty, `cache` default, `criteria: None`, stored under `<state root>/verification/<stage>/tests/<job>/` and never named by `current.json` or `pending.json`. Every runner and child step reaches its record through `current.json`; you add one routing function and use it at the six sites of section 2, so a test job is started, held, settled, overrun, killed and interrupted like a gate job and a gate job's path is unchanged. No cap on host jobs is added.
 
 Available from w4 (`crate::host_verify::test_jobs`): `load_record(work_dir, stage_id, job_id) -> Result<Option<JobRecord>>`, `save_record(work_dir, &JobRecord) -> Result<()>`, `pub(crate) fn queued(work_dir) -> Result<Vec<JobRecord>>`, `pub(crate) fn running(work_dir) -> Result<Vec<JobRecord>>`, `pub(crate) fn deadline_secs(work_dir, &JobRecord) -> Result<u64>`, `pub const TESTS_DIR: &str = "tests"`.
 
@@ -57,6 +57,8 @@ pub(crate) fn live_record(work_dir: &Path, stage_id: &str, job_id: &str) -> Resu
 
   A job id that is not 32 hex returns the error `load_record` raises; callers already pass valid ids.
 
+Also in `store.rs`: `impl StageLock { pub(super) fn from_fd(fd: OwnedFd) -> StageLock }`, the constructor w4's `test_jobs::lock_tests` calls (the field stays private).
+
 ### 2. Sites that move to `live_record`
 
 - `runner.rs` `check_held`: `store::load_current(&self.work_dir, &stage_id)?` becomes `store::live_record(&self.work_dir, &stage_id, job_id)?`.
@@ -67,6 +69,18 @@ pub(crate) fn live_record(work_dir: &Path, stage_id: &str, job_id: &str) -> Resu
 - `signals.rs` `recover_after_restart`: after the per-stage loop, for each record of `test_jobs::running(work_dir)`: under `store::lock_stage`, set `state = Interrupted`, `detail = Some(RESTART_DETAIL)`, `finished_at = now`, save with `test_jobs::save_record`, push it to `interrupted` and let the existing `kill_groups` loop stop its groups. A running test job is never restarted. Queued test jobs are left alone, as queued gate jobs are. `retire_historical_groups` stays gate-only.
 - `runner.rs` `holds_stage`: ignore test jobs, so a running test job never makes `stop_running_check` fail a landing. `RunningJob` does not keep the kind: add `test: bool` to it, set in `start` from `record.kind == JobKind::Test`, and filter on it.
 - `runner.rs` `queued_records`: after the loop, `match test_jobs::queued(work_dir) { Ok(records) => queued.extend(records), Err(error) => warn_job("-", "could not list queued test jobs", &error) }`, before the sort by `queued_at`. The promote step and `pending.json` are untouched.
+
+The other readers of `current.json` and `pending.json` keep `load_current` and `load_pending`; none is yours to edit. Read at 1d0bfb57d:
+
+| Reader | Why it stays |
+| --- | --- |
+| `submit.rs`, `submit_quiet.rs`, `pending.rs`, `verdict_complete.rs`, `verdict_reuse.rs`, `store/slots.rs` | they manage the gate's two slots, which a test job never holds |
+| `results.rs`, `child_contracts.rs`, `wait_state.rs`, `stage_service/contracts_choices.rs`, `commands/stage/verdict_wait/held.rs`, `status/data/{verdict_completion,contract_testing}.rs` | they ask about one gate job by id or by kind |
+| `commands/stage/merge.rs`, `commands/stage/state/loop_recovery/mod.rs`, `submit::cancel` | they end the gate's job; the takedown or the drain of stage `worker-tests` ends the test jobs |
+| `orchestrator/monitor/hung_latch.rs` | it holds the escalation of a session that waits on a gate job; one `loom test` call returns within about 100 seconds |
+| `orchestrator/core/gate_autorun.rs` (through `live_job`), `orchestrator/core/event_handler/takedown_jobs.rs`, `commands/hook/idle_stop.rs` | stage `worker-tests` decides them: the automatic gate waits for a live test job, a takedown cancels test jobs, the idle-stop hook does not count one |
+
+A reader you find that this table does not name: report it.
 
 ### 3. Arms of the exhaustive matches
 
@@ -86,15 +100,18 @@ pub(crate) fn live_record(work_dir: &Path, stage_id: &str, job_id: &str) -> Resu
 | `submit.rs` (two sites) and `submit_coverage.rs` | never reached: a test job is not submitted through `submit`; `CHECK_BEHIND_RUN` reads `current`, which a test job never is |
 | `apply_retry.rs` `give_up` | falls through to the generic note |
 | `verdict_reuse.rs`, `status/data/{verdict_completion,contract_testing}.rs`, `verify/contracts/trial_receipt.rs` | compare the kind to one named kind: a test job never matches |
-| `kept.rs` `eligible` (when it exists at the stage base) | falls through to `false` |
+| `submit_recorded.rs` `recorded_key` | falls through to `None`: a test job is never recorded |
 
 Read each site at the stage base; if one has become an exhaustive match, add the arm and report it.
 
 ### 5. `verify::criteria`
 
-`runner.rs`: `pub(super) fn expanded_setup` becomes `pub(crate) fn expanded_setup`. `criteria/mod.rs`: `#[allow(unused_imports)] // used by stage worker-tests, which removes this allow` then `pub(crate) use runner::expanded_setup;` beside the other `pub(crate) use` lines.
+`runner.rs`: `pub(super) fn expanded_setup` becomes `pub(crate) fn expanded_setup`. `criteria/mod.rs`: `#[allow(unused_imports)] // used by stage worker-tests` then `pub(crate) use runner::expanded_setup;` beside the other `pub(crate) use` lines.
 
-### Tests (new file `host_verify/tests_test_routing.rs`, declared `#[cfg(test)] mod tests_test_routing;` in `mod.rs`; build on `tests_runner.rs` helpers: `state_root`, `STAGE`, `running_record`, and a real child as `tests_runner.rs` does; a test job record is built by a local helper with kind Test and saved with `test_jobs::save_record`)
+### Tests (new file `host_verify/tests_test_routing.rs`, declared `#[cfg(test)] mod tests_test_routing;` in `mod.rs`; build on the `tests_runner.rs` helpers `state_root` and `STAGE`, on `running_record` of `tests_runner_recovery.rs`, and a real child in the manner of `tests_runner.rs`; a test job record is built by a local helper with kind Test and saved with `test_jobs::save_record` and `test_jobs::save_request` (`timeout_secs: 60`): the runner reads a test job's deadline from its request and fails a job without one)
+
+Build the runner's configuration as `let mut config = RunnerConfig::daemon_default()?; config.program = "/bin/sh".into(); config.args_prefix = vec!["-c".into(), script.into(), "sh".into()];`, never through `tests_runner::shell` and never as a `RunnerConfig` literal: stage check-concurrency deletes the job count both carry, and a file it does not own must compile afterwards. The same holds for the frozen `skeleton_contract_tests.rs`.
+
 
 - `a_queued_test_job_is_started_by_one_tick_and_never_named_by_a_slot`: after one `tick`, the record is `Running` with a pid; `current.json` and `pending.json` do not exist; `store::job_ids` is empty; `child.log` and `groups` exist under `tests/<job>/`.
 - `a_gate_job_runs_beside_a_test_job_of_the_same_stage`: both held; `holds_stage` is true for the gate job only.
@@ -116,7 +133,7 @@ wc -l loom/src/host_verify/{store,runner,child,mod}.rs
 rustfmt --edition 2021 --check <each file you edited>
 ```
 
-`host_verify::` is the module filter of the whole host_verify unit-test tree; it is the one wide run allowed here because every site above sits on its paths. The files at the limit: `child.rs` 374, `runner.rs` 372, `store.rs` 333 at 62beb743c; if an edit would pass 400 lines, extract the new code into a new file you add to the report and tell the main agent.
+`host_verify::` is the module filter of the whole host_verify unit-test tree; it is the one wide run allowed here because every site above sits on its paths. The files at the limit: `child.rs` 364, `runner.rs` 372, `store.rs` 331 at 1d0bfb57d; if an edit would pass 400 lines, extract the new code into a new file you add to the report and tell the main agent.
 
 ## Report
 

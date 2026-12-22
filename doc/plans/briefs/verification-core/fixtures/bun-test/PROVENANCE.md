@@ -21,6 +21,8 @@ Fixture project: `project/` (`fixture.test.js` is the project of `TESTS.md`). Ea
 | `failed/timeout` | captured | bun 1.3.14 | `bun test slow.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | test timeout |
 | `failed/selected-nested` | captured | bun 1.3.14 | `bun test nested.test.js -t 'outer inner deep_fails'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-nested) |
 | `failed/selected-pattern` | captured | bun 1.3.14 | `bun test names.test.js -t '^adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\*$'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-pattern) |
+| `failed/ambiguous` | captured | bun 1.3.14 | `bun test ambiguous.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | a failing title that holds ` > ` beside a passing one that reads the same with a space |
+| `failed/selected-ambiguous` | captured | bun 1.3.14 | `bun test ambiguous.test.js -t '^outer(?: > \| )item$'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule: the failed test is among the selected |
 
 ## Uncovered forms
 

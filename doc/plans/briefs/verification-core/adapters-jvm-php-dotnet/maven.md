@@ -6,7 +6,7 @@ Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. You wri
 
 Statements about the repository were read at commit 3d7d3271f. Symbols win over descriptions: run `loom map --outline loom/src/testrun/adapters/maven.rs` and read the adapter file again at your stage base before editing. This stage runs beside four others; none shares a file with you.
 
-## Needs from plan 1 (not in the tree at 3d7d3271f)
+## From plan 1 (in the tree)
 
 `TestRunnerAdapter::failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>` (default `None`) in `loom/src/testrun/mod.rs`. Check `rg -n 'fn failed_only_argv' loom/src/testrun/mod.rs`. If absent, stop and report. Do not edit `loom/src/testrun/mod.rs`, `failed.rs`, `failed_tests.rs`, `tests.rs` or `rerun*.rs`; plan 1's helper functions in `rerun_argv.rs` are private to it: write your own helpers in your `failed.rs`.
 
@@ -26,11 +26,16 @@ Statements about the repository were read at commit 3d7d3271f. Symbols win over 
 
 ## Layout (pinned)
 
-In `loom/src/testrun/adapters/maven.rs` add `mod failed;` after the imports, and these two methods inside `impl TestRunnerAdapter for Maven`, after `parse`:
+In `loom/src/testrun/adapters/maven.rs` add `mod failed;` after the imports, and these three methods inside `impl TestRunnerAdapter for Maven`, after `parse`:
 
 ```rust
     fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && failed::ran_every_module(out)
     }
 
     fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
@@ -44,6 +49,7 @@ In `loom/src/testrun/adapters/maven/failed.rs`:
 //! Unproven: written from the documented format
 //! The failed tests of a Maven Surefire run (per-method failure lines) and the narrowing of its command with `-Dtest`.
 pub(super) fn failed_tests(out: &RunOutput<'_>, summary: &RunSummary) -> Option<Vec<String>>
+pub(super) fn ran_every_module(out: &RunOutput<'_>) -> bool
 pub(super) fn failed_only_argv(argv: &[String], failed: &[String]) -> Option<Vec<String>>
 ```
 
@@ -87,14 +93,22 @@ Matches `[ERROR] example.AlphaTest.fails -- Time elapsed: 0.011 s <<< FAILURE!` 
 
 Count: the existing `parse` reads the aggregate `Tests run: N, Failures: F, Errors: E, Skipped: S` (INFO or ERROR level) and gives `failed = F + E`. Gap on record (D2.5 f): `mvn -q` and `-Dsurefire.printSummary=false` can hide that line; `parse().failed` is then `None` and `failed_tests` returns `None` (the count rule). `failed/one-fail.methods-quiet` shows `-q` keeping the aggregate on a failing run (ERROR level), so it names its tests.
 
+## Early stop: ran_every_module
+
+Maven stops the reactor at the first failing module: `--fail-fast` is "the default behavior" (https://maven.apache.org/guides/mini/guide-multiple-modules.html). The modules after it never ran their tests; with `--fail-at-end` the modules that depend on the failed one are skipped too. The count rule cannot see it (the failed count and the names agree), and a rerun by name would pass the criterion without those modules. No flag shows it, so the output is judged where the names are recorded: `names_every_failure`, the trait method plan 1 added for exactly this (`loom/src/testrun/mod.rs`; `accounting::counted` is its helper, `pub(super)` in `testrun`, which the adapters reach as `jest.rs` does). The names still show in the gate report; the criterion reruns whole.
+
+`ran_every_module` on `strip_ansi(combined_output(out))` is true only when a line matches `(?m)^\[(?:INFO|ERROR)\] BUILD FAILURE\s*$` (Maven printed its own end of the build; `-q` hides it and with it the reactor summary, so a quiet run answers false) and no line matches `(?m)^\[INFO\] .*\bSKIPPED\s*(?:\[[^\]]*\])?\s*$` (a module of the reactor summary, `[INFO] billing ........................ SKIPPED`) and no line holds `The forked VM terminated` (Surefire's message for a test JVM that died: the tests after it never ran). The reactor summary's lines and that message are written from Maven's documented output, not from a capture: say so in `PROVENANCE.md`.
+
+Known limit: `skipAfterFailureCount` set in a `pom.xml` makes Surefire skip the tests after the count; no line this rule reads shows it. On the command line it is refused (next section).
+
 ## Narrowing rule: failed_only_argv
 
 Source: single-test.html above: `-Dtest=Class#method`, several methods `Class#m1+m2`, several classes comma separated, fully qualified class names allowed.
 
-1. `args = super::maven_args(argv)?`; `None` when `failed` is empty or `super::has_test_filter(&args)` (a selection exists).
+1. `args = super::maven_args(argv)?`; `None` when `failed` is empty or `super::has_test_filter(&args)` (a selection exists), or when a word of `args` contains `skipAfterFailureCount` (`-Dsurefire.skipAfterFailureCount=1`: Surefire skips the tests after the count, https://maven.apache.org/surefire/maven-surefire-plugin/examples/skip-after-failure.html).
 2. Each name: `rsplit_once('.')` into class and method. `class` must match `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, `method` `^[A-Za-z_][A-Za-z0-9_]*$`. A name with `$`, `*`, `?`, `+`, `,`, `!`, `#`, `[`, `(`, a space or any other character gives `None` for the whole call: those are Surefire pattern characters or have no evidence.
 3. Group the methods by class in first-seen order; selector `Class#m1+m2`; join classes with `,`.
-4. Result: `args` unchanged, then the one word `-Dtest=<selector>` appended at the end of `argv`. Add no `-Dsurefire.failIfNoSpecifiedTests=false`: in a multi-module build a module without the test then stops the build with "No tests matching pattern", which `parse` reads as not selected, and the gate runs the whole command. A selection that finds nothing never passes a stage.
+4. Result: `args` unchanged, then the one word `-Dtest=<selector>` appended at the end of `argv`. Add no `-Dsurefire.failIfNoSpecifiedTests=false`: in a multi-module build a module without the test then stops the build with "No tests matching pattern", which `parse` reads as not selected, and the gate runs the whole command. That is no substitute for `ran_every_module`: a build that sets `failIfNoSpecifiedTests` to false passes over such a module. A selection that finds nothing never passes a stage.
 
 | Input argv | failed | Output argv |
 | --- | --- | --- |
@@ -105,6 +119,7 @@ Source: single-test.html above: `-Dtest=Class#method`, several methods `Class#m1
 | `mvn test` | `a.B$C.d` | `None` |
 | `mvn test` | `a.B.m*` | `None` |
 | `mvn clean` | any | `None` |
+| `mvn test -Dsurefire.skipAfterFailureCount=1` | any | `None` |
 
 Caveat for the report: `Class#method` selection of JUnit Platform (Jupiter) tests needs Surefire 2.22 or later; an older plugin selects nothing and the whole command runs.
 
@@ -117,7 +132,9 @@ Load fixtures with `crate::testrun::fixture_support::load(adapter_name, "failed/
 - `a_foreign_failure_line_names_none`: `cargo-test` and `gradle` `one-fail` fixtures.
 - `a_count_mismatch_names_none`: `failed/one-fail.methods` with the aggregate `Failures: 1, Errors: 1` edited to `Failures: 1, Errors: 2` gives `None`; with the aggregate line deleted (the quiet-mode gap) gives `None`; with a parameterised line `[ERROR] example.AlphaTest.adds(int)[2] -- Time elapsed: 0.001 s <<< FAILURE!` added and the aggregate raised to `Failures: 2` gives `None`.
 - `narrowing_keeps_the_other_arguments`: the first two table rows.
-- `a_name_with_pattern_characters_selects_only_itself`: the last three table rows give `None`; `a.b_1.C2.m_3` gives `-Dtest=a.b_1.C2#m_3`.
+- `a_name_with_pattern_characters_selects_only_itself`: the rows for `a.B$C.d`, `a.B.m*` and `mvn clean` give `None`; `a.b_1.C2.m_3` gives `-Dtest=a.b_1.C2#m_3`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `mvn test -Dsurefire.skipAfterFailureCount=1` gives `None`, `mvn test` `Some`.
+- `a_reactor_that_skipped_a_module_does_not_name_every_failure`: through `ADAPTER.names_every_failure`, `failed/one-fail.methods` with its two names is true; the same text with the lines `[INFO] core ............................... FAILURE [  1.2 s]` and `[INFO] billing ............................ SKIPPED` added before `[INFO] BUILD FAILURE` is false; `failed/one-fail.methods-quiet` is false; a wrong number of names is false; the text with the line `[ERROR] The forked VM terminated without properly saying goodbye. VM crash or System.exit called?` added is false. A passed test run's `Skipped: 0` never counts as a skipped module.
 
 ## Do not break existing tests
 

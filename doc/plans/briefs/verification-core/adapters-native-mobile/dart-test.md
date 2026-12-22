@@ -2,7 +2,7 @@ Read doc/plans/briefs/verification-core/common.md first, whole (decision D2.5 an
 
 # adapters-native-mobile / dart-test
 
-Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/dart_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 adds it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
+Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/dart_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 added it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
 
 The fixture directory is `loom/src/testrun/fixtures/dart-test/`. Plan-time captures are under `doc/plans/briefs/verification-core/fixtures/dart-test/`.
 
@@ -87,7 +87,7 @@ Returned name: the full test name as the runner prints it, group names and test 
 Selection from the runner's own CLI: `--name` / `-n` takes a regular expression matched against the full test name and `--plain-name` / `-N` takes a substring; given several times, a test must match all of them (https://pub.dev/packages/test, "Selecting Tests"; `dart test --help` prints the same). A substring (`--plain-name beta_fails`) also selects `beta_fails_extra` (observed 2026-12-20), so the rule uses one anchored `--name`. Observed with dart 3.5.1, test 1.26.3: `--name '^(pipe a\|b fails|curly \{x\} \{1,2\} fails|dollar \$HOME and \^caret fails|backslash \\d and "quotes" fails|unicode naïve ✓ fails|beta_fails)$'` ran exactly those six tests and no sibling.
 
 1. `args = test_args(argv)?`; `head = argv[..argv.len() - args.len()]`.
-2. `None` when `args` holds `--`.
+2. `None` when `args` holds `--`. **Early stop:** `--fail-fast` ("Stop running tests after the first failure"), the runner's only such flag, is refused by plan 1's `stops_early` before this rule is called; add nothing for it. The stage's contract `native-early-stop-commands-are-never-narrowed` proves it for `dart test`.
 3. Pattern: `^(` + each name through `regex_literal` joined by `|` + `)$`.
 4. Result: `argv` unchanged, then `--name`, then the pattern. An existing `--name`, `-n`, `--plain-name`, `-N`, `-t` or file operand stays: the runner ANDs repeated name filters, and the failed tests passed the criterion's own filters.
 

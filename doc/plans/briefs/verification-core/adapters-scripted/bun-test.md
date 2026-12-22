@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (decision D2.5 and the r
 
 Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. You write two files, a test file and one mod line plus two method bodies in the adapter file. You design nothing: every rule below is settled.
 
-Statements about the repository were read at commit 3d7d3271f (the testrun directory is unchanged at 62beb743c). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/bun_test.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
+Statements about the repository were read at commit 3d7d3271f (plan 1 has since changed `testrun/`, adding `rerun.rs`, `rerun_argv.rs`, `accounting.rs` and the trait methods `failed_only_argv`, `names_every_failure` and `counted_tests`; this adapter's file is unchanged). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/bun_test.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
 
 ## Files you own
 
@@ -69,19 +69,20 @@ Source of every line: the fixtures named here (bun prints all of it on stderr; `
   - `--dots` (`failed/dots`), `--only-failures` and `--reporter=junit --reporter-outfile=...` (`failed/junit`) print the same `(fail) ...` lines.
 - Form of a returned name: the text exactly as printed (describe titles joined by ` > `), distinct, in first-seen order.
 - `None` when: no line matches (a passing run, `no-match`, `path-no-match`, `filter-no-file`, `killed/plain`, a load error: `failed/load-error` prints `# Unhandled error between tests` and no `(fail)` line); count agreement fails; `(skip)` and `(todo)` lines never match.
-- Expected results: `one-fail` and `suite` `["beta_fails"]`; `failed/error` `["boom_throws"]`; `failed/multi`, `failed/dots`, `failed/only-failures`, `failed/junit`, `failed/color` `["two_fails","four_fails","five_throws"]`; `failed/nested` `["outer > inner > deep_fails","outer > shallow_fails"]`; `failed/pattern` `["adds (2 + 2) [x] $1 ^a|b.c*","has a \"quote\" and an it's"]`; `failed/hook` `["with_hook > hooked"]`; `failed/timeout` `["too_slow"]`; `failed/load-error` `None`.
+- Expected results: `one-fail` and `suite` `["beta_fails"]`; `failed/error` `["boom_throws"]`; `failed/multi`, `failed/dots`, `failed/only-failures`, `failed/junit`, `failed/color` `["two_fails","four_fails","five_throws"]`; `failed/nested` `["outer > inner > deep_fails","outer > shallow_fails"]`; `failed/pattern` `["adds (2 + 2) [x] $1 ^a|b.c*","has a \"quote\" and an it's"]`; `failed/hook` `["with_hook > hooked"]`; `failed/ambiguous` and `failed/selected-ambiguous` `["outer > item"]`; `failed/timeout` `["too_slow"]`; `failed/load-error` `None`.
 
 ## Narrowing rule: `failed_only_argv`
 
 Selector, from bun's own help (`bun test --help`, https://bun.com/docs/cli/test): `-t, --test-name-pattern=<val>  Run only tests with a name that matches the given regex.` The regex is tested against the full name, describe titles joined by a space. Captured proof on bun 1.3.14: `failed/selected-nested` (`-t 'outer inner deep_fails'` ran 1 test, 2 filtered out) and `failed/selected-pattern` (the escaped, anchored name of `failed/pattern` ran 1 test, 2 filtered out).
 
 - `WORDS = ["bun","test"]`. `None` when `args` has `-t` or `--test-name-pattern` (`has_flag` covers `--flag=value`): an existing selection is not merged.
-- Name to pattern: split the name on ` > `, escape each part with `regex_literal`, join the parts with one space, wrap in `^` and `$`. Join the patterns of all names with `|` into one word.
+- **Early stop.** `--bail` and `--bail=<n>` (bun's only such flag, `bun test --help` of 1.3.14) are refused by plan 1's `stops_early` before this rule is called; add nothing for them. The stage's contract `scripted-early-stop-commands-are-never-narrowed` proves it. Known limit: a `bail` set in `bunfig.toml`.
+- Name to pattern: split the name on ` > `, escape each part with `regex_literal`, join the parts with `(?: > | )`, wrap in `^` and `$`. The printed ` > ` is either the mark between two titles, which bun matches as one space, or text of a title, which it matches as written, and the output does not say which. The pattern takes both readings, so the test that failed is always among the selected. Join the patterns of all names with `|` into one word.
 - Result: `argv` unchanged, then `-t`, then the pattern word (every other argument, the file operands included, stays).
-- A name that was flat but holds ` > ` becomes a space-joined pattern that selects nothing; bun then prints `matched 0 tests` (exit 1, parsed by the adapter as nothing selected) and the gate runs the whole command. Never `None` for that case.
+- Why a plain space is wrong: a file with a failing test titled `outer > item` and a passing one titled `outer item` answers `-t '^outer item$'` with `1 pass`, exit 0 (seen on bun 1.3.14), and the gate would hold a pass for a test that still fails. `failed/ambiguous` is that file's whole run; `failed/selected-ambiguous` is the run with the pattern of this rule: both tests ran, `1 pass`, `1 fail`, exit 1. The other test the pattern can select costs one more test and never hides the failed one.
 - Examples:
   - `bun test fixture.test.js` with `["beta_fails"]` gives `bun test fixture.test.js -t ^beta_fails$`.
-  - `env CI=1 bun test src` with `["outer > inner > deep_fails","outer > shallow_fails"]` gives `env CI=1 bun test src -t ^outer inner deep_fails$|^outer shallow_fails$` (the last word holds spaces; the caller quotes it).
+  - `env CI=1 bun test src` with `["outer > inner > deep_fails","outer > shallow_fails"]` gives `env CI=1 bun test src -t ^outer(?: > | )inner(?: > | )deep_fails$|^outer(?: > | )shallow_fails$` (the last word holds spaces; the caller quotes it).
   - `bun test names.test.js` with `["adds (2 + 2) [x] $1 ^a|b.c*"]` gives the pattern word `^adds \(2 \+ 2\) \[x\] \$1 \^a\|b\.c\*$`, the one captured in `failed/selected-pattern`.
   - `bun test x.test.js -t foo`, `bun test --test-name-pattern=foo`, `bun run build` and an empty `failed` give `None`.
 
@@ -91,11 +92,8 @@ Selector, from bun's own help (`bun test --help`, https://bun.com/docs/cli/test)
 - `a_passing_no_match_or_load_failure_names_nothing`: `one-pass`, `no-match`, `path-no-match`, `filter-no-file`, `killed/plain`, `failed/load-error` give `None`.
 - `a_count_mismatch_gives_none`: take `failed/multi` text, replace `3 fail` with `2 fail` in an owned String, expect `None`; take `one-fail` stderr, remove the `(fail)` line, expect `None`.
 - `narrowing_keeps_the_other_arguments`: the examples above, as argv words.
-- `a_name_with_pattern_characters_selects_only_itself`: the pattern word for `adds (2 + 2) [x] $1 ^a|b.c*` equals the literal given above (the selector captured in `failed/selected-pattern`), and the name `a.b` gives `^a\.b- `each_failing_fixture_names_its_failed_tests`: every failing scenario listed under "Parser rule", each with its expected vector (also `.nocolor` variants of `one-fail` and `suite`).
-- `a_passing_no_match_or_load_failure_names_nothing`: `one-pass`, `no-match`, `path-no-match`, `filter-no-file`, `killed/plain`, `failed/load-error` give `None`.
-- `a_count_mismatch_gives_none`: take `failed/multi` text, replace `3 fail` with `2 fail` in an owned String, expect `None`; take `one-fail` stderr, remove the `(fail)` line, expect `None`.
-- `narrowing_keeps_the_other_arguments`: the examples above, as argv words.
- (the dot is escaped, so `aXb` is not selected).
+- `a_name_with_pattern_characters_selects_only_itself`: the pattern word for `adds (2 + 2) [x] $1 ^a|b.c*` equals the literal given above (the selector captured in `failed/selected-pattern`), and the name `a.b` gives `^a\.b$` (the dot is escaped, so `aXb` is not selected).
+- `an_ambiguous_title_selects_the_failed_test`: the pattern word for `outer > item` is `^outer(?: > | )item$`; compiled with the regex crate it matches `outer > item` and `outer item` and not `outer items`; the summary of `failed/selected-ambiguous` classifies as `Failed`.
 - `an_existing_selection_or_foreign_command_gives_none`.
 
 Foreign output: test `bun_ignores_other_runners_failures` loads `one-fail` and `suite` of each of these adapters (`cargo-test`, `cargo-nextest`, `go-test`, `pytest`, `vitest`, `jest`, `bun-test`, `mocha`, `node-test`, `minitest`, `rspec`, `unittest`, minus this adapter) and asserts `failed_tests` is `None` for each.
@@ -129,7 +127,7 @@ The recorded runs at the top of `loom/src/testrun/fixtures/bun-test/` (captured 
 Do it first, before the parser:
 
 1. `rg -n -m1 -F 'runner-projects/bun-test' loom/src/testrun/fixtures/bun-test/one-fail.stderr` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/bun-test`; it is the same string in every file.
-2. In each of the 4 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
+2. In each of the 4 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
 3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/bun-test` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/bun-test` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/bun-test` shows as many lines added as deleted.
 4. Once the crate compiles, the adapter's `cargo test` lines of this brief pass on the changed text. A test that fails because it expected the old path: stop and report it with its name, and change no assertion.
 5. Add one sentence to `PROVENANCE.md`, at the scenarios of the directory root: the path of the capture directory is replaced by `/home/user/project` in these 4 files and nothing else in them changed.

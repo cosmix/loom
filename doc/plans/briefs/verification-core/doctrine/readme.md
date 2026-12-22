@@ -1,6 +1,6 @@
 # Worker: readme (topics A, B, C, D, E, F for README.md)
 
-Read `doc/plans/briefs/verification-core/common.md` (rules 1, 2, 5; decisions D2.1 to D2.6), then `doc/plans/briefs/verification-core/doctrine/blocks.md` (T3 to T6), then this brief. You never spawn subagents and you touch only `README.md`. Run no git command.
+Read `doc/plans/briefs/verification-core/common.md` (rules 1, 2, 5; decisions D2.1 to D2.6), then `doc/plans/briefs/verification-core/doctrine/blocks.md` (T3 to T6), then this brief. You never spawn subagents and you touch only `README.md` and `CONTRIBUTING.md` (one paragraph, item C1 at the end of the edits). Run no git command.
 
 Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you.
 
@@ -209,7 +209,7 @@ an implementing subagent compiles the files it wrote freely (`cargo check`, `go 
 M3:
 
 ```text
-`loom test` runs the command as a host job in the stage's worktree, with the confinement, network, cache, `setup` prefix and context variables a criterion of that stage gets, so a test that passes there passes at the gate. One call waits about 100 s and prints `Test job: exited <code>` (or `timed out after <secs> s`, `refused: <reason>`, `cancelled: <reason>`, `pending (<id>)`), the seconds it waited for a check slot, the failure output as the gate would record it and the path of the full log; it exits with the command's code (124 on a timeout, 125 when refused or cancelled, 75 while pending: run the same command again). It is refused when the stage's commands run unconfined (`command_confinement: inherit`), when 12 test jobs of the stage are queued or running and, in a `standard` stage, for a command an adapter recognises as the whole suite; the full suite runs in `integration-verify`. The request travels as a file in `.loom-test/` at the top of the worktree, so typed subagents, Codex units and agy units make the same call, and a test job never joins, delays or counts against the stage's gate. Nothing polices a worker's own shell: the gate runs every check again.
+`loom test` runs the command as a host job in the stage's worktree, with the confinement, network, cache and `setup` prefix a criterion of that stage gets, so a test that passes there passes at the gate. The words after `--` reach the command as written; shell syntax needs `sh -c '<script>'`. One call waits about 100 s and prints `Test job: exited <code>` (or `timed out after <secs> s`, `refused: <reason>`, `cancelled: <reason>`, `pending (<id>)`), the seconds it waited for a check slot, the failure output as the gate would record it and the path of the full log; it exits with the command's code (124 on a timeout, 125 when refused or cancelled, 75 while pending: run the same command again). It is refused when the stage's commands run unconfined (`command_confinement: inherit`), when 12 test jobs of the stage are queued or running and, in a `standard` stage, for a command an adapter recognises as the whole suite; the full suite runs in `integration-verify`. The request travels as a file in `.loom-test/` at the top of the worktree, so typed subagents, Codex units and agy units make the same call, and a test job never joins or counts against the stage's gate: a check you ask for starts beside it, while the check the daemon starts by itself waits until the stage's test jobs have ended. A handoff or any other takedown of the stage's agents cancels its test jobs. Nothing polices a worker's own shell: the gate runs every check again.
 ```
 
 M5:
@@ -233,13 +233,13 @@ M8:
 M9:
 
 ```text
-loom stats export --out <file>   # Write one JSON file of anonymous statistics from the archive of finished plans; refuses to replace a file; loom sends nothing
+loom stats export --out <file>   # Write one JSON file of anonymous statistics from the archive of finished plans; never replaces an existing file; loom sends nothing
 ```
 
 M10:
 
 ```text
-The gate needs every changed file covered by a `loom-code-reviewer` round at the file's current content, one unscoped round, and every finding fixed or ruled on; editing a file after the round that covered it, formatting included, makes it due for review again and a round scoped to the files it changed covers them, while committing changes nothing. A reviewer can cover part of the change by adding a `scope` list of changed files to its `loom-review` block: such a round covers the files it lists, its findings count like any other, and `loom stage review status` lists the files still due.
+The gate fails until every changed file is covered by a `loom-code-reviewer` round at the file's current content, one unscoped round is recorded and every finding is fixed or ruled on; editing a file after the round that covered it, formatting included, makes it due for review again and a round scoped to the files it changed covers them, while committing changes nothing. A reviewer can cover part of the change by adding a `scope` list of changed files to its `loom-review` block: such a round covers the files it lists, its findings count like any other, and `loom stage review status` lists the files still due.
 ```
 
 M12:
@@ -275,10 +275,10 @@ M17:
 M18, replacement of the quoted phrase (the key list after the colon stays, and gains one item at its end):
 
 ```text
-The dashboard edits forty-five base configuration keys across `update`, `context`, `pressure`, `models`, `plan`, `docs`, and `ceilings`:
+The dashboard edits forty-eight base configuration keys across `update`, `context`, `pressure`, `models`, `plan`, `docs`, and `ceilings`:
 ```
 
-In the same sentence, the tail below changes:
+In the same sentence ``the six `pressure.*` model and effort picks`` becomes ``the eight `pressure.*` model and effort picks``, and ``plus `plan.sandbox`,`` becomes ``plus `plan.sandbox` and `plan.findings_sort`,``. The tail below changes too:
 
 ```text
 and `docs.root` (see [Docs root](#docs-root); its row shows a note when the project's tree and the setting disagree).
@@ -290,13 +290,45 @@ to:
 `docs.root` (see [Docs root](#docs-root); its row shows a note when the project's tree and the setting disagree), and `ceilings.check_commands` (how many check commands of the project run at once, see [Verification Model](#verification-model); its row shows how long gate jobs waited for a slot, as the same line under its help text).
 ```
 
-Verify the count in `web/src/api/fixtures/config.json`: its `entries` array holds one entry named `ceilings.check_commands` and one entry more than at 62beb743c (47 then, 48 now). The sentence counts 12 of the 13 `plan` entries (the hosted planner key is named apart): keep that rule and the total is 45.
+Verify the count in `web/src/api/fixtures/config.json`: its `entries` array holds one entry named `ceilings.check_commands` and one entry more than at 62beb743c (47 then, 48 now). Every entry is a key the dialog edits, so the count word is the length of that array: forty-eight = `update` 2, `context` 1, `pressure` 10, `models` 20, `plan` 13, `docs` 1, `ceilings` 1. The old word was stale: it missed two `pressure` keys and `plan.findings_sort`. If the array has another length, write that number and report it.
+
+### M20
+
+Find:
+
+```text
+Forty-one of the forty-three keys have a project tier
+```
+
+Becomes: `Forty-six of the forty-eight keys have a project tier`. In the same sentence, ``every `pressure.*`, `models.*`, and `plan.*` key`` becomes ``every `pressure.*`, `models.*`, `plan.*`, and `ceilings.*` key``. Count the entries of `web/src/api/fixtures/config.json` whose `scopes` hold `project` (45 of 47 at 1d0bfb57d; the new key has a user value and a project override): the two numbers of the sentence are that count and the length of the array, and the two keys left are the `update.*` keys the next sentence names.
+
+### M21
+
+Find:
+
+```text
+"Per key" means a project `[pressure]`, `[planning]`, `[models]`, or `[docs]` section
+```
+
+Becomes: "Per key" means a project `[pressure]`, `[planning]`, `[models]`, `[docs]`, or `[ceilings]` section
+
+### C1 (`CONTRIBUTING.md`)
+
+Find, in the paragraph that starts `When Loom drives the work, a subagent compiles its own files freely`:
+
+```text
+and runs the tests for the code it wrote and its module, never the whole suite.
+```
+
+Becomes: and runs the tests of the code it wrote with `loom test -- <command>`, which runs the command where the stage's gate runs it, never the whole suite.
+
+Delete the sentence that starts `` `loom-hooks/subagent-verify-guard.sh` enforces this rule `` and put in its place: In a `standard` stage `loom test` refuses a command it recognises as the whole suite. Read the link at the end of the paragraph (`README.md#implementers-do-not-verify`) against the README heading as you leave it and correct the anchor if the heading changed.
 
 ## Checks without an edit
 
-- Topic G: `rg -n -i 'six adapters|six runners|names failed tests|failed tests by name|rerun.*by name' README.md` finds nothing at 62beb743c. Run it at the stage base. A hit that lists which runners rerun failed tests by name is rewritten to say every runner loom recognises names its failed tests, and the whole command reruns where a run names none.
+- Topic G: `rg -n -i 'six adapters|six runners|names failed tests|failed tests by name|rerun.*by name' README.md` finds plan 1's sentence `runs only its failed tests by name where the runner names them` at 1d0bfb57d, which lists no runners and needs no rewrite. Run it at the stage base. A hit that lists which runners rerun failed tests by name is rewritten to say every runner loom recognises names its failed tests, and the whole command reruns where a run names none.
 - Topic C: `rg -n -i 'two (host )?jobs|jobs at once|DEFAULT_SLOTS|2 host jobs' README.md` finds nothing; a hit is rewritten to T4 of blocks.md.
-- After the edits, search for each retired phrase of the stage in `README.md` and find none: `subagent-verify`, `never satisfies the gate`, `full-change review round`, `scoped rounds do not count`, `forty-four base`, `The hook does not enforce that`, `no opt-out environment variable`.
+- After the edits, search for each retired phrase of the stage in `README.md` and find none: `subagent-verify`, `never satisfies the gate`, `full-change review round`, `scoped rounds do not count`, `forty-four base`, `Forty-one of the forty-three`, `The hook does not enforce that`, `no opt-out environment variable`.
 
 ## Pin tests
 
@@ -308,14 +340,14 @@ You own none. `delegation_doctrine_contract_tests.rs` and `agy_doctrine_contract
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::delegation_doctrine_contract_tests
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::agy_doctrine_contract_tests
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_doctrine_commands
-web/node_modules/.bin/markdownlint-cli2 README.md
+web/node_modules/.bin/markdownlint-cli2 README.md CONTRIBUTING.md
 ```
 
 Run the markdown lint without `--fix`.
 
 ## Report
 
-Lines added and deleted; each sentinel gone or reworded by plan 1 and what you did; the count you verified for M18; each hit of a retired phrase in a file you do not own (path and line).
+Lines added and deleted; each sentinel gone or reworded by plan 1 and what you did; the counts you verified for M18 and M20; each hit of a retired phrase in a file you do not own (path and line).
 
 ## Two sentences added after review
 

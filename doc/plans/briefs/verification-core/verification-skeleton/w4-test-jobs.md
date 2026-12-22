@@ -65,11 +65,11 @@ pub(crate) fn lock_tests(work_dir: &Path, stage_id: &str) -> Result<store::Stage
 pub(crate) fn deadline_secs(work_dir: &Path, record: &JobRecord) -> Result<u64>;              // request timeout_secs + 120; an absent request is an error
 ```
 
-`queued` and `running` walk `store::stage_ids(work_dir)`; a stage whose `tests/` directory cannot be listed is logged with `tracing::warn!` and skipped, a record that does not parse is logged and skipped, so one bad directory never hides the others. `store::StageLock` needs a `pub(crate)` constructor from the lock helper you write: read how `store::lock_stage` opens and flocks (`safe_fs::open_safely`, `safe_fs::flock_exclusive`) and do the same for the `tests/.lock` path; if the type's private field blocks you, make the minimal `pub(super)` change in `store.rs` and report it (w5 owns that file: do not edit it, report instead and return a local lock type of your own named `TestsLock`).
+`queued` and `running` walk `store::stage_ids(work_dir)`; a stage whose `tests/` directory cannot be listed is logged with `tracing::warn!` and skipped, a record that does not parse is logged and skipped, so one bad directory never hides the others. `store::StageLock` needs a `pub(crate)` constructor from the lock helper you write: read how `store::lock_stage` opens and flocks (`safe_fs::open_safely`, `safe_fs::flock_exclusive`) and do the same for the `tests/.lock` path; its field is private to `store.rs`, so build it with `store::StageLock::from_fd(fd)`, which w5 adds beside you (`pub(super) fn from_fd(fd: OwnedFd) -> StageLock`); do not edit `store.rs` and add no lock type of your own.
 
 `lock_tests` has no caller before stage `worker-tests`: mark it `#[allow(dead_code)] // taken by the admission code of stage worker-tests, which removes this allow`.
 
-### Stubs (`pub fn`, body exactly `todo!("replaced by stage worker-tests")`; names and signatures are the contract of stage `worker-tests`)
+### Stubs (`pub fn`, body exactly `todo!("replaced by stage worker-tests")`; names and signatures are the contract of stage `worker-tests`; prefix every parameter of a stub with `_`, in `child_test.rs` too, because the compiler reports an unused parameter of a `todo!` body and the stage's lint denies warnings)
 
 ```rust
 pub fn submit(work_dir: &Path, request: &TestRequest) -> Result<TestSubmission>;

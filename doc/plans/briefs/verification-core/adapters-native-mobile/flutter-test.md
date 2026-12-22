@@ -2,7 +2,7 @@ Read doc/plans/briefs/verification-core/common.md first, whole (decision D2.5 an
 
 # adapters-native-mobile / flutter-test
 
-Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/flutter_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 adds it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
+Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. Statements about the repository were read at commit 3d7d3271f; read `loom/src/testrun/adapters/flutter_test.rs` again at the stage base before editing, and `loom/src/testrun/mod.rs` for the trait method `failed_only_argv` (plan 1 added it: `fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>>`, default `None`). If that method is missing, stop and report.
 
 The fixture directory is `loom/src/testrun/fixtures/flutter-test/`. Plan-time captures are under `doc/plans/briefs/verification-core/fixtures/flutter-test/`.
 
@@ -90,7 +90,7 @@ Returned name: the full test name as the runner prints it, group names and test 
 Selection from the runner's own CLI: `--name` / `-n` takes a regular expression matched against the full test name and `--plain-name` / `-N` takes a substring; given several times, a test must match all of them (https://pub.dev/packages/test, "Selecting Tests"; `flutter test --help` prints the same). A substring (`--plain-name beta_fails`) also selects `beta_fails_extra` (observed 2026-12-20), so the rule uses one anchored `--name`. Observed with flutter 3.24.1, Dart 3.5.1: `--name '^(pipe a\|b fails|curly \{x\} \{1,2\} fails|dollar \$HOME and \^caret fails|backslash \\d and "quotes" fails|unicode naïve ✓ fails|beta_fails)$'` ran exactly those six tests and no sibling.
 
 1. `args = command_args(argv, COMMAND)?`; `head = argv[..argv.len() - args.len()]`.
-2. `None` when `args` holds `--`.
+2. `None` when `args` holds `--`. **Early stop:** `--fail-fast` ("Stop running tests after the first failure"), the runner's only such flag, is refused by plan 1's `stops_early` before this rule is called; add nothing for it. The stage's contract `native-early-stop-commands-are-never-narrowed` proves it for `flutter test`.
 3. Pattern: `^(` + each name through `regex_literal` joined by `|` + `)$`.
 4. Result: `argv` unchanged, then `--name`, then the pattern. An existing `--name`, `-n`, `--plain-name`, `-N`, `-t` or file operand stays: the runner ANDs repeated name filters, and the failed tests passed the criterion's own filters.
 
@@ -144,8 +144,8 @@ The recorded runs at the top of `loom/src/testrun/fixtures/flutter-test/` (captu
 Do it first, before the parser:
 
 1. `rg -n -m1 -F 'runner-projects/flutter-test' loom/src/testrun/fixtures/flutter-test/build-error.stdout` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/flutter-test`; it is the same string in every file.
-2. In each of the 9 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
-3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/flutter-test` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/flutter-test` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/flutter-test` shows as many lines added as deleted.
+2. In each of the 9 files replace every occurrence of that exact prefix with `/home/user/project`, the placeholder the runs under `failed/` use (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept.
+3. `rg -c -F '/runner-projects/' loom/src/testrun/fixtures/flutter-test` prints nothing (the pattern starts with a slash: `TESTS.md` names the capture project as `runner-projects/flutter-test` without one, and stays as it is), and `git diff --stat -- loom/src/testrun/fixtures/flutter-test` shows as many lines added as deleted (the orchestrator runs it), and `cat loom/src/testrun/fixtures/flutter-test/*.stdout | tr -cd '\r' | wc -c` prints 47 before and after the edit: the compact reporter's carriage returns are part of the recording, and the stage's acceptance counts them.
 4. Once the crate compiles, the adapter's `cargo test` lines of this brief pass on the changed text. A test that fails because it expected the old path: stop and report it with its name, and change no assertion.
 5. Add one sentence to `PROVENANCE.md`, at the scenarios of the directory root: the path of the capture directory is replaced by `/home/user/project` in these 9 files and nothing else in them changed.
 

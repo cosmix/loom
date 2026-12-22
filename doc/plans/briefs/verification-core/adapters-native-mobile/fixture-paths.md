@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (the rules). Then this b
 
 Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you. A mechanical edit of recorded runs; you write no code.
 
-Statements about the repository were read at commit 62beb743c. Plan 1 ran before you and may have added files to these directories: list them again at your stage base with the command of step 1.
+Statements about the repository were read at commit 62beb743c. Plan 1 has run and changed no file under `testrun/fixtures/`; list them again at your stage base with the command of step 1.
 
 ## What and why
 
@@ -35,7 +35,7 @@ No other file. If step 1 lists a file under these four directories that is not a
 
 1. `rg -l -F '/runner-projects/' loom/src/testrun/fixtures/cargo-test loom/src/testrun/fixtures/go-test loom/src/testrun/fixtures/pytest loom/src/testrun/fixtures/vitest` lists the files; compare with the list above. The pattern starts with a slash on purpose: each directory's `TESTS.md` names the capture project as `runner-projects/<adapter>` without one, and stays as it is.
 2. For each directory, `rg -n -m1 -F 'runner-projects/<adapter>' <one of its files>` shows one occurrence. The text to replace is the whole path prefix from its first `/` up to and including `runner-projects/<adapter>` (the adapter's directory name: `cargo-test`, `go-test`, `pytest`, `vitest`). It is the same string in every file of that directory.
-3. In each file replace every occurrence of that exact prefix with `/home/user/project` (the Edit tool with replace-all, one call per file). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept. The `.meta` files of go-test are edited the same way.
+3. In each file replace every occurrence of that exact prefix with `/home/user/project` (with a replace-all that changes these bytes alone, for example `perl -pi -e 's{\Q<the prefix>\E}{/home/user/project}g' <files>`; an editor that normalises line endings is not one: carriage returns and long lines stay). Change nothing else: no line added, removed or wrapped, no escape sequence touched, the final newline kept. The `.meta` files of go-test are edited the same way.
 4. The search of step 1 prints nothing, and `git diff --stat -- loom/src/testrun/fixtures/cargo-test loom/src/testrun/fixtures/go-test loom/src/testrun/fixtures/pytest loom/src/testrun/fixtures/vitest` shows as many lines added as deleted.
 5. Once the crate compiles (the other workers of the stage are adding code beside you; `cargo check --manifest-path loom/Cargo.toml --lib --profile test` tells you), run the four adapters' existing tests and the classification test over every fixture:
 

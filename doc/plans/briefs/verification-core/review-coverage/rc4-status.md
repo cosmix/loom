@@ -29,7 +29,7 @@ pub struct Exempt {
 pub struct MovedBase {
     /// Paths the target branch changed between that base and current.base.
     pub between: BTreeSet<String>,
-    /// For each path the latest full round recorded that is no longer a stage change and is in `between`:
+    /// For each path that is no longer a stage change, whose deciding round has this base and is in `between`:
     /// the digest current.base holds (None: symlink, submodule, directory or oversized blob).
     pub held: BTreeMap<String, Option<String>>,
 }

@@ -30,7 +30,7 @@ Lane: codex sol (gpt-6.2-sol), effort high; common.md rule 14 binds you.
 4. B4. Run `cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_size`, `orchestrator::signals::delegation_doctrine_contract_tests` and `orchestrator::signals::exit_doctrine_contract_tests`: all pass. Run `rustfmt --edition 2021 --check loom/src/orchestrator/signals/tests_size.rs loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs loom/src/orchestrator/signals/exit_doctrine_contract_tests.rs`.
 5. B5. After any review fix round that changes a doctrine file of this stage, the main agent runs this brief again from step 1; the fix worker's report lists the doctrine files it changed.
 
-The ceilings are raised or lowered by this stage on purpose: the template shrinks by about 17 bytes, the orchestration skill grows by about 1.3 KB and the stable prefix by about 14 bytes. Report each constant with its old and new value.
+The ceilings are raised or lowered by this stage on purpose: the template shrinks by 17 bytes (21,767 to 21,750), the orchestration skill grows by about 1.2 KB (27,730 to about 28,900) and the stable prefix by about 14 bytes. The plan states these raises (section "Stage: doctrine"); they are no worker's choice. The operator approved them on 2026-12-22. A template above 21,767 bytes, or a skill above 29,100, is text no brief asked for: stop and report it before you set a constant. Report each constant with its old and new value.
 
 ## Pin tests
 

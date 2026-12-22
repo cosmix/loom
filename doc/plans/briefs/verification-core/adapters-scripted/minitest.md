@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (decision D2.5 and the r
 
 Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You write two files, a test file and one mod line plus two method bodies in the adapter file. You design nothing: every rule below is settled.
 
-Statements about the repository were read at commit 3d7d3271f (the testrun directory is unchanged at 62beb743c). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/minitest.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
+Statements about the repository were read at commit 3d7d3271f (plan 1 has since changed `testrun/`, adding `rerun.rs`, `rerun_argv.rs`, `accounting.rs` and the trait methods `failed_only_argv`, `names_every_failure` and `counted_tests`; this adapter's file is unchanged). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/minitest.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
 
 ## Files you own
 
@@ -73,6 +73,7 @@ Source: the failure blocks that follow `Finished in ...`. One regex over the com
 Selector, minitest's `-n, --name PATTERN` option (`ruby test/x_test.rb --help`, https://github.com/minitest/minitest#readme): "Filter run on /regexp/ or string", tested against the method name and against `Class#method`. Captured proof on minitest 5.20.0: `failed/selected-multi` (two names, 2 runs), `failed/selected-pattern` (the escaped name, 1 run), `failed/selected-spec` and `failed/selected-spec-pattern` (spec names with spaces and `::`, 1 and 2 runs). Only the last `-n` counts, so all names go into one regex.
 
 - Recognised argv: the `ruby` form only (`super::ruby_test_args(argv).is_some()`). `rake test` and `rails test` give `None`: `TESTOPTS` quoting and the rails flag are unproven here (revisit when a captured run exists). Use `super::has_name_filter` and `super::has_test_assignment`: either true gives `None`.
+- **Early stop.** `None` when the words after the test file hold `-f` or a word that starts with `--fail-fast`: minitest itself has no such option, and the plugins that add one end the run at the first failure, so the tests after it never ran and a rerun by name would pass the criterion without them. A plugin switched on from Ruby code shows nowhere in the command: known limit.
 - `WORDS = ["ruby"]` for the head. Pattern word: `/^(?:` + names through `regex_literal` joined by `|` + `)$/` (a name keeps its `#`, spaces and `::`).
 - Result: `argv` unchanged, then `-n`, then the pattern word. `bundle exec` stays in the head as written: this rule never adds `bundle exec` and never removes it (gap on record: the criterion runs the way its author wrote it; `single_test_command` picks `bundle exec` from a `Gemfile`, this rule does not look at the directory).
 - Examples:
@@ -90,6 +91,7 @@ Selector, minitest's `-n, --name PATTERN` option (`ruby test/x_test.rb --help`, 
 - `narrowing_keeps_the_other_arguments`: the examples above, `bundle exec` kept.
 - `a_name_with_pattern_characters_selects_only_itself`: the `NamesTest#test_adds ...` example; `A#b.c` gives `/^(?:A#b\.c)$/`.
 - `rake_rails_and_existing_filters_give_none`.
+- `a_command_that_may_stop_early_is_not_narrowed`: `ruby -Itest test/a_test.rb` with `-f` or `--fail-fast` added gives `None`, without it `Some`.
 
 Foreign output: test `minitest_ignores_other_runners_failures` loads `one-fail` and `suite` of each of these adapters (`cargo-test`, `cargo-nextest`, `go-test`, `pytest`, `vitest`, `jest`, `bun-test`, `mocha`, `node-test`, `minitest`, `rspec`, `unittest`, minus this adapter) and asserts `failed_tests` is `None` for each.
 

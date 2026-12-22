@@ -34,6 +34,7 @@ Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you.
 - `loom/tests/gate_dedup_contracts/support.rs`
 - `loom-hooks/tests/subagent-gate-payload.sh`
 - `loom-hooks/tests/common-block-ledger.sh`
+- `loom/maintainability-baseline.txt` (one row)
 
 No other file. Never edit a frozen contract file of this stage (the stage signal lists them).
 
@@ -45,7 +46,7 @@ D2.2 (g): with `loom test` (stage `worker-tests`, which runs after this one) eve
 
 ## Edits (line numbers at 3d7d3271f; find each by its text at the stage base)
 
-1. Delete (the main agent stages the deletions) the whole directory `loom/src/hooks/guard/verify/` (9 files, 571 production and 775 test lines at 3d7d3271f) and the four `loom/tests/integration/hooks_subagent_verify_guard*.rs` files (1,135 lines).
+1. Delete (the main agent stages the deletions) the whole directory `loom/src/hooks/guard/verify/` (9 files, 571 production and 775 test lines at 3d7d3271f) and the four `loom/tests/integration/hooks_subagent_verify_guard*.rs` files (1,135 lines). Delete the row `function tests/integration/hooks_subagent_verify_guard.rs run_hook_in_tree 51` from `loom/maintainability-baseline.txt` and touch no other row: the maintainability test fails on a row whose function no longer exists (`loom/tests/maintainability/baseline.rs`, "stale entry"). Then run `cargo test --manifest-path loom/Cargo.toml --test maintainability`.
 2. `hooks/guard/mod.rs`: the line `pub(crate) mod verify;`.
 3. `hooks/guard/registry.rs`: `verify` from the `use super::{...}` list and `verify::GUARDS,` from `GROUPS`; the array length `7` becomes `6`.
 4. `hooks/guard/registry/interest.rs`: the `use ...VERIFY_PROGRAMS` line, the doc bullet `- \`subagent-verify-guard\`: ...`, the `INTERESTS` row for it, and in the test `extra_words_block_only_their_own_guard` the two `assert!`s naming it.

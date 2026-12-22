@@ -91,12 +91,12 @@ Three-ecosystem example, used wherever a command is shown with the mark: `{comma
 ## T5 Read-only control directories under the gate's confinement
 
 ```text
-A stage worktree's `.claude/`, `.loom/` (except `.loom/cache/`) and `.loom-test/` are read-only to every command a host job runs: criteria, setup, contract runs, after_stage checks and `loom test`. A project's own gate commands and tests cannot write under those directories of the stage checkout; a command that does fails with `Read-only file system` (Linux) or `Operation not permitted` (macOS).
+A stage worktree's `.claude/`, `.loom/` (except `.loom/cache/`) and `.loom-test/` are read-only to every command a host job runs: criteria, setup, contract runs, after_stage checks and `loom test`. A project's own gate commands and tests cannot write under those directories of the stage checkout; a command that does fails with `Read-only file system` (Linux) or `Operation not permitted` (macOS). A `.claude` or `.loom` tracked as a symlink refuses every confined command of the stage until it is a real directory.
 ```
 
 ## T6 `loom test` report, for the one place that quotes it (README)
 
-First line `Test job: exited <code>`, `Test job: timed out after <secs> s`, `Test job: refused: <reason>`, `Test job: cancelled: <reason>` or `Test job: pending (<id>)`; then `Waited <n> s for a check slot.` when above zero; then the output as a failed criterion prints it; then `Full log: <path>`. Exit codes: the command's own once it ended, 124 timed out, 125 refused or cancelled, 75 pending. One call waits about 100 s; the same command run again keeps waiting for the same job. Refusals: a stage whose commands run unconfined (`command_confinement: inherit`); in a standard stage a command an adapter recognises as the whole suite; more than 12 test jobs of the stage queued or running.
+First line `Test job: exited <code>`, `Test job: timed out after <secs> s`, `Test job: refused: <reason>`, `Test job: cancelled: <reason>` or `Test job: pending (<id>)`; then, for a job an earlier call requested, `Requested at <HH:MM:SS> UTC by an earlier call; a file changed since then is not in this result.`; then `Waited <n> s for a check slot.` when above zero; then the output as a failed criterion prints it; then `Full log: <path>`. Exit codes: the command's own once it ended, 124 timed out, 125 refused or cancelled, 75 pending. One call waits about 100 s; after a pending answer the same command run again keeps waiting for that job. Refusals: a stage whose commands run unconfined (`command_confinement: inherit`); in a standard stage a command an adapter recognises as the whole suite; more than 12 test jobs of the stage queued or running.
 
 ## Writing rules
 

@@ -9,7 +9,7 @@ You own the one function every setting surface calls. Lane: codex sol (gpt-6.2-s
 - `loom/src/plan_stats/waits.rs` (replace the stub body; keep the stub's visibility on `figure_line`)
 - `loom/src/plan_stats/waits/tests.rs` (new; declare it in `waits.rs` as `#[cfg(test)] mod tests;`)
 
-You do not touch `loom/src/plan_stats/mod.rs`, `record.rs`, `publish.rs`, `build.rs` or `export.rs`. `waits/contract_tests.rs` is frozen by the contract session (its declaration `#[cfg(test)] mod contract_tests;` is already in `waits.rs`): never edit it. It holds the seeding helper your tests call (`seed_plan`; read its signature at the base).
+You do not touch `loom/src/plan_stats/mod.rs`, `record.rs`, `publish.rs`, `build.rs` or `export.rs`. `waits/contract_tests.rs` is frozen by the contract session (its declaration `#[cfg(test)] pub(crate) mod contract_tests;` is already in `waits.rs`; keep it `pub(crate)` when you replace the stub's body, because the tests of w2 and w3 call `seed_plan` through it from `commands::`): never edit it. It holds the seeding helper your tests call (`seed_plan`; read its signature at the base).
 
 ## Pinned surface (the other three workers compile against it)
 

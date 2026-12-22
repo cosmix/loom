@@ -4,7 +4,7 @@ Read doc/plans/briefs/verification-core/common.md first (decision D2.5 and the r
 
 Lane: agy neon (gemini-4-neon), effort high; common.md rule 14 binds you. You write two files, a test file and one mod line plus two method bodies in the adapter file. You design nothing: every rule below is settled.
 
-Statements about the repository were read at commit 3d7d3271f (the testrun directory is unchanged at 62beb743c). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/mocha.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
+Statements about the repository were read at commit 3d7d3271f (plan 1 has since changed `testrun/`, adding `rerun.rs`, `rerun_argv.rs`, `accounting.rs` and the trait methods `failed_only_argv`, `names_every_failure` and `counted_tests`; this adapter's file is unchanged). The stage base also holds plan 1's work. Before editing, read `loom/src/testrun/adapters/mocha.rs` again (`loom map --outline`, then the ranges), and check that `fn failed_only_argv` exists in `loom/src/testrun/mod.rs` (default `None`). If it is missing, or the adapter already defines `failed_tests` or `failed_only_argv`, stop and report what you found.
 
 ## Files you own
 
@@ -76,6 +76,7 @@ Algorithm for one summary entry: a header line matches `^  ([0-9]+)\) (.*)$` (ex
 Selector, from mocha's own source (`lib/mocha.cjs`, `Mocha.prototype.grep`): a `--grep` value that is not of the form `/re/flags` becomes `new RegExp(value)` and is tested against the full title; the CLI documents it at https://mochajs.org/#-grep-regexp-g-regexp . So an exact selection is `^<escaped full title>$`, and a name that has a `describe` parent only matches with its parents in front of it. The value must not start with `/`; ours starts with `^`.
 
 - `WORDS = ["mocha"]`. `None` when `args` has `--grep`, `-g`, `--fgrep`, `-f`, `--invert` or `-i` (`has_flag`). 
+- **Early stop.** `None` when `args` has `--bail` or a word that matches `^-[A-Za-z]*b` (`-b`, a short cluster such as `-cb`): mocha then stops after the first failure (https://mochajs.org/running/cli/, `--bail, -b`), the tests after it never ran, and a rerun by name would pass the criterion without them. `--no-bail` stays allowed. Plan 1's own list (`stops_early` in `testrun/rerun.rs`) reads `-b` for jest only. Known limit: `bail: true` in a mocha configuration file shows in neither the command nor the output.
 - Pattern: `^(?:` + the names, each through `regex_literal`, joined by `|` + `)$`. One name still gets the group.
 - Result: `argv` unchanged, then `--grep`, then the pattern word. The file operands stay, so the run is bounded by them as before.
 - Examples:
@@ -92,6 +93,7 @@ Selector, from mocha's own source (`lib/mocha.cjs`, `Mocha.prototype.grep`): a `
 - `a_count_mismatch_gives_none`: `failed/multi` with `3 failing` changed to `2 failing` gives `None`.
 - `the_tree_lines_before_the_summary_are_not_headers`: `failed/nested` returns exactly two names although `    2) shallow_fails` also appears in the tree.
 - `narrowing_keeps_the_other_arguments`: the examples above.
+- `a_command_that_may_stop_early_is_not_narrowed`: `mocha spec/a.js` with each of `-b`, `-cb`, `--bail` added gives `None`; with `--no-bail` `Some`.
 - `a_name_with_pattern_characters_selects_only_itself`: the `value (a)+` example, and a Rust-side check that the pattern word contains no unescaped `(`, `+` or `.` of the name.
 
 Foreign output: test `mocha_ignores_other_runners_failures` loads `one-fail` and `suite` of each of these adapters (`cargo-test`, `cargo-nextest`, `go-test`, `pytest`, `vitest`, `jest`, `bun-test`, `mocha`, `node-test`, `minitest`, `rspec`, `unittest`, minus this adapter) and asserts `failed_tests` is `None` for each.
