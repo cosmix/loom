@@ -6,7 +6,10 @@
 
 A stage attempt records each acceptance criterion's latest result, pass or fail, in `<state root>/verification/<stage>/results.json` (`host_verify/results.rs`): the tree it ran on (HEAD and tree digest), the criterion's contract digest, its execution identity, the job id and, for a failure, how to rerun it (`Rerun::Whole` or `Rerun::Tests`). The record also holds the merge base and the last job that executed every criterion of a full selection (`FullRun`). It is read and written under the stage lock, capped at 1 MiB (removed when a write would exceed it), and written only by the job that is still the stage's current running job (`record`). It is bound to the attempt: a new session, a handoff and a daemon restart keep it.
 
-Only acceptance criteria are held. Goal-backward checks, contract tests, impact-selected tests, `after_stage`, static scans, test integrity and the review gate run on every full check and completion. A criterion with no contract digest (a command the pass cache refuses), or one reading memory journals, executes every time and its stored entry is removed.
+Acceptance criteria are held, and a continued check job also holds a passed contract test under the key
+`contract:<id>` (`host_verify/child_contracts_hold.rs`). A contract that fails ends its own recorded pass
+before the next contract runs, and outdates the full checks remembered from before it
+(`submit_recorded_outdated.rs`). Goal-backward checks, impact-selected tests, `after_stage`, static scans, test integrity and the review gate run on every full check and completion. A criterion with no contract digest (a command the pass cache refuses), or one reading memory journals, executes every time and its stored entry is removed.
 
 ## Run Classes and What Executes
 
@@ -20,13 +23,20 @@ Only acceptance criteria are held. Goal-backward checks, contract tests, impact-
 | `Forced` | `loom check --rerun`, `--no-cache`, or any cache policy other than `Use` | every criterion |
 | `Answered` | a recorded result returned without running (set by statistics, never by the record) | nothing |
 
+A held contract test follows the same classes: only a `Continued` check holds it. Forced, first, confirming,
+`--contracts`, trial and completion runs execute every contract, and nothing may hold one while a frozen file
+has drifted.
+
 A held result is a passed outcome with `RunOrigin::Kept` and summary `✓ held: passed on <head> in job <id>: <command>`. A standard stage has no confirming run.
 
 **What drops a result.** A changed contract or execution digest makes that criterion run. A record with another merge base is replaced. `results::forget` removes the record at `loom stage reset`, `loom stage retry` and when the daemon creates a new worktree for the stage. An unreadable merge base disables the record for that job.
 
 ## Failed Tests by Name
 
-A failure records test names only when the exit code is the sole failed assertion, the command is one plain runner invocation (`testrun::rerun::sole_runner_invocation`), the run classified as failed, and the names account for every failure with evidence the run reached its end (`testrun/accounting.rs`, `names_every_failure`; `host_verify/child_rerun.rs`). Anything else records the whole command. A continued run narrows the criterion's own argv (`failed_only_argv`; cargo test, nextest, go test, jest, pytest, vitest) with the pass cache off. The narrowed pass counts only when it executed at least the named tests; a run that selects nothing, fails to build or cannot be read falls back to the whole command in the same job. A narrowed pass of an extended criterion skips `stdout_contains`, which the whole run already held.
+A failure records test names only when the exit code is the sole failed assertion, the command is one plain runner invocation (`testrun::rerun::sole_runner_invocation`), the run classified as failed, and the names account for every failure with evidence the run reached its end (`testrun/accounting.rs`, `names_every_failure`; `host_verify/child_rerun.rs`). Anything else records the whole command. A continued run narrows the criterion's own argv (`failed_only_argv`, which every registered adapter
+implements) with the pass cache off. Eight parsers rest on documented formats alone and are marked unproven
+(`testrun::UNPROVEN_FAILED_PARSERS`): a rerun resting on one is labelled in the report and counted
+([test runner adapters](test-runner-adapters.md)). The narrowed pass counts only when it executed at least the named tests; a run that selects nothing, fails to build or cannot be read falls back to the whole command in the same job. A narrowed pass of an extended criterion skips `stdout_contains`, which the whole run already held.
 
 ## Asking: The Self-Starting Gate and the Recorded Answer
 

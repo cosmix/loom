@@ -237,20 +237,6 @@ The legacy `ToolEvent` reader remains able to consume an older `.loom/work/tool-
 
 Design and limits: [architecture/usage-evidence.md](../architecture/usage-evidence.md).
 
-## Subagent Verification Guard
-
-| Path                                                             | Role                                                                                                                                                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `subagent-verify-guard` | PreToolUse:Bash guard: role and stage detection, runner matching, block output and token walk in one file |
-| `loom-hooks/_common.sh`                                          | `loom_is_subagent()` — payload-first detection gate, process-tree walk as fallback; 619 lines, also over the Rule 17 cap — see [concerns.md](../concerns.md) |
-| `loom/src/orchestrator/signals/tests_doctrine.rs` | Pins doctrine blocks across signals, the subagent preamble and the guard |
-| `loom/tests/integration/hooks_subagent_verify_guard.rs`          | harness: process-tree construction, env scrubbing, payload building                                                                                          |
-| `loom/tests/integration/hooks_subagent_verify_guard_cases.rs`    | `BLOCK_CASES` / `ALLOW_CASES` table data                                                                                                                     |
-| `loom/tests/integration/hooks_subagent_verify_guard_carveout.rs` | integration-verify carve-out **refusal** directions (decoy, wrong type, missing)                                                                             |
-
-Split into three files because they grow for different reasons; wired with `#[path]` submodules
-so the children reach the parent's private helpers via `use super::*` without widening visibility.
-
 ## Native Codex Worker Files (`loom/src/native_worker/`, `codex_backend.rs`)
 
 - `codex_backend.rs` — `codex_lane()` resolves `CodexLane::Native` or `Unavailable(reason)` from CLI discovery and boundary qualification.

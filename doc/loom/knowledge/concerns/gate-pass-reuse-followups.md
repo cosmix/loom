@@ -21,7 +21,6 @@
 ## Guard and Verdict Gaps
 
 - **`loom stage verdict` refused with `mismatched Claude evidence: no exact SubagentStart row`** (exit 2) in two stages after every worker had handed back; the session ends its turn and the daemon applies the verdict. Not diagnosed. Same message as the open `loom subagents watch` item in [code-quality-and-hook-debt](code-quality-and-hook-debt.md#stage-practice-limits-seen-running-the-planner-plans).
-- **`subagent-verify-guard` refuses a file-scoped `cargo fmt --check`.** A subagent uses `rustfmt --edition 2021 --check <leaf file>`; `rustfmt` follows `mod` children.
 
 ## Recurrences: Proposed Checks
 
@@ -30,6 +29,6 @@
 
 ## Recurrences From the Delegation and Agent Tree Run
 
-- **Worker briefs listed project-wide checks** (`cargo fmt --check`, `cargo clippy --all-targets`), which `subagent-verify-guard` refuses. The `loom plan verify` warning proposed under [Recurrences](#recurrences-proposed-checks) covers it; the scoped forms are `rustfmt --edition 2021 <files>` and a main-agent clippy run.
+- **Worker briefs listed project-wide checks** (`cargo fmt --check`, `cargo clippy --all-targets`), which belong to the gate. The `loom plan verify` warning proposed under [Recurrences](#recurrences-proposed-checks) covers it; the scoped forms are `rustfmt --edition 2021 <files>` and a main-agent clippy run.
 - **A worker told "No git" ran `git diff --stat`.** Prose does not stop this. Proposal: a PreToolUse rule denies every `git` invocation from a subagent, read-only ones included, and names the worker's own edits as its change list.
 - **A worker edited web files through an interpreter heredoc** although its brief allowed Read and Edit only ([earlier instance](../mistakes/subagent-orchestration.md)). Proposal: a PreToolUse rule refuses a subagent Bash command that feeds an interpreter a heredoc writing to tracked files, and names the Edit tool.

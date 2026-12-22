@@ -1,6 +1,6 @@
 # Macos Socket And Pty Tests
 
-> macOS-only test faults: setsockopt EINVAL, PTY 1 KiB reads, no /bin/true
+> macOS socket, PTY and /bin/true traps
 
 ## Socket Tests That Unwrap setsockopt After the Peer Closed
 

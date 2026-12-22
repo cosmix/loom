@@ -21,7 +21,7 @@ Loom never runs a three-way merge in the operator's main checkout; the only merg
 
 ## Formatting and Test Invocation in a Shared Worktree
 
-Only the main agent runs Cargo, formatters, and exhaustive verification in a shared checkout. A subagent formats only the leaf files it owns with `rustfmt --edition <edition in loom/Cargo.toml>` (currently 2021): `cargo fmt --all` is refused as project-wide verification by `subagent-verify-guard`, and `rustfmt` on a file that declares child modules (`mod.rs`) recurses into every sibling module, including other workers' and frozen files. Run `rustfmt --check` first when unsure. See [formatting mistakes](../mistakes/review-remediation-stage-practice.md). Retire and reap a superseded command tree before starting its replacement; keep complete logs and exit codes.
+Only the main agent runs Cargo, formatters, and exhaustive verification in a shared checkout. A subagent formats only the leaf files it owns with `rustfmt --edition <edition in loom/Cargo.toml>` (currently 2021): `cargo fmt --all` is project-wide verification that belongs to the gate, and `rustfmt` on a file that declares child modules (`mod.rs`) recurses into every sibling module, including other workers' and frozen files. Run `rustfmt --check` first when unsure. See [formatting mistakes](../mistakes/review-remediation-stage-practice.md). Retire and reap a superseded command tree before starting its replacement; keep complete logs and exit codes.
 
 The root `.cargo/config.toml` defaults to four Cargo build jobs and `RUST_TEST_THREADS=4`. These limit build-job and libtest concurrency separately; individual tests and compilers can create more threads. Job limits control concurrency and the watchdog controls command lifetime; both apply.
 

@@ -69,7 +69,6 @@ A directory a test creates takes `0o777 & !umask` from `tempfile::tempdir()` and
 ## Test Environment Traps in a Stage Session
 
 - A new test that spawns the built binary, a frozen contract file included, is listed in `SANCTIONED_SPAWNERS` (`loom/tests/integration/binary_spawn_guard.rs`); the contract writer cannot see that failure from its own file.
-- `integration::hooks_subagent_verify_guard` and the guard helper tests need a `TMPDIR` without `claude` in it.
 - `tests/file_mode_contracts.rs` (`stale_opened_hash_returns_current_text`, `invalid_plan_needs_save_with_errors`) fail in a session sandbox: integration builds lock plans under read-only `/tmp`.
 - A confined loopback test cannot run under confinement in an agent sandbox: bubblewrap cannot create the namespace.
 - A filter that matches no test exits 0. A `#[path]` module changes the test path (`confine_host.rs` is `verify::criteria::confine::host`), so read the `running N tests` line.

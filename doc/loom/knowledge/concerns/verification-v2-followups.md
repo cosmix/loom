@@ -9,6 +9,10 @@
 installed on the recording host. Each directory carries a `PROVENANCE.md`; the other 14 adapters were captured from real
 runs. Their parsers are unproven against real output until someone records a live run and replaces the fixture.
 
+For failed-test names, eight are marked unproven (`testrun::UNPROVEN_FAILED_PARSERS`): rspec, gradle, maven, sbt,
+phpunit, pest, swift-test and mix-test. What would prove each, and the open parser limits, are in
+[test runner adapters](../architecture/test-runner-adapters.md#failed-test-names).
+
 Open parser and command gaps found while writing the language skills, checked against the tree on 2026-09-25:
 
 - **swift-test** reads only XCTest's `Executed N tests`. Swift Testing (`@Test`) prints `Test run with N tests`, so a
@@ -65,8 +69,7 @@ Open parser and command gaps found while writing the language skills, checked ag
 - **Followers of one selection share wait state.** The first follower to see the job end removes the state; a later follower can relay again. An unchanged passing tree hits the cache, while a failing criterion runs again. Revisit if field data shows repeated failing integration-verify runs.
 - **A promoted waiting job's hold counts its wait.** `hung_latch::job_holds` (`orchestrator/monitor/hung_latch.rs`) times an unstarted job from `queued_at`, and a waiting job keeps the `queued_at` of its first request. Following sessions heartbeat on every `loom check`. Revisit if a waiting job's session is flagged hung while the check ahead of it ran.
 - **The `--criterion` normaliser call is unpinned.** Deleting `normalized_criteria` from `commands/verify.rs::execute` passes every test, because relay mode exits the process. Revisit when the relay path gains an in-process test seam.
-- **Integration-verify full runs are routed by doctrine only.** `subagent-verify-guard` exits 0 for every subagent and the main agent of an integration-verify stage. `scripts/full-runs-field-check.py` measures bare runs there until the field check is done. Revisit if they stay common next to `loom check integration-verify` calls.
-- **A package-scoped run passes the guard as scoped.** `hooks/guard/verify/matchers/` reads a package selection (`cargo test -p <crate>`, `--package`, and each runner's equivalent) as scoped; in a project with one package that is the whole suite. Revisit if field data shows package scope used as a full run.
+- **Full suite runs are routed by doctrine and `loom test` only.** `loom test` refuses the full suite in a `standard` stage; a session or subagent can still run it in its own shell, and no hook stops it. `scripts/full-runs-field-check.py` measures bare runs. Revisit if they stay common next to `loom check integration-verify` calls.
 
 ## Provision Install Validation Gaps
 
@@ -126,7 +129,6 @@ Open after host jobs moved the run out of the session: `loom check` and `loom st
 
 - **The gate and completion share one runner.** `loom check` runs criteria through the confined runner that `loom stage complete` uses, so the orchestrator's gate and completion agree. Where they can differ is the session's own shell: an unfiltered `cargo test --all-targets` there fails 26 tests that pass under `loom check` ([Sandbox And Confinement Gaps](sandbox-and-confinement-gaps.md)).
 - **Suites that fail in the session shell.** These fail there at base, not under the host job:
-  - a TMPDIR that contains "claude" (`hooks_subagent_verify_guard`);
   - the bounded-stdin hook test reads `LOOM_*` from an ancestor process;
   - a worktree-file-guard scratchpad test;
   - `plan_environment_contracts` (see [Tests and Criteria That Pass in a Session Fail Under the Confined Runner](sandbox-and-confinement-gaps.md)).
@@ -151,13 +153,9 @@ Reviewer suggestions from the gate-dedup and integration-verify rounds that were
 - `loom/src/orchestrator/adjudication/prompt/contract.rs::push_content`: the diff fence is a fixed three backticks. A bare three-backtick line in a harness file closes the fence under CommonMark. Use a fence longer than any backtick run in the diff; this also fixes the main diff fence.
 - `loom/src/orchestrator/core/inbox_drain/check.rs::validate`: `validate` builds a whole `CriteriaConfig::default()` (which reads `LOOM_ACCEPTANCE_CACHE`) only to call `check_selection`; a free function over the set and stage would do. The line is probably over the rustfmt chain width of 60.
 - `loom/src/plan/schema/validation_suite.rs` (the `-p` and `--benches` cases above) and `loom/tests/gate_dedup_contracts.rs::plan_verify_flags_full_vitest_suite_in_standard_stage`: only vitest runs through the binary. A loop over `registry::all()` would pin every adapter.
-- `hooks/guard/verify/matchers/mod.rs::scoped` treats `-p`/`--package` as scoped, but `cargo_test.rs::is_full_run` treats `cargo test -p <crate>` as a full run, and `pytest -p plugin` reads as a scope. The main agent can run a whole crate with `-p`.
-- `subagent-verify-guard`: the main-agent branch ignores `LOOM_SESSION_TYPE` (exported by `orchestrator/terminal/launch/wrapper.rs::build_wrapper_script`), so contract and adjudication sessions of a standard stage get the main-agent block. Low impact; unverified.
 - `loom/src/orchestrator/signals/tests_doctrine_gate.rs::the_retired_agent_definition_does_not_exist`: the retired-agent test covers five surfaces. README, CONTRIBUTING, `spawn-guard.sh` `TYPED_AGENTS` and the plan-writer SKILL and references are not asserted. `code_reviewer_judges_criteria_intent` matches two loose words anywhere in the file.
 - `AGENTS.md.template:57`: "The orchestrator performs integration verification" should name the stage's gate (`loom check`) for standard stages.
 - `loom-hooks/tests/subagent-gate-payload.sh`: the header comment splits `LOOM_MAIN_AGENT_PID` across two lines. Case (j) sits before (f) and there is no (k).
-- `loom/tests/integration/hooks_subagent_verify_guard_cases.rs::BLOCK_CASES`: main-agent cases do not cover `bun test`, `cargo nextest` or bare `jest` as the main agent.
-- `loom/tests/integration/hooks_subagent_verify_guard_main.rs::write_standard_stage`: `write_standard_stage` duplicates `write_stage_file` in the carve-out module and in `gate_dedup_contracts/support.rs::write_standard_stage`.
 
 ## Subcommand Lint Path Ownership
 
@@ -214,7 +212,6 @@ Reviewer suggestions nobody implemented; none is required for correctness.
 - **The criteria sentence reads narrower than the gate.** `orchestrator/signals/cache.rs` introduces the criteria with a colon that lists build, test, lint and format; a gate also carries flake-check and markdownlint, so "such as the project's own ..." is accurate.
 - **The refuse path is not shown to leave the waiting job alone.** `commands/stage/merge/live_job_tests.rs` could assert, between the daemon-running and no-daemon calls, that `load_pending` still returns the waiting job as `Queued`.
 - **`merge.rs` reads both host-job slots without the stage lock.** `observed_host_jobs` (`commands/stage/state/loop_recovery/mod.rs`) reads them under `store::lock_stage` and drops the lock before `submit::cancel`; doing the same in `commands/stage/merge.rs` would remove the duplicated `live` closure (also in `submit.rs`).
-- **The verify guard warns on every Bash call of a jq-less host.** `subagent-verify-guard` runs `loom_warn_no_jq` before the cheap `LOOM_MAIN_AGENT_PID` gate, so every session on that host, loom or not, sees the warning. An early `exit 0` when the variable is empty would scope it to loom sessions.
 - **The field check echoes matched segments.** `scripts/full-runs-field-check.py` prints the first 160 characters of a matched segment, and its `env <word>` prefix matches `env TOKEN=... cargo test`, so an inline secret reaches the terminal. Low risk: the input is the operator's own transcripts.
 
 ## The Dry-Run Checkout Path Trips Path-Based Guards
@@ -241,3 +238,22 @@ Reviewer findings nobody implemented; paths under `loom/src/verify/` unless note
 - `criteria/confine_seatbelt_tests.rs` and `seatbelt_grant_contract_tests.rs` render Provision profiles that reach `process_cache_bases` through the ambient `HOME` and `XDG_CACHE_HOME`; pinning them would make them host-independent.
 - Integrity event `TI-edit` on `report_tests.rs`: the lost `(selected: a)` assertion is covered by `report_tests.rs` and `report_digest_tests.rs` (judged again, dispute and kind named); only the display of accepted test names was dropped.
 - Token accounting: `collector_snapshot.rs::read_current` re-lists and re-parses every stage file each second (pass the stages loaded earlier in the collector); `plan_stats/sanitize.rs::MAX_SAFE_INTEGER` repeats the constant in `status/data/sanitize_token_flow.rs`; `user_config/mod.rs` says lib tests stay off the real home, but without a per-thread redirect `config_path` falls back to `LOOM_HOME` or `~/.loom` ([Plan Stats Overview](../architecture/plan-lifecycle-and-fields.md)).
+
+## Contract Hold, Review Coverage and Judge Leftovers
+
+- A contract trial writes replacement bytes over the frozen files in the live worktree while `loom test` jobs of the stage may run beside it, so a worker's test can read the replacements (`host_verify/child_contracts.rs`).
+- A damaged `.contract-failed-order` is never repaired: `outdate_full_checks` returns the parse error before writing, so loading the recorded check keeps failing for the stage (`host_verify/submit_recorded_outdated.rs`).
+- Only the recorded full check is outdated by a newer contract failure; a passed `complete` run whose apply was refused can still be replayed on the same tree.
+- A contract that fails under `--rerun` or `--no-cache` does not evict its earlier pass-cache entry, so the next plain check of the same content can report the old pass as cached (`verify/criteria/runner.rs`). Eviction on failure is an operator decision.
+- A forced check whose acceptance criterion fails while the tree changes skips `child_results::store`, so an older criterion pass stays recorded (`host_verify/child.rs`).
+- `DueReason::Unreviewed` prints "changed since the rounds that reviewed it" also for a file no round reviewed (`commands/stage/review_status.rs`); the printed moved-base note and the `frozen` and target-branch labels have no test.
+- The contract signal says "no scaffold edits" when a contract's test is still unchosen, because `collection::scaffold` skips it; a contract writer must add the plain `#[cfg(test)] mod x;` lines itself. Three stages of one plan met this.
+- `loom stage verdict` can refuse with "transcript changed after stop" after every subagent has handed back, because the harness appends to a subagent transcript after `SubagentHandback`; `loom subagents watch` then exits 5 and the session can only end its turn and leave the verdict to the daemon. Seen in two stages.
+- The `loom-control-complete` hook rejects a Bash command whose text mentions stage completion, a heredoc of source included; edit source with the Edit tool.
+- A committed change to a tracked root `CLAUDE.md` does not move the review fingerprint (`git/changes.rs` drops scaffold names, tracked ones included) and `git/merge/control_paths.rs` does not list the file, so it can merge unreviewed.
+- Open doctrine question: `skills/loom-plan-writer/SKILL.md` and `references/codex-implementers.md` still say a codex unit cannot run fixture-backed tests, while the same reference sends its tests through `loom test`.
+
+## Proposed Checks From Verification Core
+
+- A `PreToolUse` warning on a redirect to a fixed file name directly under `$TMPDIR`, which stages share.
+- A `loom plan verify` warning when a stage's `files` include `loom-hooks/`, `web/src` or a new test target and its acceptance names none of the tests that count or embed them.

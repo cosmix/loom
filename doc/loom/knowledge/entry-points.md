@@ -66,7 +66,7 @@ do not guarantee, which is narrower than the word "containment" suggests.
 Each topic file holds the full section for its area; this file only points to them.
 
 - [CLI, Commands and Plan Pipeline](entry-points/cli-and-plan-pipeline.md) — `main.rs`/`lib.rs` entry, command dispatch (`cli/types.rs`), subcommand registration, plan parsing/validation/graph, schema-to-runtime conversion, the verification system and Verification v2 gates, config file paths, `loom pressure`, the new CLI surface.
-- [Orchestrator, Daemon and Sessions](entry-points/orchestrator-daemon-and-sessions.md) — orchestrator main loop and recovery functions, data models, daemon and credentials, monitor subsystem, signal generation, terminal backend, status command, heartbeat, dispute criteria, fix-attempts counter, `TruthCheck`/before-after gates, the subagent verification guard.
+- [Orchestrator, Daemon and Sessions](entry-points/orchestrator-daemon-and-sessions.md) — orchestrator main loop and recovery functions, data models, daemon and credentials, monitor subsystem, signal generation, terminal backend, status command, heartbeat, dispute criteria, fix-attempts counter, `TruthCheck`/before-after gates.
 - [Filesystem and Integration Modules](entry-points/filesystem-and-integration-modules.md) — git operations, `.loom/work/` state, handoff system, sandbox config and `ANTHROPIC_API_KEY` hygiene, remote-control gate, WorkDir helpers, self-update HTTP client, the tiered knowledge-base layout.
 - [Context Retrieval and Source Graph](entry-points/context-and-source-graph.md) — retrieval pipeline, source-graph channel and its overlay lifecycle.
 - [Hook Entry Points](entry-points/hooks.md) — hook roster and shared helpers.

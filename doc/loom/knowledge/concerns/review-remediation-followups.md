@@ -1,6 +1,6 @@
 # Review Remediation Followups
 
-> Open review suggestions and findings left out of the remediation plan
+> Remediation: open findings
 
 ## Merge Landing and Quarantine
 

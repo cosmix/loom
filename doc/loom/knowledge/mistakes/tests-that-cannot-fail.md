@@ -158,7 +158,7 @@ applied to a fix rather than to existing coverage.
 
 ## Hook-Script Literals: The Test That Pins Them Skips on Every Sandboxed Machine
 
-`hooks_spawn_guard.rs`, `hooks_subagent_verify_guard.rs` and `hooks_read_guard.rs` assert the
+`hooks_spawn_guard.rs`, the verify guard's test and `hooks_read_guard.rs` assert the
 exact user-facing strings the `loom-hooks/*.sh` scripts emit. The tests that exercise the ENFORCEMENT
 GATE are wrapped in `skip_unless_gate_visible`, which calls
 `process::sandbox_probe::process_tree_visible()` — a `ps -o ppid=` probe. Under the Claude Code

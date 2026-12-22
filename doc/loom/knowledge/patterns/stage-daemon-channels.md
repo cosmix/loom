@@ -209,3 +209,7 @@ gets `ENOENT`. `save_job_file` refuses the five store files (`record.json`, `pro
 ## Worker Control Runs Through a Relayed Control Kind
 
 `loom subagents start`, `message` and in-session `cancel` follow the relay contract above: validate locally (exit 3 before any ticket), write one `subagents:control` ticket, print the `LOOM_RELAY_V1` line and exit 0. The daemon drains the ticket under the stage admission lock (`inbox_drain/worker_control.rs`) and the answer is read with `loom request status`. A new relayed worker command needs the hook pin, the `RequestKind` arm, the relay matrix policy and a drain handler, as for any control kind.
+
+## The Request Directory for Test Jobs
+
+`loom test` does not use a relay kind: it writes a request into `<worktree>/.loom-test/`, which the daemon reads each tick without following links, and reads the published answer back. It is the one directory every worker kind can write (a session's sandbox denies `<worktree>/.loom/`, a native worker binds it read-only and mounts no state root). Everything in it is hostile input. A request is attributed to the worktree its directory is in. See [Test Jobs](../architecture/test-jobs.md).

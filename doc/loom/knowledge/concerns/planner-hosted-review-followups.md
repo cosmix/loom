@@ -1,6 +1,6 @@
 # Planner Hosted Review Followups
 
-> Open items: presence, drafts, uploads, sandbox limits
+> Presence, drafts, uploads, sandbox
 
 ## Presence
 

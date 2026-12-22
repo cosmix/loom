@@ -54,7 +54,7 @@ Per-stage caps to bound the autonomy loop. Each counts from the last operator ap
 
 - agent-filed disputes across all kinds: max 6 (`MAX_DISPUTES_PER_STAGE`, `models/stage/dispute_budgets.rs`), beside each kind's own cap; the daemon's freeze refusals draw only on theirs
 - failed completion and check runs: max 8 (`MAX_FAILED_RUNS`, `models/stage/retry_bounds.rs`); a failure whose fingerprint changed is not charged by `loom check`, and a passing run clears the count
-- full-change review rounds: max 4 with a finding open (`MAX_COUNTED_REVIEW_ROUNDS`, `verify/review/churn.rs`); scoped rounds do not count
+- review rounds: max 4 per file since the last release with a finding open (`MAX_COUNTED_REVIEW_ROUNDS`, `verify/review/churn.rs`); every unscoped round, and each scoped round that lists the file, counts
 
 - `dispute_count`: max 3 criterion disputes per stage (`MAX_DISPUTES_PER_KIND` via `Stage::max_disputes_per_stage`, `models/stage/dispute_budgets.rs`); one filing may name several `--criterion-index` values and spends one; further dispute requests are refused
 - `evidence_rounds` (NeedsMoreEvidence iterations): max 5 (`MAX_EVIDENCE_ROUNDS`, `orchestrator/adjudication/mod.rs`) before escalation to NeedsHumanReview

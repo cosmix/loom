@@ -1,6 +1,6 @@
 # Planner Follow Ups Followups
 
-> Planner, chat, guidance, kickoff and typed-config open follow-ups
+> Planner and config follow-ups
 
 ## Summary levels and fragments
 

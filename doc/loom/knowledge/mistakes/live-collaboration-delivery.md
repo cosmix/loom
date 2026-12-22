@@ -1,6 +1,6 @@
 # Live Collaboration Delivery
 
-> yrs fork bugs, merge preconditions, disk base, gate and fixture traps
+> yrs fork, merge and fixture traps
 
 ## The yrs Snapshot Fork Produced Malformed Updates
 

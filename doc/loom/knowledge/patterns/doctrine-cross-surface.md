@@ -8,7 +8,7 @@ A **doctrine block** is a fixed chunk of agent guidance that must appear byte-id
 
 | Block | Content | Surfaces pinned (test) |
 | --- | --- | --- |
-| `BLOCK_A` | Subagent no-verify rule | standard stable prefix, `loom-hooks/_subagent-preamble.txt`, `subagent-verify-guard`; absent from the integration-verify prefix (`block_a_agrees_across_every_surface`) |
+| `BLOCK_A` | Subagent no-verify rule | standard stable prefix, `loom-hooks/_subagent-preamble.txt`; absent from the integration-verify prefix (`block_a_agrees_across_every_surface`) |
 | `BLOCK_B` | Model allocation and delegation ladder, with the codex tier constants | `skills/loom-orchestration/SKILL.md` only (`block_b_agrees_across_every_surface`, which also asserts each codex identifier constant) |
 | `BLOCK_C` | Subagent wait doctrine ("Checking on subagents...") | the orchestration skill only, absent from every stable prefix (`block_c_*`) |
 | `BLOCK_D` | Subagent context-ceiling rule | standard and integration-verify prefixes and `_subagent-preamble.txt` (`block_d_agrees_across_every_surface`) |
@@ -120,3 +120,7 @@ A frozen contract for a new serialized field reads it through `serde_json::to_va
 when the key is missing, so the test target compiles before the field exists and names no implementation symbol. A web
 contract builds rows through `Omit<Fixture, "<field>"> & { <field>: ... }`, so `tsc` passes before and after the
 fixture gains the field.
+
+## The Preamble Test Block Has a Byte Cap
+
+The test-rule block of the subagent preamble, from the first test bullet through the full-gate bullet, is capped at 765 bytes (`verification_core_doctrine_contract_tests.rs::worker_test_runs_use_loom_test_on_every_surface`). Add a caveat after the last bullet.

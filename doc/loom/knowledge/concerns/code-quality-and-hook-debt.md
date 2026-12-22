@@ -114,7 +114,6 @@ The route is closed in the runner and has its fixtures: `without_gitlink_recursi
 
 - The `loom-control-complete` guard rejects any Bash command whose text contains a stage-completion-like phrase, such as a Python heredoc that mentions "complete" near "request" or "stage", or one naming the shell completions subcommand. Put the edit script in a scratch file with the Write tool, or use the Edit tool.
 - A subagent Bash command that names `src/commands/stage/complete_relay.rs` is refused as an unpinned `stage complete` call. Read such files with the Read tool.
-- `subagent-verify-guard` lets a subagent compile (`cargo check`, `cargo build`, `cargo test --no-run`) but refuses `cargo clippy`, `cargo fmt` (every form, `--check` included), project-wide builds with `--all-targets` and an unfiltered `cargo test`, even when the brief asks for them, and it blocks the whole command line, chained `loom memory` calls included. A worker brief names `rustfmt --check --edition <crate edition>` on the owned files and module-filtered tests.
 
 ## Guidance-and-Gate-Output Plan Follow-Ups
 
@@ -159,12 +158,10 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 - **Blocks the ledger does not record.** `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, and `stage-terminal-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
 - **A `.git` gitfile in a scratch repository retargets plain git** just as in-worktree git shares refs. The scratch exemption reads repository state at hook time and rejects words naming a `.git` component, but a script or git hook the command runs can still reach elsewhere. The exemption is best-effort; the capsule stays the write boundary. A redirected git segment (`git commit -qm x 2>&1 | tail -3`) never gets the exemption, so a subagent hits a block there.
 - **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it. In `_containment.sh`, `~` expands to the hook's `HOME`, and a git global-option scan in `_worktree_policy.sh` stops at an unlisted option that takes a separate value, hiding a following `-C`.
-- **`subagent-verify-guard` gap.** `tsc --noEmit false` is read as tsc with file argument `false` and passes although tsc emits the whole project; only `tsc --noEmit false -p .` is pinned as blocked. `-p`/`--package` counts as scoped (`hooks/guard/verify/matchers/mod.rs::scoped`), so in a one-package project the main agent can run the whole suite through it.
 - **Test and portability gaps.**
   - No gate exercises bash 3.2 for the shell hooks: the `LOOM_HOOK_TEST_BSD=1` run shims only `wc`, `stat` and `date`, and `check-hook-syntax.sh` uses the host `bash -n`. Sourcing `loom-hooks/tests/_bsd_path.sh` from zsh leaves `BASH_SOURCE` empty and installs no shim while tests still pass, so run it from bash.
   - `loom/src/commands/hook/tests_blocks.rs`'s FIFO test would hang until the suite timeout, not fail, if `O_NONBLOCK` regressed; bound it with a thread join. `loom/tests/read_gate_contracts.rs::control_inputs_are_exempt` runs the exemption only against the warn path.
   - `loom-hooks/tests/_fixture_base.sh` leaves an empty `/tmp/claude-<uid>/loom-fixtures/<uuid>` directory after each run.
-  - `loom/tests/integration/hooks_subagent_verify_guard.rs` and the guard's helper tests panic when `TMPDIR` contains `claude`, as the Claude Code sandbox's does; run them with `TMPDIR` set to a claude-free writable directory (`$LOOM_SCRATCH_DIR`).
   - `loom-hooks/tests/run-all.sh` cannot run with every `LOOM_*` variable unset from a stage session: the `commit-filter` guard blocks unsetting `LOOM_MAIN_AGENT_PID`.
 
 ## Hook Tests That Rebuild PATH Keep Leaking `LOOM_HOOK_PATH`
@@ -268,7 +265,7 @@ Unfixed review suggestions on `loom/src/hooks/guard/` and `loom/src/parser/shell
 
 - Substitutions in an unquoted heredoc body run in bash and no guard parses them (`shell_lex/command.rs`).
 - Newlines after `[[`, `&&` and `||` inside `[[ .. ]]` are legal bash; ending the conditional there turns a later `<` or `>` into a redirection (`shell_lex/syntax.rs`).
-- Inside `$(..)` the `[[ $c =~ ^(a|b)$ ]]` alternation yields `a` and `b` as commands, which `subagent-verify-guard` may block; marking commands found inside a conditional would let guards skip them.
+- Inside `$(..)` the `[[ $c =~ ^(a|b)$ ]]` alternation yields `a` and `b` as commands, which a command guard may block; marking commands found inside a conditional would let guards skip them.
 - `eval \git commit` or `eval g''it commit` passes the isolation-bypass check because the match is on raw words (`git/commit_filter/mod.rs`); matching on word values and refusing `eval` with expanding arguments would close it.
 - `git-add-guard` matches only exact `--all` and `-A` bundles; git also accepts `--al`, `--no-ignore-removal`, and `./` is not treated like `.` (`git/git_add.rs`).
 - `loom-control-complete` skips only `NAME=` and `env` before the command word (`finish/control_complete/detect/mod.rs`), so `time`, `nohup`, `exec` or `timeout N` before `loom stage complete` goes undetected; `loom-control-subagents` handles them.
@@ -330,7 +327,6 @@ Reviewer suggestions with no behaviour at stake.
 
 ## Stage Practice Limits Seen Running the Planner Plans
 
-- `subagent-verify-guard` blocks a project-wide `bun run typecheck` in a subagent even when its brief asks for it; `cd web && bunx tsc --noEmit -p tsconfig.app.json` is allowed and checks the app with its tests.
 - A full disk shows as `ld terminated with signal 7 [Bus error]`: check `df` before the code. `loom/target/debug/incremental` grows to several GB; `CARGO_INCREMENTAL=0` or `cargo clean` frees it.
 - In a shared worktree another unit has left uncompilable, verify one unit by building `git archive HEAD` plus that unit's diff in `$TMPDIR` with its own `CARGO_TARGET_DIR`.
 - `AskUserQuestion` in a stage moves it to `WaitingForInput`; queued `stage commit` and `stage block` requests processed in that state are refused and must be filed again.

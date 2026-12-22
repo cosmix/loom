@@ -1,6 +1,6 @@
 # Planner Rooms And Reviews Followups
 
-> Rooms, reviews, inbox: unrun checks and open review suggestions
+> Unrun checks, open review items
 
 ## Not Yet Run Outside the Sandbox
 

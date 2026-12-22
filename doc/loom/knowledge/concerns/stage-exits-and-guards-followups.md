@@ -1,6 +1,6 @@
 # Stage Exits And Guards Followups
 
-> Out-of-scope rows, open suggestions, proposed checks after exits plan
+> Exits plan: open items
 
 ## Out of Scope of the Stage-Exits Plan: Open Items and Revisit Conditions
 

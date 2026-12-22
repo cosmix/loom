@@ -1,6 +1,6 @@
 # Planner Room Panel And Inbox Ui
 
-> Room composer, guide, inbox empty state, review entry in the heading
+> Room composer, guide, inbox UI
 
 ## Overview
 

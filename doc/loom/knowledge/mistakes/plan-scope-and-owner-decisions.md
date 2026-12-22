@@ -1,6 +1,6 @@
 # Plan Scope and Owner Decisions
 >
-> Plan scope cuts and removals adopted without the owner's decision
+> Scope cuts without the owner
 
 ## Planner cut a requested plan down to the part that fits one run
 

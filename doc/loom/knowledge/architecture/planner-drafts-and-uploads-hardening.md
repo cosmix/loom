@@ -1,6 +1,6 @@
 # Planner Drafts And Uploads Hardening
 
-> Draft landing, committed guard, per-session upload staging
+> Draft landing, upload staging
 
 ## Overview
 

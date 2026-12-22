@@ -241,3 +241,7 @@ New production code never spells `doc/` for loom's own tree: it resolves the roo
 ## Web commands run through bun
 
 Run web tooling through bun from `web/`: `bun run test [paths]`, `bun run typecheck`, `bun run lint`, `bun run format`, `bun run format:check`, and `bunx <tool>` for anything without a script (`bunx vite build`, `bunx markdownlint-cli2`). Never `node`, `node --test` or `node_modules/.bin/<tool>` in plans, briefs, acceptance criteria or ad-hoc commands; the operator corrected this.
+
+## Workers Run Their Own Tests Through loom test
+
+A worker runs the tests of its own code with `loom test -- <command>`, never the whole suite; no hook polices test or lint commands. See [test jobs](architecture/test-jobs.md).

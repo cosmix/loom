@@ -1,6 +1,6 @@
 # State Confinement Gaps
 
-> Open confinement gaps: caches, task outputs, macOS networking, stage cache
+> Open confinement gaps
 
 ## Open Gap
 

@@ -1,6 +1,6 @@
 # Directory Named `hooks/` Is Sandbox-Protected
 
-> Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist
+> Protected hooks/ dir, inert Write() rules
 
 ## The Rule
 

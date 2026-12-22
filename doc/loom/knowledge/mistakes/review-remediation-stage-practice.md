@@ -1,6 +1,6 @@
 # Review Remediation Stage Practice
 
-> Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs
+> Stage practice: scratch, cwd, fmt, briefs
 
 ## A Scratch-Setup Command Deleted the Main Checkout's Knowledge Directory
 

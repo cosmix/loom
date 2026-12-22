@@ -22,7 +22,7 @@
 - `docs.root` is a `docs` section in the `KEYS` registry (`user_config/keys.rs`) with project scope added in `user_config/workspace.rs::resolve`, so it is a three-tier key: built-in `doc`, user file, project file; the most specific tier wins. The project tier exists only while `.loom/work` exists (`Workspace::open` returns `None` otherwise).
 - Every write path rejects a value `DocsRoot::parse` rejects: `keys::check_text` (the one name hook) is reached from `ConfigValue::parse` (CLI) and `ConfigValue::checked` (dashboard, `set_scoped_all`). An empty string passes the check because it is how a String key is cleared (`write::clears_key`).
 - `section_readable` in `user_config/workspace.rs` has a `docs` arm; without it the dashboard never resolves a project `[docs] root`.
-- The dashboard's `ConfigEntry` carries an optional `note` (set only for `docs.root`, when the project's tree and the preference disagree or cannot be resolved); `settings-lanes.tsx` and `settings-cards.tsx` render it.
+- The dashboard's `ConfigEntry` carries an optional `note` (set only for `docs.root`, when the project's tree and the preference disagree or cannot be resolved) and an optional `figure` (the check ceiling's [waiting figure](check-slots.md#waiting-figure)); `settings-lanes.tsx` and `settings-cards.tsx` render it.
 - The next-step command `loom docs move` prints is `loom config -k docs.root <target> [--project]`: `loom config` takes the key through `-k`.
 
 ## Consumers

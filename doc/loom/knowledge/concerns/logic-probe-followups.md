@@ -28,7 +28,7 @@
   check has produced a result in this attempt.
 - **Briefs name the plan file by its pre-run name** (`PLAN-*` while the run holds `IN_PROGRESS-PLAN-*`).
   Proposal: `loom plan verify` flags a brief that points at its own plan's `PLAN-` path.
-- **Briefs list manifest-wide `cargo fmt` as worker verification**, which `subagent-verify-guard` blocks;
+- **Briefs list manifest-wide `cargo fmt` as worker verification**, which belongs to the gate;
   workers fall back to `rustfmt --edition <edition> --check <files>`. Proposal: the same brief check flags
   a formatter or runner command the guard would refuse.
 

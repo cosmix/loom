@@ -1,6 +1,6 @@
 # Planner Findings Selection And Import
 
-> Findings ledger, import, routes, sort session
+> Findings ledger and import
 
 ## Overview
 
