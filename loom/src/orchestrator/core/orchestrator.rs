@@ -93,6 +93,8 @@ pub struct Orchestrator {
     pub(super) config: OrchestratorConfig,
     pub(super) graph: ExecutionGraph,
     pub(super) active_sessions: HashMap<String, Session>,
+    /// The contract writer running beside a stage session, by stage id.
+    pub(super) contract_sessions: HashMap<String, Session>,
     pub(super) active_worktrees: HashMap<String, Worktree>,
     pub(super) monitor: Monitor,
     /// Track reported crashes to avoid duplicate messages
@@ -193,12 +195,13 @@ impl Orchestrator {
         let detected_languages = detect_project_languages(&config.repo_root);
         Self::reconcile_plan_amendments(&config);
         let host_jobs = super::host_jobs::daemon_runner(&config.work_dir);
-        let native_workers = NativeRunner::new(config.work_dir.clone());
 
         Ok(Self {
+            native_workers: NativeRunner::new(config.work_dir.clone()),
             config,
             graph,
             active_sessions: HashMap::new(),
+            contract_sessions: HashMap::new(),
             active_worktrees: HashMap::new(),
             monitor,
             reported_crashes: HashSet::new(),
@@ -225,7 +228,6 @@ impl Orchestrator {
             merge_probe_error: None,
             remote_control_active: crate::remote_control::resolve,
             host_jobs,
-            native_workers,
         })
     }
 

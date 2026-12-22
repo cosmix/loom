@@ -161,6 +161,30 @@ fn a_record_for_another_session_is_dropped_and_nothing_is_filed() {
 }
 #[test]
 #[serial]
+fn a_refused_freeze_of_the_companion_writer_is_filed() {
+    let mut fx = fixture();
+    let mut implementer = Session::new();
+    implementer.assign_to_stage(STAGE.to_string());
+    implementer.status = SessionStatus::Running;
+    save_session(&implementer, &fx.work).unwrap();
+    update_stage(STAGE, &fx.work, |stage| {
+        stage.session = Some(implementer.id.clone());
+        stage.unit_record.contract_session = Some(fx.writer.id.clone());
+        Ok(())
+    })
+    .unwrap();
+
+    fx.record(&implementer.id);
+    fx.tick();
+    fx.assert_nothing_filed();
+    assert_eq!(daemon_refusal(&fx.work, STAGE).unwrap(), None);
+
+    fx.record(&fx.writer.id);
+    fx.tick();
+    fx.assert_filed_once();
+}
+#[test]
+#[serial]
 fn a_local_refusal_is_filed_only_once_it_has_been_quiet() {
     let mut fx = fixture();
     fx.refuse_locally();

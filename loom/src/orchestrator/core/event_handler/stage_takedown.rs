@@ -160,9 +160,9 @@ impl Orchestrator {
         self.kill_agents(stage_id, agents, reason)
     }
 
-    /// The kill loop of [`Self::take_down_agents`], which leaves the stage's
-    /// host job to the caller.
-    fn kill_agents(
+    /// The kill loop shared by [`Self::take_down_agents`] and
+    /// `retire_contract_writer`, which leaves the stage's host jobs to the caller.
+    pub(super) fn kill_agents(
         &mut self,
         stage_id: &str,
         agents: Vec<Session>,

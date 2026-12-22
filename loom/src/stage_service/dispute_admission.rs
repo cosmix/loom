@@ -12,6 +12,7 @@ use crate::models::dispute::{
     MAX_REPLACEMENT_BYTES,
 };
 use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::stage_service::ownership::writer_candidate;
 use crate::utils::sha256_hex;
 use crate::verify::contracts::drift::{frozen_drift, Drift, DriftKind};
 use crate::verify::contracts::site::stage_site;
@@ -27,10 +28,11 @@ pub(super) enum Admission {
 }
 
 /// Refuse a kind the stage's current session may not file. The session record
-/// `stage.session` names is the filer: the socket admits a dispute only from
-/// the stage's own Stage session, the relay never from a contract writer, and
-/// loom files a freeze refusal for the writer it refused. A stage with no
-/// current session, or whose session record is gone, admits every kind but a
+/// `stage.session` names is the filer of every kind but one: the socket admits
+/// a dispute only from the stage's own Stage session, the relay never from a
+/// contract writer. Loom files a freeze refusal for the writer it refused,
+/// which is the stage's `contract_session`, else its `session`. A stage with
+/// no such session, or whose session record is gone, admits every kind but a
 /// freeze refusal: that is an operator's filing.
 ///
 /// Runs under the exclusive stage lock, and `complete_stage` takes the
@@ -40,7 +42,11 @@ pub(super) fn check_filer(
     stage: &Stage,
     kind: &DisputeKind,
 ) -> Result<Option<String>> {
-    let session = match stage.session.as_deref() {
+    let filer = match kind {
+        DisputeKind::FreezeRefusal { .. } => writer_candidate(stage),
+        _ => stage.session.as_deref(),
+    };
+    let session = match filer {
         Some(session_id) => load_session_exact_unlocked(work_dir, session_id)?,
         None => None,
     };

@@ -145,3 +145,15 @@ fn from_definition_copies_all_runtime_policy_fields() {
     assert_eq!(stage.subagent_timeout_secs, Some(900));
     assert_eq!(stage.skills, definition.skills);
 }
+
+#[test]
+fn release_session_clears_the_writer_too() {
+    let mut stage = Stage::new("alpha".to_string(), None);
+    stage.session = Some("stage-session-1".to_string());
+    stage.unit_record.contract_session = Some("contract-writer-1".to_string());
+
+    stage.release_session();
+
+    assert!(stage.session.is_none());
+    assert!(stage.unit_record.contract_session.is_none());
+}

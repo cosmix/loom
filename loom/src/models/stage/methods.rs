@@ -109,6 +109,7 @@ impl Stage {
 
     pub fn release_session(&mut self) {
         self.session = None;
+        self.unit_record.contract_session = None;
         self.updated_at = Utc::now();
     }
 

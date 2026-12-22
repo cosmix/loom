@@ -33,6 +33,30 @@ fn a_prechecked_old_session_cannot_block_the_new_attempt() {
     assert_eq!(current.session.as_deref(), Some("replacement-session"));
 }
 
+#[test]
+fn a_contract_writer_beside_the_stage_session_may_block() {
+    let (temp, _, _) = fixture();
+    crate::fs::stage_store::update_stage(STAGE, temp.path(), |stage| {
+        stage.unit_record.contract_session = Some("writer".into());
+        Ok(())
+    })
+    .unwrap();
+    let block = |session: &str| {
+        handle_agent_block_for_session(temp.path(), STAGE, "no runner", Some(session)).unwrap()
+    };
+
+    let unrelated = block("unrelated");
+    assert!(matches!(unrelated, Response::Error { .. }), "{unrelated:?}");
+    let current = load_stage(STAGE, temp.path()).unwrap();
+    assert_eq!(current.status, StageStatus::Executing);
+
+    let response = block("writer");
+    assert!(matches!(response, Response::Ok), "{response:?}");
+    let blocked = load_stage(STAGE, temp.path()).unwrap();
+    assert_eq!(blocked.status, StageStatus::Blocked);
+    assert_eq!(blocked.close_reason.as_deref(), Some("no runner"));
+}
+
 /// An executing stage whose current session is `session-blk`.
 pub(super) fn fixture() -> (TempDir, Session, Stage) {
     let temp = TempDir::new().unwrap();

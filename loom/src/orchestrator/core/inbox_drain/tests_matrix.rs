@@ -12,7 +12,7 @@ use crate::git::worktree::capture_main_identity;
 use crate::host_verify::store::load_current;
 use crate::host_verify::{digest, JobKind};
 use crate::models::dispute::{request_file, verdict_file};
-use crate::models::session::{SessionStatus, SessionType};
+use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::native_worker::store;
 use crate::relay::RequestKind;
@@ -90,6 +90,61 @@ fn the_drain_applies_worker_control_for_the_stage_session_only() {
             assert!(store::read_cancel(&dir).unwrap().is_none());
         }
     }
+}
+
+const OWNER_REFUSAL: &str = "is not the active session of stage";
+
+/// A running Stage session as the stage's `session`, and a running Contract
+/// session the stage names in `contract_session` only when `named`.
+/// Returns the Contract session.
+fn companion_stage(fx: &Fixture, named: bool) -> Session {
+    let implementer = fx.record(SessionType::Stage, SessionStatus::Running);
+    let writer = fx.record(SessionType::Contract, SessionStatus::Running);
+    contract_worktree(&fx.repo_root, STAGE);
+    let mut stage = contract_stage(STAGE, &implementer.id);
+    stage.unit_record.contract_session = named.then(|| writer.id.clone());
+    save_stage(&stage, &fx.work_dir).unwrap();
+    writer
+}
+
+/// The refusal text of one relayed `kind`, or `None` when it was applied.
+fn relayed_refusal(fx: &Fixture, record: &Session, kind: RequestKind) -> Option<String> {
+    let entry = fx.relay(record, kind, cell_payload(fx, kind));
+    let report = run_pass(&mut fx.host(true), &fx.tick(Utc::now()));
+    let settled = report.settled.into_iter().find(|(id, _)| *id == entry.id);
+    match settled.expect("the entry is settled in one pass").1 {
+        Settle::Refused(reason) => Some(reason),
+        Settle::Applied(_) => None,
+    }
+}
+
+#[test]
+fn the_relay_owns_a_companion_writer() {
+    let fx = fixture();
+    let writer = companion_stage(&fx, true);
+    let refusal = relayed_refusal(&fx, &writer, RequestKind::Dispute).unwrap();
+    assert!(refusal.contains("may not relay"), "{refusal}");
+    assert_eq!(relayed_refusal(&fx, &writer, RequestKind::Block), None);
+    let stage = load_stage(STAGE, &fx.work_dir).unwrap();
+    assert_eq!(stage.status, StageStatus::Blocked);
+
+    // What answers the freeze after the owner check is not this test's subject.
+    let fx = fixture();
+    let writer = companion_stage(&fx, true);
+    let refusal = relayed_refusal(&fx, &writer, RequestKind::FreezeContracts);
+    assert!(
+        !refusal.as_deref().unwrap_or("").contains(OWNER_REFUSAL),
+        "{refusal:?}"
+    );
+
+    let fx = fixture();
+    let unnamed = companion_stage(&fx, false);
+    for kind in [RequestKind::Block, RequestKind::FreezeContracts] {
+        let refusal = relayed_refusal(&fx, &unnamed, kind).unwrap();
+        assert!(refusal.contains(OWNER_REFUSAL), "{kind}: {refusal}");
+    }
+    let stage = load_stage(STAGE, &fx.work_dir).unwrap();
+    assert_eq!(stage.status, StageStatus::Executing);
 }
 
 fn run_cell(session_type: SessionType, kind: RequestKind) -> Cell {

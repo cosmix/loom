@@ -171,6 +171,7 @@ fn plan_requeue(stage: &mut crate::models::stage::Stage, force: bool) -> Result<
     // the dead session (C-22).
     stage.started_at = None;
     stage.attempt_started_at = None;
+    stage.unit_record.contract_session = None;
 
     // `Executing -> Queued` is not a valid transition; do the two-step
     // `Executing -> Blocked -> Queued` (mirrors orphan recovery in
@@ -330,6 +331,7 @@ pub(super) fn apply_retry_delta(
     }
     current.try_mark_queued()?;
     current.session = planned.session.clone();
+    current.unit_record.contract_session = planned.unit_record.contract_session.clone();
     current.close_reason = planned.close_reason.clone();
     current.updated_at = chrono::Utc::now();
     Ok(())

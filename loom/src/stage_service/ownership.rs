@@ -12,13 +12,38 @@ pub(crate) fn matches_attempt(stage: &Stage, session_id: &str) -> bool {
 }
 
 /// True when `session_id` is the stage's session or its contract writer's session.
-/// `matches_attempt` stays the test for the implementation session alone.
-// Callers arrive with stages contract-freeze and contract-beside. Remove this attribute with the first switch.
-#[cfg_attr(not(test), allow(dead_code))]
+/// `matches_attempt` stays the test for the implementation session alone. This
+/// one knows an id only: a caller holding the record uses [`matches_owner`].
 pub(crate) fn matches_any_attempt(stage: &Stage, session_id: &str) -> bool {
     !session_id.is_empty()
         && (stage.session.as_deref() == Some(session_id)
             || stage.unit_record.contract_session.as_deref() == Some(session_id))
+}
+
+/// Whether `stage` names `session` as one of its agents, by the record's kind.
+/// It tests neither the session's status nor its stage id.
+///
+/// The stage invariant is that `session` is a Stage session (a Knowledge
+/// session in a knowledge stage) and `unit_record.contract_session` a Contract
+/// session, so no other kind owns through `contract_session`. A Contract record
+/// is accepted through either pointer, so a record that names only a writer,
+/// in `session`, keeps its owner.
+pub(crate) fn matches_owner(stage: &Stage, session: &Session) -> bool {
+    if session.session_type == SessionType::Contract {
+        matches_any_attempt(stage, &session.id)
+    } else {
+        matches_attempt(stage, &session.id)
+    }
+}
+
+/// The id to look for the contract writer of `stage` under: `contract_session`,
+/// else `session`. The caller reads that record and tests its kind.
+pub(crate) fn writer_candidate(stage: &Stage) -> Option<&str> {
+    stage
+        .unit_record
+        .contract_session
+        .as_deref()
+        .or(stage.session.as_deref())
 }
 
 pub(crate) fn session_owns_stage_as(
@@ -33,7 +58,9 @@ pub(crate) fn session_owns_stage_as(
     crate::validation::validate_id(session_id).context("invalid session id")?;
 
     let stage = load_stage(stage_id, work_dir)?;
-    if !matches_attempt(&stage, session_id) {
+    // The id cannot tell which pointer its kind may use: `owns_stage_as`
+    // decides that once the record is read.
+    if !matches_any_attempt(&stage, session_id) {
         bail!("session '{session_id}' is not active for stage '{stage_id}'");
     }
 
@@ -49,9 +76,9 @@ pub(crate) fn session_owns_stage_as(
     Ok(())
 }
 
-/// The ownership test on records already read: the stage names the session,
-/// and the session's record is that session, of an allowed type, running for
-/// that stage. A caller that reads the records itself keeps a read failure
+/// The ownership test on records already read: the stage names the session as
+/// its kind allows ([`matches_owner`]), and the session's record is that
+/// session, of an allowed type, running for that stage. A caller that reads the records itself keeps a read failure
 /// apart from a mismatch, which `session_owns_stage_as` reports as one error.
 pub(crate) fn owns_stage_as(
     stage: &Stage,
@@ -60,7 +87,7 @@ pub(crate) fn owns_stage_as(
     session_id: &str,
     allowed: &[SessionType],
 ) -> bool {
-    matches_attempt(stage, session_id)
+    matches_owner(stage, session)
         && session.id == session_id
         && session.stage_id.as_deref() == Some(stage_id)
         && allowed.contains(&session.session_type)

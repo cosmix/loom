@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
-use crate::fs::stage_store::save_stage;
+use crate::fs::stage_store::{save_stage, update_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use anyhow::Result;
@@ -53,6 +53,21 @@ fn active_pair(work_dir: &Path, stage_id: &str) -> Session {
     save_stage(&stage, work_dir).unwrap();
     save_session(&session, work_dir).unwrap();
     session
+}
+
+/// [`active_pair`] with a running contract writer beside the stage session.
+/// Returns the writer.
+fn companion_writer(work_dir: &Path, stage_id: &str) -> Session {
+    active_pair(work_dir, stage_id);
+    let mut writer = Session::new_contract(stage_id);
+    writer.status = SessionStatus::Running;
+    save_session(&writer, work_dir).unwrap();
+    update_stage(stage_id, work_dir, |stage| {
+        stage.unit_record.contract_session = Some(writer.id.clone());
+        Ok(())
+    })
+    .unwrap();
+    writer
 }
 
 fn observe(session_id: &str) -> Request {
@@ -132,9 +147,7 @@ fn ownership_is_enforced_for_the_session_scoped_requests() {
 #[test]
 fn a_contract_session_may_block_its_stage_but_not_dispute() {
     let temp = TempDir::new().unwrap();
-    let mut session = active_pair(temp.path(), "build-api");
-    session.session_type = SessionType::Contract;
-    save_session(&session, temp.path()).unwrap();
+    let session = companion_writer(temp.path(), "build-api");
 
     for (request, admitted) in [
         (block(&session.id), true),

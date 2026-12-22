@@ -166,8 +166,8 @@ fn give_up(work_dir: &Path, record: &JobRecord, reason: &str) -> Result<()> {
 /// at `MAX_CONTRACT_RESPAWNS`.
 /// For `NotRunning`, the new status governs, set by the operator through
 /// `loom stage human-review` or by the daemon's requeue.
-/// For `AlreadyFrozen`, `load_freeze` in `orchestrator/core/stage_spawn.rs`
-/// selects the implementer from the freeze on record.
+/// For `AlreadyFrozen`, the freeze on record stands: the writer is retired
+/// and the stage session carries on.
 pub(super) enum FreezeGiveUp {
     Filed(String),
     Superseded,

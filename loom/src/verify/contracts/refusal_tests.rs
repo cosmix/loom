@@ -1,5 +1,4 @@
-//! A refused freeze on record: the writer's scratch file, the standing it
-//! gives the writer's stage, and the daemon's `refused.json`.
+//! Refused freeze records and the contract writer's separate wait marker.
 
 use std::path::PathBuf;
 
@@ -7,15 +6,14 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::fs::session_files::save_session;
-use crate::fs::stage_store::{create_stage, load_stage};
+use crate::fs::stage_store::create_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::relay::ensure_dir_0700;
-use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
+use crate::verify::contracts::test_support::contract_stage;
 
 const STAGE: &str = "s1";
 
-/// A work dir holding [`contract_stage`] under a running writer of
-/// `session_type`, and that writer's 0700 scratch directory.
+/// A work dir holding [`contract_stage`] and a writer's 0700 scratch directory.
 struct Fixture {
     _tmp: TempDir,
     work_dir: PathBuf,
@@ -24,12 +22,11 @@ struct Fixture {
     session_id: String,
 }
 
-fn fixture(session_type: SessionType) -> Fixture {
+fn fixture() -> Fixture {
     let tmp = TempDir::new().unwrap();
     let work_dir = tmp.path().join("work");
     std::fs::create_dir_all(&work_dir).unwrap();
     let mut writer = Session::new_contract(STAGE);
-    writer.session_type = session_type;
     writer.status = SessionStatus::Running;
     save_session(&writer, &work_dir).unwrap();
     create_stage(&contract_stage(STAGE, &writer.id), &work_dir).unwrap();
@@ -50,11 +47,6 @@ fn uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-fn standing_of(fx: &Fixture) -> Standing {
-    let stage = load_stage(STAGE, &fx.work_dir).unwrap();
-    standing(&fx.work_dir, &stage)
-}
-
 fn problems() -> Vec<String> {
     vec![
         ".bashrc is neither a contract file nor matched by a `harness` glob".to_string(),
@@ -64,7 +56,7 @@ fn problems() -> Vec<String> {
 
 #[test]
 fn a_recorded_refusal_reads_back_with_its_time_until_cleared() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     let before = SystemTime::now() - std::time::Duration::from_secs(5);
 
     record(&fx.scratch_dir, &problems()).unwrap();
@@ -84,7 +76,7 @@ fn a_recorded_refusal_reads_back_with_its_time_until_cleared() {
 
 #[test]
 fn a_refusal_is_never_read_through_a_symlink() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     let outside = fx.scratch_root.join("outside.txt");
     std::fs::write(&outside, "planted").unwrap();
     std::os::unix::fs::symlink(&outside, fx.scratch_dir.join(REFUSAL_FILE)).unwrap();
@@ -94,7 +86,7 @@ fn a_refusal_is_never_read_through_a_symlink() {
 
 #[test]
 fn a_missing_scratch_directory_means_no_local_refusal() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     std::fs::remove_dir(&fx.scratch_dir).unwrap();
 
     assert_eq!(
@@ -104,21 +96,20 @@ fn a_missing_scratch_directory_means_no_local_refusal() {
 }
 
 #[test]
-fn only_a_frozen_contract_writer_stands_frozen() {
-    let fx = fixture(SessionType::Contract);
-    record(&fx.scratch_dir, &problems()).unwrap();
-    assert_eq!(standing_of(&fx), Standing::Other, "a refusal parks nothing");
+fn a_writer_wait_marker_must_be_bounded_and_regular() {
+    let fx = fixture();
+    let dir = refusal_dir(&fx.work_dir, STAGE).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("writer-waiting");
+    let oversized = "x".repeat(16 * 1024);
+    std::fs::write(&marker, &oversized).unwrap();
+    assert!(!writer_wait::waits(&fx.work_dir, STAGE, &oversized));
 
-    write_test_freeze(&fx.work_dir, STAGE, &fx.session_id);
-    assert_eq!(standing_of(&fx), Standing::Frozen);
-}
-
-#[test]
-fn an_implementation_session_is_never_a_frozen_writer() {
-    let fx = fixture(SessionType::Stage);
-    write_test_freeze(&fx.work_dir, STAGE, &fx.session_id);
-
-    assert_eq!(standing_of(&fx), Standing::Other);
+    std::fs::remove_file(&marker).unwrap();
+    let outside = fx.scratch_root.join("outside.txt");
+    std::fs::write(&outside, &fx.session_id).unwrap();
+    std::os::unix::fs::symlink(&outside, marker).unwrap();
+    assert!(!writer_wait::waits(&fx.work_dir, STAGE, &fx.session_id));
 }
 
 #[test]
@@ -135,7 +126,7 @@ fn a_waiting_stage_ends_its_wait() {
 
 #[test]
 fn a_daemon_refusal_is_recorded_replaced_declined_and_taken() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     assert_eq!(daemon_refusal(&fx.work_dir, STAGE).unwrap(), None);
 
     record_daemon_refusal(
@@ -175,7 +166,7 @@ fn a_daemon_refusal_is_recorded_replaced_declined_and_taken() {
 
 #[test]
 fn the_daemon_record_is_the_documented_json() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     record_daemon_refusal(
         &fx.work_dir,
         STAGE,
@@ -202,7 +193,7 @@ fn the_daemon_record_is_the_documented_json() {
 
 #[test]
 fn host_job_refusal_order_is_atomic_and_idempotent() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     let old = JobRefusalOrigin {
         job_id: "old".to_string(),
         submission_order: 1,
@@ -250,7 +241,7 @@ fn host_job_refusal_order_is_atomic_and_idempotent() {
 
 #[test]
 fn an_unversioned_refusal_keeps_unknown_order() {
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     record_daemon_refusal(
         &fx.work_dir,
         STAGE,
@@ -283,7 +274,7 @@ fn a_failed_record_write_is_an_error() {
     if unsafe { libc::geteuid() } == 0 {
         return;
     }
-    let fx = fixture(SessionType::Contract);
+    let fx = fixture();
     let dir = fx.work_dir.join("contracts").join(STAGE);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();

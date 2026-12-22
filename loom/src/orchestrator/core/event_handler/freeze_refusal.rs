@@ -39,6 +39,7 @@ use crate::models::session::SessionType;
 use crate::models::stage::{dispute_budgets, Stage, StageStatus, StageType};
 use crate::orchestrator::monitor::heartbeat::{heartbeat_path, read_heartbeat};
 use crate::relay::scratch_root_from_env;
+use crate::stage_service::ownership::writer_candidate;
 use crate::stage_service::{escalate_freeze_refusal, file_freeze_refusal, FreezeRefusalFiling};
 use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::verify::contracts::refusal::{
@@ -55,7 +56,7 @@ pub(in crate::orchestrator::core) const REFUSAL_QUIET_SECS: u64 = 300;
 
 impl Orchestrator {
     /// File every refused freeze that stands for a stage's current contract
-    /// writer. Called by `run_tick` right before the frozen-contract handover.
+    /// writer. Called by `run_tick` right before the frozen writers are retired.
     pub(in crate::orchestrator::core) fn dispute_refused_freezes(&mut self) {
         // No scratch root leaves only the writers' own refusals unread; the
         // inbox drain already reports that it is missing.
@@ -118,14 +119,17 @@ impl Orchestrator {
     }
 
     /// `stage_id` and its current contract writer's session id, while its
-    /// contract phase is open and a refusal of it could be disputed.
+    /// contract phase is open and a refusal of it could be disputed. The writer
+    /// is the stage's `contract_session`, else its `session`, and only a
+    /// Contract record of this stage counts.
     fn refusing_writer(&self, stage_id: &str) -> Result<Option<(Stage, String)>> {
         let stage = self.load_stage(stage_id)?;
         let open = stage.status == StageStatus::Executing
             && stage.plan_version == 2
             && stage.stage_type == StageType::Standard
             && !stage.contracts.is_empty();
-        let Some(session_id) = stage.session.clone().filter(|_| open) else {
+        let candidate = writer_candidate(&stage).filter(|_| open);
+        let Some(session_id) = candidate.map(str::to_string) else {
             return Ok(None);
         };
         let work_dir = &self.config.work_dir;

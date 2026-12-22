@@ -1,6 +1,7 @@
 //! Worktree spawn preflight and hook gates.
 use super::stage_block::StageBlock;
 use super::stage_executor::install_required_hooks;
+use super::stage_spawn::AgentKind;
 use super::Orchestrator;
 use crate::git;
 use crate::hooks::find_hooks_dir;
@@ -8,7 +9,7 @@ use crate::models::failure::FailureType;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::verify::goal_backward::VerificationGap;
-use anyhow::Result;
+use anyhow::{Context, Result};
 /// Helpers shared by the worktree spawn path. Write-ahead session handling,
 /// live-session adoption, and Blocked-transition cleanup live in
 /// `session_lifecycle.rs`, and the spawn tail that calls these in
@@ -65,24 +66,46 @@ impl Orchestrator {
         true
     }
 
+    /// The sandbox and hook checks of a spawn. `false` once a failure is
+    /// settled: the stage is Blocked, or the writer's launch is charged.
+    pub(super) fn spawn_checks_passed(
+        &mut self,
+        stage: &Stage,
+        session_id: &str,
+        kind: AgentKind,
+    ) -> bool {
+        match kind {
+            AgentKind::Implementation => {
+                self.validate_stage_sandbox(stage, &stage.id, session_id)
+                    && self.require_stage_hooks(&stage.id, session_id)
+            }
+            AgentKind::Contract => match self.check_writer_spawn(stage) {
+                Ok(()) => true,
+                Err(e) => {
+                    self.writer_launch_failed(&stage.id, session_id, &format!("{e:#}"));
+                    false
+                }
+            },
+        }
+    }
+
+    /// The sandbox and hook checks for a `Contract` spawn. They block nothing:
+    /// the stage session is at work in the stage, so the caller settles the
+    /// error with `writer_launch_failed`.
+    fn check_writer_spawn(&self, stage: &Stage) -> Result<()> {
+        let merged =
+            crate::sandbox::preflight::resolve_spawn_policy(&self.config.sandbox_config, stage)
+                .context("invalid sandbox config at spawn")?;
+        crate::sandbox::warn_missing_grants(&merged, &stage.id);
+        install_required_hooks(find_hooks_dir(), &stage.id)
+    }
+
     /// Write ahead the record of a v2 stage's `Contract` session, mirroring
     /// `write_ahead_session` for the `Stage` session (see its invariant doc).
-    ///
-    /// Returns `None` if the write-ahead failed; the stage has already been
-    /// marked Blocked and the caller should return without spawning.
-    pub(super) fn write_ahead_contract_session(&mut self, stage_id: &str) -> Option<Session> {
-        let session = Session::new_contract(stage_id);
-        if let Err(e) = self.save_session(&session) {
-            let err_msg = format!(
-                "Failed to write contract session record ahead of spawn for {stage_id}: {e:#}"
-            );
-            self.block_stage(
-                stage_id,
-                StageBlock::new(FailureType::InfrastructureError, vec![err_msg]),
-            );
-            return None;
-        }
-        Some(session)
+    /// A failure blocks nothing, as in [`Self::check_writer_spawn`].
+    pub(super) fn write_ahead_contract_session(&self, session: &Session) -> Result<()> {
+        self.save_session(session)
+            .context("Failed to write contract session record ahead of spawn")
     }
 
     /// Run the stage's `before_stage` pre-condition gate before spawning.

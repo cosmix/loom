@@ -1,8 +1,8 @@
 //! The spawn tail every worktree stage agent goes through, split out of
 //! `stage_executor.rs` so the contract-phase handlers
 //! (`event_handler/contract_phase.rs`) reuse it: a v2 standard stage with
-//! contracts runs a `Contract` session, then its `Stage` session (DESIGN D8),
-//! both spawned from here while the stage stays `Executing`.
+//! contracts runs its `Stage` session and, beside it until the freeze, a
+//! `Contract` session (`companion.rs`), both spawned from here.
 
 use std::path::{Path, PathBuf};
 
@@ -11,15 +11,15 @@ use chrono::Utc;
 
 use crate::models::failure::FailureType;
 use crate::models::session::{Session, SessionType};
-use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::models::stage::{Stage, StageStatus};
 use crate::models::worktree::Worktree;
 use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::merge_lifecycle::MergeLifecycle;
 use crate::orchestrator::tick::Phase;
-use crate::verify::contracts::store::load_freeze;
 
 use super::crash_classification::spawn_failure_type;
 use super::session_lifecycle::HeldAtLaunch;
+use super::stage_executor::StartDisposition;
 use super::Orchestrator;
 
 /// Which agent a stage spawn starts.
@@ -28,71 +28,54 @@ pub(super) enum AgentKind {
     /// The `Stage` session that implements the stage.
     Implementation,
     /// The `Contract` session that writes and freezes a v2 stage's contract
-    /// tests before anything implements them.
+    /// tests beside the implementer.
     Contract,
 }
 
-impl Orchestrator {
-    /// The agent a fresh attempt at `stage` starts with: the contract writer
-    /// while a v2 standard stage's contracts are not frozen yet, else the
-    /// implementer.
-    ///
-    /// Returns `None` if the stage was blocked instead: a freeze record that
-    /// cannot be read leaves no safe guess, since either answer may run the
-    /// wrong agent.
-    pub(super) fn first_agent_kind(&mut self, stage: &Stage) -> Option<AgentKind> {
-        let has_contract_phase = stage.plan_version == 2
-            && stage.stage_type == StageType::Standard
-            && !stage.contracts.is_empty();
-        if !has_contract_phase {
-            return Some(AgentKind::Implementation);
-        }
-        match load_freeze(&self.config.work_dir, &stage.id) {
-            Ok(None) => Some(AgentKind::Contract),
-            Ok(Some(_)) => Some(AgentKind::Implementation),
-            Err(e) => {
-                self.block_stranded_stage(
-                    &stage.id,
-                    format!("Failed to read the contract freeze record: {e:#}"),
-                );
-                None
-            }
+impl AgentKind {
+    fn session_type(self) -> SessionType {
+        match self {
+            Self::Implementation => SessionType::Stage,
+            Self::Contract => SessionType::Contract,
         }
     }
+}
 
+impl Orchestrator {
     /// Spawn `kind`'s agent for `stage` into `worktree`.
     ///
-    /// `stage` is either `Queued` (a fresh attempt, from `start_stage`) or
-    /// already `Executing` (the contract phase handing over, from
-    /// `event_handler/contract_phase.rs`); both leave it `Executing` with the
-    /// new session assigned. `base` is the branch the worktree was cut from,
-    /// recorded once the spawn succeeds; `None` keeps the recorded one.
+    /// An implementer's `stage` is `Queued` (a fresh attempt, from
+    /// `start_stage`) and ends `Executing` with the new session assigned. A
+    /// contract writer's is already running and keeps its status. `base` is the
+    /// branch the worktree was cut from, recorded once the spawn succeeds;
+    /// `None` keeps the recorded one.
     ///
-    /// Every failure is contained: the stage is marked Blocked rather than the
-    /// error propagating to the orchestrator loop and killing the daemon while
-    /// the stage is Executing (O-11).
+    /// Every failure is contained rather than propagating to the orchestrator
+    /// loop and killing the daemon while the stage is Executing (O-11): an
+    /// implementer's marks the stage Blocked, a contract writer's goes to
+    /// `writer_launch_failed` and leaves the stage to its session.
     pub(super) fn spawn_stage_agent(
         &mut self,
         stage: Stage,
         worktree: Worktree,
         base: Option<String>,
         kind: AgentKind,
-    ) -> Result<super::stage_executor::StartDisposition> {
+    ) -> Result<StartDisposition> {
         let stage_id = stage.id.clone();
-        let outgoing_session_id = stage.session.clone();
+        let outgoing_session_id = match kind {
+            AgentKind::Implementation => stage.session.clone(),
+            AgentKind::Contract => stage.unit_record.contract_session.clone(),
+        };
         let Some((session, recovery_signal)) = self.write_ahead_agent_session(&stage, kind) else {
-            return Ok(super::stage_executor::StartDisposition::Deferred);
+            return Ok(StartDisposition::Deferred);
         };
-        let Some(stage) = self.mark_agent_executing(&stage_id, &session.id)? else {
-            return Ok(super::stage_executor::StartDisposition::Deferred);
+        let Some(stage) = self.mark_agent_executing(&stage_id, &session.id, kind)? else {
+            return Ok(StartDisposition::Deferred);
         };
-        if !self.validate_stage_sandbox(&stage, &stage_id, &session.id) {
-            return Ok(super::stage_executor::StartDisposition::Deferred);
+        if !self.spawn_checks_passed(&stage, &session.id, kind) {
+            return Ok(StartDisposition::Deferred);
         }
         refresh_stage_overlay(&stage_id, &self.config.repo_root, &self.config.work_dir);
-        if !self.require_stage_hooks(&stage_id, &session.id) {
-            return Ok(super::stage_executor::StartDisposition::Deferred);
-        }
 
         let signal_path = match recovery_signal {
             // Reuse the pre-written recovery signal.
@@ -101,20 +84,24 @@ impl Orchestrator {
                 let outgoing = outgoing_session_id.as_deref();
                 match self.write_agent_signal(&stage, &worktree, &session, outgoing, kind) {
                     Some(path) => path,
-                    None => return Ok(super::stage_executor::StartDisposition::Deferred),
+                    None => return Ok(StartDisposition::Deferred),
                 }
             }
         };
 
-        // Stale recovery signals from earlier attempts must not accumulate.
-        self.cleanup_stale_recovery_signals(&stage_id, &session.id);
+        // Stale recovery signals from earlier attempts must not accumulate. The
+        // stage session may run under a recovery id, so a writer's spawn, which
+        // would keep only its own id, removes none.
+        if kind == AgentKind::Implementation {
+            self.cleanup_stale_recovery_signals(&stage_id, &session.id);
+        }
 
         let launched = self.launch_agent(&stage, &worktree, session, &signal_path, kind);
         if let Some(spawned) = launched {
-            self.record_spawned_agent(&stage, worktree, base, spawned);
-            return Ok(super::stage_executor::StartDisposition::Launched);
+            self.record_spawned_agent(&stage, worktree, base, spawned, kind);
+            return Ok(StartDisposition::Launched);
         }
-        Ok(super::stage_executor::StartDisposition::Deferred)
+        Ok(StartDisposition::Deferred)
     }
 
     /// Resolve the session `kind` runs as and write its record ahead of the
@@ -122,8 +109,7 @@ impl Orchestrator {
     /// doc). Only the implementation spawn honours a pending recovery signal
     /// (C-5): that signal briefs a stage session, not a contract writer.
     ///
-    /// Returns `None` if the write-ahead failed; the stage has already been
-    /// marked Blocked.
+    /// Returns `None` if the write-ahead failed; the failure is settled.
     fn write_ahead_agent_session(
         &mut self,
         stage: &Stage,
@@ -131,23 +117,43 @@ impl Orchestrator {
     ) -> Option<(Session, Option<(String, PathBuf)>)> {
         match kind {
             AgentKind::Implementation => self.write_ahead_session(stage, &stage.id),
-            AgentKind::Contract => self
-                .write_ahead_contract_session(&stage.id)
-                .map(|session| (session, None)),
+            AgentKind::Contract => {
+                let session = Session::new_contract(&stage.id);
+                if let Err(e) = self.write_ahead_contract_session(&session) {
+                    self.writer_launch_failed(&stage.id, &session.id, &format!("{e:#}"));
+                    return None;
+                }
+                Some((session, None))
+            }
         }
     }
 
-    /// Mark the stage Executing, linked to the session record written ahead,
-    /// in ONE locked update so "Executing" and "session assigned" can never
-    /// be observed apart. A stage that is already Executing (the contract
-    /// phase handing over) keeps its running attempt clock and graph node.
+    /// Link the stage to the session record written ahead, in ONE locked
+    /// update: an implementer's stage becomes Executing with the session
+    /// assigned, a contract writer's names it as the companion.
+    ///
+    /// Returns `Ok(None)` when the launch must not go on: the stage was marked
+    /// Blocked, is on hold, or no longer runs the session a writer goes beside.
+    pub(super) fn mark_agent_executing(
+        &mut self,
+        stage_id: &str,
+        session_id: &str,
+        kind: AgentKind,
+    ) -> Result<Option<Stage>> {
+        match kind {
+            AgentKind::Implementation => self.mark_implementer_executing(stage_id, session_id),
+            AgentKind::Contract => Ok(self.name_contract_writer(stage_id, session_id)),
+        }
+    }
+
+    /// Mark the stage Executing with the session assigned, so the two can
+    /// never be observed apart. A stage that is already Executing keeps its
+    /// running attempt clock and graph node.
     ///
     /// A new launch is refused for a stage put on hold after `start_stage`
     /// read it (the hold is taken while the worktree is provisioned). A
-    /// handover is not a new launch and is never refused.
-    ///
-    /// Returns `Ok(None)` when the stage was marked Blocked or is on hold.
-    pub(super) fn mark_agent_executing(
+    /// session replaced on an Executing stage is never refused.
+    fn mark_implementer_executing(
         &mut self,
         stage_id: &str,
         session_id: &str,
@@ -190,7 +196,7 @@ impl Orchestrator {
     }
 
     /// Spawn the agent, or in manual mode print how to start it by hand.
-    /// Returns `None` if the spawn failed and the stage was blocked instead.
+    /// Returns `None` if the spawn failed; the failure is settled.
     fn launch_agent(
         &mut self,
         stage: &Stage,
@@ -200,6 +206,12 @@ impl Orchestrator {
         kind: AgentKind,
     ) -> Option<Session> {
         let stage_id = stage.id.as_str();
+        #[cfg(test)]
+        if FAILING_LAUNCH.get() == Some(kind) {
+            let injected = anyhow::anyhow!("injected launch failure");
+            self.settle_failed_launch(stage_id, &session.id, kind, &injected);
+            return None;
+        }
         if self.config.manual_mode {
             print_manual_start(
                 stage_id,
@@ -211,17 +223,13 @@ impl Orchestrator {
             return Some(session);
         }
         let original_session_id = session.id.clone();
-        let session_type = match kind {
-            AgentKind::Implementation => SessionType::Stage,
-            AgentKind::Contract => SessionType::Contract,
-        };
         let spawned =
             self.backend
-                .spawn_session(session_type, stage, worktree, session, signal_path);
+                .spawn_session(kind.session_type(), stage, worktree, session, signal_path);
         let spawned = match spawned {
             Ok(spawned) => spawned,
             Err(spawn_err) => {
-                self.block_failed_spawn(stage_id, &original_session_id, &spawn_err);
+                self.settle_failed_launch(stage_id, &original_session_id, kind, &spawn_err);
                 return None;
             }
         };
@@ -236,6 +244,21 @@ impl Orchestrator {
             original_session_id, spawned.id
         );
         Some(spawned)
+    }
+
+    fn settle_failed_launch(
+        &mut self,
+        stage_id: &str,
+        session_id: &str,
+        kind: AgentKind,
+        spawn_err: &anyhow::Error,
+    ) {
+        match kind {
+            AgentKind::Implementation => self.block_failed_spawn(stage_id, session_id, spawn_err),
+            AgentKind::Contract => {
+                self.writer_launch_failed(stage_id, session_id, &format!("{spawn_err:#}"))
+            }
+        }
     }
 
     /// Mark the stage Blocked after its spawn failed, rather than propagating
@@ -266,22 +289,32 @@ impl Orchestrator {
     /// `stage.session` names it, so orphan recovery and `loom attach` can
     /// still find the session even if this particular update is lost.
     /// Contain the failure: mark Blocked + InfrastructureError so a retry can
-    /// clean up, rather than propagating and killing the daemon (O-11).
+    /// clean up, rather than propagating and killing the daemon (O-11). A
+    /// contract writer is ended instead ([`Self::end_unrecorded_writer`]).
     fn record_spawned_agent(
         &mut self,
         stage: &Stage,
         worktree: Worktree,
         base: Option<String>,
         spawned: Session,
+        kind: AgentKind,
     ) {
         let stage_id = stage.id.as_str();
         if let Err(e) = self.save_session(&spawned) {
             let err_msg = format!("Failed to save session for stage {stage_id}: {e:#}");
+            if kind == AgentKind::Contract {
+                return self.end_unrecorded_writer(stage_id, &spawned, &err_msg);
+            }
             self.block_stranded_stage(stage_id, err_msg);
             return;
         }
 
         super::stage_telemetry::record_context_telemetry(self, stage, &spawned.id);
+        // The implementer's spawn recorded the worktree both agents work in.
+        if kind == AgentKind::Contract {
+            self.track_spawned_session(stage_id, spawned);
+            return;
+        }
         // Merge only executor-owned fields into the fresh record under lock,
         // so the slow spawn cannot clobber a concurrent CLI update (O-22).
         // Session assignment already happened before the spawn (write-ahead);
@@ -351,6 +384,14 @@ fn print_manual_start(
     ) {
         println!("{line}");
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The agent kind whose launches fail on this thread: the backend is a
+    /// concrete type, so no test can hand `launch_agent` a failing one.
+    pub(super) static FAILING_LAUNCH: std::cell::Cell<Option<AgentKind>> =
+        const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
