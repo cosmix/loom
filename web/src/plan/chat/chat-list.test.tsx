@@ -133,6 +133,14 @@ const list = async () => within(await screen.findByRole("list", { name: "Feature
 const rowOf = (row: ChatRow) =>
   document.querySelector<HTMLButtonElement>(`[data-chat-row="${row.id}"]`)!;
 const bar = () => within(document.querySelector<HTMLElement>(".chat-bar")!);
+/**
+ * Waits for the list to end a request for the box. `findBy` resolves on the DOM change, which on a
+ * loaded machine can come before the effect that subscribes the list to the request.
+ */
+const requestEnds = (store: ReturnType<typeof storeFor>) =>
+  waitFor(() => {
+    if (store.get(focusComposerAtom)) throw new Error("the request for the box is still set");
+  });
 const headings = () => screen.getAllByRole("heading").map((heading) => heading.textContent);
 /** The new chat's one line above its box. */
 const GUIDE = "Your first message starts the chat. Everyone on this feature can read it.";
@@ -498,6 +506,7 @@ describe("New chat", () => {
       expect(screen.getByText("Editors and owners start chats")).toBeTruthy();
       // A request for the box has no box to land in: it ends here.
       act(() => store.set(focusComposerAtom, true));
+      await requestEnds(store);
       expect(store.get(focusComposerAtom)).toBe(false);
       expect(store.get(roomViewAtom)).toBe("list");
       act(() => store.set(roomSnapshotAtom, room(idle)));
@@ -609,6 +618,7 @@ describe("a feature with no chat yet", () => {
     expect(screen.getAllByText(/Editors and owners start chats/)).toHaveLength(1);
     // A request for the box has no box to land in: it ends here.
     act(() => store.set(focusComposerAtom, true));
+    await requestEnds(store);
     expect(store.get(focusComposerAtom)).toBe(false);
     expect(store.get(roomViewAtom)).toBe("list");
   });
