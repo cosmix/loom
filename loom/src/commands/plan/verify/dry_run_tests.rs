@@ -207,6 +207,11 @@ fn severity_follows_dependencies() {
         ),
         (DryOutcome::Passed, Some(Note), None),
         (DryOutcome::Failed, Some(Note), Some(Note)),
+        (
+            DryOutcome::UnmetAssertions("x".into()),
+            Some(Note),
+            Some(Note),
+        ),
         (DryOutcome::NotRun("x".into()), Some(Note), Some(Note)),
     ];
     for (outcome, free, dependent) in table {

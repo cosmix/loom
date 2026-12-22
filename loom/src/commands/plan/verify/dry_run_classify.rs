@@ -25,6 +25,10 @@ pub enum DryOutcome {
     /// exists at the base commit. The text is the run's failure lines and the
     /// end of its output, which name them.
     FailedTests(String),
+    /// A test run that exited 0 and printed its summary, but did not meet the
+    /// criterion's assertions, such as a `stdout_contains` naming a test the
+    /// stage adds. The text is the unmet assertions.
+    UnmetAssertions(String),
     /// The runner could not prepare, start or wait for the command, so it
     /// says nothing about the criterion; the text is the runner's error.
     NotRun(String),
@@ -98,9 +102,10 @@ pub fn severity(outcome: &DryOutcome, stage_has_dependencies: bool) -> Option<Dr
         // A filter naming tests the stage itself or an earlier stage adds
         // selects nothing at base by design; the static Rust filter lint and
         // completion's zero-test guard cover a filter that stays empty.
-        DryOutcome::ZeroTests | DryOutcome::Failed | DryOutcome::FailedTests(_) => {
-            Some(DrySeverity::Note)
-        }
+        DryOutcome::ZeroTests
+        | DryOutcome::Failed
+        | DryOutcome::FailedTests(_)
+        | DryOutcome::UnmetAssertions(_) => Some(DrySeverity::Note),
         // A `working_dir` the stage itself creates cannot be prepared at base.
         DryOutcome::NotRun(_) => Some(DrySeverity::Note),
         // An earlier stage may provide the program or script.

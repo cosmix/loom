@@ -13,15 +13,19 @@ const CARGO_FAILURE: &str = "running 2 tests\ntest a::passes ... ok\ntest a::bro
      failures:\n\nfailures:\n    a::broken\n\n\
      test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
 
-/// The note the dry run records for `command` when it yields `output`.
+/// The note the dry run records for `command` when it exits 101 with `output`.
 fn note_for(command: &str, output: (&str, &str)) -> String {
+    let red = result(command, Some(101), output.0, output.1);
+    note_of(command, red, &[])
+}
+
+/// The note the dry run records for `command` when the runner returns `ran` and `failures`.
+fn note_of(command: &str, ran: CriterionResult, failures: &[String]) -> String {
     let text = plan("", &[stage("s", "standard", &[], &[command], "")]);
     let mut report = verify_text(None, Path::new("PLAN.md"), &text);
     let definition = &parse_definition(&text);
     let commands = stage_commands(definition, Default::default(), Path::new("."));
-    let (stdout, stderr) = (output.0.to_string(), output.1.to_string());
-    let mut execute =
-        |c: &DryCommand| Ok((result(&c.command, Some(101), &stdout, &stderr), Vec::new()));
+    let mut execute = |_: &DryCommand| Ok((ran.clone(), failures.to_vec()));
     let execute: &mut DryExecutor<'_> = &mut execute;
     let outcome = outcome_of(execute, &commands[0]);
     record(&mut report, definition, &commands[0], &outcome);
@@ -51,6 +55,24 @@ fn a_failed_test_run_names_its_failing_tests() {
     assert!(
         !tail.contains("error: test failed"),
         "stdout holds the summary: {tail}"
+    );
+}
+
+#[test]
+fn a_passing_test_run_that_misses_an_assertion_names_the_assertion() {
+    let command = "cargo test --lib a::";
+    let stdout = "running 1 test\ntest a::old ... ok\n\n\
+         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    // The acceptance runner turns `success` into the criterion's verdict.
+    let mut ran = result(command, Some(0), stdout, "");
+    ran.success = false;
+    let unmet = ["a::added ... ok", "a::other ... ok"]
+        .map(|name| format!("Command '{command}': stdout missing expected pattern '{name}'"));
+    assert_eq!(
+        note_of(command, ran, &unmet),
+        "dry run: s acceptance 0 `cargo test --lib a::` fails at the base commit though its test \
+         run exits 0: stdout missing expected pattern 'a::added ... ok'; stdout missing expected \
+         pattern 'a::other ... ok' (expected when the stage's work adds what is missing)"
     );
 }
 

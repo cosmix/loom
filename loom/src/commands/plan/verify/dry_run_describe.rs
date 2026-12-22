@@ -36,6 +36,10 @@ pub(super) fn describe(
             "fails at the base commit (expected before the stage's work)".to_string()
         }
         DryOutcome::FailedTests(tail) => failed_tests_text(tail),
+        DryOutcome::UnmetAssertions(unmet) => format!(
+            "fails at the base commit though its test run exits 0: {unmet} (expected when the \
+             stage's work adds what is missing)"
+        ),
         DryOutcome::NotRun(error) => format!("could not run at the base commit: {error}"),
     }
 }

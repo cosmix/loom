@@ -67,7 +67,7 @@ pub struct DryCommand {
 /// or the error that kept the runner from running it.
 pub type DryExecutor<'a> = dyn FnMut(&DryCommand) -> Result<(CriterionResult, Vec<String>)> + 'a;
 
-/// Longest runner error a note quotes.
+/// Longest runner error or list of unmet assertions a note quotes.
 const MAX_ERROR: usize = 300;
 
 /// Run the plan at `path` with the real, confined executor.
@@ -284,6 +284,10 @@ fn outcome_of(execute: &mut DryExecutor<'_>, command: &DryCommand) -> DryOutcome
     let has_summary = has_test_summary(&command.command, &command.dir, &result);
     let outcome = classify_with(&result, &failures, has_summary);
     if outcome == DryOutcome::Failed && has_summary && !result.success {
+        // Exit 0 is no failing test: an assertion on the output was not met.
+        if result.exit_code == Some(0) && !failures.is_empty() {
+            return DryOutcome::UnmetAssertions(unmet_text(&failures, &command.command));
+        }
         return DryOutcome::FailedTests(summary_tail(&command.command, &command.dir, &result));
     }
     // The note says only that the check fails; the progress log says how.
@@ -292,6 +296,16 @@ fn outcome_of(execute: &mut DryExecutor<'_>, command: &DryCommand) -> DryOutcome
         eprintln!("{} failed: {why}", label(command));
     }
     outcome
+}
+
+/// `failures` without the command each one names, which the note already quotes.
+fn unmet_text(failures: &[String], command: &str) -> String {
+    let prefix = format!("Command '{command}': ");
+    let unmet: Vec<&str> = failures
+        .iter()
+        .map(|failure| failure.strip_prefix(&prefix).unwrap_or(failure))
+        .collect();
+    truncate_for_display(&unmet.join("; "), MAX_ERROR)
 }
 
 /// The progress-log prefix naming `command`'s stage, field and index.
