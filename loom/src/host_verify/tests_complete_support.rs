@@ -245,10 +245,10 @@ impl Fixture {
         load_stage(STAGE, &self.work_dir).expect("load stage")
     }
 
-    /// Record the next review round, well formed and without findings: at the
+    /// Record the next review round, well formed and without findings, at the
     /// worktree's change fingerprint as the daemon measures it, so the review
-    /// gate passes, or at another one when `stale`, so the gate finds the
-    /// latest round stale.
+    /// gate passes. When `stale`, the round instead reviewed a change the
+    /// worktree does not make, so the gate finds that file due for review.
     pub(crate) fn record_review(&self, stale: bool) {
         record_review_round(&self.work_dir, stale, 0);
     }
@@ -334,9 +334,8 @@ pub(crate) fn record_review_round(work_dir: &Path, stale: bool, open_findings: u
         stage_worktree_and_target(work_dir, &stage).expect("the stage's worktree and target");
     let mut seen = fingerprint::compute_local(&repo, &target).expect("the fingerprint");
     if stale {
-        seen.value = format!("sha256:{}", "0".repeat(64));
-        seen.base = String::new();
-        seen.behaviour.clear();
+        let dropped = ("dropped.rs".to_string(), Some(b"reviewed".to_vec()));
+        seen = fingerprint::fingerprint_from(&seen.base, &[dropped]);
     }
     let number = next_round(work_dir, STAGE).expect("the next round");
     let findings = (1..=open_findings)

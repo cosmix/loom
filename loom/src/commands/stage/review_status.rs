@@ -1,9 +1,8 @@
 //! `loom stage review status`: a stage's recorded review rounds, its open
-//! findings, and what changed since the latest round (DESIGN D12). The main
-//! agent pastes this output into the next reviewer's brief.
+//! findings, and per-file review coverage (DESIGN D12). The main agent pastes
+//! this output into the next reviewer's brief.
 
 use anyhow::{Context, Result};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::commands::hook::reviewer_model;
@@ -12,8 +11,9 @@ use crate::git::worktree::find_repo_root_from_cwd;
 use crate::models::review::OpenFinding;
 use crate::models::stage::Stage;
 use crate::utils::text::single_line;
+use crate::verify::review::coverage::{self, Coverage, DueReason, Exempt};
 use crate::verify::review::fingerprint::{self, ChangeFingerprint};
-use crate::verify::review::gate::{self, harvest_hint};
+use crate::verify::review::gate::harvest_hint;
 use crate::verify::review::store::{self, ReviewRound};
 
 use super::acceptance_runner::resolve_stage_execution_paths;
@@ -42,8 +42,7 @@ pub fn review_status(stage_id: String) -> Result<()> {
             if let Some(note) = note {
                 println!("Note: {}", single_line(&note));
             }
-            print_freshness(&stage, &work_dir, &rounds, &current);
-            print_base_move_cover(&stage, &work_dir, &rounds, &current);
+            print_coverage(&stage, &work_dir, &rounds, &current);
         }
         Err(error) => println!(
             "Current fingerprint: unavailable ({})",
@@ -160,149 +159,89 @@ fn print_open_findings(open: &[OpenFinding]) {
     }
 }
 
-/// Whether the latest round saw the current changes, and which files differ
-/// from the latest well-formed unscoped round.
-fn print_freshness(
+/// The worktree's current fingerprint, unscoped round status, and per-file
+/// review coverage.
+fn print_coverage(
     stage: &Stage,
     work_dir: &Path,
     rounds: &[ReviewRound],
     current: &ChangeFingerprint,
 ) {
-    for line in freshness_report(stage, work_dir, rounds, current) {
+    for line in coverage_report(stage, work_dir, rounds, current) {
         println!("{line}");
     }
 }
 
-/// A note when the latest well-formed unscoped round matches no fingerprint but
-/// still covers the worktree because only the merge base moved under the
-/// reviewed changes, so the gate accepts it (`gate::round_covers`).
-fn print_base_move_cover(
-    stage: &Stage,
-    work_dir: &Path,
-    rounds: &[ReviewRound],
-    current: &ChangeFingerprint,
-) {
-    let Some(round) = rounds.iter().rev().find(|round| round.counts_for_gate()) else {
-        return;
-    };
-    if round.base != current.base
-        && !gate::covers_review(round, current)
-        && gate::round_covers(stage, work_dir, round, current)
-    {
-        println!(
-            "Round {} still covers the worktree: the merge base moved, and the stage's \
-             changes are the reviewed ones.",
-            round.round
-        );
-    }
-}
-
-/// The lines [`print_freshness`] prints, as data: the current fingerprint,
-/// the true latest round's match/malformed state, and the files changed
-/// since the latest **well-formed unscoped** round — the same baseline the
-/// review gate anchors on (`verify::review::gate::check`'s
-/// `rounds.iter().rev().find(counts_for_gate)` selector), so a malformed or
-/// scoped round never hides a diff the gate would still require a review of.
-fn freshness_report(
+/// The lines [`print_coverage`] prints, as data: the current fingerprint, the
+/// latest consistent unscoped round, each file still due for review with its
+/// reason, any moved-base comparison error, and each covered or exempt file.
+fn coverage_report(
     stage: &Stage,
     work_dir: &Path,
     rounds: &[ReviewRound],
     current: &ChangeFingerprint,
 ) -> Vec<String> {
-    let mut lines = vec![format!("Current fingerprint: {}", current.value)];
-    let latest = rounds.last();
-    match latest {
-        Some(round) => {
-            let matches = if !gate::round_covers(stage, work_dir, round, current) {
-                "no"
-            } else if round.base == current.base && !gate::covers_review(round, current) {
-                "yes (the only change is an accepted replacement of a frozen file)"
-            } else {
-                "yes"
-            };
-            lines.push(format!(
-                "Latest round ({}) matches the current fingerprint: {matches}",
-                round.round
-            ));
-            append_exempt_changes(&mut lines, round, current);
-            if round.malformed.is_some() {
-                lines.push(
-                    "The latest round is malformed; the gate needs a well-formed round at the \
-                     current fingerprint."
-                        .to_string(),
-                );
-            } else if round.is_scoped() {
-                lines.push(
-                    "The latest round is scoped; the gate judges only a round of the whole \
-                     change."
-                        .to_string(),
-                );
-            }
+    let exempt = Exempt::for_stage(stage, work_dir, rounds, current);
+    let mut due = Vec::new();
+    let mut covered = Vec::new();
+    for entry in coverage::file_coverage(rounds, current, &exempt) {
+        let path = single_line(&entry.path);
+        match entry.coverage {
+            Coverage::Due(reason) => due.push(format!("  {path}  {}", due_reason_label(reason))),
+            Coverage::Covered { round } => covered.push(format!("  {path}  round {round}")),
+            Coverage::Prose => covered.push(format!("  {path}  prose")),
+            Coverage::Frozen => covered.push(format!("  {path}  frozen")),
         }
-        None => lines.push("Latest round: none".to_string()),
     }
 
-    lines.push("changed since last round:".to_string());
-    let previous = diff_baseline(rounds, latest, &mut lines);
-    let changed = fingerprint::changed_since(&previous, &current.files);
-    if changed.is_empty() {
-        lines.push("  (none)".to_string());
+    let mut lines = vec![
+        format!("Current fingerprint: {}", current.value),
+        unscoped_round_line(rounds),
+    ];
+    if due.is_empty() {
+        lines.push("Files due for review: none".to_string());
+    } else {
+        lines.push(format!("Files due for review: {}", due.len()));
+        lines.extend(due);
     }
-    for path in changed {
-        lines.push(format!("  {}", single_line(&path)));
+    append_base_move_notes(&mut lines, &exempt, &current.base);
+    if !covered.is_empty() {
+        lines.push("Files covered:".to_string());
+        lines.extend(covered);
     }
     lines
 }
 
-fn append_exempt_changes(
-    lines: &mut Vec<String>,
-    round: &ReviewRound,
-    current: &ChangeFingerprint,
-) {
-    if round.fingerprint != current.value
-        && crate::verify::review::gate::covers_review(round, current)
-    {
-        lines.push("Matches the worktree through prose changes alone:".to_string());
-        for path in fingerprint::changed_since(&round.files, &current.files) {
-            lines.push(format!("  {}", single_line(&path)));
+fn unscoped_round_line(rounds: &[ReviewRound]) -> String {
+    if let Some(round) = coverage::latest_full(rounds) {
+        format!("Unscoped round: round {}", round.round)
+    } else if rounds.iter().any(ReviewRound::is_full) {
+        "Unscoped round: none whose files hash to its fingerprint".to_string()
+    } else {
+        "Unscoped round: none (the gate needs one well-formed round without a scope)".to_string()
+    }
+}
+
+fn due_reason_label(reason: DueReason) -> &'static str {
+    match reason {
+        DueReason::Unreviewed => "changed since the rounds that reviewed it",
+        DueReason::TargetChanged => "also changed on the target branch",
+        DueReason::NoLongerChanged => {
+            "no longer changed by the stage; only an unscoped round covers it"
         }
     }
 }
 
-/// Picks the diff baseline: the latest **well-formed unscoped** round's recorded
-/// files, appending a note to `lines` about which round that is (or that
-/// none is recorded, in which case every current file counts as changed).
-fn diff_baseline(
-    rounds: &[ReviewRound],
-    latest: Option<&ReviewRound>,
-    lines: &mut Vec<String>,
-) -> BTreeMap<String, String> {
-    let baseline = rounds.iter().rev().find(|round| round.counts_for_gate());
-    match baseline {
-        Some(round) => {
-            if let Some(latest_round) = latest {
-                if latest_round.round != round.round {
-                    let kind = if latest_round.is_well_formed() {
-                        "scoped"
-                    } else {
-                        "malformed"
-                    };
-                    lines.push(format!(
-                        "  (round {} is {kind}; measured from round {}, the last unscoped \
-                         well-formed round)",
-                        latest_round.round, round.round
-                    ));
-                }
-            }
-            round.files.clone()
-        }
-        None => {
-            lines.push(
-                "  (no unscoped well-formed round is recorded; every current file counts as \
-                 changed)"
-                    .to_string(),
-            );
-            BTreeMap::new()
+fn append_base_move_notes(lines: &mut Vec<String>, exempt: &Exempt, current_base: &str) {
+    let current_base = single_line(current_base);
+    for (base, outcome) in &exempt.moves {
+        if let Err(error) = outcome {
+            lines.push(format!(
+                "Note: the base commit moved from {} to {current_base} and the bases could not \
+                 be compared: {}",
+                single_line(base),
+                single_line(error)
+            ));
         }
     }
 }
@@ -312,13 +251,13 @@ fn diff_baseline(
 mod tests {
     use super::*;
 
-    fn freshness_report(rounds: &[ReviewRound], current: &ChangeFingerprint) -> Vec<String> {
+    fn coverage_report(rounds: &[ReviewRound], current: &ChangeFingerprint) -> Vec<String> {
         let work_dir = tempfile::TempDir::new().unwrap();
         let stage = Stage {
             id: "s1".to_string(),
             ..Stage::default()
         };
-        super::freshness_report(&stage, work_dir.path(), rounds, current)
+        super::coverage_report(&stage, work_dir.path(), rounds, current)
     }
 
     #[path = "review_status_tests.rs"]

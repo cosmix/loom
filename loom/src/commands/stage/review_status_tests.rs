@@ -1,28 +1,19 @@
-//! `freshness_report`'s baseline selection: the delta it prints must anchor
-//! on the latest well-formed unscoped round, matching the review gate's own
-//! selector (DESIGN D12), even when the true latest round is malformed or
-//! scoped.
+//! `coverage_report`, `scope_label`, and `review_budget_line`: per-file review
+//! coverage and budget reporting for `loom stage review status`.
 
 use super::*;
 
-fn fingerprint(value: &str, files: &[(&str, &str)]) -> ChangeFingerprint {
-    ChangeFingerprint {
-        value: value.to_string(),
-        behaviour: files
-            .iter()
-            .map(|(path, hash)| (path.to_string(), hash.to_string()))
-            .collect(),
-        base: "main".to_string(),
-        files: files
-            .iter()
-            .map(|(path, hash)| (path.to_string(), hash.to_string()))
-            .collect(),
-    }
+fn fingerprint(files: &[(&str, &str)]) -> ChangeFingerprint {
+    let entries: Vec<(String, Option<Vec<u8>>)> = files
+        .iter()
+        .map(|(path, content)| ((*path).to_string(), Some(content.as_bytes().to_vec())))
+        .collect();
+    fingerprint::fingerprint_from("base", &entries)
 }
 
 fn round(number: u32, at: &ChangeFingerprint, malformed: Option<&str>) -> ReviewRound {
     ReviewRound {
-        version: 1,
+        version: store::RECORD_VERSION,
         round: number,
         agent_id: format!("agent-{number}"),
         harvested_at: chrono::Utc::now(),
@@ -40,99 +31,94 @@ fn round(number: u32, at: &ChangeFingerprint, malformed: Option<&str>) -> Review
 }
 
 #[test]
-fn freshness_reports_exempt_paths_using_the_gate_predicate() {
-    let before = crate::verify::review::fingerprint::fingerprint_from(
-        "base",
-        &[
-            ("a.rs".into(), Some(b"fn a() {}\n".to_vec())),
-            ("doc/x.md".into(), Some(b"old".to_vec())),
-        ],
-    );
-    let after = crate::verify::review::fingerprint::fingerprint_from(
-        "base",
-        &[
-            ("a.rs".into(), Some(b"fn a() {}\n".to_vec())),
-            ("doc/x.md".into(), Some(b"new".to_vec())),
-        ],
-    );
-    let report = freshness_report(&[round(1, &before, None)], &after).join("\n");
-    assert!(report.contains("current fingerprint: yes"), "{report}");
-    assert!(report.contains("prose changes alone"), "{report}");
+fn coverage_lists_each_due_file_with_its_reason() {
+    let before = fingerprint(&[("a.rs", "fn a() {}\n")]);
+    let after = fingerprint(&[("a.rs", "// note\nfn a() {}\n")]);
+
+    let report = coverage_report(&[round(1, &before, None)], &after).join("\n");
+
+    assert!(report.contains("Unscoped round: round 1"), "{report}");
+    assert!(report.contains("Files due for review: 1"), "{report}");
     assert!(
-        !report.contains("a.rs") && report.contains("doc/x.md"),
+        report.contains("  a.rs  changed since the rounds that reviewed it"),
         "{report}"
     );
-    let mut changed_base = after;
-    changed_base.base = "other".into();
-    let report = freshness_report(&[round(1, &before, None)], &changed_base).join("\n");
-    assert!(report.contains("current fingerprint: no"), "{report}");
-    assert!(!report.contains("changes alone"), "{report}");
-}
+    assert!(!report.contains("Files covered:"), "{report}");
 
-#[test]
-fn freshness_requires_review_after_source_comment_changes() {
-    let before = crate::verify::review::fingerprint::fingerprint_from(
-        "base",
-        &[("a.rs".into(), Some(b"fn a() {}\n".to_vec()))],
+    let dropped = fingerprint(&[]);
+    let report = coverage_report(&[round(1, &before, None)], &dropped).join("\n");
+    assert!(report.contains("Files due for review: 1"), "{report}");
+    assert!(
+        report.contains("  a.rs  no longer changed by the stage; only an unscoped round covers it"),
+        "{report}"
     );
-    let after = crate::verify::review::fingerprint::fingerprint_from(
-        "base",
-        &[("a.rs".into(), Some(b"// note\nfn a() {}\n".to_vec()))],
-    );
-
-    let report = freshness_report(&[round(1, &before, None)], &after).join("\n");
-
-    assert!(report.contains("current fingerprint: no"), "{report}");
-    assert!(!report.contains("changes alone"), "{report}");
-    assert!(report.contains("a.rs"), "{report}");
 }
 
 #[test]
-fn delta_is_measured_from_the_last_well_formed_round_when_the_latest_round_is_malformed() {
-    let f1 = fingerprint("sha256:f1", &[("a.rs", "h1")]);
-    let f2 = fingerprint("sha256:f2", &[("a.rs", "h1"), ("b.rs", "h2")]);
-    let well_formed = round(1, &f1, None);
-    let malformed = round(2, &f2, Some("no loom-review block"));
+fn coverage_names_the_round_that_covers_each_file() {
+    let first = fingerprint(&[("a.rs", "fn a() {}\n"), ("b.rs", "fn b() { 1 }\n")]);
+    let second = fingerprint(&[("a.rs", "fn a() {}\n"), ("b.rs", "fn b() { 2 }\n")]);
+    let whole = round(1, &first, None);
+    let mut scoped = round(2, &second, None);
+    scoped.scope = Some(vec!["b.rs".to_string()]);
 
-    let report = freshness_report(&[well_formed, malformed], &f2).join("\n");
+    let report = coverage_report(&[whole, scoped], &second).join("\n");
 
-    assert!(report.contains("malformed"), "report: {report}");
-    assert!(report.contains("measured from round 1"), "report: {report}");
-    assert!(report.contains("b.rs"), "report: {report}");
+    assert!(report.contains("Unscoped round: round 1"), "{report}");
+    assert!(report.contains("Files due for review: none"), "{report}");
+    assert!(report.contains("Files covered:"), "{report}");
+    assert!(report.contains("  a.rs  round 1"), "{report}");
+    assert!(report.contains("  b.rs  round 2"), "{report}");
 }
 
 #[test]
-fn delta_covers_every_file_when_no_well_formed_round_is_recorded() {
-    let only = fingerprint("sha256:f1", &[("a.rs", "h1")]);
-    let malformed = round(1, &only, Some("no loom-review block"));
+fn coverage_marks_prose_exempt() {
+    let before = fingerprint(&[("a.rs", "fn a() {}\n"), ("doc/x.md", "old")]);
+    let after = fingerprint(&[("a.rs", "fn a() {}\n"), ("doc/x.md", "new")]);
 
-    let report = freshness_report(&[malformed], &only).join("\n");
+    let report = coverage_report(&[round(1, &before, None)], &after).join("\n");
+
+    assert!(report.contains("Files due for review: none"), "{report}");
+    assert!(report.contains("  a.rs  round 1"), "{report}");
+    assert!(report.contains("  doc/x.md  prose"), "{report}");
+}
+
+#[test]
+fn coverage_needs_an_unscoped_round() {
+    let current = fingerprint(&[("a.rs", "fn a() {}\n"), ("b.rs", "fn b() {}\n")]);
+    let malformed = round(1, &current, Some("no loom-review block"));
+    let mut scoped = round(2, &current, None);
+    scoped.scope = Some(vec!["a.rs".to_string()]);
+
+    let report = coverage_report(&[malformed, scoped], &current).join("\n");
 
     assert!(
-        report.contains("no unscoped well-formed round is recorded"),
-        "report: {report}"
+        report.contains(
+            "Unscoped round: none (the gate needs one well-formed round without a scope)"
+        ),
+        "{report}"
     );
-    assert!(report.contains("a.rs"), "report: {report}");
+    assert!(report.contains("Files due for review: 1"), "{report}");
+    assert!(
+        report.contains("  b.rs  changed since the rounds that reviewed it"),
+        "{report}"
+    );
+    assert!(report.contains("  a.rs  round 2"), "{report}");
+
+    let mut inconsistent = round(1, &current, None);
+    inconsistent.fingerprint = "sha256:wrong".to_string();
+    let report = coverage_report(&[inconsistent], &current).join("\n");
+    assert!(
+        report.contains("Unscoped round: none whose files hash to its fingerprint"),
+        "{report}"
+    );
 }
 
 #[test]
-fn delta_uses_the_latest_round_directly_when_it_is_well_formed() {
-    let f1 = fingerprint("sha256:f1", &[("a.rs", "h1")]);
-    let f2 = fingerprint("sha256:f2", &[("a.rs", "h1"), ("b.rs", "h2")]);
-    let round1 = round(1, &f1, None);
-
-    let report = freshness_report(&[round1], &f2).join("\n");
-
-    assert!(!report.contains("measured from round"), "report: {report}");
-    assert!(report.contains("b.rs"), "report: {report}");
-}
-
-#[test]
-fn a_scoped_round_is_labelled_and_is_not_the_baseline() {
-    let f1 = fingerprint("sha256:f1", &[("a.rs", "h1")]);
-    let f2 = fingerprint("sha256:f2", &[("a.rs", "h1"), ("b.rs", "h2")]);
-    let whole = round(1, &f1, None);
-    let mut scoped = round(2, &f2, None);
+fn a_scoped_round_is_labelled() {
+    let current = fingerprint(&[("a.rs", "fn a() {}\n"), ("b.rs", "fn b() {}\n")]);
+    let whole = round(1, &current, None);
+    let mut scoped = round(2, &current, None);
     scoped.scope = Some(vec!["b.rs".to_string()]);
 
     assert_eq!(scope_label(&whole), None);
@@ -140,10 +126,6 @@ fn a_scoped_round_is_labelled_and_is_not_the_baseline() {
         scope_label(&scoped).as_deref(),
         Some("  scoped to 1 file(s): b.rs")
     );
-    let report = freshness_report(&[whole, scoped.clone()], &f2).join("\n");
-    assert!(report.contains("round 2 is scoped"), "report: {report}");
-    assert!(report.contains("measured from round 1"), "report: {report}");
-    assert!(report.contains("  b.rs"), "report: {report}");
 
     scoped.scope = Some((1..=7).map(|n| format!("{n}.rs")).collect());
     assert_eq!(
@@ -152,10 +134,9 @@ fn a_scoped_round_is_labelled_and_is_not_the_baseline() {
     );
 }
 
-/// A full-change round `number` raising one finding, harvested at `at`.
+/// A round `number` raising one finding on `a.py`, harvested at `at`.
 fn counted_round(number: u32, at: chrono::DateTime<chrono::Utc>) -> ReviewRound {
-    let mut recorded = round(number, &fingerprint("sha256:f", &[("a.py", "h")]), None);
-    recorded.version = store::RECORD_VERSION;
+    let mut recorded = round(number, &fingerprint(&[("a.py", "x = 1\n")]), None);
     recorded.harvested_at = at;
     recorded.findings = vec![store::RecordedFinding {
         id: format!("F-{number}-1"),
@@ -185,7 +166,7 @@ fn budget_line_of(rounds: &[ReviewRound], released_at: chrono::DateTime<chrono::
 }
 
 #[test]
-fn the_budget_line_counts_full_rounds_since_the_release() {
+fn the_budget_line_counts_rounds_per_file_since_the_release() {
     let release = chrono::Utc::now();
     let later = release + chrono::Duration::seconds(5);
     let mut scoped = counted_round(3, later);
@@ -196,8 +177,8 @@ fn the_budget_line_counts_full_rounds_since_the_release() {
 
     assert_eq!(
         line,
-        "Review budget: 1 of 4 full-change review rounds used since the last release \
-         (3 findings open); scoped rounds do not count."
+        "Review budget: 2 of 4 review rounds since the last release reviewed a.py \
+         (3 findings open)."
     );
 }
 
@@ -212,9 +193,90 @@ fn the_budget_line_warns_at_three_counted_rounds() {
     assert!(line.contains("3 of 4"), "{line}");
     assert!(
         line.ends_with(
-            " The next full-change round that leaves a finding open parks the stage \
+            " The next round that brings a file to 4 and leaves a finding open parks the stage \
              for an operator."
         ),
         "{line}"
     );
+}
+
+#[test]
+fn coverage_notes_a_base_move_it_cannot_compare() {
+    let content = Some(b"fn a() {}\n".to_vec());
+    let current = fingerprint::fingerprint_from("other", &[("a.rs".to_string(), content)]);
+    let before = fingerprint(&[("a.rs", "fn a() {}\n")]);
+
+    // The wrapper's stage has no worktree, so the two bases cannot be read.
+    let report = coverage_report(&[round(1, &before, None)], &current).join("\n");
+
+    assert!(
+        report.contains(
+            "Note: the base commit moved from base to other and the bases could not be compared: "
+        ),
+        "{report}"
+    );
+}
+
+#[test]
+fn coverage_labels_a_frozen_file() {
+    use crate::verify::contracts::store::{
+        write_freeze, FreezeRecord, FrozenFile, FREEZE_RECORD_VERSION,
+    };
+    let work_dir = tempfile::TempDir::new().unwrap();
+    let stage = Stage {
+        id: "s1".to_string(),
+        ..Stage::default()
+    };
+    let content = b"fn frozen() {}\n".to_vec();
+    let record = FreezeRecord {
+        version: FREEZE_RECORD_VERSION,
+        stage_id: stage.id.clone(),
+        session_id: "session".to_string(),
+        frozen_at: chrono::Utc::now(),
+        base: "base".to_string(),
+        files: vec![FrozenFile {
+            path: "c.rs".to_string(),
+            sha256: crate::utils::sha256_hex(&content),
+        }],
+        contracts: Vec::new(),
+    };
+    write_freeze(work_dir.path(), &record, &[("c.rs".to_string(), content)]).unwrap();
+    let before = fingerprint(&[("a.rs", "fn a() {}\n")]);
+    let after = fingerprint(&[("a.rs", "fn a() {}\n"), ("c.rs", "fn frozen() {}\n")]);
+
+    let rounds = [round(1, &before, None)];
+    let report = super::super::coverage_report(&stage, work_dir.path(), &rounds, &after);
+
+    assert!(report.contains(&"  c.rs  frozen".to_string()), "{report:?}");
+}
+
+/// Stage `s1` reviewed its own `shared.rs`, then merged a target branch that
+/// changed the same file and kept its own bytes.
+#[test]
+fn coverage_labels_a_file_the_target_branch_also_changed() {
+    use crate::git::target_guard::test_support::{commit_file, git};
+    use crate::verify::contracts::test_support::{contract_worktree, pinned};
+    let temp = tempfile::TempDir::new().unwrap();
+    let project = temp.path().join("repo");
+    let worktree = contract_worktree(&project, "s1");
+    let work_dir = project.join(".loom").join("work");
+    std::fs::create_dir_all(&work_dir).unwrap();
+    let stage = Stage {
+        id: "s1".to_string(),
+        worktree: Some("s1".to_string()),
+        ..Stage::default()
+    };
+    let observe = || fingerprint::compute_local(&pinned(&worktree), "main").unwrap();
+    commit_file(&worktree, "shared.rs", "fn reviewed() {}\n");
+    let rounds = [round(1, &observe(), None)];
+    commit_file(&project, "shared.rs", "fn target() {}\n");
+    git(
+        &worktree,
+        &["merge", "-q", "--no-edit", "-X", "ours", "main"],
+    );
+
+    let report = super::super::coverage_report(&stage, &work_dir, &rounds, &observe());
+
+    let line = "  shared.rs  also changed on the target branch".to_string();
+    assert!(report.contains(&line), "{report:?}");
 }

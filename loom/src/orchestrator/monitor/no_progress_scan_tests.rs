@@ -216,14 +216,17 @@ fn a_fourth_round_that_resolves_everything_emits_nothing() {
 }
 
 #[test]
-fn scoped_rounds_are_not_counted() {
+fn scoped_rounds_count_for_the_file_they_review() {
     let mut fx = Fx::new();
     fx.round(scoped(finding_round(1)));
     fx.round(scoped(finding_round(2)));
     fx.round(finding_round(3));
     fx.round(finding_round(4));
 
-    assert!(fx.scan().events.is_empty());
+    let scan = fx.scan();
+
+    assert_eq!(scan.events, vec![review_cap_event(4, 4)]);
+    assert!(scan.owned_stage_ids.contains(STAGE));
 }
 
 #[test]

@@ -35,10 +35,7 @@ impl ReviewChurnWatch {
         }
 
         let (_, churn) = self.cached.get(&stage.id)?;
-        Some(ReviewChurn {
-            rounds: churn.rounds.clone(),
-            ..*churn
-        })
+        Some(churn.clone())
     }
 
     fn warn_once(&mut self, stage: &Stage, next_round: Option<u32>, error: &anyhow::Error) {

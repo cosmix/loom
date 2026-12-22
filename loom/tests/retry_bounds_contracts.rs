@@ -1,9 +1,9 @@
 //! Frozen contracts for stage retry-bounds: a stage-wide cap of eight failed
 //! completion runs whatever their failure, a check run charged only when its
 //! failure repeats the previous failed run's, one charge per job id across
-//! retried applications, a cap of four counted full-change review rounds that
-//! leave a finding open, six agent-filed disputes per stage, approve releasing
-//! the new counters, and a log excerpt that keeps both ends.
+//! retried applications, a cap of four counted review rounds over one file
+//! that leave a finding open, six agent-filed disputes per stage, approve
+//! releasing the new counters, and a log excerpt that keeps both ends.
 
 #[path = "integration/helpers.rs"]
 #[allow(dead_code)]
@@ -282,23 +282,32 @@ fn the_fourth_counted_round_with_a_finding_open_reaches_the_cap() {
 }
 
 #[test]
-fn scoped_review_rounds_do_not_count() {
+fn scoped_review_rounds_count_for_their_files() {
     let mut rounds: Vec<ReviewRound> = (1..=6)
         .map(|n| round(n, 1, &[], matches!(n, 2 | 4 | 5)))
         .collect();
     let six = churn(&rounds, None);
-    assert_eq!((six.counted, six.rounds.clone()), (3, vec![1, 3, 6]));
-    assert!(!six.exhausted());
+    assert_eq!(
+        (six.counted, six.rounds.clone()),
+        (6, vec![1, 2, 3, 4, 5, 6])
+    );
+    assert!(six.exhausted());
 
     rounds.push(round(7, 1, &[], false));
     let seven = churn(&rounds, None);
-    assert_eq!((seven.counted, seven.rounds.clone()), (4, vec![1, 3, 6, 7]));
+    assert_eq!(
+        (seven.counted, seven.rounds.clone()),
+        (7, vec![1, 2, 3, 4, 5, 6, 7])
+    );
     assert!(seven.exhausted(), "open findings remain after the fourth");
 
     let released = t0() + Duration::seconds(3 * 60 + 30);
     let after = churn(&rounds, Some(released));
-    assert_eq!((after.counted, after.rounds.clone()), (2, vec![6, 7]));
-    assert!(!after.exhausted(), "rounds before the release do not count");
+    assert_eq!((after.counted, after.rounds.clone()), (4, vec![4, 5, 6, 7]));
+    assert!(
+        after.exhausted(),
+        "four rounds since the release still leave findings open"
+    );
 
     let mut malformed = round(8, 0, &[], false);
     malformed.malformed = Some("no loom-review block".to_string());
@@ -306,7 +315,7 @@ fn scoped_review_rounds_do_not_count() {
     let with_malformed = churn(&rounds, None);
     assert_eq!(
         (with_malformed.counted, with_malformed.rounds),
-        (4, vec![1, 3, 6, 7]),
+        (7, vec![1, 2, 3, 4, 5, 6, 7]),
         "a malformed round never counts"
     );
 }

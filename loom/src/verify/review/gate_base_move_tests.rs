@@ -184,7 +184,41 @@ fn a_reviewed_change_dropped_for_the_targets_version_is_stale() {
     );
     let message = stale(&fx);
     assert!(
-        message.contains("changed since: src/shared.rs"),
+        message.contains(
+            "no longer changed by the stage, which only an unscoped round covers: src/shared.rs"
+        ),
+        "{message}"
+    );
+}
+
+/// A leading `:` is pathspec magic to git, so the digest lookup of a dropped
+/// `:x` must list it literally; a miss would read as the reviewed deletion.
+#[test]
+fn a_dropped_deletion_of_a_magic_pathspec_name_is_stale() {
+    let fx = committed(&[]);
+    let commit_magic = |text: &str| {
+        std::fs::write(fx.project.join(":x"), text).unwrap();
+        git(&fx.project, &["--literal-pathspecs", "add", ":x"]);
+        git(&fx.project, &["commit", "-q", "-m", "write :x"]);
+    };
+    commit_magic("base\n");
+    git(&fx.worktree, &["merge", "-q", "main"]);
+    git(&fx.worktree, &["--literal-pathspecs", "rm", "-q", ":x"]);
+    git(&fx.worktree, &["commit", "-q", "-m", "drop :x"]);
+    record(&fx);
+    commit_magic("target\n");
+    git(
+        &fx.worktree,
+        &["merge", "-q", "-s", "ours", "--no-commit", "main"],
+    );
+    git(
+        &fx.worktree,
+        &["--literal-pathspecs", "checkout", "main", "--", ":x"],
+    );
+    git(&fx.worktree, &["commit", "-q", "--no-edit"]);
+    let message = stale(&fx);
+    assert!(
+        message.contains("no longer changed by the stage, which only an unscoped round covers: :x"),
         "{message}"
     );
 }
@@ -306,7 +340,7 @@ fn a_round_whose_files_do_not_hash_to_its_fingerprint_is_stale() {
     forged.files = observe(&fx).files;
     write_round(&fx.work_dir, STAGE, &forged).unwrap();
     let message = stale(&fx);
-    assert!(message.contains("could not be compared"), "{message}");
+    assert!(message.contains("changed since: src/stage.rs"), "{message}");
     assert!(
         message.contains("do not hash to its fingerprint"),
         "{message}"

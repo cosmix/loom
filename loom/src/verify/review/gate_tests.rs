@@ -5,7 +5,9 @@ use crate::models::review::Finding;
 use crate::verify::contracts::store::refreeze_set;
 use crate::verify::contracts::test_support::{contract_worktree, CONTRACT_CONTENT, CONTRACT_FILE};
 use crate::verify::review::churn::{load_review_churn, ReviewChurn};
+use crate::verify::review::coverage::MovedBase;
 use crate::verify::review::fingerprint::ChangeFingerprint;
+use crate::verify::review::frozen_cover::frozen_digests;
 use crate::verify::review::frozen_cover::test_support::freeze;
 use crate::verify::review::report::parse_review;
 use crate::verify::review::store::{
@@ -108,56 +110,38 @@ fn write_round_case(
 }
 
 #[test]
-fn new_deleted_files_base_changes_and_legacy_rounds_need_review() {
-    let before = snapshot("a.rs", Some("fn a() {}\n"));
+fn new_deleted_files_moved_bases_and_baseless_rounds_are_due() {
+    let files = [("a.rs".into(), Some(b"fn a() {}\n".to_vec()))];
+    let before = fingerprint::fingerprint_from("base", &files);
     let seen = round(1, &before, &[], &[]);
+    let exempt = Exempt::default();
     let empty = fingerprint::fingerprint_from("base", &[]);
-    assert!(!covers_review(&round(1, &empty, &[], &[]), &before));
-    assert!(!covers_review(&seen, &snapshot("a.rs", None)));
-    let mut now = snapshot("a.rs", Some("// note\nfn a() {}\n"));
-    now.base = "other".into();
-    assert!(!covers_review(&seen, &now));
-    let mut legacy = seen.clone();
-    legacy.base.clear();
-    assert!(covers_review(&legacy, &before));
-    assert!(!covers_review(
-        &legacy,
-        &snapshot("a.rs", Some("// note\nfn a() {}\n"))
-    ));
+    assert_eq!(
+        due_files(&[round(1, &empty, &[], &[])], &before, &exempt),
+        ["a.rs"]
+    );
+    let deleted = fingerprint::fingerprint_from("base", &[("a.rs".into(), None)]);
+    let rounds = std::slice::from_ref(&seen);
+    assert_eq!(due_files(rounds, &deleted, &exempt), ["a.rs"]);
+    let moved = fingerprint::fingerprint_from("other", &files);
+    assert_eq!(due_files(rounds, &moved, &exempt), ["a.rs"]);
+
+    let mut baseless = seen;
+    baseless.base.clear();
+    assert_eq!(due_files(&[baseless], &before, &exempt), ["a.rs"]);
 }
 
 #[test]
-fn legacy_rounds_deserialize_without_exemption_fields() {
-    let before = snapshot("a.rs", Some("fn a() {}\n"));
+fn baseless_records_deserialize_and_cover_nothing() {
+    let before =
+        fingerprint::fingerprint_from("base", &[("a.rs".into(), Some(b"fn a() {}\n".to_vec()))]);
     let mut json = serde_json::to_value(round(1, &before, &[], &[])).unwrap();
     json.as_object_mut().unwrap().remove("base");
     json.as_object_mut().unwrap().remove("behaviour");
     let legacy: ReviewRound = serde_json::from_value(json).unwrap();
     assert!(legacy.base.is_empty());
     assert!(legacy.behaviour.is_empty());
-    assert!(covers_review(&legacy, &before));
-    assert!(!covers_review(
-        &legacy,
-        &snapshot("a.rs", Some("// note\nfn a() {}\n"))
-    ));
-}
-
-#[test]
-fn missing_behaviour_needs_an_exact_fingerprint_match() {
-    let before = snapshot("a.rs", Some("fn a() {}\n"));
-    let mut seen = round(1, &before, &[], &[]);
-    seen.behaviour.clear();
-    let mut now = before.clone();
-    now.behaviour.clear();
-    assert!(covers_review(&seen, &now));
-    now.value = "different".into();
-    assert!(!covers_review(&seen, &now));
-    assert!(covers_review(&seen, &before));
-    let mut changed = before.clone();
-    changed.value = "different".into();
-    assert!(!covers_review(&seen, &changed));
-    let seen = round(1, &before, &[], &[]);
-    assert!(!covers_review(&seen, &now));
+    assert_eq!(due_files(&[legacy], &before, &Exempt::default()), ["a.rs"]);
 }
 
 fn gate(fx: &Fixture) -> Result<()> {
@@ -180,7 +164,7 @@ fn carried_json(id: &str) -> String {
 }
 
 #[test]
-fn gate_fails_without_review_at_current_fingerprint() {
+fn gate_fails_while_an_edited_file_is_due() {
     let fx = fixture();
     write_round(&fx.work_dir, STAGE, &round(1, &current(&fx), &[], &[])).unwrap();
     gate(&fx).unwrap();
@@ -193,8 +177,65 @@ fn gate_fails_without_review_at_current_fingerprint() {
 
     let error = gate(&fx).unwrap_err().to_string();
     assert!(error.contains("loom stage review status s1"), "{error}");
-    assert!(error.contains("review round 1 saw"), "{error}");
-    assert!(error.contains(CONTRACT_FILE), "{error}");
+    assert!(error.contains("1 file(s) due for review"), "{error}");
+    assert!(
+        error.contains("changed since: tests/x_contract.rs"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_scoped_round_after_an_unscoped_one_passes_the_gate() {
+    let fx = fixture();
+    let source = fx.worktree.join("src/lib.rs");
+    std::fs::write(&source, "pub fn original() {}\n").unwrap();
+    let mut first = round(1, &current(&fx), &["review the source edit"], &[]);
+    first.findings[0].finding.file = "src/lib.rs".into();
+    write_round(&fx.work_dir, STAGE, &first).unwrap();
+
+    std::fs::write(&source, "pub fn corrected() {}\n").unwrap();
+    let edited = current(&fx);
+    assert!(gate(&fx).is_err());
+    let mut follow_up = round(2, &edited, &[], &["F-1-1"]);
+    follow_up.scope = Some(vec!["src/lib.rs".into()]);
+    write_round(&fx.work_dir, STAGE, &follow_up).unwrap();
+    check(&fx.stage, &fx.work_dir, &edited).unwrap();
+}
+
+#[test]
+fn the_due_problem_lists_each_reason_group() {
+    let before = fingerprint::fingerprint_from(
+        "base",
+        &[
+            ("a_dropped.rs".into(), Some(b"dropped".to_vec())),
+            ("b_shared.rs".into(), Some(b"shared".to_vec())),
+            ("c_edited.rs".into(), Some(b"before".to_vec())),
+        ],
+    );
+    let current = fingerprint::fingerprint_from(
+        "other",
+        &[
+            ("b_shared.rs".into(), Some(b"shared".to_vec())),
+            ("c_edited.rs".into(), Some(b"after".to_vec())),
+        ],
+    );
+    let moved = MovedBase {
+        between: BTreeSet::from(["b_shared.rs".into()]),
+        held: BTreeMap::new(),
+    };
+    let exempt = Exempt {
+        moves: BTreeMap::from([("base".into(), Ok(moved))]),
+        ..Exempt::default()
+    };
+
+    assert_eq!(
+        coverage_problems(&[round(1, &before, &[], &[])], &current, &exempt),
+        [
+            "3 file(s) due for review (the base commit moved from base to other): \
+          changed since: c_edited.rs; also changed on the target branch: b_shared.rs; \
+          no longer changed by the stage, which only an unscoped round covers: a_dropped.rs"
+        ]
+    );
 }
 
 #[test]
@@ -202,6 +243,8 @@ fn the_gate_covers_only_the_current_frozen_replacement_on_the_same_base() {
     let fx = fixture();
     freeze(&fx.stage, &fx.work_dir, CONTRACT_FILE, CONTRACT_CONTENT);
     let seen = round(1, &current(&fx), &[], &[]);
+    write_round(&fx.work_dir, STAGE, &seen).unwrap();
+    let rounds = store::load_rounds(&fx.work_dir, STAGE).unwrap();
     let replacement = b"#[test]\nfn replacement() { assert!(true); }\n";
     let file = fx.worktree.join(CONTRACT_FILE);
     std::fs::write(&file, replacement).unwrap();
@@ -212,23 +255,24 @@ fn the_gate_covers_only_the_current_frozen_replacement_on_the_same_base() {
         &[],
     )
     .unwrap();
-    let accepted = current(&fx);
-    let covers = |now: &ChangeFingerprint| round_covers(&fx.stage, &fx.work_dir, &seen, now);
-    assert!(!covers_review(&seen, &accepted));
-    assert!(covers(&accepted));
+    let exempt = Exempt {
+        frozen: frozen_digests(&fx.stage, &fx.work_dir).unwrap(),
+        ..Exempt::default()
+    };
+    let due = |now: &ChangeFingerprint| due_files(&rounds, now, &exempt);
+    assert!(due(&current(&fx)).is_empty());
 
     let moved = fingerprint::fingerprint_from(
         "other",
         &[(CONTRACT_FILE.to_string(), Some(replacement.to_vec()))],
     );
-    let reason = stale_review(&fx.stage, &fx.work_dir, &seen, &moved).unwrap();
-    assert!(reason.contains("the base commit moved"), "{reason}");
+    assert_eq!(due(&moved), [CONTRACT_FILE]);
 
     std::fs::write(&file, "fn arbitrary_edit() {}\n").unwrap();
-    assert!(!covers(&current(&fx)));
+    assert_eq!(due(&current(&fx)), [CONTRACT_FILE]);
     std::fs::write(&file, replacement).unwrap();
     std::fs::write(fx.worktree.join("src/lib.rs"), "pub fn added() {}\n").unwrap();
-    assert!(!covers(&current(&fx)));
+    assert_eq!(due(&current(&fx)), ["src/lib.rs"]);
 }
 
 #[test]

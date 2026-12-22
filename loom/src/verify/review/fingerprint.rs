@@ -5,7 +5,7 @@
 //! `observer`): [`compute`] asks it, and the daemon's own code calls
 //! [`compute_local`] with git pinned to the stage's registered git directory.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{ensure, Context, Result};
@@ -156,21 +156,6 @@ pub fn compute_local(repo: &WorktreeGit, target_branch: &str) -> Result<ChangeFi
         entries.push((path, content));
     }
     Ok(fingerprint_from(&base, &entries))
-}
-
-/// Sorted paths whose content hashes differ, including one-sided paths.
-pub fn changed_since(
-    previous: &BTreeMap<String, String>,
-    current: &BTreeMap<String, String>,
-) -> Vec<String> {
-    previous
-        .keys()
-        .chain(current.keys())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter(|path| previous.get(*path) != current.get(*path))
-        .cloned()
-        .collect()
 }
 
 #[cfg(test)]

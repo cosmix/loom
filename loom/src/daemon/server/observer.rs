@@ -71,10 +71,11 @@ fn observe(work_dir: &Path, stage_id: &str) -> Result<(String, ChangeFingerprint
 
 /// DESIGN D13 and D12 for a stage the gates cover (`gate::covers`), measured
 /// by this daemon: fail unless `reviews/<stage>/integrity.json` accepts every
-/// test-integrity event of the worktree, the latest well-formed review round
-/// saw exactly its current changes, and no finding is open. Any other stage
-/// passes. The daemon runs this before it queues a completion run and again
-/// when it applies the run (`host_verify::gates`).
+/// test-integrity event of the worktree, every changed file is covered by a
+/// review round at its current content, one well-formed unscoped round is
+/// recorded, and no finding is open. Any other stage passes. The daemon runs
+/// this before it queues a completion run and again when it applies the run
+/// (`host_verify::gates`).
 pub(crate) fn check_completion_gates(work_dir: &Path, stage_id: &str) -> Result<()> {
     let stage = load_stage(stage_id, work_dir)?;
     if !gate::covers(&stage) {
