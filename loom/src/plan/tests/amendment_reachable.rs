@@ -10,7 +10,7 @@ use super::amendment::{audit_content, read_plan, setup_env_with_plan, snapshot_c
 const REACHABLE_PLAN: &str = "# PLAN: Reachable Amendment\n\n\
 <!-- loom METADATA -->\n\n\
 ```yaml\n\
-loom:\n  version: 2\n  stages:\n    - id: stage-a\n      name: \"Alpha\"\n      working_dir: \".\"\n      dependencies: []\n      acceptance:\n        - \"cargo test\"\n      contracts:\n        - id: c1\n          file: tests/c1.rs\n          test: c1\n          scenario: s\n          rejects: r\n      reachable:\n        - symbol: \"new_unit\"\n          from: \"main\"\n          description: \"impossible entry\"\n        - symbol: \"other_unit\"\n          from: \"dispatch\"\n          description: \"second entry\"\n```\n\n\
+loom:\n  version: 2\n  stages:\n    - id: stage-a\n      name: \"Alpha\"\n      working_dir: \".\"\n      dependencies: []\n      units:\n        - id: stage-a-work\n          owns: []\n          brief: doc/plans/briefs/reachable-amendment/stage-a.md\n          lane: haiku\n      acceptance:\n        - \"cargo test\"\n      contracts:\n        - id: c1\n          file: tests/c1.rs\n          test: c1\n          scenario: s\n          rejects: r\n      reachable:\n        - symbol: \"new_unit\"\n          from: \"main\"\n          description: \"impossible entry\"\n        - symbol: \"other_unit\"\n          from: \"dispatch\"\n          description: \"second entry\"\n```\n\n\
 <!-- END loom METADATA -->\n";
 
 fn check(symbol: &str, from: &str, description: &str) -> ReachableCheck {

@@ -46,6 +46,7 @@ pub mod subagent_lifecycle;
 pub mod telemetry;
 pub mod testrun;
 pub mod tokens;
+pub mod unit_claims;
 pub mod update_check;
 pub mod user_config;
 pub mod utils;

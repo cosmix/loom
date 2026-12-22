@@ -23,6 +23,11 @@ loom:
       name: s1
       stage_type: standard
       working_dir: "."
+      units:
+        - id: s1-work
+          owns: []
+          brief: doc/plans/briefs/refusal-verdict/s1.md
+          lane: haiku
       harness: ["tests/support/**"]
       contracts:
         - id: rejects-x

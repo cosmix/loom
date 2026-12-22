@@ -192,6 +192,7 @@ fn save_results_are_in_schema() {
                     knowledge: vec![],
                     sandbox: vec![],
                     baseline: vec![],
+                    consumers: vec![],
                 },
                 notes: vec![],
                 metadata: MetadataView::Missing,

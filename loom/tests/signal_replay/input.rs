@@ -58,7 +58,8 @@ pub fn build(root: &Path) -> Result<(PathBuf, Vec<Stage>)> {
     )
     .context("write the plan config")?;
 
-    // The frozen plan must parse as it is; the fixture is never edited to fit.
+    // The frozen plan must parse as it is; the fixture changes only to add keys
+    // the plan schema requires of every plan.
     let parsed = parse_plan(&plan_path).context("the frozen plan no longer parses")?;
     if parsed.id != PLAN_ID {
         bail!("frozen plan id is {}, expected {PLAN_ID}", parsed.id);

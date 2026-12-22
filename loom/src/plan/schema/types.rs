@@ -5,15 +5,16 @@ use std::collections::BTreeMap;
 
 use super::types_v2::{
     deserialize_consumer_deferred, deserialize_reasoning_effort, deserialize_stage_model,
-    ProvisionEntry,
+    ProvisionEntry, RegeneratedPath,
 };
 use crate::models::stage::shared_fields::declares_goal_checks;
 
 /// Shared stage and sandbox types used by the plan schema.
 pub use crate::models::stage::{
     AcceptanceCriterion, CommandConfinement, DeadCodeCheck, FilesystemConfig, Implementer,
-    Implementers, LinuxConfig, NetworkConfig, PermissionMode, RegressionTest, StageSandboxConfig,
-    SuccessCriteria, TruthCheck, WiringCheck, WiringTest,
+    Implementers, Lane, LinuxConfig, NetworkConfig, PermissionMode, RegressionTest, RiskClass,
+    StageSandboxConfig, SuccessCriteria, TruthCheck, UnitFacts, UnitSpec, WaivedPath, WiringCheck,
+    WiringTest,
 };
 pub use crate::plan::schema::types_v2::{ContractSpec, ReachableCheck};
 
@@ -141,6 +142,9 @@ pub struct LoomConfig {
     /// Commands the daemon runs on the host in each stage worktree before a session spawns.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provision: Vec<ProvisionEntry>,
+    /// Generated paths and the command that rewrites each set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regenerated: Vec<RegeneratedPath>,
     pub stages: Vec<StageDefinition>,
 }
 
@@ -317,6 +321,12 @@ pub struct StageDefinition {
     /// record that `loom init` writes does not carry it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependency_why: BTreeMap<String, String>,
+    /// Implementation units assigned to this stage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<UnitSpec>,
+    /// Paths that name changed symbols and need no edit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waive: Vec<WaivedPath>,
 }
 
 impl StageDefinition {

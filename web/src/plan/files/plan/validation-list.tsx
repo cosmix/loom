@@ -2,7 +2,7 @@ import { HazardPanel } from "@/aurora-ui/feedback/HazardPanel";
 import type { ValidationView } from "@/plan/api/schema-files";
 import { Untrusted } from "@/plan/chat/visible-controls";
 
-const BUCKETS = ["structural", "knowledge", "sandbox", "baseline"] as const;
+const BUCKETS = ["structural", "knowledge", "sandbox", "baseline", "consumers"] as const;
 
 export function warningCount(validation: ValidationView): number {
   return BUCKETS.reduce((sum, bucket) => sum + validation.warnings[bucket].length, 0);

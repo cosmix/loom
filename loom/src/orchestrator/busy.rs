@@ -21,6 +21,10 @@ pub const PROVISIONING_CEILING_SECS: i64 = 600;
 pub const CODEX_LANE_PROBE_CEILING_SECS: i64 = 120;
 /// Covers the agy binary lookup and the sandbox qualification probe, as the Codex one does.
 pub const AGY_LANE_PROBE_CEILING_SECS: i64 = 120;
+/// Covers one busy line per provision entry (600 s) or regeneration command (300 s), with slack.
+pub const REGENERATION_CEILING_SECS: i64 = 1_200;
+/// Covers one tree listing and a few batched searches of 15 s.
+pub const UNIT_CLAIMS_CEILING_SECS: i64 = 120;
 /// Any wrapped operation running this long is reported as a stalled loop.
 pub const GLOBAL_BUSY_CEILING_SECS: i64 = 1_800;
 /// How often the helper thread re-stamps the tick; well under `STALL_THRESHOLD_SECS`.
@@ -37,6 +41,8 @@ pub enum BusyOp {
     Provisioning,
     CodexLaneProbe,
     AgyLaneProbe,
+    Regeneration,
+    UnitClaims,
 }
 
 impl BusyOp {
@@ -48,6 +54,8 @@ impl BusyOp {
             BusyOp::Provisioning => "provisioning",
             BusyOp::CodexLaneProbe => "codex-lane-probe",
             BusyOp::AgyLaneProbe => "agy-lane-probe",
+            BusyOp::Regeneration => "regeneration",
+            BusyOp::UnitClaims => "unit-claims",
         }
     }
 
@@ -58,6 +66,8 @@ impl BusyOp {
             BusyOp::Provisioning,
             BusyOp::CodexLaneProbe,
             BusyOp::AgyLaneProbe,
+            BusyOp::Regeneration,
+            BusyOp::UnitClaims,
         ]
         .into_iter()
         .find(|op| op.as_str() == s)
@@ -71,6 +81,8 @@ impl BusyOp {
             BusyOp::Provisioning => PROVISIONING_CEILING_SECS,
             BusyOp::CodexLaneProbe => CODEX_LANE_PROBE_CEILING_SECS,
             BusyOp::AgyLaneProbe => AGY_LANE_PROBE_CEILING_SECS,
+            BusyOp::Regeneration => REGENERATION_CEILING_SECS,
+            BusyOp::UnitClaims => UNIT_CLAIMS_CEILING_SECS,
         }
     }
 
@@ -82,6 +94,8 @@ impl BusyOp {
             BusyOp::Provisioning => format!("provisioning {stage_id}"),
             BusyOp::CodexLaneProbe => "probing the Codex lane".to_string(),
             BusyOp::AgyLaneProbe => "probing the agy lane".to_string(),
+            BusyOp::Regeneration => format!("regenerating files for the merge of {stage_id}"),
+            BusyOp::UnitClaims => format!("checking the unit claims of {stage_id}"),
         }
     }
 }

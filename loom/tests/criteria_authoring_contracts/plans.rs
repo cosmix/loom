@@ -51,15 +51,34 @@ pub fn v1_plan(stages: &str) -> String {
     plan(1, "", stages)
 }
 
+const GREETING_STAGE: &str = r#"    - id: add-greeting
+      name: "add-greeting"
+      stage_type: standard
+      working_dir: "."
+      dependencies: ["knowledge-bootstrap"]
+      units:
+        - id: add-greeting-work
+          owns: []
+          brief: doc/plans/briefs/criteria/add-greeting.md
+          lane: haiku
+      summary: "Stage add-greeting."
+      description: "Stage add-greeting of the fixture plan."
+      acceptance:
+        - "cargo test --test greeting"
+      contracts:
+        - id: greets-by-name
+          file: "tests/greeting.rs"
+          test: "greets_by_name"
+          runner: cargo-test
+          scenario: "a greeting is built for Ada"
+          rejects: "a greeting that ignores the name"
+"#;
+
 /// A version 2 plan: a knowledge bootstrap, the standard stage `add-greeting`
 /// carrying one contract with `standard_extra` appended to its keys, an
 /// integration-verify stage depending on it and a knowledge distillation.
 /// `loom_extra` is spliced in under `loom:` (two-space indented keys).
 pub fn v2_plan(loom_extra: &str, standard_extra: &str) -> String {
-    let contract = "      contracts:\n        - id: greets-by-name\n          \
-                    file: \"tests/greeting.rs\"\n          test: \"greets_by_name\"\n          \
-                    runner: cargo-test\n          scenario: \"a greeting is built for Ada\"\n          \
-                    rejects: \"a greeting that ignores the name\"\n";
     let stages = [
         stage(
             "knowledge-bootstrap",
@@ -68,13 +87,7 @@ pub fn v2_plan(loom_extra: &str, standard_extra: &str) -> String {
             &["loom knowledge check"],
             "",
         ),
-        stage(
-            "add-greeting",
-            "standard",
-            &["knowledge-bootstrap"],
-            &["cargo test --test greeting"],
-            &format!("{contract}{standard_extra}"),
-        ),
+        format!("{GREETING_STAGE}{standard_extra}"),
         stage(
             "integration-verify",
             "integration-verify",

@@ -105,6 +105,11 @@ fn v2_metadata_with_provision(working_dir: &str) -> LoomMetadata {
       stage_type: standard
       working_dir: "."
       dependencies: []
+      units:
+        - id: stage-1-work
+          owns: []
+          brief: doc/plans/briefs/provision/stage-1.md
+          lane: haiku
       acceptance:
         - "cargo test"
       contracts:
@@ -162,10 +167,38 @@ fn repo(files: &[(&str, &str)]) -> TempDir {
     for (path, body) in files {
         write_file(root, path, body);
     }
+    write_file(
+        root,
+        "doc/plans/briefs/environment/add-greeting.md",
+        "Greet a user by name.\n",
+    );
     git(root, &["add", "-A"]);
     git(root, &["commit", "-q", "-m", "seed"]);
     temp
 }
+
+const GREETING_STAGE: &str = r#"    - id: add-greeting
+      name: "Add a greeting"
+      stage_type: standard
+      working_dir: "."
+      dependencies: ["knowledge-bootstrap"]
+      units:
+        - id: add-greeting-work
+          owns: []
+          brief: doc/plans/briefs/environment/add-greeting.md
+          lane: haiku
+      summary: "Greet a user by name."
+      description: "Greet a user by name."
+      contracts:
+        - id: greets-by-name
+          file: "loom/tests/greeting.rs"
+          test: "greets_by_name"
+          runner: cargo-test
+          scenario: "a greeting is built for the user named Ada"
+          rejects: "a greeting that ignores the name and always says hello world"
+      acceptance:
+        - "cargo test --manifest-path loom/Cargo.toml --test greeting"
+"#;
 
 /// The `v2-valid.md` fixture plan, every stage with a summary, `loom_extra`
 /// spliced in under `loom:` and `extra_acceptance` appended to the standard
@@ -192,23 +225,7 @@ loom:
       acceptance:
         - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"
 
-    - id: add-greeting
-      name: "Add a greeting"
-      stage_type: standard
-      working_dir: "."
-      dependencies: ["knowledge-bootstrap"]
-      summary: "Greet a user by name."
-      description: "Greet a user by name."
-      contracts:
-        - id: greets-by-name
-          file: "loom/tests/greeting.rs"
-          test: "greets_by_name"
-          runner: cargo-test
-          scenario: "a greeting is built for the user named Ada"
-          rejects: "a greeting that ignores the name and always says hello world"
-      acceptance:
-        - "cargo test --manifest-path loom/Cargo.toml --test greeting"
-{extra_acceptance}
+{GREETING_STAGE}{extra_acceptance}
     - id: integration-verify
       name: "Integration verification"
       stage_type: integration-verify

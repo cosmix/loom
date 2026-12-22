@@ -220,6 +220,18 @@ fn reset_cancels_a_waiting_job_when_current_already_ended() {
 }
 
 #[test]
+fn reset_forgets_the_unit_claims() {
+    let (temp, _, _) = waiting_fixture();
+    let claims = temp.path().join("unit-claims/alpha");
+    std::fs::create_dir_all(&claims).unwrap();
+    std::fs::write(claims.join("x.json"), "{}").unwrap();
+
+    reset_and_cancel(temp.path(), "alpha", false, true, &NoAgents).unwrap();
+
+    assert!(!claims.exists());
+}
+
+#[test]
 fn reset_preserves_a_genuine_replacement_of_observed_current_and_waiting_jobs() {
     let (temp, _, waiting) = waiting_fixture();
     let runtime = ReplacingJob {

@@ -22,6 +22,17 @@ pub(super) fn push_stage_warnings(
     warn_lane_misuse(stage, resolved_type, warnings);
 }
 
+pub(super) fn push_stage_warnings_in_plan(
+    stage: &StageDefinition,
+    stages: &[StageDefinition],
+    root: &DocsRoot,
+    warnings: &mut Vec<String>,
+) {
+    // Stage single-stage reads the plan's stages here.
+    let _ = stages;
+    push_stage_warnings(stage, root, warnings);
+}
+
 fn warn_workdir_prefix_in_acceptance(stage: &StageDefinition, warnings: &mut Vec<String>) {
     if !stage.working_dir.is_empty() && stage.working_dir != "." {
         for (idx, criterion) in stage.acceptance.iter().enumerate() {
@@ -182,5 +193,34 @@ fn warn_lane_misuse(stage: &StageDefinition, resolved_type: StageType, warnings:
              curation or adversarial verification judgment.",
             stage.id, type_name
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::stage::AcceptanceCriterion;
+    use crate::plan::schema::tests::make_stage;
+
+    #[test]
+    fn the_plan_aware_entry_matches_the_old_one_for_two_stages() {
+        let root = DocsRoot::default();
+        for command in ["cargo test", "pytest", "go test ./..."] {
+            let mut a = make_stage("a", "Stage A");
+            a.dependencies = vec!["b".into()];
+            a.acceptance = vec![AcceptanceCriterion::Simple(command.into())];
+            let stages = [a, make_stage("b", "Stage B")];
+
+            for stage in &stages {
+                let mut expected = Vec::new();
+                push_stage_warnings(stage, &root, &mut expected);
+                let mut actual = Vec::new();
+                push_stage_warnings_in_plan(stage, &stages, &root, &mut actual);
+                assert_eq!(actual, expected, "{} with {command}", stage.id);
+                if stage.id == "a" {
+                    assert!(!actual.is_empty(), "{command}");
+                }
+            }
+        }
     }
 }

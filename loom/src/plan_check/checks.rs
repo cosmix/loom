@@ -37,6 +37,7 @@ pub(super) fn soft_checks(
         knowledge: check_knowledge_recommendations(stages, repo_root),
         sandbox: check_sandbox_recommendations(metadata, repo_root),
         baseline: Vec::new(),
+        consumers: Vec::new(),
     };
     warnings.structural.extend(lint_warns);
     let mut levels = Vec::new();

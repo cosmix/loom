@@ -28,6 +28,11 @@ loom:
       stage_type: standard
       working_dir: "."
       dependencies: ["knowledge-bootstrap"]
+      units:
+        - id: add-greeting-work
+          owns: []
+          brief: doc/plans/briefs/fixture/add-greeting.md
+          lane: haiku
       description: "Greet a user by name."
       contracts:
         - id: greets-by-name

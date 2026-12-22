@@ -139,6 +139,21 @@ describe("TUI formatter ports", () => {
     expect(isContractPhase(stage(overrides))).toBe(expected);
   });
 
+  it("shows the contract phase for a stage session with a live writer", () => {
+    expect(
+      isContractPhase(stage({ status: "executing", session_type: "stage", contract_writer: true })),
+    ).toBe(true);
+    expect(
+      isContractPhase(
+        stage({ status: "executing", session_type: "stage", contract_writer: false }),
+      ),
+    ).toBe(false);
+    expect(isContractPhase(stage({ status: "executing", session_type: "stage" }))).toBe(false);
+    expect(
+      isContractPhase(stage({ status: "blocked", session_type: "stage", contract_writer: true })),
+    ).toBe(false);
+  });
+
   it.each<readonly [StageSummary["session_type"], string | null]>([
     ["contract", "contract writer"],
     ["stage", "stage"],

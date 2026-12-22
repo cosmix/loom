@@ -161,6 +161,7 @@ fn a_plan_answers_its_plan_view() {
             knowledge: Vec::new(),
             sandbox: Vec::new(),
             baseline: Vec::new(),
+            consumers: Vec::new(),
         },
         notes: Vec::new(),
         metadata: MetadataView::Present,

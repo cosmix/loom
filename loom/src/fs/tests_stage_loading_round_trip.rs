@@ -26,8 +26,8 @@ use crate::models::stage::{
     SuccessCriteria, TruthCheck, WiringCheck, WiringTest,
 };
 use crate::plan::schema::{
-    AcceptanceCriterion, CodeReviewConfig, ContractSpec, Implementers, ReachableCheck,
-    StageDefinition, StageSandboxConfig,
+    AcceptanceCriterion, CodeReviewConfig, ContractSpec, Implementers, Lane, ReachableCheck,
+    RiskClass, StageDefinition, StageSandboxConfig, UnitFacts, UnitSpec, WaivedPath,
 };
 use std::collections::BTreeMap;
 
@@ -139,6 +139,32 @@ fn sample_reachable_check() -> ReachableCheck {
     }
 }
 
+fn full_unit() -> UnitSpec {
+    let extended = TruthCheck {
+        timeout_secs: Some(90),
+        ..sample_truth_check("store")
+    };
+    UnitSpec {
+        id: "store".into(),
+        owns: vec!["src/lib.rs".into()],
+        creates: vec!["StoreLoader".into()],
+        changes: vec!["load_store".into()],
+        brief: "doc/plans/briefs/store.md".into(),
+        after: vec!["store-types".into()],
+        lane: Lane::CodexTerra,
+        facts: UnitFacts {
+            settled: false,
+            mechanical: false,
+            risk: RiskClass::CrossModule,
+        },
+        check: vec![
+            AcceptanceCriterion::Simple("cargo test --lib store".into()),
+            AcceptanceCriterion::Extended(extended),
+        ],
+        why: "The store change crosses module boundaries".into(),
+    }
+}
+
 /// Builds a `StageDefinition` with every field set to a non-default value,
 /// so the round trip in [`round_tripped_stage_definition`] exercises all of
 /// them. Nested composite fields come from the small `sample_*` helpers
@@ -181,6 +207,11 @@ fn build_full_stage_definition() -> StageDefinition {
         reachable: vec![sample_reachable_check()],
         consumer_deferred: Some("the consumer is planned for a later plan".to_string()),
         dependency_why: BTreeMap::new(),
+        units: vec![full_unit()],
+        waive: vec![WaivedPath {
+            path: "docs/changelog.md".into(),
+            reason: "Historical references retain the original name".into(),
+        }],
     }
 }
 
@@ -229,6 +260,51 @@ fn v2_fields_survive_stage_file_round_trip() {
     let saved = parse_stage_from_markdown(&content).expect("stage frontmatter should re-parse");
     assert_eq!(saved.plan_version, 2);
     assert_eq!(saved.ratchet_files, ratchet_files);
+}
+
+#[test]
+fn units_and_waive_survive_the_stage_file_round_trip() {
+    let plan = PlanIdentity {
+        id: "plan-v2",
+        version: 2,
+        ratchet_files: &[],
+    };
+    let (definition, content) = saved_stage_file(&plan);
+    let projected = extract_stage_definition(&content).expect("project the stage definition");
+    assert_eq!(projected.units, definition.units);
+    assert_eq!(projected.waive, definition.waive);
+
+    let mut stage = parse_stage_from_markdown(&content).expect("parse the stage record");
+    assert_eq!(stage.unit_record.units, definition.units);
+    assert_eq!(stage.unit_record.waive, definition.waive);
+    assert_eq!(stage.unit_record.contract_session, None);
+
+    stage.unit_record.contract_session = Some("s1".into());
+    let updated = serialize_stage_to_markdown(&stage).expect("serialize the writer session");
+    let reloaded = parse_stage_from_markdown(&updated).expect("reload the writer session");
+    assert_eq!(reloaded.unit_record, stage.unit_record);
+    let updated_projection = extract_stage_definition(&updated).expect("project with a writer");
+    assert_eq!(
+        crate::yaml::to_string(&updated_projection).unwrap(),
+        crate::yaml::to_string(&projected).unwrap()
+    );
+}
+
+#[test]
+fn stage_file_omits_empty_unit_record_fields() {
+    let plan = PlanIdentity {
+        id: "plan-id",
+        version: 1,
+        ratchet_files: &[],
+    };
+    let stage = Stage::from_definition(&StageDefinition::default(), &plan);
+    let content = serialize_stage_to_markdown(&stage).expect("serialize the stage record");
+    for key in ["units:", "waive:", "contract_session:"] {
+        assert!(
+            !content.lines().any(|line| line.starts_with(key)),
+            "{content}"
+        );
+    }
 }
 
 #[test]

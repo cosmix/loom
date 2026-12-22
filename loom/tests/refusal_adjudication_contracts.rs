@@ -18,12 +18,39 @@ use loom::plan::{apply_amendment, AmendmentField, AmendmentPatch, AmendmentReque
 const STAGE_ID: &str = "stage-h";
 
 /// A v2 plan whose standard stage carries one contract and no harness.
-const PLAN_CONTENT: &str = "# PLAN: Harness Amendment Contract\n\n\
-Some prose.\n\n\
-<!-- loom METADATA -->\n\n\
-```yaml\n\
-loom:\n  version: 2\n  stages:\n    - id: stage-h\n      name: \"Harness\"\n      stage_type: standard\n      working_dir: \".\"\n      dependencies: []\n      contracts:\n        - id: rejects-x\n          file: \"tests/x_contract.rs\"\n          test: \"rejects_x\"\n          runner: cargo-test\n          scenario: \"x arrives\"\n          rejects: \"accepting x\"\n      acceptance:\n        - \"cargo test\"\n```\n\n\
-<!-- END loom METADATA -->\n";
+const PLAN_CONTENT: &str = r#"# PLAN: Harness Amendment Contract
+
+Some prose.
+
+<!-- loom METADATA -->
+
+```yaml
+loom:
+  version: 2
+  stages:
+    - id: stage-h
+      name: "Harness"
+      stage_type: standard
+      working_dir: "."
+      dependencies: []
+      units:
+        - id: stage-h-work
+          owns: []
+          brief: doc/plans/briefs/refusal/stage-h.md
+          lane: haiku
+      contracts:
+        - id: rejects-x
+          file: "tests/x_contract.rs"
+          test: "rejects_x"
+          runner: cargo-test
+          scenario: "x arrives"
+          rejects: "accepting x"
+      acceptance:
+        - "cargo test"
+```
+
+<!-- END loom METADATA -->
+"#;
 
 struct Env {
     _tmp: TempDir,

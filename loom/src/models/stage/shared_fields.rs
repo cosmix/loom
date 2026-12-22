@@ -3,6 +3,8 @@ use crate::plan::schema::ReachableCheck;
 
 /// List each field that `Stage` and `StageDefinition` carry under the same name
 /// and type here alone, so both conversion directions copy it.
+/// The inherent methods copy `units` and `waive` through `Stage::unit_record`.
+/// The runtime `contract_session` stays with the stage record.
 macro_rules! copy_shared_stage_fields {
     ($from:expr => $to:expr) => {{
         let (from, to) = (&$from, &mut $to);
@@ -39,6 +41,7 @@ macro_rules! copy_shared_stage_fields {
         to.bug_fix = from.bug_fix;
         to.ultracode = from.ultracode;
         to.subagent_timeout_secs = from.subagent_timeout_secs;
+        to.set_unit_fields(from.unit_fields());
     }};
 }
 

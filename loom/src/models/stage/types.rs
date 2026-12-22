@@ -12,6 +12,7 @@ use super::persisted::deserialize_persisted_reasoning_effort;
 use super::phases::PhaseSpan;
 use super::retry_bounds::RetryBounds;
 use super::sandbox_config::StageSandboxConfig;
+use super::units::UnitRecord;
 use super::verification_status::VerificationStatus;
 use super::{
     DeadCodeCheck, ExecutionMode, RegressionTest, StageOutput, StageStatus, StageType, WiringTest,
@@ -256,4 +257,7 @@ pub struct Stage {
     /// Work phases this stage has been through, oldest first; owned by `phases::record`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<PhaseSpan>,
+    /// Plan units and waived paths, plus the contract writer's session ID set by the daemon.
+    #[serde(flatten)]
+    pub unit_record: UnitRecord,
 }

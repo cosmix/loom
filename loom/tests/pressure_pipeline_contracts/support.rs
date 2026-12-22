@@ -41,6 +41,11 @@ loom:
       stage_type: standard
       working_dir: "."
       dependencies: []
+      units:
+        - id: add-greeting-work
+          owns: []
+          brief: doc/plans/briefs/pressure/add-greeting.md
+          lane: haiku
       description: "Greet a user by name."
       contracts:
         - id: greets-by-name
@@ -181,6 +186,9 @@ pub fn git_repo_with_plan(plan: &str) -> (TempDir, PathBuf, PathBuf) {
     let plan_path = root.join("doc/plans/PLAN-x.md");
     fs::create_dir_all(plan_path.parent().unwrap()).unwrap();
     fs::write(&plan_path, plan).unwrap();
+    let brief = root.join("doc/plans/briefs/pressure/add-greeting.md");
+    fs::create_dir_all(brief.parent().unwrap()).unwrap();
+    fs::write(brief, "Greet a user by name.\n").unwrap();
     (temp, root, plan_path)
 }
 

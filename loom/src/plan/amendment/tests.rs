@@ -2,11 +2,27 @@
 //! exercise the full `apply_amendment` flow live under
 //! `plan::tests::amendment`.
 use super::*;
-use crate::models::stage::Stage;
+use crate::models::stage::{Lane, Stage, UnitSpec};
 use crate::plan::amendment_fields::{
     apply_patch_to_stage_def, current_field_len, parse_amendment_value, sync_stage_from_definition,
 };
 use crate::plan::schema::StageDefinition;
+
+/// A minimal implementation unit for a standard stage fixture, as the schema tests build it.
+fn fixture_unit(stage_id: &str) -> UnitSpec {
+    UnitSpec {
+        id: format!("{stage_id}-work"),
+        owns: Vec::new(),
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: format!("doc/plans/briefs/fixture/{stage_id}.md"),
+        after: Vec::new(),
+        lane: Lane::Haiku,
+        facts: Default::default(),
+        check: Vec::new(),
+        why: String::new(),
+    }
+}
 
 #[test]
 fn audit_row_round_trip_via_markdown() {
@@ -185,6 +201,7 @@ fn harness_parent_dir_component_fails_plan_validation() {
         id: "s".to_string(),
         name: "S".to_string(),
         working_dir: ".".to_string(),
+        units: vec![fixture_unit("s")],
         ..Default::default()
     };
     let patch = AmendmentPatch::Insert {

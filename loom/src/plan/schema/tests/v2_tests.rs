@@ -45,6 +45,7 @@ fn wiring(pattern: &str, literal: bool) -> WiringCheck {
 fn v1_plan_with_contracts_requires_version_2() {
     let mut metadata = create_valid_metadata_v2();
     metadata.loom.version = 1;
+    metadata.loom.stages[0].units.clear();
 
     let errors = errors_of(&metadata);
 
@@ -101,6 +102,7 @@ fn v1_plan_rejects_every_v2_only_field_use() {
     metadata.loom.version = 1;
     metadata.loom.ratchet_files = vec!["loom/maintainability-baseline.txt".to_string()];
     let stage = &mut metadata.loom.stages[0];
+    stage.units.clear();
     stage.harness = vec!["tests/fixtures/**".to_string()];
     stage.reachable = vec![ReachableCheck {
         symbol: "parse_v2".to_string(),
@@ -245,6 +247,7 @@ fn provision(working_dir: &str, command: &str) -> ProvisionEntry {
 fn v1_plan_with_provision_requires_version_2() {
     let mut metadata = create_valid_metadata_v2();
     metadata.loom.version = 1;
+    metadata.loom.stages[0].units.clear();
     metadata.loom.stages[0].contracts.clear();
     metadata.loom.provision = vec![provision("web", "bun install")];
 

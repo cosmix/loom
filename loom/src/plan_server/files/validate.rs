@@ -32,8 +32,12 @@ pub fn is_plan_file(rel: &Path, root: &DocsRoot) -> bool {
 /// checks `loom plan verify` runs. Every message is free of host paths.
 pub fn validate_plan(root: &Path, rel: &Path, text: &str) -> ValidationView {
     let report = verify_text(Some(root), &root.join(rel), text);
+    validation_view(root, text, &report)
+}
+
+pub(super) fn validation_view(root: &Path, text: &str, report: &VerifyReport) -> ValidationView {
     let strip = root_stripper(root);
-    let warnings = warnings(&report, &strip);
+    let warnings = warnings(report, &strip);
     let notes = report.notes.iter().map(|note| strip(note));
     if report.metadata == MetadataPresence::Missing {
         return ValidationView {
@@ -54,7 +58,7 @@ pub fn validate_plan(root: &Path, rel: &Path, text: &str) -> ValidationView {
     let errors = report
         .errors
         .iter()
-        .map(|error| error_item(&report, error, &stage_lines, &strip))
+        .map(|error| error_item(report, error, &stage_lines, &strip))
         .collect();
     ValidationView {
         valid: report.valid,
@@ -115,6 +119,7 @@ fn warnings(report: &VerifyReport, strip: &impl Fn(&str) -> String) -> Validatio
         knowledge: bucket(&report.warnings.knowledge),
         sandbox: bucket(&report.warnings.sandbox),
         baseline: bucket(&report.warnings.baseline),
+        consumers: bucket(&report.warnings.consumers),
     }
 }
 

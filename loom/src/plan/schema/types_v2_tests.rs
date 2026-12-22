@@ -123,3 +123,27 @@ fn consumer_deferred_accepts_300_bytes_and_stores_it_trimmed() {
         crate::yaml::from_str("id: s\nname: S\nworking_dir: .\n").unwrap();
     assert_eq!(omitted.consumer_deferred, None);
 }
+
+#[test]
+fn regenerated_path_rejects_unknown_keys() {
+    let yaml = "paths: [web/dist/**]\ncommand: bun run build\nworking_dir: web\ncmd: extra\n";
+    let error = crate::yaml::from_str::<RegeneratedPath>(yaml)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("cmd"), "{error}");
+}
+
+#[test]
+fn regenerated_path_needs_all_three_keys() {
+    let cases = [
+        ("paths", "command: uv lock\nworking_dir: .\n"),
+        ("command", "paths: [uv.lock]\nworking_dir: .\n"),
+        ("working_dir", "paths: [uv.lock]\ncommand: uv lock\n"),
+    ];
+    for (missing, yaml) in cases {
+        let error = crate::yaml::from_str::<RegeneratedPath>(yaml)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(missing), "missing {missing}: {error}");
+    }
+}

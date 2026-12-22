@@ -16,6 +16,7 @@ mod status;
 mod status_display;
 mod transitions;
 mod types;
+pub mod units;
 mod verdict_completion;
 mod verdict_resume;
 mod verification_status;
@@ -37,6 +38,9 @@ mod adjudication_reason_contract_tests;
 #[cfg(test)]
 mod phases_tests;
 
+#[cfg(test)]
+mod units_tests;
+
 pub use checks::{AcceptanceCriterion, PlanIdentity, TruthCheck, WiringCheck};
 pub use dispute_budgets::DisputeTally;
 pub use implementers::{Implementer, Implementers};
@@ -52,6 +56,7 @@ pub use sandbox_config::{
 };
 pub use status::{StageStatus, StatusBucket};
 pub use types::Stage;
+pub use units::{Lane, RiskClass, UnitFacts, UnitRecord, UnitSpec, WaivedPath};
 
 /// Default timeout before a stage session is considered hung.
 pub const DEFAULT_HUNG_TIMEOUT_SECS: u64 = 300;

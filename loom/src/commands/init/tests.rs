@@ -380,3 +380,57 @@ fn test_remove_work_directory_on_failure_nonexistent_ok() {
 
     assert!(!work_dir.exists());
 }
+
+fn init_v2_with_regenerated(
+    regenerated: Vec<crate::plan::schema::RegeneratedPath>,
+) -> (TempDir, WorkDir) {
+    let mut stage = minimal_stage_definition("knowledge-bootstrap", "Knowledge");
+    stage.stage_type = Some(crate::plan::schema::StageType::Knowledge);
+    let metadata = LoomMetadata {
+        loom: LoomConfig {
+            version: 2,
+            regenerated,
+            stages: vec![stage],
+            ..Default::default()
+        },
+    };
+    let yaml = crate::yaml::to_string(&metadata).unwrap();
+    let content = format!(
+        "# Test Plan\n\n<!-- loom METADATA -->\n```yaml\n{yaml}```\n<!-- END loom METADATA -->\n"
+    );
+    let temp_dir = TempDir::new().unwrap();
+    let plan_path = temp_dir.path().join("test-plan.md");
+    fs::write(&plan_path, content).unwrap();
+    let work_dir = WorkDir::new(temp_dir.path()).unwrap();
+    work_dir.initialize().unwrap();
+    let preflighted = preflight_plan(&plan_path).unwrap();
+    initialize_with_plan(&work_dir, &preflighted, &repo().root, "main").unwrap();
+    (temp_dir, work_dir)
+}
+
+#[test]
+fn init_snapshots_the_regenerated_entries() {
+    let entries = vec![
+        crate::plan::schema::RegeneratedPath {
+            paths: vec!["src/gen/**/*.py".to_string(), "uv.lock".to_string()],
+            command: "uv lock".to_string(),
+            working_dir: ".".to_string(),
+        },
+        crate::plan::schema::RegeneratedPath {
+            paths: vec!["web/dist/**".to_string()],
+            command: "bun run build".to_string(),
+            working_dir: "web".to_string(),
+        },
+    ];
+
+    let (_dir, work_dir) = init_v2_with_regenerated(entries.clone());
+    assert_eq!(
+        crate::plan::regenerated::read_snapshot(work_dir.root()).unwrap(),
+        entries
+    );
+
+    let (_empty_dir, empty_work) = init_v2_with_regenerated(Vec::new());
+    assert!(crate::plan::regenerated::read_snapshot(empty_work.root())
+        .unwrap()
+        .is_empty());
+}

@@ -55,6 +55,11 @@ fn stage_yaml(id: &str, symbol: &str) -> String {
       stage_type: standard
       working_dir: \".\"
       dependencies: []
+      units:
+        - id: {id}-work
+          owns: []
+          brief: doc/plans/briefs/reverification/{id}.md
+          lane: haiku
       contracts:
         - id: {id}-runs
           file: \"tests/{id}.rs\"

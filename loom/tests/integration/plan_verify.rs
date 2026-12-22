@@ -818,8 +818,7 @@ fn test_malformed_yaml_in_metadata_block() {
 
 #[test]
 fn test_json_schema_completeness_and_levels() {
-    // Locks the wire shape so a future refactor that renames a key or changes
-    // a type fails loudly here instead of silently breaking JSON consumers.
+    // Pin the JSON key names and types used by consumers.
     let temp = TempDir::new().unwrap();
     let plan = write_plan(
         temp.path(),
@@ -851,10 +850,11 @@ fn test_json_schema_completeness_and_levels() {
     assert_eq!(val["plan"]["id"], "PLAN-schema");
     assert_eq!(val["plan"]["name"], "Schema Plan");
 
-    // warnings.{structural,knowledge,sandbox} are all arrays (may be empty)
+    // warnings.{structural,knowledge,sandbox,consumers} are all arrays (may be empty)
     assert!(val["warnings"]["structural"].is_array());
     assert!(val["warnings"]["knowledge"].is_array());
     assert!(val["warnings"]["sandbox"].is_array());
+    assert!(val["warnings"]["consumers"].is_array());
 
     // levels is non-empty and the lone stage lands at level 0 with the correct shape
     let levels = val["levels"].as_array().unwrap();

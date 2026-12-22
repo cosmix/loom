@@ -23,6 +23,18 @@ pub struct ProvisionEntry {
     pub command: String,
 }
 
+/// Paths a command regenerates (`loom.regenerated`): no unit writes them by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegeneratedPath {
+    /// Globs from the repository root.
+    pub paths: Vec<String>,
+    /// Shell command that rewrites them.
+    pub command: String,
+    /// Directory to run in, relative to the repository root.
+    pub working_dir: String,
+}
+
 /// A behavioural contract: one named test the stage's contract phase writes
 /// before implementation, and that must fail on a plausible wrong implementation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

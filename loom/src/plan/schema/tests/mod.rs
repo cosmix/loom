@@ -19,6 +19,7 @@ mod stage_type_tests;
 mod subagent_timeout_tests;
 mod ultracode_tests;
 mod ungrantable_resource_tests;
+mod unit_keys_tests;
 mod v2_contract_cwd_tests;
 mod v2_contract_lint_tests;
 mod v2_lint_environment_tests;
@@ -30,7 +31,8 @@ mod validation_suite_tests;
 mod validation_tests;
 
 use super::types::{
-    AcceptanceCriterion, ContractSpec, LoomConfig, LoomMetadata, StageDefinition, StageType,
+    AcceptanceCriterion, ContractSpec, Lane, LoomConfig, LoomMetadata, StageDefinition, StageType,
+    UnitSpec,
 };
 
 /// Create a minimal StageDefinition for tests with only required fields
@@ -66,10 +68,27 @@ pub(crate) fn create_valid_metadata() -> LoomMetadata {
     }
 }
 
-/// A valid `version: 2` plan: one standard stage with one contract.
+/// A minimal implementation unit for a standard stage fixture.
+pub(crate) fn fixture_unit(stage_id: &str) -> UnitSpec {
+    UnitSpec {
+        id: format!("{stage_id}-work"),
+        owns: Vec::new(),
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: format!("doc/plans/briefs/fixture/{stage_id}.md"),
+        after: Vec::new(),
+        lane: Lane::Haiku,
+        facts: Default::default(),
+        check: Vec::new(),
+        why: String::new(),
+    }
+}
+
+/// A valid `version: 2` plan with one standard stage, one contract and one unit.
 pub(crate) fn create_valid_metadata_v2() -> LoomMetadata {
     let mut stage = make_stage("stage-1", "Stage One");
     stage.stage_type = Some(StageType::Standard);
+    stage.units = vec![fixture_unit(&stage.id)];
     stage.acceptance = vec![AcceptanceCriterion::Simple("cargo test".to_string())];
     stage.contracts = vec![ContractSpec {
         id: "parses-v2-plan".to_string(),

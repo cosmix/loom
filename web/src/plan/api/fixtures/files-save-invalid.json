@@ -14,7 +14,8 @@
       "structural": ["Review dependencies"],
       "knowledge": [],
       "sandbox": [],
-      "baseline": []
+      "baseline": [],
+      "consumers": []
     },
     "notes": ["Check the plan"],
     "metadata": "present"
