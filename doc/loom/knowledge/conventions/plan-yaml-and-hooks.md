@@ -184,7 +184,7 @@ A plan acceptance string runs as `sh -c <line>` (`loom/src/verify/criteria/confi
 
 ## A Stage That Owns Files Outside One Package Is Rooted at the Repository Top
 
-A worker-table path that climbs out of `working_dir` (`../loom-hooks/x.sh`) always draws the `loom plan verify` warning "outside the stage's declared files patterns" (`loom/src/plan/schema/structural_checks/worker_table.rs`, `claim_path`), and `--strict` fails on it. A stage whose workers own files in more than one package sets `working_dir: "."`, writes every path in `files:`, `contracts:` and the worker table repo-relative, and runs cargo criteria with `--manifest-path loom/Cargo.toml`.
+For work across packages, set `working_dir: "."`, use repository-relative paths in `files`, `contracts` and unit `owns`, and run Cargo criteria with `--manifest-path loom/Cargo.toml`. Version 2 validates unit ownership against the stage files in `loom/src/plan/schema/validation/v2_units.rs`. Worker table paths do not declare ownership.
 
 ## The Maintainability Ledger Criterion Is the Plain Test
 
@@ -202,4 +202,4 @@ report must not name that type.
 
 ## A Worker Row Above the Floor Lanes States Why
 
-In a worker table, a Tier cell other than `haiku`, `codex terra`, `codex luna` or `agy helium` (or those lanes' model and agent names) ends with `(why: <reason>)`, naming the open decision, cross-module invariant, or concurrency or security risk. `loom plan verify` warns otherwise, so `--strict` fails (`plan/schema/structural_checks/worker_table/tier.rs`). One worker takes one independent piece.
+Version 2 checks the unit’s structured `lane`, `facts` and `why` fields in `loom/src/plan/schema/validation/v2_units_warn.rs`. A Markdown Tier cell cannot supply the rationale. For an above-floor lane other than Codex Astra, a blank `why` triggers a warning. State the open decision, cross-module invariant, concurrency risk or security risk behind the choice.
