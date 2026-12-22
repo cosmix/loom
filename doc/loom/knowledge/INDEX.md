@@ -40,7 +40,7 @@
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 357 |
-| [global-statistics](architecture/global-statistics.md) | Statistics view: reader, routes, wire fixture | 63 |
+| [global-statistics](architecture/global-statistics.md) | Statistics view: reader, routes, wire fixture | 67 |
 | [hook-system](architecture/hook-system.md) |  | 394 |
 | [host-git-routing](architecture/host-git-routing.md) | Which git directory each host git call is pinned to | 30 |
 | [kept-pass-reuse](architecture/kept-pass-reuse.md) | Gate results record and self-starting gate | 57 |
@@ -243,7 +243,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 327 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 337 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 298 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |

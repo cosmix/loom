@@ -13,6 +13,7 @@ import {
   gateTotals,
   hitText,
   parallelText,
+  planConcurrency,
 } from "./plan-math";
 
 /// Token kinds in mix-bar order, each with the theme token Settings' statistics already use.
@@ -36,6 +37,7 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 export function PlanKpis({ record }: { record: PlanStats }) {
   const models = record.models.length;
   const gates = gateTotals(record);
+  const agents = planConcurrency(record);
   return (
     <div className="po-kpis" role="group" aria-label="Totals">
       <Kpi
@@ -47,6 +49,16 @@ export function PlanKpis({ record }: { record: PlanStats }) {
         label="Stage execution"
         value={formatSpan(record.execution_secs)}
         sub={parallelText(record) ?? EMPTY}
+      />
+      <Kpi
+        label="Peak agents"
+        value={agents ? String(agents.peak) : EMPTY}
+        sub={agents ? "working at once" : "no agent history"}
+      />
+      <Kpi
+        label="Average agents"
+        value={agents?.meanWhileWorking?.toFixed(1) ?? EMPTY}
+        sub={agents ? "during active intervals" : "no agent history"}
       />
       <Kpi
         label="Gate time"

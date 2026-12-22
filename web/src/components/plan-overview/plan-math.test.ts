@@ -14,11 +14,22 @@ import {
   hitText,
   modelsByFresh,
   parallelText,
+  planConcurrency,
   stageCounts,
   stageGateText,
 } from "./plan-math";
 import { sampleRecord } from "./sample-record";
 import { summaryText } from "./summary-text";
+
+it("distinguishes idle buckets from absent or incomplete agent history", () => {
+  const working = { start: 0, bucket_secs: 30, main: [0], subagent: [0], codex: [0], agy: [0] };
+  expect(planConcurrency({ ...sampleRecord, working })).toEqual({
+    peak: 0,
+    meanWhileWorking: null,
+  });
+  expect(planConcurrency({ ...sampleRecord, working: { ...working, main: [] } })).toBeNull();
+  expect(planConcurrency({ ...sampleRecord, working: undefined })).toBeNull();
+});
 
 const noTokens = { input: 0, cache_write: 0, cache_read: 0, output: 0 };
 

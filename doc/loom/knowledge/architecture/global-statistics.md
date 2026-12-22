@@ -61,3 +61,7 @@ The Model and effort table (`model-effort.tsx`) draws one row per model, effort 
 The zod schema gives `working` and `skipped.working` defaults (`null`, 0), the only two optional fields on the wire, because the frozen `statistics.contract.test.ts` builds plans by hand without them. The server always writes both and the Rust contract test round-trips the fixture, so a server that drops either still fails a test.
 
 `lib/statistics/concurrency.ts` adds the cells of the selected plans per kind and reports steps, peak, mean while working and time at each level. Step edges are built from local calendar days and wall-clock times, never by adding fixed seconds, so a daily column is one local day across a daylight-saving change. Only plans with a series count; the section states the coverage.
+
+## Concurrent agent totals
+
+The web completion sheet and copied summary use the archived working series for the whole plan. Peak agents is the largest sum of main sessions, subagents, Codex and Agy workers in one interval. Average agents excludes idle intervals. Missing history gives a dash on the sheet. The existing Statistics chart shows Peak and Usual while working at five-minute resolution, so estimates can differ.

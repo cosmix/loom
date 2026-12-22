@@ -325,3 +325,13 @@
 **Why:** `planSockets()` matched any `loom-plan-` entry in the tmux directory, including the lock file tmux writes while its server starts, and `killSockets` swallowed the error. The wait meant to confirm the chat had ended checked a control shown in every chat state.
 **Prevention:** count only socket entries, and wait until the tmux server answers before killing it. Confirm a kill by the state the user sees (the chat reads Ended), never by a control that shows in every state.
 **Fix:** `planSockets` and `socketAnswers` in `web/scripts/plan-journeys-kit.mjs`; `concludeFixtureChat` in `web/scripts/hosted/journey-roles.mjs`.
+
+## Repeating concurrency figures on Statistics
+
+**What happened** I found the existing Peak and Usual while working figures through Loom knowledge and the Statistics source, then repeated them in a proposed totals row. The user caught the duplication during the commit.
+
+**Why** I treated a request for concurrency statistics as a request for a second placement despite evidence that the existing chart met it.
+
+**Prevention** Before adding functionality, query loom knowledge context and loom map, trace the data through the rendered screen and its tests, and compare existing behavior with the requested outcome. Explain what is already covered. Add only the missing behavior unless the user asks for another placement.
+
+**Fix** The user confirmed that the figures belong on the completion sheet and the existing Statistics screen should stay unchanged.

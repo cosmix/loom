@@ -3,6 +3,24 @@ import { cacheHitPercent, compactTokens, fresh } from "@/lib/tokens";
 
 export const EMPTY = "—";
 
+/// Archived buckets have equal durations. Match Statistics by excluding idle buckets from the mean.
+export function planConcurrency({ working }: PlanStats) {
+  if (!working) return null;
+  const { main, subagent, codex, agy } = working;
+  const n = main.length;
+  if (!n || subagent.length !== n || codex.length !== n || agy.length !== n) return null;
+  let peak = 0;
+  let sum = 0;
+  let active = 0;
+  for (let i = 0; i < n; i++) {
+    const total = main[i] + subagent[i] + codex[i] + agy[i];
+    peak = Math.max(peak, total);
+    sum += total;
+    if (total > 0) active++;
+  }
+  return { peak, meanWhileWorking: active ? sum / active : null };
+}
+
 /// "6h 35m", "45m", "30s": the duration forms of the overview, whole units, no padding.
 export function formatSpan(secs: number): string {
   const whole = Math.max(0, Math.floor(secs));

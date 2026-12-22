@@ -29,15 +29,36 @@ describe("PlanOverviewDialog", () => {
     expect(within(dialog).queryByRole("button", { name: /close/i })).toBeNull();
   });
 
-  it("shows the six totals", () => {
+  it("shows the totals without inventing agent counts for older plans", () => {
     const totals = within(open()).getByRole("group", { name: "Totals" });
     const text = totals.textContent ?? "";
     for (const part of ["1h 00m", "1h 30m", "1.50× parallel", "5.3k", "92.4%", "61.3k"]) {
       expect(text).toContain(part);
     }
+    expect(text).toContain("Peak agents—no agent history");
+    expect(text).toContain("Average agents—no agent history");
     expect(text).toContain("56.0k cache reads");
     expect(text).toContain("across 2 models");
     expect(text).toContain("Gate time10m3 runs, 1 failed");
+  });
+
+  it("sums all agent kinds in each interval and excludes idle time from the mean", () => {
+    const working = {
+      start: 0,
+      bucket_secs: 30,
+      main: [1, 0, 2],
+      subagent: [3, 0, 0],
+      codex: [1, 0, 0],
+      agy: [2, 0, 0],
+    };
+    const record = { ...sampleRecord, working };
+    render(<PlanOverviewDialog record={record} />);
+    const totals = screen.getByRole("group", { name: "Totals" });
+    expect(totals.textContent).toContain("Peak agents7working at once");
+    expect(totals.textContent).toContain("Average agents4.5during active intervals");
+    expect(summaryText(record)).toContain(
+      "peak of 7 concurrent agents, 4.5 agents on average while active",
+    );
   });
 
   it("counts model rows, singular for one", () => {

@@ -107,11 +107,11 @@
   outline-offset: -2px;
 }
 
-/* Six totals in one ruled box. The 1px gaps show the box's border colour as the rules, so the
+/* Eight totals in one ruled box. The 1px gaps show the box's border colour as the rules, so the
  * folded layouts need no per-cell border bookkeeping. */
 .po-kpis {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -259,19 +259,9 @@
   border-color: color-mix(in oklch, var(--tone-blocked) 55%, transparent);
 }
 
-/* Six tiles share the row the five once did, so the fold moved from 720px to 860px (720 x 6/5)
- * to keep each tile as wide as it was at the old fold. */
-@container plan-overview (max-width: 860px) {
-  .po-kpi {
-    grid-column: span 2;
-  }
-}
-@container plan-overview (max-width: 460px) {
+@container plan-overview (max-width: 640px) {
   .po-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .po-kpi {
-    grid-column: span 1;
   }
   .po-kpi-value {
     font-size: 22px;
