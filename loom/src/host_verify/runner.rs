@@ -21,32 +21,29 @@ pub use super::signals::recover_after_restart;
 use super::signals::{kill_groups, retire};
 pub(crate) use super::spawn::is_session_variable;
 use super::spawn::{reaped_outcome, spawn_child};
-use super::{store, test_jobs, JobKind, JobRecord, JobState};
+use super::{slot_wait, store, test_jobs, JobKind, JobRecord, JobState};
 use crate::models::stage::Stage;
 use crate::process::OwnedProcess;
 
-/// Jobs the daemon runs at once.
-const DEFAULT_SLOTS: usize = 2;
 /// The detail of a job the graceful shutdown cancelled. Unlike a superseding
 /// cancel, no successor job exists, so a freeze job carrying it is recorded as refused.
 pub(crate) const DAEMON_STOPPED: &str = "daemon stopped";
 /// `child.log` past this size ends the job.
 const CHILD_LOG_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
 /// What the runner spawns: `<program> <args_prefix..> <stage> --job <id>`.
 pub struct RunnerConfig {
     pub program: PathBuf,
     pub args_prefix: Vec<String>,
-    pub slots: usize,
 }
 
 impl RunnerConfig {
-    /// The running loom binary's `stage verify-host`, two jobs at once.
+    /// The running loom binary's `stage verify-host`.
     pub fn daemon_default() -> Result<Self> {
         let program = std::env::current_exe().context("cannot locate the loom binary")?;
         Ok(Self {
             program: installed_binary(program),
             args_prefix: vec!["stage".to_string(), "verify-host".to_string()],
-            slots: DEFAULT_SLOTS,
         })
     }
 }
@@ -54,7 +51,7 @@ impl RunnerConfig {
 /// A job whose child this runner holds.
 struct RunningJob {
     stage_id: String,
-    test: bool,
+    kind: JobKind,
     process: OwnedProcess,
     log: File,
     started: Instant,
@@ -87,8 +84,8 @@ impl HostJobRunner {
     }
 
     /// End cancelled, overdue and oversized jobs, reap exited children, fail
-    /// `Running` records no runner holds, then start queued jobs while a slot
-    /// is free. Returns exactly the records of
+    /// `Running` records no runner holds, then start queued jobs. Returns
+    /// exactly the records of
     /// the jobs this call ended or reaped. A failure on one job is logged and
     /// retried on the next tick; it never stops the others.
     pub fn tick(&mut self) -> Result<Vec<JobRecord>> {
@@ -125,7 +122,7 @@ impl HostJobRunner {
     pub fn holds_stage(&self, stage_id: &str) -> bool {
         self.running
             .values()
-            .any(|job| !job.test && job.stage_id == stage_id)
+            .any(|job| job.kind != JobKind::Test && job.stage_id == stage_id)
     }
 
     /// The graceful stop: cancel every running record with `daemon stopped`,
@@ -151,7 +148,7 @@ impl HostJobRunner {
         let stage_id = job.stage_id.clone();
         // The deadline and output cap come first: a corrupt record must not
         // keep a runaway child alive.
-        if let Some(detail) = overrun(job) {
+        if let Some(detail) = overrun(&self.work_dir, job_id, job) {
             retire(&self.work_dir, &stage_id, job_id, &mut job.process);
             return self.settle(&stage_id, job_id, JobState::Failed, Some(detail));
         }
@@ -197,13 +194,10 @@ impl HostJobRunner {
         })
     }
 
-    /// Step 3: promote waiting jobs, then start queued jobs while a slot is free.
+    /// Step 3: promote waiting jobs, then start every queued job.
     fn start_queued(&mut self) -> Result<Vec<JobRecord>> {
         let mut ended = Vec::new();
         for record in queued_records(&self.work_dir)? {
-            if self.running.len() >= self.config.slots {
-                break;
-            }
             match self.start(&record) {
                 Ok(failed) => ended.extend(failed),
                 Err(error) => warn_job(&record.id, "could not start a host job", &error),
@@ -240,7 +234,7 @@ impl HostJobRunner {
             };
         let mut job = RunningJob {
             stage_id: stage_id.to_string(),
-            test: record.kind == JobKind::Test,
+            kind: record.kind,
             process,
             log,
             started: Instant::now(),
@@ -368,9 +362,20 @@ pub(super) fn budget_for_job(record: &JobRecord, work_dir: &Path) -> Result<(Dur
 }
 
 /// Why a running job must end now, if it must.
-fn overrun(job: &RunningJob) -> Option<String> {
-    if job.started.elapsed() > job.deadline {
-        return Some(format!("deadline of {} s passed", job.deadline.as_secs()));
+fn overrun(work_dir: &Path, job_id: &str, job: &RunningJob) -> Option<String> {
+    let elapsed = job.started.elapsed();
+    if elapsed > job.deadline {
+        let waited = match slot_wait::load_slot_wait(work_dir, job.kind, &job.stage_id, job_id) {
+            Ok(Some(wait)) => wait.total(Utc::now()),
+            Ok(None) => Duration::ZERO,
+            Err(error) => {
+                warn_job(job_id, "could not read a host job's slot wait", &error);
+                Duration::ZERO
+            }
+        };
+        if elapsed > job.deadline.saturating_add(waited) {
+            return Some(format!("deadline of {} s passed", job.deadline.as_secs()));
+        }
     }
     let logged = job.log.metadata().map_or(0, |metadata| metadata.len());
     (logged > CHILD_LOG_MAX_BYTES).then(|| "child output exceeded 4 MiB".to_string())

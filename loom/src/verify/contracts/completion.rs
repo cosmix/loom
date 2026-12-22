@@ -13,7 +13,7 @@ use std::path::Path;
 use super::collection::rust::{chain_problems, run_dir_problems};
 use super::drift::{drift_lines, expecting};
 use super::failed_builds::FailedBuilds;
-use super::run_dir::resolve_run;
+use super::run_dir::{resolve_run, ContractRun};
 use super::store::{self, FreezeRecord};
 use super::{normalize, resolve_adapter};
 use crate::fs::safe_read::read_bounded;
@@ -26,8 +26,13 @@ use judgement::judge;
 #[path = "failure_output.rs"]
 mod failure_output;
 use failure_output::failure_excerpt;
+#[path = "completion_hold.rs"]
+mod hold;
+use hold::Holds;
+pub(crate) use hold::{ContractIdentity, HoldRule, HoldingCheck};
 #[path = "completion_report.rs"]
 mod report;
+pub(crate) use report::contract_label;
 pub use report::{
     guidance, is_contract_label, output_span, without_output, ContractCheck, ContractVerdict,
     OUTPUT_LABEL,
@@ -81,6 +86,25 @@ pub fn run(
     findings_with(stage, work_dir, place, &runner, overrides)
 }
 
+/// [`run`] without a trial's replacements, executing only the contracts for
+/// which `hold` finds no recorded pass. The drift check reads every frozen
+/// file whatever is held.
+pub(crate) fn run_holding(
+    stage: &Stage,
+    work_dir: &Path,
+    acceptance_dir: &Path,
+    worktree_root: &Path,
+    cache: Option<CachePolicy>,
+    hold: HoldRule<'_>,
+) -> Result<HoldingCheck> {
+    let runner = CriteriaProbe {
+        stage,
+        config: probe_config(stage, work_dir, worktree_root, cache, false)?,
+    };
+    let place = (acceptance_dir, worktree_root);
+    findings_holding(stage, work_dir, place, &runner, &[], hold)
+}
+
 fn probe_config(
     stage: &Stage,
     work_dir: &Path,
@@ -106,20 +130,34 @@ fn probe_config(
 }
 
 /// [`run`] with `runner`; `place` is the acceptance directory and the
-/// worktree root.
+/// worktree root. Nothing holds: every contract runs.
 fn findings_with(
+    stage: &Stage,
+    work_dir: &Path,
+    place: (&Path, &Path),
+    runner: &dyn ProbeRunner,
+    overrides: &[TrialFile],
+) -> Result<ContractCheck> {
+    let nothing = |_: &str, _: &str, _: &ContractIdentity| None;
+    Ok(findings_holding(stage, work_dir, place, runner, overrides, &nothing)?.check)
+}
+
+/// [`findings_with`], running only the contracts `hold` does not hold.
+fn findings_holding(
     stage: &Stage,
     work_dir: &Path,
     (acceptance_dir, worktree_root): (&Path, &Path),
     runner: &dyn ProbeRunner,
     overrides: &[TrialFile],
-) -> Result<ContractCheck> {
+    hold: HoldRule<'_>,
+) -> Result<HoldingCheck> {
     let Some(record) = store::load_freeze(work_dir, &stage.id)? else {
         bail!(
             "the contracts of stage '{}' were never frozen: the contract phase did not finish",
             stage.id
         );
     };
+    let mut holds = Holds::new(&record, hold)?;
     let record = expecting(record, overrides);
     let drift = drift_lines(&record, acceptance_dir, worktree_root)?;
     let place = Place {
@@ -134,15 +172,16 @@ fn findings_with(
         // fill what the plan left open.
         let effective = store::effective_contract(&record, contract);
         let recorded = store::recorded_cwd(&record, contract);
-        contracts.push(run_contract(
+        contracts.extend(run_contract(
             &effective,
             recorded,
             &place,
             runner,
             &mut rejected,
+            &mut holds,
         )?);
     }
-    Ok(ContractCheck { drift, contracts })
+    Ok(holds.into_check(ContractCheck { drift, contracts }))
 }
 
 #[cfg(test)]
@@ -164,25 +203,24 @@ struct Place<'a> {
     worktree_root: &'a Path,
 }
 
-/// Run `contract`, the effective spec (`store::effective_contract`: the
-/// recorded test and adapter fill what the plan left open), from its run
-/// directory (its plan `cwd`, else the one
-/// `recorded` for its file by the freeze, else resolved as the freeze
-/// resolves it) and say why it does not pass, if it does not, with the
-/// environment marker its failing output printed. A contract that cannot be resolved is a failure of its own, so
-/// the check still runs and reports every other contract. A Rust contract's
-/// collection (its module chain and run directory) is checked whether or not
-/// the run is cached, since a cached pass would otherwise hide a redirect.
-/// A contract whose build an earlier contract of `rejected` already had the
-/// compiler reject is not run: it fails naming that contract, and so records
-/// nothing in the certified cache.
+/// Resolve where and how `contract` runs: `contract` is the effective spec
+/// (`store::effective_contract`: the recorded test and adapter fill what the
+/// plan left open), and its run directory is its plan `cwd`, else the one
+/// `recorded` for its file by the freeze, else as the freeze resolves it. Then
+/// let a recorded pass stand for it (`None`: `holds` keeps the summary) or run
+/// it. A contract that cannot be resolved is a failure of its own, so the
+/// check still runs and reports every other contract. A Rust contract's
+/// collection (its module chain and run directory) is checked whether the
+/// contract is held, cached or run, since an earlier pass would otherwise hide
+/// a redirect.
 fn run_contract(
     contract: &ContractSpec,
     recorded: Option<&str>,
     place: &Place<'_>,
     runner: &dyn ProbeRunner,
     rejected: &mut FailedBuilds<()>,
-) -> Result<ContractVerdict> {
+    holds: &mut Holds<'_>,
+) -> Result<Option<ContractVerdict>> {
     let adapter = resolve_adapter(contract, place.acceptance_dir);
     let resolved = match resolve_run(
         contract,
@@ -194,10 +232,28 @@ fn run_contract(
         Ok(resolved) => resolved,
         Err(error) => {
             let failure = format!("contract '{}' cannot be run: {error:#}", contract.id);
-            return Ok(verdict(&contract.id, vec![failure], None, None));
+            return Ok(Some(verdict(&contract.id, vec![failure], None, None)));
         }
     };
-    let mut failures = collection_problems(contract, place, &resolved.cwd)?;
+    let failures = collection_problems(contract, place, &resolved.cwd)?;
+    if holds.hold(contract, &resolved, runner, failures.is_empty())? {
+        return Ok(None);
+    }
+    execute(contract, (adapter, &resolved), failures, runner, rejected).map(Some)
+}
+
+/// Run `contract` as `resolved` and say why it does not pass, if it does not,
+/// after the `failures` found without running it, with the environment marker
+/// its failing output printed. A contract whose build an earlier contract of
+/// `rejected` already had the compiler reject is not run: it fails naming that
+/// contract, and so records nothing in the certified cache.
+fn execute(
+    contract: &ContractSpec,
+    (adapter, resolved): (Option<&'static dyn TestRunnerAdapter>, &ContractRun),
+    mut failures: Vec<String>,
+    runner: &dyn ProbeRunner,
+    rejected: &mut FailedBuilds<()>,
+) -> Result<ContractVerdict> {
     let build = resolved.build_key();
     if let Some((first, ())) = build.as_ref().and_then(|build| rejected.get(build)) {
         failures.push(format!(

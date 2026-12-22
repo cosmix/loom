@@ -60,7 +60,7 @@ fn the_child_runs_from_the_project_root_with_no_session_variables() {
         state.display(),
         root.display()
     );
-    let mut runner = HostJobRunner::new(linked.clone(), shell(&script, 1));
+    let mut runner = HostJobRunner::new(linked.clone(), shell(&script));
     queue(&linked, STAGE, Utc::now());
 
     let ended = tick_until(&mut runner, &linked, STAGE, |r| r.state.is_terminal());

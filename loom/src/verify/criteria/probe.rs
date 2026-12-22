@@ -5,7 +5,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use super::{run_acceptance_with_config, CriteriaConfig};
+use super::{held_contract_and_execution_digests, run_acceptance_with_config, CriteriaConfig};
 use crate::models::stage::{AcceptanceCriterion, Stage};
 use crate::verify::environment::refused_bind_note;
 
@@ -67,6 +67,16 @@ pub(in crate::verify) struct CachedRun {
 /// Runs a command with `package_dir` as its cwd.
 pub(in crate::verify) trait ProbeRunner {
     fn run(&self, command: &str, package_dir: &Path) -> Result<ProbeRun>;
+
+    /// The contract and execution digests the runner would give `command` run
+    /// from `package_dir`, without running it. `None` when it cannot say.
+    fn identity(
+        &self,
+        _command: &str,
+        _package_dir: &Path,
+    ) -> Option<(Option<String>, Option<String>)> {
+        None
+    }
 }
 
 /// The acceptance-criteria runner, cache included. A command starting in a
@@ -76,12 +86,19 @@ pub(in crate::verify) struct CriteriaProbe<'a> {
     pub(in crate::verify) config: CriteriaConfig,
 }
 
-impl ProbeRunner for CriteriaProbe<'_> {
-    fn run(&self, command: &str, package_dir: &Path) -> Result<ProbeRun> {
-        let probe = Stage {
+impl CriteriaProbe<'_> {
+    /// The stage with `command` as its one criterion.
+    fn probe_stage(&self, command: &str) -> Stage {
+        Stage {
             acceptance: vec![AcceptanceCriterion::Simple(command.to_string())],
             ..self.stage.clone()
-        };
+        }
+    }
+}
+
+impl ProbeRunner for CriteriaProbe<'_> {
+    fn run(&self, command: &str, package_dir: &Path) -> Result<ProbeRun> {
+        let probe = self.probe_stage(command);
         let result = run_acceptance_with_config(&probe, Some(package_dir), &self.config)?;
         let run = result
             .results()
@@ -98,6 +115,17 @@ impl ProbeRunner for CriteriaProbe<'_> {
             }),
             loopback_refused: run.loopback_refused,
         })
+    }
+
+    /// As a gate criterion's result is keyed: the contract digest does not
+    /// depend on the pass cache accepting the command.
+    fn identity(
+        &self,
+        command: &str,
+        package_dir: &Path,
+    ) -> Option<(Option<String>, Option<String>)> {
+        let probe = self.probe_stage(command);
+        held_contract_and_execution_digests(&probe, Some(package_dir), &self.config).pop()
     }
 }
 

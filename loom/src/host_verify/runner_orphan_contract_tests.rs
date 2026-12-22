@@ -17,7 +17,7 @@ fn a_running_job_no_runner_holds_fails_on_the_next_tick() {
     record.pid = None;
     save_current(&work, &record).unwrap();
 
-    let mut runner = HostJobRunner::new(work.clone(), shell(PASS, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(PASS));
     let settled = runner.tick().unwrap();
     let ticked = settled
         .iter()

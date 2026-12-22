@@ -5,6 +5,7 @@ use tempfile::TempDir;
 
 use super::super::foreground::CommandProgress;
 use super::*;
+use crate::host_verify::slot_wait::{save_slot_wait, SlotWait};
 use crate::host_verify::{new_job_id, store, JobKind, JobState};
 use crate::verify::criteria::CachePolicy;
 
@@ -153,7 +154,7 @@ fn silence_is_held_while_a_native_worker_is_active() {
 }
 
 /// Save stage-1's current job in `state`, started `started_secs_ago`.
-fn save_job(work_dir: &Path, state: JobState, started_secs_ago: i64) {
+fn save_job(work_dir: &Path, state: JobState, started_secs_ago: i64) -> JobRecord {
     let started = Utc::now() - ChronoDuration::seconds(started_secs_ago);
     let record = JobRecord {
         id: new_job_id(),
@@ -176,6 +177,7 @@ fn save_job(work_dir: &Path, state: JobState, started_secs_ago: i64) {
         at_base: false,
     };
     store::save_current(work_dir, &record).unwrap();
+    record
 }
 
 #[test]
@@ -258,4 +260,46 @@ fn a_job_relayed_by_another_session_holds_nothing() {
         ..stage()
     };
     assert!(!host_job_holds_escalation(temp.path(), &unowned, now));
+}
+
+#[test]
+fn a_job_waiting_for_a_check_slot_holds_past_its_deadline() {
+    let temp = TempDir::new().unwrap();
+    let deadline = i64::try_from(job_deadline_secs(&stage())).unwrap();
+    let record = save_job(temp.path(), JobState::Running, deadline + 30);
+    let now = Utc::now();
+    assert!(!host_job_holds_escalation(temp.path(), &stage(), now));
+
+    let waiting = SlotWait {
+        waited_ms: 20_000,
+        waiting_since: Some(now - ChronoDuration::seconds(20)),
+    };
+    save_slot_wait(
+        temp.path(),
+        record.kind,
+        &record.stage_id,
+        &record.id,
+        &waiting,
+    )
+    .unwrap();
+    assert!(host_job_holds_escalation(temp.path(), &stage(), now));
+
+    let finished_wait = SlotWait {
+        waited_ms: 60_000,
+        waiting_since: None,
+    };
+    save_slot_wait(
+        temp.path(),
+        record.kind,
+        &record.stage_id,
+        &record.id,
+        &finished_wait,
+    )
+    .unwrap();
+    assert!(host_job_holds_escalation(temp.path(), &stage(), now));
+    assert!(!host_job_holds_escalation(
+        temp.path(),
+        &stage(),
+        now + ChronoDuration::seconds(40),
+    ));
 }

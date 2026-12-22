@@ -1,6 +1,7 @@
 //! What a session call prints (`wait` drives it): the `Host job: <state>
 //! (<kind>, <short head>)` first line, a refusal, and a followed job's outcome.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use chrono::Utc;
 
 use super::digest;
 use super::excerpt::REPORT_EXCERPT_BUDGET_BYTES;
+use super::results;
 use super::run_fingerprint::failing_fingerprint;
 use super::store::{job_dir, job_ids, load_job_record, read_progress, unfinished_logs};
 use super::wait::{PendingSince, WaitOutcome, WaitSite};
@@ -193,7 +195,8 @@ fn finished_text(
     let dir = job_dir(site.work_dir, site.stage_id, &record.id)?;
     let mut text = format!("{}\n", site_heading(site, word, head));
     write_failures(&mut text, site, &dir, &outcomes);
-    write_marks(&mut text, &outcomes);
+    let unproven = unproven_labels(site, &record.id);
+    write_marks(&mut text, &outcomes, &unproven);
     let error = result.and_then(|result| result.error.as_deref());
     if let Some(error) = error {
         let _ = writeln!(text, "{}", terminal_safe(error));
@@ -302,15 +305,43 @@ fn run_limit(
     }
 }
 
-/// One line per outcome: `<mark> <label>`, ` (kept)` after a kept pass.
-fn write_marks(text: &mut String, outcomes: &[CriterionOutcome]) {
+/// The labels whose run facts mark a narrowed rerun on an unproven parser.
+fn unproven_labels(site: &WaitSite<'_>, job_id: &str) -> BTreeSet<String> {
+    match results::load_run_facts(site.work_dir, site.stage_id, job_id) {
+        Ok(Some(facts)) => facts
+            .criteria
+            .into_iter()
+            .filter(|fact| fact.unproven)
+            .map(|fact| fact.label)
+            .collect(),
+        Ok(None) => BTreeSet::new(),
+        Err(error) => {
+            tracing::warn!(
+                stage = %site.stage_id,
+                job = %job_id,
+                error = %format!("{error:#}"),
+                "cannot read gate run facts"
+            );
+            BTreeSet::new()
+        }
+    }
+}
+
+/// One line per outcome: `<mark> <label>`, ` (kept)` after a kept pass, and
+/// ` (rerun by name, unproven parser)` after a narrowed rerun on an unproven parser.
+fn write_marks(text: &mut String, outcomes: &[CriterionOutcome], unproven: &BTreeSet<String>) {
     for outcome in outcomes {
         let mark = if outcome.passed { '✓' } else { '✗' };
         let kept = match outcome.origin {
             Some(RunOrigin::Kept) => " (kept)",
             _ => "",
         };
-        let _ = writeln!(text, "{mark} {}{kept}", outcome.label);
+        let suffix = if unproven.contains(&outcome.label) {
+            " (rerun by name, unproven parser)"
+        } else {
+            ""
+        };
+        let _ = writeln!(text, "{mark} {}{kept}{suffix}", outcome.label);
     }
 }
 
@@ -351,3 +382,5 @@ fn write_unfinished(text: &mut String, logs: &[PathBuf], state: &str) {
 
 #[cfg(test)]
 mod causes_contract_tests;
+#[cfg(test)]
+mod marks_tests;

@@ -141,6 +141,9 @@ pub(super) fn base_config(
         cache_dir: None,
         stage_cache,
         live_output: Some(progress.live_output(base_label)),
+        // Criteria at a base run one at a time; `acceptance_config` opts in to
+        // concurrent criteria for the stage's own run, not for the base.
+        concurrent_criteria: false,
         ..config
     })
 }

@@ -78,6 +78,14 @@ pub(crate) enum RunClass {
     Answered,
 }
 
+impl RunClass {
+    /// Whether a run of this class may report a recorded pass instead of
+    /// running the check.
+    pub(crate) fn may_hold(self) -> bool {
+        matches!(self, Self::Continued | Self::Answered)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum CheckPlan {
     Hold(CheckResult),
@@ -163,7 +171,7 @@ pub(crate) fn plan_checks(
     class: RunClass,
     keys: &[CheckKey],
 ) -> Vec<CheckPlan> {
-    if !matches!(class, RunClass::Continued | RunClass::Answered) {
+    if !class.may_hold() {
         return vec![CheckPlan::Run; keys.len()];
     }
 

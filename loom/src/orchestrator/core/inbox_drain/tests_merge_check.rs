@@ -60,7 +60,6 @@ fn heartbeat_runner(work_dir: &Path, heartbeat: &Path) -> HostJobRunner {
     let config = RunnerConfig {
         program: PathBuf::from("/bin/sh"),
         args_prefix: vec!["-c".into(), script, "sh".into()],
-        slots: 1,
     };
     HostJobRunner::new(work_dir.to_path_buf(), config)
 }

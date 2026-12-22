@@ -162,7 +162,6 @@ fn orchestrator(fx: &Fixture, deadline: Option<Duration>) -> Orchestrator {
     let runner_config = RunnerConfig {
         program: PathBuf::from(helpers::loom_bin_path()),
         args_prefix: vec!["stage".to_string(), "verify-host".to_string()],
-        slots: 1,
     };
     let runner = HostJobRunner::new(fx.work_dir.clone(), runner_config);
     let runner = match deadline {

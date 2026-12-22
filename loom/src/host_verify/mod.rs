@@ -65,6 +65,10 @@ mod child_cache_tests;
 #[cfg(test)]
 mod child_results_tests;
 #[cfg(test)]
+mod concurrency_contract_tests;
+#[cfg(test)]
+mod contract_hold_contract_tests;
+#[cfg(test)]
 mod history_contract_tests;
 #[cfg(test)]
 mod rerun_rules_tests;

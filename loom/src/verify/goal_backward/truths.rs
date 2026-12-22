@@ -7,6 +7,7 @@ use super::result::{GapType, VerificationGap};
 use crate::plan::schema::{CommandConfinement, TruthCheck};
 use crate::stage_cache::StageCache;
 use crate::verify::criteria::assertions::{evaluate, AssertionSpec};
+use crate::verify::criteria::slots;
 use crate::verify::criteria::{run_spec_in_optional_stage, CommandSpec, DEFAULT_CHECK_TIMEOUT};
 
 /// Verify enhanced truth checks with extended success criteria
@@ -14,7 +15,8 @@ use crate::verify::criteria::{run_spec_in_optional_stage, CommandSpec, DEFAULT_C
 /// `tree` is the stage worktree root the commands may use in full (`None`: the
 /// working directory is the tree). `confinement` is the stage's resolved level
 /// for plan-authored commands; a confined run also uses `cache`, the stage's
-/// build caches.
+/// build caches. In a host job, a check marked `exclusive` holds every check
+/// slot while its command runs.
 pub fn verify_truth_checks(
     truth_checks: &[TruthCheck],
     working_dir: &Path,
@@ -27,8 +29,13 @@ pub fn verify_truth_checks(
         let spec = CommandSpec::shell(check.command.as_str());
         let timeout = check.timeout(DEFAULT_CHECK_TIMEOUT);
         let working_dir = Some(working_dir);
-        let result =
-            run_spec_in_optional_stage(&spec, tree, working_dir, timeout, confinement, cache)?;
+        let run =
+            || run_spec_in_optional_stage(&spec, tree, working_dir, timeout, confinement, cache);
+        let result = if check.exclusive {
+            slots::exclusive(run)?
+        } else {
+            run()?
+        };
         let assertions = AssertionSpec {
             expected_exit: check.exit_code.unwrap_or(0),
             stdout_contains: &check.stdout_contains,
@@ -53,7 +60,24 @@ pub fn verify_truth_checks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::verify::criteria::slots::{JobPool, Pool, SlotMode};
     use std::env;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// A check of `command` that asks for nothing beyond exit 0.
+    fn plain_check(command: &str) -> TruthCheck {
+        TruthCheck {
+            command: command.to_string(),
+            stdout_contains: vec![],
+            stdout_not_contains: vec![],
+            stderr_empty: None,
+            exit_code: None,
+            timeout_secs: None,
+            description: None,
+            exclusive: false,
+        }
+    }
 
     #[test]
     fn test_verify_truth_checks_exit_code_success() {
@@ -61,14 +85,9 @@ mod tests {
             return;
         }
         let checks = vec![TruthCheck {
-            command: "echo 'test' && exit 0".to_string(),
-            stdout_contains: vec![],
-            stdout_not_contains: vec![],
-            stderr_empty: None,
             exit_code: Some(0),
-            timeout_secs: None,
             description: Some("Test exit code 0".to_string()),
-            exclusive: false,
+            ..plain_check("echo 'test' && exit 0")
         }];
 
         let working_dir = env::temp_dir();
@@ -89,14 +108,9 @@ mod tests {
             return;
         }
         let checks = vec![TruthCheck {
-            command: "exit 1".to_string(),
-            stdout_contains: vec![],
-            stdout_not_contains: vec![],
-            stderr_empty: None,
             exit_code: Some(0),
-            timeout_secs: None,
             description: Some("Test exit code failure".to_string()),
-            exclusive: false,
+            ..plain_check("exit 1")
         }];
 
         let working_dir = env::temp_dir();
@@ -149,14 +163,9 @@ mod tests {
             return;
         }
         let checks = vec![TruthCheck {
-            command: "echo 'Hello'".to_string(),
             stdout_contains: vec!["World".to_string()],
-            stdout_not_contains: vec![],
-            stderr_empty: None,
-            exit_code: None,
-            timeout_secs: None,
             description: Some("Test stdout missing pattern".to_string()),
-            exclusive: false,
+            ..plain_check("echo 'Hello'")
         }];
 
         let working_dir = env::temp_dir();
@@ -266,14 +275,9 @@ mod tests {
             return;
         }
         let checks = vec![TruthCheck {
-            command: "echo 'error' >&2".to_string(),
-            stdout_contains: vec![],
-            stdout_not_contains: vec![],
             stderr_empty: Some(true),
-            exit_code: None,
-            timeout_secs: None,
             description: Some("Test stderr not empty".to_string()),
-            exclusive: false,
+            ..plain_check("echo 'error' >&2")
         }];
 
         let working_dir = env::temp_dir();
@@ -320,14 +324,8 @@ mod tests {
     #[test]
     fn a_truth_check_times_out_after_its_own_timeout_secs() {
         let checks = vec![TruthCheck {
-            command: "sleep 2".to_string(),
-            stdout_contains: vec![],
-            stdout_not_contains: vec![],
-            stderr_empty: None,
-            exit_code: None,
             timeout_secs: Some(1),
-            description: None,
-            exclusive: false,
+            ..plain_check("sleep 2")
         }];
 
         let working_dir = env::temp_dir();
@@ -343,6 +341,56 @@ mod tests {
             gaps.iter().any(|gap| gap.description.contains("timed out")),
             "a 2 s command must miss a 1 s timeout: {gaps:?}"
         );
+    }
+
+    /// A check that reports `up-<name>` and ends once `go-<name>` exists.
+    fn check_until_released(name: &str, exclusive: bool) -> TruthCheck {
+        let command = format!(
+            "touch up-{name}; n=0; while [ ! -e go-{name} ]; do n=$((n+1)); \
+             [ $n -le 300 ] || exit 1; sleep 0.05; done"
+        );
+        TruthCheck {
+            exclusive,
+            ..plain_check(&command)
+        }
+    }
+
+    /// Whether `other` finds a free slot while the check `name` runs in `dir`;
+    /// ends the check.
+    fn slot_free_beside(name: &str, dir: &Path, other: &Pool) -> bool {
+        let start = Instant::now();
+        while !dir.join(format!("up-{name}")).exists() {
+            assert!(start.elapsed() < Duration::from_secs(15), "it never ran");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let free = other.try_one().unwrap().is_some();
+        std::fs::write(dir.join(format!("go-{name}")), "").unwrap();
+        free
+    }
+
+    #[test]
+    fn an_exclusive_truth_check_holds_every_slot() {
+        let root = tempfile::TempDir::new().unwrap();
+        let checkout = tempfile::TempDir::new().unwrap();
+        let dir = checkout.path();
+        let pool = || Pool::new(root.path(), Arc::new(|| 4)).unwrap();
+        let other = pool();
+        let _job = slots::enter_job_pool(JobPool {
+            pool: pool(),
+            mode: SlotMode::One,
+            on_wait: Arc::new(|_| {}),
+        });
+        for (name, exclusive) in [("alone", true), ("beside", false)] {
+            let checks = [check_until_released(name, exclusive)];
+            let (free, gaps) = std::thread::scope(|scope| {
+                let poll = scope.spawn(|| slot_free_beside(name, dir, &other));
+                let inherit = CommandConfinement::Inherit;
+                let gaps = verify_truth_checks(&checks, dir, None, inherit, None);
+                (poll.join().unwrap(), gaps.unwrap())
+            });
+            assert!(gaps.is_empty(), "{gaps:?}");
+            assert_eq!(free, !exclusive, "a slot free beside check '{name}'");
+        }
     }
 
     // Tests for truncate moved to verify/utils.rs

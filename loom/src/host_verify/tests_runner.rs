@@ -1,6 +1,7 @@
 //! The host-job runner with `/bin/sh` standing in for `verify-host`: results,
-//! failures, slots, deadline, cancellation, criterion groups, the child's
-//! environment, and recovery after a restart.
+//! failures, queued jobs starting together, the deadline and its slot-wait
+//! extension, cancellation, criterion groups, the child's environment, and
+//! recovery after a restart.
 
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use chrono::{DateTime, Utc};
 use tempfile::TempDir;
 
 use super::runner::{fail_queued, HostJobRunner, RunnerConfig};
+use super::slot_wait::{save_slot_wait, SlotWait};
 use super::store::{load_current, save_current, start_guarded_group};
 use super::submit::{cancel, submit, Submission, SubmitRequest};
 use super::tests_runner_group::require_guardians;
@@ -41,11 +43,10 @@ pub(super) fn state_root() -> (TempDir, PathBuf) {
     (dir, work)
 }
 
-pub(super) fn shell(script: &str, slots: usize) -> RunnerConfig {
+pub(super) fn shell(script: &str) -> RunnerConfig {
     RunnerConfig {
         program: PathBuf::from("/bin/sh"),
         args_prefix: vec!["-c".into(), script.into(), "sh".into()],
-        slots,
     }
 }
 
@@ -150,7 +151,7 @@ pub(super) fn guarded_criterion(work: &Path, record: &JobRecord) -> (GroupAnchor
 #[test]
 fn a_child_that_writes_a_passing_result_turns_passed() {
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell(PASS, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(PASS));
     let job = queue(&work, STAGE, Utc::now());
 
     let ended = tick_until(&mut runner, &work, STAGE, |r| r.state.is_terminal());
@@ -164,7 +165,7 @@ fn a_child_that_writes_a_passing_result_turns_passed() {
 fn a_child_that_exits_without_a_result_fails_with_its_log_tail() {
     let (_dir, work) = state_root();
     let script = r#"i=0; while [ $i -lt 200 ]; do echo "line $i"; i=$((i+1)); done; exit 1"#;
-    let mut runner = HostJobRunner::new(work.clone(), shell(script, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(script));
     queue(&work, STAGE, Utc::now());
 
     let ended = tick_until(&mut runner, &work, STAGE, |r| r.state.is_terminal());
@@ -182,7 +183,7 @@ fn a_child_that_exits_without_a_result_fails_with_its_log_tail() {
 #[test]
 fn a_job_whose_stage_cannot_be_loaded_fails_without_starting() {
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell(PASS, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(PASS));
     queue(&work, "no-such-stage", Utc::now());
 
     let ended = runner.tick().unwrap();
@@ -200,40 +201,47 @@ fn a_job_whose_stage_cannot_be_loaded_fails_without_starting() {
 }
 
 #[test]
-fn one_slot_runs_queued_jobs_one_after_the_other() {
+fn every_queued_job_starts_on_one_tick() {
     let (_dir, work) = state_root();
     write_stage(&work, "stage-b");
-    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 0.3", 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 0.3"));
     queue(&work, STAGE, Utc::now() - chrono::Duration::seconds(1));
     queue(&work, "stage-b", Utc::now());
 
-    let start = Instant::now();
-    let (first, second) = loop {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "the jobs never ended"
-        );
-        runner.tick().unwrap();
-        let a = load_current(&work, STAGE).unwrap().unwrap();
-        let b = load_current(&work, "stage-b").unwrap().unwrap();
-        assert!(
-            !(a.state == JobState::Running && b.state == JobState::Running),
-            "two jobs ran in one slot"
-        );
-        if a.state.is_terminal() && b.state.is_terminal() {
-            break (a, b);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
+    runner.tick().unwrap();
+    let a = load_current(&work, STAGE).unwrap().unwrap();
+    let b = load_current(&work, "stage-b").unwrap().unwrap();
+    assert_eq!(a.state, JobState::Running, "{a:?}");
+    assert_eq!(b.state, JobState::Running, "{b:?}");
 
-    assert!(second.started_at.unwrap() >= first.finished_at.unwrap());
+    tick_until(&mut runner, &work, STAGE, |r| r.state.is_terminal());
+    tick_until(&mut runner, &work, "stage-b", |r| r.state.is_terminal());
+}
+
+#[test]
+fn a_slot_wait_extends_the_deadline() {
+    let (_dir, work) = state_root();
+    let script = format!("sleep 2; {PASS}");
+    let mut runner = HostJobRunner::new(work.clone(), shell(&script))
+        .with_deadline_override(Duration::from_secs(1));
+    let job = queue(&work, STAGE, Utc::now());
+    tick_until(&mut runner, &work, STAGE, running);
+    let wait = SlotWait {
+        waited_ms: 0,
+        waiting_since: Some(Utc::now()),
+    };
+    save_slot_wait(&work, JobKind::Check, STAGE, &job.id, &wait).unwrap();
+
+    let ended = tick_until(&mut runner, &work, STAGE, |r| r.state.is_terminal());
+
+    assert_eq!(ended.state, JobState::Passed, "{ended:?}");
 }
 
 #[test]
 fn a_job_past_its_deadline_fails_and_its_child_and_criteria_die() {
     require_guardians!("a_job_past_its_deadline_fails_and_its_child_and_criteria_die");
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 600", 1))
+    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 600"))
         .with_deadline_override(Duration::from_secs(1));
     let job = queue(&work, STAGE, Utc::now());
     let started = tick_until(&mut runner, &work, STAGE, running);
@@ -262,7 +270,7 @@ fn a_job_past_its_deadline_fails_and_its_child_and_criteria_die() {
 fn cancelling_a_running_job_kills_its_child_and_criteria() {
     require_guardians!("cancelling_a_running_job_kills_its_child_and_criteria");
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 600", 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 600"));
     let job = queue(&work, STAGE, Utc::now());
     let started = tick_until(&mut runner, &work, STAGE, running);
     let (_anchor, mut criterion) = guarded_criterion(&work, &job);
@@ -287,7 +295,7 @@ fn cancelling_a_running_job_kills_its_child_and_criteria() {
 fn a_record_cancelled_while_its_child_runs_stays_cancelled_after_the_reap() {
     let (_dir, work) = state_root();
     let script = format!("sleep 0.2; {PASS}");
-    let mut runner = HostJobRunner::new(work.clone(), shell(&script, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(&script));
     let job = queue(&work, STAGE, Utc::now());
     tick_until(&mut runner, &work, STAGE, running);
 
@@ -312,7 +320,7 @@ fn a_failed_start_pass_still_returns_the_records_already_settled() {
     }
     require_guardians!("a_failed_start_pass_still_returns_the_records_already_settled");
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 30", 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell("sleep 30"));
     let job = queue(&work, STAGE, Utc::now());
     tick_until(&mut runner, &work, STAGE, running);
     cancel(&work, STAGE, "operator stop").unwrap();
@@ -356,7 +364,7 @@ fn a_failed_start_pass_still_returns_the_records_already_settled() {
 fn a_child_killed_mid_run_takes_its_criteria_with_it() {
     require_guardians!("a_child_killed_mid_run_takes_its_criteria_with_it");
     let (_dir, work) = state_root();
-    let mut runner = HostJobRunner::new(work.clone(), shell("kill -9 $$", 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell("kill -9 $$"));
     let job = queue(&work, STAGE, Utc::now());
     let (_anchor, mut criterion) = guarded_criterion(&work, &job);
 

@@ -10,13 +10,16 @@ use anyhow::{Context, Result};
 
 use super::child::{load_running, JobTree, Progress};
 use super::freeze::format_outcome;
+use super::results::ExecutedCheck;
 use super::submit::REPLACEMENTS_FILE;
 use super::{store, CriterionOutcome, JobRecord, JobState};
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, FileReplacement};
 use crate::models::stage::Stage;
 use crate::verify::completion::FROZEN_FILES_LABEL;
-use crate::verify::contracts::completion::{self, ContractCheck, ContractVerdict};
+use crate::verify::contracts::completion::{
+    self, contract_label, ContractCheck, ContractVerdict, HoldingCheck,
+};
 use crate::verify::contracts::drift::{drift_lines, expecting};
 use crate::verify::contracts::frozen_restore::undo_trial_overlay;
 use crate::verify::contracts::site::{stage_site, ContractSite};
@@ -25,6 +28,11 @@ use crate::verify::contracts::trial::{
     self, trial_files, with_admitted_overlay, Relocked, TrialFile, TrialReceipt, RECEIPT_FILE,
 };
 use crate::verify::criteria::{plan_confinement, resolve_confinement, CachePolicy};
+
+#[path = "child_contracts_hold.rs"]
+mod hold;
+use self::hold::{drop_failed, executed_checks, record_holding};
+pub(super) use hold::{drop_contract_results, ContractHold};
 
 /// A `--contracts` job on the tree `tree` already matched to `record`: the
 /// frozen contracts, or a trial of the job's replacement files. Returns how
@@ -39,10 +47,9 @@ pub(super) fn run(
 ) -> Result<Option<String>> {
     let replacements = load_replacements(work_dir, &record.stage_id, &record.id)?;
     if replacements.is_empty() {
-        record_check(
-            progress,
-            &contract_check(stage, tree, work_dir, &[], cache)?,
-        );
+        let check = contract_check(stage, tree, work_dir, &[], cache)?;
+        drop_failed(work_dir, stage, tree, record, &check);
+        record_check(progress, &check);
         progress.take_failure()?;
         return tree.differences(record);
     }
@@ -50,21 +57,44 @@ pub(super) fn run(
 }
 
 /// The contracts of a check of every criterion, on a stage whose contracts a
-/// full check runs (`completion::runs_in_full_check`).
+/// full check runs (`completion::runs_in_full_check`). With `hold`, a contract
+/// whose recorded pass still stands is reported and not run. Returns what the
+/// job has to record: one entry per contract it did not hold.
+///
+/// A run that may hold nothing drops every recorded contract result before the
+/// first contract runs, so one that dies partway leaves no earlier pass. A run
+/// that may hold drops what it contradicts before it is reported: the job can
+/// end, or leave its results unstored (a changed tree), at any later step, and
+/// no later check may hold what this one saw fail.
 pub(super) fn run_full(
     stage: &Stage,
     tree: &JobTree,
     work_dir: &Path,
+    record: &JobRecord,
     cache: Option<CachePolicy>,
     progress: &Progress,
-) -> Result<()> {
-    if completion::runs_in_full_check(stage, work_dir)? {
-        record_check(
-            progress,
-            &contract_check(stage, tree, work_dir, &[], cache)?,
-        );
+    hold: Option<&ContractHold<'_>>,
+) -> Result<Vec<ExecutedCheck>> {
+    if !completion::runs_in_full_check(stage, work_dir)? {
+        return Ok(Vec::new());
     }
-    Ok(())
+    let may_hold = hold.is_some_and(|hold| hold.class.may_hold());
+    if !may_hold {
+        drop_contract_results(work_dir, stage, tree, record, None);
+    }
+    let holding = match hold {
+        Some(hold) => {
+            let (acceptance_dir, root) = run_dirs(tree)?;
+            completion::run_holding(stage, work_dir, acceptance_dir, root, cache, &hold.rule())?
+        }
+        None => HoldingCheck::executed(contract_check(stage, tree, work_dir, &[], cache)?),
+    };
+    if may_hold {
+        drop_failed(work_dir, stage, tree, record, &holding.check);
+    }
+    record_holding(progress, stage, &holding);
+    let job_id = hold.map_or("", |hold| hold.job_id);
+    Ok(executed_checks(&holding, job_id))
 }
 
 fn load_replacements(
@@ -85,34 +115,44 @@ fn contract_check(
     overrides: &[TrialFile],
     cache: Option<CachePolicy>,
 ) -> Result<ContractCheck> {
-    let root = worktree_root(tree)?;
-    let acceptance_dir = tree.paths.acceptance_dir.as_deref().unwrap_or(root);
+    let (acceptance_dir, root) = run_dirs(tree)?;
     completion::run(stage, work_dir, acceptance_dir, root, overrides, cache)
 }
 
-fn worktree_root(tree: &JobTree) -> Result<&Path> {
-    tree.paths
+/// The stage's acceptance directory and the root of its worktree.
+fn run_dirs(tree: &JobTree) -> Result<(&Path, &Path)> {
+    let root = tree
+        .paths
         .worktree_root
         .as_deref()
-        .context("the contracts run in the stage worktree, and this stage has none")
+        .context("the contracts run in the stage worktree, and this stage has none")?;
+    Ok((tree.paths.acceptance_dir.as_deref().unwrap_or(root), root))
 }
 
 /// One outcome per contract, after a `frozen-files` outcome when a frozen
 /// file is not as the check expects. A failing contract's summary ends with
 /// the labelled output block of its run.
 fn record_check(progress: &Progress, check: &ContractCheck) {
+    record_drift(progress, check);
+    for contract in &check.contracts {
+        record_verdict(progress, contract);
+    }
+}
+
+fn record_drift(progress: &Progress, check: &ContractCheck) {
     if !check.drift.is_empty() {
         let drift = check.drift.join("\n");
         progress.record(outcome(FROZEN_FILES_LABEL, false, &drift), None);
     }
-    for contract in &check.contracts {
-        let label = format!("contract:{}", contract.id);
-        let summary = contract_summary(contract);
-        progress.record(
-            outcome(&label, contract.failures.is_empty(), &summary),
-            None,
-        );
-    }
+}
+
+fn record_verdict(progress: &Progress, contract: &ContractVerdict) {
+    let label = contract_label(&contract.id);
+    let summary = contract_summary(contract);
+    progress.record(
+        outcome(&label, contract.failures.is_empty(), &summary),
+        None,
+    );
 }
 
 /// A contract's summary, dropping its output block whole when the full
@@ -151,8 +191,7 @@ fn trial(
     progress: &Progress,
 ) -> Result<Option<String>> {
     refuse_unfrozen(work_dir, stage, replacements)?;
-    let root = worktree_root(tree)?;
-    let working_dir = tree.paths.acceptance_dir.as_deref().unwrap_or(root);
+    let (working_dir, root) = run_dirs(tree)?;
     let site = ContractSite::resolved(
         work_dir.to_path_buf(),
         stage.clone(),
@@ -333,6 +372,10 @@ fn live_overlay(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Vec<Fil
         _ => Ok(Vec::new()),
     }
 }
+
+#[cfg(test)]
+#[path = "child_contracts_hold_tests.rs"]
+mod hold_tests;
 
 #[cfg(test)]
 #[path = "child_contracts_tests.rs"]

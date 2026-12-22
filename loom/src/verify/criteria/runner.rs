@@ -16,8 +16,14 @@ use super::live_output::LiveSink;
 use super::result::{AcceptanceResult, CriterionResult};
 use super::runner_digests::RunSetting;
 use super::runner_results::{note_running_tests, CollectedResults, EvaluatedCriterion};
+use super::slots;
 use crate::models::stage::{AcceptanceCriterion, CommandConfinement, Stage};
 use crate::verify::context::CriteriaContext;
+
+#[path = "runner_parallel.rs"]
+mod parallel;
+
+use self::parallel::{run_concurrently, runs_concurrently, Selected};
 
 pub fn run_acceptance(stage: &Stage, working_dir: Option<&Path>) -> Result<AcceptanceResult> {
     run_acceptance_with_config(stage, working_dir, &CriteriaConfig::default())
@@ -36,21 +42,55 @@ pub fn run_acceptance_with_config(
         });
     }
     let setting = RunSetting::new(stage, working_dir, config);
-    let level = (setting.confinement, setting.network);
-    let mut collected = CollectedResults::default();
+    let criteria = stage.acceptance.iter().enumerate();
+    let selected: Vec<_> = criteria
+        .filter(|(index, _)| config.selects(*index))
+        .collect();
+    let collected = if runs_concurrently(stage, config, &selected) {
+        run_concurrently(&selected, &setting, working_dir, config)?
+    } else {
+        run_in_turn(&selected, &setting, working_dir, config)?
+    };
+    collected.warn_on_suspicious_stderr();
+    Ok(collected.finish())
+}
 
-    let selected = stage.acceptance.iter().enumerate();
-    for (index, criterion) in selected.filter(|(index, _)| config.selects(*index)) {
-        let prepared = setting.prepare(index, criterion, config);
-        let evaluated = run_criterion(prepared, working_dir, level, config)
-            .with_context(|| format!("Failed to execute criterion: {}", criterion.command()))?;
+/// Run the `selected` criteria one after another, up to the first error.
+fn run_in_turn(
+    selected: &[Selected<'_>],
+    setting: &RunSetting,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Result<CollectedResults> {
+    let mut collected = CollectedResults::default();
+    for &(index, criterion) in selected {
+        let evaluated = run_one((index, criterion), setting, working_dir, config)?;
         if let Some(observer) = &config.observer {
             observer.notify(index, &evaluated.result);
         }
         collected.push(evaluated);
     }
-    collected.warn_on_suspicious_stderr();
-    Ok(collected.finish())
+    Ok(collected)
+}
+
+/// Run one criterion. In a host job, one marked `exclusive` holds every check
+/// slot while its command runs.
+fn run_one(
+    (index, criterion): Selected<'_>,
+    setting: &RunSetting,
+    working_dir: Option<&Path>,
+    config: &CriteriaConfig,
+) -> Result<EvaluatedCriterion> {
+    let level = (setting.confinement, setting.network);
+    let run = || {
+        let prepared = setting.prepare(index, criterion, config);
+        run_criterion(prepared, working_dir, level, config)
+    };
+    let evaluated = match criterion {
+        AcceptanceCriterion::Extended(check) if check.exclusive => slots::exclusive(run),
+        _ => run(),
+    };
+    evaluated.with_context(|| format!("Failed to execute criterion: {}", criterion.command()))
 }
 
 pub(crate) fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
@@ -251,6 +291,8 @@ fn enabled_cache_dir(config: &CriteriaConfig) -> Option<&Path> {
     (config.cache.writes() && config.memory_journals.is_none()).then_some(dir)
 }
 
+/// Run `prepared`. The result's duration is the time since `started` without
+/// the command's wait for a check slot, which its own duration leaves out.
 fn execute(
     prepared: PreparedCommand,
     timeout: Duration,
@@ -258,9 +300,10 @@ fn execute(
     candidate: Option<CacheCandidate>,
     live: Option<LiveSink>,
 ) -> Result<RunOutcome> {
+    let before = started.elapsed();
     let mut result = run_prepared_live(prepared, timeout, live)?;
     let execution_duration = result.duration;
-    result.duration = started.elapsed();
+    result.duration = before + execution_duration;
     Ok(RunOutcome {
         result,
         execution_duration: Some(execution_duration),

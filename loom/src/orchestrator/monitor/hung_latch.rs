@@ -253,10 +253,10 @@ pub(crate) fn host_job_holds_escalation(
 
 /// Whether `stage`'s current host job holds the escalation of `session_id`:
 /// that session relayed the job, which has not ended and is within its
-/// deadline (`job_deadline_secs`), counted from its start, or from its
-/// queueing while it waits for a slot, so a job no runner ever starts cannot
-/// hold a session forever. One small file is read; a record that cannot be
-/// read holds nothing.
+/// deadline (`job_deadline_secs`) plus any time its commands waited for check
+/// slots, counted from its start, or from its queueing while it waits to
+/// start, so a job no runner ever starts cannot hold a session forever. Small
+/// job files are read; a record that cannot be read holds nothing.
 pub(crate) fn host_job_holds_session(
     work_dir: &Path,
     stage: &Stage,
@@ -265,7 +265,8 @@ pub(crate) fn host_job_holds_session(
 ) -> bool {
     match crate::host_verify::store::load_current(work_dir, &stage.id) {
         Ok(Some(record)) if record.session_id == session_id => {
-            job_holds(&record, job_deadline_secs(stage), now)
+            let slot_wait = job_slot_wait(work_dir, &record, now);
+            job_holds(&record, job_deadline_secs(stage), slot_wait, now)
         }
         Ok(Some(_)) => false,
         Ok(None) => false,
@@ -280,13 +281,44 @@ pub(crate) fn host_job_holds_session(
     }
 }
 
-fn job_holds(record: &JobRecord, deadline_secs: u64, now: DateTime<Utc>) -> bool {
+fn job_slot_wait(work_dir: &Path, record: &JobRecord, now: DateTime<Utc>) -> Duration {
+    if record.state.is_terminal() {
+        return Duration::ZERO;
+    }
+    match crate::host_verify::slot_wait::load_slot_wait(
+        work_dir,
+        record.kind,
+        &record.stage_id,
+        &record.id,
+    ) {
+        Ok(Some(wait)) => wait.total(now),
+        Ok(None) => Duration::ZERO,
+        Err(error) => {
+            tracing::debug!(
+                stage_id = %record.stage_id,
+                job_id = %record.id,
+                error = %format!("{error:#}"),
+                "cannot read the host job's slot wait; treating it as zero",
+            );
+            Duration::ZERO
+        }
+    }
+}
+
+fn job_holds(
+    record: &JobRecord,
+    deadline_secs: u64,
+    slot_wait: Duration,
+    now: DateTime<Utc>,
+) -> bool {
     if record.state.is_terminal() {
         return false;
     }
     let since = record.started_at.unwrap_or(record.queued_at);
-    let deadline = i64::try_from(deadline_secs).unwrap_or(i64::MAX);
-    now.signed_duration_since(since).num_seconds() < deadline
+    let Ok(elapsed) = now.signed_duration_since(since).to_std() else {
+        return true;
+    };
+    elapsed < Duration::from_secs(deadline_secs).saturating_add(slot_wait)
 }
 
 /// Build the `SessionHung` event for a session whose heartbeat has gone stale.

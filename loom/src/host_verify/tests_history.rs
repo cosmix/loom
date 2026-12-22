@@ -8,6 +8,7 @@ use tempfile::TempDir;
 
 use super::history::{read, record_ended, GateRun, HISTORY_FILE, MAX_RUN_CRITERIA};
 use super::results::{save_run_facts, CriterionFact, RunClass, RunFacts};
+use super::slot_wait::{save_slot_wait, SlotWait};
 use super::store::{
     append_progress, job_dir, save_current, save_job_file, save_result, VERIFICATION_DIR,
 };
@@ -246,6 +247,25 @@ fn a_run_records_its_class_and_the_seconds_it_waited() {
     assert_eq!(runs[1].waited_secs, 0);
     assert!(!runs[1].criteria[0].held_pass);
     assert_eq!(runs[1].criteria[0].by_name, None);
+}
+
+#[test]
+fn a_run_adds_the_seconds_its_commands_waited_for_a_slot() {
+    let (_dir, work) = state_root();
+    let mut check = job(JobKind::Check, JobState::Passed);
+    check.started_at = Some(check.queued_at + Duration::seconds(10));
+    check.finished_at = Some(check.queued_at + Duration::seconds(15));
+    save(&work, &check, vec![outcome("acceptance-0", 10)]);
+    let wait = SlotWait {
+        waited_ms: 2_500,
+        waiting_since: None,
+    };
+    save_slot_wait(&work, check.kind, STAGE, &check.id, &wait).unwrap();
+    record_ended(&work, &check).unwrap();
+
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].waited_secs, 12);
 }
 
 #[test]

@@ -25,12 +25,14 @@ use super::child::{completion_config, finish, JobTree, Progress};
 use super::child_policy::explicit_policy;
 use super::child_results::{self, GateJob};
 use super::excerpt::head_and_tail;
-use super::{CriterionOutcome, JobRecord, JobResult};
+use super::{child_contracts, CriterionOutcome, JobRecord, JobResult};
 use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::stage::{Stage, StageType};
 use crate::verify::completion::static_gates::{ensure_clean, run_static};
-use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IMPACT_TESTS_LABEL};
+use crate::verify::completion::{
+    run_checks, OutputStream, VerificationChecks, CONTRACTS_LABEL, IMPACT_TESTS_LABEL,
+};
 use crate::verify::criteria::CachePolicy;
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
 use crate::verify::impact_tests::observed_impact;
@@ -158,8 +160,7 @@ fn run_after_acceptance(
             .context("completion repository is unavailable")?;
         return crate::verify::completion::knowledge::check_session(&repo, work_dir, session);
     }
-    let cache = explicit_policy(job.cache);
-    run_completion_checks(stage, tree, work_dir, cache, progress, learned)?;
+    run_completion_checks(job, progress, learned)?;
     progress.take_failure()
 }
 
@@ -220,17 +221,22 @@ fn run_static_phase(
 
 /// Every completion check, each recorded as an outcome under its label.
 fn run_completion_checks(
-    stage: &Stage,
-    tree: &JobTree,
-    work_dir: &Path,
-    cache: Option<CachePolicy>,
+    job: &GateJob<'_>,
     progress: &Progress,
     learned: &mut Learned,
 ) -> Result<()> {
+    let (stage, tree, work_dir) = (job.stage, job.tree, job.work_dir);
+    let cache = explicit_policy(job.cache);
     let policy = std::env::var(super::BUDGET_POLICY_ENV).ok();
     let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
     let sink = &mut |label, checked: Result<()>| {
         observe_impact(&mut learned.impact, label, &checked);
+        if label == CONTRACTS_LABEL && checked.is_err() {
+            // The one outcome of every contract names none that failed.
+            // Dropped before it is recorded: a later check can run past the
+            // deadline, and an ended job writes no results.
+            child_contracts::drop_contract_results(work_dir, stage, tree, job.record, None);
+        }
         let (outcome, output) = check_outcome(label, &checked);
         progress.record(outcome, output);
         record_goal_gaps(progress, label, &checked);

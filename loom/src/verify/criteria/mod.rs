@@ -72,6 +72,9 @@ mod runner_digests;
 mod runner_results;
 #[cfg(test)]
 mod seatbelt_grant_contract_tests;
+pub(crate) mod slots;
+#[cfg(test)]
+mod slots_contract_tests;
 mod spawn_observer;
 #[cfg(test)]
 mod state_root_parent_contract_tests;
