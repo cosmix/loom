@@ -5,6 +5,7 @@
 use serde::Serialize;
 use std::path::Path;
 
+use super::claims::{self, ClaimFindings};
 use super::{checks, find_repo_root, inputs};
 use crate::plan::parser::{
     extract_plan_name, extract_yaml_metadata_with_ranges, parse_error_text, parse_metadata,
@@ -43,7 +44,7 @@ pub struct VerifyWarnings {
     pub sandbox: Vec<String>,
     /// Criteria that already pass on the untouched tree (see `base_tree`).
     pub baseline: Vec<String>,
-    /// Unit consumer findings; empty until stage plan-claims fills it.
+    /// Consumers of a unit's changed symbols that no unit owns and no `waive` lists.
     pub consumers: Vec<String>,
 }
 
@@ -238,23 +239,19 @@ fn validate(
     let mut levels = Vec::new();
     let mut shape = None;
     let mut notes: Vec<String> = Vec::new();
+    let mut schema_valid = false;
     match crate::plan::schema::validate(metadata) {
         Err(errs) => errors.extend(errs.into_iter().map(VerifyError::from)),
         Ok(()) => {
+            schema_valid = true;
             (warnings, levels, shape) =
                 checks::soft_checks(metadata, repo_root, &mut errors, &mut notes);
         }
     }
-    if let Some(root) = repo_root {
-        let (input_errors, input_notes) = match std::path::absolute(plan_path) {
-            Ok(plan) => inputs::input_findings(root, &plan, Some(text)),
-            Err(e) => {
-                let message = format!("Cannot check plan inputs: {e}");
-                (vec![inputs::error(message)], Vec::new())
-            }
-        };
-        errors.extend(input_errors);
-        notes.extend(input_notes);
+    add_input_findings(repo_root, plan_path, text, &mut errors, &mut notes);
+    if schema_valid {
+        let findings = claims::claim_findings(repo_root, plan_path, text, &metadata.loom);
+        add_claim_findings(findings, &mut errors, &mut warnings, &mut notes);
     }
     // Base-tree evaluation runs whether or not the schema validates, so one
     // pass reports a plan's hazard errors and its already-green criteria.
@@ -273,6 +270,38 @@ fn validate(
         metadata: MetadataPresence::Present,
         stopped: false,
     }
+}
+
+fn add_input_findings(
+    repo_root: Option<&Path>,
+    plan_path: &Path,
+    text: &str,
+    errors: &mut Vec<VerifyError>,
+    notes: &mut Vec<String>,
+) {
+    let Some(root) = repo_root else {
+        return;
+    };
+    let (input_errors, input_notes) = match std::path::absolute(plan_path) {
+        Ok(plan) => inputs::input_findings(root, &plan, Some(text)),
+        Err(e) => {
+            let message = format!("Cannot check plan inputs: {e}");
+            (vec![inputs::error(message)], Vec::new())
+        }
+    };
+    errors.extend(input_errors);
+    notes.extend(input_notes);
+}
+
+fn add_claim_findings(
+    findings: ClaimFindings,
+    errors: &mut Vec<VerifyError>,
+    warnings: &mut VerifyWarnings,
+    notes: &mut Vec<String>,
+) {
+    errors.extend(findings.errors);
+    warnings.consumers = findings.consumers;
+    notes.extend(findings.notes);
 }
 
 /// Map a 1-based position in the trimmed YAML body to the same position in the whole file.

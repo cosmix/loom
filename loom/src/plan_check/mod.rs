@@ -3,6 +3,9 @@
 use std::path::{Path, PathBuf};
 
 mod checks;
+mod claims;
+#[cfg(test)]
+mod claims_tests;
 mod inputs;
 pub mod report;
 #[cfg(test)]
