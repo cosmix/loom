@@ -1,0 +1,40 @@
+00:00 +0: loading /home/user/project/test/forms_test.dart                                                                                           00:01 +0: loading /home/user/project/test/forms_test.dart                                                                                           00:01 +0: outer inner deep fails                                                                                                                                                                       00:01 +0 -1: outer inner deep fails [E]                                                                                                                                                                
+  Expected: <3>
+    Actual: <2>
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 480:18  expect
+  test/forms_test.dart 10:9                           main.<fn>.<fn>.<fn>
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/forms_test.dart -p vm --plain-name 'outer inner deep fails'
+00:01 +0 -1: outer inner deep passes                                                                                                                                                                   00:01 +1 -1: outer inner deep passes                                                                                                                                                                   00:01 +1 -1: outer sibling passes                                                                                                                                                                      00:01 +2 -1: outer sibling passes                                                                                                                                                                      00:01 +2 -1: name with spaces (parens) [brackets] + * ? and a ' quote                                                                                                                                  00:01 +2 -2: name with spaces (parens) [brackets] + * ? and a ' quote [E]                                                                                                                              
+  Expected: <6>
+    Actual: <5>
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 480:18  expect
+  test/forms_test.dart 21:5                           main.<fn>
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/forms_test.dart -p vm --plain-name 'name with spaces (parens) [brackets] + * ? and a '\'' quote'
+00:01 +2 -2: throws outside an assertion                                                                                                                                                               00:01 +2 -3: throws outside an assertion [E]                                                                                                                                                           
+  Bad state: boom
+  test/forms_test.dart 24:5  main.<fn>
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/forms_test.dart -p vm --plain-name 'throws outside an assertion'
+00:01 +2 -3: async error                                                                                                                                                                               00:01 +2 -4: async error [E]                                                                                                                                                                           
+  Invalid argument(s): late
+  dart:async                  new Future.error
+  test/forms_test.dart 27:11  main.<fn>
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/forms_test.dart -p vm --plain-name 'async error'
+00:01 +2 -4: times out                                                                                                                                                                                 00:01 +2 -5: times out [E]                                                                                                                                                                             
+  TimeoutException after 0:00:00.300000: Test timed out after 0.3 seconds.
+  dart:isolate  _RawReceivePort._handleMessage
+  
+
+To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/forms_test.dart -p vm --plain-name 'times out'
+00:01 +2 -5: plain pass                                                                                                                                                                                00:01 +3 -5: plain pass                                                                                                                                                                                00:01 +3 -5: Some tests failed.                                                                                                                                                                        

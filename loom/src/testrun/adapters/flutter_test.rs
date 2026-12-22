@@ -13,6 +13,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct FlutterTest;
 
 pub static ADAPTER: FlutterTest = FlutterTest;
@@ -125,6 +127,14 @@ impl TestRunnerAdapter for FlutterTest {
             ),
             None => RunSummary::default(),
         }
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, self.parse(out).failed)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

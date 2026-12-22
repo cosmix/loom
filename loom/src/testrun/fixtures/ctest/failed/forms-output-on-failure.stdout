@@ -1,0 +1,100 @@
+Test project /home/user/project/build
+      Start  1: alpha_passes
+ 1/18 Test  #1: alpha_passes .....................   Passed    0.00 sec
+      Start  2: beta_fails
+ 2/18 Test  #2: beta_fails .......................Subprocess aborted***Exception:   1.10 sec
+cases: /home/user/project/cases.c:13: main: Assertion `add(2, 2) == 5' failed.
+
+      Start  3: gamma_passes
+ 3/18 Test  #3: gamma_passes .....................   Passed    0.00 sec
+      Start  4: exits_one
+ 4/18 Test  #4: exits_one ........................***Failed    0.00 sec
+expected 5, got 4
+
+      Start  5: crashes
+ 5/18 Test  #5: crashes ..........................***Exception: SegFault  1.09 sec
+
+      Start  6: runs_too_long
+ 6/18 Test  #6: runs_too_long ....................***Timeout   1.02 sec
+
+      Start  7: never_built
+Could not find executable /home/user/project/build/does_not_exist
+Looked in the following places:
+/home/user/project/build/does_not_exist
+/home/user/project/build/does_not_exist
+/home/user/project/build/Release/does_not_exist
+/home/user/project/build/Release/does_not_exist
+/home/user/project/build/Debug/does_not_exist
+/home/user/project/build/Debug/does_not_exist
+/home/user/project/build/MinSizeRel/does_not_exist
+/home/user/project/build/MinSizeRel/does_not_exist
+/home/user/project/build/RelWithDebInfo/does_not_exist
+/home/user/project/build/RelWithDebInfo/does_not_exist
+/home/user/project/build/Deployment/does_not_exist
+/home/user/project/build/Deployment/does_not_exist
+/home/user/project/build/Development/does_not_exist
+/home/user/project/build/Development/does_not_exist
+home/user/project/build/does_not_exist
+home/user/project/build/does_not_exist
+home/user/project/build/Release/does_not_exist
+home/user/project/build/Release/does_not_exist
+home/user/project/build/Debug/does_not_exist
+home/user/project/build/Debug/does_not_exist
+home/user/project/build/MinSizeRel/does_not_exist
+home/user/project/build/MinSizeRel/does_not_exist
+home/user/project/build/RelWithDebInfo/does_not_exist
+home/user/project/build/RelWithDebInfo/does_not_exist
+home/user/project/build/Deployment/does_not_exist
+home/user/project/build/Deployment/does_not_exist
+home/user/project/build/Development/does_not_exist
+home/user/project/build/Development/does_not_exist
+ 7/18 Test  #7: never_built ......................***Not Run   0.00 sec
+      Start  8: skipped_test
+ 8/18 Test  #8: skipped_test .....................***Skipped   0.00 sec
+      Start  9: expected_to_fail
+ 9/18 Test  #9: expected_to_fail .................   Passed    0.00 sec
+      Start 10: switched_off
+10/18 Test #10: switched_off .....................***Not Run (Disabled)   0.00 sec
+      Start 11: dot.fails
+11/18 Test #11: dot.fails ........................***Failed    0.00 sec
+expected 5, got 4
+
+      Start 12: dotXfails
+12/18 Test #12: dotXfails ........................   Passed    0.00 sec
+      Start 13: output_looks_like_a_summary
+13/18 Test #13: output_looks_like_a_summary ......   Passed    0.00 sec
+      Start 14: x+y
+14/18 Test #14: x+y ..............................***Failed    0.00 sec
+expected 5, got 4
+
+      Start 15: xxy
+15/18 Test #15: xxy ..............................   Passed    0.00 sec
+      Start 16: a|b
+16/18 Test #16: a|b ..............................***Failed    0.00 sec
+expected 5, got 4
+
+      Start 17: a
+17/18 Test #17: a ................................   Passed    0.00 sec
+      Start 18: q[2]
+18/18 Test #18: q[2] .............................***Failed    0.00 sec
+expected 5, got 4
+
+
+47% tests passed, 9 tests failed out of 17
+
+Total Test time (real) =   3.23 sec
+
+The following tests did not run:
+	  8 - skipped_test (Skipped)
+	 10 - switched_off (Disabled)
+
+The following tests FAILED:
+	  2 - beta_fails (Subprocess aborted)
+	  4 - exits_one (Failed)
+	  5 - crashes (SEGFAULT)
+	  6 - runs_too_long (Timeout)
+	  7 - never_built (Not Run)
+	 11 - dot.fails (Failed)
+	 14 - x+y (Failed)
+	 16 - a|b (Failed)
+	 18 - q[2] (Failed)

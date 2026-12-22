@@ -11,6 +11,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct SwiftTest;
 
 pub static ADAPTER: SwiftTest = SwiftTest;
@@ -80,6 +82,14 @@ impl TestRunnerAdapter for SwiftTest {
         };
         summary.build_failed = build_failed && summary.executed.is_none();
         summary
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, self.parse(out).failed)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 
