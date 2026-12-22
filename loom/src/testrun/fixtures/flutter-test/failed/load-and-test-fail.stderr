@@ -1,0 +1,24 @@
+test/broken_test.dart:5:24: Error: Expected ';' after this.
+    expect(1, equals(1))  this is a deliberate syntax error
+                       ^
+test/broken_test.dart:5:35: Error: 'a' isn't a type.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                  ^
+test/broken_test.dart:5:27: Error: Expected identifier, but got 'this'.
+    expect(1, equals(1))  this is a deliberate syntax error
+                          ^^^^
+test/broken_test.dart:5:35: Error: Expected ';' after this.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                  ^
+test/broken_test.dart:5:37: Error: 'deliberate' isn't a type.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                    ^^^^^^^^^^
+test/broken_test.dart:5:48: Error: Expected ';' after this.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                               ^^^^^^
+test/broken_test.dart:5:55: Error: Expected ';' after this.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                                      ^^^^^
+test/broken_test.dart:5:55: Error: Undefined name 'error'.
+    expect(1, equals(1))  this is a deliberate syntax error
+                                                      ^^^^^

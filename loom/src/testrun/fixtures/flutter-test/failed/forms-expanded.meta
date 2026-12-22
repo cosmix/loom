@@ -1,0 +1,3 @@
+command: flutter test --no-pub test/forms_test.dart --reporter expanded
+exit: 1
+cwd: .

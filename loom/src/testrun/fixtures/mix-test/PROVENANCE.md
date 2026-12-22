@@ -8,3 +8,14 @@ Exit codes used:
 - `1` for a compilation error (build-error): expected Mix compile failure status; unconfirmed on the plan author host.
 
 The two no-match forms represent version-dependent summary reporting: `0 tests, 0 failures` and an all-excluded test count. Both mean that no test executed.
+
+| Scenario | Evidence | Source |
+| --- | --- | --- |
+| failed/two-failures | documented | ExUnit failure format as in one-fail; header and location lines per elixir-lang/elixir formatter_test.exs (main, 1946b9379) |
+| failed/two-failures-trace | documented | same, with the --trace module and test lines in the shape of killed/trace |
+
+For both documented scenarios above, the runner's own source and expected-output files were not read, and no file was fetched.
+
+## Unproven
+
+The failed-test parser rests on documented output. Uncovered forms: exit or error in setup, doctest, tests sharing one line.

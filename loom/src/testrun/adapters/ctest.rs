@@ -11,6 +11,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Ctest;
 
 pub static ADAPTER: Ctest = Ctest;
@@ -102,6 +104,14 @@ impl TestRunnerAdapter for Ctest {
 
     fn unfinished_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::unfinished::read_either(out, crate::testrun::unfinished::ctest)
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, self.parse(out).failed)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

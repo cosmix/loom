@@ -1,0 +1,29 @@
+[32m+0[0m[31m -1[0m: outer inner deep fails [1m[31m[E][0m[0m
+  Expected: <3>
+    Actual: <2>
+  
+  package:matcher            expect
+  test/forms_test.dart 10:9  main.<fn>.<fn>.<fn>
+  
+[32m+2[0m[31m -2[0m: name with spaces (parens) [brackets] + * ? and a ' quote [1m[31m[E][0m[0m
+  Expected: <6>
+    Actual: <5>
+  
+  package:matcher            expect
+  test/forms_test.dart 21:5  main.<fn>
+  
+[32m+2[0m[31m -3[0m: throws outside an assertion [1m[31m[E][0m[0m
+  Bad state: boom
+  test/forms_test.dart 24:5  main.<fn>
+  
+[32m+2[0m[31m -4[0m: async error [1m[31m[E][0m[0m
+  Invalid argument(s): late
+  
+[32m+2[0m[31m -5[0m: times out [1m[31m[E][0m[0m
+  TimeoutException after 0:00:00.300000: Test timed out after 0.3 seconds.
+  dart:isolate  _RawReceivePort._handleMessage
+  
+[32m+3[0m[31m -5[0m: [31mSome tests failed.[0m
+
+Consider enabling the flag chain-stack-traces to receive more detailed exceptions.
+For example, 'dart test --chain-stack-traces'.

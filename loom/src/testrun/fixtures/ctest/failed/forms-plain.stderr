@@ -1,0 +1,4 @@
+Unable to find executable: /home/user/project/build/does_not_exist
+Errors while running CTest
+Output from these tests are in: /home/user/project/build/Testing/Temporary/LastTest.log
+Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.

@@ -1,0 +1,30 @@
+{"protocolVersion":"0.1.1","runnerVersion":"1.26.3","pid":1909476,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/forms_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/forms_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":32}
+{"count":1,"time":42,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":389}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":8,"line":null,"column":null,"url":null},"type":"group","time":391}
+{"group":{"id":3,"suiteID":0,"parentID":2,"name":"outer","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":7,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"group","time":392}
+{"group":{"id":4,"suiteID":0,"parentID":3,"name":"outer inner","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":8,"column":5,"url":"file:///home/user/project/test/forms_test.dart"},"type":"group","time":392}
+{"test":{"id":5,"name":"outer inner deep fails","suiteID":0,"groupIDs":[2,3,4],"metadata":{"skip":false,"skipReason":null},"line":9,"column":7,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":392}
+{"testID":5,"error":"Expected: <3>\n  Actual: <2>\n","stackTrace":"package:matcher            expect\ntest/forms_test.dart 10:9  main.<fn>.<fn>.<fn>\n","isFailure":true,"type":"error","time":417}
+{"testID":5,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":418}
+{"test":{"id":6,"name":"outer inner deep passes","suiteID":0,"groupIDs":[2,3,4],"metadata":{"skip":false,"skipReason":null},"line":12,"column":7,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":418}
+{"testID":6,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":420}
+{"test":{"id":7,"name":"outer sibling passes","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":16,"column":5,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":420}
+{"testID":7,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":421}
+{"test":{"id":8,"name":"name with spaces (parens) [brackets] + * ? and a ' quote","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":20,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":422}
+{"testID":8,"error":"Expected: <6>\n  Actual: <5>\n","stackTrace":"package:matcher            expect\ntest/forms_test.dart 21:5  main.<fn>\n","isFailure":true,"type":"error","time":424}
+{"testID":8,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":424}
+{"test":{"id":9,"name":"throws outside an assertion","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":23,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":425}
+{"testID":9,"error":"Bad state: boom","stackTrace":"test/forms_test.dart 24:5  main.<fn>\n","isFailure":false,"type":"error","time":427}
+{"testID":9,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":427}
+{"test":{"id":10,"name":"async error","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":26,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":428}
+{"testID":10,"error":"Invalid argument(s): late","stackTrace":"","isFailure":false,"type":"error","time":430}
+{"testID":10,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":430}
+{"test":{"id":11,"name":"times out","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":29,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":430}
+{"testID":11,"error":"TimeoutException after 0:00:00.300000: Test timed out after 0.3 seconds.","stackTrace":"dart:isolate  _RawReceivePort._handleMessage\n","isFailure":false,"type":"error","time":734}
+{"testID":11,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":735}
+{"test":{"id":12,"name":"plain pass","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":32,"column":3,"url":"file:///home/user/project/test/forms_test.dart"},"type":"testStart","time":735}
+{"testID":12,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":736}
+{"success":false,"type":"done","time":746}
