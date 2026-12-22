@@ -1,7 +1,7 @@
 //! The built-in guards by name.
 
 use super::verdict::GuardFn;
-use super::{discipline, finish, git, isolation, relay, tools, verify};
+use super::{discipline, finish, git, isolation, relay, tools};
 
 pub(crate) mod interest;
 
@@ -22,10 +22,9 @@ pub(crate) struct Guard {
     pub requires_env: &'static [&'static str],
 }
 
-static GROUPS: [&[Guard]; 7] = [
+static GROUPS: [&[Guard]; 6] = [
     git::GUARDS,
     isolation::GUARDS,
-    verify::GUARDS,
     relay::GUARDS,
     finish::GUARDS,
     discipline::GUARDS,

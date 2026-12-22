@@ -49,7 +49,7 @@ pub(crate) fn resolve_stage_execution_paths(stage: &Stage) -> Result<StageExecut
         .as_deref()
         .context("Stage has no assigned worktree; recover the stage before verification")?;
     crate::validation::validate_id(assigned)?;
-    let root = repo_root.join(".worktrees").join(assigned);
+    let root = crate::git::worktree::real_worktree_path(assigned, &repo_root)?;
     anyhow::ensure!(
         root.is_dir(),
         "Assigned worktree '{}' is missing; recover the stage worktree before verification",

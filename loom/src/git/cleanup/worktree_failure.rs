@@ -12,7 +12,13 @@ use crate::git::worktree::WorktreeGit;
 const MAX_BLOCKING_PATHS: usize = 20;
 
 /// Empty directories left by the worktree scaffold or its runtime writers.
-const SCAFFOLD_DIRS: [&str; 4] = [".claude", ".claude/.cc-writes", ".loom", ".loom/cache"];
+const SCAFFOLD_DIRS: [&str; 5] = [
+    ".claude",
+    ".claude/.cc-writes",
+    ".loom",
+    ".loom/cache",
+    ".loom-test",
+];
 
 /// Git metadata is reconciled, but filesystem ownership remains unproved.
 #[derive(Debug)]

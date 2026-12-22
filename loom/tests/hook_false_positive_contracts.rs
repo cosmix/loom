@@ -176,24 +176,6 @@ fn git_c_into_scratch_clone_is_allowed() {
 }
 
 #[test]
-fn subagent_cargo_check_is_allowed() {
-    let fx = Fixture::new("st");
-    let env = [
-        ("LOOM_STAGE_ID", fx.stage.clone()),
-        ("LOOM_SESSION_ID", "x".to_string()),
-        ("LOOM_WORK_DIR", text(&fx.work_dir())),
-    ];
-    let guard = |command: &str| {
-        let payload = bash_payload(command, &fx.wt);
-        fx.run("subagent-verify-guard", SUBAGENT, payload, &fx.wt, &env)
-    };
-
-    guard("cargo check --lib --tests").assert_code(0, "subagent cargo check --lib --tests");
-    guard("cargo fmt -- src/a.rs").assert_code(2, "subagent cargo fmt -- src/a.rs");
-    guard("cargo clippy").assert_code(2, "subagent cargo clippy");
-}
-
-#[test]
 fn scratch_repo_commit_is_allowed_for_subagent() {
     let fx = Fixture::new("s");
     let scratch = fx.scratch();
@@ -284,14 +266,13 @@ fn first_large_unoutlined_read_warns_instead_of_blocking() {
 
 /// (guard, rule, input): one blocked call per guard. The input is the Bash command, except for
 /// worktree-file-guard, where it is the path of a Read.
-const LEDGER_CASES: [(&str, &str, &str); 6] = [
+const LEDGER_CASES: [(&str, &str, &str); 5] = [
     (
         "worktree-isolation",
         "path-traversal",
         "cat ../../../outside",
     ),
     ("worktree-file-guard", "outside-worktree", "/etc/hostname"),
-    ("subagent-verify-guard", "subagent-verify", "cargo clippy"),
     ("commit-filter", "no-git-commit", "git commit -qm x"),
     ("git-add-guard", "dangerous-add", "git add -A"),
     (
@@ -301,8 +282,7 @@ const LEDGER_CASES: [(&str, &str, &str); 6] = [
     ),
 ];
 
-/// [`LEDGER_CASES`] as calls from the worktree of stage `s`: subagent-verify-guard runs as a
-/// subagent, every other guard as the main agent.
+/// [`LEDGER_CASES`] as main-agent calls from the worktree of stage `s`.
 fn ledger_cases(fx: &Fixture) -> Vec<BlockCase<'static>> {
     let wt = &fx.wt;
     let completion_env = vec![
@@ -315,10 +295,6 @@ fn ledger_cases(fx: &Fixture) -> Vec<BlockCase<'static>> {
                 "tool_input": {"file_path": input}, "session_id": ledger::SESSION, "cwd": wt}),
             _ => bash_payload(input, wt),
         };
-        let agent = match guard {
-            "subagent-verify-guard" => SUBAGENT,
-            _ => Agent::Plain,
-        };
         let env = match guard {
             "loom-control-complete" => completion_env.clone(),
             _ => Vec::new(),
@@ -326,7 +302,7 @@ fn ledger_cases(fx: &Fixture) -> Vec<BlockCase<'static>> {
         BlockCase {
             guard,
             rule,
-            agent,
+            agent: Agent::Plain,
             payload,
             env,
         }
@@ -352,9 +328,5 @@ fn every_guard_block_is_recorded_in_stage_ledger() {
     assert_report_line(
         &report,
         "1 worktree-isolation/path-traversal main=1 subagent=0",
-    );
-    assert_report_line(
-        &report,
-        "1 subagent-verify-guard/subagent-verify main=0 subagent=1",
     );
 }

@@ -5,10 +5,9 @@
 //! drift, one surface teaches a rule the others contradict, and a subagent
 //! obeying the wrong copy is blocked by a hook with no allowed alternative.
 //!
-//! - BLOCK-A (the no-verify rule): the signal prefixes from `cache.rs`, the
-//!   subagent preamble `loom-hooks/_subagent-preamble.txt` that
-//!   `subagent-start.sh` delivers to typed subagents, and the stderr of
-//!   `loom hook run subagent-verify-guard`.
+//! - BLOCK-A (the no-verify rule): the signal prefixes from `cache.rs` and
+//!   the subagent preamble `loom-hooks/_subagent-preamble.txt` that
+//!   `subagent-start.sh` delivers to typed subagents.
 //! - BLOCK-B (the model playbook): `skills/loom-orchestration/SKILL.md`
 //!   (Rule 7) and `skills/loom-plan-writer/SKILL.md`.
 //! - BLOCK-C (subagent-waiting): pinned in the sibling
@@ -34,7 +33,6 @@ use super::format::format_codex_implementers_section;
 use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 use crate::codex::CodexLane;
 use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
-use crate::hooks::guard::verify::subagent_verify::SUBAGENT_VERIFY_MESSAGE;
 use crate::models::stage::{Implementer, Implementers};
 
 const PREAMBLE_LABEL: &str = "loom-hooks/_subagent-preamble.txt";
@@ -115,10 +113,6 @@ fn block_a_agrees_across_every_surface() {
     for (label, text) in [
         ("signal stable prefix", signal_prefix.as_str()),
         (PREAMBLE_LABEL, HOOK_SUBAGENT_PREAMBLE),
-        (
-            "loom hook run subagent-verify-guard",
-            SUBAGENT_VERIFY_MESSAGE,
-        ),
     ] {
         assert!(
             text.contains(BLOCK_A),

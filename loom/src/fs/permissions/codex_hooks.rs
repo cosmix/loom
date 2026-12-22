@@ -16,7 +16,6 @@ use super::hooks::loom_bin::loom_binary;
 const BASH_HOOKS: &[Handler] = &[
     Handler::Loom("hook run prefer-modern-tools"),
     Handler::Loom("hook run commit-filter"),
-    Handler::Loom("hook run subagent-verify-guard"),
     Handler::Loom("hook run git-add-guard"),
     Handler::Loom("hook run worktree-isolation"),
     Handler::Script("no-preexisting-failures.sh"),
@@ -193,3 +192,6 @@ fn write_root(path: &Path, root: &Map<String, Value>) -> Result<()> {
 #[cfg(test)]
 #[path = "codex_hooks_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod gate_boundary_contract_tests;

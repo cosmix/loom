@@ -116,11 +116,10 @@ pub fn write_standard_stage(work_dir: &Path, stage_id: &str) {
 }
 
 /// The built-in guards these contracts run, each behind a shim beside the copied scripts.
-const GUARDS: [&str; 5] = [
+const GUARDS: [&str; 4] = [
     "commit-filter",
     "git-add-guard",
     "loom-control-complete",
-    "subagent-verify-guard",
     "worktree-isolation",
 ];
 

@@ -23,7 +23,6 @@ pub(crate) mod isolation;
 pub(crate) mod paths;
 pub(crate) mod relay;
 pub(crate) mod tools;
-pub(crate) mod verify;
 
 #[cfg(test)]
 mod tests;

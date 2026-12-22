@@ -86,13 +86,44 @@ pub fn get_worktree_path(stage_id: &str, repo_root: &Path) -> std::path::PathBuf
     repo_root.join(".worktrees").join(stage_id)
 }
 
+/// [`get_worktree_path`] for creating, reusing or running a command in the
+/// worktree, which may not exist yet. Refuses a `.worktrees`, or an entry for
+/// the stage in it, that is anything but a real directory.
+///
+/// A tree is confined as a stage worktree when its canonical parent is named
+/// `.worktrees` (`verify::criteria`), and a command confined to the main
+/// checkout can leave a link there while the directory is absent.
+pub fn real_worktree_path(stage_id: &str, repo_root: &Path) -> Result<std::path::PathBuf> {
+    refuse_redirected(repo_root, ".worktrees")?;
+    refuse_redirected(&repo_root.join(".worktrees"), stage_id)?;
+    Ok(get_worktree_path(stage_id, repo_root))
+}
+
+/// Refuse `<parent>/<name>` when it exists and is not a real directory of
+/// exactly that name. The canonical comparison also refuses another spelling
+/// on a file system that ignores case (`.Worktrees`).
+fn refuse_redirected(parent: &Path, name: &str) -> Result<()> {
+    let path = parent.join(name);
+    let meta = match path.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        found => found.with_context(|| format!("cannot inspect {}", path.display()))?,
+    };
+    if !meta.is_dir() || path.canonicalize()? != parent.canonicalize()?.join(name) {
+        bail!(
+            "{} is not a real directory; loom keeps no stage worktree behind it. Inspect it, then remove or rename it so loom can use a real directory there, and retry",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 /// The worktree `stage` runs in: the id its record names, else its stage id,
-/// validated before it names a path under `repo_root`.
+/// validated before it names a path under `repo_root` ([`real_worktree_path`]).
 pub fn stage_worktree_path(stage: &Stage, repo_root: &Path) -> Result<std::path::PathBuf> {
     let worktree_id = stage.worktree.as_deref().unwrap_or(&stage.id);
     crate::validation::validate_id(worktree_id)
         .with_context(|| format!("invalid worktree id '{worktree_id}'"))?;
-    Ok(get_worktree_path(worktree_id, repo_root))
+    real_worktree_path(worktree_id, repo_root)
 }
 
 #[cfg(test)]

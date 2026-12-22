@@ -106,6 +106,87 @@ fn a_failed_scaffold_removes_the_registration_and_a_retry_scaffolds() {
     assert!(link.file_type().is_symlink());
 }
 
+/// `path` as an entry that redirects or blocks what is created below it.
+fn plant(path: &Path, target: Option<&Path>) {
+    match target {
+        Some(target) => std::os::unix::fs::symlink(target, path).unwrap(),
+        None => std::fs::write(path, "a file").unwrap(),
+    }
+}
+
+/// A command confined to the main checkout can leave a link where
+/// `.worktrees` is absent. A worktree created through it would not resolve to
+/// a directory under `.worktrees`, which is how its confinement is chosen.
+#[test]
+#[serial]
+fn a_worktrees_entry_that_is_not_a_real_directory_is_refused() {
+    let _home = ScratchHome::set();
+    let outside = tempfile::TempDir::new().unwrap();
+    let missing = outside.path().join("missing");
+    for target in [Some(outside.path()), Some(missing.as_path()), None] {
+        let repo = repo();
+        plant(&repo.path().join(".worktrees"), target);
+
+        for create in [get_or_create_worktree, create_worktree] {
+            let error = format!(
+                "{:#}",
+                create("s", repo.path(), None, None).expect_err("created through the entry")
+            );
+            assert!(
+                error.contains(".worktrees is not a real directory"),
+                "{error}"
+            );
+        }
+        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none());
+        assert_eq!(list_worktrees(repo.path()).unwrap().len(), 1);
+    }
+}
+
+/// The main checkout is itself a listed git worktree, so a link to it at the
+/// stage's own path would pass for a registered one.
+#[test]
+#[serial]
+fn a_linked_stage_directory_is_never_reused() {
+    let repo = repo();
+    let _home = ScratchHome::set();
+    std::fs::create_dir(repo.path().join(".worktrees")).unwrap();
+    plant(&repo.path().join(".worktrees/s"), Some(repo.path()));
+
+    let error = get_or_create_worktree("s", repo.path(), None, None).expect_err("reused the link");
+
+    let error = format!("{error:#}");
+    assert!(
+        error.contains(".worktrees/s is not a real directory"),
+        "{error}"
+    );
+}
+
+/// A worktree moved behind a link after its creation is refused by the lookup
+/// host verification and contract runs start from.
+#[test]
+#[serial]
+fn a_worktree_moved_behind_a_link_is_not_looked_up() {
+    let repo = repo();
+    let _home = ScratchHome::set();
+    get_or_create_worktree("s", repo.path(), None, None).unwrap();
+    let stage = crate::models::stage::Stage {
+        id: "s".to_string(),
+        ..Default::default()
+    };
+    let lookup = || super::super::stage_worktree_path(&stage, repo.path());
+    assert_eq!(lookup().unwrap(), repo.path().join(".worktrees/s"));
+
+    let moved = repo.path().join("moved");
+    std::fs::rename(repo.path().join(".worktrees"), &moved).unwrap();
+    plant(&repo.path().join(".worktrees"), Some(&moved));
+
+    let error = format!("{:#}", lookup().expect_err("followed the link"));
+    assert!(
+        error.contains(".worktrees is not a real directory"),
+        "{error}"
+    );
+}
+
 // APFS rejects file names that are not valid UTF-8 (EILSEQ), so the fixture
 // cannot exist on macOS.
 #[cfg(not(target_os = "macos"))]

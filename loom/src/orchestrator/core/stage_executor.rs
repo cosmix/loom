@@ -273,10 +273,10 @@ impl Orchestrator {
 
 /// Confirm the stage's Claude Code hooks directory exists, or fail.
 ///
-/// Hooks are the stage's security boundary — the commit filter, git-add guard,
-/// worktree file guard and subagent verify guard all arrive this way — not an
-/// optional enhancement. A missing hooks directory is therefore an error, not a
-/// silent skip: spawning without them would run the agent unguarded.
+/// Hooks are the stage's security boundary — the commit filter, git-add guard
+/// and worktree file guard all arrive this way — not an optional enhancement. A
+/// missing hooks directory is therefore an error, not a silent skip: spawning
+/// without them would run the agent unguarded.
 ///
 /// Every session now launches from a per-session capsule
 /// (`launch/session_settings.rs`) that embeds the hooks configuration

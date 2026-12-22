@@ -43,7 +43,6 @@ function tests/e2e/tmux_backend.rs tmux_liveness_ignores_running_server_when_pid
 function tests/e2e/tmux_backend.rs tmux_spawn_lifecycle_reaches_a_live_pid_and_teardown_clears_it 100
 function tests/integration/dependency_multi.rs test_diamond_pattern_all_merged 62
 function tests/integration/dependency_multi.rs test_multiple_deps_all_merged_uses_main 52
-function tests/integration/hooks_subagent_verify_guard.rs run_hook_in_tree 51
 function tests/integration/plan_verify.rs test_json_schema_completeness_and_levels 55
 function tests/stage_transitions.rs test_multiple_dependencies_all_satisfied 52
 function tests/stage_transitions.rs test_stage_transition_workflow 54

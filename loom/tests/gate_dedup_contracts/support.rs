@@ -1,12 +1,9 @@
 //! Fixtures for `tests/gate_dedup_contracts.rs`: an accepted contract dispute
-//! over a stage whose harness glob matches a frozen support file, a version 1
-//! plan for `loom plan verify`, and a simulated main-agent process tree for
-//! `loom hook run subagent-verify-guard`.
+//! over a stage whose harness glob matches a frozen support file, and a
+//! version 1 plan for `loom plan verify`.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use chrono::Utc;
 use loom::fs::work_dir::WorkDir;
@@ -23,7 +20,7 @@ use loom::verify::contracts::store::{
 };
 use tempfile::TempDir;
 
-use crate::helpers::test_support::{git_repo::TestRepo, write_executable};
+use crate::helpers::test_support::git_repo::TestRepo;
 use crate::hv_support;
 
 pub const STAGE: &str = "stage-a";
@@ -254,90 +251,4 @@ pub fn write_v1_plan(path: &Path, acceptance: &str) {
          <!-- END loom METADATA -->\n"
     );
     fs::write(path, body).unwrap();
-}
-
-/// A temporary directory whose path holds no "claude": the guard's process
-/// detector matches that name anywhere in a command line (see GOTCHA 1 in
-/// `tests/integration/hooks_subagent_verify_guard.rs`). The runner's
-/// `TMPDIR` may contain it, so this prefers cargo's per-target directory.
-pub fn temp_dir_no_claude() -> TempDir {
-    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let base = if base.to_string_lossy().to_lowercase().contains("claude") {
-        std::env::temp_dir()
-    } else {
-        base
-    };
-    assert!(
-        !base.to_string_lossy().to_lowercase().contains("claude"),
-        "no temporary root without \"claude\" in its path ({})",
-        base.display()
-    );
-    fs::create_dir_all(&base).unwrap();
-    tempfile::Builder::new()
-        .prefix("gate-dedup-guard-")
-        .tempdir_in(&base)
-        .unwrap()
-}
-
-/// Write into `dir` the shim that runs the guard; returns the hook.
-pub fn install_guard(dir: &Path) -> PathBuf {
-    crate::helpers::write_guard_shim(dir, "subagent-verify-guard")
-}
-
-/// Write `stages/01-<stage_id>.md` declaring a running standard stage.
-pub fn write_standard_stage(work_dir: &Path, stage_id: &str) {
-    let stages = work_dir.join("stages");
-    fs::create_dir_all(&stages).unwrap();
-    let content = format!(
-        "---\nid: {stage_id}\nname: Standard\nstatus: executing\nstage_type: standard\n\
-         plan_id: PLAN-test\nworking_dir: .\n---\n\n# Stage: Standard\n"
-    );
-    fs::write(stages.join(format!("01-{stage_id}.md")), content).unwrap();
-}
-
-/// Run the guard as the MAIN agent: a two-level "claude"-named chain whose
-/// outer process exports itself as `LOOM_MAIN_AGENT_PID`, as
-/// `run_hook_in_tree(.., subagent: false, ..)` builds it. The Bash payload
-/// carries no `agent_type`. Returns (exit code, stderr).
-pub fn run_guard_as_main(
-    dir: &Path,
-    hook: &Path,
-    command: &str,
-    env: &[(&str, &str)],
-) -> (i32, String) {
-    let mid = dir.join("claude-mid.sh");
-    let outer = dir.join("claude-outer.sh");
-    write_executable(
-        &mid,
-        &format!("#!/usr/bin/env bash\nbash \"{}\"\n", hook.display()),
-    );
-    write_executable(
-        &outer,
-        &format!(
-            "#!/usr/bin/env bash\nexport LOOM_MAIN_AGENT_PID=$$\nbash \"{}\"\n",
-            mid.display()
-        ),
-    );
-    let mut cmd = Command::new("bash");
-    cmd.arg(&outer)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .env_remove("LOOM_STAGE_ID")
-        .env_remove("LOOM_WORK_DIR")
-        .env_remove("LOOM_MAIN_AGENT_PID");
-    for (key, value) in env {
-        cmd.env(key, value);
-    }
-    let mut child = cmd.spawn().expect("spawn process tree");
-    let payload = format!(
-        r#"{{"tool_name": "Bash", "tool_input": {{"command": {}}}}}"#,
-        serde_json::to_string(command).unwrap()
-    );
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(payload.as_bytes()).ok();
-    }
-    let output = child.wait_with_output().expect("wait for process tree");
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    (output.status.code().unwrap_or(-1), stderr)
 }

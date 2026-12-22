@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::work_dir::WorkDir;
 use crate::git::branch::branch_name_for_stage;
+use crate::git::worktree::real_worktree_path;
 use crate::handoff::generator::find_continuation_handoff;
 use crate::handoff::schema::{parse_handoff_document, HandoffV2};
 use crate::models::stage::Stage;
-use crate::models::worktree::Worktree;
 
 /// Context prepared for continuing a stage after handoff
 #[derive(Debug)]
@@ -104,7 +104,7 @@ fn resolve_worktree_info(stage: &Stage, work_dir: &Path) -> Result<(PathBuf, Str
 fn load_worktree_path(work_dir: &Path, worktree_id: &str) -> Result<PathBuf> {
     let project_root = project_root_of(work_dir)?;
 
-    let worktree_path = Worktree::worktree_path(&project_root, worktree_id);
+    let worktree_path = real_worktree_path(worktree_id, &project_root)?;
 
     if !worktree_path.exists() {
         bail!(

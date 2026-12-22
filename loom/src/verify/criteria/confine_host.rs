@@ -233,7 +233,7 @@ fn platform_command(
     for root in grants.git.into_iter().flat_map(|git| &git.roots) {
         bwrap::ro_bind(&mut command, root);
     }
-    protected::bind(&mut command, &protected::protected(tree));
+    protected::bind(&mut command, &protected::checked(tree)?);
     if let Some(journals) = grants.memory_journals {
         protected::bind_memory_journals(&mut command, journals);
     }
