@@ -7,6 +7,7 @@
 //! git pinned to the stage's registered git directory, or through bounded
 //! reads that follow no symlink: the writer controls the worktree.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::super::contract::{
@@ -24,12 +25,14 @@ use crate::stage_service::contracts::Site;
 use crate::utils::text::single_line;
 use crate::verify::contracts::changes::{changed_paths, diff_from_base, special_files, stage_base};
 use crate::verify::contracts::choices::lenient_contracts;
-use crate::verify::contracts::collection::{freeze_scaffold, stage_scaffold, ScaffoldCheck};
+use crate::verify::contracts::collection::{scaffold_paths, stage_scaffold};
 use crate::verify::contracts::format_gate::is_pure_check;
 use crate::verify::contracts::refusal::RUN_OUTPUT_PREFIX;
 use crate::verify::contracts::run_dir::resolve_run;
 use crate::verify::contracts::store::{validate_relative, MAX_FROZEN_FILE_BYTES};
 use crate::verify::contracts::{harness_matches, normalize, resolve_adapter};
+
+const CHANGE_SET_HEADING: &str = "## The worktree's change set, as loom reads it now";
 
 /// The newest memory entries the briefing quotes, and the most of each.
 const MAX_MEMORY_ENTRIES: usize = 30;
@@ -43,9 +46,7 @@ pub(super) fn build(input: &KindPromptInput<'_>) -> String {
     s.push_str(&plan_section(input));
     match &tree {
         Ok((site, base)) => s.push_str(&tree_sections(input, site, base)),
-        Err(why) => s.push_str(&format!(
-            "## Loom's re-check of the change set\n\n(unavailable: {why})\n\n"
-        )),
+        Err(why) => s.push_str(&format!("{CHANGE_SET_HEADING}\n\n(unavailable: {why})\n\n")),
     }
     s
 }
@@ -264,7 +265,9 @@ fn tree_sections(input: &KindPromptInput<'_>, site: &Site, base: &str) -> String
     let (git, root, dir) = (&site.git, &site.worktree_root, &site.working_dir);
     let contracts = lenient_contracts(input.work_dir, stage);
     let mut s = String::from("## Derived scaffold (loom's, over the stage base)\n\n");
-    match stage_scaffold(git, root, dir, base, &contracts) {
+    let scaffold = stage_scaffold(git, root, dir, base, &contracts);
+    let edited = scaffold_paths(&scaffold);
+    match &scaffold {
         Ok(edits) if edits.is_empty() => s.push_str("(none: every contract file is collected)\n"),
         Ok(edits) => edits
             .iter()
@@ -272,11 +275,9 @@ fn tree_sections(input: &KindPromptInput<'_>, site: &Site, base: &str) -> String
         Err(error) => s.push_str(&format!("(cannot be derived: {error})\n")),
     }
     s.push('\n');
-    let check = freeze_scaffold(git, root, dir, base, &contracts);
-    let check = check.map_err(|e| format!("{e:#}"));
     let changed = changed_paths(git, dir, base).map_err(|e| format!("{e:#}"));
-    s.push_str(&recheck_section(site, stage, &check, &changed));
-    s.push_str(&content_section(site, stage, &check, &changed));
+    s.push_str(&change_set_section(site, stage, &edited, &changed));
+    s.push_str(&content_section(site, stage, &edited, &changed));
     s.push_str(&format!(
         "{DIFF_HEADING}\n\nNothing is frozen yet: this is `git diff` from the stage base to the \
          worktree, tracked files only; an untracked file shows under \
@@ -289,16 +290,21 @@ fn tree_sections(input: &KindPromptInput<'_>, site: &Site, base: &str) -> String
     s
 }
 
-/// The freeze's checks of the change set, run by loom now (DESIGN D8 step 1).
-fn recheck_section(
+/// What the worktree holds changed since the base, by loom's reading now, each
+/// path with what the freeze makes of it. The scaffold is not judged here: the
+/// freeze judges it in its base checkout, and its problems are among the
+/// refusal's own. The worktree's copy of a scaffold file is the implementers'.
+fn change_set_section(
     site: &Site,
     stage: &Stage,
-    check: &Result<ScaffoldCheck, String>,
+    scaffold_paths: &BTreeSet<&str>,
     changed: &Result<Vec<String>, String>,
 ) -> String {
-    let mut s = String::from(
-        "## Loom's re-check of the change set\n\nChanged since the stage base, relative to the \
-         working directory:\n\n",
+    let mut s = format!(
+        "{CHANGE_SET_HEADING}\n\nThe implementers write in this worktree beside the contract \
+         writer. The freeze reads only the contract and harness files from it and runs them over \
+         a checkout of the stage base with the derived scaffold; no other change refuses it. \
+         Changed since the stage base, relative to the working directory:\n\n"
     );
     match changed {
         Ok(paths) if paths.is_empty() => s.push_str("(nothing)\n"),
@@ -306,7 +312,7 @@ fn recheck_section(
             s.push_str(&format!(
                 "- `{}`: {}\n",
                 single_line(path),
-                role(path, stage, check)
+                role(path, stage, scaffold_paths)
             ))
         }),
         Err(error) => s.push_str(&format!("(unavailable: {error})\n")),
@@ -317,49 +323,44 @@ fn recheck_section(
         Err(error) => format!("unavailable: {error:#}"),
     };
     s.push_str(&format!(
-        "\nFIFOs, sockets and device nodes: {special}\n\nScaffold and chain problems:\n\n"
+        "\nFIFOs, sockets and device nodes (one refuses the freeze only at a contract file or a \
+         harness match): {special}\n\n"
     ));
-    match check {
-        Ok(check) if check.problems.is_empty() => s.push_str("(none)\n"),
-        Ok(check) => check
-            .problems
-            .iter()
-            .for_each(|problem| s.push_str(&format!("- {}\n", single_line(problem)))),
-        Err(error) => s.push_str(&format!("(unavailable: {error})\n")),
-    }
-    s.push('\n');
     s
 }
 
 /// What the freeze makes of a changed `path`.
-fn role(path: &str, stage: &Stage, check: &Result<ScaffoldCheck, String>) -> String {
+fn role(path: &str, stage: &Stage, scaffold_paths: &BTreeSet<&str>) -> String {
     if let Some(contract) = stage.contracts.iter().find(|c| normalize(&c.file) == path) {
         return format!("contract file of `{}`", contract.id);
     }
     if harness_matches(path, &stage.harness) {
         return "harness match".to_string();
     }
-    if check.as_ref().is_ok_and(|check| check.paths.contains(path)) {
-        return "scaffold path".to_string();
+    if scaffold_paths.contains(path) {
+        return "scaffold path, an implementer's edit: the freeze lays loom's own edit over the \
+                base's copy, so this one refuses nothing"
+            .to_string();
     }
-    "OUTSIDE: neither a contract file, a harness match nor a scaffold path".to_string()
+    "outside the contract and harness files: the freeze does not read it, so it refuses nothing"
+        .to_string()
 }
 
-/// Every contract file, and every scaffold path the writer changed, as the
+/// Every contract file, and every scaffold path changed since the base, as the
 /// worktree holds it, in one fence the truncation pass can halve. A path
 /// that is not plainly relative is never read.
 fn content_section(
     site: &Site,
     stage: &Stage,
-    check: &Result<ScaffoldCheck, String>,
+    scaffold_paths: &BTreeSet<&str>,
     changed: &Result<Vec<String>, String>,
 ) -> String {
     let mut paths: Vec<String> = stage.contracts.iter().map(|c| normalize(&c.file)).collect();
-    if let (Ok(check), Ok(changed)) = (check, changed) {
+    if let Ok(changed) = changed {
         paths.extend(
             changed
                 .iter()
-                .filter(|path| check.paths.contains(*path))
+                .filter(|path| scaffold_paths.contains(path.as_str()))
                 .cloned(),
         );
     }
@@ -375,8 +376,8 @@ fn content_section(
         }
     }
     format!(
-        "{CURRENT_CONTENT_HEADING}\n\nThe contract files, and the scaffold paths the writer \
-         changed, as the worktree holds them:\n\n{}",
+        "{CURRENT_CONTENT_HEADING}\n\nThe contract files, and the scaffold paths changed since \
+         the stage base, as the worktree holds them:\n\n{}",
         fenced("text", &quoted)
     )
 }

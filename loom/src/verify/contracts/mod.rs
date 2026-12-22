@@ -28,7 +28,8 @@ pub(crate) mod failed_builds;
 pub mod format_gate;
 pub(crate) mod freeze;
 #[cfg(test)]
-mod freeze_red_contract_tests;
+pub(crate) mod freeze_red_contract_tests;
+pub(crate) mod freeze_site;
 #[cfg(test)]
 mod freeze_unresolved_contract_tests;
 #[cfg(test)]
@@ -58,8 +59,8 @@ use crate::plan::schema::ContractSpec;
 use crate::skills::project::{PackageDetail, ProjectProfile};
 use crate::testrun::{registry, TestRunnerAdapter};
 
-/// The outcomes a contract may be frozen with: it has to fail first.
-pub const RED_OUTCOMES: [&str; 3] = ["failed", "build_failed", "exit_nonzero_unverified"];
+/// Outcomes eligible for a freeze. `build_failed` also requires a stage without a base.
+pub const RED_OUTCOMES: [&str; 3] = ["failed", freeze::BUILD_FAILED, freeze::UNVERIFIED];
 
 const GLOB_OPTIONS: MatchOptions = MatchOptions {
     case_sensitive: true,
@@ -94,6 +95,41 @@ pub fn is_contract_or_harness(path: &str, contracts: &[ContractSpec], harness: &
             .iter()
             .any(|contract| normalize(&contract.file) == path)
             || harness_matches(path, harness))
+}
+
+/// Whether the directory `dir` (relative to the working directory, `""` for it)
+/// can hold, at any depth, a path [`is_contract_or_harness`] accepts.
+pub(crate) fn may_hold_writer_file(
+    dir: &Path,
+    contracts: &[ContractSpec],
+    harness: &[String],
+) -> bool {
+    let holds_file = |contract: &ContractSpec| {
+        let file = normalize(&contract.file);
+        Path::new(&file) != dir && Path::new(&file).starts_with(dir)
+    };
+    contracts.iter().any(holds_file) || harness.iter().any(|glob| may_hold_match(dir, glob))
+}
+
+/// Whether a match of `glob` can lie below `dir`: each component of `dir`
+/// matches the glob's at the same depth, up to a `**`, and one more is left for
+/// the file. A component that is no pattern of its own counts as matching.
+fn may_hold_match(dir: &Path, glob: &str) -> bool {
+    let mut parts = glob.split('/').filter(|part| !matches!(*part, "" | "."));
+    for component in dir.components() {
+        let name = component.as_os_str().to_string_lossy();
+        match parts.next() {
+            None => return false,
+            Some("**") => return true,
+            Some(part) => {
+                let part = Pattern::new(part);
+                if part.is_ok_and(|part| !part.matches_with(&name, GLOB_OPTIONS)) {
+                    return false;
+                }
+            }
+        }
+    }
+    parts.next().is_some()
 }
 
 /// The adapter that runs `contract`: its `runner` by name, else the runner
@@ -192,5 +228,35 @@ mod tests {
             &contracts,
             &harness
         ));
+    }
+
+    #[test]
+    fn only_directories_on_the_way_to_a_writer_file_may_hold_one() {
+        let contracts = [contract("./crates/a/x_contract.rs")];
+        let harness = ["tests/*/data/**".to_string(), "conf/*.json".to_string()];
+        let may_hold = |dir: &str| may_hold_writer_file(Path::new(dir), &contracts, &harness);
+        for dir in [
+            "",
+            "crates",
+            "crates/a",
+            "tests",
+            "tests/x",
+            "tests/x/data",
+            "tests/x/data/deep/er",
+            "conf",
+        ] {
+            assert!(may_hold(dir), "{dir:?}");
+        }
+        for dir in [
+            "wip",
+            "crates/b",
+            "crates/a/x_contract.rs",
+            "tests/x/other",
+            "conf/sub",
+        ] {
+            assert!(!may_hold(dir), "{dir:?}");
+        }
+        let anywhere = ["**/*.json".to_string()];
+        assert!(may_hold_writer_file(Path::new("wip/deep"), &[], &anywhere));
     }
 }

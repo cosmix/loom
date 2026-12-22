@@ -90,6 +90,10 @@ No warning from the build may name your files, except an unused item the foundat
 - `format_outcome` keeps its signature: `child_contracts.rs` of a sibling stage calls it.
 - A `pub(super)` re-export of a name `freeze.rs` no longer uses raises no unused warning; an ordinary `use` does.
 
+## Frozen files (read-only)
+
+Never edit `loom/tests/contract_freeze_contracts.rs` or anything under `loom/tests/fixtures/contract_freeze/`. They do not pass yet and are no part of your work. The calls to `format_problems` in tests already pass `&[]` as the new last argument: replace it as step 7 says. Stubs that panic with `replaced by stage contract-freeze` belong to other workers.
+
 ## Report back
 
 Files changed with line counts before and after for `freeze.rs` and `contracts.rs`; any name that was not where the map says; the test lines you ran with their pass counts; how the second case of the new test was built; anything unresolved.

@@ -99,6 +99,30 @@ fn a_symbolic_link_above_the_checkouts_is_refused() {
 }
 
 #[test]
+fn ensure_freeze_dirs_makes_a_sibling_of_stage_base() {
+    let home = tempfile::tempdir().unwrap();
+    let cache = cache_in(home.path());
+    let base = ensure_base_dirs(&cache, "abc").unwrap();
+    let freeze = ensure_freeze_dirs(&cache, "abc").unwrap();
+    let tree = freeze.checkout.parent().unwrap();
+    let base_tree = base.checkout.parent().unwrap();
+    let parent = base_tree.parent().unwrap().with_file_name("stage-freeze");
+    assert_eq!(tree, parent.join(base_tree.file_name().unwrap()));
+    assert_eq!(freeze.cache.root(), tree.join("cache-abc"));
+    for dir in [parent.as_path(), tree, freeze.cache.root()] {
+        let mode = std::fs::metadata(dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700, "{}", dir.display());
+    }
+
+    std::fs::remove_dir_all(&parent).unwrap();
+    let elsewhere = home.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &parent).unwrap();
+    assert!(ensure_freeze_dirs(&cache, "abc").is_err(), "a link");
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+}
+
+#[test]
 fn a_symbolic_link_at_the_base_cache_is_refused() {
     let home = tempfile::tempdir().unwrap();
     let cache = cache_in(home.path());
@@ -182,6 +206,32 @@ fn a_changed_or_extra_file_makes_the_checkout_again() {
     std::fs::remove_file(dir.join("src/a.txt")).unwrap();
     assert!(!keep(&dir, &common, &commit).unwrap(), "a deleted file");
     assert!(keep(&dir, &common, &commit).unwrap());
+}
+
+/// A run may swap a directory of the checkout for a link: a restore replaces
+/// or refuses it, and touches nothing behind it, and still does every path.
+#[test]
+fn restoring_paths_writes_and_removes_nothing_through_a_link() {
+    let (temp, common, commit, dir) = repo();
+    keep(&dir, &common, &commit).unwrap();
+    let elsewhere = temp.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    for name in ["a.txt", "new.txt"] {
+        std::fs::write(elsewhere.join(name), "outside\n").unwrap();
+    }
+    std::fs::remove_dir_all(dir.join("src")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, dir.join("src")).unwrap();
+    let paths = ["src/new.txt", "gone/x", "src/a.txt"].map(String::from);
+    assert!(restore_paths(&dir, &common, &commit, &paths).is_err());
+    for name in ["a.txt", "new.txt"] {
+        let outside = std::fs::read_to_string(elsewhere.join(name)).unwrap();
+        assert_eq!(outside, "outside\n", "{name}");
+    }
+    assert!(dir.join("src").symlink_metadata().unwrap().is_dir());
+    let restored = std::fs::read_to_string(dir.join("src/a.txt")).unwrap();
+    assert_eq!(restored, "a\n", "a path after the refused one is restored");
+    restore_paths(&dir, &common, &commit, &paths).unwrap();
+    assert!(keep(&dir, &common, &commit).unwrap(), "a clean checkout");
 }
 
 #[test]

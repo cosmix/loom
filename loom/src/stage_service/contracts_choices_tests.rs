@@ -3,6 +3,7 @@
 //! the chosen test, and a request that would join a running freeze under
 //! other choices is refused with the saved file untouched.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use chrono::Utc;
@@ -128,7 +129,16 @@ impl Fixture {
     /// Freeze the contracts against the `verified` files of a red run.
     fn freeze(&self, verified: &[(String, String)]) -> anyhow::Result<Response> {
         let session = &self.session_id;
-        freeze_with_reports(&self.work_dir, STAGE, session, &red_reports(), verified)
+        let run_dirs = BTreeMap::from([(CONTRACT_ID.to_string(), ".".to_string())]);
+        let reports = red_reports();
+        freeze_with_reports(
+            &self.work_dir,
+            STAGE,
+            session,
+            &reports,
+            &run_dirs,
+            verified,
+        )
     }
 
     /// Leave a refusal notice for the writer on disk.

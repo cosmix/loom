@@ -2,10 +2,10 @@
 //!
 //! A job's tree is pinned (the run ends by checking its binding again), so two
 //! contracts with the same build key (`verify::contracts::failed_builds`)
-//! compile the same code. Only a compile rejection is shared, as the adapter
-//! reads it: a build the toolchain or the boundary stopped (rustc killed, a
-//! missing `cargo nextest`) is refused by the freeze (`judge_run`), so it never
-//! reaches the memo. A `failed` run says something about its own test, and
+//! compile the same code. The memo shares a compile rejection judged red.
+//! A compile rejection on a stage with a base is refused and each contract
+//! that repeats the build runs separately. A stopped build (rustc killed,
+//! missing `cargo nextest`) is also refused. A `failed` run speaks to its own test, and
 //! a contract with no adapter is never shared because nothing is known about
 //! what its command builds.
 

@@ -15,13 +15,14 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
-use super::special_walk::{escaped, special_paths};
-use super::{harness_matches, store};
+use super::special_walk::{escaped, reachable_special_paths, special_paths};
+use super::{harness_matches, may_hold_writer_file, store};
 use crate::fs::work_dir::WorkDir;
 use crate::git::changes::{changed_names, merge_base, read_only, DiffNames};
 use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
 use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
+use crate::plan::schema::ContractSpec;
 
 /// The commit the stage branch forked from: the merge base of `HEAD` and the
 /// merge target configured in the state directory `work_dir`, a default
@@ -130,6 +131,30 @@ pub fn special_files(repo: &WorktreeGit, working_dir: &Path) -> Result<Vec<Strin
         .collect())
 }
 
+/// The FIFOs, sockets and device nodes in the directories that can hold a
+/// contract file of `contracts` or a `harness` match, relative to the working
+/// directory. Unlike [`special_files`] it reads no other directory and passes
+/// over one it cannot list: the implementers write in the same worktree, and
+/// git lists no harness file of such a directory either.
+pub(crate) fn special_files_near(
+    repo: &WorktreeGit,
+    working_dir: &Path,
+    contracts: &[ContractSpec],
+    harness: &[String],
+) -> Result<Vec<String>> {
+    let worktree_root = repo.work_tree();
+    let prefix = PathBuf::from_iter(working_dir_prefix(worktree_root, working_dir)?);
+    let beneath = |path: &Path| path.strip_prefix(&prefix).unwrap_or(path).to_path_buf();
+    let enter = |dir: &Path| may_hold_writer_file(&beneath(dir), contracts, harness);
+    let ignored = ignored_paths(repo)?;
+    Ok(
+        reachable_special_paths(worktree_root, &prefix, &ignored, enter)?
+            .iter()
+            .map(|path| escaped(beneath(path).as_os_str().as_bytes()))
+            .collect(),
+    )
+}
+
 /// The worktree-relative paths git ignores, a wholly ignored directory as
 /// one entry.
 fn ignored_paths(repo: &WorktreeGit) -> Result<BTreeSet<PathBuf>> {
@@ -166,7 +191,10 @@ pub fn harness_files(
     }
     let prefix = working_dir_prefix(repo.work_tree(), working_dir)?;
     let scope = format!(":(literal){}/", prefix.join("/"));
+    // The writer's sandbox and the daemon can have different home directories.
     let mut args = vec![
+        "-c",
+        "core.excludesFile=/dev/null",
         "ls-files",
         "-z",
         "--cached",
@@ -176,11 +204,37 @@ pub fn harness_files(
     if !prefix.is_empty() {
         args.extend(["--", scope.as_str()]);
     }
-    let listed = read_only(repo, &args)?;
+    harness_among(&read_only(repo, &args)?, &prefix, harness)
+}
+
+/// The files `base` tracks under the working directory that match a `harness`
+/// glob, listed and refused as [`harness_files`] does.
+pub(crate) fn harness_files_at(
+    repo: &WorktreeGit,
+    working_dir: &Path,
+    base: &str,
+    harness: &[String],
+) -> Result<BTreeSet<String>> {
+    if harness.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let prefix = working_dir_prefix(repo.work_tree(), working_dir)?;
+    let scope = format!(":(literal){}/", prefix.join("/"));
+    let mut args = vec!["ls-tree", "-r", "-z", "--name-only", "--full-tree", base];
+    if !prefix.is_empty() {
+        args.extend(["--", scope.as_str()]);
+    }
+    let matches = harness_among(&read_only(repo, &args)?, &prefix, harness)?;
+    Ok(matches.into_iter().collect())
+}
+
+/// The `harness` matches of the NUL-separated repository paths `listed`,
+/// relative to the working directory `prefix`, sorted.
+fn harness_among(listed: &[u8], prefix: &[String], harness: &[String]) -> Result<Vec<String>> {
     let mut matches = BTreeSet::new();
-    for entry in nul_separated(&listed) {
+    for entry in nul_separated(listed) {
         let shown = String::from_utf8_lossy(entry);
-        let path = from_working_dir(&prefix, &shown);
+        let path = from_working_dir(prefix, &shown);
         if is_worktree_scaffold_path(&shown)
             || store::validate_relative(&path).is_err()
             || !harness_matches(&path, harness)

@@ -36,6 +36,7 @@ fn a_failing_test_that_mentions_a_package_is_not_refused() {
         &run(&stdout, "", Some(1)),
         Some("web"),
         ignore,
+        true,
     );
 
     if let Err(message) = &judged.judged {
@@ -55,6 +56,7 @@ fn the_refusal_tells_a_writer_how_to_import_unwritten_aliased_code() {
         &run("", stderr, Some(1)),
         Some("web"),
         ignore,
+        true,
     );
 
     let message = match judged.judged {
@@ -82,6 +84,7 @@ fn a_rust_adapter_is_never_refused() {
         &run("", UNRESOLVED, Some(1)),
         Some("web"),
         ignore,
+        true,
     );
 
     if let Err(message) = &judged.judged {

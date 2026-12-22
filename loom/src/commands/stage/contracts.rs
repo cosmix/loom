@@ -63,9 +63,10 @@ impl ContractSite {
     }
 }
 
-/// What one freeze asks the daemon to run: the stage, the HEAD and tree this
-/// process saw, and the choices of this call only (the daemon merges them with
-/// the ones it saved).
+/// What one freeze asks the daemon to run: the stage, the stage base (`head`)
+/// and the digest of the binding of the writer's files (`tree_digest`,
+/// `host_verify::digest::freeze_digest`), and the choices of this call only
+/// (the daemon merges them with the ones it saved).
 struct FreezeCall<'a> {
     stage_id: &'a str,
     site: &'a ContractSite,

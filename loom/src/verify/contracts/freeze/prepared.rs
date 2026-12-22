@@ -4,7 +4,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-use super::{judge_run, CONTRACT_TIMEOUT, UNVERIFIED};
+use super::{judge_run, CONTRACT_TIMEOUT, UNFINISHED_MARK, UNVERIFIED};
 use crate::daemon::ContractRunReport;
 use crate::models::stage::CommandConfinement;
 use crate::plan::schema::ContractSpec;
@@ -29,6 +29,12 @@ impl PreparedContract {
     /// command builds.
     pub(crate) fn build_key(&self) -> Option<BuildKey> {
         self.resolved.build_key()
+    }
+
+    /// The directory the contract runs from, relative to the root it was
+    /// prepared in; `.` for the root.
+    pub(crate) fn run_dir(&self) -> &str {
+        &self.resolved.cwd
     }
 
     /// Whether a test-runner adapter builds the command; without one the
@@ -56,18 +62,24 @@ pub(crate) struct JudgedRun {
     pub compile_failed: bool,
 }
 
+/// How a contract run is executed and judged. A confined run also uses `cache`,
+/// its build caches, and has the `network` its stage grants
+/// ([`crate::verify::criteria::stage_network`]).
+pub(crate) struct RunRules<'a> {
+    pub confinement: CommandConfinement,
+    pub network: NetworkAccess,
+    pub cache: Option<&'a StageCache>,
+    pub build_failed_is_red: bool,
+}
+
 /// Run one contract resolved by [`prepare_contract`] from its run directory with
 /// the criteria executor and judge the run. The outer `Err` means the command
 /// could not be run at all; the inner one is a problem the agent must fix.
-/// A confined run also uses `cache`, the stage's build caches, and has the
-/// `network` its stage grants ([`crate::verify::criteria::stage_network`]).
 pub(crate) fn run_prepared(
     worktree_root: &Path,
     contract: &ContractSpec,
     prepared: &PreparedContract,
-    confinement: CommandConfinement,
-    network: NetworkAccess,
-    cache: Option<&StageCache>,
+    rules: &RunRules<'_>,
     emit: fn(&str),
 ) -> Result<JudgedRun> {
     let adapter = prepared.adapter;
@@ -81,9 +93,9 @@ pub(crate) fn run_prepared(
         Some(worktree_root),
         Some(&resolved.dir),
         CONTRACT_TIMEOUT,
-        confinement,
-        network,
-        cache,
+        rules.confinement,
+        rules.network,
+        rules.cache,
     )?;
     Ok(judge_prepared_result_at(
         contract,
@@ -91,6 +103,7 @@ pub(crate) fn run_prepared(
         &run,
         Some(&resolved.cwd),
         emit,
+        rules.build_failed_is_red,
     ))
 }
 
@@ -101,8 +114,9 @@ pub(crate) fn judge_prepared_result(
     adapter: Option<&dyn TestRunnerAdapter>,
     run: &CriterionResult,
     emit: fn(&str),
+    build_failed_is_red: bool,
 ) -> JudgedRun {
-    judge_prepared_result_at(contract, adapter, run, None, emit)
+    judge_prepared_result_at(contract, adapter, run, None, emit, build_failed_is_red)
 }
 
 /// Judges one prepared contract run: the report or a refusal, and whether the
@@ -114,6 +128,7 @@ pub(crate) fn judge_prepared_result_at(
     run: &CriterionResult,
     run_dir: Option<&str>,
     emit: fn(&str),
+    build_failed_is_red: bool,
 ) -> JudgedRun {
     if let Some(refusal) = unfinished_run(contract, run) {
         return JudgedRun {
@@ -136,6 +151,7 @@ pub(crate) fn judge_prepared_result_at(
         output.exit_code,
         Some((output.stdout, output.stderr)),
         compile_failed,
+        build_failed_is_red,
     );
     let javascript = adapter.is_some_and(|adapter| adapter.language() == "javascript");
     if judged.is_ok() && javascript && no_test_ran && !compile_failed {
@@ -153,7 +169,7 @@ pub(crate) fn judge_prepared_result_at(
 fn unfinished_run(contract: &ContractSpec, run: &CriterionResult) -> Option<String> {
     if run.timed_out {
         return Some(format!(
-            "contract `{}` did not finish within {} s",
+            "contract `{}` {UNFINISHED_MARK} {} s",
             contract.id,
             CONTRACT_TIMEOUT.as_secs()
         ));
@@ -203,6 +219,7 @@ mod tests {
     use super::*;
     use crate::testrun::registry;
     use crate::verify::contracts::freeze::BUILD_FAILED;
+    use crate::verify::contracts::freeze_red_contract_tests::{BASE_REFUSAL, BUILD_REJECTIONS};
     use crate::verify::contracts::test_support::contract;
     use std::time::Duration;
 
@@ -225,7 +242,7 @@ mod tests {
                 false,
             );
             run.output_complete = false;
-            let result = judge_prepared_result(&contract, adapter, &run, |_| {});
+            let result = judge_prepared_result(&contract, adapter, &run, |_| {}, true);
             assert!(result
                 .judged
                 .unwrap_err()
@@ -242,28 +259,30 @@ mod tests {
         EMITTED.with(|lines| lines.borrow_mut().push(line.to_string()));
     }
 
-    /// The emitted lines of judging one cargo run that exited 101 with `stderr`.
-    fn judged_lines(stderr: &str) -> (JudgedRun, Vec<String>) {
+    fn judged_lines(
+        contract: &ContractSpec,
+        adapter: Option<&dyn TestRunnerAdapter>,
+        run: &CriterionResult,
+        build_failed_is_red: bool,
+    ) -> (JudgedRun, Vec<String>) {
         EMITTED.with(|lines| lines.borrow_mut().clear());
-        let run = CriterionResult::new(
-            "cargo test".to_string(),
-            false,
-            String::new(),
-            stderr.to_string(),
-            Some(101),
-            Duration::ZERO,
-            false,
-        );
-        let adapter = registry::by_name("cargo-test");
-        let judged = judge_prepared_result(&contract(), adapter, &run, record);
+        let judged = judge_prepared_result(contract, adapter, run, record, build_failed_is_red);
         (judged, EMITTED.with(|lines| lines.borrow().clone()))
     }
 
     #[test]
     fn a_build_stopped_before_the_compiler_is_refused_with_its_output() {
-        let (judged, lines) = judged_lines(
-            "error: failed to run `rustc` to learn about target-specific information\n",
+        let run = CriterionResult::new(
+            "cargo test".to_string(),
+            false,
+            String::new(),
+            "error: failed to run `rustc` to learn about target-specific information\n".to_string(),
+            Some(101),
+            Duration::ZERO,
+            false,
         );
+        let adapter = registry::by_name("cargo-test");
+        let (judged, lines) = judged_lines(&contract(), adapter, &run, true);
         let message = judged.judged.unwrap_err();
         assert!(
             message.contains("before the compiler judged the code"),
@@ -280,11 +299,22 @@ mod tests {
 
     #[test]
     fn a_compile_rejection_is_not_warned() {
-        let (judged, lines) =
-            judged_lines("error: could not compile `fx` (test \"x\") due to 1 previous error\n");
-        assert!(judged.compile_failed);
-        assert_eq!(judged.judged.unwrap().outcome, BUILD_FAILED);
-        assert!(lines.is_empty(), "{lines:?}");
+        for fixture in BUILD_REJECTIONS {
+            let contract = fixture.contract();
+            let adapter = Some(fixture.adapter());
+            let run = fixture.run();
+
+            let (judged, lines) = judged_lines(&contract, adapter, &run, true);
+            assert!(judged.compile_failed);
+            assert_eq!(judged.judged.unwrap().outcome, BUILD_FAILED);
+            assert!(lines.is_empty(), "{lines:?}");
+
+            let (judged, lines) = judged_lines(&contract, adapter, &run, false);
+            assert!(judged.compile_failed);
+            let message = judged.judged.unwrap_err();
+            assert!(message.contains(BASE_REFUSAL), "{message}");
+            assert!(lines.is_empty(), "{lines:?}");
+        }
     }
 
     #[test]
@@ -301,7 +331,7 @@ mod tests {
             false,
         );
         let adapter = registry::by_name("cargo-test");
-        let judged = judge_prepared_result(&contract(), adapter, &run, |_| {});
+        let judged = judge_prepared_result(&contract(), adapter, &run, |_| {}, true);
         let message = judged.judged.unwrap_err();
         assert!(message.contains("without an exit code"), "{message}");
     }

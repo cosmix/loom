@@ -3,7 +3,9 @@
 
 use anyhow::Result;
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::io;
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -26,12 +28,42 @@ pub(super) fn special_paths(
     worktree_root: &Path,
     ignored: &BTreeSet<PathBuf>,
 ) -> Result<BTreeSet<PathBuf>> {
+    let list = |root: &OwnedFd, dir: &Path| {
+        list_dir_no_follow(root, dir).map_err(|error| refusal(dir, error))
+    };
+    walk(worktree_root, Path::new(""), ignored, list)
+}
+
+/// [`special_paths`] below the directory `start` alone, entering only the
+/// directories `enter` accepts and passing over one that cannot be listed:
+/// closed to this user, removed or swapped since its parent was listed.
+pub(super) fn reachable_special_paths(
+    worktree_root: &Path,
+    start: &Path,
+    ignored: &BTreeSet<PathBuf>,
+    enter: impl Fn(&Path) -> bool,
+) -> Result<BTreeSet<PathBuf>> {
+    let list = |root: &OwnedFd, dir: &Path| {
+        if !enter(dir) {
+            return Ok(Vec::new());
+        }
+        Ok(list_dir_no_follow(root, dir).unwrap_or_default())
+    };
+    walk(worktree_root, start, ignored, list)
+}
+
+/// The special files below `start`, each directory's entries given by `list`.
+fn walk(
+    worktree_root: &Path,
+    start: &Path,
+    ignored: &BTreeSet<PathBuf>,
+    list: impl Fn(&OwnedFd, &Path) -> Result<Vec<(OsString, EntryKind)>>,
+) -> Result<BTreeSet<PathBuf>> {
     let root = safe_open_dirfd(worktree_root)?;
     let mut found = BTreeSet::new();
-    let mut pending = vec![PathBuf::new()];
+    let mut pending = vec![start.to_path_buf()];
     while let Some(dir) = pending.pop() {
-        let entries = list_dir_no_follow(&root, &dir).map_err(|error| refusal(&dir, error))?;
-        for (name, kind) in entries {
+        for (name, kind) in list(&root, &dir)? {
             let path = dir.join(&name);
             if ignored.contains(&path) {
                 continue;

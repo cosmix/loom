@@ -356,6 +356,7 @@ fn freeze_refuses_unformatted_contract_files() {
         AcceptanceCriterion::Simple("cargo fmt --check".to_string()),
         AcceptanceCriterion::Simple("false".to_string()),
     ];
+    let written = [crate_dir.join("src/lib.rs").to_string_lossy().into_owned()];
     let problems = format_problems(
         &acceptance,
         &[],
@@ -363,6 +364,7 @@ fn freeze_refuses_unformatted_contract_files() {
         &crate_dir,
         CommandConfinement::Confined,
         None,
+        &written,
     )
     .unwrap();
     assert_eq!(

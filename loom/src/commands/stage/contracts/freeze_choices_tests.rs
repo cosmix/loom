@@ -139,6 +139,7 @@ fn fixture() -> Fx {
         ],
         ..Stage::default()
     };
+    crate::fs::stage_store::save_stage(&stage, workspace.root()).unwrap();
     let site = ContractSite::resolved(workspace.root().to_path_buf(), stage, root.clone(), root);
     Fx { _temp: temp, site }
 }

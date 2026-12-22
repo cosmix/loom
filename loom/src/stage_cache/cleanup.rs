@@ -1,4 +1,4 @@
-use super::base_checkout::BASE_CHECKOUT_PARENTS;
+use super::base_checkout::{BASE_CHECKOUT_PARENTS, FREEZE_CHECKOUT_PARENTS};
 use super::{StageCache, PARENTS};
 use crate::fs::no_follow_tree::{kind, open_directory, remove_entry};
 use anyhow::{Context, Result};
@@ -10,16 +10,18 @@ use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 
 /// Remove the stage's cache root with everything below it, and the stage's
-/// base checkouts kept beside it (`base_checkout`). `Ok(true)` when the root
+/// base and freeze checkouts kept beside it (`base_checkout`). `Ok(true)` when the root
 /// was removed, `Ok(false)` when it, or a parent above it, did not exist.
 /// Errors when the root is a symlink or not a directory, or a parent is a
-/// symlink, and never follows a symlink below the cache base. Both removals
-/// run even when the first fails; the first error is the one returned.
+/// symlink, and never follows a symlink below the cache base. All three removals
+/// run even when one fails; the first error is the one returned.
 pub fn remove_stage_cache(cache: &StageCache) -> Result<bool> {
     let removed = remove_below(cache, &PARENTS, "stage cache");
     let checkouts = remove_below(cache, &BASE_CHECKOUT_PARENTS, "stage base checkouts");
+    let freeze = remove_below(cache, &FREEZE_CHECKOUT_PARENTS, "stage freeze checkouts");
     let removed = removed?;
     checkouts?;
+    freeze?;
     Ok(removed)
 }
 

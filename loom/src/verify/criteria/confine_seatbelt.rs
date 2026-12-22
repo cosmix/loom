@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::stage_cache::base_checkout::BASE_CHECKOUT_PARENTS;
+use crate::stage_cache::base_checkout::{BASE_CHECKOUT_PARENTS, FREEZE_CHECKOUT_PARENTS};
 use crate::stage_cache::StageCache;
 
 use super::{protected, writable_roots, CargoScratch, Grants, NetworkAccess};
@@ -153,7 +153,8 @@ fn scratch_socket_rule(scratch: &Path) -> Result<String> {
 
 /// The directories below this process's cache base holding other consumers'
 /// sccache servers: `<cache base>/loom/stage-cache`, every stage's cache root,
-/// and `<cache base>/loom/stage-base`, every base run's cache. Derived as
+/// `<cache base>/loom/stage-base`, every base run's cache, and
+/// `<cache base>/loom/stage-freeze`, every freeze run's cache. Derived as
 /// `StageCache::resolve_from_process` derives a root; the repository and stage
 /// named here only pick a root whose parent is wanted. A missing `HOME` fails
 /// the profile: provisioning without these denials would reach those servers.
@@ -164,15 +165,16 @@ fn process_cache_bases() -> Result<Vec<PathBuf>> {
         .parent()
         .context("a stage cache root has a parent")?;
     let base_runs = stage_caches.with_file_name(BASE_CHECKOUT_PARENTS[1]);
-    Ok(vec![stage_caches.to_path_buf(), base_runs])
+    let freeze_runs = stage_caches.with_file_name(FREEZE_CHECKOUT_PARENTS[1]);
+    Ok(vec![stage_caches.to_path_buf(), base_runs, freeze_runs])
 }
 
 /// Provisioning reaches the network, DNS included (the resolver's
 /// `mDNSResponder` socket), but no Unix socket below [`process_cache_bases`],
 /// the granted cache root's parent or the session scratch base, where the
-/// stage caches', base runs' and sessions' sccache servers listen: they run
+/// stage caches', base and freeze runs' and sessions' sccache servers listen: they run
 /// compilers outside this boundary. The granted root's parent alone would miss
-/// them for a cache outside `<cache base>/loom/stage-cache` (a base run's, or
+/// them for a cache outside `<cache base>/loom/stage-cache` (a base or freeze run's, or
 /// the impact base comparison's temporary one). These denials precede the
 /// path rules, so [`scratch_socket_rule`]'s later grant of the command's own
 /// scratch, where the host-job sccache socket is, still wins.

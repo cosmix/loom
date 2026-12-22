@@ -8,6 +8,7 @@
 use super::*;
 use crate::models::stage::Stage;
 use crate::utils::sha256_hex;
+use crate::verify::contracts::freeze::RunRules;
 use crate::verify::contracts::run_dir::resolve_run;
 use crate::verify::contracts::store::{
     write_freeze, FreezeRecord, FrozenContract, FrozenFile, FREEZE_RECORD_VERSION,
@@ -111,9 +112,12 @@ fn freeze_red(root: &Path) -> FrozenContract {
         root,
         &contract,
         &prepared,
-        CommandConfinement::Confined,
-        NetworkAccess::Denied,
-        None,
+        &RunRules {
+            confinement: CommandConfinement::Confined,
+            network: NetworkAccess::Denied,
+            cache: None,
+            build_failed_is_red: true,
+        },
         |_| {},
     )
     .unwrap();

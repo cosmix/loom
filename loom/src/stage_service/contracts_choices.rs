@@ -9,6 +9,7 @@
 //! job always loads the choices it was requested with.
 
 use anyhow::Result;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::Site;
@@ -19,9 +20,8 @@ use crate::stage_service::ContractRunReport;
 use crate::verify::contracts::choices::{
     load_choices, merge_choices, prune_choices, save_choices, validate_choices_in,
 };
-use crate::verify::contracts::run_dir::resolve_run;
 use crate::verify::contracts::store::FrozenContract;
-use crate::verify::contracts::{changes, normalize, resolve_adapter};
+use crate::verify::contracts::{changes, normalize};
 
 /// Why a request that would join a running freeze under other choices is
 /// refused: a changed `choices.json` would reach the running job and break its
@@ -123,33 +123,27 @@ fn pending_freeze(work_dir: &Path, stage_id: &str, head: &str, tree_digest: &str
     }))
 }
 
-/// Each contract's run report with its file, the directory it runs from and
+/// Each contract's run report with its file, the directory it ran from and
 /// the test it ran, which the completion check then runs the same way while
 /// the contract names that file. `stage` carries the effective contracts
-/// (`choices::effective_contracts`), so the writer's runner and cwd are
-/// honoured and every contract has a test. The directory is resolved here as
-/// the host run resolved it.
+/// (`choices::effective_contracts`), so every contract has a test. `run_dirs`
+/// holds the directories the host run resolved in its base checkout, by
+/// contract id. They are never resolved again in the worktree, where an
+/// implementer's runner config would give another one; one the run did not
+/// report is recorded as unknown.
 pub(super) fn frozen_contracts(
-    site: &Site,
     stage: &Stage,
     reports: &[ContractRunReport],
+    run_dirs: &BTreeMap<String, String>,
 ) -> Result<Vec<FrozenContract>> {
     let mut frozen = Vec::with_capacity(stage.contracts.len());
     for contract in &stage.contracts {
         let Some(report) = reports.iter().find(|r| r.contract_id == contract.id) else {
             continue;
         };
-        let adapter = resolve_adapter(contract, &site.working_dir);
-        let run = resolve_run(
-            contract,
-            adapter,
-            &site.worktree_root,
-            &site.working_dir,
-            None,
-        )?;
         frozen.push(FrozenContract {
             file: Some(normalize(&contract.file)),
-            cwd: Some(run.cwd),
+            cwd: run_dirs.get(&contract.id).cloned(),
             test: Some(contract.required_test()?.to_string()),
             ..FrozenContract::from(report)
         });

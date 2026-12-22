@@ -1,8 +1,9 @@
-//! `judge_run` with the run's output: a red whose output shows an environment failure is refused,
-//! a red that is the test's own failure and a build failure are accepted.
+//! Environment markers refuse environment failures. A compile rejection
+//! follows the stage's build-at-base rule.
 
 use super::*;
 use crate::testrun::registry;
+use crate::verify::contracts::freeze_red_contract_tests::{BASE_REFUSAL, BUILD_REJECTIONS};
 
 fn spec() -> ContractSpec {
     ContractSpec {
@@ -34,6 +35,7 @@ fn judge(summary: RunSummary, stdout: &str, stderr: &str) -> Result<ContractRunR
         Some(101),
         Some((stdout, stderr)),
         compile_rejected,
+        true,
     )
 }
 
@@ -60,14 +62,72 @@ fn a_red_that_is_the_tests_own_failure_is_accepted() {
 
 #[test]
 fn a_build_failure_stays_an_accepted_red_even_with_a_marker_in_its_output() {
-    let build = RunSummary {
-        build_failed: true,
-        ..RunSummary::default()
-    };
+    for fixture in BUILD_REJECTIONS {
+        let run = fixture.run();
+        let stderr = format!("{}\nread-only file system\n", run.stderr);
+        let output = RunOutput {
+            stdout: &run.stdout,
+            stderr: &stderr,
+            exit_code: run.exit_code,
+        };
+        let adapter = fixture.adapter();
+        let judge = |build_failed_is_red| {
+            judge_run(
+                &fixture.contract(),
+                Some(adapter),
+                adapter.parse(&output),
+                output.exit_code,
+                Some((output.stdout, output.stderr)),
+                adapter.compile_rejected(&output),
+                build_failed_is_red,
+            )
+        };
+        assert_eq!(judge(true).unwrap().outcome, BUILD_FAILED);
+        let message = judge(false).unwrap_err();
+        assert!(message.contains(BASE_REFUSAL), "{message}");
+        assert!(message.contains(fixture.diagnostic), "{message}");
+    }
+}
 
-    let report = judge(build, "", "error: could not compile; read-only file system");
+#[test]
+fn a_build_refusal_keeps_the_last_forty_lines_and_caps_bytes() {
+    for fixture in BUILD_REJECTIONS {
+        let mut run = fixture.run();
+        run.stderr.push_str("outside the last forty lines\n");
+        run.stderr.push_str(&"line\n".repeat(39));
+        run.stderr.push_str("last line\n");
+        let judge = |run: &crate::verify::criteria::CriterionResult| {
+            judge_prepared_result(
+                &fixture.contract(),
+                Some(fixture.adapter()),
+                run,
+                |_| {},
+                false,
+            )
+            .judged
+            .unwrap_err()
+        };
+        let refusal = judge(&run);
+        assert!(
+            !refusal.contains("outside the last forty lines"),
+            "{refusal}"
+        );
+        assert_eq!(refusal.matches("line\\n").count(), 39, "{refusal}");
+        assert!(refusal.ends_with("last line"), "{refusal}");
 
-    assert_eq!(report.expect("a build failure").outcome, BUILD_FAILED);
+        run.stderr.push_str(&"é".repeat(2200));
+        run.stderr.push_str("last bytes");
+        let refusal = judge(&run);
+        let output = refusal
+            .lines()
+            .last()
+            .unwrap()
+            .strip_prefix("run-output: ")
+            .unwrap();
+        assert!(output.len() <= 4000, "output has {} bytes", output.len());
+        assert!(output.ends_with("last bytes"));
+        assert!(!output.contains("last line"));
+    }
 }
 
 #[test]

@@ -34,7 +34,7 @@ fn an_unresolved_bare_package_is_refused() {
         Some(1),
     );
 
-    let judged = judge_prepared_result_at(&contract(), adapter, &run, Some("web"), ignore);
+    let judged = judge_prepared_result_at(&contract(), adapter, &run, Some("web"), ignore, true);
 
     let message = match judged.judged {
         Ok(report) => panic!(
@@ -57,7 +57,7 @@ fn an_unresolved_relative_import_stays_an_accepted_red() {
         Some(1),
     );
 
-    let judged = judge_prepared_result_at(&contract(), adapter, &run, Some("web"), ignore);
+    let judged = judge_prepared_result_at(&contract(), adapter, &run, Some("web"), ignore, true);
 
     if let Err(message) = &judged.judged {
         panic!("a red from a relative import of unwritten code was refused: {message}");
