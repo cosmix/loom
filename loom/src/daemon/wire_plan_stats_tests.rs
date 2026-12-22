@@ -43,6 +43,7 @@ fn record() -> PlanStatsRecord {
                 ended_at: Some(start + chrono::Duration::seconds(60)),
             }],
             tokens: usage,
+            review_rounds: None,
             gates: None,
         }],
         models: vec![ModelStats {
@@ -52,6 +53,7 @@ fn record() -> PlanStatsRecord {
             agents: 1,
             tokens: usage,
         }],
+        languages: None,
         working: None,
     }
 }

@@ -64,6 +64,7 @@ fn skipped_stage() -> StageStats {
         effort: None,
         phases: Vec::new(),
         tokens: usage(0, 0, 0, 0),
+        review_rounds: None,
         gates: None,
     }
 }
@@ -118,6 +119,7 @@ fn fixture_record() -> PlanStatsRecord {
             agents: 2,
             tokens: server,
         }],
+        languages: Some(vec!["rust".to_owned(), "typescript".to_owned()]),
         working: Some(WorkingStats {
             start: 1_788_519_600,
             bucket_secs: 30,
@@ -154,6 +156,7 @@ fn fixture_stages(server: TokenUsage) -> Vec<StageStats> {
                 ),
             ],
             tokens: server,
+            review_rounds: Some(3),
             gates: Some(server_gates()),
         },
         skipped_stage(),

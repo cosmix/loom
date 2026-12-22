@@ -38,6 +38,7 @@ export const sampleRecordJson = {
         },
       ],
       tokens: usage(1000, 3000, 50000, 700),
+      review_rounds: 3,
       gates: {
         runs: 3,
         failed: 1,
@@ -96,6 +97,7 @@ export const sampleRecordJson = {
         { phase: "retry", started_at: "2026-11-21T09:50:00Z", ended_at: null },
       ],
       tokens: usage(200, 400, 6000, 80),
+      review_rounds: 2,
     },
   ],
   models: [
@@ -114,6 +116,7 @@ export const sampleRecordJson = {
       tokens: usage(1000, 3000, 50000, 700),
     },
   ],
+  languages: ["rust", "typescript"],
 };
 
 export const sampleRecord = planStatsSchema.parse(sampleRecordJson);

@@ -47,6 +47,12 @@ pub struct PlanStatsRecord {
     pub totals: TokenUsage,
     pub stages: Vec<StageStats>,
     pub models: Vec<ModelStats>,
+    /// Language kinds detected in the project at plan finish, sorted, no
+    /// duplicates; an empty list when none was detected; `None` when the record
+    /// predates the field, the project root is unknown, or the project scan hit
+    /// a limit before detecting any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub languages: Option<Vec<String>>,
     /// Agents working over the run; absent when the run left no token
     /// evidence, and optional on read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,6 +112,11 @@ pub struct StageStats {
     pub effort: Option<String>,
     pub phases: Vec<PhaseSpan>,
     pub tokens: TokenUsage,
+    /// Well-formed review rounds recorded for the stage, scoped rounds included;
+    /// `None` when the record predates the field or the stage's review store
+    /// could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_rounds: Option<u32>,
     /// The stage's verification host jobs; absent when it had no counted run,
     /// and optional on read.
     #[serde(default, skip_serializing_if = "Option::is_none")]

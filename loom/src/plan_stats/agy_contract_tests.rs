@@ -38,6 +38,7 @@ fn record() -> PlanStatsRecord {
             agents: 1,
             tokens: tokens(),
         }],
+        languages: None,
         working: Some(WorkingStats {
             start: noon.timestamp(),
             bucket_secs: 30,

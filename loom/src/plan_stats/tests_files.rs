@@ -1,18 +1,20 @@
 //! The files: archive, current copy, run identity and the finish sequence.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use super::record::PlanStatsRecord;
+use super::record::{PlanStatsRecord, StageStats};
 use super::tests_fixture::*;
 use super::{
-    file_name, finish_plan, loom_home, publish, read_current, remove_current, stamp_new_run,
-    write_current, Published, CURRENT_FILE,
+    file_name, finish_plan, loom_home, publish, read_archived, read_current, remove_current,
+    stamp_new_run, write_current, Published, CURRENT_FILE,
 };
 use crate::fs::stage_store::update_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::user_config::redirect_user_config;
+use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 
 fn record_with(plan_name: &str) -> PlanStatsRecord {
     let mut record = super::build::assemble(
@@ -553,4 +555,165 @@ fn a_version_1_record_reads_in_the_current_shape() {
     );
     let second = super::scan_archive(home.path(), 10);
     assert_eq!((second.records.len(), second.unsupported), (1, 2));
+}
+
+fn sample_round(round: u32, scope: Option<Vec<String>>, malformed: Option<String>) -> ReviewRound {
+    ReviewRound {
+        version: RECORD_VERSION,
+        round,
+        agent_id: "reviewer".to_string(),
+        harvested_at: at(i64::from(round)),
+        fingerprint: format!("sha256:{}", "0".repeat(64)),
+        base: "main".to_string(),
+        behaviour: BTreeMap::new(),
+        files: BTreeMap::from([("src/a.txt".to_string(), "0".repeat(64))]),
+        scope,
+        malformed,
+        findings: Vec::new(),
+        resolved: Vec::new(),
+        unresolved: Vec::new(),
+        suggestion_memory_ids: Vec::new(),
+    }
+}
+
+fn mark_git_root(root: &Path) {
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    write_text(&root.join(".git/HEAD"), "ref: refs/heads/main\n");
+}
+
+fn alpha_beta_work_dir(root: &Path) -> PathBuf {
+    work_dir(
+        root,
+        PLAN_TABLE,
+        &[finished("alpha", 0, 60, 60), finished("beta", 60, 120, 60)],
+    )
+}
+
+fn stage_by_id<'a>(record: &'a PlanStatsRecord, id: &str) -> &'a StageStats {
+    record
+        .stages
+        .iter()
+        .find(|stage| stage.id == id)
+        .unwrap_or_else(|| panic!("missing stage '{id}'"))
+}
+
+#[test]
+fn build_counts_the_well_formed_rounds_of_each_stage() {
+    let root = TempDir::new().unwrap();
+    let work_dir = alpha_beta_work_dir(root.path());
+    write_round(&work_dir, "alpha", &sample_round(1, None, None)).unwrap();
+    write_round(
+        &work_dir,
+        "alpha",
+        &sample_round(2, Some(vec!["src/a.txt".to_string()]), None),
+    )
+    .unwrap();
+    write_round(
+        &work_dir,
+        "alpha",
+        &sample_round(3, None, Some("missing review block".to_string())),
+    )
+    .unwrap();
+
+    let record = super::build::build(&work_dir).unwrap();
+
+    assert_eq!(stage_by_id(&record, "alpha").review_rounds, Some(2));
+    assert_eq!(stage_by_id(&record, "beta").review_rounds, Some(0));
+}
+
+#[test]
+fn an_unreadable_review_store_leaves_the_stage_unrecorded() {
+    let root = TempDir::new().unwrap();
+    let work_dir = alpha_beta_work_dir(root.path());
+    let alpha_dir = work_dir.join("reviews/alpha");
+    std::fs::create_dir_all(&alpha_dir).unwrap();
+    write_text(&alpha_dir.join("round-1.json"), "{not json");
+    write_round(&work_dir, "beta", &sample_round(1, None, None)).unwrap();
+    write_round(&work_dir, "beta", &sample_round(2, None, None)).unwrap();
+
+    let record = super::build::build(&work_dir).unwrap();
+
+    assert_eq!(stage_by_id(&record, "alpha").review_rounds, None);
+    assert_eq!(stage_by_id(&record, "beta").review_rounds, Some(2));
+}
+
+#[test]
+fn build_records_the_detected_languages_of_the_project() {
+    let polyglot = TempDir::new().unwrap();
+    mark_git_root(polyglot.path());
+    write_text(
+        &polyglot.path().join("Cargo.toml"),
+        "[package]\nname = \"p\"\n",
+    );
+    write_text(&polyglot.path().join("go.mod"), "module example.com/p\n");
+    let record = super::build::build(&alpha_beta_work_dir(polyglot.path())).unwrap();
+    assert_eq!(
+        record.languages,
+        Some(vec!["golang".to_string(), "rust".to_string()])
+    );
+
+    let empty = TempDir::new().unwrap();
+    mark_git_root(empty.path());
+    let record = super::build::build(&alpha_beta_work_dir(empty.path())).unwrap();
+    assert_eq!(record.languages, Some(Vec::new()));
+
+    let docker_only = TempDir::new().unwrap();
+    mark_git_root(docker_only.path());
+    write_text(&docker_only.path().join("Dockerfile"), "FROM scratch\n");
+    let record = super::build::build(&alpha_beta_work_dir(docker_only.path())).unwrap();
+    assert_eq!(record.languages, Some(Vec::new()));
+}
+
+#[test]
+fn build_records_no_languages_when_a_truncated_scan_found_none() {
+    let deep = TempDir::new().unwrap();
+    mark_git_root(deep.path());
+    // Deeper than the project scan descends, which marks the scan truncated.
+    std::fs::create_dir_all(deep.path().join("a/b/c/d/e/f/g/h/i/j")).unwrap();
+    let work_dir = alpha_beta_work_dir(deep.path());
+    let record = super::build::build(&work_dir).unwrap();
+    assert_eq!(record.languages, None);
+
+    write_text(&deep.path().join("go.mod"), "module example.com/p\n");
+    let record = super::build::build(&work_dir).unwrap();
+    assert_eq!(record.languages, Some(vec!["golang".to_string()]));
+}
+
+#[test]
+fn review_rounds_and_languages_survive_the_archive_round_trip() {
+    let home = TempDir::new().unwrap();
+    let root = TempDir::new().unwrap();
+    mark_git_root(root.path());
+    write_text(&root.path().join("Cargo.toml"), "[package]\nname = \"p\"\n");
+    write_text(&root.path().join("go.mod"), "module example.com/p\n");
+    let work_dir = alpha_beta_work_dir(root.path());
+    write_round(&work_dir, "alpha", &sample_round(1, None, None)).unwrap();
+
+    let built = super::build::build(&work_dir).unwrap();
+    assert_eq!(stage_by_id(&built, "alpha").review_rounds, Some(1));
+    assert_eq!(stage_by_id(&built, "beta").review_rounds, Some(0));
+    assert_eq!(
+        built.languages,
+        Some(vec!["golang".to_string(), "rust".to_string()])
+    );
+
+    publish(&built, home.path()).unwrap();
+    let archived = read_archived(home.path(), &built.plan_id).expect("archived record reads");
+    assert_eq!(archived, built);
+}
+
+#[test]
+fn a_record_written_before_the_fields_still_reads() {
+    let before = VERSION_1_RECORD.replace(
+        "\"schema_version\":1",
+        &format!("\"schema_version\":{}", super::SCHEMA_VERSION),
+    );
+    let parsed = PlanStatsRecord::from_json(before.as_bytes()).unwrap();
+    assert_eq!(parsed.schema_version, super::SCHEMA_VERSION);
+    assert_eq!(parsed.languages, None);
+    assert_eq!(parsed.stages[0].review_rounds, None);
+
+    let encoded = serde_json::to_value(&parsed).unwrap();
+    assert!(encoded.get("languages").is_none());
+    assert!(encoded["stages"][0].get("review_rounds").is_none());
 }
