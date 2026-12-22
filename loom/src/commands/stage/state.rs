@@ -6,7 +6,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::daemon::Response;
 use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
-use crate::fs::stage_store::update_stage;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{
@@ -16,7 +16,7 @@ use crate::orchestrator::terminal::launch;
 use crate::orchestrator::terminal::TmuxBackend;
 use crate::relay::emit::{mode, EnvSnapshot, StdSink};
 use crate::stage_service::StageRequest;
-use crate::verify::contracts::refusal::{self, Standing};
+use crate::verify::contracts::refusal::{self, writer_wait};
 
 #[path = "state/loop_recovery/mod.rs"]
 mod loop_recovery;
@@ -230,65 +230,6 @@ pub fn reset(stage_id: String, hard: bool, kill_session: bool) -> Result<()> {
     reset_and_cancel(&work_dir, &stage_id, hard, kill_session, &runtime)
 }
 
-/// Mark a stage as waiting for user input (called by hooks)
-///
-/// Every session waits the same way, a contract writer with a refused freeze
-/// on record included: the refusal goes to adjudication, never to the
-/// operator. A writer whose contracts are frozen is being handed over, which
-/// needs the stage `Executing`, so it is left there ([`refusal::standing`]).
-pub fn waiting(stage_id: String) -> Result<()> {
-    let work_dir = crate::commands::common::work_dir_path()?;
-    match mark_waiting(&work_dir, &stage_id)? {
-        Some(why) => eprintln!("Note: Stage '{stage_id}' {why}. Skipping waiting transition."),
-        None => println!("Stage '{stage_id}' waiting for user input"),
-    }
-    Ok(())
-}
-
-/// Move `stage_id` to `WaitingForInput`. Returns why it was left as it is,
-/// if it was.
-fn mark_waiting(work_dir: &Path, stage_id: &str) -> Result<Option<String>> {
-    let mut skipped = None;
-    update_stage(stage_id, work_dir, |stage| {
-        if stage.status != StageStatus::Executing {
-            skipped = Some(format!("is {:?}, not executing", stage.status));
-            return Ok(());
-        }
-        match refusal::standing(work_dir, stage) {
-            Standing::Frozen => {
-                skipped = Some("froze its contracts and is being handed over".to_string());
-                Ok(())
-            }
-            Standing::Other => stage.try_mark_waiting_for_input(),
-        }
-    })?;
-    Ok(skipped)
-}
-
-/// Resume a stage from waiting for input state (called by hooks)
-pub fn resume_from_waiting(stage_id: String) -> Result<()> {
-    let work_dir = crate::commands::common::work_dir_path()?;
-
-    let mut skipped_status = None;
-    update_stage(&stage_id, &work_dir, |stage| {
-        if stage.status != StageStatus::WaitingForInput {
-            skipped_status = Some(stage.status.clone());
-            return Ok(());
-        }
-        refusal::end_wait(stage)
-    })?;
-    if let Some(status) = skipped_status {
-        eprintln!(
-            "Note: Stage '{}' is {:?}, not waiting. Skipping resume transition.",
-            stage_id, status
-        );
-        return Ok(());
-    }
-
-    println!("Stage '{stage_id}' resumed execution");
-    Ok(())
-}
-
 /// Hold a stage (prevent auto-execution even when ready)
 pub fn hold(stage_id: String) -> Result<()> {
     let work_dir = crate::commands::common::work_dir_path()?;
@@ -334,6 +275,71 @@ pub fn release(stage_id: String) -> Result<()> {
     Ok(())
 }
 
+/// Record a question from the stage session or its contract writer (called by hooks).
+pub fn waiting(stage_id: String) -> Result<()> {
+    let work_dir = crate::commands::common::work_dir_path()?;
+    mark_waiting(
+        &work_dir,
+        &stage_id,
+        std::env::var("LOOM_SESSION_ID").ok().as_deref(),
+    )
+}
+
+fn mark_waiting(work_dir: &Path, stage_id: &str, session_id: Option<&str>) -> Result<()> {
+    if writer_wait::begin(work_dir, &load_stage(stage_id, work_dir)?, session_id)? {
+        println!("Contract writer for stage '{stage_id}' waiting; stage record unchanged");
+        return Ok(());
+    }
+    let mut skipped = None;
+    update_stage(stage_id, work_dir, |stage| {
+        if stage.status != StageStatus::Executing {
+            skipped = Some(format!("is {:?}, not executing", stage.status));
+            return Ok(());
+        }
+        stage.try_mark_waiting_for_input()
+    })?;
+    match skipped {
+        Some(why) => eprintln!("Note: Stage '{stage_id}' {why}. Skipping waiting transition."),
+        None => println!("Stage '{stage_id}' waiting for user input"),
+    }
+    Ok(())
+}
+
+/// End the calling session's wait for user input (called by hooks).
+pub fn resume_from_waiting(stage_id: String) -> Result<()> {
+    let work_dir = crate::commands::common::work_dir_path()?;
+    resume_wait(
+        &work_dir,
+        &stage_id,
+        std::env::var("LOOM_SESSION_ID").ok().as_deref(),
+    )
+}
+
+fn resume_wait(work_dir: &Path, stage_id: &str, session_id: Option<&str>) -> Result<()> {
+    if writer_wait::end(work_dir, &load_stage(stage_id, work_dir)?, session_id)? {
+        println!("Contract writer for stage '{stage_id}' resumed; stage record unchanged");
+        return Ok(());
+    }
+    let mut skipped_status = None;
+    update_stage(stage_id, work_dir, |stage| {
+        if stage.status != StageStatus::WaitingForInput {
+            skipped_status = Some(stage.status.clone());
+            return Ok(());
+        }
+        refusal::end_wait(stage)
+    })?;
+    if let Some(status) = skipped_status {
+        eprintln!(
+            "Note: Stage '{}' is {:?}, not waiting. Skipping resume transition.",
+            stage_id, status
+        );
+        return Ok(());
+    }
+
+    println!("Stage '{stage_id}' resumed execution");
+    Ok(())
+}
+
 fn apply_reset(stage: &mut Stage, amendments_charged: u32) {
     // No edge leads to `WaitingForDeps`; the sanctioned reset write archives
     // the failure, review reason, merge block and merge conflict the left
@@ -365,6 +371,7 @@ fn apply_reset(stage: &mut Stage, amendments_charged: u32) {
     // session it no longer owns is the exact inconsistency this fix exists
     // to eliminate.
     stage.session = None;
+    stage.unit_record.contract_session = None;
     crate::models::stage::dispute_budgets::record_approval(stage, amendments_charged);
     stage.release_retry_bounds(chrono::Utc::now());
     stage.updated_at = chrono::Utc::now();

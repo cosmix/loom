@@ -18,9 +18,9 @@ use super::Orchestrator;
 
 impl Orchestrator {
     /// Write `kind`'s signal for this spawn. Generating it can fail (e.g. an
-    /// unwritable signals dir); contain it: mark Blocked rather than
-    /// propagating and killing the daemon while the stage is Executing with
-    /// no session yet (O-11).
+    /// unwritable signals dir); contain it rather than propagating
+    /// and killing the daemon (O-11): an implementer's failure marks the stage
+    /// Blocked, a contract writer's goes to `writer_launch_failed`.
     pub(super) fn write_agent_signal(
         &mut self,
         stage: &Stage,
@@ -76,15 +76,29 @@ impl Orchestrator {
         };
         match generated {
             Ok(path) => Some(path),
-            Err(e) => {
-                self.block_and_undo_session(
-                    &stage.id,
-                    &session.id,
-                    FailureType::InfrastructureError,
-                    format!("Failed to generate signal file: {e:#}"),
-                );
+            Err(error) => {
+                self.settle_failed_signal(&stage.id, &session.id, kind, &error);
                 None
             }
+        }
+    }
+
+    fn settle_failed_signal(
+        &mut self,
+        stage_id: &str,
+        session_id: &str,
+        kind: AgentKind,
+        error: &anyhow::Error,
+    ) {
+        let reason = format!("Failed to generate signal file: {error:#}");
+        match kind {
+            AgentKind::Implementation => self.block_and_undo_session(
+                stage_id,
+                session_id,
+                FailureType::InfrastructureError,
+                reason,
+            ),
+            AgentKind::Contract => self.writer_launch_failed(stage_id, session_id, &reason),
         }
     }
 }

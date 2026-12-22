@@ -7,10 +7,11 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::models::failure::FailureType;
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
 use crate::orchestrator::scheduling_report::BlockReason;
 
+use super::companion::track_contract_session;
 use super::stage_block::StageBlock;
 use super::Orchestrator;
 
@@ -225,6 +226,9 @@ impl Orchestrator {
     /// Insert a spawned session into `active_sessions`, refusing to replace a
     /// tracked session that may still be running.
     ///
+    /// A `SessionType::Contract` session is routed to the companion map
+    /// instead of `active_sessions`, under the same live-incumbent guard.
+    ///
     /// A plain `.insert()` would drop the daemon's only handle on a live
     /// agent the moment a second session spawned into the same worktree, so
     /// an incumbent entry is kept whenever it is alive or its liveness cannot
@@ -237,6 +241,9 @@ impl Orchestrator {
     /// Returns `true` if the session was inserted, `false` if refused because
     /// a live (or unverifiable) entry already existed.
     pub(super) fn insert_active_session(&mut self, stage_id: &str, session: Session) -> bool {
+        if session.session_type == SessionType::Contract {
+            return self.insert_contract_session(stage_id, session);
+        }
         if let Some(existing) = self.active_sessions.get(stage_id) {
             if !matches!(self.backend.is_session_alive(existing), Ok(false)) {
                 tracing::error!(
@@ -258,13 +265,42 @@ impl Orchestrator {
         true
     }
 
+    fn insert_contract_session(&mut self, stage_id: &str, session: Session) -> bool {
+        // The launch path names the new writer in the stage before tracking it,
+        // so the incumbent is whatever is tracked, named or not.
+        if let Some(existing) = self.contract_sessions.get(stage_id) {
+            if !matches!(self.backend.is_session_alive(existing), Ok(false)) {
+                tracing::error!(
+                    stage_id = %stage_id,
+                    incumbent_session = %existing.id,
+                    rejected_session = %session.id,
+                    "Refusing to evict an already-tracked active session"
+                );
+                return false;
+            }
+            tracing::warn!(
+                stage_id = %stage_id,
+                incumbent_session = %existing.id,
+                replacement_session = %session.id,
+                "Replacing a dead tracked session with its replacement"
+            );
+        }
+        track_contract_session(self, stage_id, session);
+        true
+    }
+
     /// Track a session the backend just spawned. A refusal means the new agent
     /// runs beside a tracked one, so the stage is blocked for an operator to
     /// stop one of them instead of leaving the new session unmonitored.
     ///
     /// Returns `true` if the session is tracked.
     pub(super) fn track_spawned_session(&mut self, stage_id: &str, session: Session) -> bool {
-        let incumbent = self.active_sessions.get(stage_id).map(|s| s.id.clone());
+        let incumbent = if session.session_type == SessionType::Contract {
+            self.contract_sessions.get(stage_id)
+        } else {
+            self.active_sessions.get(stage_id)
+        }
+        .map(|s| s.id.clone());
         let new_id = session.id.clone();
         if self.insert_active_session(stage_id, session) {
             return true;

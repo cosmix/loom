@@ -328,6 +328,20 @@ fn knowledge_and_worktree_preflights_agree_on_policy() {
     );
 }
 
+fn contract_session_for(stage_id: &str, status: SessionStatus) -> Session {
+    let mut session = Session::new_contract(stage_id);
+    session.status = status;
+    session
+}
+
+fn save_stage_with_contract_session(work_dir: &Path, stage_id: &str, contract_session: &str) {
+    let mut stage = Stage::new(stage_id.to_string(), None);
+    stage.id = stage_id.to_string();
+    stage.status = StageStatus::Executing;
+    stage.unit_record.contract_session = Some(contract_session.to_string());
+    save_stage(&stage, work_dir).unwrap();
+}
+
 /// The eviction guard: a second insert for a stage whose tracked session is
 /// still alive must not replace it. Silent replacement is how the daemon
 /// stopped monitoring an original session the moment a duplicate spawned
@@ -354,6 +368,80 @@ fn insert_active_session_refuses_to_evict_a_live_entry() {
         kept.id, incumbent_id,
         "a live tracked session must survive a second insert for the same stage"
     );
+}
+
+#[test]
+fn a_contract_session_is_tracked_beside_a_live_stage_session() {
+    let temp = work_dir();
+    let work = temp.path().join(".loom").join("work");
+    let mut orchestrator = orchestrator_for(&work, temp.path());
+
+    let stage_session = session_for("alpha", SessionStatus::Running);
+    spawn_a_live_agent(&work, &stage_session);
+    let stage_session_id = stage_session.id.clone();
+    assert!(orchestrator.insert_active_session("alpha", stage_session));
+
+    let writer = contract_session_for("alpha", SessionStatus::Running);
+    let writer_id = writer.id.clone();
+    save_stage_with_contract_session(&work, "alpha", &writer_id);
+    assert!(orchestrator.insert_active_session("alpha", writer));
+
+    let kept_stage = orchestrator
+        .active_sessions
+        .get("alpha")
+        .expect("the live stage session must stay in active_sessions");
+    assert_eq!(kept_stage.id, stage_session_id);
+    let tracked_writer = super::super::companion::live_contract_session(&orchestrator, "alpha")
+        .expect("the contract writer must be tracked in the companion slot");
+    assert_eq!(tracked_writer.id, writer_id);
+}
+
+#[test]
+fn a_second_live_contract_session_is_refused() {
+    let temp = work_dir();
+    let work = temp.path().join(".loom").join("work");
+    let mut orchestrator = orchestrator_for(&work, temp.path());
+
+    let incumbent = contract_session_for("alpha", SessionStatus::Running);
+    spawn_a_live_agent(&work, &incumbent);
+    let incumbent_id = incumbent.id.clone();
+    save_stage_with_contract_session(&work, "alpha", &incumbent_id);
+    assert!(orchestrator.insert_active_session("alpha", incumbent));
+
+    let challenger = contract_session_for("alpha", SessionStatus::Running);
+    assert!(!orchestrator.insert_active_session("alpha", challenger));
+
+    let kept = super::super::companion::live_contract_session(&orchestrator, "alpha")
+        .expect("the live contract writer must stay tracked");
+    assert_eq!(
+        kept.id, incumbent_id,
+        "a live contract writer must survive a second contract insert for the same stage"
+    );
+}
+
+/// The launch path names the new writer in the stage before tracking it, so the
+/// guard cannot go by the stage record.
+#[test]
+fn a_live_writer_is_kept_when_the_stage_already_names_its_successor() {
+    let temp = work_dir();
+    let work = temp.path().join(".loom").join("work");
+    let mut orchestrator = orchestrator_for(&work, temp.path());
+
+    let incumbent = contract_session_for("alpha", SessionStatus::Running);
+    spawn_a_live_agent(&work, &incumbent);
+    let incumbent_id = incumbent.id.clone();
+    save_stage_with_contract_session(&work, "alpha", &incumbent_id);
+    assert!(orchestrator.insert_active_session("alpha", incumbent));
+
+    let successor = contract_session_for("alpha", SessionStatus::Running);
+    crate::fs::stage_store::update_stage("alpha", &work, |stage| {
+        stage.unit_record.contract_session = Some(successor.id.clone());
+        Ok(())
+    })
+    .unwrap();
+    assert!(!orchestrator.insert_active_session("alpha", successor));
+
+    assert_eq!(orchestrator.contract_sessions["alpha"].id, incumbent_id);
 }
 
 /// An incumbent killed out from under the daemon (`loom stage reset

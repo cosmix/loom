@@ -11,6 +11,7 @@ use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::get_or_create_worktree;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::core::stage_spawn::AgentKind;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
@@ -120,7 +121,7 @@ fn a_hold_taken_during_provisioning_prevents_the_launch() {
     assert!(record.exists(), "the write-ahead record was not saved");
 
     let marked = orchestrator
-        .mark_agent_executing("alpha", &session.id)
+        .mark_agent_executing("alpha", &session.id, AgentKind::Implementation)
         .unwrap();
 
     assert!(marked.is_none(), "a held stage was marked executing");

@@ -20,7 +20,7 @@ use crate::relay::{
     decode_payload, verdict as matrix_verdict, AgentRole, CommitPayload, HandoffRequest,
     InboxEntry, MatrixVerdict, RequestPayload, VerdictRequest,
 };
-use crate::stage_service::{Response, StageRequest};
+use crate::stage_service::{ownership::matches_owner, Response, StageRequest};
 use crate::telemetry::{append_record, TelemetryEvent, TelemetryRecord};
 
 use super::commit::{self, CommitSite};
@@ -194,9 +194,9 @@ fn settle_response(response: anyhow::Result<Response>) -> Settle {
 }
 
 /// Block, disputes, freeze and a stage or knowledge commit act on a stage only
-/// for the live session that owns it, the rule `daemon::server` enforces for
-/// the same requests over the socket. The freeze handler further requires a
-/// contract session. Returns the stage as loaded for the check.
+/// for the live session its `session` names, or the contract writer either that
+/// or `contract_session` names: `daemon::server`'s rule on the socket. A freeze
+/// also needs a contract session. Returns the stage as loaded for the check.
 pub(super) fn require_owner(
     work_dir: &Path,
     stage_id: &str,
@@ -207,9 +207,13 @@ pub(super) fn require_owner(
     }
     let stage = load_stage(stage_id, work_dir)
         .map_err(|error| format!("stage '{stage_id}' could not be loaded: {error:#}"))?;
-    if stage.session.as_deref() != Some(record.id.as_str()) {
+    if !matches_owner(&stage, record) {
+        let or_writer = match record.session_type {
+            SessionType::Contract => " or its contract writer",
+            _ => "",
+        };
         return Err(format!(
-            "session '{}' is not the active session of stage '{stage_id}'",
+            "session '{}' is not the active session of stage '{stage_id}'{or_writer}",
             record.id
         ));
     }

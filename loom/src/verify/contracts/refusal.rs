@@ -24,9 +24,8 @@
 //! never through a symlink, bounded, and labelled as the writer's claim when it
 //! is filed.
 //!
-//! A contract writer may still wait for the operator through `AskUserQuestion`
-//! like any session; typing into the session, an accepted freeze and
-//! `loom stage resume` end that wait ([`end_wait`]).
+//! The question hooks use [`writer_wait`] to record the contract writer's
+//! wait for the operator separately from the stage session's wait.
 
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Utc};
@@ -36,11 +35,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::special_walk::escaped;
-use super::store::{canonical_work_dir, load_freeze};
+use super::store::canonical_work_dir;
 use crate::fs::locking::{atomic_write_locked, locked_dir_update};
 use crate::fs::safe_read::{is_not_found, open_regular_no_follow, read_bounded};
-use crate::fs::session_files::load_session_exact;
-use crate::models::session::SessionType;
 use crate::models::stage::Stage;
 use crate::relay::{session_dir, validate_session_dir};
 
@@ -74,6 +71,7 @@ const DAEMON_REFUSAL_FILE: &str = "refused.json";
 const MAX_DAEMON_REFUSAL_BYTES: usize = 256 * 1024;
 
 mod static_return;
+pub mod writer_wait;
 pub use static_return::{record_static_refusal, StaticRefusal, STATIC_RETURN_LIMIT};
 
 /// Record `problems` as the outcome of the writer's latest freeze attempt.
@@ -150,45 +148,6 @@ pub fn problem_lines(text: &str) -> Vec<String> {
 /// and no line of it stands as a problem of its own.
 pub fn run_output_line(text: &str) -> String {
     format!("{RUN_OUTPUT_PREFIX}{}", escaped(text.trim().as_bytes()))
-}
-
-/// Where a stage's contract writer stands when something asks the stage to
-/// wait for the operator.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Standing {
-    /// Not a contract writer, or one whose contracts are not frozen yet.
-    Other,
-    /// The contracts are frozen and the writer is being handed over; a wait
-    /// would hold the handover up, which needs the stage `Executing`.
-    Frozen,
-}
-
-/// `stage`'s standing, from its current session and its freeze record.
-/// Evidence that cannot be read counts as none, which leaves the plain wait
-/// every other session gets.
-pub fn standing(work_dir: &Path, stage: &Stage) -> Standing {
-    read_standing(work_dir, stage).unwrap_or_else(|error| {
-        tracing::warn!(
-            stage_id = %stage.id,
-            error = %format!("{error:#}"),
-            "Cannot read the contract writer's freeze record; waiting as any session"
-        );
-        Standing::Other
-    })
-}
-
-fn read_standing(work_dir: &Path, stage: &Stage) -> Result<Standing> {
-    let Some(session_id) = stage.session.as_deref() else {
-        return Ok(Standing::Other);
-    };
-    let writer = load_session_exact(work_dir, session_id)?.filter(|session| {
-        session.session_type == SessionType::Contract
-            && session.stage_id.as_deref() == Some(stage.id.as_str())
-    });
-    if writer.is_some() && load_freeze(work_dir, &stage.id)?.is_some() {
-        return Ok(Standing::Frozen);
-    }
-    Ok(Standing::Other)
 }
 
 /// Take a stage out of `WaitingForInput`; the reason it waited for no longer

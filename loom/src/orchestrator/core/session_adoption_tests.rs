@@ -103,7 +103,7 @@ fn a_live_contract_session_is_adopted_for_a_v2_standard_stage() {
     assert_eq!(after.session.as_deref(), Some(contract.id.as_str()));
     assert_eq!(
         orchestrator
-            .active_sessions
+            .contract_sessions
             .get("alpha")
             .map(|s| s.id.as_str()),
         Some(contract.id.as_str())

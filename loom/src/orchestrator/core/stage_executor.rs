@@ -10,9 +10,12 @@ use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::scheduling_report::{self, BlockReason, BlockedStage, SchedulingReport};
 use crate::orchestrator::signals::DependencyStatus;
 use crate::orchestrator::tick::Phase;
+use crate::verify::contracts::store::load_freeze;
 
+use super::companion::{has_contract_phase, needs_contract_writer};
 use super::lifecycle_snapshot::StageSnapshot;
 use super::session_adoption::AdoptionResult;
+use super::stage_spawn::AgentKind;
 use super::Orchestrator;
 
 impl Orchestrator {
@@ -38,13 +41,42 @@ impl Orchestrator {
             return Ok(StartDisposition::Deferred);
         }
 
-        // A v2 standard stage writes and freezes its contract tests before
-        // anything implements them (DESIGN D8).
-        let Some(kind) = self.first_agent_kind(&stage) else {
+        if !self.freeze_record_readable(&stage) {
             return Ok(StartDisposition::Deferred);
-        };
+        }
+        let stage_id = stage.id.clone();
         let base = resolved.branch_name().to_string();
-        self.spawn_stage_agent(stage, worktree, Some(base), kind)
+        let definition = stage.clone();
+        let disposition = self.spawn_stage_agent(
+            stage,
+            worktree.clone(),
+            Some(base),
+            AgentKind::Implementation,
+        )?;
+        // The contract writer works beside the stage session and never without it.
+        if disposition == StartDisposition::Launched
+            && needs_contract_writer(&definition, &self.config.work_dir)
+        {
+            self.start_writer_beside(&stage_id, worktree);
+        }
+        Ok(disposition)
+    }
+
+    /// Whether the start can tell if `stage`'s contracts are frozen. A freeze
+    /// record that cannot be read leaves no safe guess, since the stage may or
+    /// may not need its contract writer: the stage is blocked instead.
+    fn freeze_record_readable(&mut self, stage: &Stage) -> bool {
+        if !has_contract_phase(stage) {
+            return true;
+        }
+        let Err(e) = load_freeze(&self.config.work_dir, &stage.id) else {
+            return true;
+        };
+        self.block_stranded_stage(
+            &stage.id,
+            format!("Failed to read the contract freeze record: {e:#}"),
+        );
+        false
     }
 
     /// Publish the current tick's "why isn't this stage running" snapshot to

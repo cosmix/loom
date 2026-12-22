@@ -12,6 +12,7 @@ use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::get_or_create_worktree;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::orchestrator::core::stage_spawn::AgentKind;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
@@ -125,7 +126,7 @@ fn a_hold_taken_after_the_queue_check_prevents_the_launch() {
     let (session, record) = write_ahead_record(&work_dir, "alpha");
 
     let marked = orchestrator
-        .mark_agent_executing("alpha", &session.id)
+        .mark_agent_executing("alpha", &session.id, AgentKind::Implementation)
         .unwrap();
 
     assert!(marked.is_none(), "a held stage was marked executing");
@@ -151,7 +152,7 @@ fn a_handover_is_not_refused_by_a_hold() {
     let (session, _) = write_ahead_record(&work_dir, "alpha");
 
     let marked = orchestrator
-        .mark_agent_executing("alpha", &session.id)
+        .mark_agent_executing("alpha", &session.id, AgentKind::Implementation)
         .unwrap();
 
     let marked = marked.expect("a handover was refused by a hold");

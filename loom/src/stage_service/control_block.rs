@@ -214,7 +214,7 @@ fn block_for_session(
 
     let mut refusal = None;
     update_stage(stage_id, work_dir, |stage| {
-        if session_id.is_some_and(|id| !super::ownership::matches_attempt(stage, id)) {
+        if session_id.is_some_and(|id| !super::ownership::matches_any_attempt(stage, id)) {
             refusal = Some("request belongs to a stale stage session".to_string());
             return Ok(());
         }

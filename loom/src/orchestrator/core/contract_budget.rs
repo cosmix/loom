@@ -29,7 +29,7 @@ pub(super) fn charge_contract_respawn(work_dir: &Path, stage_id: &str) -> Result
 }
 
 /// End the contract phase of an `Executing` stage whose budget is spent:
-/// release its writer and wait for a human.
+/// release both sessions and wait for a human.
 pub(super) fn request_contract_review(stage: &mut Stage) -> Result<()> {
     stage.try_request_human_review(format!(
         "contract session ended {MAX_CONTRACT_RESPAWNS} times without freezing contracts"

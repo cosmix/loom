@@ -222,6 +222,8 @@ fn graph_has_ready_stage(graph: &crate::plan::ExecutionGraph, stage_id: &str) ->
 }
 
 #[cfg(test)]
+mod companion_contract_tests;
+#[cfg(test)]
 mod governor_retry_tests;
 #[cfg(test)]
 mod governor_tests;

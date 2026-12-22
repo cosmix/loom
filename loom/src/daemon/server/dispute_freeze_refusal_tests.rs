@@ -146,6 +146,33 @@ fn a_freeze_refusal_needs_an_open_contract_phase_and_its_writer() {
 }
 
 #[test]
+fn a_freeze_refusal_is_admitted_for_the_companion_writer() {
+    let (_tmp, work_dir) = contract_phase(SessionType::Stage);
+    let mut writer = Session::new_contract(FREEZE_STAGE);
+    writer.status = SessionStatus::Running;
+    save_session(&writer, &work_dir).unwrap();
+
+    let reason = declined(file(&work_dir, KEY));
+    assert!(reason.contains("stage session"), "{reason}");
+    assert!(!request_path(&work_dir, 1).exists());
+
+    set(&work_dir, |s| {
+        s.unit_record.contract_session = Some(writer.id.clone())
+    });
+    let stage = load_stage(FREEZE_STAGE, &work_dir).unwrap();
+    let criterion = DisputeKind::criterion(Default::default(), vec![0]);
+    let refusal = check_filer(&work_dir, &stage, &criterion).unwrap();
+    assert_eq!(refusal, None, "the stage session files a criterion dispute");
+
+    let filing = file(&work_dir, KEY);
+    assert!(
+        matches!(filing, FreezeRefusalFiling::Filed(_)),
+        "{filing:?}"
+    );
+    assert!(request_path(&work_dir, 1).exists());
+}
+
+#[test]
 fn a_contract_writer_cannot_dispute_a_frozen_contract() {
     let (_tmp, work_dir) = contract_phase(SessionType::Contract);
     write_test_freeze(&work_dir, FREEZE_STAGE, "s");

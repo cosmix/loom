@@ -148,6 +148,45 @@ fn retry_refused_transition_leaves_budget_unspent() {
     assert_eq!(attempts_spent(temp.path(), "s1").unwrap(), 3);
 }
 
+#[test]
+fn retry_clears_contract_session() {
+    let temp = TempDir::new().unwrap();
+    let mut plain = crate::models::stage::Stage::new("s1".to_string(), None);
+    plain.id = "s1".to_string();
+    plain.status = StageStatus::Blocked;
+    plain.session = Some("stage-session-1".to_string());
+    plain.unit_record.contract_session = Some("contract-writer-1".to_string());
+    create_stage(&plain, temp.path()).unwrap();
+
+    retry_in(temp.path(), "s1".to_string(), false, None).unwrap();
+    let after_plain = load_stage("s1", temp.path()).unwrap();
+    assert_eq!(after_plain.status, StageStatus::Queued);
+    assert!(after_plain.session.is_none());
+    assert!(after_plain.unit_record.contract_session.is_none());
+
+    let mut recovery = crate::models::stage::Stage::new("s2".to_string(), None);
+    recovery.id = "s2".to_string();
+    recovery.status = StageStatus::Blocked;
+    recovery.session = Some("stage-session-2".to_string());
+    recovery.unit_record.contract_session = Some("contract-writer-2".to_string());
+    create_stage(&recovery, temp.path()).unwrap();
+
+    retry_in(
+        temp.path(),
+        "s2".to_string(),
+        false,
+        Some("operator context".to_string()),
+    )
+    .unwrap();
+    let after_recovery = load_stage("s2", temp.path()).unwrap();
+    assert_eq!(after_recovery.status, StageStatus::Queued);
+    assert!(after_recovery
+        .session
+        .as_deref()
+        .is_some_and(|id| id.starts_with("recovery-s2-")));
+    assert!(after_recovery.unit_record.contract_session.is_none());
+}
+
 /// The silence report: what a refused retry says about a live session that
 /// has stopped making progress. Budget 120 s throughout, so the worked line is
 /// 360 s and the never-worked line 120 s.
