@@ -1,0 +1,11 @@
+test_adds (2 + 2) [x] $1 ^a|b (unittest.loader._FailedTest.test_adds (2 + 2) [x] $1 ^a|b) ... ERROR
+
+======================================================================
+ERROR: test_adds (2 + 2) [x] $1 ^a|b (unittest.loader._FailedTest.test_adds (2 + 2) [x] $1 ^a|b)
+----------------------------------------------------------------------
+AttributeError: type object 'NamesTests' has no attribute 'test_adds (2 + 2) [x] $1 ^a|b'. Did you mean: 'test_adds (2 + 2) [x] $1 ^a|b.c*'?
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

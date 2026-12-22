@@ -1,0 +1,3 @@
+command: ruby -Itest test/nested_test.rb -n '/^(?:Widget::when nested#test_0001_also fails|Widget#test_0001_rejects an invalid value)$/'
+exit: 1
+cwd: .

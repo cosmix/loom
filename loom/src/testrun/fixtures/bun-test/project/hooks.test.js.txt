@@ -1,0 +1,10 @@
+import { describe, test, expect, beforeEach } from 'bun:test';
+
+describe('with_hook', () => {
+  beforeEach(() => {
+    throw new Error('hook failed');
+  });
+  test('hooked', () => {
+    expect(1).toBe(1);
+  });
+});

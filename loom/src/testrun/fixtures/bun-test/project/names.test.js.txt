@@ -1,0 +1,13 @@
+import { test, expect } from 'bun:test';
+
+test('adds (2 + 2) [x] $1 ^a|b.c*', () => {
+  expect(2 + 2).toBe(5);
+});
+
+test('plain words pass', () => {
+  expect(1).toBe(1);
+});
+
+test('has a "quote" and an it\'s', () => {
+  expect(1).toBe(2);
+});

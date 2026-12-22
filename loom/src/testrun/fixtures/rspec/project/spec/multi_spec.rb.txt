@@ -1,0 +1,7 @@
+RSpec.describe 'Multi' do
+  it('one passes') { expect(1).to eq(1) }
+  it('two fails') { expect(1).to eq(2) }
+  it('three passes') { expect(3).to eq(3) }
+  it('four fails') { expect(1).to eq(2) }
+  it('five raises') { raise TypeError, 'five' }
+end

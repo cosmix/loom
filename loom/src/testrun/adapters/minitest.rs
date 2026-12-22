@@ -5,11 +5,15 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::testrun::command::{distinct_files, marker_choice, regex_literal, shell_quote, shell_word};
+use crate::testrun::command::{
+    distinct_files, marker_choice, regex_literal, shell_quote, shell_word,
+};
 use crate::testrun::recognize::{
     combined_output, command_args, has_flag, last_match, pattern, positionals,
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
+
+mod failed;
 
 pub struct Minitest;
 
@@ -155,6 +159,14 @@ impl TestRunnerAdapter for Minitest {
     fn unfinished_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::unfinished::read_either(out, crate::testrun::unfinished::minitest)
     }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
+    }
 }
 
 #[cfg(test)]
@@ -191,7 +203,9 @@ mod tests {
         });
         assert_eq!(
             ADAPTER.select_command(&targets, dir.path()).as_deref(),
-            Some("bundle exec ruby -Itest test/a_test.rb && bundle exec ruby -Itest test/b_test.rb")
+            Some(
+                "bundle exec ruby -Itest test/a_test.rb && bundle exec ruby -Itest test/b_test.rb"
+            )
         );
     }
 

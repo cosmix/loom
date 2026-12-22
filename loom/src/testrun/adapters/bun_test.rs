@@ -13,6 +13,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{environment, RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 /// The Bun built-in test runner.
 pub struct BunTest;
 
@@ -123,6 +125,14 @@ impl TestRunnerAdapter for BunTest {
             summary.executed = Some(0);
         }
         summary
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

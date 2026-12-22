@@ -1,0 +1,15 @@
+
+hooks.test.js:
+1 | import { describe, test, expect, beforeEach } from 'bun:test';
+2 | 
+3 | describe('with_hook', () => {
+4 |   beforeEach(() => {
+5 |     throw new Error('hook failed');
+                                     ^
+error: hook failed
+      at <anonymous> (/home/user/project/hooks.test.js:5:34)
+(fail) with_hook > hooked [0.09ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [12.00ms]

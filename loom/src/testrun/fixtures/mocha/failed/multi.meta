@@ -1,0 +1,3 @@
+command: bunx mocha multi.test.js
+exit: 3
+cwd: .

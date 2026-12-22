@@ -1,0 +1,26 @@
+Run options: --seed 57598
+
+# Running:
+
+.EFSF.
+
+Finished in 0.002734s, 2194.5305 runs/s, 1463.0203 assertions/s.
+
+  1) Error:
+MultiTest#test_five_raises:
+TypeError: five
+    test/multi_test.rb:21:in `test_five_raises'
+
+  2) Failure:
+MultiTest#test_four_fails [test/multi_test.rb:17]:
+Expected: 5
+  Actual: 4
+
+  3) Failure:
+MultiTest#test_two_fails [test/multi_test.rb:9]:
+Expected: 3
+  Actual: 2
+
+6 runs, 4 assertions, 2 failures, 1 errors, 1 skips
+
+You have skipped tests. Run with --verbose for details.

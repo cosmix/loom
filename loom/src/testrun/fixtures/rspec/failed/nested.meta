@@ -1,0 +1,3 @@
+command: bundle exec rspec spec/nested_spec.rb --format documentation
+exit: 1
+cwd: .

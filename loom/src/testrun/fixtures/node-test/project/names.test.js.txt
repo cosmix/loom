@@ -1,0 +1,14 @@
+const test = require('node:test');
+const assert = require('node:assert');
+
+test('adds (2 + 2) [x] $1 ^a|b.c*', () => {
+  assert.strictEqual(2 + 2, 5);
+});
+
+test('plain words pass', () => {
+  assert.strictEqual(1, 1);
+});
+
+test('has a "quote" and an it\'s', () => {
+  assert.strictEqual(1, 2);
+});

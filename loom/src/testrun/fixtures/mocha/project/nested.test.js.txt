@@ -1,0 +1,9 @@
+const assert = require('node:assert/strict');
+
+describe('outer', () => {
+  describe('inner', () => {
+    it('deep_fails', () => assert.equal(1, 2));
+    it('deep_passes', () => assert.equal(1, 1));
+  });
+  it('shallow_fails', () => assert.equal(2, 3));
+});

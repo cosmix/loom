@@ -1,0 +1,29 @@
+require_relative 'test_helper'
+
+module Outer
+  class InnerTest < Minitest::Test
+    def test_deep_fails
+      assert_equal 2, 1
+    end
+
+    def test_deep_passes
+      assert_equal 1, 1
+    end
+  end
+end
+
+describe 'Widget' do
+  it 'rejects an invalid value' do
+    assert_equal 2, 1
+  end
+
+  it 'accepts a valid value' do
+    assert_equal 1, 1
+  end
+
+  describe 'when nested' do
+    it 'also fails' do
+      assert_equal 3, 1
+    end
+  end
+end

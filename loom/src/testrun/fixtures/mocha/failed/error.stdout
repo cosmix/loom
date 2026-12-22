@@ -1,0 +1,17 @@
+
+
+    ✔ alpha_passes
+  1) boom_throws
+    ✔ gamma_passes
+
+
+  2 passing (4ms)
+  1 failing
+
+  1) boom_throws:
+     Error: boom
+      at Context.<anonymous> (error.test.js:8:9)
+      at process.processImmediate (node:internal/timers:485:21)
+
+
+

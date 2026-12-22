@@ -1,0 +1,6 @@
+require_relative 'test_helper'
+
+class BrokenTest < Minitest::Test
+  def test_never_runs
+    assert true
+  end

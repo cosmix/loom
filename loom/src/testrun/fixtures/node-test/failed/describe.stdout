@@ -1,0 +1,97 @@
+TAP version 13
+# Subtest: outer
+    # Subtest: inner
+        # Subtest: deep_fails
+        not ok 1 - deep_fails
+          ---
+          duration_ms: 0.979481
+          type: 'test'
+          location: '/home/user/project/describe.test.js:6:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly equal:
+            
+            1 !== 2
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 2
+          actual: 1
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (/home/user/project/describe.test.js:7:14)
+            Test.runInAsyncScope (node:async_hooks:214:14)
+            Test.run (node:internal/test_runner/test:1047:25)
+            Test.start (node:internal/test_runner/test:944:17)
+            node:internal/test_runner/test:1440:71
+            node:internal/per_context/primordials:483:82
+            new Promise (<anonymous>)
+            new SafePromise (node:internal/per_context/primordials:451:29)
+            node:internal/per_context/primordials:483:9
+            Array.map (<anonymous>)
+          ...
+        # Subtest: deep_passes
+        ok 2 - deep_passes
+          ---
+          duration_ms: 0.122505
+          type: 'test'
+          ...
+        1..2
+    not ok 1 - inner
+      ---
+      duration_ms: 1.655314
+      type: 'suite'
+      location: '/home/user/project/describe.test.js:5:3'
+      failureType: 'subtestsFailed'
+      error: '1 subtest failed'
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        async Promise.all (index 0)
+      ...
+    # Subtest: shallow_fails
+    not ok 2 - shallow_fails
+      ---
+      duration_ms: 0.24082
+      type: 'test'
+      location: '/home/user/project/describe.test.js:13:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        2 !== 3
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 3
+      actual: 2
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (/home/user/project/describe.test.js:14:12)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+        Suite.postRun (node:internal/test_runner/test:1173:19)
+        Suite.run (node:internal/test_runner/test:1457:10)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    1..2
+not ok 1 - outer
+  ---
+  duration_ms: 2.284169
+  type: 'suite'
+  location: '/home/user/project/describe.test.js:4:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 3
+# suites 2
+# pass 1
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 45.755311

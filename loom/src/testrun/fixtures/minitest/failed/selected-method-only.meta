@@ -1,0 +1,3 @@
+command: ruby -Itest test/multi_test.rb -n '/^test_two_fails$/'
+exit: 1
+cwd: .
