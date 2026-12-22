@@ -10,7 +10,7 @@ use serial_test::serial;
 use std::path::PathBuf;
 
 /// DESIGN D16 BLOCK-E, copied from the design so the renderer is pinned to it.
-const BLOCK_E: &str = "**Review order (plan v2):** the gate runs itself and the review runs beside it. One fix worker handles all findings and failed criteria; when it returns, the daemon starts the gate again and only the checks that failed run. Read `loom check <stage-id>` and run `loom check <stage-id> --static` after each fix round and before the commit, then one re-review on the follow-up model, then complete. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const BLOCK_E: &str = "**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
 
 fn v2_stage() -> Stage {
     Stage {
@@ -159,8 +159,8 @@ fn frozen_contracts_block_teaches_the_early_check_and_the_trial() {
     let content = render(&v2_stage(), temp.path());
 
     assert!(content.contains(
-        "- Run `loom check s1 --contracts` as soon as the contract tests compile, before the \
-         rest of the work."
+        "- The gate's `loom check s1` runs the contracts once review is clean (`--contracts` \
+         runs them alone)."
     ));
     assert!(content.contains(
         "A contract that fails there for a reason no implementation can change is disputed at \

@@ -10,7 +10,7 @@ none of them.
 
 **Completion order.** The static gates run first (see "Child Run"), then acceptance, then `verify/completion/mod.rs::run_checks`: goal-backward checks, then `verify/completion/complete_verification_v2.rs::run_v2` for v2 stages, then `after_stage`, unwired and duplicate checks, and the aggregated integration check. The command module `commands/stage/complete.rs` (`run_verification_checks`, `print_event`) prints operator guidance. The host child calls the same service; daemon gates defer integrity and review checks until the daemon applies the result. The preserved test file `commands/stage/complete_verification_v2_tests.rs` is loaded through its command wrapper and tests the shared v2 service.
 
-**No gate has a verifier subagent.** Integration-verify: the orchestrator and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]` (`orchestrator/signals/cache.rs::INTEGRATION_VERIFY_OVERRIDE`). A covered request joins the live host job, an uncovered check from the same session waits behind it in the pending slot, and callers wait for the result. Its acceptance criteria are the full gate; what a job executes follows the [record of results](kept-pass-reuse.md). Beyond that check, the orchestrator runs only what the completion does not: functional
+**No gate has a verifier subagent.** Integration-verify: the orchestrator and its verifier may run the full suite through `loom check integration-verify [--criterion <n>]` (`orchestrator/signals/cache.rs::INTEGRATION_VERIFY_OVERRIDE`). A covered request joins the live host job, an uncovered check from the same session waits behind it in the pending slot, and callers wait for the result. Its acceptance criteria are the full gate; what a job executes follows the [record of results](kept-pass-reuse.md). Beyond that check, the orchestrator runs only what the completion does not: functional
 checks, markdownlint, flake-check, Cargo.lock and ledger diffs, and clippy, fmt and maintainability checks first.
 Standard stage: the daemon starts the gate when the last writing worker returns
 (`orchestrator/signals/cache/blocks.rs::ORCHESTRATOR_GATE`); after a fix only the checks that failed or have no result run, and the
@@ -113,9 +113,8 @@ with `fs::memory::append_entry` against the explicit work dir. An unparseable bl
 `defer`; `uphold` does not close. A malformed round covers nothing and is quoted only when the gate fails
 for another reason. `loom stage review status`
 diffs against the latest well-formed round, not `rounds.last()`; a malformed round has a valid fingerprint and
-zero findings and would tell the next reviewer nothing changed. Review order: the gate runs itself beside the
-review, one fix worker takes every finding and failed criterion, the daemon reruns only what failed, then one
-re-review on the follow-up model. After the final round a code edit, formatting included, makes that
+zero findings and would tell the next reviewer nothing changed. Review order: review, one fix worker, re-review on the follow-up
+model until clean, then the gate ([The Gate Waits for Review](../conventions/git-and-build-workflow.md#the-gate-waits-for-review)); a rerun covers only what failed. After the final round a code edit, formatting included, makes that
 file due again. A change to whole-line comments, blank lines or prose markdown only does not
 (`verify/review/prose.rs`, on the same base and with equal non-empty `behaviour` maps; it keeps pragma
 comments and markdown under `skills/`, `agents/`, `commands/`, `loom-hooks/`, tests and fixtures in the hash).

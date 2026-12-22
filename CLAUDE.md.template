@@ -89,13 +89,13 @@ loom stage complete <stage-id>
 
 Stage `git add <specific-files>` only, never `-A` or `.`; never run `git commit`.
 
-**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, the stage's gate passed, and every finding and failed criterion is fixed and re-reviewed (`loom-orchestration` skill). `loom check <stage-id> --static` runs after each fix round and before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
+**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, every finding and failed criterion is fixed and re-reviewed, and the stage's gate then passed (`loom-orchestration` skill). `loom check <stage-id> --static` runs before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
 
 Commits follow Conventional Commits: `type(scope): description`, type `feat` `fix` `refactor` `test` `docs` or `chore`, one commit per concern.
 
 ### 5. SUBAGENT RESTRICTIONS
 
-Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely; in a stage, test by `loom test -- <command>`, never the full suite. The main agent runs full suites only through `loom check`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex and agy workers use their own preamble.
+Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely; in a stage, test by `loom test -- <command>`, never the full suite. The main agent runs full suites only through `loom check`. Integration-verify orchestrators and verifiers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex and agy workers use their own preamble.
 
 ### 6. SUBAGENTS
 

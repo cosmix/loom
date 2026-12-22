@@ -303,7 +303,7 @@ fn push_files_modified(content: &mut String, handoff: &HandoffV2) {
 /// at maximum attention (Manus recitation pattern) alongside the task list.
 pub(super) fn append_stage_end_sequence(content: &mut String) {
     content.push('\n');
-    content.push_str("**Stage end sequence (in this order, nothing skipped):** every subagent returned (the daemon starts the gate) → format → the review round runs beside the gate (and beside the logic probe, when the stage has one) → ONE fix worker takes every finding and every failed criterion → once it returns, `loom check <stage-id> --static` → one re-review → `loom stage commit` (orchestrator only, one logical commit per concern) → `loom stage complete <stage-id>`, which verifies every criterion. A commit before this point is premature.\n");
+    content.push_str("**Stage end sequence (in this order, nothing skipped):** every subagent returned → format → the review round (beside the logic probe, when the stage has one) → ONE fix worker takes every finding → one re-review, repeated until clean → the gate: `loom check <stage-id>`, then `loom check <stage-id> --static` (a failure that needs edits goes to a fix worker and back through re-review) → `loom stage commit` (orchestrator only, one logical commit per concern) → `loom stage complete <stage-id>`, which verifies every criterion. A commit before this point is premature.\n");
 }
 
 /// Append the package-manager-cache carve-out note to the sandbox section,

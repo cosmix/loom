@@ -114,7 +114,7 @@ Installing a freshly built `loom` (`dev-install.sh`) once the plan being execute
 
 `.github/workflows/ci.yml` triggers on every push to main and every pull request; its `changes` job (`dorny/paths-filter`) decides which jobs run. `rust` gates lint, test (a lib and an integration job), flake-check, their macOS counterparts lint-macos and flake-check-macos, audit and deny; `web` gates the dashboard job; `shell` gates hook-syntax and hooks-macos. The workflow has no `paths:` trigger, so the filter list is the only place CI names paths. A new gate whose result can depend on the target OS gets a `macos-latest` job beside its Linux one. `.github/workflows/nightly.yml` (schedule, `workflow_dispatch`, pull requests, no path filter) runs the slow gates: the macOS lib, integration and host-job-lane suites, and the strict Linux toolchain probes with their seeded caches; [CI macOS Test Build Time](../concerns/worktree-build-cold-start.md) says why.
 
-The crate compiles in files outside `loom/`: the asset roots in `loom/build/assets.rs` (`agents/`, `commands/`, `skills/`, `codex/skills/`, `web/dist/`, both `*.md.template` files), `loom-hooks/`, `install.sh` and `dev-install.sh` through `include_str!`, and `web/src/api/` fixtures through tests. A new asset root, or a new `include_str!` or `CARGO_MANIFEST_DIR`-relative read of a repo-root path, needs an entry in the `rust` filter. Without it, a change to that path alone skips every Rust job. `scripts/tests/test_workflows.py` pins the workflows: every `uses:` is a 40-hex commit with a tag comment, the CI and release workflows default to `contents: read`, release `run:` bodies carry no `${{ }}` expressions, and the minisign download is verified before extraction; `test_rust_filter_covers_embedded_assets` checks the `rust` filter against the `build/assets.rs` roots. To audit, list `rg -o 'include_(str|bytes)!\("(\.\./)+[A-Za-z0-9._-]+' loom/src loom/tests` against the filter.
+The crate compiles in files outside `loom/`: the asset roots in `loom/build/assets.rs` (`agents/`, `commands/`, `skills/`, `codex/skills/`, `agy/skills/`, `command-skills/`, `plan-plugin/`, `web/dist/`, both `*.md.template` files), `loom-hooks/`, `install.sh` and `dev-install.sh` through `include_str!`, and `web/src/api/` fixtures through tests. A new asset root, or a new `include_str!` or `CARGO_MANIFEST_DIR`-relative read of a repo-root path, needs an entry in the `rust` filter. Without it, a change to that path alone skips every Rust job. `scripts/tests/test_workflows.py` pins the workflows: every `uses:` is a 40-hex commit with a tag comment, the CI and release workflows default to `contents: read`, release `run:` bodies carry no `${{ }}` expressions, and the minisign download is verified before extraction; `test_rust_filter_covers_embedded_assets` checks the `rust` filter against the `build/assets.rs` roots. To audit, list `rg -o 'include_(str|bytes)!\("(\.\./)+[A-Za-z0-9._-]+' loom/src loom/tests` against the filter.
 
 ## Signed Commits: What the Operator's Setup Must Provide
 
@@ -256,3 +256,15 @@ Inside `.worktrees/<stage>/web`, `bunx oxfmt <file>` and `bunx oxlint <file>` re
 ## Plan Commits Stay Local
 
 Plans and briefs under `doc/plans/` are committed locally, because a stage worktree is created from committed history and reads them there. Those commits do not go to the remote: before a push the plan files are taken out of tracking again, and the files stay on disk. An untracked `doc/plans/` on the main branch between runs is the normal state. Commit a plan and its briefs again before `loom run`, and never report the untracked directory as lost work.
+
+## The Gate Waits for Review
+
+No `loom check` of any form (`--static`, `--contracts`, `--criterion` included) and no full suite while a
+subagent or worker is editing, a review is running or a finding is open. Order: workers finish, review, fix,
+re-review until clean, gate, commit; a gate failure needing edits goes back through fix and review. Workers
+run their own narrow tests. Gate runs beside fix workers and reviews make workers queue for test slots.
+
+The stage signal states the rule (`orchestrator/signals/helpers.rs::GATE_WAITS_RULE`, in every stage
+prefix). Templates, skills, agents and preambles only avoid contradicting it. The daemon's self-starting
+gate (`orchestrator/core/gate_autorun.rs`) does not wait for review: `host_verify/submit_quiet_writers.rs`
+counts writers only.

@@ -24,7 +24,7 @@ VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:
 - Report instead: files changed, assumptions made, anything unresolved.
   The stage's gate compiles, tests, and lints; the MAIN AGENT fixes.
 - EXCEPTION - integration-verify stages are exempt from the test rule
-  above. Their orchestrator and reviewers may run the full suite, only
+  above. Their orchestrator and verifier may run the full suite, only
   through `loom check integration-verify [--criterion <n>]`, never as a
   bare runner in the shell.
 - A subagent never runs the stage's full gate; in integration-verify stages

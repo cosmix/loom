@@ -95,7 +95,7 @@ When a path was restored, record
 and name the paths in the fix worker's brief and the follow-up reviewer's brief. After the restore, record
 `loom memory note "logic-probe: done"`, or `loom memory note "logic-probe: failed: <reason>"`.
 
-The first review round and the gate job run while the prober works, so a stray prober write can change the tree under them. Restore the moment the prober returns, dismiss a finding that cites a line the restore removed, and read `loom check <stage-id>` again when the gate job ended with a tree-moved error.
+The first review round, and possibly the daemon's gate job, run while the prober works, so a stray prober write can change the tree under them. Restore the moment the prober returns, and dismiss a finding that cites a line the restore removed. A gate job that ended with a tree-moved error runs again at the gate.
 
 ## Failure
 

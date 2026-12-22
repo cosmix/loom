@@ -15,6 +15,7 @@ use super::cache::{
     generate_stable_prefix, KNOWLEDGE_CONSUMPTION_CONTRACT,
 };
 use super::generate::generate_signal_with_metrics;
+use super::helpers::GATE_WAITS_RULE;
 use super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE};
 use super::tests::{create_test_session, create_test_stage, create_test_worktree};
 
@@ -34,6 +35,24 @@ fn settled_completion_doctrine_present_in_all_stable_prefixes() {
             prefix.contains("post-completion work is LOST WORK"),
             "{name} must warn that post-completion work is LOST WORK"
         );
+    }
+}
+
+/// Every stage type states when the gate may run, and lists the review before
+/// the gate among its commit conditions.
+#[test]
+fn every_stable_prefix_orders_the_review_before_the_gate() {
+    for (name, generator) in stable_prefix_generators() {
+        let prefix = generator();
+        assert!(
+            prefix.contains(GATE_WAITS_RULE),
+            "{name} must state that the gate waits"
+        );
+        let review = prefix.find("\n2. ").expect("review condition");
+        let gate = prefix
+            .find("\n3. The gate then passed on the complete tree")
+            .expect("gate condition");
+        assert!(review < gate, "{name} must list review before the gate");
     }
 }
 
@@ -137,7 +156,7 @@ fn integration_verify_prefix_retains_required_quality_and_isolation_guards() {
         "Exit code 0 does NOT mean success",
         "warnings even when tests pass",
         "is a BLOCKER, not a workaround",
-        "the gate passed again after those fixes",
+        "every finding FIXED",
         "Build/test/sandbox",
         "Knowledge Brief",
         "Binding rules: ~/.claude/CLAUDE.md",
@@ -203,8 +222,8 @@ fn integration_verify_prefix_assigns_one_canonical_gate_owner() {
         "`loom check integration-verify` carries the COMPLETE suite",
         "every full run goes through `loom check integration-verify [--criterion <n>]`, never a bare test runner",
         "immutable tree, environment, and criterion contract",
-        "Give reviewers the check summaries and evidence pointers",
-        "Reviewers inspect independently and run `loom check integration-verify` themselves",
+        "Give the build/test verifier the check summaries and evidence pointers",
+        "Reviewers inspect independently and run no check",
         "those are additional evidence, never a substitute",
         "command, real exit, criterion verdict, input/contract identity, elapsed time",
         "evidence pointer when available",
@@ -222,6 +241,10 @@ fn integration_verify_prefix_assigns_one_canonical_gate_owner() {
         );
     }
     assert!(prefix.contains("every acceptance criterion the plan gives this stage"));
+    assert!(
+        !prefix.contains("Give reviewers the check summaries"),
+        "reviewers run before the gate is read and get no check summaries"
+    );
     assert!(
         !prefix.contains("cargo clippy"),
         "the IV prefix names no language's gate commands"

@@ -67,7 +67,7 @@ Consequences for how you write a plan:
     3. Wire `pub mod retry;` into src/http/mod.rs.
     4. Use thiserror for errors, matching src/http/error.rs.
     Spawn ONE loom-software-developer (haiku) subagent (or one codex terra unit) with this same detail;
-    then read `loom check <stage-id>` (the daemon starts the gate itself); commit.
+    review until clean, then read `loom check <stage-id>`; commit.
 ```
 
 Give this task to `loom-software-engineer` only if a decision stays open that the description

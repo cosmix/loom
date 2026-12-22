@@ -75,9 +75,10 @@ pub fn compute_hash(content: &str) -> String {
 const CODE_STAGE_GATE: &str = "the stage's gate passed on the final tree";
 const IV_STAGE_GATE: &str =
     "the stage's full `loom check integration-verify` passed on the final tree";
-const CODE_STAGE_REVIEW: &str = "The mini adversarial code review has RETURNED, every finding is FIXED, and the gate passed again after those fixes.";
+const CODE_STAGE_REVIEW: &str =
+    "The mini adversarial code review has RETURNED clean, every finding FIXED.";
 const DOC_STAGE_GATE: &str = "this stage's acceptance criteria";
-const DOC_STAGE_REVIEW: &str = "You have re-read every knowledge file you wrote — nothing stale left standing, no duplicate headings — and the acceptance criteria pass AGAIN after any fix.";
+const DOC_STAGE_REVIEW: &str = "You have re-read every knowledge file you wrote: nothing stale left standing, no duplicate headings.";
 /// What the commit doctrine sentence stages: a code stage's own files, or the
 /// knowledge directory (the knowledge signal never carries the generic placeholder).
 const FILES: &str = "<specific-files>";
@@ -116,10 +117,10 @@ const INTEGRATION_VERIFY_OVERRIDE: &str = "⚠️ **INTEGRATION-VERIFY OVERRIDE 
          `loom check integration-verify [--criterion <n>]`, never a bare test runner. \
          `loom check integration-verify` carries the COMPLETE suite \
          (every acceptance criterion the plan gives this stage: the project's own build, test, lint and format commands, in whatever language it uses). \
-         The daemon starts that gate with the session, so the failures it reports and the first review round's findings go to one fix worker together. After a fix only the checks that failed run again, and `loom stage complete` confirms once by running every check on the final tree unless a run that executed every check already passed on it. `loom check integration-verify` returns the gate's current result and runs nothing on an unchanged tree; no full check starts while a worker that writes files is out: an edit voids it. Read all \
-         stderr per immutable tree, environment, and criterion contract. Give reviewers the check summaries \
-         and evidence pointers. Reviewers inspect independently and run `loom check integration-verify` \
-         themselves, always with `--criterion <n>`: a full run from a subagent is refused. On one tree the first request runs; a covered \
+         The daemon starts that gate with the session; read its result only once review is clean. After a fix only the checks that failed run again, and `loom stage complete` confirms once by running every check on the final tree unless a run that executed every check already passed on it. `loom check integration-verify` returns the gate's current result and runs nothing on an unchanged tree; an edit voids a running check. Read all \
+         stderr per immutable tree, environment, and criterion contract. Give the build/test verifier the check summaries \
+         and evidence pointers. Reviewers inspect independently and run no check. That build/test/sandbox verifier \
+         runs `loom check integration-verify` itself, always with `--criterion <n>`: a full run from a subagent is refused. On one tree the first request runs; a covered \
          request joins it; an uncovered one from the same session waits and runs with the other waiting selections, so its verdict can list criteria it did not select; later requests return the recorded result. Add targeted checks; those are additional \
          evidence, never a substitute for the canonical gate. Record command, real exit, criterion verdict, \
          input/contract identity, elapsed time, and an evidence pointer when available. A missing receipt \

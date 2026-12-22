@@ -27,14 +27,13 @@ use crate::subagent_lifecycle::claude_running::worker_handed_back;
 pub(super) const REFUSED_EXIT: i32 = 3;
 
 const FULL_PASSED: &str = "Next: the gate passed on this tree. While the tree is unchanged, loom \
-     check returns this result and runs nothing. Fix review findings if any, then loom stage \
+     check returns this result and runs nothing. Then loom stage \
      commit and loom stage complete, which verifies every criterion from the recorded results: a \
      check that passed is held, one that failed or has no result runs again, and the completion \
      checks run on the committed tree.";
 
-const SELECTION_PASSED: &str =
-    "Next: selected criteria pass. Continue to the re-review, then loom \
-     stage commit and loom stage complete.";
+const SELECTION_PASSED: &str = "Next: selected criteria pass. Run loom check <stage> --static, \
+     then loom stage commit and loom stage complete.";
 
 const IV_FULL_PASSED: &str = "Next: the full gate passed on this tree. Run \
      loom check <stage> --static, then loom stage commit and loom stage complete, which \
@@ -153,7 +152,7 @@ pub(super) fn next_step(
     match (selection, passed) {
         (CheckSelection::All, true) if iv => Some(IV_FULL_PASSED.replace("<stage>", stage_id)),
         (CheckSelection::All, true) => Some(FULL_PASSED.to_string()),
-        (CheckSelection::Criteria(_), true) => Some(SELECTION_PASSED.to_string()),
+        (CheckSelection::Criteria(_), true) => Some(SELECTION_PASSED.replace("<stage>", stage_id)),
         (CheckSelection::All | CheckSelection::Criteria(_), false) => {
             Some(failed_step(stage_id, selection, outcomes))
         }
@@ -186,7 +185,7 @@ fn failed_step(
         );
     }
     format!(
-        "{head} After it returns the daemon starts the gate again and only the failed checks \
+        "{head} Re-review until clean; then only the failed checks \
          run; read it with: loom check {stage_id}"
     )
 }
