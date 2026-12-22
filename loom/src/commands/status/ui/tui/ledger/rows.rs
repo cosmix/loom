@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn contract_phase_activity_shows_writing_contract_tests() {
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.activity_status = ActivityStatus::Working;
         assert_eq!(activity_cell(&stage, 40).text, "writing contract tests");
     }
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn contract_phase_activity_stale_shows_contract_writer_idle() {
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.activity_status = ActivityStatus::Stale;
         stage.staleness_secs = Some(61);
         assert_eq!(activity_cell(&stage, 40).text, "contract writer idle 1m1s");
@@ -193,7 +193,7 @@ mod tests {
         use crate::commands::status::ui::theme::Theme;
         use crate::status::data::ContractTesting;
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.contract_testing = Some(ContractTesting {
             done: 9,
             total: 11,
@@ -255,7 +255,7 @@ mod tests {
     #[test]
     fn contract_phase_activity_busy_and_quiet_keep_the_writer_wording() {
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.staleness_secs = Some(6 * 60);
         stage.activity_status = ActivityStatus::Busy;
         stage.last_tool = Some("Bash".to_owned());
@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn contract_phase_activity_orphaned_shows_orphaned() {
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.activity_status = ActivityStatus::Orphaned;
         assert_eq!(activity_cell(&stage, 40).text, "orphaned");
     }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn contract_phase_activity_error_shows_crashed() {
         let mut stage = summary(StageStatus::Executing);
-        stage.session_type = Some(SessionType::Contract);
+        stage.contract_writer = true;
         stage.activity_status = ActivityStatus::Error;
         assert_eq!(activity_cell(&stage, 40).text, "crashed");
     }

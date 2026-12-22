@@ -1,5 +1,6 @@
 use super::*;
 use crate::models::failure::{FailureInfo, FailureType};
+use crate::models::session::SessionType;
 use crate::models::stage::StageStatus;
 use crate::status::data::{
     ActivityStatus, CompletionBlockerState, CompletionBlockerSummary, VerdictCompleting,
@@ -18,6 +19,25 @@ fn make_stage_summary(id: &str, status: StageStatus) -> StageSummary {
         model: "opus".to_string(),
         ..Default::default()
     }
+}
+
+#[test]
+fn is_contract_phase_follows_the_writer_not_the_session_kind() {
+    let mut stage = make_stage_summary("stage", StageStatus::Executing);
+    stage.session_type = Some(SessionType::Stage);
+    stage.contract_writer = true;
+    assert!(is_contract_phase(&stage));
+
+    stage.contract_writer = false;
+    assert!(!is_contract_phase(&stage));
+
+    stage.contract_writer = true;
+    stage.stage_type = StageType::Knowledge;
+    assert!(!is_contract_phase(&stage));
+
+    stage.stage_type = StageType::Standard;
+    stage.status = StageStatus::Completed;
+    assert!(!is_contract_phase(&stage));
 }
 
 fn failure(failure_type: FailureType) -> Option<FailureInfo> {

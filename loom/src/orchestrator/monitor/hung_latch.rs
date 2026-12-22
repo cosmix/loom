@@ -23,9 +23,10 @@ use super::never_worked::silence_without_heartbeat;
 use super::parked::stage_looks_finished;
 use super::stall_line::{is_stall_escalation, running_completion_line};
 
+mod writer;
+
 impl Detection {
-    /// Reports a running session's silence. Judges use their own heartbeat
-    /// and recovery path, so they never enter stage-agent recovery.
+    /// Reports a running session's silence using its role's heartbeat and budget.
     pub(super) fn session_silence_event(
         &mut self,
         session: &Session,
@@ -39,11 +40,14 @@ impl Detection {
         }
         let stage_id = session.stage_id.as_deref()?;
 
+        let stage = stages.iter().find(|stage| stage.id == stage_id);
+        if session.session_type == SessionType::Contract {
+            return self.writer_silence_event(session, stage?, heartbeat_watcher, handlers);
+        }
+
         // Resolve this stage's response budget for the shared watcher.
-        let timeout_secs = stages
-            .iter()
-            .find(|s| s.id == *stage_id)
-            .map(|s| s.effective_subagent_timeout_secs())
+        let timeout_secs = stage
+            .map(Stage::effective_subagent_timeout_secs)
             .unwrap_or_else(|| config.hung_timeout.as_secs());
 
         if session.session_type == SessionType::Adjudication {

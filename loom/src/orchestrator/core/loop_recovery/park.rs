@@ -245,6 +245,7 @@ impl Orchestrator {
         reason: String,
         accumulate_time: bool,
     ) -> Result<()> {
+        let writer_gone = self.end_parked_writer(stage_id);
         self.update_stage(stage_id, |stage| {
             ensure_current_writer(stage, session_id)?;
             if accumulate_time {
@@ -252,6 +253,9 @@ impl Orchestrator {
             }
             stage.force_status_with_reason(StageStatus::NeedsHumanReview, &reason);
             stage.replace_review_reason(reason.clone());
+            if writer_gone {
+                stage.unit_record.contract_session = None;
+            }
             Ok(())
         })?;
         self.graph

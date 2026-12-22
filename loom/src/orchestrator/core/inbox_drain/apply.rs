@@ -298,7 +298,7 @@ fn handoff(site: &RequestSite<'_>, request: &HandoffRequest, matrix: MatrixVerdi
 fn end_turn(work_dir: &Path, stage_id: &str, session_id: &str) -> String {
     let mut left = None;
     let result = update_stage(stage_id, work_dir, |stage| {
-        if stage.status != StageStatus::Executing || stage.session.as_deref() != Some(session_id) {
+        if !stage.ceiling_handoff_ends_turn(session_id) {
             left = Some(stage.status.clone());
             return Ok(());
         }

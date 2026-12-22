@@ -32,7 +32,9 @@ use crate::handoff::HandoffOrigin;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::parser::frontmatter::split_frontmatter_raw;
+use crate::stage_service::ownership::matches_owner;
 
+use super::ceiling::writer_works_through_wait;
 use super::events::MonitorEvent;
 
 /// The largest document inspected. The whole document is read (and cached by
@@ -80,32 +82,51 @@ pub(super) struct HandoffWatch {
 impl HandoffWatch {
     /// The `SessionNeedsHandoff` a handoff document asks for, if one does.
     ///
-    /// Only for a stage still `Executing` and still naming this session: a
-    /// stage already in `NeedsHandoff` belongs to the status-triggered path,
+    /// Only for a stage still `Executing` (or, for its contract writer,
+    /// `WaitingForInput`) and still naming this session: a stage already in `NeedsHandoff` belongs to the status-triggered path,
     /// and re-emitting there would duplicate its work for nothing.
     ///
-    /// Re-emitting on later ticks is safe and deliberate. `on_needs_handoff`
-    /// is guarded by `event_targets_current_session`, and leaving the stage in
-    /// `NeedsHandoff` after a failed takedown is exactly how the existing
-    /// retry works — a suppression latch here would swallow that retry.
+    /// Re-emit while the stage still executes and names the session. A writer
+    /// that survives its takedown needs another request from this watch. A
+    /// failed stage-session takedown retries through `NeedsHandoff`.
     pub(super) fn needs_handoff_from_document(
         &self,
         session: &Session,
         stages: &[Stage],
     ) -> Option<MonitorEvent> {
         let stage_id = session.stage_id.as_deref()?;
-        if !stage_is_executing_for(stages, stage_id, &session.id) {
+        if !stage_is_executing_for(stages, stage_id, session) {
             return None;
         }
 
-        let requested = self
-            .requests
-            .contains(&(stage_id.to_string(), session.id.clone()));
+        self.requested(stage_id, &session.id)
+            .then(|| MonitorEvent::SessionNeedsHandoff {
+                session_id: session.id.clone(),
+                stage_id: stage_id.to_string(),
+            })
+    }
 
-        requested.then(|| MonitorEvent::SessionNeedsHandoff {
-            session_id: session.id.clone(),
-            stage_id: stage_id.to_string(),
-        })
+    /// Whether an inspected document asks for this session's takedown.
+    pub(super) fn requested(&self, stage_id: &str, session_id: &str) -> bool {
+        self.requests
+            .contains(&(stage_id.to_string(), session_id.to_string()))
+    }
+
+    /// What a contract writer that ended unfrozen asks of the daemon: a
+    /// continuation when it filed a ceiling handoff first, else a charged
+    /// replacement.
+    pub(super) fn ended_writer_event(&self, stage_id: String, session_id: String) -> MonitorEvent {
+        if self.requested(&stage_id, &session_id) {
+            MonitorEvent::SessionNeedsHandoff {
+                session_id,
+                stage_id,
+            }
+        } else {
+            MonitorEvent::ContractSessionEnded {
+                stage_id,
+                session_id,
+            }
+        }
     }
 
     /// Inspect new documents and retry uncertain reads once their backoff ends.
@@ -187,12 +208,20 @@ impl HandoffWatch {
     }
 }
 
+/// Whether the handoff documents on disk hold `session_id`'s ceiling handoff,
+/// for a caller that has no polling watch of its own.
+pub(crate) fn filed_ceiling_handoff(work_dir: &Path, stage_id: &str, session_id: &str) -> bool {
+    let mut watch = HandoffWatch::default();
+    watch.refresh(work_dir);
+    watch.requested(stage_id, session_id)
+}
+
 /// Whether `stages` says this exact session is the one executing `stage_id`.
-fn stage_is_executing_for(stages: &[Stage], stage_id: &str, session_id: &str) -> bool {
+fn stage_is_executing_for(stages: &[Stage], stage_id: &str, session: &Session) -> bool {
     stages.iter().any(|stage| {
         stage.id == stage_id
-            && stage.status == StageStatus::Executing
-            && stage.session.as_deref() == Some(session_id)
+            && (stage.status == StageStatus::Executing || writer_works_through_wait(session, stage))
+            && matches_owner(stage, session)
     })
 }
 

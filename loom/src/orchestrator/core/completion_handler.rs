@@ -103,23 +103,30 @@ impl Orchestrator {
             .remove(stage_id)
             .or_else(|| self.untracked_completed_stage_session(stage_id));
         if let Some(session) = session {
-            if let Err(e) = remove_signal(&session.id, &self.config.work_dir) {
-                tracing::warn!(
-                    stage_id = %stage_id,
-                    session_id = %session.id,
-                    error = %e,
-                    "Failed to remove signal during completion; continuing with merge"
-                );
-            }
-            if let Err(e) = self.backend.kill_session(&session) {
-                tracing::warn!(
-                    stage_id = %stage_id,
-                    session_id = %session.id,
-                    error = %e,
-                    "Failed to kill session during completion; the agent process may \
-                     still be running. Continuing with merge."
-                );
-            }
+            self.kill_completed_session(stage_id, &session);
+        }
+        if let Some(writer) = self.contract_sessions.remove(stage_id) {
+            self.kill_completed_session(stage_id, &writer);
+        }
+    }
+
+    fn kill_completed_session(&self, stage_id: &str, session: &Session) {
+        if let Err(e) = remove_signal(&session.id, &self.config.work_dir) {
+            tracing::warn!(
+                stage_id = %stage_id,
+                session_id = %session.id,
+                error = %e,
+                "Failed to remove signal during completion; continuing with merge"
+            );
+        }
+        if let Err(e) = self.backend.kill_session(session) {
+            tracing::warn!(
+                stage_id = %stage_id,
+                session_id = %session.id,
+                error = %e,
+                "Failed to kill session during completion; the agent process may \
+                 still be running. Continuing with merge."
+            );
         }
     }
 

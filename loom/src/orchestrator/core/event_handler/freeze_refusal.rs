@@ -37,7 +37,9 @@ use crate::fs::session_files::load_session_exact;
 use crate::models::dispute::DisputeKind;
 use crate::models::session::SessionType;
 use crate::models::stage::{dispute_budgets, Stage, StageStatus, StageType};
-use crate::orchestrator::monitor::heartbeat::{heartbeat_path, read_heartbeat};
+use crate::orchestrator::monitor::heartbeat::{
+    contract_heartbeat_path, heartbeat_path, read_heartbeat,
+};
 use crate::relay::scratch_root_from_env;
 use crate::stage_service::ownership::writer_candidate;
 use crate::stage_service::{escalate_freeze_refusal, file_freeze_refusal, FreezeRefusalFiling};
@@ -111,7 +113,7 @@ impl Orchestrator {
         }
         // A returned refusal is the writer's to fix while it works on it.
         if refusal.returned > 0
-            && !self.writer_is_quiet(&stage.id, &session_id, SystemTime::from(refusal.at), now)
+            && !self.writer_is_quiet(&stage, &session_id, SystemTime::from(refusal.at), now)
         {
             return Ok(());
         }
@@ -172,7 +174,7 @@ impl Orchestrator {
         let Some((problems, written)) = local_refusal(root, session_id)? else {
             return Ok(None);
         };
-        if !self.writer_is_quiet(&stage.id, session_id, written, now) {
+        if !self.writer_is_quiet(stage, session_id, written, now) {
             return Ok(None);
         }
         record_daemon_refusal(
@@ -208,7 +210,7 @@ impl Orchestrator {
     /// runs no subagent. A child journal that cannot be read waits.
     fn writer_is_quiet(
         &mut self,
-        stage_id: &str,
+        stage: &Stage,
         session_id: &str,
         written: SystemTime,
         now: SystemTime,
@@ -216,14 +218,19 @@ impl Orchestrator {
         let quiet = Duration::from_secs(REFUSAL_QUIET_SECS);
         let aged = |at: SystemTime| now.duration_since(at).is_ok_and(|age| age >= quiet);
         let work_dir = &self.config.work_dir;
-        let heartbeat = read_heartbeat(&heartbeat_path(work_dir, stage_id))
+        let path = if stage.unit_record.contract_session.as_deref() == Some(session_id) {
+            contract_heartbeat_path(work_dir, &stage.id)
+        } else {
+            heartbeat_path(work_dir, &stage.id)
+        };
+        let heartbeat = read_heartbeat(&path)
             .ok()
             .filter(|heartbeat| heartbeat.session_id == session_id);
         if !aged(written) || heartbeat.is_some_and(|hb| !aged(SystemTime::from(hb.timestamp))) {
             return false;
         }
-        let children = self.session_child_disposition(stage_id, session_id);
-        self.note_child_disposition(stage_id, session_id, &children);
+        let children = self.session_child_disposition(&stage.id, session_id);
+        self.note_child_disposition(&stage.id, session_id, &children);
         children == ChildDisposition::NoChildren
     }
 

@@ -25,7 +25,7 @@ use std::process::Command;
 
 use crate::commands::common::work_dir_path;
 use crate::fs::tmux_tmpdir::{adopt_recorded_tmux_tmpdir, TmuxTmpdirAdoption};
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionType};
 use crate::orchestrator::terminal::tmux::socket_name;
 use crate::orchestrator::terminal::tmux::viewer::{self, endpoint_ready, tmux_session_name};
 use diagnose::diagnose_empty_live_set;
@@ -75,12 +75,16 @@ pub(crate) fn matches_for_stage<'a>(sessions: &'a [Session], stage_id: &str) -> 
         .collect()
 }
 
-/// Pick the most-recently-created session from an already-filtered slice
-/// (`max_by_key` returns the LAST maximum, the determinism this command
-/// relies on). Kept separate from [`matches_for_stage`] so `attach_direct`
-/// can report `matches.len()` without filtering the same predicate twice.
+/// Pick the preferred live session from an already-filtered slice: non-contract
+/// sessions ahead of contract writers, then newest by `created_at` (`max_by_key`
+/// returns the LAST maximum, the determinism this command relies on). Kept
+/// separate from [`matches_for_stage`] so `attach_direct` can report
+/// `matches.len()` without filtering the same predicate twice.
 pub(crate) fn pick_newest<'a>(candidates: &[&'a Session]) -> Option<&'a Session> {
-    candidates.iter().copied().max_by_key(|s| s.created_at)
+    candidates
+        .iter()
+        .copied()
+        .max_by_key(|s| (s.session_type != SessionType::Contract, s.created_at))
 }
 
 /// Name every stage that DOES have a live session, so an unknown or misspelled

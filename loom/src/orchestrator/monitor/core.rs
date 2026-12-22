@@ -98,6 +98,11 @@ impl Monitor {
         self.handlers.set_liveness(liveness);
     }
 
+    /// Drop the cached heartbeat of a contract writer that is gone.
+    pub(crate) fn forget_contract_heartbeat(&mut self, stage_id: &str) {
+        self.heartbeat_watcher.remove_contract(stage_id);
+    }
+
     fn scan_completion_blockers(&mut self, stages: &[Stage]) -> BlockerScan {
         let repo_root = crate::fs::work_dir::WorkDir::new(&self.config.work_dir)
             .ok()
@@ -131,7 +136,8 @@ impl Monitor {
             &self.config,
             &self.handlers,
         );
-        filter_owned_hung_events(&mut heartbeat_events, &blocker_scan.owned_stage_ids);
+        let owned = &blocker_scan.owned_stage_ids;
+        filter_owned_hung_events(&mut heartbeat_events, owned, &stages);
         overlay_heartbeat_context(&mut sessions, &heartbeat_events);
 
         // Detect sessions before stages so a BudgetExceeded latch established

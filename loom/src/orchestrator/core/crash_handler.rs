@@ -183,6 +183,16 @@ impl Orchestrator {
             return Ok(());
         };
 
+        if self
+            .load_stage(&sid)
+            .is_ok_and(|stage| stage.unit_record.contract_session.as_deref() == Some(session_id))
+        {
+            // ContractSessionEnded owns the tracked handle and replacement budget.
+            self.reported_crashes.insert(session_id.to_string());
+            clear_status_line();
+            eprintln!("Contract writer '{session_id}' crashed for stage '{sid}'");
+            return Ok(());
+        }
         if self.stage_answerable_for_crash(&sid, session_id)?.is_none() {
             self.take_matching_active_session(&sid, session_id);
             self.reported_crashes.insert(session_id.to_string());
@@ -331,3 +341,7 @@ mod crash_handler_identity_tests;
 #[cfg(test)]
 #[path = "crash_redelivery_tests.rs"]
 mod crash_redelivery_tests;
+
+#[cfg(test)]
+#[path = "crash_writer_tests.rs"]
+mod crash_writer_tests;

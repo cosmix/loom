@@ -1,12 +1,17 @@
 //! Regression tests for session-status detection.
 
+use std::sync::Arc;
+
+use crate::fs::session_files::{load_session_exact, save_session};
 use crate::models::dispute::{verdict_file, Citation, DisputeVerdict, DisputeVerdictRecord};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::liveness::LivenessService;
 use crate::orchestrator::monitor::detection::Detection;
 use crate::orchestrator::monitor::handlers::Handlers;
+use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
 use crate::orchestrator::monitor::{MonitorConfig, MonitorEvent};
+use crate::orchestrator::terminal::{launch::write_test_pid_identity, TmuxBackend};
 
 /// Build a `(stage, live_session, stale_session)` triple where the stage is
 /// executing under `live_session` and `stale_session` is a corpse from an
@@ -39,6 +44,53 @@ fn detection_harness() -> (tempfile::TempDir, Handlers) {
     };
     let handlers = Handlers::new(config, None);
     (temp_dir, handlers)
+}
+
+#[test]
+fn a_vanished_writer_raises_session_ended_and_no_crash() {
+    let (temp, mut handlers) = detection_harness();
+    let work = temp.path();
+    handlers.set_liveness(LivenessService::new(Arc::new(TmuxBackend::new(
+        work.to_path_buf(),
+    ))));
+    let (mut stage, mut implementer, _) = stage_with_stale_and_live_sessions();
+    implementer.assign_to_stage(stage.id.clone());
+    let mut writer = Session::new_contract(&stage.id);
+    writer.status = SessionStatus::Running;
+    stage.unit_record.contract_session = Some(writer.id.clone());
+    for session in [&implementer, &writer] {
+        save_session(session, work).unwrap();
+        write_test_pid_identity(work, session, std::process::id()).unwrap();
+    }
+    let heartbeat = write_heartbeat(
+        work,
+        &Heartbeat::new(stage.id.clone(), implementer.id.clone()),
+    )
+    .unwrap();
+    let stages = [stage];
+    let sessions = [implementer, writer];
+    let mut detection = Detection::new();
+    detection.detect_session_changes(&sessions, &stages, &handlers);
+
+    let [implementer, writer] = &sessions;
+    let writer_pid = work
+        .join("pids")
+        .join(format!("{}-{}.pid", writer.tracking_key, writer.id));
+    std::fs::write(
+        writer_pid,
+        format!("{}\n{}\n", std::process::id(), u64::MAX),
+    )
+    .unwrap();
+    let events = detection.detect_session_changes(&sessions, &stages, &handlers);
+
+    assert!(matches!(
+        events.as_slice(),
+        [MonitorEvent::ContractSessionEnded { stage_id, session_id }]
+            if stage_id == &stages[0].id && session_id == &writer.id
+    ));
+    let persisted = load_session_exact(work, &implementer.id).unwrap().unwrap();
+    assert_eq!(persisted.status, SessionStatus::Running);
+    assert!(heartbeat.is_file());
 }
 
 /// A daemon restart must not replay an already-handled crash.

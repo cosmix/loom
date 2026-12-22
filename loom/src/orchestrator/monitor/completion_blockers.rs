@@ -279,13 +279,21 @@ fn idle_budget_expired(
     u64::try_from(elapsed).is_ok_and(|seconds| seconds > stage.effective_subagent_timeout_secs())
 }
 
+/// Drop the silence reports the completion blocker speaks for: those of the
+/// stage session it was observed on. A contract writer's silence is its own.
 pub(crate) fn filter_owned_hung_events(
     events: &mut Vec<MonitorEvent>,
     owned_stage_ids: &HashSet<String>,
+    stages: &[Stage],
 ) {
+    let writer_of = |session_id: &str| {
+        stages
+            .iter()
+            .any(|stage| stage.unit_record.contract_session.as_deref() == Some(session_id))
+    };
     events.retain(|event| {
-        !matches!(event, MonitorEvent::SessionHung { stage_id: Some(stage_id), .. }
-            if owned_stage_ids.contains(stage_id))
+        !matches!(event, MonitorEvent::SessionHung { stage_id: Some(stage_id), session_id, .. }
+            if owned_stage_ids.contains(stage_id) && !writer_of(session_id))
     });
 }
 

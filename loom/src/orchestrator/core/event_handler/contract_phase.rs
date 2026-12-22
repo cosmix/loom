@@ -15,6 +15,7 @@ use crate::git;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::models::worktree::Worktree;
+use crate::orchestrator::monitor::heartbeat::cleanup_contract_heartbeat_of;
 use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
 use crate::verify::contracts::refusal::end_wait;
@@ -221,7 +222,7 @@ impl Orchestrator {
         Ok(current.map(|session| (stage, session)))
     }
 
-    /// Drop the tracked writer and its signal. Its stage slot is kept until
+    /// Drop the tracked writer, its heartbeat and its signal. Its stage slot is kept until
     /// replacement or escalation validates it against the current attempt.
     fn forget_contract_session(&mut self, stage_id: &str, session_id: &str) {
         if self
@@ -231,6 +232,8 @@ impl Orchestrator {
         {
             self.contract_sessions.remove(stage_id);
         }
+        cleanup_contract_heartbeat_of(&self.config.work_dir, stage_id, session_id);
+        self.monitor.forget_contract_heartbeat(stage_id);
         if let Err(e) = remove_signal(session_id, &self.config.work_dir) {
             eprintln!("Warning: Failed to remove signal for session '{session_id}': {e}");
         }

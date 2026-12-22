@@ -21,6 +21,10 @@ use crate::models::stage::{Stage, StageStatus};
 
 use super::serialization::{parse_stage_from_markdown, serialize_stage_to_markdown};
 
+#[cfg(test)]
+#[path = "persistence_phase_tests.rs"]
+mod phase_tests;
+
 /// Load a stage from disk
 ///
 /// Finds and reads the stage file from `.loom/work/stages/`, handling both
@@ -173,10 +177,13 @@ where
 
     let before = stage.status.clone();
     let previous_session = stage.session.clone();
+    let previous_writer = stage.unit_record.contract_session.clone();
     modify(&mut stage)?;
     // Stage files live in `<work_dir>/stages/`.
     let work_dir = stage_path.parent().and_then(Path::parent);
-    let moved = stage.status != before || stage.session != previous_session;
+    let moved = stage.status != before
+        || stage.session != previous_session
+        || stage.unit_record.contract_session != previous_writer;
     let session_type = work_dir
         .filter(|_| moved)
         .and_then(|dir| session_type_of(dir, &stage));
@@ -194,7 +201,7 @@ where
     Ok(stage)
 }
 
-/// Move the stage's phase spans to the phase its new status and session put it in.
+/// Move the stage's phase spans to match its status, session and writer assignment.
 ///
 /// An Executing stage whose session record cannot be read keeps its spans: a
 /// handover clears the session before the next one is written, and that gap is not
@@ -211,6 +218,7 @@ fn record_phase_change(stage: &mut Stage, session_type: Option<SessionType>) {
         session_type,
         stage.retry_count,
         !stage.phases.is_empty(),
+        stage.unit_record.contract_session.is_some(),
     );
     let now = Utc::now();
     let at = match phase {

@@ -24,6 +24,7 @@ mod stage_takedown;
 mod stalled_judge;
 mod takedown_evidence;
 mod takedown_jobs;
+mod writer_takedown;
 
 use handoff_state::mark_needs_handoff;
 use human_review::announce_needs_human_review;
@@ -96,6 +97,9 @@ impl Orchestrator {
 
     /// Handle context exhaustion by handing off the stage.
     pub(super) fn on_needs_handoff(&mut self, session_id: &str, stage_id: &str) -> Result<()> {
+        if self.hand_off_writer(stage_id, session_id)? {
+            return Ok(());
+        }
         clear_status_line();
         eprintln!("Session '{session_id}' needs handoff for stage '{stage_id}'");
         if self.begin_handoff(stage_id, session_id)?.is_none() {
@@ -200,6 +204,9 @@ impl Orchestrator {
             context_tokens,
             ceiling_tokens
         );
+        if self.hand_off_writer(stage_id, session_id)? {
+            return Ok(());
+        }
 
         let Some(stage) = self.begin_handoff(stage_id, session_id)? else {
             return Ok(());
@@ -249,3 +256,7 @@ mod verdict_keep_contract_tests;
 mod verdict_resume_contract_tests;
 #[cfg(test)]
 mod verdict_retirement_tests;
+#[cfg(test)]
+mod writer_liveness_contract_tests;
+#[cfg(test)]
+mod writer_takedown_tests;

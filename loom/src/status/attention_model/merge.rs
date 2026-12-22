@@ -16,8 +16,8 @@ use super::Guidance;
 /// turn without running `loom stage merge --resolved` stays alive and waits at
 /// its prompt forever, so that state is the operator's to act on, not the
 /// daemon's. Stale says nothing about an open tool call: the foreground hold
-/// that reads `Busy` (`foreground_command_active`) is for stage sessions, so a
-/// resolver inside one long command (an acceptance rerun) reads `Stale` too.
+/// that reads `Busy` (`foreground_command_active`) is for stage and contract
+/// writer sessions, so a resolver inside one long command (an acceptance rerun) reads `Stale` too.
 /// The note therefore sends the operator to look before it offers the kill,
 /// which spends a resolver attempt. `Busy` and `Quiet` are not entries.
 pub(super) fn merge_guidance(stage: &StageSummary) -> Guidance {

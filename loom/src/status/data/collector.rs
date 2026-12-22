@@ -7,9 +7,10 @@ use crate::fs::work_dir::{load_config, resolve_context_ceiling_tokens, WorkDir};
 use crate::git::merge::build_merge_report;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType, StatusBucket};
-use crate::orchestrator::coherence::executing_stage_incoherence;
+use crate::orchestrator::coherence::{contract_writer_runs, executing_stage_incoherence};
 use crate::orchestrator::get_merge_point;
 use crate::plan::parser::extract_plan_name;
+use crate::process::is_process_alive;
 
 use super::codex_jobs::{codex_jobs_in, native_records, CodexJob};
 use super::completion_view::collect_completion_view;
@@ -22,14 +23,12 @@ use super::sanitize::{flow_is_fresh, neutralize, sanitize_stage_summary, sanitiz
 use super::stopped::{blocked_acceptance, blocked_close_reason, terminal_history};
 use super::timing::{elapsed_secs_live, execution_secs_live};
 use super::{
-    BlockDetail, CompletionBlockerSummary, ContractTesting, MergeSummary, ProgressSummary,
-    SessionExitReason, StageSummary, StatusData,
+    ActivityStatus, BlockDetail, CompletionBlockerSummary, ContractTesting, MergeSummary,
+    ProgressSummary, SessionExitReason, StageSummary, StatusData,
 };
 
 #[cfg(test)]
 use super::SessionSummary;
-#[cfg(test)]
-use crate::process::is_process_alive;
 
 pub use crate::provider_data::sessions::load_all_sessions;
 
@@ -89,9 +88,10 @@ fn assigned_session<'a>(stage: &Stage, sessions: &'a [Session]) -> Option<&'a Se
     sessions.iter().find(|s| s.id == session_id)
 }
 
-/// Everything a stage's summary takes from its session record.
+/// Everything a stage's summary takes from its session records.
 struct SessionFacts {
     session_type: Option<SessionType>,
+    contract_writer: bool,
     incoherence: Option<String>,
     context_tokens: Option<u32>,
     context_ceiling_tokens: Option<u32>,
@@ -102,6 +102,36 @@ struct SessionFacts {
     /// The assigned session's exit reason and the stage's completion blocker.
     completion_view: (Option<SessionExitReason>, Option<CompletionBlockerSummary>),
     heartbeat: HeartbeatFacts,
+}
+
+/// The record of the stage's contract writer, while that writer runs.
+fn live_contract_writer<'a>(stage: &Stage, sessions: &'a [Session]) -> Option<&'a Session> {
+    let id = stage.unit_record.contract_session.as_deref()?;
+    sessions
+        .iter()
+        .find(|session| session.id == id)
+        .filter(|session| contract_writer_runs(session))
+}
+
+/// The stage's activity. In the contract phase the status surfaces show the
+/// writer's, unless the stage session beside it is orphaned or crashed.
+fn activity_facts(
+    stage: &Stage,
+    session: Option<&Session>,
+    writer: Option<&Session>,
+    work_dir: &WorkDir,
+) -> HeartbeatFacts {
+    let facts = heartbeat_facts(stage, session, work_dir);
+    let contract_phase =
+        stage.status == StageStatus::Executing && stage.stage_type == StageType::Standard;
+    let failed = matches!(
+        facts.activity_status,
+        ActivityStatus::Orphaned | ActivityStatus::Error
+    );
+    match writer {
+        Some(writer) if contract_phase && !failed => heartbeat_facts(stage, Some(writer), work_dir),
+        _ => facts,
+    }
 }
 
 fn session_facts(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) -> SessionFacts {
@@ -126,12 +156,14 @@ fn session_facts(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) -> Ses
     let context_ceiling_tokens = reading
         .map(|_| resolve_context_ceiling_tokens(work_dir.root(), stage.context_ceiling_tokens));
     let pid = session.and_then(|s| s.pid);
-    let session_alive = pid.map(crate::process::is_process_alive).unwrap_or(false);
+    let session_alive = pid.is_some_and(is_process_alive);
     let (merge_resolver_session, merge_resolver_attempts) =
         merge_resolver_facts(stage, sessions, work_dir);
 
+    let writer = live_contract_writer(stage, sessions);
     SessionFacts {
         session_type,
+        contract_writer: writer.is_some(),
         incoherence,
         context_tokens,
         context_ceiling_tokens,
@@ -140,7 +172,7 @@ fn session_facts(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) -> Ses
         merge_resolver_session,
         merge_resolver_attempts,
         completion_view: collect_completion_view(stage, assigned, work_dir),
-        heartbeat: heartbeat_facts(stage, session, work_dir),
+        heartbeat: activity_facts(stage, session, writer, work_dir),
     }
 }
 
@@ -177,8 +209,7 @@ fn native_fields(
 /// `rustfmt::skip` keeps the field pairs that come from one source on one line
 /// each (the live timers, the completion view, the merge resolver, the native
 /// values, the pid and liveness, the review, close and terminal-history pairs),
-/// holding the 48-field literal inside the
-/// function-length limit.
+/// holding the summary literal inside the function-length limit.
 #[rustfmt::skip]
 fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) -> StageSummary {
     let (facts, now) = (session_facts(stage, sessions, work_dir), Utc::now());
@@ -212,7 +243,7 @@ fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) 
         max_retries: stage.max_retries,
         pid: facts.pid, session_alive: facts.session_alive,
         model, effort,
-        session_type: facts.session_type,
+        session_type: facts.session_type, contract_writer: facts.contract_writer,
         incoherence: facts.incoherence,
         execution_models, codex_jobs,
         dispute_count: crate::models::stage::dispute_budgets::filed_total(stage),
@@ -223,30 +254,29 @@ fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) 
         terminal_history_session: history_session, terminal_history_kind: history_kind,
         block_detail: block_detail(stage, sessions, work_dir),
         history: super::history::stage_history(stage, work_dir),
-        contract_testing: contract_testing_for(stage, facts.session_type, work_dir, now),
+        contract_testing: contract_testing_for(stage, facts.contract_writer, work_dir, now),
         verdict_completing: super::verdict_completion::verdict_completing_for(stage, work_dir.root(), now),
         phases: stage.phases.clone(), completed_at: stage.completed_at,
     }
 }
 
-/// The freeze-job state, read only for a stage in the contract phase (the
-/// mirror of `attention_model::is_contract_phase`) so no other stage pays for
-/// the file reads.
+/// Read freeze progress only while a live writer puts the stage in the contract
+/// phase (see `attention_model::is_contract_phase`).
 fn contract_testing_for(
     stage: &Stage,
-    session_type: Option<SessionType>,
+    contract_writer: bool,
     work_dir: &WorkDir,
     now: chrono::DateTime<Utc>,
 ) -> Option<ContractTesting> {
     let in_phase = stage.status == StageStatus::Executing
         && stage.stage_type == StageType::Standard
-        && session_type == Some(SessionType::Contract);
+        && contract_writer;
     in_phase
         .then(|| {
             super::contract_testing::contract_testing(
                 work_dir.root(),
                 &stage.id,
-                stage.session.as_deref(),
+                stage.unit_record.contract_session.as_deref(),
                 stage.contracts.len(),
                 now,
             )

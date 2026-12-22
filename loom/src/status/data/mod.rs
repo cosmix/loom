@@ -214,6 +214,9 @@ pub struct StageSummary {
     /// of its own worker kind (e.g. an adjudication session) is not describing
     /// a working agent — see `incoherence`.
     pub session_type: Option<SessionType>,
+    /// A live session writes the stage's contracts beside its stage session.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub contract_writer: bool,
     /// Why an `Executing` stage does not describe a working agent, if it
     /// does not. `None` for every other stage.
     pub incoherence: Option<String>,

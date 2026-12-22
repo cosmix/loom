@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::models::failure::FailureType;
-use crate::models::session::{SessionExitReason, SessionType};
+use crate::models::session::SessionExitReason;
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::terminal::tmux::history_relpath;
 use crate::status::data::{
@@ -330,16 +330,12 @@ fn adjudication_guidance(stage: &StageSummary) -> (&'static str, Guidance) {
     }
 }
 
-/// A `Standard` stage in the contract-writer phase: an `Executing` stage
-/// whose live session is the contract-test writer that runs ahead of the
-/// stage's own `Stage` session on a v2 stage with `contracts`. Gated on
-/// `StageType::Standard` because that phase only exists there; a `Contract`
-/// session found on any other stage type is a coherence anomaly, not a
-/// phase, so it keeps the ordinary "{session_type} session" warning tag.
+/// An executing standard stage is in the contract phase while a live writer
+/// works beside its stage session.
 pub fn is_contract_phase(stage: &StageSummary) -> bool {
     stage.status == StageStatus::Executing
-        && stage.session_type == Some(SessionType::Contract)
         && stage.stage_type == StageType::Standard
+        && stage.contract_writer
 }
 
 /// Short status-line label for a blocked stage's failure type.

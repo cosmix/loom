@@ -1,6 +1,6 @@
 //! Unit tests for [`super::Orchestrator::adopt_live_session_if_present`]'s
-//! worker-kind lookup and its contract-phase fallback, and for the on-disk
-//! status gate `start_stage` puts in front of it.
+//! adoption per kind, the stage session and the contract writer each into its
+//! slot, and for the on-disk status gate `start_stage` puts in front of it.
 //!
 //! Fixtures mirror `coherence_tests.rs`: they are private to that module, so
 //! the same small set is duplicated here.
@@ -14,6 +14,7 @@ use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
+use crate::verify::contracts::test_support::{contract, write_test_freeze};
 use std::path::Path;
 use tempfile::TempDir;
 
@@ -56,6 +57,7 @@ fn queued_stage(work_dir: &Path, stage_type: StageType, plan_version: u32) {
     stage.status = StageStatus::Queued;
     stage.stage_type = stage_type;
     stage.plan_version = plan_version;
+    stage.contracts = vec![contract()];
     save_stage(&stage, work_dir).unwrap();
 }
 
@@ -83,8 +85,14 @@ fn stage_session() -> Session {
     session
 }
 
-/// A live contract writer is a v2 standard stage's agent: spawning over it
-/// would put two agents in one worktree.
+/// The id `map` tracks for stage `alpha`.
+fn tracked(map: &std::collections::HashMap<String, Session>) -> Option<&str> {
+    map.get("alpha").map(|session| session.id.as_str())
+}
+
+/// A live contract writer goes to its own slot. It implements nothing, so the
+/// stage stays `Queued` for the start that called to launch a stage session:
+/// an `Executing` stage without one is blocked on the next pass.
 #[test]
 fn a_live_contract_session_is_adopted_for_a_v2_standard_stage() {
     let temp = work_dir();
@@ -95,30 +103,51 @@ fn a_live_contract_session_is_adopted_for_a_v2_standard_stage() {
     let mut orchestrator = orchestrator_for(&work, temp.path());
     assert_eq!(
         orchestrator.adopt_live_session_if_present("alpha").unwrap(),
-        super::AdoptionResult::Adopted
+        super::AdoptionResult::Absent
     );
 
     let after = load_stage("alpha", &work).unwrap();
-    assert_eq!(after.status, StageStatus::Executing);
-    assert_eq!(after.session.as_deref(), Some(contract.id.as_str()));
-    assert_eq!(
-        orchestrator
-            .contract_sessions
-            .get("alpha")
-            .map(|s| s.id.as_str()),
-        Some(contract.id.as_str())
-    );
+    let writer = Some(contract.id.as_str());
+    assert_eq!(after.status, StageStatus::Queued);
+    assert_eq!(after.session, None);
+    assert_eq!(after.unit_record.contract_session.as_deref(), writer);
+    assert_eq!(tracked(&orchestrator.contract_sessions), writer);
+    assert_eq!(tracked(&orchestrator.active_sessions), None);
 }
 
-/// The contract writer is only a fallback: a live `Stage` session is the
-/// stage's worker even when a contract session is also alive.
+/// A stage whose contracts are frozen needs no writer: a stray one is left
+/// alone, in neither slot.
 #[test]
-fn a_live_stage_session_wins_over_a_live_contract_session() {
+fn a_live_contract_session_of_a_frozen_stage_is_left_alone() {
     let temp = work_dir();
     let work = temp.path().join(".loom/work");
     queued_stage(&work, StageType::Standard, 2);
-    let worker = live_session(&work, stage_session());
+    write_test_freeze(&work, "alpha", "session-writer");
     live_session(&work, Session::new_contract("alpha"));
+
+    let mut orchestrator = orchestrator_for(&work, temp.path());
+    assert_eq!(
+        orchestrator.adopt_live_session_if_present("alpha").unwrap(),
+        super::AdoptionResult::Absent
+    );
+
+    let after = load_stage("alpha", &work).unwrap();
+    assert_eq!(after.status, StageStatus::Queued);
+    assert_eq!(after.unit_record.contract_session, None);
+    assert_eq!(tracked(&orchestrator.contract_sessions), None);
+}
+
+/// The writer is newer than the worker, so an adoption of the newest session
+/// of any kind would put it in the stage slot.
+#[test]
+fn both_live_sessions_are_adopted_per_kind() {
+    let temp = work_dir();
+    let work = temp.path().join(".loom/work");
+    queued_stage(&work, StageType::Standard, 2);
+    let mut worker = stage_session();
+    worker.created_at -= chrono::Duration::minutes(5);
+    let worker = live_session(&work, worker);
+    let writer = live_session(&work, Session::new_contract("alpha"));
 
     let mut orchestrator = orchestrator_for(&work, temp.path());
     assert_eq!(
@@ -126,7 +155,12 @@ fn a_live_stage_session_wins_over_a_live_contract_session() {
         super::AdoptionResult::Adopted
     );
     let after = load_stage("alpha", &work).unwrap();
-    assert_eq!(after.session.as_deref(), Some(worker.id.as_str()));
+    let (worker, writer) = (Some(worker.id.as_str()), Some(writer.id.as_str()));
+    assert_eq!(after.status, StageStatus::Executing);
+    assert_eq!(after.session.as_deref(), worker);
+    assert_eq!(after.unit_record.contract_session.as_deref(), writer);
+    assert_eq!(tracked(&orchestrator.active_sessions), worker);
+    assert_eq!(tracked(&orchestrator.contract_sessions), writer);
 }
 
 /// v1 stages and non-standard stages have no contract phase: a contract

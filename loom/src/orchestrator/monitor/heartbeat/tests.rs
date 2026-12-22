@@ -315,3 +315,152 @@ fn stage_context_tokens_reads_the_latest_reading() -> Result<()> {
 
     Ok(())
 }
+
+fn write_contract_heartbeat(work_dir: &Path, hb: &Heartbeat) -> Result<std::path::PathBuf> {
+    let path = contract_heartbeat_path(work_dir, &hb.stage_id);
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(&path, serde_json::to_string_pretty(hb)?)?;
+    Ok(path)
+}
+
+#[test]
+fn contract_heartbeat_path_has_contract_stem() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let dir = tmp.path();
+    let contract = contract_heartbeat_path(dir, "stage-1");
+    assert!(contract.ends_with(Path::new("heartbeat").join("stage-1.contract.json")));
+    assert_ne!(contract, heartbeat_path(dir, "stage-1"));
+    assert_ne!(contract, judge_heartbeat_path(dir, "stage-1"));
+    Ok(())
+}
+
+#[test]
+fn writer_heartbeat_never_overwrites_stage_heartbeat() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let work_dir = tmp.path();
+    write_heartbeat(
+        work_dir,
+        &Heartbeat::new("stage-1".to_string(), "stage-session".to_string()),
+    )?;
+    write_contract_heartbeat(
+        work_dir,
+        &Heartbeat::new("stage-1".to_string(), "writer-session".to_string()),
+    )?;
+
+    let mut watcher = HeartbeatWatcher::new();
+    let updates = watcher.poll(work_dir)?;
+    assert_eq!(updates.len(), 2);
+    assert!(updates.iter().all(|u| u.stage_id == "stage-1"));
+    let sessions: std::collections::HashSet<&str> = updates
+        .iter()
+        .map(|u| u.heartbeat.session_id.as_str())
+        .collect();
+    assert_eq!(
+        sessions,
+        std::collections::HashSet::from(["stage-session", "writer-session"])
+    );
+    assert!(watcher.poll(work_dir)?.is_empty());
+
+    assert_eq!(
+        watcher
+            .get_heartbeat("stage-1")
+            .map(|h| h.session_id.as_str()),
+        Some("stage-session")
+    );
+    assert!(watcher.get_heartbeat("stage-1.contract").is_none());
+    assert_eq!(
+        watcher
+            .contract_heartbeat("stage-1")
+            .map(|h| h.session_id.as_str()),
+        Some("writer-session")
+    );
+    assert_eq!(
+        read_heartbeat(&heartbeat_path(work_dir, "stage-1"))?.session_id,
+        "stage-session"
+    );
+    Ok(())
+}
+
+fn save_running_session(work_dir: &Path, id: &str, contract: bool) -> Result<()> {
+    use crate::fs::session_files::save_session;
+    use crate::models::session::{Session, SessionStatus};
+
+    let mut session = if contract {
+        Session::new_contract("stage-1")
+    } else {
+        let mut s = Session::new();
+        s.assign_to_stage("stage-1".to_string());
+        s
+    };
+    session.id = id.to_string();
+    session.status = SessionStatus::Running;
+    save_session(&session, work_dir)
+}
+
+#[test]
+fn a_writers_heartbeat_reaches_its_own_record() -> Result<()> {
+    use crate::fs::session_files::{load_session_exact, record_session_heartbeat_exact};
+
+    let tmp = TempDir::new()?;
+    let work_dir = tmp.path();
+    save_running_session(work_dir, "stage-session", false)?;
+    save_running_session(work_dir, "writer-session", true)?;
+
+    let writer_hb = Heartbeat::new("stage-1".to_string(), "writer-session".to_string())
+        .with_context_tokens(90_000)
+        .with_transcript_path("/tmp/writer.jsonl");
+    write_contract_heartbeat(work_dir, &writer_hb)?;
+
+    let mut watcher = HeartbeatWatcher::new();
+    let updates = watcher.poll(work_dir)?;
+    assert_eq!(updates.len(), 1);
+    let u = &updates[0];
+    assert!(record_session_heartbeat_exact(
+        work_dir,
+        &u.heartbeat.session_id,
+        &u.stage_id,
+        u.heartbeat.effective_progress_at(),
+        u.heartbeat.context_tokens,
+        u.heartbeat.transcript_path.clone(),
+    )?);
+
+    let writer = load_session_exact(work_dir, "writer-session")?.unwrap();
+    assert_eq!(
+        (writer.context_tokens, writer.transcript_path.as_deref()),
+        (90_000, Some("/tmp/writer.jsonl"))
+    );
+    let stage = load_session_exact(work_dir, "stage-session")?.unwrap();
+    assert_eq!((stage.context_tokens, stage.transcript_path), (0, None));
+    Ok(())
+}
+
+#[test]
+fn watcher_forgets_a_retired_writer_heartbeat() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let work_dir = tmp.path();
+    write_heartbeat(
+        work_dir,
+        &Heartbeat::new("stage-1".to_string(), "stage-session".to_string()),
+    )?;
+    let writer_path = write_contract_heartbeat(
+        work_dir,
+        &Heartbeat::new("stage-1".to_string(), "writer-session".to_string()),
+    )?;
+
+    let mut watcher = HeartbeatWatcher::new();
+    watcher.poll(work_dir)?;
+    watcher.remove_contract("stage-1");
+    assert!(watcher.contract_heartbeat("stage-1").is_none());
+    assert_eq!(
+        watcher
+            .get_heartbeat("stage-1")
+            .map(|h| h.session_id.as_str()),
+        Some("stage-session")
+    );
+
+    cleanup_contract_heartbeat(work_dir, "stage-1");
+    assert!(!writer_path.exists());
+    cleanup_contract_heartbeat(work_dir, "stage-1");
+    assert!(heartbeat_path(work_dir, "stage-1").exists());
+    Ok(())
+}

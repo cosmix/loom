@@ -18,11 +18,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
+mod side;
+
 use super::progress::{age_secs, is_stale_at, Clock};
 
 pub use super::heartbeat_store::{
-    cleanup_judge_heartbeat, heartbeat_path, judge_heartbeat_path, read_heartbeat,
-    remove_heartbeat, stage_context_tokens, write_heartbeat,
+    cleanup_contract_heartbeat, cleanup_contract_heartbeat_of, cleanup_judge_heartbeat,
+    contract_heartbeat_path, heartbeat_path, judge_heartbeat_path, read_heartbeat,
+    remove_heartbeat, stage_context_tokens, write_heartbeat, CONTRACT_STEM_SUFFIX,
 };
 
 /// Record progress at a verdict resume so the watchdog measures silence
@@ -194,6 +197,10 @@ pub struct HeartbeatWatcher {
     /// a judge's timestamp answer for the stage agent's silence, and the stage
     /// agent's for the judge's.
     judge_heartbeats: HashMap<String, Heartbeat>,
+    /// Cached heartbeats for the stage's contract writer, keyed by stage id,
+    /// so a writer's timestamp answers for the writer and never for the stage
+    /// session.
+    contract_heartbeats: HashMap<String, Heartbeat>,
     clock: Clock,
 }
 
@@ -217,6 +224,7 @@ impl HeartbeatWatcher {
         Self {
             heartbeats: HashMap::new(),
             judge_heartbeats: HashMap::new(),
+            contract_heartbeats: HashMap::new(),
             clock: Clock::default(),
         }
     }
@@ -251,6 +259,10 @@ impl HeartbeatWatcher {
                 self.cache_judge_heartbeat(stage_id, &path);
                 continue;
             }
+            if let Some(stage_id) = stem.strip_suffix(CONTRACT_STEM_SUFFIX) {
+                updates.extend(self.cache_contract_heartbeat(stage_id, &path));
+                continue;
+            }
             let stage_id = stem.to_string();
             match read_heartbeat(&path) {
                 Ok(heartbeat) => {
@@ -280,40 +292,9 @@ impl HeartbeatWatcher {
         Ok(updates)
     }
 
-    /// Cache one judge's heartbeat under the stage it is adjudicating.
-    ///
-    /// Deliberately produces no [`HeartbeatUpdate`]: an update is applied to
-    /// the STAGE's session record, and the judge is not that session. Emitting
-    /// one would write the judge's context reading and transcript path onto
-    /// the stage agent's record.
-    fn cache_judge_heartbeat(&mut self, stage_id: &str, path: &Path) {
-        match read_heartbeat(path) {
-            Ok(heartbeat) => {
-                self.judge_heartbeats
-                    .insert(stage_id.to_string(), heartbeat);
-            }
-            Err(e) => eprintln!(
-                "Warning: Failed to read heartbeat {}: {}",
-                path.display(),
-                e
-            ),
-        }
-    }
-
     /// Get the heartbeat for a stage
     pub fn get_heartbeat(&self, stage_id: &str) -> Option<&Heartbeat> {
         self.heartbeats.get(stage_id)
-    }
-
-    /// The heartbeat last written by the adjudication session working on
-    /// `stage_id`, if that judge has made a tool call at all.
-    pub fn judge_heartbeat(&self, stage_id: &str) -> Option<&Heartbeat> {
-        self.judge_heartbeats.get(stage_id)
-    }
-
-    /// Forget a stage's judge heartbeat, when that judge is closed.
-    pub fn remove_judge(&mut self, stage_id: &str) {
-        self.judge_heartbeats.remove(stage_id);
     }
 
     /// Check if a session is hung based on heartbeat staleness.

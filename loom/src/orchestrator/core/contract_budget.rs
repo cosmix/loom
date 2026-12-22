@@ -12,6 +12,7 @@ use anyhow::Result;
 
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::monitor::filed_ceiling_handoff;
 use crate::verify::contracts::store::{attempts_spent, load_freeze, spend_attempt};
 
 /// Fresh contract writers a stage may be handed after its first one ended
@@ -28,12 +29,18 @@ pub(super) fn charge_contract_respawn(work_dir: &Path, stage_id: &str) -> Result
     spend_attempt(work_dir, stage_id).map(Some)
 }
 
-/// End the contract phase of an `Executing` stage whose budget is spent:
+/// End the contract phase of a running or requeued stage whose budget is spent:
 /// release both sessions and wait for a human.
 pub(super) fn request_contract_review(stage: &mut Stage) -> Result<()> {
-    stage.try_request_human_review(format!(
-        "contract session ended {MAX_CONTRACT_RESPAWNS} times without freezing contracts"
-    ))?;
+    let reason =
+        format!("contract session ended {MAX_CONTRACT_RESPAWNS} times without freezing contracts");
+    if stage.status == StageStatus::Queued {
+        // A queued stage has no edge to review, and the budget is spent.
+        stage.force_status_with_reason(StageStatus::NeedsHumanReview, "contract budget spent");
+        stage.replace_review_reason(reason);
+    } else {
+        stage.try_request_human_review(reason)?;
+    }
     stage.release_session();
     Ok(())
 }
@@ -43,13 +50,14 @@ pub(super) fn request_contract_review(stage: &mut Stage) -> Result<()> {
 /// the stage went to `NeedsHumanReview`; `false` leaves the stage to the
 /// generic requeue.
 ///
-/// A contract writer of an `Executing` stage that died with nothing frozen
-/// is what `ContractSessionEnded` reports under a watching daemon, and the
-/// requeue that follows hands out a fresh writer, so it is charged here.
+/// A contract writer of an `Executing` or `Queued` stage that died with nothing
+/// frozen is replaced by the next start, so it is charged here, as
+/// `ContractSessionEnded` charges it under a watching daemon.
 /// Nothing else is: with a freeze record the next spawn is the implementer;
-/// a writer that handed off at its context ceiling (`NeedsHandoff`) is
-/// continued uncharged under a watching daemon too; and a `Blocked` stage
-/// raises no `ContractSessionEnded` and has no edge to `NeedsHumanReview`.
+/// `NeedsHandoff` is a ceiling handoff in progress, whose continuation is not
+/// charged; and a `Blocked` stage raises no `ContractSessionEnded`. A writer
+/// that filed its ceiling handoff before it exited is continued uncharged too,
+/// though no daemon was there to move its record on.
 ///
 /// `manual_mode` also leaves the budget alone: a manually-launched writer
 /// carries no PID-identity or window evidence loom wrote itself (loom never
@@ -65,9 +73,9 @@ pub(super) fn charge_orphaned_contract_writer(
     manual_mode: bool,
 ) -> Result<bool> {
     let replaced = session.session_type == SessionType::Contract
-        && stage.status == StageStatus::Executing
+        && matches!(stage.status, StageStatus::Executing | StageStatus::Queued)
         && load_freeze(work_dir, &stage.id)?.is_none();
-    if !replaced {
+    if !replaced || filed_ceiling_handoff(work_dir, &stage.id, &session.id) {
         return Ok(false);
     }
     if manual_mode {

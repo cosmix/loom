@@ -657,3 +657,52 @@ fn every_concurrent_subagent_must_stop_before_the_block_resumes() {
     fixture.new_heartbeat();
     assert!(fixture.block().is_some());
 }
+
+#[test]
+fn a_companion_writer_is_blocked_by_its_own_heartbeat() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    let work = fixture.work.path();
+    let writer_id = "writer-session";
+    let writer_scratch = work.join(writer_id);
+    fs::create_dir(&writer_scratch).unwrap();
+    fs::set_permissions(&writer_scratch, fs::Permissions::from_mode(0o700)).unwrap();
+    let stage = crate::fs::stage_store::update_stage(STAGE_ID, work, |stage| {
+        stage.unit_record.contract_session = Some(writer_id.to_owned());
+        Ok(())
+    })
+    .unwrap();
+    let save_writer = |session_type| {
+        save_session(
+            &Session {
+                id: writer_id.to_owned(),
+                stage_id: Some(STAGE_ID.to_owned()),
+                status: SessionStatus::Running,
+                session_type,
+                ..Session::new()
+            },
+            work,
+        )
+        .unwrap();
+    };
+    save_writer(SessionType::Contract);
+    let mut writer_hb = Heartbeat::new(STAGE_ID.to_owned(), writer_id.to_owned());
+    writer_hb.timestamp = timestamp();
+    let writer_hb_path = contract_heartbeat_path(work, STAGE_ID);
+    fs::write(
+        &writer_hb_path,
+        serde_json::to_string_pretty(&writer_hb).unwrap(),
+    )
+    .unwrap();
+
+    let blocked = block_line(work, STAGE_ID, writer_id, &writer_scratch, 0);
+    assert_eq!(block_reason(blocked).as_deref(), Some(WRITER_REASON));
+
+    fs::remove_file(&writer_hb_path).unwrap();
+    assert_eq!(
+        block_line(work, STAGE_ID, writer_id, &writer_scratch, 0),
+        None
+    );
+
+    save_writer(SessionType::Stage);
+    assert!(stop_role(&stage, work, writer_id).is_none());
+}

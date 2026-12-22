@@ -10,13 +10,18 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use crate::fs::stage_store::update_stage_at_path;
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{adopt_orphan, OrphanEvidence};
 
 use super::contract_budget::charge_orphaned_contract_writer;
 use super::{clear_status_line, Orchestrator};
 
+mod companion;
+pub(super) use companion::{session_is_current_writer, RecordState};
+
+/// Whether `session` is the one `stage.session` names. A contract writer never
+/// is: it has a slot of its own ([`session_is_current_writer`]).
 pub(super) fn session_is_current_for_stage(stage: &Stage, session: &Session) -> bool {
     stage.session.as_deref() == Some(session.id.as_str())
         && session.stage_id.as_deref() == Some(stage.id.as_str())
@@ -24,8 +29,11 @@ pub(super) fn session_is_current_for_stage(stage: &Stage, session: &Session) -> 
         // it is never the stage's worker: daemon-restart recovery must not
         // register or delete it as if it were the agent doing the work.
         // Merge sessions ARE current for a stage in `MergeConflict` /
-        // `MergeBlocked`, so only `Adjudication` is excluded here.
-        && session.session_type != crate::models::session::SessionType::Adjudication
+        // `MergeBlocked`, so they are not excluded here.
+        && !matches!(
+            session.session_type,
+            SessionType::Adjudication | SessionType::Contract
+        )
 }
 
 pub(super) fn register_live_current_session(
@@ -45,13 +53,18 @@ pub(super) fn register_live_current_session(
 /// commits past `target_branch`. A `commits_ahead` that failed to count is
 /// treated as work: a branch is never discarded on doubt.
 ///
-/// A contract writer is charged to the contract respawn budget first, and
-/// its stage goes to `NeedsHumanReview` instead once that budget is spent
-/// (see [`charge_orphaned_contract_writer`]) — except in `manual_mode`, where
-/// the charge is skipped because loom cannot prove liveness of a writer it
-/// did not launch. Returns `false` when that budget cannot be read or
-/// charged, leaving the stage as it is: the monitor then reports the dead
-/// writer as `ContractSessionEnded`, whose handler retries.
+/// `dead_writer` is the stage's contract writer when it is dead too and froze
+/// nothing. It is charged to the contract respawn budget first, and the stage
+/// goes to `NeedsHumanReview` instead once that budget is spent (see
+/// [`charge_orphaned_contract_writer`]) — except in `manual_mode`, where the
+/// charge is skipped because loom cannot prove liveness of a writer it did not
+/// launch. Its slot is cleared with the session's, so its own record is no
+/// longer current and is not charged again. With `None` the writer slot is
+/// kept: the next stage session starts beside a writer that still runs.
+///
+/// Returns `false` when that budget cannot be read or charged, leaving the
+/// stage as it is: the monitor then reports the dead writer as
+/// `ContractSessionEnded`, whose handler retries.
 ///
 /// The charge happens before routing on purpose: a contract writer that died
 /// unfrozen spends an attempt whether its stage is requeued or routed to
@@ -63,15 +76,22 @@ pub(super) fn recover_orphaned_stage(
     commits_ahead: Result<usize, String>,
     target_branch: &str,
     manual_mode: bool,
+    dead_writer: Option<&Session>,
 ) -> bool {
     // Retire stale ownership only. Retry policy belongs to the normal blocked
     // lifecycle, preserving the original reason, retry budget and backoff.
     if super::lifecycle_snapshot::block_cause(stage).is_some() {
         stage.session = None;
+        if dead_writer.is_some() {
+            stage.unit_record.contract_session = None;
+        }
         stage.updated_at = chrono::Utc::now();
         return true;
     }
-    match charge_orphaned_contract_writer(stage, session, work_dir, manual_mode) {
+    let charged = dead_writer.map_or(Ok(false), |writer| {
+        charge_orphaned_contract_writer(stage, writer, work_dir, manual_mode)
+    });
+    match charged {
         Ok(true) => return true,
         Ok(false) => {}
         Err(error) => {
@@ -85,6 +105,9 @@ pub(super) fn recover_orphaned_stage(
         }
     }
     route_orphaned_stage(stage, &commits_ahead, target_branch);
+    if dead_writer.is_some() {
+        stage.unit_record.contract_session = None;
+    }
     true
 }
 
@@ -201,8 +224,8 @@ impl Orchestrator {
     }
 
     /// Rebuild the session record for one unrecorded-but-live agent, relink
-    /// it to its stage under the stage lock, and register it in
-    /// `active_sessions`. Returns `true` iff the agent was fully adopted and
+    /// it to its stage under the stage lock, and register it in the map of its
+    /// slot. Returns `true` iff the agent was fully adopted and
     /// is attachable again.
     pub(super) fn try_adopt_orphan(
         &mut self,
@@ -241,8 +264,9 @@ impl Orchestrator {
     /// register it, without a second stage-file read.
     ///
     /// The status is deliberately untouched: `Executing` is now true again,
-    /// and this pass has no business changing it. A stage that already names
-    /// some other session is left alone rather than relinked — that record
+    /// and this pass has no business changing it. A contract writer is linked
+    /// into its own slot, and only while the stage needs one. A stage that
+    /// already names some other session in the slot is left alone rather than relinked — that record
     /// is the file-driven pass's to judge, and stealing the link out from
     /// under it would decide the duplicate-agent question here, in the one
     /// place with the least evidence to decide it.
@@ -254,11 +278,7 @@ impl Orchestrator {
     ) -> Option<Session> {
         let mut linked = false;
         let update = update_stage_at_path(&evidence.stage_id, stage_path, work_dir, |stage| {
-            if stage.status == StageStatus::Executing && stage.session.is_none() {
-                stage.session = Some(session.id.clone());
-                stage.updated_at = chrono::Utc::now();
-                linked = true;
-            }
+            linked = companion::claim_empty_slot(stage, &session, work_dir);
             Ok(())
         });
         if let Err(error) = update {
@@ -274,20 +294,24 @@ impl Orchestrator {
             tracing::warn!(
                 stage_id = %evidence.stage_id,
                 session_id = %session.id,
-                "Adopted an unrecorded live agent but left its stage unlinked (no longer Executing, or already naming another session)"
+                "Adopted an unrecorded live agent but left its stage unlinked (no longer Executing, already naming another session, or needing no contract writer)"
             );
             return None;
         }
         Some(session)
     }
 
-    /// Register a just-linked orphan session as active. `active_sessions`
-    /// holds only a stage's CURRENT session (the invariant
+    /// Register a just-linked orphan session in the map of its slot. Each map
+    /// holds only a stage's CURRENT session of its kind (the invariant
     /// `register_live_current_session` keeps), so this never overwrites: an
     /// existing entry is a session the monitor is already watching, and
     /// replacing it would silently drop that one.
     fn register_adopted_session(&mut self, evidence: &OrphanEvidence, session: Session) -> bool {
-        if let Some(existing) = self.active_sessions.get(&evidence.stage_id) {
+        let slot = match session.session_type {
+            SessionType::Contract => &mut self.contract_sessions,
+            _ => &mut self.active_sessions,
+        };
+        if let Some(existing) = slot.get(&evidence.stage_id) {
             tracing::warn!(
                 stage_id = %evidence.stage_id,
                 adopted_session = %session.id,
@@ -304,8 +328,7 @@ impl Orchestrator {
             pid = evidence.pid,
             "Adopted a live agent that had no session record; it is attachable again"
         );
-        self.active_sessions
-            .insert(evidence.stage_id.clone(), session);
+        slot.insert(evidence.stage_id.clone(), session);
         true
     }
 }
@@ -355,7 +378,8 @@ mod tests {
                     temp.path(),
                     ahead,
                     "main",
-                    false
+                    false,
+                    None
                 ));
                 assert_eq!(stage.status, StageStatus::Blocked);
                 assert_eq!(stage.close_reason.as_deref(), Some(reason));

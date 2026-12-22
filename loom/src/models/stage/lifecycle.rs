@@ -85,6 +85,14 @@ impl Stage {
         self.try_transition(StageStatus::NeedsHandoff)
     }
 
+    /// Whether `session_id`'s ceiling handoff takes the stage to
+    /// `NeedsHandoff`: only the stage session's does, while the stage is
+    /// `Executing`. The contract writer beside it is continued by the daemon
+    /// from its handoff document, and the stage keeps its status.
+    pub fn ceiling_handoff_ends_turn(&self, session_id: &str) -> bool {
+        self.status == StageStatus::Executing && self.session.as_deref() == Some(session_id)
+    }
+
     /// Mark the stage as queued with validation.
     ///
     /// # Returns

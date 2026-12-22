@@ -4,8 +4,9 @@
 //! answers are about what a session's stage says, so they read together.
 
 use crate::handoff::HandoffOrigin;
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
+use crate::stage_service::ownership::matches_owner;
 
 use super::detection::Detection;
 use super::handlers::Handlers;
@@ -74,12 +75,18 @@ pub(super) fn session_has_current_assignment(session: &Session, stages: &[Stage]
     };
     stages.iter().any(|stage| {
         stage.id == stage_id
-            && stage.session.as_deref() == Some(session.id.as_str())
-            && matches!(
+            && matches_owner(stage, session)
+            && (matches!(
                 stage.status,
                 StageStatus::Executing | StageStatus::NeedsHandoff
-            )
+            ) || writer_works_through_wait(session, stage))
     })
+}
+
+/// A contract writer keeps working while the stage session waits for the
+/// operator, so its ceiling still governs it then.
+pub(super) fn writer_works_through_wait(session: &Session, stage: &Stage) -> bool {
+    session.session_type == SessionType::Contract && stage.status == StageStatus::WaitingForInput
 }
 
 /// Resolve the ceiling governing a session, in absolute tokens, or `None` when

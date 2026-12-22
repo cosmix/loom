@@ -14,9 +14,10 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::models::failure::{FailureInfo, FailureType};
-use crate::models::session::{Session, SessionType};
+use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::session_registry::live_sessions_for_stage;
+use crate::process::is_process_alive;
 
 /// The session kind that works a stage of this type.
 pub fn worker_session_type(stage: &Stage) -> SessionType {
@@ -26,37 +27,63 @@ pub fn worker_session_type(stage: &Stage) -> SessionType {
     }
 }
 
-/// Whether `stage` runs a contract phase, whose `Contract` session works the
-/// stage before its `Stage` session does: v2 standard stages only.
+/// Whether `stage` can have a contract phase, whose `Contract` session writes
+/// in the worktree beside the `Stage` session: v2 standard stages only.
 fn has_contract_phase(stage: &Stage) -> bool {
     stage.plan_version == 2 && stage.stage_type == StageType::Standard
 }
 
-/// Whether a session of `kind` is one that works `stage`: its worker kind,
-/// or its contract writer when it has a contract phase.
-pub fn is_worker_session_type(stage: &Stage, kind: SessionType) -> bool {
-    kind == worker_session_type(stage)
-        || (kind == SessionType::Contract && has_contract_phase(stage))
+/// Whether `session` is a contract writer still at work: its record is running
+/// and the process it names, if it names one, is alive.
+pub fn contract_writer_runs(session: &Session) -> bool {
+    session.session_type == SessionType::Contract
+        && matches!(
+            session.status,
+            SessionStatus::Spawning | SessionStatus::Running
+        )
+        && session.pid.is_none_or(is_process_alive)
 }
 
-/// Live sessions of `stage`'s worker kind. A stage with a contract phase and
-/// no live worker session is in that phase, so its live contract writers are
-/// returned instead.
+/// Whether `stage.session` may name a session of `kind`: the stage's worker
+/// kind alone. The contract writer has a slot of its own.
+pub fn is_worker_session_type(stage: &Stage, kind: SessionType) -> bool {
+    kind == worker_session_type(stage)
+}
+
+/// Whether a session of `kind` may write contracts in `stage`'s worktree.
+fn is_contract_writer(stage: &Stage, kind: SessionType) -> bool {
+    kind == SessionType::Contract && has_contract_phase(stage)
+}
+
+/// Every live agent that may write `stage`'s tree: the sessions of its worker
+/// kind and its contract writers. A caller that fills `stage.session` uses
+/// [`live_stage_sessions`], which never returns a writer.
 pub fn live_worker_sessions(work_dir: &Path, stage: &Stage) -> Result<Vec<Session>> {
-    let sessions = live_sessions_for_stage(work_dir, &stage.id)?;
-    let worker_kind = worker_session_type(stage);
-    let workers: Vec<_> = sessions
-        .iter()
-        .filter(|session| session.session_type == worker_kind)
-        .cloned()
-        .collect();
-    if !workers.is_empty() || !has_contract_phase(stage) {
-        return Ok(workers);
-    }
-    Ok(sessions
-        .into_iter()
-        .filter(|session| session.session_type == SessionType::Contract)
-        .collect())
+    live_sessions_matching(work_dir, stage, |kind| {
+        is_worker_session_type(stage, kind) || is_contract_writer(stage, kind)
+    })
+}
+
+/// Live sessions of `stage`'s worker kind alone, the only ones `stage.session`
+/// may name.
+pub fn live_stage_sessions(work_dir: &Path, stage: &Stage) -> Result<Vec<Session>> {
+    live_sessions_matching(work_dir, stage, |kind| is_worker_session_type(stage, kind))
+}
+
+/// Live `Contract` sessions of a stage with a contract phase, else none.
+/// Whether the stage still needs one is `companion::needs_contract_writer`.
+pub fn live_contract_writers(work_dir: &Path, stage: &Stage) -> Result<Vec<Session>> {
+    live_sessions_matching(work_dir, stage, |kind| is_contract_writer(stage, kind))
+}
+
+fn live_sessions_matching(
+    work_dir: &Path,
+    stage: &Stage,
+    wanted: impl Fn(SessionType) -> bool,
+) -> Result<Vec<Session>> {
+    let mut sessions = live_sessions_for_stage(work_dir, &stage.id)?;
+    sessions.retain(|session| wanted(session.session_type));
+    Ok(sessions)
 }
 
 /// Why an `Executing` stage does not describe a working agent, if it does
@@ -207,10 +234,10 @@ mod tests {
         assert_eq!(worker_session_type(&standard), SessionType::Stage);
     }
 
-    /// The contract writer is a v2 standard stage's agent for its first
-    /// phase; the per-tick watchdog must not block the stage for running it.
+    /// The contract writer works beside the stage session and has a slot of
+    /// its own: a stage whose session is the writer has nobody implementing it.
     #[test]
-    fn executing_v2_standard_stage_naming_its_contract_session_is_coherent() {
+    fn executing_v2_standard_stage_naming_its_contract_session_is_incoherent() {
         let session = session_of("alpha", SessionType::Contract);
         let mut stage = stage_with(
             StageStatus::Executing,
@@ -218,7 +245,9 @@ mod tests {
             StageType::Standard,
         );
         stage.plan_version = 2;
-        assert!(executing_stage_incoherence(&stage, Some(&session)).is_none());
+        let reason = executing_stage_incoherence(&stage, Some(&session)).unwrap();
+        let kind = SessionType::Contract;
+        assert!(reason.contains(&format!("is of kind {kind}")), "{reason}");
     }
 
     /// v1 stages and non-standard stages have no contract phase, so a

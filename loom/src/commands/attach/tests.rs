@@ -37,6 +37,26 @@ fn newest_for_stage_returns_none_for_an_unknown_stage() {
 }
 
 #[test]
+fn the_stage_session_is_picked_over_a_newer_contract_writer() {
+    let now = Utc::now();
+    let stage = stub_session(
+        "session-stage",
+        "stage-x",
+        now - chrono::Duration::seconds(20),
+    );
+    let mut writer = stub_session("session-writer", "stage-x", now);
+    writer.session_type = SessionType::Contract;
+
+    let both = vec![stage, writer.clone()];
+    let matches = matches_for_stage(&both, "stage-x");
+    assert_eq!(pick_newest(&matches).unwrap().id, "session-stage");
+
+    let alone = vec![writer];
+    let matches = matches_for_stage(&alone, "stage-x");
+    assert_eq!(pick_newest(&matches).unwrap().id, "session-writer");
+}
+
+#[test]
 fn no_live_sessions_message_names_the_work_dir() {
     // A `loom attach` against the wrong repo of two must read differently
     // from a genuinely broken tmux — both are otherwise "no live

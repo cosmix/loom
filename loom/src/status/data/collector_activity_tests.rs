@@ -2,7 +2,9 @@ use super::tests::{make_test_stage, temp_work_dir};
 use super::*;
 use crate::models::constants::{DEFAULT_CONTEXT_CEILING_TOKENS, STALENESS_THRESHOLD_SECS};
 use crate::models::session::SessionStatus;
-use crate::orchestrator::monitor::heartbeat::{write_heartbeat, ActivityKind, Heartbeat};
+use crate::orchestrator::monitor::heartbeat::{
+    contract_heartbeat_path, write_heartbeat, ActivityKind, Heartbeat,
+};
 use crate::status::data::ActivityStatus;
 
 #[test]
@@ -338,4 +340,32 @@ fn stage_summary_model_matches_the_resolver_the_spawn_uses() {
         summary.model, "sonnet",
         "the summary must show the project config tier's override, not the built-in"
     );
+}
+
+#[test]
+fn contract_phase_activity_is_read_from_the_writers_heartbeat() {
+    let (_tmp, work_dir) = temp_work_dir();
+    let mut stage = make_test_stage("contract-stage", StageStatus::Executing);
+    let mut session = Session::new();
+    session.assign_to_stage(stage.id.clone());
+    session.status = SessionStatus::Running;
+    let mut writer = Session::new_contract(&stage.id);
+    writer.status = SessionStatus::Running;
+    stage.session = Some(session.id.clone());
+    stage.unit_record.contract_session = Some(writer.id.clone());
+
+    let mut heartbeat = Heartbeat::new(stage.id.clone(), session.id.clone());
+    heartbeat.last_tool = Some("StageTool".to_string());
+    write_heartbeat(work_dir.root(), &heartbeat).unwrap();
+    let mut heartbeat = Heartbeat::new(stage.id.clone(), writer.id.clone());
+    heartbeat.last_tool = Some("WriterTool".to_string());
+    let path = contract_heartbeat_path(work_dir.root(), &stage.id);
+    std::fs::write(path, serde_json::to_vec(&heartbeat).unwrap()).unwrap();
+
+    let summary = build_stage_summary(&stage, &[session.clone(), writer], &work_dir);
+    assert_eq!(summary.last_tool.as_deref(), Some("WriterTool"));
+
+    stage.unit_record.contract_session = None;
+    let summary = build_stage_summary(&stage, &[session], &work_dir);
+    assert_eq!(summary.last_tool.as_deref(), Some("StageTool"));
 }
