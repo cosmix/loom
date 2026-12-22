@@ -37,6 +37,13 @@ const LOGIC_PROBE_BULLET: &str = "- Logic probe: when the change touches a logic
     the round's findings and into the follow-up reviewer's brief. Integration-verify runs one over \
     the plan's changed files in those areas beside its reviewers.\n";
 
+/// The heading of the gate section and what blocks completion.
+const REVIEW_GATE_INTRO: &str = "\n## Review Gate\n\n`loom stage complete` fails until every \
+    changed file is covered by a review round at its current content, one unscoped round is \
+    recorded and no finding is open. A `minor` finding is recorded as a `[minor]` suggestion and \
+    never blocks; every other finding blocks, one whose severity is missing or unknown \
+    (`unspecified`) included. Suggestions never block.\n\n";
+
 /// The review gate of a v2 standard or integration-verify stage: what
 /// `loom stage complete` checks, how reviews are run and briefed, the review
 /// order, and the findings an earlier stage deferred to this one.
@@ -47,12 +54,7 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
     ) {
         return;
     }
-    content.push_str(
-        "\n## Review Gate\n\n`loom stage complete` fails until the latest review round matches the current state \
-         of the worktree and no finding is open. A `minor` finding is recorded as a `[minor]` \
-         suggestion and never blocks; every other finding blocks, one whose severity is missing \
-         or unknown (`unspecified`) included. Suggestions never block.\n\n",
-    );
+    content.push_str(REVIEW_GATE_INTRO);
     content.push_str(&format!(
         "- Spawn a `loom-code-reviewer` BY AGENT TYPE, without `name`, for the stage diff, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. \
          The guard uses `models.code_reviewer_model` (opus by default) for the first round and \
@@ -65,15 +67,16 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          description into every reviewer brief.\n\
          {probe}\
          - Paste the output of `loom stage review status {id}` into every re-review brief. It \
-         lists the rounds, every open finding with its id, whether the latest round matches the \
-         current worktree, and the files changed since that round.\n\
+         lists the rounds, every open finding with its id, the files due for review and the files covered.\n\
          - Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model. \
-         A re-review covers the files changed since the previous round plus the open \
-         findings. A finding closes when a later round lists its id under `resolved`.\n\
+         A re-review covers the files due for review plus the open findings. Scope it to the files \
+         due and the open findings' files; if the stage does not change one of them, run it \
+         unscoped. The reviewer reads the callers of what changed. A finding closes when a later \
+         round lists its id under `resolved`.\n\
          - While other units are still being written, a finished unit may get a scoped review: \
          list its files in the reviewer brief and the reviewer echoes them as `scope:` in its \
-         `loom-review` block. A scoped round never satisfies the gate; \
-         the final round is unscoped and covers the whole change.\n\
+         `loom-review` block. A scoped round covers the files it lists; the gate needs every changed file \
+         covered at its current content and one unscoped round.\n\
          - Loom's SubagentStart hook gives every reviewer a `loom-reviewer-brief` section: this stage's \
          current test-integrity events with their lost assertion statements and, in integration-verify, \
          the files the plan changed, the plan's briefs directory and every `consumer_deferred`. Do not \

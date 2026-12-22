@@ -136,7 +136,7 @@ pub(super) fn format_merge_handback_section(stage: &Stage) -> Option<String> {
          and leave it. Then run `loom stage complete` as usual",
     );
     if crate::verify::review::gate::covers(stage) {
-        content.push_str("; it needs a review round that matches the tree");
+        content.push_str("; it needs every changed file covered by a review round");
     }
     content.push_str(
         ". If a listed line names no problem in the tree (a daemon or file error), run `loom stage \

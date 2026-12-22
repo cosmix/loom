@@ -48,8 +48,8 @@ description: |
   | B3 | subscriptions.rs | haiku | src/api/graphql/subscriptions.rs | src/api/graphql/mod.rs | doc/plans/briefs/endpoints-plan/add-endpoints/b3-subscriptions.md |
   | B4 | GraphQL tests | sonnet (why: fixture-backed test convergence) | tests/api/graphql/** | src/api/graphql/** (read-only) | doc/plans/briefs/endpoints-plan/add-endpoints/b4-tests.md |
 
-  Coordinator A verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test rest_api   # TypeScript `bunx vitest run tests/rest`, Python `uv run pytest tests/test_rest.py`, Go `go test ./rest/...`
-  Coordinator B verify (optional; the tests for its workers' code and module, never the whole suite): cargo test --test graphql   # same shape in the other ecosystems
+  Coordinator A verify (optional; the tests for its workers' code and module, never the whole suite): loom test -- cargo test --test rest_api   # TypeScript `loom test -- bunx vitest run tests/rest`, Python `loom test -- uv run pytest tests/test_rest.py`, Go `loom test -- go test ./rest/...`
+  Coordinator B verify (optional; the tests for its workers' code and module, never the whole suite): loom test -- cargo test --test graphql   # same shape in the other ecosystems
   Territories are DISJOINT. Workers NEVER spawn subagents.
   Coordinators return compact summaries only. The stage's full check is the gate;
   the daemon starts it when the last worker returns, and a coordinator's scoped

@@ -49,7 +49,7 @@ sweeps the codebase itself: it reads the cheaper tiers' conclusions with `file:l
 The commit is legitimate only once all three hold: (1) every subagent, coordinator, team, and
 Workflow returned and was absorbed (an abandoned one counts only if you recorded
 why); (2) the gate passed on the complete tree (in a standard stage the daemon runs it when your last worker returns, and `loom check <stage-id>` reads it); (3) the mini
-adversarial code review returned, every finding and failed criterion is fixed, the re-review is clean. `loom stage complete` verifies every criterion itself from the recorded results: a check that passed is held, a check that failed or has no result runs again, and the completion checks run on the committed tree. `loom check <stage-id> --static` runs after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. Loom bounds the loops: the eighth counted failed completion run (a failed `loom check` run counts only when its failure repeats the previous failed run's) and the fourth full-change review round that leaves a finding open park the stage for an operator; scoped review rounds are not counted, `loom stage review status <stage-id>` prints the review budget, and a `Run limit:` notice names the count on the seventh and eighth. A handoff never
+adversarial code review returned, every finding and failed criterion is fixed, the re-review is clean. `loom stage complete` verifies every criterion itself from the recorded results: a check that passed is held, a check that failed or has no result runs again, and the completion checks run on the committed tree. `loom check <stage-id> --static` runs after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until every changed file is covered by a recorded review round at its current content, one unscoped round is recorded and no finding is open. Loom bounds the loops: the eighth counted failed completion run (a failed `loom check` run counts only when its failure repeats the previous failed run's) and the fourth counted review round over one file that leaves a finding open park the stage for an operator (an unscoped round counts for every file, a scoped round for the files it lists); `loom stage review status <stage-id>` prints the review budget and the files due, and a `Run limit:` notice names the count on the seventh and eighth. A handoff never
 justifies committing unverified work; record uncommitted files in it.
 
 The gate runs itself. When your last worker returns, the daemon starts the stage's gate. After a fix, only the checks that failed run again (failed tests by name where the runner names them), and a check that passed is not run again in this stage attempt. `loom check <stage-id>` returns the gate's current result and runs nothing on an unchanged tree; `loom check <stage-id> --rerun` runs every check. A failed report prints the failing output and the recorded causes that match it: read both before you brief a fix. Never run a check while a worker is out.
@@ -121,7 +121,7 @@ COORDINATOR ROLE - YOU ARE A SUBAGENT COORDINATING WORKERS (ONE LEVEL ONLY):
 - Never sweep the codebase yourself: past one graph lookup or ranged read, spawn `Explore` (`model: haiku` to locate, `sonnet` to read behaviour, `effort: medium`; `high` only to trace concurrency or a state machine)
 - Workers NEVER spawn subagents - LEAVES in loom's 2-level tree
 - Delegate implementation; write at most small glue/fixes within your territory
-- Compile freely. Test workers' code and module when confident it is ready; never the full suite. The gate runs it. Integration-verify full runs use `loom check integration-verify [--criterion <n>]`, never a bare runner. The main agent fixes.
+- Compile freely. Workers test their code with `loom test -- <command>`, never the full suite: a standard stage's gate runs it and loom refuses a full run there. The same holds for the main agent's own test runs. Integration-verify full runs use `loom check integration-verify [--criterion <n>]`, never a bare runner. The main agent fixes.
 - Return files changed, verification command + result, failures/blockers, insights; no file dumps or diffs.
 - NEVER run git commit, git add -A/., or loom stage complete - the main agent commits with `loom stage commit`
 - Record insights via loom memory note/decision; NEVER use Claude Code auto-memory
@@ -270,10 +270,10 @@ HEAD). An accept writes it to the worktree.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
    paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
-   and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate; the final round is unscoped.
+   and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round covers the files it lists. The gate needs every changed file covered at its current content and one unscoped round. Scope a re-review to the files due and the open findings' files; if the stage does not change one of them, run it unscoped. Its reviewer reads the callers of what changed.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
-   (own and carried), tree match and changed files. Review changed files and findings; list each open id under `resolved` or `unresolved`.
+   (own and carried), the files due for review and the files covered. Review the files due and the open findings; list each open id under `resolved` or `unresolved`.
    A finding whose scenario names a concrete input gets its regression test first: the fix worker sees it fail on the current tree, then fixes; one it cannot reproduce returns as a dispute candidate.
 3. Findings block completion; a `minor` one becomes a `[minor]` suggestion. Suggestions never block.
    Fix and re-review or dispute each finding. `resolved` later, or a judge's `dismiss` or `defer`,
@@ -297,7 +297,7 @@ does not drop; accepted TI-edit and TI-ratchet events pin the file's sha256, so 
 each of which runs even after an earlier one failed, so one run names every failing check. Steps 7
 and 8 are the daemon's, run once on a passing run.
 
-1. Acceptance criteria. A criterion whose test runner selected zero tests fails.
+1. Acceptance criteria. A criterion whose test runner selected zero tests fails. In a standard stage the criteria run at the same time, each holding one check slot (at most `ceilings.check_commands` slots, default 4; `loom config -k ceilings.check_commands <n>`). They share the stage's checkout and whatever the project's tools keep there, and `setup` prefixes each criterion, so it runs several times at once. A criterion that needs a shared service (a database, a port, a device) carries `exclusive: true` in the extended form and runs alone, as `pytest tests/test_store.py`, `go test ./store/...` or `bun test store.test.ts` would. Integration-verify criteria run one at a time. A wait for a slot counts against no timeout; `loom config --list` shows how long gate jobs waited.
 2. Goal-backward checks: `artifacts`, `wiring`, `wiring_tests`, the dead-code check and
    `reachable`. A stage whose only goal-backward check is `reachable` skips this step.
 3. Standard stages with contracts: every frozen file matches its frozen hash, and every contract
@@ -312,9 +312,9 @@ and 8 are the daemon's, run once on a passing run.
 5. Integration-verify: every completed stage's `reachable` checks, re-run on the merged tree.
 6. Every stage: `after_stage` commands, unwired files and duplicate symbols. Integration-verify also re-runs every completed stage's `wiring` checks.
 7. Test integrity (standard and integration-verify).
-8. Review gate (standard and integration-verify): the latest
-   well-formed round matches the current change fingerprint, and no finding, own or carried, is
-   open.
+8. Review gate (standard and integration-verify): every changed file is covered by a
+   well-formed round at its current content, one well-formed unscoped round exists, and no
+   finding, own or carried, is open.
 
 **Integration-verify.** Its signal lists every pending reviewer suggestion of the plan's stages,
 with its id. Consider each one: implement it, or leave it pending for knowledge-distill to record.

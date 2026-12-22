@@ -89,7 +89,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
    small-change test (at most 20 lines in at most 2 files you already read).
 4. **Review and validate the work yourself.** Read every member's diff against the design and the
    six review dimensions (architecture, idiom, security, wiring, dead code, duplication). Compile,
-   then run the tests for the sub-system's code and its module; never the whole suite, which the
+   then test the sub-system with `loom test -- <command>`; never the whole suite, which the
    stage's gate runs. Send all findings of a pass to ONE fresh fix member at the tier that wrote the
    piece; a failure against clear acceptance moves the piece up one tier with every attempt in the
    brief. After an opus failure at effort high, stop and report it.

@@ -370,9 +370,9 @@ pub enum ContractsCommands {
 /// (DESIGN D12) and its test-integrity events (DESIGN D13).
 #[derive(Subcommand)]
 pub enum ReviewCommands {
-    /// Print the recorded review rounds, the open findings, whether the latest
-    /// round matches the worktree's current changes, and the files changed
-    /// since it: the brief for the next reviewer
+    /// Print the recorded review rounds, open findings, files due for review,
+    /// and the round or exemption that covers each remaining changed file.
+    /// Use this output to brief the next reviewer.
     Status {
         /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
         #[arg(value_parser = clap_id_validator)]

@@ -129,7 +129,6 @@ fn start_test_child(orchestrator: &mut Orchestrator, work_dir: &Path) -> u32 {
     let config = RunnerConfig {
         program: "/bin/sh".into(),
         args_prefix: vec!["-c".into(), "exec sleep 600".into(), "sh".into()],
-        slots: 1,
     };
     orchestrator.set_host_job_runner(HostJobRunner::new(work_dir.to_path_buf(), config));
     let id = saved_test_job(work_dir, JobState::Queued);

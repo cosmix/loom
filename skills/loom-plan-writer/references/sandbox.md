@@ -129,7 +129,8 @@ the daemon starts (bubblewrap on Linux, `sandbox-exec` on macOS), not in the ses
 
 - No network, ever. The plan's `network.allowed_domains` reaches only the agent's session.
 - Git metadata is read-only; `/tmp` and `/var/tmp` are private to the run.
-- A string criterion gets 300 s. The extended form `{command: ..., timeout_secs: N}` defaults to 300 s too and takes `timeout_secs` from 1 to 3600: set it for a slow suite. An `after_stage` or `before_stage` check defaults to 30 s and a `wiring_tests` command is capped at 30 s.
+- A string criterion gets 300 s. The extended form `{command: ..., timeout_secs: N}` defaults to 300 s too and takes `timeout_secs` from 1 to 3600: set it for a slow suite. An `after_stage` or `before_stage` check defaults to 30 s and a `wiring_tests` command is capped at 30 s. A criterion marked `exclusive: true` waits for every check slot and runs alone; a wait for a slot counts against no timeout.
+- A stage worktree's `.claude/`, `.loom/` (except `.loom/cache/`) and `.loom-test/` are read-only to every command a host job runs: criteria, setup, contract runs, after_stage checks and `loom test`. A project's own gate commands and tests cannot write under those directories of the stage checkout; a command that does fails with `Read-only file system` (Linux) or `Operation not permitted` (macOS). A `.claude` or `.loom` tracked as a symlink refuses every confined command of the stage until it is a real directory.
 - A tool a criterion needs comes from a `provision` entry (provision has network); the criterion
   calls the installed binary by its path in the tree, such as `node_modules/.bin/<tool>` after a
   Bun or npm install or `.venv/bin/<tool>` after `uv sync`. Never `bunx`, `npx`, `uvx`,

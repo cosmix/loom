@@ -7,7 +7,7 @@ use std::path::Path;
 fn preamble_bytes_are_stable() {
     assert_eq!(
         sha256_hex(WORKER_PREAMBLE.as_bytes()),
-        "463a5563a5968a86251e3ec6d5ba5e64ced28513c8cd63dd21384dc9c3ef33f3"
+        "f076dae3b3cd53bc06d0b12ffee2a30e3672a5d09ed07d4ee2fa8bff0d93725f"
     );
 }
 
