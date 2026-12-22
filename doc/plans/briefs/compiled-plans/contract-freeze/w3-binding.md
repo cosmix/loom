@@ -126,3 +126,7 @@ Do not run the whole suite.
 ## Report back
 
 Files changed; every deleted or renamed test; the tests you could not run and why; whether `digest::tree_digest*` has callers left on a freeze path; every pinned name that differed; anything unresolved.
+
+## Frozen files (read-only)
+
+Never edit `loom/tests/contract_freeze_contracts.rs` or anything under `loom/tests/fixtures/contract_freeze/`. Stubs that panic with `replaced by stage contract-freeze` in files you do not own belong to other workers running beside you: a test that fails only on one is reported as not run. Run no git command that writes.

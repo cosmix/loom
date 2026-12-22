@@ -129,3 +129,7 @@ Files changed; the verified adapter list as the code comment holds it; every cal
 ## Test names added by the plan author
 
 `has_base_is_true_with_a_standard_dependency` and `has_base_is_false_without_one` (the second covers no dependency and a knowledge-stage dependency); in `contracts_check.rs` `check_reports_rejects_build_failed_with_a_standard_dependency` and `check_reports_accepts_build_failed_without_one`. The `check_reports` and `has_base` tests carry a pytest and a go fixture beside the cargo one.
+
+## Frozen files (read-only)
+
+Never edit `loom/tests/contract_freeze_contracts.rs` or anything under `loom/tests/fixtures/contract_freeze/`. Stubs that panic with `replaced by stage contract-freeze` in files you do not own belong to other workers running beside you: a test that fails only on one is reported as not run. Run no git command that writes.

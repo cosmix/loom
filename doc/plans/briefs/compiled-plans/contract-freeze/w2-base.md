@@ -110,3 +110,7 @@ Files changed; any private-field addition; whether `common_dir` was widened; whe
 ## Test names added by the plan author
 
 Name the tests so the stage's acceptance finds them: in `base_checkout_tests.rs` `ensure_freeze_dirs_makes_a_sibling_of_stage_base`; in `cleanup_tests.rs` `remove_stage_cache_removes_the_freeze_directory`; in `confine_seatbelt_network_tests.rs` `stage_runs_are_denied_the_freeze_checkout`. `loom/src/host_verify/freeze_base_lay.rs` is yours when the overlay apply needs it; the stage lists it as an owned path.
+
+## Frozen files (read-only)
+
+Never edit `loom/tests/contract_freeze_contracts.rs` or anything under `loom/tests/fixtures/contract_freeze/`. Stubs that panic with `replaced by stage contract-freeze` in files you do not own belong to other workers running beside you: a test that fails only on one is reported as not run. Run no git command that writes.

@@ -117,3 +117,7 @@ rustfmt --check --edition 2021 src/host_verify/digest.rs src/host_verify/wait.rs
 ## Report back
 
 Files changed; every renamed or deleted test; every test fixture that needed a stage record; any other caller of a freeze's `tree_digest` you found; any name that moved; anything unresolved.
+
+## Frozen files (read-only)
+
+Never edit `loom/tests/contract_freeze_contracts.rs` or anything under `loom/tests/fixtures/contract_freeze/`. Stubs that panic with `replaced by stage contract-freeze` in files you do not own belong to other workers running beside you: a test that fails only on one is reported as not run. Run no git command that writes.
