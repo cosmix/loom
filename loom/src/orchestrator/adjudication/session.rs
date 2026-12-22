@@ -199,10 +199,16 @@ fn spawn_for(
 /// is still on disk as a real directory, because criteria such as `cargo test`
 /// write into the tree they run in; the repository root otherwise.
 fn judge_cwd(repo_root: &Path, stage: &Stage) -> PathBuf {
+    disputed_worktree(repo_root, stage).unwrap_or_else(|| repo_root.to_path_buf())
+}
+
+/// The disputed stage's worktree root, `None` unless it is on disk as a real
+/// directory. The executor records the worktree id in `stage.worktree`; it
+/// falls back to the stage id, which is what `.worktrees/<stage-id>` uses.
+pub(super) fn disputed_worktree(repo_root: &Path, stage: &Stage) -> Option<PathBuf> {
     real_worktree_path(stage.worktree.as_deref().unwrap_or(&stage.id), repo_root)
         .ok()
         .filter(|worktree| worktree.is_dir())
-        .unwrap_or_else(|| repo_root.to_path_buf())
 }
 
 /// File name of a judge's draft inside its scratch directory.

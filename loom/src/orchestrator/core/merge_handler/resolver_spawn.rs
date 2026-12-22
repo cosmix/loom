@@ -216,17 +216,17 @@ impl Orchestrator {
     }
 
     /// Returns true — after routing `stage_id` to `NeedsHumanReview` — when
-    /// the stage worktree `.worktrees/<id>` is missing: the resolver works
-    /// there, so none can spawn until it is recreated or the merge is done by
-    /// hand.
+    /// the stage worktree `.worktrees/<id>` is missing or is no real
+    /// directory: the resolver works there, so none can spawn until it is
+    /// restored or the merge is done by hand. The reason says which.
     fn missing_worktree_blocks_spawn(&mut self, stage_id: &str) -> bool {
-        if merge_resolver_worktree(&self.config.repo_root, stage_id).is_ok() {
+        let Err(error) = merge_resolver_worktree(&self.config.repo_root, stage_id) else {
             return false;
-        }
+        };
         let steps = self.manual_merge_steps(stage_id);
         let reason = format!(
-            "the stage worktree .worktrees/{stage_id} is missing and the merge resolver works \
-             there; recreate it or merge by hand, then {steps}"
+            "merge resolver not spawned; restore the worktree .worktrees/{stage_id} or merge by \
+             hand, then {steps}. {error:#}"
         );
         self.route_merge_stage_to_review(stage_id, reason, None);
         true

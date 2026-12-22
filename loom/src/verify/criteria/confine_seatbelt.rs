@@ -99,10 +99,12 @@ fn protected_rules(tree: &Path, grants: &Grants<'_>) -> Result<String> {
         &paths.hidden_dirs,
         &paths.writable_inside,
     ];
-    let named: Vec<PathBuf> = named.into_iter().flatten().cloned().collect();
+    let mut named: Vec<PathBuf> = named.into_iter().flatten().cloned().collect();
+    named.push(tree.to_path_buf());
     let quote_named = quote_checked(&named)?;
     let mut rules = protected::seatbelt_rules(&paths, &quote_named);
     rules.push_str(&protected::seatbelt_mount_rules(&paths, &quote_named));
+    rules.push_str(&protected::seatbelt_tree_rule(tree, &paths, &quote_named));
     if let Some(journals) = grants.memory_journals {
         rules.push_str(&protected::memory_journals_rule(&quote(&journals.dir)?));
     }

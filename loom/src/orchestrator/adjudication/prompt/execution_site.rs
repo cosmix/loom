@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
+use crate::orchestrator::adjudication::session::disputed_worktree;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecutionSite {
@@ -19,8 +20,9 @@ pub struct ExecutionSite {
     pub path: PathBuf,
     /// `working_dir` as the plan states it (`.` when unset).
     pub working_dir: String,
-    /// False when the stage's worktree is gone, in which case `path` falls
-    /// back to the repository root — a different tree from the disputed one.
+    /// False when the stage's worktree is gone or is no real directory (a link
+    /// counts as gone), in which case `path` falls back to the repository root
+    /// — a different tree from the disputed one.
     pub worktree_present: bool,
     /// The tree `path` sits in: the stage's worktree root, or the repository
     /// root once the worktree is gone.
@@ -41,17 +43,10 @@ impl ExecutionSite {
             .ok()
             .and_then(|wd| wd.project_root().map(Path::to_path_buf))
             .unwrap_or_else(|| work_dir.to_path_buf());
-        // `stage.worktree` is the worktree id the executor recorded; it falls
-        // back to the stage id, which is what `.worktrees/<stage-id>` uses.
-        let worktree = repo_root
-            .join(".worktrees")
-            .join(stage.worktree.as_deref().unwrap_or(&stage.id));
-        let worktree_present = worktree.is_dir();
-        let root = if worktree_present {
-            worktree
-        } else {
-            repo_root
-        };
+        // The tree the judge's session starts in, so the two always agree.
+        let worktree = disputed_worktree(&repo_root, stage);
+        let worktree_present = worktree.is_some();
+        let root = worktree.unwrap_or(repo_root);
         let working_dir = stage.working_dir.clone().unwrap_or_else(|| ".".to_string());
         let path = if working_dir == "." {
             root.clone()
@@ -122,6 +117,22 @@ mod tests {
         let site = ExecutionSite::resolve(&work, &stage_in(None, None));
         assert_eq!(site.path, repo);
         assert!(!site.worktree_present);
+        assert_eq!(site.worktree(), None);
+    }
+
+    /// The judge never works behind a link, so the briefing names no site there.
+    #[test]
+    fn a_linked_worktree_counts_as_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let elsewhere = tmp.path().join("elsewhere");
+        let work = repo.join(".loom").join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(elsewhere.join("s1")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, repo.join(".worktrees")).unwrap();
+
+        let site = ExecutionSite::resolve(&work, &stage_in(None, None));
+        assert_eq!(site.path, repo);
         assert_eq!(site.worktree(), None);
     }
 

@@ -64,6 +64,23 @@ fn a_missing_target_branch_routes_the_stage_to_review() {
 }
 
 #[test]
+fn a_linked_stage_worktree_routes_to_review_with_the_real_reason() {
+    let repo = repo_with_stage_branches(&["linked"]);
+    let mut orchestrator = orchestrator_with_conflict(repo.path(), "linked");
+    let worktree = repo.path().join(".worktrees/linked");
+    let elsewhere = repo.path().join("elsewhere");
+    std::fs::rename(&worktree, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &worktree).unwrap();
+    let reason = review_reason_after_one_pass(&mut orchestrator, "linked");
+    assert!(
+        reason.contains(".worktrees/linked is not a real directory"),
+        "{reason}"
+    );
+    assert!(!reason.contains("missing"), "{reason}");
+    assert!(reason.contains("--force-complete"), "{reason}");
+}
+
+#[test]
 fn a_spent_resolver_budget_escalates_the_stage_to_review() {
     let repo = repo_with_conflicting_stage_branches(&["spent"]);
     let mut orchestrator = orchestrator_with_conflict(repo.path(), "spent");
