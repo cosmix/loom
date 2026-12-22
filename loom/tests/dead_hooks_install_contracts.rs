@@ -145,7 +145,7 @@ fn assert_codex_registrations(hooks: &Value) {
     );
     let bash = commands_where(hooks, "PreToolUse", |m| m == Some("^Bash$"));
     let loom_bash = bash.iter().filter(|c| *c != "/custom/check.sh").count();
-    assert_eq!(loom_bash, 7, "the seven Bash handlers: {bash:?}");
+    assert_eq!(loom_bash, 6, "the six Bash handlers: {bash:?}");
     let patch = commands_where(hooks, "PreToolUse", |m| m == Some("^apply_patch$"));
     assert_eq!(patch.len(), 2, "{patch:?}");
     assert_eq!(
