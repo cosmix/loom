@@ -248,7 +248,7 @@ fn check_full_test_run(
 
 /// Whether a simple command of `command` is a full run (`is_full_run`) of the
 /// adapter that recognises it.
-fn runs_full_suite(command: &str, cwd: &Path) -> bool {
+pub(in crate::plan::schema) fn runs_full_suite(command: &str, cwd: &Path) -> bool {
     invocations(command, cwd).iter().any(|argv| {
         registry::all()
             .iter()

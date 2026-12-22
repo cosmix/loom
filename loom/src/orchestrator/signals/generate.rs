@@ -22,6 +22,7 @@ use anyhow::Result;
 use std::path::{Path, PathBuf};
 
 use crate::fs::docs_root::{docs_root_for, names_knowledge_dir, DocsRoot};
+use crate::fs::stage_store::is_sole_standard;
 use crate::fs::work_dir::resolve_context_ceiling_tokens;
 use crate::handoff::git_handoff::GitHistory;
 use crate::language::DetectedLanguage;
@@ -75,8 +76,8 @@ pub fn generate_signal_with_skills(inputs: &SignalInputs<'_>) -> Result<PathBuf>
     )
 }
 
-/// Render the "## Review Dimensions" checklist for an integration-verify signal,
-/// framed as mandatory when `require_all` is set and advisory otherwise. Returns
+/// Render the "## Review Dimensions" checklist for the signal of an
+/// integration-verify or sole standard stage, framed as mandatory when `require_all` is set and advisory otherwise. Returns
 /// `None` when no dimensions are configured.
 pub(super) fn render_review_dimensions(config: &CodeReviewConfig) -> Option<String> {
     if config.dimensions.is_empty() {
@@ -339,8 +340,10 @@ pub(super) fn append_stage_feedback(content: &mut String, stage: &Stage, work_di
         }
     }
 
-    // Surface the stage's code-review dimensions to integration-verify agents.
-    if matches!(stage.stage_type, StageType::IntegrationVerify) {
+    // Surface the stage's code-review dimensions to the agents of an
+    // integration-verify or sole standard stage.
+    if matches!(stage.stage_type, StageType::IntegrationVerify) || is_sole_standard(work_dir, stage)
+    {
         if let Some(section) = stage
             .code_review
             .as_ref()

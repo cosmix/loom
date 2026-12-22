@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use loom::fs::session_files::{load_session_exact, save_session};
-use loom::fs::stage_store::{load_stage, update_stage};
+use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::git::worktree::WorktreeGit;
 use loom::handoff::generator::load_trusted_session_checkpoint;
 use loom::handoff::schema::CompletionPhase;
@@ -30,7 +30,7 @@ use loom::host_verify::store::{
 use loom::host_verify::submit::{submit, Submission, SubmitRequest};
 use loom::host_verify::{digest, JobKind, JobRecord, JobState, RunOrigin};
 use loom::models::session::{Session, SessionType};
-use loom::models::stage::{AcceptanceCriterion, CommandConfinement, StageStatus};
+use loom::models::stage::{AcceptanceCriterion, CommandConfinement, Stage, StageStatus};
 use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::schema::ContractSpec;
 use loom::process::sandbox_probe::{
@@ -340,6 +340,13 @@ fn a_repeated_failed_host_completion_holds_the_passed_criterion() {
     let _env = daemon_env();
     let fx = build_fixture(&["true"]);
     held_pass_stage(&fx, &["true", "test -f a", "test -f b"]);
+    // A second Standard record: a sole standard stage's completion confirms.
+    let peer = Stage {
+        id: "stage-b".to_string(),
+        name: "stage-b".to_string(),
+        ..Default::default()
+    };
+    save_stage(&peer, &fx.work_dir).expect("save the second stage");
 
     let _first = reviewed_completion(&fx, "other.txt");
     let outcome = complete_in_session(&fx);

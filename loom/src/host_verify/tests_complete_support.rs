@@ -102,6 +102,18 @@ impl Fixture {
         }
     }
 
+    /// A second Standard record, so that stage-a is not the plan's sole
+    /// standard stage, whose completion is a confirming run.
+    pub(crate) fn add_standard_peer(&self) {
+        let peer = Stage {
+            id: "stage-b".to_string(),
+            name: "stage-b".to_string(),
+            stage_type: StageType::Standard,
+            ..Default::default()
+        };
+        save_stage(&peer, &self.work_dir).expect("save the second stage");
+    }
+
     fn plan_path(&self) -> PathBuf {
         self.work_dir.join("PLAN-host.md")
     }

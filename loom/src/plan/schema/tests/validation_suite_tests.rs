@@ -1,7 +1,9 @@
 //! Tests for the full-suite `cargo test` detection and warning.
 
-use super::make_stage;
-use crate::plan::schema::types::{AcceptanceCriterion, StageType};
+use super::{fixture_unit, make_stage};
+use crate::plan::schema::types::{
+    AcceptanceCriterion, CodeReviewConfig, StageDefinition, StageType, TruthCheck, UnitSpec,
+};
 use crate::plan::schema::validation::validate_structural_preflight;
 use crate::plan::schema::validation_suite::is_full_suite_run;
 
@@ -271,5 +273,237 @@ fn test_selection_flags_and_operands_stay_subsumed() {
 fn test_attached_package_scoping_is_not_a_full_suite_run() {
     for command in ["cargo test -pfoo", "cargo test -p foo", "cargo test -p=foo"] {
         assert!(!is_full_suite_run(command), "{command} scopes a package");
+    }
+}
+
+const THREE_SUITES: [&str; 3] = ["cargo test", "pytest", "go test ./..."];
+const THREE_SCOPED: [&str; 3] = [
+    "cargo test --lib x::",
+    "pytest tests/test_x.py",
+    "go test ./pkg/x",
+];
+
+fn exclusive_criterion(command: &str) -> AcceptanceCriterion {
+    AcceptanceCriterion::Extended(TruthCheck {
+        command: command.to_string(),
+        stdout_contains: Vec::new(),
+        stdout_not_contains: Vec::new(),
+        stderr_empty: None,
+        exit_code: None,
+        timeout_secs: None,
+        description: None,
+        exclusive: true,
+    })
+}
+
+fn with_dimensions(mut stage: StageDefinition) -> StageDefinition {
+    stage.code_review = Some(CodeReviewConfig {
+        dimensions: vec!["correctness".to_string()],
+        require_all: true,
+    });
+    stage
+}
+
+fn unit_u1(check: &str) -> UnitSpec {
+    let mut unit = fixture_unit("u1");
+    unit.id = "u1".to_string();
+    unit.check = vec![AcceptanceCriterion::Simple(check.to_string())];
+    unit
+}
+
+#[test]
+fn the_sole_stage_with_dimensions_draws_no_whole_suite_warning() {
+    for command in THREE_SUITES {
+        let mut stage = with_dimensions(make_stage("stage-1", "Stage One"));
+        stage.acceptance = vec![exclusive_criterion(command)];
+        let warnings = validate_structural_preflight(&[stage], None);
+        assert!(
+            warnings
+                .iter()
+                .all(|w| !w.contains("runs the whole test suite")),
+            "{command}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sole_stage_without_dimensions_keeps_the_warning() {
+    for command in THREE_SUITES {
+        let mut stage = make_stage("stage-1", "Stage One");
+        stage.acceptance = vec![exclusive_criterion(command)];
+        let warnings = validate_structural_preflight(&[stage], None);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("runs the whole test suite")),
+            "{command}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_check_that_is_a_whole_suite_command_warns_in_a_standard_stage() {
+    for command in THREE_SUITES {
+        let mut first = with_dimensions(make_stage("stage-a", "Stage A"));
+        first.units = vec![unit_u1(command)];
+        let second = with_dimensions(make_stage("stage-b", "Stage B"));
+        let warnings = validate_structural_preflight(&[first, second], None);
+        assert!(
+            warnings.iter().any(|w| {
+                w.contains("Stage 'stage-a'")
+                    && w.contains("Unit 'u1' check #1 runs the whole test suite")
+                    && w.contains("the integration-verify stage")
+            }),
+            "{command}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_check_in_the_sole_stage_warns_too() {
+    for command in ["pytest", "cargo test", "go test ./..."] {
+        let mut stage = with_dimensions(make_stage("sole", "Sole Stage"));
+        stage.units = vec![unit_u1(command)];
+        let warnings = validate_structural_preflight(&[stage], None);
+        assert!(
+            warnings.iter().any(|w| {
+                w.contains("Stage 'sole'")
+                    && w.contains("Unit 'u1' check #1 runs the whole test suite")
+                    && w.contains("this stage's gate")
+            }),
+            "{command}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn the_sole_stage_suite_must_be_exclusive() {
+    for (suite, scoped) in THREE_SUITES.into_iter().zip(THREE_SCOPED) {
+        let mut bare = with_dimensions(make_stage("sole", "Sole Stage"));
+        bare.acceptance = vec![AcceptanceCriterion::Simple(suite.to_string())];
+        let bare_warnings: Vec<_> = validate_structural_preflight(&[bare], None)
+            .into_iter()
+            .filter(|w| w.contains("mark it exclusive: true"))
+            .collect();
+        assert_eq!(bare_warnings.len(), 1, "{suite}: {bare_warnings:?}");
+
+        let mut marked = with_dimensions(make_stage("sole", "Sole Stage"));
+        marked.acceptance = vec![exclusive_criterion(suite)];
+        let marked_warnings = validate_structural_preflight(&[marked], None);
+        assert!(
+            marked_warnings
+                .iter()
+                .all(|w| !w.contains("mark it exclusive: true")),
+            "{suite}: {marked_warnings:?}"
+        );
+
+        let mut filtered = with_dimensions(make_stage("sole", "Sole Stage"));
+        filtered.acceptance = vec![AcceptanceCriterion::Simple(scoped.to_string())];
+        let filtered_warnings = validate_structural_preflight(&[filtered], None);
+        assert!(
+            filtered_warnings
+                .iter()
+                .all(|w| !w.contains("mark it exclusive: true")),
+            "{scoped}: {filtered_warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_check_draws_the_command_lints() {
+    let mut prefix_unit = make_stage("web-stage", "Web Stage");
+    prefix_unit.working_dir = "web".to_string();
+    prefix_unit.units = vec![unit_u1("bunx vitest run web/src/a.test.ts")];
+    let prefix_warnings = validate_structural_preflight(&[prefix_unit], None);
+    assert!(
+        prefix_warnings
+            .iter()
+            .any(|w| w.contains("Unit 'u1' check #1 may have redundant working_dir prefix 'web'")),
+        "{prefix_warnings:?}"
+    );
+
+    let mut docker_unit = make_stage("ops-stage", "Ops Stage");
+    docker_unit.units = vec![unit_u1("docker ps")];
+    let docker_warnings = validate_structural_preflight(&[docker_unit], None);
+    assert!(
+        docker_warnings
+            .iter()
+            .any(|w| w.contains("Unit 'u1' check #1 invokes 'docker'")),
+        "{docker_warnings:?}"
+    );
+
+    let mut acc_stage = make_stage("acc-stage", "Acc Stage");
+    acc_stage.working_dir = "web".to_string();
+    acc_stage.acceptance = vec![
+        AcceptanceCriterion::Simple("bunx vitest run web/src/a.test.ts".to_string()),
+        AcceptanceCriterion::Simple("docker ps".to_string()),
+    ];
+    let acc_warnings = validate_structural_preflight(&[acc_stage], None);
+    assert!(
+        acc_warnings.iter().any(|w| {
+            w.contains("Acceptance criterion #1 may have redundant working_dir prefix 'web'")
+        }),
+        "{acc_warnings:?}"
+    );
+    assert!(
+        acc_warnings
+            .iter()
+            .any(|w| w.contains("Acceptance criterion #2 invokes 'docker'")),
+        "{acc_warnings:?}"
+    );
+}
+
+#[test]
+fn a_unit_check_draws_the_command_hazard_warnings() {
+    let mut stage = make_stage("web-stage", "Web Stage");
+    stage.units = vec![unit_u1("bunx vitest run src/a.test.ts -t sorts")];
+    let warnings = validate_structural_preflight(&[stage], None);
+    assert!(
+        warnings.iter().any(|w| w.contains(
+            "Stage 'web-stage': Unit 'u1' check #1 `bunx vitest run src/a.test.ts -t sorts` \
+             filters vitest with -t"
+        )),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn every_suite_the_sole_stage_lint_accepts_warns_without_exclusive() {
+    let repo = tempfile::tempdir().expect("temp repo");
+    std::fs::create_dir(repo.path().join("web")).expect("create web");
+    std::fs::write(
+        repo.path().join("web/package.json"),
+        r#"{"scripts":{"test":"vitest run"}}"#,
+    )
+    .expect("write package.json");
+    for (working_dir, command) in [
+        ("web", "bun run test"),
+        (".", "cargo test -p x"),
+        (".", "true && cargo test"),
+    ] {
+        let mut stage = with_dimensions(make_stage("stage-1", "Stage One"));
+        stage.working_dir = working_dir.to_string();
+        stage.acceptance = vec![AcceptanceCriterion::Simple(command.to_string())];
+        let warnings = validate_structural_preflight(&[stage], Some(repo.path()));
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("mark it exclusive: true")),
+            "{command}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_check_in_integration_verify_draws_no_unit_warning() {
+    for command in THREE_SUITES {
+        let mut stage = make_stage("integration-verify", "Integration Verify");
+        stage.stage_type = Some(StageType::IntegrationVerify);
+        stage.units = vec![unit_u1(command)];
+        let warnings = validate_structural_preflight(&[stage], None);
+        assert!(
+            warnings.iter().all(|w| !w.contains("Unit 'u1'")),
+            "{command}: {warnings:?}"
+        );
     }
 }

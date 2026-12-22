@@ -3,12 +3,21 @@
 
 use crate::plan::schema::validation::v2_fields::split_lint_findings;
 use crate::plan::schema::validation::v2_lints::LintFinding;
-use crate::plan::schema::{LoomMetadata, StageDefinition, StageType};
+use crate::plan::schema::{
+    AcceptanceCriterion, CodeReviewConfig, LoomMetadata, StageDefinition, StageType,
+};
 
 use super::{matching, plan, stage};
 
 const NOT_DISTILLED: &str = "not an ancestor of knowledge-distill stage";
 const NOT_VERIFIED: &str = "not an ancestor of any integration-verify stage";
+const NO_IV_FOLLOWS: &str = "no integration-verify stage follows";
+const SUITES: [&str; 3] = ["cargo test", "pytest", "go test ./..."];
+const SCOPED: [&str; 3] = [
+    "cargo test --lib x::",
+    "pytest tests/test_x.py",
+    "go test ./pkg/x",
+];
 
 /// A stage of `stage_type` that depends on `deps`.
 fn node(id: &str, stage_type: StageType, deps: &[&str]) -> StageDefinition {
@@ -54,10 +63,15 @@ fn assert_severity(found: Vec<LintFinding>) {
 }
 
 fn bookend_findings(metadata: &LoomMetadata) -> usize {
-    ["ancestor of", "knowledge-distill stages", "has dependents"]
-        .iter()
-        .map(|needle| matching(metadata, None, needle).len())
-        .sum()
+    [
+        "ancestor of",
+        "knowledge-distill stages",
+        "has dependents",
+        NO_IV_FOLLOWS,
+    ]
+    .iter()
+    .map(|needle| matching(metadata, None, needle).len())
+    .sum()
 }
 
 #[test]
@@ -143,4 +157,80 @@ fn an_omitted_stage_type_is_resolved_by_id() {
     stages[3].stage_type = None;
 
     assert_eq!(bookend_findings(&plan(stages)), 0);
+}
+
+fn review(dimensions: &[&str]) -> Option<CodeReviewConfig> {
+    Some(CodeReviewConfig {
+        dimensions: dimensions.iter().map(|dim| dim.to_string()).collect(),
+        require_all: true,
+    })
+}
+
+fn sole_stage_plan(acceptance: &str, code_review: Option<CodeReviewConfig>) -> LoomMetadata {
+    let mut feature = node("feature", StageType::Standard, &["knowledge-bootstrap"]);
+    feature.working_dir = ".".to_string();
+    feature.acceptance = vec![AcceptanceCriterion::Simple(acceptance.to_string())];
+    feature.code_review = code_review;
+    plan(vec![
+        node("knowledge-bootstrap", StageType::Knowledge, &[]),
+        feature,
+        node(
+            "knowledge-distill",
+            StageType::KnowledgeDistill,
+            &["feature"],
+        ),
+    ])
+}
+
+#[test]
+fn a_sole_standard_stage_with_a_suite_and_dimensions_passes_verify() {
+    for command in SUITES {
+        let metadata = sole_stage_plan(command, review(&["correctness"]));
+        assert_eq!(bookend_findings(&metadata), 0, "{command}");
+    }
+}
+
+#[test]
+fn a_sole_standard_stage_without_a_suite_command_is_flagged() {
+    for command in SCOPED {
+        let metadata = sole_stage_plan(command, review(&["correctness"]));
+        let found = matching(&metadata, None, NO_IV_FOLLOWS);
+        assert_eq!(stage_ids(&found), ["feature"], "{command}: {found:?}");
+        assert!(
+            found[0].message.contains("whole test suite"),
+            "{command}: {:?}",
+            found[0]
+        );
+        assert_severity(found);
+    }
+}
+
+#[test]
+fn a_sole_standard_stage_without_dimensions_is_flagged() {
+    for command in SUITES {
+        for code_review in [None, review(&[])] {
+            let metadata = sole_stage_plan(command, code_review);
+            let found = matching(&metadata, None, NO_IV_FOLLOWS);
+            assert_eq!(stage_ids(&found), ["feature"], "{command}: {found:?}");
+            assert!(
+                found[0].message.contains("code_review.dimensions"),
+                "{command}: {:?}",
+                found[0]
+            );
+            assert_severity(found);
+        }
+    }
+}
+
+#[test]
+fn two_standard_stages_without_integration_verify_still_fail() {
+    let stages = vec![
+        node("a", StageType::Standard, &[]),
+        node("b", StageType::Standard, &["a"]),
+        node("knowledge-distill", StageType::KnowledgeDistill, &["b"]),
+    ];
+    let found = matching(&plan(stages), None, NOT_VERIFIED);
+
+    assert_eq!(stage_ids(&found), ["a", "b"]);
+    assert_severity(found);
 }

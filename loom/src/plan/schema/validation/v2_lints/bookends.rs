@@ -1,14 +1,15 @@
 //! A version-2 plan needs one knowledge-distill stage after every other stage,
-//! and each standard stage needs a later integration-verify stage. These are
+//! and each standard stage needs a later integration-verify stage unless it is
+//! the only standard stage and no integration-verify stage exists. These are
 //! errors in version 2 and warnings in version 1.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
-use crate::plan::schema::detect_stage_type;
 use crate::plan::schema::structural_checks::transitive_dependencies;
-use crate::plan::schema::StageDefinition;
-use crate::plan::schema::StageType;
+use crate::plan::schema::{detect_stage_type, is_sole_standard_stage, StageDefinition, StageType};
 
+use super::contracts::runs_full_suite;
 use super::{LintContext, LintFinding};
 
 pub(super) fn check(ctx: &LintContext<'_>, out: &mut Vec<LintFinding>) {
@@ -25,7 +26,7 @@ pub(super) fn check(ctx: &LintContext<'_>, out: &mut Vec<LintFinding>) {
         .collect();
 
     check_distill(stages, &stage_types, &index_by_id, out);
-    check_verify(stages, &stage_types, &index_by_id, out);
+    check_verify(ctx, stages, &stage_types, &index_by_id, out);
 }
 
 fn check_distill(
@@ -79,11 +80,23 @@ fn check_distill(
 }
 
 fn check_verify(
+    ctx: &LintContext<'_>,
     stages: &[StageDefinition],
     stage_types: &[StageType],
     index_by_id: &HashMap<&str, usize>,
     out: &mut Vec<LintFinding>,
 ) {
+    if is_sole_standard_stage(StageType::Standard, stage_types.iter().copied()) {
+        if let Some((idx, _)) = stage_types
+            .iter()
+            .enumerate()
+            .find(|(_, kind)| **kind == StageType::Standard)
+        {
+            sole_stage_findings(ctx, &stages[idx], out);
+        }
+        return;
+    }
+
     let verify_ancestors: Vec<_> = stage_types
         .iter()
         .enumerate()
@@ -104,5 +117,39 @@ fn check_verify(
                 true,
             ));
         }
+    }
+}
+
+fn sole_stage_findings(ctx: &LintContext<'_>, stage: &StageDefinition, out: &mut Vec<LintFinding>) {
+    let cwd = ctx.repo_root.map_or_else(
+        || PathBuf::from(&stage.working_dir),
+        |root| root.join(&stage.working_dir),
+    );
+    let has_suite = stage
+        .acceptance
+        .iter()
+        .any(|criterion| runs_full_suite(criterion.command(), &cwd));
+    if !has_suite {
+        out.push(LintFinding::in_stage(
+            stage,
+            "is the only standard stage and no integration-verify stage follows it, so it must \
+             list an acceptance command that runs a whole test suite (such as `cargo test`, \
+             `pytest` or `go test ./...`)"
+                .to_string(),
+            true,
+        ));
+    }
+    let has_dimensions = stage
+        .code_review
+        .as_ref()
+        .is_some_and(|review| !review.dimensions.is_empty());
+    if !has_dimensions {
+        out.push(LintFinding::in_stage(
+            stage,
+            "is the only standard stage and no integration-verify stage follows it, so it must \
+             carry code_review.dimensions"
+                .to_string(),
+            true,
+        ));
     }
 }

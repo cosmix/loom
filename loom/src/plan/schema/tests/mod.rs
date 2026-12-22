@@ -12,6 +12,8 @@ mod path_component_tests;
 mod reasoning_effort_tests;
 mod regression_test_tests;
 mod security_policy_tests;
+#[cfg(test)]
+mod single_stage_contract_tests;
 mod stage_goal_checks_tests;
 mod stage_id_tests;
 mod stage_model_tests;

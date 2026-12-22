@@ -36,6 +36,47 @@ fn render(stage: &Stage, work_dir: &Path) -> String {
     content
 }
 
+#[test]
+#[serial]
+fn the_sole_standard_stage_renders_review_dimensions() {
+    use super::super::generate::append_stage_feedback;
+    use crate::fs::stage_store::create_stage;
+    use crate::plan::schema::CodeReviewConfig;
+
+    let mut stage = v2_stage();
+    stage.code_review = Some(CodeReviewConfig {
+        dimensions: vec!["correctness".into()],
+        require_all: true,
+    });
+    let renders_dimensions = |stage: &Stage, work_dir: &Path| {
+        let mut content = String::new();
+        append_stage_feedback(&mut content, stage, work_dir);
+        content.contains("## Review Dimensions")
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    create_stage(&stage, temp.path()).unwrap();
+    assert!(renders_dimensions(&stage, temp.path()));
+    let second = Stage {
+        id: "s2".into(),
+        ..v2_stage()
+    };
+    create_stage(&second, temp.path()).unwrap();
+    assert!(!renders_dimensions(&stage, temp.path()));
+
+    let with_verify = tempfile::tempdir().unwrap();
+    let verify = Stage {
+        id: "verify".into(),
+        stage_type: StageType::IntegrationVerify,
+        code_review: stage.code_review.clone(),
+        ..v2_stage()
+    };
+    create_stage(&stage, with_verify.path()).unwrap();
+    create_stage(&verify, with_verify.path()).unwrap();
+    assert!(!renders_dimensions(&stage, with_verify.path()));
+    assert!(renders_dimensions(&verify, with_verify.path()));
+}
+
 /// Record a pending `suggestion` entry in `stage_id`'s journal; returns its id.
 fn record_suggestion(work_dir: &Path, stage_id: &str, text: &str) -> String {
     let entry = MemoryEntry::new(MemoryEntryType::Suggestion, text.to_string());

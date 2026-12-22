@@ -29,6 +29,8 @@ mod rust_filters;
 mod sandbox_capability;
 mod wiring_definition;
 
+pub(in crate::plan::schema) use contracts::runs_full_suite;
+
 /// What the lints read: the parsed plan, and the repository it runs against
 /// when one could be resolved.
 pub(crate) struct LintContext<'a> {
