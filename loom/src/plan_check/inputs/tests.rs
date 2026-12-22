@@ -135,7 +135,8 @@ fn plan_with_reference(reference: &str) -> String {
         "# Inputs\n\n{reference}\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  version: 1\n  \
          stages:\n    - id: stage-one\n      name: \"Stage One\"\n      summary: \"Does it.\"\n      \
          stage_type: standard\n      working_dir: \".\"\n      acceptance:\n        \
-         - \"rg -q present notes.txt\"\n```\n\n<!-- END loom METADATA -->\n"
+         - \"rg -q present notes.txt\"\n      \
+         code_review:\n        dimensions: [\"correctness\"]\n```\n\n<!-- END loom METADATA -->\n"
     )
 }
 
