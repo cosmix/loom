@@ -156,6 +156,7 @@ fn timeout_secs_outside_one_second_to_an_hour_is_rejected() {
         exit_code: None,
         timeout_secs,
         description: None,
+        exclusive: false,
     };
     let validated = |timeout_secs| {
         let mut stage = make_stage("stage-1", "Stage One");

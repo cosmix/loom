@@ -167,6 +167,7 @@ mod tests {
             exit_code: Some(-1),
             timeout_secs: None,
             description: None,
+            exclusive: false,
         });
         let contract = CriterionContract::new(
             &CommandSpec::shell("probe"),

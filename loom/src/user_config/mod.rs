@@ -71,6 +71,7 @@ use keys::KeySpec;
 pub use plan::{FINDINGS_SORT_MODES, SUMMARY_BACKENDS};
 pub use value::ConfigValue;
 
+pub(crate) mod ceilings;
 mod docs;
 mod loaded;
 mod models;
@@ -101,6 +102,10 @@ mod redirect;
 #[cfg(test)]
 pub(crate) use redirect::{redirect_user_config, UserConfigRedirect};
 
+#[cfg(test)]
+mod ceilings_contract_tests;
+#[cfg(test)]
+mod ceilings_tests;
 #[cfg(test)]
 mod contract_tests;
 
@@ -151,6 +156,7 @@ pub struct UserConfig {
     pressure: pressure::PressureSection,
     models: models::ModelsSection,
     docs: docs::DocsSection,
+    ceilings: ceilings::CeilingsSection,
 }
 
 /// The absolute path to `~/.loom/config.toml`.

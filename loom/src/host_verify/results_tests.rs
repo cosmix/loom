@@ -324,11 +324,13 @@ fn run_facts_round_trip_and_absent_is_none() {
                 label: key(0).label,
                 held_pass: false,
                 by_name: Some(2),
+                unproven: false,
             },
             CriterionFact {
                 label: key(1).label,
                 held_pass: false,
                 by_name: None,
+                unproven: false,
             },
         ],
     };

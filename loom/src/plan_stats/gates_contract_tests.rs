@@ -30,6 +30,7 @@ fn criterion(label: &str, passed: bool, ms: Option<u64>, origin: RunOrigin) -> G
         origin: Some(origin),
         held_pass: false,
         by_name: None,
+        unproven: false,
     }
 }
 
@@ -102,6 +103,7 @@ fn gate_stats_sums_runs_and_origins() {
         reruns_by_name: 0,
         tests_by_name: 0,
         reruns_whole: 0,
+        reruns_unproven: Some(0),
         slowest: vec![
             GateCriterion {
                 label: "acceptance-3".to_string(),

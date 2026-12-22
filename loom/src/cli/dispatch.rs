@@ -3,7 +3,7 @@ use crate::commands::hook::reviewer_brief::emit_reviewer_brief;
 use crate::commands::{
     agy, ask, attach, clean, config, docs, graph, handoff, hook, init, install_assets, knowledge,
     map, memory, plan, pressure, project, repair, request, resume, review, run, self_update,
-    sessions, skill_index, status, stop, subagents, target, usage, verify, worktree_cmd,
+    sessions, skill_index, status, stop, subagents, target, test, usage, verify, worktree_cmd,
 };
 use crate::completions::{complete_dynamic, generate_completions, CompletionContext, Shell};
 use anyhow::Result;
@@ -15,7 +15,8 @@ use super::dispatch_stage;
 use super::types::{
     AgyCommands, CleanArgs, Commands, CompletionsArgs, DocsCommands, HandoffArgs, HookCommands,
     InitArgs, KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
-    RequestCommands, RunArgs, SessionsCommands, StatusArgs, TargetCommands, WorktreeCommands,
+    RequestCommands, RunArgs, SessionsCommands, StatsCommands, StatusArgs, TargetCommands,
+    WorktreeCommands,
 };
 
 // `dispatch_stage` reaches these through `super::dispatch::{..}`; re-exporting
@@ -292,6 +293,13 @@ fn dispatch_project(command: ProjectCommands) -> Result<()> {
     project::execute(path, json)
 }
 
+/// `loom stats <subcommand>` dispatch.
+fn dispatch_stats(command: StatsCommands) -> Result<()> {
+    match command {
+        StatsCommands::Export { out } => crate::plan_stats::export_stats(&out),
+    }
+}
+
 pub fn dispatch(command: Commands) -> Result<()> {
     match command {
         Commands::Init(args) => dispatch_init(args),
@@ -320,6 +328,11 @@ pub fn dispatch(command: Commands) -> Result<()> {
         Commands::Map { args } => map::execute(args),
         Commands::Subagents { args } => subagents::execute(args),
         Commands::Usage { args } => usage::execute(args),
+        Commands::Test {
+            timeout_secs,
+            command,
+        } => test::run(timeout_secs, &command),
+        Commands::Stats { command } => dispatch_stats(command),
         Commands::Pressure(args) => pressure::execute(args),
         Commands::Stop => stop::execute(),
         Commands::Plan { command, serve } => dispatch_plan(command, serve),

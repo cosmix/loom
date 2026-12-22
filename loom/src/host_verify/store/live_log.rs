@@ -45,7 +45,7 @@ pub(crate) fn open_live_log(
     label: &str,
 ) -> Result<LiveLog> {
     let name = criterion_log_name(label)?;
-    let rel = job_rel(stage_id, job_id)?.join(&name);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(&name);
     let root = open_root(work_dir)?;
     let file = open_parent_at(root.as_fd(), &rel)
         .and_then(|dir| create_fresh(&dir, &name))
@@ -127,7 +127,7 @@ pub(crate) fn unfinished_logs(
     job_id: &str,
     outcomes: &[CriterionOutcome],
 ) -> Result<Vec<String>> {
-    let rel = job_rel(stage_id, job_id)?;
+    let rel = job_rel(work_dir, stage_id, job_id)?;
     let entries = match list_dir_no_follow(&open_root(work_dir)?, &rel) {
         Ok(entries) => entries,
         Err(error) if is_not_found(&error) => return Ok(Vec::new()),

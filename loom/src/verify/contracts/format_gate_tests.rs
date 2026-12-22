@@ -276,6 +276,7 @@ fn only_pure_checks_the_gate_owns_are_selected() {
             exit_code: None,
             timeout_secs: None,
             description: None,
+            exclusive: false,
         }],
         ..Stage::default()
     };

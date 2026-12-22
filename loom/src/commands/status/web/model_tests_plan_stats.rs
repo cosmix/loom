@@ -87,6 +87,7 @@ fn server_gates() -> GateStats {
         reruns_by_name: 1,
         tests_by_name: 2,
         reruns_whole: 0,
+        reruns_unproven: None,
         slowest: vec![GateCriterion {
             label: "acceptance-3".to_owned(),
             secs: 410,

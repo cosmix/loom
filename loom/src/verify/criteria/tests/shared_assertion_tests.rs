@@ -16,6 +16,7 @@ fn check(command: &str, exit: i32) -> TruthCheck {
         stdout_not_contains: vec!["forbidden".into()],
         stderr_empty: Some(true),
         description: None,
+        exclusive: false,
     }
 }
 

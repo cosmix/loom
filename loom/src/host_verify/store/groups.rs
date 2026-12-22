@@ -57,13 +57,13 @@ pub(crate) fn start_guarded_group(
     stage_id: &str,
     job_id: &str,
 ) -> Result<(Child, GroupAnchorAddress)> {
-    let job = job_rel(stage_id, job_id)?;
+    let job = job_rel(work_dir, stage_id, job_id)?;
     let token = crate::host_verify::new_job_id();
     let name = format!("guard-{token}");
     let rel = job.join(&name);
     let root = open_root(work_dir)?;
     create_control_fifo(&root, &job, &name)?;
-    let fifo = job_dir(work_dir, stage_id, job_id)?.join(&name);
+    let fifo = work_dir.join(&rel);
     let (mut child, parent_life) = spawn_anchor_shell(&fifo, &token)?;
     // Publish only after the guardian is listening. A crash before this point
     // cannot strand a criterion, because the criterion has not spawned yet.
@@ -221,7 +221,7 @@ fn is_no_reader(error: &anyhow::Error) -> bool {
 /// never signalled.
 #[cfg(test)]
 pub(crate) fn append_group(work_dir: &Path, stage_id: &str, job_id: &str, pgid: u32) -> Result<()> {
-    let rel = job_rel(stage_id, job_id)?.join(GROUPS_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(GROUPS_FILE);
     let identity =
         crate::process::process_start_time(pgid).zip(crate::process::boot_id::os_boot_id().ok());
     append_locked(&open_root(work_dir)?, &rel, |file, _| {
@@ -238,7 +238,7 @@ pub(crate) fn append_group(work_dir: &Path, stage_id: &str, job_id: &str, pgid: 
 }
 
 pub fn load_groups(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Vec<u32>> {
-    let rel = job_rel(stage_id, job_id)?.join(GROUPS_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(GROUPS_FILE);
     let Some(bytes) = read_in(work_dir, &rel, GROUPS_MAX_BYTES)? else {
         return Ok(Vec::new());
     };
@@ -254,11 +254,10 @@ pub(crate) fn load_group_anchors(
     stage_id: &str,
     job_id: &str,
 ) -> Result<Vec<GroupAnchorAddress>> {
-    let rel = job_rel(stage_id, job_id)?.join(GROUPS_FILE);
-    let Some(bytes) = read_in(work_dir, &rel, GROUPS_MAX_BYTES)? else {
+    let job = job_rel(work_dir, stage_id, job_id)?;
+    let Some(bytes) = read_in(work_dir, &job.join(GROUPS_FILE), GROUPS_MAX_BYTES)? else {
         return Ok(Vec::new());
     };
-    let job = job_rel(stage_id, job_id)?;
     Ok(String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| parse_anchor(work_dir, &job, line))

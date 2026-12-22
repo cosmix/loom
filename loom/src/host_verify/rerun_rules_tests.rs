@@ -104,6 +104,7 @@ fn expecting(contains: &[&str], not_contains: &[&str]) -> AcceptanceCriterion {
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     })
 }
 

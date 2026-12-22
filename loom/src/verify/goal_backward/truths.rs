@@ -68,6 +68,7 @@ mod tests {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("Test exit code 0".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -95,6 +96,7 @@ mod tests {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("Test exit code failure".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -123,6 +125,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stdout contains".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -153,6 +156,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stdout missing pattern".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -181,6 +185,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stdout not contains".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -211,6 +216,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stdout forbidden pattern".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -239,6 +245,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stderr empty".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -266,6 +273,7 @@ mod tests {
             exit_code: None,
             timeout_secs: None,
             description: Some("Test stderr not empty".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -294,6 +302,7 @@ mod tests {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("Test all criteria".to_string()),
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();
@@ -318,6 +327,7 @@ mod tests {
             exit_code: None,
             timeout_secs: Some(1),
             description: None,
+            exclusive: false,
         }];
 
         let working_dir = env::temp_dir();

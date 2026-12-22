@@ -118,6 +118,9 @@ pub(crate) struct CriterionFact {
     pub(crate) held_pass: bool,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub(crate) by_name: Option<u32>,
+    /// The rerun by name rested on an unproven parser.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) unproven: bool,
 }
 
 pub(crate) fn load(work_dir: &Path, stage_id: &str, base: &str) -> Result<Option<StageResults>> {

@@ -99,6 +99,7 @@ fn the_deadline_counts_a_criterion_at_its_own_timeout() {
         exit_code: None,
         timeout_secs: Some(3_600),
         description: None,
+        exclusive: false,
     };
     let stage = Stage {
         acceptance: vec![
@@ -123,6 +124,7 @@ fn the_deadline_counts_each_after_stage_timeout_and_saturates() {
         exit_code: None,
         timeout_secs,
         description: None,
+        exclusive: false,
     };
     let mut stage = Stage {
         after_stage: vec![check(Some(3_600)), check(Some(42)), check(None)],

@@ -125,6 +125,7 @@ fn history_writes_one_line_per_ended_gate_job() {
             origin: Some(RunOrigin::Ran),
             held_pass: false,
             by_name: None,
+            unproven: false,
         },
         GateCriterionRun {
             label: "acceptance-1".to_string(),
@@ -133,6 +134,7 @@ fn history_writes_one_line_per_ended_gate_job() {
             origin: Some(RunOrigin::Ran),
             held_pass: false,
             by_name: None,
+            unproven: false,
         },
     ];
     assert_eq!(run.criteria, expected);

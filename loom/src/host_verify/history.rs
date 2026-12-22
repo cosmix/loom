@@ -49,6 +49,9 @@ pub struct GateCriterionRun {
     pub held_pass: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_name: Option<u32>,
+    /// True for a rerun by name that rested on an unproven parser.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unproven: bool,
 }
 
 /// File name under `verification/<stage>/`.
@@ -195,6 +198,7 @@ fn acceptance_runs(
                 origin: outcome.origin,
                 held_pass: fact.is_some_and(|fact| fact.held_pass),
                 by_name: fact.and_then(|fact| fact.by_name),
+                unproven: fact.is_some_and(|fact| fact.by_name.is_some() && fact.unproven),
             };
             Some((index, run))
         })

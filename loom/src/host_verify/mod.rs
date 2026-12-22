@@ -30,6 +30,7 @@ mod child_contracts;
 pub(crate) mod child_policy;
 mod child_progress;
 mod child_results;
+mod child_test;
 mod child_watchdog;
 pub mod digest;
 pub mod excerpt;
@@ -45,10 +46,12 @@ mod run_fingerprint;
 pub mod runner;
 mod runner_records;
 mod signals;
+pub mod slot_wait;
 mod spawn;
 pub mod store;
 mod store_fs;
 pub mod submit;
+pub mod test_jobs;
 pub(crate) mod verdict_complete;
 mod verdict_reuse;
 pub mod wait;
@@ -69,6 +72,8 @@ mod rerun_rules_tests;
 mod results_contract_tests;
 #[cfg(test)]
 mod runner_orphan_contract_tests;
+#[cfg(test)]
+mod skeleton_contract_tests;
 #[cfg(test)]
 mod tests_apply;
 #[cfg(test)]
@@ -132,6 +137,8 @@ mod tests_submit_contracts;
 #[cfg(test)]
 mod tests_submit_pending;
 #[cfg(test)]
+mod tests_test_routing;
+#[cfg(test)]
 mod tests_wait;
 #[cfg(test)]
 mod tests_wait_criteria;
@@ -155,7 +162,7 @@ pub(crate) const BUDGET_POLICY_ENV: &str = "LOOM_VERIFY_BUDGET_POLICY";
 /// What a job runs: the stage's gate (`loom check`), the completion run
 /// whose pass lets the daemon complete the stage, the contract run that
 /// freezes a stage's contracts, or the completion the daemon runs for a
-/// stage a verdict left held.
+/// stage a verdict left held, or a confined test command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobKind {
@@ -163,17 +170,19 @@ pub enum JobKind {
     Complete,
     Freeze,
     VerdictComplete,
+    /// The confined command of `loom test`.
+    Test,
 }
 
 impl JobKind {
-    /// The kind as it is serialized: `check`, `complete`, `verdict_complete`
-    /// or `freeze`.
+    /// The serialized kind name, including `test` for a confined test command.
     pub fn name(self) -> &'static str {
         match self {
             Self::Check => "check",
             Self::Complete => "complete",
             Self::VerdictComplete => "verdict_complete",
             Self::Freeze => "freeze",
+            Self::Test => "test",
         }
     }
 }

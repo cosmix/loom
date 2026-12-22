@@ -18,6 +18,7 @@ fn sleeping_stage(timeout_secs: Option<u64>) -> Stage {
         exit_code: None,
         timeout_secs,
         description: None,
+        exclusive: false,
     }));
     stage
 }

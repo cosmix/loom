@@ -208,6 +208,7 @@ fn a_planted_gate_record_is_clamped_trimmed_and_keeps_only_acceptance_labels() {
         reruns_by_name: 0,
         tests_by_name: 0,
         reruns_whole: 0,
+        reruns_unproven: None,
         // Five entries: a label the build never writes comes first and would take a slot.
         slowest: vec![
             slowest("evil\u{1b}[2J\u{202e}label", 99),

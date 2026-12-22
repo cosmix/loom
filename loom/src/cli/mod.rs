@@ -16,6 +16,7 @@ mod types_memory;
 mod types_ops;
 pub mod types_pressure;
 mod types_stage;
+mod types_stats;
 
 pub use dispatch::dispatch;
 pub use types::Cli;

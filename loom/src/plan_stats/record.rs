@@ -158,6 +158,9 @@ pub struct GateStats {
     /// Criteria executed whole in a continued run; also counts criteria with no earlier result because the history line cannot tell the two apart.
     #[serde(default)]
     pub reruns_whole: u32,
+    /// Reruns by name that rested on an unproven parser; `None` in a record written before the counter existed, which is "not recorded" and never zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reruns_unproven: Option<u32>,
     /// The acceptance criteria with the most total time, descending.
     pub slowest: Vec<GateCriterion>,
     /// Reads the retired `criteria_kept` key of a record written before run classes and is never written (operator decision, 2026-12-20).

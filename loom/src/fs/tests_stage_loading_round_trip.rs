@@ -42,6 +42,7 @@ fn sample_acceptance_criteria() -> Vec<AcceptanceCriterion> {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("build check".to_string()),
+            exclusive: false,
         }),
     ]
 }
@@ -57,6 +58,7 @@ fn sample_truth_check(phase: &str) -> TruthCheck {
         exit_code: Some(0),
         timeout_secs: None,
         description: Some(format!("{phase}-check")),
+        exclusive: false,
     }
 }
 

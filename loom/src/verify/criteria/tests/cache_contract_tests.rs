@@ -22,6 +22,7 @@ fn extended(command: &str, contains: &[&str]) -> AcceptanceCriterion {
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     })
 }
 

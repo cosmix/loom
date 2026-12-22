@@ -314,14 +314,16 @@ fn to_toml_string_renders_every_key_resolved() {
     let config = parse_document("[context]\nceiling_tokens = 55555\n").unwrap();
     let rendered = config.to_toml_string();
 
-    // Section order: context, models, plan, pressure, update.
+    // Section order: ceilings, context, docs, models, plan, pressure, update.
+    let ceilings_at = rendered.find("[ceilings]").unwrap();
     let context_at = rendered.find("[context]").unwrap();
     let models_at = rendered.find("[models]").unwrap();
     let plan_at = rendered.find("[plan]").unwrap();
     let pressure_at = rendered.find("[pressure]").unwrap();
     let update_at = rendered.find("[update]").unwrap();
     assert!(
-        context_at < models_at
+        ceilings_at < context_at
+            && context_at < models_at
             && models_at < plan_at
             && plan_at < pressure_at
             && pressure_at < update_at,
@@ -400,6 +402,7 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.integration_verify_model", "opus"),
     ("models.integration_verify_effort", "high"),
     ("docs.root", "doc"),
+    ("ceilings.check_commands", "4"),
 ];
 
 fn assert_default_value(key: &keys::KeySpec, value: &str) {

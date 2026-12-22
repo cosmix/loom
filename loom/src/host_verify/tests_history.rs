@@ -263,6 +263,7 @@ fn a_criterion_takes_its_facts_by_label() {
             label: "acceptance-1".to_string(),
             held_pass: true,
             by_name: Some(3),
+            unproven: false,
         }],
     };
     save_run_facts(&work, STAGE, &check.id, &facts).unwrap();
@@ -298,4 +299,51 @@ fn a_job_with_a_recorded_from_file_is_recorded_as_answered() {
     let runs = read(&work, STAGE).unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].class, RunClass::Answered);
+}
+
+fn fact(label: &str, by_name: Option<u32>, unproven: bool) -> CriterionFact {
+    CriterionFact {
+        label: label.to_string(),
+        held_pass: false,
+        by_name,
+        unproven,
+    }
+}
+
+#[test]
+fn the_history_line_takes_the_mark_from_the_run_facts() {
+    let (_dir, work) = state_root();
+    let check = job(JobKind::Check, JobState::Passed);
+    let mut short = outcome("acceptance-0", 10);
+    short.summary = "rspec".to_string();
+    let mut quoted = outcome("acceptance-1", 10);
+    quoted.summary = format!("cargo test\n{}", crate::testrun::UNPROVEN_RERUN_MARK);
+    save(
+        &work,
+        &check,
+        vec![short, quoted, outcome("acceptance-2", 10)],
+    );
+    let facts = RunFacts {
+        class: RunClass::Continued,
+        criteria: vec![
+            fact("acceptance-0", Some(1), true),
+            fact("acceptance-1", Some(1), false),
+            fact("acceptance-2", None, true),
+        ],
+    };
+    save_run_facts(&work, STAGE, &check.id, &facts).unwrap();
+    record_ended(&work, &check).unwrap();
+
+    let plain = job(JobKind::Check, JobState::Passed);
+    save(&work, &plain, vec![outcome("acceptance-0", 10)]);
+    record_ended(&work, &plain).unwrap();
+
+    let runs = read(&work, STAGE).unwrap();
+    assert_eq!(runs.len(), 2);
+    let marks: Vec<bool> = runs[0].criteria.iter().map(|c| c.unproven).collect();
+    assert_eq!(marks, [true, false, false]);
+    let text = history_text(&work);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(!lines[1].contains("\"unproven\""), "{}", lines[1]);
 }

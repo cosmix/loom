@@ -25,6 +25,8 @@ mod web_tools;
 mod tests;
 
 #[cfg(test)]
+mod exclusive_contract_tests;
+#[cfg(test)]
 mod phases_contract_tests;
 
 // The frozen contract builds its stage by assigning `status` to `Stage::default()`.
