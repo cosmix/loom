@@ -20,7 +20,7 @@ use tempfile::TempDir;
 
 use crate::fs::safe_read::open_regular_no_follow;
 use crate::git::tool_artifacts::is_tool_artifact;
-use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
+use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit, TEST_REQUEST_DIR};
 
 /// Global options for every git call here: no index refresh written back,
 /// and no fsmonitor command taken from a config the stage can edit.
@@ -96,9 +96,11 @@ pub(crate) fn untracked_names(git: &WorktreeGit, pathspecs: &[&str]) -> Result<B
 /// Every worktree-relative path changed since `base`: committed on the
 /// branch, changed in the index or working tree, or untracked and not
 /// ignored. Untracked sandbox artifacts ([`is_tool_artifact`]) and worktree
-/// scaffolding ([`is_worktree_scaffold_path`]) are left out. `filter` is a
-/// `--diff-filter` value limiting the tracked changes (untracked files are
-/// listed either way); `None` lists every kind.
+/// scaffolding ([`is_worktree_scaffold_path`]) are left out, the latter even
+/// when tracked, except under [`TEST_REQUEST_DIR`]: loom commits nothing
+/// there, so a staged or committed path is content the merge would carry.
+/// `filter` is a `--diff-filter` value limiting the tracked changes (untracked
+/// files are listed either way); `None` lists every kind.
 pub(crate) fn changes_since(
     git: &WorktreeGit,
     base: &str,
@@ -113,13 +115,18 @@ pub(crate) fn changes_since(
         pathspecs: &[],
     };
     let mut paths = changed_names(git, &query)?;
+    paths.retain(|path| in_test_request_dir(path) || !is_worktree_scaffold_path(path));
     paths.extend(
         untracked_names(git, &[])?
             .into_iter()
-            .filter(|path| !is_tool_artifact(worktree, path)),
+            .filter(|path| !is_tool_artifact(worktree, path) && !is_worktree_scaffold_path(path)),
     );
-    paths.retain(|path| !is_worktree_scaffold_path(path));
     Ok(paths)
+}
+
+/// Whether `path` is [`TEST_REQUEST_DIR`] or lies below it.
+fn in_test_request_dir(path: &str) -> bool {
+    Path::new(path).starts_with(TEST_REQUEST_DIR)
 }
 
 /// A copy of `git`'s index in a private directory, for a command that

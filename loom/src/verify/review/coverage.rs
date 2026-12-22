@@ -1,4 +1,6 @@
-//! Per-file coverage from the last usable round that reviewed each path.
+//! Per-file coverage from the last well-formed round that reviewed each path.
+//! A round with an empty base, or whose files do not hash to its fingerprint,
+//! covers nothing, and no older round covers a file in its place.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -36,9 +38,11 @@ impl Exempt {
         current: &ChangeFingerprint,
     ) -> Exempt {
         let frozen = frozen_digests(stage, work_dir).unwrap_or_default();
-        let usable = usable_rounds(rounds);
-        let mut bases: BTreeMap<&str, Vec<String>> = usable
+        let reviewed = well_formed_rounds(rounds);
+        let mut bases: BTreeMap<&str, Vec<String>> = reviewed
             .iter()
+            .filter(|reviewed| reviewed.usable)
+            .map(|reviewed| reviewed.round)
             .filter(|round| base_move::moved(round, current))
             .map(|round| (round.base.as_str(), Vec::new()))
             .collect();
@@ -49,8 +53,9 @@ impl Exempt {
             };
         }
 
-        for (path, round, _) in dropped_changes(&usable, current) {
-            if let Some(paths) = bases.get_mut(round.base.as_str()) {
+        for DroppedChange { path, seen } in dropped_changes(&reviewed, current) {
+            let paths = seen.and_then(|(round, _)| bases.get_mut(round.base.as_str()));
+            if let Some(paths) = paths {
                 paths.push(path.clone());
             }
         }
@@ -98,7 +103,7 @@ pub fn file_coverage(
     current: &ChangeFingerprint,
     exempt: &Exempt,
 ) -> Vec<FileCoverage> {
-    let usable = usable_rounds(rounds);
+    let reviewed = well_formed_rounds(rounds);
     let freeze_applies = latest_full(rounds).is_some_and(|round| round.base == current.base);
     let mut files: Vec<_> = current
         .files
@@ -111,7 +116,10 @@ pub fn file_coverage(
             {
                 Coverage::Frozen
             } else {
-                changed_coverage(path, digest, deciding_round(&usable, path), current, exempt)
+                let round = deciding_round(&reviewed, path)
+                    .filter(|decider| decider.usable)
+                    .map(|decider| decider.round);
+                changed_coverage(path, digest, round, current, exempt)
             };
             FileCoverage {
                 path: path.clone(),
@@ -119,12 +127,14 @@ pub fn file_coverage(
             }
         })
         .collect();
-    for (path, round, seen) in dropped_changes(&usable, current) {
-        let carried = round.base != current.base
-            && moved_evidence(exempt, &round.base).is_some_and(|evidence| {
-                evidence.between.contains(path)
-                    && evidence.held.get(path).and_then(Option::as_ref) == Some(seen)
-            });
+    for DroppedChange { path, seen } in dropped_changes(&reviewed, current) {
+        let carried = seen.is_some_and(|(round, digest)| {
+            round.base != current.base
+                && moved_evidence(exempt, &round.base).is_some_and(|evidence| {
+                    evidence.between.contains(path)
+                        && evidence.held.get(path).and_then(Option::as_ref) == Some(digest)
+                })
+        });
         if !carried {
             files.push(FileCoverage {
                 path: path.clone(),
@@ -161,37 +171,67 @@ pub fn latest_full(rounds: &[ReviewRound]) -> Option<&ReviewRound> {
         .rfind(|round| round.is_full() && consistent(round))
 }
 
-fn usable_rounds(rounds: &[ReviewRound]) -> Vec<&ReviewRound> {
+/// A well-formed round and whether it is [`consistent`]. An unusable round
+/// still decides for the paths it reviewed, and covers none of them.
+struct Reviewed<'a> {
+    round: &'a ReviewRound,
+    usable: bool,
+}
+
+fn well_formed_rounds(rounds: &[ReviewRound]) -> Vec<Reviewed<'_>> {
     rounds
         .iter()
-        .filter(|round| round.is_well_formed() && consistent(round))
+        .filter(|round| round.is_well_formed())
+        .map(|round| Reviewed {
+            round,
+            usable: consistent(round),
+        })
         .collect()
 }
 
-fn deciding_round<'a>(usable: &[&'a ReviewRound], path: &str) -> Option<&'a ReviewRound> {
+/// The last well-formed round that reviewed `path`, usable or not.
+fn deciding_round<'r, 'a>(reviewed: &'r [Reviewed<'a>], path: &str) -> Option<&'r Reviewed<'a>> {
     // An unscoped round also reviews paths it saw unchanged.
-    usable.iter().copied().rfind(|round| {
-        round
+    reviewed.iter().rfind(|reviewed| {
+        reviewed
+            .round
             .scope
             .as_ref()
             .is_none_or(|scope| scope.iter().any(|file| file == path))
     })
 }
 
+/// A path some round recorded as changed and the stage no longer changes.
+struct DroppedChange<'a> {
+    path: &'a String,
+    /// The deciding round and the digest it recorded, `None` when that round
+    /// is unusable: what it says about the path proves nothing.
+    seen: Option<(&'a ReviewRound, &'a String)>,
+}
+
+/// Every dropped change but those the deciding round, being usable, saw
+/// without a change already.
 fn dropped_changes<'a>(
-    usable: &'a [&'a ReviewRound],
-    current: &'a ChangeFingerprint,
-) -> impl Iterator<Item = (&'a String, &'a ReviewRound, &'a String)> + 'a {
-    let paths: BTreeSet<_> = usable
+    reviewed: &[Reviewed<'a>],
+    current: &ChangeFingerprint,
+) -> Vec<DroppedChange<'a>> {
+    let paths: BTreeSet<&'a String> = reviewed
         .iter()
-        .flat_map(|round| round.files.keys())
+        .flat_map(|reviewed| reviewed.round.files.keys())
         .filter(|path| !current.files.contains_key(*path) && !is_prose(path))
         .collect();
-    paths.into_iter().filter_map(move |path| {
-        let round = deciding_round(usable, path)?;
-        let seen = round.files.get(path)?;
-        Some((path, round, seen))
-    })
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let decider = deciding_round(reviewed, path)?;
+            let seen = if decider.usable {
+                Some((decider.round, decider.round.files.get(path)?))
+            } else {
+                None
+            };
+            Some(DroppedChange { path, seen })
+        })
+        .collect()
 }
 
 fn moved_evidence<'a>(exempt: &'a Exempt, base: &str) -> Option<&'a MovedBase> {

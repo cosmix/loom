@@ -214,3 +214,62 @@ fn private_index_keeps_the_index_modification_time() {
 
     assert_eq!(listed, set(&["a.txt"]));
 }
+
+/// A request file loom writes is no change while untracked. Once staged or
+/// committed it is content the merge would carry, whatever its name.
+#[test]
+fn a_tracked_path_under_the_test_request_dir_is_a_change() {
+    let dir = repo();
+    let root = dir.path();
+    let git_repo = WorktreeGit::discovered(root);
+    let base = merge_base(&git_repo, "HEAD", "main").unwrap();
+    let listed = || changes_since(&git_repo, &base, None).unwrap();
+    let request = format!(".loom-test/{}.request.json", "0".repeat(32));
+    std::fs::create_dir(root.join(".loom-test")).unwrap();
+    std::fs::write(root.join(&request), "{}\n").unwrap();
+    std::fs::write(root.join(".loom-test/.payload.sh.tmp"), "echo\n").unwrap();
+    assert_eq!(listed(), set(&[]));
+
+    git(root, &["add", "-f", ".loom-test/.payload.sh.tmp"]);
+    assert_eq!(listed(), set(&[".loom-test/.payload.sh.tmp"]));
+    git(root, &["commit", "-q", "-m", "payload"]);
+    assert_eq!(listed(), set(&[".loom-test/.payload.sh.tmp"]));
+}
+
+/// `.loom-test` tracked as a file is a change too.
+#[test]
+fn a_file_tracked_as_the_test_request_dir_is_a_change() {
+    let dir = repo();
+    let root = dir.path();
+    let git_repo = WorktreeGit::discovered(root);
+    let base = merge_base(&git_repo, "HEAD", "main").unwrap();
+    std::fs::write(root.join(".loom-test"), "x\n").unwrap();
+    git(root, &["add", "-f", ".loom-test"]);
+
+    assert_eq!(
+        changes_since(&git_repo, &base, None).unwrap(),
+        set(&[".loom-test"])
+    );
+}
+
+/// The review gate sees a committed request name and not an untracked one.
+#[test]
+fn the_review_fingerprint_covers_a_committed_request_name() {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["switch", "-q", "-c", "stage"]);
+    let git_repo = WorktreeGit::discovered(root);
+    let print = || crate::verify::review::fingerprint::compute_local(&git_repo, "main").unwrap();
+    let before = print();
+    std::fs::create_dir(root.join(".loom-test")).unwrap();
+    std::fs::write(root.join(".loom-test/.payload.sh.tmp"), "echo\n").unwrap();
+    assert_eq!(print(), before);
+
+    git(root, &["add", "-f", ".loom-test"]);
+    git(root, &["commit", "-q", "-m", "payload"]);
+
+    let after = print();
+    assert_ne!(after.value, before.value);
+    let due = crate::verify::review::coverage::due_files(&[], &after, &Default::default());
+    assert_eq!(due, [".loom-test/.payload.sh.tmp"]);
+}

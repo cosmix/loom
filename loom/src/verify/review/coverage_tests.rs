@@ -210,6 +210,64 @@ fn a_malformed_round_covers_nothing() {
     );
 }
 
+/// `round` as a well-formed round that covers nothing: once with an empty
+/// base, once with a fingerprint its files do not hash to.
+fn unusable(round: &ReviewRound) -> [ReviewRound; 2] {
+    let (mut no_base, mut forged) = (round.clone(), round.clone());
+    no_base.base = String::new();
+    forged.fingerprint = snapshot("base", &[("other.rs", "other")]).value;
+    for round in [&no_base, &forged] {
+        assert!(round.is_well_formed() && !consistent(round));
+    }
+    [no_base, forged]
+}
+
+/// The last well-formed round that reviewed a file decides. When it is
+/// unusable it covers nothing, and no older round covers the file for it.
+#[test]
+fn an_unusable_later_round_leaves_its_files_due() {
+    let first = snapshot("base", &[("a.rs", "v1"), ("b.rs", "v1")]);
+    let second = snapshot("base", &[("a.rs", "v2"), ("b.rs", "v1")]);
+    let exempt = Exempt::default();
+    for later in unusable(&review(2, &second, None)) {
+        let rounds = [review(1, &first, None), later, review(3, &first, None)];
+        assert_eq!(due_files(&rounds[..2], &first, &exempt), ["a.rs", "b.rs"]);
+        assert!(due_files(&rounds, &first, &exempt).is_empty());
+    }
+    for later in unusable(&review(2, &second, Some(&["a.rs"]))) {
+        let rounds = [review(1, &first, None), later];
+        assert_eq!(
+            file_coverage(&rounds, &first, &exempt),
+            [
+                file("a.rs", Coverage::Due(DueReason::Unreviewed)),
+                file("b.rs", Coverage::Covered { round: 1 }),
+            ]
+        );
+    }
+}
+
+/// A change taken back out stays due when the last round that reviewed it is
+/// unusable, until a usable unscoped round sees the change without it.
+#[test]
+fn an_unusable_round_does_not_clear_a_dropped_change() {
+    let before = snapshot("base", &[("a.rs", "v1")]);
+    let current = snapshot("base", &[]);
+    let exempt = Exempt::default();
+    let first = review(1, &before, None);
+    for (earlier, seen) in [(vec![first], &current), (vec![], &before)] {
+        for later in unusable(&review(2, seen, None)) {
+            let mut rounds = earlier.clone();
+            rounds.push(later);
+            assert_eq!(
+                file_coverage(&rounds, &current, &exempt),
+                [file("a.rs", Coverage::Due(DueReason::NoLongerChanged))]
+            );
+            rounds.push(review(3, &current, None));
+            assert!(due_files(&rounds, &current, &exempt).is_empty());
+        }
+    }
+}
+
 #[test]
 fn an_intact_frozen_file_is_exempt_only_on_the_latest_full_rounds_base() {
     let current = snapshot("base", &[("contract.rs", "replacement")]);
