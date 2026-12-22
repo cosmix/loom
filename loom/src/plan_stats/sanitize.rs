@@ -145,6 +145,8 @@ fn sanitize_stage(stage: &mut StageStats) {
 /// what a build writes.
 fn sanitize_gates(gates: &mut GateStats) {
     gates.wall_secs = clamp_secs(gates.wall_secs);
+    gates.wait_secs = clamp_secs(gates.wait_secs);
+    gates.held_pass_secs = clamp_secs(gates.held_pass_secs);
     gates
         .slowest
         .retain(|criterion| acceptance_index(&criterion.label).is_some());

@@ -218,13 +218,13 @@ fn maximal_plan() -> ExportPlan {
             stage_type,
             status,
             execution_secs: 21,
-            phase_secs: PhaseSecs {
+            phase_secs: Some(PhaseSecs {
                 contract: 5,
                 executing: 20,
                 adjudication: 5,
                 retry: 1,
                 waiting: 5,
-            },
+            }),
             review_rounds: Some(1),
             gates: (index == 0).then(recorded_gates),
         })

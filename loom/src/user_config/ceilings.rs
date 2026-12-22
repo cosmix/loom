@@ -72,7 +72,6 @@ fn project_check_commands(work_dir: &Path) -> Option<u32> {
 /// (`.loom/work`): the project file's integer when in `1..=MAX_CHECK_COMMANDS`,
 /// else the user config's value, else [`DEFAULT_CHECK_COMMANDS`]. Never fails,
 /// reads both files on every call, and returns at least 1.
-#[allow(dead_code)] // read by the slot taker of stage check-concurrency, which removes this allow
 pub(crate) fn check_commands_in_force(work_dir: &Path) -> usize {
     let value = project_check_commands(work_dir)
         .unwrap_or_else(|| UserConfig::load().ceiling_check_commands());

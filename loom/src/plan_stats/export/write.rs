@@ -15,6 +15,18 @@ pub(super) fn write_export(out: &Path, export: &StatsExport) -> Result<()> {
     let name = out
         .file_name()
         .with_context(|| format!("{} has no file name", out.display()))?;
+    // `Path` drops a trailing separator or `/.`, which would write a file the user named
+    // as a directory.
+    if !out
+        .as_os_str()
+        .as_encoded_bytes()
+        .ends_with(name.as_encoded_bytes())
+    {
+        bail!(
+            "{} ends in a path separator; --out must name a file",
+            out.display()
+        );
+    }
     let parent = out
         .parent()
         .filter(|path| !path.as_os_str().is_empty())

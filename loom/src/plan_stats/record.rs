@@ -50,7 +50,9 @@ pub struct PlanStatsRecord {
     /// Language kinds detected in the project at plan finish, sorted, no
     /// duplicates; an empty list when none was detected; `None` when the record
     /// predates the field, the project root is unknown, or the project scan hit
-    /// a limit before detecting any.
+    /// a limit before detecting any. Detection stops at the project profile's
+    /// entry and depth limits (`ProjectProfile::truncated`), so a list may miss
+    /// a language found only past them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub languages: Option<Vec<String>>,
     /// Agents working over the run; absent when the run left no token

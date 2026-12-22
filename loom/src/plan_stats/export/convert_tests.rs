@@ -453,3 +453,19 @@ fn a_plan_serialises_only_closed_strings() {
     assert_eq!(assert_strings_are_other(&value), 5);
     assert!(!value.to_string().contains(MARK));
 }
+
+#[test]
+fn a_stage_without_phase_spans_has_no_phase_secs_key() {
+    let value = serde_json::to_value(plan(&record())).unwrap();
+    let stage = value["stages"][0].as_object().unwrap();
+    assert!(!stage.contains_key("phase_secs"), "{stage:?}");
+
+    let mut spanned = record();
+    spanned.stages[0].phases = vec![PhaseSpan {
+        phase: Phase::Executing,
+        started_at: DateTime::UNIX_EPOCH,
+        ended_at: None,
+    }];
+    let value = serde_json::to_value(plan(&spanned)).unwrap();
+    assert_eq!(value["stages"][0]["phase_secs"]["executing"], 0);
+}

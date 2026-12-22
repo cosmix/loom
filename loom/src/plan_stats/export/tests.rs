@@ -576,3 +576,14 @@ fn the_summary_reports_counts_and_that_nothing_is_sent() {
     archive.skipped = 0;
     assert_eq!(summary_lines(&archive, out).len(), 3);
 }
+
+#[test]
+fn write_refuses_a_path_that_ends_in_a_separator() {
+    let home = TempDir::new().unwrap();
+    for suffix in ["export.json/", "export.json/."] {
+        let out = home.path().join(suffix);
+        let error = export_from(home.path(), &out, exporter()).unwrap_err();
+        assert!(error.to_string().contains("path separator"), "{error}");
+    }
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+}

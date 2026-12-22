@@ -171,7 +171,7 @@ fn stage(stage: &StageStats) -> ExportStage {
         stage_type: stage_type(&stage.stage_type),
         status: stage_status(&stage.status),
         execution_secs: secs(stage.execution_secs),
-        phase_secs: phase_secs(&stage.phases),
+        phase_secs: (!stage.phases.is_empty()).then(|| phase_secs(&stage.phases)),
         review_rounds: stage.review_rounds.map(u64::from),
         gates: stage.gates.as_ref().map(gates),
     }

@@ -17,7 +17,7 @@ use crate::fs::work_dir::load_config;
 use crate::host_verify::history::GateRun;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan_stats::gates::gate_stats;
-use crate::planning::runtime::project_name;
+use crate::plan_stats::waits::project_of_workspace;
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
 use crate::tokens::BUCKET_SECS;
 
@@ -66,7 +66,7 @@ pub fn build(work_dir: &Path) -> Result<PlanStatsRecord> {
     let rounds = review_round_counts(work_dir, &ids);
     let mut record = assemble(&run, plan_name, stages, &tokens, &histories)?;
     apply_review_rounds(&mut record, &rounds);
-    record.project = project_of(work_dir);
+    record.project = project_of_workspace(work_dir);
     record.languages = project_root(work_dir).and_then(|root| project_languages(&root));
     // Flattened like every other string, and refitted: the added fields add bytes.
     sanitize(&mut record);
@@ -85,13 +85,6 @@ fn project_root(work_dir: &Path) -> Option<PathBuf> {
         root
     };
     Some(root.to_path_buf())
-}
-
-/// The name of the repository `work_dir` (`<repo>/.loom/work`) belongs to, `None`
-/// when it cannot be resolved.
-fn project_of(work_dir: &Path) -> Option<String> {
-    let root = project_root(work_dir)?;
-    project_name(&root).ok().filter(|name| !name.is_empty())
 }
 
 /// Language kinds detected in `root`, sorted with duplicates removed. `None` when
