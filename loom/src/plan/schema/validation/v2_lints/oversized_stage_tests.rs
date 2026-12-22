@@ -1,4 +1,5 @@
 use super::{check, LintContext, LintFinding};
+use crate::plan::schema::tests::fixture_unit;
 use crate::plan::schema::{ContractSpec, LoomConfig, LoomMetadata, StageDefinition, StageType};
 
 fn contract(i: usize) -> ContractSpec {
@@ -19,6 +20,11 @@ fn stage(id: &str, stage_type: StageType, contracts: usize) -> StageDefinition {
         name: id.to_string(),
         working_dir: ".".to_string(),
         stage_type: Some(stage_type),
+        units: if stage_type == StageType::Standard {
+            vec![fixture_unit(id)]
+        } else {
+            Vec::new()
+        },
         contracts: (0..contracts).map(contract).collect(),
         ..Default::default()
     }

@@ -10,6 +10,7 @@ const BUCKETS = [
   ["knowledge", "Knowledge"],
   ["sandbox", "Sandbox"],
   ["baseline", "Baseline"],
+  ["consumers", "Consumers"],
 ] as const;
 
 /** The 1-based lines of every error that names one, for the gutter. */

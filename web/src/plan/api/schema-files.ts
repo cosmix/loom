@@ -109,6 +109,7 @@ export const validationWarningsSchema = z.strictObject({
   knowledge: z.array(z.string()),
   sandbox: z.array(z.string()),
   baseline: z.array(z.string()),
+  consumers: z.array(z.string()),
 });
 export const validationViewSchema = z.strictObject({
   valid: z.boolean(),

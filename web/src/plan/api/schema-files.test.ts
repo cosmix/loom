@@ -20,6 +20,7 @@ import {
   saveResultSchema,
   searchResultsSchema,
   validationChangedSchema,
+  validationWarningsSchema,
 } from "./schema-files";
 
 describe("file wire schemas", () => {
@@ -40,6 +41,13 @@ describe("file wire schemas", () => {
   it.each(fixtures)("parses %s and rejects extra fields", (_name, schema, fixture) => {
     expect(schema.safeParse(fixture).success).toBe(true);
     expect(schema.safeParse({ ...fixture, extra: true }).success).toBe(false);
+  });
+
+  it("requires a consumers warning bucket", () => {
+    const warnings = { structural: [], knowledge: [], sandbox: [], baseline: [] };
+    const complete = { ...warnings, consumers: [] };
+    expect(validationWarningsSchema.parse(complete)).toEqual(complete);
+    expect(validationWarningsSchema.safeParse(warnings).success).toBe(false);
   });
 
   it("accepts flattened change messages and rejects extra nested fields", () => {

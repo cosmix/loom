@@ -38,7 +38,6 @@ function tests/e2e/parallel.rs test_parallel_group_isolation 52
 function tests/e2e/parallel.rs test_parallel_stages_triggered_together 54
 function tests/e2e/sequential.rs test_dependency_chain_respected 80
 function tests/language_packs_contracts.rs wave_pack_dialects_extract_declarations 56
-function tests/plan_environment_contracts.rs plan 64
 function tests/e2e/tmux_backend.rs tmux_liveness_ignores_running_server_when_pid_is_dead 107
 function tests/e2e/tmux_backend.rs tmux_spawn_lifecycle_reaches_a_live_pid_and_teardown_clears_it 100
 function tests/integration/dependency_multi.rs test_diamond_pattern_all_merged 62

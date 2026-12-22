@@ -2,12 +2,14 @@ use super::*;
 use chrono::Duration as ChronoDuration;
 use tempfile::TempDir;
 
-const ALL_OPS: [BusyOp; 5] = [
+const ALL_OPS: [BusyOp; 7] = [
     BusyOp::BriefGeneration,
     BusyOp::MergeVerification,
     BusyOp::Provisioning,
     BusyOp::CodexLaneProbe,
     BusyOp::AgyLaneProbe,
+    BusyOp::Regeneration,
+    BusyOp::UnitClaims,
 ];
 
 fn busy_for(op: BusyOp, elapsed: i64, now: DateTime<Utc>) -> Busy {
@@ -39,7 +41,7 @@ fn op_names_round_trip() {
 #[test]
 fn ceilings_and_wording_match_the_contract() {
     let ceilings = ALL_OPS.map(BusyOp::ceiling_secs);
-    assert_eq!(ceilings, [300, 1_200, 600, 120, 120]);
+    assert_eq!(ceilings, [300, 1_200, 600, 120, 120, 1_200, 120]);
     assert_eq!(GLOBAL_BUSY_CEILING_SECS, 1_800);
     assert_eq!(
         BusyOp::BriefGeneration.describe("s"),
@@ -55,6 +57,40 @@ fn ceilings_and_wording_match_the_contract() {
         "probing the Codex lane"
     );
     assert_eq!(BusyOp::AgyLaneProbe.describe("s"), "probing the agy lane");
+    assert_eq!(
+        BusyOp::Regeneration.describe("s"),
+        "regenerating files for the merge of s"
+    );
+    assert_eq!(
+        BusyOp::UnitClaims.describe("s"),
+        "checking the unit claims of s"
+    );
+}
+
+#[test]
+fn the_new_operations_have_their_wire_names_and_wording() {
+    assert_eq!(BusyOp::parse("regeneration"), Some(BusyOp::Regeneration));
+    assert_eq!(BusyOp::parse("unit-claims"), Some(BusyOp::UnitClaims));
+    assert_eq!(BusyOp::parse("unit_claims"), None);
+    assert_eq!(BusyOp::parse("Regeneration"), None);
+    assert_eq!(BusyOp::Regeneration.as_str(), "regeneration");
+    assert_eq!(BusyOp::UnitClaims.as_str(), "unit-claims");
+    assert_eq!(
+        BusyOp::parse(BusyOp::Regeneration.as_str()),
+        Some(BusyOp::Regeneration)
+    );
+    assert_eq!(
+        BusyOp::parse(BusyOp::UnitClaims.as_str()),
+        Some(BusyOp::UnitClaims)
+    );
+    assert_eq!(
+        BusyOp::Regeneration.describe("s"),
+        "regenerating files for the merge of s"
+    );
+    assert_eq!(
+        BusyOp::UnitClaims.describe("s"),
+        "checking the unit claims of s"
+    );
 }
 
 #[test]

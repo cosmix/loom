@@ -95,7 +95,7 @@ pub fn validate_structural_preflight(
     let docs = lint_docs_root(repo_root, &mut warnings);
 
     for stage in stages {
-        preflight_stage::push_stage_warnings(stage, &docs, &mut warnings);
+        preflight_stage::push_stage_warnings_in_plan(stage, stages, &docs, &mut warnings);
     }
 
     // Cross-stage wiring coverage: warn when artifact coverage is absent across the DAG.

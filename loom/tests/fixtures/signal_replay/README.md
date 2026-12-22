@@ -1,6 +1,6 @@
 # signal_replay fixture
 
-Frozen input of `tests/signal_replay.rs`. Never edit after the first commit.
+Frozen input of `tests/signal_replay.rs`. It changes only to add keys the plan schema requires of every plan.
 
 | File | Source | Captured |
 | --- | --- | --- |

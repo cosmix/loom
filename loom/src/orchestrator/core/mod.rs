@@ -10,6 +10,7 @@
 use std::io::{self, Write};
 
 mod coherence;
+mod companion;
 mod completion_handler;
 mod contract_budget;
 mod crash_classification;
@@ -17,7 +18,7 @@ mod crash_handler;
 mod event_handler;
 mod heartbeat_apply;
 mod host_jobs;
-mod inbox_drain;
+pub(crate) mod inbox_drain;
 mod judge_close;
 mod launch_completion;
 mod lifecycle_snapshot;
@@ -55,6 +56,7 @@ mod stage_telemetry;
 pub mod state_identity;
 mod target_hold;
 mod tick_state;
+pub(crate) mod unit_claims_check;
 mod verdict_apply;
 mod verdict_completion;
 

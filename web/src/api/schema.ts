@@ -205,6 +205,8 @@ export const stageSummarySchema = z
     contract_testing: contractTestingSchema.nullish(),
     // The daemon verifying a stage whose disputes are all ruled; same shape as a freeze job.
     verdict_completing: contractTestingSchema.nullish(),
+    // true while the stage's contract writer runs beside its stage session
+    contract_writer: z.boolean().optional(),
     // Newest first by `ended_at`. The daemon always sends it; a fixture without it reads as empty.
     history: z.array(stageIssueSchema).default([]),
   })

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
+use super::fixture_unit;
 use crate::git::run_git_checked;
 use crate::plan::schema::validation::v2_fields::split_lint_findings;
 use crate::plan::schema::validation::v2_lints::{run, LintContext, LintFinding};
@@ -33,6 +34,11 @@ fn stage(
         name: "stage".to_string(),
         working_dir: ".".to_string(),
         stage_type: Some(stage_type),
+        units: if stage_type == StageType::Standard {
+            vec![fixture_unit("stage")]
+        } else {
+            Vec::new()
+        },
         acceptance: acceptance
             .iter()
             .map(|command| AcceptanceCriterion::Simple(command.to_string()))

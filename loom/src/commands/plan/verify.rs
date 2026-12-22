@@ -19,6 +19,8 @@ mod shape_print;
 mod shape_print_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod warnings_tests;
 
 fn should_fail(errors: usize, warnings: usize, strict: bool) -> bool {
     errors > 0 || (strict && warnings > 0)

@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::fs::session_files::{load_session_exact, mark_session_terminal_reason};
 use crate::fs::stage_store::{load_stage, update_stage};
+use crate::host_verify::results;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::orchestrator::adjudication::{
     close_open_disputes_except_locked, lock_stage_dispute_dir,
@@ -102,6 +103,10 @@ pub(super) fn reset_and_cancel(
             eprintln!("Warning: could not cancel the host job of stage '{stage_id}': {error:#}");
         }
     }
+    results::forget(work_dir, stage_id)
+        .context("cannot drop the recorded gate results of the stage")?;
+    crate::unit_claims::forget(work_dir, stage_id)
+        .context("cannot drop the unit claims of the stage")?;
     Ok(())
 }
 

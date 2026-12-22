@@ -196,16 +196,16 @@ fn test_generate_settings_with_filesystem() {
     assert_eq!(deny[0], "Edit(.loom/work/**)");
 
     // allow_write paths come first, then the narrowly-scoped `.loom/work/...` state reads agents
-    // need (config.toml, signals/handoffs/disputes/memory/contracts/reviews/verification). The set
-    // is deliberately scoped to subdirs an agent touches — never bare `.loom/work/**`, which would
-    // also expose `admin.token` / `user.token` (S-1).
+    // need (config.toml, signals/handoffs/disputes/memory/contracts/reviews/verification/unit-claims).
+    // The set is deliberately scoped to subdirs an agent touches — never bare `.loom/work/**`,
+    // which would also expose `admin.token` / `user.token` (S-1).
     let allow = json["permissions"]["allow"].as_array().unwrap();
-    let dirs = "config.toml signals/** handoffs/** disputes/** memory/** contracts/** reviews/** verification/**";
+    let dirs = "config.toml signals/** handoffs/** disputes/** memory/** contracts/** reviews/** verification/** unit-claims/**";
     let reads: Vec<String> = dirs
         .split(' ')
         .map(|dir| format!("Read(.loom/work/{dir})"))
         .collect();
-    assert_eq!(allow.len(), 9);
+    assert_eq!(allow.len(), 10);
     assert_eq!(allow[0], "Edit(src/**)");
     assert_eq!(allow[1..], reads[..]);
 }
@@ -359,6 +359,30 @@ fn test_generate_settings_includes_work_dir_read_allows() {
     assert!(
         allow_strs.contains(&"Read(.loom/work/config.toml)"),
         "Should allow reading config, got: {:?}",
+        allow_strs
+    );
+}
+
+#[test]
+fn the_unit_claims_directory_is_readable_by_a_session() {
+    let config = MergedSandboxConfig {
+        enabled: true,
+        auto_allow: true,
+        allow_unsandboxed_escape: false,
+        excluded_commands: vec![],
+        filesystem: FilesystemConfig::default(),
+        network: NetworkConfig::default(),
+        linux: LinuxConfig::default(),
+        permission_mode: PermissionMode::Auto,
+        command_confinement: CommandConfinement::default(),
+    };
+
+    let json = generate_settings_json(&config);
+    let allow = json["permissions"]["allow"].as_array().unwrap();
+    let allow_strs: Vec<&str> = allow.iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(
+        allow_strs.contains(&"Read(.loom/work/unit-claims/**)"),
+        "Should allow reading unit-claims, got: {:?}",
         allow_strs
     );
 }
@@ -624,9 +648,9 @@ fn test_allow_write_trims_whitespace_and_drops_empty() {
     let allow = json["permissions"]["allow"].as_array().unwrap();
 
     // The padded entry is trimmed and emitted; the whitespace-only entry
-    // contributes nothing - allow.len() is 1 (allow_write) + 8 (.loom/work/ state
+    // contributes nothing - allow.len() is 1 (allow_write) + 9 (.loom/work/ state
     // permissions), same as a single ordinary entry would produce.
-    assert_eq!(allow.len(), 9, "got: {allow:?}");
+    assert_eq!(allow.len(), 10, "got: {allow:?}");
     assert_eq!(allow[0], "Edit(loom/src/**)");
 }
 

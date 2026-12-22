@@ -24,14 +24,18 @@
 mod apply;
 mod check;
 mod commit;
+mod commit_guard;
 mod complete;
 mod entry;
 mod freeze;
 mod merge_resolved;
 mod session_pass;
 mod sweep;
+pub(crate) mod unit_amend;
 mod worker_control;
 
+#[cfg(test)]
+mod commit_guard_tests;
 #[cfg(test)]
 mod commit_tests;
 #[cfg(test)]

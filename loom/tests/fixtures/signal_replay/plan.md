@@ -259,6 +259,11 @@ loom:
       subagent_timeout_secs: 900
       working_dir: "loom"
       dependencies: ["knowledge-bootstrap"]
+      units:
+        - id: token-core-work
+          owns: []
+          brief: doc/plans/briefs/fixture/token-core.md
+          lane: haiku
       description: |
         Build stage 2 of the plan (doc/plans/PLAN-token-flow.md, renamed doc/plans/IN_PROGRESS-PLAN-token-flow.md once loom run starts).
         Use parallel subagents and skills to maximize performance.
@@ -474,6 +479,11 @@ loom:
       subagent_timeout_secs: 900
       working_dir: "loom"
       dependencies: ["token-core"]
+      units:
+        - id: tui-tokens-work
+          owns: []
+          brief: doc/plans/briefs/fixture/tui-tokens.md
+          lane: haiku
       description: |
         Build stage 3 of the plan (doc/plans/IN_PROGRESS-PLAN-token-flow.md) to Mockup C of the approved mockup https://claude.ai/artifact/BFDRMiWwtsv653hqsMPvED. The current TUI layout, columns, keys and quota line are described in the briefs.
         Use parallel subagents and skills to maximize performance.
@@ -590,6 +600,11 @@ loom:
       subagent_timeout_secs: 900
       working_dir: "web"
       dependencies: ["token-core"]
+      units:
+        - id: web-tokens-work
+          owns: []
+          brief: doc/plans/briefs/fixture/web-tokens.md
+          lane: haiku
       description: |
         Build stage 4 of the plan (doc/plans/IN_PROGRESS-PLAN-token-flow.md) to the approved mockup https://claude.ai/artifact/BFDRMiWwtsv653hqsMPvED (A1, A2, B). Everything that exists today stays; only additions.
         Use parallel subagents and skills to maximize performance.

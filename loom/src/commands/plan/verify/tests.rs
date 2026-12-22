@@ -60,18 +60,6 @@ fn test_repo_root_walk_with_dotgit_as_file() {
 }
 
 #[test]
-fn baseline_warnings_count_toward_strict() {
-    let warnings = VerifyWarnings {
-        baseline: vec!["criterion passes on the untouched tree".to_string()],
-        ..VerifyWarnings::default()
-    };
-    assert_eq!(warnings.total(), 1);
-    assert!(should_fail(0, warnings.total(), true));
-    assert!(!should_fail(0, warnings.total(), false));
-    assert_eq!(warnings.sections()[3].0, "Baseline");
-}
-
-#[test]
 fn verifies_a_plan_with_no_repository_root() {
     let temp = TempDir::new().unwrap();
     let plan_path = temp.path().join("PLAN-no-repo.md");
@@ -210,8 +198,8 @@ fn proposed_text_input_errors_do_not_come_from_the_disk() {
 
 // ── `--json` bytes ─────────────────────────────────────────────────────────
 // Field order defines the bytes: plan {id, name, source}, valid, errors [{stage_id, message}],
-// warnings {structural, knowledge, sandbox, baseline}, notes, levels [[{id, name, stage_type,
-// dependencies}]]. Compared as strings, never through `serde_json::Value`.
+// warnings {structural, knowledge, sandbox, baseline, consumers}, notes, levels [[{id, name,
+// stage_type, dependencies}]]. Compared as strings, never through `serde_json::Value`.
 
 fn json(report: &VerifyReport) -> String {
     serde_json::to_string_pretty(report).unwrap()
@@ -266,7 +254,8 @@ fn json_bytes_of_a_valid_report() {
     "structural": [],
     "knowledge": [],
     "sandbox": [],
-    "baseline": []
+    "baseline": [],
+    "consumers": []
   },
   "notes": [
     "a skipped check"
@@ -324,7 +313,8 @@ const INVALID_REPORT_JSON: &str = r#"{
     ],
     "baseline": [
       "b"
-    ]
+    ],
+    "consumers": []
   },
   "notes": [],
   "levels": []
@@ -348,6 +338,7 @@ fn json_bytes_of_an_invalid_report() {
         knowledge: vec!["k".to_string()],
         sandbox: vec!["x".to_string()],
         baseline: vec!["b".to_string()],
+        consumers: Vec::new(),
     };
     assert_eq!(json(&report), INVALID_REPORT_JSON);
 }
@@ -372,7 +363,8 @@ fn stopped_json(source: &str, message: &str) -> String {
     "structural": [],
     "knowledge": [],
     "sandbox": [],
-    "baseline": []
+    "baseline": [],
+    "consumers": []
   }},
   "notes": [],
   "levels": []

@@ -53,3 +53,39 @@ pub fn detect_stage_type_from_id_name(id: &str, name: &str) -> StageType {
 
     StageType::Standard
 }
+
+/// Whether `own` is the plan's only standard stage, in a plan with no
+/// integration-verify stage. `all` holds the type of every stage of the plan.
+pub fn is_sole_standard_stage(own: StageType, all: impl IntoIterator<Item = StageType>) -> bool {
+    if own != StageType::Standard {
+        return false;
+    }
+    let mut standard = 0_usize;
+    for stage_type in all {
+        match stage_type {
+            StageType::IntegrationVerify => return false,
+            StageType::Standard => standard += 1,
+            _ => {}
+        }
+    }
+    standard == 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lone_standard_stage_without_integration_verify_is_sole() {
+        use StageType::{IntegrationVerify, Knowledge, Standard};
+
+        assert!(is_sole_standard_stage(Standard, [Knowledge, Standard]));
+        assert!(!is_sole_standard_stage(Knowledge, [Knowledge, Standard]));
+        assert!(!is_sole_standard_stage(Standard, [Standard, Standard]));
+        assert!(!is_sole_standard_stage(
+            Standard,
+            [Standard, IntegrationVerify]
+        ));
+        assert!(!is_sole_standard_stage(Standard, [Knowledge]));
+    }
+}

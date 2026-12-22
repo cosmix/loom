@@ -50,6 +50,11 @@ loom:
       stage_type: standard
       working_dir: "."
       dependencies: []
+      units:
+        - id: add-greeting-work
+          owns: []
+          brief: doc/plans/briefs/operator/add-greeting.md
+          lane: haiku
       description: "Greet a user by name in greeting.txt."
       acceptance:
         - "test -f greeting.txt"
@@ -106,6 +111,11 @@ impl Scratch {
             "# Greeting\n\nGreet users by name.\n",
         );
         put(&root, PLAN, OPERATOR_PLAN);
+        put(
+            &root,
+            "doc/plans/briefs/operator/add-greeting.md",
+            "Greet a user by name.\n",
+        );
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "plan"]);
         let previous_home = std::env::var_os("LOOM_HOME");

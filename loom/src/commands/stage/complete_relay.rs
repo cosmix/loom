@@ -187,13 +187,18 @@ fn follow_application(
                     "Stage '{}' was completed by the daemon. End the session now.",
                     site.stage_id
                 );
-                break ([heading("completed"), done], 0);
+                let mut lines = vec![heading("completed"), done];
+                lines.extend(crate::unit_claims::completion_note(
+                    site.work_dir,
+                    site.stage_id,
+                ));
+                break (lines, 0);
             }
             Some(Application::Rejected(reason)) => {
                 let diagnostic = rejection_text(site, record).unwrap_or(reason);
-                break ([heading("rejected"), diagnostic], 1);
+                break (vec![heading("rejected"), diagnostic], 1);
             }
-            Some(Application::Unapplied(reason)) => break ([heading("refused"), reason], 1),
+            Some(Application::Unapplied(reason)) => break (vec![heading("refused"), reason], 1),
             None if Instant::now() >= end => {
                 writeln!(out, "{}", pending_application(&heading("pending"), record))?;
                 out.flush()?;
@@ -284,3 +289,7 @@ fn refuse(out: &mut dyn Write, dir: &Path, message: &str) -> Result<i32> {
 #[cfg(test)]
 #[path = "complete_relay_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "complete_held_tests.rs"]
+mod held_tests;

@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::doc::{context, write_files};
+use crate::plan_check::report::{EarlyFailure, VerifyReport};
 use crate::plan_server::files::plan_view::plan_view;
 use crate::plan_server::files::validate::{
-    is_plan_file, validate_plan, CachedValidation, ValidationCache, NO_METADATA_NOTE,
+    is_plan_file, validate_plan, validation_view, CachedValidation, ValidationCache,
+    NO_METADATA_NOTE,
 };
 use crate::plan_server::wire::files::{MetadataView, ValidationView};
 use crate::planning::sections::sections_of;
@@ -139,12 +141,26 @@ fn messages(view: &ValidationView) -> Vec<String> {
         &warnings.knowledge,
         &warnings.sandbox,
         &warnings.baseline,
+        &warnings.consumers,
         &view.notes,
     ];
     let errors = view.errors.iter().map(|error| error.message.clone());
     errors
         .chain(buckets.into_iter().flatten().cloned())
         .collect()
+}
+
+#[test]
+fn consumers_pass_through_the_view() {
+    let root = root();
+    let mut report = VerifyReport::from(EarlyFailure {
+        source: PLAN.into(),
+        message: "test error".into(),
+    });
+    report.warnings.consumers = vec!["c".into()];
+
+    let view = validation_view(root.path(), "", &report);
+    assert_eq!(view.warnings.consumers, ["c"]);
 }
 
 #[test]

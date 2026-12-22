@@ -4,6 +4,8 @@
 //! accepted, so a spawn during a hold does not inherit the move; while the
 //! guard record cannot be read, the spawn waits.
 
+use std::path::Path;
+
 use anyhow::{Context, Result};
 
 use crate::git;
@@ -17,6 +19,15 @@ use crate::orchestrator::scheduling_report::BlockReason;
 use super::stage_block::StageBlock;
 use super::tick_state::SkipReason;
 use super::Orchestrator;
+
+fn forget_for_new_worktree(work_dir: &Path, stage_id: &str) -> Result<()> {
+    results::forget(work_dir, stage_id)
+        .context("cannot drop the recorded gate results of the stage")?;
+    if let Err(error) = crate::unit_claims::forget(work_dir, stage_id) {
+        eprintln!("Warning: could not forget the unit claims of stage '{stage_id}': {error:#}");
+    }
+    Ok(())
+}
 
 impl Orchestrator {
     /// Resolve the base branch for a worktree-backed stage.
@@ -104,9 +115,9 @@ impl Orchestrator {
             start_point.as_deref(),
         );
         let worktree = match worktree {
-            Ok(wt) if !existed => results::forget(&self.config.work_dir, stage_id)
-                .context("cannot drop the recorded gate results of the stage")
-                .map(|()| wt),
+            Ok(wt) if !existed => {
+                forget_for_new_worktree(&self.config.work_dir, stage_id).map(|()| wt)
+            }
             other => other,
         };
         let worktree = match worktree {
@@ -218,3 +229,6 @@ impl Orchestrator {
         Ok(self.require_stage_hooks(stage_id, session_id))
     }
 }
+
+#[cfg(test)]
+mod tests;

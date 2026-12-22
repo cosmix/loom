@@ -8,6 +8,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
+use super::fixture_unit;
 use crate::context::extract::file_node;
 use crate::context::graph_store::{FileEntry, GraphLayer, GraphStore};
 use crate::context::source_graph::{FileCoverage, NodeLanguage};
@@ -34,6 +35,11 @@ fn stage(id: &str, stage_type: StageType, acceptance: &[&str]) -> StageDefinitio
         name: id.to_string(),
         working_dir: ".".to_string(),
         stage_type: Some(stage_type),
+        units: if stage_type == StageType::Standard {
+            vec![fixture_unit(id)]
+        } else {
+            Vec::new()
+        },
         acceptance: acceptance
             .iter()
             .map(|command| AcceptanceCriterion::Simple(command.to_string()))

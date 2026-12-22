@@ -11,6 +11,16 @@ pub(crate) fn matches_attempt(stage: &Stage, session_id: &str) -> bool {
     !session_id.is_empty() && stage.session.as_deref() == Some(session_id)
 }
 
+/// True when `session_id` is the stage's session or its contract writer's session.
+/// `matches_attempt` stays the test for the implementation session alone.
+// Callers arrive with stages contract-freeze and contract-beside. Remove this attribute with the first switch.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn matches_any_attempt(stage: &Stage, session_id: &str) -> bool {
+    !session_id.is_empty()
+        && (stage.session.as_deref() == Some(session_id)
+            || stage.unit_record.contract_session.as_deref() == Some(session_id))
+}
+
 pub(crate) fn session_owns_stage_as(
     work_dir: &Path,
     stage_id: &str,
@@ -56,3 +66,7 @@ pub(crate) fn owns_stage_as(
         && allowed.contains(&session.session_type)
         && session.status == SessionStatus::Running
 }
+
+#[cfg(test)]
+#[path = "ownership_tests.rs"]
+mod tests;

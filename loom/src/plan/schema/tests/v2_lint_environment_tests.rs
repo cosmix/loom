@@ -6,6 +6,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
+use crate::plan::schema::tests::fixture_unit;
 use crate::plan::schema::validation::v2_lints::{run, LintContext, LintFinding};
 use crate::plan::schema::{
     AcceptanceCriterion, CommandConfinement, LoomConfig, LoomMetadata, NetworkConfig,
@@ -34,7 +35,16 @@ fn stage(id: &str, commands: &[&str]) -> StageDefinition {
     }
 }
 
-fn plan(version: u32, stages: Vec<StageDefinition>) -> LoomMetadata {
+/// A plan of `version`. A version 2 plan gives each standard stage one unit.
+fn plan(version: u32, mut stages: Vec<StageDefinition>) -> LoomMetadata {
+    if version == 2 {
+        for stage in stages
+            .iter_mut()
+            .filter(|stage| matches!(stage.stage_type, Some(StageType::Standard)))
+        {
+            stage.units = vec![fixture_unit(&stage.id)];
+        }
+    }
     LoomMetadata {
         loom: LoomConfig {
             version,

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use super::fixture_unit;
 use crate::plan::schema::validation::v2_lints::{run, LintContext, LintFinding};
 use crate::plan::schema::{ContractSpec, LoomConfig, LoomMetadata, StageDefinition, StageType};
 
@@ -25,6 +26,11 @@ fn stage(stage_type: StageType, count: usize) -> StageDefinition {
         name: "big".to_string(),
         working_dir: ".".to_string(),
         stage_type: Some(stage_type),
+        units: if stage_type == StageType::Standard {
+            vec![fixture_unit("big")]
+        } else {
+            Vec::new()
+        },
         contracts: (0..count).map(contract).collect(),
         ..Default::default()
     }

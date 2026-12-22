@@ -5,6 +5,7 @@ use super::dispute_budgets::DisputeTally;
 use super::implementers::Implementers;
 use super::merge_block::MergeRecord;
 use super::retry_bounds::RetryBounds;
+use super::units::UnitRecord;
 use super::{Stage, StageStatus, StageType};
 
 impl Default for Stage {
@@ -46,6 +47,7 @@ impl Default for Stage {
             skills: Vec::new(), plan_version: default_plan_version(), contracts: Vec::new(),
             harness: Vec::new(), reachable: Vec::new(), ratchet_files: Vec::new(),
             consumer_deferred: None, phases: Vec::new(),
+            unit_record: UnitRecord::default(),
         }
     }
 }

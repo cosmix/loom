@@ -61,13 +61,20 @@ fn stage(id: &str, stage_type: &str, dependencies: &[&str], contract: bool) -> S
     } else {
         String::new()
     };
+    let units = if stage_type == "standard" {
+        format!(
+            "      units:\n        - id: {id}-work\n          owns: []\n          brief: doc/plans/briefs/doctrine/{id}.md\n          lane: haiku\n"
+        )
+    } else {
+        String::new()
+    };
     let acceptance = match stage_type {
         "standard" => format!("cargo test --manifest-path loom/Cargo.toml --test {name}"),
         "integration-verify" => "cargo test --manifest-path loom/Cargo.toml --all-targets".into(),
         _ => KNOWLEDGE_CHECK.into(),
     };
     format!(
-        "    - id: {id}\n      name: \"Stage {id}\"\n      stage_type: {stage_type}\n      working_dir: \".\"\n      dependencies: [{deps}]\n      summary: \"Do {id}.\"\n      description: \"Do {id}.\"\n{contracts}      acceptance:\n        - \"{acceptance}\"\n\n"
+        "    - id: {id}\n      name: \"Stage {id}\"\n      stage_type: {stage_type}\n      working_dir: \".\"\n      dependencies: [{deps}]\n{units}      summary: \"Do {id}.\"\n      description: \"Do {id}.\"\n{contracts}      acceptance:\n        - \"{acceptance}\"\n\n"
     )
 }
 
@@ -172,7 +179,13 @@ fn distill_lint_rejects_a_stage_it_never_follows() {
             false,
         ),
     ];
-    let repo = repo(&[("PLAN.md", &plan(&stages))]);
+    let repo = repo(&[
+        ("PLAN.md", &plan(&stages)),
+        (
+            "doc/plans/briefs/doctrine/add-greeting.md",
+            "Add a greeting.\n",
+        ),
+    ]);
 
     let errors = verify(repo.path());
 
@@ -209,7 +222,18 @@ fn iv_lint_rejects_an_unverified_standard_stage() {
             false,
         ),
     ];
-    let repo = repo(&[("PLAN.md", &plan(&stages))]);
+    let repo = repo(&[
+        ("PLAN.md", &plan(&stages)),
+        ("doc/plans/briefs/doctrine/add-parser.md", "Add a parser.\n"),
+        (
+            "doc/plans/briefs/doctrine/add-greeting.md",
+            "Add a greeting.\n",
+        ),
+        (
+            "doc/plans/briefs/doctrine/add-farewell.md",
+            "Add a farewell.\n",
+        ),
+    ]);
 
     let errors = verify(repo.path());
 

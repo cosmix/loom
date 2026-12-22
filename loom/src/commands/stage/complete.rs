@@ -93,7 +93,18 @@ pub fn complete(
         cache,
         work_dir,
     )
-    .inspect_err(|error| after_failed_completion(&stage_id, work_dir, error))
+    .inspect_err(|error| after_failed_completion(&stage_id, work_dir, error))?;
+    print_held_units(&stage_id, work_dir);
+    Ok(())
+}
+
+fn print_held_units(stage_id: &str, work_dir: &Path) {
+    if !load_stage(stage_id, work_dir).is_ok_and(|stage| stage.status == StageStatus::Completed) {
+        return;
+    }
+    if let Some(line) = crate::unit_claims::completion_note(work_dir, stage_id) {
+        println!("{line}");
+    }
 }
 
 /// Knowledge completion skips `complete_stage`, so this repeats the

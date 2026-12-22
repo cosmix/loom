@@ -6,6 +6,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::super::{run, LintContext, LintFinding};
+use crate::plan::schema::tests::fixture_unit;
 use crate::plan::schema::{ContractSpec, LoomConfig, LoomMetadata, StageDefinition};
 use crate::test_git::{git, TestRepo};
 
@@ -82,6 +83,7 @@ fn stage_in(
         contracts: vec![contract],
         harness: harness.iter().map(|glob| glob.to_string()).collect(),
         dependencies: dependencies.iter().map(|id| id.to_string()).collect(),
+        units: vec![fixture_unit("stage")],
         ..Default::default()
     }
 }

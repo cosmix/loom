@@ -247,10 +247,15 @@ fn persist_run_records(work_dir: &WorkDir, parsed_plan: &ParsedPlan) -> Result<(
     // The finished-plan record of an earlier run is not this run's.
     crate::plan_stats::remove_current(work_dir.root())?;
 
-    // Snapshot the plan-level sandbox and provision entries; the daemon reads
-    // these, never the plan file, which a stage can edit.
+    // Snapshot the plan-level sandbox, provision and regenerated-paths entries;
+    // the daemon reads these, never the plan file, which a stage can edit.
     persist_plan_snapshots(work_dir.root(), &parsed_plan.metadata.loom)
         .context("Failed to persist the plan-level sandbox and provision snapshots")?;
+    crate::plan::regenerated::write_snapshot(
+        work_dir.root(),
+        &parsed_plan.metadata.loom.regenerated,
+    )
+    .context("Failed to persist the regenerated-paths snapshot")?;
 
     // Persist a default [remote_control] section so the operator has a
     // documented, editable toggle in config.toml from the start.

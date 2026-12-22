@@ -43,16 +43,19 @@ pub struct VerifyWarnings {
     pub sandbox: Vec<String>,
     /// Criteria that already pass on the untouched tree (see `base_tree`).
     pub baseline: Vec<String>,
+    /// Unit consumer findings; empty until stage plan-claims fills it.
+    pub consumers: Vec<String>,
 }
 
 impl VerifyWarnings {
     /// Every bucket with its human-output heading, in display order.
-    pub fn sections(&self) -> [(&'static str, &[String]); 4] {
+    pub fn sections(&self) -> [(&'static str, &[String]); 5] {
         [
             ("Structural", self.structural.as_slice()),
             ("Knowledge", self.knowledge.as_slice()),
             ("Sandbox", self.sandbox.as_slice()),
             ("Baseline", self.baseline.as_slice()),
+            ("Consumers", self.consumers.as_slice()),
         ]
     }
 

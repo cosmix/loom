@@ -128,13 +128,19 @@ describe("FileDocHeading", () => {
             ...validation,
             valid: true,
             errors: [],
-            warnings: { structural: ["a"], knowledge: ["b"], sandbox: ["c"], baseline: ["d"] },
+            warnings: {
+              structural: ["a"],
+              knowledge: ["b"],
+              sandbox: ["c"],
+              baseline: ["d"],
+              consumers: ["e"],
+            },
           },
         },
       ),
     );
 
-    const chip = screen.getByRole("button", { name: "Valid · 4 warnings" });
+    const chip = screen.getByRole("button", { name: "Valid · 5 warnings" });
     expect(chip.getAttribute("data-tone")).toBe("warning");
     expect(chip.querySelector("svg.lucide-shield-check")).not.toBeNull();
   });
@@ -149,7 +155,7 @@ describe("FileDocHeading", () => {
             ...validation,
             valid: true,
             errors: [],
-            warnings: { structural: [], knowledge: [], sandbox: [], baseline: [] },
+            warnings: { structural: [], knowledge: [], sandbox: [], baseline: [], consumers: [] },
           },
         },
       ),

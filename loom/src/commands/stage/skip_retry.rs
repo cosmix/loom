@@ -90,8 +90,14 @@ fn retry_in(work_dir: &Path, stage_id: String, force: bool, context: Option<Stri
     }
     // After the requeue cancelled the old attempt's host job: a job that is no
     // longer running cannot record results, so none can follow this removal.
-    results::forget(work_dir, &stage_id)
-        .context("cannot drop the recorded gate results of the stage")
+    forget_attempt_records(work_dir, &stage_id)
+}
+
+fn forget_attempt_records(work_dir: &Path, stage_id: &str) -> Result<()> {
+    results::forget(work_dir, stage_id)
+        .context("cannot drop the recorded gate results of the stage")?;
+    crate::unit_claims::forget(work_dir, stage_id)
+        .context("cannot drop the unit claims of the stage")
 }
 
 /// Refuse a stage whose status cannot be retried, or whose retry budget is

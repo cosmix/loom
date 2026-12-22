@@ -224,6 +224,7 @@ fn network_problem(tool: &str, runner: Option<CommandPolicy>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::schema::tests::fixture_unit;
     use crate::plan::schema::{FilesystemConfig, LoomConfig, LoomMetadata};
 
     fn owned(entries: &[&str]) -> Vec<String> {
@@ -236,6 +237,7 @@ mod tests {
                 version: 2,
                 stages: vec![StageDefinition {
                     id: "s1".to_string(),
+                    units: vec![fixture_unit("s1")],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -301,6 +303,7 @@ mod tests {
                 version: 2,
                 stages: vec![StageDefinition {
                     id: "s1".to_string(),
+                    units: vec![fixture_unit("s1")],
                     ..Default::default()
                 }],
                 ..Default::default()

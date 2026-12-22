@@ -1,12 +1,14 @@
 import type { FailureType, OutgoingSessionExitReason, StageSummary } from "@/api/schema";
 import { formatElapsed, type Tone } from "@/lib/format";
 
-/// A v2 standard stage's contract-writer phase: a "stage" session status but
-/// spawned to write and freeze failing contract tests before the
-/// implementing session starts. The wire status stays "executing" through
-/// this phase; only `session_type` tells the two apart.
+/// A v2 standard stage's contract-writer phase. The writer is a companion
+/// session beside the stage session: `session_type` names the stage session
+/// and `contract_writer` names the live writer.
 export function isContractPhase(stage: StageSummary): boolean {
-  return stage.status === "executing" && stage.session_type === "contract";
+  return (
+    stage.status === "executing" &&
+    (stage.session_type === "contract" || stage.contract_writer === true)
+  );
 }
 
 /// `session_type` as the raw wire value except "contract", which reads as

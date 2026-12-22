@@ -8,9 +8,11 @@
 pub mod amendment;
 mod amendment_catch_up;
 pub(crate) mod amendment_fields;
+pub mod claims;
 pub mod graph;
 pub(crate) mod inputs;
 pub mod parser;
+pub mod regenerated;
 pub mod schema;
 
 #[cfg(test)]
