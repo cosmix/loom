@@ -153,7 +153,7 @@ Dead-code says "code is used somewhere"; wiring says "used at the RIGHT place"; 
 
 ## Placement
 
-- **integration-verify** — primary home; catches orphans from every implementation stage.
+- **integration-verify** — primary home for a plan with two or more standard stages; catches orphans from all its implementation stages. A plan with exactly one standard stage has no integration-verify: put the check in that stage's acceptance.
 - **Per implementation stage** — optional, for fast feedback; scope to the package touched (`cargo clippy -p auth -- -D warnings`).
 - **knowledge-bootstrap** — install any external tool the plan's checks depend on.
 

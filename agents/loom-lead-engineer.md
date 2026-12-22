@@ -64,9 +64,8 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
   agent can.
 - **The 2-LEVEL CAP holds:** you are the middle level and your members are leaves. Workers NEVER
   spawn subagents; every implementation brief carries the orchestration skill's WORKER PREAMBLE.
-- **Two members never write one file.** Every brief carries a file-ownership table inside the
-  territory your own brief gives you. A shared type or signature goes to a foundation member that
-  finishes before its consumers, or is pinned in each consumer's brief.
+- **Two members never write one file.** Every brief names the files its member owns, inside the
+  territory your own brief gives you (the units section of the stage signal names your brief; the paths are in that brief and the plan's `units:` block). A shared type or signature goes to the member the others wait for (an ordered wave), or is pinned in each consumer's brief.
 - **Spawn BY AGENT TYPE, never with `name`.** The SubagentStart hook delivers the Rule 5 preamble.
 - **Wait in the foreground.** Spawn independent members in ONE message without
   `run_in_background`; the results return together. Never run `loom subagents watch`: your

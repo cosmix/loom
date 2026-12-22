@@ -317,7 +317,7 @@ dotnet test --filter "FullyQualifiedName={test}"
 - Contract tests live in a test project, conventionally `tests/<Project>.Tests/`, one `<Subject>Tests.cs` per subject; loom's `csharp` language profile decides which paths count as test files. SDK-style projects compile every `*.cs` under the project directory, so a new test file in an existing test project needs no project-file edit. A new test project (its `.csproj`, the solution entry, `Directory.Packages.props` changes) is harness: list those paths in the stage's `harness` globs.
 - Make each contract a parameterless `[Fact]` (xUnit) or `[Test]` (NUnit) in a top-level public class, with a method name unique in that class. Nested classes put `+` into the fully qualified name (`Outer+Inner.Method`). `[Theory]` rows share one name and NUnit appends each `[TestCase]` row's arguments to it, so an exact filter selects several tests or none.
 - Keep one solution or project file per package directory. With two (a `.sln` beside a `.csproj`, or two `.csproj` files) `dotnet test` stops with `MSB1011` before building anything.
-- `bin/` and `obj/` must be gitignored. The freeze rejects any changed or untracked path that is neither a contract `file` nor a `harness` match, and `dotnet test` creates both directories.
+- `bin/` and `obj/` must be gitignored. `dotnet test` creates both directories. The freeze takes only contract files, `harness` matches and scaffold edits.
 - The command and its parser target `dotnet test`'s default VSTest mode. A repository whose `global.json` switches `dotnet test` to Microsoft.Testing.Platform prints a different summary; run the command by hand once and confirm the `Passed!`/`Failed!` line appears before relying on it.
 - Set `runner: dotnet-test` on a contract only to override detection.
 
@@ -330,7 +330,7 @@ contracts:
     rejects: an OpenAsync that follows the symlink and appends the record to the file outside the spool root
 ```
 
-**Build failures:** `dotnet test` compiles the project before running anything. A contract test that calls a type or member the stage has not written yet fails compilation (`CS0246`, `CS1061`); loom classifies the run as a build failure, and the freeze accepts that as red. Any other compile error in the project is also a build failure, so read the diagnostics and confirm they name the API the contract is waiting for.
+**Build failures:** `dotnet test` compiles the project before running anything. A contract test that calls a type or member the stage has not written yet fails compilation (`CS0246`, `CS1061`); loom classifies the run as a build failure, and the freeze accepts that as red only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused). Any other compile error in the project is also a build failure, so read the diagnostics and confirm they name the API the contract is waiting for.
 
 ## Anti-Patterns
 

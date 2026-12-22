@@ -35,7 +35,7 @@ Take context in this order: your Knowledge Brief; the project's knowledge `INDEX
 (`doc/loom/knowledge/INDEX.md` unless the project configures another docs root), then only the
 sections it points to; `loom knowledge context --query "<question>"` for a specific question;
 `loom map --outline|--find-all|--impact` to locate code before opening a file. Then find your
-session ID in `.loom/work/signals/`, scan for `EXECUTION PLAN` blocks, and spawn per Rule 6; with
+session ID in `.loom/work/signals/`, read the units section of your stage signal, and staff it per Rule 6; with
 no signal, ask the user.
 
 Exploration beyond one graph lookup or one ranged read always goes to an `Explore` subagent with a
@@ -100,16 +100,13 @@ several subagents each read whole belongs in the brief as quoted `file:line` ran
 Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. An exit 6 stall is no proof of termination. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).
 
 **2-level cap:** main agent → coordinators → workers. Spawn each coordinator as `loom-lead-engineer`
-(pass `model: sonnet` unless its territory's integration needs judgment); the other engineer types
+(outside units, pass `model: sonnet` unless its integration needs judgment); the other engineer types
 are leaves. Spawn workers BY AGENT TYPE — untyped spawns are denied inside a stage, and outside one unless they pass `model`.
 Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex or agy in `implementers`, the
 main agent alone runs `loom subagents start --provider codex|agy` as shown in the signal. Each worker has a
 1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` or `--after agy:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Native tiers: Rule 7 point 3.
 
-With an `EXECUTION PLAN` block, parse ALL assignments and spawn ALL in ONE message; hierarchical
-plans spawn COORDINATORS, not workers. Every prompt carries the preamble, assignment, files
-owned/read-only, acceptance, task detail. "Sequential" means ordered, with explicit
-dependencies.
+Staff a stage from the units section of its signal: one worker per unit, on its lane (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` if the brief asks for a lead; codex and agy units via `loom subagents start` with unit id and brief). Units with an empty `after` start together in ONE message; a unit with `after` starts once those returned. A held unit is not started: read its failures, run `loom stage units amend <stage-id> <unit-id>` with the corrected `--owns`, `--creates` or `--changes`, and start it once the answer releases it. A worker proves its unit with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries the preamble, assignment, files owned/read-only, acceptance, task detail.
 
 COORDINATOR PREAMBLE — start every coordinator prompt with it:
 
@@ -251,10 +248,9 @@ named. Never paste code the worker can open. Plan authors: rubric in `/loom-plan
 
 The signal names contracts, review gate and carried findings; this is the flow.
 
-**Contracts** (standard stages with `contracts`). Never edit a frozen file; name them read-only in
-every brief. `loom stage contracts show|restore <stage-id>` prints or restores the frozen files.
+**Contracts** (standard stages with `contracts`). The contract writer is a companion session beside you, never a subagent: never write a contract or harness path (a commit changing one is refused; once frozen, commit them unchanged). Until its freeze `loom check` names it and starts nothing and completion is refused: keep working, never pass `--force`. Name frozen files read-only in every brief. `loom stage contracts show|restore <stage-id>` prints or restores them.
 Contracts run in loom's confinement (no network, writes only in the worktree and TMPDIR, no nested
-sandbox): run `loom check <stage-id> --contracts` once they compile; a plain `loom check
+sandbox): run `loom check <stage-id> --contracts` once your units compile; a plain `loom check
 <stage-id>` runs them after the goal-backward checks. A wrong contract is disputed; a frozen file
 changes only by replacement: copy it to `$LOOM_SCRATCH_DIR`, edit the copy, format-check it,
 trial it with `loom check <stage-id> --contracts --replacement <frozen-file>=<path>`, then file

@@ -32,6 +32,8 @@ mod agy_lane_contract_tests;
 #[cfg(test)]
 mod allocation_contract_tests;
 #[cfg(test)]
+mod compiled_plans_doctrine_contract_tests;
+#[cfg(test)]
 mod delegation_doctrine_contract_tests;
 #[cfg(test)]
 mod exit_doctrine_contract_tests;

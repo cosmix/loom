@@ -9,9 +9,10 @@ use loom::planning::checklist::Offer;
 use loom::planning::guidance::{
     opening_message, step_class, AuthoringStart, PressureCommand, SessionGuidanceKind, StepClass,
 };
+use regex::Regex;
 use serial_test::serial;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use support::{files, frontmatter, listing, put, repo_file, Fixture};
 
@@ -290,6 +291,20 @@ fn render_refuses_symlinked_plugin_dir() {
     assert!(!fx.session.brief().exists(), "brief.md written");
 }
 
+/// Writes an empty file at each brief path the plan names, inside `root`.
+fn put_named_briefs(root: &Path, plan: &str) {
+    let brief_pattern = Regex::new(r#"(?m)^\s*(?:-\s*)?brief:\s*"?([^\s"]+)"?\s*$"#).unwrap();
+    let briefs: Vec<_> = brief_pattern.captures_iter(plan).collect();
+    assert!(briefs.len() >= 2, "template must name at least two briefs");
+    for brief in briefs.iter().map(|capture| &capture[1]) {
+        let safe = Path::new(brief)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        assert!(safe, "brief path must stay in the temporary repo: {brief}");
+        put(root, brief, "");
+    }
+}
+
 #[test]
 fn template_skeleton_carries_implements_and_verifies() {
     let path = repo_file("../skills/loom-plan-writer/references/plan-template.md");
@@ -302,7 +317,7 @@ fn template_skeleton_carries_implements_and_verifies() {
         .collect();
     assert!(!block.is_empty(), "no four-backtick markdown block");
     let mut non_empty = block.iter().filter(|line| !line.trim().is_empty());
-    let second = non_empty.nth(1).expect("a second non-empty line");
+    let second = non_empty.nth(1).expect("a second non-empty template line");
     assert!(second.starts_with("Implements:"), "second line: {second:?}");
     let temp = tempfile::tempdir().unwrap();
     let init = Command::new("git")
@@ -311,11 +326,9 @@ fn template_skeleton_carries_implements_and_verifies() {
         .status()
         .unwrap();
     assert!(init.success(), "git init");
-    put(
-        temp.path(),
-        "doc/plans/PLAN-tpl.md",
-        block.join("\n") + "\n",
-    );
+    let plan = block.join("\n") + "\n";
+    put_named_briefs(temp.path(), &plan);
+    put(temp.path(), "doc/plans/PLAN-feature-a.md", &plan);
     let mut verify = Command::new(env!("CARGO_BIN_EXE_loom"));
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("LOOM_") {
@@ -323,7 +336,7 @@ fn template_skeleton_carries_implements_and_verifies() {
         }
     }
     let out = verify
-        .args(["plan", "verify", "doc/plans/PLAN-tpl.md"])
+        .args(["plan", "verify", "doc/plans/PLAN-feature-a.md"])
         .current_dir(temp.path())
         .env("LOOM_HOME", temp.path().join("home"))
         .output()

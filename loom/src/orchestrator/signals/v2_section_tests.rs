@@ -182,6 +182,49 @@ fn unfrozen_stage_renders_no_frozen_contracts_block() {
 }
 
 #[test]
+fn an_unfrozen_stage_is_told_its_writer_works_beside_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut stage = v2_stage();
+    stage.contracts.push(crate::plan::schema::ContractSpec {
+        id: "rejects-y".into(),
+        file: "tests/y_contract.rs".into(),
+        scenario: "y arrives".into(),
+        ..contract()
+    });
+
+    let unfrozen = render(&stage, temp.path());
+    assert!(unfrozen.lines().any(|line| line == "## Contracts"));
+    for needle in [
+        "| `rejects-x` | `tests/x_contract.rs` | x arrives |",
+        "| `rejects-y` | `tests/y_contract.rs` | y arrives |",
+        "works beside you",
+        "do not wait for the writer",
+        "Harness globs: `tests/fixtures/**`",
+        "loom stage contracts show s1",
+    ] {
+        assert!(unfrozen.contains(needle), "missing {needle}: {unfrozen}");
+    }
+    assert!(!unfrozen.lines().any(|line| line == "## Frozen Contracts"));
+
+    write_test_freeze(temp.path(), "s1", "session-1");
+    let frozen = render(&stage, temp.path());
+    assert!(frozen.lines().any(|line| line == "## Frozen Contracts"));
+    assert!(!frozen.lines().any(|line| line == "## Contracts"));
+
+    let v1 = Stage {
+        plan_version: 1,
+        ..stage.clone()
+    };
+    stage.contracts.clear();
+    for ineligible in [&v1, &stage] {
+        let content = render(ineligible, temp.path());
+        assert!(!content
+            .lines()
+            .any(|line| matches!(line, "## Contracts" | "## Frozen Contracts")));
+    }
+}
+
+#[test]
 fn review_section_names_loosening_only() {
     let temp = tempfile::tempdir().unwrap();
     let content = render(&v2_stage(), temp.path());

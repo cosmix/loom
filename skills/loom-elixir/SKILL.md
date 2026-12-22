@@ -276,9 +276,9 @@ contracts:
 
 Quote the YAML value; descriptions often contain `:` or `#`.
 
-**Build failures.** `mix test` compiles the project and then the test files. A contract that does not compile yet counts as red at freeze time: a struct literal (`%Spool.Writer{}`), an `import`, or a macro from a module that does not exist yet fails compilation before any test runs. A remote call to a function that does not exist yet compiles with a warning and fails inside the test (`UndefinedFunctionError`), which is also red. At completion the test must compile and pass.
+**Build failures.** `mix test` compiles the project and then the test files. A contract that does not compile yet counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused): a struct literal (`%Spool.Writer{}`), an `import`, or a macro from a module that does not exist yet fails compilation before any test runs. A remote call to a function that does not exist yet compiles with a warning and fails inside the test (`UndefinedFunctionError`), which is also red. At completion the test must compile and pass.
 
-Loom's test-impact runs cannot select ExUnit tests by file (`select_command` returns none for `mix-test`); the full suite runs in integration-verify.
+Loom's test-impact runs cannot select ExUnit tests by file (`select_command` returns none for `mix-test`); the full suite runs in integration-verify or, in a plan with exactly one standard stage, in that stage.
 
 ## Anti-Patterns
 
@@ -371,4 +371,4 @@ Quick swaps:
 
 - [ ] `test` value is the full ExUnit name, `test` prefix and `describe` text included, with no single quotes
 - [ ] Contract file ends in `_test.exs` under `test/`
-- [ ] The contract fails (or fails to compile) before the implementation for the reason its `rejects` field names
+- [ ] The contract fails (or fails to compile, with no standard-stage dependency) before the implementation for the reason its `rejects` field names

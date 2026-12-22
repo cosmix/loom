@@ -213,7 +213,12 @@ fn floor_lanes_name_luna_and_helium_with_a_stated_reason() {
     let codex = surface("references/codex-implementers.md", CODEX_IMPLEMENTERS);
     require(
         std::slice::from_ref(&plan_writer),
-        &["`codex luna`", "`agy helium`", "(why: <reason>)"],
+        &[
+            "`codex luna`",
+            "`agy helium`",
+            "mechanical work only",
+            "above the floor has a non-empty `why`",
+        ],
     );
     require(
         &[orchestration.clone(), template.clone()],

@@ -330,7 +330,7 @@ contracts:
 
 In a Maven package the same contract reads `test: UploaderTest#retriesOnceAfterTransientFailure`.
 
-**Build failures.** A contract test that does not compile yet counts as red at freeze time: loom classifies the compiler failure as `BuildFailed`. `compileTestKotlin` compiles the whole test source set, so one uncompilable contract file makes every test in that module `BuildFailed` until the implementation exists. Freeze and completion run each command under a 300-second limit: run the single-test command once before freezing so the Gradle daemon start and dependency download happen outside the timed run. A contract that needs a new test dependency edits a build file, which must match one of the stage's `harness` globs.
+**Build failures.** A contract test that does not compile yet counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused): loom classifies the compiler failure as `BuildFailed`. `compileTestKotlin` compiles the whole test source set, so one uncompilable contract file makes every test in that module `BuildFailed` until the implementation exists. Freeze and completion run each command under a 300-second limit: run the single-test command once before freezing so the Gradle daemon start and dependency download happen outside the timed run. A contract that needs a new test dependency edits a build file, which must match one of the stage's `harness` globs.
 
 ## Anti-Patterns
 

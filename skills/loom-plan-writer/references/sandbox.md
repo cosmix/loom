@@ -69,8 +69,8 @@ loom:
   requeue after a verdict, for standard, integration-verify and knowledge-distill stages. The daemon
   runs the stage's `before_stage` checks on the pristine worktree first, then each provision command
   in order, in `<worktree>/<working_dir>`, 600 s each. A `before_stage` check therefore cannot need
-  provisioned dependencies. The contract phase's own spawns on a worktree (the
-  contract-to-implementation handoff and a replacement contract session) reuse the install.
+  provisioned dependencies. The contract writer, a companion session in the stage's worktree, and a replacement writer
+  reuse the install.
 - **Where.** On the host, outside the sandbox, with the stage-command environment: `HOME` and `PATH`
   kept, credentials dropped. The registry needs no `allowed_domains` entry for provision itself.
 - **Idempotent.** Every retry, handoff successor and verdict requeue runs the commands again, so use
@@ -97,8 +97,8 @@ loom:
   lint suggests the hardened form for the package's lockfile; a package with no lockfile must
   commit one first, since an unlocked install writes an untracked lockfile that blocks the stage.
 - **Git-ignored writes only.** The daemon lists `git status` once before the first entry and once
-  after the last, and blocks the stage on any entry that is new: it would read as a non-contract
-  edit at the contract freeze and as prior stage work on a retry.
+  after the last, and blocks the stage on any entry that is new: it would read as prior
+  stage work on a retry.
 - **Failure.** A failing command blocks the stage; `loom status` shows ``provision `<cmd>` in `<dir>`
   failed: <stderr tail>``.
 - **The snapshot.** `loom init` copies the entries into the work directory's `config.toml`

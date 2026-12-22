@@ -313,7 +313,7 @@ contracts:
     rejects: an Open that follows the symlink and writes into the link target
 ```
 
-**Build failures.** `go test` compiles the package together with its test files; a contract test that calls a function the stage has not written yet fails with `FAIL <pkg> [build failed]` (`[setup failed]` for a syntax error), which loom classifies as `BuildFailed` and counts as red at freeze time. No other test in that package runs until the stage adds the function.
+**Build failures.** `go test` compiles the package together with its test files; a contract test that calls a function the stage has not written yet fails with `FAIL <pkg> [build failed]` (`[setup failed]` for a syntax error), which loom classifies as `BuildFailed` and counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused). No other test in that package runs until the stage adds the function.
 
 ## Expert Practices: Idioms, Anti-Patterns & Gotchas
 

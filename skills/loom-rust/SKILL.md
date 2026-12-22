@@ -407,7 +407,7 @@ contracts:
     rejects: a Spool::open that follows the symlink and writes into the link target
 ```
 
-**Build failures.** A contract test that calls an item the stage has not written yet does not compile; loom classifies that as `BuildFailed`, which counts as red at freeze time. `cargo test` builds every test target before running any, so until the stage adds the item no other test in the package runs either.
+**Build failures.** A contract test that calls an item the stage has not written yet does not compile; loom classifies that as `BuildFailed`, which counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused). `cargo test` builds every test target before running any, so until the stage adds the item no other test in the package runs either.
 
 ## Patterns
 

@@ -72,9 +72,9 @@ pub fn generate_recovery_signal(
         super::helpers::ensure_trailing_newline(&mut signal_content);
         signal_content.push_str(&format!("{findings}\n\n"));
     }
-    // A recovery signal briefs an implementation session, which `start_stage`
-    // spawns only once a v2 stage's contracts are frozen: it needs the same
-    // frozen-contracts block a fresh implementation signal carries.
+    // A recovery signal briefs a stage session, which runs beside the contract
+    // writer until the freeze: it needs the same contracts block a fresh stage
+    // signal carries, frozen or not.
     super::v2_section::append_v2_section(&mut signal_content, stage, work_dir);
     // A resumed integration-verify stage keeps the spec-conformance duty and its section list.
     super::generate::append_product_sections(&mut signal_content, stage, work_dir);

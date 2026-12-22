@@ -322,7 +322,7 @@ Loom anchors the value as a regular expression (`-R '^{test}$'`). The `.` in `Su
 - Put test sources under `tests/`, one file per subject (`tests/spool_writer_test.cpp`); loom's `cpp` language profile decides which paths count as test files.
 - Loom runs the command in the package that owns the contract file. A `tests/CMakeLists.txt` (pulled in with `add_subdirectory(tests)`) makes `tests/` a package of its own, with no `build/` inside it. Register test targets from the top-level `CMakeLists.txt` or from a file it `include()`s (`include(tests/tests.cmake)`), so the owning package is the configured project root. Confirm with `loom project detect` and one manual run of the command from that directory.
 - A new test source joins a test target (the `add_executable` list or `target_sources`). That CMake edit is harness: list the file in the stage's `harness` globs. `gtest_discover_tests` and `catch_discover_tests` pick up the new cases on the next build.
-- Keep `build/` in `.gitignore`. The freeze rejects any changed or untracked path that is neither a contract `file` nor a `harness` match.
+- Keep `build/` in `.gitignore`, so build output never reads as stage work. The freeze takes only contract files, `harness` matches and scaffold edits: any other file a contract needs must match a `harness` glob.
 - GoogleTest: `TEST(SpoolWriter, RejectsSymlinkedSpool)` gives the CTest name `SpoolWriter.RejectsSymlinkedSpool`. Catch2: a unique `TEST_CASE` description free of regex metacharacters.
 - Set `runner: ctest` on a contract only to override detection.
 
@@ -337,7 +337,7 @@ contracts:
     rejects: a SpoolWriter that opens the journal with plain fopen, follows the symlink and appends to the file outside the spool root
 ```
 
-**Build failures:** a contract test that calls a function or type the stage has not written yet fails `cmake --build` (the captured fixture exits 2 with compiler diagnostics on stderr); `&&` skips `ctest`, loom classifies the run as a build failure, and the freeze accepts that as red. A function that is declared but not defined fails at link time and counts the same way. `cmake --build build` builds every target, so an unrelated compile error anywhere in the project also reads as red: check that the diagnostics name the API the contract is waiting for.
+**Build failures:** a contract test that calls a function or type the stage has not written yet fails `cmake --build` (the captured fixture exits 2 with compiler diagnostics on stderr); `&&` skips `ctest`, loom classifies the run as a build failure, and the freeze accepts that as red only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused). A function that is declared but not defined fails at link time and counts the same way. `cmake --build build` builds every target, so an unrelated compile error anywhere in the project also reads as red: check that the diagnostics name the API the contract is waiting for.
 
 ## Anti-Patterns
 

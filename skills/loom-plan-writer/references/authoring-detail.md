@@ -20,42 +20,41 @@ Classic mistakes:
 
 ### Subagent file exclusivity (CRITICAL)
 
-- Each subagent MUST have EXCLUSIVE write access to its files — **two subagents writing one file = LOST WORK.** Include a file-ownership table in the stage description.
-- **File-exclusivity is necessary but NOT sufficient — check TYPE/import dependencies too.** If subagent A's file DEFINES a type/signature/API that subagent B's file imports, running them in parallel is a race even with disjoint WRITE sets (B compiles against a contract A hasn't written). Assign the shared type/signature/API to a FOUNDATION worker that finishes BEFORE the consumer subagents fan out; the main agent writes it only when it passes orchestration Rule 7's small-change test.
+- Each subagent MUST have EXCLUSIVE write access to its files — **two subagents writing one file = LOST WORK.** List the stage's workers as a `units:` block in the stage YAML: two units own one path only when `after` orders them, and `loom plan verify` checks it.
+- **File-exclusivity is necessary but NOT sufficient — check TYPE/import dependencies too.** If subagent A's file DEFINES a type/signature/API that subagent B's file imports, running them in parallel is a race even with disjoint WRITE sets (B compiles against a contract A hasn't written). Give the shared type/signature/API to one unit (its `creates` or `changes` entry) and name that unit in each consumer unit's `after`, so it finishes BEFORE the consumers start; every tracked file that holds a changed symbol is owned by a unit or listed under the stage's `waive` with a reason, and `loom plan verify` finds them; the main agent writes it only when it passes orchestration Rule 7's small-change test.
 - **Keep the worker chain parallel.** A worker that only needs a signature or type does not need the file that defines it: pin that interface in the dependant's brief and both start at once. Flag in the plan prose any worker expected to run past ~30 minutes (one such worker held a whole stage while its siblings finished) and any chain of 3 or more strictly sequential workers in one stage; split the long worker at a seam a brief can pin, or pin the interfaces so the later workers start without waiting.
 
 ### Briefs as files
 
-Each worker's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<worker>.md` and committed
-alongside the plan — not pasted inline into the stage description. The stage description then carries
-a TABLE, not prose, naming every worker:
+Each unit's brief is written to `doc/plans/briefs/<plan-slug>/<unit-id>.md` and committed alongside the plan, not pasted into the stage description. The stage lists its workers as a `units:` block in the stage YAML (the fields are in `SKILL.md` Section 6): `id`, `owns`, `creates`, `changes`, `brief`, `after`, `lane`, `facts`, `check`, `why`. Territories are DISJOINT: only units ordered by `after` may share a path. Workers NEVER spawn subagents. The stage session staffs from the units section of its signal: one worker per unit on the unit's lane, units with an empty `after` together in ONE message, each spawn given a short fixed prompt plus the line `Your brief: <path>. Read it in full before anything else.` The full task detail (exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file.
 
-`Worker | Role | Tier | Files owned | Shared context | Brief path`
-
-The rules the old prose `EXECUTION PLAN` block carried still apply and belong in the prose around the
-table: territories are DISJOINT — no two rows share a write path; workers NEVER spawn subagents; the
-orchestrator spawns every worker BY AGENT TYPE, ALL in ONE message. Each spawn gets a short fixed
-prompt plus the line `Your brief: <path>. Read it in full before anything else.` — the full task detail
-(exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file, not
-in the prompt or the table. Pick each row's tier and write its brief by `SKILL.md` Section 4's lowest-tier,
-fullest-brief rule.
+Start each unit on the floor lane and write its brief by `SKILL.md` Section 4's lowest-lane, fullest-brief rule: a unit above the floor carries a non-empty `why` that names the decision its brief cannot settle. In the example, auth and logging sit above the floor (`sonnet`) for that reason; metrics stays on `haiku` because its brief pins each counter name and registration edit.
 
 ```yaml
-description: |
-  Implement auth, logging, and metrics modules.
-  Auth needs sonnet to trace session renewal across callers. Logging needs
-  sonnet to iterate on fixture-backed startup tests. The metrics brief pins
-  each counter name and registration edit, so metrics goes to haiku.
-  Use parallel subagents and skills to maximize performance.
-  Territories below are DISJOINT. Workers NEVER spawn subagents. Spawn every
-  worker BY AGENT TYPE, ALL in ONE message, each with the fixed prompt plus
-  "Your brief: <path>. Read it in full before anything else."
-
-  | Worker | Role     | Tier   | Files owned      | Shared context            | Brief path |
-  | ------ | -------- | ------ | ---------------- | -------------------------- | ---------- |
-  | W1     | Auth     | sonnet (why: the token-refresh edge cases are open decisions the brief cannot settle) | src/auth/*.rs     | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w1-auth.md |
-  | W2     | Logging  | sonnet (why: the log sink choice against the existing config is open) | src/logging/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w2-logging.md |
-  | W3     | Metrics  | haiku  | src/metrics/*.rs  | src/config.rs (read-only)  | doc/plans/briefs/add-modules/add-auth-logging-metrics/w3-metrics.md |
+units:
+  - id: w1-auth
+    owns: [src/auth/session.ts, src/auth/session.test.ts]
+    creates: [auth.renewSession]
+    brief: doc/plans/briefs/<plan-slug>/w1-auth.md
+    lane: sonnet
+    why: "open decision: how session renewal is traced across its callers"
+    facts: { settled: false, mechanical: false, risk: cross-module }
+    check: ["bun test src/auth/session.test.ts"]
+  - id: w2-logging
+    owns: [src/logging/startup.ts, src/logging/startup.test.ts]
+    creates: [logging.initLogging]
+    brief: doc/plans/briefs/<plan-slug>/w2-logging.md
+    lane: sonnet
+    why: "exploration: the fixture-backed startup tests need iteration"
+    facts: { settled: false, mechanical: false, risk: none }
+    check: ["bun test src/logging/startup.test.ts"]
+  - id: w3-metrics
+    owns: [src/metrics/counters.ts, src/metrics/counters.test.ts]
+    creates: [metrics.registerCounters]
+    brief: doc/plans/briefs/<plan-slug>/w3-metrics.md
+    lane: haiku
+    facts: { settled: true, mechanical: false, risk: none }
+    check: ["bun test src/metrics/counters.test.ts"]
 ```
 
 For each Codex job, hand the unit its absolute brief path; nobody retypes the brief.
@@ -65,9 +64,9 @@ declared-skill rules: Codex opens no skill files. Keep a concern's code, consume
 together in dependency order, spanning several files where cohesive. Waves follow dependencies
 on another job's result on disk; never slice jobs into waves by the cap of 6.
 
-Use `loom-software-developer` (haiku) for every row whose brief settles its decisions, `loom-software-engineer` (sonnet) for a row that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex or agy, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md) and [Agy Implementers](agy-implementers.md).
+Use `loom-software-developer` (haiku) for every unit on lane haiku whose brief settles its decisions, `loom-software-engineer` (sonnet) for a unit that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for an opus unit whose brief says it needs a lead (below). On a stage that licenses Codex or agy, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md) and [Agy Implementers](agy-implementers.md).
 
-### Lead engineer rows
+### Lead engineer units
 
 Direct the stage agent to a `loom-lead-engineer` when all of these hold:
 
@@ -82,32 +81,41 @@ Do not use one for a small or single-file change (a worker), one hard piece
 whose interfaces with each other the plan already pinned (workers directly), or reading alone
 (`Explore`). The interfaces in the first condition are the lead's outer boundary; a pinned interface
 between its own pieces means the plan settled the design and workers take them. Two leads in one
-stage own disjoint territories, like any two rows. A lead counts as one worker toward the more-than-about-6-workers count;
+stage own disjoint territories, like any two units. A lead counts as one worker toward the more-than-about-6-workers count;
 a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelization.md`).
 
-The lead is one table row. Its brief states the problem, the constraints, the interfaces it must
-keep or expose to other rows, the acceptance and the focused test command; it names no team split,
+The lead is one unit on `lane: opus`, never a small or single-file one, whose `facts` carry `risk: open-design` and whose `why` says which design decision is open. Its brief says it needs a lead and states the problem, the constraints, the interfaces it must
+keep or expose to other units, the acceptance and the focused test command; it names no team split,
 because choosing one is the lead's job. The stage agent spawns it BY AGENT TYPE like any worker and
 keeps the gate, the review loop and the commit.
 
 ```yaml
-description: |
-  Add the export pipeline, settings page and export configuration examples.
-  Use parallel subagents and skills to maximize performance.
-  Territories below are DISJOINT. Spawn every row BY AGENT TYPE, ALL in ONE
-  message, each with the fixed prompt plus
-  "Your brief: <path>. Read it in full before anything else."
-  L1 is a loom-lead-engineer: it designs the export sub-system and builds it
-  with a team of at most 3 subagents; its team gets no rows here.
-  W1 needs sonnet to trace settings persistence. W2 uses haiku because its
-  brief pins the config keys, defaults and text for both files.
-
-  | Worker | Role            | Tier        | Files owned         | Shared context             | Brief path |
-  | ------ | --------------- | ----------- | ------------------- | -------------------------- | ---------- |
-  | L1     | Export pipeline | lead (opus) (why: the export store layout is undecided and three files share it) | src/export/**       | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/l1-export.md |
-  | W1     | Settings page   | sonnet (why: the settings page state handling needs iteration on failing tests) | src/ui/settings.rs  | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/w1-settings.md |
-  | W2     | Config examples | haiku       | doc/export-options.md, examples/export.toml | src/config.rs (read-only) | doc/plans/briefs/export/add-export/w2-config-examples.md |
+units:
+  - id: l1-export
+    owns: [internal/export/**]
+    creates: [export.NewPipeline]
+    brief: doc/plans/briefs/<plan-slug>/l1-export.md
+    lane: opus
+    why: "open decision: whether export streams rows or batches them, which shapes the writer interface its three pieces share"
+    facts: { settled: false, mechanical: false, risk: open-design }
+    check: ["go test ./internal/export/..."]
+  - id: w1-settings
+    owns: [web/src/settings.tsx, web/src/settings.test.tsx]
+    creates: [Settings]
+    brief: doc/plans/briefs/<plan-slug>/w1-settings.md
+    lane: sonnet
+    why: "exploration: settings persistence is traced across the store and the page"
+    facts: { settled: false, mechanical: false, risk: none }
+    check: ["bun test web/src/settings.test.tsx"]
+  - id: w2-config-examples
+    owns: [docs/export-options.md, examples/export.yaml]
+    brief: doc/plans/briefs/<plan-slug>/w2-config-examples.md
+    lane: haiku
+    facts: { settled: true, mechanical: true, risk: none }
+    check: ["go run ./cmd/export --check-config examples/export.yaml"]
 ```
+
+l1-export is spawned as a `loom-lead-engineer` that designs the export sub-system and builds it with a team of at most 3 subagents; its team gets no units.
 
 ## Section 6 — Prose promises
 
@@ -145,7 +153,7 @@ Follow the failure, dispute and block rules in `../SKILL.md` Section 9.
 
 ## Section 10 — Merge vs. separate, sequential stages
 
-**Merge vs. separate stages** — independent file changes that fit one session belong in ONE stage with one worker per independent piece (worktree + session + merge ×1). A change too large for one session is split by territory into stages that run side by side behind a skeleton stage (`SKILL.md` Section 5), never into a chain. A compile-order dependency (B imports a type A writes) is settled by the skeleton, not by a dependency edge.
+**Merge vs. separate stages** — independent file changes that fit one session belong in ONE stage with one worker per independent piece (worktree + session + merge ×1). A change too large for one session is split by territory into stages that run side by side behind a skeleton stage (`SKILL.md` Section 5), never into a chain. A type that one worker writes and another imports is settled by a unit's `after` inside a stage and by the skeleton across stages, never by a new stage edge.
 
 **Sequential stages when files overlap** — give a file two stages would both edit to one of them, after the skeleton has merged the shared lines. When both must change it, in order, chain them with `dependencies` so loom serializes the worktrees (no merge conflict):
 

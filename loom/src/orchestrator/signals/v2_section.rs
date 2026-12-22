@@ -29,20 +29,27 @@ pub(super) fn append_v2_section(content: &mut String, stage: &Stage, work_dir: &
 
 /// A standard stage's frozen contracts: what they are, that they are not to
 /// be edited, and the commands that show and restore them. Rendered once the
-/// contract session has frozen them, which is before any implementation
-/// session starts. Each contract shows the test the freeze ran (the writer's
+/// freeze record exists, while the contract writer works beside the stage
+/// session until then. Each contract shows the test the freeze ran (the writer's
 /// choice over the plan's hint), not the bare plan spec.
 fn append_frozen_contracts(content: &mut String, stage: &Stage, work_dir: &Path) {
     if stage.stage_type != StageType::Standard || stage.contracts.is_empty() {
         return;
     }
-    let Ok(Some(record)) = load_freeze(work_dir, &stage.id) else {
-        return;
+    let record = match load_freeze(work_dir, &stage.id) {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            append_unfrozen_contracts(content, stage);
+            return;
+        }
+        Err(_) => return,
     };
     content.push_str("\n## Frozen Contracts\n\n");
     content.push_str(
-        "A contract session wrote these tests and froze them before you started. They fail \
-         now; your implementation makes them pass.\n\n",
+        "A contract writer wrote and froze these tests and has ended. You never edit a \
+         contract file or a path under the harness globs. They fail now; your \
+         implementation makes them pass. The units section of this signal lists your \
+         workers.\n\n",
     );
     content.push_str("| Contract | File | Test |\n| --- | --- | --- |\n");
     for contract in &stage.contracts {
@@ -56,17 +63,56 @@ fn append_frozen_contracts(content: &mut String, stage: &Stage, work_dir: &Path)
     }
     content.push('\n');
     if !stage.harness.is_empty() {
-        let globs: Vec<String> = stage
-            .harness
-            .iter()
-            .map(|glob| format!("`{}`", inline_safe(glob)))
-            .collect();
         content.push_str(&format!(
             "Files matching the harness globs {} were frozen with them.\n\n",
-            globs.join(", ")
+            harness_globs(stage)
         ));
     }
     append_frozen_contract_commands(content, &stage.id);
+}
+
+/// The stage's harness globs as a comma-separated list of code spans.
+fn harness_globs(stage: &Stage) -> String {
+    let globs: Vec<String> = stage
+        .harness
+        .iter()
+        .map(|glob| format!("`{}`", inline_safe(glob)))
+        .collect();
+    globs.join(", ")
+}
+
+/// What a stage session started before the freeze is told: the tests its
+/// contract writer is writing beside it, and what holds until they freeze.
+fn append_unfrozen_contracts(content: &mut String, stage: &Stage) {
+    content.push_str(
+        "\n## Contracts\n\nA contract writer, a second loom session, works beside you in this \
+         worktree and writes these tests. They are not frozen yet.\n\n\
+         | Contract | File | Scenario |\n| --- | --- | --- |\n",
+    );
+    for contract in &stage.contracts {
+        content.push_str(&format!(
+            "| `{}` | `{}` | {} |\n",
+            table_cell(&contract.id),
+            table_cell(&contract.file),
+            table_cell(&contract.scenario),
+        ));
+    }
+    let id = &stage.id;
+    if !stage.harness.is_empty() {
+        content.push_str(&format!("\nHarness globs: {}.\n", harness_globs(stage)));
+    }
+    content.push_str(&format!(
+        "\n- Start your units now; do not wait for the writer.\n\
+         - Never write a contract file or a path under the stage's harness globs: before the \
+         freeze a commit that touches one is refused, and after it one that changes a frozen \
+         file is. Commit the unchanged frozen files with your work.\n\
+         - Until the freeze `loom check {id}` names the contract writer and starts nothing, \
+         and `loom stage complete {id}` is refused. Do not pass `--force`: keep working, then \
+         repeat the command.\n\
+         - `loom stage contracts show {id}` prints the freeze record once it exists; from then \
+         on the rules below hold.\n",
+    ));
+    append_frozen_contract_commands(content, id);
 }
 
 /// The rules and commands for frozen files: never edit one, show or restore
@@ -77,7 +123,9 @@ fn append_frozen_contract_commands(content: &mut String, id: &str) {
          frozen hash and fails on any change.\n\
          - `loom stage contracts show {id}` prints the freeze record and the frozen files.\n\
          - `loom stage contracts restore {id}` copies the frozen content back into the \
-         worktree (`--contract <id>` for one contract).\n\
+         worktree (`--contract <id>` for one contract). When it says that this session may \
+         not write the file, stage the file and run `loom stage commit`: loom refuses that \
+         commit and puts the frozen copy back; then stage it again.\n\
          - `loom stage dispute-contract {id} --contract <contract-id> [--contract <contract-id> \
          ...] --reason \"...\"` files a dispute when a frozen contract itself is wrong. One filing \
          names every contract with the same cause. A filing is refused while a frozen file in \
