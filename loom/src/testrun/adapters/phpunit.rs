@@ -11,6 +11,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Phpunit;
 
 pub static ADAPTER: Phpunit = Phpunit;
@@ -131,6 +133,21 @@ impl TestRunnerAdapter for Phpunit {
             skipped,
             build_failed: false,
         }
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, &self.parse(out))
+    }
+
+    /// Also refuses a run whose summary shows a test unrun (a dependent of a
+    /// failed one is skipped) or flagged.
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && failed::summary_is_clean(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

@@ -11,6 +11,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct DotnetTest;
 
 pub static ADAPTER: DotnetTest = DotnetTest;
@@ -64,6 +66,16 @@ static NO_MATCH: LazyLock<Regex> =
 static BUILD_ERROR: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)\berror CS\d+\b|\bBuild FAILED\b"));
 
+/// Whether `args` hold `flag`, alone or with its value attached by `=` or `:`,
+/// both of which the .NET CLI accepts.
+fn has_option(args: &[String], flag: &str) -> bool {
+    has_flag(args, flag)
+        || args.iter().any(|word| {
+            word.strip_prefix(flag)
+                .is_some_and(|rest| rest.starts_with(':'))
+        })
+}
+
 /// Backslash-escapes the VSTest filter operator characters in `value`.
 fn vstest_escape(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
@@ -100,7 +112,7 @@ impl TestRunnerAdapter for DotnetTest {
         let Some(args) = command_args(argv, COMMAND) else {
             return false;
         };
-        !has_flag(&args, "--filter")
+        !has_option(&args, "--filter")
             && !has_flag(&args, "--list-tests")
             && !has_flag(&args, "-t")
             && positionals(&args, VALUE_FLAGS)
@@ -139,6 +151,19 @@ impl TestRunnerAdapter for DotnetTest {
             summary.executed = Some(0);
         }
         summary
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && failed::ran_to_the_end(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

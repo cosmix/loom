@@ -12,6 +12,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Maven;
 
 pub static ADAPTER: Maven = Maven;
@@ -155,6 +157,19 @@ impl TestRunnerAdapter for Maven {
             build_failed: BUILD_ERROR.is_match(&text),
             ..RunSummary::default()
         }
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn names_every_failure(&self, _argv: &[String], out: &RunOutput<'_>, names: &[String]) -> bool {
+        crate::testrun::accounting::counted(self.parse(out).failed, names.len())
+            && failed::ran_every_module(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

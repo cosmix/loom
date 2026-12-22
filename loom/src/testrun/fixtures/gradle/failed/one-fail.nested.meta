@@ -1,0 +1,3 @@
+command: ./gradlew :app:test
+exit: 1
+cwd: .

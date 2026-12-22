@@ -11,6 +11,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Gradle;
 
 pub static ADAPTER: Gradle = Gradle;
@@ -129,6 +131,14 @@ impl TestRunnerAdapter for Gradle {
             return summary_from_counts(Some(0), Some(0), None);
         }
         RunSummary::default()
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 
