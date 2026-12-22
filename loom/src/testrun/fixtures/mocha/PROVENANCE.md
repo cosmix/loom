@@ -14,7 +14,7 @@ mocha was not installed at plan time and needs a download, so the rows below are
 ## Uncovered forms
 
 - Reporters other than spec (`dot`, `min`, `list`, `progress`, `landing`, `nyan`) share the `Base.list` summary; no scenario is recorded. `tap`, `json`, `xunit`, `markdown`, `doc`, `html` print no such summary: the parser returns None.
-- A hook failure (`"before each" hook for "name"`): not recorded; the parser returns None for a title that holds `hook for "`.
+- A hook failure (`"before each" hook for "name"`): not recorded; the parser returns None for a title that holds `"before all" hook`, `"before each" hook`, `"after all" hook` or `"after each" hook`.
 - A file that fails to load: not recorded; mocha prints no `N failing` line for it, so the parser returns None.
 - Unproven mark: not set. The assertion failure of a top-level test is captured; the nested and multi-failure rows are documented.
 
