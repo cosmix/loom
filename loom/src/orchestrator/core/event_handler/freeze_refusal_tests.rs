@@ -233,9 +233,36 @@ fn a_local_refusal_waits_while_the_writer_runs_a_subagent() {
 fn freeze_refusal_waits_for_a_native_worker() {
     let mut fx = fixture();
     fx.refuse_locally();
-    crate::host_verify::submit::native_hold_tests::seed(&fx.work, STAGE);
+    crate::host_verify::submit::native_hold_tests::seed_owned(&fx.work, STAGE, &fx.writer.id);
     fx.tick_after_quiet();
     fx.assert_nothing_filed();
+}
+
+#[test]
+#[serial]
+fn a_stage_sessions_native_worker_does_not_hold_the_writers_refusal() {
+    let mut fx = fixture();
+    let mut implementer = Session::new();
+    implementer.assign_to_stage(STAGE.to_string());
+    implementer.status = SessionStatus::Running;
+    save_session(&implementer, &fx.work).unwrap();
+    update_stage(STAGE, &fx.work, |stage| {
+        stage.session = Some(implementer.id.clone());
+        stage.unit_record.contract_session = Some(fx.writer.id.clone());
+        Ok(())
+    })
+    .unwrap();
+    fx.refuse_locally();
+    crate::host_verify::submit::native_hold_tests::seed_owned(&fx.work, STAGE, &implementer.id);
+    assert_eq!(
+        Orchestrator::session_child_disposition_in(&fx.work, STAGE, &implementer.id),
+        ChildDisposition::Active,
+        "the stage session is still held"
+    );
+
+    fx.tick_after_quiet();
+
+    fx.assert_filed_once();
 }
 
 /// A local refusal whose writer's children cannot be told is not filed, and

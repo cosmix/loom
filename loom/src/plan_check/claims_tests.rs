@@ -601,3 +601,73 @@ fn a_leading_dot_slash_changes_no_claim() {
         report.warnings
     );
 }
+
+#[test]
+fn an_unresolved_path_claim_names_the_brief_and_the_remedy() {
+    let unit = UnitFixture {
+        id: "u1",
+        owns: &["src/store/load.py"],
+        creates: &[],
+        changes: &[],
+    };
+    let plan = plan_with_units(&PYTHON, &["src/store/load.py"], &[unit], "");
+    let source = ("src/store/load.py", "def load_store(): pass\n");
+    let repo = commit_repo(
+        &PYTHON,
+        &[source],
+        &plan,
+        "# Brief\n\nRead `src/store/missing\u{202E}.py`.\n",
+    );
+    let report = verify_repo(&repo, &plan);
+    let message = &report
+        .errors
+        .iter()
+        .find(|error| error.message.contains("path claim"))
+        .expect("the path claim error")
+        .message;
+    assert!(message.contains("src/store/missing.py"), "{message}");
+    assert!(message.contains(BRIEF_PATH), "{message}");
+    assert!(message.contains("`<root>/path`"), "{message}");
+}
+
+#[test]
+fn a_symbol_error_names_the_remedy() {
+    for (eco, source, absent, taken) in [
+        (
+            &PYTHON,
+            ("src/store/load.py", "def load_store(): pass\n"),
+            "load_stor",
+            "load_store",
+        ),
+        (
+            &GO,
+            (
+                "internal/store/load.go",
+                "package store\nfunc LoadStore() {}\n",
+            ),
+            "LoadStor",
+            "LoadStore",
+        ),
+    ] {
+        let unit = UnitFixture {
+            id: "u1",
+            owns: &["src/new.py"],
+            creates: &[taken],
+            changes: &[absent],
+        };
+        let plan = plan_with_units(eco, &["src/new.py"], &[unit], "");
+        let repo = commit_repo(eco, &[source], &plan, "# Brief\n");
+        let report = verify_repo(&repo, &plan);
+        let has = |remedy: &str| report.errors.iter().any(|e| e.message.contains(remedy));
+        assert!(
+            has("list a symbol this unit adds under `creates`"),
+            "{:?}",
+            report.errors
+        );
+        assert!(
+            has("qualify it with its type, module or package"),
+            "{:?}",
+            report.errors
+        );
+    }
+}

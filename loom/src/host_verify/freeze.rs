@@ -33,6 +33,7 @@ use super::freeze_base::FreezeCheckout;
 use super::freeze_base_lay::{read_overlays, Overlay};
 use super::freeze_refuse::{
     failure_message, refuse, refuse_failed, refuse_infrastructure, return_infrastructure,
+    return_to_writer,
 };
 use super::freeze_run::{
     contract_site_of, from_repo_root, from_working_dir, prefix_of, run_contracts, ContractReports,
@@ -47,7 +48,9 @@ use crate::stage_service::contracts::{
     freeze_with_reports, locate, read_files, revalidate_saved, Site,
 };
 use crate::stage_service::Response;
-use crate::verify::contracts::changes::{harness_files_at, stage_base};
+use crate::verify::contracts::changes::{
+    check_hidden_harness, harness_files_at, stage_base, HIDDEN_HARNESS_MARK,
+};
 use crate::verify::contracts::choices::{effective_contracts, load_effective_stage};
 use crate::verify::contracts::collection::{freeze_scaffold, ScaffoldEdit};
 use crate::verify::contracts::freeze::{
@@ -87,6 +90,8 @@ pub(super) fn capture(
     stage: &Stage,
     base: String,
 ) -> Result<(ContractReports, Vec<Overlay>)> {
+    let (dir, harness) = (&site.working_dir, &stage.harness);
+    check_hidden_harness(&site.git, dir, &base, harness, &stage.id)?;
     let prefix = prefix_of(site)?;
     let mut removed = harness_files_at(&site.git, &site.working_dir, &base, &stage.harness)?;
     let mut paths = Vec::new();
@@ -360,6 +365,9 @@ fn apply_passed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
         Err(error) => {
             // The error can name worktree files and quote git: one quoted line.
             let why = run_output_line(&format!("{error:#}"));
+            if why.contains(HIDDEN_HARNESS_MARK) {
+                return return_to_writer(work_dir, record, &why);
+            }
             let message = format!("the stage cannot be checked against its contract run\n{why}");
             return refuse_infrastructure(work_dir, record, &message);
         }

@@ -122,7 +122,11 @@ fn submit_selection(
     if let Some(problem) = invalid_binding(request, selection) {
         return Ok(Submission::Refused(problem.to_string()));
     }
-    if let Some(blocker) = stage_disposition(work_dir, request.stage_id).blocker(request.stage_id) {
+    // A freeze binds its writer's files alone and runs in a checkout of the
+    // base, so the stage's native workers do not hold it.
+    let held = (request.kind != JobKind::Freeze)
+        .then(|| stage_disposition(work_dir, request.stage_id).blocker(request.stage_id));
+    if let Some(blocker) = held.flatten() {
         return Ok(Submission::Refused(blocker));
     }
     let lock = store::lock_stage(work_dir, request.stage_id)?;

@@ -729,3 +729,80 @@ fn the_recheck_stamps_the_daemon_tick_busy() {
     .unwrap();
     assert!(tree.seen.get());
 }
+
+#[test]
+fn amend_keeps_an_entry_verify_accepted_and_adds_a_path() {
+    for (files, held, added) in [
+        ("src/**/*.py", "src/store/*.py", "src/store/cli.py"),
+        (
+            "web/app/**/*.tsx",
+            "web/app/[id]/page.tsx",
+            "web/app/[id]/layout.tsx",
+        ),
+        ("../web/x.json", "../web/x.json", "../web/x.json"),
+    ] {
+        let mut fx = owning(files, RUST_FILE);
+        fx.stage.unit_record.units[1].owns = strings(&[held]);
+        let note = fx.owns(&[held, added], RESOLVES);
+        assert_eq!(note.as_deref(), Ok("unit u-py released"), "{held}");
+    }
+}
+
+#[test]
+fn amend_takes_bracketed_files_another_unit_does_not_own() {
+    let fx = owning("web/app/**", "web/app/[id]/page.tsx");
+    for path in ["web/app/[id]/layout.tsx", "web/app/about/page.tsx"] {
+        assert_eq!(fx.owns(&[path], RESOLVES).unwrap(), "unit u-py released");
+    }
+    fx.assert_refused(
+        || fx.owns(&["web/app/[id]/page.tsx"], NEVER_CALLED),
+        "already owned by unit 'u-rust'",
+    );
+    fx.assert_refused(
+        || fx.owns(&["web/app/[id]/*.tsx"], NEVER_CALLED),
+        "already owned by unit 'u-rust'",
+    );
+
+    let fx = owning("web/app/**", "web/app/[id]/*.tsx");
+    fx.owns(&["web/app/[slug]/page.tsx"], RESOLVES).unwrap();
+    fx.assert_refused(
+        || fx.owns(&["web/app/[id]/page.tsx"], NEVER_CALLED),
+        "already owned by unit 'u-rust'",
+    );
+}
+
+#[test]
+fn amend_normalizes_the_other_units_entries() {
+    let fx = owning("src/**", "lib/../src/x.py");
+    fx.assert_refused(
+        || fx.owns(&["src/x.py"], NEVER_CALLED),
+        "already owned by unit 'u-rust'",
+    );
+}
+
+#[test]
+fn amend_may_not_take_a_file_a_character_class_of_another_unit_matches() {
+    let fx = owning("src/**", "src/store/f[0-9].rs");
+    let taken = "already owned by unit 'u-rust'";
+    fx.assert_refused(|| fx.owns(&["src/store/f1.rs"], NEVER_CALLED), taken);
+    fx.owns(&["src/store/fx.rs"], RESOLVES).unwrap();
+}
+
+#[test]
+fn amend_may_not_take_a_regenerated_path() {
+    let mut fx = owning("src/**", RUST_FILE);
+    fx.stage.working_dir = Some("svc".to_string());
+    let entry = crate::plan::schema::RegeneratedPath {
+        paths: strings(&["svc/src/gen/**"]),
+        command: "make gen".to_string(),
+        working_dir: ".".to_string(),
+    };
+    crate::plan::regenerated::write_snapshot(&fx.work, &[entry]).unwrap();
+    for path in ["src/gen/api.py", "src/gen", "./src/gen/**"] {
+        fx.assert_refused(|| fx.owns(&[path], NEVER_CALLED), "regenerated path");
+    }
+
+    // An entry the unit already holds stays.
+    fx.stage.unit_record.units[1].owns = strings(&["src/gen/api.py"]);
+    fx.owns(&["src/gen/api.py", ARGS_FILE], RESOLVES).unwrap();
+}

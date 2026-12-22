@@ -153,7 +153,9 @@ fn rule_eight_names_the_flags_and_the_wait() {
     assert!(content.contains("While `Host job:` reads `requested` or `pending`, change no file"));
     assert!(content.contains("the freeze runs the stage's formatter, lint and search checks"));
     assert!(content.contains(
-        "A static refusal is returned to you; it is filed as a `freeze-refusal` dispute on the \
-         third static refusal in the session, or when you stay quiet 5 minutes after a refusal"
+        "Returned to you: a static refusal, a contract that does not build at the stage's base, \
+         a contract file changed during the run, the run's time limit, an unavailable base \
+         checkout and an interrupted run. These share one count; the third in the session, or \
+         5 quiet minutes after one, files a `freeze-refusal` dispute"
     ));
 }

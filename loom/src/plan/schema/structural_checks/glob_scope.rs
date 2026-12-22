@@ -5,20 +5,39 @@ use std::path::Path;
 use crate::fs::lexical::normalize_lexically;
 use crate::plan::regenerated::{from_root, is_regenerated};
 use crate::plan::schema::{RegeneratedPath, StageDefinition};
+use crate::verify::contracts::globs::pattern_matches;
 
-/// The literal, non-wildcard prefix of a glob pattern: the substring up to
-/// (not including) the first wildcard character, with a trailing `/`
-/// trimmed. A pattern with no wildcard yields the whole literal path.
-fn glob_prefix(pattern: &str) -> &str {
-    let end = pattern.find(['*', '?', '[']).unwrap_or(pattern.len());
-    pattern[..end].trim_end_matches('/')
+/// Whether `entry` is a glob. A `[` alone does not make one: `app/[id]` is a directory name.
+pub(crate) fn is_wild(entry: &str) -> bool {
+    entry.contains(['*', '?'])
 }
 
-/// Two glob patterns overlap when one's prefix is a path-component-wise
-/// prefix of the other: equal, or one equals the other plus `/` plus more.
+/// The text of `pattern` before its first `*` or `?`; the whole entry when it has neither. A
+/// `[...]` component ahead of the wildcard is literal text, and a `[` in the wildcard's own
+/// component ends the prefix.
+pub(crate) fn literal_prefix(pattern: &str) -> &str {
+    let Some(wild) = pattern.find(['*', '?']) else {
+        return pattern;
+    };
+    let component = pattern[..wild].rfind('/').map_or(0, |slash| slash + 1);
+    let end = pattern[component..wild]
+        .find('[')
+        .map_or(wild, |bracket| component + bracket);
+    &pattern[..end]
+}
+
+/// Whether `pattern` matches the literal entry `literal`. A `pattern` without `*` and `?` can
+/// still hold a character class: `f[0-9].py` matches `f1.py`.
+fn glob_reaches(pattern: &str, literal: &str) -> bool {
+    !is_wild(literal) && pattern_matches(pattern, literal.trim_end_matches('/'))
+}
+
+/// Two entries overlap when one's literal prefix is a path-component-wise prefix of the
+/// other's (equal, or one equals the other plus `/` plus more), or one matches the other,
+/// literal, entry.
 pub(crate) fn glob_prefixes_overlap(p1: &str, p2: &str) -> bool {
-    let a = glob_prefix(p1);
-    let b = glob_prefix(p2);
+    let a = literal_prefix(p1).trim_end_matches('/');
+    let b = literal_prefix(p2).trim_end_matches('/');
     // An empty literal prefix (e.g. "**/*.rs", where the wildcard starts
     // the pattern) means the match set is not bounded by any directory, so
     // it is treated as overlapping everything - "" is not a "/"-joined
@@ -31,7 +50,11 @@ pub(crate) fn glob_prefixes_overlap(p1: &str, p2: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return true;
     }
-    a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
+    a == b
+        || a.starts_with(&format!("{b}/"))
+        || b.starts_with(&format!("{a}/"))
+        || glob_reaches(p1, p2)
+        || glob_reaches(p2, p1)
 }
 
 /// Stage-relative entries from different directories need a common root for comparison.
@@ -46,10 +69,7 @@ pub(crate) fn matches_declared_files(path: &str, declared_files: &[String]) -> b
     declared_files
         .iter()
         .filter_map(|pattern| normalize_path(pattern))
-        .any(|pattern| {
-            path == pattern
-                || glob::Pattern::new(&pattern).is_ok_and(|pattern| pattern.matches(path))
-        })
+        .any(|pattern| path == pattern || pattern_matches(&pattern, path))
 }
 
 /// `entry` of a `files:` or `owns:` list, trimmed and lexically normalized; `None` when
@@ -71,3 +91,7 @@ pub(crate) fn counted_files<'a>(
         .filter(|entry| !is_regenerated(&from_root(&stage.working_dir, entry), regenerated))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "glob_scope_tests.rs"]
+mod tests;

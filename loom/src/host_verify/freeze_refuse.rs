@@ -15,6 +15,7 @@ use super::apply::Applied;
 use super::child::SUMMARY_MAX_BYTES;
 use super::{store, JobRecord, JobResult};
 use crate::models::dispute::truncate_to_byte_limit;
+use crate::verify::contracts::changes::HIDDEN_HARNESS_MARK;
 use crate::verify::contracts::freeze::{
     BASE_UNAVAILABLE_MARK, BUILD_AT_BASE_MARK, CHECKOUT_CHANGED_MARK, FILES_MOVED_MARK,
     UNFINISHED_MARK,
@@ -91,7 +92,8 @@ enum FailureRoute {
 
 /// Return a result with only format failures, build-at-base refusals, or
 /// contract timeouts to the writer. Timeouts alone ask for a rerun to resume
-/// the build. With a saved error, moved bound files return for repair and an
+/// the build. With a saved error, moved bound files and a hidden harness file
+/// return for repair and an
 /// unavailable base returns for a rerun. Other results go to dispute.
 fn static_failure(result: Option<&JobResult>) -> FailureRoute {
     use FailureRoute::*;
@@ -102,7 +104,10 @@ fn static_failure(result: Option<&JobResult>) -> FailureRoute {
     if let Some(error) = &result.error {
         return if error.starts_with(BASE_UNAVAILABLE_MARK) {
             Rerun
-        } else if error.contains(FILES_MOVED_MARK) || error.contains(CHECKOUT_CHANGED_MARK) {
+        } else if [FILES_MOVED_MARK, CHECKOUT_CHANGED_MARK, HIDDEN_HARNESS_MARK]
+            .iter()
+            .any(|mark| error.contains(mark))
+        {
             Writer
         } else {
             Dispute
@@ -158,7 +163,11 @@ pub(super) fn return_infrastructure(
     return_to_writer(work_dir, record, &message)
 }
 
-fn return_to_writer(work_dir: &Path, record: &JobRecord, message: &str) -> Result<Applied> {
+pub(super) fn return_to_writer(
+    work_dir: &Path,
+    record: &JobRecord,
+    message: &str,
+) -> Result<Applied> {
     let message = truncate_to_byte_limit(message, REFUSAL_MAX_BYTES);
     let recorded = record_static_refusal(
         work_dir,

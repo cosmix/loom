@@ -507,3 +507,55 @@ fn a_unit_check_in_integration_verify_draws_no_unit_warning() {
         );
     }
 }
+
+#[test]
+fn the_whole_suite_warning_names_scoped_commands_of_three_ecosystems() {
+    let mut stage = make_stage("stage-1", "Stage One");
+    stage.acceptance = vec![AcceptanceCriterion::Simple("pytest".to_string())];
+    let warnings = validate_structural_preflight(&[stage], None);
+    let warning = warnings
+        .iter()
+        .find(|w| w.contains("runs the whole test suite"))
+        .expect("the full-suite warning");
+    for scoped in [
+        "cargo test --lib store::load",
+        "pytest tests/store/test_load.py",
+        "go test ./store/...",
+    ] {
+        assert!(warning.contains(scoped), "{warning}");
+    }
+    assert!(!warning.contains("integration-verify stage"), "{warning}");
+}
+
+#[test]
+fn the_only_standard_stage_is_not_told_to_leave_its_unit_suite_elsewhere() {
+    let mut stage = make_stage("stage-1", "Stage One");
+    stage.units = vec![unit_u1("go test ./...")];
+    let warnings = validate_structural_preflight(&[stage], None);
+    let warning = warnings
+        .iter()
+        .find(|w| w.contains("Unit 'u1' check #1"))
+        .expect("the unit warning");
+    assert!(!warning.contains("integration-verify stage"), "{warning}");
+}
+
+#[test]
+fn a_unit_check_is_read_in_the_stage_working_dir() {
+    let repo = tempfile::tempdir().expect("temp repo");
+    std::fs::create_dir(repo.path().join("web")).expect("create web");
+    std::fs::write(
+        repo.path().join("web/package.json"),
+        r#"{"scripts":{"test":"vitest run"}}"#,
+    )
+    .expect("write package.json");
+    let mut stage = make_stage("stage-1", "Stage One");
+    stage.working_dir = "web".to_string();
+    stage.units = vec![unit_u1("bun run test")];
+    let warnings = validate_structural_preflight(&[stage], Some(repo.path()));
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("Unit 'u1' check #1 runs the whole test suite")),
+        "{warnings:?}"
+    );
+}

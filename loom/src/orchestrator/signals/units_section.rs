@@ -16,6 +16,9 @@ stage start; the daemon refuses to start it as a native unit and the spawn guard
 Claude spawn that names its brief (advisory: the main agent doing the work itself is not \
 stopped). The stage completes with held units and completion lists them.\n\n";
 
+const AMEND_RULE: &str = "Amend with only the flags for the claim that failed. Each flag replaces \
+that whole list, so repeat it for every entry the unit keeps.\n\n";
+
 /// Append the `## Units` section when the stage defines units.
 pub(crate) fn append_units_section(content: &mut String, stage: &Stage, work_dir: &Path) {
     if stage.unit_record.units.is_empty() {
@@ -123,6 +126,9 @@ fn append_held_block(out: &mut String, stage: &Stage, claims: &UnitClaims) {
         return;
     }
     out.push_str("\n### Held units\n\n");
+    if !units.is_empty() {
+        out.push_str(AMEND_RULE);
+    }
     let left_units = push_within_cap(out, units);
     let left_notes = push_within_cap(out, notes);
     for (left, what) in [(left_units, "held units"), (left_notes, "notes")] {
@@ -160,8 +166,8 @@ fn held_bullet(stage_id: &str, unit_id: &str, failures: &[String]) -> String {
     };
     let reasons = bounded(reasons);
     format!(
-        "- `{id}` is held: {reasons}. Run `loom stage units amend {stage_id} {id} --owns <glob>` \
-         (`--creates` and `--changes` take the other claims) and start it again. \
+        "- `{id}` is held: {reasons}. Run `loom stage units amend {stage_id} {id} [--owns <path>]... \
+         [--creates <symbol>]... [--changes <symbol>]...` and start it again. \
          `loom stage units show {stage_id}` prints the record.\n"
     )
 }

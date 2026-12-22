@@ -15,7 +15,7 @@ use super::super::types::StageDefinition;
 
 /// Result of validating every stage's declared `skills:` list.
 ///
-/// `errors` are `(stage_id, message)` pairs — `validate_structural_preflight`
+/// `errors` are `(stage_id, message)` pairs — `validate_structural_preflight_with`
 /// routes these to `validate()`'s hard-error `ValidationError` channel, same
 /// as an invalid acceptance criterion. `warnings` are plain messages folded
 /// into the `structural` bucket, same severity as the plan's other advisory

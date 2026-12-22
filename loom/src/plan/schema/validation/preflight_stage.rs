@@ -4,8 +4,8 @@ use std::path::Path;
 
 use super::super::detect::{detect_stage_type, is_sole_standard_stage};
 use super::super::types::{StageDefinition, StageType};
-use super::super::validation_suite::warn_full_suite_outside_integration_verify;
-use super::criterion_hazards::{self, criterion_needs_ungrantable_resource};
+use super::super::validation_suite::{warn_full_suite_outside_integration_verify, SuiteGate};
+use super::criterion_hazards::{self, criterion_needs_ungrantable_resource, unit_check_commands};
 use super::wiring_warnings::check_wiring_pattern_quality;
 use crate::fs::docs_root::DocsRoot;
 
@@ -17,21 +17,35 @@ pub(super) fn push_stage_warnings_in_plan(
     warnings: &mut Vec<String>,
 ) {
     let resolved_type = detect_stage_type(stage);
-    let types: Vec<StageType> = stages.iter().map(detect_stage_type).collect();
-    let has_dimensions = stage
-        .code_review
-        .as_ref()
-        .is_some_and(|review| !review.dimensions.is_empty());
-    let sole = resolved_type == StageType::Standard
-        && is_sole_standard_stage(StageType::Standard, types.iter().copied())
-        && has_dimensions;
+    let gate = suite_gate(stage, resolved_type, stages);
     warn_workdir_prefix_in_acceptance(stage, warnings);
-    warn_ungrantable_acceptance(stage, root, repo_root, sole, warnings);
+    warn_ungrantable_acceptance(stage, root, warnings);
+    warn_full_suite_outside_integration_verify(stage, resolved_type, repo_root, gate, warnings);
     warn_weak_wiring(stage, warnings);
     warn_unpaired_checks(stage, warnings);
     warn_missing_bookends(stage, resolved_type, warnings);
     warn_ultracode_on_knowledge_stage(stage, resolved_type, warnings);
     warn_lane_misuse(stage, resolved_type, warnings);
+}
+
+fn suite_gate(
+    stage: &StageDefinition,
+    resolved_type: StageType,
+    stages: &[StageDefinition],
+) -> SuiteGate {
+    let types = stages.iter().map(detect_stage_type);
+    if !is_sole_standard_stage(resolved_type, types) {
+        return SuiteGate::IntegrationVerify;
+    }
+    let reviewed = stage
+        .code_review
+        .as_ref()
+        .is_some_and(|review| !review.dimensions.is_empty());
+    if reviewed {
+        SuiteGate::OwnAcceptance
+    } else {
+        SuiteGate::OnlyStageUnreviewed
+    }
 }
 
 fn labelled_commands(stage: &StageDefinition) -> Vec<(String, &str)> {
@@ -41,14 +55,7 @@ fn labelled_commands(stage: &StageDefinition) -> Vec<(String, &str)> {
             criterion.command(),
         )
     });
-    let unit_checks = stage.units.iter().flat_map(|unit| {
-        unit.check.iter().enumerate().map(|(idx, check)| {
-            (
-                format!("Unit '{}' check #{}", unit.id, idx + 1),
-                check.command(),
-            )
-        })
-    });
+    let unit_checks = unit_check_commands(stage).map(|(label, command, _)| (label, command));
     acceptance.chain(unit_checks).collect()
 }
 
@@ -71,8 +78,7 @@ fn warn_workdir_prefix_in_acceptance(stage: &StageDefinition, warnings: &mut Vec
     }
 }
 
-/// Warn about ungrantable-resource acceptance criteria and warning-level command hazards, then
-/// delegate to the full-suite check.
+/// Warn about ungrantable-resource acceptance criteria and warning-level command hazards.
 ///
 /// `loom map` / `loom knowledge context` resolve the shared context-store cache under the main
 /// project root (reached through the `.loom/work` symlink, which no `allow_write` entry can
@@ -83,8 +89,6 @@ fn warn_workdir_prefix_in_acceptance(stage: &StageDefinition, warnings: &mut Vec
 fn warn_ungrantable_acceptance(
     stage: &StageDefinition,
     root: &DocsRoot,
-    repo_root: Option<&Path>,
-    sole: bool,
     warnings: &mut Vec<String>,
 ) {
     for (label, cmd) in labelled_commands(stage) {
@@ -99,8 +103,6 @@ fn warn_ungrantable_acceptance(
         }
     }
     criterion_hazards::push_hazard_warnings(stage, root, warnings);
-    let resolved_type = detect_stage_type(stage);
-    warn_full_suite_outside_integration_verify(stage, resolved_type, repo_root, sole, warnings);
 }
 
 fn warn_weak_wiring(stage: &StageDefinition, warnings: &mut Vec<String>) {
@@ -248,8 +250,9 @@ mod tests {
 
             let expected_a = vec![format!(
                 "Stage 'a': Acceptance criterion #1 runs the whole test suite ({adapter}) \
-                 ('{command}'); prove this stage's own code with 'cargo test --lib <module>::' \
-                 or a filtered run, and leave the unfiltered suite to the integration-verify stage."
+                 ('{command}'); prove this stage's own code with a filtered run (cargo test \
+                 --lib store::load, pytest tests/store/test_load.py, go test ./store/...), and \
+                 leave the unfiltered suite to the integration-verify stage."
             )];
             for (stage, expected) in [(&stages[0], expected_a), (&stages[1], Vec::new())] {
                 let mut actual = Vec::new();

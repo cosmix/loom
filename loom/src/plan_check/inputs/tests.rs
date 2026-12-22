@@ -157,7 +157,8 @@ fn verify_passes_with_an_uncommitted_present_brief() {
     let temp = repo(&plan_with_reference(&format!("Read {BRIEF}")));
     write(temp.path(), BRIEF, "brief");
     // The note is not a warning: under --strict only the fixture's own warnings
-    // (no distill stage, no knowledge tree) count, never the uncommitted inputs.
+    // (no distill stage, no integration-verify after the stage, no knowledge tree)
+    // count, never the uncommitted inputs.
     execute(&temp.path().join(PLAN), false, false, true, false).unwrap();
     let strict = execute(&temp.path().join(PLAN), true, false, true, false).unwrap_err();
     assert!(

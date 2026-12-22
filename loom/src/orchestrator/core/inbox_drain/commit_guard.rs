@@ -57,7 +57,9 @@ pub(super) fn guard_stage_commit(
     head: &str,
     tree: &str,
 ) -> Result<(), String> {
-    if stage.contracts.is_empty() && stage.harness.is_empty() {
+    // A stage without contracts never gets a freeze record, so nothing would
+    // ever lift the guard from its harness paths.
+    if stage.contracts.is_empty() {
         return Ok(());
     }
     let working_dir = stage.working_dir.as_deref();
@@ -120,11 +122,9 @@ fn stage_path(path: &str, working_dir: Option<&str>) -> Option<String> {
 
 /// Until the freeze every contract and harness path is the contract writer's.
 fn before_freeze(stage: &Stage, touched: &[Touched]) -> Result<(), String> {
-    // `./tests/**` names what the capsule denies for it: `tests/**`.
-    let harness: Vec<String> = stage.harness.iter().map(|glob| normalize(glob)).collect();
     let offending: Vec<&str> = touched
         .iter()
-        .filter(|t| is_contract_or_harness(&t.rel, &stage.contracts, &harness))
+        .filter(|t| is_contract_or_harness(&t.rel, &stage.contracts, &stage.harness))
         .map(|t| t.path.as_str())
         .collect();
     if offending.is_empty() {

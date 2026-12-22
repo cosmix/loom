@@ -60,6 +60,25 @@ fn the_checkouts_are_loom_owned_and_outside_the_stage_cache() {
     assert_eq!(mode & 0o777, 0o700);
 }
 
+/// Go leaves its module cache closed to writes.
+#[test]
+fn a_closed_directory_in_another_bases_cache_is_removed() {
+    let home = tempfile::tempdir().unwrap();
+    let cache = cache_in(home.path());
+    let old = ensure_base_dirs(&cache, "old").unwrap();
+    let closed = old.cache.root().join("mod");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::write(closed.join("go.mod"), "x").unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    ensure_base_dirs(&cache, "new").unwrap();
+
+    assert!(
+        !old.cache.root().exists(),
+        "the old base's cache is cleared"
+    );
+}
+
 #[test]
 fn checkouts_and_caches_of_other_bases_are_removed() {
     let home = tempfile::tempdir().unwrap();

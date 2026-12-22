@@ -74,6 +74,15 @@ pub(super) fn lint_docs_root(repo_root: Option<&Path>, warnings: &mut Vec<String
     })
 }
 
+/// [`validate_structural_preflight_with`] for a plan that declares no regenerated paths.
+#[cfg(test)]
+pub fn validate_structural_preflight(
+    stages: &[StageDefinition],
+    repo_root: Option<&Path>,
+) -> Vec<String> {
+    validate_structural_preflight_with(stages, repo_root, &[])
+}
+
 /// Validate structural aspects of the plan before execution (pre-flight checks).
 ///
 /// Returns a list of warning messages for issues that don't prevent execution but
@@ -89,14 +98,8 @@ pub(super) fn lint_docs_root(repo_root: Option<&Path>, warnings: &mut Vec<String
 /// - Warning-level hazards in acceptance, setup, wiring-test and unit check commands
 /// - Lane assignments that conflict with unit facts or lack a reason above the floor
 /// - Declared skills the skill index cannot load
-pub fn validate_structural_preflight(
-    stages: &[StageDefinition],
-    repo_root: Option<&Path>,
-) -> Vec<String> {
-    validate_structural_preflight_with(stages, repo_root, &[])
-}
-
-/// Validate structural aspects with `regenerated` set to the plan's `loom.regenerated` list.
+///
+/// `regenerated` is the plan's `loom.regenerated` list.
 pub fn validate_structural_preflight_with(
     stages: &[StageDefinition],
     repo_root: Option<&Path>,

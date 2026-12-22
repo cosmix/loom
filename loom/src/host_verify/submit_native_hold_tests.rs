@@ -5,13 +5,18 @@ use crate::native_worker::model::{NativeManifest, NATIVE_DEADLINE_SECS};
 use crate::native_worker::store::create_invocation;
 
 pub(crate) fn seed(work: &Path, stage: &str) -> std::path::PathBuf {
+    seed_owned(work, stage, "another-session")
+}
+
+/// An active worker of `stage` started by session `owner`.
+pub(crate) fn seed_owned(work: &Path, stage: &str, owner: &str) -> std::path::PathBuf {
     let manifest = NativeManifest {
         provider: Provider::Codex,
         v: 1,
         stage_id: stage.into(),
         unit_id: "worker".into(),
         invocation_id: "inv-0123456789abcdef0123456789abcdef".into(),
-        owner_session_id: "another-session".into(),
+        owner_session_id: owner.into(),
         workspace_root: work.to_path_buf(),
         brief_path: work.join("brief.md"),
         brief_sha256: crate::utils::sha256_hex(b"brief"),

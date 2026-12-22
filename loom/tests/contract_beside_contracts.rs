@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use loom::fs::session_files::save_session;
 use loom::fs::stage_store::{load_stage, save_stage};
@@ -14,6 +13,9 @@ use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::plan::schema::ContractSpec;
 use serde_json::Value;
 use tempfile::TempDir;
+
+#[path = "test_support/mod.rs"]
+mod test_support;
 
 const STAGE: &str = "s1";
 
@@ -72,7 +74,7 @@ impl Fixture {
 
     /// Run `loom stage <verb> s1` as the question hooks do for `session`.
     fn stage_command(&self, verb: &str, session: &str) {
-        let output = Command::new(env!("CARGO_BIN_EXE_loom"))
+        let output = test_support::loom_command()
             .args(["stage", verb, STAGE])
             .current_dir(&self.root)
             .env_clear()

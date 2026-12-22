@@ -423,3 +423,99 @@ fn a_balanced_parenthesis_belongs_to_the_path() {
         [path_failure("", "", "src/app/(gone)")]
     );
 }
+
+#[test]
+fn a_double_star_entry_owns_a_bracketed_directory() {
+    for entry in ["web/app/[id]/**", "web/app/[id]/*.tsx", "web/app/[id]"] {
+        let owns = strings(&[entry]);
+        assert!(owned_by("web/app/[id]/page.tsx", &owns), "{entry}");
+        assert!(!owned_by("web/app/about/page.tsx", &owns), "{entry}");
+    }
+}
+
+const SYMBOL_GO: &[&str] = &[
+    "store/store.go",
+    "internal/report/report.go",
+    "cmd/orders/main.go",
+    "go.mod",
+];
+const SYMBOL_PYTHON: &[&str] = &["src/orders/store.py", "src/orders/service.py"];
+
+fn missing_paths(files: &[&str], owned: &[&str], mentions: &[&str]) -> Vec<String> {
+    let tree = FakeTree::new(files);
+    let units = [unit("writer", "doc/brief.md", owned)];
+    let plan = [stage("a", &units)];
+    let body: Vec<String> = mentions.iter().map(|claim| format!("`{claim}`")).collect();
+    let texts = [text("doc/brief.md", &body.join(" "))];
+    resolve_paths(&tree, &plan, None, &texts)
+        .unwrap()
+        .into_iter()
+        .map(|failure| failure.claim)
+        .collect()
+}
+
+#[test]
+fn a_symbol_reference_under_an_existing_package_or_file_resolves() {
+    for mention in [
+        "store/store.LoadPage",
+        "internal/report.First",
+        "internal/report.First()",
+        "cmd/orders.main",
+        "store/Store.Load",
+        "store/LoadOrders",
+        "store/count",
+        "store/store.go:LoadOrders",
+        "store/store.go@main",
+    ] {
+        assert_eq!(
+            missing_paths(SYMBOL_GO, &[], &[mention]),
+            [""; 0],
+            "{mention}"
+        );
+    }
+    for mention in [
+        "src/orders.store",
+        "src/orders/store.py:load_orders",
+        "src/orders/store.py:load_orders()",
+        "src/orders/store.py:Store.load",
+        "src/orders/store.py@main",
+        "src/orders/store.LoadError",
+    ] {
+        assert_eq!(
+            missing_paths(SYMBOL_PYTHON, &[], &[mention]),
+            [""; 0],
+            "{mention}"
+        );
+    }
+}
+
+#[test]
+fn a_symbol_reference_into_a_planned_package_resolves() {
+    let owned = &["internal/audit/audit.go"];
+    assert_eq!(
+        missing_paths(SYMBOL_GO, owned, &["internal/audit.Record"]),
+        [""; 0]
+    );
+}
+
+#[test]
+fn a_missing_file_is_no_symbol_reference() {
+    for (files, mention) in [
+        (SYMBOL_PYTHON, "src/orders/missing.py"),
+        (SYMBOL_PYTHON, "src/orders/service.ts"),
+        (SYMBOL_PYTHON, "src/orders/missing.py:load"),
+        (SYMBOL_PYTHON, "src/orders/.env"),
+        (SYMBOL_PYTHON, "src/orders/load-all"),
+        (SYMBOL_GO, "internal/report/missing.go"),
+        (SYMBOL_GO, "internal/nothing.missing_fn"),
+    ] {
+        let found = missing_paths(files, &[], &[mention]);
+        let expected = mention.split(':').next().unwrap();
+        assert_eq!(found, [expected], "{mention}");
+    }
+    let owned = &["nodir/a.go"];
+    assert_eq!(
+        missing_paths(SYMBOL_GO, owned, &["nodir/Name"]),
+        ["nodir/Name"]
+    );
+}

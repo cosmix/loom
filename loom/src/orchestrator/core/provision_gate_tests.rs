@@ -364,6 +364,7 @@ mod tracked_tests;
 
 /// Without the gate's claim check no record is written and nothing is held.
 #[test]
+#[serial_test::serial]
 fn the_gate_records_the_unit_claims() {
     let _env = crate::test_cache_env::CacheEnv::pin();
     let temp = TempDir::new().unwrap();

@@ -7,14 +7,17 @@
 //! ("The full suite runs once, in integration-verify"). The sole standard
 //! stage of a plan with no integration-verify stage carries that run in its
 //! own acceptance, where it is warned about only when not marked `exclusive`.
+//! A unit check running a whole suite is warned about in every stage but
+//! integration-verify.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::types::{AcceptanceCriterion, StageDefinition, StageType};
-use super::validation::v2_lints::runs_full_suite;
+use super::types::{StageDefinition, StageType};
 use crate::testrun::recognize::{has_flag, invocations, split_double_dash, strip_prefixes};
 use crate::testrun::{registry, TestRunnerAdapter};
-use crate::utils::truncate_for_display;
+mod standard_stage;
+
+pub(super) use standard_stage::SuiteGate;
 
 /// Flags that select tests the adapter's full run does not execute, so a
 /// filtered run using them proves something the full-suite criterion does
@@ -260,104 +263,21 @@ fn subsumes(full: &Run, filtered: &Run) -> bool {
         && !configures_differently(full, filtered)
 }
 
-/// Warn when a stage's acceptance runs the whole test suite outside the
-/// integration-verify stage (or, when `sole`, when its whole-suite acceptance
-/// criterion lacks `exclusive: true`), and warn on any unit check that runs the
-/// whole test suite outside integration-verify; in integration-verify, warn on
-/// a filtered run a full-suite criterion of the same runner already covers.
-///
-/// Called from `warn_ungrantable_acceptance`'s last statement (in
-/// `validation/preflight_stage.rs`).
+/// Warn on the whole-suite runs of a stage that is not integration-verify, as `gate` places
+/// them; in integration-verify, warn on a filtered run a full-suite criterion of the same
+/// runner already covers.
 pub(super) fn warn_full_suite_outside_integration_verify(
     stage: &StageDefinition,
     resolved_type: StageType,
     repo_root: Option<&Path>,
-    sole: bool,
+    gate: SuiteGate,
     warnings: &mut Vec<String>,
 ) {
     if resolved_type == StageType::IntegrationVerify {
         warn_subsumed_filtered_runs(stage, warnings);
         return;
     }
-    if sole {
-        warn_sole_stage_non_exclusive_suites(stage, repo_root, warnings);
-    } else {
-        warn_acceptance_full_suites(stage, warnings);
-    }
-    warn_unit_full_suites(stage, sole, warnings);
-}
-
-fn warn_acceptance_full_suites(stage: &StageDefinition, warnings: &mut Vec<String>) {
-    for (idx, criterion) in stage.acceptance.iter().enumerate() {
-        let command = criterion.command();
-        let Some(run) = classify(command, Path::new(LINT_CWD)).filter(|run| run.full) else {
-            continue;
-        };
-        let head = truncate_for_display(command, 80);
-        warnings.push(format!(
-            "Stage '{}': Acceptance criterion #{} runs the whole test suite ({}) ('{}'); prove \
-             this stage's own code with 'cargo test --lib <module>::' or a filtered run, and \
-             leave the unfiltered suite to the integration-verify stage.",
-            stage.id,
-            idx + 1,
-            run.adapter.name(),
-            head
-        ));
-    }
-}
-
-/// Reads a suite as the lint that accepts the sole stage does
-/// (`v2_lints/bookends.rs`), so every accepted suite lacking `exclusive` warns.
-fn warn_sole_stage_non_exclusive_suites(
-    stage: &StageDefinition,
-    repo_root: Option<&Path>,
-    warnings: &mut Vec<String>,
-) {
-    let cwd = repo_root.map_or_else(
-        || PathBuf::from(&stage.working_dir),
-        |root| root.join(&stage.working_dir),
-    );
-    for (idx, criterion) in stage.acceptance.iter().enumerate() {
-        let exclusive =
-            matches!(criterion, AcceptanceCriterion::Extended(check) if check.exclusive);
-        if exclusive {
-            continue;
-        }
-        if runs_full_suite(criterion.command(), &cwd) {
-            warnings.push(format!(
-                "Stage '{}': Acceptance criterion #{} is this plan's whole-suite run and shares \
-                 the checkout with the stage's other criteria; mark it exclusive: true.",
-                stage.id,
-                idx + 1,
-            ));
-        }
-    }
-}
-
-fn warn_unit_full_suites(stage: &StageDefinition, sole: bool, warnings: &mut Vec<String>) {
-    let gate = if sole {
-        "this stage's gate"
-    } else {
-        "the integration-verify stage"
-    };
-    for unit in &stage.units {
-        for (idx, check) in unit.check.iter().enumerate() {
-            let command = check.command();
-            let Some(run) = classify(command, Path::new(LINT_CWD)).filter(|run| run.full) else {
-                continue;
-            };
-            let head = truncate_for_display(command, 80);
-            warnings.push(format!(
-                "Stage '{}': Unit '{}' check #{} runs the whole test suite ({}) '{}'; prove \
-                 the unit with a filtered run and leave the unfiltered suite to {gate}.",
-                stage.id,
-                unit.id,
-                idx + 1,
-                run.adapter.name(),
-                head,
-            ));
-        }
-    }
+    standard_stage::warn_suites(stage, repo_root, gate, warnings);
 }
 
 /// Warn on each filtered run in an integration-verify stage that an earlier

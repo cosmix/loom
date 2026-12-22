@@ -181,6 +181,13 @@ fn a_commit_touching_a_harness_glob_path_before_the_freeze_is_refused() {
 }
 
 #[test]
+fn a_commit_touching_a_bracketed_harness_directory_is_refused() {
+    let rig = Rig::new(PYTEST, &["app/[id]/**"]);
+    rig.stage_file("app/[id]/fixtures/a.json", "{}\n");
+    rig.refused(&["app/[id]/fixtures/a.json", WRITER_ONLY]);
+}
+
+#[test]
 fn a_contract_renamed_away_before_the_freeze_is_refused() {
     let rig = Rig::new("README.md", &[]);
     git(&rig.worktree, &["mv", "README.md", "GUIDE.md"]);
@@ -360,6 +367,15 @@ fn a_stage_without_contracts_is_unaffected() {
     let rig = Rig::with(Vec::new(), &[]);
     plant_malformed_record(&rig.fx.work_dir);
     rig.stage_file(PYTEST, FROZEN);
+    rig.applied();
+}
+
+/// Without contracts no freeze record can ever exist, so a harness glob
+/// guards nothing.
+#[test]
+fn a_stage_with_harness_globs_and_no_contracts_is_unaffected() {
+    let rig = Rig::with(Vec::new(), &["tests/**"]);
+    rig.stage_file("tests/fixture.txt", "data\n");
     rig.applied();
 }
 

@@ -10,7 +10,8 @@
 //! | Any writer, through any other harness glob (`tests/**/fixtures/*.json`) | not held here | the commit guard |
 //! | Any writer, where no rule can name the path literally: a glob or bracket character in it or in the working directory (`app/[id]/page.test.ts`) | not held here | the commit guard |
 //! | A harness entry naming the whole worktree (`.`) | not held here | nothing: as a glob it matches no file |
-//! | Codex and agy units | not held here: the native boundary protects plain worktree entry names only | the commit guard |
+//! | Codex and agy units, after the freeze | not held here: the native boundary protects plain worktree entry names only | the commit guard |
+//! | Codex and agy units, before the writer's freeze request | not held here | nothing: the freeze binds the bytes it finds |
 //!
 //! A missing path gets no `denyWrite` entry because the Linux runtime mounts
 //! an empty read-only file or directory over it in the shared worktree, where

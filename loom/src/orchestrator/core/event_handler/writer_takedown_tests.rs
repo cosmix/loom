@@ -350,16 +350,8 @@ fn a_completion_park_takes_the_writer_down() {
 }
 
 fn kill_and_wait(agent: &LiveAgent) {
-    let pid = nix::unistd::Pid::from_raw(i32::try_from(agent.process.pid()).unwrap());
-    nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while agent.is_alive() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the writer did not exit"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    agent.process.kill_now();
+    assert!(!agent.is_alive(), "the writer did not exit");
 }
 
 #[test]

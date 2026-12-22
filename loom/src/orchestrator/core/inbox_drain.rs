@@ -41,6 +41,8 @@ mod commit_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
+mod tests_companion_freeze;
+#[cfg(test)]
 mod tests_drain;
 #[cfg(test)]
 mod tests_matrix;
@@ -52,6 +54,8 @@ mod tests_merge_check;
 mod tests_merge_handback;
 #[cfg(test)]
 mod tests_sweep;
+#[cfg(test)]
+mod tests_unit_amend_seam;
 #[cfg(test)]
 mod worker_control_tests;
 

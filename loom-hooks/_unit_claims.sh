@@ -34,7 +34,7 @@ loom_held_unit_spawn() {
 	local unit brief reason
 	while IFS=$'\t' read -r unit brief reason; do
 		if [[ -n "$brief" && "$prompt" == *"$brief"* ]]; then
-			printf '%s\n' "BLOCKED: unit ${unit} is held: ${reason}; run loom stage units amend ${stage_id} ${unit} --owns ... and spawn it again." >&2 || true
+			printf '%s\n' "BLOCKED: unit ${unit} is held: ${reason}; run loom stage units amend ${stage_id} ${unit} [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]... with only the flags for the failed claim (each replaces that whole list) and spawn it again." >&2 || true
 			return 0
 		fi
 	done <<<"$rows"

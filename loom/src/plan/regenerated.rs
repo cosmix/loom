@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use toml_edit::DocumentMut;
 
 use crate::fs::work_dir::{read_config, update_config};
-use crate::plan::schema::RegeneratedPath;
+use crate::plan::schema::{is_wild, RegeneratedPath};
 use crate::verify::contracts::{harness_matches, normalize};
 
 /// Section of the work directory's `config.toml` that holds the entries `loom init` copied.
@@ -44,11 +44,21 @@ pub fn matching<'a>(path: &str, entries: &'a [RegeneratedPath]) -> Vec<&'a Regen
         .collect()
 }
 
-/// Whether the normalized `path` falls under a glob of `entry`. The globs are normalized the
-/// same way, so `./uv.lock` in the plan matches `uv.lock`.
+/// Whether the normalized `path` falls under an entry of `entry.paths`: matched as a glob, equal
+/// to it, below it when it is literal, or the directory a trailing `/**` names. The entries are
+/// normalized the same way, so `./uv.lock` in the plan matches `uv.lock`.
 fn entry_matches(path: &str, entry: &RegeneratedPath) -> bool {
-    let globs: Vec<String> = entry.paths.iter().map(|glob| normalize(glob)).collect();
-    harness_matches(path, &globs)
+    let mut globs: Vec<String> = entry.paths.iter().map(|glob| normalize(glob)).collect();
+    let directories: Vec<String> = globs
+        .iter()
+        .filter_map(|glob| glob.strip_suffix("/**").map(str::to_owned))
+        .collect();
+    globs.extend(directories);
+    let named = globs.iter().any(|glob| {
+        path.strip_prefix(glob.as_str())
+            .is_some_and(|rest| rest.is_empty() || (rest.starts_with('/') && !is_wild(glob)))
+    });
+    named || harness_matches(path, &globs)
 }
 
 /// Replace the regenerated-paths snapshot; no entries removes the section.

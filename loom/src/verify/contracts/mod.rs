@@ -36,6 +36,7 @@ mod freeze_unresolved_contract_tests;
 mod freeze_unresolved_guard_tests;
 pub(crate) mod frozen_restore;
 pub mod frozen_set;
+pub(crate) mod globs;
 mod record_view;
 pub mod refusal;
 pub mod run_dir;
@@ -52,21 +53,17 @@ mod trial_admission_contract_tests;
 #[cfg(test)]
 mod trial_contract_tests;
 
-use glob::{MatchOptions, Pattern};
 use std::path::{Component, Path};
 
 use crate::plan::schema::ContractSpec;
 use crate::skills::project::{PackageDetail, ProjectProfile};
 use crate::testrun::{registry, TestRunnerAdapter};
 
+pub use globs::harness_matches;
+use globs::may_hold_match;
+
 /// Outcomes eligible for a freeze. `build_failed` also requires a stage without a base.
 pub const RED_OUTCOMES: [&str; 3] = ["failed", freeze::BUILD_FAILED, freeze::UNVERIFIED];
-
-const GLOB_OPTIONS: MatchOptions = MatchOptions {
-    case_sensitive: true,
-    require_literal_separator: true,
-    require_literal_leading_dot: false,
-};
 
 /// `path` with `.` components dropped, `/`-joined: the form paths are
 /// compared, frozen and reported in.
@@ -77,13 +74,6 @@ pub fn normalize(path: &str) -> String {
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect::<Vec<_>>()
         .join("/")
-}
-
-/// Whether `path` (relative to the working directory) matches a `harness` glob.
-pub fn harness_matches(path: &str, harness: &[String]) -> bool {
-    harness.iter().any(|glob| {
-        Pattern::new(glob).is_ok_and(|pattern| pattern.matches_with(path, GLOB_OPTIONS))
-    })
 }
 
 /// Whether a contract session may change `path` (relative to the working
@@ -109,27 +99,6 @@ pub(crate) fn may_hold_writer_file(
         Path::new(&file) != dir && Path::new(&file).starts_with(dir)
     };
     contracts.iter().any(holds_file) || harness.iter().any(|glob| may_hold_match(dir, glob))
-}
-
-/// Whether a match of `glob` can lie below `dir`: each component of `dir`
-/// matches the glob's at the same depth, up to a `**`, and one more is left for
-/// the file. A component that is no pattern of its own counts as matching.
-fn may_hold_match(dir: &Path, glob: &str) -> bool {
-    let mut parts = glob.split('/').filter(|part| !matches!(*part, "" | "."));
-    for component in dir.components() {
-        let name = component.as_os_str().to_string_lossy();
-        match parts.next() {
-            None => return false,
-            Some("**") => return true,
-            Some(part) => {
-                let part = Pattern::new(part);
-                if part.is_ok_and(|part| !part.matches_with(&name, GLOB_OPTIONS)) {
-                    return false;
-                }
-            }
-        }
-    }
-    parts.next().is_some()
 }
 
 /// The adapter that runs `contract`: its `runner` by name, else the runner
@@ -228,6 +197,25 @@ mod tests {
             &contracts,
             &harness
         ));
+    }
+
+    #[test]
+    fn a_bracket_in_a_harness_glob_is_a_class_or_part_of_a_name() {
+        let harness = ["app/[id]/**".to_string(), "data/f[0-9].json".to_string()];
+        for path in [
+            "app/[id]/fixtures/a.json",
+            "app/i/a.json",
+            "data/f1.json",
+            "data/f[0-9].json",
+        ] {
+            assert!(is_contract_or_harness(path, &[], &harness), "{path}");
+        }
+        for path in ["app/id/a.json", "app/[no]/a.json", "data/fx.json"] {
+            assert!(!is_contract_or_harness(path, &[], &harness), "{path}");
+        }
+        let may_hold = |dir: &str| may_hold_writer_file(Path::new(dir), &[], &harness);
+        assert!(may_hold("app/[id]") && may_hold("app/[id]/deep") && may_hold("app/d"));
+        assert!(!may_hold("app/id"));
     }
 
     #[test]
