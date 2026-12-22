@@ -10,6 +10,9 @@ mod index_conflict;
 mod inputs;
 pub mod lock;
 mod operation;
+mod regenerate;
+mod regenerated_store;
+mod resolve;
 mod resolved;
 mod status;
 mod tree;
@@ -34,6 +37,11 @@ pub use in_progress::{
 };
 pub use index_conflict::merge_tree_resolving_index;
 pub use inputs::blocked_merge_inputs;
+pub use regenerate::{
+    regenerate_conflict, Regeneration, RegenerationInputs, RegenerationRunner,
+    EARLIER_ATTEMPT_FAILED, REFUSED_UNCONFINED,
+};
+pub use resolve::resolve_conflicts;
 pub use resolved::{check_resolved_worktree, has_merge_commit_since};
 pub use status::{build_merge_report, check_merge_state, MergeState, MergeStatusReport};
 pub(crate) use tree::rev_parse;
@@ -81,9 +89,11 @@ pub enum MergeResult {
 ///    path. The gate reads the same two commits that are merged, under the
 ///    lock, so a commit made to the branch while the lock was awaited cannot
 ///    slip past it.
-/// 4. Compute the merge with `git merge-tree`; conflicts leave everything
-///    untouched. With the gate enforced, the diff from the target to the
-///    merged tree is gated as well.
+/// 4. Compute the merge with `git merge-tree`. A conflict in the knowledge
+///    index alone, or one a stored regenerated tree resolves for this exact
+///    merge ([`resolve_conflicts`]), merges as that tree; any other conflict
+///    leaves everything untouched. With the gate enforced, the diff from the
+///    target to the merged tree is gated as well.
 /// 5. Advance the target with [`advance_target`], which writes the merge
 ///    commit with `git commit-tree` only when the advance can happen, and
 ///    move the guard's accepted tip along with it.
@@ -230,7 +240,7 @@ fn merge_and_advance(
     (old, branch_tip): (&str, &str),
     gate: MergeGate,
 ) -> Result<MergeResult> {
-    let merged_tree = match merge_tree_resolving_index(repo_root, old, branch_tip)? {
+    let merged_tree = match resolve::resolve_conflicts(repo_root, work_dir, old, branch_tip)? {
         TreeMerge::Clean { tree } => tree,
         TreeMerge::Conflict { paths, .. } => {
             return Ok(MergeResult::Conflict {
@@ -343,6 +353,10 @@ pub fn verify_merge_succeeded(
 mod index_conflict_contract_tests;
 #[cfg(test)]
 mod landing_contract_tests;
+#[cfg(test)]
+mod regenerated_merge_contract_tests;
+#[cfg(test)]
+mod regenerated_merge_tests;
 #[cfg(test)]
 mod stage_overlap_tests;
 #[cfg(test)]

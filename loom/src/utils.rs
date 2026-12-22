@@ -299,5 +299,18 @@ pub fn truncate_for_display(s: &str, max_len: usize) -> String {
     }
 }
 
+/// [`truncate_for_display`] keeping the end of `s`, where a command's output
+/// says what failed.
+pub fn truncate_start_for_display(s: &str, max_len: usize) -> String {
+    let single_line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let count = single_line.chars().count();
+    if count <= max_len {
+        return single_line;
+    }
+    let kept = max_len.saturating_sub(1);
+    let tail: String = single_line.chars().skip(count - kept).collect();
+    format!("…{tail}")
+}
+
 #[cfg(test)]
 mod tests;

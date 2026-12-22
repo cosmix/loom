@@ -8,7 +8,7 @@ use super::*;
 use crate::git::merge::test_support::{
     commit_file, git_ok, git_out, init_repo, isolated_git, lock_dir, rev, snapshot, stage_branch,
 };
-use crate::git::merge::{merge_stage, MergeGate, MergeResult};
+use crate::git::merge::{merge_stage, merge_tree, MergeGate, MergeResult};
 use crate::test_git::git_command;
 
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -36,6 +36,13 @@ fn index_conflict_repo(docs: &str, attributes: Option<&str>) -> TempDir {
     if let Some(attributes) = attributes {
         commit_file(root, ".gitattributes", attributes, "attributes");
     }
+    diverge_indexes(root, docs);
+    repo
+}
+
+/// The two diverging knowledge commits of [`index_conflict_repo`], on top of
+/// what `root` already holds.
+fn diverge_indexes(root: &Path, docs: &str) {
     let dir = knowledge(docs);
     let tier1 = format!("{dir}/architecture.md");
     commit_file(root, &tier1, "# Architecture\n\n> Tier one.\n", "tier 1");
@@ -48,7 +55,6 @@ fn index_conflict_repo(docs: &str, attributes: Option<&str>) -> TempDir {
     let beta = "# Beta\n\n> Beta topic.\n";
     commit_file(root, &format!("{dir}/patterns/beta.md"), beta, "beta");
     commit_index(root, docs);
-    repo
 }
 
 /// `generate_index` over the knowledge files of `tree`, written from raw blobs.
@@ -338,4 +344,32 @@ fn an_empty_subtree_in_the_conflict_tree_stays_a_conflict() {
     let merged = merge_tree_resolving_index(root, &target, &branch).unwrap();
 
     assert_eq!(merged, expected);
+}
+
+/// Git reports a directory `main` split in two only in a message; the index
+/// conflict beside it must not be resolved away with it.
+#[test]
+fn a_conflict_told_only_in_a_message_keeps_the_index_conflict() {
+    let repo = init_repo();
+    let root = repo.path();
+    for (name, from) in [("p1", 100), ("p2", 200), ("q1", 300), ("q2", 400)] {
+        let lines: String = (from..from + 40).map(|n| format!("{n}\n")).collect();
+        commit_file(root, &format!("lib/{name}"), &lines, name);
+    }
+    diverge_indexes(root, "doc");
+    git_ok(root, &["checkout", "-q", "loom/s1"]);
+    commit_file(root, "lib/new", "new\n", "new");
+    git_ok(root, &["checkout", "-q", "main"]);
+    for dir in ["x", "y"] {
+        std::fs::create_dir(root.join(dir)).unwrap();
+    }
+    for (name, to) in [("p1", "x"), ("p2", "x"), ("q1", "y"), ("q2", "y")] {
+        git_ok(
+            root,
+            &["mv", &format!("lib/{name}"), &format!("{to}/{name}")],
+        );
+    }
+    git_ok(root, &["commit", "-q", "-m", "split lib"]);
+
+    assert_conflict_unchanged(root, "split directory");
 }

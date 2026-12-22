@@ -299,3 +299,58 @@ fn target_held_without_an_observed_tip_prints_unknown_in_both_forms() {
         "{unreadable_tip}"
     );
 }
+
+/// Whether the merge of `loom/s1` into `main` holds a conflict no listed path
+/// carries, after each side ran its script over `base`.
+fn unlisted_conflict(base: &str, branch: &str, main: &str) -> bool {
+    let repo = init_repo();
+    let root = repo.path();
+    let commit = |script: &str| {
+        let status = std::process::Command::new("sh")
+            .args(["-c", script])
+            .current_dir(root)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{script}");
+        git_ok(root, &["add", "--all"]);
+        git_ok(root, &["commit", "-q", "-m", script]);
+    };
+    commit(base);
+    git_ok(root, &["checkout", "-q", "-b", "loom/s1"]);
+    commit(branch);
+    git_ok(root, &["checkout", "-q", "main"]);
+    commit(main);
+    let (merged, unlisted) = merge_tree_with_messages(root, "main", "loom/s1").unwrap();
+    assert!(matches!(merged, TreeMerge::Conflict { .. }), "{merged:?}");
+    unlisted
+}
+
+const DIRS: &str =
+    "mkdir d e; for i in 1 2 3; do seq $i$i 1$i$i > d/p$i; seq 5$i$i 9$i$i > e/q$i; done";
+
+#[test]
+fn a_conflict_in_listed_files_is_carried_by_the_paths() {
+    for (branch, main) in [
+        ("echo s > d/p1", "echo m > d/p1"),
+        ("echo s > d/p1", "rm d/p1"),
+        ("mv d/p1 s", "mv d/p1 m"),
+        ("mv d/p1 s", "rm d/p1"),
+        ("echo s > new", "echo m > new"),
+        // git suggests a place for the added file, which it lists
+        ("echo s > d/new", "mv d moved"),
+    ] {
+        assert!(!unlisted_conflict(DIRS, branch, main), "{branch} / {main}");
+    }
+}
+
+#[test]
+fn a_directory_rename_git_could_not_follow_is_no_listed_conflict() {
+    for (branch, main) in [
+        // one directory split in two
+        ("echo s > d/new", "mkdir x y; mv d/p1 x; mv d/p2 y; rm d/p3"),
+        // two directories merged, each with a new file of the same name
+        ("echo s > d/new; echo t > e/new", "mkdir x; mv d/* e/* x"),
+    ] {
+        assert!(unlisted_conflict(DIRS, branch, main), "{branch} / {main}");
+    }
+}

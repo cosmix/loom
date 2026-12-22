@@ -10,18 +10,16 @@
 use anyhow::{Context, Result};
 
 use crate::git::branch::branch_name_for_stage;
-use crate::git::cleanup::branch_exists_strict;
-use crate::git::merge::{merge_tree, merge_tree_resolving_index, TreeMerge};
+use crate::git::merge::{merge_tree, resolve_conflicts, rev_parse, TreeMerge};
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::signals::{
-    find_live_merge_session_for_stage, find_live_merge_session_for_stage_unlocked,
-    with_merge_resolver_lock, write_ahead_merge_session,
+    find_live_merge_session_for_stage_unlocked, with_merge_resolver_lock, write_ahead_merge_session,
 };
-use crate::orchestrator::terminal::backend::merge_resolver_worktree;
 
 use super::landing::Landing;
+use super::regenerate_precompute::{target_moved, Precompute};
 use super::resolver_attempts::{
     merge_resolver_attempts, ReservedAttempt, MAX_MERGE_RESOLVER_ATTEMPTS,
 };
@@ -42,8 +40,8 @@ impl Orchestrator {
     /// target branch, a spent resolver budget, or an attempt the counter
     /// cannot record routes the stage to human review, and a stage that left
     /// its merge state meanwhile gets no resolver. A merge that has become
-    /// clean (the target moved, say) is landed here, with no resolver. The
-    /// resolver then spawns
+    /// clean (the target moved, say, or the conflicted outputs were
+    /// regenerated) is landed here, with no resolver. The resolver then spawns
     /// with its attempt recorded first; a failed spawn gives the attempt back
     /// and is retried next tick, unless `report_merge_spawn_failure` routes it
     /// to review.
@@ -62,9 +60,53 @@ impl Orchestrator {
         {
             return false;
         }
+        let tip_before = self.live_target_tip(&target_branch);
+        let precomputed = self.precompute_regeneration(stage_id, &branch, &target_branch);
+        self.settle_or_spawn(stage, tip_before, &precomputed)
+    }
+
+    /// The commit id `refs/heads/{target_branch}` resolves to now, if any.
+    pub(super) fn live_target_tip(&self, target_branch: &str) -> Option<String> {
+        rev_parse(
+            &self.config.repo_root,
+            &format!("refs/heads/{target_branch}"),
+        )
+        .ok()
+    }
+
+    /// Land `stage` when its merge is clean now, else spawn its resolver,
+    /// after the regeneration `precomputed` ran. Returns false when nothing
+    /// spawned, including when the target moved since `tip_before` was read.
+    pub(super) fn settle_or_spawn(
+        &mut self,
+        stage: &Stage,
+        tip_before: Option<String>,
+        precomputed: &Precompute,
+    ) -> bool {
+        let stage_id = stage.id.as_str();
+        let branch = branch_name_for_stage(stage_id);
+        let target_branch = self.target_branch();
         if self.clean_merge_settled(stage_id, &branch, &target_branch) {
             return false;
         }
+        // The regeneration runs for minutes. A target that moved meanwhile
+        // has not passed this tick's guard check, whatever the attempt came
+        // to, and a tree stored for its old tip resolves nothing.
+        let tip = self.live_target_tip(&target_branch);
+        if tip != tip_before
+            || tip
+                .as_deref()
+                .is_some_and(|tip| target_moved(precomputed, tip))
+        {
+            return false;
+        }
+        self.spawn_reserved_resolver(stage)
+    }
+
+    /// The resolver itself, its attempt recorded first, once no merge can
+    /// settle without one.
+    fn spawn_reserved_resolver(&mut self, stage: &Stage) -> bool {
+        let stage_id = stage.id.as_str();
         let attempts = merge_resolver_attempts(&self.config.work_dir, stage_id);
         if attempts >= MAX_MERGE_RESOLVER_ATTEMPTS {
             self.escalate_merge_resolver_exhausted(stage_id, attempts);
@@ -93,8 +135,9 @@ impl Orchestrator {
     /// computed, or whose landing failed falls through to a resolver, whose
     /// signal carries the reason.
     fn clean_merge_settled(&mut self, stage_id: &str, branch: &str, target: &str) -> bool {
-        let tree = merge_tree_resolving_index(
+        let tree = resolve_conflicts(
             &self.config.repo_root,
+            &self.config.work_dir,
             &format!("refs/heads/{target}"),
             &format!("refs/heads/{branch}"),
         );
@@ -163,71 +206,6 @@ impl Orchestrator {
             eprintln!("Stage '{stage_id}': branch {branch} touches a control path; {stopped}");
             reason = format!("{reason}. {stopped}");
         }
-        self.route_merge_stage_to_review(stage_id, reason, None);
-        true
-    }
-
-    /// Returns true when a merge signal names a live resolver for `stage_id`,
-    /// or — after routing the stage to `NeedsHumanReview` — when a merge
-    /// signal that cannot be read cannot be attributed to a stage either. It
-    /// is then unknown whether a resolver is running: spawning could put a
-    /// second one in the stage worktree, and waiting would never end, since
-    /// only the daemon writes merge signals while it runs and nothing repairs
-    /// a broken one.
-    fn signalled_resolver_blocks_spawn(&mut self, stage_id: &str) -> bool {
-        let error = match find_live_merge_session_for_stage(stage_id, &self.config.work_dir) {
-            Ok(live) => return live.is_some(),
-            Err(error) => error,
-        };
-        let steps = self.manual_merge_steps(stage_id);
-        let reason = format!(
-            "merge resolver not spawned; {steps}. Could not tell whether one is already \
-             running: {error:#}"
-        );
-        self.route_merge_stage_to_review(stage_id, reason, None);
-        true
-    }
-
-    /// Returns true — after routing `stage_id` to `NeedsHumanReview` — when
-    /// the stage branch `branch` or the target branch `target` does not
-    /// exist: no resolver can merge it, and no retry brings it back. A missing
-    /// stage branch is never taken as merged; that is the phantom-merge risk
-    /// `MergeState::BranchMissing` guards against. A check that fails falls
-    /// through to the spawn, whose git failures are retried each tick.
-    fn missing_branch_blocks_spawn(&mut self, stage_id: &str, branch: &str, target: &str) -> bool {
-        for (role, name) in [("branch", branch), ("target branch", target)] {
-            match branch_exists_strict(name, &self.config.repo_root) {
-                Ok(true) => {}
-                Ok(false) => {
-                    let steps = self.manual_merge_steps(stage_id);
-                    let reason = format!("{role} {name} is missing; restore it, then {steps}");
-                    self.route_merge_stage_to_review(stage_id, reason, None);
-                    return true;
-                }
-                Err(error) => tracing::warn!(
-                    stage_id = %stage_id,
-                    branch = %name,
-                    %error,
-                    "Failed to check that a merge branch exists; attempting the resolver spawn"
-                ),
-            }
-        }
-        false
-    }
-
-    /// Returns true — after routing `stage_id` to `NeedsHumanReview` — when
-    /// the stage worktree `.worktrees/<id>` is missing or is no real
-    /// directory: the resolver works there, so none can spawn until it is
-    /// restored or the merge is done by hand. The reason says which.
-    fn missing_worktree_blocks_spawn(&mut self, stage_id: &str) -> bool {
-        let Err(error) = merge_resolver_worktree(&self.config.repo_root, stage_id) else {
-            return false;
-        };
-        let steps = self.manual_merge_steps(stage_id);
-        let reason = format!(
-            "merge resolver not spawned; restore the worktree .worktrees/{stage_id} or merge by \
-             hand, then {steps}. {error:#}"
-        );
         self.route_merge_stage_to_review(stage_id, reason, None);
         true
     }
