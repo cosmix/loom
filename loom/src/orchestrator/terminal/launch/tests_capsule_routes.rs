@@ -160,6 +160,7 @@ fn a_licensed_stage_session_keeps_the_workflow_tool() {
         python_hooks: &[],
         socket_scan_root: &checkout.tmp_root,
         workflow_licensed: true,
+        contract_paths: Default::default(),
     })
     .unwrap();
     let deny = strings(&read_capsule(&path), DENY_RULES);

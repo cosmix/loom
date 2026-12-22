@@ -5,8 +5,9 @@
 //! with a bounded no-follow read, and the worktree file is written through a
 //! dirfd rooted at the worktree; restoration replaces the target inode.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use std::os::fd::AsRawFd;
+use std::path::Path;
 
 use crate::fs::safe_fs::{safe_create_dir_all_in_workdir, safe_open_dirfd};
 use crate::fs::safe_replace::restore_no_follow;
@@ -53,13 +54,37 @@ fn restore_at(site: &ContractSite, stage_id: &str, contract: Option<&str>) -> Re
             .filter(|parent| !parent.as_os_str().is_empty())
         {
             safe_create_dir_all_in_workdir(root.as_raw_fd(), parent, 0o755)
-                .with_context(|| format!("Refusing to restore {}", target.display()))?;
+                .map_err(|error| refusal(error, &target, stage_id))?;
         }
         restore_no_follow(&site.worktree_root, &target, &content, 0o644)
-            .with_context(|| format!("Refusing to restore {}", target.display()))?;
+            .map_err(|error| refusal(error, &target, stage_id))?;
         println!("Restored {}", target.display());
     }
     Ok(())
+}
+
+/// Why `target` was not restored. A stage session's sandbox denies it the
+/// frozen files, so a write the system refused names the way that works from
+/// inside one: loom's commit guard puts the frozen copy back.
+fn refusal(error: anyhow::Error, target: &Path, stage_id: &str) -> anyhow::Error {
+    let target = target.display();
+    let denied = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .any(|cause| {
+            matches!(
+                cause.raw_os_error(),
+                Some(libc::EROFS | libc::EACCES | libc::EBUSY)
+            )
+        });
+    if !denied {
+        return error.context(format!("Refusing to restore {target}"));
+    }
+    error.context(format!(
+        "Refusing to restore {target}: this session may not write frozen files: run \
+         `git add {target}` and `loom stage commit {stage_id} -m \"..\"`; loom refuses that commit \
+         and puts the frozen copy back, then stage the file again"
+    ))
 }
 
 /// The test file of contract `id`, in the form the freeze record names it.

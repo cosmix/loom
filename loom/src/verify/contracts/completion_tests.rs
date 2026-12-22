@@ -170,7 +170,17 @@ fn completion_fails_without_a_freeze() {
     .unwrap_err()
     .to_string();
 
-    assert!(error.contains("never frozen"), "{error}");
+    assert!(
+        error.contains(
+            "contracts were never frozen: the contract writer is still working beside you"
+        ),
+        "{error}"
+    );
+    assert!(error.contains("again after the writer's freeze"), "{error}");
+    assert!(
+        error.contains("never freezes or edits contracts itself"),
+        "{error}"
+    );
 }
 
 /// The contract as the freeze recorded it, run from `cwd`.

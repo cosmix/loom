@@ -7,6 +7,7 @@ use std::fs;
 
 use super::apply_complete;
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::update_stage;
 use crate::host_verify::apply::Applied;
 use crate::host_verify::tests_complete_support::{git, Fixture, SESSION, STAGE};
 use crate::host_verify::{digest, store, JobKind, JobRecord, JobResult, JobState};
@@ -14,6 +15,10 @@ use crate::models::stage::StageType;
 use crate::orchestrator::core::inbox_drain::test_support::{fixture, FakeHost};
 use crate::orchestrator::core::inbox_drain::Settle;
 use crate::relay::HostJobRequest;
+use crate::verify::contracts::completion::UNFROZEN_COMPLETION;
+use crate::verify::contracts::test_support::{
+    contract, write_test_freeze, CONTRACT_CONTENT, CONTRACT_FILE,
+};
 use crate::verify::criteria::CachePolicy;
 
 /// A host over the completion fixture's state root and repository. The drain
@@ -153,4 +158,46 @@ fn the_application_still_refuses_a_review_gone_stale_during_the_run() {
         .diagnostic_first_line
         .expect("the rejection's diagnostic");
     assert!(diagnostic.starts_with("completion gates: "), "{diagnostic}");
+}
+
+#[test]
+#[serial_test::serial]
+fn a_completion_before_the_freeze_is_refused_and_leaves_the_freeze_job() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    update_stage(STAGE, &fx.work_dir, |stage| {
+        stage.contracts = vec![contract()];
+        Ok(())
+    })
+    .expect("attach contract");
+    let contract_path = fx.worktree.join(CONTRACT_FILE);
+    fs::create_dir_all(contract_path.parent().unwrap()).expect("create tests dir");
+    fs::write(&contract_path, CONTRACT_CONTENT).expect("leave untracked contract");
+    let freeze = fx.record(JobKind::Freeze, JobState::Running);
+
+    let reason = refusal(relay_complete(&fx));
+
+    assert_eq!(reason, UNFROZEN_COMPLETION);
+    assert!(!reason.contains("Commit first"), "{reason}");
+    let current = store::load_current(&fx.work_dir, STAGE)
+        .expect("load current job")
+        .expect("the live freeze job stays");
+    assert_eq!(
+        (current.id.as_str(), current.kind, current.state),
+        (freeze.id.as_str(), JobKind::Freeze, JobState::Running)
+    );
+
+    write_test_freeze(&fx.work_dir, STAGE, "writer");
+    let mut done_freeze = freeze;
+    done_freeze.state = JobState::Passed;
+    store::save_current(&fx.work_dir, &done_freeze).expect("finish freeze job");
+    git(&fx.worktree, &["add", CONTRACT_FILE]);
+    git(&fx.worktree, &["commit", "-q", "-m", "add contract"]);
+    fx.record_review(false);
+
+    let settle = relay_complete(&fx);
+    assert!(matches!(settle, Settle::Applied(_)), "{settle:?}");
+    let job = store::load_current(&fx.work_dir, STAGE)
+        .expect("load queued completion")
+        .expect("the queued completion job");
+    assert_eq!((job.kind, job.state), (JobKind::Complete, JobState::Queued));
 }

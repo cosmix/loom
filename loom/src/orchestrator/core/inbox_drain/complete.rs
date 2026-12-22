@@ -17,6 +17,7 @@ use crate::host_verify::JobKind;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::relay::HostJobRequest;
+use crate::verify::contracts::completion::{self, UNFROZEN_COMPLETION};
 
 use super::apply::require_owner;
 use super::check::{settle_submission, validate_ids};
@@ -34,6 +35,11 @@ pub(super) fn apply_complete(
         Ok(stage) => stage,
         Err(reason) => return Settle::Refused(reason),
     };
+    match completion::unfrozen_check(&stage, host.work_dir()) {
+        Ok(Some(_)) => return Settle::Refused(UNFROZEN_COMPLETION.to_string()),
+        Ok(None) => {}
+        Err(error) => return Settle::Refused(format!("{error:#}")),
+    }
     if let Err(reason) = validate(host, &stage, request) {
         return Settle::Refused(reason);
     }

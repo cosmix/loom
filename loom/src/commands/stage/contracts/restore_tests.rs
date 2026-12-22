@@ -84,6 +84,32 @@ fn restore_uses_committed_generation_and_keeps_loaded_snapshot_readable() {
     );
 }
 
+#[test]
+fn a_restore_the_session_cannot_write_names_the_commit_route() {
+    // SAFETY: `geteuid` has no preconditions and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root writes a 0555 directory
+    }
+    for path in ["tests/test_orders.py", "tests/orders/contract.rs"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        let tree = tmp.path().join("tree");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(tree.join("tests")).unwrap();
+        let files = [(path.to_string(), b"frozen".to_vec())];
+        write_freeze(&work, &record_of(&files), &files).unwrap();
+        std::fs::set_permissions(tree.join("tests"), std::fs::Permissions::from_mode(0o555))
+            .unwrap();
+        let site = ContractSite::resolved(work, Stage::default(), tree.clone(), tree.clone());
+
+        let error = format!("{:#}", restore_at(&site, "stage-a", None).unwrap_err());
+
+        assert!(error.contains("loom stage commit stage-a"), "{error}");
+        assert!(error.contains(&format!("git add {path}")), "{error}");
+        assert!(!tree.join(path).exists());
+    }
+}
+
 const CRASH_WORK: &str = "LOOM_REFREEZE_CRASH_WORK";
 const CRASH_POINT: &str = "LOOM_REFREEZE_CRASH_POINT";
 

@@ -15,8 +15,10 @@ use std::path::{Component, Path, PathBuf};
 use super::PACKAGE_MANAGER_CACHE_WRITE_PATHS;
 
 mod session_denies;
+mod session_denies_contracts;
 
 pub(crate) use session_denies::{session_denies, DenyInputs, SessionDenies};
+pub(crate) use session_denies_contracts::{deny_contract_paths, ContractPaths};
 
 /// Characters that end the literal part of a path pattern.
 const GLOB_CHARS: [char; 4] = ['*', '?', '[', '{'];
@@ -304,6 +306,8 @@ fn split_rule(rule: &str) -> Option<(&str, &str)> {
 mod parent_dir_contract_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_contract_denies;
 #[cfg(test)]
 #[path = "control_surfaces/tests_home_surfaces.rs"]
 mod tests_home_surfaces;

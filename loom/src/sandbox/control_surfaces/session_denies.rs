@@ -33,7 +33,7 @@ pub(crate) struct DenyInputs<'a> {
     /// Every root a session could write
     /// (`sandbox::control_surfaces::session_writable_roots`, threaded through
     /// as `HostFacts::writable_roots`, plus every stage's cache root that
-    /// `launch/host.rs::writable_roots` adds): the scratch root, each stage's
+    /// `launch/prepare/host/roots.rs::writable_roots` adds): the scratch root, each stage's
     /// `allowWrite` grants, the package-manager caches, and the
     /// stage cache roots. An `executable_dirs` entry that is an ancestor of
     /// one is skipped, on top of `repo_root` and `worktree` below.
@@ -185,10 +185,17 @@ impl SessionDenies {
     /// Deny the absolute `path` in both layers; a `dir` denies what it holds.
     /// A permission rule takes `//` for an absolute path (a single `/` is
     /// project-relative there); the OS sandbox takes the plain path.
-    fn absolute(&mut self, path: &Path, dir: bool) -> Result<()> {
-        let path = literal(path)?;
-        push_unique(&mut self.deny_write, path.to_string());
-        push_unique(&mut self.edit, edit_rule(&format!("/{path}"), dir));
+    pub(super) fn absolute(&mut self, path: &Path, dir: bool) -> Result<()> {
+        self.absolute_edit(path, dir)?;
+        push_unique(&mut self.deny_write, literal(path)?.to_string());
+        Ok(())
+    }
+
+    /// Deny the absolute `path` to the file tools alone, for a path the OS
+    /// sandbox must not mount over.
+    pub(super) fn absolute_edit(&mut self, path: &Path, dir: bool) -> Result<()> {
+        let rule = edit_rule(&format!("/{}", literal(path)?), dir);
+        push_unique(&mut self.edit, rule);
         Ok(())
     }
 
