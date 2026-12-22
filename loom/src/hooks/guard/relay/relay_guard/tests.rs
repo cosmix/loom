@@ -348,6 +348,30 @@ fn control_calls_create_empty_private_markers() {
 }
 
 #[test]
+fn stage_units_amend_relays_as_worker_control() {
+    let scratch = tempfile::tempdir().unwrap();
+    for (id, command) in [
+        ("toolu_U", "loom stage units amend s u --owns src/a.py"),
+        ("toolu_R", "loom stage units amend s u --owns src/a.rs"),
+    ] {
+        assert_eq!(marker_call(scratch.path(), command, id), Verdict::Allow);
+        assert!(scratch.path().join(format!(".pre-{id}")).is_file());
+    }
+}
+
+#[test]
+fn stage_units_show_relays_nothing() {
+    let scratch = tempfile::tempdir().unwrap();
+    for (id, command) in [
+        ("toolu_S", "loom stage units show s"),
+        ("toolu_H", "loom stage units amend -h"),
+    ] {
+        assert_eq!(marker_call(scratch.path(), command, id), Verdict::Allow);
+    }
+    assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn memory_and_refused_calls_create_no_marker() {
     let scratch = tempfile::tempdir().unwrap();
     assert_eq!(

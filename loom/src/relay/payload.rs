@@ -264,6 +264,17 @@ pub enum WorkerControlPayload {
         reason: String,
         provider: Provider,
     },
+    /// Replace a held unit's claims in the stage's record.
+    AmendUnit {
+        stage_id: String,
+        unit_id: String,
+        #[serde(default)]
+        owns: Vec<String>,
+        #[serde(default)]
+        creates: Vec<String>,
+        #[serde(default)]
+        changes: Vec<String>,
+    },
 }
 
 #[cfg(test)]

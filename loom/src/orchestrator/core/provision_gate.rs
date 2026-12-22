@@ -57,18 +57,20 @@ impl Orchestrator {
                 return self.block_for_provision(&stage.id, reason);
             }
         };
-        if entries.is_empty() {
-            return Ok(true);
+        if !entries.is_empty() {
+            println!(
+                "  Provisioning '{}' ({} command(s))...",
+                stage.id,
+                entries.len()
+            );
+            if let Err(reason) =
+                provision_worktree(&self.config.work_dir, &stage.id, &entries, worktree_path)
+            {
+                return self.block_for_provision(&stage.id, reason);
+            }
         }
-        println!(
-            "  Provisioning '{}' ({} command(s))...",
-            stage.id,
-            entries.len()
-        );
-        match provision_worktree(&self.config.work_dir, &stage.id, &entries, worktree_path) {
-            Ok(()) => Ok(true),
-            Err(reason) => self.block_for_provision(&stage.id, reason),
-        }
+        super::unit_claims_check::run_once(&self.config.work_dir, stage, worktree_path);
+        Ok(true)
     }
 
     /// Block the stage with `reason`. Recording `failure_info` keeps `loom status` from

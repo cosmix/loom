@@ -248,6 +248,12 @@ pub enum StageCommands {
         command: ContractsCommands,
     },
 
+    /// Show a stage's unit claim record, or amend a held unit's claims
+    Units {
+        #[command(subcommand)]
+        command: super::types_stage_units::UnitsCommands,
+    },
+
     /// Show a stage's recorded code reviews
     Review {
         #[command(subcommand)]

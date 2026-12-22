@@ -21,6 +21,7 @@ mod recovery_types;
 mod retrieval;
 mod section_formatters;
 mod types;
+pub(crate) mod units_section;
 mod v2_section;
 mod wrap;
 

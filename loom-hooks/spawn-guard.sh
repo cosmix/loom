@@ -51,6 +51,7 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 source "$(dirname "$0")/_spawn_policy.sh"
 source "$(dirname "$0")/_read_discipline.sh"
+source "$(dirname "$0")/_unit_claims.sh"
 loom_warn_no_jq "spawn-guard.sh"
 
 INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
@@ -115,6 +116,7 @@ if [[ -n "${LOOM_STAGE_ID:-}" && -n "${LOOM_MAIN_AGENT_PID:-}" ]] && is_ancestor
 fi
 
 if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # header item 2
+if loom_held_unit_spawn "$TOOL_INPUT" "$GATE_PASSED"; then exit 2; fi # held unit (C4)
 
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
 # ENFORCEMENT GATE passes: deny. Elsewhere deny when no `model` is requested (the

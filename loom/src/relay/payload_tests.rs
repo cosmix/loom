@@ -340,3 +340,29 @@ fn provider_round_trips_on_every_op() {
         assert_eq!(decoded, payload);
     }
 }
+
+#[test]
+fn an_amend_payload_round_trips() {
+    let payload = WorkerControlPayload::AmendUnit {
+        stage_id: "store".into(),
+        unit_id: "u-py".into(),
+        owns: vec!["src/store/load.py".into()],
+        creates: vec!["StoreLoad".into()],
+        changes: vec!["parse_args".into()],
+    };
+    let mut json = serde_json::to_value(&payload).expect("serialize");
+    assert_eq!(json["op"], "amend_unit");
+    let decoded = decode_payload(RequestKind::WorkerControl, &json).expect("decode");
+    assert_eq!(decoded, RequestPayload::WorkerControl(payload));
+
+    json.as_object_mut().unwrap().remove("creates");
+    let decoded: WorkerControlPayload = serde_json::from_value(json.clone()).expect("decode");
+    let WorkerControlPayload::AmendUnit { owns, creates, .. } = decoded else {
+        panic!("decoded as another op");
+    };
+    assert_eq!(owns, ["src/store/load.py"]);
+    assert!(creates.is_empty());
+
+    json["brief"] = "doc/other.md".into();
+    assert!(serde_json::from_value::<WorkerControlPayload>(json).is_err());
+}

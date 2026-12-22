@@ -49,6 +49,7 @@ fn install_hooks(dir: &Path) {
         ("_containment.sh", hooks::HOOK_CONTAINMENT),
         ("_heartbeat.sh", hooks::HOOK_HEARTBEAT),
         ("_spawn_policy.sh", hooks::HOOK_SPAWN_POLICY),
+        ("_unit_claims.sh", hooks::HOOK_UNIT_CLAIMS),
         ("_read_discipline.sh", hooks::HOOK_READ_DISCIPLINE),
         ("_read_ledger.sh", hooks::HOOK_READ_LEDGER),
         ("_subagent-preamble.txt", hooks::HOOK_SUBAGENT_PREAMBLE),

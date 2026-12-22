@@ -54,6 +54,7 @@ pub(super) const EXPECTED_SECTIONS: &[&str] = &[
     "Your Job",
     "Adjudicator Feedback (from the refused freeze)",
     "Frozen Contracts",
+    "Units",
     "Review Gate",
     "Reviewer Suggestions",
     "Handed-Off Tests",

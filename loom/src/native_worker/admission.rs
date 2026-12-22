@@ -16,7 +16,9 @@ use super::model::{NativeManifest, Ownership, Phase, Predecessor, Provider, NATI
 use super::store::{self, StoreError};
 use crate::agy::{agy_efforts, AGY_MODELS};
 use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
-use crate::models::stage::Stage;
+use crate::models::stage::{Stage, UnitSpec};
+use crate::unit_claims::{waits_for, UnitClaims};
+use crate::utils::text::single_line;
 
 #[path = "admission_brief.rs"]
 mod brief;
@@ -24,6 +26,10 @@ mod brief;
 mod chain;
 #[path = "admission_control.rs"]
 mod control;
+
+#[cfg(test)]
+#[path = "admission_held_tests.rs"]
+mod admission_held_tests;
 #[cfg(test)]
 #[path = "admission_tests.rs"]
 mod tests;
@@ -66,6 +72,8 @@ pub fn admit_start(
     check_request(&stage.id, payload)?;
     chain::check_after_shape(payload)?;
     check_lane(stage, payload.provider)?;
+    let (id, brief, after) = (&payload.unit_id, &payload.brief_path, &payload.after);
+    refuse_held_unit(work_dir, stage, id, brief, after)?;
     let (workspace_root, brief_bytes) = brief::read_brief(work_dir, stage, payload)?;
     check_not_unverified(work_dir, &stage.id)?;
     check_unit_provider(work_dir, &stage.id, payload)?;
@@ -138,6 +146,88 @@ fn check_lane(stage: &Stage, provider: Provider) -> Result<(), String> {
             stage.id
         ))
     }
+}
+
+/// Refuse a start of a held unit, or of one that waits on it.
+pub(crate) fn refuse_held_unit(
+    work_dir: &Path,
+    stage: &Stage,
+    unit_id: &str,
+    brief_path: &Path,
+    after: &[String],
+) -> Result<(), String> {
+    let units = &stage.unit_record.units;
+    if units.is_empty() {
+        return Ok(());
+    }
+    let claims = match crate::unit_claims::load(work_dir, &stage.id) {
+        Ok(Some(claims)) => claims,
+        Ok(None) => return Ok(()),
+        Err(error) => {
+            eprintln!("{}", unreadable_claims(&stage.id, &error));
+            return Ok(());
+        }
+    };
+    let started = started_units(units, &claims, unit_id, brief_path, after);
+    let held = units.iter().find(|held| {
+        claims.is_held(&held.id)
+            && started
+                .iter()
+                .any(|id| *id == held.id || waits_for(units, id, &held.id))
+    });
+    let Some(unit) = held else {
+        return Ok(());
+    };
+    let id = single_line(&unit.id);
+    let stage_id = single_line(&stage.id);
+    let first = first_failure(&claims, &unit.id);
+    Err(format!(
+        "unit {id} is held: {first}; run loom stage units amend {stage_id} {id} --owns ... and start it again"
+    ))
+}
+
+/// The units a start concerns: the one it names by id or by brief, and those
+/// its `--after` selectors name.
+fn started_units<'a>(
+    units: &'a [UnitSpec],
+    claims: &UnitClaims,
+    unit_id: &'a str,
+    brief_path: &Path,
+    after: &'a [String],
+) -> Vec<&'a str> {
+    let by_brief = units.iter().filter(|unit| {
+        claims
+            .units
+            .get(&unit.id)
+            .is_some_and(|claim| !claim.brief.is_empty() && brief_path.ends_with(&claim.brief))
+    });
+    let selected = after
+        .iter()
+        .filter_map(|selector| Provider::parse_selector(selector))
+        .map(|(_, predecessor)| predecessor);
+    std::iter::once(unit_id)
+        .chain(by_brief.map(|unit| unit.id.as_str()))
+        .chain(selected)
+        .collect()
+}
+
+/// The log line for a record that cannot be read. The error can quote bytes of
+/// the file, so no control character reaches the log.
+fn unreadable_claims(stage_id: &str, error: &anyhow::Error) -> String {
+    format!(
+        "loom: unit claims unreadable for stage '{}': {}; admitting",
+        single_line(stage_id),
+        single_line(&format!("{error:#}"))
+    )
+}
+
+fn first_failure(claims: &UnitClaims, unit_id: &str) -> String {
+    claims
+        .units
+        .get(unit_id)
+        .and_then(|claim| claim.failures.first())
+        .map(|reason| single_line(reason))
+        .unwrap_or_else(|| "no reason recorded".to_string())
 }
 
 /// Check 4: no record of the stage is corrupt or holds unproven ownership.
