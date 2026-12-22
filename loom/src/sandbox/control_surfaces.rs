@@ -51,7 +51,13 @@ const WORD_SEPARATORS: [char; 12] = ['\'', '"', '=', ':', ';', ',', '(', ')', '<
 /// 11), relative to it, in rule form: a directory ends in `/**`, a file does
 /// not. Capsules deny writes to these paths and to the installed skills from
 /// [`home_surfaces`].
-const HOME_SURFACES: [&str; 17] = [
+///
+/// The `.gemini` entries are the places agy loads global rules and skills from,
+/// its `config` tree (hooks, MCP servers, permission grants, sidecars,
+/// workflows, plugins and skills) and its CLI `settings.json`. The rest of
+/// `~/.gemini` is agy's runtime state and is not named. The skill directories
+/// are denied whole, unlike Codex's: agy keeps its bundled skills elsewhere.
+const HOME_SURFACES: [&str; 23] = [
     ".claude/hooks/**",
     ".claude/settings.json",
     ".claude/CLAUDE.md",
@@ -69,6 +75,12 @@ const HOME_SURFACES: [&str; 17] = [
     ".codex/AGENTS.md",
     ".codex/loom-skill-catalog/**",
     ".codex/prompts/**",
+    ".gemini/GEMINI.md",
+    ".gemini/AGENTS.md",
+    ".gemini/loom-skill-catalog/**",
+    ".gemini/antigravity-cli/skills/**",
+    ".gemini/antigravity-cli/settings.json",
+    ".gemini/config/**",
 ];
 
 /// Each skill directory loom installs into `~/.codex` (under either skill

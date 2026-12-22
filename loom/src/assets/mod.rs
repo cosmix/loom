@@ -13,12 +13,13 @@ mod tests;
 #[cfg(test)]
 mod tests_table {
     use super::{
-        Asset, AGENTS_MD_TEMPLATE, CLAUDE_AGENTS, CLAUDE_COMMANDS, CLAUDE_MD_TEMPLATE,
-        CODEX_SKILLS, PLAN_PLUGIN, SKILLS,
+        Asset, AGENTS_MD_TEMPLATE, AGY_SKILLS, CLAUDE_AGENTS, CLAUDE_COMMANDS, CLAUDE_MD_TEMPLATE,
+        CODEX_SKILLS, COMMAND_SKILLS, PLAN_PLUGIN, SKILLS,
     };
 
     // Codex loads ~/.codex/AGENTS.md into every session and truncates a project
     // doc at its project_doc_max_bytes default of 32,768 bytes, so Loom keeps a tighter ceiling.
+    // agy gets the same text as ~/.gemini/GEMINI.md and cuts a rules file at 24,000 bytes.
     const AGENTS_MD_TEMPLATE_MAX_BYTES: usize = 12_288;
 
     #[test]
@@ -117,12 +118,14 @@ mod tests_table {
         );
     }
 
-    fn groups() -> [(&'static str, &'static [Asset]); 5] {
+    fn groups() -> [(&'static str, &'static [Asset]); 7] {
         [
             ("CLAUDE_AGENTS", CLAUDE_AGENTS),
             ("CLAUDE_COMMANDS", CLAUDE_COMMANDS),
             ("SKILLS", SKILLS),
             ("CODEX_SKILLS", CODEX_SKILLS),
+            ("AGY_SKILLS", AGY_SKILLS),
+            ("COMMAND_SKILLS", COMMAND_SKILLS),
             ("PLAN_PLUGIN", PLAN_PLUGIN),
         ]
     }

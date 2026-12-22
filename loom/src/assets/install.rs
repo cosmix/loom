@@ -1,7 +1,7 @@
-// `crate::claude` and `crate::codex` also exist, so an unqualified `claude::`
-// or `codex::` inside this module resolves to the sibling below, not to them.
+// `crate::claude` also exists; an unqualified `claude::` inside this module
+// resolves to the sibling below, not to it.
 mod claude;
-mod codex;
+mod doctrine;
 mod resolve;
 #[cfg(test)]
 pub(crate) mod test_env;
@@ -16,15 +16,19 @@ use std::path::{Path, PathBuf};
 
 use crate::completions;
 use crate::fs::permissions::install_loom_hooks_to;
-use crate::skills::{keyword_index::execute_in_agent_dir, SkillLayout};
+use crate::skills::{keyword_index::execute_in_agent_dir, SkillLayout, CATALOG_DIR_NAME};
 
-pub(crate) use codex::codex_skill_dir_names;
+pub(super) use doctrine::install_doctrine;
+pub(crate) use placement::codex_skill_dir_names;
+pub use placement::SkillCounts;
 pub use resolve::{claude_hooks_dir, claude_hooks_dir_text, default_paths, try_claude_hooks_dir};
 
 #[derive(Debug)]
 pub struct InstallPaths {
     pub claude_dir: PathBuf,
     pub codex_dir: PathBuf,
+    /// agy's root, which it shares with the Gemini CLI.
+    pub gemini_dir: PathBuf,
 }
 
 #[derive(Debug)]
@@ -34,15 +38,14 @@ pub struct InstallReport {
     pub pruned_agents: Vec<PathBuf>,
     pub hooks: usize,
     pub codex_hooks: usize,
-    pub skills_resident: usize,
-    pub skills_catalogued: usize,
-    pub codex_skills_resident: usize,
-    pub codex_skills_catalogued: usize,
+    pub claude_skills: SkillCounts,
+    pub codex_skills: SkillCounts,
+    pub agy_skills: SkillCounts,
     pub backups: Vec<PathBuf>,
     pub layout: SkillLayout,
 }
 
-/// Place every embedded asset into the supplied Claude and Codex directories.
+/// Place every embedded asset into the supplied Claude, Codex and agy directories.
 ///
 /// A failure between skill placement and `write_layout` leaves the recorded
 /// layout stale: the tree has already moved to the new layout, but the next
@@ -54,7 +57,8 @@ pub fn install_all(
     layout: Option<SkillLayout>,
     refresh_completions: bool,
 ) -> Result<InstallReport> {
-    ensure_distinct_dirs(&paths.claude_dir, &paths.codex_dir)?;
+    ensure_distinct_dirs(paths)?;
+    doctrine::check_destinations(paths)?;
     let layout = layout.unwrap_or_else(|| SkillLayout::read(&paths.claude_dir));
     let (agents, commands, mut backups, pruned_agents) = claude::install_files(
         &paths.claude_dir,
@@ -63,14 +67,7 @@ pub fn install_all(
     )?;
     let hooks = install_loom_hooks_to(&paths.claude_hooks_dir())?;
     let codex_hooks = crate::fs::permissions::install_codex_hooks_to(&paths.codex_dir)?;
-    let (skills_resident, skills_catalogued) =
-        claude::install_skills(&paths.claude_dir, crate::assets::SKILLS, layout)?;
-    let (codex_skills_resident, codex_skills_catalogued) = codex::install_skills(
-        &paths.codex_dir,
-        crate::assets::SKILLS,
-        crate::assets::CODEX_SKILLS,
-        layout,
-    )?;
+    let [claude_skills, codex_skills, agy_skills] = install_client_skills(paths, layout)?;
     backups.extend(install_doctrine(paths)?);
     claude::write_layout(&paths.claude_dir, layout)?;
     execute_in_agent_dir(&paths.claude_dir, false)?;
@@ -85,81 +82,71 @@ pub fn install_all(
         pruned_agents,
         hooks,
         codex_hooks,
-        skills_resident,
-        skills_catalogued,
-        codex_skills_resident,
-        codex_skills_catalogued,
+        claude_skills,
+        codex_skills,
+        agy_skills,
         backups,
         layout,
     })
 }
 
-/// Reject a Claude and Codex directory that resolve to the same place: the
-/// second tree's install would silently overwrite the first's.
-fn ensure_distinct_dirs(claude_dir: &Path, codex_dir: &Path) -> Result<()> {
-    let same = match (claude_dir.canonicalize(), codex_dir.canonicalize()) {
-        (Ok(claude), Ok(codex)) => claude == codex,
-        _ => claude_dir == codex_dir,
+/// Install the skills of every client, in the order Claude, Codex, agy. Codex
+/// and agy also get loom's slash commands as skills; Claude has the commands.
+fn install_client_skills(paths: &InstallPaths, layout: SkillLayout) -> Result<[SkillCounts; 3]> {
+    use crate::assets::{Asset, AGY_SKILLS, CODEX_SKILLS, COMMAND_SKILLS, SKILLS};
+    let install = |root: &Path, skills_dir: &Path, own: &[&[Asset]]| {
+        let catalog_dir = root.join(CATALOG_DIR_NAME);
+        placement::install_skills(skills_dir, &catalog_dir, SKILLS, &own.concat(), layout)
     };
-    ensure!(
-        !same,
-        "Claude and Codex installation directories both resolve to {}; each install tree needs its own directory",
-        claude_dir.display()
-    );
-    Ok(())
+    let (claude, codex) = (&paths.claude_dir, &paths.codex_dir);
+    Ok([
+        install(claude, &claude.join("skills"), &[])?,
+        install(
+            codex,
+            &codex.join("skills"),
+            &[CODEX_SKILLS, COMMAND_SKILLS],
+        )?,
+        install(
+            &paths.gemini_dir,
+            &paths.agy_skills_dir(),
+            &[AGY_SKILLS, COMMAND_SKILLS],
+        )?,
+    ])
 }
 
-/// Write the two managed doctrine files, returning any backups they displaced.
-pub(super) fn install_doctrine(paths: &InstallPaths) -> Result<Vec<PathBuf>> {
-    let mut backups = Vec::new();
-    for (dest, body) in [
-        (
-            paths.claude_dir.join("CLAUDE.md"),
-            crate::assets::CLAUDE_MD_TEMPLATE,
-        ),
-        (
-            paths.codex_dir.join("AGENTS.md"),
-            crate::assets::AGENTS_MD_TEMPLATE,
-        ),
+/// Reject two client directories that resolve to the same place: the second
+/// tree's install would silently overwrite the first's. The skills directories
+/// are compared too, since a link from one client's to another's would replace
+/// that client's `loom-skills` loader.
+fn ensure_distinct_dirs(paths: &InstallPaths) -> Result<()> {
+    let (claude, codex) = (&paths.claude_dir, &paths.codex_dir);
+    let (claude_skills, codex_skills) = (claude.join("skills"), codex.join("skills"));
+    let agy_skills = paths.agy_skills_dir();
+    // A dangling link does not canonicalize, so it could point at a skills
+    // directory this same install is about to create.
+    for skills in [&claude_skills, &codex_skills, &agy_skills] {
+        ensure_not_dangling_symlink(skills)?;
+    }
+    for (first, second) in [
+        (claude, codex),
+        (claude, &paths.gemini_dir),
+        (codex, &paths.gemini_dir),
+        (&claude_skills, &codex_skills),
+        (&claude_skills, &agy_skills),
+        (&codex_skills, &agy_skills),
     ] {
-        if let Some(backup) = write_managed_file(&dest, body)? {
-            backups.push(backup);
-        }
+        let same = match (first.canonicalize(), second.canonicalize()) {
+            (Ok(first), Ok(second)) => first == second,
+            _ => first == second,
+        };
+        ensure!(
+            !same,
+            "Installation directories {} and {} are the same directory; each client needs its own",
+            first.display(),
+            second.display()
+        );
     }
-    Ok(backups)
-}
-
-/// Write the managed document at `dest`, returning the backup it displaced.
-///
-/// A file still carrying loom's header is loom's own output, so a stale one is
-/// refreshed in place: backing it up would preserve nothing but an older copy
-/// of the same template. Only a file loom did not write is ever backed up.
-///
-/// A symlink whose target is gone is refused rather than written through: the
-/// write would follow the link and create a file outside the tree loom was
-/// asked to install into, with no backup taken and nothing reported.
-fn write_managed_file(dest: &Path, body: &str) -> Result<Option<PathBuf>> {
-    ensure_not_dangling_symlink(dest)?;
-    if placement::symlink_metadata(dest)?.is_none() {
-        write_headered(dest, body)?;
-        return Ok(None);
-    }
-    let existing =
-        fs::read_to_string(dest).with_context(|| format!("Failed to read {}", dest.display()))?;
-    if let Some(existing_body) = managed_body(&existing) {
-        if existing_body != body {
-            write_headered(dest, body)?;
-        }
-        return Ok(None);
-    }
-    back_up_and_replace(dest, body).map(Some)
-}
-
-/// Preserve the operator's own file beside itself, then write the managed one.
-fn back_up_and_replace(dest: &Path, body: &str) -> Result<PathBuf> {
-    let backup = back_up_existing(dest)?;
-    write_headered(dest, body)?;
-    Ok(backup)
+    Ok(())
 }
 
 /// Preserve every differing unmarked asset. Its previous installed bytes are
@@ -207,35 +194,6 @@ fn back_up_asset(dest: &Path) -> Result<PathBuf> {
     unreachable!()
 }
 
-/// Move whatever is at `dest` to a fresh backup path, so a caller can then
-/// write new content without destroying it. Doctrine files rotate their backup.
-///
-/// A symlinked destination is copied rather than renamed, and written through:
-/// `~/.claude/CLAUDE.md` is commonly a link into a dotfiles repository, and
-/// renaming the link would replace it with a regular file, then delete it as a
-/// stale backup on the next install. The symlink itself is left in place, so
-/// the caller's write lands through it, at the link's target.
-fn back_up_existing(dest: &Path) -> Result<PathBuf> {
-    remove_old_backups(dest)?;
-    let backup = backup_path(dest)?;
-    let metadata = dest
-        .symlink_metadata()
-        .with_context(|| format!("Failed to inspect {}", dest.display()))?;
-    let outcome = if metadata.is_symlink() {
-        fs::copy(dest, &backup).map(|_| ())
-    } else {
-        fs::rename(dest, &backup)
-    };
-    outcome.with_context(|| {
-        format!(
-            "Failed to back up {} to {}",
-            dest.display(),
-            backup.display()
-        )
-    })?;
-    Ok(backup)
-}
-
 /// Refuse a `dest` that is a symlink whose target no longer exists.
 ///
 /// Reading or writing through it would follow the link and land outside the
@@ -243,7 +201,7 @@ fn back_up_existing(dest: &Path) -> Result<PathBuf> {
 /// distinguish that from a plain missing file, so without this check a
 /// dangling link would silently create a file at the link's target, with no
 /// backup taken and nothing reported. Shared by the doctrine files
-/// (`write_managed_file`) and `claude::write_assets`, so both refuse it with
+/// (`doctrine.rs`) and `claude::write_assets`, so both refuse it with
 /// the same message.
 fn ensure_not_dangling_symlink(dest: &Path) -> Result<()> {
     let Some(metadata) = placement::symlink_metadata(dest)? else {
@@ -261,39 +219,6 @@ fn ensure_not_dangling_symlink(dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The body of a document loom itself wrote, if `content` is one.
-///
-/// `install.sh` stamps `installed` where this module stamps `updated`; both are
-/// loom's own output, and a machine bootstrapped by the script would otherwise
-/// have its `CLAUDE.md` backed up as if an operator had written it.
-fn managed_body(content: &str) -> Option<&str> {
-    let (header, body) = content.split_once("\n\n")?;
-    let stamp = header.lines().nth(1)?;
-    let managed = ["# claude-loom | updated ", "# claude-loom | installed "]
-        .iter()
-        .any(|marker| stamp.starts_with(marker));
-    (header.starts_with("# ─") && managed).then_some(body)
-}
-
-/// Write `body` under loom's managed-file banner.
-///
-/// The single writer of that banner: `managed_body` recognises files by it, so
-/// a second emitter anywhere in the tree would drift out of step with it.
-fn write_headered(dest: &Path, body: &str) -> Result<()> {
-    let parent = dest
-        .parent()
-        .context("Managed asset destination has no parent directory")?;
-    fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
-    let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S");
-    let content = format!(
-        "# ───────────────────────────────────────────────────────────\n\
-         # claude-loom | updated {timestamp}\n\
-         # ───────────────────────────────────────────────────────────\n\n\
-         {body}"
-    );
-    fs::write(dest, content).with_context(|| format!("Failed to write {}", dest.display()))
-}
-
 fn backup_path(dest: &Path) -> Result<PathBuf> {
     let name = dest
         .file_name()
@@ -301,52 +226,4 @@ fn backup_path(dest: &Path) -> Result<PathBuf> {
         .context("Managed asset destination has no UTF-8 file name")?;
     let timestamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
     Ok(dest.with_file_name(format!("{name}.bak.{timestamp}")))
-}
-
-fn remove_old_backups(dest: &Path) -> Result<()> {
-    for path in existing_backups(dest)? {
-        // Only ever a regular file loom wrote: `remove_file` on a directory
-        // fails and would abort the install with the tree half written.
-        fs::remove_file(&path).with_context(|| format!("Failed to remove {}", path.display()))?;
-    }
-    Ok(())
-}
-
-/// Doctrine backup files eligible for rotation.
-fn existing_backups(dest: &Path) -> Result<Vec<PathBuf>> {
-    let parent = dest
-        .parent()
-        .context("Managed asset destination has no parent directory")?;
-    let name = dest
-        .file_name()
-        .and_then(|name| name.to_str())
-        .context("Managed asset destination has no UTF-8 file name")?;
-    let prefix = format!("{name}.bak.");
-    let mut backups = Vec::new();
-    for entry in
-        fs::read_dir(parent).with_context(|| format!("Failed to read {}", parent.display()))?
-    {
-        let entry = entry.with_context(|| format!("Failed to inspect {}", parent.display()))?;
-        let file_type = entry
-            .file_type()
-            .with_context(|| format!("Failed to inspect {}", entry.path().display()))?;
-        let file_name = entry.file_name();
-        if file_type.is_file() && is_loom_backup(file_name.to_string_lossy().as_ref(), &prefix) {
-            backups.push(entry.path());
-        }
-    }
-    Ok(backups)
-}
-
-fn is_loom_backup(name: &str, prefix: &str) -> bool {
-    let Some(stamp) = name.strip_prefix(prefix) else {
-        return false;
-    };
-    let bytes = stamp.as_bytes();
-    bytes.len() == 15
-        && bytes[8] == b'-'
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| index == 8 || byte.is_ascii_digit())
 }

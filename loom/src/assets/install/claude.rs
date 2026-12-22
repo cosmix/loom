@@ -2,9 +2,8 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::placement::{place_skill, remove_empty_catalog, skill_names};
 use crate::assets::Asset;
-use crate::skills::{is_core_skill, SkillLayout, CATALOG_DIR_NAME};
+use crate::skills::SkillLayout;
 
 pub(super) fn install_files(
     claude_dir: &Path,
@@ -52,30 +51,6 @@ fn prune_stale_agents(agents_dir: &Path, assets: &[Asset]) -> Result<(Vec<PathBu
     }
     pruned.sort();
     Ok((pruned, backups))
-}
-
-pub(super) fn install_skills(
-    claude_dir: &Path,
-    assets: &[Asset],
-    layout: SkillLayout,
-) -> Result<(usize, usize)> {
-    let skills_dir = claude_dir.join("skills");
-    let catalog_dir = claude_dir.join(CATALOG_DIR_NAME);
-    let mut resident = 0;
-    let mut catalogued = 0;
-    for name in skill_names(assets) {
-        let in_skills = layout == SkillLayout::All || is_core_skill(name);
-        place_skill(name, assets, &skills_dir, &catalog_dir, in_skills)?;
-        if in_skills {
-            resident += 1;
-        } else {
-            catalogued += 1;
-        }
-    }
-    if layout == SkillLayout::All {
-        remove_empty_catalog(&catalog_dir)?;
-    }
-    Ok((resident, catalogued))
 }
 
 pub(super) fn write_layout(claude_dir: &Path, layout: SkillLayout) -> Result<()> {

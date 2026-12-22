@@ -83,7 +83,7 @@
 | [test-runner-adapters](architecture/test-runner-adapters.md) | Failed-test parsers, unproven mark | 31 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 268 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 263 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 344 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 343 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 147 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
@@ -93,7 +93,7 @@
 | --- | --- | --- |
 | [cli-and-plan-pipeline](entry-points/cli-and-plan-pipeline.md) | CLI | 196 |
 | [context-and-source-graph](entry-points/context-and-source-graph.md) |  | 80 |
-| [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 134 |
+| [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 136 |
 | [hooks](entry-points/hooks.md) |  | 140 |
 | [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 258 |
 | [remote-control](entry-points/remote-control.md) | RC | 96 |
@@ -124,8 +124,8 @@
 | [config-plan-and-gate-rules](conventions/config-plan-and-gate-rules.md) |  | 46 |
 | [defect-triage](conventions/defect-triage.md) | Blocking and security defects are fixed when found, not deferred | 9 |
 | [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 163 |
-| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 258 |
-| [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
+| [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 270 |
+| [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 137 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 83 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 238 |
 | [plan-web](conventions/plan-web.md) |  | 265 |
@@ -270,7 +270,7 @@
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [model-routing-followups](concerns/model-routing-followups.md) | Unmeasured routing defaults and open suggestions | 72 |
-| [native-agy-qualification](concerns/native-agy-qualification.md) | agy unmeasured behaviour, exposure, checklist | 84 |
+| [native-agy-qualification](concerns/native-agy-qualification.md) | agy unmeasured behaviour, exposure, checklist | 85 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 125 |
 | [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner and config follow-ups | 236 |
@@ -288,7 +288,7 @@
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 100 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 291 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Exits plan: open items | 80 |
-| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open gaps and proposed checks | 66 |
+| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open gaps and proposed checks | 65 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps | 79 |
 | [tail-and-shape-followups](concerns/tail-and-shape-followups.md) | Open gate and dispute limits | 54 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 295 |

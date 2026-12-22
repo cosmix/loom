@@ -195,8 +195,8 @@ pub(crate) fn run_host_facts(work_dir: &Path) -> Result<HostFacts> {
     )
 }
 
-/// A sandbox preflight refusal carrying why `~/.claude` and `~/.codex` do not
-/// resolve (no home directory, or a relative one,
+/// A sandbox preflight refusal carrying why `~/.claude`, `~/.codex` and
+/// `~/.gemini` do not resolve (no home directory, or a relative one,
 /// `assets::install::default_paths`): the control surfaces under them could
 /// not be checked, whatever hooks directory `LOOM_HOOKS_DIR` supplies.
 fn require_default_roots() -> Result<()> {
@@ -204,7 +204,7 @@ fn require_default_roots() -> Result<()> {
         .map(|_| ())
         .map_err(|error| {
             SandboxPreflightRefusal::new(vec![format!(
-                "the Claude and Codex install roots do not resolve, so their control \
+                "the Claude, Codex and agy install roots do not resolve, so their control \
                  surfaces cannot be denied: {error:#}"
             )])
             .into()

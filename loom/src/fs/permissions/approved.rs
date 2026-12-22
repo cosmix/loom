@@ -110,7 +110,7 @@ pub(crate) fn record_fold_back(main_repo_path: &Path, rules: &[String]) -> usize
 /// The control surfaces a fold-back filters against. Install roots that do
 /// not resolve (no home directory, or a relative one,
 /// `assets::install::default_paths`) are an error: filtering without the
-/// `~/.claude` and `~/.codex` surfaces would record a rule granting one.
+/// `~/.claude`, `~/.codex` and `~/.gemini` surfaces would record a rule granting one.
 fn fold_back_surfaces(work_dir: &Path) -> Result<ControlSurfaces> {
     crate::assets::install::default_paths()
         .context("cannot resolve the install roots the approved list is filtered against")?;

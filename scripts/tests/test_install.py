@@ -129,6 +129,16 @@ install_loom_remote
         accepted = self.run_install("confirm_overwrites", input_text="y\n")
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
+    def test_usage_and_summary_name_agy(self):
+        usage = self.run_install("print_usage")
+        self.assertEqual(usage.returncode, 0, usage.stderr)
+        self.assertIn("Claude, Codex and agy", usage.stdout)
+
+        summary = self.run_install("print_summary")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        for line in (f"{self.root}/.gemini/", "(agy)", "config/skills/", "GEMINI.md"):
+            self.assertIn(line, summary.stdout)
+
     def test_summary_warns_when_local_bin_is_not_on_path(self):
         missing = self.run_install("print_summary", PATH="/usr/bin:/bin")
         self.assertEqual(missing.returncode, 0, missing.stderr)

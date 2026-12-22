@@ -16,7 +16,7 @@ pub(crate) struct InstallRootsEnv {
 
 impl InstallRootsEnv {
     /// `HOME` set to `home` and `LOOM_HOOKS_DIR` unset, so every root
-    /// resolves to its `<home>/.claude` / `<home>/.codex` default.
+    /// resolves to its default below `<home>`.
     pub(crate) fn isolate(home: &Path) -> Self {
         let mut env = Self { saved: Vec::new() };
         env.set("HOME", home);

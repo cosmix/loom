@@ -1,4 +1,4 @@
-//! Install loom's embedded assets into the Claude and Codex configuration trees.
+//! Install loom's embedded assets into the Claude, Codex and agy configuration trees.
 
 use anyhow::Result;
 use colored::Colorize;
@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::assets::install::{default_paths, install_all, InstallReport};
 use crate::skills::SkillLayout;
 
-/// Install into `~/.claude` and `~/.codex`, the only roots Claude Code and
-/// Codex read assets from: choose the skill layout, install, and print a
+/// Install into `~/.claude`, `~/.codex` and `~/.gemini`, the only roots Claude
+/// Code, Codex and agy read assets from: choose the skill layout, install, and print a
 /// summary.
 pub fn execute(skills: Option<SkillLayout>) -> Result<()> {
     let paths = default_paths()?;
@@ -49,18 +49,18 @@ fn print_summary(report: &InstallReport) {
         "✓".green(),
         report.codex_hooks
     );
-    println!(
-        "  {} Claude skills: {} resident, {} catalogued ({layout})",
-        "✓".green(),
-        report.skills_resident,
-        report.skills_catalogued
-    );
-    println!(
-        "  {} Codex skills: {} resident, {} catalogued ({layout})",
-        "✓".green(),
-        report.codex_skills_resident,
-        report.codex_skills_catalogued
-    );
+    for (client, skills) in [
+        ("Claude", report.claude_skills),
+        ("Codex", report.codex_skills),
+        ("agy", report.agy_skills),
+    ] {
+        println!(
+            "  {} {client} skills: {} resident, {} catalogued ({layout})",
+            "✓".green(),
+            skills.resident,
+            skills.catalogued
+        );
+    }
     for backup in &report.backups {
         println!("  {} backup: {}", "✓".green(), backup.display());
     }

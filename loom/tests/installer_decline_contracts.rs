@@ -19,11 +19,14 @@ struct PromptRun {
 }
 
 /// Answers the overwrite prompt with `answer` under a temp HOME that already
-/// holds `.claude/agents`, so the prompt is shown.
+/// holds `.claude/agents` and agy's surfaces, so the prompt is shown.
 fn answer_prompt(answer: &str) -> PromptRun {
     let installer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../install.sh");
     let home = TempDir::new().expect("create temp home");
     std::fs::create_dir_all(home.path().join(".claude/agents")).expect("create agents dir");
+    let gemini = home.path().join(".gemini");
+    std::fs::create_dir_all(gemini.join("config/skills")).expect("create agy skills dir");
+    std::fs::write(gemini.join("GEMINI.md"), "rules").expect("write GEMINI.md");
     let mut child = Command::new("bash")
         .arg("-c")
         .arg(r#"LOOM_INSTALL_LIB_ONLY=1 source "$INSTALLER"; confirm_overwrites"#)
@@ -74,4 +77,13 @@ fn declined_install_exits_non_zero() {
         accepted.stdout,
         accepted.stderr
     );
+}
+
+#[test]
+fn the_prompt_lists_the_agy_files_it_may_update() {
+    let stdout = answer_prompt("n").stdout;
+    for listed in [".gemini/GEMINI.md", ".gemini/config/skills/"] {
+        assert!(stdout.contains(listed), "{listed} missing from: {stdout}");
+    }
+    assert!(!stdout.contains(".gemini/loom-skill-catalog"), "{stdout}");
 }
