@@ -23,6 +23,7 @@ fn truth_check(command: &str, description: &str) -> TruthCheck {
         exit_code: Some(0),
         timeout_secs: None,
         description: Some(description.to_string()),
+        exclusive: false,
     }
 }
 

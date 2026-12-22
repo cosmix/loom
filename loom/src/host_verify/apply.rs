@@ -75,15 +75,10 @@ pub fn apply_finished(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
         JobKind::Freeze => apply_freeze(work_dir, record)?,
         JobKind::Complete => apply_complete(work_dir, record)?,
         JobKind::VerdictComplete => verdict_complete::apply_verdict_completion(work_dir, record)?,
+        JobKind::Test => Applied::Ignored("a test job changes no stage".to_string()),
     };
     let note = bounded_detail(&describe(&applied));
-    store::save_job_file(
-        work_dir,
-        &record.stage_id,
-        &record.id,
-        APPLIED_MARKER,
-        note.as_bytes(),
-    )?;
+    store::save_record_file(work_dir, record, APPLIED_MARKER, note.as_bytes())?;
     Ok(applied)
 }
 

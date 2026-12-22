@@ -29,6 +29,7 @@ pub mod status;
 pub mod stop;
 pub mod subagents;
 pub mod target;
+pub mod test;
 pub mod usage;
 pub mod verify;
 #[cfg(test)]

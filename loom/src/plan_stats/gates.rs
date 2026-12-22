@@ -18,9 +18,9 @@ struct Timing {
     runs: u32,
 }
 
-/// A stage's gate statistics from its run history; `None` when it holds no counted run.
-pub(crate) fn gate_stats(runs: &[GateRun]) -> Option<GateStats> {
-    let mut stats = GateStats {
+/// Zeroed counters for a stage whose run history is about to be summed.
+fn empty_stats() -> GateStats {
+    GateStats {
         runs: 0,
         failed: 0,
         wall_secs: 0,
@@ -38,9 +38,15 @@ pub(crate) fn gate_stats(runs: &[GateRun]) -> Option<GateStats> {
         reruns_by_name: 0,
         tests_by_name: 0,
         reruns_whole: 0,
+        reruns_unproven: Some(0),
         slowest: Vec::new(),
         retired_kept: None,
-    };
+    }
+}
+
+/// A stage's gate statistics from its run history; `None` when it holds no counted run.
+pub(crate) fn gate_stats(runs: &[GateRun]) -> Option<GateStats> {
+    let mut stats = empty_stats();
     let mut timings: BTreeMap<&str, Timing> = BTreeMap::new();
     let mut held_pass_ms: u64 = 0;
     for run in runs.iter().filter(|run| is_gate_run(run.kind, run.state)) {
@@ -126,6 +132,9 @@ fn count_criterion<'a>(
                 Some(count) => {
                     stats.reruns_by_name = stats.reruns_by_name.saturating_add(1);
                     stats.tests_by_name = stats.tests_by_name.saturating_add(count);
+                    if criterion.unproven {
+                        stats.reruns_unproven = stats.reruns_unproven.map(|n| n.saturating_add(1));
+                    }
                 }
                 None if class == RunClass::Continued => {
                     stats.reruns_whole = stats.reruns_whole.saturating_add(1);

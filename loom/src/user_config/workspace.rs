@@ -8,11 +8,11 @@
 //!
 //! # One shadowing rule: every workspace-backed key resolves per KEY
 //!
-//! `[context]`, `[pressure]`, `[models]`, `[docs]` and `[planning]` (the
-//! registry's `plan` section; see [`workspace_table`]) all shadow
-//! `~/.loom/config.toml` a KEY at a time: a present section that omits a key
-//! falls through to the user tier for that key rather than shadowing it with
-//! a built-in the operator never asked for — a plan's stage can leave
+//! `[ceilings]`, `[context]`, `[pressure]`, `[models]`, `[docs]` and
+//! `[planning]` (the registry's `plan` section; see [`workspace_table`]) all
+//! shadow `~/.loom/config.toml` a KEY at a time: a present section that omits a
+//! key falls through to the user tier for that key rather than shadowing it
+//! with a built-in the operator never asked for — a plan's stage can leave
 //! `standard_effort` unset while pinning `standard_model`, and the effort
 //! must still come from whatever the user tier (or the built-in) says.
 //! [`resolve`] is the one `match` that names which keys the workspace tier
@@ -233,7 +233,7 @@ fn resolve(spec: &KeySpec, section: Option<&toml::Value>) -> Option<Result<Optio
         ),
         _ => match spec.section {
             "pressure" => Some(Ok(pressure_key(section, spec.field))),
-            "models" | "plan" | "docs" => Some(Ok(section_key(section, spec))),
+            "models" | "plan" | "docs" | "ceilings" => Some(Ok(section_key(section, spec))),
             _ => None,
         },
     }
@@ -291,9 +291,9 @@ fn section_readable(section: &toml::Value, name: &str) -> bool {
     match name {
         "models" => section.clone().try_into::<ModelsConfig>().is_ok(),
         "plan" => section.clone().try_into::<PlanConfig>().is_ok(),
-        // `[docs]` has no runtime section type: `docs_root_preference` reads
-        // `root` alone, so any table is readable.
-        "docs" => section.is_table(),
+        // `[docs]` and `[ceilings]` have no runtime section type: their
+        // readers inspect individual keys directly, so any table is readable.
+        "docs" | "ceilings" => section.is_table(),
         _ => false,
     }
 }

@@ -88,6 +88,7 @@ mod tests {
             exit_code: None,
             timeout_secs,
             description: None,
+            exclusive: false,
         }
     }
 

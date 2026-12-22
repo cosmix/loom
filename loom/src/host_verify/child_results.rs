@@ -176,6 +176,7 @@ impl GatePlan {
             label: key.label.clone(),
             held_pass,
             by_name: None,
+            unproven: false,
         }
     }
 }

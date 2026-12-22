@@ -27,6 +27,7 @@ export const gateStatsSchema = z
     reruns_by_name: count,
     tests_by_name: count,
     reruns_whole: count,
+    reruns_unproven: count.optional(),
     slowest: z.array(gateCriterionSchema),
   })
   .strict();

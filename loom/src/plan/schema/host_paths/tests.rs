@@ -224,6 +224,7 @@ fn labels_and_stage_id_appear_in_each_command_field_message() {
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }];
     stage.after_stage = vec![TruthCheck {
         command: bad.to_string(),
@@ -233,6 +234,7 @@ fn labels_and_stage_id_appear_in_each_command_field_message() {
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }];
 
     let errors = host_path_errors(&stage, &[], None);

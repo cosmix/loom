@@ -6,6 +6,7 @@
 //! (`child_base`), a completion or a verdict completion its full run (`child_complete`), a freeze
 //! its contracts (`freeze`). The CLI wrapper prints the result summary; checks may print progress
 //! to `child.log`. Gate jobs consult the stage's acceptance results before running its criteria.
+//! A test job runs the confined command of its request (`child_test`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use super::child_policy::{check_cache_policy, explicit_policy};
 use super::child_progress::acceptance_label;
 pub(super) use super::child_progress::Progress;
 use super::child_results::{self, GateJob};
-use super::{child_base, child_complete, child_contracts, digest, freeze, store};
+use super::{child_base, child_complete, child_contracts, child_test, digest, freeze, store};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
 use crate::fs::stage_store::load_stage;
 use crate::git::worktree::WorktreeGit;
@@ -37,9 +38,8 @@ pub(super) const SUMMARY_MAX_BYTES: usize = 8 * 1024;
 /// Most bytes of a result's pipeline error.
 const ERROR_MAX_BYTES: usize = 2 * 1024;
 
-/// Run the stage's current job `job_id`, which must be `Running`, and write
-/// its result. A job that is not the current running one is an error that
-/// writes nothing; any later failure is written as the result's `error`.
+/// Run the stage's current gate job or the named test job and write its result.
+/// The job must be `Running`. Later failures are written as the result's `error`.
 pub fn run_job(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<JobResult> {
     let record = load_running(work_dir, stage_id, job_id)?;
     let _watchdog = super::child_watchdog::start(work_dir, stage_id, job_id);
@@ -53,13 +53,14 @@ pub fn run_job(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<JobResul
         JobKind::Complete | JobKind::VerdictComplete => child_complete::run(work_dir, &record),
         JobKind::Freeze => freeze::run_freeze_job(work_dir, &record)
             .unwrap_or_else(|error| finish(&record, Vec::new(), Err(error), None)),
+        JobKind::Test => child_test::run(work_dir, &record),
     };
-    store::save_result(work_dir, stage_id, &result)?;
+    store::save_record_result(work_dir, &record, &result)?;
     Ok(result)
 }
 
 pub(super) fn load_running(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<JobRecord> {
-    let record = store::load_current(work_dir, stage_id)?
+    let record = store::live_record(work_dir, stage_id, job_id)?
         .with_context(|| format!("stage '{stage_id}' has no current host job"))?;
     ensure!(
         record.id == job_id,

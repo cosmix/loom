@@ -1,6 +1,7 @@
 //! Host-job state under `<state root>/verification/<stage>/`: the stage's
 //! current and waiting records, its lock, and one directory per job holding the
-//! copy, progress, result, logs and the criterion process groups.
+//! copy, progress, result, logs and the criterion process groups. A test job's
+//! directory is `tests/<job>/` under the stage.
 //!
 //! `work_dir` may itself be a symlink (a worktree's `.loom/work`), so it is
 //! canonicalized once per call; everything beneath it is opened through
@@ -21,7 +22,7 @@ use super::store_fs::{
     append_locked, create_dirs, ends_with, open_root, read_in, read_json, refuse_unsafe,
     replace_file, FILE_MODE,
 };
-use super::{CriterionOutcome, JobRecord, JobResult};
+use super::{test_jobs, CriterionOutcome, JobRecord, JobResult};
 use crate::fs::safe_fs::{self, MAX_LOG_BYTES};
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
 
@@ -54,14 +55,20 @@ pub struct StageLock {
     _fd: OwnedFd,
 }
 
+impl StageLock {
+    pub(super) fn from_fd(fd: OwnedFd) -> Self {
+        Self { _fd: fd }
+    }
+}
+
 /// `<work_dir>/verification/<stage_id>`, for a valid stage id.
 pub fn stage_dir(work_dir: &Path, stage_id: &str) -> Result<PathBuf> {
     Ok(work_dir.join(stage_rel(stage_id)?))
 }
 
-/// `<work_dir>/verification/<stage_id>/<job_id>`, for valid ids.
+/// The test or gate job directory, for valid ids.
 pub fn job_dir(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<PathBuf> {
-    Ok(work_dir.join(job_rel(stage_id, job_id)?))
+    Ok(work_dir.join(job_rel(work_dir, stage_id, job_id)?))
 }
 
 /// Take the stage's lock, creating its directory. Read-modify-write of
@@ -76,7 +83,7 @@ pub fn lock_stage(work_dir: &Path, stage_id: &str) -> Result<StageLock> {
     let fd = safe_fs::open_safely(root.as_raw_fd(), &lock, flags, FILE_MODE)
         .with_context(|| format!("cannot open the lock of stage '{stage_id}'"))?;
     safe_fs::flock_exclusive(&fd)?;
-    Ok(StageLock { _fd: fd })
+    Ok(StageLock::from_fd(fd))
 }
 
 pub fn load_current(work_dir: &Path, stage_id: &str) -> Result<Option<JobRecord>> {
@@ -85,6 +92,21 @@ pub fn load_current(work_dir: &Path, stage_id: &str) -> Result<Option<JobRecord>
         &stage_rel(stage_id)?.join(CURRENT_FILE),
         RECORD_MAX_BYTES,
     )
+}
+
+/// The record that decides whether job `job_id` may still run: the stage's
+/// current record, or, for a test job (it never holds the current slot), its
+/// own record. The current record is returned whichever job it names, so a
+/// caller still sees that another job took the slot.
+pub(crate) fn live_record(
+    work_dir: &Path,
+    stage_id: &str,
+    job_id: &str,
+) -> Result<Option<JobRecord>> {
+    if let Some(record) = test_jobs::load_record(work_dir, stage_id, job_id)? {
+        return Ok(Some(record));
+    }
+    load_current(work_dir, stage_id)
 }
 
 /// Write `record` as its stage's current record and as `<job dir>/record.json`,
@@ -105,7 +127,7 @@ pub fn job_for_request(
 }
 
 pub fn load_job_record(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Option<JobRecord>> {
-    let rel = job_rel(stage_id, job_id)?.join(RECORD_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(RECORD_FILE);
     read_json(work_dir, &rel, RECORD_MAX_BYTES)
 }
 
@@ -117,7 +139,7 @@ pub fn append_progress(
     job_id: &str,
     outcome: &CriterionOutcome,
 ) -> Result<()> {
-    let rel = job_rel(stage_id, job_id)?.join(PROGRESS_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(PROGRESS_FILE);
     let line = json_line(outcome)?;
     let marker = json_line(&CriterionOutcome {
         label: "progress-truncated".to_string(),
@@ -143,7 +165,7 @@ pub fn read_progress(
     stage_id: &str,
     job_id: &str,
 ) -> Result<Vec<CriterionOutcome>> {
-    let rel = job_rel(stage_id, job_id)?.join(PROGRESS_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(PROGRESS_FILE);
     let max = PROGRESS_MAX_BYTES as usize + RECORD_MAX_BYTES;
     let Some(bytes) = read_in(work_dir, &rel, max)? else {
         return Ok(Vec::new());
@@ -156,7 +178,7 @@ pub fn read_progress(
 }
 
 pub fn save_result(work_dir: &Path, stage_id: &str, result: &JobResult) -> Result<()> {
-    let job = job_rel(stage_id, &result.job_id)?;
+    let job = job_rel(work_dir, stage_id, &result.job_id)?;
     let bytes = serde_json::to_vec_pretty(result).context("cannot encode the job result")?;
     let root = open_root(work_dir)?;
     create_dirs(&root, &job)?;
@@ -164,7 +186,7 @@ pub fn save_result(work_dir: &Path, stage_id: &str, result: &JobResult) -> Resul
 }
 
 pub fn load_result(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Option<JobResult>> {
-    let rel = job_rel(stage_id, job_id)?.join(RESULT_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(RESULT_FILE);
     read_json(work_dir, &rel, MAX_LOG_BYTES)
 }
 
@@ -179,7 +201,7 @@ pub fn save_criterion_log(
     bytes: &[u8],
 ) -> Result<String> {
     let name = criterion_log_name(label)?;
-    let rel = job_rel(stage_id, job_id)?.join(&name);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(&name);
     replace_file(&open_root(work_dir)?, &rel, &capped_log(bytes))?;
     Ok(name)
 }
@@ -209,13 +231,14 @@ pub fn save_job_file(
     bytes: &[u8],
 ) -> Result<()> {
     ensure!(!STORE_FILES.contains(&name), "{name} is a store file");
-    let rel = job_file_rel(stage_id, job_id, name)?;
+    let rel = job_file_rel(work_dir, stage_id, job_id, name)?;
     ensure!(
         bytes.len() <= MAX_LOG_BYTES,
         "job file {name} exceeds {MAX_LOG_BYTES} bytes"
     );
     let root = open_root(work_dir)?;
-    create_dirs(&root, &job_rel(stage_id, job_id)?)?;
+    let job = rel.parent().context("job file has no parent directory")?;
+    create_dirs(&root, job)?;
     replace_file(&root, &rel, bytes)
 }
 
@@ -227,7 +250,7 @@ pub fn load_job_file(
 ) -> Result<Option<Vec<u8>>> {
     read_in(
         work_dir,
-        &job_file_rel(stage_id, job_id, name)?,
+        &job_file_rel(work_dir, stage_id, job_id, name)?,
         MAX_LOG_BYTES,
     )
 }
@@ -237,6 +260,7 @@ mod live_log;
 mod order;
 mod retention;
 mod slots;
+mod test_files;
 #[cfg(test)]
 pub(crate) use groups::append_group;
 pub(super) use groups::load_group_anchors;
@@ -246,10 +270,11 @@ pub(crate) use live_log::{open_live_log, unfinished_logs};
 pub(crate) use order::{last_submission_order, next_submission_order};
 pub(crate) use retention::{cancelled_after_start, prune_jobs};
 pub(crate) use slots::{clear_pending, load_pending, save_job_copy, save_pending};
+pub(super) use test_files::{save_record_file, save_record_result};
 
 /// Open `<job dir>/child.log` for appending (and reading its tail), creating it.
 pub(crate) fn open_child_log(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<File> {
-    let rel = job_rel(stage_id, job_id)?.join(CHILD_LOG_FILE);
+    let rel = job_rel(work_dir, stage_id, job_id)?.join(CHILD_LOG_FILE);
     let root = open_root(work_dir)?;
     let flags = libc::O_RDWR | libc::O_APPEND | libc::O_CREAT;
     let fd = safe_fs::open_safely(root.as_raw_fd(), &rel, flags, FILE_MODE)
@@ -301,18 +326,24 @@ fn stage_rel(stage_id: &str) -> Result<PathBuf> {
     Ok(Path::new(VERIFICATION_DIR).join(stage_id))
 }
 
-fn job_rel(stage_id: &str, job_id: &str) -> Result<PathBuf> {
+fn job_rel(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<PathBuf> {
     validate_job_id(job_id)?;
-    Ok(stage_rel(stage_id)?.join(job_id))
+    let stage = stage_rel(stage_id)?;
+    let test = stage.join(test_jobs::TESTS_DIR).join(job_id);
+    // This lookup selects a path. Store I/O still opens it without following links.
+    if std::fs::symlink_metadata(work_dir.join(&test)).is_ok_and(|metadata| metadata.is_dir()) {
+        return Ok(test);
+    }
+    Ok(stage.join(job_id))
 }
 
-fn job_file_rel(stage_id: &str, job_id: &str, name: &str) -> Result<PathBuf> {
+fn job_file_rel(work_dir: &Path, stage_id: &str, job_id: &str, name: &str) -> Result<PathBuf> {
     let valid = |byte: u8| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-');
     ensure!(
         !name.is_empty() && !name.starts_with('.') && name.bytes().all(valid),
         "job file name {name:?} is not [a-z0-9._-]+ or starts with a dot"
     );
-    Ok(job_rel(stage_id, job_id)?.join(name))
+    Ok(job_rel(work_dir, stage_id, job_id)?.join(name))
 }
 
 fn json_line(outcome: &CriterionOutcome) -> Result<Vec<u8>> {

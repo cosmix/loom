@@ -86,12 +86,21 @@ pub(super) fn get_u32(doc: &Doc, section: &str, field: &str) -> Option<u32> {
     let Ok(number) = u32::try_from(int) else {
         return doc.reject(section, field, format!("{int} is out of range for a u32"));
     };
-    let min = super::keys::number_min(&format!("{section}.{field}"));
+    let key = format!("{section}.{field}");
+    let min = super::keys::number_min(&key);
     if number < min {
         return doc.reject(
             section,
             field,
             format!("{number} is below the minimum of {min}"),
+        );
+    }
+    let max = super::keys::number_max(&key);
+    if number > max {
+        return doc.reject(
+            section,
+            field,
+            format!("{number} is above the maximum of {max}"),
         );
     }
     Some(number)

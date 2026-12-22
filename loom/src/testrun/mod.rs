@@ -131,6 +131,26 @@ pub enum SelectionNames {
     LibtestPaths { is_crate_root: fn(&Path) -> bool },
 }
 
+/// Adapters whose `failed_tests` parser was written from the runner's documented
+/// output and has not been run against the runner. Remove a name here, and the
+/// "Unproven:" line at the top of its `adapters/<stem>/failed.rs`, when a real
+/// capture of that runner's failure output is among its fixtures.
+pub const UNPROVEN_FAILED_PARSERS: [&str; 8] = [
+    "rspec",
+    "gradle",
+    "maven",
+    "sbt",
+    "phpunit",
+    "pest",
+    "swift-test",
+    "mix-test",
+];
+
+/// First words of the note a gate outcome's summary carries, as its second line,
+/// for a rerun by name that rests on such a parser. For a reader only: the
+/// history line and the report take the fact from `CriterionFact::unproven`.
+pub const UNPROVEN_RERUN_MARK: &str = "rerun by name from an unproven parser";
+
 /// One test runner. Each implementation is a unit struct exposed as
 /// `pub static ADAPTER` from its module in `adapters/`.
 pub trait TestRunnerAdapter: Sync {
@@ -237,6 +257,13 @@ pub trait TestRunnerAdapter: Sync {
     /// default; the gate then shows the end of the output instead.
     fn failed_tests(&self, _out: &RunOutput<'_>) -> Option<Vec<String>> {
         None
+    }
+
+    /// Whether this adapter's `failed_tests` was proven against real output of its
+    /// runner. `false` for the adapters in [`UNPROVEN_FAILED_PARSERS`]: a rerun by
+    /// name that rests on them is marked in the gate report and counted.
+    fn failed_tests_proven(&self) -> bool {
+        !UNPROVEN_FAILED_PARSERS.contains(&self.name())
     }
 
     /// Whether `names`, read by [`Self::failed_tests`], account for every

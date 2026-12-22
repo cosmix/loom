@@ -14,6 +14,7 @@ fn stage_with(timeout_secs: Option<u64>) -> Stage {
         exit_code: None,
         timeout_secs,
         description: None,
+        exclusive: false,
     };
     Stage {
         acceptance: vec![AcceptanceCriterion::Extended(check)],

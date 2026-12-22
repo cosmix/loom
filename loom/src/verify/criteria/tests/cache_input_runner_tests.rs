@@ -73,6 +73,7 @@ fn extended(command: &str, required: &str) -> Stage {
         exit_code: Some(0),
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }));
     stage
 }

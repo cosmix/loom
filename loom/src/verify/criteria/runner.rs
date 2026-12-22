@@ -53,7 +53,7 @@ pub fn run_acceptance_with_config(
     Ok(collected.finish())
 }
 
-pub(super) fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
+pub(crate) fn expanded_setup(stage: &Stage, context: &CriteriaContext) -> Option<String> {
     (!stage.setup.is_empty()).then(|| {
         stage
             .setup

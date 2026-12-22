@@ -9,7 +9,8 @@ use std::path::Path;
 use anyhow::Result;
 use chrono::Utc;
 
-use super::{store, JobRecord, JobState};
+use super::runner_records::{compare_and_set, end_record, Cas};
+use super::{store, test_jobs, JobRecord, JobState};
 use crate::process::OwnedProcess;
 
 const RESTART_DETAIL: &str = "daemon restarted during the run";
@@ -73,6 +74,28 @@ pub fn recover_after_restart(work_dir: &Path) -> Result<Vec<JobRecord>> {
         if let Err(error) = retire_historical_groups(work_dir, &stage_id, current.as_deref()) {
             tracing::warn!(stage = %stage_id, error = %format!("{error:#}"),
                 "could not inspect superseded host job groups");
+        }
+    }
+    match test_jobs::running(work_dir) {
+        Ok(records) => {
+            for record in records {
+                let result = compare_and_set(
+                    work_dir,
+                    &record.stage_id,
+                    &record.id,
+                    JobState::Running,
+                    |r| end_record(r, JobState::Interrupted, Some(RESTART_DETAIL.to_string())),
+                );
+                match result {
+                    Ok(Cas::Applied(record)) => interrupted.push(record),
+                    Ok(Cas::Refused(_)) => {}
+                    Err(error) => tracing::warn!(stage = %record.stage_id, job = %record.id,
+                        error = %format!("{error:#}"), "could not interrupt test job"),
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"), "could not list running test jobs")
         }
     }
     let stopping: Vec<&JobRecord> = interrupted.iter().chain(&retry).chain(&cancelled).collect();

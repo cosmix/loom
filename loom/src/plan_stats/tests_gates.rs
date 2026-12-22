@@ -17,6 +17,7 @@ fn criterion(index: usize, ms: Option<u64>, origin: Option<RunOrigin>) -> GateCr
         origin,
         held_pass: false,
         by_name: None,
+        unproven: false,
     }
 }
 
@@ -77,6 +78,7 @@ fn the_pinned_example_comes_out_of_its_history() {
         reruns_by_name: 1,
         tests_by_name: 2,
         reruns_whole: 0,
+        reruns_unproven: Some(0),
         slowest: vec![GateCriterion {
             label: "acceptance-3".to_string(),
             secs: 410,
@@ -152,6 +154,7 @@ fn a_planted_label_reaches_neither_the_counts_nor_the_slowest_list() {
         origin: Some(RunOrigin::Ran),
         held_pass: false,
         by_name: None,
+        unproven: false,
     };
     let stats = gate_stats(&[run_of(JobState::Passed, 9, vec![planted])]).unwrap();
     assert_eq!(stats.criteria_run, 0);
@@ -281,4 +284,34 @@ fn a_record_from_before_the_run_classes_still_parses() {
 
     let unknown = r#"{"runs":2,"failed":1,"wall_secs":600,"criteria_run":14,"criteria_cached":5,"criteria_kept":3,"slowest":[],"extra":1}"#;
     assert!(serde_json::from_str::<GateStats>(unknown).is_err());
+}
+
+#[test]
+fn a_rerun_on_an_unproven_parser_is_counted_apart() {
+    let mut proven = criterion(0, Some(1_000), Some(RunOrigin::Ran));
+    proven.by_name = Some(2);
+    let mut unproven = criterion(1, Some(1_000), Some(RunOrigin::Ran));
+    unproven.by_name = Some(2);
+    unproven.unproven = true;
+    let whole = criterion(2, Some(1_000), Some(RunOrigin::Ran));
+    let mut run = run_of(JobState::Passed, 10, vec![proven, unproven, whole]);
+    run.class = RunClass::Continued;
+
+    let stats = gate_stats(&[run]).unwrap();
+
+    assert_eq!(stats.reruns_by_name, 2);
+    assert_eq!(stats.tests_by_name, 4);
+    assert_eq!(stats.reruns_whole, 1);
+    assert_eq!(stats.reruns_unproven, Some(1));
+}
+
+#[test]
+fn a_record_without_the_counter_reads_as_not_recorded() {
+    let plan1 = r#"{"runs":3,"failed":1,"wall_secs":600,"runs_first":1,"runs_continued":1,"runs_confirming":0,"runs_forced":0,"runs_answered":1,"wait_secs":12,"criteria_run":14,"criteria_cached":5,"criteria_held":4,"criteria_answered":3,"held_pass_secs":0,"reruns_by_name":1,"tests_by_name":2,"reruns_whole":0,"slowest":[]}"#;
+
+    let parsed: GateStats = serde_json::from_str(plan1).unwrap();
+
+    assert_eq!(parsed.reruns_unproven, None);
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert!(!serialized.contains("reruns_unproven"), "{serialized}");
 }

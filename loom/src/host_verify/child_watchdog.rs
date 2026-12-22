@@ -39,10 +39,12 @@ pub(super) fn start(work_dir: &Path, stage_id: &str, job_id: &str) -> Option<Wat
     let running = stop.clone();
     let _ = std::thread::spawn(move || {
         while !running.load(Ordering::Acquire) {
-            let still_current = store::load_current(&work_dir, &stage_id).is_ok_and(|record| {
-                record
-                    .is_some_and(|record| record.id == job_id && record.state == JobState::Running)
-            });
+            let still_current =
+                store::live_record(&work_dir, &stage_id, &job_id).is_ok_and(|record| {
+                    record.is_some_and(|record| {
+                        record.id == job_id && record.state == JobState::Running
+                    })
+                });
             if !still_current {
                 if !running.load(Ordering::Acquire) {
                     // Not `process::signal_group_id`: that refuses the caller's own group, the one target here.

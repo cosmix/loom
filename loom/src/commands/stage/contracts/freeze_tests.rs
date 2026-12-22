@@ -189,6 +189,7 @@ fn freeze_refuses_an_unformatted_writer_file_named_by_an_after_stage_formatter()
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }];
     let absolute = site.working_dir.join("tests/no_follow.rs");
     let written = vec![

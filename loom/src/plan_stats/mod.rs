@@ -12,14 +12,17 @@
 
 mod build;
 mod current;
+mod export;
 mod finish;
 mod gates;
 mod identity;
 mod publish;
 mod record;
 mod sanitize;
+pub(crate) mod waits;
 
 pub use current::{read_current, remove_current};
+pub use export::export_stats;
 pub use finish::finish_plan;
 pub use identity::stamp_new_run;
 pub use publish::{archive_path, loom_home, read_archived, scan_archive};

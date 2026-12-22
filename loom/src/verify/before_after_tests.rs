@@ -16,6 +16,7 @@ fn test_before_after_stage_checks_pass() {
         exit_code: Some(1),
         timeout_secs: None,
         description: Some("Feature test should fail before implementation".to_string()),
+        exclusive: false,
     }];
 
     let working_dir = env::temp_dir();
@@ -40,6 +41,7 @@ fn test_before_stage_checks_fail_when_precondition_not_met() {
         exit_code: Some(1),
         timeout_secs: None,
         description: Some("Feature should not exist yet".to_string()),
+        exclusive: false,
     }];
 
     let working_dir = env::temp_dir();
@@ -65,6 +67,7 @@ fn test_after_stage_checks_pass() {
         exit_code: Some(0),
         timeout_secs: None,
         description: Some("Feature should work after implementation".to_string()),
+        exclusive: false,
     }];
 
     let working_dir = env::temp_dir();
@@ -102,6 +105,7 @@ fn test_after_stage_checks_fail_when_postcondition_not_met() {
         exit_code: None,
         timeout_secs: None,
         description: Some("Feature output check".to_string()),
+        exclusive: false,
     }];
 
     let working_dir = env::temp_dir();
@@ -149,6 +153,7 @@ fn test_before_stage_stdout_not_contains() {
         exit_code: None,
         timeout_secs: None,
         description: Some("FeatureX should not appear before implementation".to_string()),
+        exclusive: false,
     }];
 
     let working_dir = env::temp_dir();
@@ -173,6 +178,7 @@ fn test_after_stage_multiple_checks() {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("First post-condition".to_string()),
+            exclusive: false,
         },
         TruthCheck {
             command: "echo 'integration ok'".to_string(),
@@ -182,6 +188,7 @@ fn test_after_stage_multiple_checks() {
             exit_code: Some(0),
             timeout_secs: None,
             description: Some("Second post-condition".to_string()),
+            exclusive: false,
         },
     ];
 

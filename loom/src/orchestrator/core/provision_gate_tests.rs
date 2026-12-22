@@ -151,6 +151,7 @@ fn failing_check() -> TruthCheck {
         exit_code: Some(0),
         timeout_secs: None,
         description: Some("the pre-condition holds".to_string()),
+        exclusive: false,
     }
 }
 

@@ -281,3 +281,12 @@ fn a_file_that_is_not_toml_still_fails_the_read_paths() {
     let error = format!("{:#}", print_key("update.check").unwrap_err());
     assert!(error.contains("failed to parse"), "{error}");
 }
+
+#[test]
+fn setting_ceilings_check_commands_to_zero_is_refused() {
+    let (_temp, _guard) = redirect();
+    let err = set_key("ceilings.check_commands", "0")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("ceilings.check_commands"), "{err}");
+}

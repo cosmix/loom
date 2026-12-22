@@ -21,7 +21,7 @@ pub use super::signals::recover_after_restart;
 use super::signals::{kill_groups, retire};
 pub(crate) use super::spawn::is_session_variable;
 use super::spawn::{reaped_outcome, spawn_child};
-use super::{store, JobKind, JobRecord, JobState};
+use super::{store, test_jobs, JobKind, JobRecord, JobState};
 use crate::models::stage::Stage;
 use crate::process::OwnedProcess;
 
@@ -54,6 +54,7 @@ impl RunnerConfig {
 /// A job whose child this runner holds.
 struct RunningJob {
     stage_id: String,
+    test: bool,
     process: OwnedProcess,
     log: File,
     started: Instant,
@@ -120,9 +121,11 @@ impl HostJobRunner {
         ended
     }
 
-    /// Whether this runner holds a child of `stage_id`.
+    /// Whether this runner holds a gate child of `stage_id`.
     pub fn holds_stage(&self, stage_id: &str) -> bool {
-        self.running.values().any(|job| job.stage_id == stage_id)
+        self.running
+            .values()
+            .any(|job| !job.test && job.stage_id == stage_id)
     }
 
     /// The graceful stop: cancel every running record with `daemon stopped`,
@@ -152,7 +155,7 @@ impl HostJobRunner {
             retire(&self.work_dir, &stage_id, job_id, &mut job.process);
             return self.settle(&stage_id, job_id, JobState::Failed, Some(detail));
         }
-        let current = store::load_current(&self.work_dir, &stage_id)?;
+        let current = store::live_record(&self.work_dir, &stage_id, job_id)?;
         if !current
             .as_ref()
             .is_some_and(|r| r.id == job_id && r.state == JobState::Running)
@@ -237,6 +240,7 @@ impl HostJobRunner {
             };
         let mut job = RunningJob {
             stage_id: stage_id.to_string(),
+            test: record.kind == JobKind::Test,
             process,
             log,
             started: Instant::now(),
@@ -298,7 +302,7 @@ pub fn fail_queued(work_dir: &Path, detail: &str) -> Result<Vec<JobRecord>> {
     Ok(failed)
 }
 
-/// Promote waiting jobs, then collect queued current records, oldest first.
+/// Promote waiting jobs, then collect queued gate and test records, oldest first.
 fn queued_records(work_dir: &Path) -> Result<Vec<JobRecord>> {
     let mut queued = Vec::new();
     for stage_id in store::stage_ids(work_dir)? {
@@ -310,6 +314,10 @@ fn queued_records(work_dir: &Path) -> Result<Vec<JobRecord>> {
             Ok(_) => {}
             Err(error) => warn_job(&stage_id, "could not read a stage's host job", &error),
         }
+    }
+    match test_jobs::queued(work_dir) {
+        Ok(records) => queued.extend(records),
+        Err(error) => warn_job("-", "could not list queued test jobs", &error),
     }
     queued.sort_by_key(|record| record.queued_at);
     Ok(queued)
@@ -349,6 +357,7 @@ pub(super) fn budget_for_job(record: &JobRecord, work_dir: &Path) -> Result<(Dur
             .saturating_add(crate::orchestrator::monitor::stall_line::COMPLETION_MARGIN_SECS)
         }
         JobKind::Freeze => job_deadline_secs(&stage),
+        JobKind::Test => test_jobs::deadline_secs(work_dir, record)?,
     };
     let after = crate::handoff::completion::policy::effective_policy_hash(&stage, work_dir)?;
     ensure!(

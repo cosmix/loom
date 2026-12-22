@@ -1025,6 +1025,27 @@
         "value": "doc",
         "source": "default"
       }
+    },
+    {
+      "name": "ceilings.check_commands",
+      "help": "How many project commands loom runs at once (1 to 256; default 4)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 4,
+      "user": {
+        "value": 4,
+        "set": false
+      },
+      "project": {
+        "value": 4,
+        "set": false
+      },
+      "effective": {
+        "value": 4,
+        "source": "default"
+      }
     }
   ]
 }

@@ -77,6 +77,10 @@ pub struct TruthCheck {
     /// Human-readable description of what this truth verifies
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Run this criterion alone: it waits for every check slot and holds them
+    /// all while it runs. Absent from the serialised form when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclusive: bool,
 }
 
 impl TruthCheck {
@@ -146,6 +150,45 @@ mod tests {
         assert!(yaml.contains("timeout_secs: 900"), "{yaml}");
         let reparsed: AcceptanceCriterion = crate::yaml::from_str(&yaml).unwrap();
         assert_eq!(reparsed, criterion);
+    }
+
+    #[test]
+    fn exclusive_is_absent_from_the_yaml_when_false() {
+        let criterion = AcceptanceCriterion::Extended(TruthCheck {
+            command: "x".to_string(),
+            stdout_contains: Vec::new(),
+            stdout_not_contains: Vec::new(),
+            stderr_empty: None,
+            exit_code: None,
+            timeout_secs: None,
+            description: None,
+            exclusive: false,
+        });
+        let yaml = crate::yaml::to_string(&criterion).unwrap();
+        assert!(!yaml.contains("exclusive"), "{yaml}");
+    }
+
+    #[test]
+    fn exclusive_true_round_trips_through_yaml() {
+        let criterion: AcceptanceCriterion =
+            crate::yaml::from_str("command: \"x\"\nexclusive: true\n").unwrap();
+        let AcceptanceCriterion::Extended(check) = &criterion else {
+            panic!("an object criterion is extended: {criterion:?}");
+        };
+        assert!(check.exclusive);
+        let yaml = crate::yaml::to_string(&criterion).unwrap();
+        assert!(yaml.contains("exclusive: true"), "{yaml}");
+        let reparsed: AcceptanceCriterion = crate::yaml::from_str(&yaml).unwrap();
+        assert_eq!(reparsed, criterion);
+    }
+
+    #[test]
+    fn a_criterion_without_exclusive_parses_as_false() {
+        let criterion: AcceptanceCriterion = crate::yaml::from_str("command: \"x\"\n").unwrap();
+        let AcceptanceCriterion::Extended(check) = &criterion else {
+            panic!("an object criterion is extended: {criterion:?}");
+        };
+        assert!(!check.exclusive);
     }
 
     #[test]

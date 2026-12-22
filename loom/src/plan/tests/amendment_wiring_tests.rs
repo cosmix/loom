@@ -249,6 +249,7 @@ fn write_round_trip_amendments(env: &super::amendment::TestEnv) -> TruthCheck {
         exit_code: Some(0),
         timeout_secs: None,
         description: Some("first line\nsecond line\n\nfourth line\n".to_string()),
+        exclusive: false,
     };
     let extended_yaml = crate::yaml::to_string(&extended).unwrap();
     let wiring_yaml = "source: \"src/lib.rs\"\npattern: \"1.0\"\n\

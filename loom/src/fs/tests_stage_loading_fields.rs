@@ -65,6 +65,7 @@ fn truth_check(command: &str) -> TruthCheck {
         exit_code: None,
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }
 }
 

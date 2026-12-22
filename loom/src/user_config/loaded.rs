@@ -7,7 +7,8 @@ use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
 use super::{
-    docs, models, parse, plan, plan_hosted, pressure, read_user_file, ConfigProblem, UserConfig,
+    ceilings, docs, models, parse, plan, plan_hosted, pressure, read_user_file, ConfigProblem,
+    UserConfig,
 };
 
 /// The user config together with the keys that were dropped from it.
@@ -106,6 +107,7 @@ pub(crate) fn parse_document_lenient(text: &str) -> Result<(UserConfig, Vec<Conf
         pressure: pressure::PressureSection::parse(&doc),
         models: models::ModelsSection::parse(&doc),
         docs: docs::DocsSection::parse(&doc),
+        ceilings: ceilings::CeilingsSection::parse(&doc),
     };
     Ok((config, doc.into_problems()))
 }

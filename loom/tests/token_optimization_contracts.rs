@@ -37,6 +37,7 @@ fn stage_with_truth(command: &str, contains: &[&str], require_empty_stderr: bool
         exit_code: Some(0),
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }));
     stage
 }

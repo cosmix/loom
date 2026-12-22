@@ -43,12 +43,22 @@ pub struct KeySpec {
 }
 
 /// The smallest value a [`ValueKind::Number`] key accepts. Every number key
-/// is non-negative; `pressure.rounds` and `pressure.step_timeout_secs` must also
-/// be non-zero.
+/// is non-negative; `pressure.rounds`, `pressure.step_timeout_secs` and
+/// `ceilings.check_commands` must also be non-zero.
 pub fn number_min(name: &str) -> u32 {
     match name {
-        "pressure.rounds" | "pressure.step_timeout_secs" => 1,
+        "pressure.rounds" | "pressure.step_timeout_secs" | "ceilings.check_commands" => 1,
         _ => 0,
+    }
+}
+
+/// The largest value a [`ValueKind::Number`] key accepts.
+/// `ceilings.check_commands` is bounded by `MAX_CHECK_COMMANDS`; every other
+/// number key takes any `u32`.
+pub fn number_max(name: &str) -> u32 {
+    match name {
+        "ceilings.check_commands" => super::ceilings::MAX_CHECK_COMMANDS,
+        _ => u32::MAX,
     }
 }
 
@@ -266,10 +276,25 @@ const TAIL_KEYS: &[KeySpec] = &[
     },
 ];
 
-const KEY_COUNT: usize = HEAD_KEYS.len() + MODELS_KEYS.len() + TAIL_KEYS.len() + HOSTED_KEYS.len();
+const CEILINGS_KEYS: &[KeySpec] = &[KeySpec {
+    name: "ceilings.check_commands",
+    section: "ceilings",
+    field: "check_commands",
+    kind: ValueKind::Number,
+    help: "How many project commands loom runs at once (1 to 256; default 4)",
+}];
+
+const KEY_COUNT: usize =
+    HEAD_KEYS.len() + MODELS_KEYS.len() + TAIL_KEYS.len() + HOSTED_KEYS.len() + CEILINGS_KEYS.len();
 
 const fn all_keys() -> [KeySpec; KEY_COUNT] {
-    let groups = [HEAD_KEYS, MODELS_KEYS, TAIL_KEYS, HOSTED_KEYS];
+    let groups = [
+        HEAD_KEYS,
+        MODELS_KEYS,
+        TAIL_KEYS,
+        HOSTED_KEYS,
+        CEILINGS_KEYS,
+    ];
     let mut keys = [HEAD_KEYS[0]; KEY_COUNT];
     let mut index = 0;
     let mut group = 0;

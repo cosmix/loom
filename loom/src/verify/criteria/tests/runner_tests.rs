@@ -91,6 +91,7 @@ fn extended_stage(
         exit_code: Some(exit_code),
         timeout_secs: None,
         description: None,
+        exclusive: false,
     }));
     stage
 }

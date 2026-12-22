@@ -4,7 +4,7 @@ use super::*;
 const PENDING_FILE: &str = "pending.json";
 
 pub(super) fn save_slot(work_dir: &Path, record: &JobRecord, slot: Option<&str>) -> Result<()> {
-    let job = job_rel(&record.stage_id, &record.id)?;
+    let job = job_rel(work_dir, &record.stage_id, &record.id)?;
     let target = slot
         .map(|name| stage_rel(&record.stage_id).map(|dir| dir.join(name)))
         .transpose()?;

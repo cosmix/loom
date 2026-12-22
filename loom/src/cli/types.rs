@@ -12,6 +12,7 @@ pub use super::types_ops::{
     HookCommands, PlanCommands, PlanServeArgs, RequestCommands, SessionsCommands, WorktreeCommands,
 };
 pub use super::types_stage::{OutputCommands, StageCommands};
+pub use super::types_stats::StatsCommands;
 
 #[path = "types_runtime.rs"]
 mod runtime;
@@ -181,6 +182,23 @@ pub enum Commands {
         args: crate::commands::usage::UsageArgs,
     },
 
+    /// Run one command as a confined test job in this stage's worktree and wait for its result
+    Test {
+        /// Seconds the command may run (default 300)
+        #[arg(long)]
+        timeout_secs: Option<u64>,
+
+        /// The command, after `--`
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+
+    /// Statistics of finished plans
+    Stats {
+        #[command(subcommand)]
+        command: StatsCommands,
+    },
+
     /// Pressure-test a plan with Claude, Codex and agy review rounds
     Pressure(crate::cli::types_pressure::PressureArgs),
 
@@ -323,5 +341,49 @@ mod tests {
             .expect("hook command exists");
         let help = hook.render_long_help().to_string();
         assert!(!help.contains("context-ceilings"), "{help}");
+    }
+
+    #[test]
+    fn test_takes_its_command_after_a_double_dash() {
+        let cli = Cli::try_parse_from([
+            "loom",
+            "test",
+            "--timeout-secs",
+            "60",
+            "--",
+            "cargo",
+            "test",
+            "--lib",
+            "x",
+        ])
+        .expect("loom test parses command after `--`");
+        match cli.command {
+            Commands::Test {
+                timeout_secs,
+                command,
+            } => {
+                assert_eq!(timeout_secs, Some(60));
+                assert_eq!(command, vec!["cargo", "test", "--lib", "x"]);
+            }
+            _ => panic!("expected Commands::Test"),
+        }
+    }
+
+    #[test]
+    fn test_requires_a_command() {
+        assert!(Cli::try_parse_from(["loom", "test"]).is_err());
+    }
+
+    #[test]
+    fn stats_export_requires_out() {
+        assert!(Cli::try_parse_from(["loom", "stats", "export"]).is_err());
+        let cli = Cli::try_parse_from(["loom", "stats", "export", "--out", "stats.json"])
+            .expect("loom stats export parses with --out");
+        match cli.command {
+            Commands::Stats {
+                command: StatsCommands::Export { out },
+            } => assert_eq!(out, PathBuf::from("stats.json")),
+            _ => panic!("expected Commands::Stats(StatsCommands::Export)"),
+        }
     }
 }
