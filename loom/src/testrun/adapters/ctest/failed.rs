@@ -9,18 +9,50 @@ use crate::testrun::RunOutput;
 
 static FAILED_HEADER: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^The following tests FAILED:[ \t]*\r?$"));
-static FAILED_LINE: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"^[ \t]+\d+ - (.+) \(([^()]*)\)[ \t]*\r?$"));
+static ENTRY_START: LazyLock<Regex> = LazyLock::new(|| pattern(r"^ *\d+ - "));
+static UNLABELLED: LazyLock<Regex> = LazyLock::new(|| pattern(r"^ *\d+ - (.+) \([^()]*\)$"));
+/// A parenthesised group with text after it: where labels may start.
+static GAP: LazyLock<Regex> = LazyLock::new(|| pattern(r"\([^()]*\)( +)"));
+/// The column, counted after ctest's leading tab, where a test's labels start;
+/// an entry that reaches it has one space before them. Seen in ctest 4.2.3.
+const LABEL_COLUMN: usize = 56;
+
+/// The test name of a failed-list entry; `None` when the line can be read two ways.
+fn entry_name(entry: &str) -> Option<&str> {
+    let mut long_gaps = Vec::new();
+    let mut unknown_padding = false;
+    for spaces in GAP.captures_iter(entry).filter_map(|gap| gap.get(1)) {
+        let column = entry[..spaces.end()].chars().count();
+        if spaces.len() > 1 && column == LABEL_COLUMN {
+            return name_of(&entry[..spaces.start()]);
+        }
+        unknown_padding |= spaces.len() > 1;
+        if column >= LABEL_COLUMN {
+            long_gaps.push(spaces.start());
+        }
+    }
+    match long_gaps.as_slice() {
+        _ if unknown_padding => None,
+        [] => name_of(entry),
+        [end] if !entry.ends_with(')') => name_of(&entry[..*end]),
+        _ => None,
+    }
+}
+
+fn name_of(entry: &str) -> Option<&str> {
+    Some(UNLABELLED.captures(entry)?.get(1)?.as_str())
+}
 
 pub(super) fn failed_tests(out: &RunOutput<'_>, failed_count: Option<u64>) -> Option<Vec<String>> {
     let text = combined_output(out);
     let header = FAILED_HEADER.find_iter(&text).last()?;
     let mut names = Vec::new();
     for line in text[header.end()..].lines().skip(1) {
-        let Some(name) = FAILED_LINE.captures(line).and_then(|caps| caps.get(1)) else {
+        let entry = line.strip_prefix('\t').unwrap_or(line).trim_end();
+        if !ENTRY_START.is_match(entry) {
             break;
-        };
-        let name = name.as_str().to_owned();
+        }
+        let name = entry_name(entry)?.to_owned();
         if !names.contains(&name) {
             names.push(name);
         }

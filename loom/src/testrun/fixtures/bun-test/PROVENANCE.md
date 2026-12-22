@@ -26,6 +26,6 @@ Fixture project: `project/` (`fixture.test.js` is the project of `TESTS.md`). Ea
 
 ## Uncovered forms
 
-- A `describe`-level `beforeAll` failure: not captured (only `beforeEach` in `hook`).
+- A `describe`-level `beforeAll` or `afterAll` failure: refused. bun 1.3.14 prints `(fail) s > (unnamed)` and counts it (observed 2026-12-22, not shipped as a file); no `-t` pattern selects that name, so `failed_tests` returns None.
 - `test.each` titles with `%s` interpolation: not captured.
 - `--parallel` and `--randomize` output: not captured.

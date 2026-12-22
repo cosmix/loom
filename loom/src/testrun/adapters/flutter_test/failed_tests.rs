@@ -279,3 +279,43 @@ fn a_sharded_command_is_not_narrowed() {
         );
     }
 }
+
+/// The shared compact reporter prints `+passed ~skipped -failed`.
+#[test]
+fn a_skipped_test_does_not_disturb_the_counts() {
+    for (counts, executed) in [("+2 ~1 -1", 3), ("+0 ~1 -1", 1)] {
+        let stdout = format!(
+            "00:00 {counts}: gamma fails [E]\n  boom\n00:00 {counts}: Some tests failed.\n"
+        );
+        let out = RunOutput {
+            stdout: &stdout,
+            stderr: "",
+            exit_code: Some(1),
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(
+            (summary.executed, summary.failed, summary.skipped),
+            (Some(executed), Some(1), Some(1)),
+            "{counts}"
+        );
+        assert_eq!(
+            ADAPTER.failed_tests(&out),
+            Some(strings(&["gamma fails"])),
+            "{counts}"
+        );
+    }
+}
+
+/// The summary counts are also read with the failures before the skips.
+#[test]
+fn counts_are_read_in_either_order() {
+    let summary = ADAPTER.parse(&RunOutput {
+        stdout: "00:00 +2 -1 ~1: Some tests failed.\n",
+        stderr: "",
+        exit_code: Some(1),
+    });
+    assert_eq!(
+        (summary.executed, summary.failed, summary.skipped),
+        (Some(3), Some(1), Some(1))
+    );
+}

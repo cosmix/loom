@@ -16,4 +16,6 @@ Unproven: written from the documented format, no captured run and no upstream ex
 
 Uncovered (no evidence on any rung; the parser returns `None` or narrowing refuses): `--compact` output; `describe` blocks (printed path unknown); exceptions outside an assertion; whether `--filter` with a multi-word title selects (the narrowing rule is built on the printable name `<class>::<title>`, the form `single_test_command` uses, and is unverified by a run); datasets (names refused for narrowing).
 
+A heading that carries the exception class after two or more spaces (`FAILED  <class> > <title>      ExpectationFailedException`) has no capture, upstream copy or fixture: it is an unproven form. The parser strips one trailing word that starts with an upper-case letter, and returns `None` for a name that still holds two spaces in a row.
+
 A run whose `Tests:` line reports skipped, incomplete or risky tests, warnings, notices or deprecations is never rerun by name.

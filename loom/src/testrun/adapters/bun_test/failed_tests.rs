@@ -234,3 +234,20 @@ fn bun_ignores_other_runners_failures() {
         }
     }
 }
+
+/// Bun 1.3.14 reports a describe-level `beforeAll` or `afterAll` failure as
+/// the test `(unnamed)`, which no `-t` pattern selects.
+#[test]
+fn a_describe_level_hook_failure_names_none() {
+    for title in ["s > (unnamed)", "(unnamed)"] {
+        let stderr = format!(
+            "(fail) {title} [0.07ms]\n\n 1 pass\n 1 fail\nRan 2 tests across 1 file. [9.00ms]\n"
+        );
+        let out = RunOutput {
+            stdout: "",
+            stderr: &stderr,
+            exit_code: Some(1),
+        };
+        assert_eq!(ADAPTER.failed_tests(&out), None, "{title}");
+    }
+}

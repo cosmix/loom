@@ -1,0 +1,15 @@
+00:00 [32m+0[0m: [1m[90mloading test/a_test.dart[0m[0m                                                                                                                                                                     00:00 [32m+0[0m: alpha passes[0m                                                                                                                                                                                 00:00 [32m+1[0m: alpha passes[0m                                                                                                                                                                                 00:00 [32m+1[0m: beta skipped[0m                                                                                                                                                                                 00:00 [32m+1[0m: beta skipped[0m                                                                                                                                                                                 
+  [33mSkip: not on this platform[0m
+00:00 [32m+1[0m[33m ~1[0m: beta skipped[0m                                                                                                                                                                              00:00 [32m+1[0m[33m ~1[0m: gamma fails[0m                                                                                                                                                                               00:00 [32m+1[0m[33m ~1[0m[31m -1[0m: gamma fails [1m[31m[E][0m[0m                                                                                                                                                                        
+  Expected: <2>
+    Actual: <1>
+  
+  package:matcher        expect
+  test/a_test.dart 6:29  main.<fn>
+  
+
+[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/a_test.dart -p vm --plain-name 'gamma fails'
+00:00 [32m+1[0m[33m ~1[0m[31m -1[0m: delta passes[0m                                                                                                                                                                           00:00 [32m+2[0m[33m ~1[0m[31m -1[0m: delta passes[0m                                                                                                                                                                           00:00 [32m+2[0m[33m ~1[0m[31m -1[0m: [31mSome tests failed.[0m                                                                                                                                                                     
+
+Consider enabling the flag chain-stack-traces to receive more detailed exceptions.
+For example, 'dart test --chain-stack-traces'.

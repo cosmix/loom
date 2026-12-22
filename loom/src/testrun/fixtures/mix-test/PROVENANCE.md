@@ -19,3 +19,5 @@ For both documented scenarios above, the runner's own source and expected-output
 ## Unproven
 
 The failed-test parser rests on documented output. Uncovered forms: exit or error in setup, doctest, tests sharing one line.
+
+The total line may carry `excluded`, `skipped` and `invalid` counts after the failures, in any order; documented only, apart from `excluded`, which the top-level fixtures hold. Excluded and skipped tests did not run; an invalid test counts as failed, and its run names no test.

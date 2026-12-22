@@ -23,3 +23,12 @@ No evidence on any rung; the parser returns `None` for them:
 - `--reporter json` and `--reporter github` name failures, and the adapter reads no failure count from them, so `None` by the count rule (captured, not uncovered).
 - Windows quoting of the rerun line (`--plain-name "name"`).
 - A test file path with spaces under a multi-file expanded run.
+
+## Runs with a skipped test (`skipped/`)
+
+The compact reporter prints `+passed ~skipped -failed`. Captured on 2026-12-22 on linux/x86_64 with dart 3.5.1 and test 1.25.7, from two files of a scratch package; scrubbed, and nothing else: the SDK directory to `/home/user/flutter`. `test/a_test.dart` holds, in order, a passing test, a skipped one, a failing one (`gamma fails`) and a passing one; `test/b_test.dart` holds the skipped and the failing test only.
+
+| Scenario | Type | Runner version | Command | Scrubbed |
+| --- | --- | --- | --- | --- |
+| skipped/skip-and-fail | captured | dart 3.5.1, test 1.25.7 | see its .meta | SDK path |
+| skipped/skip-only-fail | captured | dart 3.5.1, test 1.25.7 | see its .meta | SDK path |

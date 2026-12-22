@@ -210,3 +210,27 @@ fn skipped_or_flagged_tests_leave_failures_unaccounted() {
         assert!(!accounts(&flagged), "{extra}");
     }
 }
+
+/// A heading may carry the exception class, right-aligned after spaces.
+#[test]
+fn an_exception_class_after_a_heading_is_not_part_of_the_name() {
+    let stdout =
+        "   FAILED  Tests\\Unit\\ExampleTest > beta fails      ExpectationFailedException\n  \
+                  Failed asserting.\n\n  Tests:    1 failed, 1 passed (2 assertions)\n";
+    let out = RunOutput {
+        stdout,
+        stderr: "",
+        exit_code: Some(1),
+    };
+    assert_eq!(
+        ADAPTER.failed_tests(&out),
+        Some(owned(&[r"Tests\Unit\ExampleTest > beta fails"]))
+    );
+    let spaced = stdout.replace("beta fails      Expect", "beta  fails      Expect");
+    let out = RunOutput {
+        stdout: &spaced,
+        stderr: "",
+        exit_code: Some(1),
+    };
+    assert_eq!(ADAPTER.failed_tests(&out), None);
+}

@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::testrun::command::{shell_quote, shell_word};
 use crate::testrun::recognize::{
-    combined_output, command_args, has_flag, last_match, pattern, positionals, summary_from_counts,
+    combined_output, command_args, has_flag, pattern, positionals, summary_from_counts,
 };
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
@@ -43,17 +43,36 @@ const VALUE_FLAGS: &[&str] = &[
 /// Filters that prevent the invocation from representing the whole suite.
 const FILTER_FLAGS: &[&str] = &["--only", "--exclude", "--include", "--failed", "--stale"];
 
+/// ExUnit's total line: tests, failures, then the categories that have any.
 static TOTAL: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"(?m)^[ \t]*(\d+) tests?, \d+ failures?(?:, \d+ excluded)?[ \t]*\r?$")
+    pattern(
+        r"(?m)^[ \t]*(\d+) tests?, (\d+) failures?((?:, \d+ (?:excluded|skipped|invalid))*)[ \t]*\r?$",
+    )
 });
-static FAILED: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"(?m)^[ \t]*\d+ tests?, (\d+) failures?(?:, \d+ excluded)?[ \t]*\r?$")
-});
-static EXCLUDED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)^[ \t]*\d+ tests?, \d+ failures?, (\d+) excluded[ \t]*\r?$"));
+static CATEGORY: LazyLock<Regex> = LazyLock::new(|| pattern(r"(\d+) (excluded|skipped|invalid)"));
 static FINISHED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^[ \t]*Finished in \d"));
 static BUILD_ERROR: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^== Compilation error|\*\* \(CompileError\)"));
+
+/// The counts of the last total line. Excluded and skipped tests are in ExUnit's
+/// test count and did not execute; an invalid test (its `setup_all` failed) did
+/// not pass and counts as failed.
+fn read_total(text: &str) -> Option<RunSummary> {
+    let line = TOTAL.captures_iter(text).last()?;
+    let total: u64 = line[1].parse().ok()?;
+    let mut failed: u64 = line[2].parse().ok()?;
+    let mut unrun: u64 = 0;
+    for category in CATEGORY.captures_iter(&line[3]) {
+        let count: u64 = category[1].parse().ok()?;
+        if &category[2] == "invalid" {
+            failed = failed.saturating_add(count);
+        } else {
+            unrun = unrun.saturating_add(count);
+        }
+    }
+    let passed = total.saturating_sub(unrun).saturating_sub(failed);
+    Some(summary_from_counts(Some(passed), Some(failed), Some(unrun)))
+}
 
 impl TestRunnerAdapter for MixTest {
     fn name(&self) -> &'static str {
@@ -91,7 +110,6 @@ impl TestRunnerAdapter for MixTest {
         None
     }
 
-    /// ExUnit's test count includes excluded tests, which did not execute.
     /// A compiler diagnostic before the finished marker means no test ran.
     fn parse(&self, out: &RunOutput<'_>) -> RunSummary {
         let text = combined_output(out);
@@ -101,17 +119,7 @@ impl TestRunnerAdapter for MixTest {
                 ..RunSummary::default()
             };
         }
-        let Some(total) = last_match(&TOTAL, &text) else {
-            return RunSummary::default();
-        };
-        let failed = last_match(&FAILED, &text).unwrap_or_default();
-        let excluded = last_match(&EXCLUDED, &text).unwrap_or_default();
-        let executed = total.saturating_sub(excluded);
-        summary_from_counts(
-            Some(executed.saturating_sub(failed)),
-            Some(failed),
-            Some(excluded),
-        )
+        read_total(&text).unwrap_or_default()
     }
 
     fn unfinished_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {

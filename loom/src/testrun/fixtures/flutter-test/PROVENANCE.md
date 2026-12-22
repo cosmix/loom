@@ -23,3 +23,7 @@ No evidence on any rung; the parser returns `None` for them:
 - `--retry`, `integration_test` runs and `--platform chrome`.
 - `--reporter json` and `--reporter github`: captured, `None` by the count rule.
 - Windows quoting of the rerun line.
+
+## Runs with a skipped test
+
+No capture: flutter does not start where its SDK cache is read-only. The `+passed ~skipped -failed` form is reasoned from the compact reporter flutter shares with `dart test` (captured in `dart-test/skipped/`); the test feeds it as literal text.

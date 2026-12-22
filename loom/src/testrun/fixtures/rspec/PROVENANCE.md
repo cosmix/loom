@@ -14,7 +14,12 @@ The adapter stays unproven: every row is `documented`. Source of the format: the
 ## Uncovered forms
 
 - `--format json`, `html`, `junit` and custom formatters: no `Failures:` section; parser returns None.
-- Aggregate failures (`1.1)` sub-headers) and `after(:context)` hook failures: parser returns None for a header holding `error occurred in`.
+- Aggregate failures (`1.1)` sub-headers): not recorded. The parser reads the example's own header only and names the example once.
+- A hook or outside-of-examples error: not recorded; the parser returns None for output that says `error occurred outside of examples` and for a header holding `error occurred in` or starting `An error occurred`.
 - Shared examples and one-liner examples (generated descriptions): not recorded.
 
-Fixture project: `project/`. The sources are stored with `.txt` appended to each file name (`test_multi.py.txt`, `multi.test.js.txt`), so that no test runner started anywhere above them collects them or leaves build products beside them: a bare `pytest` at the repository root once compiled the Python sources of this plan's bundle into an ignored cache directory. To run a command of the table, copy `project/` to a scratch directory outside the repository, drop the `.txt` suffix there and run from the copy; never run a runner inside the repository's fixture directories.
+## Known limit
+
+A run cut short by `exit` in an example or a hook prints a complete-looking summary: the counts and the `Failures:` section cover what ran, and nothing in the output tells it from a finished run. The parser then names the failures so far, and a rerun by name leaves the examples that never ran out. Integration verification runs every check whole.
+
+Fixture project: `project/`. The sources are stored with `.txt` appended to each file name (`multi_spec.rb.txt`), so that no test runner started anywhere above them collects them or leaves build products beside them. To run it, copy `project/` to a scratch directory outside the repository, drop the `.txt` suffix there and run from the copy; never run a runner inside the repository's fixture directories.

@@ -286,3 +286,27 @@ fn a_sharded_command_is_not_narrowed() {
         );
     }
 }
+
+/// The compact reporter prints `+passed ~skipped -failed`.
+#[test]
+fn a_skipped_test_does_not_disturb_the_counts() {
+    for (scenario, executed) in [("skipped/skip-and-fail", 3), ("skipped/skip-only-fail", 1)] {
+        let (stdout, stderr, exit_code) = load("dart-test", scenario);
+        let out = RunOutput {
+            stdout: &stdout,
+            stderr: &stderr,
+            exit_code,
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(
+            (summary.executed, summary.failed, summary.skipped),
+            (Some(executed), Some(1), Some(1)),
+            "{scenario}"
+        );
+        assert_eq!(
+            ADAPTER.failed_tests(&out),
+            Some(vec!["gamma fails".to_string()]),
+            "{scenario}"
+        );
+    }
+}

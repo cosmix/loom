@@ -213,3 +213,50 @@ fn a_script_mode_command_is_not_narrowed() {
         assert_eq!(ADAPTER.failed_only_argv(&argv, &failed), None, "{args}");
     }
 }
+
+fn listed_names(lines: &str, failed: u64) -> Option<Vec<String>> {
+    let stdout = format!(
+        "0% tests passed, {failed} tests failed out of {failed}\n\n\
+         The following tests FAILED:\n{lines}Errors while running CTest\n"
+    );
+    ADAPTER.failed_tests(&RunOutput {
+        stdout: &stdout,
+        stderr: "",
+        exit_code: Some(8),
+    })
+}
+
+/// ctest 4.2.3 prints a test's labels after the reason, at a fixed column.
+#[test]
+fn labels_after_the_reason_are_not_part_of_the_name() {
+    let lines = "\t  2 - fail lbl (Failed)                                 db slow\n\
+                 \t  3 - parse (v2) (Failed)\n\
+                 \t  4 - tail (x) (Failed)                                 net (tcp)\n\
+                 \t  8 - crash (SEGFAULT)                                  q\n\
+                 \t  9 - missing (Not Run)                                 q\n\
+                 \t  7 - exactly (at the column) abcdefghijklmnop (Failed) zz\n";
+    let expected = [
+        "fail lbl",
+        "parse (v2)",
+        "tail (x)",
+        "crash",
+        "missing",
+        "exactly (at the column) abcdefghijklmnop",
+    ];
+    assert_eq!(
+        listed_names(lines, 6),
+        Some(expected.map(str::to_string).to_vec())
+    );
+}
+
+/// A line that reads two ways names nothing: a long name pushes the labels to
+/// one space after the reason, and a name may hold a run of spaces.
+#[test]
+fn an_ambiguous_entry_line_names_none() {
+    for line in [
+        "\t  5 - a very long test name that goes past the label column by a wide margin indeed (Failed) db (x)\n",
+        "\t  6 - dbl (a)  inside (Failed)\n",
+    ] {
+        assert_eq!(listed_names(line, 1), None, "{line}");
+    }
+}
