@@ -88,4 +88,15 @@ mod tests {
         ));
         assert!(!is_sole_standard_stage(Standard, [Knowledge]));
     }
+
+    #[test]
+    fn sole_standard_stage_ignores_bookends_and_rejects_non_standard_own() {
+        use StageType::{IntegrationVerify, Knowledge, KnowledgeDistill, Standard};
+
+        let bookended = [Knowledge, Standard, KnowledgeDistill];
+        assert!(is_sole_standard_stage(Standard, bookended));
+        assert!(!is_sole_standard_stage(KnowledgeDistill, bookended));
+        assert!(!is_sole_standard_stage(IntegrationVerify, bookended));
+        assert!(!is_sole_standard_stage(Standard, std::iter::empty()));
+    }
 }

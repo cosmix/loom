@@ -9,8 +9,9 @@ use super::store;
 use super::tests_child::{confinement_unavailable, git, labels_and_verdicts, Fixture, STAGE};
 use super::{JobKind, JobRecord, JobResult, JobState, RunOrigin};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::models::session::Session;
-use crate::models::stage::StageType;
+use crate::models::stage::{Stage, StageType};
 use crate::verify::criteria::CachePolicy;
 
 #[test]
@@ -92,6 +93,14 @@ fn a_complete_on_the_commit_of_a_checked_dirty_tree_holds_every_recorded_pass() 
         &["test -s notes.txt", "grep -q edited notes.txt"],
         StageType::Standard,
     );
+    // A second Standard record: a sole standard stage's completion confirms.
+    let peer = Stage {
+        id: "stage-b".to_string(),
+        name: "stage-b".to_string(),
+        stage_type: StageType::Standard,
+        ..Default::default()
+    };
+    save_stage(&peer, &fx.work_dir).unwrap();
     std::fs::write(fx.worktree.join("notes.txt"), "edited\n").unwrap();
     assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
     git(&fx.worktree, &["add", "notes.txt"]);

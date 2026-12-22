@@ -84,7 +84,7 @@ pub(super) fn lint_docs_root(repo_root: Option<&Path>, warnings: &mut Vec<String
 /// - Double-path artifacts and wiring sources
 /// - Acceptance criteria invoking resources the worktree sandbox cannot grant
 ///   (`loom map`, `loom knowledge context`, or a host daemon like tmux/docker)
-/// - Warning-level hazards in acceptance, setup and wiring-test commands
+/// - Warning-level hazards in acceptance, setup, wiring-test and unit check commands
 /// - Worker rows above the floor lanes whose Tier cell gives no reason, and declared
 ///   skills the skill index cannot load
 pub fn validate_structural_preflight(
@@ -95,7 +95,13 @@ pub fn validate_structural_preflight(
     let docs = lint_docs_root(repo_root, &mut warnings);
 
     for stage in stages {
-        preflight_stage::push_stage_warnings_in_plan(stage, stages, &docs, &mut warnings);
+        preflight_stage::push_stage_warnings_in_plan(
+            stage,
+            stages,
+            &docs,
+            repo_root,
+            &mut warnings,
+        );
     }
 
     // Cross-stage wiring coverage: warn when artifact coverage is absent across the DAG.

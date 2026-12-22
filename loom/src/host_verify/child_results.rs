@@ -14,21 +14,19 @@ use super::results::{
     RunFacts, StageResults, TreeRef,
 };
 use super::{CriterionOutcome, JobKind, JobRecord, RunOrigin};
+use crate::fs::stage_store::is_sole_standard;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
-use crate::testrun::{TestRunnerAdapter, UNPROVEN_RERUN_MARK};
 use crate::verify::contracts::changes::stage_base;
-use crate::verify::criteria::{
-    held_contract_and_execution_digests, CachePolicy, CriteriaConfig, CriterionResult,
-};
+use crate::verify::criteria::{held_contract_and_execution_digests, CachePolicy, CriteriaConfig};
 
 #[path = "child_results_parallel.rs"]
 mod parallel;
 #[path = "child_rerun.rs"]
 mod rerun;
+pub(super) use rerun::{record_by_name, rerun_of_criterion, run_by_name, ByName};
 #[cfg(test)]
-pub(super) use rerun::rerun_of;
-pub(super) use rerun::{rerun_of_criterion, run_by_name, ByName};
+pub(super) use rerun::{rerun_note, rerun_of};
 
 pub(super) struct GateJob<'a> {
     pub(super) work_dir: &'a Path,
@@ -86,6 +84,14 @@ pub(super) fn open(job: &GateJob<'_>) -> Result<GatePlan> {
     Ok(plan)
 }
 
+fn effective_confirming_type(work_dir: &Path, stage: &Stage) -> StageType {
+    if is_sole_standard(work_dir, stage) {
+        StageType::IntegrationVerify
+    } else {
+        stage.stage_type
+    }
+}
+
 /// The job's class and what it does with each criterion.
 fn plan_job(
     job: &GateJob<'_>,
@@ -93,12 +99,13 @@ fn plan_job(
     tree: &TreeRef,
     keys: &[CheckKey],
 ) -> (RunClass, Vec<CheckPlan>) {
+    let stage_type = effective_confirming_type(job.work_dir, job.stage);
     let class = if job.tree.knowledge {
         RunClass::First
     } else {
         results::classify(
             results,
-            job.stage.stage_type,
+            stage_type,
             job.record.kind,
             tree,
             job.cache != CachePolicy::Use,
@@ -112,7 +119,7 @@ fn plan_job(
         JobKind::Complete | JobKind::VerdictComplete
     );
     if class == RunClass::Continued
-        && job.stage.stage_type == StageType::IntegrationVerify
+        && stage_type == StageType::IntegrationVerify
         && confirms
         && !held_on(keys, &plans, tree)
     {
@@ -286,35 +293,6 @@ fn apply_by_name(
     );
 }
 
-/// The note carried on a narrowed rerun whose parser is unproven; `None` for
-/// a proven adapter.
-pub(super) fn rerun_note(adapter: &dyn TestRunnerAdapter) -> Option<String> {
-    (!adapter.failed_tests_proven()).then(|| {
-        format!(
-            "{UNPROVEN_RERUN_MARK}: {} names failed tests from its documented output only, \
-             so these may not be the tests that failed; loom check <stage-id> --rerun runs \
-             the whole command",
-            adapter.name()
-        )
-    })
-}
-
-/// Record a narrowed rerun, passing its rerun names and any unproven-parser
-/// note through to `progress`.
-pub(super) fn record_by_name(
-    progress: &Progress,
-    index: usize,
-    result: &CriterionResult,
-    setup: &[String],
-    rerun: Rerun,
-    note: Option<&str>,
-) {
-    match note {
-        None => progress.acceptance_with_rerun(index, result, setup, rerun),
-        Some(note) => progress.acceptance_noted(index, result, setup, rerun, note),
-    }
-}
-
 pub(super) fn held_outcome(index: usize, command: &str, result: &CheckResult) -> CriterionOutcome {
     let head: String = result.tree.head.chars().take(9).collect();
     let summary = format!(
@@ -392,3 +370,7 @@ fn executed_check(
         job_id: job.record.id.clone(),
     })
 }
+
+#[cfg(test)]
+#[path = "sole_stage_tests.rs"]
+mod sole_stage_tests;

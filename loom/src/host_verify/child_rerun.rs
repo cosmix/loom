@@ -6,11 +6,12 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::super::child_progress::Progress;
 use super::super::results::{self, Rerun};
-use super::{rerun_note, GateJob};
+use super::GateJob;
 use crate::models::stage::{AcceptanceCriterion, Stage};
 use crate::testrun::rerun::{narrowed_command, sole_runner_invocation, SoleInvocation};
-use crate::testrun::{classify, RunOutcome, RunOutput};
+use crate::testrun::{classify, RunOutcome, RunOutput, TestRunnerAdapter, UNPROVEN_RERUN_MARK};
 use crate::verify::criteria::assertions::{self, AssertionSpec, Evaluation};
 use crate::verify::criteria::{run_acceptance_with_config, CachePolicy, CriterionResult};
 
@@ -122,6 +123,35 @@ fn narrowed_stage(stage: &Stage, index: usize, narrowed: String) -> Stage {
         }
     }
     stage
+}
+
+/// The note carried on a narrowed rerun whose parser is unproven; `None` for
+/// a proven adapter.
+pub(in super::super) fn rerun_note(adapter: &dyn TestRunnerAdapter) -> Option<String> {
+    (!adapter.failed_tests_proven()).then(|| {
+        format!(
+            "{UNPROVEN_RERUN_MARK}: {} names failed tests from its documented output only, \
+             so these may not be the tests that failed; loom check <stage-id> --rerun runs \
+             the whole command",
+            adapter.name()
+        )
+    })
+}
+
+/// Record a narrowed rerun, passing its rerun names and any unproven-parser
+/// note through to `progress`.
+pub(in super::super) fn record_by_name(
+    progress: &Progress,
+    index: usize,
+    result: &CriterionResult,
+    setup: &[String],
+    rerun: Rerun,
+    note: Option<&str>,
+) {
+    match note {
+        None => progress.acceptance_with_rerun(index, result, setup, rerun),
+        Some(note) => progress.acceptance_noted(index, result, setup, rerun, note),
+    }
 }
 
 /// The rerun a narrowed run that failed records, under the same rules as a

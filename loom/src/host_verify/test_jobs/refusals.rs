@@ -8,6 +8,7 @@ use anyhow::{ensure, Context, Result};
 use super::dir::printable;
 use super::wire::{check_dir, MAX_REQUEST_BYTES};
 use super::{RefusalKind, TestRefusal, TestRequest};
+use crate::fs::stage_store::is_sole_standard;
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::stage_worktree_path;
 use crate::models::stage::{CommandConfinement, Stage, StageType};
@@ -34,7 +35,7 @@ pub(super) fn check(
     let dir = working_dir(work_dir, stage, &request.dir)
         .map_err(|error| permanent(&format!("{error:#}")))?;
     if stage.stage_type == StageType::Standard {
-        refuse_full_run(&request.command, &dir)?;
+        refuse_full_run(&request.command, &dir, is_sole_standard(work_dir, stage))?;
     }
     Ok(())
 }
@@ -92,12 +93,17 @@ pub(crate) fn resolve_working_dir(worktree: &Path, dir: &Path) -> Result<PathBuf
 
 /// A budget rule and no boundary: a wrapper script evades it and gains one
 /// check slot for as long as the command runs.
-fn refuse_full_run(command: &str, dir: &Path) -> Result<(), TestRefusal> {
+fn refuse_full_run(command: &str, dir: &Path, sole: bool) -> Result<(), TestRefusal> {
     let Some(adapter) = full_suite_runner(command, dir) else {
         return Ok(());
     };
+    let full_run = if sole {
+        "at this stage's gate (loom stage complete)"
+    } else {
+        "in integration-verify"
+    };
     Err(permanent(&format!(
-        "`{}` runs the whole {} suite; the full suite runs in integration-verify. Name the tests or the package to run, for example `{}`",
+        "`{}` runs the whole {} suite; the full suite runs {full_run}. Name the tests or the package to run, for example `{}`",
         truncate_for_display(command, SHOWN_COMMAND_CHARS),
         adapter.name(),
         adapter.single_test_command("<file>", "<test>", dir)
@@ -151,6 +157,38 @@ mod test_guard {
     impl Drop for UnconfinedGuard {
         fn drop(&mut self) {
             HELD.set(HELD.get() - 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sole_stage_refusal_names_the_gate() {
+        for (command, manifest, content) in [
+            ("cargo test", "Cargo.toml", "[workspace]\n"),
+            ("pytest", "pyproject.toml", "[tool.pytest.ini_options]\n"),
+            ("go test ./...", "go.mod", "module example.com/feature\n"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join(manifest), content).unwrap();
+
+            let sole = refuse_full_run(command, dir.path(), true).unwrap_err();
+            assert!(sole.reason.contains("this stage's gate"), "{}", sole.reason);
+            assert!(
+                !sole.reason.contains("integration-verify"),
+                "{}",
+                sole.reason
+            );
+
+            let standard = refuse_full_run(command, dir.path(), false).unwrap_err();
+            assert!(
+                standard.reason.contains("integration-verify"),
+                "{}",
+                standard.reason
+            );
         }
     }
 }

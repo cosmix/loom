@@ -466,6 +466,7 @@ fn inherit_confinement_is_refused() {
 #[serial]
 fn a_full_run_is_refused_in_a_standard_stage() {
     let fx = standard();
+    fx.add_standard_peer();
     let scoped_forms = [("cargo test", "-- --exact"), ("go test ./...", "-run")];
     for (command, scoped) in scoped_forms {
         let refused = refusal(submit(&fx.work_dir, &request(command)).expect("submit"));

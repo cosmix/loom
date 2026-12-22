@@ -69,7 +69,10 @@ pub(crate) fn push_hazard_warnings(
     root: &DocsRoot,
     warnings: &mut Vec<String>,
 ) {
-    for (label, command, in_wiring_test) in stage_commands(stage) {
+    let commands = stage_commands(stage)
+        .into_iter()
+        .chain(unit_check_commands(stage));
+    for (label, command, in_wiring_test) in commands {
         for hazard in scan_in(command, in_wiring_test, root) {
             if !hazard.is_error() {
                 let message = hazard.message_in(root);
@@ -97,6 +100,16 @@ fn stage_commands(stage: &StageDefinition) -> Vec<(String, &str, bool)> {
         (label, test.command.as_str(), true)
     });
     acceptance.chain(setup).chain(wiring).collect()
+}
+
+/// Every unit check command, labelled; none is a wiring test.
+fn unit_check_commands(stage: &StageDefinition) -> impl Iterator<Item = (String, &str, bool)> {
+    stage.units.iter().flat_map(|unit| {
+        unit.check.iter().enumerate().map(|(idx, check)| {
+            let label = format!("Unit '{}' check #{}", unit.id, idx + 1);
+            (label, check.command(), false)
+        })
+    })
 }
 
 /// Every hazard in `command`, including inside its command substitutions and

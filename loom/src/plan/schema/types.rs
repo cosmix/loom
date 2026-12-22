@@ -87,9 +87,10 @@ fn default_auto_allow() -> bool {
     true
 }
 
-/// Configuration for structured code review in integration-verify stages.
+/// Configuration for structured code review in integration-verify stages and
+/// in the sole standard stage of a plan that has none.
 ///
-/// Declares review dimensions that integration-verify agents must address.
+/// Declares review dimensions that the agents of such a stage must address.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CodeReviewConfig {

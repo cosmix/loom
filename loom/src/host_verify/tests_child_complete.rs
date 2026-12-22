@@ -88,6 +88,7 @@ fn a_completion_after_a_failed_check_holds_the_passed_criterion() {
         return;
     }
     let fx = Fixture::new(StageType::Standard, 1);
+    fx.add_standard_peer();
     update_stage(STAGE, &fx.work_dir, |stage| {
         stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
         stage.acceptance = ["true", "test -f fixed"]

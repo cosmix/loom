@@ -177,6 +177,7 @@ fn an_empty_nul_or_oversized_command_is_refused() {
 #[serial]
 fn a_full_run_is_refused_in_a_standard_stage_and_names_a_scoped_form() {
     let fx = standard();
+    fx.add_standard_peer();
     for (command, scoped) in [
         ("cargo test", "-- --exact"),
         ("go test ./...", "-run"),
