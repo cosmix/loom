@@ -210,7 +210,7 @@
 | [retrieval-adoption-delivery](mistakes/retrieval-adoption-delivery.md) | Prior tests, fixtures, layering, size pins, guard rows | 91 |
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
-| [review-integration-verification](mistakes/review-integration-verification.md) | Review integration | 312 |
+| [review-integration-verification](mistakes/review-integration-verification.md) | Review integration | 313 |
 | [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage practice: scratch, cwd, fmt, briefs | 160 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
 | [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 390 |
@@ -233,7 +233,7 @@
 | [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
 | [tail-and-shape-delivery](mistakes/tail-and-shape-delivery.md) | Stage tail cost and unsafe rerun | 53 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
-| [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) | Test sweeps and fixtures | 399 |
+| [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) | Test sweeps and fixtures | 400 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
 | [tests-that-cannot-fail](mistakes/tests-that-cannot-fail.md) |  | 392 |
 | [tmux-backend](mistakes/tmux-backend.md) | tmux | 176 |
