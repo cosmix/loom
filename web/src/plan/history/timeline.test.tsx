@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -91,6 +91,8 @@ it("loads older groups when the end of the first page scrolls into view", async 
   const wait = { timeout: 3000 };
   await screen.findByRole("button", { name: "Load older versions" }, wait);
   expect(screen.getAllByRole("checkbox")).toHaveLength(50);
+  // The button can be in the DOM before the effect that observes it has run.
+  await waitFor(() => expect(intersect).toBeDefined());
   act(() => intersect?.());
   // The Kind filter lists "Repository change" before any row does, so wait for the row itself.
   await screen.findByRole("checkbox", { name: /^Select Repository change/ }, wait);
