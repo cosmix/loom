@@ -6,10 +6,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::super::child_progress::Progress;
 use super::super::results::{self, Rerun};
-use super::GateJob;
-use crate::models::stage::AcceptanceCriterion;
+use super::{rerun_note, GateJob};
+use crate::models::stage::{AcceptanceCriterion, Stage};
 use crate::testrun::rerun::{narrowed_command, sole_runner_invocation, SoleInvocation};
 use crate::testrun::{classify, RunOutcome, RunOutput};
 use crate::verify::criteria::assertions::{self, AssertionSpec, Evaluation};
@@ -56,28 +55,28 @@ fn accounted(
         .then_some(names)
 }
 
-/// Run `names` alone for criterion `index` and record the outcome; `None`
-/// when that run cannot stand for the criterion, which then runs whole.
+/// The judged outcome of a narrowed rerun by test name, returned without
+/// recording so callers control outcome order.
+pub(in super::super) struct ByName {
+    pub result: CriterionResult,
+    pub rerun: Rerun,
+    pub count: u32,
+    pub note: Option<String>,
+}
+
+/// Run `names` alone for criterion `index` and return the judged outcome;
+/// `None` when that run cannot stand for the criterion, which then runs whole.
 pub(in super::super) fn run_by_name(
     job: &GateJob<'_>,
     index: usize,
     names: &[String],
-    progress: &Progress,
-) -> Option<u32> {
+) -> Option<ByName> {
     let count = u32::try_from(names.len()).ok()?;
     let cwd = job.tree.paths.acceptance_dir.as_deref()?;
     let sole = sole_runner_invocation(job.stage.acceptance[index].command(), cwd)?;
     let expected = u64::try_from(sole.adapter.counted_tests(names)).ok()?;
     let narrowed = narrowed_command(&sole, cwd, names)?;
-    let mut stage = job.stage.clone();
-    match &mut stage.acceptance[index] {
-        AcceptanceCriterion::Simple(command) => *command = narrowed,
-        AcceptanceCriterion::Extended(check) => {
-            check.command = narrowed;
-            // The whole run held it, or no name was recorded.
-            check.stdout_contains.clear();
-        }
-    }
+    let stage = narrowed_stage(job.stage, index, narrowed);
     let mut config = job.config.clone().with_only(Some(BTreeSet::from([index])));
     config.observer = None;
     config.live_output = None;
@@ -103,8 +102,26 @@ pub(in super::super) fn run_by_name(
         }
         _ => return None,
     };
-    progress.acceptance_with_rerun(index, &result, &job.stage.setup, rerun);
-    Some(count)
+    let note = rerun_note(sole.adapter);
+    Some(ByName {
+        result,
+        rerun,
+        count,
+        note,
+    })
+}
+
+fn narrowed_stage(stage: &Stage, index: usize, narrowed: String) -> Stage {
+    let mut stage = stage.clone();
+    match &mut stage.acceptance[index] {
+        AcceptanceCriterion::Simple(command) => *command = narrowed,
+        AcceptanceCriterion::Extended(check) => {
+            check.command = narrowed;
+            // The whole run held it, or no name was recorded.
+            check.stdout_contains.clear();
+        }
+    }
+    stage
 }
 
 /// The rerun a narrowed run that failed records, under the same rules as a

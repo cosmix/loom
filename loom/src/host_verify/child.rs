@@ -1,8 +1,9 @@
 //! The host child: one host job, run by `loom stage verify-host`.
 //!
 //! The daemon's runner starts it for a job it has set `Running`. The child verifies the tree the
-//! request named, records each criterion's outcome as it finishes, and writes the job's result. A
-//! check runs the stage's gate, its contracts (`child_contracts`) or criteria at its base
+//! request named, records each criterion's outcome, and writes the job's result. An outcome is
+//! recorded as its criterion finishes; criteria running at the same time are recorded in criterion
+//! order. A check runs the stage's gate, its contracts (`child_contracts`) or criteria at its base
 //! (`child_base`), a completion or a verdict completion its full run (`child_complete`), a freeze
 //! its contracts (`freeze`). The CLI wrapper prints the result summary; checks may print progress
 //! to `child.log`. Gate jobs consult the stage's acceptance results before running its criteria.
@@ -33,6 +34,12 @@ use crate::verify::execution_paths::{resolve_acceptance_dir, StageExecutionPaths
 use crate::verify::goal_backward::plan::{self, LoadedGoal};
 use crate::verify::goal_backward::GoalBackwardResult;
 
+#[path = "child_pool.rs"]
+mod pool;
+use pool::enter_pool;
+#[cfg(test)]
+pub(super) use pool::slot_mode;
+
 /// Most bytes of one outcome's summary; the full output is in its log.
 pub(super) const SUMMARY_MAX_BYTES: usize = 8 * 1024;
 /// Most bytes of a result's pipeline error.
@@ -44,16 +51,19 @@ pub fn run_job(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<JobResul
     let record = load_running(work_dir, stage_id, job_id)?;
     let _watchdog = super::child_watchdog::start(work_dir, stage_id, job_id);
     let _groups = record_groups(work_dir, stage_id, job_id);
-    let result = match record.kind {
-        JobKind::Check => {
-            let progress = Arc::new(Progress::new(work_dir, stage_id, job_id));
-            let checked = check(work_dir, &record, &progress);
-            finish(&record, progress.take_outcomes(), checked, None)
-        }
-        JobKind::Complete | JobKind::VerdictComplete => child_complete::run(work_dir, &record),
-        JobKind::Freeze => freeze::run_freeze_job(work_dir, &record)
-            .unwrap_or_else(|error| finish(&record, Vec::new(), Err(error), None)),
-        JobKind::Test => child_test::run(work_dir, &record),
+    let result = match enter_pool(work_dir, &record) {
+        Ok(_pool) => match record.kind {
+            JobKind::Check => {
+                let progress = Arc::new(Progress::new(work_dir, stage_id, job_id));
+                let checked = check(work_dir, &record, &progress);
+                finish(&record, progress.take_outcomes(), checked, None)
+            }
+            JobKind::Complete | JobKind::VerdictComplete => child_complete::run(work_dir, &record),
+            JobKind::Freeze => freeze::run_freeze_job(work_dir, &record)
+                .unwrap_or_else(|error| finish(&record, Vec::new(), Err(error), None)),
+            JobKind::Test => child_test::run(work_dir, &record),
+        },
+        Err(error) => finish(&record, Vec::new(), Err(error), None),
     };
     store::save_record_result(work_dir, &record, &result)?;
     Ok(result)
@@ -145,7 +155,16 @@ fn run_check(
         if goal.has_checks() {
             run_goal(stage, tree, progress, goal)?;
         }
-        child_contracts::run_full(stage, tree, work_dir, explicit_policy(job.cache), progress)?;
+        let contracts = child_contracts::run_full(
+            stage,
+            tree,
+            work_dir,
+            record,
+            explicit_policy(job.cache),
+            progress,
+            plan.contract_hold().as_ref(),
+        )?;
+        plan.note_contracts(contracts);
         progress.take_failure()?;
         if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, stage) {
             let (outcome, output) = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
@@ -177,9 +196,9 @@ pub(super) fn completion_config(
 }
 
 /// A job's acceptance configuration: each criterion's output reaches its log
-/// as it runs and the criterion is recorded as it finishes, the record decides
-/// caching, never the daemon's environment, and confined commands share the
-/// stage's build caches.
+/// as it runs and the criterion is recorded once it has finished (in criterion
+/// order when criteria run at once), the record decides caching, never the
+/// daemon's environment, and confined commands share the stage's build caches.
 pub(super) fn acceptance_config(
     stage: &Stage,
     tree_root: Option<&Path>,
@@ -205,7 +224,8 @@ pub(super) fn acceptance_config(
         .with_observer(observer)
         .with_live_output(progress.live_output(acceptance_label))
         .with_cache_dir(work_dir)
-        .with_cache_policy(cache))
+        .with_cache_policy(cache)
+        .with_concurrent_criteria())
 }
 
 pub(super) fn run_configured(stage: &Stage, tree: &JobTree, config: &CriteriaConfig) -> Result<()> {
@@ -363,3 +383,7 @@ impl JobTree {
         Ok((!found.is_empty()).then(|| found.join("; ")))
     }
 }
+
+#[cfg(test)]
+#[path = "tests_child_concurrency.rs"]
+mod concurrency_tests;

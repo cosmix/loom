@@ -83,10 +83,35 @@ impl Progress {
         setup: &[String],
         rerun: Rerun,
     ) {
+        self.record_acceptance(index, result, setup, rerun, None);
+    }
+
+    pub(super) fn acceptance_noted(
+        &self,
+        index: usize,
+        result: &CriterionResult,
+        setup: &[String],
+        rerun: Rerun,
+        note: &str,
+    ) {
+        self.record_acceptance(index, result, setup, rerun, Some(note));
+    }
+
+    fn record_acceptance(
+        &self,
+        index: usize,
+        result: &CriterionResult,
+        setup: &[String],
+        rerun: Rerun,
+        note: Option<&str>,
+    ) {
         if !result.success {
             self.lock().reruns.insert(index, rerun);
         }
-        let summary = format_criterion_result(index, result, setup);
+        let mut summary = format_criterion_result(index, result, setup);
+        if let Some(note) = note {
+            summary = insert_second_line(&summary, note);
+        }
         let outcome = CriterionOutcome {
             label: acceptance_label(index),
             passed: result.success,
@@ -164,5 +189,12 @@ impl Progress {
 
     pub(super) fn take_outcomes(&self) -> Vec<CriterionOutcome> {
         std::mem::take(&mut self.lock().outcomes)
+    }
+}
+
+fn insert_second_line(summary: &str, note: &str) -> String {
+    match summary.split_once('\n') {
+        Some((first, rest)) => format!("{first}\n{note}\n{rest}"),
+        None => format!("{summary}\n{note}"),
     }
 }

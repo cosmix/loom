@@ -81,8 +81,9 @@ pub struct CriteriaConfig {
     /// stores cached passes. `None` grants nothing beyond the tree.
     pub memory_journals: Option<MemoryJournals>,
 
-    /// Told each criterion's 0-based index and result as it finishes, before
-    /// the next one starts. `None` by default.
+    /// Told each criterion's 0-based index and result, in criterion order: as
+    /// it finishes, or with [`Self::concurrent_criteria`] once every earlier
+    /// selected criterion has finished too. `None` by default.
     pub observer: Option<CriterionObserver>,
 
     /// Where each criterion's output is copied while it runs. `None` by
@@ -92,6 +93,11 @@ pub struct CriteriaConfig {
     /// The 0-based indices of the criteria to run; `None` runs every one. A
     /// criterion outside the set is neither run, cached nor reported.
     pub only: Option<BTreeSet<usize>>,
+
+    /// Whether the criteria of a standard stage run at the same time inside a
+    /// host job, each command holding a check slot (see `super::slots`).
+    /// Every other run takes them one after another. `false` by default.
+    pub concurrent_criteria: bool,
 }
 
 /// The function a [`CriterionObserver`] wraps.
@@ -127,6 +133,7 @@ impl Default for CriteriaConfig {
             observer: None,
             live_output: None,
             only: None,
+            concurrent_criteria: false,
         }
     }
 }
@@ -184,7 +191,7 @@ impl CriteriaConfig {
         self
     }
 
-    /// Report each criterion to `observer` as it finishes.
+    /// Report each criterion to `observer` (see [`Self::observer`]).
     pub fn with_observer(mut self, observer: CriterionObserver) -> Self {
         self.observer = Some(observer);
         self
@@ -199,6 +206,13 @@ impl CriteriaConfig {
     /// Run only the criteria at `only` (0-based); `None` runs every one.
     pub fn with_only(mut self, only: Option<BTreeSet<usize>>) -> Self {
         self.only = only;
+        self
+    }
+
+    /// Run the criteria at the same time where
+    /// [`Self::concurrent_criteria`] allows it.
+    pub fn with_concurrent_criteria(mut self) -> Self {
+        self.concurrent_criteria = true;
         self
     }
 

@@ -20,8 +20,12 @@
 //! that refuses the mount) the cache starts empty, as `XDG_CACHE_HOME` always
 //! does: such a command needs a `provision` entry instead.
 use anyhow::{Context, Result};
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(unix)]
+use std::sync::OnceLock;
 
 use crate::os_confine::roots::{cargo_home, overlaps};
 
@@ -32,6 +36,8 @@ mod overlay;
 mod reclaim;
 
 pub(crate) struct CargoScratch {
+    #[cfg(unix)]
+    home_lock: OnceLock<OwnedFd>,
     directory: tempfile::TempDir,
     cargo: CargoHome,
     #[cfg(target_os = "linux")]
@@ -109,6 +115,8 @@ impl CargoScratch {
             Vec::new()
         };
         Ok(Self {
+            #[cfg(unix)]
+            home_lock: OnceLock::new(),
             directory,
             cargo,
             #[cfg(target_os = "linux")]
@@ -223,7 +231,15 @@ impl CargoScratch {
                 .context("create private Cargo home"),
             CargoHome::Host(_) => Ok(()),
             #[cfg(unix)]
-            CargoHome::Linked { home, sources } => linked_home::populate(home, sources),
+            CargoHome::Linked { home, sources } => {
+                if self.home_lock.get().is_some() {
+                    linked_home::reset_locked(home, sources)
+                } else {
+                    let lock = linked_home::populate(home, sources)?;
+                    let _ = self.home_lock.set(lock);
+                    Ok(())
+                }
+            }
             #[cfg(not(unix))]
             CargoHome::Linked { .. } => Ok(()),
         }

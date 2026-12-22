@@ -1,6 +1,7 @@
 //! What one job waited for a check slot.
 
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -15,6 +16,26 @@ pub const SLOT_WAIT_FILE: &str = "slot-wait.json";
 pub struct SlotWait {
     pub waited_ms: u64,
     pub waiting_since: Option<DateTime<Utc>>,
+}
+
+impl SlotWait {
+    /// `waited_ms`, plus `now - waiting_since` when a command waits now (never negative).
+    pub fn total(&self, now: DateTime<Utc>) -> Duration {
+        let ongoing = self
+            .waiting_since
+            .and_then(|since| now.signed_duration_since(since).to_std().ok())
+            .unwrap_or(Duration::ZERO);
+        Duration::from_millis(self.waited_ms).saturating_add(ongoing)
+    }
+}
+
+impl From<&crate::verify::criteria::slots::WaitState> for SlotWait {
+    fn from(state: &crate::verify::criteria::slots::WaitState) -> Self {
+        Self {
+            waited_ms: u64::try_from(state.waited.as_millis()).unwrap_or(u64::MAX),
+            waiting_since: state.waiting_since,
+        }
+    }
 }
 
 pub fn save_slot_wait(
@@ -130,5 +151,43 @@ mod tests {
         let bytes = br#"{"waited_ms":0,"waiting_since":null,"unexpected":true}"#;
         test_jobs::save_job_file(root.path(), STAGE, &job, SLOT_WAIT_FILE, bytes).unwrap();
         assert!(load_slot_wait(root.path(), JobKind::Test, STAGE, &job).is_err());
+    }
+
+    #[test]
+    fn total_adds_ongoing_wait_and_never_goes_negative() {
+        let now = Utc::now();
+        let idle = SlotWait {
+            waited_ms: 400,
+            waiting_since: None,
+        };
+        assert_eq!(idle.total(now), Duration::from_millis(400));
+
+        let active = SlotWait {
+            waited_ms: 400,
+            waiting_since: Some(now - chrono::Duration::milliseconds(250)),
+        };
+        assert_eq!(active.total(now), Duration::from_millis(650));
+
+        let clock_step = SlotWait {
+            waited_ms: 400,
+            waiting_since: Some(now + chrono::Duration::seconds(5)),
+        };
+        assert_eq!(clock_step.total(now), Duration::from_millis(400));
+    }
+
+    #[test]
+    fn a_wait_state_converts_to_slot_wait() {
+        let since = Utc::now();
+        let state = crate::verify::criteria::slots::WaitState {
+            waited: Duration::from_millis(1_250),
+            waiting_since: Some(since),
+        };
+        assert_eq!(
+            SlotWait::from(&state),
+            SlotWait {
+                waited_ms: 1_250,
+                waiting_since: Some(since),
+            }
+        );
     }
 }

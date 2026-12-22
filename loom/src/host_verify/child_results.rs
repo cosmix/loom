@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use super::child::{run_configured, JobTree, SUMMARY_MAX_BYTES};
+use super::child_contracts::ContractHold;
 use super::child_progress::{acceptance_label, Progress};
 use super::results::{
     self, CheckKey, CheckPlan, CheckResult, CriterionFact, ExecutedCheck, Rerun, RunClass,
@@ -15,14 +16,19 @@ use super::results::{
 use super::{CriterionOutcome, JobKind, JobRecord, RunOrigin};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
+use crate::testrun::{TestRunnerAdapter, UNPROVEN_RERUN_MARK};
 use crate::verify::contracts::changes::stage_base;
-use crate::verify::criteria::{held_contract_and_execution_digests, CachePolicy, CriteriaConfig};
+use crate::verify::criteria::{
+    held_contract_and_execution_digests, CachePolicy, CriteriaConfig, CriterionResult,
+};
 
+#[path = "child_results_parallel.rs"]
+mod parallel;
 #[path = "child_rerun.rs"]
 mod rerun;
 #[cfg(test)]
 pub(super) use rerun::rerun_of;
-pub(super) use rerun::{rerun_of_criterion, run_by_name};
+pub(super) use rerun::{rerun_of_criterion, run_by_name, ByName};
 
 pub(super) struct GateJob<'a> {
     pub(super) work_dir: &'a Path,
@@ -42,6 +48,8 @@ pub(super) struct GatePlan {
     pub(super) plans: Vec<CheckPlan>,
     selected: Vec<usize>,
     facts: Vec<CriterionFact>,
+    job_id: String,
+    contracts: Vec<ExecutedCheck>,
 }
 
 pub(super) fn open(job: &GateJob<'_>) -> Result<GatePlan> {
@@ -66,6 +74,8 @@ pub(super) fn open(job: &GateJob<'_>) -> Result<GatePlan> {
         plans,
         selected,
         facts: Vec::new(),
+        job_id: job.record.id.clone(),
+        contracts: Vec::new(),
     };
     plan.facts = plan
         .selected
@@ -163,6 +173,19 @@ fn record_base(job: &GateJob<'_>) -> Option<String> {
 }
 
 impl GatePlan {
+    pub(super) fn contract_hold(&self) -> Option<ContractHold<'_>> {
+        self.base.as_ref()?;
+        Some(ContractHold {
+            results: self.results.as_ref(),
+            class: self.class,
+            job_id: &self.job_id,
+        })
+    }
+
+    pub(super) fn note_contracts(&mut self, executed: Vec<ExecutedCheck>) {
+        self.contracts.extend(executed);
+    }
+
     fn initial_fact(&self, index: usize) -> CriterionFact {
         let key = &self.keys[index];
         let held_pass = matches!(self.plans[index], CheckPlan::Run)
@@ -215,24 +238,81 @@ fn run_plans(plan: &mut GatePlan, job: &GateJob<'_>, progress: &Progress) -> Res
             CheckPlan::RunFailed(_) => {}
         }
     }
-    if !whole.is_empty() {
-        let mut config = job.config.clone().with_only(Some(whole));
-        if plan.class == RunClass::Confirming {
-            // A pass-cache entry can predate the final commit of the same content.
-            config.cache = CachePolicy::Refresh;
-        }
-        run_configured(job.stage, job.tree, &config)?;
+    if job.stage.stage_type == StageType::Standard {
+        return parallel::run(plan, job, progress, whole);
     }
+    let class = plan.class;
+    run_whole(class, job, whole)?;
     for (&index, fact) in plan.selected.iter().zip(&mut plan.facts) {
         if let CheckPlan::RunFailed(names) = &plan.plans[index] {
-            fact.by_name = run_by_name(job, index, names, progress);
-            if fact.by_name.is_none() {
-                let config = job.config.clone().with_only(Some(BTreeSet::from([index])));
-                run_configured(job.stage, job.tree, &config)?;
+            if let Some(by_name) = run_by_name(job, index, names) {
+                apply_by_name(job, progress, index, fact, by_name);
+            } else {
+                run_whole(class, job, BTreeSet::from([index]))?;
             }
         }
     }
     Ok(())
+}
+
+fn run_whole(class: RunClass, job: &GateJob<'_>, indices: BTreeSet<usize>) -> Result<()> {
+    if indices.is_empty() {
+        return Ok(());
+    }
+    let mut config = job.config.clone().with_only(Some(indices));
+    if class == RunClass::Confirming {
+        // A pass-cache entry can predate the final commit of the same content.
+        config.cache = CachePolicy::Refresh;
+    }
+    run_configured(job.stage, job.tree, &config)
+}
+
+fn apply_by_name(
+    job: &GateJob<'_>,
+    progress: &Progress,
+    index: usize,
+    fact: &mut CriterionFact,
+    by_name: ByName,
+) {
+    fact.by_name = Some(by_name.count);
+    fact.unproven = by_name.note.is_some();
+    record_by_name(
+        progress,
+        index,
+        &by_name.result,
+        &job.stage.setup,
+        by_name.rerun,
+        by_name.note.as_deref(),
+    );
+}
+
+/// The note carried on a narrowed rerun whose parser is unproven; `None` for
+/// a proven adapter.
+pub(super) fn rerun_note(adapter: &dyn TestRunnerAdapter) -> Option<String> {
+    (!adapter.failed_tests_proven()).then(|| {
+        format!(
+            "{UNPROVEN_RERUN_MARK}: {} names failed tests from its documented output only, \
+             so these may not be the tests that failed; loom check <stage-id> --rerun runs \
+             the whole command",
+            adapter.name()
+        )
+    })
+}
+
+/// Record a narrowed rerun, passing its rerun names and any unproven-parser
+/// note through to `progress`.
+pub(super) fn record_by_name(
+    progress: &Progress,
+    index: usize,
+    result: &CriterionResult,
+    setup: &[String],
+    rerun: Rerun,
+    note: Option<&str>,
+) {
+    match note {
+        None => progress.acceptance_with_rerun(index, result, setup, rerun),
+        Some(note) => progress.acceptance_noted(index, result, setup, rerun, note),
+    }
 }
 
 pub(super) fn held_outcome(index: usize, command: &str, result: &CheckResult) -> CriterionOutcome {
@@ -260,10 +340,11 @@ pub(super) fn store(
     let Some(base) = &plan.base else {
         return;
     };
-    let executed: Vec<_> = outcomes
+    let mut executed: Vec<_> = outcomes
         .iter()
         .filter_map(|outcome| executed_check(plan, job, outcome, progress))
         .collect();
+    executed.extend(plan.contracts.iter().cloned());
     // A held result, a pass-cache hit or a rerun by name did not execute its
     // whole check, so the job did not run every criterion of the selection.
     let every_criterion = job.record.criteria.is_none()

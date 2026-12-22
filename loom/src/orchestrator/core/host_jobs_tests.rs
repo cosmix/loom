@@ -60,7 +60,6 @@ fn shell_runner(work: &Path, script: &str) -> HostJobRunner {
     let config = RunnerConfig {
         program: PathBuf::from("/bin/sh"),
         args_prefix: vec!["-c".into(), script.into(), "sh".into()],
-        slots: 1,
     };
     HostJobRunner::new(work.to_path_buf(), config)
 }

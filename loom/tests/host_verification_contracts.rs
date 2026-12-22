@@ -63,7 +63,6 @@ fn sleeper() -> RunnerConfig {
     RunnerConfig {
         program: PathBuf::from("/bin/sh"),
         args_prefix: vec!["-c".into(), "sleep 600".into(), "sh".into()],
-        slots: 1,
     }
 }
 

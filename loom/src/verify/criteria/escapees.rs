@@ -27,12 +27,20 @@
 //!   criterion's too. This reaches a descendant that started a session of its
 //!   own while its parent still runs.
 //!
-//! Limit: a descendant that starts a session of its own and whose parent exits
-//! before the timeout is not found where nothing contains the criterion's
-//! descendants: on macOS, which gives a user process no pid namespace, cgroup
-//! or child subreaper, and on Linux for a command whose confinement is
-//! `inherit`. A confined Linux command runs in a pid namespace of its own,
-//! which the kernel empties when bubblewrap dies.
+//! Two commands of a job that run at the same time share the job child's
+//! session, where an orphan of either looks the same. A command that ran beside
+//! another therefore counts no session orphan as its own
+//! ([`Leader::without_session_orphans`]): its timeout must not signal the other
+//! command's processes.
+//!
+//! Limit: a descendant whose parent exits before the timeout is not found where
+//! nothing contains the criterion's descendants, when it started a session of
+//! its own, or when it left the criterion's group and the criterion ran beside
+//! another of its job. Nothing contains them on macOS, which gives a user
+//! process no pid namespace, cgroup or child subreaper, and on Linux for a
+//! command whose confinement is `inherit`. A confined Linux command runs in a
+//! pid namespace of its own, which the kernel empties when bubblewrap dies, so
+//! nothing of it is left behind there.
 
 use std::collections::{BTreeSet, HashMap};
 use std::process::Command;
@@ -41,6 +49,7 @@ use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 
 use super::process_table::{self, ProcessEntry};
+use super::spawn_observer::shared_session;
 use crate::process::{
     process_start_time, signal_group_id, verify_process_identity, IdentityStatus, ProcessIdentity,
 };
@@ -87,6 +96,14 @@ impl Leader {
             started: process_start_time(pid),
         }
     }
+
+    /// This leader with no session orphan counted as its criterion's.
+    pub(super) fn without_session_orphans(self) -> Self {
+        Self {
+            started: None,
+            ..self
+        }
+    }
 }
 
 /// Stop the criterion's group, then SIGKILL every process the criterion
@@ -101,6 +118,13 @@ pub(super) fn kill_escapees(leader: Leader) {
     let mut signalled = BTreeSet::new();
     for _ in 0..ROUNDS {
         let table = process_table::snapshot();
+        // Asked once the table is read: a command is marked before its leader
+        // spawns, so the mark covers every process the table can show.
+        let leader = if leader.anchor.is_some_and(shared_session) {
+            leader.without_session_orphans()
+        } else {
+            leader
+        };
         let fresh: Vec<ProcessIdentity> = members(&table, leader, me, &process_start_time)
             .into_iter()
             .filter(|entry| signalled.insert(entry.pid))

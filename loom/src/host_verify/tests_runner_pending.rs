@@ -1,10 +1,8 @@
-//! Waiting checks survive busy slots and daemon restarts.
+//! Waiting checks are promoted after the running check ends and survive daemon restarts.
 use super::runner::{fail_queued, HostJobRunner};
 use super::runner_records::fail_unheld_running;
 use super::submit::submit;
-use super::tests_runner::{
-    queue, running, shell, state_root, tick_until, write_stage, PASS, STAGE,
-};
+use super::tests_runner::{running, shell, state_root, tick_until, PASS, STAGE};
 use super::tests_submit::{queued, subset, waiting};
 use super::{signals, store, JobState};
 use chrono::Utc;
@@ -14,7 +12,7 @@ fn a_waiting_check_runs_after_the_running_check_ends() {
     let (_tmp, work) = state_root();
     let first = queued(submit(&work, &subset("r1", &[1]), Utc::now()).unwrap());
     let script = format!(r#"while [ ! -e "$LOOM_WORK_DIR/release" ]; do sleep 0.05; done; {PASS}"#);
-    let mut runner = HostJobRunner::new(work.clone(), shell(&script, 2));
+    let mut runner = HostJobRunner::new(work.clone(), shell(&script));
     tick_until(&mut runner, &work, STAGE, running);
     let (next, _) = waiting(submit(&work, &subset("r2", &[2]), Utc::now()).unwrap());
     std::fs::write(work.join("release"), "").unwrap();
@@ -33,23 +31,20 @@ fn a_waiting_check_runs_after_the_running_check_ends() {
 }
 
 #[test]
-fn a_waiting_check_becomes_current_while_every_slot_is_busy() {
+fn a_waiting_check_becomes_current_when_the_running_check_ends() {
     let (_tmp, work) = state_root();
     queued(submit(&work, &subset("r1", &[1]), Utc::now()).unwrap());
     let script =
         format!(r#"while [ ! -e "$LOOM_WORK_DIR/release-$1" ]; do sleep 0.05; done; {PASS}"#);
-    let mut runner = HostJobRunner::new(work.clone(), shell(&script, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(&script));
     tick_until(&mut runner, &work, STAGE, running);
-    write_stage(&work, "stage-b");
-    queue(&work, "stage-b", Utc::now() - chrono::Duration::seconds(1));
     let (next, _) = waiting(submit(&work, &subset("r2", &[2]), Utc::now()).unwrap());
     std::fs::write(work.join("release-stage-a"), "").unwrap();
-    tick_until(&mut runner, &work, "stage-b", running);
-    let current = store::load_current(&work, STAGE).unwrap().unwrap();
-    assert_eq!(current.id, next.id);
-    assert_eq!(current.state, JobState::Queued);
+    let current = tick_until(&mut runner, &work, STAGE, |r| {
+        r.id == next.id && matches!(r.state, JobState::Queued | JobState::Running)
+    });
     assert_eq!(store::load_pending(&work, STAGE).unwrap(), None);
-    // Exercise promotion while a slot was already occupied before this tick.
+    // Exercise promotion when the current record had ended before this tick.
     store::save_pending(&work, &next).unwrap();
     let mut ended = current;
     ended.id = "99999999999999999999999999999999".into();
@@ -76,7 +71,7 @@ fn a_waiting_check_survives_a_restart() {
         store::load_current(&work, STAGE).unwrap().unwrap().state,
         JobState::Interrupted
     );
-    let mut runner = HostJobRunner::new(work.clone(), shell(PASS, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(PASS));
     tick_until(&mut runner, &work, STAGE, |r| {
         r.id == next.id && r.state == JobState::Passed
     });
@@ -93,7 +88,7 @@ fn a_running_job_without_a_child_is_failed_and_the_waiting_check_runs() {
     first.pid = None;
     store::save_current(&work, &first).unwrap();
     let (next, _) = waiting(submit(&work, &subset("r2", &[2]), now).unwrap());
-    let mut runner = HostJobRunner::new(work.clone(), shell(PASS, 1));
+    let mut runner = HostJobRunner::new(work.clone(), shell(PASS));
     let ended = runner.tick().unwrap();
     let failed = ended
         .iter()

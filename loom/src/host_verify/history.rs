@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::child_progress::acceptance_label;
 use super::results::{self, CriterionFact, RunClass, RunFacts};
-use super::{store, CriterionOutcome, JobKind, JobRecord, JobState, RunOrigin};
+use super::{slot_wait, store, CriterionOutcome, JobKind, JobRecord, JobState, RunOrigin};
 use crate::fs::jsonl_spool;
 
 /// One ended verification host job, as kept for the plan's statistics.
@@ -101,7 +101,7 @@ pub fn record_ended(work_dir: &Path, record: &JobRecord) -> Result<()> {
         kind: record.kind,
         state: record.state,
         class,
-        waited_secs: waited_secs(record),
+        waited_secs: waited_secs(work_dir, record),
         started_at: record.started_at,
         finished_at: record.finished_at,
         criteria: acceptance_runs(record, load_outcomes(work_dir, record), facts.as_ref()),
@@ -144,12 +144,33 @@ fn load_outcomes(work_dir: &Path, record: &JobRecord) -> Vec<CriterionOutcome> {
     })
 }
 
-/// Whole seconds the job waited between queueing and start, never below zero.
-fn waited_secs(record: &JobRecord) -> i64 {
-    match record.started_at {
-        Some(started) => (started - record.queued_at).num_seconds().max(0),
-        None => 0,
-    }
+/// Whole seconds the job waited in the queue and for check slots, never below zero.
+fn waited_secs(work_dir: &Path, record: &JobRecord) -> i64 {
+    let queue_ms = record.started_at.map_or(0, |started| {
+        (started - record.queued_at).num_milliseconds().max(0)
+    });
+    let slot_ms = load_slot_wait_ms(work_dir, record);
+    queue_ms.saturating_add(slot_ms) / 1_000
+}
+
+/// Milliseconds the job's commands waited for check slots; absent or unreadable is zero.
+fn load_slot_wait_ms(work_dir: &Path, record: &JobRecord) -> i64 {
+    let loaded = slot_wait::load_slot_wait(work_dir, record.kind, &record.stage_id, &record.id);
+    let wait = match loaded {
+        Ok(Some(wait)) => wait,
+        Ok(None) => return 0,
+        Err(error) => {
+            tracing::warn!(
+                stage = %record.stage_id,
+                job = %record.id,
+                error = %format!("{error:#}"),
+                "gate run recorded without its slot wait"
+            );
+            return 0;
+        }
+    };
+    let at = record.finished_at.unwrap_or_else(Utc::now);
+    i64::try_from(wait.total(at).as_millis()).unwrap_or(i64::MAX)
 }
 
 /// The run facts written by the child; a read error is logged and treated as absent.

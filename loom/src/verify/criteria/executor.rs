@@ -3,6 +3,9 @@
 use crate::process::{CleanupDeadline, OwnedProcess};
 use anyhow::{Context, Result};
 use std::path::Path;
+use std::process::Child;
+#[cfg(not(target_os = "linux"))]
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::models::stage::CommandConfinement;
@@ -170,14 +173,20 @@ pub(super) fn run_prepared_with_timeout(
 /// arrives. At the timeout the leader's group is stopped and every other
 /// process the command started is killed (`escapees`) before the leader is
 /// reaped, then the leader and its group are killed and reaped.
+///
+/// In a host job the command first waits for its check slot, which neither its
+/// timeout nor its duration counts, and holds it until its processes are
+/// retired and its output is collected.
 pub(super) fn run_prepared_live(
-    mut prepared: PreparedCommand,
+    prepared: PreparedCommand,
     timeout: Duration,
     live: Option<LiveSink>,
 ) -> Result<CriterionResult> {
+    let _slot = super::slots::hold_for_command()?;
+    let mut prepared = prepared; // An early return drops it before the slot.
     let start = Instant::now();
     let display = prepared.display().to_string();
-    let spawned = prepared.spawn_retaining_resources()?;
+    let spawned = spawn_alone(&mut prepared)?;
     let leader = super::escapees::Leader::spawned(spawned.id(), prepared.anchor_pid());
     let mut child = if prepared.has_group_anchor() {
         OwnedProcess::child_only(spawned)
@@ -218,6 +227,27 @@ pub(super) fn run_prepared_live(
     result.output_complete = complete;
     Ok(result)
 }
+
+/// Spawn `prepared`, one command at a time except on Linux.
+///
+/// Elsewhere the standard library creates a pipe or a socket pair and marks it
+/// close-on-exec in two steps. A command forked by a sibling thread in between
+/// would inherit this command's output pipe and hold it open after this command
+/// ended, and its output would read as incomplete. Linux creates both with the
+/// flag set. Helper processes the job child starts elsewhere (git) do not pass
+/// here and are not covered.
+fn spawn_alone(prepared: &mut PreparedCommand) -> Result<Child> {
+    #[cfg(not(target_os = "linux"))]
+    let _alone = {
+        static SPAWN: Mutex<()> = Mutex::new(());
+        SPAWN.lock().unwrap_or_else(PoisonError::into_inner)
+    };
+    prepared.spawn_retaining_resources()
+}
+
+#[cfg(all(test, unix))]
+#[path = "executor_slot_tests.rs"]
+mod slot_tests;
 
 #[cfg(all(test, unix))]
 #[path = "executor_lifecycle_tests.rs"]

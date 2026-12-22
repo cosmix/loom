@@ -61,10 +61,18 @@ impl ContractVerdict {
     }
 }
 
+/// What the label of one contract's outcome starts with, before its id.
+const CONTRACT_LABEL_PREFIX: &str = "contract:";
+
+/// The label of contract `id`'s outcome, and the key of its recorded result.
+pub(crate) fn contract_label(id: &str) -> String {
+    format!("{CONTRACT_LABEL_PREFIX}{id}")
+}
+
 /// The label of a contract check's outcome: one `contract:<id>` per contract,
 /// or the completion check's `contracts` outcome.
 pub fn is_contract_label(label: &str) -> bool {
-    label.starts_with("contract:") || label == CONTRACTS_LABEL
+    label.starts_with(CONTRACT_LABEL_PREFIX) || label == CONTRACTS_LABEL
 }
 
 /// A contract summary's output blocks: from the first block's `contract '<id>':`

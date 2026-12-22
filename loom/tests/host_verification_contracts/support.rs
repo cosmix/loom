@@ -25,7 +25,6 @@ pub fn verify_host_runner(work_dir: PathBuf) -> (HostJobRunner, TempDir, helpers
     let config = RunnerConfig {
         program: env!("CARGO_BIN_EXE_loom").into(),
         args_prefix: vec!["stage".into(), "verify-host".into()],
-        slots: 1,
     };
     (HostJobRunner::new(work_dir, config), loom_home, guard)
 }
