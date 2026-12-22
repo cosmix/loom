@@ -53,8 +53,8 @@ Never run `git` during a loom stage: no add, commit, checkout, stash, restore, o
 orchestrator owns version-control operations.
 
 Do not verify the whole tree for a loom stage. This includes full builds, whole test suites,
-linters, formatters, and type-checkers. Run the tests for the code you wrote and its module when
-you are confident it is ready, and skip a test the sandbox cannot run, saying so in your report. The
+linters, formatters, and type-checkers. Run the tests of the code you wrote with `loom test -- <command>`, which runs
+the command where the stage's gate runs it; on `pending`, run it again. The
 orchestrator performs integration verification.
 
 A need only a person can meet, or a check you believe is wrong, goes in your final report; the

@@ -145,7 +145,7 @@ fn only_forty_refusal_lines_are_listed() {
 
 #[test]
 fn the_review_sentence_is_only_for_stages_the_review_gate_covers() {
-    assert!(handback_section("x", 2).contains("needs a review round that matches the tree"));
+    assert!(handback_section("x", 2).contains("needs every changed file covered by a review round"));
     assert!(!handback_section("x", 1).contains("review round"));
     assert!(handback_section("x", 1).contains("run `loom stage complete` again"));
 }

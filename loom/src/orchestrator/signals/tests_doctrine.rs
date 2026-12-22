@@ -3,7 +3,7 @@
 //! Doctrines duplicated across surfaces owned by DIFFERENT stages, in
 //! DIFFERENT languages, so no compiler or linter relates them. If the copies
 //! drift, one surface teaches a rule the others contradict, and a subagent
-//! obeying the wrong copy is blocked by a hook with no allowed alternative.
+//! obeying the wrong copy may run a test command the gate refuses or never reads.
 //!
 //! - BLOCK-A (the no-verify rule): the signal prefixes from `cache.rs` and
 //!   the subagent preamble `loom-hooks/_subagent-preamble.txt` that
@@ -127,7 +127,7 @@ fn block_a_agrees_across_every_surface() {
     // never BLOCK-A.
     assert!(
         !iv_prefix.contains("VERIFICATION IS THE MAIN AGENT'S JOB")
-            && !iv_prefix.contains("Run the tests for the code YOU wrote"),
+            && !iv_prefix.contains("Run the tests of the code YOU wrote"),
         "the integration-verify prefix must not carry BLOCK-A"
     );
 }

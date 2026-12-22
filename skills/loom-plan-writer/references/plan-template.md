@@ -90,6 +90,8 @@ loom:
       dependencies: ["knowledge-bootstrap"]
       # dependency_why: { <dependency id>: "<one sentence>" }  only for a dependency that itself depends on an implementation stage: what this stage needs from that stage's finished work
       # scoped to this stage: Rust shown; TypeScript `bunx vitest run <path>`, Python `uv run pytest <file>`, Go `go test ./<pkg>/...`
+      # A check that needs a database, a port or a device: extended form with exclusive: true
+      # (pytest tests/test_store.py, go test ./store/..., bun test store.test.ts)
       acceptance: ["cargo test --lib feature_a::"]
       files: ["src/feature_a/**", "tests/feature_a_contracts.rs"]
       working_dir: "."

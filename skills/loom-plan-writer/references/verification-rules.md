@@ -70,7 +70,7 @@ command enters `acceptance`:
    The dry run counts executed tests per runner and directory and warns at
    half of the integration-verify suite (200 tests or more), so it catches `cargo test --lib`,
    `bunx vitest run` with no path, `uv run pytest` with no file, or a list
-   of top-level directories: narrow to the changed modules. Output with no test count is not checked.
+   of top-level directories: narrow to the changed modules. Output with no test count is not checked. Two criteria of one standard stage run at the same time on one checkout (`SKILL.md` Section 6): a command that needs a database, a port or a device carries `exclusive: true`, and no criterion relies on the order of its neighbours.
 
 **Criteria about an artifact the stage has yet to PRODUCE — the baseline rule cannot reach them.**
 A criterion asserting a fact about a file the stage will generate MUST be red at HEAD, so "run it

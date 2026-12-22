@@ -64,6 +64,8 @@ mod session_start_doctrine_contract_tests;
 mod tail_shape_doctrine_contract_tests;
 #[cfg(test)]
 mod verdict_doctrine_contract_tests;
+#[cfg(test)]
+mod verification_core_doctrine_contract_tests;
 
 #[cfg(test)]
 mod test_prose;

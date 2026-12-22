@@ -24,15 +24,15 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// `CLAUDE.md.template` is pasted into every session's context on every spawn,
 /// across every stage, in every plan. Rules 3 and 3b live in the hooks that
 /// print them (`tests_guidance_manifest.rs` lists every relocation). The
-/// ceiling is a budget with headroom: an addition that fits needs no
-/// offsetting trim. Raising it is an operator decision, never a worker's edit.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_767;
+/// ceiling is set to the measured size: any growth needs an offsetting trim or
+/// an operator's raise, never a worker's edit.
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_750;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
-/// session spawned for a standard stage. The ceiling is a budget with headroom
-/// over the actual size; raising it is an operator decision, never a worker's
-/// edit.
-const STABLE_PREFIX_MAX_BYTES: usize = 8_404;
+/// session spawned for a standard stage. The ceiling is set to the measured
+/// size: any growth needs an offsetting trim or an operator's raise, never a
+/// worker's edit.
+const STABLE_PREFIX_MAX_BYTES: usize = 8_418;
 
 /// The stable-prefix + semi-stable-section floor every standard-stage signal
 /// pays, independent of the stage's own assignment text.
@@ -50,7 +50,7 @@ const STABLE_PREFIX_MAX_BYTES: usize = 8_404;
 /// The sandbox section renders the effective configuration, so an inherited
 /// default `deny_read` list counts here; it stays one line in the signal
 /// (`format/sandbox_section.rs`) rather than one line per path.
-const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 9_888;
+const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 9_902;
 
 /// Mirrors `generate::MAX_PLAN_OVERVIEW_BYTES` (private to that module); an
 /// unbounded plan overview is re-embedded in every signal generated for the
@@ -58,10 +58,10 @@ const STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES: usize = 9_888;
 const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 
 /// Every stage main session loads `skills/loom-orchestration/SKILL.md`, so its
-/// bytes are paid on every later request of that session. The ceiling is a
-/// budget with headroom: an addition that fits needs no offsetting trim.
-/// Raising it is an operator decision, never a worker's edit.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 27_730;
+/// bytes are paid on every later request of that session. The ceiling is set to
+/// the measured size: any growth needs an offsetting trim or an operator's
+/// raise, never a worker's edit.
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 28_966;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

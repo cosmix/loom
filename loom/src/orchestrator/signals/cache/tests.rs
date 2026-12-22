@@ -69,7 +69,7 @@ fn test_generate_stable_prefix_contains_required_sections() {
     assert!(prefix.contains("loom knowledge context --stage"));
     // Subagent no-verify rule (implementation stages do not verify their own work)
     assert!(prefix.contains("VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS"));
-    assert!(prefix.contains("Run the tests for the code YOU wrote, and its module,"));
+    assert!(prefix.contains("- Run the tests of the code YOU wrote with `loom test -- <command>`"));
     // Subagent context-ceiling doctrine (BLOCK-D): hook-reported only, never inferred
     assert!(prefix.contains("CONTEXT CEILING - HOOK-REPORTED ONLY"));
     assert!(prefix.contains("SUBAGENT CEILING REACHED"));

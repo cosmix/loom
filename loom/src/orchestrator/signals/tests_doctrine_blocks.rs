@@ -6,16 +6,14 @@
 //! `#[cfg(test)]`: the parent module is gated in `signals/mod.rs`.
 
 /// BLOCK-A - the no-verify rule, verbatim. Every surface except the
-/// integration-verify prefix must carry this text byte for byte;
-/// `loom hook run subagent-verify-guard` prefixes it with a hook-only
-/// "BLOCKED" framing line, which is deliberately not part of the block.
+/// integration-verify prefix must carry this text byte for byte.
 pub(super) const BLOCK_A: &str = "VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:
 - Compile the files YOU wrote as often as you need, and format them,
   with the project's own build and formatter commands scoped to those
   files. No linter and no formatter run over the whole project.
-- Run the tests for the code YOU wrote, and its module, when you are
-  confident your code is ready or your fix is correct. Never the whole
-  test suite: the stage's gate runs it.
+- Run the tests of the code YOU wrote with `loom test -- <command>`: it
+  runs where the gate runs and prints what the gate reads. Never the
+  whole suite (refused). On `pending`, run it again.
 - Report instead: files changed, assumptions made, anything unresolved.
   The stage's gate compiles, tests, and lints; the MAIN AGENT fixes.";
 
@@ -243,4 +241,8 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("Native workers write ", "first implementations only"),
     concat!("before the first review ", "and the one"),
     concat!("runs again only ", "what a change can affect"),
+    // Retired with loom test: a worker runs its tests through the gate's own runner.
+    concat!("Run the tests for the code ", "YOU wrote"),
+    concat!("test their code and ", "module"),
+    concat!("Test workers' code and ", "module"),
 ];

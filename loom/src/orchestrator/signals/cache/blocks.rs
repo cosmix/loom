@@ -46,9 +46,9 @@ pub(super) fn append_no_verify_block(content: &mut String) {
     content.push_str("- Compile the files YOU wrote as often as you need, and format them,\n");
     content.push_str("  with the project's own build and formatter commands scoped to those\n");
     content.push_str("  files. No linter and no formatter run over the whole project.\n");
-    content.push_str("- Run the tests for the code YOU wrote, and its module, when you are\n");
-    content.push_str("  confident your code is ready or your fix is correct. Never the whole\n");
-    content.push_str("  test suite: the stage's gate runs it.\n");
+    content.push_str("- Run the tests of the code YOU wrote with `loom test -- <command>`: it\n");
+    content.push_str("  runs where the gate runs and prints what the gate reads. Never the\n");
+    content.push_str("  whole suite (refused). On `pending`, run it again.\n");
     content.push_str("- Report instead: files changed, assumptions made, anything unresolved.\n");
     content.push_str("  The stage's gate compiles, tests, and lints; the MAIN AGENT fixes.\n\n");
 }
