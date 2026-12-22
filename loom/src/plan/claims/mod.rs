@@ -1,7 +1,5 @@
-//! Claim checks of a plan's units.
-//!
-//! Signatures are pinned by stage `compiled-skeleton`; stage `plan-claims`
-//! replaces the stub bodies.
+//! Claim checks of a plan's units: the paths and symbols a plan names resolve
+//! against the tree and the units' `owns`, and changed symbols have owned consumers.
 
 use std::path::{Path, PathBuf};
 
@@ -9,18 +7,17 @@ use anyhow::Result;
 
 use crate::plan::schema::{UnitSpec, WaivedPath};
 
+mod consumers;
+mod git_tree;
+mod paths;
+mod symbols;
+
+#[cfg(test)]
+mod git_tree_tests;
+#[cfg(test)]
+mod paths_tests;
 #[cfg(test)]
 mod tests;
-
-const STUB: &str = "replaced by stage plan-claims";
-
-fn stub(what: &str) -> anyhow::Error {
-    anyhow::anyhow!("{what} is not built yet: {STUB}")
-}
-
-fn stub_at(what: &str, root: &Path) -> anyhow::Error {
-    anyhow::anyhow!("{what} at {}: {STUB}", root.display())
-}
 
 /// Text of a tree the claim checks read: tracked files at one commit.
 pub trait TreeView {
@@ -36,6 +33,8 @@ pub trait TreeView {
 /// with the root of a stage worktree (its HEAD is the stage branch tip).
 pub struct GitTree {
     root: PathBuf,
+    /// Tracked files at HEAD, listed once. `OnceLock` keeps the tree `Send + Sync`.
+    files: std::sync::OnceLock<Vec<String>>,
 }
 
 impl GitTree {
@@ -43,21 +42,8 @@ impl GitTree {
     pub fn at_head(root: &Path) -> Result<GitTree> {
         Ok(GitTree {
             root: root.to_path_buf(),
+            files: std::sync::OnceLock::new(),
         })
-    }
-}
-
-impl TreeView for GitTree {
-    fn tracked_files(&self) -> Result<Vec<String>> {
-        Err(stub_at("GitTree::tracked_files", &self.root))
-    }
-
-    fn files_holding_word(&self, _word: &str) -> Result<Vec<String>> {
-        Err(stub_at("GitTree::files_holding_word", &self.root))
-    }
-
-    fn exists(&self, _path: &str) -> Result<bool> {
-        Err(stub_at("GitTree::exists", &self.root))
     }
 }
 
@@ -141,22 +127,25 @@ pub struct ConsumerReport {
 /// `only_stage` are checked (`None`: every stage). The `source` of every text is left out of the symbol hits, so the
 /// caller passes the plan file and all its inputs. `unit_id` is empty for a path claim read from the plan file.
 pub fn resolve_claims(
-    _tree: &dyn TreeView,
-    _plan: &[StageUnits<'_>],
-    _only_stage: Option<&str>,
-    _texts: &[ClaimText],
+    tree: &dyn TreeView,
+    plan: &[StageUnits<'_>],
+    only_stage: Option<&str>,
+    texts: &[ClaimText],
 ) -> Result<Vec<ClaimFailure>> {
-    Err(stub("resolve_claims"))
+    let mut failures = paths::resolve_paths(tree, plan, only_stage, texts)?;
+    let excluded: Vec<String> = texts.iter().map(|text| text.source.clone()).collect();
+    failures.extend(symbols::resolve_symbols(tree, plan, only_stage, &excluded)?);
+    Ok(failures)
 }
 
 /// D3.4 (P4, P5): for each `changes` symbol of the checked stages, the tracked files that hold it and are
 /// owned by no unit of `plan` and waived by no `waive`; `excluded` lists files that are never consumers
 /// (the plan file and its briefs). `notes` holds the P5 "ask for the qualified form" lines.
 pub fn unowned_consumers(
-    _tree: &dyn TreeView,
-    _plan: &[StageUnits<'_>],
-    _only_stage: Option<&str>,
-    _excluded: &[String],
+    tree: &dyn TreeView,
+    plan: &[StageUnits<'_>],
+    only_stage: Option<&str>,
+    excluded: &[String],
 ) -> Result<ConsumerReport> {
-    Err(stub("unowned_consumers"))
+    consumers::consumers(tree, plan, only_stage, excluded)
 }

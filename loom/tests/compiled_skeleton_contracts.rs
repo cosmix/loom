@@ -1,6 +1,6 @@
 //! Contracts of stage `compiled-skeleton`: the plan keys `units`, `waive` and
 //! `regenerated`, the unit types behind them, the copy of units onto the stage
-//! record, the claim-check stubs, and the registrations later stages rely on.
+//! record, and the registrations later stages rely on.
 
 use std::path::Path;
 
@@ -11,7 +11,6 @@ use loom::fs::extract_stage_definition;
 use loom::fs::stage_store::{parse_stage_from_markdown, serialize_stage_to_markdown};
 use loom::models::stage::{PlanIdentity, Stage};
 use loom::orchestrator::busy::BusyOp;
-use loom::plan::claims::{resolve_claims, unowned_consumers, GitTree, StageUnits, TreeView};
 use loom::plan::parse_plan_content;
 use loom::plan::parser::ParsedPlan;
 use loom::plan::regenerated::{is_regenerated, read_snapshot, write_snapshot};
@@ -31,8 +30,6 @@ const LANE_WORDS: [&str; 10] = [
     "agy neon",
     "agy carbon",
 ];
-
-const STUB_TEXT: &str = "replaced by stage plan-claims";
 
 /// The parts of the fixture plan that differ between ecosystems. The first
 /// unit owns `owns` and runs `check`; the second owns `notes` alone.
@@ -408,68 +405,6 @@ fn a_stage_record_round_trips_its_units() {
     assert!(read.unit_record.units.is_empty());
     assert!(read.unit_record.waive.is_empty());
     assert_eq!(read.unit_record.contract_session, None);
-}
-
-/// A tree of one Python module and its caller, answering every question.
-struct FakeTree;
-
-impl TreeView for FakeTree {
-    fn tracked_files(&self) -> Result<Vec<String>> {
-        Ok(vec!["src/app.py".into(), "src/store/load.py".into()])
-    }
-
-    fn files_holding_word(&self, word: &str) -> Result<Vec<String>> {
-        match word {
-            "load_store" => self.tracked_files(),
-            _ => Ok(Vec::new()),
-        }
-    }
-
-    fn exists(&self, path: &str) -> Result<bool> {
-        Ok(self.tracked_files()?.iter().any(|file| file == path))
-    }
-}
-
-fn assert_stub<T: std::fmt::Debug>(what: &str, result: Result<T>) {
-    let error = result.expect_err(what);
-    let message = format!("{error:#}");
-    assert!(message.contains(STUB_TEXT), "{what}: {message}");
-}
-
-#[test]
-fn claim_stubs_fail_loudly() {
-    let unit = UnitSpec {
-        id: "w1-store".to_string(),
-        owns: vec!["src/store/load.py".to_string()],
-        creates: Vec::new(),
-        changes: vec!["load_store".to_string()],
-        brief: "doc/plans/briefs/store/w1-store.md".to_string(),
-        after: Vec::new(),
-        lane: Lane::Haiku,
-        facts: UnitFacts::default(),
-        check: Vec::new(),
-        why: String::new(),
-    };
-    let plan = [StageUnits {
-        stage_id: "store",
-        units: std::slice::from_ref(&unit),
-        waive: &[],
-        exempt_paths: &[],
-    }];
-    assert_stub(
-        "resolve_claims",
-        resolve_claims(&FakeTree, &plan, None, &[]),
-    );
-    assert_stub(
-        "unowned_consumers",
-        unowned_consumers(&FakeTree, &plan, None, &[]),
-    );
-
-    let root = TempDir::new().expect("create a scratch root");
-    let tree = GitTree::at_head(root.path()).expect("at_head runs nothing");
-    assert_stub("tracked_files", tree.tracked_files());
-    assert_stub("files_holding_word", tree.files_holding_word("load_store"));
-    assert_stub("exists", tree.exists("src/store/load.py"));
 }
 
 #[test]
