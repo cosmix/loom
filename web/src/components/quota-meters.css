@@ -2,42 +2,96 @@
   min-width: 0;
   container-type: inline-size;
 }
+
+/* Equal columns or a single stack. Never strand a third provider on its own. */
 .quota-providers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px 32px;
+}
+@container (max-width: 735px) {
+  .quota-providers:has(> :nth-child(3)) {
+    grid-auto-flow: row;
+    --quota-divider: none;
+  }
+}
+@container (max-width: 480px) {
+  .quota-providers {
+    grid-auto-flow: row;
+    --quota-divider: none;
+  }
+}
+.quota-provider {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
+  align-content: start;
+  gap: 4px 14px;
+  container: provider / inline-size;
 }
-.quota-provider {
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
+.quota-provider + .quota-provider::before {
+  content: "";
+  display: var(--quota-divider, block);
+  position: absolute;
+  inset: 0 auto 0 -16px;
+  width: 1px;
+  background: var(--hairline);
 }
 .quota-provider-label {
-  white-space: nowrap;
+  flex: 0 0 62px;
+  color: var(--foreground);
+}
+.quota-window {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.quota-providers:where(:has(.quota-error)) .quota-provider-label {
+  flex-basis: 74px;
+}
+/* When a forecast needs a second line, align both windows across providers. */
+.quota-detail {
+  display: none;
+}
+@container provider (min-width: 405px) {
+  .quota-detail {
+    display: inline-flex;
+    gap: 6px;
+  }
+}
+@container provider (min-width: 340px) {
+  .quota-providers:has(.quota-forecast) .quota-window {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .quota-providers:has(.quota-forecast) .quota-detail {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    min-height: 1lh;
+    flex-wrap: wrap;
+  }
+}
+
+/* Reserve the same label row for every provider when a status needs it. */
+.quota-providers:has([data-stale]) .quota-provider-label {
+  flex-basis: 100%;
+}
+@container provider (max-width: 252px) {
+  .quota-providers .quota-provider-label {
+    flex-basis: 100%;
+  }
+}
+@container provider (max-width: 310px) {
+  .quota-window {
+    gap: 3px;
+  }
 }
 
 /* A provider with no reading: the live gauge's geometry with nothing in it. The usage
    bar is an empty track under a low-contrast diagonal hatch, the hairline is dashed. */
-.quota-ghost-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 8px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in oklab, var(--muted-foreground) 35%, transparent);
-  border-radius: 999px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.quota-ghost-mark::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
 .quota-ghost-bar {
   background:
     repeating-linear-gradient(
@@ -76,44 +130,5 @@
   }
   100% {
     transform: translateX(100%);
-  }
-}
-
-@container (max-width: 1100px) {
-  .quota-detail {
-    display: none;
-  }
-}
-/* Keep provider pairs inline until both groups no longer fit together. */
-@container (max-width: 680px) {
-  .quota-providers {
-    display: grid;
-    grid-template-columns: max-content max-content max-content;
-    gap: 8px 16px;
-  }
-  .quota-provider {
-    display: grid;
-    grid-template-columns: subgrid;
-    grid-column: 1 / -1;
-  }
-  .quota-provider-label {
-    max-width: 14ch;
-    white-space: normal;
-  }
-  .quota-error {
-    grid-column: 2 / -1;
-  }
-}
-@container (max-width: 400px) {
-  .quota-providers {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 12px;
-  }
-  .quota-provider-label {
-    grid-column: 1 / -1;
-    max-width: none;
-  }
-  .quota-error {
-    grid-column: 1 / -1;
   }
 }

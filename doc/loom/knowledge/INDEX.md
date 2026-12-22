@@ -81,7 +81,7 @@
 | [terminal-backends](architecture/terminal-backends.md) |  | 198 |
 | [test-jobs](architecture/test-jobs.md) | loom test host jobs | 25 |
 | [test-runner-adapters](architecture/test-runner-adapters.md) | Failed-test parsers, unproven mark | 31 |
-| [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 270 |
+| [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 268 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 263 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 344 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 147 |
@@ -130,7 +130,7 @@
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 238 |
 | [plan-web](conventions/plan-web.md) |  | 265 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
-| [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
+| [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 85 |
 
 ### mistakes
 

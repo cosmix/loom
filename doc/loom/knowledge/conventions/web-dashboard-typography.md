@@ -79,3 +79,7 @@ Wherever the stage modal or the TUI shows a model with a known reasoning effort,
 Visual or layout work on the web client is not committed on the strength of tests and harness screenshots. When the work is finished, start a dev server that mounts the real components with fixture state for every changed surface, give the operator its address and the list of what to look at, and commit only after they have looked. The repository has no mock-data mode: a fixture gallery is built per review (`web/scripts/` harnesses and `web/src/plan/api/fixtures` are the sources). Screenshots of fixture harnesses are evidence for the worker, never a substitute for the operator's look.
 
 The planner does not support phones. Reviews are desktop only; a phone width gets the rule that nothing overlaps and no design effort.
+
+## Subscription meter previews
+
+Compare the dashboard footer at multiple widths with two and three providers. Apply the same sample state to every width. QuotaMeters measures the space available beside the version and switches all providers together between equal columns and aligned rows. Missing windows and absent providers use striped tracks with a sheen and accessible labels. A reported zero keeps its normal track. Poll errors use a warning triangle by the provider name with the full message on hover or keyboard focus.

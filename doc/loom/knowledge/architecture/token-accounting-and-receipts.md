@@ -20,7 +20,7 @@ sources:
 - loom/src/verify/criteria/cache_contract.rs
 - loom/src/commands/hook/worker_brief.rs
 - loom/src/commands/hook/pre_compact.rs
-- loom/src/plan/schema/structural_checks/worker_table.rs
+- loom/src/plan/schema/validation/v2_units.rs
 - loom/src/orchestrator/signals/tests_size.rs
 - loom/src/orchestrator/signals/cache.rs
 - loom/src/orchestrator/signals/format/codex.rs
@@ -255,9 +255,7 @@ A Rust hook writer must resolve the state root through `WorkDir` the way `contex
 inside a worktree `.loom/work` is a symlink, and loom's safe writers open roots `O_NOFOLLOW`, so a
 writer that joins the raw env path silently writes nothing.
 
-`plan/schema/structural_checks/worker_table.rs` adds advisory warnings for an optional worker table
-in a stage description (a path claimed twice, a path outside the stage's `files`). Real plan tables
-are YAML-indented and have no Markdown divider row; the parser accepts that shape.
+Version 2 standard stages require structured units. `plan/schema/validation/v2_units.rs` checks unit brief paths, ownership within stage files and overlaps. A Markdown worker table cannot satisfy the unit requirement.
 
 ## Read Advisories and Reread Measurement
 

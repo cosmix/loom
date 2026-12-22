@@ -82,14 +82,14 @@ function Footer() {
 
   return (
     <footer className="z-10 border-t border-border bg-background/90 backdrop-blur-sm">
-      <div className="mx-auto grid w-full max-w-[1920px] grid-cols-1 items-center gap-x-6 gap-y-2 px-4 py-3 text-xs text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="mx-auto grid w-full max-w-[1920px] grid-cols-1 items-center gap-x-6 gap-y-1 px-4 py-2.5 text-xs text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto]">
         <QuotaMeters
           snapshot={snapshot.status.quota}
           quotaLeft={snapshot.status.tokens?.quota_left ?? []}
           nowSecs={nowSecs}
         />
         <span
-          className="col-start-1 justify-self-end self-end font-mono text-xs text-muted-foreground lg:col-start-2"
+          className="col-start-1 justify-self-end font-mono text-[11px] text-muted-foreground lg:col-start-2 lg:border-l lg:border-hairline lg:pl-5"
           title="loom version"
         >
           v{snapshot.version}
