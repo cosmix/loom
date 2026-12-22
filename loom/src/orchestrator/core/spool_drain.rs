@@ -29,6 +29,9 @@ use crate::telemetry::spool::{self as telemetry_spool, DrainOutcome as Telemetry
 
 use super::Orchestrator;
 
+#[path = "test_requests.rs"]
+mod test_requests;
+
 impl Orchestrator {
     /// Drain every stage's pending spools: memory entries into the canonical
     /// journal, telemetry into its event log, and queued control requests into

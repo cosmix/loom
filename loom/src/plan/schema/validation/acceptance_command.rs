@@ -15,7 +15,7 @@ const MAX_ACCEPTANCE_COMMAND_CHARS: usize = 4096;
 const TIMEOUT_SECS: RangeInclusive<u64> = 1..=3600;
 
 /// Reject a `timeout_secs` outside [`TIMEOUT_SECS`].
-pub(super) fn check_timeout_secs(timeout_secs: Option<u64>) -> Result<(), String> {
+pub(crate) fn check_timeout_secs(timeout_secs: Option<u64>) -> Result<(), String> {
     match timeout_secs {
         Some(secs) if !TIMEOUT_SECS.contains(&secs) => Err(format!(
             "timeout_secs {secs} is out of range ({}..={})",

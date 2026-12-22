@@ -26,6 +26,10 @@ const NOT_COVERED_FLAGS: &[&str] = &[
     "--markexpr",
 ];
 
+/// Where the lint resolves a package script: beside where it runs, which is
+/// the plan's project.
+const LINT_CWD: &str = ".";
+
 /// One test-runner invocation found in an acceptance command.
 struct Run {
     adapter: &'static dyn TestRunnerAdapter,
@@ -33,22 +37,19 @@ struct Run {
     full: bool,
 }
 
-/// The first test-runner invocation of `command`, or `None` when no adapter
-/// recognises one or it only compiles (`--no-run`). Package scoping (`-p`)
+/// The first test-runner invocation of `command` run in `cwd`, whose
+/// `package.json` resolves a package script (`npm test`), or `None` when no
+/// adapter recognises one or it only compiles (`--no-run`). Package scoping (`-p`)
 /// narrows a Rust run to less than the workspace even though the adapter
 /// counts it as full, so it is treated as filtered here.
-fn classify(command: &str) -> Option<Run> {
-    // `.` as cwd: package-script indirection (`npm test`) reads the
-    // `package.json` next to where the lint runs, which is the plan's project.
-    let (adapter, argv) = invocations(command, Path::new("."))
-        .into_iter()
-        .find_map(|argv| {
-            let adapter = registry::all()
-                .iter()
-                .copied()
-                .find(|a| a.recognizes(&argv))?;
-            Some((adapter, argv))
-        })?;
+fn classify(command: &str, cwd: &Path) -> Option<Run> {
+    let (adapter, argv) = invocations(command, cwd).into_iter().find_map(|argv| {
+        let adapter = registry::all()
+            .iter()
+            .copied()
+            .find(|a| a.recognizes(&argv))?;
+        Some((adapter, argv))
+    })?;
     if has_flag(&argv, "--no-run") {
         return None; // compiles (or lists) only; never executes a test
     }
@@ -85,11 +86,22 @@ fn without_skips(argv: &[String]) -> Vec<String> {
     kept
 }
 
+/// The runner whose whole suite `command` runs in `cwd`; `None` for a filtered
+/// run and for a command no adapter recognises.
+pub(crate) fn full_suite_runner(
+    command: &str,
+    cwd: &Path,
+) -> Option<&'static dyn TestRunnerAdapter> {
+    classify(command, cwd)
+        .filter(|run| run.full)
+        .map(|run| run.adapter)
+}
+
 /// True when `command` is an unfiltered run of a recognised test runner -
 /// the whole suite, not a package/target/name-filtered slice of it.
 #[cfg(test)]
 pub(super) fn is_full_suite_run(command: &str) -> bool {
-    classify(command).is_some_and(|run| run.full)
+    full_suite_runner(command, Path::new(LINT_CWD)).is_some()
 }
 
 /// The leading `VAR=value` words of `argv`, which change what the run does.
@@ -262,7 +274,7 @@ pub(super) fn warn_full_suite_outside_integration_verify(
     }
     for (idx, criterion) in stage.acceptance.iter().enumerate() {
         let command = criterion.command();
-        let Some(run) = classify(command).filter(|run| run.full) else {
+        let Some(run) = classify(command, Path::new(LINT_CWD)).filter(|run| run.full) else {
             continue;
         };
         let head = truncate_for_display(command, 80);
@@ -285,7 +297,7 @@ fn warn_subsumed_filtered_runs(stage: &StageDefinition, warnings: &mut Vec<Strin
     let runs: Vec<Option<Run>> = stage
         .acceptance
         .iter()
-        .map(|criterion| classify(criterion.command()))
+        .map(|criterion| classify(criterion.command(), Path::new(LINT_CWD)))
         .collect();
     for (idx, filtered) in runs.iter().enumerate() {
         let Some(filtered) = filtered else { continue };

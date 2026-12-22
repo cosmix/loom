@@ -26,6 +26,8 @@ fn assert_narrow_state_root_allows(allow: &[String], resolved_str: &str) {
 
 #[test]
 fn test_is_worktree_scaffold_path() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let test_req = format!(".loom-test/{id}.request.json");
     // Everything create_worktree plants, in the shapes git reports it.
     for scaffold in [
         ".loom",
@@ -42,13 +44,20 @@ fn test_is_worktree_scaffold_path() {
         ".loom/cache",
         ".loom/cache/",
         ".loom/cache/context-v1/catalog.json",
+        ".loom-test",
+        ".loom-test/",
+        test_req.as_str(),
     ] {
         assert!(
             is_worktree_scaffold_path(scaffold),
             "{scaffold} should be recognized as scaffolding"
         );
     }
+}
 
+#[test]
+fn agent_work_is_not_a_scaffold_path() {
+    let nested_log = "sub/.loom-test/0123456789abcdef0123456789abcdef.log";
     // Agent work must never be discounted as scaffolding. In particular,
     // the bare `.loom` entry is narrower than `.loom/` as a whole: a project
     // may legitimately track `.loom/config.toml`, so that specific path must
@@ -62,10 +71,42 @@ fn test_is_worktree_scaffold_path() {
         ".work/notes.md",
         "claude.md",
         ".loom/config.toml",
+        ".loom-test/notes.txt",
+        nested_log,
     ] {
         assert!(
             !is_worktree_scaffold_path(work),
             "{work} should NOT be treated as scaffolding"
+        );
+    }
+}
+
+#[test]
+fn every_name_the_wire_builds_is_a_request_name() {
+    use crate::host_verify::test_jobs::wire;
+
+    let id = "0123456789abcdef0123456789abcdef";
+    for name in [
+        wire::request_name(id),
+        wire::claimed_name(id),
+        wire::result_name(id),
+        wire::log_name(id),
+        wire::pending_name(id),
+        format!(".{id}.tmp"),
+    ] {
+        assert!(is_test_request_name(&name), "{name} should be accepted");
+    }
+    for rejected in [
+        "notes.txt",
+        ".tmp",
+        "..tmp",
+        "0123456789ABCDEF0123456789ABCDEF.request.json",
+        "short.request.json",
+        "sub/.x.tmp",
+    ] {
+        assert!(
+            !is_test_request_name(rejected),
+            "{rejected} should be rejected"
         );
     }
 }

@@ -8,7 +8,7 @@ use crate::fs::session_files::save_session;
 use crate::fs::stage_store::create_stage;
 use crate::host_verify::submit::quiet::AUTORUN_REQUEST_PREFIX;
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
-use crate::host_verify::JobKind;
+use crate::host_verify::{new_job_id, test_jobs, JobKind, JobRecord, JobState};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
 use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
@@ -268,6 +268,37 @@ fn a_check_the_daemon_started_by_itself_does_not_let_the_session_stop() {
 
         assert_eq!(fixture.block().is_some(), blocked, "{request_id}");
     }
+}
+
+/// The end of a test job wakes nobody: the worker or the background command
+/// that waits for it does, and the hook counts those by themselves.
+#[test]
+fn a_live_test_job_does_not_let_the_session_stop() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    let record = JobRecord {
+        id: new_job_id(),
+        submission_order: 0,
+        stage_id: STAGE_ID.to_owned(),
+        session_id: String::new(),
+        kind: JobKind::Test,
+        head: String::new(),
+        tree_digest: String::new(),
+        cache: crate::verify::criteria::CachePolicy::default(),
+        criteria: None,
+        contracts: false,
+        at_base: false,
+        state: JobState::Running,
+        requests: Vec::new(),
+        queued_at: timestamp(),
+        started_at: Some(timestamp()),
+        finished_at: None,
+        pid: None,
+        detail: None,
+    };
+    test_jobs::save_record(fixture.work.path(), &record).unwrap();
+    assert!(test_jobs::live(fixture.work.path(), STAGE_ID).unwrap());
+
+    assert!(fixture.block().is_some());
 }
 
 /// Only stage, knowledge and contract writer sessions can receive a block.

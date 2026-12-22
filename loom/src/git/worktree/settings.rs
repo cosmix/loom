@@ -18,12 +18,51 @@ const SPOOL_RELPATHS: [&str; 3] = [
     REQUEST_SPOOL_RELPATH,
 ];
 
+/// Worktree-local directory holding `loom test` requests, claims, results and logs.
+pub const TEST_REQUEST_DIR: &str = ".loom-test";
+
+const TEST_REQUEST_SUFFIXES: [&str; 5] = [
+    ".request.json",
+    ".claimed.json",
+    ".result.json",
+    ".log",
+    ".pending",
+];
+
+/// Whether `name` is a filename loom creates inside `.loom-test/`:
+/// 32 lowercase hex characters plus one of the five wire suffixes, or a
+/// temporary name starting with `.` and ending with `.tmp`.
+pub fn is_test_request_name(name: &str) -> bool {
+    if let Some(inner) = name
+        .strip_prefix('.')
+        .and_then(|rest| rest.strip_suffix(".tmp"))
+    {
+        return !inner.is_empty() && !inner.contains('/');
+    }
+    TEST_REQUEST_SUFFIXES.iter().any(|suffix| {
+        name.strip_suffix(suffix)
+            .is_some_and(|prefix| crate::validation::lower_hex(prefix, &[32]))
+    })
+}
+
+/// Whether `worktree` tracks any path under `.loom-test/`.
+pub(crate) fn tracks_test_request_dir(repo_root: &Path, worktree: &Path) -> Result<bool> {
+    let listed = super::WorktreeGit::pinned(repo_root, worktree)?.run_checked(&[
+        "ls-files",
+        "-z",
+        "--",
+        TEST_REQUEST_DIR,
+    ])?;
+    Ok(!listed.is_empty())
+}
+
 /// Whether a repo-relative path is worktree scaffolding loom itself creates.
 ///
 /// Includes the state-root symlink, generated Claude settings and instruction
-/// symlinks, runtime spools and cache. A bare `.loom` status entry is included
-/// when Git collapses an entirely untracked directory; tracked project files
-/// such as `.loom/config.toml` are not. Keep this in sync with worktree setup.
+/// symlinks, runtime spools, cache and `.loom-test/` request files. A bare
+/// `.loom` or `.loom-test` status entry is included when Git collapses an
+/// entirely untracked directory; tracked project files such as
+/// `.loom/config.toml` are not. Keep this in sync with worktree setup.
 pub fn is_worktree_scaffold_path(path: &str) -> bool {
     let path = path.trim_end_matches('/');
     path == "CLAUDE.md"
@@ -35,6 +74,11 @@ pub fn is_worktree_scaffold_path(path: &str) -> bool {
         || SPOOL_RELPATHS.contains(&path)
         || path == ".loom/cache"
         || path.starts_with(".loom/cache/")
+        || path == TEST_REQUEST_DIR
+        || path
+            .strip_prefix(TEST_REQUEST_DIR)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(is_test_request_name)
 }
 
 /// Creates or restores the state-root symlink in a worktree.
@@ -277,10 +321,16 @@ fn add_to_gitignore_exclude(git_dir: &Path, pattern: &str) -> Result<()> {
 /// repo's own `.gitignore`. Spool paths come from `SPOOL_RELPATHS`.
 const WORKTREE_EXCLUDE_PATTERNS: &[&str] = &[".claude/settings.local.json", ".loom/cache/"];
 
-/// Write [`WORKTREE_EXCLUDE_PATTERNS`] and [`SPOOL_RELPATHS`] into `git_dir`'s `info/exclude`.
+/// Write [`WORKTREE_EXCLUDE_PATTERNS`], [`SPOOL_RELPATHS`], and `.loom-test/`
+/// patterns into `git_dir`'s `info/exclude`.
 fn add_worktree_exclude_patterns(git_dir: &Path) -> Result<()> {
     for pattern in WORKTREE_EXCLUDE_PATTERNS.iter().chain(&SPOOL_RELPATHS) {
         add_to_gitignore_exclude(git_dir, pattern)?;
+    }
+    add_to_gitignore_exclude(git_dir, &format!("/{TEST_REQUEST_DIR}/.*.tmp"))?;
+    let hex32 = "[0-9a-f]".repeat(32);
+    for suffix in TEST_REQUEST_SUFFIXES {
+        add_to_gitignore_exclude(git_dir, &format!("/{TEST_REQUEST_DIR}/{hex32}{suffix}"))?;
     }
     Ok(())
 }

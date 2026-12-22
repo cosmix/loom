@@ -33,3 +33,4 @@ pub use validation::{
     check_knowledge_recommendations, check_sandbox_recommendations, validate,
     validate_structural_preflight,
 };
+pub(crate) use validation_suite::full_suite_runner;

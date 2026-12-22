@@ -15,7 +15,7 @@ use crate::host_verify::submit::quiet::{load_autorun_marker, AUTORUN_REQUEST_PRE
 use crate::host_verify::submit::recorded::{note_gate_inputs, remember_run};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::tests_complete_support::{Fixture, SESSION, STAGE};
-use crate::host_verify::{JobKind, JobResult, JobState};
+use crate::host_verify::{new_job_id, test_jobs, JobKind, JobRecord, JobResult, JobState};
 use crate::models::stage::StageType;
 use crate::plan::schema::ContractSpec;
 use crate::subagent_lifecycle::{
@@ -425,4 +425,56 @@ fn a_stage_of_another_session_gets_nothing() {
         .unwrap(),
         AutorunOutcome::Idle
     );
+}
+
+fn save_test_job(fx: &Fixture, id: &str, state: JobState) {
+    let record = JobRecord {
+        id: id.to_string(),
+        submission_order: 0,
+        stage_id: STAGE.to_string(),
+        session_id: String::new(),
+        kind: JobKind::Test,
+        head: String::new(),
+        tree_digest: String::new(),
+        cache: CachePolicy::default(),
+        criteria: None,
+        contracts: false,
+        at_base: false,
+        state,
+        requests: Vec::new(),
+        queued_at: t0(),
+        started_at: None,
+        finished_at: None,
+        pid: None,
+        detail: None,
+    };
+    test_jobs::save_record(&fx.work_dir, &record).unwrap();
+}
+
+#[test]
+#[serial]
+fn a_live_test_job_defers_the_automatic_check() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let base = t0();
+    return_engineer(
+        &fx,
+        "e1",
+        "2026-09-14T09:59:00Z",
+        base - Duration::seconds(10),
+    );
+    fs::write(fx.worktree.join("change.txt"), "changed\n").unwrap();
+    let job = new_job_id();
+    save_test_job(&fx, &job, JobState::Queued);
+    assert_eq!(settle_and_run(&fx, base), AutorunOutcome::Idle);
+    save_test_job(&fx, &job, JobState::Running);
+    let while_running = run_at(&fx, base + Duration::seconds(95));
+    assert_eq!(while_running, AutorunOutcome::Idle);
+    assert!(store::load_current(&fx.work_dir, STAGE).unwrap().is_none());
+    assert!(load_autorun_marker(&fx.work_dir, STAGE).unwrap().is_none());
+
+    save_test_job(&fx, &job, JobState::Passed);
+    assert!(matches!(
+        run_at(&fx, base + Duration::seconds(100)),
+        AutorunOutcome::Submitted(_)
+    ));
 }
