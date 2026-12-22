@@ -20,6 +20,7 @@ write one under the worktree scratch directory and pass its absolute path.
 **Large fan-out (>~6 workers)** — use a `units:` block with one unit per coordinator (coordinators × workers) instead of a flat wave, so the main agent absorbs a few compact summaries instead of a dozen raw results (the `loom-orchestration` skill, `## Rule 6 — Subagents`):
 
 ```yaml
+implementers: [claude, codex]   # a codex or agy lane needs its provider here
 units:
   - id: w1-schemas
     owns: [src/api/schemas/*.py]

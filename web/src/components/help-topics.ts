@@ -189,7 +189,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
     ],
     tips: [
-      "Purple card: a contract writer is writing failing tests before implementation.",
+      "Purple card: a contract writer is writing failing tests beside the implementers.",
       "Needs handoff: the session filled its context. A fresh one resumes the stage.",
     ],
   },

@@ -1,4 +1,5 @@
 import { busySchema } from "@/api/busy-schema";
+import { quotaSnapshotSchema } from "@/api/quota-schema";
 import { gateStatsSchema } from "@/api/schema-gates";
 import {
   codexJobSchema,
@@ -11,6 +12,7 @@ import { z } from "@/api/zod";
 
 export { busySchema, type Busy } from "@/api/busy-schema";
 export * from "@/api/token-schema";
+export * from "@/api/quota-schema";
 
 export const STAGE_STATUSES = [
   "waiting-for-deps",
@@ -223,23 +225,6 @@ export const progressSummarySchema = z.object({
   pending: z.number().int(),
   blocked: z.number().int(),
 });
-export const windowKindSchema = z.enum(["five-hour", "seven-day"]);
-export const quotaWindowSchema = z.object({
-  kind: windowKindSchema,
-  used_percent: z.number(),
-  resets_at: z.number().int().nullable(),
-});
-export const providerQuotaSchema = z.object({
-  observed_at: z.number().int(),
-  windows: z.array(quotaWindowSchema),
-  plan: z.string().nullable(),
-  error: z.string().nullable(),
-});
-export const quotaSnapshotSchema = z.object({
-  claude: providerQuotaSchema.nullable(),
-  codex: providerQuotaSchema.nullable(),
-  agy: providerQuotaSchema.nullable().optional(),
-});
 export const stageEventSchema = z.object({
   at: z.string(),
   stage_id: z.string(),
@@ -396,7 +381,3 @@ export type OutgoingSessionExitReason = SessionExitReason;
 export type CompletionBlockerState = z.infer<typeof completionBlockerStateSchema>;
 export type CompletionBlocker = z.infer<typeof completionBlockerSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
-export type WindowKind = z.infer<typeof windowKindSchema>;
-export type QuotaWindow = z.infer<typeof quotaWindowSchema>;
-export type ProviderQuota = z.infer<typeof providerQuotaSchema>;
-export type QuotaSnapshot = z.infer<typeof quotaSnapshotSchema>;

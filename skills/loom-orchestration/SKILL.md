@@ -26,8 +26,7 @@ triggers:
 
 # Loom Orchestration
 
-Rules for spawning subagents or running a loom stage as its main agent, beyond what CLAUDE.md and
-the stage signal carry, filed by CLAUDE.md rule number.
+Rules for spawning subagents or running a stage as main agent, beyond CLAUDE.md and the signal.
 
 ## Session start
 
@@ -50,7 +49,7 @@ The commit is legitimate only once all three hold: (1) every subagent, coordinat
 Workflow returned and was absorbed (an abandoned one counts only if you recorded
 why); (2) the gate passed on the complete tree (in a standard stage the daemon runs it when your last worker returns, and `loom check <stage-id>` reads it); (3) the mini
 adversarial code review returned, every finding and failed criterion is fixed, the re-review is clean. `loom stage complete` verifies every criterion itself from the recorded results: a check that passed is held, a check that failed or has no result runs again, and the completion checks run on the committed tree. `loom check <stage-id> --static` runs after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until every changed file is covered by a recorded review round at its current content, one unscoped round is recorded and no finding is open. Loom bounds the loops: the eighth counted failed completion run (a failed `loom check` run counts only when its failure repeats the previous failed run's) and the fourth counted review round over one file that leaves a finding open park the stage for an operator (an unscoped round counts for every file, a scoped round for the files it lists); `loom stage review status <stage-id>` prints the review budget and the files due, and a `Run limit:` notice names the count on the seventh and eighth. A handoff never
-justifies committing unverified work; record uncommitted files in it.
+justifies committing unverified work; list uncommitted files in it.
 
 The gate runs itself. When your last worker returns, the daemon starts the stage's gate. After a fix, only the checks that failed run again (failed tests by name where the runner names them), and a check that passed is not run again in this stage attempt. `loom check <stage-id>` returns the gate's current result and runs nothing on an unchanged tree; `loom check <stage-id> --rerun` runs every check. A failed report prints the failing output and the recorded causes that match it: read both before you brief a fix. Never run a check while a worker is out.
 
@@ -67,7 +66,7 @@ description"`, and wait for it with `loom request status <id> --wait 90`; never 
 | **Agent teams** | Wide, exploratory work needing inter-agent messaging or dynamic task discovery; NOT for concrete assignments with clear file ownership | ~7x whole-job | Team lead, who alone runs `loom stage complete` and `loom memory` | Rule 5 |
 
 Team lead: TeamCreate → TaskCreate → spawn → monitor (TaskList) → shut down ALL teammates → gate
-(Rule 4) → complete; delegate, keep context <40%. The ≤~6 threshold counts grouped subagents.
+(Rule 4) → complete; delegate, keep context <40%.
 
 Two subagents never write one file; serialize in one subagent or split stages. Every prompt carries a file-ownership table:
 
@@ -76,17 +75,16 @@ Two subagents never write one file; serialize in one subagent or split stages. E
 | Subagent 1 — [role] | `path/to/files` | `shared/config` | `patterns.md#<heading>` |
 | Subagent 2 — [role] | `other/files` | `shared/config` | `patterns.md#<heading>` |
 
-**Declared skills.** A stage may list `skills: [<skill-name>, ...]` (full names such as
-`loom-rust`). Pass declared skills and their signal-named invocation to applicable Claude briefs.
-For Codex and agy, quote applicable rules in briefs; they do not open skills.
+**Declared skills.** A stage may list `skills:` (full names such as `loom-rust`). Pass declared skills and their signal-named invocation to applicable Claude briefs.
+Quote applicable rules in Codex and agy briefs; they do not open skills.
 
-**Sibling-read ledger.** Each agent writes its reads ledger to
-`$LOOM_WORK_DIR/hooks/reads/<LOOM_SESSION_ID>/<agent-id>.tsv` (outside a stage, a per-session
-directory under `${TMPDIR:-/tmp}/loom-reads/`). When a subagent reads whole a file of over 200
+**Sibling-read ledger.** Reads ledgers are
+`$LOOM_WORK_DIR/hooks/reads/<LOOM_SESSION_ID>/<agent-id>.tsv` (outside a stage, per session
+under `${TMPDIR:-/tmp}/loom-reads/`). When a subagent reads whole a file of over 200
 lines that a sibling already requested whole and unchanged, the read guard appends
 `<absolute path>\t<lines>\t<agent count>\t<UTC timestamp>` to that directory's `_shared.tsv`
-(the latest row per path is current). Before the next briefs, read it: a file
-several subagents each read whole belongs in the brief as quoted `file:line` ranges.
+(latest row per path wins). Read it before the next briefs: quote such a file
+in the brief as `file:line` ranges.
 
 **Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns and Codex or agy units, spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
 
@@ -106,7 +104,7 @@ Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On
 main agent alone runs `loom subagents start --provider codex|agy` as shown in the signal. Each worker has a
 1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` or `--after agy:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Native tiers: Rule 7 point 3.
 
-Staff a stage from the units section of its signal: one worker per unit, on its lane (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` if the brief asks for a lead; codex and agy units via `loom subagents start` with unit id and brief). Units with an empty `after` start together in ONE message; a unit with `after` starts once those returned. A held unit is not started: read its failures, run `loom stage units amend <stage-id> <unit-id>` with the corrected `--owns`, `--creates` or `--changes`, and start it once the answer releases it. A worker proves its unit with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries the preamble, assignment, files owned/read-only, acceptance, task detail.
+Staff a stage from the units section of its signal: one worker per unit, on its lane (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` if the brief asks for a lead; codex and agy units via `loom subagents start` with unit id and brief). Units with an empty `after` start together in ONE message; a unit with `after` starts once those returned. A held unit is not started: read its failures, run `loom stage units amend <stage> <unit> [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]...` with only the failed claim's flags (each replaces that whole list; repeat kept entries), and start it once released. A worker proves its unit with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries preamble, assignment, files, acceptance, task detail.
 
 COORDINATOR PREAMBLE — start every coordinator prompt with it:
 
@@ -248,9 +246,8 @@ named. Never paste code the worker can open. Plan authors: rubric in `/loom-plan
 
 The signal names contracts, review gate and carried findings; this is the flow.
 
-**Contracts** (standard stages with `contracts`). The contract writer is a companion session beside you, never a subagent: never write a contract or harness path (a commit changing one is refused; once frozen, commit them unchanged). Until its freeze `loom check` names it and starts nothing and completion is refused: keep working, never pass `--force`. Name frozen files read-only in every brief. `loom stage contracts show|restore <stage-id>` prints or restores them.
-Contracts run in loom's confinement (no network, writes only in the worktree and TMPDIR, no nested
-sandbox): run `loom check <stage-id> --contracts` once your units compile; a plain `loom check
+**Contracts** (standard stages with `contracts`). The contract writer is a companion session beside you, never a subagent: never write a contract or harness path (a commit changing one is refused; once frozen, commit them unchanged). Until its freeze `loom check` names it and starts nothing and completion is refused: keep working, never pass `--force`. The write-deny skips Codex and agy units, and nothing catches their pre-freeze edit (the freeze binds the bytes it finds): native briefs name contract and harness paths off limits from the start. `loom stage contracts show|restore <stage-id>` prints or restores them.
+Contracts run confined (no network, writes only in the worktree and TMPDIR, no nested sandbox): run `loom check <stage-id> --contracts` once your units compile; a plain `loom check
 <stage-id>` runs them after the goal-backward checks. A wrong contract is disputed; a frozen file
 changes only by replacement: copy it to `$LOOM_SCRATCH_DIR`, edit the copy, format-check it,
 trial it with `loom check <stage-id> --contracts --replacement <frozen-file>=<path>`, then file

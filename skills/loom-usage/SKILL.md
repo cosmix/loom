@@ -117,12 +117,12 @@ loom init doc/plans/PLAN-my-feature.md
 | Error | Cause | Fix |
 | --- | --- | --- |
 | "must define acceptance criteria or ... artifact, wiring check, or wiring_test" | Standard/IV stage has no `acceptance` AND no goal-backward check | Add non-empty `acceptance` OR one of `artifacts`/`wiring`/`wiring_tests`/`dead_code_check` |
-| "cycle detected" | Circular dependencies between stages | Remove the cycle in the dependency graph |
-| "invalid stage_type" | PascalCase like "Standard" | Use lowercase: `standard`, `knowledge`, `integration-verify`, `knowledge-distill` |
-| "working_dir required" | Stage missing working_dir field | Add `working_dir: "."` or appropriate subdirectory |
+| `Circular dependency detected` | Circular dependencies between stages | Remove the cycle in the dependency graph |
+| "unknown variant" | PascalCase like "Standard" | Use lowercase: `standard`, `knowledge`, `integration-verify`, `knowledge-distill` |
+| "missing field `working_dir`" | Stage missing working_dir field | Add `working_dir: "."` or appropriate subdirectory |
 | "path traversal" | `../` in any path field | Use paths relative to working_dir, no `../` |
 | "triple backticks in YAML" | Code fences inside description | Use plain indented text instead of fences |
-| "bypass-permissions is not allowed" | `permission_mode: bypass-permissions` | Use `auto` (default), `accept-edits`, `plan`, or `default`. Note: `loom plan verify` misses this; only `loom init` catches it |
+| `permission_mode=bypass-permissions is not permitted` | `sandbox.permission_mode: bypass-permissions` | Use `auto` (default), `accept-edits`, `plan`, or `default` |
 
 > ⚠️ **`truths` was removed as a standalone field.** Behavioral checks now go in `acceptance` (Simple string / Extended object); the goal-backward layers are `artifacts`, `wiring`, `wiring_tests`, `dead_code_check`. Plan parsing rejects `truths` and every other unknown field, so migrate retired fields before initialization or verification.
 
@@ -677,7 +677,7 @@ loom run                                 # Git branches preserve prior work
 - **Eight counted failed runs park a stage.** Every failed completion counts; a failed `loom check` counts only when it repeats the previous failure. The stage then moves to `NeedsHumanReview`. (`fix_attempts`, 3 by default, counts merge-resolution attempts.) Don't loop `loom stage retry` blindly — read the block reason and fix root cause, or `loom stage dispute-criteria` if the criteria themselves are wrong.
 - **All four stage types default to `permission_mode: auto`** (resolves stage > plan > stage-type default). Loom stages run unattended, so the agent auto-accepts actions its heuristics deem safe; the sandbox deny/allow rules are the real boundary. Override to `accept-edits`/`plan` at plan or stage level to tighten.
 - **`loom plan [--port <PORT>] [--host <HOST>] [--no-open]`** starts the planning app for the current repository and prints its token-bearing URL. It opens a browser when available; `--no-open` skips that. A second server for the project exits with the existing URL. Missing session prerequisites leave the app read-only. Ctrl-C waits for sessions to finish; a second Ctrl-C exits immediately.
-- **`loom plan verify` checks STRUCTURE only** — valid YAML/DAG/bookends. It does NOT run acceptance, prove claims, or (currently) catch `bypass-permissions`. A plan can pass `plan verify` yet fail `loom init` or produce a non-working feature.
+- **`loom plan verify` checks STRUCTURE only** — valid YAML/DAG/bookends. It does NOT run acceptance or show that the feature works. A plan can pass `plan verify` and still produce a non-working feature.
 - **`loom check` runs acceptance and every goal-backward layer** (`artifacts`, `wiring`, `wiring_tests`, `dead_code_check`) without changing stage state. `loom stage complete` runs acceptance before transitioning the stage. In a stage session both relay to a daemon host job and print `Host job: <state>` first: `requested` and `pending` (exit 0) are not results, so run the same command again; `stopped` exits 4, also run again; `failed`, `rejected` and `refused` exit 1. A merge resolver's `loom check` relays the same way, because criteria run inside its sandbox can fail for sandbox reasons alone; a passing check never lands the merge, since `--resolved` reruns the gates. `loom stage complete` verifies every criterion itself from the recorded results: a check that passed is held, a check that failed or has no result runs again, and the completion checks run on the committed tree. In a stage session the daemon starts the gate when the last worker returns, `loom check` on an unchanged tree returns that result and runs nothing (`--rerun` forces every check), and it refuses any check while a worker is out (exit 3).
 
 Planning sessions run `loom plan check` after editing planning documents. Exit 1 reports convention problems to fix; exit 2 means no repository or the doc/ tree could not be loaded.
