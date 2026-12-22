@@ -42,7 +42,7 @@ struct LeaseRecord {
 
 /// Holds LOCK_EX on `<scratch_dir>/verdict-wait.lock` until dropped.
 pub(crate) struct VerdictWaitLease {
-    _file: File,
+    file: File,
 }
 
 impl VerdictWaitLease {
@@ -83,9 +83,21 @@ impl VerdictWaitLease {
         let fd = OwnedFd::from(file);
         flock_within(&fd, ACQUIRE_WAIT)
             .context("another `loom stage verdict --wait` of this session holds the lease")?;
-        let mut file = File::from(fd);
-        write_record(&mut file, stage_id, session_id)?;
-        Ok(VerdictWaitLease { _file: file })
+        let mut lease = VerdictWaitLease {
+            file: File::from(fd),
+        };
+        write_record(&mut lease.file, stage_id, session_id)?;
+        Ok(lease)
+    }
+}
+
+impl Drop for VerdictWaitLease {
+    /// Unlocks the open file description itself: a child spawned on another
+    /// thread holds a copy of the descriptor until its exec, so closing ours
+    /// alone would leave the lease held until then.
+    fn drop(&mut self) {
+        // SAFETY: `file` owns a valid descriptor until it closes after this returns.
+        unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
     }
 }
 
