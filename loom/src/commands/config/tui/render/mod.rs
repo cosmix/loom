@@ -4,7 +4,7 @@
 //! cannot accidentally alter staged values or their save behavior.
 //!
 //! Nothing here ever hides a fact to fit: the inspector changes FORM at a
-//! narrow width rather than disappearing, and a short frame spends its borders
+//! narrow width, or a height its figure does not fit, rather than disappearing, and a short frame spends its borders
 //! before it spends its content. Columns are the only thing that go, and only
 //! the two that repeat what the inspector already says.
 //!
@@ -20,6 +20,8 @@ mod chrome;
 mod header;
 /// The selected key's detail, as a panel or as a strip.
 mod inspector;
+#[cfg(test)]
+pub(super) use inspector::strip_height;
 /// The key table.
 mod table;
 
@@ -42,9 +44,6 @@ const ROOMY: u16 = 30;
 const WIDE: u16 = 112;
 /// The inspector's width when it sits beside the table.
 const INSPECTOR_WIDTH: u16 = 40;
-/// The inspector's height when it sits under it: two borders around the two
-/// condensed content lines.
-const INSPECTOR_HEIGHT: u16 = 4;
 
 /// Draw the logo band, the scope selector, the key table, the inspector, and
 /// the chrome.
@@ -70,11 +69,12 @@ pub(super) fn draw(frame: &mut Frame, state: &ConfigState) {
     chrome::render_footer(frame, areas[4]);
 }
 
-/// Put the inspector beside the table when the width allows, under it when it
-/// does not. It is never dropped: the help text and the third tier live
-/// nowhere else on the screen.
+/// Put the inspector beside the table on wide frames. On narrow frames, and
+/// where the panel would clip a waiting figure, reserve a strip under the table
+/// sized for the selected key.
 fn render_body(frame: &mut Frame, area: Rect, state: &ConfigState) {
-    if area.width >= WIDE {
+    let row = state.selected_row();
+    if area.width >= WIDE && inspector::panel_holds(row, INSPECTOR_WIDTH, area.height) {
         let columns = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Min(0), Constraint::Length(INSPECTOR_WIDTH)])
@@ -85,7 +85,10 @@ fn render_body(frame: &mut Frame, area: Rect, state: &ConfigState) {
     }
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(0), Constraint::Length(INSPECTOR_HEIGHT)])
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(inspector::strip_height(row, area.width)),
+        ])
         .split(area);
     table::render(frame, rows[0], state);
     inspector::render_strip(frame, rows[1], state);

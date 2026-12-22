@@ -107,6 +107,8 @@ impl Source {
 pub(crate) struct ConfigRow {
     /// The registry specification that determines this row's name and type.
     spec: &'static KeySpec,
+    /// Waiting figure captured when the editor opens.
+    figure: Option<String>,
     /// The user tier as `~/.loom/config.toml` currently resolves it.
     user: ScopeValue,
     /// The project tier, or why there is none.
@@ -129,11 +131,21 @@ impl ConfigRow {
         let (user, project, in_force) = tiers(spec, config, workspace)?;
         Ok(Self {
             spec,
+            figure: None,
             user,
             project,
             in_force,
             pending: [None, None],
         })
+    }
+
+    pub(crate) fn with_figure(mut self, figure: Option<String>) -> Self {
+        self.figure = figure;
+        self
+    }
+
+    pub(crate) fn figure(&self) -> Option<&str> {
+        self.figure.as_deref()
     }
 
     /// Re-read both tiers after a write, leaving staged edits alone: an edit

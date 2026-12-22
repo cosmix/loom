@@ -115,11 +115,13 @@ function SettingsCardHeader({
   headingId,
   row,
   help,
+  figure,
   note,
 }: {
   headingId: string;
   row: SettingsRow;
   help: string | null | undefined;
+  figure: string | undefined;
   note: string | undefined;
 }): ReactElement {
   return (
@@ -129,6 +131,7 @@ function SettingsCardHeader({
           {rowLabel(row)}
         </span>
         {help && <span className="settings-help">{help}</span>}
+        {figure && <p className="settings-figure settings-help m-0 tabular-nums">{figure}</p>}
         {note && <p className="settings-note m-0 text-[11px] text-(--tone-warning)">{note}</p>}
       </div>
       {row.kind === "pair" && (
@@ -169,12 +172,13 @@ function SettingsCard({
   const headingId = `${id}-${rowKey(row)}-h`;
   const entries = rowEntries(row);
   const help = row.kind === "pair" ? row.caption : row.entry.help;
+  const figure = row.kind === "pair" ? undefined : row.entry.figure;
   const note = row.kind === "pair" ? undefined : row.entry.note;
   const projectFits = section.projectAllowed && data.project.available;
 
   return (
     <article className="settings-card" aria-labelledby={headingId}>
-      <SettingsCardHeader headingId={headingId} row={row} help={help} note={note} />
+      <SettingsCardHeader headingId={headingId} row={row} help={help} figure={figure} note={note} />
       {row.kind === "pair" && (
         <div className="settings-card-subh">
           <span className="sr-only">tier</span>

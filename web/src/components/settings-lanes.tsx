@@ -238,6 +238,9 @@ function SingleRowTr({
       <td className="settings-key">
         <span className="settings-key-name">{fieldOf(entry.name)}</span>
         {entry.help && <span className="settings-help">{entry.help}</span>}
+        {entry.figure && (
+          <p className="settings-figure settings-help m-0 tabular-nums">{entry.figure}</p>
+        )}
         {entry.note && (
           <p className="settings-note m-0 text-[11px] text-(--tone-warning)">{entry.note}</p>
         )}

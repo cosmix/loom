@@ -128,6 +128,20 @@ describe("sectionRows", () => {
     expect(sections.find((s) => s.section === "models")?.title).toBe("stage sessions");
     expect(sections.find((s) => s.section === "context")?.title).toBe("context");
   });
+
+  it("gives ceilings its title, caption, projectAllowed and check_commands single row", () => {
+    const ceilings = sections.find((s) => s.section === "ceilings");
+    expect(ceilings?.title).toBe("run ceilings");
+    expect(ceilings?.caption).toBe(
+      "limits on what runs at once, and how long jobs waited for a slot",
+    );
+    expect(ceilings?.projectAllowed).toBe(true);
+    expect(ceilings?.rows).toHaveLength(1);
+    expect(ceilings?.rows[0]?.kind).toBe("single");
+    expect(ceilings?.rows[0] && rowEntries(ceilings.rows[0]).map((e) => e.name)).toEqual([
+      "ceilings.check_commands",
+    ]);
+  });
 });
 
 describe("laneState / effectiveLane", () => {

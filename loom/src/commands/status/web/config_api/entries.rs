@@ -9,6 +9,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::fs::docs_root::{docs_root_preference, resolve_docs_root};
+use crate::plan_stats::waits;
 use crate::user_config::keys::{KeySpec, KEYS};
 use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::{self, Workspace};
@@ -50,6 +51,7 @@ pub(super) fn entry(
         value,
         set: origin == Origin::Set,
     };
+    let figure = waits::figure_for(spec.name, workspace);
     let workspace = workspace.filter(|_| project_scoped(spec));
     let project = match workspace {
         Some(workspace) => Some(ScopeValue {
@@ -72,6 +74,7 @@ pub(super) fn entry(
         user: user_scope,
         project,
         note: user_problem(spec, loaded).or_else(|| note(spec, base)),
+        figure,
     })
 }
 

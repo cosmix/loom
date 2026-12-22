@@ -12,6 +12,9 @@ mod state;
 /// The palette and style constructors both tiers are drawn with.
 mod theme;
 
+#[cfg(test)]
+mod figure_contract_tests;
+
 /// Headless coverage for navigation, validation, and the real config write seam.
 #[cfg(test)]
 mod tests;
