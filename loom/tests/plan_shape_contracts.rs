@@ -199,7 +199,7 @@ fn shape_counts_standard_stages_through_bookends() {
     assert_eq!(shape.depth, 3);
     assert_eq!(shape.level_widths, vec![1, 2, 2]);
     assert_eq!(shape.run_parallel, 2);
-    assert_eq!(shape.default_parallel, 4);
+    assert_eq!(shape.default_parallel, 6);
 }
 
 #[test]

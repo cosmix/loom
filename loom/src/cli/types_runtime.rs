@@ -67,7 +67,7 @@ pub struct RunArgs {
     #[arg(short, long)]
     pub manual: bool,
 
-    /// Maximum number of parallel sessions (default: 4)
+    /// Maximum concurrent stage sessions (overrides ceilings.max_parallel, default 6)
     #[arg(short = 'p', long, value_parser = positive_usize)]
     pub max_parallel: Option<usize>,
 

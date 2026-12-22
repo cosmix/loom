@@ -32,7 +32,7 @@ fn test_execution_graph_with_parallel_stages() {
 
 #[test]
 fn test_max_parallel_sessions_default() {
-    assert_eq!(OrchestratorConfig::default().max_parallel_sessions, 4);
+    assert_eq!(OrchestratorConfig::default().max_parallel_sessions, 6);
 }
 
 /// Integration test: Verify orchestrator respects max_parallel_sessions at runtime

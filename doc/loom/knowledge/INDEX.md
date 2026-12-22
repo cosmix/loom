@@ -47,7 +47,7 @@
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
 | [merge-flow](architecture/merge-flow.md) |  | 165 |
-| [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 182 |
+| [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 186 |
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 313 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, upload staging | 24 |
@@ -237,7 +237,7 @@
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
 | [tests-that-cannot-fail](mistakes/tests-that-cannot-fail.md) |  | 392 |
 | [tmux-backend](mistakes/tmux-backend.md) | tmux | 176 |
-| [typed-config-values-process](mistakes/typed-config-values-process.md) | Dev | 96 |
+| [typed-config-values-process](mistakes/typed-config-values-process.md) | Dev | 106 |
 | [untrusted-value-boundaries](mistakes/untrusted-value-boundaries.md) | Trust | 252 |
 | [verification-core-delivery](mistakes/verification-core-delivery.md) | Slots, holds, test jobs | 74 |
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |

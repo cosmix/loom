@@ -159,14 +159,33 @@ fn the_key_is_registered_last_with_minimum_one() {
 fn to_toml_string_renders_ceilings() {
     let default_toml = UserConfig::default().to_toml_string();
     assert!(
-        default_toml.starts_with("[ceilings]\ncheck_commands = 4\n\n[context]\n"),
+        default_toml.starts_with("[ceilings]\ncheck_commands = 4\nmax_parallel = 6\n\n[context]\n"),
         "{default_toml}"
     );
 
     let configured = parse_document("[ceilings]\ncheck_commands = 8\n").unwrap();
     let configured_toml = configured.to_toml_string();
     assert!(
-        configured_toml.starts_with("[ceilings]\ncheck_commands = 8\n\n[context]\n"),
+        configured_toml
+            .starts_with("[ceilings]\ncheck_commands = 8\nmax_parallel = 6\n\n[context]\n"),
         "{configured_toml}"
     );
+}
+
+#[test]
+fn stage_slots_resolve_flag_over_project_over_user_and_ignore_invalid_values() {
+    let env = Env::new();
+    let slots = |flag| super::ceilings::max_parallel_in_force(env.work_dir.path(), flag);
+    assert_eq!(slots(None), 6);
+    env.write_user("[ceilings]\nmax_parallel = 8\ncheck_commands = 2");
+    assert_eq!(slots(None), 8);
+    env.write_project("[ceilings]\nmax_parallel = 3");
+    assert_eq!(slots(None), 3);
+    assert_eq!(slots(Some(1)), 1);
+    assert_eq!(check_commands_in_force(env.work_dir.path()), 2);
+    env.write_project("[ceilings]\nmax_parallel = 0");
+    assert_eq!(slots(None), 8);
+    env.write_user("[ceilings]\nmax_parallel = -1");
+    assert_eq!(slots(None), 6);
+    assert!(spec("ceilings.max_parallel").unwrap().parse("0").is_err());
 }

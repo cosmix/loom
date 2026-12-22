@@ -106,9 +106,8 @@ fn foreground_orchestrator_config(
     plan_id: Option<String>,
 ) -> Result<OrchestratorConfig> {
     let defaults = OrchestratorConfig::default();
-    let max_parallel_sessions = options
-        .max_parallel
-        .unwrap_or(defaults.max_parallel_sessions);
+    let max_parallel_sessions =
+        crate::user_config::ceilings::max_parallel_in_force(work_dir.root(), options.max_parallel);
     Ok(OrchestratorConfig {
         max_parallel_sessions,
         manual_mode: options.manual,

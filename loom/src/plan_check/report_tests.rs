@@ -68,7 +68,7 @@ fn verify_text_fills_the_shape_of_a_valid_plan() {
     assert_eq!(shape.implementation_stages, 2);
     assert_eq!(shape.depth, 2);
     assert_eq!(shape.level_widths, vec![1, 1]);
-    assert_eq!(shape.default_parallel, 4);
+    assert_eq!(shape.default_parallel, 6);
     assert_eq!(shape.edges.len(), 1);
     assert_eq!(shape.edges[0].stage, "b");
     assert_eq!(shape.edges[0].depends_on, "a");
@@ -94,4 +94,18 @@ fn the_json_report_has_no_shape_key() {
     let report = verify_text(None, Path::new("PLAN-small.md"), &small_valid_plan());
     let json = serde_json::to_string(&report).unwrap();
     assert!(!json.contains("\"shape\""), "{json}");
+}
+
+#[test]
+fn verify_uses_project_stage_slots_for_the_parallel_default() {
+    let repo = tempfile::tempdir().unwrap();
+    let work = repo.path().join(".loom/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("config.toml"), "[ceilings]\nmax_parallel = 3\n").unwrap();
+    let report = verify_text(
+        Some(repo.path()),
+        Path::new("PLAN-small.md"),
+        &small_valid_plan(),
+    );
+    assert_eq!(report.shape.unwrap().default_parallel, 3);
 }

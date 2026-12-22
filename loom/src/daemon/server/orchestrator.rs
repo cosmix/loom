@@ -287,9 +287,8 @@ fn orchestrator_config(
     lock_identity: Option<LockIdentity>,
 ) -> OrchestratorConfig {
     let defaults = OrchestratorConfig::default();
-    let max_parallel_sessions = daemon_config
-        .max_parallel
-        .unwrap_or(defaults.max_parallel_sessions);
+    let max_parallel_sessions =
+        crate::user_config::ceilings::max_parallel_in_force(work_dir, daemon_config.max_parallel);
     OrchestratorConfig {
         max_parallel_sessions,
         manual_mode: daemon_config.manual_mode,

@@ -68,7 +68,7 @@ pub const DEFAULT_KILL_CONFIRM_TIMEOUT: Duration = Duration::from_secs(6);
 impl Default for OrchestratorConfig {
     fn default() -> Self {
         Self {
-            max_parallel_sessions: 4,
+            max_parallel_sessions: crate::user_config::ceilings::DEFAULT_MAX_PARALLEL as usize,
             poll_interval: Duration::from_secs(5),
             manual_mode: false,
             watch_mode: false,

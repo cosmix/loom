@@ -1027,6 +1027,27 @@
       }
     },
     {
+      "name": "ceilings.max_parallel",
+      "help": "Maximum concurrent stage sessions per run (default 6). Override with loom run -p N",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 6,
+      "user": {
+        "value": 6,
+        "set": false
+      },
+      "project": {
+        "value": 6,
+        "set": false
+      },
+      "effective": {
+        "value": 6,
+        "source": "default"
+      }
+    },
+    {
       "name": "ceilings.check_commands",
       "help": "How many project commands loom runs at once (1 to 256; default 4)",
       "kind": {

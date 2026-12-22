@@ -146,7 +146,7 @@ loom init doc/plans/PLAN-my-feature.md --clean
 ### Start Orchestration
 
 ```bash
-# Default: background daemon, up to 4 parallel sessions
+# Default: background daemon, up to 6 parallel sessions (ceilings.max_parallel)
 loom run
 
 # With options

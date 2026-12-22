@@ -45,7 +45,7 @@ pub(super) fn soft_checks(
     match dag_levels(stages) {
         Ok(by_level) => {
             levels = by_level;
-            shape = Some(shape_of(stages));
+            shape = Some(shape_of(stages, repo_root));
         }
         Err(error) => hard_errors.push(error),
     }
@@ -54,9 +54,12 @@ pub(super) fn soft_checks(
 
 /// The plan's shape. The -p default is the orchestrator's own, so the verify output never
 /// disagrees with what `loom run` does.
-fn shape_of(stages: &[StageDefinition]) -> PlanShape {
+fn shape_of(stages: &[StageDefinition], repo_root: Option<&Path>) -> PlanShape {
     let (floor, above) = worker_tier_counts(stages);
-    let default_parallel = OrchestratorConfig::default().max_parallel_sessions;
+    let default_parallel = repo_root
+        .and_then(|root| crate::fs::work_dir::WorkDir::new(root).ok())
+        .map(|work| crate::user_config::ceilings::max_parallel_in_force(work.root(), None))
+        .unwrap_or_else(|| OrchestratorConfig::default().max_parallel_sessions);
     plan_shape(stages, default_parallel, TierCounts { floor, above })
 }
 

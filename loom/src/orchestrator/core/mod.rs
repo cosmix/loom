@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn test_orchestrator_config_default() {
         let config = OrchestratorConfig::default();
-        assert_eq!(config.max_parallel_sessions, 4);
+        assert_eq!(config.max_parallel_sessions, 6);
         assert_eq!(config.poll_interval, Duration::from_secs(5));
         assert!(!config.manual_mode);
         assert!(!config.watch_mode);

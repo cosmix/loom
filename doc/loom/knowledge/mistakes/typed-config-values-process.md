@@ -94,3 +94,13 @@ markdownlint fixer, leaving an unstaged edit to the plan file after every commit
 **Prevention:** a value set that stored configs name is a compatibility surface. Before removing or replacing an entry in such a set, load a config that still names the old entry and confirm what the operator sees. A reader that falls back to defaults says so: a fallback nobody is told about hides the failure from the person who can fix it.
 
 **Fix:** `resolve_codex_model` reads an older id of a listed family as the family's newest listed member at every entry point ([Superseded Codex Model Ids](../conventions/model-and-effort-config.md#superseded-codex-model-ids)), and the user tier drops only the invalid key and reports it ([An Invalid User Config Value Drops Only Its Key](../conventions/model-and-effort-config.md#an-invalid-user-config-value-drops-only-its-key)).
+
+## Numeric key count in the dashboard payload
+
+**What happened** Adding ceilings.max_parallel left the web API test expecting five numeric entries.
+
+**Why** The test counts entries by type without naming the keys.
+
+**Prevention** Check the typed_values tests as well as the JSON fixture when adding a config key.
+
+**Fix** Count all six numeric entries in a_number_key_ships_a_json_number.

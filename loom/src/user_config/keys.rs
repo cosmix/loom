@@ -44,10 +44,13 @@ pub struct KeySpec {
 
 /// The smallest value a [`ValueKind::Number`] key accepts. Every number key
 /// is non-negative; `pressure.rounds`, `pressure.step_timeout_secs` and
-/// `ceilings.check_commands` must also be non-zero.
+/// the ceilings keys must also be non-zero.
 pub fn number_min(name: &str) -> u32 {
     match name {
-        "pressure.rounds" | "pressure.step_timeout_secs" | "ceilings.check_commands" => 1,
+        "pressure.rounds"
+        | "pressure.step_timeout_secs"
+        | "ceilings.max_parallel"
+        | "ceilings.check_commands" => 1,
         _ => 0,
     }
 }
@@ -276,13 +279,22 @@ const TAIL_KEYS: &[KeySpec] = &[
     },
 ];
 
-const CEILINGS_KEYS: &[KeySpec] = &[KeySpec {
-    name: "ceilings.check_commands",
-    section: "ceilings",
-    field: "check_commands",
-    kind: ValueKind::Number,
-    help: "How many project commands loom runs at once (1 to 256; default 4)",
-}];
+const CEILINGS_KEYS: &[KeySpec] = &[
+    KeySpec {
+        name: "ceilings.max_parallel",
+        section: "ceilings",
+        field: "max_parallel",
+        kind: ValueKind::Number,
+        help: "Maximum concurrent stage sessions per run (default 6). Override with loom run -p N",
+    },
+    KeySpec {
+        name: "ceilings.check_commands",
+        section: "ceilings",
+        field: "check_commands",
+        kind: ValueKind::Number,
+        help: "How many project commands loom runs at once (1 to 256; default 4)",
+    },
+];
 
 const KEY_COUNT: usize =
     HEAD_KEYS.len() + MODELS_KEYS.len() + TAIL_KEYS.len() + HOSTED_KEYS.len() + CEILINGS_KEYS.len();

@@ -402,6 +402,7 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.integration_verify_model", "opus"),
     ("models.integration_verify_effort", "high"),
     ("docs.root", "doc"),
+    ("ceilings.max_parallel", "6"),
     ("ceilings.check_commands", "4"),
 ];
 

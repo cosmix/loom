@@ -180,3 +180,7 @@ The stage's main agent starts the workers, then launches one background `loom su
 `commands/subagents/wait/` owns identity, lease, polling and output. Claude workers bind to a parent transcript and use lifecycle evidence. A Codex selector binds to a specific native invocation (`wait/native.rs`, `native_worker::index`). Queued workers are active without a stall clock. A quiet nonterminal worker can stall. Terminal success requires released ownership, and an unverified boundary yields an unknown outcome.
 
 The wait prints initial and terminal records. Human output also reports active Codex progress at most every 30 seconds, with a predecessor message for queued units. The JSON stream contains two records. Exit statuses are 0 for success, 2 for deadline, 3 for failure or cancellation, 4 for a held lease, 5 for unknown identity or evidence and 6 for a stall. On a Codex stall, cancel the invocation and settle its ownership before reassigning the remainder. See [Native Codex Workers](codex-concurrency.md#consumer-gates).
+
+## Concurrent stage sessions
+
+The daemon and foreground runner resolve the stage session limit once at startup. An explicit `loom run -p N` wins over `ceilings.max_parallel` in the project file, then the user file, then the built-in 6. The CLI, TUI and dashboard share the numeric key registry. This limit is independent of [check slots](check-slots.md).

@@ -438,3 +438,15 @@ fn a_post_reply_carries_the_waiting_figure() {
         Some("no finished plan of this project in the statistics archive yet")
     );
 }
+
+#[test]
+fn posting_project_stage_slots_updates_the_next_run() {
+    let scratch = scratch();
+    let body = r#"{"scope":"project","name":"ceilings.max_parallel","value":3}"#;
+    let (status, response) = super::update(&scratch.base, body.as_bytes());
+    assert_eq!(status, 200, "{response}");
+    assert_eq!(
+        crate::user_config::ceilings::max_parallel_in_force(&scratch.work(), None),
+        3
+    );
+}

@@ -92,3 +92,20 @@ fn a_reload_failure_still_names_a_write_failure_staged_alongside_it() {
     assert!(state.status().contains("plan.summary_backend"));
     assert!(state.status().contains("stale"));
 }
+
+#[test]
+fn saving_stage_slots_updates_the_next_run() {
+    let scratch = scratch();
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "ceilings.max_parallel");
+    assert_eq!(state.displayed_value(), "6");
+    retype_focused_row(&mut state, "9");
+    state.commit_edit();
+    state.save();
+    assert!(!state.status_is_error(), "{}", state.status());
+    let work = scratch.base.join(".loom/work");
+    assert_eq!(
+        crate::user_config::ceilings::max_parallel_in_force(&work, None),
+        9
+    );
+}

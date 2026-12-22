@@ -1156,7 +1156,7 @@ Plan shape
   Implementation stages: 4
   Depth: 3
   Width by level: 1, 2, 1
-  loom run -p 2 runs the widest level at once (default: 4)
+  loom run -p 2 runs the widest level at once (default: 6)
   Edges between implementation stages:
     api depends on skeleton: shares src/api/** ~ src/api/mod.rs
     ui depends on skeleton: shares no files
