@@ -9,6 +9,7 @@ use crate::fs::session_files::mark_session_terminal_reason;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::adjudication::AdjudicatorRegistry;
+use crate::stage_service::ownership::matches_any_attempt;
 use crate::verify::contracts::store::load_freeze;
 
 use super::detection::Detection;
@@ -36,7 +37,10 @@ pub(super) fn cleanup_heartbeat_for_session(work_dir: &Path, session: &Session, 
     let Some(stage_id) = &session.stage_id else {
         return;
     };
-    if !is_stage_active_session(session, stages) {
+    if !stages
+        .iter()
+        .any(|stage| &stage.id == stage_id && stage.session.as_ref() == Some(&session.id))
+    {
         tracing::debug!(
             stage_id = %stage_id,
             session_id = %session.id,
@@ -54,7 +58,7 @@ pub(super) fn cleanup_heartbeat_for_session(work_dir: &Path, session: &Session, 
     }
 }
 
-/// Whether `session` is the session its stage currently points at.
+/// Whether `session` is the stage's current session or contract writer.
 ///
 /// Session files accumulate — a stage that crashed and retried leaves every
 /// previous session on disk with `stage_id` still set — so "this session names
@@ -66,7 +70,7 @@ fn is_stage_active_session(session: &Session, stages: &[Stage]) -> bool {
     };
     stages
         .iter()
-        .any(|stage| &stage.id == stage_id && stage.session.as_deref() == Some(session.id.as_str()))
+        .any(|stage| &stage.id == stage_id && matches_any_attempt(stage, &session.id))
 }
 
 /// One session's status observation.
@@ -258,11 +262,12 @@ impl Detection {
     /// A contract session (`session_type == Contract`) whose process is gone.
     /// Its exit is never filed as a crash. With the stage's freeze record on
     /// disk it finished its job, and `ContractPhaseFinished` (raised from the
-    /// same poll, see `detection.rs`) hands the stage on. Without one, and
+    /// same poll, see `detection.rs`) retires the writer. Without one, and
     /// while the stage still names it, `ContractSessionEnded` asks the
     /// orchestrator for a fresh contract writer. The record is persisted as
     /// `Crashed`, the truth about its process, but no crash report is written
-    /// and no `SessionCrashed` is raised.
+    /// and no `SessionCrashed` is raised. A writer that filed its ceiling
+    /// handoff before it exited is recorded and continued as handed off.
     fn ended_contract_session(
         &mut self,
         session: &Session,
@@ -277,16 +282,25 @@ impl Detection {
             self.mark_finished(session, stages, handlers);
             return Some(SessionStatusEvents::terminal(Vec::new()));
         }
-        let events = if is_stage_active_session(session, stages) {
-            vec![MonitorEvent::ContractSessionEnded {
-                stage_id: stage_id.clone(),
-                session_id: session.id.clone(),
-            }]
-        } else {
-            Vec::new()
+        let current_writer = stages.iter().any(|stage| {
+            &stage.id == stage_id
+                && stage.unit_record.contract_session.as_ref() == Some(&session.id)
+        });
+        let events: Vec<MonitorEvent> = current_writer
+            .then(|| {
+                self.handoff_watch
+                    .ended_writer_event(stage_id.clone(), session.id.clone())
+            })
+            .into_iter()
+            .collect();
+        let (status, reason) = match events.first() {
+            Some(MonitorEvent::SessionNeedsHandoff { .. }) => (
+                SessionStatus::ContextExhausted,
+                SessionExitReason::ContextCeiling,
+            ),
+            _ => (SessionStatus::Crashed, SessionExitReason::Crashed),
         };
-        let reason = SessionExitReason::Crashed;
-        self.mark_terminal(session, stages, handlers, SessionStatus::Crashed, reason);
+        self.mark_terminal(session, stages, handlers, status, reason);
         Some(SessionStatusEvents::terminal(events))
     }
 

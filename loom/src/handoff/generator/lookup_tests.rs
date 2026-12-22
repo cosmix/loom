@@ -389,3 +389,46 @@ fn no_predecessor_uses_legacy_latest_file() {
 
     assert!(found.ends_with("stage-1-handoff-002.md"));
 }
+
+#[test]
+fn a_continuation_skips_the_contract_writers_handoff() {
+    use crate::fs::session_files::save_session;
+    use crate::models::session::{Session, SessionType};
+
+    let temp = tempfile::TempDir::new().unwrap();
+    let dir = handoff_dir(&temp);
+    for (id, session_type) in [
+        ("session-stage", SessionType::Stage),
+        ("session-writer", SessionType::Contract),
+    ] {
+        let mut session = Session::new();
+        session.id = id.to_string();
+        session.session_type = session_type;
+        session.assign_to_stage("stage-1".to_string());
+        save_session(&session, temp.path()).unwrap();
+    }
+
+    let first = dir.join("stage-1-handoff-001.md");
+    let second = dir.join("stage-1-handoff-002.md");
+    write_handoff(&first, &HandoffV2::new("session-stage", "stage-1"));
+    write_handoff(&second, &HandoffV2::new("session-writer", "stage-1"));
+
+    let found = find_continuation_handoff("stage-1", None, temp.path())
+        .unwrap()
+        .unwrap();
+    assert!(found.ends_with("stage-1-handoff-001.md"));
+
+    fs::remove_file(&first).unwrap();
+    assert!(find_continuation_handoff("stage-1", None, temp.path())
+        .unwrap()
+        .is_none());
+
+    write_handoff(
+        &dir.join("stage-1-handoff-003.md"),
+        &HandoffV2::new("session-missing", "stage-1"),
+    );
+    let found = find_continuation_handoff("stage-1", None, temp.path())
+        .unwrap()
+        .unwrap();
+    assert!(found.ends_with("stage-1-handoff-003.md"));
+}

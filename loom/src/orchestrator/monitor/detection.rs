@@ -6,9 +6,10 @@ use std::path::Path;
 use crate::fs::work_dir::ContextConfig;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
+use crate::stage_service::ownership::matches_owner;
 use crate::verify::contracts::store::load_freeze;
 
-use super::ceiling::resolve_ceiling_tokens;
+use super::ceiling::{resolve_ceiling_tokens, writer_works_through_wait};
 use super::config::MonitorConfig;
 use super::context::{context_health, ContextHealth};
 use super::events::MonitorEvent;
@@ -45,7 +46,7 @@ pub struct Detection {
     pub last_budget_exceeded: HashMap<String, bool>,
     /// Handoff documents asking for a takedown their sandboxed author could
     /// not record in the stage file. See [`super::handoff_watch`].
-    handoff_watch: HandoffWatch,
+    pub(super) handoff_watch: HandoffWatch,
     /// Crashes reported whose stage still runs under the crashed session. See
     /// [`super::crash_redelivery`].
     pub(super) undelivered_crashes: super::crash_redelivery::UndeliveredCrashes,
@@ -114,7 +115,12 @@ impl Detection {
         for session in sessions {
             let status = self.detect_session_status(session, stages, handlers);
             events.extend(status.events);
-            events.extend(contract_phase_event(session, stages, handlers.work_dir()));
+            events.extend(contract_phase_event(
+                session,
+                stages,
+                handlers.work_dir(),
+                &self.handoff_watch,
+            ));
             if !self.judgeable(session, stages, status.terminal) {
                 continue;
             }
@@ -224,11 +230,11 @@ impl Detection {
         let is_exceeded = ceiling > 0 && session.context_tokens > backstop;
         let current_assignment = stages.iter().any(|stage| {
             stage.id == stage_id
-                && stage.session.as_deref() == Some(session.id.as_str())
-                && matches!(
+                && matches_owner(stage, session)
+                && (matches!(
                     stage.status,
                     StageStatus::Executing | StageStatus::NeedsHandoff
-                )
+                ) || writer_works_through_wait(session, stage))
         });
         if is_exceeded && current_assignment {
             self.last_budget_exceeded.insert(session.id.clone(), true);
@@ -315,8 +321,8 @@ fn status_change_event(stage: &Stage) -> Option<MonitorEvent> {
     }
 }
 
-/// How a v2 stage's contract phase stands, for a `Contract` session its
-/// `Executing` stage still names: `ContractPhaseFinished` once the stage's
+/// How a v2 stage's contract phase stands, for the writer its executing
+/// or waiting stage still names: `ContractPhaseFinished` once the stage's
 /// freeze record exists, `ContractSessionEnded` when the session's record is
 /// terminal and nothing is frozen.
 ///
@@ -329,14 +335,17 @@ fn contract_phase_event(
     session: &Session,
     stages: &[Stage],
     work_dir: &Path,
+    handoffs: &HandoffWatch,
 ) -> Option<MonitorEvent> {
     if session.session_type != SessionType::Contract {
         return None;
     }
     let stage_id = session.stage_id.as_deref()?;
     let stage = stages.iter().find(|stage| stage.id == stage_id)?;
-    if stage.status != StageStatus::Executing
-        || stage.session.as_deref() != Some(session.id.as_str())
+    if !matches!(
+        stage.status,
+        StageStatus::Executing | StageStatus::WaitingForInput
+    ) || stage.unit_record.contract_session.as_ref() != Some(&session.id)
     {
         return None;
     }
@@ -346,10 +355,9 @@ fn contract_phase_event(
             stage_id,
             session_id,
         }),
-        Ok(None) if session.status.is_terminal() => Some(MonitorEvent::ContractSessionEnded {
-            stage_id,
-            session_id,
-        }),
+        Ok(None) if session.status.is_terminal() => {
+            Some(handoffs.ended_writer_event(stage_id, session_id))
+        }
         Ok(None) => None,
         Err(error) => {
             tracing::warn!(

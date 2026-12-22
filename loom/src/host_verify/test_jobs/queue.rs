@@ -103,12 +103,17 @@ fn not_live(reason: &str) -> TestRefusal {
 /// cannot be read is unknown and refuses nothing. No process is probed: the
 /// drain cancels the job of a session that died with its record `Running`.
 fn has_agent(work_dir: &Path, stage: &Stage) -> bool {
-    let session = stage.session.as_deref().is_some_and(|id| {
+    session_running(work_dir, stage.session.as_deref())
+        || session_running(work_dir, stage.unit_record.contract_session.as_deref())
+        || stage_disposition(work_dir, &stage.id) != NativeDisposition::None
+}
+
+fn session_running(work_dir: &Path, session_id: Option<&str>) -> bool {
+    session_id.is_some_and(|id| {
         load_session_exact(work_dir, id).map_or(true, |session| {
             session.is_some_and(|session| session.status == SessionStatus::Running)
         })
-    });
-    session || stage_disposition(work_dir, &stage.id) != NativeDisposition::None
+    })
 }
 
 fn queued_record(stage_id: &str, claim: Option<&Claim<'_>>) -> JobRecord {

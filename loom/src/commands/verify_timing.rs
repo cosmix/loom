@@ -1,6 +1,6 @@
 //! Timing rule for `loom check` in a stage's lead session.
 //!
-//! One refusal: a writing worker of this session is out (read through
+//! One refusal: a writing worker or the stage's contract writer is out (read through
 //! `host_verify::submit::quiet::tree_writers`; read-only agents never count). A
 //! check on a tree a worker is still editing is void when the worker returns.
 //! A standard stage refuses every selection except `--at-base`; an
@@ -98,8 +98,20 @@ fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<S
     for (agent_type, agent_id) in &writers.out {
         let _ = write!(text, "\n  {agent_type} {agent_id}");
     }
+    if let Some(id) = &writers.contract_writer {
+        let _ = write!(
+            text,
+            "\n  contract writer {id}: the session that writes this stage's contract tests is still working"
+        );
+    }
     if let Some(blocker) = &writers.native {
         let _ = write!(text, "\n  {blocker}");
+    }
+    if writers.contract_writer.is_some() {
+        text.push_str(
+            "\nThe contract writer ends when the contracts are frozen; a check before then \
+             runs against a tree it can still change.",
+        );
     }
     text.push_str(
         "\nA check on a tree a worker is still editing is void when the worker returns. Wait for \

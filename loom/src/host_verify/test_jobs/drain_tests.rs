@@ -12,6 +12,7 @@ use serial_test::serial;
 
 use super::listing::scan;
 use super::*;
+use crate::fs::session_files::save_session;
 use crate::fs::stage_store::{save_stage, update_stage};
 use crate::git::worktree::TEST_REQUEST_DIR;
 use crate::host_verify::test_jobs::publish::PUBLISHED;
@@ -22,6 +23,7 @@ use crate::host_verify::test_jobs::{
 };
 use crate::host_verify::tests_complete_support::{git, Fixture, SESSION, STAGE};
 use crate::host_verify::{new_job_id, store, JobKind, JobRecord, JobState};
+use crate::models::session::SessionType;
 use crate::native_worker::gate::tests::seed_active_worker;
 use crate::native_worker::store::invocation_dir;
 use crate::relay::new_request_id;
@@ -629,4 +631,58 @@ fn a_stage_that_loses_its_session_has_its_test_jobs_cancelled() {
         assert_eq!(record.state, JobState::Cancelled);
         assert_eq!(record.detail.as_deref(), Some(NO_SESSION));
     }
+}
+
+fn save_contract_writer(fx: &Fixture, id: &str, status: SessionStatus) {
+    let mut writer = Session::new();
+    writer.id = id.to_string();
+    writer.session_type = SessionType::Contract;
+    writer.assign_to_stage(STAGE.to_string());
+    writer.status = status;
+    save_session(&writer, &fx.work_dir).unwrap();
+    update_stage(STAGE, &fx.work_dir, |stage| {
+        stage.unit_record.contract_session = Some(id.to_string());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+#[serial]
+fn a_live_contract_writer_keeps_the_stages_tests() {
+    let fx = standard();
+    let mut stage_session = load_session_exact(&fx.work_dir, SESSION).unwrap().unwrap();
+    stage_session.status = SessionStatus::Completed;
+    save_session(&stage_session, &fx.work_dir).unwrap();
+    save_contract_writer(&fx, "writer-a", SessionStatus::Running);
+
+    let queued = stored_job(&fx, JobState::Queued, &new_job_id(), &new_request_id());
+    place(&fx);
+    assert_eq!(drain_answering(&fx, &|s| Ok(s.id == "writer-a")).claimed, 1);
+    assert_eq!(record_of(&fx, &queued.id).state, JobState::Queued);
+
+    // A probe error on the stage session does not hide a live writer.
+    stage_session.status = SessionStatus::Running;
+    save_session(&stage_session, &fx.work_dir).unwrap();
+    place(&fx);
+    let report = drain_answering(&fx, &|s| match s.id.as_str() {
+        "writer-a" => Ok(true),
+        _ => bail!("stage session probe failed"),
+    });
+    assert_eq!(report.claimed, 1);
+
+    // A probe error on the writer leaves Admission::Unknown and cancels nothing.
+    stage_session.status = SessionStatus::Completed;
+    save_session(&stage_session, &fx.work_dir).unwrap();
+    assert_eq!(
+        drain_answering(&fx, &|_| bail!("writer probe failed")),
+        DrainReport::default()
+    );
+    assert_eq!(record_of(&fx, &queued.id).state, JobState::Queued);
+
+    // With both ended, requests are not claimed and queued jobs are cancelled.
+    save_contract_writer(&fx, "writer-a", SessionStatus::Completed);
+    place(&fx);
+    assert_eq!(drain(&fx), DrainReport::default());
+    assert_eq!(record_of(&fx, &queued.id).state, JobState::Cancelled);
 }

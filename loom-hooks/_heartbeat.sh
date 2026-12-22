@@ -189,6 +189,22 @@ loom_heartbeat_owner_is_current() {
     return 0
 }
 
+# loom_heartbeat_stem_suffix - Stem suffix of the heartbeat file this session owns
+# beside the stage session's: a judge and a contract writer each work on a stage
+# whose record names another session, so each gets a file of its own on the same
+# stage key (loom/src/orchestrator/monitor/heartbeat.rs reads both suffixes).
+loom_heartbeat_stem_suffix() {
+    case "${LOOM_SESSION_TYPE:-}" in
+    adjudication) printf '%s' ".adjudication" ;;
+    contract) printf '%s' ".contract" ;;
+    esac
+}
+
+# loom_heartbeat_has_own_file - True when this session writes a file of its own.
+loom_heartbeat_has_own_file() {
+    [[ -n "$(loom_heartbeat_stem_suffix)" ]]
+}
+
 # loom_heartbeat_atomic_write <heartbeat-file> <json>
 #
 # Write complete JSON to a same-directory temporary file and rename it into

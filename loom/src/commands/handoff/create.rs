@@ -12,7 +12,7 @@ use crate::handoff::generator::{merge_session_handoff, HandoffContent, MergeOutc
 use crate::handoff::session_content::CEILING_TRIGGER;
 use crate::handoff::HandoffOrigin;
 use crate::models::session::{Session, SessionStatus};
-use crate::models::stage::{Stage, StageStatus};
+use crate::models::stage::Stage;
 use crate::orchestrator::monitor::stage_context_tokens;
 use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink};
 use crate::relay::{HandoffRequest, RequestKind};
@@ -145,7 +145,7 @@ fn execute_direct(
     }
 
     if trigger == CEILING_TRIGGER {
-        end_turn_for_handoff(&stage_id, &work_dir, &handoff_path)?;
+        end_turn_for_handoff(&stage_id, &session_id, &work_dir, &handoff_path)?;
     }
 
     Ok(())
@@ -237,9 +237,9 @@ fn origin_for(trigger: &str) -> Option<HandoffOrigin> {
 /// Mark the stage `NeedsHandoff` so the daemon takes the session down and
 /// spawns a successor with this handoff inlined.
 ///
-/// Only meaningful while the stage is `Executing`: a stage that already moved
-/// on has an authority of its own, and a CLI-side write must not overrule it.
-/// That skip is a benign no-op and stays one.
+/// Only for the caller [`Stage::ceiling_handoff_ends_turn`] accepts: a stage
+/// that moved on has an authority of its own, and the contract writer does not
+/// speak for its stage. That skip is a benign no-op and stays one.
 ///
 /// A failed WRITE is not benign and is no longer swallowed. It used to print a
 /// warning and exit 0, which read as "handoff complete": the agent stopped, the
@@ -247,10 +247,15 @@ fn origin_for(trigger: &str) -> Option<HandoffOrigin> {
 /// status — had nothing to react to. The error says instead what actually
 /// happened and what recovers it, so the agent ends its turn knowing the
 /// handoff stands rather than retrying a write it can never land.
-fn end_turn_for_handoff(stage_id: &str, work_dir: &Path, handoff_path: &Path) -> Result<()> {
+fn end_turn_for_handoff(
+    stage_id: &str,
+    session_id: &str,
+    work_dir: &Path,
+    handoff_path: &Path,
+) -> Result<()> {
     let mut skipped = None;
     let result = update_stage(stage_id, work_dir, |stage| {
-        if stage.status != StageStatus::Executing {
+        if !stage.ceiling_handoff_ends_turn(session_id) {
             skipped = Some(stage.status.clone());
             return Ok(());
         }
@@ -265,8 +270,8 @@ fn end_turn_for_handoff(stage_id: &str, work_dir: &Path, handoff_path: &Path) ->
         ))),
         (Ok(_), Some(status)) => {
             eprintln!(
-                "Note: Stage '{stage_id}' is {status:?}, not executing. \
-                 Skipping handoff transition."
+                "Note: Stage '{stage_id}' is {status:?} and not executing under session \
+                 '{session_id}'. Skipping handoff transition."
             );
             Ok(())
         }

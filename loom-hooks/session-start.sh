@@ -88,13 +88,19 @@ fi
 # never produce malformed JSON - matches post-tool-use.sh's heartbeat write.
 # A symlinked heartbeat path is refused, matching spawn-guard.sh's spawn
 # record write.
-HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}.json"
+# A contract writer starts beside the stage session, possibly before the stage
+# record names its session, so it writes its own file and skips the stage gate.
+HEARTBEAT_SUFFIX=""
+if [[ "${LOOM_SESSION_TYPE:-}" == "contract" ]]; then
+	HEARTBEAT_SUFFIX=".contract"
+fi
+HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}${HEARTBEAT_SUFFIX}.json"
 HEARTBEAT_LOCK_DIR="${HEARTBEAT_FILE}.lock"
 if loom_heartbeat_lock_acquire "$HEARTBEAT_LOCK_DIR"; then
 	trap 'loom_heartbeat_lock_release "$HEARTBEAT_LOCK_DIR"' EXIT
 	if [[ -L "$HEARTBEAT_FILE" ]]; then
 		loom_debug "session-start: skipping heartbeat write - $HEARTBEAT_FILE is a symlink"
-	elif ! loom_heartbeat_owner_is_current "$LOOM_WORK_DIR" "$LOOM_STAGE_ID" "$LOOM_SESSION_ID" "$HEARTBEAT_FILE"; then
+	elif [[ -z "$HEARTBEAT_SUFFIX" ]] && ! loom_heartbeat_owner_is_current "$LOOM_WORK_DIR" "$LOOM_STAGE_ID" "$LOOM_SESSION_ID" "$HEARTBEAT_FILE"; then
 		loom_debug "session-start: skipping stale heartbeat write for session $LOOM_SESSION_ID"
 	else
 		HEARTBEAT_JSON=""

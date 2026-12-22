@@ -1,5 +1,6 @@
 use super::*;
 use crate::handoff::parse_handoff_document;
+use crate::models::stage::StageStatus;
 use serial_test::serial;
 
 struct DirectFixture {

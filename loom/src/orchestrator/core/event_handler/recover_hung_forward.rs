@@ -41,7 +41,12 @@ impl Orchestrator {
         (never_started, held)
     }
 
-    fn subagent_running(&self, stage_id: &str, session_id: &str, now: DateTime<Utc>) -> bool {
+    pub(super) fn subagent_running(
+        &self,
+        stage_id: &str,
+        session_id: &str,
+        now: DateTime<Utc>,
+    ) -> bool {
         let work_dir = &self.config.work_dir;
         replay(work_dir).is_ok_and(|index| {
             claude_start_running(

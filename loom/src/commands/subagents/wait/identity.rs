@@ -94,7 +94,7 @@ fn scope_from_environment() -> Result<IdentityScope> {
     validate_current_worktree(&canonical_worktree)?;
     let stage = crate::fs::stage_store::load_stage(&stage_id, &work_dir)?;
     ensure!(
-        stage.session.as_deref() == Some(&loom_session_id),
+        crate::stage_service::ownership::matches_any_attempt(&stage, &loom_session_id),
         "stage is not owned by this Loom session"
     );
     let canonical_repo = crate::git::worktree::find_repo_root_from_cwd(&canonical_worktree)

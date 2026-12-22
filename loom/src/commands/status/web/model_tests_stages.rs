@@ -44,6 +44,7 @@ macro_rules! stage {
             effort: "high".to_owned(),
             codex_jobs: Vec::new(),
             session_type: $session_type,
+            contract_writer: false,
             incoherence: $incoherence.map(str::to_owned),
             execution_models: $execution_models
                 .iter()

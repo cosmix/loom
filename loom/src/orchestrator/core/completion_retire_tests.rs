@@ -8,7 +8,7 @@ use crate::fs::stage_store::save_stage;
 use crate::host_verify::runner::{HostJobRunner, RunnerConfig};
 use crate::host_verify::test_jobs::{load_record, save_record, save_request, TestRequest};
 use crate::host_verify::{new_job_id, JobKind, JobRecord, JobState};
-use crate::models::session::{Session, SessionExitReason, SessionStatus};
+use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
@@ -164,4 +164,44 @@ fn a_completed_stage_ends_the_test_child_the_runner_holds() {
         !crate::process::is_process_alive(pid),
         "the held child must be ended before the merge"
     );
+}
+
+#[test]
+fn a_completed_stage_kills_a_writer_that_outlived_its_retirement() {
+    require_orphan_signals!();
+    let temp = tempfile::tempdir().unwrap();
+    let work_dir = temp.path().join(".loom").join("work");
+    std::fs::create_dir_all(work_dir.join("stages")).unwrap();
+
+    let mut writer = Session::new();
+    writer.session_type = SessionType::Contract;
+    writer.assign_to_stage("test-stage".to_string());
+    writer.status = SessionStatus::Running;
+    save_session(&writer, &work_dir).unwrap();
+    let signals_dir = work_dir.join("signals");
+    std::fs::create_dir_all(&signals_dir).unwrap();
+    let signal = signals_dir.join(format!("{}.md", writer.id));
+    std::fs::write(&signal, "signal").unwrap();
+
+    let stand_in = orphan();
+    write_test_pid_identity(&work_dir, &writer, stand_in.pid()).unwrap();
+    assert!(crate::process::is_process_alive(stand_in.pid()));
+
+    save_stage_naming(&work_dir, "session-gone");
+    let mut orchestrator = orchestrator_in(temp.path(), &work_dir);
+    orchestrator
+        .contract_sessions
+        .insert("test-stage".to_string(), writer.clone());
+
+    orchestrator.handle_stage_completed("test-stage").unwrap();
+
+    assert!(
+        orchestrator
+            .backend
+            .wait_session_gone(&writer, Duration::from_secs(2))
+            .unwrap(),
+        "the lingering contract writer process must be gone after stage completion"
+    );
+    assert!(!orchestrator.contract_sessions.contains_key("test-stage"));
+    assert!(!signal.exists());
 }

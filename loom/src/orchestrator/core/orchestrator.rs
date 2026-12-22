@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::language::{detect_project_languages, DetectedLanguage};
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionExitReason};
 use crate::models::worktree::Worktree;
 use crate::native_worker::runner::NativeRunner;
 use crate::orchestrator::adjudication::{AdjudicatorRegistry, Escalation};
@@ -88,6 +88,15 @@ impl Default for OrchestratorConfig {
     }
 }
 
+/// A stall park that has not finished: the stage is latched `NeedsHandoff` and
+/// still owes its operator this review.
+#[derive(Debug, Clone)]
+pub(super) struct PendingPark {
+    pub(super) session_id: String,
+    pub(super) review_reason: String,
+    pub(super) reason: SessionExitReason,
+}
+
 /// Main orchestrator coordinating stage execution
 pub struct Orchestrator {
     pub(super) config: OrchestratorConfig,
@@ -135,6 +144,11 @@ pub struct Orchestrator {
     /// Current session records (stage id to session id) found dead at startup
     /// but too young to judge; re-judged on every scheduling pass. In memory only.
     pub(super) deferred_orphans: HashMap<String, String>,
+    /// Stall parks deferred by a held admission lock or a surviving agent, by
+    /// stage id; the handoff retry finishes them. In memory only: after a
+    /// daemon restart such a stage is requeued. Persist it in the stage record
+    /// if a restart is ever seen to lose a review.
+    pub(super) pending_parks: HashMap<String, PendingPark>,
     /// When each stage was first seen ready-but-unstarted, for "queued for X".
     ///
     /// In-memory only: a daemon restart is a fresh scheduling attempt, so
@@ -194,10 +208,10 @@ impl Orchestrator {
             .flatten();
         let detected_languages = detect_project_languages(&config.repo_root);
         Self::reconcile_plan_amendments(&config);
-        let host_jobs = super::host_jobs::daemon_runner(&config.work_dir);
 
         Ok(Self {
             native_workers: NativeRunner::new(config.work_dir.clone()),
+            host_jobs: super::host_jobs::daemon_runner(&config.work_dir),
             config,
             graph,
             active_sessions: HashMap::new(),
@@ -217,6 +231,7 @@ impl Orchestrator {
             codex_lane_note: None,
             agy_lane_note: None,
             deferred_orphans: HashMap::new(),
+            pending_parks: HashMap::new(),
             queued_since: HashMap::new(),
             blocked_merge_inputs: HashMap::new(),
             refused_merge_attempts: HashMap::new(),
@@ -227,7 +242,6 @@ impl Orchestrator {
             target_guard_error: None,
             merge_probe_error: None,
             remote_control_active: crate::remote_control::resolve,
-            host_jobs,
         })
     }
 

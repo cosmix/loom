@@ -1,7 +1,7 @@
 //! Work phases of a stage, recorded as spans on `Stage::phases`.
 //!
-//! `fs::stage_store` calls [`record`] on every persisted status
-//! or session change, so each span edge is a real transition time.
+//! `fs::stage_store` calls [`record`] on persisted status, session and contract
+//! writer changes, so each span edge is a real transition time.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,9 @@ pub struct PhaseSpan {
 
 /// The phase a stage is in for its persisted state, or `None` when no span is open.
 ///
+/// A stage session runs beside its contract writer. The contract phase lasts
+/// while the writer is assigned, and the executing phase opens when it retires.
+///
 /// `retry_count` splits `Executing` from `Retry` for stage and knowledge sessions
 /// (the sessions `orchestrator/core/inbox_drain/complete.rs` admits). `has_history`
 /// says whether a span was recorded already: before the first work phase the
@@ -48,6 +51,7 @@ pub fn phase_for(
     session_type: Option<SessionType>,
     retry_count: u32,
     has_history: bool,
+    contract_writer: bool,
 ) -> Option<Phase> {
     let inactive = has_history.then_some(Phase::Waiting);
     match status {
@@ -56,6 +60,9 @@ pub fn phase_for(
         StageStatus::Executing => match session_type {
             Some(SessionType::Contract) => Some(Phase::Contract),
             Some(SessionType::Adjudication) => Some(Phase::Adjudication),
+            Some(SessionType::Stage | SessionType::Knowledge) if contract_writer => {
+                Some(Phase::Contract)
+            }
             Some(SessionType::Stage | SessionType::Knowledge) if retry_count == 0 => {
                 Some(Phase::Executing)
             }

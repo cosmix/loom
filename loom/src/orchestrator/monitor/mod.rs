@@ -23,6 +23,7 @@ pub(crate) mod foreground;
 mod foreground_progress;
 pub(crate) mod handlers;
 mod handoff_watch;
+pub(crate) use handoff_watch::filed_ceiling_handoff;
 pub mod heartbeat;
 mod heartbeat_store;
 pub(crate) mod hung_latch;

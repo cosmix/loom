@@ -76,13 +76,14 @@ _loom_heartbeat_carry_context() {
 }
 
 # Whether this session may replace the heartbeat: never through a symlink, and
-# only while it owns the stage (an adjudication session owns its own file).
+# only while it owns the stage (an adjudication session and a contract writer
+# each own their own file).
 _loom_heartbeat_writable() {
 	if [[ -L "$HEARTBEAT_FILE" ]]; then
 		loom_debug "heartbeat: skipping refresh - $HEARTBEAT_FILE is a symlink"
 		return 1
 	fi
-	if [[ "${LOOM_SESSION_TYPE:-}" != "adjudication" ]] && \
+	if ! loom_heartbeat_has_own_file && \
 		! loom_heartbeat_owner_is_current "$LOOM_WORK_DIR" "$LOOM_STAGE_ID" "$LOOM_SESSION_ID" "$HEARTBEAT_FILE"; then
 		loom_debug "heartbeat: skipping stale refresh for session $LOOM_SESSION_ID"
 		return 1
@@ -129,10 +130,7 @@ _loom_heartbeat_locate() {
 	HEARTBEAT_DIR="${LOOM_WORK_DIR}/heartbeat"
 	mkdir -p -m 700 "$HEARTBEAT_DIR" 2>/dev/null || return 1
 	chmod 700 "$HEARTBEAT_DIR" 2>/dev/null || return 1
-	HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}.json"
-	if [[ "${LOOM_SESSION_TYPE:-}" == "adjudication" ]]; then
-		HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}.adjudication.json"
-	fi
+	HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}$(loom_heartbeat_stem_suffix).json"
 }
 
 _loom_heartbeat_detect_subagent() {

@@ -118,7 +118,8 @@ fn a_terminal_close_below_the_cap_adds_no_overflow_span() {
 
 #[test]
 fn phase_for_work_phases_follow_the_session_and_retry_count() {
-    let executing = |kind, retries| phase_for(StageStatus::Executing, Some(kind), retries, true);
+    let executing =
+        |kind, retries| phase_for(StageStatus::Executing, Some(kind), retries, true, false);
     assert_eq!(executing(SessionType::Contract, 0), Some(Phase::Contract));
     assert_eq!(executing(SessionType::Contract, 2), Some(Phase::Contract));
     assert_eq!(executing(SessionType::Stage, 0), Some(Phase::Executing));
@@ -133,11 +134,28 @@ fn phase_for_work_phases_follow_the_session_and_retry_count() {
 }
 
 #[test]
+fn phase_is_contract_while_writer_beside_stage_session() {
+    let executing = |kind, retries, writer| {
+        phase_for(StageStatus::Executing, Some(kind), retries, true, writer)
+    };
+    for kind in [SessionType::Stage, SessionType::Knowledge] {
+        assert_eq!(executing(kind, 0, true), Some(Phase::Contract));
+        assert_eq!(executing(kind, 0, false), Some(Phase::Executing));
+        assert_eq!(executing(kind, 1, true), Some(Phase::Contract));
+        assert_eq!(executing(kind, 1, false), Some(Phase::Retry));
+    }
+    assert_eq!(executing(SessionType::Merge, 0, true), Some(Phase::Waiting));
+}
+
+#[test]
 fn phase_for_merge_sessions_and_missing_sessions_add_no_first_span() {
     for kind in [None, Some(SessionType::Merge)] {
-        assert_eq!(phase_for(StageStatus::Executing, kind, 0, false), None);
         assert_eq!(
-            phase_for(StageStatus::Executing, kind, 0, true),
+            phase_for(StageStatus::Executing, kind, 0, false, false),
+            None
+        );
+        assert_eq!(
+            phase_for(StageStatus::Executing, kind, 0, true, false),
             Some(Phase::Waiting)
         );
     }
@@ -147,7 +165,7 @@ fn phase_for_merge_sessions_and_missing_sessions_add_no_first_span() {
 fn phase_for_adjudication_status_needs_no_session() {
     for history in [false, true] {
         assert_eq!(
-            phase_for(StageStatus::NeedsAdjudication, None, 0, history),
+            phase_for(StageStatus::NeedsAdjudication, None, 0, history, false),
             Some(Phase::Adjudication)
         );
     }
@@ -156,8 +174,8 @@ fn phase_for_adjudication_status_needs_no_session() {
 #[test]
 fn phase_for_terminal_statuses_close() {
     for status in [StageStatus::Completed, StageStatus::Skipped] {
-        assert_eq!(phase_for(status.clone(), None, 0, true), None);
-        assert_eq!(phase_for(status, None, 0, false), None);
+        assert_eq!(phase_for(status.clone(), None, 0, true, false), None);
+        assert_eq!(phase_for(status, None, 0, false, false), None);
     }
 }
 
@@ -175,9 +193,13 @@ fn phase_for_inactive_statuses_wait_only_after_the_first_work_phase() {
         StageStatus::NeedsHumanReview,
     ];
     for status in inactive {
-        assert_eq!(phase_for(status.clone(), None, 1, false), None, "{status}");
         assert_eq!(
-            phase_for(status.clone(), None, 1, true),
+            phase_for(status.clone(), None, 1, false, false),
+            None,
+            "{status}"
+        );
+        assert_eq!(
+            phase_for(status.clone(), None, 1, true, false),
             Some(Phase::Waiting),
             "{status}"
         );

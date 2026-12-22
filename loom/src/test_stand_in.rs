@@ -378,5 +378,27 @@ pub(crate) fn reaped_pid() -> u32 {
     pid
 }
 
+/// A stand-in agent with one foreground command that keeps burning CPU: a
+/// launcher shell with a busy child, started after the agent itself. Returns
+/// once the command is running; needs `require_signals!()` first.
+#[cfg(target_os = "linux")]
+pub(crate) fn busy_agent() -> StandIn {
+    let script = "read line; sh -c 'sh -c \"while :; do :; done\" & echo up; wait' & wait";
+    let mut agent = StandIn::group_leader(
+        Command::new("sh")
+            .args(["-c", script])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped()),
+    );
+    std::thread::sleep(Duration::from_millis(25));
+    let stdin = agent.child().stdin.take();
+    std::io::Write::write_all(&mut stdin.expect("piped stdin"), b"go\n").expect("start command");
+    let stdout = agent.child().stdout.take().expect("piped stdout");
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line)
+        .expect("command started");
+    agent
+}
+
 #[path = "test_stand_in_tests.rs"]
 mod tests;

@@ -123,9 +123,30 @@ fn session_is_live(
     stage: &Stage,
     session_alive: SessionAlive<'_>,
 ) -> Result<bool> {
-    let Some(session_id) = stage.session.as_deref() else {
-        return Ok(false);
-    };
+    let mut failure = None;
+    for session_id in [
+        stage.session.as_deref(),
+        stage.unit_record.contract_session.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        match single_session_is_live(work_dir, session_id, session_alive) {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(error) => {
+                failure.get_or_insert(error);
+            }
+        }
+    }
+    failure.map_or(Ok(false), Err)
+}
+
+fn single_session_is_live(
+    work_dir: &Path,
+    session_id: &str,
+    session_alive: SessionAlive<'_>,
+) -> Result<bool> {
     match load_session_exact(work_dir, session_id)? {
         Some(session) if session.status == SessionStatus::Running => session_alive(&session),
         _ => Ok(false),

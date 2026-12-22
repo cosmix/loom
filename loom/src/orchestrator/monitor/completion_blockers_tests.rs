@@ -264,7 +264,7 @@ fn blocker_owned_hung_event_is_filtered_without_affecting_others() {
     let retained = hung("free");
     let mut events = vec![hung("owned"), retained.clone()];
 
-    filter_owned_hung_events(&mut events, &HashSet::from(["owned".to_string()]));
+    filter_owned_hung_events(&mut events, &HashSet::from(["owned".to_string()]), &[]);
 
     assert_eq!(events, vec![retained]);
 }

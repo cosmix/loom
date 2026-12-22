@@ -1,6 +1,7 @@
 //! Current-session retirement after restart.
 use super::orphan_adoption::{
     recover_orphaned_stage, register_live_current_session, session_is_current_for_stage,
+    session_is_current_writer, RecordState,
 };
 use super::recovery::load_stage_at_path;
 use super::{clear_status_line, Orchestrator};
@@ -11,10 +12,8 @@ use crate::models::{
     session::{Session, SessionType},
     stage::{Stage, StageStatus},
 };
-use crate::orchestrator::session_registry::{identityless_record_is_dead, Admission};
 use crate::parser::frontmatter::parse_from_markdown;
 use anyhow::Result;
-use chrono::Utc;
 use std::path::{Path, PathBuf};
 
 impl Orchestrator {
@@ -45,6 +44,11 @@ impl Orchestrator {
             {
                 self.recover_merge_record(stage, &session);
                 continue;
+            }
+            if session_is_current_writer(stage, &session)
+                && self.recover_current_writer(stage, stage_path, &session)?
+            {
+                recovered += 1;
             }
             if session_is_current_for_stage(stage, &session)
                 && self.recover_current_session(stage, stage_path, &session)?
@@ -85,7 +89,7 @@ impl Orchestrator {
     }
 
     /// Remove the record and signal of a session whose stage was retired.
-    fn discard_retired_session(&self, session_id: &str) {
+    pub(super) fn discard_retired_session(&self, session_id: &str) {
         if let Err(error) = validate_session_file_id(session_id) {
             tracing::warn!(%session_id, %error, "Not removing files of an invalid session id");
             return;
@@ -102,28 +106,21 @@ impl Orchestrator {
         if !session_is_current_for_stage(stage, session) {
             return false;
         }
-        match self.liveness.is_alive(session) {
-            Ok(true) => {
+        match self.judge_record(session) {
+            RecordState::Alive => {
                 let settled = self.settled_live_session(session);
                 register_live_current_session(&mut self.active_sessions, stage, &settled);
                 false
             }
-            Ok(false) => {
-                let dead = identityless_record_is_dead(
-                    &self.config.work_dir,
-                    session,
-                    Admission::Held,
-                    Utc::now(),
-                );
-                if !dead {
-                    tracing::debug!(session_id = %session.id,
-                        "No live process yet, but the launch is too young to judge; deferring");
-                    self.deferred_orphans
-                        .insert(stage.id.clone(), session.id.clone());
-                }
-                dead
+            RecordState::Dead => true,
+            RecordState::TooYoung => {
+                tracing::debug!(session_id = %session.id,
+                    "No live process yet, but the launch is too young to judge; deferring");
+                self.deferred_orphans
+                    .insert(stage.id.clone(), session.id.clone());
+                false
             }
-            Err(error) => {
+            RecordState::Unknown(error) => {
                 tracing::warn!(session_id = %session.id, %error,
                     "Unknown session liveness during recovery; leaving ownership intact");
                 false
@@ -139,12 +136,16 @@ impl Orchestrator {
         let commits =
             crate::git::branch::commits_ahead_of(&branch, &target, &self.config.repo_root)
                 .map_err(|error| error.to_string());
+        let dead_writer = self.dead_unfrozen_writer(&load_stage_at_path(path)?);
         let mut applied = false;
         let updated = update_stage_at_path(stage_id, path, &self.config.work_dir, |stage| {
             if !session_is_current_for_stage(stage, session) {
                 return Ok(());
             }
-            applied = self.retire_under_lock(stage, session, &commits, &target)?;
+            let writer = dead_writer
+                .as_ref()
+                .filter(|writer| session_is_current_writer(stage, writer));
+            applied = self.retire_under_lock(stage, session, &commits, &target, writer)?;
             Ok(())
         })?;
         if applied {
@@ -152,6 +153,13 @@ impl Orchestrator {
             tracing::warn!(%stage_id, status = ?updated.status, "Recovered orphaned current session");
             self.graph.mark_status(stage_id, updated.status)?;
             self.active_sessions.remove(stage_id);
+            let released = |writer: &Session| {
+                updated.unit_record.contract_session.as_ref() != Some(&writer.id)
+            };
+            if let Some(writer) = dead_writer.filter(released) {
+                self.forget_dead_writer(stage_id, &writer.id);
+                self.discard_retired_session(&writer.id);
+            }
         }
         Ok(applied)
     }
@@ -163,6 +171,7 @@ impl Orchestrator {
         session: &Session,
         commits: &Result<usize, String>,
         target: &str,
+        dead_writer: Option<&Session>,
     ) -> Result<bool> {
         match stage.status {
             StageStatus::Executing
@@ -183,6 +192,7 @@ impl Orchestrator {
                     commits.clone(),
                     target,
                     manual,
+                    dead_writer,
                 );
                 if !retired {
                     *stage = before;
@@ -233,34 +243,25 @@ impl Orchestrator {
                 return false;
             }
         };
-        match self.liveness.is_alive(&session) {
-            Ok(true) => {
+        match self.judge_record(&session) {
+            RecordState::Alive => {
                 let settled = self.settled_live_session(&session);
                 register_live_current_session(&mut self.active_sessions, &stage, &settled);
                 true
             }
-            Ok(false)
-                if identityless_record_is_dead(
-                    &work_dir,
-                    &session,
-                    Admission::Held,
-                    Utc::now(),
-                ) =>
-            {
-                match self.retire_current_orphan(&path, &session) {
-                    Ok(true) => {
-                        self.discard_retired_session(session_id);
-                        true
-                    }
-                    Ok(false) => true,
-                    Err(error) => {
-                        tracing::warn!(%stage_id, %session_id, error = %format!("{error:#}"),
-                            "Cannot retire a deferred orphan; retrying on a later pass");
-                        false
-                    }
+            RecordState::Dead => match self.retire_current_orphan(&path, &session) {
+                Ok(true) => {
+                    self.discard_retired_session(session_id);
+                    true
                 }
-            }
-            Ok(false) | Err(_) => false,
+                Ok(false) => true,
+                Err(error) => {
+                    tracing::warn!(%stage_id, %session_id, error = %format!("{error:#}"),
+                        "Cannot retire a deferred orphan; retrying on a later pass");
+                    false
+                }
+            },
+            RecordState::TooYoung | RecordState::Unknown(_) => false,
         }
     }
 }

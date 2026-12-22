@@ -64,6 +64,17 @@ pub fn judge_heartbeat_path(work_dir: &Path, stage_id: &str) -> PathBuf {
         .join(format!("{stage_id}{JUDGE_STEM_SUFFIX}.json"))
 }
 
+/// File-stem suffix marking a heartbeat as a contract writer's rather than a
+/// stage session's: `<stage-id>.contract.json`.
+pub const CONTRACT_STEM_SUFFIX: &str = ".contract";
+
+/// Get the distinct contract-writer heartbeat path for a stage.
+pub fn contract_heartbeat_path(work_dir: &Path, stage_id: &str) -> PathBuf {
+    work_dir
+        .join("heartbeat")
+        .join(format!("{stage_id}{CONTRACT_STEM_SUFFIX}.json"))
+}
+
 /// Remove a stage's judge heartbeat file if it exists.
 pub fn cleanup_judge_heartbeat(work_dir: &Path, stage_id: &str) {
     let path = judge_heartbeat_path(work_dir, stage_id);
@@ -77,6 +88,31 @@ pub fn cleanup_judge_heartbeat(work_dir: &Path, stage_id: &str) {
                 "failed to remove the judge heartbeat",
             );
         }
+    }
+}
+
+/// Remove a stage's contract writer heartbeat file if it exists.
+pub fn cleanup_contract_heartbeat(work_dir: &Path, stage_id: &str) {
+    let path = contract_heartbeat_path(work_dir, stage_id);
+    if let Err(error) = std::fs::remove_file(&path) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!(
+                target: "loom::contract",
+                stage = %stage_id,
+                path = %path.display(),
+                %error,
+                "failed to remove the contract writer heartbeat",
+            );
+        }
+    }
+}
+
+/// Remove the contract writer heartbeat only when `session_id` wrote it.
+pub fn cleanup_contract_heartbeat_of(work_dir: &Path, stage_id: &str, session_id: &str) {
+    let owned = read_heartbeat(&contract_heartbeat_path(work_dir, stage_id))
+        .is_ok_and(|heartbeat| heartbeat.session_id == session_id);
+    if owned {
+        cleanup_contract_heartbeat(work_dir, stage_id);
     }
 }
 

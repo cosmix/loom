@@ -17,6 +17,7 @@ use chrono::Utc;
 use crate::models::session::SessionExitReason;
 use crate::models::stage::StageStatus;
 use crate::native_worker::index::{stage_disposition, NativeDisposition};
+use crate::orchestrator::core::orchestrator::PendingPark;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::monitor::MonitorEvent;
 use crate::subagent_lifecycle::claude_running::{claude_start_running, unpaired_start_bound};
@@ -80,6 +81,16 @@ impl Orchestrator {
         cause: &str,
         reason: SessionExitReason,
     ) -> Result<()> {
+        let pending = self.pending_parks.get(stage_id);
+        if let Some(park) = pending.filter(|park| park.session_id == session_id) {
+            let park = park.clone();
+            return self.finish_handoff_and_park(
+                stage_id,
+                session_id,
+                park.review_reason,
+                park.reason,
+            );
+        }
         let survivors = self.take_down_stage_agents(stage_id, session_id, reason)?;
         if !survivors.is_empty() {
             warn_survivors(stage_id, cause, &survivors);
@@ -114,6 +125,9 @@ impl Orchestrator {
     /// review reason carries agent-controlled pane lines and is stored only in
     /// the stage record: the transition announcement prints and notifies the
     /// reason's one-line [`review_headline`], which stops before the pane text.
+    ///
+    /// The park stays in `pending_parks` until it is applied, so the handoff
+    /// retry of a deferred one parks the stage and never requeues it.
     pub(super) fn finish_handoff_and_park(
         &mut self,
         stage_id: &str,
@@ -121,7 +135,16 @@ impl Orchestrator {
         review_reason: String,
         reason: SessionExitReason,
     ) -> Result<()> {
-        let survivors = self.take_down_stage_agents(stage_id, session_id, reason)?;
+        let park = PendingPark {
+            session_id: session_id.to_string(),
+            review_reason: review_reason.clone(),
+            reason,
+        };
+        self.pending_parks.insert(stage_id.to_string(), park);
+        let _admission =
+            crate::fs::stage_admission::lock_for_daemon(&self.config.work_dir, stage_id)?;
+        let mut survivors = self.take_down_stage_agents(stage_id, session_id, reason)?;
+        survivors.extend(self.take_down_writer(stage_id, reason)?);
         if !survivors.is_empty() {
             warn_survivors(stage_id, "a stall park", &survivors);
             return Ok(());
@@ -140,6 +163,7 @@ impl Orchestrator {
             stage.release_session();
             Ok(())
         })?;
+        self.pending_parks.remove(stage_id);
         if !parked {
             return Ok(());
         }

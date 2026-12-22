@@ -64,6 +64,11 @@ pub(crate) fn retire_contract_session(orch: &mut Orchestrator, stage_id: &str) -
         }
         Ok(())
     })?;
+    crate::orchestrator::monitor::heartbeat::cleanup_contract_heartbeat(
+        &orch.config.work_dir,
+        stage_id,
+    );
+    orch.monitor.forget_contract_heartbeat(stage_id);
     Ok(())
 }
 

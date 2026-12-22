@@ -146,26 +146,17 @@ fn a_second_crash_under_a_reused_recovery_id_blocks_the_stage_again() {
 /// stage still naming it must not receive one on a later poll.
 #[test]
 fn a_contract_writers_exit_is_never_redelivered_as_a_crash() {
-    let temp = TempDir::new().unwrap();
-    let work = temp.path().join(".loom").join("work");
-    std::fs::create_dir_all(&work).unwrap();
+    let (_temp, mut orchestrator, _stage_session) = running_stage();
+    let work = &orchestrator.config.work_dir;
     let mut writer = Session::new_contract(STAGE);
     writer.status = SessionStatus::Running;
-    save_session(&writer, &work).unwrap();
-    write_test_pid_identity(&work, &writer, std::process::id()).unwrap();
-    let mut stage = Stage::new(STAGE.to_string(), None);
-    stage.id = STAGE.to_string();
-    stage.status = StageStatus::Executing;
-    stage.session = Some(writer.id.clone());
-    save_stage(&stage, &work).unwrap();
-    let config = OrchestratorConfig {
-        work_dir: work,
-        repo_root: temp.path().to_path_buf(),
-        enable_skill_routing: false,
-        ..Default::default()
-    };
-    let mut orchestrator =
-        Orchestrator::new(config, ExecutionGraph::build(Vec::new()).unwrap()).unwrap();
+    save_session(&writer, work).unwrap();
+    write_test_pid_identity(work, &writer, std::process::id()).unwrap();
+    update_stage(STAGE, work, |stage| {
+        stage.unit_record.contract_session = Some(writer.id.clone());
+        Ok(())
+    })
+    .unwrap();
     assert_eq!(crash_count(&orchestrator.monitor.poll().unwrap()), 0);
     process_vanishes(&orchestrator, &writer);
 

@@ -37,7 +37,6 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::heartbeat::{heartbeat_path, read_heartbeat};
 use crate::orchestrator::monitor::hung_latch::host_job_holds_session;
 use crate::orchestrator::monitor::never_worked::is_escalation;
-use crate::orchestrator::monitor::parked::hung_warning;
 use crate::orchestrator::monitor::stall_line::running_completion_line;
 use crate::orchestrator::terminal::session_tail;
 
@@ -58,6 +57,10 @@ const PANE_TAIL_LINES: usize = 40;
 
 #[path = "recover_hung_forward.rs"]
 mod forward;
+
+#[path = "recover_hung_writer.rs"]
+mod writer;
+use writer::print_hung_warning;
 
 pub(super) fn checkpoint_has_current_blocker(
     checkpoint: &CompletionCheckpoint,
@@ -86,21 +89,6 @@ pub(super) struct StallProbes<'a> {
     pub login: &'a dyn Fn() -> Option<AuthProbe>,
     /// The last lines of the session's pane or stderr log.
     pub tail: &'a dyn Fn(&Session) -> Option<String>,
-}
-
-fn print_hung_warning(report: &HungReport<'_>, completion_line: Option<u64>) {
-    eprintln!(
-        "{}",
-        hung_warning(
-            report.session_id,
-            report.stage_id,
-            report.stale_duration_secs,
-            report.timeout_secs,
-            report.last_activity,
-            report.finished_without_completing,
-            completion_line,
-        )
-    );
 }
 
 impl Orchestrator {
@@ -140,6 +128,11 @@ impl Orchestrator {
         let completion_line =
             running_completion_line(heartbeat.as_ref(), report.session_id, stage.as_ref());
         print_hung_warning(&report, completion_line);
+        if let Some(stage) = stage.as_ref().filter(|stage| {
+            stage.unit_record.contract_session.as_deref() == Some(report.session_id)
+        }) {
+            return self.recover_hung_writer(stage, &report);
+        }
 
         // A session naming no stage has nothing to re-queue.
         let Some(stage_id) = report.stage_id else {

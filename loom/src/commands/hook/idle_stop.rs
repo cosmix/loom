@@ -21,7 +21,9 @@ use crate::models::{
     session::SessionType,
     stage::{Stage, StageStatus},
 };
-use crate::orchestrator::monitor::{heartbeat_path, read_heartbeat};
+use crate::orchestrator::monitor::heartbeat::{
+    contract_heartbeat_path, heartbeat_path, read_heartbeat,
+};
 use crate::orchestrator::Orchestrator;
 use crate::plan_session::spool::read_payload;
 use crate::subagent_lifecycle::store::ChildDisposition;
@@ -173,7 +175,12 @@ pub(crate) fn block_line(
     // the marker is being replaced.
     let scratch_fd = safe_open_dirfd(scratch).ok()?;
     flock_exclusive(&scratch_fd).ok()?;
-    let heartbeat = read_heartbeat(&heartbeat_path(work_dir, stage_id)).ok()?;
+    let path = if stage.unit_record.contract_session.as_deref() == Some(session_id) {
+        contract_heartbeat_path(work_dir, stage_id)
+    } else {
+        heartbeat_path(work_dir, stage_id)
+    };
+    let heartbeat = read_heartbeat(&path).ok()?;
     if heartbeat.session_id != session_id || heartbeat.stage_id != stage_id {
         return None;
     }
@@ -283,13 +290,18 @@ fn block_reason(
 
 /// The role of the session that owns this executing stage, if the hook handles it.
 fn stop_role(stage: &Stage, work_dir: &Path, session_id: &str) -> Option<StopRole> {
-    if stage.status != StageStatus::Executing || stage.session.as_deref() != Some(session_id) {
+    if stage.status != StageStatus::Executing {
+        return None;
+    }
+    let in_stage_slot = stage.session.as_deref() == Some(session_id);
+    let in_writer_slot = stage.unit_record.contract_session.as_deref() == Some(session_id);
+    if !in_stage_slot && !in_writer_slot {
         return None;
     }
     let session = load_session_exact(work_dir, session_id).ok()??;
     match session.session_type {
-        SessionType::Stage | SessionType::Knowledge => Some(StopRole::StageWork),
         SessionType::Contract => Some(StopRole::ContractWriter),
+        SessionType::Stage | SessionType::Knowledge if in_stage_slot => Some(StopRole::StageWork),
         _ => None,
     }
 }

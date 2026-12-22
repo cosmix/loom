@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::fs::safe_read::{read_bounded, OverLimit};
+use crate::fs::session_files::load_session_exact;
 use crate::handoff::completion::{attestation_key, AttestationKey};
 use crate::handoff::schema::CompletionCheckpoint;
 use crate::handoff::{parse_handoff_document, HandoffOrigin, HandoffV2};
+use crate::models::session::SessionType;
 
-use super::numbering::{find_latest_handoff, numbered_handoffs};
+use super::numbering::numbered_handoffs;
 const MAX_HANDOFF_BYTES: usize = 1024 * 1024;
 pub fn find_matching_handoff(
     stage_id: &str,
@@ -60,8 +62,30 @@ pub fn find_continuation_handoff(
             .into_iter()
             .max_by_key(|(path, handoff)| continuation_richness(path, handoff))
             .map(|(path, _)| path)),
-        None => find_latest_handoff(stage_id, work_dir),
+        None => find_latest_non_contract_handoff(stage_id, work_dir),
     }
+}
+
+fn find_latest_non_contract_handoff(stage_id: &str, work_dir: &Path) -> Result<Option<PathBuf>> {
+    for (_, path) in numbered_handoffs(stage_id, work_dir)? {
+        if !is_contract_handoff(work_dir, &path)? {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
+}
+
+fn is_contract_handoff(work_dir: &Path, path: &Path) -> Result<bool> {
+    let Some(content) = read_handoff_artifact(work_dir, path)? else {
+        return Ok(false);
+    };
+    let Some(handoff) = parse_handoff_document(&content) else {
+        return Ok(false);
+    };
+    Ok(matches!(
+        load_session_exact(work_dir, &handoff.session_id),
+        Ok(Some(session)) if session.session_type == SessionType::Contract
+    ))
 }
 /// Fold syntactically valid checkpoints without authenticating them; diagnostics only.
 pub fn load_session_checkpoint(

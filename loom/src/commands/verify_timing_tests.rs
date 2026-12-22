@@ -10,7 +10,10 @@ use tempfile::TempDir;
 
 use super::{next_step, refusal, unreturned_workers, REFUSED_EXIT};
 use crate::commands::verify::{CheckArgs, CheckSelection};
+use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, update_stage};
 use crate::host_verify::{CriterionOutcome, JobState};
+use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageType};
 use crate::native_worker::gate::tests::seed_active_worker;
 use crate::relay::emit::RelayContext;
@@ -142,6 +145,38 @@ fn args(flags: &[&str]) -> CheckArgs {
 fn refused(work: &Path, selection: &CheckSelection, force: bool) -> Option<String> {
     let (context, stage) = (context("stage"), stage(StageType::Standard));
     refusal(&context, &stage, work, (selection, force), || false)
+}
+
+#[test]
+fn a_live_contract_writer_refuses_and_is_named() {
+    let work = TempDir::new().unwrap();
+    let work = work.path();
+    let mut writer = Session::new_contract(STAGE);
+    writer.status = SessionStatus::Running;
+    writer.pid = Some(std::process::id());
+    save_session(&writer, work).unwrap();
+    let mut stage = stage(StageType::Standard);
+    stage.unit_record.contract_session = Some(writer.id.clone());
+    create_stage(&stage, work).unwrap();
+
+    let text = refused(work, &CheckSelection::All, false).expect("refused");
+    assert!(
+        text.contains(&format!("contract writer {}:", writer.id)),
+        "{text}"
+    );
+    assert!(
+        text.contains("ends when the contracts are frozen"),
+        "{text}"
+    );
+    assert!(text.contains("--force"), "{text}");
+    assert_eq!(refused(work, &CheckSelection::All, true), None);
+
+    update_stage(STAGE, work, |stage| {
+        stage.unit_record.contract_session = None;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(refused(work, &CheckSelection::All, false), None);
 }
 
 #[test]

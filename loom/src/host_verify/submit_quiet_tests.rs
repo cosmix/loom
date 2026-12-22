@@ -10,11 +10,15 @@ use tempfile::TempDir;
 
 use super::AutorunAction::{CancelOwn, Evaluate, Wait};
 use super::*;
+use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, update_stage};
 use crate::host_verify::store::{load_current, save_current};
 use crate::host_verify::tests_submit::{
     request, state_root, subset, HEAD_A, STAGE as SUBMIT_STAGE,
 };
 use crate::host_verify::{new_job_id, JobKind, JobRecord, JobState};
+use crate::models::session::{Session, SessionStatus};
+use crate::models::stage::Stage;
 use crate::native_worker::gate::tests::seed_active_worker;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
@@ -83,6 +87,56 @@ fn stop_at(work: &Path, agent_id: &str, observed_at: DateTime<Utc>) {
 
 fn writers(work: &Path) -> TreeWriters {
     tree_writers(work, STAGE, SESSION)
+}
+
+fn write_stage(work: &Path) {
+    let stage = Stage {
+        id: STAGE.to_owned(),
+        session: Some(SESSION.to_owned()),
+        ..Stage::new(STAGE.to_owned(), None)
+    };
+    create_stage(&stage, work).unwrap();
+}
+
+fn live_contract_session(work: &Path) -> Session {
+    let mut writer = Session::new_contract(STAGE);
+    writer.status = SessionStatus::Running;
+    writer.pid = Some(std::process::id());
+    save_session(&writer, work).unwrap();
+    update_stage(STAGE, work, |stage| {
+        stage.unit_record.contract_session = Some(writer.id.clone());
+        Ok(())
+    })
+    .unwrap();
+    writer
+}
+
+#[test]
+fn a_live_contract_writer_is_writing() {
+    let work = TempDir::new().unwrap();
+    write_stage(work.path());
+    let writer = live_contract_session(work.path());
+    let found = writers(work.path());
+    assert_eq!(found.contract_writer.as_deref(), Some(writer.id.as_str()));
+    assert!(found.writing());
+}
+
+#[test]
+fn a_retired_or_dead_contract_writer_is_not_writing() {
+    let work = TempDir::new().unwrap();
+    let work = work.path();
+    write_stage(work);
+    assert!(!writers(work).writing());
+
+    let mut writer = live_contract_session(work);
+    writer.status = SessionStatus::Completed;
+    save_session(&writer, work).unwrap();
+    assert!(!writers(work).writing());
+
+    writer.status = SessionStatus::Running;
+    writer.pid = Some(u32::MAX);
+    save_session(&writer, work).unwrap();
+    assert!(!writers(work).writing());
 }
 
 #[test]
@@ -282,6 +336,34 @@ fn quiet_since(work: &Path) -> DateTime<Utc> {
 
 fn settled(work: &Path, now: DateTime<Utc>) -> bool {
     settled_quiet(work, STAGE, SESSION, &writers(work), now).unwrap()
+}
+
+#[test]
+fn a_writer_out_blocks_settling() {
+    let work = TempDir::new().unwrap();
+    let work = work.path();
+    write_stage(work);
+    let t0 = at("2026-12-01T12:00:00Z");
+    let period = Duration::seconds(QUIET_PERIOD_SECS);
+    let writer_seen = t0 + period;
+    assert!(!settled(work, t0));
+    assert!(settled(work, writer_seen));
+
+    live_contract_session(work);
+    assert!(!settled(work, writer_seen));
+    let still_live = writer_seen + period;
+    assert!(!settled(work, still_live));
+    assert_eq!(quiet_since(work), writer_seen);
+
+    update_stage(STAGE, work, |stage| {
+        stage.unit_record.contract_session = None;
+        Ok(())
+    })
+    .unwrap();
+    let retired = still_live + Duration::seconds(1);
+    assert!(!settled(work, retired));
+    assert!(!settled(work, retired + period - Duration::seconds(1)));
+    assert!(settled(work, retired + period));
 }
 
 #[test]

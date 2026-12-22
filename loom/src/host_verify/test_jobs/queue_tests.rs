@@ -11,7 +11,7 @@ use crate::fs::session_files::{load_session_exact, save_session};
 use crate::fs::stage_store::update_stage;
 use crate::host_verify::new_job_id;
 use crate::host_verify::tests_complete_support::{Fixture, SESSION, STAGE};
-use crate::models::session::SessionStatus;
+use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{CommandConfinement, Stage, StageStatus, StageType};
 
 const SCOPED: &str = "go test ./orders/... -run TestPrice";
@@ -292,5 +292,30 @@ fn a_stage_that_is_not_executing_is_not_live() {
     edit_stage(&fx, |stage| stage.status = StageStatus::WaitingForInput);
     queued(&fx, &request("true"));
     edit_stage(&fx, |stage| stage.status = StageStatus::Blocked);
+    assert_eq!(refused(&fx, &request("true")).kind, RefusalKind::NotLive);
+}
+
+#[test]
+#[serial]
+fn a_running_contract_writer_is_an_agent_of_the_stage() {
+    let fx = standard();
+    let mut session = load_session_exact(&fx.work_dir, SESSION).unwrap().unwrap();
+    session.status = SessionStatus::Completed;
+    save_session(&session, &fx.work_dir).unwrap();
+
+    let mut writer = Session::new();
+    writer.id = "writer-a".to_string();
+    writer.session_type = SessionType::Contract;
+    writer.assign_to_stage(STAGE.to_string());
+    writer.status = SessionStatus::Running;
+    save_session(&writer, &fx.work_dir).unwrap();
+    edit_stage(&fx, |stage| {
+        stage.unit_record.contract_session = Some(writer.id.clone());
+    });
+
+    queued(&fx, &request("true"));
+
+    writer.status = SessionStatus::Completed;
+    save_session(&writer, &fx.work_dir).unwrap();
     assert_eq!(refused(&fx, &request("true")).kind, RefusalKind::NotLive);
 }

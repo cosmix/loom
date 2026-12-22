@@ -12,13 +12,14 @@ use std::path::Path;
 
 use colored::Colorize;
 
-use crate::models::session::Session;
-use crate::models::stage::StageStatus;
+use crate::models::session::{Session, SessionType};
+use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::coherence::{
-    block_incoherent_stage, executing_stage_incoherence, live_worker_sessions,
-    load_assigned_session,
+    block_incoherent_stage, executing_stage_incoherence, live_contract_writers,
+    live_stage_sessions, load_assigned_session,
 };
 
+use super::companion::{needs_contract_writer, track_contract_session};
 use super::recovery::{load_stage_at_path, scan_stage_paths, StageScanCounter};
 use super::{clear_status_line, Orchestrator};
 
@@ -103,7 +104,7 @@ impl Orchestrator {
             return;
         };
 
-        let live = match live_worker_sessions(work_dir, &stage) {
+        let live = match live_stage_sessions(work_dir, &stage) {
             Ok(live) => live,
             Err(error) => {
                 tracing::warn!(
@@ -115,20 +116,32 @@ impl Orchestrator {
             }
         };
         match live.into_iter().max_by_key(|s| s.created_at) {
-            Some(live_session) => self.repair_incoherent_stage(&stage.id, &reason, live_session),
+            Some(live_session) => self.repair_incoherent_stage(&stage, &reason, live_session),
             None => self.escalate_incoherent_stage(work_dir, &stage.id, &reason),
         }
     }
 
     /// A live worker session exists: re-link the stage to it and start
     /// tracking it, so the stage's own agent is monitored again instead of
-    /// the stage sitting linked to a session that was never its worker.
-    fn repair_incoherent_stage(&mut self, stage_id: &str, reason: &str, live: Session) {
+    /// the stage sitting linked to a session that was never its worker. A live
+    /// contract writer the daemon does not hold is named and tracked with it,
+    /// in its own slot.
+    fn repair_incoherent_stage(&mut self, stage: &Stage, reason: &str, live: Session) {
+        let stage_id = stage.id.as_str();
         let live_id = live.id.clone();
         let live_type = live.session_type;
+        if live_type == SessionType::Contract {
+            tracing::error!(stage_id = %stage_id, session_id = %live_id,
+                "Refusing to link a contract writer as its stage's session; stage left unchanged");
+            return;
+        }
+        let writer = self.untracked_live_writer(stage);
         if let Err(error) = self.update_stage(stage_id, |s| {
             if s.status == StageStatus::Executing {
                 s.assign_session(live_id.clone());
+                if let Some(writer) = &writer {
+                    s.unit_record.contract_session = Some(writer.id.clone());
+                }
             }
             Ok(())
         }) {
@@ -149,15 +162,45 @@ impl Orchestrator {
                 );
             }
         }
+        if let Some(writer) = writer {
+            track_contract_session(self, stage_id, writer);
+        }
         clear_status_line();
         eprintln!(
             "Repaired incoherent Executing stage '{stage_id}': {reason}; re-linked to live {live_type} session '{live_id}'"
         );
     }
 
+    /// The live writer of an unfrozen `stage` that `contract_sessions` does not
+    /// hold: the one the stage names, else the newest. `None` as well while a
+    /// different tracked writer may still run or the inventory is uncertain;
+    /// the next tick looks again (`writer_to_launch`).
+    fn untracked_live_writer(&mut self, stage: &Stage) -> Option<Session> {
+        let work_dir = &self.config.work_dir;
+        if !needs_contract_writer(stage, work_dir) {
+            return None;
+        }
+        let writers = live_contract_writers(work_dir, stage)
+            .inspect_err(|error| {
+                tracing::warn!(stage_id = %stage.id, error = %format!("{error:#}"),
+                    "Cannot tell whether a contract writer runs beside a repaired stage");
+            })
+            .ok()?;
+        let named = stage.unit_record.contract_session.as_ref();
+        let writer = writers
+            .into_iter()
+            .max_by_key(|writer| (Some(&writer.id) == named, writer.created_at))?;
+        let tracked = self.contract_sessions.get(&stage.id);
+        if tracked.is_some_and(|tracked| tracked.id == writer.id) {
+            return None;
+        }
+        self.tracked_writer_cleared(&stage.id).then_some(writer)
+    }
+
     /// No live worker session exists: escalate to Blocked so the stage
     /// appears in `loom status` instead of sitting Executing forever with
-    /// nobody working.
+    /// nobody working. A live contract writer is left running and tracked; the
+    /// next start names it again.
     fn escalate_incoherent_stage(&mut self, work_dir: &Path, stage_id: &str, reason: &str) {
         match block_incoherent_stage(work_dir, stage_id, reason) {
             Ok(Some(_)) => {

@@ -135,8 +135,8 @@ pub(crate) fn is_own_autorun(job: &JobRecord) -> bool {
 /// Whether the stage's writers have been quiet for [`QUIET_PERIOD_SECS`].
 ///
 /// The period is measured from the first tick that saw the stage quiet under
-/// the current key, so no provider needs to report a stop time. The record is
-/// written only when the key changes, never on every tick.
+/// the current key, so no provider needs to report a stop time. A live contract
+/// writer records its key so retirement starts a fresh quiet period.
 pub(crate) fn settled_quiet(
     work_dir: &Path,
     stage_id: &str,
@@ -144,14 +144,15 @@ pub(crate) fn settled_quiet(
     writers: &TreeWriters,
     now: DateTime<Utc>,
 ) -> Result<bool> {
-    if writers.writing() {
+    let writing = writers.writing();
+    if writing && writers.contract_writer.is_none() {
         return Ok(false);
     }
     let seen: Option<QuietSeen> =
         load_stage_json(work_dir, (stage_id, QUIET_FILE), MARKER_MAX_BYTES)?;
     match seen {
         Some(seen) if seen.session_id == session_id && seen.quiet_key == writers.quiet_key => {
-            Ok(now - seen.since >= chrono::Duration::seconds(QUIET_PERIOD_SECS))
+            Ok(!writing && now - seen.since >= chrono::Duration::seconds(QUIET_PERIOD_SECS))
         }
         _ => {
             let fresh = QuietSeen {

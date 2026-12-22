@@ -10,6 +10,7 @@ use crate::models::stage::{StageStatus, StageType};
 fn test_executing_with_contract_session_shows_contracts_tag_not_foreign_kind_tag() {
     let mut stage = make_stage_summary("my-stage", vec![], StageStatus::Executing);
     stage.session_type = Some(SessionType::Contract);
+    stage.contract_writer = true;
     let mut output = Vec::new();
     render_graph(&mut output, &make_status_data(vec![stage])).unwrap();
     let output_str = String::from_utf8(output).unwrap();
@@ -38,7 +39,8 @@ fn test_executing_with_contract_session_on_knowledge_stage_keeps_foreign_kind_ta
 #[test]
 fn test_legend_adds_contracts_entry_only_when_contract_phase_present() {
     let mut writer = make_stage_summary("writer", vec![], StageStatus::Executing);
-    writer.session_type = Some(SessionType::Contract);
+    writer.session_type = Some(SessionType::Stage);
+    writer.contract_writer = true;
 
     let mut output = Vec::new();
     render_graph(&mut output, &make_status_data(vec![writer])).unwrap();
@@ -62,7 +64,8 @@ fn test_legend_adds_contracts_entry_only_when_contract_phase_present() {
 fn test_contract_testing_replaces_the_tag_and_drops_the_silence_icon() {
     use crate::status::data::{ActivityStatus, ContractTesting};
     let mut stage = make_stage_summary("my-stage", vec![], StageStatus::Executing);
-    stage.session_type = Some(SessionType::Contract);
+    stage.session_type = Some(SessionType::Stage);
+    stage.contract_writer = true;
     stage.activity_status = ActivityStatus::Quiet;
     stage.contract_testing = Some(ContractTesting {
         done: 9,
@@ -94,6 +97,7 @@ fn test_contract_testing_is_hidden_when_the_writer_pid_is_dead() {
     use crate::status::data::ContractTesting;
     let mut stage = make_stage_summary("my-stage", vec![], StageStatus::Executing);
     stage.session_type = Some(SessionType::Contract);
+    stage.contract_writer = true;
     stage.contract_testing = Some(ContractTesting {
         done: 3,
         total: 11,

@@ -22,16 +22,17 @@ use super::takedown_evidence::{include_assigned_session, retain_missing_identity
 use super::takedown_jobs::HostJobs;
 
 impl Orchestrator {
-    /// Every agent the daemon can find for `stage_id`: the one it tracks in
-    /// memory, plus any `Running`/`Spawning` session RECORD on disk it does
-    /// not.
+    /// The agents of the stage session's handoff or stall, gathered from the
+    /// daemon's map and the `Running`/`Spawning` records on disk. The named
+    /// contract writer stays at work across a requeue and is found at the next
+    /// start. A park takes it down separately.
     ///
     /// `active_sessions` is in-memory only and is NOT rebuilt when the daemon
     /// restarts (see `Orchestrator::new`), so a missing map entry is no evidence
     /// that nothing is running — after a restart the recovered stage's original
     /// agent is still there with no entry to its name. The records on disk
     /// outlive the daemon. Unlike the executor's liveness-filtered scan, this
-    /// takes every in-progress record: a dead record is still an unresolved
+    /// takes dead in-progress records too: a dead record is still an unresolved
     /// deliberate handoff until this takedown confirms it gone and persists
     /// `ContextExhausted`.
     ///
@@ -69,6 +70,12 @@ impl Orchestrator {
             "stage '{stage_id}' moved out of NeedsHandoff to {:?}; refusing destructive takedown",
             stage.status
         );
+        let writer_id = stage.unit_record.contract_session.as_deref();
+        anyhow::ensure!(
+            writer_id != Some(expected_session_id),
+            "stage '{stage_id}' assigns '{expected_session_id}' to both session slots"
+        );
+        agents.retain(|session| writer_id != Some(session.id.as_str()));
         include_assigned_session(
             &mut agents,
             stage_id,
@@ -127,11 +134,8 @@ impl Orchestrator {
         })
     }
 
-    /// Kill every agent attached to `stage_id`; return the ids of any that are
-    /// still alive afterwards.
-    ///
-    /// An empty return is the only proof that nothing writes the worktree any
-    /// more, which is what re-queueing needs.
+    /// Take down the stage session and its agents before requeueing, leaving
+    /// the named contract writer to continue. Return the ids of any survivors.
     pub(super) fn take_down_stage_agents(
         &mut self,
         stage_id: &str,
@@ -160,8 +164,8 @@ impl Orchestrator {
         self.kill_agents(stage_id, agents, reason)
     }
 
-    /// The kill loop shared by [`Self::take_down_agents`] and
-    /// `retire_contract_writer`, which leaves the stage's host jobs to the caller.
+    /// The kill loop shared by stage and writer takedowns. The caller decides
+    /// whether to cancel the stage's host jobs.
     pub(super) fn kill_agents(
         &mut self,
         stage_id: &str,
@@ -340,10 +344,11 @@ impl Orchestrator {
 
     /// Every agent to retire from a stage: the in-memory tracked session (if
     /// any), every persisted `Running`/`Spawning` record for the stage not
-    /// already present, and — if it names something not yet in the list — the
-    /// record `stage.session` points at. Filters out the adjudication session
-    /// judging the stage and the merge resolver working its branch: both share
-    /// `stage_id`, and neither is the stage's agent nor killed by this path.
+    /// already present, and the records both session slots name. A verdict,
+    /// block or spent refusal budget ends the whole attempt and releases both
+    /// slots, so this includes the contract writer. Filters out the adjudication
+    /// session judging the stage and the merge resolver working its branch:
+    /// both share `stage_id` and survive this path.
     pub(in crate::orchestrator::core) fn retirable_agents(
         &self,
         stage_id: &str,
@@ -365,6 +370,9 @@ impl Orchestrator {
         );
         if let Some(assigned_id) = stage.session.as_deref() {
             include_assigned_session(&mut agents, stage_id, assigned_id, &self.config.work_dir)?;
+        }
+        if let Some(writer_id) = stage.unit_record.contract_session.as_deref() {
+            include_assigned_session(&mut agents, stage_id, writer_id, &self.config.work_dir)?;
         }
         Ok(agents
             .into_iter()

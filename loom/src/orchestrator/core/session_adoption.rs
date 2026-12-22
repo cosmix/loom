@@ -8,11 +8,13 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::models::failure::FailureType;
-use crate::models::stage::StageStatus;
-use crate::orchestrator::coherence::live_worker_sessions;
+use crate::models::session::Session;
+use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::coherence::{live_contract_writers, live_stage_sessions};
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::orchestrator::session_registry::{identityless_record_is_dead, Admission};
 
+use super::companion::{needs_contract_writer, track_contract_session};
 use super::stage_block::StageBlock;
 use super::Orchestrator;
 
@@ -63,11 +65,13 @@ impl Orchestrator {
     /// this only for one (see `start_stage`), and the walk refuses any other
     /// status under the stage lock.
     ///
-    /// Only considers sessions of the stage's own WORKER kind (`Stage` for a
-    /// standard stage, `Knowledge` for a knowledge stage, falling back to
-    /// `Contract` on a v2 standard stage in its contract phase): an
-    /// adjudication session carries the stage's own `stage_id` and is not the
-    /// agent doing the work, so it must never be adopted into the worker slot.
+    /// Each kind is adopted into its own slot. The worker slot takes only
+    /// sessions of the stage's WORKER kind (`Stage` for a standard stage,
+    /// `Knowledge` for a knowledge stage): an adjudication session carries the
+    /// stage's own `stage_id` and is not the agent doing the work. The live
+    /// contract writer of an unfrozen stage goes to the writer slot first. It
+    /// is no worker: with a writer alone the answer is `Absent`, the stage
+    /// stays `Queued`, and the caller launches the stage session beside it.
     ///
     /// Unknown inventory defers this spawn attempt without stopping the daemon.
     pub(super) fn adopt_live_session_if_present(
@@ -75,8 +79,11 @@ impl Orchestrator {
         stage_id: &str,
     ) -> Result<AdoptionResult> {
         let stage = self.load_stage(stage_id)?;
-        let live_sessions = match live_worker_sessions(&self.config.work_dir, &stage) {
-            Ok(sessions) => sessions,
+        let work_dir = &self.config.work_dir;
+        let inventory = live_contract_writers(work_dir, &stage)
+            .and_then(|writers| Ok((writers, live_stage_sessions(work_dir, &stage)?)));
+        let (writers, workers) = match inventory {
+            Ok(live) => live,
             Err(error) => {
                 tracing::warn!(stage_id = %stage_id, %error,
                     "Session ownership is uncertain; deferring stage spawn");
@@ -88,8 +95,17 @@ impl Orchestrator {
                 return Ok(AdoptionResult::Unknown);
             }
         };
-        let Some(newest) = live_sessions.into_iter().max_by_key(|s| s.created_at) else {
-            return Ok(AdoptionResult::Absent);
+        if !self.adopt_live_writer(&stage, writers) {
+            return Ok(AdoptionResult::Adopted);
+        }
+        Ok(self.adopt_live_worker(stage_id, workers))
+    }
+
+    /// Link the newest of `workers`, the live sessions of the stage's worker
+    /// kind, to the stage and track it.
+    fn adopt_live_worker(&mut self, stage_id: &str, workers: Vec<Session>) -> AdoptionResult {
+        let Some(newest) = workers.into_iter().max_by_key(|s| s.created_at) else {
+            return AdoptionResult::Absent;
         };
 
         // Check the incumbent BEFORE mutating anything: a different session
@@ -99,7 +115,7 @@ impl Orchestrator {
         let already_tracked = match self.active_sessions.get(stage_id) {
             Some(existing) if existing.id != newest.id => {
                 self.escalate_adoption_conflict(stage_id, &newest.id, &existing.id.clone());
-                return Ok(AdoptionResult::Adopted);
+                return AdoptionResult::Adopted;
             }
             Some(_) => true,
             None => false,
@@ -107,7 +123,7 @@ impl Orchestrator {
 
         let session_id = newest.id.clone();
         if !self.link_adopted_session_to_stage(stage_id, &session_id) {
-            return Ok(AdoptionResult::Adopted);
+            return AdoptionResult::Adopted;
         }
         if !already_tracked && !self.insert_active_session(stage_id, newest) {
             tracing::error!(
@@ -116,7 +132,52 @@ impl Orchestrator {
                 "Adopted session could not be tracked; an active session already exists for this stage"
             );
         }
-        Ok(AdoptionResult::Adopted)
+        AdoptionResult::Adopted
+    }
+
+    /// Name one of `writers`, the live `Contract` sessions of `stage` (the one
+    /// the stage names, else the newest), in its writer slot and track it. The stage changes in nothing else.
+    ///
+    /// Returns `false` when a different tracked writer may still run: the stage
+    /// is then blocked for an operator, as for two stage sessions.
+    fn adopt_live_writer(&mut self, stage: &Stage, writers: Vec<Session>) -> bool {
+        let tracked = self.contract_sessions.get(&stage.id).map(|s| s.id.clone());
+        // A live writer beside the tracked one is a conflict, whichever of the
+        // two the stage names.
+        let rival = tracked.as_ref().and_then(|tracked| {
+            let other = writers.iter().find(|writer| writer.id != *tracked);
+            other.map(|writer| writer.id.clone())
+        });
+        let named = stage.unit_record.contract_session.as_ref();
+        let preferred = writers
+            .into_iter()
+            .max_by_key(|s| (Some(&s.id) == named, s.created_at));
+        let Some(writer) = preferred else {
+            return true;
+        };
+        if !needs_contract_writer(stage, &self.config.work_dir) {
+            tracing::warn!(stage_id = %stage.id, session_id = %writer.id,
+                "A contract session is live for a stage that needs no writer; leaving it alone");
+            return true;
+        }
+        if let (Some(tracked), Some(rival)) = (tracked, rival) {
+            if !self.tracked_writer_cleared(&stage.id) {
+                self.escalate_adoption_conflict(&stage.id, &rival, &tracked);
+                return false;
+            }
+        }
+        let named = self.update_stage(&stage.id, |current| {
+            current.unit_record.contract_session = Some(writer.id.clone());
+            Ok(())
+        });
+        match named {
+            Ok(_) => track_contract_session(self, &stage.id, writer),
+            // `writer_to_launch` finds it on disk once the stage session runs.
+            Err(error) => tracing::warn!(stage_id = %stage.id, session_id = %writer.id,
+                error = %format!("{error:#}"),
+                "Cannot name the running contract writer in its stage"),
+        }
+        true
     }
 
     /// Whether no tracked session stands in the way of a new spawn for
@@ -130,37 +191,59 @@ impl Orchestrator {
         let Some(incumbent) = self.active_sessions.get(stage_id).cloned() else {
             return true;
         };
-        let uncertain = match self.backend.is_session_alive(&incumbent) {
-            Ok(false) => None,
-            Ok(true) => Some(String::new()),
-            Err(error) => Some(format!(": probe failed: {error:#}")),
-        };
-        let proven_dead = uncertain.is_none()
-            && identityless_record_is_dead(
-                &self.config.work_dir,
-                &incumbent,
-                Admission::Held,
-                Utc::now(),
-            );
-        if proven_dead {
-            tracing::warn!(
-                stage_id = %stage_id,
-                incumbent_session = %incumbent.id,
-                "Dropping a dead tracked session before spawning a replacement"
-            );
+        let Some(detail) = self.why_not_proven_dead(stage_id, &incumbent) else {
             self.active_sessions.remove(stage_id);
             return true;
-        }
-        let detail = format!(
-            "tracked session '{}' may still be running; it must end before a replacement starts{}",
-            incumbent.id,
-            uncertain.unwrap_or_default()
-        );
+        };
         self.spawn_blocks.insert(
             stage_id.to_string(),
             BlockReason::OwnershipUncertain { detail },
         );
         false
+    }
+
+    /// [`Self::tracked_incumbent_cleared`] for the writer slot, asked before a
+    /// live writer found on disk replaces the tracked one. It records no spawn
+    /// block: the caller decides what a writer that may still run means.
+    pub(super) fn tracked_writer_cleared(&mut self, stage_id: &str) -> bool {
+        let Some(incumbent) = self.contract_sessions.get(stage_id).cloned() else {
+            return true;
+        };
+        if let Some(detail) = self.why_not_proven_dead(stage_id, &incumbent) {
+            tracing::warn!(stage_id = %stage_id, %detail, "Keeping the tracked contract writer");
+            return false;
+        }
+        self.contract_sessions.remove(stage_id);
+        true
+    }
+
+    /// Why the tracked `incumbent` may still be running, or `None` when it is
+    /// proven dead.
+    fn why_not_proven_dead(&self, stage_id: &str, incumbent: &Session) -> Option<String> {
+        let probe_failure = match self.backend.is_session_alive(incumbent) {
+            Ok(false)
+                if identityless_record_is_dead(
+                    &self.config.work_dir,
+                    incumbent,
+                    Admission::Held,
+                    Utc::now(),
+                ) =>
+            {
+                tracing::warn!(
+                    stage_id = %stage_id,
+                    incumbent_session = %incumbent.id,
+                    "Dropping a dead tracked session before its replacement"
+                );
+                return None;
+            }
+            Ok(_) => String::new(),
+            Err(error) => format!(": probe failed: {error:#}"),
+        };
+        Some(format!(
+            "tracked session '{}' may still be running; it must end before a replacement \
+             starts{probe_failure}",
+            incumbent.id
+        ))
     }
 
     /// Escalate instead of adopting: a different session is already tracked
@@ -225,3 +308,7 @@ impl Orchestrator {
 #[cfg(test)]
 #[path = "session_adoption_tests.rs"]
 mod session_adoption_tests;
+
+#[cfg(test)]
+#[path = "companion_adoption_tests.rs"]
+mod companion_adoption_tests;

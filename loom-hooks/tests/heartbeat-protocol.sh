@@ -321,4 +321,88 @@ for ((n = 1; n <= 200; n++)); do
 done
 wait
 
+# A contract writer (LOOM_SESSION_TYPE=contract) writes its own heartbeat file,
+# never the stage session's, even when the stage's session: names the stage agent.
+WRITER_POST_WORK="$TMP/writer-post"
+stage_owner "$WRITER_POST_WORK" stage-agent-session
+printf '%s' '{"tool_name":"Bash","tool_input":{"command":"echo writer"}}' |
+	env LOOM_SESSION_TYPE=contract LOOM_WORK_DIR="$WRITER_POST_WORK" \
+	LOOM_STAGE_ID=test-stage LOOM_SESSION_ID=writer-session \
+	bash "$POST_HOOK"
+if [[ ! -f "$WRITER_POST_WORK/heartbeat/test-stage.contract.json" ]]; then
+	echo "FAIL: contract writer PostToolUse heartbeat file was not written"
+	exit 1
+fi
+if [[ "$(jq -r '.session_id' "$WRITER_POST_WORK/heartbeat/test-stage.contract.json")" != writer-session ]]; then
+	echo "FAIL: contract writer PostToolUse heartbeat has wrong session_id"
+	exit 1
+fi
+if [[ "$(jq -r '.stage_id' "$WRITER_POST_WORK/heartbeat/test-stage.contract.json")" != test-stage ]]; then
+	echo "FAIL: contract writer PostToolUse heartbeat has wrong stage_id"
+	exit 1
+fi
+if [[ -e "$WRITER_POST_WORK/heartbeat/test-stage.json" ]]; then
+	echo "FAIL: contract writer PostToolUse also created the stage heartbeat file"
+	exit 1
+fi
+
+# A contract writer's SessionStart writes its own heartbeat file and never
+# creates the stage session's file.
+WRITER_START_WORK="$TMP/writer-start"
+stage_owner "$WRITER_START_WORK" stage-agent-session
+printf '%s' '{"source":"startup"}' |
+	env -u LOOM_HOOK_DEBUG -u COMMIT_FILTER_DEBUG \
+	LOOM_SESSION_TYPE=contract LOOM_WORK_DIR="$WRITER_START_WORK" \
+	LOOM_STAGE_ID=test-stage LOOM_SESSION_ID=writer-session \
+	bash "$START_HOOK"
+if [[ ! -f "$WRITER_START_WORK/heartbeat/test-stage.contract.json" ]]; then
+	echo "FAIL: contract writer SessionStart heartbeat file was not written"
+	exit 1
+fi
+if [[ "$(jq -r '.session_id' "$WRITER_START_WORK/heartbeat/test-stage.contract.json")" != writer-session ]]; then
+	echo "FAIL: contract writer SessionStart heartbeat has wrong session_id"
+	exit 1
+fi
+if [[ "$(jq -r '.stage_id' "$WRITER_START_WORK/heartbeat/test-stage.contract.json")" != test-stage ]]; then
+	echo "FAIL: contract writer SessionStart heartbeat has wrong stage_id"
+	exit 1
+fi
+if [[ -e "$WRITER_START_WORK/heartbeat/test-stage.json" ]]; then
+	echo "FAIL: contract writer SessionStart also created the stage heartbeat file"
+	exit 1
+fi
+
+# When the stage session's heartbeat already exists, a writer PostToolUse
+# leaves it byte-identical.
+WRITER_PRESERVE_WORK="$TMP/writer-preserve"
+stage_owner "$WRITER_PRESERVE_WORK" stage-agent-session
+heartbeat "$WRITER_PRESERVE_WORK" stage-agent-session 555
+cp "$WRITER_PRESERVE_WORK/heartbeat/test-stage.json" "$TMP/stage-before.json"
+printf '%s' '{"tool_name":"Bash","tool_input":{"command":"echo writer"}}' |
+	env LOOM_SESSION_TYPE=contract LOOM_WORK_DIR="$WRITER_PRESERVE_WORK" \
+	LOOM_STAGE_ID=test-stage LOOM_SESSION_ID=writer-session \
+	bash "$POST_HOOK"
+if ! cmp -s "$TMP/stage-before.json" "$WRITER_PRESERVE_WORK/heartbeat/test-stage.json"; then
+	echo "FAIL: contract writer PostToolUse modified the stage heartbeat file"
+	exit 1
+fi
+if [[ ! -f "$WRITER_PRESERVE_WORK/heartbeat/test-stage.contract.json" ]]; then
+	echo "FAIL: contract writer heartbeat file was not written beside stage heartbeat"
+	exit 1
+fi
+
+# Without LOOM_SESSION_TYPE, a non-owning session is refused by the ownership
+# gate and writes neither heartbeat file.
+WRITER_GATED_WORK="$TMP/writer-gated"
+stage_owner "$WRITER_GATED_WORK" stage-agent-session
+printf '%s' '{"tool_name":"Bash","tool_input":{"command":"echo gated"}}' |
+	env -u LOOM_SESSION_TYPE LOOM_WORK_DIR="$WRITER_GATED_WORK" \
+	LOOM_STAGE_ID=test-stage LOOM_SESSION_ID=writer-session \
+	bash "$POST_HOOK"
+if [[ -e "$WRITER_GATED_WORK/heartbeat/test-stage.json" ]] ||
+	[[ -e "$WRITER_GATED_WORK/heartbeat/test-stage.contract.json" ]]; then
+	echo "FAIL: non-owning session without LOOM_SESSION_TYPE wrote a heartbeat file"
+	exit 1
+fi
+
 echo "PASS"

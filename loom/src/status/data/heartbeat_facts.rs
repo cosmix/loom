@@ -7,11 +7,13 @@ use chrono::Utc;
 use crate::agent_state::transcript_tail::OpenToolCall;
 use crate::fs::work_dir::WorkDir;
 use crate::models::constants::STALENESS_THRESHOLD_SECS;
-use crate::models::session::{Session, SessionStatus};
+use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus, StatusBucket};
 use crate::native_worker::index::stage_disposition;
 use crate::orchestrator::monitor::foreground::foreground_command_active;
-use crate::orchestrator::monitor::heartbeat::{judge_heartbeat_path, read_heartbeat, Heartbeat};
+use crate::orchestrator::monitor::heartbeat::{
+    contract_heartbeat_path, judge_heartbeat_path, read_heartbeat, Heartbeat,
+};
 use crate::orchestrator::monitor::progress::age_secs;
 use crate::provider_data::resolve::projects_root;
 
@@ -179,7 +181,13 @@ fn heartbeat_facts_at(
     projects_root: Option<&Path>,
     now: chrono::DateTime<Utc>,
 ) -> HeartbeatFacts {
-    let heartbeat = read_heartbeat_for_stage(&stage.id, work_dir);
+    let heartbeat = match session {
+        Some(session) if session.session_type == SessionType::Contract => {
+            let path = contract_heartbeat_path(work_dir.root(), &stage.id);
+            read_stage_heartbeat(&stage.id, &path)
+        }
+        _ => read_heartbeat_for_stage(&stage.id, work_dir),
+    };
     // The heartbeat path is shared across attempts, so an older session's
     // heartbeat cannot describe the current one, whatever its session type.
     let heartbeat = match session {

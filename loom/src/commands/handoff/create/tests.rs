@@ -2,6 +2,7 @@
 //! transition that a sandboxed worktree session cannot always write.
 
 use super::*;
+use crate::models::stage::StageStatus;
 use crate::test_git::{git, TestRepo};
 use serial_test::serial;
 
@@ -97,13 +98,47 @@ fn ceiling_trigger_marks_an_executing_stage_needing_handoff() {
     let work_dir = temp.path();
     let mut stage = Stage::new("ceiling".to_string(), None);
     stage.id = "ceiling".to_string();
+    stage.session = Some("implementer".to_string());
     stage.status = StageStatus::Executing;
     create_stage(&stage, work_dir).unwrap();
 
-    end_turn_for_handoff("ceiling", work_dir, Path::new("ceiling-handoff-001.md")).unwrap();
+    end_turn_for_handoff(
+        "ceiling",
+        "implementer",
+        work_dir,
+        Path::new("ceiling-handoff-001.md"),
+    )
+    .unwrap();
 
     let reloaded = load_stage("ceiling", work_dir).unwrap();
     assert_eq!(reloaded.status, StageStatus::NeedsHandoff);
+}
+
+/// The contract writer's ceiling handoff continues the writer alone: the
+/// stage belongs to the stage session, which keeps working.
+#[test]
+fn a_ceiling_handoff_by_another_session_leaves_the_stage_executing() {
+    use crate::fs::stage_store::create_stage;
+
+    let temp = tempfile::tempdir().unwrap();
+    let work_dir = temp.path();
+    let mut stage = Stage::new("beside".to_string(), None);
+    stage.id = "beside".to_string();
+    stage.status = StageStatus::Executing;
+    stage.session = Some("implementer".to_string());
+    stage.unit_record.contract_session = Some("writer".to_string());
+    create_stage(&stage, work_dir).unwrap();
+
+    end_turn_for_handoff(
+        "beside",
+        "writer",
+        work_dir,
+        Path::new("beside-handoff-001.md"),
+    )
+    .unwrap();
+
+    let reloaded = load_stage("beside", work_dir).unwrap();
+    assert_eq!(reloaded.status, StageStatus::Executing);
 }
 
 #[test]
@@ -114,11 +149,17 @@ fn ceiling_trigger_leaves_a_stage_that_already_moved_on() {
     let work_dir = temp.path();
     let mut stage = Stage::new("done".to_string(), None);
     stage.id = "done".to_string();
+    stage.session = Some("implementer".to_string());
     stage.status = StageStatus::Completed;
     create_stage(&stage, work_dir).unwrap();
 
-    end_turn_for_handoff("done", work_dir, Path::new("done-handoff-001.md"))
-        .expect("a stage that already moved on is a benign no-op, not a failure");
+    end_turn_for_handoff(
+        "done",
+        "implementer",
+        work_dir,
+        Path::new("done-handoff-001.md"),
+    )
+    .expect("a stage that already moved on is a benign no-op, not a failure");
 
     let reloaded = load_stage("done", work_dir).unwrap();
     assert_eq!(reloaded.status, StageStatus::Completed);
@@ -132,6 +173,7 @@ fn a_failed_transition_is_an_error_that_says_the_document_stands() {
     // which is the same failure class as being unable to write it.
     let error = end_turn_for_handoff(
         "unwritable",
+        "implementer",
         work_dir,
         Path::new("/w/.loom/work/handoffs/unwritable-handoff-002.md"),
     )

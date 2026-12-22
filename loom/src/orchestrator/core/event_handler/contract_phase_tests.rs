@@ -514,3 +514,6 @@ fn a_failed_charge_keeps_the_ended_writer_tracked() {
 
 #[path = "contract_phase_wait_tests.rs"]
 mod wait_tests;
+
+#[path = "contract_phase_heartbeat_tests.rs"]
+mod heartbeat_tests;
