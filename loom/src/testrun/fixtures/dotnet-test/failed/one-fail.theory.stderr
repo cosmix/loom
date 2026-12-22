@@ -1,0 +1,2 @@
+[xUnit.net 00:00:00.18]     FixtureDotnet.TheoryTests.Adds(a: 1, b: 2) [FAIL]
+[xUnit.net 00:00:00.19]     FixtureDotnet.TheoryTests.Adds(a: 3, b: 4) [FAIL]

@@ -1,0 +1,14 @@
+> Task :compileJava
+> Task :compileTestJava
+> Task :test FAILED
+
+sample.AlphaTest > fails() FAILED
+    org.opentest4j.AssertionFailedError at AlphaTest.java:12
+
+sample.AlphaTest > boom() FAILED
+    java.lang.IllegalStateException at AlphaTest.java:18
+
+sample.BetaTest > adds two numbers FAILED
+    org.opentest4j.AssertionFailedError at BetaTest.java:9
+
+5 tests completed, 3 failed

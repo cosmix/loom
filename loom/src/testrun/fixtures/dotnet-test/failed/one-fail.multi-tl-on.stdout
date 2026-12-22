@@ -1,0 +1,120 @@
+]9;4;3;\Restore complete (0.3s)
+  FixtureDotnet [36;1mnet10.0[m [32;1msucceeded[m (0.1s) → ]8;;file:///home/user/project/bin/Debug/net10.0\bin/Debug/net10.0/FixtureDotnet.dll]8;;\
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.07]   Discovering: FixtureDotnet
+[xUnit.net 00:00:00.11]   Discovered:  FixtureDotnet
+[xUnit.net 00:00:00.14]   Starting:    FixtureDotnet
+[xUnit.net 00:00:00.18]     FixtureDotnet.Outer+Inner.NestedFails [FAIL]
+[xUnit.net 00:00:00.18]       Assert.True() Failure
+[xUnit.net 00:00:00.18]       Expected: True
+[xUnit.net 00:00:00.18]       Actual:   False
+[xUnit.net 00:00:00.18]       Stack Trace:
+[xUnit.net 00:00:00.18]         /home/user/project/Forms.cs(31,0): at FixtureDotnet.Outer.Inner.NestedFails()
+[xUnit.net 00:00:00.18]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.18]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]     FixtureDotnet.TheoryTests.Adds(a: 1, b: 2) [FAIL]
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 1
+[xUnit.net 00:00:00.19]       Actual:   2
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(20,0): at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]     FixtureDotnet.ErrorTests.Throws [FAIL]
+[xUnit.net 00:00:00.19]       System.InvalidOperationException : boom
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(8,0): at FixtureDotnet.ErrorTests.Throws()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]     has some spaces [FAIL]
+[xUnit.net 00:00:00.19]       Assert.True() Failure
+[xUnit.net 00:00:00.19]       Expected: True
+[xUnit.net 00:00:00.19]       Actual:   False
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(47,0): at FixtureDotnet.NamedTests.Spaces()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]     FixtureDotnet.FixtureTests.BetaFails [FAIL]
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 5
+[xUnit.net 00:00:00.19]       Actual:   4
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/UnitTest1.cs(16,0): at FixtureDotnet.FixtureTests.BetaFails()
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.19]     FixtureDotnet.TheoryTests.Adds(a: 3, b: 4) [FAIL]
+[xUnit.net 00:00:00.19]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.19]       Expected: 3
+[xUnit.net 00:00:00.19]       Actual:   4
+[xUnit.net 00:00:00.19]       Stack Trace:
+[xUnit.net 00:00:00.19]         /home/user/project/Forms.cs(20,0): at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b)
+[xUnit.net 00:00:00.19]            at InvokeStub_TheoryTests.Adds(Object, Span`1)
+[xUnit.net 00:00:00.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:00.21]     adds (1+1) | equals = 2 & more [FAIL]
+[xUnit.net 00:00:00.21]       Assert.True() Failure
+[xUnit.net 00:00:00.21]       Expected: True
+[xUnit.net 00:00:00.21]       Actual:   False
+[xUnit.net 00:00:00.21]       Stack Trace:
+[xUnit.net 00:00:00.21]         /home/user/project/Forms.cs(41,0): at FixtureDotnet.NamedTests.Pattern()
+[xUnit.net 00:00:00.21]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.21]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.22]   Finished:    FixtureDotnet
+  FixtureDotnet test [36;1mnet10.0[m [31;1mfailed with 7 error(s)[m (0.8s)
+    /home/user/project/[1mForms.cs[m(31): [31;1merror[m [31;1mTESTERROR[m: 
+      FixtureDotnet.Outer+Inner.NestedFails (2ms): Error Message: Assert.True() Failure
+      Expected: True
+      Actual:   False
+      Stack Trace:
+         at FixtureDotnet.Outer.Inner.NestedFails() in /home/user/project/Forms.cs:line 31
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+    /home/user/project/[1mForms.cs[m(20): [31;1merror[m [31;1mTESTERROR[m: 
+      FixtureDotnet.TheoryTests.Adds(a: 1, b: 2) (5ms): Error Message: Assert.Equal() Failure: Values differ
+      Expected: 1
+      Actual:   2
+      Stack Trace:
+         at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b) in /home/user/project/Forms.cs:line 20
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+    /home/user/project/[1mForms.cs[m(8): [31;1merror[m [31;1mTESTERROR[m: 
+      FixtureDotnet.ErrorTests.Throws (1ms): Error Message: System.InvalidOperationException : boom
+      Stack Trace:
+         at FixtureDotnet.ErrorTests.Throws() in /home/user/project/Forms.cs:line 8
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+    /home/user/project/[1mForms.cs[m(47): [31;1merror[m [31;1mTESTERROR[m: 
+      has some spaces (2ms): Error Message: Assert.True() Failure
+      Expected: True
+      Actual:   False
+      Stack Trace:
+         at FixtureDotnet.NamedTests.Spaces() in /home/user/project/Forms.cs:line 47
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+    /home/user/project/[1mUnitTest1.cs[m(16): [31;1merror[m [31;1mTESTERROR[m: 
+      FixtureDotnet.FixtureTests.BetaFails (< 1ms): Error Message: Assert.Equal() Failure: Values differ
+      Expected: 5
+      Actual:   4
+      Stack Trace:
+         at FixtureDotnet.FixtureTests.BetaFails() in /home/user/project/UnitTest1.cs:line 16
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+    /home/user/project/[1mForms.cs[m(20): [31;1merror[m [31;1mTESTERROR[m: 
+      FixtureDotnet.TheoryTests.Adds(a: 3, b: 4) (< 1ms): Error Message: Assert.Equal() Failure: Values differ
+      Expected: 3
+      Actual:   4
+      Stack Trace:
+         at FixtureDotnet.TheoryTests.Adds(Int32 a, Int32 b) in /home/user/project/Forms.cs:line 20
+         at InvokeStub_TheoryTests.Adds(Object, Span`1)
+         at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+    /home/user/project/[1mForms.cs[m(41): [31;1merror[m [31;1mTESTERROR[m: 
+      adds (1+1) | equals = 2 & more (< 1ms): Error Message: Assert.True() Failure
+      Expected: True
+      Actual:   False
+      Stack Trace:
+         at FixtureDotnet.NamedTests.Pattern() in /home/user/project/Forms.cs:line 41
+         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Test summary: total: 10, [31;1mfailed: 7[m, succeeded: 3, skipped: 0, duration: 0.8s
+Build [31;1mfailed with 7 error(s)[m in 1.6s
+]9;4;0;\

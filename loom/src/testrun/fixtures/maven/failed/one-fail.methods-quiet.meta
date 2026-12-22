@@ -1,0 +1,3 @@
+command: mvn -q test
+exit: 1
+cwd: .

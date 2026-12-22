@@ -9,6 +9,8 @@ use crate::testrun::command::shell_quote;
 use crate::testrun::recognize::{combined_output, command_args, last_match, pattern, positionals};
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Sbt;
 
 pub static ADAPTER: Sbt = Sbt;
@@ -134,6 +136,14 @@ impl TestRunnerAdapter for Sbt {
             };
         }
         RunSummary::default()
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out, &self.parse(out))
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

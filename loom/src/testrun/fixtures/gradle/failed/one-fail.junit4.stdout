@@ -1,0 +1,8 @@
+> Task :compileJava
+> Task :compileTestJava
+> Task :test FAILED
+
+sample.OldTest > fails FAILED
+    java.lang.AssertionError at OldTest.java:11
+
+2 tests completed, 1 failed

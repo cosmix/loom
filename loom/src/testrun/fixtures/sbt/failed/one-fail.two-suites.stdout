@@ -1,0 +1,19 @@
+[info] welcome to sbt
+[info] FailSpec:
+[info] - beta fails *** FAILED ***
+[info]   1 did not equal 2 (FailSpec.scala:9)
+[info] OtherSpec:
+[info] - zeta fails *** FAILED ***
+[info]   2 did not equal 3 (OtherSpec.scala:7)
+[info] - eta passes
+[info] Run completed in 1 second.
+[info] Total number of tests run: 3
+[info] Suites: completed 2, aborted 0
+[info] Tests: succeeded 1, failed 2, canceled 0, ignored 0, pending 0
+[info] *** 2 TESTS FAILED ***
+[error] Failed: Total 3, Failed 2, Errors 0, Passed 1
+[error] Failed tests:
+[error] 	example.FailSpec
+[error] 	example.sub.OtherSpec
+[error] (Test / testOnly) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 1 s, completed Sep 24, 2026
