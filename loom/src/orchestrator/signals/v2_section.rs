@@ -20,6 +20,7 @@ pub(super) fn append_v2_section(content: &mut String, stage: &Stage, work_dir: &
         return;
     }
     append_frozen_contracts(content, stage, work_dir);
+    super::units_section::append_units_section(content, stage, work_dir);
     review::append_review_gate(content, stage, work_dir);
     review::append_reviewer_suggestions(content, stage, work_dir);
     super::handoffs::append_plan_handoffs(content, stage, work_dir);

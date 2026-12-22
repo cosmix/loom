@@ -27,6 +27,7 @@ pub(super) fn invocation(command: &Command) -> Option<RequestKind> {
         ("stage", "merge") if command.has_arg("--resolved") => "merge-resolved",
         ("stage", "adjudicate") => "verdict",
         ("stage", "contracts") if arg(2) == "freeze" => "freeze-contracts",
+        ("stage", "units") if arg(2) == "amend" => "subagents:control",
         ("knowledge", "context") => "telemetry",
         ("subagents", "start" | "message" | "cancel") => "subagents:control",
         // `loom check <stage-id> --static` reads the tree locally and writes no relay request.

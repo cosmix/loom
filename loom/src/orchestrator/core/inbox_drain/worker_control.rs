@@ -12,6 +12,7 @@ use crate::native_worker::admission::{
 use crate::relay::WorkerControlPayload;
 
 use super::apply::require_owner;
+use super::unit_amend::{self, AmendRequest};
 use super::{InboxHost, Settle};
 
 pub(super) fn apply_worker_control(
@@ -39,34 +40,75 @@ pub(super) fn apply_worker_control(
         Err(reason) => return Settle::Refused(reason),
     };
     settle(match payload {
-        WorkerControlPayload::Start {
-            unit_id,
-            brief_path,
-            brief_sha256,
-            model,
-            effort,
-            after,
-            provider,
-        } => apply_start(
-            work_dir,
-            &stage,
-            record,
-            &StartRequest {
-                unit_id,
-                brief_path,
-                brief_sha256,
-                model,
-                effort,
-                after,
-                provider,
-            },
-        ),
+        start @ WorkerControlPayload::Start { .. } => {
+            apply_start_payload(work_dir, &stage, record, start)
+        }
+        amend @ WorkerControlPayload::AmendUnit { .. } => {
+            apply_amend_payload(work_dir, &stage, amend)
+        }
         other => apply_running(work_dir, stage_id, record, other),
     })
 }
 
-/// The stage as loaded now, once `record` owns it; a Start also needs it
-/// Executing. Message and Cancel apply in every status.
+fn apply_start_payload(
+    work_dir: &Path,
+    stage: &Stage,
+    record: &Session,
+    payload: WorkerControlPayload,
+) -> Result<String, String> {
+    let WorkerControlPayload::Start {
+        unit_id,
+        brief_path,
+        brief_sha256,
+        model,
+        effort,
+        after,
+        provider,
+    } = payload
+    else {
+        unreachable!("only a start reaches apply_start_payload")
+    };
+    let request = StartRequest {
+        unit_id,
+        brief_path,
+        brief_sha256,
+        model,
+        effort,
+        after,
+        provider,
+    };
+    apply_start(work_dir, stage, record, &request)
+}
+
+fn apply_amend_payload(
+    work_dir: &Path,
+    stage: &Stage,
+    payload: WorkerControlPayload,
+) -> Result<String, String> {
+    let WorkerControlPayload::AmendUnit {
+        stage_id,
+        unit_id,
+        owns,
+        creates,
+        changes,
+    } = payload
+    else {
+        unreachable!("only an amend reaches apply_amend_payload")
+    };
+    if stage_id != stage.id {
+        return Err("the amend names another stage".to_string());
+    }
+    let request = AmendRequest {
+        unit_id: &unit_id,
+        owns: &owns,
+        creates: &creates,
+        changes: &changes,
+    };
+    unit_amend::apply_amend(work_dir, stage, request)
+}
+
+/// The stage as loaded now, once `record` owns it; a Start and an AmendUnit
+/// also need it Executing. Message and Cancel apply in every status.
 fn checked_stage(
     work_dir: &Path,
     stage_id: &str,
@@ -74,11 +116,18 @@ fn checked_stage(
     payload: &WorkerControlPayload,
 ) -> Result<Stage, String> {
     let stage = require_owner(work_dir, stage_id, record)?;
-    if matches!(payload, WorkerControlPayload::Start { .. })
-        && stage.status != StageStatus::Executing
-    {
+    let rule = match payload {
+        WorkerControlPayload::Start { .. } => "a native worker starts only while its stage runs",
+        WorkerControlPayload::AmendUnit { .. } => {
+            "unit claims are amended only while the stage runs"
+        }
+        WorkerControlPayload::Message { .. } | WorkerControlPayload::Cancel { .. } => {
+            return Ok(stage);
+        }
+    };
+    if stage.status != StageStatus::Executing {
         return Err(format!(
-            "stage '{stage_id}' is {:?}, not Executing; a native worker starts only while its stage runs",
+            "stage '{stage_id}' is {:?}, not Executing; {rule}",
             stage.status
         ));
     }
@@ -157,6 +206,8 @@ fn apply_running(
             },
             &format!("lead:{}", record.id),
         ),
-        WorkerControlPayload::Start { .. } => unreachable!("starts are handled by apply_start"),
+        WorkerControlPayload::Start { .. } | WorkerControlPayload::AmendUnit { .. } => {
+            unreachable!("handled by apply_worker_control")
+        }
     }
 }

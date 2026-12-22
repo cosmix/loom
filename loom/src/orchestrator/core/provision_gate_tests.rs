@@ -361,3 +361,37 @@ mod pin_tests;
 
 #[path = "provision_gate_tracked_tests.rs"]
 mod tracked_tests;
+
+/// Without the gate's claim check no record is written and nothing is held.
+#[test]
+fn the_gate_records_the_unit_claims() {
+    let _env = crate::test_cache_env::CacheEnv::pin();
+    let temp = TempDir::new().unwrap();
+    let work = prepare_work_dir(temp.path());
+    write_provision_snapshot(&work, &[]).unwrap();
+    let mut stage = Stage::new("alpha".to_string(), None);
+    stage.id = "alpha".to_string();
+    stage.status = StageStatus::Queued;
+    stage.unit_record.units = vec![crate::models::stage::UnitSpec {
+        id: "u-one".into(),
+        owns: vec!["src/one.rs".into()],
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: "briefs/u-one.md".into(),
+        after: Vec::new(),
+        lane: crate::models::stage::Lane::Haiku,
+        facts: Default::default(),
+        check: Vec::new(),
+        why: String::new(),
+    }];
+    save_stage(&stage, &work).unwrap();
+    let worktree = TempDir::new().unwrap();
+
+    let passed = orchestrator_for(&work, temp.path())
+        .pre_spawn_gates_passed(&stage, worktree.path(), "main")
+        .unwrap();
+
+    assert!(passed);
+    let record = crate::unit_claims::load(&work, "alpha").unwrap();
+    assert!(record.expect("a record").units.contains_key("u-one"));
+}

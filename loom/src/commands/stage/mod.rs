@@ -29,6 +29,8 @@ mod review_status;
 pub(crate) mod session;
 mod skip_retry;
 mod state;
+mod units;
+mod units_amend;
 mod verdict_wait;
 pub(crate) mod verify_host;
 
@@ -68,5 +70,7 @@ pub use review_status::review_status;
 pub(crate) use review_status::stage_worktree_and_target;
 pub use skip_retry::{retry, skip};
 pub use state::{block, hold, release, reset, resume_from_waiting, waiting};
+pub use units::units_show;
+pub use units_amend::units_amend;
 pub use verdict_wait::verdict_wait;
 pub(crate) use verdict_wait::{has_filing_in_flight, MAX_VERDICT_WAIT_SECS};

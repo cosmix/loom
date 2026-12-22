@@ -10,6 +10,7 @@ use super::types_stage::{
     AdminProofArgs, AmendArgs, CompleteArgs, ContractsCommands, CriteriaDispute,
     DisputeCriteriaArgs, ReviewCommands,
 };
+use super::types_stage_units::UnitsCommands;
 use crate::commands::stage;
 use crate::commands::stage::amend::amend;
 use crate::commands::stage::commit;
@@ -116,6 +117,7 @@ pub(super) fn dispatch_stage(command: StageCommands) -> Result<()> {
         StageCommands::DisputeIntegrity(args) => stage::file_dispute(args.into()),
         StageCommands::Output { command } => dispatch_stage_output(command),
         StageCommands::Contracts { command } => dispatch_stage_contracts(command),
+        StageCommands::Units { command } => dispatch_stage_units(command),
         StageCommands::Review { command } => dispatch_stage_review(command),
         StageCommands::VerifyHost { stage_id, job } => stage::verify_host::execute(stage_id, job),
     }
@@ -149,6 +151,20 @@ fn dispatch_stage_contracts(command: ContractsCommands) -> Result<()> {
         ContractsCommands::Restore { stage_id, contract } => {
             stage::contracts_restore(stage_id, contract)
         }
+    }
+}
+
+/// `loom stage units <subcommand>` dispatch.
+fn dispatch_stage_units(command: UnitsCommands) -> Result<()> {
+    match command {
+        UnitsCommands::Show { stage_id } => stage::units_show(stage_id),
+        UnitsCommands::Amend {
+            stage_id,
+            unit_id,
+            owns,
+            creates,
+            changes,
+        } => stage::units_amend(stage_id, unit_id, owns, creates, changes),
     }
 }
 

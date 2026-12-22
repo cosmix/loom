@@ -10,6 +10,7 @@ pub const HOOK_PARSER: &str = include_str!("../../../../loom-hooks/_parser.sh");
 pub const HOOK_IDENTITY: &str = include_str!("../../../../loom-hooks/_identity.sh");
 pub const HOOK_HEARTBEAT: &str = include_str!("../../../../loom-hooks/_heartbeat.sh");
 pub const HOOK_SPAWN_POLICY: &str = include_str!("../../../../loom-hooks/_spawn_policy.sh");
+pub const HOOK_UNIT_CLAIMS: &str = include_str!("../../../../loom-hooks/_unit_claims.sh");
 pub const HOOK_COMMON: &str = include_str!("../../../../loom-hooks/_common.sh");
 pub const HOOK_WORKTREE_POLICY_LOADER: &str =
     include_str!("../../../../loom-hooks/_worktree_policy.sh");
@@ -173,6 +174,7 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_identity.sh", HOOK_IDENTITY),
     ("_heartbeat.sh", HOOK_HEARTBEAT),
     ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
+    ("_unit_claims.sh", HOOK_UNIT_CLAIMS),
     ("_bounded.sh", HOOK_BOUNDED),
     ("_lifecycle.sh", HOOK_LIFECYCLE),
     ("_read_discipline.sh", HOOK_READ_DISCIPLINE),

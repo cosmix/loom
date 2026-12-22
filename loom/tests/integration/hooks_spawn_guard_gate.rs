@@ -338,10 +338,11 @@ fn empty_or_failed_brief_leaves_a_marker_entry() {
 /// or a permission decision; Claude Code's auto mode refused rewritten Agent calls.
 #[test]
 fn spawn_guard_source_never_rewrites_a_call() {
-    use loom::fs::permissions::constants::HOOK_SPAWN_POLICY;
+    use loom::fs::permissions::constants::{HOOK_SPAWN_POLICY, HOOK_UNIT_CLAIMS};
     for (name, source) in [
         ("spawn-guard.sh", HOOK_SPAWN_GUARD),
         ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
+        ("_unit_claims.sh", HOOK_UNIT_CLAIMS),
     ] {
         assert!(
             !source.contains("updatedInput"),

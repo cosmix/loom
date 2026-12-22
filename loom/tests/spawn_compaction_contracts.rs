@@ -86,6 +86,10 @@ fn install_spawn_guard() -> (TempDir, PathBuf) {
                 "_spawn_policy.sh",
                 loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
             ),
+            (
+                "_unit_claims.sh",
+                loom::fs::permissions::constants::HOOK_UNIT_CLAIMS,
+            ),
             ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
             ("_read_ledger.sh", HOOK_READ_LEDGER),
             ("spawn-guard.sh", HOOK_SPAWN_GUARD),

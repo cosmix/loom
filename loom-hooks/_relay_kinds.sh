@@ -54,6 +54,7 @@ relay_kind_at() {
 	stage:merge) segment_has_arg "$j" --resolved && echo merge-resolved ;;
 	stage:adjudicate) echo verdict ;;
 	stage:contracts) [[ "${LOOM_TOKENS[$((j + 3))]:-}" == freeze ]] && echo freeze-contracts ;;
+	stage:units) [[ "${LOOM_TOKENS[$((j + 3))]:-}" == amend ]] && echo subagents:control ;;
 	knowledge:context) echo telemetry ;;
 	subagents:start | subagents:message | subagents:cancel) echo subagents:control ;;
 	check:*) echo check ;;
