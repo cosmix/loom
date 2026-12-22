@@ -1,0 +1,3 @@
+command: bun test ambiguous.test.js -t '^outer(?: > | )item$'
+exit: 1
+cwd: .

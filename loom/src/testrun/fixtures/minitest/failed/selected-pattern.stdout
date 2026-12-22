@@ -1,0 +1,14 @@
+Run options: -n "/^NamesTest#test_adds \\(2 \\+ 2\\) \\[x\\] \\$1 \\^a\\|b\\.c\\*$/" --seed 59945
+
+# Running:
+
+F
+
+Finished in 0.002879s, 347.3965 runs/s, 347.3965 assertions/s.
+
+  1) Failure:
+NamesTest#test_adds (2 + 2) [x] $1 ^a|b.c* [test/names_test.rb:5]:
+Expected: 5
+  Actual: 4
+
+1 runs, 1 assertions, 1 failures, 0 errors, 0 skips

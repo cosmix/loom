@@ -12,6 +12,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{environment, RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct Unittest;
 
 pub static ADAPTER: Unittest = Unittest;
@@ -43,7 +45,7 @@ const FILTER_FLAGS: &[&str] = &[
 
 static RAN: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^Ran (\d+) tests?\b"));
 static FAILURES: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)^FAILED \([^\n)]*\bfailures=(\d+)"));
+    LazyLock::new(|| pattern(r"(?m)^FAILED \((?:[^\n)]*, )?failures=(\d+)"));
 static ERRORS: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^FAILED \([^\n)]*\berrors=(\d+)"));
 static SKIPPED: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^(?:FAILED|OK) \([^\n)]*\bskipped=(\d+)"));
@@ -133,6 +135,14 @@ impl TestRunnerAdapter for Unittest {
     fn unfinished_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
         crate::testrun::unfinished::read_either(out, crate::testrun::unfinished::unittest)
     }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
+    }
 }
 
 #[cfg(test)]
@@ -142,6 +152,22 @@ mod tests {
     use crate::testrun::fixture_support;
     use crate::testrun::fixture_support::words;
     use crate::testrun::{classify, RunOutcome};
+
+    #[test]
+    fn expected_failures_are_not_counted_as_failures() {
+        for (counts, failed) in [
+            ("failures=2, errors=1, expected failures=1", 3),
+            ("errors=1, expected failures=1", 1),
+        ] {
+            let stderr = format!("Ran 5 tests in 0.1s\n\nFAILED ({counts})\n");
+            let summary = ADAPTER.parse(&RunOutput {
+                stdout: "",
+                stderr: &stderr,
+                exit_code: Some(1),
+            });
+            assert_eq!(summary.failed, Some(failed), "{counts}");
+        }
+    }
 
     #[test]
     fn commands_use_python_or_uv_for_dotted_test_names() {

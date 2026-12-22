@@ -1,0 +1,14 @@
+Run options: -n "/^Names \\(spec\\)#test_0001_adds \\(2 \\+ 2\\) \\[x\\] \\$1 \\^a\\|b\\.c\\* and has \"quotes\"$/" --seed 57974
+
+# Running:
+
+F
+
+Finished in 0.001496s, 668.3415 runs/s, 668.3415 assertions/s.
+
+  1) Failure:
+Names (spec)#test_0001_adds (2 + 2) [x] $1 ^a|b.c* and has "quotes" [test/names_test.rb:15]:
+Expected: 5
+  Actual: 4
+
+1 runs, 1 assertions, 1 failures, 0 errors, 0 skips

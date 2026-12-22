@@ -1,0 +1,3 @@
+command: python3 -m unittest 'test_names.NamesTests.test_adds (2 + 2) [x] $1 ^a|b.c*' -v
+exit: 1
+cwd: .

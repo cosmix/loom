@@ -14,6 +14,8 @@ use crate::testrun::recognize::{
 };
 use crate::testrun::{environment, RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
+mod failed;
+
 pub struct NodeTest;
 
 pub static ADAPTER: NodeTest = NodeTest;
@@ -108,6 +110,14 @@ impl TestRunnerAdapter for NodeTest {
             Some(last_match(&FAILED, &text).unwrap_or(0)),
             Some(last_match(&SKIPPED, &text).unwrap_or(0)),
         )
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

@@ -1,0 +1,46 @@
+
+
+  outer
+    inner
+      1) deep_fails
+      ✔ deep_passes
+    2) shallow_fails
+
+
+  1 passing (5ms)
+  2 failing
+
+  1) outer
+       inner
+         deep_fails:
+
+      AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 2
+
+      + expected - actual
+
+      -1
+      +2
+      
+      at Context.<anonymous> (nested.test.js:6:10)
+      at process.processImmediate (node:internal/timers:485:21)
+
+
+  2) outer
+       shallow_fails:
+
+      AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+2 !== 3
+
+      + expected - actual
+
+      -2
+      +3
+      
+      at Context.<anonymous> (nested.test.js:13:10)
+      at process.processImmediate (node:internal/timers:485:21)
+
+
+

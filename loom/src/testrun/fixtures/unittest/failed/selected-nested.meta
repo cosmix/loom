@@ -1,0 +1,3 @@
+command: python3 -m unittest test_nested.Outer.InnerTests.test_deep_fails -v
+exit: 1
+cwd: .

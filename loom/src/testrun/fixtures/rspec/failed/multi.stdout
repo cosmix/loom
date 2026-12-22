@@ -1,0 +1,37 @@
+.F.FF
+
+Failures:
+
+  1) Multi two fails
+     Failure/Error: expect(1).to eq(2)
+
+       expected: 2
+            got: 1
+
+       (compared using ==)
+     # ./spec/multi_spec.rb:8:in `block (2 levels) in <top (required)>'
+
+  2) Multi four fails
+     Failure/Error: expect(1).to eq(2)
+
+       expected: 2
+            got: 1
+
+       (compared using ==)
+     # ./spec/multi_spec.rb:16:in `block (2 levels) in <top (required)>'
+
+  3) Multi five raises
+     Failure/Error: raise TypeError, 'five'
+
+     TypeError:
+       five
+     # ./spec/multi_spec.rb:20:in `block (2 levels) in <top (required)>'
+
+Finished in 0.00211 seconds (files took 0.07 seconds to load)
+5 examples, 3 failures
+
+Failed examples:
+
+rspec ./spec/multi_spec.rb:8 # Multi two fails
+rspec ./spec/multi_spec.rb:16 # Multi four fails
+rspec ./spec/multi_spec.rb:19 # Multi five raises

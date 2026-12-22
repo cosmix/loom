@@ -1,6 +1,8 @@
 //! Mocha test-runner adapter. Command and output handling use the shared
 //! `testrun::recognize` helpers.
 
+mod failed;
+
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -121,6 +123,14 @@ impl TestRunnerAdapter for Mocha {
             last_match(&FAILING, &text),
             last_match(&PENDING, &text),
         )
+    }
+
+    fn failed_tests(&self, out: &RunOutput<'_>) -> Option<Vec<String>> {
+        failed::failed_tests(out)
+    }
+
+    fn failed_only_argv(&self, argv: &[String], failed: &[String]) -> Option<Vec<String>> {
+        failed::failed_only_argv(argv, failed)
     }
 }
 

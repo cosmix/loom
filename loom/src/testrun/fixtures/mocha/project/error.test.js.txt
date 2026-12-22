@@ -1,0 +1,7 @@
+const assert = require('node:assert/strict');
+
+it('alpha_passes', () => assert.equal(1, 1));
+it('boom_throws', () => {
+  throw new Error('boom');
+});
+it('gamma_passes', () => assert.equal(2, 2));
