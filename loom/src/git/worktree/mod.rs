@@ -52,8 +52,10 @@ pub use paths::{find_repo_root_from_cwd, find_worktree_root_from_cwd};
 pub(crate) use pinned::HeldSpawn;
 pub use pinned::WorktreeGit;
 pub(crate) use routing::{host_route, HostRoute};
+pub(crate) use settings::tracks_test_request_dir;
 pub use settings::{
-    add_settings_local_to_worktree_gitignore, ensure_work_symlink, is_worktree_scaffold_path,
+    add_settings_local_to_worktree_gitignore, ensure_work_symlink, is_test_request_name,
+    is_worktree_scaffold_path, TEST_REQUEST_DIR,
 };
 
 #[cfg(test)]

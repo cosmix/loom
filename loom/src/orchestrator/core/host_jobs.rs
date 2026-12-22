@@ -103,7 +103,7 @@ impl Orchestrator {
 
     /// The pass of [`Self::tick_host_jobs`] that ends and reaps jobs, starting
     /// none, applying every job that ended.
-    fn settle_host_jobs(&mut self) {
+    pub(super) fn settle_host_jobs(&mut self) {
         let Some(runner) = self.host_jobs.as_mut() else {
             return;
         };

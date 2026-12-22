@@ -72,6 +72,35 @@ fn queued_lists_only_queued_test_jobs_and_leaves_the_slots_alone() {
     }
 }
 
+/// Make a check of `state` requested by `request_id` the stage's current gate job.
+fn current_check(work: &std::path::Path, state: JobState, request_id: &str) {
+    let mut check = record(state);
+    check.kind = JobKind::Check;
+    check.requests = vec![request_id.to_string()];
+    store::save_current(work, &check).unwrap();
+}
+
+#[test]
+fn queued_holds_a_test_job_back_while_the_daemons_own_check_is_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path();
+    let job = record(JobState::Queued);
+    save_record(work, &job).unwrap();
+
+    current_check(work, JobState::Queued, "autorun-0123");
+    assert_eq!(queued(work).unwrap(), Vec::new(), "the check starts first");
+
+    current_check(work, JobState::Running, "autorun-0123");
+    assert_eq!(queued(work).unwrap(), vec![job.clone()]);
+
+    current_check(work, JobState::Queued, "0123");
+    assert_eq!(
+        queued(work).unwrap(),
+        vec![job],
+        "somebody asked for this one"
+    );
+}
+
 #[test]
 fn running_lists_running_test_jobs() {
     let root = tempfile::tempdir().unwrap();

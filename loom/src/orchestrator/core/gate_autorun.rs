@@ -19,6 +19,10 @@
 //!   `cancel_own_autorun`.
 //! - Single-threaded tick must not block: reads the worktree only for
 //!   `Evaluate` (once per quiet point), never on `Wait`.
+//! - Waits while a test job of the stage is queued or running: its command can
+//!   still write build output into the worktree and holds a check slot, so the
+//!   digest of a check submitted now could be stale before the check starts. No
+//!   marker is saved, and the daemon's own check that already runs goes on.
 //! - Tree digest is relative to HEAD: compares HEAD, tree digest, and gate
 //!   inputs together.
 //! - A failed `Evaluate` (such as an unreadable worktree) saves no marker, so
@@ -44,7 +48,7 @@ use crate::host_verify::submit::quiet::{
 };
 use crate::host_verify::submit::recorded::{gate_inputs, last_full_check};
 use crate::host_verify::submit::SubmitRequest;
-use crate::host_verify::{new_job_id, JobKind};
+use crate::host_verify::{new_job_id, test_jobs, JobKind};
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::verify::contracts::store::load_freeze;
@@ -144,6 +148,7 @@ pub(super) fn autorun_stage(
             Some(job) => Ok(AutorunOutcome::Cancelled(job.id)),
             None => Ok(AutorunOutcome::Idle),
         },
+        AutorunAction::Evaluate if test_jobs::live(work_dir, stage_id)? => Ok(AutorunOutcome::Idle),
         AutorunAction::Evaluate => evaluate(
             &stage,
             work_dir,

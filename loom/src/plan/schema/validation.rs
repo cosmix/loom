@@ -9,7 +9,7 @@ use super::structural_checks::worker_table::check_worker_tiers;
 use super::types::{LoomMetadata, StageDefinition, ValidationError};
 use crate::fs::docs_root::{docs_root_for, DocsRoot};
 
-pub(super) mod acceptance_command;
+pub(crate) mod acceptance_command;
 pub(crate) mod base_tree;
 pub(super) mod criterion_hazards;
 mod dependency_cycles;

@@ -113,3 +113,83 @@ fn test_cleanup_worktree_succeeds_with_drained_spool_present() {
     assert!(result.unwrap());
     assert!(!worktrees_dir.join("stage-1").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn removal_takes_the_request_names_and_never_follows_a_link() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let temp = TempDir::new().unwrap();
+    let worktree = temp.path().join("wt-real");
+    let test_dir = worktree.join(".loom-test");
+    fs::create_dir_all(&test_dir).unwrap();
+    let outside_file = temp.path().join("outside-file.txt");
+    fs::write(&outside_file, "keep-me").unwrap();
+    for suffix in [".claimed.json", ".result.json", ".log", ".pending"] {
+        fs::write(test_dir.join(format!("{id}{suffix}")), "x").unwrap();
+    }
+    fs::write(test_dir.join(format!(".{id}.tmp")), "tmp").unwrap();
+    std::os::unix::fs::symlink(&outside_file, test_dir.join(format!("{id}.request.json"))).unwrap();
+
+    remove_worktree_scaffold(&worktree).unwrap();
+    assert!(!test_dir.exists(), "empty .loom-test should be removed");
+    assert_eq!(fs::read_to_string(&outside_file).unwrap(), "keep-me");
+
+    // A symlinked `.loom-test` must never be followed.
+    let linked_wt = temp.path().join("wt-link");
+    fs::create_dir_all(&linked_wt).unwrap();
+    let outside_dir = temp.path().join("outside-dir");
+    fs::create_dir_all(&outside_dir).unwrap();
+    let outside_req = outside_dir.join(format!("{id}.request.json"));
+    fs::write(&outside_req, "untouched").unwrap();
+    std::os::unix::fs::symlink(&outside_dir, linked_wt.join(".loom-test")).unwrap();
+
+    remove_worktree_scaffold(&linked_wt).unwrap();
+    assert_eq!(fs::read_to_string(&outside_req).unwrap(), "untouched");
+    assert!(fs::symlink_metadata(linked_wt.join(".loom-test")).is_ok());
+}
+
+#[test]
+#[serial]
+fn removal_keeps_a_projects_file_in_the_request_directory() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let repo = setup_git_repo();
+    let worktrees = repo.path().join(".worktrees");
+    fs::create_dir_all(&worktrees).unwrap();
+    git_ok(
+        repo.path(),
+        &["worktree", "add", ".worktrees/s1", "-b", "loom/s1"],
+    );
+    let wt = worktrees.join("s1");
+    let work_dir = repo.path().join(".loom/work");
+    fs::create_dir_all(&work_dir).unwrap();
+    crate::git::worktree::capture_main_identity(repo.path(), &work_dir).unwrap();
+    crate::git::worktree::add_settings_local_to_worktree_gitignore(repo.path()).unwrap();
+
+    // Untracked project file beside a loom request name: request goes, project file stays and blocks removal.
+    let dir = wt.join(".loom-test");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(format!("{id}.request.json")), "req").unwrap();
+    fs::write(dir.join("notes.txt"), "project-untracked").unwrap();
+
+    let err = cleanup_worktree("s1", repo.path(), false).unwrap_err();
+    assert!(format!("{err:#}").contains("notes.txt"), "{err:#}");
+    assert!(!dir.join(format!("{id}.request.json")).exists());
+    assert_eq!(
+        fs::read_to_string(dir.join("notes.txt")).unwrap(),
+        "project-untracked"
+    );
+
+    // Tracked project file under `.loom-test/`: scaffold removal leaves the whole directory alone.
+    fs::write(dir.join(format!("{id}.log")), "kept-when-tracked").unwrap();
+    git_ok(&wt, &["add", "-f", ".loom-test/notes.txt"]);
+    git_ok(&wt, &["commit", "-q", "-m", "track notes"]);
+    crate::git::cleanup::worktree::remove_worktree_scaffold(&wt, repo.path()).unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.join("notes.txt")).unwrap(),
+        "project-untracked"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join(format!("{id}.log"))).unwrap(),
+        "kept-when-tracked"
+    );
+}

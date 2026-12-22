@@ -2,13 +2,19 @@
 
 use anyhow::{Context, Result};
 use std::collections::HashSet;
+use std::ffi::CString;
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::io::{AsRawFd, OwnedFd};
 use std::path::Path;
 
 use super::worktree_failure::{recover_half_removed, removal_failure, require_unregistered};
 use crate::fs::memory::SPOOL_RELPATH as MEMORY_SPOOL_RELPATH;
+use crate::fs::safe_fs::{open_safely, safe_open_dirfd};
+use crate::fs::safe_read::{list_dir_no_follow, EntryKind};
 use crate::git::runner::run_git_checked;
 use crate::git::tool_artifacts::NAMES;
-use crate::git::worktree::WorktreeGit;
+use crate::git::worktree::{is_test_request_name, WorktreeGit, TEST_REQUEST_DIR};
 use crate::telemetry::TELEMETRY_SPOOL_RELPATH;
 
 /// Clean up a single worktree for a stage
@@ -92,7 +98,15 @@ pub(super) fn tracked_scaffold_paths(
     worktree_path: &Path,
     repo_root: &Path,
 ) -> Result<HashSet<String>> {
-    let mut args = vec!["ls-files", "-z", "--", ".claude", "CLAUDE.md", ".loom"];
+    let mut args = vec![
+        "ls-files",
+        "-z",
+        "--",
+        ".claude",
+        "CLAUDE.md",
+        ".loom",
+        TEST_REQUEST_DIR,
+    ];
     args.extend(NAMES);
     WorktreeGit::pinned(repo_root, worktree_path)
         .and_then(|git| git.run_checked(&args))
@@ -154,7 +168,64 @@ fn remove_worktree_scaffold_known(worktree_path: &Path, tracked: &HashSet<String
     if !tracked.contains("CLAUDE.md") {
         remove_if_symlink(&worktree_path.join("CLAUDE.md"))?;
     }
+    remove_test_request_scaffold(worktree_path, tracked)?;
     remove_sandbox_stubs(worktree_path, tracked)
+}
+
+/// Remove loom's own entries under `.loom-test/` without following links, then
+/// remove the directory if empty. Tracked paths, symlinks at `.loom-test`, and
+/// any project files stay intact for git to judge.
+fn remove_test_request_scaffold(worktree_path: &Path, tracked: &HashSet<String>) -> Result<()> {
+    if tracks_path(tracked, TEST_REQUEST_DIR) {
+        return Ok(());
+    }
+    let root_fd = match safe_open_dirfd(worktree_path) {
+        Ok(fd) => fd,
+        Err(err) if is_absent_or_non_dir(&err) => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    let flags = libc::O_DIRECTORY | libc::O_RDONLY | libc::O_NONBLOCK;
+    let dir_fd = match open_safely(root_fd.as_raw_fd(), Path::new(TEST_REQUEST_DIR), flags, 0) {
+        Ok(fd) => fd,
+        Err(err) if is_absent_or_non_dir(&err) => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    for (name, kind) in list_dir_no_follow(&dir_fd, Path::new(""))? {
+        if kind != EntryKind::Directory && name.to_str().is_some_and(is_test_request_name) {
+            unlink_at_ignoring(&dir_fd, name.as_bytes(), 0, &[libc::ENOENT])?;
+        }
+    }
+    drop(dir_fd);
+    let ignore = [libc::ENOENT, libc::ENOTEMPTY, libc::EEXIST, libc::ENOTDIR];
+    unlink_at_ignoring(
+        &root_fd,
+        TEST_REQUEST_DIR.as_bytes(),
+        libc::AT_REMOVEDIR,
+        &ignore,
+    )
+}
+
+fn is_absent_or_non_dir(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.downcast_ref::<io::Error>().is_some_and(|e| {
+            matches!(
+                e.raw_os_error(),
+                Some(libc::ENOENT | libc::ELOOP | libc::ENOTDIR)
+            )
+        })
+    })
+}
+
+fn unlink_at_ignoring(dir_fd: &OwnedFd, name: &[u8], flags: i32, ignore: &[i32]) -> Result<()> {
+    let c_name = CString::new(name).context("test request entry name holds NUL byte")?;
+    // SAFETY: `dir_fd` is a valid open directory fd and `c_name` is NUL-terminated.
+    if unsafe { libc::unlinkat(dir_fd.as_raw_fd(), c_name.as_ptr(), flags) } < 0 {
+        let err = io::Error::last_os_error();
+        if !err.raw_os_error().is_some_and(|raw| ignore.contains(&raw)) {
+            return Err(err).context("Failed to remove test request scaffold entry");
+        }
+    }
+    Ok(())
 }
 
 fn tracks_path(tracked: &HashSet<String>, path: &str) -> bool {

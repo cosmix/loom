@@ -348,3 +348,12 @@ fn scaffold_links_require_symlinks_and_branch_identity_is_exact() {
         .to_string()
         .contains("stage branch"));
 }
+
+#[test]
+fn test_request_names_are_completion_scaffold_and_project_files_are_not() {
+    let (_repo, _stage, checkout) = fixture();
+    let id = "0123456789abcdef0123456789abcdef";
+    let result_path = format!(".loom-test/{id}.result.json");
+    assert!(completion_scaffold(&result_path, &checkout));
+    assert!(!completion_scaffold(".loom-test/notes.txt", &checkout));
+}

@@ -7,10 +7,14 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::fs::session_files::{load_session_exact, mark_session_terminal_reason};
+use crate::host_verify::test_jobs;
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::orchestrator::signals::remove_signal;
 
 use super::Orchestrator;
+
+/// The reason a test job of a stage that ended is cancelled with.
+const STAGE_ENDED: &str = "the stage completed";
 
 impl Orchestrator {
     /// Handle stage completion.
@@ -18,6 +22,8 @@ impl Orchestrator {
         self.record_completed_stage_session_reason(stage_id);
         self.record_completion_time(stage_id);
         self.retire_completed_stage_session(stage_id);
+        // Before the merge, which removes the worktree the test commands run in.
+        self.end_test_jobs(stage_id);
         self.active_worktrees.remove(stage_id);
 
         // Merge before advancing the graph: conflicts leave the stage in
@@ -72,6 +78,22 @@ impl Orchestrator {
                     "Failed to record completed session; continuing with merge"
                 );
             }
+        }
+    }
+
+    /// Cancel the stage's test jobs and kill the children the runner holds for them: nobody is
+    /// left to read an answer. A failure is logged; the merge goes on.
+    fn end_test_jobs(&mut self, stage_id: &str) {
+        let cancelled = test_jobs::cancel_live(&self.config.work_dir, stage_id, STAGE_ENDED);
+        if let Err(error) = &cancelled {
+            tracing::warn!(
+                stage_id = %stage_id,
+                error = %format!("{error:#}"),
+                "Failed to cancel the stage's test jobs; continuing with merge"
+            );
+        }
+        if !matches!(cancelled, Ok(0)) {
+            self.settle_host_jobs();
         }
     }
 

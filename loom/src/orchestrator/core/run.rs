@@ -111,7 +111,11 @@ impl Orchestrator {
             .context("Failed to spawn merge resolution sessions")?;
         self.drain_stage_spools(&synced);
         self.drain_session_inboxes();
+        // Ahead of the runner, so a claimed test job starts in this tick; its answer is
+        // published after it, so a job the runner ended is answered in this tick.
+        self.drain_test_requests(&synced);
         self.tick_host_jobs();
+        self.publish_test_results(&synced);
         self.tick_native_workers();
         self.sweep_merged_leftovers();
         tick::record(&self.config.work_dir, tick::Phase::Spawning);

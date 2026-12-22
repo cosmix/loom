@@ -127,6 +127,13 @@ pub(crate) fn completion_scaffold(path: &str, root: &Path) -> bool {
     if crate::git::tool_artifacts::is_tool_artifact(root, path) {
         return true;
     }
+    if path
+        .strip_prefix(crate::git::worktree::TEST_REQUEST_DIR)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(crate::git::worktree::is_test_request_name)
+    {
+        return true;
+    }
     match path {
         "CLAUDE.md" | ".claude/CLAUDE.md" | ".loom/work" => root.join(path).is_symlink(),
         ".claude/settings.json" | ".claude/settings.local.json" => true,

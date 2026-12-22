@@ -12,6 +12,7 @@ use super::store::{self, StageLock, VERIFICATION_DIR};
 use super::store_fs::{
     create_dirs, open_root, read_in, read_json, refuse_unsafe, replace_file, FILE_MODE,
 };
+use super::submit::quiet::requested_only_by_autorun;
 use super::{JobKind, JobRecord, JobState};
 use crate::fs::safe_fs::{self, MAX_LOG_BYTES};
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
@@ -195,15 +196,29 @@ pub(crate) fn job_ids(work_dir: &Path, stage_id: &str) -> Result<Vec<String>> {
     }
 }
 
+/// The queued test jobs that may start now. Those of a stage whose own check still waits to
+/// start are left out, and stay queued.
 pub(crate) fn queued(work_dir: &Path) -> Result<Vec<JobRecord>> {
-    records_in_state(work_dir, JobState::Queued)
+    let mut records = records_in_state(work_dir, JobState::Queued)?;
+    records.retain(|record| !autorun_check_queued(work_dir, &record.stage_id));
+    Ok(records)
+}
+
+/// Whether the daemon's own check of the stage waits to start. It recorded the tree's digest when
+/// it was submitted, and a test command started beside it could make that digest stale, so the
+/// check starts first. A check somebody asked for holds nothing back, and neither does a slot that
+/// cannot be read, which the runner reports.
+fn autorun_check_queued(work_dir: &Path, stage_id: &str) -> bool {
+    matches!(
+        store::load_current(work_dir, stage_id),
+        Ok(Some(job)) if job.state == JobState::Queued && requested_only_by_autorun(&job)
+    )
 }
 
 pub(crate) fn running(work_dir: &Path) -> Result<Vec<JobRecord>> {
     records_in_state(work_dir, JobState::Running)
 }
 
-#[allow(dead_code)] // Taken by the admission code of stage worker-tests.
 pub(crate) fn lock_tests(work_dir: &Path, stage_id: &str) -> Result<StageLock> {
     let rel = tests_rel(stage_id)?;
     let lock = rel.join(LOCK_FILE);
@@ -226,21 +241,15 @@ pub(crate) fn deadline_secs(work_dir: &Path, record: &JobRecord) -> Result<u64> 
         .with_context(|| format!("deadline overflows for test job {}", record.id))
 }
 
-pub fn submit(_work_dir: &Path, _request: &TestRequest) -> Result<TestSubmission> {
-    todo!("replaced by stage worker-tests")
+/// A directory request the drain claimed, and the job id its claim holds.
+pub(crate) struct Claim<'a> {
+    pub(crate) request_id: &'a str,
+    pub(crate) job_id: &'a str,
 }
 
-pub fn load_result(_work_dir: &Path, _stage_id: &str, _job_id: &str) -> Result<Option<TestResult>> {
-    todo!("replaced by stage worker-tests")
-}
-
-pub fn read_log_tail(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _job_id: &str,
-    _max_bytes: usize,
-) -> Result<String> {
-    todo!("replaced by stage worker-tests")
+/// Queue the command of a host-side caller.
+pub fn submit(work_dir: &Path, request: &TestRequest) -> Result<TestSubmission> {
+    queue_test_job(work_dir, request, None)
 }
 
 fn records_in_state(work_dir: &Path, state: JobState) -> Result<Vec<JobRecord>> {
@@ -302,5 +311,24 @@ fn write_job_file(work_dir: &Path, rel: &Path, bytes: &[u8]) -> Result<()> {
     replace_file(&root, rel, bytes)
 }
 
+pub(crate) mod dir;
+pub(crate) mod drain;
+mod outcome;
+pub(crate) mod publish;
+mod queue;
+pub(crate) mod refusals;
+mod retention;
+pub(crate) mod wire;
+
+pub(crate) use outcome::waited_ms;
+pub use outcome::{load_result, read_log_tail};
+pub(crate) use queue::{cancel_live, live, queue_test_job};
+
+#[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
+mod queue_tests;
 #[cfg(test)]
 mod store_tests;
+#[cfg(test)]
+mod tests;

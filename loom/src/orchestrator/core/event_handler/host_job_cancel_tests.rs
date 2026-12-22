@@ -7,10 +7,11 @@ use std::path::Path;
 use chrono::Utc;
 
 use super::recover_hung_tests::{report, stalled_stage, ESCALATING_SILENCE_SECS};
+use super::takedown_jobs::HostJobs;
 use super::tests::{executing_stage, handoff_work_dir, orchestrator_for};
-use crate::host_verify::store::load_current;
+use crate::host_verify::store::{load_current, save_current};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
-use crate::host_verify::{JobKind, JobRecord, JobState};
+use crate::host_verify::{new_job_id, test_jobs, JobKind, JobRecord, JobState};
 use crate::models::session::SessionExitReason;
 use crate::test_stand_in::require_orphan_signals;
 use crate::verify::criteria::CachePolicy;
@@ -91,6 +92,64 @@ fn taking_down_a_stages_agents_cancels_its_host_job() {
 
     assert!(survivors.is_empty());
     assert_cancelled_by_takedown(&work, &job);
+}
+
+/// Save one queued and one running test job of the stage; returns their ids.
+fn save_test_jobs(work: &Path, job: &JobRecord) -> Vec<String> {
+    [JobState::Queued, JobState::Running]
+        .into_iter()
+        .map(|state| {
+            let record = JobRecord {
+                id: new_job_id(),
+                session_id: String::new(),
+                kind: JobKind::Test,
+                head: String::new(),
+                tree_digest: String::new(),
+                state,
+                requests: Vec::new(),
+                ..job.clone()
+            };
+            test_jobs::save_record(work, &record).unwrap();
+            record.id
+        })
+        .collect()
+}
+
+fn assert_test_jobs_cancelled(work: &Path, ids: &[String]) {
+    for id in ids {
+        let record = test_jobs::load_record(work, STAGE, id).unwrap().unwrap();
+        assert_eq!(record.state, JobState::Cancelled);
+        assert_eq!(record.detail.as_deref(), Some("stage agents taken down"));
+    }
+}
+
+#[test]
+fn a_takedown_cancels_the_stages_test_jobs() {
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom").join("work");
+    executing_stage(&work);
+    let job = queue_check(&work);
+    let tests = save_test_jobs(&work, &job);
+    let mut orchestrator = orchestrator_for(&work, temp.path());
+    orchestrator
+        .take_down_agents(STAGE, Vec::new(), SessionExitReason::Replaced)
+        .unwrap();
+    assert_cancelled_by_takedown(&work, &job);
+    assert_test_jobs_cancelled(&work, &tests);
+
+    let completion = JobRecord {
+        id: new_job_id(),
+        kind: JobKind::VerdictComplete,
+        state: JobState::Running,
+        ..job
+    };
+    save_current(&work, &completion).unwrap();
+    let tests = save_test_jobs(&work, &completion);
+    orchestrator.cancel_host_job(STAGE, HostJobs::KeepVerdictCompletion);
+    assert_test_jobs_cancelled(&work, &tests);
+    let current = load_current(&work, STAGE).unwrap().unwrap();
+    assert_eq!(current.id, completion.id);
+    assert_eq!(current.state, JobState::Running);
 }
 
 #[test]

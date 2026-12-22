@@ -106,7 +106,11 @@ pub(crate) fn cancelled_after_start(record: &JobRecord) -> bool {
 /// runner's `retire` reads the job's `groups` file to kill its criteria, so
 /// pruning the directory first would orphan them. An unreadable record is
 /// not protected, so a corrupt directory cannot pin itself forever.
-fn awaiting_retire(work_dir: &Path, stage_id: &str, job_id: &str) -> bool {
+pub(in crate::host_verify) fn awaiting_retire(
+    work_dir: &Path,
+    stage_id: &str,
+    job_id: &str,
+) -> bool {
     let Ok(Some(record)) = load_job_record(work_dir, stage_id, job_id) else {
         return false;
     };

@@ -197,6 +197,54 @@ fn package_script_indirection_is_recognized() {
     assert_eq!(recognized("npm test", empty.path()), None);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_manifest_that_is_no_small_regular_file_is_not_read() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let manifest = dir.path().join("package.json");
+    let unexpanded = [words("npm test")];
+
+    nix::unistd::mkfifo(&manifest, nix::sys::stat::Mode::S_IRWXU).expect("create fifo");
+    assert_eq!(invocations("npm test", dir.path()), unexpanded);
+
+    fs::remove_file(&manifest).expect("remove fifo");
+    std::os::unix::fs::symlink("/dev/zero", &manifest).expect("link to a device");
+    assert_eq!(invocations("npm test", dir.path()), unexpanded);
+
+    fs::remove_file(&manifest).expect("remove link");
+    let real = dir.path().join("real.json");
+    fs::write(&real, r#"{"scripts": {"test": "cargo test"}}"#).expect("write target");
+    std::os::unix::fs::symlink(&real, &manifest).expect("link to a manifest");
+    assert_eq!(invocations("npm test", dir.path()), unexpanded);
+
+    fs::remove_file(&manifest).expect("remove link");
+    let padding = " ".repeat(1024 * 1024);
+    write_manifest(
+        dir.path(),
+        &format!(r#"{{"scripts": {{"test": "x"}}}}{padding}"#),
+    );
+    assert_eq!(invocations("npm test", dir.path()), unexpanded);
+}
+
+#[test]
+fn a_script_that_calls_itself_many_times_is_expanded_a_bounded_number_of_times() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let script = vec!["npm test"; 400].join(";");
+    write_manifest(
+        dir.path(),
+        &format!(r#"{{"scripts": {{"test": "{script}"}}}}"#),
+    );
+    // Eight expansions of 400 commands, one of which each expansion replaces.
+    assert!(invocations("npm test", dir.path()).len() <= 8 * 400);
+
+    let long = "true;".repeat(1000);
+    write_manifest(
+        dir.path(),
+        &format!(r#"{{"scripts": {{"test": "{long}"}}}}"#),
+    );
+    assert_eq!(invocations("npm test", dir.path()), [words("npm test")]);
+}
+
 #[test]
 fn invocations_follow_cd_and_pass_script_arguments() {
     let root = tempfile::tempdir().expect("temp dir");
