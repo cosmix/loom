@@ -22,12 +22,12 @@ use chrono::Utc;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::git::worktree::real_worktree_path;
 use crate::models::dispute::{
     dispute_dir, verdict_file, DisputeRequest, DisputeVerdict, DisputeVerdictRecord,
 };
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
-use crate::models::worktree::Worktree;
 use crate::orchestrator::core::spawn_failure_type;
 use crate::orchestrator::terminal::TmuxBackend;
 
@@ -196,16 +196,13 @@ fn spawn_for(
 }
 
 /// The judge's working directory: the disputed stage's worktree root when it
-/// is still on disk, because criteria such as `cargo test` write into the tree
-/// they run in; the repository root otherwise.
+/// is still on disk as a real directory, because criteria such as `cargo test`
+/// write into the tree they run in; the repository root otherwise.
 fn judge_cwd(repo_root: &Path, stage: &Stage) -> PathBuf {
-    let worktree =
-        Worktree::worktree_path(repo_root, stage.worktree.as_deref().unwrap_or(&stage.id));
-    if worktree.is_dir() {
-        worktree
-    } else {
-        repo_root.to_path_buf()
-    }
+    real_worktree_path(stage.worktree.as_deref().unwrap_or(&stage.id), repo_root)
+        .ok()
+        .filter(|worktree| worktree.is_dir())
+        .unwrap_or_else(|| repo_root.to_path_buf())
 }
 
 /// File name of a judge's draft inside its scratch directory.

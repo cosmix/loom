@@ -327,13 +327,20 @@ impl Orchestrator {
         let worktree = match self.active_worktrees.get(&stage.id) {
             Some(worktree) => worktree.clone(),
             None => {
-                let path = git::get_worktree_path(&stage.id, &self.config.repo_root);
-                if !path.is_dir() {
-                    let reason = format!("its worktree {} is missing", path.display());
-                    let err_msg = format!("Cannot hand stage '{}' on: {reason}", stage.id);
-                    self.block_stranded_stage(&stage.id, err_msg);
-                    return Ok(());
-                }
+                let found = git::worktree::real_worktree_path(&stage.id, &self.config.repo_root)
+                    .map_err(|error| format!("{error:#}"))
+                    .and_then(|path| match path.is_dir() {
+                        true => Ok(path),
+                        false => Err(format!("its worktree {} is missing", path.display())),
+                    });
+                let path = match found {
+                    Ok(path) => path,
+                    Err(reason) => {
+                        let err_msg = format!("Cannot hand stage '{}' on: {reason}", stage.id);
+                        self.block_stranded_stage(&stage.id, err_msg);
+                        return Ok(());
+                    }
+                };
                 let branch = git::branch_name_for_stage(&stage.id);
                 let mut worktree = Worktree::new(stage.id.clone(), path, branch);
                 worktree.mark_active();

@@ -210,7 +210,7 @@ impl Orchestrator {
         if let Some(worktree) = self.active_worktrees.get(stage_id) {
             return Ok(worktree.clone());
         }
-        let path = git::get_worktree_path(stage_id, &self.config.repo_root);
+        let path = git::worktree::real_worktree_path(stage_id, &self.config.repo_root)?;
         anyhow::ensure!(path.is_dir(), "worktree {} is missing", path.display());
         let mut worktree = Worktree::new(
             stage_id.to_string(),

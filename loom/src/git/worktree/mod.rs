@@ -37,7 +37,7 @@ mod settings;
 pub use base::{resolve_base_branch, BaseBranchError, ResolvedBase};
 pub use checks::{
     check_git_available, check_worktree_support, get_worktree_path, is_valid_git_worktree,
-    stage_worktree_path, worktree_exists,
+    real_worktree_path, stage_worktree_path, worktree_exists,
 };
 pub use config_worktree::{partition_admin_dirs, worktree_admin_dirs, AdminDirs};
 pub use discovery::{

@@ -325,3 +325,31 @@ fn test_cleanup_worktree_refusal_names_blocking_paths() {
     );
     assert!(worktrees_dir.join("stage-1").exists());
 }
+
+/// A gate run leaves an empty `.loom-test`; a half-removed worktree holding it
+/// is retained with a warning, like the other scaffold directories.
+#[test]
+#[serial]
+fn test_cleanup_reports_a_left_over_test_request_directory_as_scaffold() {
+    let repo = setup_git_repo();
+    git_ok(
+        repo.path(),
+        &[
+            "worktree",
+            "add",
+            ".worktrees/stage-1",
+            "-b",
+            "loom/stage-1",
+        ],
+    );
+    let worktree = repo.path().join(".worktrees/stage-1");
+    fs::remove_dir_all(&worktree).unwrap();
+    fs::remove_dir_all(repo.path().join(".git/worktrees/stage-1")).unwrap();
+    fs::create_dir_all(worktree.join(".loom-test")).unwrap();
+
+    let result = cleanup_after_merge("stage-1", repo.path(), &CleanupConfig::quiet()).unwrap();
+
+    assert!(!result.worktree_removed);
+    assert!(result.warnings[0].contains("ownership cannot be established"));
+    assert!(worktree.join(".loom-test").is_dir());
+}

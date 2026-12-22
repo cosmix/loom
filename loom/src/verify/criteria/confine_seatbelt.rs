@@ -15,9 +15,7 @@ use crate::os_confine::roots::{self, environment_path, ReadRoots};
 use crate::os_confine::seatbelt::files::{git_config_rules, hidden_rules, host_cargo_home_rules};
 // SBPL quoting is shared with the native worker's macOS boundary; it
 // refuses a control character (see its docs for why).
-#[cfg(target_os = "macos")]
-use crate::os_confine::seatbelt::quote_checked;
-use crate::os_confine::seatbelt::{self, ancestors, quote};
+use crate::os_confine::seatbelt::{self, ancestors, quote, quote_checked};
 
 /// Maven files that never reach a confined command: the user's settings, which
 /// can hold repository credentials, and the JDK toolchains file that
@@ -92,29 +90,23 @@ fn named_rules(
 }
 
 /// The tree's protected paths and the memory journals' read-only grant.
-#[cfg(target_os = "macos")]
 fn protected_rules(tree: &Path, grants: &Grants<'_>) -> Result<String> {
-    let paths = protected::protected(tree);
-    let named = [&paths.read_only, &paths.hidden_files, &paths.hidden_dirs];
+    let paths = protected::checked(tree)?;
+    let named = [
+        &paths.pinned,
+        &paths.read_only,
+        &paths.hidden_files,
+        &paths.hidden_dirs,
+        &paths.writable_inside,
+    ];
     let named: Vec<PathBuf> = named.into_iter().flatten().cloned().collect();
-    let mut rules = protected::seatbelt_rules(&paths, quote_checked(&named)?);
+    let quote_named = quote_checked(&named)?;
+    let mut rules = protected::seatbelt_rules(&paths, &quote_named);
+    rules.push_str(&protected::seatbelt_mount_rules(&paths, &quote_named));
     if let Some(journals) = grants.memory_journals {
         rules.push_str(&protected::memory_journals_rule(&quote(&journals.dir)?));
     }
     Ok(rules)
-}
-
-/// Off macOS the profile renders only for contract tests, and the protected
-/// paths' Seatbelt rules are not built there: a tree that has some, or a
-/// journals grant, is refused instead of rendered without them.
-#[cfg(not(target_os = "macos"))]
-fn protected_rules(tree: &Path, grants: &Grants<'_>) -> Result<String> {
-    let none = protected::protected(tree) == protected::Protected::default();
-    anyhow::ensure!(
-        none && grants.memory_journals.is_none(),
-        "the Seatbelt profile renders protected paths only on macOS"
-    );
-    Ok(String::new())
 }
 
 /// The host Cargo home the command reads in place.
