@@ -69,6 +69,33 @@ fn list_names_the_user_file_for_a_set_key_and_marks_defaults() {
 }
 
 #[test]
+fn list_pads_the_origin_only_on_a_figure_row() {
+    let rows = [
+        (
+            "check",
+            "4".to_owned(),
+            "default",
+            Some("waited 312 s".to_owned()),
+        ),
+        ("other", "6".to_owned(), "user file", None),
+        ("third", "8".to_owned(), "default", None),
+    ];
+    assert_eq!(
+        render_list(&rows),
+        "check  4  default    waited 312 s\nother  6  user file\nthird  8  default\n"
+    );
+}
+
+#[test]
+fn print_key_stays_the_bare_value_for_a_figure_key() {
+    let (_temp, _guard) = redirect();
+    assert_eq!(
+        print_key_with_workspace("ceilings.check_commands", || Ok(None)).unwrap(),
+        "4\n"
+    );
+}
+
+#[test]
 fn print_resolved_renders_every_key_with_a_set_value_applied() {
     let (_temp, _guard) = redirect();
     set_key("context.ceiling_tokens", "70000").unwrap();

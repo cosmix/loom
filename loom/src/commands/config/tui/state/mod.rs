@@ -108,7 +108,14 @@ impl ConfigState {
         let workspace = Workspace::open(base)?;
         let rows = KEYS
             .iter()
-            .map(|spec| ConfigRow::new(spec, config, workspace.as_ref()))
+            .map(|spec| {
+                ConfigRow::new(spec, config, workspace.as_ref()).map(|row| {
+                    row.with_figure(crate::plan_stats::waits::figure_for(
+                        spec.name,
+                        workspace.as_ref(),
+                    ))
+                })
+            })
             .collect::<Result<Vec<_>>>()?;
         let project_path = scope::project_path_label(workspace.as_ref().map(Workspace::root), base);
         Ok(Self {

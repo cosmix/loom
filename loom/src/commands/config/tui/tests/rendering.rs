@@ -5,7 +5,16 @@ use ratatui::{backend::TestBackend, Terminal};
 
 use super::super::{render, state::ConfigState};
 use super::{focus_by_name, scratch, scratch_without_workspace, state, Scratch};
+use crate::plan_stats::waits::contract_tests::{seed_plan, seed_plan_without_run_classes};
+use crate::planning::runtime::project_name;
 use crate::user_config::keys::KEYS;
+
+fn seed_waiting_plans(scratch: &Scratch) -> String {
+    let project = project_name(&scratch.base).expect("project name");
+    seed_plan(&scratch.base, &project, 1, 100, 5);
+    seed_plan(&scratch.base, &project, 2, 212, 13);
+    project
+}
 
 fn screen(state: &ConfigState) -> Vec<String> {
     screen_sized(state, 160, 30)
@@ -178,6 +187,121 @@ fn the_inspector_survives_a_narrow_frame_as_a_strip() {
     // 80 columns still carries every column of the table.
     assert!(contains(&rows, "SOURCE"), "{rows:?}");
     assert!(contains(&rows, "OTHER"), "{rows:?}");
+}
+
+#[test]
+fn the_panel_shows_a_keys_waiting_figure() {
+    let scratch = scratch();
+    seed_waiting_plans(&scratch);
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "ceilings.check_commands");
+    let rows = screen(&state);
+    assert!(contains(&rows, "waited 312 s"), "{rows:?}");
+
+    state.move_to_first();
+    focus_by_name(&mut state, "update.check");
+    let rows = screen(&state);
+    assert!(!contains(&rows, "waited"), "{rows:?}");
+}
+
+#[test]
+fn the_strip_grows_for_a_figure_and_shows_it_whole() {
+    let scratch = scratch();
+    let project = seed_waiting_plans(&scratch);
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "ceilings.check_commands");
+    let start = "gate jobs waited 312 s for a slot over 18 jobs in";
+    let end = format!("the last 2 plans of project {project}");
+    let rows = screen_sized(&state, 100, 24);
+    assert!(contains(&rows, &format!("{start} {end}")), "{rows:?}");
+    assert_eq!(render::strip_height(state.selected_row(), 100), 5);
+
+    let rows = screen_sized(&state, 56, 24);
+    assert!(contains(&rows, start), "{rows:?}");
+    assert!(contains(&rows, &end), "{rows:?}");
+    assert_eq!(render::strip_height(state.selected_row(), 56), 6);
+
+    state.move_to_first();
+    focus_by_name(&mut state, "update.check");
+    let rows = screen_sized(&state, 100, 24);
+    assert!(!contains(&rows, "waited"), "{rows:?}");
+    let strip_top = rows
+        .iter()
+        .position(|row| row.starts_with('╭') && row.contains(" update.check "))
+        .expect("update.check strip border");
+    assert!(rows[strip_top + 3].starts_with('╰'), "{rows:?}");
+}
+
+/// The screen's text with borders and line breaks folded into single spaces, so a
+/// figure wrapped over several strip rows reads as one string.
+fn unwrapped(rows: &[String]) -> String {
+    rows.iter()
+        .flat_map(|row| row.split_whitespace())
+        .filter(|word| *word != "│")
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The panel and the keys table share their top border row; the strip does not.
+fn is_side_panel(rows: &[String]) -> bool {
+    rows.iter()
+        .any(|row| row.contains("╭ keys") && row.contains(" ceilings.check_commands "))
+}
+
+#[test]
+fn a_short_wide_frame_shows_the_figure_whole() {
+    let scratch = scratch();
+    let project = seed_waiting_plans(&scratch);
+    seed_plan_without_run_classes(&scratch.base, &project, 3, 4);
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "ceilings.check_commands");
+    let figure = format!(
+        "gate jobs waited 312 s for a slot over 18 jobs in the last 3 plans of project \
+         {project} (1 of them recorded no waits)"
+    );
+
+    for (width, height) in [(120, 24), (120, 20), (112, 22)] {
+        let rows = screen_sized(&state, width, height);
+        assert!(
+            unwrapped(&rows).contains(&figure),
+            "{width}x{height}: {rows:?}"
+        );
+    }
+
+    // A panel tall enough for the whole summary stays beside the table.
+    let rows = screen_sized(&state, 120, 40);
+    assert!(is_side_panel(&rows), "{rows:?}");
+    assert!(contains(&rows, "no waits)"), "{rows:?}");
+
+    // A key without a figure keeps the side panel however short the frame is.
+    state.move_to_first();
+    focus_by_name(&mut state, "update.check");
+    let rows = screen_sized(&state, 120, 20);
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("╭ keys") && row.contains(" update.check ")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_key_without_a_figure_keeps_the_four_row_strip() {
+    let scratch = scratch();
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "update.check");
+    assert_eq!(render::strip_height(state.selected_row(), 100), 4);
+}
+
+#[test]
+fn the_inspector_reports_when_the_project_has_no_finished_plans() {
+    let scratch = scratch();
+    let mut state = scratch.state();
+    focus_by_name(&mut state, "ceilings.check_commands");
+    let rows = screen_sized(&state, 100, 24);
+    assert!(
+        contains(&rows, "no finished plan of this project"),
+        "{rows:?}"
+    );
 }
 
 /// The scope selector and the status line keep their content and lose their

@@ -4,11 +4,10 @@
 //! which tier the daemon actually reads, and what loom would fall back to —
 //! the questions an operator otherwise answers by opening two files.
 //!
-//! Two forms, never none. [`render_panel`] is the tall column beside the
-//! table; [`render_strip`] condenses the same facts onto two lines under it
-//! when the terminal is too narrow for a second column. A width that made this
-//! information vanish would leave the help text and the built-in default with
-//! nowhere on the screen to live.
+//! [`render_panel`] is the tall column beside the table. On a narrow terminal,
+//! or one too short for the panel to hold the selected key's waiting figure,
+//! [`render_strip`] puts the help and facts on two lines under the table, with
+//! room below them for that figure.
 
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
@@ -32,6 +31,8 @@ const SOURCE_WIDTH: u16 = 11;
 const TIER_HEIGHT: u16 = 4;
 /// The closing block: the editing destination and all pending save targets.
 const WRITE_HEIGHT: u16 = 2;
+/// Two borders and two content rows, before any waiting figure.
+const INSPECTOR_HEIGHT: u16 = 4;
 
 /// Render the tall panel beside the table.
 pub(super) fn render_panel(frame: &mut Frame, area: Rect, state: &ConfigState) {
@@ -65,8 +66,25 @@ pub(super) fn render_panel(frame: &mut Frame, area: Rect, state: &ConfigState) {
     );
 }
 
-/// Render the condensed strip under the table, for a frame too narrow to
-/// carry a second column.
+/// Whether a panel `width` by `height` shows everything it must. Only a waiting
+/// figure can be too tall for it: the panel clips its summary to the rows the
+/// tier and write blocks leave.
+pub(super) fn panel_holds(row: &ConfigRow, width: u16, height: u16) -> bool {
+    if row.figure().is_none() {
+        return true;
+    }
+    // The block takes one border cell and one padding cell on each side.
+    let inner_width = usize::from(width.saturating_sub(4));
+    let summary = summary_lines(row).iter().fold(0u16, |rows, line| {
+        let text: String = line.spans.iter().map(|span| &*span.content).collect();
+        rows.saturating_add(wrapped_rows(&text, inner_width).max(1))
+    });
+    // Two more rows for the top and bottom borders.
+    summary.saturating_add(TIER_HEIGHT + WRITE_HEIGHT + 2) <= height
+}
+
+/// Render the condensed strip under the table, for a frame too narrow or too
+/// short to carry a second column.
 pub(super) fn render_strip(frame: &mut Frame, area: Rect, state: &ConfigState) {
     let row = state.selected_row();
     let block = key_block(row);
@@ -79,6 +97,46 @@ pub(super) fn render_strip(frame: &mut Frame, area: Rect, state: &ConfigState) {
         ]),
         inner,
     );
+    if let Some(figure) = row.figure().filter(|_| inner.height > 2) {
+        let figure_area = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
+        frame.render_widget(
+            Paragraph::new(Span::styled(figure, theme::secondary())).wrap(Wrap { trim: true }),
+            figure_area,
+        );
+    }
+}
+
+/// Reserve room below the two fixed content rows for the wrapped figure.
+pub(in super::super) fn strip_height(row: &ConfigRow, width: u16) -> u16 {
+    // The block takes one border cell and one padding cell on each side.
+    let inner_width = usize::from(width.saturating_sub(4));
+    let figure_rows = row
+        .figure()
+        .map_or(0, |figure| wrapped_rows(figure, inner_width));
+    INSPECTOR_HEIGHT.saturating_add(figure_rows)
+}
+
+fn wrapped_rows(text: &str, width: usize) -> u16 {
+    if width == 0 {
+        return 0;
+    }
+    let mut rows = 0;
+    let mut used = 0;
+    for word in text.split_whitespace() {
+        let word_width = text_width(word);
+        if word_width > width {
+            rows += usize::from(used > 0) + word_width.div_ceil(width);
+            used = 0;
+        } else if used == 0 {
+            used = word_width;
+        } else if used + 1 + word_width <= width {
+            used += 1 + word_width;
+        } else {
+            rows += 1;
+            used = word_width;
+        }
+    }
+    u16::try_from(rows + usize::from(used > 0)).unwrap_or(u16::MAX)
 }
 
 /// The bordered block both forms sit in, titled with the key's full dotted
@@ -193,7 +251,7 @@ fn separator() -> Span<'static> {
     Span::styled(" · ", theme::rule())
 }
 
-/// The key's own description, then its type.
+/// The key's description, type, and any waiting figure.
 fn summary_lines(row: &ConfigRow) -> Vec<Line<'static>> {
     let mut lines = vec![
         Line::from(Span::styled(row.spec().help, theme::primary())),
@@ -202,6 +260,13 @@ fn summary_lines(row: &ConfigRow) -> Vec<Line<'static>> {
     ];
     if let ValueKind::Enum(variants) = &row.spec().kind {
         lines.push(meta_line("variants", variants.join(" · ")));
+    }
+    if let Some(figure) = row.figure() {
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled(
+            figure.to_owned(),
+            theme::secondary(),
+        )));
     }
     lines
 }

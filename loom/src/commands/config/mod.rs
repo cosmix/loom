@@ -19,6 +19,8 @@ mod tui;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod figure_contract_tests;
+#[cfg(test)]
 mod tests;
 
 /// Dispatch a parsed `loom config` invocation.
@@ -158,8 +160,8 @@ fn effective_value(
     Ok((value, (origin == Origin::Set).then_some(ConfigScope::User)))
 }
 
-/// `loom config --list` — every key, its resolved value, and its origin,
-/// column-aligned.
+/// `loom config --list` — every key, its resolved value and origin,
+/// column-aligned, and a waiting figure after the origin of a key that has one.
 fn list() -> Result<String> {
     let config = load_user_config()?;
     let workspace = workspace_for_report();
@@ -172,18 +174,33 @@ fn list() -> Result<String> {
                 Some(ConfigScope::User) => "user: ~/.loom/config.toml",
                 None => "default",
             };
-            Ok((spec.name, value.to_string(), origin))
+            let figure = crate::plan_stats::waits::figure_for(spec.name, workspace.as_ref());
+            Ok((spec.name, value.to_string(), origin, figure))
         })
         .collect::<Result<Vec<_>>>()?;
+    Ok(render_list(&rows))
+}
+
+fn render_list(rows: &[(&str, String, &str, Option<String>)]) -> String {
     let key_width = rows.iter().map(|(k, ..)| k.len()).max().unwrap_or(0);
-    let value_width = rows.iter().map(|(_, v, _)| v.len()).max().unwrap_or(0);
+    let value_width = rows.iter().map(|(_, v, ..)| v.len()).max().unwrap_or(0);
+    let origin_width = rows
+        .iter()
+        .map(|(_, _, origin, _)| origin.len())
+        .max()
+        .unwrap_or(0);
     let mut out = String::new();
-    for (key, value, origin) in rows {
-        out.push_str(&format!(
-            "{key:key_width$}  {value:value_width$}  {origin}\n"
-        ));
+    for (key, value, origin, figure) in rows {
+        match figure {
+            Some(figure) => out.push_str(&format!(
+                "{key:key_width$}  {value:value_width$}  {origin:origin_width$}  {figure}\n"
+            )),
+            None => out.push_str(&format!(
+                "{key:key_width$}  {value:value_width$}  {origin}\n"
+            )),
+        }
     }
-    Ok(out)
+    out
 }
 
 /// `loom config --print` (also the no-flags default) — the resolved config as

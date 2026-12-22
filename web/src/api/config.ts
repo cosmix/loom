@@ -31,6 +31,7 @@ export const configEntrySchema = z.object({
     source: z.enum(["project", "user", "default"]),
   }),
   note: z.string().optional(),
+  figure: z.string().optional(),
 });
 export const configResponseSchema = z.object({
   csrf_token: z.string(),

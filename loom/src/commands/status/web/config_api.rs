@@ -19,6 +19,8 @@ mod csrf;
 #[cfg(test)]
 mod docs_root_contract_tests;
 mod entries;
+#[cfg(test)]
+mod figure_contract_tests;
 mod request;
 mod wire;
 

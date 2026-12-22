@@ -19,7 +19,7 @@ use crate::user_config::keys::{spec, KeySpec, KEYS};
 use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::{redirect_user_config, ConfigValue, UserConfigRedirect};
 
-use super::wire::{ConfigKind, ConfigPayload, Source};
+use super::wire::{ConfigKind, ConfigPayload, ConfigUpdated, Source};
 use super::{entries, payload};
 
 mod pressure_matrix;
@@ -315,10 +315,10 @@ fn every_entry_reports_the_registrys_own_default() {
     }
 }
 
-/// The project scope covers `context.ceiling_tokens`,
-/// plus every `[pressure]`/`[models]`/`[plan]` key — every key
+/// The project scope covers `context.ceiling_tokens`, plus every
+/// `[pressure]`/`[models]`/`[plan]`/`[docs]`/`[ceilings]` key — every key
 /// `workspace::backs` resolves. The key-level set is derived from [`KEYS`]
-/// rather than typed out eighteen times, so this test keeps testing the right
+/// rather than typed out by hand, so this test keeps testing the right
 /// thing when another key is added.
 #[test]
 fn project_scoped_covers_the_workspace_backed_keys() {
@@ -381,5 +381,60 @@ fn plan_keys_write_to_the_planning_table_and_leave_the_run_plan_table_alone() {
     assert_eq!(
         overview.effective.value,
         ConfigValue::Text("opus".to_owned())
+    );
+}
+
+#[test]
+fn the_waiting_figure_rides_on_its_key_only() {
+    let scratch = scratch();
+    let payload = parse(&scratch.base);
+    assert_eq!(
+        entry(&payload, "ceilings.check_commands").figure.as_deref(),
+        Some("no finished plan of this project in the statistics archive yet")
+    );
+    for entry in &payload.entries {
+        if entry.name != "ceilings.check_commands" {
+            assert!(entry.figure.is_none(), "{}: {:?}", entry.name, entry.figure);
+        }
+    }
+}
+
+#[test]
+fn a_seeded_plan_reaches_the_entry() {
+    let scratch = scratch();
+    let project = crate::planning::runtime::project_name(&scratch.base).expect("project name");
+    crate::plan_stats::waits::contract_tests::seed_plan(&scratch.base, &project, 1, 42, 3);
+    let payload = parse(&scratch.base);
+    let figure = entry(&payload, "ceilings.check_commands")
+        .figure
+        .as_deref()
+        .expect("ceilings.check_commands carries a figure");
+    assert!(
+        figure.starts_with("gate jobs waited"),
+        "unexpected figure: {figure}"
+    );
+}
+
+#[test]
+fn a_tree_without_a_workspace_carries_no_figure() {
+    let scratch = scratch_without_workspace();
+    let payload = parse(&scratch.base);
+    for entry in &payload.entries {
+        assert!(entry.figure.is_none(), "{}: {:?}", entry.name, entry.figure);
+    }
+}
+
+#[test]
+fn a_post_reply_carries_the_waiting_figure() {
+    let scratch = scratch();
+    let body = r#"{"scope":"user","name":"ceilings.check_commands","value":6}"#;
+    let (status, response) = super::update(&scratch.base, body.as_bytes());
+    assert_eq!(status, 200, "{response}");
+    let updated: ConfigUpdated =
+        serde_json::from_str(&response).expect("response is a ConfigUpdated");
+    assert_eq!(updated.entry.name, "ceilings.check_commands");
+    assert_eq!(
+        updated.entry.figure.as_deref(),
+        Some("no finished plan of this project in the statistics archive yet")
     );
 }
