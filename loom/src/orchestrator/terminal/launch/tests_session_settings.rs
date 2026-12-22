@@ -8,7 +8,7 @@ use crate::models::stage::{Stage, StageType};
 use crate::orchestrator::terminal::launch::session_settings::{
     write_capsule_file, write_session_capsule, CapsuleRequest,
 };
-use crate::sandbox::control_surfaces::ControlSurfaces;
+use crate::sandbox::control_surfaces::{ContractPaths, ControlSurfaces};
 use crate::sandbox::MergedSandboxConfig;
 use anyhow::Result;
 use serde_json::{json, Value};
@@ -211,6 +211,20 @@ pub(super) fn write_capsule(
     sandbox: &MergedSandboxConfig,
     hooks_dir: Option<&Path>,
 ) -> Result<String> {
+    let paths = ContractPaths::default();
+    write_capsule_with(checkout, session_id, kind, cwd, sandbox, hooks_dir, paths)
+}
+
+/// [`write_capsule`] for a stage that declares `contract_paths`.
+fn write_capsule_with(
+    checkout: &Checkout,
+    session_id: &str,
+    kind: SessionType,
+    cwd: &Path,
+    sandbox: &MergedSandboxConfig,
+    hooks_dir: Option<&Path>,
+    contract_paths: ContractPaths<'_>,
+) -> Result<String> {
     let scratch_dir = checkout.scratch_root.join(session_id);
     write_session_capsule(&CapsuleRequest {
         kind,
@@ -228,6 +242,7 @@ pub(super) fn write_capsule(
         python_hooks: &[],
         socket_scan_root: &checkout.tmp_root,
         workflow_licensed: false,
+        contract_paths,
     })
 }
 
@@ -387,4 +402,76 @@ fn a_stage_granted_every_unix_socket_hides_the_host_sockets_for_every_kind() {
         };
         assert!(!added.iter().any(hides_tree), "{added:?}");
     }
+}
+
+/// The Edit rule and the `denyWrite` entry of the contract file
+/// `pkg/tests/test_orders.py`, on disk in `checkout`'s worktree, and `kind`'s
+/// two deny lists over a stage in `pkg` that declares `files`.
+fn contract_denies(
+    checkout: &Checkout,
+    kind: SessionType,
+    files: &[String],
+) -> ([String; 2], [BTreeSet<String>; 2]) {
+    let file = checkout.worktree.join("pkg/tests/test_orders.py");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "def test_orders(): ...\n").unwrap();
+    let path = write_capsule_with(
+        checkout,
+        "session-cd1",
+        kind,
+        &checkout.worktree,
+        &default_sandbox(),
+        Some(&checkout.hooks_dir),
+        ContractPaths {
+            working_dir: "pkg",
+            contract_files: files,
+            harness: &[],
+        },
+    );
+    let capsule = read_capsule(&path.unwrap());
+    let file = file.display().to_string();
+    (
+        [format!("Edit(/{file})"), file],
+        ["/permissions/deny", "/sandbox/filesystem/denyWrite"].map(|at| strings(&capsule, at)),
+    )
+}
+
+const CONTRACT_FILE: &str = "tests/test_orders.py";
+
+#[test]
+fn a_stage_capsule_carries_the_contract_denies() {
+    let files = [CONTRACT_FILE.to_string()];
+    let ([rule, path], [edit, write]) = contract_denies(&checkout(), SessionType::Stage, &files);
+    assert!(edit.contains(&rule), "{rule} not in {edit:?}");
+    assert!(write.contains(&path), "{path} not in {write:?}");
+}
+
+#[test]
+fn contract_session_may_write_them() {
+    let files = [CONTRACT_FILE.to_string()];
+    let ([rule, path], [edit, write]) = contract_denies(&checkout(), SessionType::Contract, &files);
+    assert!(!edit.contains(&rule), "{edit:?}");
+    assert!(!write.contains(&path), "{write:?}");
+}
+
+#[test]
+fn merge_session_gets_no_contract_denies() {
+    let files = [CONTRACT_FILE.to_string()];
+    let ([rule, path], [edit, write]) = contract_denies(&checkout(), SessionType::Merge, &files);
+    assert!(!edit.contains(&rule), "{edit:?}");
+    assert!(!write.contains(&path), "{write:?}");
+}
+
+/// Against the same checkout, the contract file's two entries are the whole
+/// difference a declared contract makes.
+#[test]
+fn a_stage_without_contracts_has_an_unchanged_capsule() {
+    let checkout = checkout();
+    let files = [CONTRACT_FILE.to_string()];
+    let (_, [plain_edit, plain_write]) = contract_denies(&checkout, SessionType::Stage, &[]);
+    let ([rule, path], [mut edit, mut write]) =
+        contract_denies(&checkout, SessionType::Stage, &files);
+    assert!(edit.remove(&rule) && write.remove(&path));
+    assert_eq!(plain_edit, edit);
+    assert_eq!(plain_write, write);
 }

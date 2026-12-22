@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use crate::fs::safe_fs;
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::{
-    session_denies, ControlSurfaces, DenyInputs, SessionDenies,
+    deny_contract_paths, session_denies, ContractPaths, ControlSurfaces, DenyInputs, SessionDenies,
 };
 use crate::sandbox::MergedSandboxConfig;
 use crate::validation::validate_id;
@@ -81,6 +81,9 @@ pub(super) struct CapsuleRequest<'a> {
     /// Whether the session may use the Workflow tool: true only for the Stage
     /// session of an `ultracode: true` stage (`launch::workflow_licensed`).
     pub workflow_licensed: bool,
+    /// The stage's contract files and harness globs. Only a Stage session in
+    /// its worktree is denied them; every other kind's capsule ignores them.
+    pub contract_paths: ContractPaths<'a>,
 }
 
 /// Build and write the session's capsule, returning its absolute path.
@@ -181,7 +184,9 @@ fn missing_hooks_reason() -> String {
 
 /// The session's write denies (`sandbox::control_surfaces::session_denies`):
 /// the verified hooks directory and every executable directory the control
-/// surfaces name.
+/// surfaces name. A Stage session is also denied its stage's contract and
+/// harness paths: the Contract session writes those, and a Merge session
+/// merges them.
 fn capsule_denies(
     request: &CapsuleRequest<'_>,
     hooks_dir: &Path,
@@ -191,13 +196,17 @@ fn capsule_denies(
 ) -> Result<SessionDenies> {
     let mut executable_dirs = vec![hooks_dir.to_path_buf()];
     executable_dirs.extend_from_slice(request.surfaces.executable_dirs());
-    session_denies(&DenyInputs {
+    let mut denies = session_denies(&DenyInputs {
         repo_root,
         state_root,
         worktree,
         executable_dirs: &executable_dirs,
         writable_roots: request.writable_roots,
-    })
+    })?;
+    if let (SessionType::Stage, Some(worktree)) = (request.kind, worktree) {
+        deny_contract_paths(&mut denies, worktree, &request.contract_paths)?;
+    }
+    Ok(denies)
 }
 
 /// Load the checkout's local settings so the capsule inherits its deny rules.
