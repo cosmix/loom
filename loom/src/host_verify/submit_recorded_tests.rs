@@ -484,3 +484,30 @@ fn an_answered_subset_names_its_criteria_in_the_rerun_command() {
     let command = "loom check stage-a --criterion 0 --criterion 2 --rerun runs it again.";
     assert!(line.ends_with(command), "{line}");
 }
+
+#[test]
+#[serial]
+fn a_contract_failure_outdates_only_the_full_checks_from_before_it() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let check = failed_check(&fx);
+    remember_run(&fx.work_dir, &check).unwrap();
+    let queued = queue(&fx, JobKind::Complete, None, CachePolicy::Use);
+    let failed = end(&fx, &queued, JobState::Failed, Vec::new());
+    remember_run(&fx.work_dir, &failed).unwrap();
+    let last = || last_full_check(&fx.work_dir, STAGE).unwrap();
+
+    outdate_full_checks(&fx.work_dir, &check).unwrap();
+    assert!(last().is_some(), "a check answers for its own failure");
+    outdate_full_checks(&fx.work_dir, &failed).unwrap();
+    outdate_full_checks(&fx.work_dir, &check).unwrap();
+    assert_eq!(last(), None, "an older failure does not bring it back");
+    assert!(answer_for(&fx, JobKind::Check, None).is_none());
+    remember_run(&fx.work_dir, &check).unwrap();
+    assert_eq!(last(), None, "nor does remembering it late");
+    let complete = answer_for(&fx, JobKind::Complete, None);
+    assert_eq!(complete.unwrap().from.job_id, failed.id);
+
+    let later = failed_check(&fx);
+    remember_run(&fx.work_dir, &later).unwrap();
+    assert_eq!(last().unwrap().record, later);
+}

@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use super::store::{self, VERIFICATION_DIR};
 use super::store_fs::{open_root, read_in, replace_file};
-use super::{submit, JobKind, JobState};
+use super::{submit, JobKind, JobRecord, JobState};
 use crate::fs::safe_fs;
 use crate::models::stage::StageType;
 use crate::validation::validate_id;
+use crate::verify::contracts::completion::{contract_label, is_contract_label};
 
 pub(crate) const RESULTS_FILE: &str = "results.json";
 pub(crate) const RUN_FACTS_FILE: &str = "run-facts.json";
@@ -228,14 +229,17 @@ pub(crate) fn record(
             passed: executed.iter().all(|check| check.passed),
         });
     }
+    write_locked(work_dir, &rel, &results)
+}
 
+fn write_locked(work_dir: &Path, rel: &Path, results: &StageResults) -> Result<()> {
     let bytes =
-        serde_json::to_vec_pretty(&results).context("cannot encode recorded gate results")?;
+        serde_json::to_vec_pretty(results).context("cannot encode recorded gate results")?;
     if bytes.len() > RESULTS_MAX_BYTES {
-        remove_locked(work_dir, &rel).context("cannot remove gate results that exceed the cap")?;
+        remove_locked(work_dir, rel).context("cannot remove gate results that exceed the cap")?;
         bail!("recorded gate results exceed {RESULTS_MAX_BYTES} bytes and were removed");
     }
-    replace_file(&open_root(work_dir)?, &rel, &bytes)
+    replace_file(&open_root(work_dir)?, rel, &bytes)
 }
 
 fn merge_checks(results: &mut StageResults, tree: &TreeRef, executed: &[ExecutedCheck]) {
@@ -259,6 +263,40 @@ fn merge_checks(results: &mut StageResults, tree: &TreeRef, executed: &[Executed
     }
 }
 
+/// Drop every contract's recorded result, so that a run stopped partway leaves
+/// no earlier pass.
+pub(crate) fn drop_contracts(work_dir: &Path, stage_id: &str) -> Result<()> {
+    let _lock = store::lock_stage(work_dir, stage_id)?;
+    drop_contracts_locked(work_dir, stage_id, None)
+}
+
+/// End what stands for contract `id` (`None`: for every contract) once job
+/// `failed` saw it fail: its recorded result and the full checks remembered
+/// from before that job. A job cancelled since still ends them: it saw the
+/// failure, and dropping a result without need only costs a run.
+pub(crate) fn contract_failed(work_dir: &Path, failed: &JobRecord, id: Option<&str>) -> Result<()> {
+    let _lock = store::lock_stage(work_dir, &failed.stage_id)?;
+    let dropped = drop_contracts_locked(work_dir, &failed.stage_id, id);
+    submit::recorded::outdate_full_checks(work_dir, failed).and(dropped)
+}
+
+fn drop_contracts_locked(work_dir: &Path, stage_id: &str, id: Option<&str>) -> Result<()> {
+    let rel = results_path(stage_id)?;
+    let Some(mut results) = read_any_base(work_dir, &rel)? else {
+        return Ok(());
+    };
+    let dropped = id.map(contract_label);
+    let recorded = results.checks.len();
+    results.checks.retain(|label, _| match &dropped {
+        Some(dropped) => label != dropped,
+        None => !is_contract_label(label),
+    });
+    if results.checks.len() == recorded {
+        return Ok(());
+    }
+    write_locked(work_dir, &rel, &results)
+}
+
 /// Drop everything the stage's attempt recorded: the gate results, the
 /// remembered runs and the daemon's markers.
 pub(crate) fn forget(work_dir: &Path, stage_id: &str) -> Result<()> {
@@ -276,13 +314,17 @@ fn results_path(stage_id: &str) -> Result<PathBuf> {
 }
 
 fn read_locked(work_dir: &Path, rel: &Path, base: &str) -> Result<Option<StageResults>> {
+    Ok(read_any_base(work_dir, rel)?.filter(|results| results.base == base))
+}
+
+fn read_any_base(work_dir: &Path, rel: &Path) -> Result<Option<StageResults>> {
     let Some(bytes) = read_in(work_dir, rel, RESULTS_MAX_BYTES)
         .with_context(|| format!("cannot read {}", rel.display()))?
     else {
         return Ok(None);
     };
     match serde_json::from_slice::<StageResults>(&bytes) {
-        Ok(results) => Ok(Some(results).filter(|results| results.base == base)),
+        Ok(results) => Ok(Some(results)),
         Err(error) => {
             tracing::warn!(path = %rel.display(), %error, "Ignoring malformed gate results");
             Ok(None)

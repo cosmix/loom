@@ -31,8 +31,8 @@ use crate::verify::criteria::{plan_confinement, resolve_confinement, CachePolicy
 
 #[path = "child_contracts_hold.rs"]
 mod hold;
-use self::hold::{drop_failed, executed_checks, record_holding};
-pub(super) use hold::{drop_contract_results, ContractHold};
+use self::hold::{drop_every, ending_failed, executed_checks, record_holding};
+pub(super) use hold::{end_hold, ending_every, ContractHold};
 
 /// A `--contracts` job on the tree `tree` already matched to `record`: the
 /// frozen contracts, or a trial of the job's replacement files. Returns how
@@ -47,8 +47,9 @@ pub(super) fn run(
 ) -> Result<Option<String>> {
     let replacements = load_replacements(work_dir, &record.stage_id, &record.id)?;
     if replacements.is_empty() {
-        let check = contract_check(stage, tree, work_dir, &[], cache)?;
-        drop_failed(work_dir, stage, tree, record, &check);
+        let check = ending_failed(work_dir, record, || {
+            contract_check(stage, tree, work_dir, &[], cache)
+        })?;
         record_check(progress, &check);
         progress.take_failure()?;
         return tree.differences(record);
@@ -63,9 +64,7 @@ pub(super) fn run(
 ///
 /// A run that may hold nothing drops every recorded contract result before the
 /// first contract runs, so one that dies partway leaves no earlier pass. A run
-/// that may hold drops what it contradicts before it is reported: the job can
-/// end, or leave its results unstored (a changed tree), at any later step, and
-/// no later check may hold what this one saw fail.
+/// that may hold drops only what it sees fail, as it fails (`ending_failed`).
 pub(super) fn run_full(
     stage: &Stage,
     tree: &JobTree,
@@ -78,20 +77,16 @@ pub(super) fn run_full(
     if !completion::runs_in_full_check(stage, work_dir)? {
         return Ok(Vec::new());
     }
-    let may_hold = hold.is_some_and(|hold| hold.class.may_hold());
-    if !may_hold {
-        drop_contract_results(work_dir, stage, tree, record, None);
+    if !hold.is_some_and(|hold| hold.class.may_hold()) {
+        drop_every(work_dir, record);
     }
-    let holding = match hold {
+    let holding = ending_failed(work_dir, record, || match hold {
         Some(hold) => {
             let (acceptance_dir, root) = run_dirs(tree)?;
-            completion::run_holding(stage, work_dir, acceptance_dir, root, cache, &hold.rule())?
+            completion::run_holding(stage, work_dir, acceptance_dir, root, cache, &hold.rule())
         }
-        None => HoldingCheck::executed(contract_check(stage, tree, work_dir, &[], cache)?),
-    };
-    if may_hold {
-        drop_failed(work_dir, stage, tree, record, &holding.check);
-    }
+        None => contract_check(stage, tree, work_dir, &[], cache).map(HoldingCheck::executed),
+    })?;
     record_holding(progress, stage, &holding);
     let job_id = hold.map_or("", |hold| hold.job_id);
     Ok(executed_checks(&holding, job_id))

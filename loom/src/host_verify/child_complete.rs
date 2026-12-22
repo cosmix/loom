@@ -232,17 +232,16 @@ fn run_completion_checks(
     let sink = &mut |label, checked: Result<()>| {
         observe_impact(&mut learned.impact, label, &checked);
         if label == CONTRACTS_LABEL && checked.is_err() {
-            // The one outcome of every contract names none that failed.
-            // Dropped before it is recorded: a later check can run past the
-            // deadline, and an ended job writes no results.
-            child_contracts::drop_contract_results(work_dir, stage, tree, job.record, None);
+            // An error that stopped the check is no contract's verdict, so
+            // `ending_every` has not seen it.
+            child_contracts::end_hold(work_dir, job.record, None);
         }
         let (outcome, output) = check_outcome(label, &checked);
         progress.record(outcome, output);
         record_goal_gaps(progress, label, &checked);
         Ok(())
     };
-    run_checks(&checks, sink)
+    child_contracts::ending_every(work_dir, job.record, || run_checks(&checks, sink))
 }
 
 /// A failed goal-backward check is one outcome for the whole check. Its
