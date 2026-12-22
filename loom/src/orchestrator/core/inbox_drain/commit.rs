@@ -7,7 +7,8 @@
 //! (`git::stage_commit`):
 //!
 //! - a `Stage` session commits its stage branch in its worktree, while the
-//!   stage is `Executing` and the session owns it;
+//!   stage is `Executing` and the session owns it, and never a contract or
+//!   harness file it may not write (`commit_guard`);
 //! - a `Knowledge` session commits the target branch in the main checkout,
 //!   under the knowledge prefix only. The merge lock is held across the
 //!   commit and its target-guard attestation: loom's git runs no hooks, so the
@@ -38,6 +39,7 @@ use crate::relay::CommitPayload;
 use crate::stage_service::{handle_block_stage, Response};
 
 use super::apply::{require_merge_resolver, require_owner};
+use super::commit_guard::guard_stage_commit;
 use super::{InboxHost, Settle};
 
 /// How long a knowledge commit waits for the merge lock.
@@ -72,7 +74,7 @@ pub(super) fn apply_commit(
     site: &CommitSite<'_>,
     payload: &CommitPayload,
 ) -> Settle {
-    let prepared = match prepare(site) {
+    let prepared = match prepare(site, &payload.expected_head, &payload.expected_tree) {
         Ok(prepared) => prepared,
         Err(reason) => return Settle::Refused(reason),
     };
@@ -102,10 +104,10 @@ pub(super) fn apply_commit(
 }
 
 /// The checkout, branch and lock the session's kind commits with, after the
-/// checks that kind needs.
-fn prepare(site: &CommitSite<'_>) -> Result<Prepared, String> {
+/// checks that kind needs. `head` and `tree` are the ids the request names.
+fn prepare(site: &CommitSite<'_>, head: &str, tree: &str) -> Result<Prepared, String> {
     match site.record.session_type {
-        SessionType::Stage => prepare_stage(site),
+        SessionType::Stage => prepare_stage(site, head, tree),
         SessionType::Knowledge => prepare_knowledge(site),
         SessionType::Merge => prepare_merge(site),
         other @ (SessionType::Contract | SessionType::Adjudication) => Err(format!(
@@ -114,8 +116,9 @@ fn prepare(site: &CommitSite<'_>) -> Result<Prepared, String> {
     }
 }
 
-/// The owning session's commit to its stage branch, in its worktree.
-fn prepare_stage(site: &CommitSite<'_>) -> Result<Prepared, String> {
+/// The owning session's commit of `tree` on `head` to its stage branch, in its
+/// worktree, once the contract guard passed it.
+fn prepare_stage(site: &CommitSite<'_>, head: &str, tree: &str) -> Result<Prepared, String> {
     let stage = require_owner(site.work_dir, site.stage_id, site.record)?;
     require_executing(&stage)?;
     if let Some(blocker) =
@@ -124,8 +127,10 @@ fn prepare_stage(site: &CommitSite<'_>) -> Result<Prepared, String> {
     {
         return Err(blocker);
     }
+    let git = pinned_worktree(site.repo_root, &stage)?;
+    guard_stage_commit(site.work_dir, &stage, &git, head, tree)?;
     Ok(Prepared {
-        git: pinned_worktree(site.repo_root, &stage)?,
+        git,
         scope: CommitScope::StageBranch {
             stage_id: site.stage_id.to_string(),
         },
@@ -330,7 +335,9 @@ mod native_gate_tests {
             stage_id: "s1",
             record: &session,
         };
-        let error = prepare_stage(&site).err().unwrap();
+        let error = prepare_stage(&site, &"0".repeat(40), &"0".repeat(40))
+            .err()
+            .unwrap();
         assert!(error.contains("running native workers"));
         assert_eq!(
             load_stage("s1", work).unwrap().status,
