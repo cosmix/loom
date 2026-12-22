@@ -102,7 +102,7 @@ fn round(number: u32) -> ReviewRound {
 }
 
 #[test]
-fn only_four_counted_rounds_with_an_open_finding_park_a_v2_stage() {
+fn four_rounds_over_one_file_with_an_open_finding_park_a_v2_stage() {
     let tmp = tempdir().unwrap();
     let work = tmp.path();
     let mut stage = stage();
@@ -122,18 +122,16 @@ fn only_four_counted_rounds_with_an_open_finding_park_a_v2_stage() {
     let mut scoped = round(2);
     scoped.scope = Some(vec!["src/a.rs".into()]);
     write_round(work, &stage.id, &scoped).unwrap();
-    for number in 3..=4 {
-        write_round(work, &stage.id, &round(number)).unwrap();
-    }
+    write_round(work, &stage.id, &round(3)).unwrap();
     assert_eq!(review_rounds_reason(&stage, work).unwrap(), None);
-    write_round(work, &stage.id, &round(5)).unwrap();
+    write_round(work, &stage.id, &round(4)).unwrap();
     assert_eq!(
         review_rounds_reason(&stage, work).unwrap().as_deref(),
         Some(
-            "review round cap: 4 full-change review rounds since the last release \
-             (rounds 1, 3, 4, 5) still leave 1 findings open; scoped rounds do not count. \
-             Read loom stage review status s1, then approve (fresh session; failed-run, \
-             review and dispute budgets released), force-complete or reject the review"
+            "review round cap: 4 review rounds since the last release (rounds 1, 2, 3, 4) \
+             reviewed src/a.rs and still leave 1 findings open. Read loom stage review status \
+             s1, then approve (fresh session; failed-run, review and dispute budgets released), \
+             force-complete or reject the review"
         )
     );
     stage.plan_version = 1;
@@ -142,7 +140,7 @@ fn only_four_counted_rounds_with_an_open_finding_park_a_v2_stage() {
     stage.retry.review_release_at = Some(first.harvested_at);
     assert_eq!(review_rounds_reason(&stage, work).unwrap(), None);
     stage.retry.review_release_at = None;
-    let mut resolution = round(6);
+    let mut resolution = round(5);
     resolution.resolved.push(finding_id(1, 1));
     write_round(work, &stage.id, &resolution).unwrap();
     assert_eq!(review_rounds_reason(&stage, work).unwrap(), None);

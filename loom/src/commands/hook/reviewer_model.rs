@@ -32,11 +32,9 @@ fn resolve() -> Result<(String, String)> {
 }
 
 fn resolve_for(work_dir: Option<&Path>, stage: Option<&str>) -> Result<(String, String)> {
-    let followup = work_dir.zip(stage).is_some_and(|(dir, stage)| {
-        store::load_rounds(dir, stage)
-            .map(|rounds| rounds.iter().any(|round| round.counts_for_gate()))
-            .unwrap_or(false)
-    });
+    let followup = work_dir
+        .zip(stage)
+        .is_some_and(|(dir, stage)| store::has_unscoped_round(dir, stage).unwrap_or(false));
     if followup {
         resolve_code_reviewer_followup_model_effort(work_dir)
     } else {

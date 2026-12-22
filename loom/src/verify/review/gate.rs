@@ -1,18 +1,19 @@
 //! The review gate at stage completion (DESIGN D12).
 //!
-//! A v2 `standard` or `integration-verify` stage completes only when a
-//! well-formed review round of the whole change (no `scope`) is recorded, the
-//! latest such round covers the worktree's current changes, and no finding,
-//! own or carried, is open.
+//! A v2 `standard` or `integration-verify` stage completes only when every
+//! changed file is covered by a review round at its current content
+//! ([`coverage`](super::coverage)), one well-formed unscoped round is recorded,
+//! and no finding, own or carried, is open.
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::base_move;
+use super::coverage::{
+    consistent, due_files, file_coverage, latest_full, Coverage, DueReason, Exempt,
+};
 use super::fingerprint::{self, ChangeFingerprint};
-use super::frozen_cover::{frozen_digests, only_intact_frozen};
 use super::store::{self, ReviewRound};
 use crate::fs::safe_read::read_to_string_no_follow;
 use crate::models::review::OpenFinding;
@@ -52,18 +53,16 @@ pub fn check_at_completion(
     check(stage, work_dir, &current)
 }
 
-/// Fail, listing every problem at once, unless the latest well-formed unscoped
-/// review round covers the `current` changes and no finding is open. `current`
-/// must come from the same observer as the rounds' fingerprints: the daemon.
+/// Fail, listing every problem at once, unless every changed file is covered
+/// by a review round at its current content, one well-formed unscoped round
+/// is recorded, and no finding is open. `current` must come from the same
+/// observer as the rounds' fingerprints: the daemon.
 pub fn check(stage: &Stage, work_dir: &Path, current: &ChangeFingerprint) -> Result<()> {
     let rounds = store::load_rounds(work_dir, &stage.id)?;
     let rulings = store::load_rulings(work_dir, &stage.id)?;
     let carried = store::load_carried(work_dir, &stage.id)?;
-    let mut problems = Vec::new();
-    match rounds.iter().rev().find(|round| round.counts_for_gate()) {
-        None => problems.push(no_gate_round(&rounds)),
-        Some(latest) => problems.extend(stale_review(stage, work_dir, latest, current)),
-    }
+    let exempt = Exempt::for_stage(stage, work_dir, &rounds, current);
+    let mut problems = coverage_problems(&rounds, current, &exempt);
     let open = store::open_among(&rounds, &rulings, &carried);
     problems.extend(open.iter().map(describe_open));
     if problems.is_empty() {
@@ -77,16 +76,44 @@ pub fn check(stage: &Stage, work_dir: &Path, current: &ChangeFingerprint) -> Res
     bail!("{message}")
 }
 
-/// The problem when no recorded round counts, saying why scoped ones do not.
-fn no_gate_round(rounds: &[ReviewRound]) -> String {
-    let mut problem = "no well-formed review round is recorded".to_string();
+fn coverage_problems(
+    rounds: &[ReviewRound],
+    current: &ChangeFingerprint,
+    exempt: &Exempt,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !rounds.iter().any(ReviewRound::is_full) {
+        problems.push(no_unscoped_round(rounds));
+    }
+    if rounds.iter().any(ReviewRound::is_well_formed) {
+        let due = due_files(rounds, current, exempt);
+        if !due.is_empty() {
+            problems.push(due_problem(rounds, current, exempt, due.len()));
+            for (base, evidence) in &exempt.moves {
+                if let Err(error) = evidence {
+                    problems.push(format!(
+                        "the base commit moved from {} to {} and the bases could not be compared: {}",
+                        single_line(base),
+                        single_line(&current.base),
+                        single_line(error)
+                    ));
+                }
+            }
+        }
+    }
+    problems
+}
+
+fn no_unscoped_round(rounds: &[ReviewRound]) -> String {
+    let mut problem = "no well-formed review round is recorded over the whole change".to_string();
     let scoped = rounds
         .iter()
         .filter(|round| round.is_well_formed() && round.is_scoped())
         .count();
     if scoped > 0 {
         problem.push_str(&format!(
-            " ({scoped} scoped round(s) do not count: a scoped round covers part of the change)"
+            " ({scoped} scoped round(s) recorded: a scoped round covers only the files it lists, \
+             and the gate needs one unscoped round)"
         ));
     }
     problem
@@ -160,78 +187,61 @@ fn ledger_text(text: &str) -> String {
         .collect()
 }
 
-/// Why `latest` no longer covers the `current` changes. On the same base,
-/// accepted frozen replacements preserve coverage. After a merge-base move,
-/// `base_move` must prove the stage changes are the reviewed ones.
-fn stale_review(
-    stage: &Stage,
-    work_dir: &Path,
-    latest: &ReviewRound,
+fn due_problem(
+    rounds: &[ReviewRound],
     current: &ChangeFingerprint,
-) -> Option<String> {
-    if covers_review(latest, current) {
-        return None;
-    }
-    let since = if base_move::moved(latest, current) {
-        let moved = format!(
-            "the base commit moved from {} to {}",
-            single_line(&latest.base),
-            single_line(&current.base)
-        );
-        match base_move::unproven_for_stage(stage, work_dir, latest, current) {
-            Ok(unproven) if unproven.is_empty() => return None,
-            Ok(unproven) => format!("{moved}; {}", unproven.describe()),
-            Err(error) => format!(
-                "{moved} and the bases could not be compared: {}",
-                single_line(&format!("{error:#}"))
-            ),
+    exempt: &Exempt,
+    count: usize,
+) -> String {
+    let moved = latest_full(rounds)
+        .filter(|round| !current.base.is_empty() && round.base != current.base)
+        .map(|round| {
+            format!(
+                " (the base commit moved from {} to {})",
+                single_line(&round.base),
+                single_line(&current.base)
+            )
+        })
+        .unwrap_or_default();
+    let parts = due_parts(rounds, current, exempt);
+    let mut problem = format!("{count} file(s) due for review{moved}: {parts}");
+    for round in rounds {
+        if round.is_well_formed() && !round.base.is_empty() && !consistent(round) {
+            problem.push_str(&format!(
+                "; review round {}'s recorded files do not hash to its fingerprint, so it covers no file",
+                round.round
+            ));
         }
-    } else {
-        let changed = fingerprint::changed_since(&latest.files, &current.files);
-        if latest.base == current.base
-            && !changed.is_empty()
-            && frozen_digests(stage, work_dir)
-                .is_some_and(|frozen| only_intact_frozen(&changed, &current.files, &frozen))
-        {
-            return None;
-        }
-        same_base_changes(&changed)
-    };
-    Some(format!(
-        "review round {} saw {}, but the worktree is now at {} ({since})",
-        latest.round, latest.fingerprint, current.value
-    ))
-}
-
-/// Whether `latest` covers the `current` changes as the gate judges it, a
-/// merge-base move or accepted frozen replacement included.
-pub fn round_covers(
-    stage: &Stage,
-    work_dir: &Path,
-    latest: &ReviewRound,
-    current: &ChangeFingerprint,
-) -> bool {
-    stale_review(stage, work_dir, latest, current).is_none()
-}
-
-/// The paths whose digests differ from what `latest` saw, or the base change.
-fn same_base_changes(changed: &[String]) -> String {
-    if changed.is_empty() {
-        "the base commit changed".to_string()
-    } else {
-        let paths: Vec<String> = changed.iter().map(|path| single_line(path)).collect();
-        format!("changed since: {}", paths.join(", "))
     }
+    problem
 }
 
-/// Whether a round covers the current tree, allowing unprotected prose changes.
-pub fn covers_review(latest: &ReviewRound, current: &ChangeFingerprint) -> bool {
-    latest.fingerprint == current.value
-        || (!latest.base.is_empty()
-            && latest.base == current.base
-            && !latest.behaviour.is_empty()
-            && !current.behaviour.is_empty()
-            && latest.behaviour == current.behaviour)
+fn due_parts(rounds: &[ReviewRound], current: &ChangeFingerprint, exempt: &Exempt) -> String {
+    let mut unreviewed = Vec::new();
+    let mut target_changed = Vec::new();
+    let mut no_longer_changed = Vec::new();
+    for file in file_coverage(rounds, current, exempt) {
+        let group = match file.coverage {
+            Coverage::Due(DueReason::Unreviewed) => &mut unreviewed,
+            Coverage::Due(DueReason::TargetChanged) => &mut target_changed,
+            Coverage::Due(DueReason::NoLongerChanged) => &mut no_longer_changed,
+            _ => continue,
+        };
+        group.push(single_line(&file.path));
+    }
+    [
+        ("changed since", unreviewed),
+        ("also changed on the target branch", target_changed),
+        (
+            "no longer changed by the stage, which only an unscoped round covers",
+            no_longer_changed,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, paths)| !paths.is_empty())
+    .map(|(label, paths)| format!("{label}: {}", paths.join(", ")))
+    .collect::<Vec<_>>()
+    .join("; ")
 }
 
 fn describe_open(open: &OpenFinding) -> String {
@@ -271,7 +281,7 @@ fn failure_message(
     }
     message.push_str(&format!(
         "\nRun `loom stage review status {stage_id}` for the rounds, the open findings and \
-         the files changed since the latest review."
+         the files due for review."
     ));
     message
 }

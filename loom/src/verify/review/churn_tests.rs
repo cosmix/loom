@@ -64,21 +64,23 @@ fn four_full_rounds_with_open_findings_exhaust_the_budget() {
     let rounds: Vec<_> = (1..=4).map(|n| round(n, 2)).collect();
     let three = churn(&rounds[..3], None);
     assert_eq!((three.counted, three.open), (3, 6));
+    assert_eq!(three.file, None);
     assert!(!three.exhausted());
     assert_eq!(
         three.budget_line(),
-        "Review budget: 3 of 4 full-change review rounds used since the last release \
-         (6 findings open); scoped rounds do not count. The next full-change round that \
-         leaves a finding open parks the stage for an operator."
+        "Review budget: 3 of 4 review rounds since the last release reviewed the whole change \
+         (6 findings open). The next round that brings a file to 4 and leaves a finding open \
+         parks the stage for an operator."
     );
 
     let four = churn(&rounds, None);
     assert_eq!((four.counted, four.open), (4, 8));
+    assert_eq!(four.file, None);
     assert!(four.exhausted());
     assert_eq!(
         four.budget_line(),
-        "Review budget: 4 of 4 full-change review rounds used since the last release \
-         (8 findings open); scoped rounds do not count."
+        "Review budget: 4 of 4 review rounds since the last release reviewed the whole change \
+         (8 findings open)."
     );
 }
 
@@ -105,25 +107,27 @@ fn mixed_rounds() -> Vec<ReviewRound> {
 }
 
 #[test]
-fn scoped_rounds_contribute_findings_without_spending_budget() {
+fn scoped_rounds_count_for_the_files_they_review() {
     let mut rounds = mixed_rounds();
     let six = churn(&rounds[..6], None);
-    assert_eq!((six.counted, six.open), (3, 6));
-    assert_eq!(six.rounds, [1, 3, 6]);
-    assert!(!six.exhausted());
+    assert_eq!((six.counted, six.open), (6, 6));
+    assert_eq!(six.rounds, [1, 2, 3, 4, 5, 6]);
+    assert_eq!(six.file.as_deref(), Some(FILE));
+    assert!(six.exhausted());
+    assert_eq!(
+        six.park_reason("s1"),
+        "review round cap: 6 review rounds since the last release (rounds 1, 2, 3, 4, 5, 6) \
+         reviewed src/a.rs and still leave 6 findings open. Read loom stage review status s1, \
+         then approve (fresh session; failed-run, review and dispute budgets released), \
+         force-complete or reject the review"
+    );
 
     rounds.reverse();
     let seven = churn(&rounds, None);
-    assert_eq!((seven.counted, seven.open), (4, 7));
-    assert_eq!(seven.rounds, [1, 3, 6, 7]);
+    assert_eq!((seven.counted, seven.open), (7, 7));
+    assert_eq!(seven.rounds, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(seven.file.as_deref(), Some(FILE));
     assert!(seven.exhausted());
-    assert_eq!(
-        seven.park_reason("s1"),
-        "review round cap: 4 full-change review rounds since the last release (rounds 1, 3, 6, 7) \
-         still leave 7 findings open; scoped rounds do not count. Read loom stage review status \
-         s1, then approve (fresh session; failed-run, review and dispute budgets released), \
-         force-complete or reject the review"
-    );
 }
 
 #[test]
@@ -132,9 +136,10 @@ fn only_harvests_strictly_after_release_count_and_all_findings_survive() {
     let third = rounds[2].harvested_at;
     for release in [third, third + Duration::seconds(30)] {
         let after = churn(&rounds, Some(release));
-        assert_eq!((after.counted, after.open), (2, 7));
-        assert_eq!(after.rounds, [6, 7]);
-        assert!(!after.exhausted());
+        assert_eq!((after.counted, after.open), (4, 7));
+        assert_eq!(after.rounds, [4, 5, 6, 7]);
+        assert_eq!(after.file.as_deref(), Some(FILE));
+        assert!(after.exhausted());
     }
 }
 
@@ -161,8 +166,87 @@ fn a_scoped_resolution_can_clear_exhaustion() {
         ..round(5, 0)
     });
     let result = churn(&rounds, None);
-    assert_eq!((result.counted, result.open), (4, 0));
+    assert_eq!((result.counted, result.open), (5, 0));
+    assert_eq!(result.file.as_deref(), Some(FILE));
     assert!(!result.exhausted());
+}
+
+#[test]
+fn one_scoped_round_per_unit_raises_no_file_above_one() {
+    let units = ["u1.rs", "u2.rs", "u3.rs", "u4.rs", "u5.rs", "u6.rs"];
+    let rounds: Vec<_> = (1u32..)
+        .zip(units)
+        .map(|(n, unit)| ReviewRound {
+            scope: Some(vec![unit.to_string()]),
+            ..round(n, usize::from(n == 1))
+        })
+        .collect();
+    let result = churn(&rounds, None);
+    assert_eq!((result.counted, result.open), (1, 1));
+    assert_eq!(result.file.as_deref(), Some("u1.rs"));
+    assert_eq!(result.rounds, [1]);
+    assert!(!result.exhausted());
+}
+
+#[test]
+fn the_walk_counts_four_only_for_the_fixed_unit() {
+    let units = ["u1.rs", "u2.rs", "u3.rs", "u4.rs", "u5.rs", "u6.rs"];
+    let mut rounds: Vec<_> = (1u32..)
+        .zip(units)
+        .map(|(n, unit)| ReviewRound {
+            scope: Some(vec![unit.to_string()]),
+            ..round(n, usize::from(n == 3))
+        })
+        .collect();
+    rounds.push(round(7, 0));
+    let before_fixes = churn(&rounds, None);
+    assert_eq!(before_fixes.counted, 2);
+    assert_eq!(before_fixes.file.as_deref(), Some("u1.rs"));
+    assert_eq!(before_fixes.rounds, [1, 7]);
+    assert!(!before_fixes.exhausted());
+
+    for n in [8, 9] {
+        rounds.push(ReviewRound {
+            scope: Some(vec!["u3.rs".to_string()]),
+            ..round(n, 0)
+        });
+    }
+    let after_fixes = churn(&rounds, None);
+    assert_eq!((after_fixes.counted, after_fixes.open), (4, 1));
+    assert_eq!(after_fixes.file.as_deref(), Some("u3.rs"));
+    assert_eq!(after_fixes.rounds, [3, 7, 8, 9]);
+    assert!(after_fixes.exhausted());
+}
+
+#[test]
+fn a_tie_names_the_first_path() {
+    let rounds = vec![
+        ReviewRound {
+            scope: Some(vec!["src/b.rs".to_string()]),
+            ..round(1, 1)
+        },
+        ReviewRound {
+            scope: Some(vec!["src/b.rs".to_string()]),
+            ..round(2, 0)
+        },
+        ReviewRound {
+            scope: Some(vec!["src/a.rs".to_string()]),
+            ..round(3, 0)
+        },
+        ReviewRound {
+            scope: Some(vec!["src/a.rs".to_string()]),
+            ..round(4, 0)
+        },
+    ];
+    let result = churn(&rounds, None);
+    assert_eq!((result.counted, result.open), (2, 1));
+    assert_eq!(result.file.as_deref(), Some("src/a.rs"));
+    assert_eq!(result.rounds, [3, 4]);
+    assert_eq!(
+        result.budget_line(),
+        "Review budget: 2 of 4 review rounds since the last release reviewed src/a.rs \
+         (1 findings open)."
+    );
 }
 
 #[test]

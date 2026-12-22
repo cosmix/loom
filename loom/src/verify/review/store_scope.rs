@@ -1,5 +1,5 @@
-//! Scoped rounds: a review of part of the change records its files as
-//! [`ReviewRound::scope`] and never counts as a review of the whole change.
+//! A scoped round covers only the files in [`ReviewRound::scope`].
+//! Its `resolved` closes findings only on those files.
 
 use anyhow::Result;
 use std::path::Path;
@@ -11,9 +11,8 @@ impl ReviewRound {
         self.scope.is_some()
     }
 
-    /// Well-formed and covering the whole change: the only kind the review gate
-    /// and `verify_timing` count.
-    pub fn counts_for_gate(&self) -> bool {
+    /// Whether this round is well-formed and unscoped.
+    pub fn is_full(&self) -> bool {
         self.is_well_formed() && !self.is_scoped()
     }
 
@@ -32,5 +31,5 @@ impl ReviewRound {
 pub fn has_unscoped_round(work_dir: &Path, stage_id: &str) -> Result<bool> {
     Ok(load_rounds(work_dir, stage_id)?
         .iter()
-        .any(ReviewRound::counts_for_gate))
+        .any(ReviewRound::is_full))
 }

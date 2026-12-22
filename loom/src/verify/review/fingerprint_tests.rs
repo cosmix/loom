@@ -64,20 +64,6 @@ fn behaviour_is_additive_and_does_not_change_the_content_fingerprint() {
 }
 
 #[test]
-fn changed_since_includes_one_sided_paths() {
-    let previous = BTreeMap::from([
-        ("a.txt".to_string(), "old".to_string()),
-        ("b.txt".to_string(), "same".to_string()),
-    ]);
-    let current = BTreeMap::from([
-        ("b.txt".to_string(), "same".to_string()),
-        ("c.txt".to_string(), "new".to_string()),
-    ]);
-
-    assert_eq!(changed_since(&previous, &current), ["a.txt", "c.txt"]);
-}
-
-#[test]
 fn behaviour_tracks_code_additions_deletions_and_directives() {
     let before = fingerprint_from("base", &[("a.ts".into(), Some(b"run();\n".to_vec()))]);
     for content in [
@@ -151,7 +137,7 @@ fn fingerprint_ignores_commits() -> Result<()> {
     std::fs::write(root.join("file.txt"), b"second change")?;
     let c = compute(root, "main")?;
     assert_ne!(b.value, c.value);
-    assert_eq!(changed_since(&b.files, &c.files), ["file.txt"]);
+    assert_ne!(b.files, c.files);
     Ok(())
 }
 

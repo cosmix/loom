@@ -98,7 +98,7 @@ fn a_record_without_scope_loads_as_unscoped() {
     let rounds = load_rounds(tmp.path(), STAGE).unwrap();
 
     assert_eq!(rounds[0].scope, None);
-    assert!(rounds[0].counts_for_gate());
+    assert!(rounds[0].is_full());
 }
 
 fn scoped(number: u32) -> ReviewRound {

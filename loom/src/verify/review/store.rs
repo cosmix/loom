@@ -49,8 +49,8 @@ pub struct ReviewRound {
     pub behaviour: BTreeMap<String, String>,
     /// Path to sha256 hex, or `deleted`, as the fingerprint hashed them.
     pub files: BTreeMap<String, String>,
-    /// The worktree-relative files this round reviewed, sorted and unique; `None` when it reviewed the whole
-    /// change. A scoped round never satisfies the review gate.
+    /// The sorted, unique worktree-relative paths reviewed, or `None` for the whole change.
+    /// A scoped round covers only its listed paths and resolves only findings on them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Vec<String>>,
     /// Why the reviewer's `loom-review` block could not be read; such a round

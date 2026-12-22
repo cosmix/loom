@@ -11,7 +11,7 @@ pub enum CompletionEscalation {
     CapacityExhausted,
     /// The stage failed-run counter is spent.
     NoProgress,
-    /// Four counted full-change review rounds still leave a finding open.
+    /// Four counted review rounds over one file still leave a finding open.
     ReviewNoProgress,
 }
 
