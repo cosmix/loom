@@ -11,18 +11,26 @@
 //!   [`cargo_target_unselected`].
 
 use std::borrow::Cow;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::{RunOutput, RunSummary};
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::parser::shell_lex::{lex, simple_commands, Word};
 
 /// How many nested `scripts.test` levels [`invocations`] follows, so a script
 /// that runs itself (`"test": "npm test"`) terminates.
 const SCRIPT_DEPTH: usize = 3;
+
+/// Bounds on what `package.json`, a file an agent can write, makes the daemon
+/// read and expand: the manifest and script sizes, and the scripts followed for
+/// one command. Past a bound the invocation stays as written. Raise them when a
+/// real project's test script does not fit.
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_SCRIPT_BYTES: usize = 4 * 1024;
+const MAX_SCRIPT_EXPANSIONS: usize = 8;
 
 /// Package-manager commands that run `package.json`'s `test` script.
 const SCRIPT_RUNNERS: [&[&str]; 7] = [
@@ -77,11 +85,18 @@ pub fn invocations(command: &str, cwd: &Path) -> Vec<Vec<String>> {
 /// every `cd` before it, those of a package script included.
 pub fn located_invocations(command: &str, cwd: &Path) -> Vec<(PathBuf, Vec<String>)> {
     let mut found = Vec::new();
-    expand(command, cwd, SCRIPT_DEPTH, &mut found);
+    let mut budget = MAX_SCRIPT_EXPANSIONS;
+    expand(command, cwd, SCRIPT_DEPTH, &mut budget, &mut found);
     found
 }
 
-fn expand(command: &str, cwd: &Path, depth: usize, found: &mut Vec<(PathBuf, Vec<String>)>) {
+fn expand(
+    command: &str,
+    cwd: &Path,
+    depth: usize,
+    budget: &mut usize,
+    found: &mut Vec<(PathBuf, Vec<String>)>,
+) {
     let tokens = lex(command);
     let mut dir = cwd.to_path_buf();
     for simple in simple_commands(&tokens) {
@@ -90,15 +105,16 @@ fn expand(command: &str, cwd: &Path, depth: usize, found: &mut Vec<(PathBuf, Vec
             dir = dir.join(target);
             continue;
         }
-        let script = if depth == 0 {
+        let script = if depth == 0 || *budget == 0 {
             None
         } else {
             package_script(&argv, &dir)
         };
         match script {
             Some((script, extra)) => {
+                *budget -= 1;
                 let first = found.len();
-                expand(&script, &dir, depth - 1, found);
+                expand(&script, &dir, depth - 1, budget, found);
                 if let Some((_, last)) = found[first..].last_mut() {
                     last.extend(extra);
                 }
@@ -123,9 +139,16 @@ fn package_script(argv: &[String], dir: &Path) -> Option<(String, Vec<String>)> 
     let rest = SCRIPT_RUNNERS
         .iter()
         .find_map(|words| after_words(argv, words))?;
-    let manifest = fs::read_to_string(dir.join("package.json")).ok()?;
+    // `dir` is agent-writable: a FIFO or a link to a device must not block or
+    // exhaust the daemon's tick.
+    let path = dir.join("package.json");
+    let manifest = read_to_string_no_follow(&path, MAX_MANIFEST_BYTES).ok()?;
     let manifest: serde_json::Value = serde_json::from_str(&manifest).ok()?;
-    let script = manifest.get("scripts")?.get("test")?.as_str()?.to_string();
+    let script = manifest.get("scripts")?.get("test")?.as_str()?;
+    if script.len() > MAX_SCRIPT_BYTES {
+        return None;
+    }
+    let script = script.to_string();
     let extra = match rest.split_first() {
         Some((first, tail)) if first == "--" => tail,
         _ => rest,
