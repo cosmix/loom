@@ -22,14 +22,25 @@ const STAGE: &str = "test-stage";
 
 struct LiveAgent {
     session: Session,
-    process: Orphan,
+    pid: u32,
+    /// `None` once the test has ended it.
+    process: Option<Orphan>,
 }
 
 impl LiveAgent {
     fn new(work: &Path, session: Session) -> Self {
         let process = orphan();
         write_test_pid_identity(work, &session, process.pid()).unwrap();
-        Self { session, process }
+        Self {
+            session,
+            pid: process.pid(),
+            process: Some(process),
+        }
+    }
+
+    /// End the agent; dropping the orphan checks the kill and bounds the wait.
+    fn end(&mut self) {
+        drop(self.process.take());
     }
 
     fn id(&self) -> &str {
@@ -41,7 +52,7 @@ impl LiveAgent {
     }
 
     fn is_alive(&self) -> bool {
-        is_process_alive(self.process.pid())
+        is_process_alive(self.pid)
     }
 }
 
@@ -305,7 +316,7 @@ fn a_park_deferred_by_a_surviving_writer_is_retried() {
     park(&mut fixture).unwrap();
     assert_eq!(fixture.stage().status, StageStatus::NeedsHandoff);
     let writer = &fixture.writer;
-    write_test_pid_identity(fixture.work(), &writer.session, writer.process.pid()).unwrap();
+    write_test_pid_identity(fixture.work(), &writer.session, writer.pid).unwrap();
     retry_handoff(&mut fixture);
 
     assert_parked_for_review(&fixture);
@@ -349,19 +360,6 @@ fn a_completion_park_takes_the_writer_down() {
     assert!(!fixture.orchestrator.contract_sessions.contains_key(STAGE));
 }
 
-fn kill_and_wait(agent: &LiveAgent) {
-    let pid = nix::unistd::Pid::from_raw(i32::try_from(agent.process.pid()).unwrap());
-    nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while agent.is_alive() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the writer did not exit"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-}
-
 #[test]
 fn a_writer_that_exits_after_its_ceiling_handoff_is_continued_uncharged() {
     require_orphan_signals!();
@@ -369,7 +367,8 @@ fn a_writer_that_exits_after_its_ceiling_handoff_is_continued_uncharged() {
     let events = fixture.orchestrator.monitor.poll().unwrap();
     fixture.orchestrator.handle_events(events).unwrap();
     fixture.write_ceiling_handoff();
-    kill_and_wait(&fixture.writer);
+    fixture.writer.end();
+    assert!(!fixture.writer.is_alive(), "the writer did not exit");
 
     let events = fixture.orchestrator.monitor.poll().unwrap();
     assert!(!events

@@ -7,6 +7,8 @@
 //! (`CommandConfinement::Inherit`): the freeze job, its checkout and its
 //! commands are the real ones, without the OS sandbox around each command.
 
+// bespoke-git-fixture: `isolate_process` sets the process-wide GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM (set_var) so the git the freeze job starts from inside the test process inherits that isolation; the shared runner isolates only the git it spawns itself.
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
