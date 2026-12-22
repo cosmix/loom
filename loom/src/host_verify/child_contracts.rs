@@ -32,7 +32,7 @@ use crate::verify::criteria::{plan_confinement, resolve_confinement, CachePolicy
 #[path = "child_contracts_hold.rs"]
 mod hold;
 use self::hold::{drop_every, ending_failed, executed_checks, record_holding};
-pub(super) use hold::{end_hold, ending_every, ContractHold};
+pub(super) use hold::{drop_contract_results, ending_every, ContractHold};
 
 /// A `--contracts` job on the tree `tree` already matched to `record`: the
 /// frozen contracts, or a trial of the job's replacement files. Returns how

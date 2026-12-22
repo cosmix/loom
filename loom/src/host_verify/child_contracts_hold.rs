@@ -132,13 +132,18 @@ fn ending<T>(
     ended: fn(&ContractFailure) -> Option<&str>,
 ) -> T {
     let (work_dir, record) = (work_dir.to_path_buf(), record.clone());
-    let observer = move |failure: &ContractFailure| end_hold(&work_dir, &record, ended(failure));
+    let observer =
+        move |failure: &ContractFailure| drop_contract_results(&work_dir, &record, ended(failure));
     observing_failures(observer, check)
 }
 
 /// End what stands for contract `id` (`None`: for every contract). An error is
 /// logged and never the job's.
-pub(in crate::host_verify) fn end_hold(work_dir: &Path, record: &JobRecord, id: Option<&str>) {
+pub(in crate::host_verify) fn drop_contract_results(
+    work_dir: &Path,
+    record: &JobRecord,
+    id: Option<&str>,
+) {
     if let Err(error) = results::contract_failed(work_dir, record, id) {
         tracing::warn!(stage = %record.stage_id, job = %record.id, error = %format!("{error:#}"),
             "cannot drop what stands for a failed contract");

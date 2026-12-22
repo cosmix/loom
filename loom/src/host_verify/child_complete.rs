@@ -234,7 +234,7 @@ fn run_completion_checks(
         if label == CONTRACTS_LABEL && checked.is_err() {
             // An error that stopped the check is no contract's verdict, so
             // `ending_every` has not seen it.
-            child_contracts::end_hold(work_dir, job.record, None);
+            child_contracts::drop_contract_results(work_dir, job.record, None);
         }
         let (outcome, output) = check_outcome(label, &checked);
         progress.record(outcome, output);
