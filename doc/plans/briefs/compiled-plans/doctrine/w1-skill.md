@@ -2,11 +2,11 @@ Read `doc/plans/briefs/compiled-plans/common.md` in full before this brief.
 
 In the replacement texts below, `<slug>` inside a brief path stands for the word `orders`: write `orders` in the file. The placeholder keeps this brief from naming a brief path that does not exist.
 
-Stage `doctrine`, worker `w1-skill`, lane codex sol (gpt-6.2-sol), effort high; common.md rule 13 binds you (why: 23 rows in one 397-line file, with literals pinned by tests that must survive). Builds decisions D1 (units replace worker tables), D2 (contract writer beside the implementers), D3 (claims and waive), D4 (regenerated paths), D5 (one standard stage needs no integration-verify) of the stage design, in one file.
+Stage `doctrine`, worker `w1-skill`, lane codex sol (gpt-6.2-sol), effort high; common.md rule 13 binds you (why: 26 rows in one 395-line file with a limit of 397, with literals pinned by tests that must survive). Builds decisions D1 (units replace worker tables), D2 (contract writer beside the implementers), D3 (claims and waive), D4 (regenerated paths), D5 (one standard stage needs no integration-verify) of the stage design, in one file.
 
 ## Files you own
 
-- `skills/loom-plan-writer/SKILL.md` (alone in that file; 397 lines at 62beb743c, read at 3d7d3271f for the inventory)
+- `skills/loom-plan-writer/SKILL.md` (alone in that file; 395 lines at d1f0d20c6, read at 3d7d3271f for the inventory)
 
 Files you read only: `doc/plans/briefs/compiled-plans/common.md` (sections "The unit schema", "Stage `plan-claims`", "Stage `regenerated-merge`", "Stage `single-stage`", "Stage `contract-beside`"). You never edit references/, README, tests or Rust.
 
@@ -18,7 +18,7 @@ Sections: 2 workflow (verify list, self-review), 3 plan structure (structure blo
 
 ## Pinned literals (never lose; rg -F each after your edits)
 
-"Bundle within a tier, split across tiers.", "A haiku brief settles four things.", "gpt-6.3-astra", "Route a review round's fixes to ONE worker", "share a design decision", "lets the daemon complete the stage without a session", "loom project detect", "references/v2-contracts.md", the heading "### Explore first", the link "../loom-orchestration/SKILL.md#rule-7--model-allocation". The needle "Tier every row downward." is retired: row 4 below replaces it with "Start every unit on the floor lane." (worker w6-pins updates the test; see Report back).
+"Bundle within a tier, split across tiers.", "A haiku brief settles four things.", "gpt-6.3-astra", "Route a review round's fixes to ONE worker", "share a design decision", "loom project detect", "references/v2-contracts.md", the heading "### Explore first", the link "../loom-orchestration/SKILL.md#rule-7--model-allocation". The needle "Tier every row downward." is retired: row 4 below replaces it with "Start every unit on the floor lane." (worker w6-pins updates the test; see Report back).
 
 New literals the contract tests of this stage look for in this file: "units:" with "lane: haiku" inside a yaml fence; "above the floor"; "codex luna" with "mechanical"; "waive"; "loom stage units amend"; "regenerated" with "web/dist" and "uv.lock" and "go generate"; "exactly one standard stage". Retired literals that must be absent: "Every row of a worker table", "TABLE naming every worker", "Files owned | Shared context", "Worker-table example:", "is a FOUNDATION STEP", "assign it to a FOUNDATION", "integration-verify   (ALWAYS", "Bookends ordered", "Every row starts at haiku", "Contract session: write the", "frozen before implementation".
 
@@ -160,7 +160,7 @@ Sentinel: ``ratchet_files` (v2, plan` (the row stays). Insert three rows directl
 ```text
 | `units` | One worker per independent piece, with its own paths, lane and check | `units: [{id, owns, creates, changes, brief, after, lane, why, facts, check}]` (Section 5) |
 | `waive` | A changed symbol's consumer file no unit owns is correct as it stands | `waive: [{path: "docs/changelog.md", reason: "history entry"}]` |
-| `regenerated` (v2, `loom.regenerated`) | Paths a command rebuilds force no stage edge: no stage lists them in `files:` or `owns:`, and a merge conflict confined to them is resolved by running the command in a scratch checkout; any other conflict keeps the resolver session | `regenerated: [{paths: ["web/dist/**"], command: "bun run build", working_dir: web}, {paths: ["clients/python/**"], command: "<openapi generator command>"}, {paths: ["uv.lock"], command: "uv lock"}]` (a web bundle, a generated API client, a lockfile; `go generate ./...` and `cargo generate-lockfile` fit the same shape) |
+| `regenerated` (v2, `loom.regenerated`) | Paths a command rebuilds force no stage edge: no unit lists them in `owns:` (a stage that builds and commits the output lists it in `files:`), and a merge conflict confined to them is resolved by running the command in a scratch checkout; any other conflict keeps the resolver session | `regenerated: [{paths: ["web/dist/**"], command: "bun run build", working_dir: web}, {paths: ["clients/python/**"], command: "<openapi generator command>"}, {paths: ["uv.lock"], command: "uv lock"}]` (a web bundle, a generated API client, a lockfile; `go generate ./...` and `cargo generate-lockfile` fit the same shape) |
 ```
 
 Confirm the key names against the section "Stage `regenerated-merge`" of common.md and the worktree's `loom plan verify` schema; report any difference and use the schema's spelling.
@@ -202,7 +202,7 @@ Every unit starts on a floor lane (`haiku`, `codex terra`, `codex luna` for mech
 Sentinel: `IV runs the full suite`. Plan 1: no. Replace `IV runs the full suite.` with:
 
 ```text
-the full suite runs in integration-verify or, in a one-stage plan, in the stage's acceptance; the plan's `regenerated` paths are declared and no stage lists them.
+the full suite runs in integration-verify or, in a one-stage plan, in the stage's acceptance; the plan's `regenerated` paths are declared, no unit owns them, and the last verifying stage rebuilds each one and checks that nothing changed.
 ```
 
 ### Row 23. Lanes paragraph
@@ -229,11 +229,15 @@ Worker w3-refs-rest writes the file. The verify error of stage `units-verify` an
 
 ## Size
 
-397 lines at 62beb743c; the file must not exceed 397 lines after your edits (`wc -l`); row 25 adds one. Plan 1 deletes the two banners, the table and the Stage Necessity Test first, which frees about 20 lines; rows 4 and 5 turn a wrapped paragraph into one line (about 4 lines); row 9 to 12 adds about 8. What is cut: the `Files owned` cell paragraph, the worker-table pointer line, the worker-table sentence of row 24, the foundation-worker bullets (rewritten shorter), the wrapped Tier paragraph. If the count is over 397, join wrapped lines of the lanes paragraph (Implementation lanes) and shorten the claims text of row 14 first; touch no pinned literal.
+The file must not exceed 397 lines after your edits (`wc -l`). It has 395 at d1f0d20c6, and rows 1 to 25 applied to that text give 400: row 4 takes 4 off (a wrapped paragraph becomes one line), row 5 adds 1, rows 9 to 12 add 5, row 17 adds 2, row 25 adds 1; the other rows are neutral or cancel out. Row 26 takes 10 off, so the file ends near 390. The cuts an older count relied on (the banners, the Stage Necessity Test) were made by plan 1 and give no room.
+
+### Row 26. Join the Implementation lanes paragraph
+
+Sentinel: `**Implementation lanes.**`. The paragraph is hard-wrapped over 11 lines, up to the line that ends "The stage signal carries the launch commands.". Make it one line: replace each line break inside it by one space. Change no word except row 23's sentence, which stands in it. The next line (`Model selection, anchors`...) stays a line of its own. Apply this row whatever the count says. If the count is still over 397, shorten the claims text of row 14; touch no pinned literal.
 
 ## Tests
 
-None in this worker. After your edits run, from the repository root, and report counts: `rg -F -c -e 'Every row of a worker table' -e 'TABLE naming every worker' -e 'Files owned | Shared context' -e 'Worker-table example:' -e 'is a FOUNDATION STEP' -e 'assign it to a FOUNDATION' -e 'integration-verify   (ALWAYS' -e 'Bookends ordered' -e 'Every row starts at haiku' -e 'Contract session: write the' -e 'frozen before implementation' skills/loom-plan-writer/SKILL.md` (expect no match) and `rg -F -c -e 'Bundle within a tier, split across tiers.' -e 'A haiku brief settles four things.' -e 'gpt-6.3-astra' -e 'share a design decision' -e 'lets the daemon complete the stage without a session' -e 'loom project detect' -e 'references/v2-contracts.md' -e '### Explore first' -e '../loom-orchestration/SKILL.md#rule-7--model-allocation' -e 'above the floor' -e 'loom stage units amend' -e 'exactly one standard stage' skills/loom-plan-writer/SKILL.md` (expect at least 12). "above the floor" must appear: if no row left it, add it to row 4 as "a unit above the floor". The frozen tests below read this file and change in worker w6-pins.
+None in this worker. After your edits run, from the repository root, and report counts: `rg -F -c -e 'Every row of a worker table' -e 'TABLE naming every worker' -e 'Files owned | Shared context' -e 'Worker-table example:' -e 'is a FOUNDATION STEP' -e 'assign it to a FOUNDATION' -e 'integration-verify   (ALWAYS' -e 'Bookends ordered' -e 'Every row starts at haiku' -e 'Contract session: write the' -e 'frozen before implementation' skills/loom-plan-writer/SKILL.md` (expect no match) and `rg -F -c -e 'Bundle within a tier, split across tiers.' -e 'A haiku brief settles four things.' -e 'gpt-6.3-astra' -e 'share a design decision' -e 'loom project detect' -e 'references/v2-contracts.md' -e '### Explore first' -e '../loom-orchestration/SKILL.md#rule-7--model-allocation' -e 'above the floor' -e 'loom stage units amend' -e 'exactly one standard stage' skills/loom-plan-writer/SKILL.md` (expect at least 11). "above the floor" must appear: if no row left it, add it to row 4 as "a unit above the floor". The frozen tests below read this file and change in worker w6-pins.
 
 Tests that read this file (searched with rg over loom/src and loom/tests at 62beb743c; owner w6-pins unless noted):
 
@@ -250,6 +254,8 @@ loom/src/orchestrator/signals/allocation_contract_tests.rs
 loom/src/orchestrator/signals/tests_doctrine_v2.rs
 loom/src/orchestrator/signals/tests_doctrine.rs
 loom/src/orchestrator/signals/exploration_doctrine_contract_tests.rs
+loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs
+loom/src/orchestrator/signals/verification_core_doctrine_contract_tests.rs
 loom/src/orchestrator/signals/agy_doctrine_contract_tests.rs
 loom/src/orchestrator/signals/test_prose.rs
 loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs

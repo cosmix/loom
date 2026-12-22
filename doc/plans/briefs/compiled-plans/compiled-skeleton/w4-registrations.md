@@ -15,12 +15,14 @@ Decision U5. Stage `regenerated-merge` wraps its provision and commands in `busy
 - loom/src/commands/status/web/schema_parity.rs
 - web/src/api/busy-schema.ts
 - web/src/lib/daemon-line-busy.test.ts
+- web/src/api/schema.ts (one key)
+- web/src/lib/format-activity.ts, web/src/lib/format-activity.test.ts
 - loom/src/sandbox/settings.rs
 - loom/src/sandbox/settings/tests.rs
 
 `web/dist/**` is rebuilt by the main agent after you return: never run `bun run build`. `schema_parity.rs` and `busy_tests.rs` hold an exhaustive `match` and a variant list; they do not compile without the new variants, so they are yours although the stage map names only `busy.rs` and `busy-schema.ts`.
 
-## Code map (read at 62beb743c; read again at the stage base; anchor by symbol; report a name that moved)
+## Code map (read at d1f0d20c6; read again at the stage base; anchor by symbol; report a name that moved)
 
 | File | Symbol | Sites |
 | --- | --- | --- |
@@ -36,7 +38,7 @@ Decision U5. Stage `regenerated-merge` wraps its provision and commands in `busy
 
 ```rust
 // loom/src/orchestrator/busy.rs
-pub const REGENERATION_CEILING_SECS: i64 = 1_200;   // provision (600 s) plus one command (300 s) with slack, as MERGE_VERIFICATION
+pub const REGENERATION_CEILING_SECS: i64 = 1_200;   // one busy line per provision entry (600 s) or regeneration command (300 s), with slack, as MERGE_VERIFICATION
 pub const UNIT_CLAIMS_CEILING_SECS: i64 = 120;      // one tree listing and a few batched searches of 15 s
 pub enum BusyOp { /* existing five, then */ Regeneration, UnitClaims }
 // as_str: "regeneration", "unit-claims"
@@ -54,6 +56,7 @@ sandbox: STATE_READ_DIRS: [&str; 8] with "unit-claims" appended (the directory <
 2. `busy_tests.rs`: `ALL_OPS` to seven entries; the ceilings array to `[300, 1_200, 600, 120, 120, 1_200, 120]`; two `describe` assertions with the wording above.
 3. `schema_parity.rs`: both lists in `all_busy_ops`.
 4. `busy-schema.ts`: the two strings in the enum, one per line, as the existing ones. Run `cd web && bun run format` on the file only if `format:check` complains.
+   Then the web side of the companion contract writer. Stage `contract-liveness` sends a new boolean `contract_writer` in a stage summary; `stageSummarySchema` in `web/src/api/schema.ts` ends in `.strict()`, so without the key the dashboard would reject every snapshot of a stage whose writer lives. Add `contract_writer: z.boolean().optional(),` after `verdict_completing` with the comment "true while the stage's contract writer runs beside its stage session". In `web/src/lib/format-activity.ts` `isContractPhase` returns `stage.status === "executing" && (stage.session_type === "contract" || stage.contract_writer === true)`, and its doc comment says that the writer is a companion session: `session_type` names the stage session, `contract_writer` the writer. In `format-activity.test.ts` add `shows the contract phase for a stage session with a live writer`: `stage({ status: "executing", session_type: "stage", contract_writer: true })` is a contract phase, the same with `contract_writer: false` or absent is not, and a `blocked` stage with it is not. The callers (`stage-strip.tsx`, `stage-node.tsx`, `state-key.tsx`) read the function and need no edit.
 5. `daemon-line-busy.test.ts`: if it iterates wire names, add the two; otherwise leave it as is and say so in the report.
 6. `settings.rs`: `[&str; 8]`, append `"unit-claims"`; keep the `#[rustfmt::skip]` line on one line.
 7. `settings/tests.rs`: the `dirs` string and its comment gain `unit-claims/**` and `unit-claims`; both `allow.len()` assertions become 10 and the comment "+ 8" becomes "+ 9". Add `the_unit_claims_directory_is_readable_by_a_session`: the generated settings of a default config hold `Read(.loom/work/unit-claims/**)`, copying the config construction of `test_generate_settings_includes_work_dir_read_allows`.
@@ -70,13 +73,13 @@ rustfmt --check --edition 2021 loom/src/orchestrator/busy.rs loom/src/orchestrat
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::busy
 cargo test --manifest-path loom/Cargo.toml --lib commands::status::web::schema_parity
 cargo test --manifest-path loom/Cargo.toml --lib sandbox::settings
-cd web && bun run typecheck && bunx vitest run src/lib/daemon-line-busy
+cd web && bun run typecheck && bunx vitest run src/lib/daemon-line-busy src/lib/format-activity src/components/graph
 ```
 
 ## Traps
 
 - knowledge `mistakes/plan-authoring.md`, "A Wire-Type Change Breaks Parity Tests Across the Rust/Web Boundary": the Rust enum, the parity list and the zod enum change together.
-- knowledge `mistakes/plan-authoring.md`, "Web stages left the embedded bundle stale": `web/dist` is the main agent's step after you; say in the report that `web/src/api/busy-schema.ts` changed.
+- knowledge `mistakes/plan-authoring.md`, "Web stages left the embedded bundle stale": `web/dist` is the main agent's step after you; say in the report that `web/src/api/busy-schema.ts`, `web/src/api/schema.ts` and `web/src/lib/format-activity.ts` changed.
 - `sandbox/settings.rs` builds absolute rules from the same array: a directory name with a glob character or a slash would change the rule shape. `unit-claims` has neither.
 - `orchestrator/tick.rs` parses the busy line through `BusyOp::parse`; the wire names contain no space or colon.
 

@@ -59,7 +59,7 @@ The text after the semicolon ("the main agent writes it only when it passes orch
 Sentinels: `TABLE, not prose, naming` and `Files owned | Shared context`. Delete everything from the line beginning `Each worker's brief is written to` up to and including the closing fence of the first yaml block after it (the example whose description starts "Implement auth, logging, and metrics modules."; it holds the table row `W3     | Metrics`). In its place put these two paragraphs and the block (the outer four-backtick fence below is this brief's frame only). The paragraph starting `For each Codex job` stays below them.
 
 ````text
-Each unit's brief is written to `doc/plans/briefs/<plan-slug>/<unit-id>.md` and committed alongside the plan, not pasted into the stage description. The stage lists its workers as a `units:` block in the stage YAML (the fields are in `SKILL.md` Section 6): `id`, `owns`, `creates`, `changes`, `brief`, `after`, `lane`, `facts`, `check`, `why`. Territories are DISJOINT: each path appears in exactly one unit's `owns`. Workers NEVER spawn subagents. The stage session staffs from the units section of its signal: one worker per unit on the unit's lane, units with an empty `after` together in ONE message, each spawn given a short fixed prompt plus the line `Your brief: <path>. Read it in full before anything else.` The full task detail (exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file.
+Each unit's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<unit-id>.md` and committed alongside the plan, not pasted into the stage description. The stage lists its workers as a `units:` block in the stage YAML (the fields are in `SKILL.md` Section 6): `id`, `owns`, `creates`, `changes`, `brief`, `after`, `lane`, `facts`, `check`, `why`. Territories are DISJOINT: each path appears in exactly one unit's `owns`. Workers NEVER spawn subagents. The stage session staffs from the units section of its signal: one worker per unit on the unit's lane, units with an empty `after` together in ONE message, each spawn given a short fixed prompt plus the line `Your brief: <path>. Read it in full before anything else.` The full task detail (exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file.
 
 Start each unit on the floor lane and write its brief by `SKILL.md` Section 4's lowest-lane, fullest-brief rule: a unit above the floor carries a non-empty `why` that names the decision its brief cannot settle. In the example, auth and logging sit above the floor (`sonnet`) for that reason; metrics stays on `haiku` because its brief pins each counter name and registration edit.
 
@@ -140,18 +140,20 @@ Add one line after the block: `l1-export is spawned as a `loom-lead-engineer` th
 
 ### Row 7. authoring-detail.md, merge versus separate stages
 
-Sentinel: `A compile-order dependency is a foundation step, not a stage boundary.` Replace with:
+Sentinel (read at d1f0d20c6, in the paragraph `**Merge vs. separate stages**`): `A compile-order dependency (B imports a type A writes) is settled by the skeleton, not by a dependency edge.` Replace with:
 
 ```text
-A compile-order dependency between workers is a unit's `after`, not a stage boundary.
+A type that one worker writes and another imports is settled by a unit's `after` inside a stage and by the skeleton across stages, never by a new stage edge.
 ```
+
+The words `A compile-order dependency` must be gone from the file afterwards: an acceptance criterion searches for them.
 
 ### Row 8. parallelization.md, hierarchy bullet
 
 Sentinel: `Shared context | Brief path` in the bullet starting `**2-level hierarchy**`. Replace the span that starts at the words `Use an` before `EXECUTION PLAN - HIERARCHICAL` and ends with the comma after `<worker>.md`` (the span holds the table-format parenthesis) with:
 
 ```text
-Use a `units:` block (the fields are in `SKILL.md` Section 6) with one unit per coordinator, owning the coordinator's whole territory glob, and one unit per worker the main agent starts itself; a coordinator's own workers get no units; each unit's brief is written to `doc/plans/briefs/<plan-slug>/<unit-id>.md`,
+Use a `units:` block (the fields are in `SKILL.md` Section 6) with one unit per coordinator, owning the coordinator's whole territory glob, and one unit per worker the main agent starts itself; a coordinator's own workers get no units; each unit's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<unit-id>.md`,
 ```
 
 Then in the same bullet replace the words `OPTIONAL per-coordinator `Verify:` line` with `OPTIONAL per-coordinator `check` entry`. Everything else in the bullet stays, including "waves of at most three".
@@ -196,10 +198,10 @@ units:
     check: ["python docs/api/check_links.py"]
 ```
 
-After the block add this paragraph (it replaces the old closing lines "Coordinator A verify ... never substitutes for it."; delete those lines with the block):
+After the block add this paragraph (it replaces the old closing lines "Coordinator A verify ... never substitutes for it.", which hold the `loom test --` verify examples; delete those lines with the block):
 
 ```text
-c1-rest and c2-graphql are spawned as `loom-lead-engineer` coordinators, each with a team of at most 3 subagents that gets no units. Territories are DISJOINT and workers NEVER spawn subagents. Coordinators return compact summaries only; the main agent's single `loom check` is the gate, and a unit's `check` never substitutes for it.
+c1-rest and c2-graphql are spawned as `loom-lead-engineer` coordinators, each with a team of at most 3 subagents that gets no units. Territories are DISJOINT and workers NEVER spawn subagents. Coordinators return compact summaries only. The stage's full check is the gate; the daemon starts it when the last worker returns, and a unit's `check` never substitutes for it.
 ```
 
 ### Row 10. parallelization.md, closing sentence
@@ -212,11 +214,13 @@ In a hierarchical plan, assign Codex and agy units to the main agent. A unit's `
 
 ### Row 11. grounding-protocols.md
 
-Sentinel: `a foundation step within`. Plan 1's doctrine stage rewrites this sentence before this stage runs, so at the stage base the sentinel is expected to be absent: then make no edit and report it. Only if `rg -F 'a foundation step within'` still finds the sentence, replace it with:
+Sentinel (read at d1f0d20c6, the end of the list item `2. **Owned.**`): `so the consumers in later stages start side by side.` Keep the sentence and append to the same item:
 
 ```text
-Make the owner a unit that its consumers name in `after` for a compile-order dependency inside one stage, or write it in the skeleton stage. The consumers of a changed symbol are owned by a unit or listed under the stage's `waive` with a reason: `loom plan verify` finds them, and `loom stage units amend` amends a held unit.
+ Inside one stage, make the owner a unit that its consumers name in `after`. The consumers of a changed symbol are owned by a unit or listed under the stage's `waive` with a reason: `loom plan verify` finds them, and `loom stage units amend` corrects a held unit.
 ```
+
+This edit is required: contract `claims-replace-foundation-worker` reads `waive` and `loom stage units amend` in this file, and neither stands there today. The older sentinel `a foundation step within` is gone since plan 1.
 
 ### Row 12. stage-sizing.md
 

@@ -48,7 +48,7 @@ pub fn resolve_conflicts(repo: &Path, work_dir: &Path, target: &str, branch: &st
    - `record`: create the directory (`create_dir_all`), write `<name>.tmp`, then `std::fs::rename` onto `<name>`. Replace any earlier outcome.
    - Sweep (D3): at the end of `record`, before returning `Ok`, remove every regular file in the directory whose modified time is older than 7 days (`const SWEEP_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60)`). Ignore every error; never remove the file just written. A `.tmp` file counts as an entry for the sweep.
    - Split into functions under 50 lines: `entry_path`, `parse`, `render`, `sweep`.
-2. `resolve.rs`, `resolve_conflicts` (D15). Call `merge_tree_resolving_index(repo, target, branch)?`. Return it unchanged unless it is `Conflict { tree, .. }`. For a conflict: `rev_parse(repo, target)` and `rev_parse(repo, branch)` (full ids; on `Err` return the index result unchanged), build the `StoreKey`, `lookup`. On `Some(Resolved { tree: r })` and `git cat-file -e <r>^{tree}` succeeding in `repo` (use `crate::git::runner::run_git_bool`), return `Ok(TreeMerge::Clean { tree: r })`. Everything else (miss, `Failed`, missing tree object): the index result unchanged. Add one `tracing::debug!` line when a stored tree is used.
+2. `resolve.rs`, `resolve_conflicts` (D15). First resolve both revisions: `target_id = rev_parse(repo, target)`, `branch_id = rev_parse(repo, branch)`; on an `Err` of either return `merge_tree_resolving_index(repo, target, branch)`. Then call `merge_tree_resolving_index(repo, &target_id, &branch_id)?`: git writes the names it is given into the conflict markers, so the conflict tree id of `refs/heads/main` differs from the one of its commit id, and only ids may reach merge-tree here. Return the result unchanged unless it is `Conflict { tree, .. }`. For a conflict build the `StoreKey` from the two ids and that tree, and `lookup`. On `Some(Resolved { tree: r })` and `git cat-file -e <r>^{tree}` succeeding in `repo` (use `crate::git::runner::run_git_bool`), return `Ok(TreeMerge::Clean { tree: r })`. Everything else (miss, `Failed`, missing tree object): the index result unchanged. Add one `tracing::debug!` line when a stored tree is used.
 3. `mod.rs`, `merge_and_advance`: replace `merge_tree_resolving_index(repo_root, old, branch_tip)?` with `resolve::resolve_conflicts(repo_root, work_dir, old, branch_tip)?`. Leave the `use` of `merge_tree_resolving_index` if another symbol in the file still needs it; remove it only when it becomes unused.
 4. Do not edit `resolver_spawn.rs`. Hand w3 this change in your report: in `clean_merge_settled`, call `crate::git::merge::resolve_conflicts(&self.config.repo_root, &self.config.work_dir, &format!("refs/heads/{target}"), &format!("refs/heads/{branch}"))` in place of `merge_tree_resolving_index(...)` (confirm the work-directory field name at the stage base).
 
@@ -65,7 +65,10 @@ pub fn resolve_conflicts(repo: &Path, work_dir: &Path, target: &str, branch: &st
 
 `loom/src/git/merge/resolve.rs`, `#[cfg(test)] mod tests` inside the file or `resolve/tests.rs` (new; then you own it), over a repo built with `init_repo` and `stage_branch`. Fixtures: a text conflict in `a.txt` (main and stage edit it differently), plus a JSON conflict in `api/spec.json` (the same shape; the code never reads the content).
 
-- `a_stored_tree_resolves_the_exact_conflict`: compute the conflict with `merge_tree`, store `Resolved` with the conflict tree id itself as the tree (a tree that exists), `resolve_conflicts` returns `Clean { tree }` with that id. Rejects ignoring the store.
+Compute every stored conflict with `merge_tree` over the two commit ids (`rev(root, "main")`, `rev(root, "loom/<id>")`), and call `resolve_conflicts` with those ids except where a test says otherwise.
+
+- `a_stored_tree_resolves_the_exact_conflict`: compute the conflict, store `Resolved` with the conflict tree id itself as the tree (a tree that exists), `resolve_conflicts` returns `Clean { tree }` with that id. Rejects ignoring the store.
+- `a_ref_name_finds_the_entry_stored_for_its_commit_id`: the same store entry, `resolve_conflicts` called with `refs/heads/main` and `refs/heads/loom/<id>` as the daemon calls it: `Clean` with that id. Rejects a key whose conflict tree was computed from ref names.
 - `a_stored_failure_leaves_the_conflict`: store `Failed`: `Conflict` as `merge_tree` gives it.
 - `a_stored_tree_missing_from_the_repository_is_ignored`: store `Resolved` with 40 digits that name no object: `Conflict`.
 - `a_moved_target_misses`: store for the current tips, commit on `main`, `resolve_conflicts` on the new tip gives `Conflict`. Rejects a key without the target tip.
@@ -85,8 +88,8 @@ Other workers' `unimplemented!` bodies stay until they return; the checks above 
 
 ## Traps
 
-- A conflict's `tree` is the merge-tree output, a pure function of the two commits; the key is exact on purpose. Do not widen it to the branch name (design D1; a moved target must miss).
-- `merge_and_advance` takes commit ids and `clean_merge_settled` takes refs; both reach the same key because `resolve_conflicts` resolves to full ids first.
+- A conflict's `tree` is a function of the two commits and of the revision strings given to merge-tree (they stand in the conflict markers). `resolve_conflicts` and w2's `regenerate_conflict` both pass full commit ids. The key is exact on purpose: do not widen it to the branch name (design D1; a moved target must miss).
+- `merge_and_advance` passes commit ids and `clean_merge_settled` passes ref names; both reach the same key only because `resolve_conflicts` resolves both to ids before it calls merge-tree.
 - `rg -F 'replaced by w1' loom/src` must find nothing when you return.
 - Files under 400 lines, functions under 50. The merge directory's other tests (`landing_contract_tests`, `stage_tests`) must pass unchanged.
 

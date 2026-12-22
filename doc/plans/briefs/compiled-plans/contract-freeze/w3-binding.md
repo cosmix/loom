@@ -1,6 +1,6 @@
 Read `doc/plans/briefs/compiled-plans/common.md` in full before this brief.
 
-Stage `contract-freeze`, worker `w3-binding`, lane opus. Builds F2 (D7), the run in the base checkout (D3), and the job flow of F1. Wave 2: you start with w4-rule, after w1-extract and w2-base returned. The stage's main agent pinned the signatures of "Pinned signatures" below in the foundation step; your tree has them.
+Stage `contract-freeze`, worker `w3-binding`, lane opus. Builds the job half of F2 and the job flow of F1: one byte set is read, run and bound. Wave 2: you start with w2-base, w4-rule and w5-request, after w1-extract has returned. `freeze_base.rs` (w2), `has_base` (w4), `check_contract_files` and `bound_path_forms` (w5) hold bodies that panic until their owners return: write against the signatures below, compile with `cargo check --lib --tests`, and list in your report the job tests you could not run yet. The main agent runs them once the wave is back. Do not wait for another worker's file.
 
 Why opus: three byte sets must stay one set (the bytes read, the bytes run, the bytes bound) while implementers write in the same worktree.
 
@@ -8,94 +8,99 @@ Why opus: three byte sets must stay one set (the bytes read, the bytes run, the 
 
 - `loom/src/host_verify/freeze.rs`
 - `loom/src/host_verify/freeze_prepare.rs`
-- `loom/src/host_verify/freeze_run.rs` (w1 created it by moving `run_contracts` and `contract_site_of` out of `freeze.rs`)
-- `loom/src/verify/contracts/freeze_site.rs` (`check_site_changes`, `check_changes`, `FreezeInputs`, `written_paths`: w1 moved them here out of `verify/contracts/freeze.rs`, which is w4's and which you never edit)
-- `loom/src/stage_service/contracts.rs` (`prepare`, and the freeze submission check in `handle_freeze_contracts`; `check_changes` now lives in `stage_service/contracts_check.rs`, owned by w4: you call it or delete it, see step 6)
-- `loom/src/commands/stage/contracts/freeze.rs` and `loom/src/commands/stage/contracts/freeze_tests.rs`
-- `loom/src/daemon/server/contracts_tests.rs`
-- `loom/src/host_verify/tests_freeze.rs`, `loom/src/host_verify/tests_freeze_static.rs` (rewrite only the tests that pin the old binding). `loom/src/host_verify/tests_freeze_refusal.rs` is w4's: a test there that pins the old binding is reported to the main agent with its name
-- new: `loom/tests/contract_freeze_contracts.rs` is the stage's contract file, written by a contract writer: never edit it.
+- `loom/src/host_verify/freeze_run.rs` (w1 filled it: `run_contracts` and `contract_site_of`)
+- `loom/src/host_verify/tests_freeze.rs`, `loom/src/host_verify/tests_freeze_static.rs`
+
+`loom/tests/contract_freeze_contracts.rs` is the stage's frozen contract file: never edit it.
 
 ## Files you read only
 
-- `loom/src/host_verify/freeze_base.rs` (w2: `FreezeCheckout`, `Overlay`, `read_overlays`; you call them, never edit)
-- `loom/src/host_verify/freeze_memo.rs` (`run_memoized`), `loom/src/host_verify/freeze_refuse.rs`, `loom/src/host_verify/digest.rs`
-- `loom/src/verify/contracts/store.rs` (`FreezeRecord`, `FrozenFile`), `loom/src/verify/contracts/frozen_set.rs` (`read_frozen_set`)
-- `loom/src/verify/contracts/refusal/static_return.rs`
-- `loom/src/stage_service/ownership.rs` (`matches_any_attempt`, built by stage compiled-skeleton; `session_owns_stage_as`, edited by stage contract-beside)
+- `loom/src/host_verify/freeze_base.rs` (w2), `loom/src/host_verify/freeze_format.rs` (`gate_outcome`, w1), `loom/src/host_verify/freeze_memo.rs`, `loom/src/host_verify/freeze_refuse.rs` (w4)
+- `loom/src/verify/contracts/freeze.rs` and `freeze/prepared.rs` (w4: `FreezeBinding`, the marks, `RunRules`, `run_prepared`), `loom/src/verify/contracts/freeze_site.rs` (w5)
+- `loom/src/verify/contracts/collection/mod.rs` (`freeze_scaffold`, `ScaffoldEdit`), `loom/src/verify/contracts/store.rs` (`FreezeRecord`, `FrozenFile`)
+- `loom/src/stage_service/contracts.rs` (`Site`, `locate`, `read_files`, `freeze_with_reports`; w5)
 
-## Code map (read at 3d7d3271f)
+## Code map (read at d1f0d20c6)
 
-Read it again at the stage base before the first edit, anchor by symbol and sentinel phrase, never by line number, and report a name that moved.
+Read it again at the stage base before the first edit, anchor by symbol, never by line number, and report a name that moved.
 
-- `loom/src/host_verify/freeze.rs` (398 lines at 3d7d3271f; w1 shrank it):
-  - `struct VerifiedFile { path, sha256 }`; `struct ContractReports { head, tree_digest, contracts_digest, files, reports }` is the job file `contract-reports.json`; `ContractReports::capture(site, stage)` reads `read_files` and the tree digest through the worktree's pinned git; `changes(&self, &now)` names what moved.
-  - `run_freeze_job` calls private `run(work_dir, record, outcomes)`. `run`: `load_stage`, `ensure_bound_stage`, `effective_contracts`, `locate`, `contract_site_of`, then `check_site_changes(&contract_site, &site.git)?`, then `ContractReports::capture` and `request_mismatch(&before, record)` (compares `record.head` and `record.tree_digest`), `revalidate_saved`, `resolve_confinement`, `run_contracts(...)` (runs each contract in the stage worktree through `run_memoized` and `run_prepared`), `static_outcome(...)` (format gate over `written_paths`), a second `capture` after the run and `before.changes(..)`, then `save_reports`.
-  - `apply_freeze_result` and `apply_passed` read `contract-reports.json` back (`load_reports`) and call `freeze_with_reports`.
-- `loom/src/host_verify/freeze_prepare.rs`: `prepare_planned(worktree_root, working_dir, planned, contract)` builds the `PreparedContract` (command, cwd) against the worktree.
-- `loom/src/verify/contracts/freeze_site.rs` (moved there by w1 from `verify/contracts/freeze.rs`): `check_changes(&FreezeInputs)` refuses every changed path outside contract, harness and scaffold paths; `check_site_changes(site, repo)` computes changed paths since the stage base and calls it through `refuse(...)`; `written_paths`; `check_formatting`.
-- `loom/src/stage_service/contracts.rs`: `prepare(work_dir, stage_id, session_id, reports, verified)` calls `check_reports`, `locate`, `stage_base`, `check_changes(&site, &stage, &base)`, `read_files`, `check_verified(&files, verified)`, then builds `FreezeRecord { base, files: FrozenFile{path, sha256}, contracts }`. `check_changes` there repeats the whole-tree path filter plus `changes::special_files` (FIFO, socket, device refusal) and the scaffold-problem refusal.
-- `loom/src/commands/stage/contracts/freeze.rs`: `request_run` calls `check_site_changes` with the writer's git, then `digest::head` and `digest::tree_digest`, and sends them in `FreezeCall` (`send_freeze`).
-- `loom/src/daemon/server/contracts_tests.rs`: `freeze_handler_refuses_changes_outside_contracts_and_harness` pins the old whole-tree refusal (about line 169 at 3d7d3271f).
-- `loom/src/host_verify/child_base.rs`: `provision_kept_checkout`, made `pub(super)` by w2; `freeze_base` calls it.
+- `freeze.rs`: `struct VerifiedFile`; `struct ContractReports { head, tree_digest, contracts_digest, files, reports }`, the job file `contract-reports.json`, `deny_unknown_fields`; `ContractReports::capture(site, stage)` reads `read_files` and the tree digest; `changes(&self, &now)` names what moved.
+  - `run`: `load_stage`, `ensure_bound_stage`, `effective_contracts`, `locate`, `contract_site_of`, `check_site_changes`, `ContractReports::capture`, `request_mismatch`, `revalidate_saved`, `resolve_confinement`, `run_contracts` (in the stage worktree), `static_outcome` (the format gate over `written_paths`), a second `capture`, `save_reports`.
+  - `run_contracts` takes `confined_stage_cache(work_dir, &stage.id, confinement)`, the stage's own cache, and calls `run_prepared` for each contract.
+  - `apply_passed` reads the job file back, captures again and calls `freeze_with_reports` with the `(path, sha256)` list.
+- `child::finish` writes `Ok(Some(change))` as the result's `error`, `worktree changed during the run: <change>`.
+- `freeze_prepare.rs`: `prepare_planned(worktree_root, working_dir, planned, contract)`.
 
-## Pinned signatures (pinned by the main agent, used here)
+## Pinned signatures (written or stubbed by the main agent)
 
 ```rust
-// loom/src/host_verify/freeze_base.rs (w2 implements; you call)
-pub(super) struct Overlay { pub path: String, pub bytes: Vec<u8>, pub sha256: String }
-pub(super) struct FreezeCheckout { /* private */ }
+// loom/src/verify/contracts/freeze.rs, written whole
+pub(crate) struct FreezeBinding { pub base: String, pub files: BTreeMap<String, String> }   // Serialize, Deserialize, deny_unknown_fields
+impl FreezeBinding { pub(crate) fn digest(&self) -> Result<String> }                        // sha256 of serde_json::to_vec(self)
+pub(crate) const FILES_MOVED_MARK: &str = "the contract files changed during the freeze:";
+pub(crate) const CHECKOUT_CHANGED_MARK: &str = "a contract run changed bound files in the base checkout:";
+pub(crate) fn has_base(work_dir: &Path, stage: &Stage) -> Result<bool>;                      // stub until w4 fills it
+
+// loom/src/verify/contracts/freeze/prepared.rs
+pub(crate) struct RunRules<'a> { pub confinement: CommandConfinement, pub network: NetworkAccess,
+    pub cache: Option<&'a StageCache>, pub build_failed_is_red: bool }
+pub(crate) fn run_prepared(worktree_root: &Path, contract: &ContractSpec, prepared: &PreparedContract,
+    rules: &RunRules<'_>, emit: fn(&str)) -> Result<JudgedRun>;
+
+// loom/src/verify/contracts/freeze_site.rs, stubs until w5 fills them
+pub(crate) fn check_contract_files(site: &ContractSite, repo: &WorktreeGit, base: &str) -> Result<Vec<ScaffoldEdit>>;
+pub(crate) fn bound_path_forms(site: &ContractSite, files: &[String]) -> Vec<String>;
+
+// loom/src/host_verify/freeze_base.rs, stubs until w2 fills them
+pub(super) struct Overlay { pub path: String, pub bytes: Vec<u8>, pub sha256: String }      // path from the repository root
 impl FreezeCheckout {
     pub(super) fn prepare(work_dir: &Path, stage: &Stage, base: &str) -> Result<FreezeCheckout>;
     pub(super) fn lay(&mut self, files: &[Overlay], scaffold: &[ScaffoldEdit]) -> Result<()>;
-    pub(super) fn run_root(&self, working_dir: &str) -> PathBuf;
-    pub(super) fn restore(self) -> Result<()>;
+    pub(super) fn run_root(&self, working_dir: &str) -> PathBuf;                             // the checkout root for ""
+    pub(super) fn cache(&self) -> &StageCache;
+    pub(super) fn moved(&self, files: &[Overlay]) -> Result<Vec<String>>;
+    pub(super) fn restore_base(self) -> Result<()>;
 }
 pub(super) fn read_overlays(worktree: &Path, paths: &[String]) -> Result<Vec<Overlay>>;
 
-// loom/src/verify/contracts/freeze.rs (you use; w4 owns judge_run and has_base)
-pub(crate) struct FreezeBinding { pub base: String, pub files: BTreeMap<String, String> }
-
-// loom/src/verify/contracts/refusal/static_return.rs
-//   StaticRefusal::FilesMoved, StaticRefusal::BaseUnavailable (pinned variants)
+// loom/src/host_verify/digest.rs, stub until w5 fills it (your tests build requests with it)
+pub fn freeze_digest(work_dir: &Path, stage_id: &str, checkout: &Path) -> Result<String>;
 ```
 
-`files` maps the repository-relative path of each contract file and each harness file to its sha256 as read once in D3. `base` is the stage's merge base commit (`changes::stage_base`).
+The keys of `FreezeBinding.files` are the paths `read_files` returns, relative to the stage's working directory: the frame `FrozenFile.path` and `check_verified` use. `Overlay.path` is that key joined to the working directory.
 
-Texts tests assert (substrings):
-
-```text
-the contract files changed during the freeze:
-```
+The job file is, after your change, `{"binding": {"base": "<commit>", "files": {"<path>": "<sha256>"}}, "contracts_digest": "<sha256>", "reports": [..]}`. w4-rule writes this shape in `tests_freeze_refusal.rs`: do not vary it.
 
 ## Steps
 
-1. Read `freeze_base.rs` as w2 left it, `FrozenFile`, and `read_frozen_set`. If a pinned signature differs from the text above, use what the file has and report the difference.
-2. `verify/contracts/freeze_site.rs`: add nothing for `FreezeBinding` (pinned by the main agent in `verify/contracts/freeze.rs`, which you read only). Replace `check_site_changes` with `check_contract_files(site, repo)`: it keeps the first lines of today's function (stage declares contracts) and the contract-file-exists check and the scaffold-problem refusal, and drops the whole-tree changed-path filter. Delete `check_changes` and `FreezeInputs` if nothing else calls them (`rg -F check_changes loom/src/verify loom/src/stage_service`); keep `ScaffoldCheck` use. An edit to any other path is never read.
-3. `commands/stage/contracts/freeze.rs` `request_run`: call `check_contract_files` instead of `check_site_changes`; compute the binding the daemon will compare: `FreezeBinding { base, files }` from `read_frozen_set`-style reads of the contract and harness files the CLI sees (reuse `stage_service::contracts::read_files` through the `Site`, hash with `sha256_hex`). Send it in the request: add a `binding` field to `FreezeCall` and to the relay payload and `JobRecord` beside `head` and `tree_digest`, as an optional field that only a freeze job fills. The payload struct is shared with the check request (`loom/src/relay/payload.rs`): leave `head` and `tree_digest` in it unchanged, because `stage_service/contracts_choices.rs` `pending_freeze` joins a request by them.
-4. `host_verify/freeze.rs`: replace `ContractReports` fields `head`, `tree_digest` with `binding: FreezeBinding`. `capture` reads the contract and harness files once (`read_overlays` over the paths of `read_files`) and hashes them; it does not call `digest::tree_digest_in`. `request_mismatch` compares `record.binding` with the captured binding and names each differing part (`base`, each path). The `contracts_digest` stays. `changes()` after the run compares the files only, with the sentence `the contract files changed during the freeze: <paths>`.
-5. `run` flow, in this order: load stage and policy as today; `check_contract_files`; read overlays once (`read_overlays`); build the binding from those bytes; refuse a request mismatch; `revalidate_saved`; `FreezeCheckout::prepare(work_dir, &stage, &binding.base)`; `lay(&overlays, &scaffold_edits)` with the scaffold edits loom derived (`freeze_scaffold`, today called inside `check_site_changes`; return them from `check_contract_files`'s helper so you call it once); run the contracts with `run_root = checkout.run_root(working_dir)` as the cwd base and the checkout root as `worktree_root` (the `run_contracts` parameter in `freeze_run.rs` takes the root: pass the checkout's); `restore()` runs after the contracts whether they succeeded or failed (call it before propagating the run's error; a restore failure is logged with `tracing::warn!` when the run already failed, and returned when the run succeeded); then re-hash the same paths in the worktree through `read_overlays` and compare with the binding; a difference returns `Ok(Some(change))`, which `apply` already routes as a voided freeze. A provision failure from `prepare` returns an error whose text starts with `the stage's base` (as `provision_kept_checkout` words it); `freeze_refuse.rs` routes failures (w4's file: report what you need there, do not edit).
-6. `static_outcome` and `written_paths` read files from the worktree for the format gate. Keep them reading the worktree's contract and harness files, which equal the bound bytes while the binding holds. Pass `prepare_planned` the checkout root and working dir so each contract's command and cwd point into the checkout.
-7. `stage_service/contracts.rs` `prepare`: replace the `check_changes` call with the same `check_contract_files`-style narrow check (special files and scaffold problems under the contract and harness set only). If `check_changes` lives in `contracts_check.rs`, edit the call only; the function body there is w4's to leave unchanged except its `check_reports`. Report which of you edited `contracts_check.rs`.
-8. `FreezeRecord.base` stays `changes::stage_base`; `FrozenFile` hashes stay those of `read_files`. `check_verified` compares the daemon's read with the job's `verified` list: unchanged.
-9. `stage_service/contracts.rs` `handle_freeze_contracts`: the closure given to `update_stage` checks `super::ownership::matches_attempt(stage, session_id)` and refuses with "request belongs to a stale stage session". Change that call to `super::ownership::matches_any_attempt`, which stage compiled-skeleton builds in `ownership.rs` (true when the id equals the stage's `session` or its `contract_session`). Read `ownership.rs` at the stage base: if `matches_any_attempt` is absent, stop and report. The kind check that only a Contract session may freeze (`admit`, through `session_owns_stage_as(.., &[SessionType::Contract])`) stays as it is. The message stays.
-10. The rule's flag. The stage's main agent added the parameter `build_failed_is_red: bool` to `judge_run`, `judge_prepared_result` and `judge_prepared_result_at`, and every caller passes `true`. At the freeze job's call (in `freeze_run.rs` or `freeze.rs`, wherever `judge_prepared_result*` is called for the freeze), pass `!has_base(work_dir, &stage)?`, computed once beside `load_stage`; `has_base` is `crate::verify::contracts::freeze::has_base`, a stub until w4 fills it beside you. `check_reports` already takes `work_dir` (the main agent added it with its caller in `prepare`).
-11. `host_verify/digest.rs`: after your edits run `rg -F 'tree_digest' loom/src/host_verify loom/src/commands/stage/contracts`. If no freeze path calls `digest::tree_digest` or `tree_digest_in`, report whether other callers remain (plan 5 decides on removal); do not delete the file.
+1. `ContractReports` becomes `{ binding, contracts_digest, reports }`; `VerifiedFile`, `head` and `tree_digest` go. The list `apply_passed` hands to `freeze_with_reports` comes from `binding.files`. `changes()` compares `base`, the files (`<FILES_MOVED_MARK> <paths>`, sorted, comma separated) and `contracts_digest`.
+2. Which paths: the names `read_files(&site, &stage)` lists, relative to the working directory. Join the working directory (`site`'s, relative to the worktree root) to each of them once, in one private helper, before `read_overlays`, whose paths and results are relative to the repository root; `lay` and `moved` take those overlays as they are. The keys of the binding, the freeze record and `bound_path_forms` keep the names of `read_files`, and a path `moved` returns is printed with the prefix cut. With `working_dir: crates/service` an unjoined `tests/new.rs` would read another package's file. Their bytes come from one `read_overlays` call over the joined paths; the binding is built from the overlays' hashes, and the overlays are what `lay` writes. `read_files` returns bytes too: drop them, never hash or run them.
+3. `request_mismatch`: `binding.digest()? != record.tree_digest`. The message keeps the words `the tree does not match the request` and says that the contract or harness files, or the base, differ from the ones the request was made for, with the job's base and the number of its files. `record.head` is not compared: a commit of the stage session voids nothing.
+4. The order of `run`: load stage and policy as today; `base` from `changes::stage_base`; `check_contract_files(&contract_site, &site.git, &base)`, which returns loom's own scaffold edits; the overlays and the binding; the request mismatch; `revalidate_saved`; `FreezeCheckout::prepare(work_dir, &stage, &base)`; `lay(&overlays, &edits)`; the scaffold check of step 5; the contracts (step 6); the format gate (step 7); `moved(&overlays)`, whose non-empty answer is the error `<CHECKOUT_CHANGED_MARK> <paths>`; `restore_base()`; the second `read_overlays` over the same paths in the worktree with the reloaded effective stage's `contracts_digest`, whose difference returns `Ok(Some(change))`; `save_reports`. `restore_base` runs on every path that follows `prepare`, before a run's error is propagated: split the part between `lay` and `moved` into its own function and call `restore_base` on its result. A restore failure is logged with `tracing::warn!` when the run failed and returned when it succeeded. Add no context to an error of `prepare`: `freeze_refuse.rs` recognises it by how it starts.
+5. The scaffold is judged in the checkout, never in the worktree: after `lay`, call `freeze_scaffold(&site.git, &checkout.run_root(""), &checkout.run_root(working_dir), &base, &stage.contracts)`. Its base side reads git, its current side the checkout, so the strict diff and the module-chain check see the base copy, loom's edits and the bound files. A problem is an error of the run that keeps today's words (`the contract session's scaffold is not accepted: ..`). The worktree's copy of a scaffold target is shared with the implementers and is never read: a missing `mod` line there is reported by the collection check at completion, and the stage session adds it.
+6. `run_contracts` runs in the checkout: `run_root("")` as the root it hands to `prepare_planned` and `run_prepared`, `run_root(working_dir)` as the working directory. `run` in `freeze.rs` builds the `RunRules`; they hold `checkout.cache()` when the run is confined and `None` otherwise, and `build_failed_is_red: !has_base(work_dir, &stage)?`, computed once beside `load_stage`. The function no longer calls `confined_stage_cache`. Keep it at seven parameters or fewer: pass the two directories and the rules as one value each.
+7. `static_outcome` calls `gate_outcome` with `bound_path_forms(&contract_site, <the binding's paths>)`. The checks run in the stage worktree, where the bound files hold the bound bytes, and a failure counts only when it names one of them. No file is removed afterwards.
+8. `apply_passed` keeps its flow over the new binding.
+9. `rg -F 'tree_digest_in' loom/src/host_verify` : name in your report the callers left.
 
 ## Tests
 
-Rewrite or add; every test fails against the wrong implementation named.
+Every test fails against the wrong implementation named. Each test of the job flow has a pytest fixture beside a cargo one, as `tests_freeze.rs` runs both a shell fixture and a cargo fixture today; use `confinement_unavailable` where a test runs a real command. A test whose runner is not installed skips as the existing ones do.
 
-- `loom/src/daemon/server/contracts_tests.rs`: rewrite `freeze_handler_refuses_changes_outside_contracts_and_harness` as `freeze_ignores_changes_outside_contracts_and_harness`: a modified `src/lib.rs` (Rust fixture) and a modified `app/service.py` (Python fixture) beside the contract files; the freeze succeeds and the record's file paths equal the contract and harness set. Rejects a whole-tree path filter or digest.
-- `loom/src/host_verify/tests_freeze.rs`: `a_bound_file_edited_during_the_run_voids_the_freeze`: hook an edit of a bound contract file between the overlay read and the post-run re-hash; the job returns the `the contract files changed during the freeze:` change naming the path and saves no reports. Rejects a freeze that trusts the first read only.
-- same file: `a_contract_passing_on_the_worktree_but_failing_at_base_is_red`: the worktree holds the implementation, the base commit does not; the contract's report is `failed`. Python (pytest) fixture and Rust (cargo) fixture. Rejects running in the worktree.
-- same file: `the_bytes_run_are_the_bytes_bound`: the worktree contract file changes after the read and before the run: the checkout holds the read bytes and the run's report belongs to them. Rejects reading the file a second time for the run.
-- `request_mismatch` unit test: a binding with another `base` and another file hash each produce a message naming that part.
-- `loom/src/daemon/server/contracts_tests.rs`: `a_freeze_by_the_contract_session_the_stage_names_is_admitted_and_the_stage_session_is_refused`: stage `session` is a Stage session, `contract_session` is the writer's Contract session (both saved as running); the writer's `FreezeContracts` request is admitted; the stage session's request is refused by kind (the `admit` refusal, not the stale-session text). Rejects a submission check on `stage.session` alone and a kind check dropped.
-- Rewrite the tests of `tests_freeze*.rs` that build a `ContractReports` with `head` and `tree_digest` to the `binding` field.
-- Delete tests that only pin the whole-tree path filter of `check_site_changes`; record each deleted name in your report.
+`Fixture::job` in `tests_freeze.rs` and the request built in `tests_freeze_static.rs` take the digest from `digest::freeze_digest`; `passed_job` in `tests_freeze_static.rs` writes the job file shape above.
 
-Fixture rule: a test that reads a project carries a Python project (pytest) and a Rust crate (cargo). Use the confinement guard of `tests_child_contracts.rs` (`confinement_unavailable`) where a test runs a real command.
+In `tests_freeze.rs`:
+
+- `a_bound_file_edited_during_the_run_voids_the_freeze`: an edit of a bound contract file between the overlay read and the second read: the result's error holds `the contract files changed during the freeze:` and the path, and no reports are saved. Rejects trusting the first read only.
+- `a_contract_passing_on_the_worktree_but_failing_at_base_is_red`: the worktree holds the implementation, the base commit does not; the report is `failed`. Rejects running in the worktree.
+- `the_bytes_run_are_the_bytes_bound`: the worktree contract file changes after the read and before the run: the checkout, read before `restore_base` runs, holds the read bytes and the report belongs to them. Rejects a second read for the run.
+- `a_request_binding_that_differs_from_the_job_binding_is_refused`: a request made before a contract file changed, and one made at another base: each is refused with `does not match the request` and no contract runs. It replaces `a_tree_changed_before_the_run_is_an_error`.
+- `an_implementer_edit_of_a_scaffold_target_does_not_refuse_the_freeze`: a cargo stage whose contract needs `mod contract_tests;` in a module file; the worktree's copy of that file also holds a new function and a second `mod` line: the run is red and is frozen. Rejects a strict diff of the worktree.
+- `a_harness_file_that_breaks_the_module_chain_refuses_the_run`: the harness covers `src/lib.rs`, whose bound bytes start with `#![cfg(not(test))]`: the error holds `scaffold is not accepted`. Rejects dropping the chain check.
+- `an_unformatted_implementer_file_does_not_refuse_the_freeze`: the stage's acceptance holds the project's formatter check, the contract file is formatted, another worktree file is not: the outcome `format` passes. The same with the contract file unformatted fails. Rejects a whole-project format gate.
+- `a_contract_run_that_changes_a_bound_file_is_refused`: the contract's command appends to a harness file: the error holds `a contract run changed bound files in the base checkout:` and the path, and the worktree file is untouched. It replaces `a_contract_that_edits_a_harness_file_while_it_runs_is_an_error`. Rejects checking the worktree copy only.
+- `a_working_dir_selects_its_own_contract_file`: a stage with `working_dir` `services/api` and the contract `tests/test_new.py` in a repository that holds another `tests/test_new.py` at its root (and a cargo twin, `crates/service` with `tests/new.rs` at both places): the root file would pass, the stage's file fails; the report is `failed`, the frozen record's path is `tests/test_new.py`, its hash is that of the file under the working directory, and after the job the root file of the checkout equals the base blob and the contract file is gone. Rejects a read, an overlay or a restore that drops the prefix or joins it twice.
+- `the_contracts_run_with_the_freeze_cache`: the contract is the shell command `case "$GOCACHE" in */stage-freeze/*) exit 1;; *) exit 0;; esac`: the run is red. Rejects the stage's own cache.
 
 ## Checks to run
 
@@ -104,29 +109,20 @@ cd loom
 cargo check --lib --tests
 cargo test --lib host_verify::tests_freeze
 cargo test --lib host_verify::freeze
-cargo test --lib daemon::server::contracts_tests
-cargo test --lib stage_service::contracts
-cargo test --lib verify::contracts::freeze
-cargo fmt -- --check
+rustfmt --check --edition 2021 src/host_verify/freeze.rs src/host_verify/freeze_prepare.rs src/host_verify/freeze_run.rs src/host_verify/tests_freeze.rs src/host_verify/tests_freeze_static.rs
 ```
 
 Do not run the whole suite.
 
 ## Traps
 
-- The freeze checkout is never the `--at-base` one and never under `stage-base` (`stage_cache/base_checkout.rs` `ensure_base_dirs` deletes siblings there). You only call `FreezeCheckout`; never build a path yourself.
-- Scaffold targets (`mod.rs`, `lib.rs`, `__init__.py`, `index.ts`) are shared with implementers: the checkout gets loom's derived edit on the base copy; the worktree copy of a scaffold target is never read.
-- A harness path not named in the request is never read: `read_overlays` takes the paths the request's files list holds.
-- The job runs outside the stage's sandbox and reads the writer's files: read with no-follow reads only (`read_overlays` does); never `std::fs::read` a worktree path in the freeze job.
-- `restore` must run on every exit of the run, error or not; a missed restore leaves a dirty checkout, which the next freeze deletes and rebuilds cold.
-- A daemon restart mid-run is recovered by existing host-job recovery; add no recovery code.
-- The freeze keeps the stage's single host-job slot: a check requested during it gets the existing busy text. Add nothing.
-- `ContractReports` is a serde file with `deny_unknown_fields`; there is no migration (CLAUDE.md): change the struct, do not keep the old fields.
+- The freeze checkout is never the one `loom check --at-base` keeps and never sits under `stage-base`: you only call `FreezeCheckout`, never build a path yourself.
+- The job runs outside the stage's sandbox and reads the writer's files: `read_overlays` only, never `std::fs::read` of a worktree path.
+- A missed `restore_base` leaves a dirty checkout, which the next freeze deletes and rebuilds cold.
+- A daemon restart during a run is recovered by the existing host-job recovery; add no recovery code.
+- `ContractReports` is a serde file with `deny_unknown_fields` and there is no migration: change the struct, keep no old field.
+- `freeze.rs` stays under 400 lines and every function under 50. The calls `FreezeCheckout::prepare(`, `read_overlays(`, `freeze_scaffold(`, `.moved(`, `gate_outcome(`, `checkout.cache()` and the field `build_failed_is_red` stand in `freeze.rs`, where the stage's wiring looks for them. When room is short, move `ContractReports` with its `impl` to `freeze_run.rs`.
 
 ## Report back
 
-Files changed; deleted test names; whether `digest::tree_digest*` has callers left outside the freeze path (for plan 5); every pinned name that differed or moved; which file you edited in `contracts_check.rs`; the edits `freeze_refuse.rs` needs from w4 (provision failure routing, `FilesMoved`); anything unresolved.
-
-## Decision after this brief was written (the plan author's, overrides step 3 and the request_mismatch test)
-
-Add no field to `JobRecord` or to the relay payload: `JobRecord` has about fifty literal construction sites in tests across the tree, and none is in your file list. The request carries the binding as the sha256 of its canonical JSON (base, then each path and hash in sorted order) in the existing `tree_digest` string, so `pending_freeze` keeps joining by `head` and `tree_digest`. `commands/stage/contracts/freeze.rs` computes that digest from the files it reads; the job computes the digest of its own binding and refuses a difference with a message that names the base and the count of paths in each. The test is named `a_request_binding_that_differs_from_the_job_binding_is_refused`; it checks a changed base and a changed file hash separately. `tests_freeze.rs`, `tests_freeze_static.rs` and `tests_freeze_refusal.rs` change only where they pass a tree digest of the old kind. The freeze must also run on a stage whose contracts and harness are Python and Go files: every test of the job flow runs a pytest fixture beside a cargo one.
+Files changed; every deleted or renamed test; the tests you could not run and why; whether `digest::tree_digest*` has callers left on a freeze path; every pinned name that differed; anything unresolved.

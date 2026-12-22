@@ -16,7 +16,7 @@ Decision U4 and rule 11 of common.md. Stage `plan-claims` fills the bodies of tw
 
 `pub mod claims;` in `plan/mod.rs` and the `//!` first line of `mod.rs` were added by the main agent.
 
-## Code map (read at 62beb743c; read again at the stage base; report a name that moved)
+## Code map (read at d1f0d20c6; read again at the stage base; report a name that moved)
 
 | File | Symbol | Note |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ impl TreeView for GitTree { /* the three methods are stubs */ }
 
 /// One stage's units as the checks read them.
 #[derive(Debug, Clone, Copy)]
-pub struct StageUnits<'a> { pub stage_id: &'a str, pub units: &'a [UnitSpec], pub waive: &'a [WaivedPath], pub exempt_paths: &'a [String] }   // exempt_paths: paths that something other than a unit writes, so a path claim under one resolves: the stage's contract files and harness globs (the contract writer) and the plan's regenerated globs (a command)
+pub struct StageUnits<'a> { pub stage_id: &'a str, pub units: &'a [UnitSpec], pub waive: &'a [WaivedPath], pub exempt_paths: &'a [String] }   // units: their owns entries already mapped to the repository root by the caller; exempt_paths: paths that something other than a unit writes, so a path claim under one resolves: the stage's contract files and harness globs (the contract writer) and the plan's regenerated globs (a command)
 
 /// Text a path claim is read from: the plan file or a brief.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +73,8 @@ pub struct ClaimWarning { pub kind: ClaimKind, pub stage_id: String, pub unit_id
 pub struct ConsumerReport { pub warnings: Vec<ClaimWarning>, pub notes: Vec<String> }
 
 /// D3.3 (P2, P3): `plan` is every stage of the plan with units, the claims of
-/// `only_stage` are checked (`None`: every stage). `unit_id` is empty for a path claim read from the plan file.
+/// `only_stage` are checked (`None`: every stage). The `source` of every text is left out of the symbol hits, so the
+/// caller passes the plan file and all its inputs. `unit_id` is empty for a path claim read from the plan file.
 pub fn resolve_claims(tree: &dyn TreeView, plan: &[StageUnits<'_>], only_stage: Option<&str>, texts: &[ClaimText]) -> Result<Vec<ClaimFailure>>;
 
 /// D3.4 (P4, P5): for each `changes` symbol of the checked stages, the tracked files that hold it and are

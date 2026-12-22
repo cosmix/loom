@@ -9,6 +9,7 @@ Stage `stage-start-claims`, worker `w5-signal`, lane agy neon (gemini-4-neon), e
 - `loom/src/orchestrator/signals/units_section.rs` (new; the main agent declared `mod units_section;` in `orchestrator/signals/mod.rs` and left a stub `append_units_section`: you replace it)
 - `loom/src/orchestrator/signals/units_section_tests.rs` (new; declared from `units_section.rs` as in step 6)
 - `loom/src/orchestrator/signals/v2_section.rs` (one call)
+- `loom/src/orchestrator/signals/parse.rs` (one entry of `EXPECTED_SECTIONS`)
 
 Read only: `loom/src/unit_claims/mod.rs` (pinned types, `load`), `loom/src/utils/text.rs` (`single_line`), `loom/src/orchestrator/signals/contract.rs` (`table_cell`, `pub(super)`), `loom/src/models/stage/units.rs` (`UnitSpec`, `Lane::as_str`), `loom/src/models/stage/checks.rs` (`AcceptanceCriterion::command`), `loom/src/orchestrator/signals/v2_section_tests.rs` (the model of a signal test).
 
@@ -44,7 +45,8 @@ pub(crate) fn append_units_section(content: &mut String, stage: &Stage, work_dir
 6. Cap: stop adding rows when the row count reaches `MAX_UNITS` or `out.len()` reaches `MAX_BYTES` (check before pushing each row and each bullet; never cut inside a row). When units were left out, end the section with the line `and N more units: loom stage units show <stage-id>` where N is `stage.unit_record.units.len()` minus the rows listed. Held units that did not fit in the rows still get their bullet if the byte budget allows; the count line is the fallback.
 7. Declare tests at the end of the file: `#[cfg(test)] #[path = "units_section_tests.rs"] mod tests;`. Keep every function under 50 lines (split row rendering, the held block and the cap into helpers) and the file under 400 lines.
 8. `v2_section.rs`: in `append_v2_section`, directly after `append_frozen_contracts(content, stage, work_dir);` add `super::units_section::append_units_section(content, stage, work_dir);`. Nothing else changes in that file.
-9. Run `rg -l 'append_v2_section|v2_section' loom/src --glob '*tests*'` and read each hit that builds a stage with `units` or asserts the exact text of a signal; report each one that changes (none is expected: no stage in the existing tests has units).
+9. `loom/src/orchestrator/signals/parse.rs`: add `"Units"` to `EXPECTED_SECTIONS` after `"Frozen Contracts"`; without it every reader of a stage signal with units prints an "unexpected section" warning. Nothing else in that file.
+10. Run `rg -l 'append_v2_section|v2_section' loom/src --glob '*tests*'` and read each hit that builds a stage with `units` or asserts the exact text of a signal; report each one that changes (none is expected: no stage in the existing tests has units).
 
 ## Tests
 

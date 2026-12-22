@@ -31,7 +31,7 @@ Decisions U1, U2 and U6 of common.md. `UnitSpec`, `UnitFacts`, `RiskClass`, `Lan
 
 `models/stage/methods.rs` and `fs/stage_loading.rs` need no edit: `Stage::from_definition` and `definition_from_stage` both call the macro. Do not touch them. Never edit `regenerated.rs`, `claims/mod.rs`, `busy.rs`, `sandbox/settings.rs` (other workers).
 
-## Code map (read at 62beb743c, the tree of 3d7d3271f plus the agy accounting merge; read it again at the stage base, anchor by symbol, report a name that moved)
+## Code map (read at d1f0d20c6, after plans tail-and-shape and verification-core merged; read it again at the stage base, anchor by symbol, report a name that moved)
 
 | File | Symbol | Hint |
 | --- | --- | --- |
@@ -39,9 +39,9 @@ Decisions U1, U2 and U6 of common.md. `UnitSpec`, `UnitFacts`, `RiskClass`, `Lan
 | models/stage/defaults.rs | `impl Default for Stage` | the group commented `// Plan` ends with `consumer_deferred: None, phases: Vec::new(),` |
 | models/stage/types.rs | `pub struct Stage` | flattened sub-structs `merge`, `tally`, `retry`; the last field is `phases` |
 | models/stage/mod.rs | module list, `pub use` block | |
-| plan/schema/types.rs | `StageDefinition` (ends with `consumer_deferred`), `LoomConfig` (ends with `provision`, then `stages`) | `pub use crate::models::stage::{...}` near the top; the file was 354 lines |
+| plan/schema/types.rs | `StageDefinition` (ends with `dependency_why`, after `consumer_deferred`), `LoomConfig` (ends with `provision`, then `stages`) | `pub use crate::models::stage::{...}` near the top; the file is 361 lines |
 | plan/schema/mod.rs | `pub use types::{...}` | |
-| fs/tests_stage_loading_round_trip.rs | `build_full_stage_definition` | the only `StageDefinition` literal that lists every field; plan 1 stage `plan-shape` adds a `dependency_why` line to it before you start |
+| fs/tests_stage_loading_round_trip.rs | `build_full_stage_definition` | the only `StageDefinition` literal that lists every field; it already holds `dependency_why: BTreeMap::new(),` (the file is 396 lines, a test file by its `tests_` name) |
 
 ## Pinned signatures (other workers and the contract session compile against these)
 
@@ -109,13 +109,13 @@ impl StageDefinition {
 ```
 
    and the same two methods on `Stage`, reading and writing `self.unit_record.units` and `self.unit_record.waive` (leave `contract_session` alone). Imports: `use super::{AcceptanceCriterion, Implementer, Stage};`, `use crate::plan::schema::StageDefinition;`.
-3. `models/stage/mod.rs`: `mod units;`, `#[cfg(test)] mod units_tests;`, and `pub use units::{Lane, RiskClass, UnitFacts, UnitRecord, UnitSpec, WaivedPath};` in the `pub use` block.
+3. `models/stage/mod.rs`: `pub mod units;` (public on purpose: plan 4 writes `use crate::models::stage::units::Lane;`), `#[cfg(test)] mod units_tests;`, and `pub use units::{Lane, RiskClass, UnitFacts, UnitRecord, UnitSpec, WaivedPath};` in the `pub use` block.
 4. `models/stage/types.rs`: add to `Stage`, after `phases`, a doc comment (the stage's units and waived paths copied from the plan, and the session id of its contract writer, set by the daemon) and `#[serde(flatten)] pub unit_record: UnitRecord,`. Import `UnitRecord` as the neighbouring flattened types are imported.
 5. `models/stage/defaults.rs`: append `unit_record: UnitRecord::default(),` to the last line of the literal (the `// Plan` group) and import `UnitRecord`. One line of growth, no ledger raise.
 6. `models/stage/shared_fields.rs`: add `to.set_unit_fields(from.unit_fields());` as the last line of the macro and a sentence to its doc comment: units and waive sit in `Stage::unit_record`, so the two inherent methods carry them. `contract_session` is runtime state and is not copied.
-7. `plan/schema/types.rs`: add `units` and `waive` to `StageDefinition` after `consumer_deferred` (or after plan 1's `dependency_why` if it is the last field) with the attributes above and doc comments (`LoomConfig.regenerated` is already there). Re-export `Lane, RiskClass, UnitFacts, UnitSpec, WaivedPath` from `crate::models::stage` in the existing `pub use` block there.
+7. `plan/schema/types.rs`: add `units` and `waive` to `StageDefinition` after `dependency_why`, its last field with the attributes above and doc comments (`LoomConfig.regenerated` is already there). Re-export `Lane, RiskClass, UnitFacts, UnitSpec, WaivedPath` from `crate::models::stage` in the existing `pub use` block there.
 8. `plan/schema/mod.rs`: add the five names to the `pub use types::{...}` list.
-9. `tests_stage_loading_round_trip.rs`: add to `build_full_stage_definition` one unit (`lane` `CodexTerra`, one `owns`, `creates`, `changes`, `after`, `why`, non default facts, and a `check` with one string criterion and one `AcceptanceCriterion::Extended` with `timeout_secs: Some(90)` and `exit_code: Some(0)`) and one `WaivedPath`. Add the test below.
+9. `tests_stage_loading_round_trip.rs`: add to `build_full_stage_definition` one unit (`lane` `CodexTerra`, one `owns`, `creates`, `changes`, `after`, `why`, non default facts, and a `check` with one string criterion and one `AcceptanceCriterion::Extended` with `timeout_secs: Some(90)` and `exit_code: Some(0)`) and one `WaivedPath`. The function is 40 lines and may not pass 50: build the unit in a helper `fn full_unit() -> UnitSpec`. Add the test below.
 10. `loom/src/plan/schema/tests/mod.rs`: add `pub(crate) fn fixture_unit(stage_id: &str) -> UnitSpec` (id `<stage_id>-work`, empty `owns`, `brief` `doc/plans/briefs/fixture/<stage_id>.md`, `lane` `Lane::Haiku`, every other field at its default) and give the standard stage that `create_valid_metadata_v2` builds `units: vec![fixture_unit(<its id>)]`. A later stage of the plan makes a unit mandatory for a standard stage of a version 2 plan; the builder and the helper carry one before that rule exists, so the tests built on them keep passing (decision U7). The workers w6-fixtures-src and w7-fixtures-tests use the helper.
 
 ## Tests to write
@@ -150,8 +150,8 @@ cargo check --manifest-path loom/Cargo.toml --lib --profile test
 rustfmt --check --edition 2021 loom/src/models/stage/units.rs loom/src/models/stage/units_tests.rs loom/src/plan/schema/tests/unit_keys_tests.rs
 cargo test --manifest-path loom/Cargo.toml --lib models::stage::units
 cargo test --manifest-path loom/Cargo.toml --lib plan::schema::tests::unit_keys
-cargo test --manifest-path loom/Cargo.toml --lib fs::tests_stage_loading_round_trip
-cargo test --manifest-path loom/Cargo.toml --lib models::stage::methods_tests
+cargo test --manifest-path loom/Cargo.toml --lib fs::stage_loading::tests_round_trip
+cargo test --manifest-path loom/Cargo.toml --lib models::stage::methods::tests
 ```
 
 Do not run git, the whole suite, or clippy over the project.

@@ -2,12 +2,15 @@ Read `doc/plans/briefs/compiled-plans/common.md` in full before this brief.
 
 # l3-heartbeat: the contract writer's own heartbeat file
 
-Stage `contract-liveness`, worker `l3-heartbeat`, lane agy neon (gemini-4-neon), effort high; common.md rule 13 binds you, about 20 minutes. Builds K8 (the file and its writers; l2-routing builds the routing that reads it) and the heartbeat half of K3.
+Stage `contract-liveness`, worker `l3-heartbeat`, lane agy neon (gemini-4-neon), effort high; common.md rule 13 binds you, about 25 minutes. Builds K8 (the file and its writers; l2-routing builds the routing that reads it) and the heartbeat half of K3.
 
 ## Files you own
 
 - `loom/src/orchestrator/monitor/heartbeat_store.rs`
-- `loom/src/orchestrator/monitor/heartbeat.rs` (367 lines at 62beb743c; you add under 30)
+- `loom/src/orchestrator/monitor/heartbeat.rs` (392 lines at d1f0d20c6: the additions below do not fit under 400; see step 0)
+- `loom/src/orchestrator/monitor/heartbeat/side.rs` (new: step 0)
+- `loom/src/commands/hook/idle_stop.rs` (372 lines) and `loom/src/commands/hook/idle_stop_tests.rs` (step 10)
+- `loom/src/orchestrator/core/event_handler/freeze_refusal.rs` (the heartbeat read of `writer_is_quiet` and nothing else; step 11)
 - `loom/src/orchestrator/monitor/heartbeat/tests.rs`
 - `loom-hooks/_heartbeat.sh`
 - `loom-hooks/_post-tool-heartbeat.sh`
@@ -48,7 +51,7 @@ pub const CONTRACT_STEM_SUFFIX: &str = ".contract";
 pub fn contract_heartbeat_path(work_dir: &Path, stage_id: &str) -> PathBuf; // heartbeat/<stage>.contract.json
 pub fn cleanup_contract_heartbeat(work_dir: &Path, stage_id: &str);
 
-// loom/src/orchestrator/monitor/heartbeat.rs, beside judge_heartbeat and remove_judge
+// loom/src/orchestrator/monitor/heartbeat/side.rs, beside judge_heartbeat and remove_judge
 pub fn contract_heartbeat(&self, stage_id: &str) -> Option<&Heartbeat>;
 pub fn remove_contract(&mut self, stage_id: &str);
 ```
@@ -57,9 +60,10 @@ pub fn remove_contract(&mut self, stage_id: &str);
 
 ## Steps
 
+0. Make room in `heartbeat.rs` first: add `mod side;` and move `cache_judge_heartbeat`, `judge_heartbeat` and `remove_judge`, bodies unchanged, into `heartbeat/side.rs` as an `impl HeartbeatWatcher` block. `cache_judge_heartbeat` becomes `pub(super)`; the two accessors keep their visibility. The struct, its fields, `new` and the re-exports stay in `heartbeat.rs`, which a child module can read. The new writer methods go to `side.rs` too.
 1. `heartbeat_store.rs`: add `CONTRACT_STEM_SUFFIX` and `contract_heartbeat_path` after `judge_heartbeat_path`, same shape: `work_dir.join("heartbeat").join(format!("{stage_id}{CONTRACT_STEM_SUFFIX}.json"))`. Add `cleanup_contract_heartbeat` after `cleanup_judge_heartbeat`, same body with the contract path, tracing target `loom::contract` and message "failed to remove the contract writer heartbeat". Rust has no shared helper for the judge pair today; keep two functions of 12 lines rather than a generic one.
 2. `heartbeat.rs`: extend the `pub use super::heartbeat_store::{...}` list with `CONTRACT_STEM_SUFFIX`, `cleanup_contract_heartbeat`, `contract_heartbeat_path` (keep the list sorted as rustfmt leaves it). Add field `contract_heartbeats: HashMap<String, Heartbeat>` after `judge_heartbeats` with a doc comment (the stage's contract writer, keyed by stage id, so a writer's timestamp answers for the writer and never for the stage session), initialised in `new` with `HashMap::new()`.
-3. `heartbeat.rs` `poll`: after the judge branch and before `let stage_id = stem.to_string();`, add a branch `if let Some(stage_id) = stem.strip_suffix(CONTRACT_STEM_SUFFIX) { self.cache_contract_heartbeat(stage_id, &path); continue; }`. Add `cache_contract_heartbeat` as a copy of `cache_judge_heartbeat` writing `contract_heartbeats`, with its doc comment saying it produces no `HeartbeatUpdate` for the same reason (an update lands on the stage's session record, and the writer is not that session). Add `contract_heartbeat` and `remove_contract` beside `judge_heartbeat` and `remove_judge`. Run `rustfmt --edition 2021` on the file; the file must stay at or under 400 lines.
+3. `heartbeat.rs` `poll`: after the judge branch and before `let stage_id = stem.to_string();`, add a branch `if let Some(stage_id) = stem.strip_suffix(CONTRACT_STEM_SUFFIX) { updates.extend(self.cache_contract_heartbeat(stage_id, &path)); continue; }`. In `side.rs`, add `cache_contract_heartbeat(&mut self, stage_id, path) -> Option<HeartbeatUpdate>`: it reads the file as `cache_judge_heartbeat` does, stores it in `contract_heartbeats`, and returns an update when the heartbeat is new or changed, with `heartbeat_changed` and `progress_advanced` over the previous entry of the same map. Unlike the judge's, the writer's heartbeat must become an update: `heartbeat_event` carries the heartbeat's own `session_id`, and `record_session_heartbeat_exact` writes only to the record of that id, so the update reaches the writer's record and never the stage session's. That record is where the writer's context size (its ceiling) and its transcript path (the token accounting of `tokens/discover.rs`) come from. Say so in the doc comment. Add `contract_heartbeat` and `remove_contract` beside `judge_heartbeat` and `remove_judge`. Run `rustfmt --edition 2021` on both files; `heartbeat.rs` stays at or under 400 lines and `poll` at or under 50 (45 at d1f0d20c6, plus the four lines of the branch).
 4. `_heartbeat.sh`: add two functions after `loom_heartbeat_owner_is_current`:
 
 ```bash
@@ -85,22 +89,30 @@ loom_heartbeat_has_own_file() {
 7. `loom-hooks/tests/heartbeat-protocol.sh`: add the writer cases of the Tests section to this script, with its own helpers; add no new script and no `run_test` line.
 8. `heartbeat/tests.rs`: Rust tests below.
 9. `loom/src/orchestrator/core/companion.rs`, `retire_contract_session` (built by stage `contract-beside`): once the writer is retired, call your `cleanup_contract_heartbeat` for the stage, as `judge_close.rs` calls `cleanup_judge_heartbeat` for a judge. Edit no other line of that file; if the function has another name at the stage base, find it with `rg -n 'fn retire_contract' loom/src/orchestrator/core` and report it.
+10. `commands/hook/idle_stop.rs` (read at d1f0d20c6): `stop_role` answers only for the session `stage.session` names, and `block_line` reads `heartbeat_path` and wants the caller's id in it. A writer named by `contract_session`, with a heartbeat file of its own, would get no answer and its `StopRole::ContractWriter` text would never be printed. In `block_line` read `contract_heartbeat_path(work_dir, stage_id)` when `stage.unit_record.contract_session` equals the caller's id, else `heartbeat_path` as today; the id check on the record stays. In `stop_role` accept the caller when its id equals `stage.session` or `stage.unit_record.contract_session`; for the second, only a record of kind `Contract` gives a role. The frozen contract file `loom/tests/idle_stop_writer_contracts.rs` keeps its fixture (the writer in `stage.session`) and must pass unchanged. `idle_stop_dispute.rs` stays on `stage.session`: a writer files no dispute.
+11. `event_handler/freeze_refusal.rs`, `writer_is_quiet`: it reads the stage's heartbeat file and counts a record of another session as old, so a working writer would read as quiet once it writes its own file. Read `contract_heartbeat_path` when the stage names the session in `unit_record.contract_session`, else `heartbeat_path`; the function has the stage id only, so load the stage there or pass the path in from its callers. The existing tests of `freeze_refusal_tests.rs` keep passing.
 
 ## Tests
 
 `heartbeat/tests.rs` (Rust):
 
 - `contract_heartbeat_path_has_contract_stem`: for a temp work dir, `contract_heartbeat_path(dir, "stage-1")` ends with `heartbeat/stage-1.contract.json`, differs from `heartbeat_path` and from `judge_heartbeat_path`. Rejects a path that reuses the stage's file.
-- `writer_heartbeat_never_overwrites_stage_heartbeat`: write the stage heartbeat (session `stage-session`) with `write_heartbeat`; write a second `Heartbeat` (session `writer-session`) as JSON to `contract_heartbeat_path` (create the directory; `write_heartbeat` always writes the stage path); poll a `HeartbeatWatcher`. Assert exactly one `HeartbeatUpdate` (stage id `stage-1`, session `stage-session`), `get_heartbeat("stage-1")` is the stage's, `get_heartbeat("stage-1.contract")` is `None`, `contract_heartbeat("stage-1")` is the writer's, and the stage file on disk still names `stage-session`. Rejects a watcher that reads the writer file as a stage named `stage-1.contract` or lets it replace the stage's cache.
+- `writer_heartbeat_never_overwrites_stage_heartbeat`: write the stage heartbeat (session `stage-session`) with `write_heartbeat`; write a second `Heartbeat` (session `writer-session`) as JSON to `contract_heartbeat_path` (create the directory; `write_heartbeat` always writes the stage path); poll a `HeartbeatWatcher`. Assert exactly two `HeartbeatUpdate`s, both with stage id `stage-1`, one for session `stage-session` and one for `writer-session`, and none on a second poll of unchanged files; `get_heartbeat("stage-1")` is the stage's, `get_heartbeat("stage-1.contract")` is `None`, `contract_heartbeat("stage-1")` is the writer's, and the stage file on disk still names `stage-session`. Rejects a watcher that reads the writer file as a stage named `stage-1.contract`, lets it replace the stage's cache, or drops the writer's reading.
+- `a_writers_heartbeat_reaches_its_own_record`: two Running session records on disk, the writer's file with `context_tokens` 90000 and a transcript path; the update of the poll, applied with `record_session_heartbeat_exact` as `orchestrator/core/heartbeat_apply.rs` applies it, changes the writer's record and leaves the stage session's as it is. Rejects a writer whose tokens and ceiling nobody sees.
 - `watcher_forgets_a_retired_writer_heartbeat`: after the poll above, `remove_contract("stage-1")` makes `contract_heartbeat` `None` and leaves `get_heartbeat` unchanged; `cleanup_contract_heartbeat` removes the file and a second call (NotFound) does not panic.
+
+`idle_stop_tests.rs`, `a_companion_writer_is_blocked_by_its_own_heartbeat`: the fixture with a Stage session in `stage.session` and the calling Contract session in `contract_session`, its heartbeat written to `contract_heartbeat_path` and the stage session's to `heartbeat_path`: the stop is blocked with the writer text; with the writer's file absent the stop is let through; a Stage record named by `contract_session` gets no role. Rejects a hook that reads the stage's file for a writer, or answers a writer as the stage session.
 
 `loom-hooks/tests/heartbeat-protocol.sh` (shell; the hook reads a JSON payload, no project language involved): add these cases, with the `stage_owner` helper and driving pattern of `post-tool-use-judge-heartbeat.sh` copied in where the script lacks them. Cases: (a) `LOOM_SESSION_TYPE=contract`, session `writer-session`, stage record owned by `stage-agent-session`, run `post-tool-use.sh` with a Bash payload: `heartbeat/test-stage.contract.json` exists with `session_id` `writer-session` and `stage_id` `test-stage`, and `heartbeat/test-stage.json` does not exist. (b) Same environment through `session-start.sh` (drive it as `session-start-heartbeat-escaping.sh` does): the contract file exists, the stage file does not. (c) Stage file already holding the stage session's heartbeat (`session_id` `stage-agent-session`) then a writer post-tool run: the stage file is byte-identical afterwards. (d) No `LOOM_SESSION_TYPE`, session `writer-session` not owning the stage: no heartbeat file of either name (the ownership gate still refuses). Each case rejects an implementation that lets the writer through the stage's file or drops the gate for ordinary sessions.
 
 ## Checks to run
 
 ```bash
-cd loom && rustfmt --edition 2021 --check src/orchestrator/monitor/heartbeat.rs src/orchestrator/monitor/heartbeat_store.rs src/orchestrator/monitor/heartbeat/tests.rs
+cd loom && rustfmt --edition 2021 --check src/orchestrator/monitor/heartbeat.rs src/orchestrator/monitor/heartbeat/side.rs src/orchestrator/monitor/heartbeat_store.rs src/orchestrator/monitor/heartbeat/tests.rs src/commands/hook/idle_stop.rs src/commands/hook/idle_stop_tests.rs src/orchestrator/core/event_handler/freeze_refusal.rs
 cd loom && cargo test -p loom heartbeat
+cd loom && cargo test -p loom commands::hook::idle_stop
+cd loom && cargo test -p loom freeze_refusal
+cd loom && cargo test --test idle_stop_writer_contracts
 bash loom-hooks/tests/post-tool-use-judge-heartbeat.sh
 bash loom-hooks/tests/session-start-heartbeat-escaping.sh
 bash loom-hooks/tests/heartbeat-protocol.sh
@@ -115,6 +127,7 @@ Skip `shellcheck` if it is not installed and say so. Run no other tests.
 - Two other writers also write `<stage>.json`: `loom_lifecycle_refresh_heartbeat` in `_lifecycle.sh` (SubagentStop and TeammateIdle) and the Rust completion heartbeat in `loom/src/hooks/guard/finish/heartbeat/mod.rs`. Both gate on the stage record's `session:` field, so a writer cannot overwrite the stage file through them; you do not edit them. A writer's subagent refresh therefore writes nothing; report it as a gap, do not widen it.
 - A writer's SessionStart runs beside the stage session's, possibly before the stage record names its session. With no readable owner, `loom_heartbeat_owner_is_current` lets the first writer create `<stage>.json`, and then the stage session is refused as a non-owner (source: the "ordinary first SessionStart" comment in `_heartbeat.sh`). Step 6 prevents it.
 - A replaced writer reuses the file name. Readers compare the heartbeat's `session_id` with the live writer's id, as the file may hold a predecessor's record (l2-routing's concern; say nothing in the hook).
+- l2-routing calls `contract_heartbeat` through its pinned signature while you write it: write `side.rs` first and change no pinned signature.
 - Stage ids with a trailing `.contract` or `.adjudication` collide with the suffix rule; the judge file has the same property and loom's stage id rule is out of scope here.
 - `LOOM_SESSION_TYPE` is exported by the launch wrapper only for sessions it launches; its value for the Contract kind is `contract` (`Display` of `SessionType`). Verify with `rg -n 'contract' loom/src/models/session/types.rs` at the base.
 

@@ -2,7 +2,7 @@ Read doc/plans/briefs/compiled-plans/common.md in full first, then this file.
 
 # Foundation of stage regenerated-merge (the main agent, before any spawn)
 
-These declarations let the four workers compile beside each other. Copy them as written; every body that says `replaced by w...` is filled by the worker named in it before the stage commits (the stage's after_stage check fails while one remains). Read `loom/src/git/merge/mod.rs` again at the stage base and anchor by the sentinel phrases below, never by line number.
+These declarations let the four workers compile beside each other. Copy them as written; every body that says `replaced by w...` is filled by the worker named in it before the stage commits (an after_stage check of the stage fails while the text `replaced by w` remains). Read `loom/src/git/merge/mod.rs` again at the stage base and anchor by the sentinel phrases below, never by line number.
 
 Conditions on stage `compiled-skeleton` (read its merged code first; report a name that differs and use the merged name):
 
@@ -34,10 +34,10 @@ Below `#[cfg(test)]\nmod landing_contract_tests;` add:
 
 ```rust
 #[cfg(test)]
-mod regenerated_merge_contract_tests;
-#[cfg(test)]
 mod regenerated_merge_tests;
 ```
+
+The line `mod regenerated_merge_contract_tests;` with its `#[cfg(test)]` is already in the file: the contract session wrote it, with `regenerated_merge_contract_tests.rs`, before you started (common.md rule 14). Leave both as they are; the contracts compile once sections 1 to 4 stand.
 
 ## 2. `loom/src/git/merge/regenerate.rs` (new; owned by w2 afterwards)
 

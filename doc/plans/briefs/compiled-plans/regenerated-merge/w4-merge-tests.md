@@ -8,7 +8,7 @@ Lane codex sol (gpt-6.2-sol), effort high; common.md rule 13 binds you; minutes 
 
 - `loom/src/git/merge/regenerated_merge_tests.rs` (exists from the foundation holding one doc line, `//! Merges whose conflict is confined to regenerated paths.`; its `#[cfg(test)] mod regenerated_merge_tests;` line is in `mod.rs`; fill the file)
 
-Read only: `loom/src/git/merge/{mod.rs,regenerate.rs,regenerated_store.rs,resolve.rs,tree.rs,test_support.rs,landing_contract_tests.rs}`, `loom/src/git/merge/regenerated_merge_contract_tests.rs` (written by the main agent in the contract step; it covers the contract names, you add different assertions and do not copy its tests; if it does not exist yet, write yours anyway).
+Read only: `loom/src/git/merge/{mod.rs,regenerate.rs,regenerated_store.rs,resolve.rs,tree.rs,test_support.rs,landing_contract_tests.rs}`, `loom/src/git/merge/regenerated_merge_contract_tests.rs` (written and frozen by the contract session before this stage's main agent started; it covers the contract names, you add different assertions, do not copy its tests and never edit it).
 
 ## Code map (read at 3d7d3271f)
 
@@ -40,7 +40,7 @@ impl RegenerationRunner for PlainRunner {
 ## Steps
 
 1. Fixture `fn conflicted_outputs() -> Fixture` (`struct Fixture { repo: TempDir, work: TempDir, scratch: TempDir }`): `init_repo()`; commit on `main`: `b.txt` = "b0", `gen/out.txt` = "a0 b0"; create `loom/s1` with `stage_branch` editing `a.txt` = "a1" and `gen/out.txt` = "a1 b0"; then on `main` commit `b.txt` = "b1" and `gen/out.txt` = "a0 b1". The merge conflicts in `gen/out.txt` only. A second fixture `conflicted_json()` is the same shape over `api/a.json`, `api/b.json` and the output `client/gen.json`, with no Rust involved. Keep each helper under 50 lines.
-2. Helper `fn keyed(fixture) -> (target_tip, branch_tip, conflict_tree)`: `rev` of `main` and `loom/s1`, and `merge_tree(root, "refs/heads/main", "refs/heads/loom/s1")` matched to `Conflict { tree, .. }`.
+2. Helper `fn keyed(fixture) -> (target_tip, branch_tip, conflict_tree)`: `rev` of `main` and `loom/s1`, and `merge_tree(root, &target_tip, &branch_tip)` over those two commit ids matched to `Conflict { tree, .. }` (git writes the names it is given into the conflict markers, so ref names give another tree id and the key misses).
 3. Helper `fn expected_tree(fixture, output: &str) -> String`: on a throwaway branch `expected` from `main` commit `a.txt` = "a1" and `gen/out.txt` = `output` with `commit_file`, read `expected^{tree}` with `git_out(root, &["rev-parse", "expected^{tree}"])`, check `main` out again, delete the branch. This is the tree a correct landing produces.
 4. Write the tests below. Entries: `RegeneratedPath { paths: vec!["gen/**".into()], command: "cat a.txt b.txt > gen/out.txt".into(), working_dir: ".".into() }`, `provision: &[]`, `confinement: CommandConfinement::Confined`, `target: "refs/heads/main"`, `branch: "refs/heads/loom/s1"`, `repo`, `work_dir` = the fixture's work directory, `scratch_parent` = the fixture's scratch directory.
 
@@ -66,7 +66,7 @@ cargo test --manifest-path loom/Cargo.toml --lib git::merge::regenerated_merge_t
 
 - `merge_stage` verifies the completed tip and the gate against `work_dir`: use `lock_dir()` for it and a separate directory for the scratch parent, never the repository.
 - `init_repo` leaves the checkout on `main`; `stage_branch` returns there. Check `main` out again after the `expected` branch.
-- The store keys full commit ids: pass `rev-parse` output, never branch names.
+- The store keys full commit ids, and the conflict tree in the key is the one merge-tree writes for those ids: pass `rev-parse` output to `record` and to `merge_tree`, never branch names.
 - `mistakes/merge-in-operator-checkout.md`: the regeneration never touches the repository's checkout; assert `git status --porcelain` is empty after `regenerate_conflict` in `regenerate_then_merge_lands_the_command_output`.
 - If w2's pinned names moved, use the merged ones and report them; do not edit `regenerate.rs`.
 

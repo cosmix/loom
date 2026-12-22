@@ -6,7 +6,7 @@ Stage `contract-liveness`, worker `l4-quiet-phases`, lane codex sol (gpt-6.2-sol
 
 ## Files you own
 
-- `loom/src/host_verify/submit_quiet.rs` (plan 1's file; module `crate::host_verify::submit::quiet`) and its test file (plan 1 names it `submit_quiet_tests.rs`; find it with `fd submit_quiet_tests loom/src`)
+- `loom/src/host_verify/submit_quiet.rs` (plan 1's file; module `crate::host_verify::submit::quiet`), its child `loom/src/host_verify/submit_quiet_writers.rs` (`TreeWriters`, `writing`, `tree_writers`, `quiet_key` live there at d1f0d20c6 and are re-exported by `submit_quiet.rs`) and `loom/src/host_verify/submit_quiet_tests.rs`
 - `loom/src/commands/verify_timing.rs` and `loom/src/commands/verify_timing_tests.rs` (`worker_refusal`)
 - `loom/src/models/stage/phases.rs` and `loom/src/models/stage/phases_tests.rs`
 - `loom/src/fs/stage_store/persistence.rs` (the one caller of `phase_for`) and `loom/src/fs/stage_store/persistence_phase_tests.rs` (new; declare it in `persistence.rs` with `#[cfg(test)] #[path = "persistence_phase_tests.rs"] mod phase_tests;`)
@@ -20,15 +20,15 @@ Stage `contract-liveness`, worker `l4-quiet-phases`, lane codex sol (gpt-6.2-sol
 - `loom/src/status/data/contract_testing.rs`, `loom/src/commands/status/render/graph.rs`, `loom/src/commands/status/ui/tui/ledger/cells_activity.rs` (callers of `is_contract_phase`; they need no edit)
 - `loom/src/commands/status/web/feed_split.rs` (key lists, see Traps), `loom/src/fs/session_files/exact.rs` (`load_session_exact`)
 - `loom/src/orchestrator/core/companion.rs` (stage `contract-beside`; read for the liveness rule it uses and keep yours the same, but import nothing from it: the quiet predicate also runs in `loom check`, outside the daemon's memory)
-- plan 1's settled-decisions file and the stage `gate-autorun` YAML of `doc/plans/execution-rebuild/PLAN-tail-and-shape.md` (the `crate::host_verify::submit::quiet` entry of the stage's context block)
+- plan 1's settled-decisions file and the stage `gate-autorun` YAML of `doc/plans/execution-rebuild/DONE-PLAN-tail-and-shape.md` (the `crate::host_verify::submit::quiet` entry of the stage's context block)
 
 ## Code map
 
-Plan 1 names (none exists at 62beb743c; every one is a condition, cited as "plan 1, stage gate-autorun"):
+Plan 1 names (merged; read at d1f0d20c6):
 
 | Name | Plan 1 shape |
 |---|---|
-| `tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) -> TreeWriters` | in `host_verify/submit_quiet.rs` |
+| `tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) -> TreeWriters` | in `host_verify/submit_quiet_writers.rs` |
 | `TreeWriters { out: Vec<(String, String)>, native: Option<String>, started: bool, quiet_key: String }`, all `pub(crate)`, and `fn writing(&self) -> bool` | `writing()` is `!out.is_empty() || native.is_some()`; `out` = subagents out of the session (agent type, agent id); `native` = the native-unit blocker text |
 | `settled_quiet`, `decide_autorun`, `AutorunView { writing, settled, ... }` | the quiet period counts only observations with `writing` false |
 | `worker_refusal(work_dir, stage_id, session_id) -> Option<String>` in `commands/verify_timing.rs` | plan 1 stage `gate-autorun`, worker f2: returns `None` unless `tree_writers(..).writing()`; prints the first line "loom check refused: a worker of this session has not returned.", one line `"\n  <type> <id>"` per `out` entry, the native blocker as `"\n  <text>"`, then the closing sentences |
@@ -51,7 +51,7 @@ Read this map again at the stage base before your first edit. Anchor by symbol o
 ## Pinned signatures
 
 ```rust
-// host_verify/submit_quiet.rs: one new field; the others are plan 1's
+// host_verify/submit_quiet_writers.rs: one new field; the others are plan 1's
 pub(crate) struct TreeWriters {
     pub(crate) out: Vec<(String, String)>,
     pub(crate) native: Option<String>,
@@ -77,8 +77,8 @@ pub contract_writer: bool, // a live session writes the stage's contracts beside
 
 ## Steps
 
-1. K6, `submit_quiet.rs`: add `contract_writer: Option<String>` to `TreeWriters` (derive lines unchanged). In `tree_writers`, read the stage with `crate::fs::stage_store::load_stage(stage_id, work_dir)` (an unreadable stage gives `None`), take `stage.unit_record.contract_session`, load it with `crate::fs::session_files::load_session_exact(work_dir, id)`, and set `contract_writer = Some(id)` only when the record exists, is `SessionType::Contract`, its status is `Spawning` or `Running`, and, when it has a pid, `crate::process::is_process_alive(pid)` holds. A record that cannot be read, a terminal status or a dead pid is not live. Extract the liveness test into one private function `live_contract_writer(work_dir, stage_id) -> Option<String>` (about 20 lines) in the same file, or in a new sibling module `host_verify/submit_writer.rs` declared next to `submit_quiet` when the file would pass 400 lines. `writing()` gains `|| self.contract_writer.is_some()`. Update the field doc comment of the struct: each source of writers is its own field.
-2. `quiet_key` stays as plan 1 builds it. Read `settled_quiet` and confirm that an observation with `writing()` true restarts the quiet period; the writer's end then starts a full period. If it does not, add the line `"contract\t<writer session id>\n"` to the key text while the writer is live and report it.
+1. K6, `submit_quiet_writers.rs` (where `TreeWriters` and `tree_writers` are): add `contract_writer: Option<String>` to `TreeWriters` (derive lines unchanged). In `tree_writers`, read the stage with `crate::fs::stage_store::load_stage(stage_id, work_dir)` (an unreadable stage gives `None`), take `stage.unit_record.contract_session`, load it with `crate::fs::session_files::load_session_exact(work_dir, id)`, and set `contract_writer = Some(id)` only when the record exists, is `SessionType::Contract`, its status is `Spawning` or `Running`, and, when it has a pid, `crate::process::is_process_alive(pid)` holds. A record that cannot be read, a terminal status or a dead pid is not live. Extract the liveness test into one private function `live_contract_writer(work_dir, stage_id) -> Option<String>` (about 20 lines) in the same file (124 lines at d1f0d20c6). `writing()` gains `|| self.contract_writer.is_some()`. Update the field doc comment of the struct: each source of writers is its own field.
+2. The quiet period starts again when the writer ends. At d1f0d20c6 `settled_quiet` (`submit_quiet.rs`) returns false while `writing()` and leaves the stored `QuietSeen` as it is, so a record from before the writer, with the same key and an elapsed period, would settle the tree at the first look after the freeze. Two edits. `quiet_key` (`submit_quiet_writers.rs`) adds the line `"contract\t<writer session id>\n"` to the key text while the writer is live. `settled_quiet`, when `writers.contract_writer.is_some()` and the stored key differs from the live key, stores a `QuietSeen` with the live key and the current time (one write per writer, not one per tick) and returns false. After the writer retires the key has no such line, differs from the stored one, and the existing branch for a changed key starts a fresh period. The tick asks `settled_quiet` only once a freeze record exists (`autorun_kind`), so in practice this covers the ticks between the freeze and the writer's retirement. Subagents and native units keep today's behaviour: their start already changes the key.
 3. K6, `verify_timing.rs` `worker_refusal`: the first condition becomes `writing()` (it already is, through the new term). Print the writer after the `out` entries and before the native blocker as `"\n  contract writer {id}: the session that writes this stage's contract tests is still working"`. When `contract_writer` is set add one closing sentence ahead of the existing ones: "The contract writer ends when the contracts are frozen; a check before then runs against a tree it can still change." Keep every existing sentence and the `--force` sentence. `refusal` and its `applies`, `force` and `joins_pending` rules are untouched.
 4. K7, `phases.rs`: add the fifth parameter. In the `Executing` arm, `Some(SessionType::Stage | SessionType::Knowledge)` with `contract_writer` true gives `Some(Phase::Contract)`; every other arm is unchanged (a Contract session still gives `Phase::Contract`). Update the doc comment: the stage session runs beside the writer, so the contract phase lasts while the writer is live and the executing phase opens when it retires. `phase_for` stays pure: it reads no freeze record.
 5. K7, `persistence.rs`: `update_stage_file_locked` records `previous_writer = stage.unit_record.contract_session.clone()` beside `previous_session`; `moved` gains `|| stage.unit_record.contract_session != previous_writer`; `record_phase_change` takes the stage, reads `stage.unit_record.contract_session.is_some()` itself and passes it as the fifth argument. The status-change journal below it (`record_status_change`) is unchanged. Keep both functions under 50 lines.
@@ -93,7 +93,7 @@ pub contract_writer: bool, // a live session writes the stage's contracts beside
 
 - `a_live_contract_writer_is_writing`: the stage names a Contract session in `contract_session` whose record is `Running` with the test process's own pid; no subagent started. Assert `tree_writers(..).contract_writer == Some(id)` and `writing()`. Rejects a predicate that reads only subagent ledgers and native units.
 - `a_retired_or_dead_contract_writer_is_not_writing`: three cases, each `writing()` false: `contract_session` unset; the record `Completed`; the record `Running` with a pid that is not alive. Rejects a predicate that trusts `contract_session` alone.
-- `a_writer_out_blocks_settling`: with the quiet period elapsed under one key and no subagents, `settled_quiet` is false while the writer is live and true once it is retired (use plan 1's clock parameter as its tests do). Rejects `writing()` not feeding `settled`.
+- `a_writer_out_blocks_settling`: with the quiet period elapsed under one key and no subagents, `settled_quiet` is false while the writer is live, false at the first look after it is retired, and true `QUIET_PERIOD_SECS` after that look (use plan 1's clock parameter as its tests do). Rejects `writing()` not feeding `settled`, and a period counted from before the writer.
 
 `verify_timing_tests.rs`:
 
@@ -112,10 +112,10 @@ The status surfaces read a stage, not a project, so no non-Rust fixture applies 
 ## Checks to run
 
 ```bash
-cd loom && rustfmt --edition 2021 --check src/commands/verify_timing_tests.rs src/models/stage/phases_tests.rs src/fs/stage_store/persistence_phase_tests.rs src/status/attention_model_tests.rs src/host_verify/submit_quiet.rs src/commands/verify_timing.rs src/models/stage/phases.rs src/fs/stage_store/persistence.rs src/status/attention_model.rs src/status/data/collector.rs src/status/data/mod.rs
+cd loom && rustfmt --edition 2021 --check src/commands/verify_timing_tests.rs src/models/stage/phases_tests.rs src/fs/stage_store/persistence_phase_tests.rs src/status/attention_model_tests.rs src/host_verify/submit_quiet.rs src/host_verify/submit_quiet_writers.rs src/commands/verify_timing.rs src/models/stage/phases.rs src/fs/stage_store/persistence.rs src/status/attention_model.rs src/status/data/collector.rs src/status/data/mod.rs
 cd loom && cargo check --tests
-cd loom && cargo test -p loom submit_quiet
-cd loom && cargo test -p loom verify_timing
+cd loom && cargo test -p loom host_verify::submit::quiet
+cd loom && cargo test -p loom commands::verify::timing
 cd loom && cargo test -p loom phases
 cd loom && cargo test -p loom attention_model
 cd loom && cargo test -p loom stage_store
@@ -126,14 +126,14 @@ Add `cd loom && cargo test -p loom feed_split` when step 8 or 9 touched the web 
 
 ## Traps
 
-- Plan 1 names are conditions (common.md rule 1). The tick `autorun_stage` already declines a standard stage in its contract phase; do not edit `gate_autorun.rs` and do not duplicate its rule in `tree_writers`.
+- Plan 1 names are merged; read them again at the stage base (common.md rule 1). The tick `autorun_stage` already declines a standard stage in its contract phase; do not edit `gate_autorun.rs` and do not duplicate its rule in `tree_writers`.
 - `tree_writers` runs in the daemon tick and in the `loom check` process of a stage session. Do not import `orchestrator::core::companion` or read the daemon's memory; read the session record from disk (source: common.md K6, "the daemon's quiet test and the worker-out refusal of loom check both count it").
 - `load_session_exact` takes the session-file lock; `persistence.rs` callers hold the sessions-directory lock in places (`load_session_exact_unlocked` doc in `fs/session_files/exact.rs`). `tree_writers` is not called from inside `update_stage`, so the locked read is right there; `record_phase_change` reads no session record for the writer and needs none.
-- `StageSummary` crosses the daemon wire and the web feed. The field serialises only when true, so frames of stages without a writer are unchanged. If `commands/status/web/feed_split.rs` has a key classification test that now fails, add `contract_writer` to the list the test names; if `web/src/api/schema.ts` rejects an unknown key, report it and do not edit web files (outside this stage's ownership).
+- `StageSummary` crosses the daemon wire and the web feed. The field serialises only when true, so frames of stages without a writer are unchanged. The web side is in place since stage `compiled-skeleton`: `stageSummarySchema` (strict, so an unknown key would make the dashboard drop every frame) accepts the optional boolean `contract_writer`, and `isContractPhase` reads it. Send the key under exactly that name; no web file is yours. If `commands/status/web/feed_split.rs` has a key classification test that now fails, add `contract_writer` to the list the test names.
 - `phase_for` cannot see "nothing frozen" without a disk read, and it runs under the stage-directory lock. The contract phase therefore lasts exactly while `contract_session` is set, which stage `contract-beside` clears in the locked update that retires the writer; a dead writer awaiting replacement keeps its id until then. Report this to the main agent as an assumption.
 - A merge session with `contract_writer` true is unreachable; the test pins `Waiting` so an arm order change is caught.
 - A new file named `*_tests.rs` is test code for the size limits; `persistence.rs` stays under 400 lines (it holds one `#[path]` declaration).
 
 ## Report back
 
-Files changed, plan 1 names that differed, the `StageSummary` literal files you edited, the `settled_quiet` finding of step 2, the assumption about the contract phase and the dead writer, any web schema gap. Sentences made false for the doctrine stage: none expected; if a skill text says a status line shows the contract phase only for a Contract session, name the file.
+Files changed, plan 1 names that differed, the `StageSummary` literal files you edited, that the two edits of step 2 fit the code at the base, the assumption about the contract phase and the dead writer. Sentences made false for the doctrine stage: none expected; if a skill text says a status line shows the contract phase only for a Contract session, name the file.

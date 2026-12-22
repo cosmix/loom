@@ -16,7 +16,7 @@ What the three standard stages are for:
 
 Write the six files below under `loom/tests/fixtures/old-form-plan/`, each at the relative path its heading gives, with the content of its fence, byte for byte, ending in one newline. Change no row of a table and no sentence about order: the expected conversion is read from them. The fixture holds no personal data and no absolute path.
 
-The plan text was verified on 2026-12-20 with loom 2.0.4-dev.11, outside a repository: 0 errors, 0 warnings under `--strict`. At the stage base it must draw the three errors of decision V6 and nothing else. If the worktree's build reports any other error or a structural warning on it (a key an earlier plan of the program made mandatory, a rule on bookend stages), fix that in the plan text outside the two tables and the order sentence, and say in your report what you changed.
+The plan text was verified on 2026-12-22 with the installed loom at d1f0d20c6, outside a repository: 0 errors, 0 warnings under `--strict`. At the stage base it must draw the three errors of decision V6 and nothing else. If the worktree's build reports any other error or a structural warning on it (a key an earlier plan of the program made mandatory, a rule on bookend stages), fix that in the plan text outside the two tables and the order sentence, and say in your report what you changed.
 
 ## File `<fixture>/plans/PLAN-orders.md`
 

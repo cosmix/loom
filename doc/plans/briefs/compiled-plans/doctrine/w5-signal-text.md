@@ -1,6 +1,6 @@
 Read `doc/plans/briefs/compiled-plans/common.md` in full before this brief.
 
-Stage `doctrine`, worker `w5-signal-text`, lane agy neon (gemini-4-neon), effort high; common.md rule 13 binds you. Builds decision D2 (the contract writer works beside the implementers) in the contract and stage signal text, D4's one merge-signal sentence, and the two skill sentences of D5 and D2.
+Stage `doctrine`, worker `w5-signal-text`, lane agy neon (gemini-4-neon), effort high; common.md rule 13 binds you. Builds decision D2 (the contract writer works beside the implementers) in the contract and stage signal text, with the one new branch the stage signal needs for a stage that is not frozen yet, D4's one merge-signal sentence, and the two skill sentences of D5 and D2.
 
 ## Files you own
 
@@ -34,13 +34,13 @@ Keep the Rust string style of each file: lines end in `\` inside a literal, at m
 Sentinel: `A compile \` / `or collection failure counts as failing.` (the sentence spans two source lines). Replace the whole rule 3 (from `3. Every contract test must fail now` through `counts as failing.\n\`) with:
 
 ```rust
-     3. Every contract test must fail now, at the stage's base, while the implementers work \
+     3. Each contract test must fail now, at the stage's base, while the implementers work \
      beside you. In a stage that depends on a standard stage, a test builds against what \
      those stages merged and fails there: a build failure is refused. A stage with no \
      standard dependency counts a build failure as failing.\n\
 ```
 
-The literal "must fail now" stays (pinned by `contract_tests.rs`).
+The literal "must fail now" stays (pinned by `contract_tests.rs`). "Every contract test must fail now" does not: an acceptance criterion of this stage searches for it and expects no hit.
 
 ### Row 2. contract/rules.rs, rule 4
 
@@ -49,10 +49,25 @@ Sentinel: `implementation session after you.`. Replace the whole rule 4 (from `4
 ```rust
      4. Do not commit and do not run `loom stage complete`: the stage belongs to the stage \
      session working beside you. Its implementers are already working and never edit \
-     contract or harness files.\n\
+     contract or harness files. A question you put to the operator leaves the stage \
+     running. When a freeze is cancelled because the stage session was replaced, run the \
+     freeze again.\n\
 ```
 
 (In the file the backticks around `loom stage complete` are literal backticks.)
+
+### Row 2b. contract/rules.rs, rule 8
+
+Sentinel (read at d1f0d20c6, in `freeze_rule`): `The freeze checks that you changed only contract files,` / `harness files and the scaffold edits, then asks the daemon to run every contract on` / `the host and freeze them.` (three source lines). The freeze no longer reads any other change of the shared worktree. Replace the sentence with:
+
+```rust
+         your note and decides. The freeze reads your contract files, harness files and \
+         scaffold edits, ignores every other change in the worktree, and has the daemon run \
+         each contract in a checkout of the stage's base and freeze it. A file you change \
+         while it runs voids it.\n"
+```
+
+(the first words, `your note and decides.`, end the sentence before and stay as they are; `freeze_rule` is a `format!`, so write no braces.)
 
 ### Row 3. contract.rs, stage context
 
@@ -85,6 +100,48 @@ Literal, sentinel `A contract session wrote`: replace the two source lines of th
          workers.\n\n",
 ```
 
+Code, the unfrozen branch. A stage session now starts before the freeze, and `append_frozen_contracts` renders nothing without a freeze record, so the session would be told nothing about its contracts. Replace the `let Ok(Some(record)) = load_freeze(..) else { return; };` of `append_frozen_contracts` with a `match`: `Ok(Some(record)) => record`, `Ok(None) => { append_unfrozen_contracts(content, stage); return; }`, `Err(_) => return`, and add:
+
+```rust
+/// What a stage session started before the freeze is told: the tests its
+/// contract writer is writing beside it, and what holds until they freeze.
+fn append_unfrozen_contracts(content: &mut String, stage: &Stage) {
+    content.push_str(
+        "\n## Contracts\n\nA contract writer, a second loom session, works beside you in this \
+         worktree and writes these tests. They are not frozen yet.\n\n\
+         | Contract | File | Scenario |\n| --- | --- | --- |\n",
+    );
+    for contract in &stage.contracts {
+        content.push_str(&format!(
+            "| `{}` | `{}` | {} |\n",
+            table_cell(&contract.id),
+            table_cell(&contract.file),
+            table_cell(&contract.scenario),
+        ));
+    }
+    let id = &stage.id;
+    content.push_str(&format!(
+        "\n- Start your units now; do not wait for the writer.\n\
+         - Never write a contract file or a path under the stage's harness globs: a commit \
+         that touches one is refused.\n\
+         - Until the freeze `loom check {id}` names the contract writer and starts nothing, \
+         and `loom stage complete {id}` is refused. Do not pass `--force`: keep working, then \
+         repeat the command.\n\
+         - `loom stage contracts show {id}` prints the freeze record once it exists; from then \
+         on the rules below hold.\n",
+    ));
+    append_frozen_contract_commands(content, id);
+}
+```
+
+`contract.scenario` is a `String` of `ContractSpec`; `table_cell` strips what would break the table. The heading `Contracts` is in the `EXPECTED_SECTIONS` list of `parse.rs` already. `v2_section.rs` stays far under 400 lines (106 at d1f0d20c6 plus the units call).
+
+Restore bullet, sentinel `copies the frozen content back into the` in `append_frozen_contract_commands`: after `(\`--contract <id>\` for one contract).` add to the same bullet:
+
+```text
+When it says that this session may not write the file, stage the file and run `loom stage commit`: loom refuses that commit and puts the frozen copy back; then stage it again.
+```
+
 ### Row 5. merge.rs
 
 Sentinel: `You are resolving a **merge conflict** between`. After that source line (which ends `.\n\n\`) insert this source line, and change the blank-line pair so exactly one blank line separates the paragraphs:
@@ -105,8 +162,10 @@ Sentinel `a build failure stays a failure`: no edit. The sentence is about compl
 Sentinel `from every implementation`. Replace `primary home; catches orphans from every implementation stage.` with:
 
 ```text
-primary home for a plan with two or more standard stages; catches orphans from every implementation stage. A plan with exactly one standard stage has no integration-verify: put the check in that stage's acceptance.
+primary home for a plan with two or more standard stages; catches orphans from all its implementation stages. A plan with exactly one standard stage has no integration-verify: put the check in that stage's acceptance.
 ```
+
+The words `from every implementation` must not come back: an acceptance criterion searches for them.
 
 ### Row 8. skills/loom-swift/SKILL.md
 
@@ -118,7 +177,7 @@ Run `rg -n -i -e 'implementation session' -e 'before the implementation' -e 'imp
 
 ## Tests
 
-None written by you. Byte ceilings (`tests_size.rs`): none of these constants counts toward `STABLE_PREFIX_MAX_BYTES` or `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`. The contract signal is not a standard-stage signal, and `v2_section.rs` and `merge.rs` text is dynamic text, which the floor test excludes (`tests_size.rs` comment above the floor constant). The replacements need no length cap; none is longer than needed.
+None written by you; w6-pins writes the test of the unfrozen branch. Byte ceilings (`tests_size.rs`): none of these constants counts toward `STABLE_PREFIX_MAX_BYTES` or `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`. The contract signal is not a standard-stage signal, and `v2_section.rs` and `merge.rs` text is dynamic text, which the floor test excludes (`tests_size.rs` comment above the floor constant). The replacements need no length cap; none is longer than needed.
 
 Tests that pin these constants, searched with `rg -F` over `loom/src` and `loom/tests` at 3d7d3271f:
 
@@ -136,9 +195,9 @@ No test beside these constants must change, and no test that reads several surfa
 ```bash
 cargo check --manifest-path loom/Cargo.toml --lib
 rustfmt --edition 2021 --check loom/src/orchestrator/signals/contract/rules.rs loom/src/orchestrator/signals/contract.rs loom/src/orchestrator/signals/v2_section.rs loom/src/orchestrator/signals/merge.rs
-cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::contract_tests
-cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::v2_section_tests
-cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_merge
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::contract::tests
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::v2_section::tests
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests::tests_merge
 rg -F -e 'A contract session wrote' -e 'implementation session after' -e 'compile or collection' -e 'before any implementation' loom/src/orchestrator/signals/contract loom/src/orchestrator/signals/contract.rs loom/src/orchestrator/signals/v2_section.rs
 ```
 

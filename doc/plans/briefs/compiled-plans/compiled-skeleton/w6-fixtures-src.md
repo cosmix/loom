@@ -20,8 +20,9 @@ A later stage of this plan, `units-verify`, makes it an error for a standard sta
 - `loom/src/plan/schema/tests/v2_tests.rs`
 - `loom/src/plan/schema/validation/v2_lints/contracts_tests.rs`
 - `loom/src/plan/schema/validation/v2_lints/oversized_stage_tests.rs`
+- `loom/src/plan/tests/amendment_reachable.rs` (`REACHABLE_PLAN`, stage `stage-a`: `apply_amendment` runs `schema::validate` on it)
 
-The list was read at 62beb743c with this search, which you run again at the stage base: `rg -l 'version: 2' loom/src loom/tests --glob '*.rs' --glob '*.md'`, keeping the files that hold a plan text with `loom:` followed by `version: 2`, or a builder of `LoomConfig` or `LoomMetadata` with `version: 2`, together with a standard stage (`stage_type: standard`, `StageType::Standard`, or a stage with `contracts`). A file the search names at the stage base that is in neither fixture worker's list (this one takes the files under `loom/src`, w7-fixtures-tests those under `loom/tests`) is reported to the main agent with its path, and you edit it only when the main agent says so.
+The list was read at 62beb743c with this search (at d1f0d20c6 it also names `orchestrator/signals/tail_shape_doctrine_contract_tests.rs`, `orchestrator/signals/verification_core_doctrine_contract_tests.rs` and `verify/review/coverage_contract_tests.rs` under `loom/src`, which build stage records and no plan), which you run again at the stage base: `rg -l -e 'version: 2' -e 'version: \{' loom/src loom/tests --glob '*.rs' --glob '*.md'` (the second pattern finds a builder that formats the version in), keeping the files that hold a plan text with `loom:` followed by `version: 2`, or a builder of `LoomConfig` or `LoomMetadata` with `version: 2`, together with a standard stage (`stage_type: standard`, `StageType::Standard`, or a stage with `contracts`). A file the search names at the stage base that is in neither fixture worker's list (this one takes the files under `loom/src`, w7-fixtures-tests those under `loom/tests`) is reported to the main agent with its path, and you edit it only when the main agent says so.
 
 Read only: `loom/src/plan/schema/tests/mod.rs` (w1-types owns it; it holds `create_valid_metadata_v2`, which w1-types gives a unit, and the helper `fixture_unit(stage_id: &str) -> UnitSpec` that w1-types adds for builders), `loom/src/models/stage/units.rs`.
 
@@ -65,7 +66,8 @@ cargo check --manifest-path loom/Cargo.toml --tests
 cargo test --manifest-path loom/Cargo.toml --lib plan::schema::tests
 cargo test --manifest-path loom/Cargo.toml --lib plan::schema::validation::v2_lints
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::adjudication::apply
-cargo test --manifest-path loom/Cargo.toml --lib commands::stage::complete_verification_v2
+cargo test --manifest-path loom/Cargo.toml --lib commands::stage::complete::complete_verification_v2
+cargo test --manifest-path loom/Cargo.toml --lib plan::tests::amendment_reachable
 ```
 
 ## Traps

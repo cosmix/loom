@@ -20,11 +20,11 @@ Read only: `skills/loom-plan-writer/SKILL.md` (w1-skill owns it; keep its wordin
 - Find each sentinel with `rg -F '<sentinel>' <file>` before the edit, edit by the sentinel, run the `rg -F` again: the old phrase is gone.
 - Every example names three ecosystems at least. Regenerated paths: a web bundle (`web/dist/**` by `bun run build` in `web`), a generated API client (`clients/python/**` by an openapi generator command, or a Go package by `go generate ./...`), a lockfile (`Cargo.lock` by `cargo generate-lockfile`, `uv.lock` by `uv lock`, `bun.lock` by `bun install`). Unit checks: `pytest tests/store/test_load.py`, `go test ./store/...`, `bun test store/load.test.ts`, `cargo test --lib store::load`.
 - Laconic prose, no invented compounds, every code fence names a language.
-- Pinned needles that stay (w6-pins asserts them): in v2-contracts.md "lets the daemon complete the stage without a session", the heading "5. What completion enforces in v2", "assertion statement", "loosens", "loom hook reviewer-brief"; in bookend-stages.md the review dimensions list and no "test coverage"; plan-template.md never names the retired agent.
+- Pinned needles that stay (w6-pins asserts them): in v2-contracts.md the heading "5. What completion enforces in v2", "assertion statement", "loosens", "loom hook reviewer-brief"; in bookend-stages.md the review dimensions list and no "test coverage"; plan-template.md never names the retired agent.
 
 ## v2-contracts.md (read at 3d7d3271f)
 
-Plan 1's doctrine stage does not touch these sentences (it edits the gate rule of verification-rules.md and the plan-writer skill). Each row: the sentinel for `rg -F` and what replaces the sentence that holds it.
+At d1f0d20c6 plans 1 and 2 have edited this file: read each sentence before replacing it and keep what they added. Each row: the sentinel for `rg -F` and what replaces the sentence that holds it.
 
 | # | Sentinel | Replaces |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Plan 1's doctrine stage does not touch these sentences (it edits the gate rule o
 | V5 | `a contract fails, does not build` | a clause of the "Contract check" row |
 | V6 | `Integration-verify lists the full test command` | the whole bullet |
 | V7 | `Each one costs contract-session work` | one clause |
-| V8 | `The full suite runs once, in integration-verify.` | the Section 6 bullet |
+| V8 | `The full suite runs in integration-verify.` | the Section 6 bullet |
 | V9 | `the contract session runs in its own context` | one clause |
 | V10 | `no stage owns a ledger on behalf of the others` | a clause of the ratchet paragraph |
 | V11 | `### `ratchet_files`` | new sibling section after the ratchet_files section |
@@ -55,7 +55,7 @@ The stage session never writes a contract file or a path under a harness glob: t
 V3: replace step 1 with:
 
 ```text
-1. The contract writer, a companion session that starts with the stage session in the stage worktree, writes the contract tests and harness files and implements nothing. The stage session starts at the same time and does not wait for the freeze. Every contract must be red at the stage's base, proved in a checkout of the base: it builds against the merged skeleton and fails. A contract that does not build counts as red only in a stage with no standard stage among its dependencies; in a stage that depends on a standard stage a build failure is refused, because the base builds and the contract is written against its real symbols. When a contract does not build at the base, the writer reads the dependency's merged code (the paths its units own and the symbols they create, listed in the stage signal), corrects the contract to those names and freezes again; it never makes a build pass by writing production code. For a plan author this is a rule on the skeleton: every symbol a contract of a stage behind a skeleton names exists in the skeleton, whole or as a stub; a symbol that only the stage itself adds cannot be named by its contracts.
+1. The contract writer, a companion session that starts with the stage session in the stage worktree, writes the contract tests and harness files and implements nothing. The stage session starts at the same time and does not wait for the freeze. Every contract must be red at the stage's base, proved in a checkout of the base: it builds against the merged skeleton and fails. A contract that does not build counts as red only in a stage with no standard stage among its dependencies; in a stage that depends on a standard stage a build failure is refused, because the base builds and the contract is written against its real symbols. When a contract does not build at the base, the writer reads the dependency's merged code (the paths its units own and the symbols they create, listed in the stage signal), corrects the contract to those names and freezes again; it never makes a build pass by writing production code. For a plan author this is a rule on the skeleton: every symbol a contract of a stage behind a skeleton names exists in the skeleton, whole or as a stub; a symbol that only the stage itself adds cannot be named by its contracts, and a freeze-refusal dispute does not help there: it can only amend or drop the contract, its harness or a criterion.
 ```
 
 V4: replace the sentence "Loom stores a hash and a copy of every frozen file, ends the contract session, and starts the implementation session, whose signal lists the frozen contracts. That session never edits a frozen file." with:
@@ -112,7 +112,7 @@ loom:
       working_dir: "."
 ```
 
-A plan-level list of paths a command writes and a merge may regenerate: a web bundle, a generated API client (`go generate ./...` for a Go package), a lockfile (`Cargo.lock`, `uv.lock` by `uv lock`, `bun.lock` by `bun install`, `go.sum` by `go mod tidy`). Each entry holds `paths` (globs from the repository root), an idempotent `command` that writes only inside `paths`, and a `working_dir` from the repository root. No stage lists a regenerated path in `files:` or `owns:`, and a regenerated path forces no dependency edge between stages. When a merge conflicts only on regenerated paths, the daemon runs the declared commands in a scratch checkout of the merged tree and lands the result; any failure leaves the conflict to the resolver session. A stage whose acceptance reads the output builds it in its own worktree first, inside the criterion.
+A plan-level list of paths a command writes and a merge may regenerate: a web bundle, a generated API client (`go generate ./...` for a Go package), a lockfile (`Cargo.lock`, `uv.lock` by `uv lock`, `bun.lock` by `bun install`, `go.sum` by `go mod tidy`). Each entry holds `paths` (globs from the repository root), an idempotent `command` that writes only inside `paths`, and a `working_dir` from the repository root. No unit lists a regenerated path in `owns:`; a stage that builds and commits the output lists it in `files:`, and the path still forces no dependency edge between stages. When a merge conflicts only on regenerated paths, the daemon runs the declared commands in a scratch checkout of the merged tree and lands the result; any failure leaves the conflict to the resolver session. The command runs with no network and takes no check slot, so it can run beside a stage's checks: it needs no shared service or port. A stage whose acceptance reads the output builds it in its own worktree first, inside the criterion. The command sees the merged files only: it cannot read git history or objects (`git describe`, a version stamped from a tag), and such a command leaves the conflict to the resolver. A merge with no textual conflict on a declared path runs no command, so an output can merge cleanly and be stale: the plan's integration-verify (in a one-stage plan, its one standard stage) runs each declared command, commits what it changes and lists the check in its acceptance, for example `(cd web && bun run build) && test -z "$(git status --porcelain -- web/dist)"`, `go generate ./... && test -z "$(git status --porcelain -- clients/go)"`, `uv lock --check`. `git status --porcelain` shows a new file as well, which `git diff` does not.
 `````
 
 ## bookend-stages.md (read at 3d7d3271f)
@@ -144,27 +144,27 @@ Plan 1's doctrine stage edits, first, the "Per-stage gate coverage" paragraph (i
 
 | # | Sentinel | Replaces |
 | --- | --- | --- |
-| G1 | `build/bundle budget`; fallback `Per-stage gate coverage` | the parenthesis, plus a new paragraph after the paragraph |
+| G1 | `Per-stage gate coverage` (`build/bundle budget` is gone at d1f0d20c6) | the parenthesis, plus a new paragraph after the paragraph |
 | G2 | `**A criterion is worth the plausible wrong implementations it rejects.**` | a new paragraph before it |
 | G3 | `6. **The full suite runs once, in integration-verify.**` | the rule lead |
-| G4 | `Reserve the unfiltered run for the integration-verify stage` (prefix only; plan 1 appends after it) | the prefix |
+| G4 | `Reserve the unfiltered run and the repository's unscoped lint, typecheck and build for the integration-verify stage` (prefix only) | the prefix |
 | G5 | `appears outside integration-verify` | the warning clause |
 
 G1: when `build/bundle budget` is present, change "(lint, typecheck, the tests covering its files, build/bundle budget)" to "(lint, typecheck, the tests covering its files)". In every case insert directly after the "Per-stage gate coverage" paragraph:
 
 ```text
-**A regenerated path is built by its declared command, never by every stage.** A bundle, a generated client or a lockfile that a command writes belongs under the plan's `regenerated` key (`v2-contracts.md`, the `regenerated` section), not under any stage's `files:` or `owns:`, and no stage's acceptance rebuilds and commits it for the sake of the gate. A stage whose acceptance reads the output (a test that imports `web/dist`, a check against `clients/python`) runs the declared command first, inside the criterion: `bun run build && bun test web/src/app.test.ts`, `go generate ./... && go test ./clients/go/...`, `uv lock --check && uv run pytest tests/api/`.
+**A regenerated path is built by its declared command, never by every stage.** A bundle, a generated client or a lockfile that a command writes belongs under the plan's `regenerated` key (`v2-contracts.md`, the `regenerated` section) and in no unit's `owns:`. A stage that never reads the output neither rebuilds nor commits it. A stage whose acceptance reads the output (a test that imports `web/dist`, a check against `clients/python`) runs the declared command first, inside the criterion, and lists the output in its `files:` when it commits it. The plan's last verifying stage rebuilds every declared output and checks that nothing changed: `bun run build && bun test web/src/app.test.ts`, `go generate ./... && go test ./clients/go/...`, `uv lock --check && uv run pytest tests/api/`.
 ```
 
 G2: insert before the sentinel paragraph:
 
 ```text
-**A unit's check is scoped to the unit.** Each `check` entry of a unit proves the files that unit owns and runs from the stage's `working_dir` through `loom test` (`loom test [--timeout-secs <n>] -- <command>`). Until the plan that builds `loom test` has merged, write the plain command; once it has merged, the check runs through it. A unit's check never holds the whole suite, a repository lint or a build: those belong to the stage's `acceptance`. Examples: `pytest tests/store/test_load.py`, `go test ./store/...`, `bun test store/load.test.ts`, `cargo test --lib store::load`.
+**A unit's check is scoped to the unit.** Each `check` entry of a unit proves the files that unit owns and runs from the stage's `working_dir` through `loom test` (`loom test [--timeout-secs <n>] -- <command>`). A unit's check never holds the whole suite, a repository lint or a build: those belong to the stage's `acceptance`. Examples: `pytest tests/store/test_load.py`, `go test ./store/...`, `bun test store/load.test.ts`, `cargo test --lib store::load`.
 ```
 
 G3: replace "6. **The full suite runs once, in integration-verify.**" with "6. **The full suite runs once: in integration-verify, or in the one standard stage of a one-stage plan.**".
 
-G4: replace the prefix with "Reserve the unfiltered run for the integration-verify stage (or, in a one-stage plan, for its one standard stage)"; plan 1's appended words stay after it.
+G4: replace the prefix with "Reserve the unfiltered run and the repository's unscoped lint, typecheck and build for the integration-verify stage (or, in a one-stage plan, for its one standard stage)"; the words after it stay.
 
 G5: replace "appears outside integration-verify" with "appears outside integration-verify and outside the one standard stage of a one-stage plan".
 
@@ -187,7 +187,7 @@ Plan 1's doctrine stage does not touch this file. Replace the whole content of `
 `````markdown
 # Canonical Plan Template
 
-Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the necessity test in ../SKILL.md requires them. A plan with two or more implementation stages adds the integration-verify stage after them (`bookend-stages.md`). This is the canonical bookend template.
+Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the change is too large for one session; the shape rule in ../SKILL.md Section 5 says how to split it. A plan with two or more implementation stages adds the integration-verify stage after them (`bookend-stages.md`). This is the canonical bookend template.
 
 ````markdown
 # Plan: [Title]
@@ -275,6 +275,7 @@ loom:
         MEMORY: record mistakes/decisions/surprises via loom memory immediately;
         NEVER loom knowledge (implementation stage); NEVER auto-memory.
       dependencies: ["knowledge-bootstrap"]
+      # dependency_why: { <dependency id>: "<one sentence>" }  only for a dependency that itself depends on an implementation stage: what this stage needs from that stage's finished work
       units:
         - id: w1-core
           owns: ["src/feature_a/mod.rs"]
@@ -350,7 +351,7 @@ loom:
 <!-- END loom METADATA -->
 ````
 
-**Sequential stages when files overlap** — two stages editing the SAME file chain with `dependencies` so loom serializes the worktrees (example in `authoring-detail.md`). **Large fan-out (>~6 units)** — a hierarchical `units` block with `after` edges; example in `parallelization.md`.
+**When files overlap** — the shared lines go to the skeleton stage and the file to one owner; chain two stages with `dependencies` only when neither can own it (`authoring-detail.md`). **Large fan-out (>~6 units)** — a hierarchical `units` block with `after` edges; example in `parallelization.md`.
 `````
 
 Brief paths the template names: `doc/plans/briefs/<slug>/w1-core.md` and `doc/plans/briefs/<slug>/w2-tests.md`. The pin test (w6-pins) copies the block to `doc/plans/PLAN-feature-a.md` in a scratch repository and writes an empty-text file at each of these two paths before it runs `loom plan verify`. Name both paths in your report.
@@ -362,13 +363,13 @@ None in these files: w6-pins owns every pin. The wrong implementation the templa
 ## Checks to run
 
 - Each retired sentinel is gone from its file: `rg -F '<sentinel>' skills/loom-plan-writer/references/<file>` prints nothing, for every sentinel of the tables above.
-- Template through verify: in a scratch git repository under `$TMPDIR` (never inside the repository), copy the markdown block of `plan-template.md` to `doc/plans/PLAN-feature-a.md`, create the two empty brief files and commit; run `cargo run --quiet --manifest-path <worktree>/loom/Cargo.toml -- plan verify doc/plans/PLAN-feature-a.md` from that repository. It exits 0. If verify refuses something, fix the template, never the checker; if it demands a different briefs bundle name, rename `feature-a` in the template and report the new paths.
+- Template through verify: in a scratch git repository under `$TMPDIR` (never inside the repository), copy the markdown block of `plan-template.md` to `doc/plans/PLAN-feature-a.md`, create the two empty brief files and commit; run `cargo run --quiet --manifest-path <worktree>/loom/Cargo.toml -- plan verify --strict doc/plans/PLAN-feature-a.md` from that repository. It exits 0 and its `Plan shape` block prints `Depth: 1` (acceptance 9 of the program index: a one-stage plan passes `--strict` with depth 1). If verify refuses something, fix the template, never the checker; if it demands a different briefs bundle name, rename `feature-a` in the template and report the new paths.
 
 ## Traps
 
 - plan-template.md is pinned: the second non-empty line of the block starts with `Implements:` (`loom/tests/planning_guidance_contracts.rs`), and the file never names the retired agent (`tests_doctrine_gate.rs`).
 - A unit's `owns` sits inside the stage's `files:`; the contract file `tests/feature_a_contracts.rs` is in `files:` and in no unit's `owns`.
-- `loom test` does not exist at 3d7d3271f; doctrine states it as a condition (G2).
+- `loom test` exists at d1f0d20c6; state it as fact (G2).
 - Write no path of another plan's brief or settled-decisions file in these four files.
 
 ## Report back

@@ -21,7 +21,7 @@ Decision U3. `loom/src/plan/regenerated.rs` answers "is this path regenerated" f
 - loom/src/commands/init/plan_setup.rs
 - loom/src/commands/init/tests.rs
 
-## Code map (read at 62beb743c; read again at the stage base, anchor by symbol or sentinel phrase, report a name that moved)
+## Code map (read at d1f0d20c6; read again at the stage base, anchor by symbol or sentinel phrase, report a name that moved)
 
 | File | Symbol | Note |
 | --- | --- | --- |
@@ -72,6 +72,13 @@ struct Snapshot {
     entries: Vec<RegeneratedPath>,
 }
 
+/// `entry` of a stage's `files:` or a unit's `owns:`, both written relative to the stage's
+/// `working_dir`, as a path (or glob) from the repository root.
+pub fn from_root(working_dir: &str, entry: &str) -> String {
+    crate::context::rank_source::join_working_dir(Some(working_dir), entry)
+        .unwrap_or_else(|| normalize(entry))
+}
+
 /// Whether `path` (from the repository root) falls under a glob of any entry.
 pub fn is_regenerated(path: &str, entries: &[RegeneratedPath]) -> bool {
     let path = normalize(path);
@@ -108,6 +115,7 @@ pub fn matching<'a>(path: &str, entries: &'a [RegeneratedPath]) -> Vec<&'a Regen
 - `a_glob_matches_from_the_repository_root`: `web/dist/**` matches `web/dist/assets/app.js` and `web/dist/index.html`; it does not match `docs/web/dist/a.js` or `web/distance/a.js`. A Python entry `uv.lock` matches `uv.lock` and not `sub/uv.lock`. Rejects a substring or prefix match.
 - `star_does_not_cross_a_separator`: `web/*.js` matches `web/a.js` and not `web/a/b.js`. Rejects a glob read without `require_literal_separator`.
 - `globs_are_case_sensitive`: `web/dist/**` does not match `web/DIST/a.js`.
+- `an_entry_is_joined_to_its_working_dir`: `from_root("web", "dist/**")` is `web/dist/**`; `from_root(".", "src/store/*.py")` is `src/store/*.py`; `from_root("loom", "./src/a.rs")` is `loom/src/a.rs`; `from_root("web", "../uv.lock")` is `uv.lock`. Rejects a comparison that ignores `working_dir`.
 - `a_leading_dot_slash_is_dropped`: `./web/dist/a.js` matches `web/dist/**`.
 - `matching_returns_entries_in_plan_order`: two overlapping entries both come back, first entry first; a path matching neither gives an empty list; `is_regenerated` agrees with `matching` on both.
 - `no_entries_match_nothing`: an empty slice gives false and an empty list.

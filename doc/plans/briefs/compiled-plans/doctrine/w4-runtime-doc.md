@@ -1,13 +1,14 @@
 Read `doc/plans/briefs/compiled-plans/common.md` in full before this brief.
 
-Stage `doctrine`, worker `w4-runtime-doc`, lane codex sol (gpt-6.2-sol), effort high; common.md rule 13 binds you (why: byte ceilings with 24 and 35 bytes of room, and the literal "share a design decision" pinned on six surfaces). Builds D1 (units replace the worker table), D2 (the contract writer works beside the implementers), D3 (claims and waive), D4 (regenerated paths), D5 (one standard stage needs no integration-verify) in five files.
+Stage `doctrine`, worker `w4-runtime-doc`, lane codex sol (gpt-6.2-sol), effort high; common.md rule 13 binds you (why: byte ceilings with 4 bytes of room on the template and none on the skill, and the literal "share a design decision" pinned on six surfaces). Builds D1 (units replace the worker table), D2 (the contract writer works beside the implementers), D3 (claims and waive), D4 (regenerated paths), D5 (one standard stage needs no integration-verify) in the five files below.
 
 ## Files you own
 
-- `skills/loom-orchestration/SKILL.md` (26,515 bytes at 3d7d3271f and at 30ecfcef1; ceiling 26,550)
-- `CLAUDE.md.template` (21,276 bytes at 30ecfcef1, 21,269 at 3d7d3271f; ceiling 21,300)
+- `skills/loom-orchestration/SKILL.md` (28,966 bytes at d1f0d20c6; ceiling 28,966)
+- `CLAUDE.md.template` (21,746 bytes at d1f0d20c6; ceiling 21,750)
 - `agents/loom-lead-engineer.md`
 - `README.md`
+- `commands/pressure.md`, `codex/skills/pressure/SKILL.md`, `loom/src/pressure/agy_review.md` (one sentence, the same in all three)
 
 Files you read only: `loom-hooks/_subagent-preamble.txt` (no edit; row P1 says why), `doc/plans/briefs/compiled-plans/common.md` (sections "The unit schema", "Stage `plan-claims`", "Stage `regenerated-merge`", "Stage `single-stage`", "Stage `contract-beside`"). You never edit tests, Rust, skills/loom-plan-writer or other agents.
 
@@ -43,7 +44,7 @@ Sentinel: `With an \`EXECUTION PLAN\` block`. Plan 1: no. Replace the whole para
 Staff a stage from the units section of its signal: one worker per unit, on its lane (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` when the unit's risk is open-design; codex and agy units through `loom subagents start` with the unit id and brief). Units with an empty `after` start together in ONE message; a unit with `after` starts once those returned. A held unit is not started: read its failures, run `loom stage units amend <stage-id> <unit-id>` with the corrected `--owns`, `--creates` or `--changes`, and start it when the answer says it is released. A worker proves its unit with its `check` commands through `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries the preamble, assignment, files owned/read-only, acceptance, task detail.
 ```
 
-Condition: until plan 2 merges, `loom test` does not exist at the stage base. Run `loom test --help` in the worktree build; if it fails, write the clause as "through the command plan 2 builds for a unit's check" and report. Plan 2's author fixes the spelling; do not invent options.
+Plan 2 has merged: `loom test [--timeout-secs <TIMEOUT_SECS>] -- <COMMAND>...` exists at d1f0d20c6. Do not invent other options.
 
 #### Row O3. Per-prompt ownership table and lane mix
 
@@ -51,10 +52,10 @@ Sentinels: `carries a file-ownership table` (the table of one subagent per row) 
 
 #### Row O4. Contracts bullet
 
-Sentinel: `**Contracts** (standard stages`. Plan 1: no. In the bullet replace `Never edit a frozen file; name them read-only in\nevery brief.` (the phrase wraps over two lines; 61 bytes cut) with (257 bytes added):
+Sentinel: `**Contracts** (standard stages`. Plan 1: no. In the bullet replace `Never edit a frozen file; name them read-only in\nevery brief.` (the phrase wraps over two lines; 61 bytes cut) with (316 bytes added):
 
 ```text
-The contract writer is a companion session beside you, never a subagent: never write a contract or harness path (a commit that touches one is refused); completion before the freeze is refused and you keep working. Name frozen files read-only in every brief.
+The contract writer is a companion session beside you, never a subagent: never write a contract or harness path (a commit that touches one is refused). Until its freeze `loom check` names it and starts nothing and completion is refused: keep working, never pass `--force`. Name frozen files read-only in every brief.
 ```
 
 #### Row O5. Run the contracts
@@ -169,10 +170,38 @@ Sentinels: `| \`harness\` | stage |` and `| \`ratchet_files\` | plan |`. Plan 1:
 ```text
 | `units` | stage | The stage's workers: id, owns, creates, changes, brief, after, lane, facts, check, why. One owner per path; the lane starts at the floor and above it a non-empty why states the open decision. Example: a unit with check `pytest tests/store/test_load.py`, `go test ./store/...`, `bun test store/load.test.ts` or `cargo test --lib store::load`. |
 | `waive` | stage | Tracked files that hold a changed symbol and need no unit, each with a reason (a changelog entry, a fixture). |
-| `regenerated` | plan | Paths (globs) a command rebuilds, with the command and its working_dir; no stage lists them in files or owns, and they force no dependency edge. Examples: `web/dist/**` by `bun run build`, `clients/python/**` by an openapi generator, `Cargo.lock` by `cargo generate-lockfile`, `uv.lock` by `uv lock`. |
+| `regenerated` | plan | Paths (globs) a command rebuilds, with the command and its working_dir; no unit owns them, and they force no dependency edge. Examples: `web/dist/**` by `bun run build`, `clients/python/**` by an openapi generator, `Cargo.lock` by `cargo generate-lockfile`, `uv.lock` by `uv lock`. |
 ```
 
 Re-pad to the table's widths; put the long cell text as the table's other rows do.
+
+#### Row R10. Verify paragraph, the shape's last line
+
+Sentinel (read at d1f0d20c6, in the same paragraph as R8): `the last line counts worker rows`. Replace `the last line counts worker rows on the floor lanes and rows above. A worker row above the floor lanes whose Tier cell gives no \`(why: <reason>)\` is a warning.` with:
+
+```text
+the last line counts units on the floor lanes and units above them. A unit above the floor lanes with a blank `why`, or one whose facts say settled with risk none, and a `codex luna` unit without `mechanical: true` are warnings.
+```
+
+#### Row R11. Three sentences that give every plan an integration-verify stage
+
+Read at d1f0d20c6; each stands once.
+
+| Sentinel | Replacement |
+| --- | --- |
+| `then checks all of it together in a final integration-verify stage.` | `then checks all of it together: in a final integration-verify stage, or in the one implementation stage of a plan that has only one.` |
+| `Once every stage has merged, an \`integration-verify\` stage reviews and tests the combined work as one system.` | `In a plan with two or more implementation stages, an \`integration-verify\` stage then reviews and tests the combined work as one system; a plan with one implementation stage runs the full suite and the review in that stage.` |
+| `Once the implementation stages have merged, an \`integration-verify\` stage reviews the combined work and runs the full suite against it.` | `Once the implementation stages have merged, an \`integration-verify\` stage reviews the combined work and runs the full suite against it. A plan with one implementation stage has no such stage: the full suite and the review run in that stage.` |
+
+#### Row R12. Attaching
+
+Sentinel (read at d1f0d20c6): `With a stage id it attaches straight to that stage.` Replace with `With a stage id it attaches straight to that stage's session; while a contract writer works beside it, the overview lists the writer as a pane of its own.`
+
+### commands/pressure.md, codex/skills/pressure/SKILL.md, loom/src/pressure/agy_review.md
+
+#### Row C1. The full-suite question of the pressure review
+
+Sentinel (read at d1f0d20c6, item `4. VERIFICATION HONESTY`): `with the one unfiltered full-suite run left to the integration-verify stage`. Replace with `with the one unfiltered full-suite run left to the integration-verify stage, or to the one standard stage of a plan that has only one`. Make the same replacement in all three files, where the sentence stands once each: `loom/tests/pressure_gate_policy_contracts.rs` fails when their gate question differs. loom installs these texts; unedited they report every valid one-stage plan as defective.
 
 ## Tests
 
@@ -193,8 +222,8 @@ The first prints nothing; the second prints a count of at least 1 per file. Run 
 
 | File | Cut | Added | Net | Room | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| Orchestration skill | 54 + 286 + 61 + 17 = 418 | 68 + 842 + 257 + 23 = 1,190 | +772 | 35 | over by 737 |
-| CLAUDE.md.template | 15 | 14 | -1 | 24 | room 25 |
+| Orchestration skill | 54 + 286 + 61 + 17 = 418 | 68 + 842 + 316 + 23 = 1,249 | +831 | 0 (d1f0d20c6) | over by 831 |
+| CLAUDE.md.template | 15 | 14 | -1 | 4 (d1f0d20c6) | room 5 |
 
 The orchestration skill cannot hold the units text inside its ceiling. The design raises the ceiling: w6-pins sets `ORCHESTRATION_SKILL_MAX_BYTES` (and its mirror in delegation_doctrine_contract_tests.rs) to the measured size of your file, no slack. Cut what you can first: if you find a sentence the new paragraph makes redundant (the lane list that Rule 7 already holds is not one), cut it and give its bytes. Report the final `wc -c`. The template stays under its ceiling.
 

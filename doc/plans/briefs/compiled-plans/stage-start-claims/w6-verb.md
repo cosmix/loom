@@ -64,8 +64,8 @@ pub enum UnitsCommands {
 
     /// Replace a unit's claims and check them again; a unit whose claims
     /// resolve is released. A stage session relays it to the daemon; the plan
-    /// file is never rewritten. A flag you do not repeat keeps the unit's
-    /// current value for that claim.
+    /// file is never rewritten. A flag you do not pass keeps the unit's
+    /// current value for that claim; an empty value (`--changes ""`) clears it.
     Amend {
         /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
         #[arg(value_parser = clap_id_validator)]

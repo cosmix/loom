@@ -11,7 +11,7 @@ Stage `plan-claims`, worker `w1-git-tree`, lane agy neon (gemini-4-neon), effort
 
 ## Files you read only
 
-- `loom/src/plan/claims/mod.rs`: the `TreeView` trait, the `GitTree` struct with private fields `root: PathBuf` and `files: std::cell::OnceCell<Vec<String>>`, and `GitTree::at_head`. Fields are private to `claims`; your module is its child and reads them.
+- `loom/src/plan/claims/mod.rs`: the `TreeView` trait, the `GitTree` struct with private fields `root: PathBuf` and `files: std::sync::OnceLock<Vec<String>>`, and `GitTree::at_head`. Fields are private to `claims`; your module is its child and reads them.
 - `loom/src/git/runner.rs`, `loom/src/test_git.rs`, `loom/src/plan/schema/tests/base_tree_tests.rs` (the model of a temporary repository test).
 
 ## Code map (read at 62beb743c; read it again at the stage base before the first edit, anchor by symbol and never by line number, and report a name that moved)
@@ -29,7 +29,7 @@ Stage `plan-claims`, worker `w1-git-tree`, lane agy neon (gemini-4-neon), effort
 
 ```rust
 // loom/src/plan/claims/mod.rs (main agent's foundation; do not edit)
-pub struct GitTree { root: PathBuf, files: std::cell::OnceCell<Vec<String>> }
+pub struct GitTree { root: PathBuf, files: std::sync::OnceLock<Vec<String>> }   // OnceLock, not OnceCell: stage stage-start-claims moves the tree to a thread as Arc<dyn TreeView + Send + Sync>, so GitTree must stay Send + Sync
 pub trait TreeView {
     fn tracked_files(&self) -> Result<Vec<String>>;
     fn files_holding_word(&self, word: &str) -> Result<Vec<String>>;
@@ -102,7 +102,7 @@ cargo test --manifest-path loom/Cargo.toml --lib plan::claims::git_tree_tests
 ## Traps
 
 - `git grep` exits 1 on no match: `run_git_checked` would turn it into `Err` (design G1).
-- `OnceCell::get_or_try_init` is unstable: use `get` then `get_or_init` as in step 2.
+- `OnceLock::get_or_try_init` is unstable: use `get` then `get_or_init` as in step 2.
 - `git grep -l -z` prints `HEAD:<path>`; `ls-tree -z` prints bare paths. Both are NUL separated; a path with a newline or a quote stays intact.
 - git's `-w` uses its own word characters (letters, digits, underscore); the trait says ASCII word boundaries. A symbol with non-ASCII letters may differ: no code for it.
 - The three bodies currently return `Err` holding `replaced by stage plan-claims`: leave no copy of that text in `git_tree.rs`.
