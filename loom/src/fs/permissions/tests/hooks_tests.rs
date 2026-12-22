@@ -18,7 +18,6 @@ fn test_hooks_config_structure() {
         ("Bash", "hook run prefer-modern-tools"),
         ("Bash", "hook run graph-answer"),
         ("Bash", "hook run commit-filter"),
-        ("Bash", "hook run subagent-verify-guard"),
         ("Bash", "hook run git-add-guard"),
         ("Bash", "hook run worktree-isolation"),
         ("Edit", "worktree-file-guard.sh"),
@@ -32,7 +31,7 @@ fn test_hooks_config_structure() {
         ("Glob", "worktree-file-guard.sh"),
         ("Grep", "worktree-file-guard.sh"),
     ];
-    assert_eq!(pre_tool.len(), 42);
+    assert_eq!(pre_tool.len(), 41);
     for (entry, (matcher, script)) in pre_tool.iter().zip(expected_prefix) {
         assert_hook(entry, matcher, script);
     }

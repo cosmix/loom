@@ -1,7 +1,7 @@
 //! Contracts of the gate-dedup stage: an accepted contract dispute re-freezes
 //! the harness files with the contract, `loom check --criterion` runs only the
-//! named criteria (locally and as a host job), and the plan lint and the
-//! main-agent guard recognise an unfiltered vitest run.
+//! named criteria (locally and as a host job), and the plan lint recognises an
+//! unfiltered vitest run.
 
 #[path = "integration/helpers.rs"]
 #[allow(dead_code)]
@@ -160,32 +160,5 @@ fn plan_verify_flags_full_vitest_suite_in_standard_stage() {
     assert!(
         !filtered.contains("runs the whole test suite"),
         "a filtered vitest run was flagged:\n{filtered}"
-    );
-}
-
-#[test]
-fn guard_blocks_main_agent_full_vitest_run() {
-    let dir = support::temp_dir_no_claude();
-    let hook = support::install_guard(dir.path());
-    let work_dir = dir.path().join("work");
-    support::write_standard_stage(&work_dir, STAGE);
-    let work = work_dir.to_str().unwrap();
-    let env = [("LOOM_WORK_DIR", work), ("LOOM_STAGE_ID", STAGE)];
-
-    let (code, stderr) = support::run_guard_as_main(dir.path(), &hook, "bunx vitest run", &env);
-    assert_eq!(
-        code, 2,
-        "the main agent's full vitest run must be blocked; stderr={stderr}"
-    );
-    assert!(
-        stderr.contains("loom check"),
-        "the refusal must name loom check: {stderr}"
-    );
-
-    let filtered = "bunx vitest run src/a.test.ts";
-    let (code, stderr) = support::run_guard_as_main(dir.path(), &hook, filtered, &env);
-    assert_eq!(
-        code, 0,
-        "a filtered vitest run must be allowed; stderr={stderr}"
     );
 }

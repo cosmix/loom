@@ -113,7 +113,7 @@ else
 fi
 
 record "$W" INPUT_JSON='{"agent_type":"loom-software-engineer"}' -- \
-    subagent-verify-guard subagent-verify Bash "cargo test"
+    commit-filter no-git-commit Bash "git commit -qm x"
 role=$(tail -n 1 "$LEDGER" | jq -r '.role')
 [[ "$role" == subagent ]] || fail "agent_type payload recorded role '$role'"
 [[ "$(wc -l <"$LEDGER" | tr -d '[:space:]')" == 2 ]] || fail "expected a second line"

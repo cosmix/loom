@@ -3,8 +3,6 @@
 //! With no parse tree the raw text is all a rule can read, so a blocking guard
 //! refuses only when that text names a word its parsed check needs.
 
-use crate::hooks::guard::verify::matchers::VERIFY_PROGRAMS;
-
 /// A guard's reading of an unparsable command.
 #[derive(Clone, Copy)]
 pub(crate) enum ParseInterest {
@@ -40,7 +38,6 @@ const SHARED_ONLY: ParseInterest = ParseInterest::Blocking {
 ///   containing `complete`.
 /// - `loom-control-subagents`: it fails on a parse only when the text holds `loom`,
 ///   `subagents` and a worker verb.
-/// - `subagent-verify-guard`: it blocks only a program in [`VERIFY_PROGRAMS`].
 /// - `worktree-isolation`: it judges paths, which no word list covers, and the
 ///   session sandbox backs it.
 /// - `poll-guard`: it blocks only retriable nudges.
@@ -62,13 +59,6 @@ const INTERESTS: &[(&str, ParseInterest)] = &[
         ParseInterest::Blocking {
             also_all: &["stage", "complete"],
             also_any: &[],
-        },
-    ),
-    (
-        "subagent-verify-guard",
-        ParseInterest::Blocking {
-            also_all: &[],
-            also_any: VERIFY_PROGRAMS,
         },
     ),
     ("worktree-isolation", ParseInterest::Never),
@@ -198,14 +188,6 @@ mod tests {
         let indirect = r#"c=commit; $G $c -m x "oops"#;
         assert!(blocks_on_unparsed("commit-filter", indirect));
         assert!(!blocks_on_unparsed("git-add-guard", indirect));
-        assert!(blocks_on_unparsed(
-            "subagent-verify-guard",
-            r#"cargo test "oops"#
-        ));
-        assert!(!blocks_on_unparsed(
-            "subagent-verify-guard",
-            r#"echo "oops"#
-        ));
         assert!(blocks_on_unparsed(
             "loom-relay-guard",
             r#"LOOM_R=1 true "oops"#

@@ -10,7 +10,7 @@ use crate::fs::permissions::constants::LOOM_HOOKS;
 
 const LOOM_BIN: &str = "/opt/loom/bin/loom";
 
-/// The seven Bash handlers, in order, under the Codex root `codex_dir`.
+/// The six Bash handlers, in order, under the Codex root `codex_dir`.
 fn expected_bash_handlers(codex_dir: &Path) -> Value {
     let guard =
         |name: &str| json!({"type": "command", "command": format!("{LOOM_BIN} hook run {name}")});
@@ -18,7 +18,6 @@ fn expected_bash_handlers(codex_dir: &Path) -> Value {
     json!([
         guard("prefer-modern-tools"),
         guard("commit-filter"),
-        guard("subagent-verify-guard"),
         guard("git-add-guard"),
         guard("worktree-isolation"),
         {"type": "command", "command": advisory.to_str().unwrap()},
