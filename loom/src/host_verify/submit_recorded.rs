@@ -107,7 +107,8 @@ fn recorded_file(key: &str) -> String {
 }
 
 /// The run remembered under `key`, if any. A file that does not parse counts
-/// as absent: it only costs a run.
+/// as absent: it only costs a run. So does a full check from before a contract
+/// failed (`outdate_full_checks`), whichever job wrote it.
 pub(crate) fn load_recorded(
     work_dir: &Path,
     stage_id: &str,
@@ -117,13 +118,15 @@ pub(crate) fn load_recorded(
     let Some(bytes) = read_in(work_dir, &rel, MAX_LOG_BYTES)? else {
         return Ok(None);
     };
-    match serde_json::from_slice(&bytes) {
-        Ok(run) => Ok(Some(run)),
+    let run: RecordedRun = match serde_json::from_slice(&bytes) {
+        Ok(run) => run,
         Err(error) => {
             tracing::warn!(path = %rel.display(), %error, "Ignoring a malformed recorded run");
-            Ok(None)
+            return Ok(None);
         }
-    }
+    };
+    let ended = key == FULL_CHECK_KEY && outdated(work_dir, &run.record)?;
+    Ok((!ended).then_some(run))
 }
 
 /// The last remembered unscoped check.
@@ -372,6 +375,10 @@ pub(crate) fn recorded_line(work_dir: &Path, record: &JobRecord) -> Result<Optio
 #[path = "submit_recorded_inputs.rs"]
 mod inputs;
 pub(crate) use inputs::gate_inputs;
+#[path = "submit_recorded_outdated.rs"]
+mod outdate;
+pub(crate) use outdate::outdate_full_checks;
+use outdate::outdated;
 
 #[cfg(test)]
 #[path = "submit_recorded_tests.rs"]

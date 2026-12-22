@@ -46,7 +46,7 @@ Idiomatic, production-grade Elixir on the BEAM: mix, pattern matching, processes
 
 Commit `mix.lock`. Dependencies with the `only: [:dev, :test]` and `runtime: false` options stay out of releases.
 
-**The gate** (the stage gate runs the `mix test` line; while working, run `mix test path/to/file_test.exs --warnings-as-errors`):
+**The gate** (the stage gate runs the `mix test` line; while working, run `mix test path/to/file_test.exs --warnings-as-errors` (in a loom stage, through `loom test -- <command>`)):
 
 ```bash
 mix format --check-formatted
@@ -352,7 +352,7 @@ Quick swaps:
 **Before marking Elixir work done:**
 
 - [ ] `mix format --check-formatted` clean
-- [ ] `mix compile --warnings-as-errors` and `mix test path/to/file_test.exs --warnings-as-errors` pass for the changed code (bare `mix test` is the stage gate's)
+- [ ] `mix compile --warnings-as-errors` and `mix test path/to/file_test.exs --warnings-as-errors` pass for the changed code (bare `mix test` is the stage gate's; in a loom stage, through `loom test -- <command>`)
 - [ ] `mix credo --strict` clean; `mix dialyzer` clean where the project uses it
 - [ ] Public functions have `@spec`; callbacks have `@impl true`
 - [ ] No `String.to_atom/1` or `binary_to_term` on external data

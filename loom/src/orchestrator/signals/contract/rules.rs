@@ -16,7 +16,8 @@ const WRITING_RULES: &str =
      5. Record mistakes, decisions and surprises with `loom memory note` and \
      `loom memory decision`, as any stage does.\n\
      6. Before freezing, run the repository's formatter over every file you wrote (for \
-     Rust, `cargo fmt --all`), and keep every test function under 50 lines and every \
+     example `cargo fmt --all`, `ruff format <files>` or `gofmt -w <files>`), and keep every \
+     test function under 50 lines and every \
      production file under 400 (CLAUDE.md Rule 17; a test file has no file-length cap): \
      the freeze runs the stage's formatter, lint and search checks over what you wrote \
      (run them first), and a frozen file cannot change afterwards. The stage's commit also \

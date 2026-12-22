@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::testrun::recognize::{combined_output, command_args, pattern};
+use crate::testrun::recognize::{combined_output, command_args, pattern, positionals};
 use crate::testrun::{RunOutput, RunSummary};
 
 use super::{BUILD_ERROR, COMMAND};
@@ -79,6 +79,7 @@ fn scan_output(text: &str) -> Option<Scan<'_>> {
     let mut recorded = Vec::new();
     let mut current_suite: Option<&str> = None;
     let mut in_failed_classes = false;
+    let mut under_subject = false;
 
     for line in text.lines() {
         if in_failed_classes {
@@ -99,18 +100,31 @@ fn scan_output(text: &str) -> Option<Scan<'_>> {
         }
         if let Some(suite) = SUITE_HEADER.captures(line).and_then(|c| c.get(1)) {
             current_suite = Some(suite.as_str());
+            under_subject = false;
             continue;
         }
         if let Some(test) = FAILED_TEST.captures(line).and_then(|c| c.get(1)) {
+            if under_subject {
+                return None;
+            }
             recorded.push((current_suite?, test.as_str()));
         } else if line.contains("*** FAILED ***") {
             return None;
         }
+        under_subject |= is_subject_line(line);
     }
     if classes.is_empty() || recorded.is_empty() {
         return None;
     }
     Some(Scan { classes, recorded })
+}
+
+/// An `[info]` line that is neither a result (`- name`) nor indented detail: the
+/// subject of a FlatSpec, FunSpec or WordSpec suite, which is part of the names
+/// of the tests below it.
+fn is_subject_line(line: &str) -> bool {
+    line.strip_prefix("[info] ")
+        .is_some_and(|rest| !rest.starts_with(' ') && !rest.starts_with("- "))
 }
 
 fn resolve_class<'a>(header: &str, classes: &'a [String]) -> Option<&'a str> {
@@ -140,7 +154,10 @@ pub(super) fn failed_only_argv(argv: &[String], failed: &[String]) -> Option<Vec
     let mut args = command_args(argv, COMMAND)?;
     let head = &argv[..argv.len() - args.len()];
 
-    let task_idx = single_positional_index(&args)?;
+    let [task] = positionals(&args, &[])[..] else {
+        return None;
+    };
+    let task_idx = args.iter().position(|word| word == task)?;
     let task = &args[task_idx];
     if !super::is_full_task(task) || task.chars().any(char::is_whitespace) {
         return None;
@@ -159,25 +176,6 @@ pub(super) fn failed_only_argv(argv: &[String], failed: &[String]) -> Option<Vec
     narrowed.extend_from_slice(head);
     narrowed.extend(args);
     Some(narrowed)
-}
-
-fn single_positional_index(args: &[String]) -> Option<usize> {
-    let mut after_double_dash = false;
-    let mut found = None;
-    for (idx, word) in args.iter().enumerate() {
-        if !after_double_dash && word == "--" {
-            after_double_dash = true;
-            continue;
-        }
-        let is_flag = !after_double_dash && word.starts_with('-') && word != "-";
-        if !is_flag {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(idx);
-        }
-    }
-    found
 }
 
 fn parse_failed_names(failed: &[String]) -> Option<(Vec<String>, Vec<String>)> {

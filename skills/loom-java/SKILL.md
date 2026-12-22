@@ -374,7 +374,7 @@ Quick swaps: field `@Autowired` → constructor injection with `final` fields; `
 
 **Before marking Java work done:**
 
-- [ ] `./gradlew check` or `./mvnw -q verify` passes, with `-Xlint:all -Werror` and the project's static analysis (the stage gate runs it; while working, run the touched tests and `testClasses`)
+- [ ] `./gradlew check` or `./mvnw -q verify` passes, with `-Xlint:all -Werror` and the project's static analysis (the stage gate runs it; while working, run the touched tests and `testClasses` (in a loom stage, through `loom test -- <command>`))
 - [ ] Formatter applied (`spotlessApply` or the project equivalent)
 - [ ] New behaviour has tests; the test report shows a non-zero count for the new classes
 - [ ] No `==` on boxed numbers or strings; `BigDecimal` compared with `compareTo`

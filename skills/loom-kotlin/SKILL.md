@@ -394,7 +394,7 @@ Quick swaps: `if (x != null) x.foo() else null` → `x?.foo()`; `filter { }.firs
 
 **Before marking Kotlin work done:**
 
-- [ ] `./gradlew check` passes with `allWarningsAsErrors`; detekt and ktlint (or ktfmt) clean (the stage gate runs `check`; while working, run the touched tests and `detekt`)
+- [ ] `./gradlew check` passes with `allWarningsAsErrors`; detekt and ktlint (or ktfmt) clean (the stage gate runs `check`; while working, run the touched tests and `detekt` (in a loom stage, through `loom test -- <command>`))
 - [ ] New behaviour has tests; the test report shows a non-zero count for the new classes
 - [ ] No `!!` on values that can be absent; Java platform types given explicit Kotlin types at the boundary
 - [ ] Public API exposes read-only collection types; no `var` in data classes used as keys

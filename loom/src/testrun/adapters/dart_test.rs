@@ -60,12 +60,15 @@ const FILTER_FLAGS: &[&str] = &[
 ];
 
 /// The compact reporter redraws progress with carriage returns, and may use ANSI colors.
+/// It prints `+passed ~skipped -failed`; a count of zero is left out.
 static PASSED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+(\d+)(?: -\d+)?(?: ~\d+)?:"));
-static FAILED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+\d+ -(\d+)(?: ~\d+)?:"));
-static SKIPPED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+\d+(?: -\d+)? ~(\d+):"));
+    LazyLock::new(|| pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+(\d+)(?: [~-]\d+)*:"));
+static FAILED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+\d+(?: ~\d+)? -(\d+)(?: ~\d+)?:")
+});
+static SKIPPED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?m)(?:^|\r)\d{2}:\d{2}(?::\d{2})? \+\d+(?: -\d+)? ~(\d+)(?: -\d+)?:")
+});
 static NO_MATCH: LazyLock<Regex> = LazyLock::new(|| pattern(r"No tests match\b|No tests ran\."));
 static BUILD_ERROR: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"Failed to load |\S+\.dart:\d+:\d+: Error:"));

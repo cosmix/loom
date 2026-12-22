@@ -329,3 +329,49 @@ fn option_values_are_kept_and_switches_take_none() {
         );
     }
 }
+
+#[test]
+fn a_total_with_skipped_or_excluded_tests_is_read() {
+    for total in [
+        "3 tests, 1 failure, 1 skipped",
+        "4 tests, 1 failure, 1 excluded, 1 skipped",
+        "4 tests, 1 failure, 1 skipped, 1 excluded",
+    ] {
+        let stdout = format!(
+            "Running ExUnit with seed: 1, max_cases: 4\n\n  1) test adds (AlphaTest)\n     \
+             test/alpha_test.exs:10\n\nFinished in 0.02 seconds\n{total}\n"
+        );
+        let out = RunOutput {
+            stdout: &stdout,
+            stderr: "",
+            exit_code: Some(2),
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(
+            (summary.executed, summary.failed),
+            (Some(2), Some(1)),
+            "{total}"
+        );
+        assert_eq!(
+            ADAPTER.failed_tests(&out),
+            Some(strings(&["test/alpha_test.exs:10"])),
+            "{total}"
+        );
+    }
+}
+
+/// An invalid test did not pass: it counts as a failure, which no name covers,
+/// so nothing is narrowed.
+#[test]
+fn invalid_tests_count_as_failures_and_name_none() {
+    let stdout = "Running ExUnit with seed: 1, max_cases: 4\n\n\
+                  Finished in 0.02 seconds\n2 tests, 0 failures, 2 invalid\n";
+    let out = RunOutput {
+        stdout,
+        stderr: "",
+        exit_code: Some(2),
+    };
+    let summary = ADAPTER.parse(&out);
+    assert_eq!((summary.executed, summary.failed), (Some(2), Some(2)));
+    assert_eq!(ADAPTER.failed_tests(&out), None);
+}

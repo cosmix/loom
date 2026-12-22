@@ -25,3 +25,4 @@ Fixture project: `project/` (`test/fixture_test.rb` is the project of `TESTS.md`
 - `rake test` and `rails test`: not captured; `failed_only_argv` returns None for both.
 - Parallel (`parallelize_me!`) output: not captured.
 - `Minitest::Reporters` and other plug-in reporters: not captured; the parser returns None where the failure header is absent.
+- An interrupted run: minitest 5.20.0 writes `Interrupted. Exiting...` to stderr and prints a trailer for what ran (observed 2026-12-22, not shipped as a file); the parser returns None.

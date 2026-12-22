@@ -12,6 +12,9 @@ use crate::testrun::{RunOutput, RunSummary};
 
 static FAILED_HEADING: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^[ \t]+FAILED[ \t]+(\S.*?)\s*$"));
+/// The exception class a heading may carry, right-aligned after spaces.
+static EXCEPTION_CLASS: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"[ \t]{2,}(?:[A-Za-z_][A-Za-z0-9_]*\\)*[A-Z][A-Za-z0-9_]*$"));
 /// Categories of the `Tests:` line that leave a test unrun or can fail the run
 /// under `--fail-on-*`.
 static NOT_CLEAN: LazyLock<Regex> = LazyLock::new(|| {
@@ -33,7 +36,11 @@ pub(super) fn failed_tests(out: &RunOutput<'_>, summary: &RunSummary) -> Option<
     let mut seen = HashSet::new();
     let mut names = Vec::new();
     for captures in FAILED_HEADING.captures_iter(&text) {
-        let name = captures[1].to_string();
+        let name = EXCEPTION_CLASS.replace(&captures[1], "").into_owned();
+        // A run of spaces left over is a column this reading does not know.
+        if name.contains("  ") {
+            return None;
+        }
         if seen.insert(name.clone()) {
             names.push(name);
         }

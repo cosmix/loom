@@ -57,6 +57,28 @@ fn the_judge_works_in_the_disputed_worktree_when_it_exists() {
 }
 
 #[test]
+fn the_judge_never_works_behind_a_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    let elsewhere = tmp.path().join("elsewhere");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::create_dir_all(elsewhere.join("s1")).unwrap();
+    let worktrees = repo.join(".worktrees");
+    std::os::unix::fs::symlink(&elsewhere, &worktrees).unwrap();
+    let stage = Stage {
+        id: "s1".to_string(),
+        ..Stage::default()
+    };
+    assert!(worktrees.join("s1").is_dir());
+    assert_eq!(judge_cwd(&repo, &stage), repo);
+
+    std::fs::remove_file(&worktrees).unwrap();
+    std::fs::create_dir(&worktrees).unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("s1"), worktrees.join("s1")).unwrap();
+    assert_eq!(judge_cwd(&repo, &stage), repo);
+}
+
+#[test]
 fn general_adjudication_uses_the_models_section() {
     use crate::fs::work_dir::config_sections::resolve_adjudication_model_effort;
     use crate::models::dispute::AdjudicationSlot;

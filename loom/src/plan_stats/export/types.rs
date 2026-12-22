@@ -103,8 +103,9 @@ pub struct ExportStage {
     pub status: ExportStageStatus,
     /// Whole seconds spent executing.
     pub execution_secs: u64,
-    /// Whole seconds in closed spans by phase.
-    pub phase_secs: PhaseSecs,
+    /// Whole seconds in closed spans by phase. Absent when the record holds no phase span.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase_secs: Option<PhaseSecs>,
     /// Well-formed review rounds. Absent when unrecorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review_rounds: Option<u64>,

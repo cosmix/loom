@@ -112,9 +112,7 @@ pub use memory_journals::{memory_journals_grant, MemoryJournals};
 pub(crate) use output::{format_criterion_result, running_block};
 pub(in crate::verify) use probe::{CachedRun, CriteriaProbe, ProbeRun, ProbeRunner};
 pub use result::{AcceptanceResult, CriterionResult};
-#[allow(unused_imports)] // used by stage worker-tests
 pub(crate) use runner::expanded_setup;
-#[cfg(test)]
 pub(crate) use runner::refuses_loopback;
 pub use runner::{run_acceptance, run_acceptance_with_config};
 pub use runner_digests::{

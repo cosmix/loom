@@ -63,7 +63,9 @@ fn strip_whitespace(s: &str) -> String {
 /// each spawn), `bash_guard_parse_interest_contracts`'s `run_hook`,
 /// `subagent_handback_wait_contracts`'s watch command (both remove every
 /// `LOOM_*` variable), `idle_stop_writer_contracts` and
-/// `removed_commands_contracts` (both clear the environment), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
+/// `removed_commands_contracts` (both clear the environment),
+/// `stats_export_contracts`'s `run_export` and `verification_skeleton_contracts`'s
+/// `loom` (both clear the environment), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
 /// `write_guard_shim` only writes the path into a shim whose caller controls the environment).
 /// A new test target that
 /// spawns the binary directly must scrub the same way and be added to this list.
@@ -96,6 +98,8 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
     "subagent_handback_wait_contracts.rs",
     "idle_stop_writer_contracts.rs",
     "removed_commands_contracts.rs",
+    "stats_export_contracts.rs",
+    "verification_skeleton_contracts.rs",
 ];
 
 /// Files (relative to `loom/tests/`) that name the binary handle without a

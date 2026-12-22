@@ -390,3 +390,6 @@ fn a_held_contract_and_a_held_criterion_print_the_same_shape() {
     assert!(criterion.contains(&first.job_id), "{criterion}");
     assert_eq!(shape(CONTRACT, contract), criterion);
 }
+
+#[path = "child_contracts_hold_interrupted_tests.rs"]
+mod interrupted;

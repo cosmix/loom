@@ -22,7 +22,7 @@ use crate::testrun::{registry, RunOutput};
 use crate::verify::context::CriteriaContext;
 use crate::verify::criteria::{
     confined_stage_cache, expanded_setup, format_criterion_result, plan_local_binding,
-    run_spec_in_stage_network, stage_network, CommandSpec, CriterionResult, NetworkAccess,
+    refuses_loopback, run_spec_in_stage_network, stage_network, CommandSpec, CriterionResult,
 };
 
 /// The label of the command's log, which makes its name [`test_jobs::LOG_FILE`].
@@ -130,9 +130,7 @@ fn run_command(
         cache.as_ref(),
     )
     .context("cannot run the command")?;
-    ran.loopback_refused = cfg!(target_os = "macos")
-        && confinement == CommandConfinement::Confined
-        && network == NetworkAccess::Denied;
+    ran.loopback_refused = refuses_loopback(confinement, network, cfg!(target_os = "macos"));
     note_running_tests(&mut ran, &command, &working_dir);
     ran.command = command;
     Ok(ran)

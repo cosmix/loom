@@ -306,3 +306,18 @@ fn minitest_ignores_other_runners_failures() {
         }
     }
 }
+
+/// An interrupted run still prints a trailer whose counts agree with the
+/// failures so far, while the tests after them never ran.
+#[test]
+fn an_interrupted_run_names_none() {
+    let stdout = "# Running:\n\nF\n\nFinished in 0.001577s, 634.2135 runs/s.\n\n  1) Failure:\n\
+                  ATest#test_a_fails [a_test.rb:4]:\nExpected: 1\n  Actual: 2\n\n\
+                  1 runs, 1 assertions, 1 failures, 0 errors, 0 skips\n";
+    let out = RunOutput {
+        stdout,
+        stderr: "Interrupted. Exiting...\n",
+        exit_code: Some(1),
+    };
+    assert_eq!(ADAPTER.failed_tests(&out), None);
+}

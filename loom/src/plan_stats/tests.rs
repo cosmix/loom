@@ -321,3 +321,20 @@ fn sanitize_flattens_languages_and_caps_them() {
     assert!(!sanitized[0].contains(['\n', '\u{202e}']));
     assert_eq!(sanitized[1], "custom-lang");
 }
+
+#[test]
+fn every_gate_second_is_clamped_to_a_javascript_integer() {
+    let mut record = plan_record();
+    let gates = serde_json::json!({
+        "runs": 1, "failed": 0, "wall_secs": -1, "criteria_run": 1, "criteria_cached": 0,
+        "wait_secs": i64::MAX, "held_pass_secs": -5, "slowest": []
+    });
+    record.stages[0].gates = Some(serde_json::from_value(gates).unwrap());
+
+    super::sanitize::sanitize(&mut record);
+
+    let gates = record.stages[0].gates.as_ref().unwrap();
+    assert_eq!(gates.wall_secs, 0);
+    assert_eq!(gates.wait_secs, super::sanitize::MAX_SAFE_INTEGER as i64);
+    assert_eq!(gates.held_pass_secs, 0);
+}

@@ -88,8 +88,8 @@ fn append_frozen_contract_commands(content: &mut String, id: &str) {
          dispute-contract {id} --replacement <frozen-file>=<path> --reason \"...\"` with the \
          same `--replacement` values; loom names the contracts of each replaced file. On accept \
          the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
-         it. The latest review round \
-         still covers it.\n\
+         it. It is then an intact frozen file, \
+         not due for review while the latest unscoped review round is on the current merge base.\n\
          - Run `loom check {id} --contracts` as soon as the contract tests compile, before the \
          rest of the work. A contract that fails there for a reason no implementation can \
          change is disputed at once with a replacement that checks the same scenario in a form \

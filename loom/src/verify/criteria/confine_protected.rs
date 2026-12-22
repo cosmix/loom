@@ -276,6 +276,27 @@ pub(in crate::verify::criteria) fn seatbelt_mount_rules(
         .collect()
 }
 
+/// The rule that keeps a command from renaming, removing or changing the mode
+/// of `tree` itself when it holds protected paths, as its mount point does
+/// under bubblewrap; empty when it holds none. Seatbelt checks only a rename's
+/// source and destination, and the other rules name paths below `tree`, so a
+/// command could move the tree into its scratch, plant settings there and move
+/// it back. The rule follows every rule allowing a write; entries below stay
+/// writable. The directories above need none: a command writes the tree, its
+/// Cargo homes, its scratch and its stage cache, and none of these holds the
+/// tree.
+#[cfg(any(test, target_os = "macos"))]
+pub(in crate::verify::criteria) fn seatbelt_tree_rule(
+    tree: &Path,
+    protected: &Protected,
+    quote: impl Fn(&Path) -> String,
+) -> String {
+    if *protected == Protected::default() {
+        return String::new();
+    }
+    format!("(deny file-write* (literal {}))", quote(tree))
+}
+
 /// Bubblewrap arguments mounting `journals` read-only at their canonical path
 /// and, when it differs, at the path the worktree's link reaches them.
 #[cfg(target_os = "linux")]

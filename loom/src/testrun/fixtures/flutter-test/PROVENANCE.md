@@ -18,8 +18,13 @@ Every scenario below was captured on 2026-12-20 on linux/x86_64 from the project
 
 ## Uncovered failure forms
 
-No evidence on any rung; the parser returns `None` for them:
+No evidence on any rung. The parser has no rule for these forms: it names the failures when the output has the known shape and the count agrees, and returns `None` otherwise.
 
 - `--retry`, `integration_test` runs and `--platform chrome`.
-- `--reporter json` and `--reporter github`: captured, `None` by the count rule.
-- Windows quoting of the rerun line.
+- Windows quoting of the rerun line: the line is not read, and the progress lines are used where the reporter prints them.
+
+Captured, `None`: `--reporter json` and `--reporter github`, whose output has no closing `Some tests failed.` progress line.
+
+## Runs with a skipped test
+
+No capture: flutter does not start where its SDK cache is read-only. The `+passed ~skipped -failed` form is reasoned from the compact reporter flutter shares with `dart test` (captured in `dart-test/skipped/`); the test feeds it as literal text.

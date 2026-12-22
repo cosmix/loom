@@ -53,12 +53,13 @@ const FILTER_FLAGS: &[&str] = &[
 ];
 
 /// Progress counters are cumulative. Carriage returns separate the runner's updates.
+/// They read `+passed ~skipped -failed`; a count of zero is left out.
 static PASSED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+(\d+)(?: -\d+)?(?: ~\d+)?:"));
+    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+(\d+)(?: [~-]\d+)*:"));
 static FAILED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+\d+ -(\d+)(?: ~\d+)?:"));
+    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+\d+(?: ~\d+)? -(\d+)(?: ~\d+)?:"));
 static SKIPPED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+\d+(?: -\d+)? ~(\d+):"));
+    LazyLock::new(|| pattern(r"(?:^|[\r\n])\d{2}:\d{2} \+\d+(?: -\d+)? ~(\d+)(?: -\d+)?:"));
 static NO_MATCH: LazyLock<Regex> = LazyLock::new(|| pattern(r"No tests match|No tests ran\."));
 static BUILD_ERROR: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"Compilation failed|Failed to load|(?m):\d+:\d+: Error:"));

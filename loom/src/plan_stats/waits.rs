@@ -9,6 +9,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use super::sanitize::MAX_SAFE_INTEGER;
+use crate::context::untrusted::inline_safe;
 use crate::user_config::workspace::Workspace;
 
 /// Newest plans of the project the figure sums.
@@ -78,10 +79,12 @@ fn recent(home: &Path, project: &str) -> Waits {
 fn scan_recent(home: &Path, project: &str) -> (Waits, bool) {
     let scan = super::scan_archive(home, SCAN_LIMIT);
     let mut waits = Waits::default();
+    // The reader cuts and cleans every record's name, so the wanted one gets the same.
+    let project = inline_safe(project);
     let mine = scan
         .records
         .iter()
-        .filter(|record| record.project.as_deref() == Some(project));
+        .filter(|record| record.project.as_deref() == Some(project.as_str()));
     for record in mine.take(RECENT_PLANS) {
         waits.plans += 1;
         let gates = || {

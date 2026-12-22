@@ -22,6 +22,9 @@ static FAILED_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
         r"):[ \t]*$",
     ))
 });
+/// Minitest's notice of a run cut short, whose trailer counts only what ran.
+static INTERRUPTED: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?m)^Interrupted\. Exiting\.\.\."));
 /// A plugin's `-f`, alone or bundled (`-vf`, `-fv`).
 static SHORT_STOP: LazyLock<Regex> = LazyLock::new(|| pattern(r"^-[A-Za-z]*f"));
 /// `-n`, alone or bundled (`-vn`).
@@ -29,6 +32,9 @@ static SHORT_NAME: LazyLock<Regex> = LazyLock::new(|| pattern(r"^-[A-Za-z]*n"));
 
 pub(super) fn failed_tests(out: &RunOutput<'_>) -> Option<Vec<String>> {
     let text = combined_output(out);
+    if INTERRUPTED.is_match(&text) {
+        return None;
+    }
     let mut names = Vec::new();
     for captures in FAILED_BLOCK.captures_iter(&text) {
         let name = captures.get(1).or_else(|| captures.get(2))?;

@@ -68,7 +68,7 @@ Shared settings go in `Directory.Build.props` at the repository root; every proj
 - `dotnet format` applies `.editorconfig` rules; some repositories use CSharpier for layout instead. Follow what the repository has.
 - `EnforceCodeStyleInBuild` makes IDE style rules (`IDExxxx`) build diagnostics, so the build and the IDE agree.
 
-The gate (warnings are errors through `Directory.Build.props`; the stage gate runs the `dotnet test` line, while working run `dotnet test --no-build --filter "FullyQualifiedName~<ChangedClass>"`):
+The gate (warnings are errors through `Directory.Build.props`; the stage gate runs the `dotnet test` line, while working run `dotnet test --no-build --filter "FullyQualifiedName~<ChangedClass>"` (in a loom stage, through `loom test -- <command>`)):
 
 ```bash
 dotnet format --verify-no-changes && dotnet build && dotnet test --no-build
@@ -399,7 +399,7 @@ Quick swaps:
 **Before marking C# work done:**
 
 - [ ] `dotnet format --verify-no-changes` clean; `dotnet build` with `TreatWarningsAsErrors` has zero warnings (nullable, analyzers, NuGet audit)
-- [ ] `dotnet test --filter "FullyQualifiedName~<ChangedClass>"` green (bare `dotnet test` is the stage gate's); new behaviour has tests; contract tests are parameterless `[Fact]`/`[Test]` methods in top-level classes
+- [ ] `dotnet test --filter "FullyQualifiedName~<ChangedClass>"` green (bare `dotnet test` is the stage gate's; in a loom stage, through `loom test -- <command>`); new behaviour has tests; contract tests are parameterless `[Fact]`/`[Test]` methods in top-level classes
 - [ ] Every `!` and `default!` has a reason visible in the surrounding lines; public entry points guard arguments with `ThrowIfNull` and its siblings
 - [ ] Records used as keys or compared in tests hold no collection members (or override equality)
 - [ ] Packages added with `dotnet add package`; central versions and `packages.lock.json` updated with them

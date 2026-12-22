@@ -241,3 +241,12 @@ fn a_truncated_scan_without_a_match_claims_only_the_newest_plans() {
         "no finished plan of this project among the newest archived plans"
     );
 }
+
+#[test]
+fn a_project_name_longer_than_the_reader_keeps_still_matches() {
+    let home = tempdir().unwrap();
+    let project = "p".repeat(240);
+    seed_plan(home.path(), &project, 1, 100, 5);
+
+    assert_eq!(recent(home.path(), &project).plans, 1);
+}

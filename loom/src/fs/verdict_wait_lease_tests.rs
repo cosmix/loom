@@ -38,6 +38,19 @@ fn a_dropped_lease_probes_free() {
     assert_eq!(probe(&dir, "s1", SESSION), LeaseProbe::Free);
 }
 
+/// The duplicate stands for the copy a child spawned on another thread holds
+/// from its fork until its exec.
+#[test]
+fn a_dropped_lease_probes_free_while_a_copy_of_its_descriptor_is_open() {
+    let tmp = TempDir::new().unwrap();
+    let dir = scratch_dir(tmp.path());
+    let lease = VerdictWaitLease::acquire(&dir, "s1", SESSION).unwrap();
+    let _copy = lease.file.try_clone().unwrap();
+    drop(lease);
+
+    assert_eq!(probe(&dir, "s1", SESSION), LeaseProbe::Free);
+}
+
 #[test]
 fn a_missing_lease_file_probes_free() {
     let tmp = TempDir::new().unwrap();

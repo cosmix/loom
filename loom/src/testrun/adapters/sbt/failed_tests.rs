@@ -262,3 +262,20 @@ fn a_failed_class_without_a_recorded_failed_test_names_none() {
     assert_ne!(listed, stdout);
     assert_eq!(failed_from(&listed, &stderr, exit_code), None);
 }
+
+/// FlatSpec, FunSpec and WordSpec print the subject on its own line; the line
+/// below it is not the test's whole name.
+#[test]
+fn a_spec_style_with_a_subject_line_names_none() {
+    let stdout = "[info] StackSpec:\n[info] A Stack\n[info] - should pop *** FAILED ***\n\
+                  [info]   1 did not equal 2 (StackSpec.scala:5)\n\
+                  [info] *** 1 TEST FAILED ***\n\
+                  [error] Failed: Total 1, Failed 1, Errors 0, Passed 0\n\
+                  [error] Failed tests:\n[error] \texample.StackSpec\n";
+    assert_eq!(failed_from(stdout, "", Some(1)), None);
+    let without_subject = stdout.replace("[info] A Stack\n", "");
+    assert_eq!(
+        failed_from(&without_subject, "", Some(1)),
+        Some(owned(&["example.StackSpec should pop"]))
+    );
+}

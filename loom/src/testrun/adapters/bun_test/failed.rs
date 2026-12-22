@@ -29,6 +29,13 @@ pub(super) fn failed_tests(out: &RunOutput<'_>) -> Option<Vec<String>> {
             names.push(name);
         }
     }
+    // Bun names a describe-level hook failure `(unnamed)`, which `-t` never selects.
+    if names
+        .iter()
+        .any(|name| name == "(unnamed)" || name.ends_with(" > (unnamed)"))
+    {
+        return None;
+    }
     (!names.is_empty() && ADAPTER.parse(out).failed == Some(names.len() as u64)).then_some(names)
 }
 

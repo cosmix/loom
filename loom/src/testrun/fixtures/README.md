@@ -4,12 +4,15 @@ Recorded output of real test runs, one directory per adapter, read at test time 
 `testrun/fixture_support.rs`. `every_fixture_classifies_as_expected` in `testrun/tests.rs` parses
 every scenario of every registered adapter and checks the resulting `RunOutcome`.
 
-The 14 captured directories are byte-for-byte copies of
-`doc/plans/briefs/verification-v2/fixtures/<adapter>/`, recorded on 2026-09-24 on a `linux/amd64`
-host. Never edit their bytes: a parser that disagrees with a fixture is the parser's bug. The 9
-runners that were not installed on that host (`cargo-nextest`, `gradle`, `maven`, `sbt`, `rspec`,
-`phpunit`, `pest`, `swift-test`, `mix-test`) have fixtures written from the runner's documented
-output format; each of those directories carries a `PROVENANCE.md` saying so.
+The 14 captured directories hold runs recorded on a `linux/amd64` host. In the `bun-test`,
+`cargo-test`, `ctest`, `dart-test`, `dotnet-test`, `flutter-test`, `go-test`, `node-test`,
+`pytest`, `unittest` and `vitest` directories, the capture directory path in some files is
+replaced by `/home/user/project` (in `go-test`, in the `.meta` files). Do not edit the recorded
+bytes: a parser that disagrees with a fixture is the parser's bug.
+
+The 9 runners that were not installed on that host (`cargo-nextest`, `gradle`, `maven`, `sbt`,
+`rspec`, `phpunit`, `pest`, `swift-test`, `mix-test`) have fixtures written from the runner's
+documented output format; each of those directories carries a `PROVENANCE.md` saying so.
 
 ## Layout
 

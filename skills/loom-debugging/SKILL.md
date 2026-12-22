@@ -86,7 +86,7 @@ The first axis that, when copied from the working world to the broken one, flips
 
 Almost always an *environment or isolation* difference, not logic. Check in order:
 
-- **Test ordering / parallelism:** CI runs a different order or in parallel → shared-state leak. Repro locally: run the failing test's whole file or module (not just the one test), randomize order, and force the CI thread count (`cargo test <module>:: -- --test-threads=N`, `pytest <file> -p xdist -n N`, `jest <file> --runInBand`). In a loom stage the whole-suite run is the stage gate's.
+- **Test ordering / parallelism:** CI runs a different order or in parallel → shared-state leak. Repro locally: run the failing test's whole file or module (not just the one test), randomize order, and force the CI thread count (`cargo test <module>:: -- --test-threads=N`, `pytest <file> -p xdist -n N`, `jest <file> --runInBand`). In a loom stage run these through `loom test -- <command>`; the whole-suite run is the stage gate's.
 - **Ambient config leakage:** an env var / config file / global you have set locally but CI doesn't (or vice versa). Diff `env`. Your local DB has seed data CI lacks.
 - **Wall-clock / timezone / locale:** CI in UTC exposes tests that assume your local TZ; date formatting, `LANG`/`LC_*`, number/decimal separators.
 - **Filesystem:** case-sensitivity (macOS/Windows case-insensitive → Linux CI case-sensitive: `import Foo` vs `foo`), path separators, missing fixture files not committed, permissions, `/tmp` cleanup.

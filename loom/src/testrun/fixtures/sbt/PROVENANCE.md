@@ -16,6 +16,6 @@ Type of every row: `documented`. Source: sbt documentation, "Testing" (<https://
 
 Unproven: written from the documented format, no captured run and no upstream expected-output file was fetched. The adapter stays unproven (first doc-comment line of `failed.rs` and these rows).
 
-Uncovered (no evidence on any rung; the parser returns `None`): nested ScalaTest scopes (FunSpec `describe`, FlatSpec subjects); JUnit (junit-interface), MUnit and specs2 output; `sbt -error`/`-warn` verbosity; a test name with a double quote or backslash.
+Uncovered (no evidence on any rung; the parser returns `None`): ScalaTest styles that print a subject or a scope above the test line (FlatSpec, FunSpec, WordSpec): any `[info]` line that is neither a `-` result nor indented, between the suite header and a failed test, refuses the run; JUnit (junit-interface), MUnit and specs2 output; `sbt -error`/`-warn` verbosity; a test name with a double quote, a backslash or a semicolon (named by `failed_tests`; `failed_only_argv` refuses it).
 
 Uncovered forms also include an errored run (`[error] Error: Total` or `Error during tests:`), a compile failure in any project, and a class listed under `Failed tests:` with no recorded failed test: no test is named. The names must number the failures and errors of every project's total line together.

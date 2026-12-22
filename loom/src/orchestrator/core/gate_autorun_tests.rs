@@ -10,6 +10,7 @@ use serial_test::serial;
 use super::{autorun_stage, AutorunOutcome};
 use crate::fs::stage_store::update_stage;
 use crate::host_verify::digest::tree_digest;
+use crate::host_verify::results::contract_failed;
 use crate::host_verify::store;
 use crate::host_verify::submit::quiet::{load_autorun_marker, AUTORUN_REQUEST_PREFIX};
 use crate::host_verify::submit::recorded::{note_gate_inputs, remember_run};
@@ -197,11 +198,8 @@ fn a_session_joined_check_is_not_cancelled() {
     assert_eq!(current.state, JobState::Queued);
 }
 
-#[test]
-#[serial]
-fn a_tree_already_checked_is_not_checked_again() {
-    let fx = Fixture::new(StageType::Standard, 2);
-    let base = t0();
+/// A full check of the fixture's tree that passed at `base` and is remembered.
+fn remembered_full_check(fx: &Fixture, base: DateTime<Utc>) -> JobRecord {
     let head = fx.head();
     let digest = tree_digest(&fx.worktree).unwrap();
     let req = SubmitRequest {
@@ -232,6 +230,39 @@ fn a_tree_already_checked_is_not_checked_again() {
     };
     store::save_result(&fx.work_dir, STAGE, &result).unwrap();
     remember_run(&fx.work_dir, &record).unwrap();
+    record
+}
+
+#[test]
+#[serial]
+fn a_contract_failure_after_the_last_full_check_has_the_tree_checked_again() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let base = t0();
+    let checked = remembered_full_check(&fx, base);
+    let failed = JobRecord {
+        submission_order: checked.submission_order + 1,
+        ..checked
+    };
+    contract_failed(&fx.work_dir, &failed, Some("a")).unwrap();
+
+    return_engineer(
+        &fx,
+        "e1",
+        "2026-09-14T09:59:00Z",
+        base - Duration::seconds(10),
+    );
+    assert!(matches!(
+        settle_and_run(&fx, base),
+        AutorunOutcome::Submitted(_)
+    ));
+}
+
+#[test]
+#[serial]
+fn a_tree_already_checked_is_not_checked_again() {
+    let fx = Fixture::new(StageType::Standard, 2);
+    let base = t0();
+    let record = remembered_full_check(&fx, base);
 
     return_engineer(
         &fx,

@@ -4,18 +4,15 @@
 
 use std::path::Path;
 
-use anyhow::Result;
-
-use super::super::child::{JobTree, Progress};
+use super::super::child::Progress;
 use super::super::results::{
-    self, CheckKey, CheckPlan, CheckResult, ExecutedCheck, Rerun, RunClass, StageResults, TreeRef,
+    self, CheckKey, CheckPlan, CheckResult, ExecutedCheck, Rerun, RunClass, StageResults,
 };
 use super::super::{CriterionOutcome, JobRecord, RunOrigin};
 use super::{outcome, record_drift, record_verdict};
 use crate::models::stage::Stage;
-use crate::verify::contracts::changes::stage_base;
 use crate::verify::contracts::completion::{
-    contract_label, is_contract_label, ContractCheck, ContractIdentity, HoldingCheck,
+    contract_label, observing_failures, ContractFailure, ContractIdentity, HoldingCheck,
 };
 
 /// What decides which contracts of a check hold: the results the stage's
@@ -102,90 +99,61 @@ pub(super) fn executed_checks(holding: &HoldingCheck, job_id: &str) -> Vec<Execu
         .collect()
 }
 
-/// Drop the recorded results a contracts check contradicts: of the contracts
-/// that failed, or of every contract when a frozen file has drifted.
-pub(super) fn drop_failed(
+/// Run `check`, the contracts of job `record`, ending what stands for each
+/// contract as soon as it fails, or for every contract once a frozen file has
+/// drifted: the job can be stopped before its next contract ends, or leave its
+/// results unstored (a changed tree), and no later check may report a pass
+/// for what this one saw fail.
+pub(super) fn ending_failed<T>(
     work_dir: &Path,
-    stage: &Stage,
-    tree: &JobTree,
     record: &JobRecord,
-    check: &ContractCheck,
-) {
-    if !check.drift.is_empty() {
-        return drop_contract_results(work_dir, stage, tree, record, None);
-    }
-    let failed: Vec<String> = check
-        .contracts
-        .iter()
-        .filter(|contract| !contract.failures.is_empty())
-        .map(|contract| contract.id.clone())
-        .collect();
-    if !failed.is_empty() {
-        drop_contract_results(work_dir, stage, tree, record, Some(&failed));
-    }
+    check: impl FnOnce() -> T,
+) -> T {
+    ending(work_dir, record, check, |failure| match failure {
+        ContractFailure::Drift => None,
+        ContractFailure::Contract(id) => Some(id),
+    })
 }
 
-/// Drop the recorded results of the contracts `failed` (`None`: of every
-/// contract), so that no later check holds what this job saw fail. A stage
-/// without a record gets none. An error is logged and never the job's.
+/// [`ending_failed`] for a completion, whose one outcome of every contract
+/// names none that failed: the first failure ends the hold of every contract.
+pub(in crate::host_verify) fn ending_every<T>(
+    work_dir: &Path,
+    record: &JobRecord,
+    check: impl FnOnce() -> T,
+) -> T {
+    ending(work_dir, record, check, |_| None)
+}
+
+fn ending<T>(
+    work_dir: &Path,
+    record: &JobRecord,
+    check: impl FnOnce() -> T,
+    ended: fn(&ContractFailure) -> Option<&str>,
+) -> T {
+    let (work_dir, record) = (work_dir.to_path_buf(), record.clone());
+    let observer =
+        move |failure: &ContractFailure| drop_contract_results(&work_dir, &record, ended(failure));
+    observing_failures(observer, check)
+}
+
+/// End what stands for contract `id` (`None`: for every contract). An error is
+/// logged and never the job's.
 pub(in crate::host_verify) fn drop_contract_results(
     work_dir: &Path,
-    stage: &Stage,
-    tree: &JobTree,
     record: &JobRecord,
-    failed: Option<&[String]>,
+    id: Option<&str>,
 ) {
-    if let Err(error) = drop_recorded(work_dir, stage, tree, record, failed) {
-        tracing::warn!(stage = %stage.id, job = %record.id, error = %format!("{error:#}"),
-            "cannot drop the recorded results of failed contracts");
+    if let Err(error) = results::contract_failed(work_dir, record, id) {
+        tracing::warn!(stage = %record.stage_id, job = %record.id, error = %format!("{error:#}"),
+            "cannot drop what stands for a failed contract");
     }
 }
 
-fn drop_recorded(
-    work_dir: &Path,
-    stage: &Stage,
-    tree: &JobTree,
-    record: &JobRecord,
-    failed: Option<&[String]>,
-) -> Result<()> {
-    let base = stage_base(&tree.git, work_dir)?;
-    let Some(results) = results::load(work_dir, &stage.id, &base)? else {
-        return Ok(());
-    };
-    let failed: Option<Vec<String>> =
-        failed.map(|ids| ids.iter().map(|id| contract_label(id)).collect());
-    let dropped: Vec<ExecutedCheck> = results
-        .checks
-        .into_keys()
-        .filter(|label| match &failed {
-            Some(labels) => labels.contains(label),
-            None => is_contract_label(label),
-        })
-        .map(|label| not_holdable(label, &record.id))
-        .collect();
-    if dropped.is_empty() {
-        return Ok(());
-    }
-    let tree_ref = TreeRef {
-        head: record.head.clone(),
-        tree_digest: record.tree_digest.clone(),
-    };
-    results::record(
-        work_dir, &stage.id, &record.id, &base, &tree_ref, &dropped, false,
-    )
-}
-
-/// The entry that makes `results::record` remove the result under `label`.
-fn not_holdable(label: String, job_id: &str) -> ExecutedCheck {
-    ExecutedCheck {
-        key: CheckKey {
-            label,
-            contract: String::new(),
-            execution: None,
-            holdable: false,
-        },
-        passed: false,
-        rerun: Rerun::Whole,
-        job_id: job_id.to_string(),
+/// Drop every contract's recorded result ahead of a run that may hold none.
+pub(super) fn drop_every(work_dir: &Path, record: &JobRecord) {
+    if let Err(error) = results::drop_contracts(work_dir, &record.stage_id) {
+        tracing::warn!(stage = %record.stage_id, job = %record.id, error = %format!("{error:#}"),
+            "cannot drop the recorded results of the contracts");
     }
 }

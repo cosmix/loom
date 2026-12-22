@@ -187,6 +187,22 @@ fn a_checkout_that_is_not_a_stage_worktree_protects_nothing() {
     assert!(!tree.join(".loom/cache").exists());
 }
 
+/// Only an entry directly inside `.worktrees` is a stage worktree: a path
+/// further below one, and `.worktrees` itself, get no control directories.
+#[test]
+fn only_a_direct_child_of_dot_worktrees_is_a_stage_worktree() {
+    let (_tmp, tree) = stage_worktree();
+    let package = tree.join("package");
+    fs::create_dir(&package).unwrap();
+    let worktrees = tree.parent().unwrap();
+
+    assert_eq!(checked(&tree).unwrap().read_only, controls(&tree));
+    for other in [package.as_path(), worktrees] {
+        assert_eq!(checked(other).unwrap(), Protected::default(), "{other:?}");
+        assert!(!other.join(".loom-test").exists(), "{other:?}");
+    }
+}
+
 #[test]
 fn missing_control_directories_are_created_before_the_command() {
     use std::os::unix::fs::PermissionsExt;
@@ -276,6 +292,45 @@ fn seatbelt_keeps_the_cache_directory_itself_in_place() {
     let allowed = profile.find(&format!("(allow file-write* (subpath {cache}))"));
     let kept = profile.find(&format!("(deny file-write* (literal {cache}))"));
     assert!(allowed.is_some() && kept > allowed, "{profile}");
+}
+
+/// The Seatbelt profile of `/bin/sh` confined to `tree`, and `tree` quoted.
+fn seatbelt_profile_of(tree: &Path) -> (String, String) {
+    let mut original = std::process::Command::new("/bin/sh");
+    original.current_dir(tree);
+    let network = super::super::NetworkAccess::Denied;
+    let profile = super::super::seatbelt_profile(&original, tree, network).unwrap();
+    (profile, serde_json::to_string(tree).unwrap())
+}
+
+/// A tree holding protected paths cannot itself be renamed away, changed
+/// where no rule names it, and moved back: the `literal` deny follows every
+/// rule that allows a write.
+#[test]
+fn seatbelt_keeps_a_tree_with_protected_paths_in_place() {
+    let (_stage, stage) = stage_worktree();
+    let (_repo, repository) = checkout();
+    for tree in [stage, repository] {
+        let (profile, quoted) = seatbelt_profile_of(&tree);
+        let kept = profile.rfind(&format!("(deny file-write* (literal {quoted}))"));
+        let allowed = profile.rfind("(allow file-write* ");
+        assert!(allowed.is_some() && kept > allowed, "{profile}");
+        // The deny names the node alone: entries below it stay writable.
+        assert!(
+            !profile.contains(&format!("(deny file-write* (subpath {quoted}))")),
+            "{profile}"
+        );
+    }
+}
+
+#[test]
+fn seatbelt_adds_no_rule_for_a_tree_without_protected_paths() {
+    let tmp = TempDir::new().unwrap();
+    let (profile, quoted) = seatbelt_profile_of(&tmp.path().canonicalize().unwrap());
+    assert!(
+        !profile.contains(&format!("(deny file-write* (literal {quoted}))")),
+        "{profile}"
+    );
 }
 
 /// Bubblewrap mounts the journals read-only at their canonical path and again
@@ -438,6 +493,28 @@ fn run_confined(tree: &Path, script: &str) -> anyhow::Result<CriterionResult> {
     )
 }
 
+/// Move the worktree itself into the command's own scratch, plant settings
+/// there, where no rule names them, and move it back. The tree has a fixture
+/// of its own: under bubblewrap `mv` can fall back to a copy, which empties
+/// what it can of the tree before it fails on the mount point.
+fn assert_the_worktree_cannot_be_swapped() {
+    use std::os::unix::fs::MetadataExt;
+    let (_tmp, tree) = stage_worktree();
+    let inode = || fs::symlink_metadata(&tree).unwrap().ino();
+    let before = inode();
+
+    let ordinary = "mkdir d && echo a > f && mv f d/g && mv d e && rm e/g && rmdir e";
+    let result = run_confined(&tree, ordinary).unwrap();
+    assert!(result.success, "a change inside the tree: {result:?}");
+
+    let swap = "w=$PWD && cd \"$TMPDIR\" && mv \"$w\" w && \
+                echo planted > w/.claude/settings.json && mv w \"$w\"";
+    let result = run_confined(&tree, swap).unwrap();
+    assert!(!result.success, "the worktree was swapped: {result:?}");
+    assert_eq!(inode(), before, "the worktree was replaced: {result:?}");
+    assert!(!tree.join(".claude/settings.json").exists(), "{result:?}");
+}
+
 /// The one test that sees the launcher apply the generated policy. Each host
 /// proves its own backend only.
 #[test]
@@ -468,6 +545,7 @@ fn a_confined_criterion_cannot_write_worktree_control_files() {
         assert!(result.success, "{allowed}: {result:?}");
         assert_eq!(fs::read_to_string(tree.join(allowed)).unwrap(), "planted\n");
     }
+    assert_the_worktree_cannot_be_swapped();
 
     fs::create_dir(tree.join("elsewhere")).unwrap();
     fs::remove_dir_all(tree.join(".claude")).unwrap();
