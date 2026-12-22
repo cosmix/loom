@@ -100,13 +100,24 @@ describe("QuotaMeters", () => {
     expect(screen.queryByText(/old/)).toBeNull();
   });
 
+  it("uses the same striped track for missing windows and providers, preserving real zeroes", () => {
+    const claude = structuredClone(claudeQuota());
+    claude.windows = [{ kind: "five-hour", used_percent: 0, resets_at: null }];
+    const { container } = renderMeters({ claude, codex: null });
+    expect(container.querySelectorAll(".quota-ghost-bar")).toHaveLength(3);
+    const missing = screen.getByRole("img", { name: "claude 7d window no reading" });
+    expect(missing.querySelector(".quota-ghost-bar")).toBeTruthy();
+    const zero = screen.getByRole("img", { name: "claude 5h window 0% used" });
+    expect(zero.querySelector(".quota-bar")).toBeTruthy();
+  });
+
   it("draws a ghost group for a provider with no reading and none for one with data", () => {
     renderMeters({ claude: claudeQuota(), codex: null });
 
     expect(screen.getByRole("img", { name: "Codex limits: no reading" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Claude limits: no reading" })).toBeNull();
     expect(screen.getByRole("img", { name: /^claude 5h window 48% used/ })).toBeTruthy();
-    expect(screen.getByText("no reading")).toBeTruthy();
+    expect(screen.queryByText("no reading")).toBeNull();
   });
 
   it("draws both ghost groups, each with a 5h and a 7d slot, when neither provider has data", () => {
@@ -143,7 +154,8 @@ describe("QuotaMeters", () => {
       },
     });
 
-    expect(screen.getByText(/not signed in/)).toBeTruthy();
+    expect(screen.queryByText(/not signed in/)).toBeNull();
+    expect(screen.getByRole("img", { name: "agy quota error: not signed in" }).tabIndex).toBe(0);
     expect(screen.getByText(/11m old/)).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Agy limits: no reading" })).toBeNull();
   });
@@ -154,7 +166,8 @@ describe("QuotaMeters", () => {
       codex: { ...codexQuota(), error: "rate limited" },
     });
 
-    expect(screen.getByText(/rate limited/)).toBeTruthy();
+    expect(screen.queryByText(/rate limited/)).toBeNull();
+    expect(screen.getByRole("img", { name: "codex quota error: rate limited" })).toBeTruthy();
     expect(screen.getByText("63%")).toBeTruthy();
   });
 });

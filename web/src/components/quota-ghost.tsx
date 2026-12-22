@@ -22,23 +22,17 @@ export function GhostProviderGroup({ provider, label }: { provider: ProviderName
             toneClass("dimmed"),
           )}
         >
-          <span className="quota-provider-label eyebrow">
-            {provider}
-            <span className="quota-ghost-mark">no reading</span>
-          </span>
+          <span className="quota-provider-label eyebrow">{provider}</span>
           {WINDOW_KINDS.map((kind) => (
             <span
               key={kind}
               aria-hidden="true"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="quota-window inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span className="w-[2ch] font-mono text-[11px] text-muted-foreground">
                 {windowLabel(kind)}
               </span>
-              <span className="inline-flex w-16 flex-col gap-[2px]">
-                <span className="quota-ghost-bar relative block h-[5px] overflow-hidden rounded-[1px]" />
-                <span className="quota-ghost-hairline block h-px" />
-              </span>
+              <GhostTrack />
               <span className="w-[4ch] text-right font-mono text-xs text-muted-foreground">—</span>
               <span className="quota-detail min-w-[6ch]" />
             </span>
@@ -53,5 +47,14 @@ export function GhostProviderGroup({ provider, label }: { provider: ProviderName
         </p>
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+export function GhostTrack() {
+  return (
+    <span aria-hidden="true" className="inline-flex min-w-0 flex-1 flex-col gap-[2px]">
+      <span className="quota-ghost-bar relative block h-[5px] overflow-hidden rounded-[1px]" />
+      <span className="quota-ghost-hairline block h-px" />
+    </span>
   );
 }

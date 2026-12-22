@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { TriangleAlertIcon } from "lucide-react";
 
 import type { ProviderQuota, QuotaLeft, QuotaSnapshot, WindowKind } from "@/api/schema";
-import { GhostProviderGroup } from "@/components/quota-ghost";
+import { GhostProviderGroup, GhostTrack } from "@/components/quota-ghost";
 import { toneClass } from "@/components/state-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatStamp, type Tone } from "@/lib/format";
@@ -93,6 +93,7 @@ function ProviderGroup({
     <div data-stale={age === null ? undefined : ""} className="quota-provider group">
       <span className="quota-provider-label eyebrow">
         {provider}
+        {quota.error !== null && <QuotaError provider={provider} text={quota.error} />}
         {age !== null && <span className="tracking-normal normal-case"> · {age}</span>}
       </span>
       {WINDOW_KINDS.map((kind) => (
@@ -106,7 +107,6 @@ function ProviderGroup({
           age={age}
         />
       ))}
-      {quota.error !== null && <QuotaError text={quota.error} />}
     </div>
   );
 }
@@ -155,45 +155,49 @@ function QuotaGauge({
           aria-label={ariaLabel}
           tabIndex={0}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            "quota-window inline-flex items-center gap-1.5 rounded-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             toneClass(tone),
           )}
         >
           <span className="w-[2ch] font-mono text-[11px] text-muted-foreground">{label}</span>
-          <span
-            aria-hidden="true"
-            className="inline-flex w-16 flex-col gap-[2px] group-data-stale:opacity-60"
-          >
-            <span className="quota-bar relative block h-[5px] overflow-hidden rounded-[1px] bg-(--tone)/25">
-              <span
-                className="quota-fill absolute inset-y-0 left-0 bg-(--tone)"
-                style={{ width: `${percent ?? 0}%` }}
-              />
+          {percent === null ? (
+            <GhostTrack />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="inline-flex min-w-0 flex-1 flex-col gap-[2px] group-data-stale:opacity-60"
+            >
+              <span className="quota-bar relative block h-[5px] overflow-hidden rounded-[1px] bg-(--tone)/25">
+                <span
+                  className="quota-fill absolute inset-y-0 left-0 bg-(--tone)"
+                  style={{ width: `${percent}%` }}
+                />
+              </span>
+              <span className="relative block h-px bg-border">
+                <span
+                  className="quota-fill absolute inset-y-0 left-0 bg-muted-foreground"
+                  style={{ width: `${remaining * 100}%` }}
+                />
+              </span>
             </span>
-            <span className="relative block h-px bg-border">
-              <span
-                className="quota-fill absolute inset-y-0 left-0 bg-muted-foreground"
-                style={{ width: `${remaining * 100}%` }}
-              />
-            </span>
-          </span>
+          )}
           <span className="w-[4ch] text-right font-mono text-xs tabular-nums group-data-stale:text-muted-foreground">
             {percent === null ? "—" : `${percent}%`}
           </span>
           <span className="quota-detail min-w-[6ch] font-mono text-[11px] tabular-nums text-muted-foreground">
-            {reset}
+            <span>{reset}</span>
+            {timeLeft !== null && (
+              <span
+                title="At the last 30 min average"
+                className={cn(
+                  "quota-forecast font-mono text-[11px] tabular-nums",
+                  toneClass(timeLeft.tone),
+                )}
+              >
+                {timeLeft.text}
+              </span>
+            )}
           </span>
-          {timeLeft !== null && (
-            <span
-              title="At the last 30 min average"
-              className={cn(
-                "quota-detail font-mono text-[11px] tabular-nums",
-                toneClass(timeLeft.tone),
-              )}
-            >
-              {timeLeft.text}
-            </span>
-          )}
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" align="start" className="flex-col items-start gap-0.5">
@@ -202,6 +206,9 @@ function QuotaGauge({
         </p>
         {reading === null && (
           <p className="opacity-80">The provider did not report a {label} quota.</p>
+        )}
+        {timeLeft !== null && (
+          <p className="opacity-80">{timeLeft.text} at the last 30 min average</p>
         )}
         {resetsAt !== null && <p className="opacity-80">resets {localTime(resetsAt)}</p>}
         <p className="opacity-80">
@@ -214,24 +221,23 @@ function QuotaGauge({
   );
 }
 
-/// The provider's last poll error as a small warning chip, clipped in the bar and
-/// complete on hover.
-function QuotaError({ text }: { text: string }) {
+function QuotaError({ provider, text }: { provider: ProviderName; text: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          role="img"
+          aria-label={`${provider} quota error: ${text}`}
           tabIndex={0}
           className={cn(
-            "quota-error inline-flex max-w-40 items-center gap-1 rounded-full bg-(--tone)/10 px-2 py-px text-[11px] ring-1 ring-(--tone)/30 ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            "quota-error ml-1 inline-flex size-4 cursor-help items-center justify-center rounded-sm align-middle outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             toneClass("warning"),
           )}
         >
           <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{text}</span>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" align="start" className="max-w-sm">
+      <TooltipContent side="top" align="start" className="max-w-sm wrap-anywhere">
         {text}
       </TooltipContent>
     </Tooltip>
