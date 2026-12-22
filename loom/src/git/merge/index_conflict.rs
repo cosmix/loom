@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::Path;
 use tempfile::TempDir;
 
-use super::tree::{merge_tree, TreeMerge};
+use super::tree::{merge_tree_with_messages, TreeMerge};
 use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::index::generate_index;
 use crate::fs::knowledge::read::MAX_KNOWLEDGE_FILE_BYTES;
@@ -28,23 +28,33 @@ use crate::git::runner::{
 
 const TREE_MODE: &str = "040000";
 
-/// [`merge_tree`], with a conflict confined to `<r>/loom/knowledge/INDEX.md`
+/// [`super::tree::merge_tree`], with a conflict confined to `<r>/loom/knowledge/INDEX.md`
 /// resolved by regenerating the index over the conflict tree's knowledge
 /// files. Every other outcome, and every failure while resolving, comes back
-/// exactly as [`merge_tree`] reported it.
+/// exactly as [`super::tree::merge_tree`] reported it.
 pub fn merge_tree_resolving_index(repo: &Path, target: &str, branch: &str) -> Result<TreeMerge> {
-    let merged = merge_tree(repo, target, branch)?;
+    Ok(merge_resolving_index(repo, target, branch)?.0)
+}
+
+/// [`merge_tree_resolving_index`], keeping the flag of
+/// [`merge_tree_with_messages`]: a conflict the paths do not carry is left.
+pub(super) fn merge_resolving_index(
+    repo: &Path,
+    target: &str,
+    branch: &str,
+) -> Result<(TreeMerge, bool)> {
+    let (merged, unlisted) = merge_tree_with_messages(repo, target, branch)?;
     let TreeMerge::Conflict { tree, paths } = &merged else {
-        return Ok(merged);
+        return Ok((merged, unlisted));
     };
     let [path] = paths.as_slice() else {
-        return Ok(merged);
+        return Ok((merged, unlisted));
     };
-    let Some(root) = index_root(path) else {
-        return Ok(merged);
+    let Some(root) = index_root(path).filter(|_| !unlisted) else {
+        return Ok((merged, unlisted));
     };
     match resolve(repo, [target, branch], tree, root, path) {
-        Ok(resolved) => Ok(TreeMerge::Clean { tree: resolved }),
+        Ok(resolved) => Ok((TreeMerge::Clean { tree: resolved }, false)),
         Err(error) => {
             // Debug: a persistent cause repeats on every daemon tick, and the
             // resolver session the conflict starts handles it.
@@ -54,7 +64,7 @@ pub fn merge_tree_resolving_index(repo: &Path, target: &str, branch: &str) -> Re
                 error = %format!("{error:#}"),
                 "knowledge INDEX.md conflict left to a resolver"
             );
-            Ok(merged)
+            Ok((merged, false))
         }
     }
 }
@@ -250,7 +260,7 @@ fn ensure_only_index_differs(
 /// A git command against the private index `env` names; trimmed stdout.
 /// `core.splitIndex=false` keeps git from writing a shared index file into the
 /// repository's git directory, which would outlive the temporary index.
-fn index_git(repo: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> Result<String> {
+pub(super) fn index_git(repo: &Path, args: &[&str], env: &[(&str, &OsStr)]) -> Result<String> {
     let mut argv = vec!["-c", "core.splitIndex=false"];
     argv.extend_from_slice(args);
     let output = run_git_with_env(&argv, env, repo)?;

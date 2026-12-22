@@ -182,22 +182,32 @@ pub enum Advance {
 /// Compute the merge of `branch` into `target` (any revisions) without
 /// touching a working tree or a ref.
 pub fn merge_tree(repo: &Path, target: &str, branch: &str) -> Result<TreeMerge> {
+    Ok(merge_tree_with_messages(repo, target, branch)?.0)
+}
+
+/// [`merge_tree`], and whether git reports in a message only a conflict that
+/// the path list does not carry (a directory split by renames, say). A merge
+/// with one must not be resolved from its paths.
+pub(super) fn merge_tree_with_messages(
+    repo: &Path,
+    target: &str,
+    branch: &str,
+) -> Result<(TreeMerge, bool)> {
     let args = [
         "merge-tree",
         "--write-tree",
         "--name-only",
-        "--no-messages",
         "-z",
         target,
         branch,
     ];
     let output = run_git(&args, repo)?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut fields = stdout.split('\0').filter(|f| !f.is_empty());
+    let mut fields = stdout.split('\0');
     let code = output.status.code();
     // Exit 0 and 1 both print the tree first; a bad revision exits 1 with
     // nothing on stdout and is an error like any other exit code.
-    let tree = match (code, fields.next()) {
+    let tree = match (code, fields.next().filter(|tree| !tree.is_empty())) {
         (Some(0 | 1), Some(tree)) => tree.to_string(),
         _ => bail!(
             "git merge-tree {target} {branch} failed (exit code {}): {}",
@@ -206,15 +216,17 @@ pub fn merge_tree(repo: &Path, target: &str, branch: &str) -> Result<TreeMerge> 
         ),
     };
     if code == Some(0) {
-        return Ok(TreeMerge::Clean { tree });
+        return Ok((TreeMerge::Clean { tree }, false));
     }
+    // An empty field ends the file list; the messages follow it.
     let mut paths: Vec<String> = Vec::new();
-    for path in fields {
+    for path in fields.by_ref().take_while(|path| !path.is_empty()) {
         if !paths.iter().any(|p| p == path) {
             paths.push(path.to_string());
         }
     }
-    Ok(TreeMerge::Conflict { tree, paths })
+    let unlisted = messages::holds_unlisted_conflict(fields, &paths);
+    Ok((TreeMerge::Conflict { tree, paths }, unlisted))
 }
 
 /// Write a merge commit for `tree` with the given parents; returns its id.
@@ -343,5 +355,6 @@ pub(crate) fn rev_parse(repo: &Path, rev: &str) -> Result<String> {
     )
 }
 
+mod messages;
 #[cfg(test)]
 mod tests;
