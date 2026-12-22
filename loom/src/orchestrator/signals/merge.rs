@@ -175,7 +175,10 @@ fn format_merge_snapshot_content(
 fn format_merge_context(stage: &Stage, source_branch: &str, target_branch: &str) -> String {
     format!(
         "## Merge Context\n\n\
-         You are resolving a **merge conflict** between `{source_branch}` and `{target_branch}`.\n\n\
+         You are resolving a **merge conflict** between `{source_branch}` and `{target_branch}`.\n\
+         A path the plan lists as regenerated is rebuilt by its declared command: you may \
+         take either side of it and hand-merge only the other conflicted files, and the \
+         plan's last verifying stage rebuilds the output.\n\n\
          - You work in the stage worktree `.worktrees/{}` (your current directory), on branch \
          `{source_branch}`\n\
          - You merge `{target_branch}` INTO the stage branch here\n\

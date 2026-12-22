@@ -186,67 +186,62 @@ fn engineer_frontmatter_runs_at_medium() {
     );
 }
 
-/// The cells of a markdown table line, or None when the trimmed line does not start with `|`.
-fn table_cells(line: &str) -> Option<Vec<String>> {
-    let trimmed = line.trim();
-    let inner = trimmed.strip_prefix('|')?;
-    let inner = inner.strip_suffix('|').unwrap_or(inner);
-    Some(inner.split('|').map(|c| c.trim().to_string()).collect())
-}
-
-fn is_separator(line: &str) -> bool {
-    table_cells(line).is_some_and(|cells| {
-        !cells.is_empty()
-            && cells.iter().all(|c| {
-                let core = c.trim_matches(':');
-                !core.is_empty() && core.chars().all(|ch| ch == '-')
-            })
-    })
-}
-
-/// The Tier column of every table whose header has a `Tier` cell and a separator line below.
-fn tier_columns(doc: &str) -> Vec<Vec<String>> {
-    let lines: Vec<&str> = doc.lines().collect();
-    let mut tables = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        let Some(header) = table_cells(line) else {
-            continue;
-        };
-        let Some(col) = header.iter().position(|c| c == "Tier") else {
-            continue;
-        };
-        if !lines.get(i + 1).is_some_and(|next| is_separator(next)) {
-            continue;
+/// Number of `units:` blocks in fenced yaml that hold `needle`.
+fn unit_blocks_with(doc: &str, needle: &str) -> usize {
+    let mut count = 0;
+    let mut in_yaml = false;
+    let mut block = String::new();
+    for line in doc.lines() {
+        let fence = line.trim_start().strip_prefix("```");
+        match (in_yaml, fence) {
+            (false, Some(info)) if info.trim() == "yaml" => {
+                in_yaml = true;
+                block.clear();
+            }
+            (true, Some(_)) => {
+                in_yaml = false;
+                if block.contains("units:") && block.contains(needle) {
+                    count += 1;
+                }
+            }
+            (true, None) => {
+                block.push_str(line);
+                block.push('\n');
+            }
+            _ => {}
         }
-        let tiers = lines[i + 2..]
-            .iter()
-            .map_while(|row| table_cells(row))
-            .filter_map(|cells| cells.get(col).cloned())
-            .collect();
-        tables.push(tiers);
     }
-    tables
-}
-
-fn assert_tables_carry_haiku(name: &str, doc: &str, min_tables: usize) {
-    let tables = tier_columns(doc);
-    assert!(
-        tables.len() >= min_tables,
-        "{name} holds {} worked tables, expected at least {min_tables}",
-        tables.len()
-    );
-    for (n, tiers) in tables.iter().enumerate() {
-        assert!(
-            tiers.iter().any(|t| t == "haiku"),
-            "{name} table {n} has no row whose Tier is haiku: {tiers:?}"
-        );
-    }
+    count
 }
 
 #[test]
 fn worked_examples_carry_haiku_rows() {
-    assert_tables_carry_haiku("parallelization.md", PARALLELIZATION, 1);
-    assert_tables_carry_haiku("authoring-detail.md", AUTHORING_DETAIL, 2);
+    assert_eq!(
+        unit_blocks_with(PARALLELIZATION, "lane: haiku"),
+        1,
+        "parallelization.md units blocks with lane haiku"
+    );
+    assert_eq!(
+        unit_blocks_with(AUTHORING_DETAIL, "lane: haiku"),
+        2,
+        "authoring-detail.md units blocks with lane haiku"
+    );
+    for (name, doc) in [
+        ("parallelization.md", PARALLELIZATION),
+        ("authoring-detail.md", AUTHORING_DETAIL),
+    ] {
+        assert!(
+            !doc.lines().any(|line| {
+                line.contains('|') && line.split('|').any(|cell| cell.trim() == "Tier")
+            }),
+            "{name} contains a worker table with a Tier column"
+        );
+        assert_eq!(
+            unit_blocks_with(doc, "lane: haiku"),
+            unit_blocks_with(doc, "units:"),
+            "{name} has a units block with no haiku lane"
+        );
+    }
     let spawn_line = STAGE_SIZING
         .lines()
         .skip_while(|line| !line.contains("GOOD"))
@@ -262,7 +257,7 @@ fn worked_examples_carry_haiku_rows() {
 #[test]
 fn plan_writer_states_the_routing_rules() {
     for needle in [
-        "Tier every row downward.",
+        "Start every unit on the floor lane.",
         "Bundle within a tier, split across tiers.",
         "A haiku brief settles four things.",
         "gpt-6.3-astra",

@@ -112,10 +112,10 @@ the stage signal reroutes terra-, luna- and sol-tier work to sonnet, and boilerp
    tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified
    unit or a terra unit that failed once) or `gpt-6.3-astra` after a lower tier failed or on explicit request.
    Give each unit a DISJOINT file set. Use effort high by default and medium for
-   terra boilerplate or wiring. The daemon starts the gate when the last worker returns; read `loom check <stage-id>`, then commit yourself." In a wave
-   or ownership table the implementer column says `codex`. Leave launch
+   terra boilerplate or wiring. The daemon starts the gate when the last worker returns; read `loom check <stage-id>`, then commit yourself."
+   In a `units:` block a codex unit's `lane` is `codex luna`, `codex terra`, `codex sol` or `codex astra`. Leave launch
    commands to the stage signal. When a stage mixes lanes, say which work goes to which lane, and put
-   EVERY unit — both lanes — in ONE file-ownership table. File exclusivity is enforced across lanes:
+   EVERY unit — both lanes — in ONE `units:` block, each unit with its own `lane`. File exclusivity is enforced across lanes:
    a codex unit and a sonnet worker writing the same file is lost work exactly as two agents in one
    lane would be.
 

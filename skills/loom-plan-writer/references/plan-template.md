@@ -1,6 +1,6 @@
 # Canonical Plan Template
 
-Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the change is too large for one session; the shape rule in ../SKILL.md Section 5 says how to split it. This is the canonical bookend template.
+Read when writing plan YAML. Copy and adapt this single-implementation-stage example; add stages only when the change is too large for one session; the shape rule in ../SKILL.md Section 5 says how to split it. A plan with two or more implementation stages adds the integration-verify stage after them (`bookend-stages.md`). This is the canonical bookend template.
 
 ````markdown
 # Plan: [Title]
@@ -17,8 +17,7 @@ Implements: [section_<nn>, section_<nn>, ... or none]
 ```mermaid
 graph LR
     knowledge-bootstrap --> stage-a
-    stage-a --> integration-verify
-    integration-verify --> knowledge-distill
+    stage-a --> knowledge-distill
 ```
 
 ## Stages
@@ -26,14 +25,11 @@ graph LR
 ### 1. Knowledge Bootstrap
 Explore codebase, populate `doc/loom/knowledge/`. Acceptance: the knowledge check passes against the committed baseline.
 
-### 2–N. [Feature stages]
-Purpose, dependencies, tasks (with subagent assignments + file ownership), files, acceptance, verification, and the risk-checklist walk: the areas that apply and the contract covering each.
-
-### Integration Verification
-Full test command, lint and build (zero tolerance), parallel code-review subagents (fix or dispute every finding, never defer one), reviewer suggestions weighed, functional smoke test. Depends on all feature stages.
+### 2. Feature A (the one implementation stage)
+Purpose, dependencies, the units (id, owns, lane, brief, check), files, acceptance with the whole-suite command, code_review dimensions, and the risk-checklist walk: the areas that apply and the contract covering each. A plan with two or more implementation stages adds the integration-verify stage after them (bookend-stages.md).
 
 ### Knowledge Distillation
-Curate memories → knowledge, unimplemented reviewer suggestions included; update README/CONTRIBUTING. Depends on integration-verify.
+Curate memories → knowledge, unimplemented reviewer suggestions included; update README/CONTRIBUTING. Depends on stage-a.
 
 ---
 
@@ -77,74 +73,60 @@ loom:
       stage_type: standard
       skills: ["loom-rust"]
       description: |
-        Implement feature A. [Exact paths, signatures, patterns to follow,
-        step-by-step subtasks, wiring, error handling — see Section 4.]
-        [Name the public surface the contracts call, e.g.
-        feature_a::create(name: &str) -> Result<Record, CreateError>: the
-        contract session writes them from this description before any code.]
         Use parallel subagents and skills to maximize performance.
+        Implement feature A. [Exact paths, signatures, patterns to follow,
+        wiring, error handling — see Section 4. Workers are the units below,
+        one brief file each.]
+        [Name the public surface the contracts call, e.g.
+        create_feature_a(name: &str) -> Result<Record, CreateError>: the
+        contract writer, a companion session that starts with this stage, writes
+        them from this description while the units are built.]
         [When the contracts span two or more files:]
-        Contract session: write the contracts as an agent team, one teammate per contract file; you write the shared harness first, settle conflicts between teammates, and run the single freeze.
+        The contract writer writes them as an agent team, one teammate per contract file; it writes the shared harness first, settles conflicts between teammates, and runs the single freeze.
+        You never edit a contract file or a path under the stage's harness globs.
+        This stage is the plan's only implementation stage, so its acceptance
+        carries the whole-suite command and code_review lists the dimensions.
         MEMORY: record mistakes/decisions/surprises via loom memory immediately;
         NEVER loom knowledge (implementation stage); NEVER auto-memory.
       dependencies: ["knowledge-bootstrap"]
       # dependency_why: { <dependency id>: "<one sentence>" }  only for a dependency that itself depends on an implementation stage: what this stage needs from that stage's finished work
-      # scoped to this stage: Rust shown; TypeScript `bunx vitest run <path>`, Python `uv run pytest <file>`, Go `go test ./<pkg>/...`
-      # A check that needs a database, a port or a device: extended form with exclusive: true
-      # (pytest tests/test_store.py, go test ./store/..., bun test store.test.ts)
-      acceptance: ["cargo test --lib feature_a::"]
-      files: ["src/feature_a/**", "tests/feature_a_contracts.rs"]
+      units:
+        - id: w1-core
+          owns: ["src/feature_a/mod.rs", "src/main.rs", "src/lib.rs"]
+          creates: ["feature_a.create_feature_a"]
+          brief: doc/plans/briefs/feature-a/w1-core.md
+          lane: haiku
+          facts: { settled: true, mechanical: false, risk: none }
+          check: ["cargo test --lib feature_a::"]     # scoped to this unit; the project's own form: pytest tests/feature_a, go test ./feature_a/..., bun test src/feature_a
+        - id: w2-tests
+          owns: ["tests/feature_a_extra.rs"]
+          brief: doc/plans/briefs/feature-a/w2-tests.md
+          after: [w1-core]
+          lane: haiku
+          facts: { settled: true, mechanical: true, risk: none }
+          check: ["cargo test --test feature_a_extra"]
+      acceptance:
+        - command: "cargo test"    # the whole-suite command of the project's runner (pytest, go test ./..., bun test): required on the one implementation stage
+          exclusive: true          # it runs alone: beside it the stage's other checks would share its checkout
+        - "cargo clippy -- -D warnings"   # the project's lint (ruff check ., go vet ./..., bunx eslint .)
+        - "cargo build"
+        - "myapp --help"           # functional smoke
+      code_review:
+        dimensions: ["security", "architecture", "build/test/sandbox", "functional", "performance"]
+      files: ["src/feature_a/**", "src/main.rs", "src/lib.rs", "tests/feature_a_contracts.rs", "tests/feature_a_extra.rs"]
       working_dir: "."
       artifacts: ["src/feature_a/mod.rs"]
+      reachable:
+        - symbol: create_feature_a    # a bare, distinctive symbol: only the last scope segment is compared
+          from: main
+          description: "The CLI dispatches to feature A."
       contracts:                   # risk area: untrusted input
         - id: rejects-empty-name
           file: tests/feature_a_contracts.rs
           test: rejects_empty_name
-          scenario: "calls feature_a::create with an empty name"
+          runner: cargo-test
+          scenario: "calls create_feature_a with an empty name"
           rejects: "a create that stores the empty name instead of returning CreateError"
-
-    - id: integration-verify
-      name: "Integration Verification"
-      summary: "Confirms feature A are wired into the running program and the full suite passes."
-      stage_type: integration-verify
-      description: |
-        Final verification after all stages. Verify FUNCTIONAL INTEGRATION,
-        not just tests passing. NEVER Claude Code auto-memory.
-        CONTEXT: read the plan's Overview, any Decisions section and the
-        stage sections it concerns, by line range (doc/plans/), loom memory show --all,
-        doc/loom/knowledge/INDEX.md and only the relevant sections.
-        LOGIC PROBE: beside the first review round, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into the fix worker's brief and the follow-up reviewer's brief.
-        CODE REVIEW: spawn parallel loom-code-reviewer subagents (security,
-        architecture, test coverage); fix ALL findings with an engineer agent.
-        Every finding is fixed or disputed, never deferred.
-        BUILD & TEST (zero tolerance — fix ALL warnings/errors): the daemon starts the gate with the session; read it with `loom check integration-verify`, and send its failures and the first review round's findings to one fix worker together. After a fix only the checks that failed run again, and `loom stage complete` confirms once by running every check on the final tree. It carries the full suite, lint as errors and the build; a specific test's proof goes in stdout_contains on the full-suite criterion, not a second filtered run.
-        SUGGESTIONS: weigh every pending reviewer suggestion the signal lists;
-        resolve each one implemented with loom memory resolve <id>
-        --outcome implemented --reason <what changed>; leave the rest pending.
-        FUNCTIONAL: prove features are WIRED IN (CLI/API/UI reachable); run a
-        smoke test of the primary use case end-to-end.
-        Record discoveries to loom memory for knowledge-distill, including any
-        knowledge file contradicted by the tree: loom memory note "stale-knowledge: ...".
-      dependencies: ["stage-a"]
-      acceptance:
-        # Unscoped gates; Rust shown. TypeScript: `bunx vitest run`, `bunx eslint .`, `bunx tsc --noEmit`;
-        # Python: `uv run pytest`, `uv run ruff check .`; Go: `go test ./...`, `go vet ./...`, `go build ./...`
-        - "cargo test"             # the full test command: required on integration-verify in v2
-        - "cargo clippy -- -D warnings"
-        - "cargo build"
-        - "myapp --help"           # functional smoke (was `truths`)
-        # ADD functional acceptance for YOUR feature, e.g.:
-        # - 'myapp --help | rg -q "new-command"'
-      working_dir: "."
-      wiring:
-        - source: "src/main.rs"
-          pattern: "feature_a::run"        # CONSUMER (call site), not just `mod feature_a`
-          description: "Feature A invoked from main"
-      wiring_tests:
-        - name: "feature A reachable"
-          command: "myapp feature-a --help"
-          success_criteria:
-            exit_code: 0
 
     - id: knowledge-distill
       name: "Knowledge Distillation"
@@ -177,7 +159,7 @@ loom:
         finish with loom memory pending --strict and resolve whatever it lists.
         LAST, if this stage removed structural issues, ratchet the baseline:
         loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
-      dependencies: ["integration-verify"]
+      dependencies: ["stage-a"]
       acceptance:
         - "loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt"   # fails only on NEW structural issues; never opens the context store
         - "loom memory pending --strict"    # fails if any memory event lacks a receipt — reads .loom/work/memory only
@@ -188,4 +170,4 @@ loom:
 <!-- END loom METADATA -->
 ````
 
-**When files overlap** — the shared lines go to the skeleton stage and the file to one owner; chain two stages with `dependencies` only when neither can own it (`authoring-detail.md`). **Large fan-out (>~6 workers)** — an `EXECUTION PLAN - HIERARCHICAL` table; example in `parallelization.md`.
+**When files overlap** — the shared lines go to the skeleton stage and the file to one owner; chain two stages with `dependencies` only when neither can own it (`authoring-detail.md`). **Large fan-out (>~6 units)** — a hierarchical `units` block with `after` edges; example in `parallelization.md`.

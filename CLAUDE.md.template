@@ -99,7 +99,7 @@ Subagents code and report; the main agent fixes and owns git (hard stop 3). They
 
 ### 6. SUBAGENTS
 
-Load the `loom-orchestration` skill before spawning: it holds the shapes, ownership table, preambles and waiting protocol. Four rules bind every spawn:
+Load the `loom-orchestration` skill before spawning: it holds the shapes, units staffing, preambles and waiting protocol. Four rules bind every spawn:
 
 - ONE WORKER PER INDEPENDENT PIECE: pieces that can run at the same time each get a worker; two pieces share a worker only when they run in order, edit one file, or one is the mechanical companion of the other. Two subagents never write one file.
 - Subagents are ONE-SHOT: brief completely, wait, harvest once, let it end. A follow-up is a fresh spawn of the same type.

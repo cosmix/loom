@@ -351,7 +351,7 @@ For Pest, use the generated full PHPUnit identifier for the selected test. Quote
 
 **Build failures.** PHP has no separate build step, so a contract never reports `BuildFailed`. A parse error in the test file stops the run before any summary; loom then treats the run as unparsed and requires a non-zero exit. Keep contract files syntactically valid and let them fail inside the test.
 
-Loom's test-impact runs cannot select PHPUnit or Pest tests by file (`select_command` returns none for both); the full suite runs in integration-verify.
+Loom's test-impact runs cannot select PHPUnit or Pest tests by file (`select_command` returns none for both); the full suite runs in integration-verify or, in a plan with exactly one standard stage, in that stage.
 
 ## Anti-Patterns
 

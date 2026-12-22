@@ -1,14 +1,14 @@
 //! Contract signal generation.
 //!
-//! A v2 standard stage with contracts runs a `Contract` session before its
-//! `Stage` session (DESIGN D8): it writes the stage's contract tests, proves
+//! A v2 standard stage with contracts runs a `Contract` session, the contract
+//! writer, beside its `Stage` session: it writes the stage's contract tests, proves
 //! each one fails, and freezes them with `loom stage contracts freeze`. Its
 //! signal carries the contracts (the plan's specs overlaid with the choices
 //! earlier freezes of the stage saved) with the adapter and command that run
 //! each one once its test is named, the harness globs, the stage description as context only, the
 //! knowledge brief, the language skills, and the rules of the phase. It
 //! carries no acceptance criteria and no completion step: the stage belongs to
-//! the implementation session that follows.
+//! the stage session, and the freeze ends the writer.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -204,8 +204,8 @@ fn format_contract_signal(
 fn append_stage_context(content: &mut String, stage: &Stage) {
     content.push_str("## Stage Context\n\n");
     content.push_str(
-        "The implementation session after you builds this. It is context for your \
-         contracts; build none of it.\n\n",
+        "The stage session working beside you builds this; its implementers are already \
+         working. It is context for your contracts; build none of it.\n\n",
     );
     content.push_str(&format!("**{}**\n\n", stage.name));
     match &stage.description {

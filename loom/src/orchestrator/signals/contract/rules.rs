@@ -9,10 +9,15 @@ const WRITING_RULES: &str =
      production code, no fixes, no refactors.\n\
      2. Each test sets up its scenario and must fail on the wrong implementation its \
      Rejects column names.\n\
-     3. Every contract test must fail now, before the implementation exists. A compile \
-     or collection failure counts as failing.\n\
-     4. Do not commit and do not run `loom stage complete`: the stage belongs to the \
-     implementation session after you.\n\
+     3. Each contract test must fail now, at the stage's base, while the implementers work \
+     beside you. In a stage that depends on a standard stage, a test builds against what \
+     those stages merged and fails there: a build failure is refused. A stage with no \
+     standard dependency counts a build failure as failing.\n\
+     4. Do not commit and do not run `loom stage complete`: the stage belongs to the stage \
+     session working beside you. Its implementers are already working and never edit \
+     contract or harness files. A question you put to the operator leaves the stage \
+     running. When a freeze is cancelled because the stage session was replaced, run the \
+     freeze again.\n\
      5. Record mistakes, decisions and surprises with `loom memory note` and \
      `loom memory decision`, as any stage does.\n\
      6. Before freezing, run the repository's formatter over every file you wrote (for \
@@ -58,9 +63,10 @@ fn freeze_rule(stage_id: &str) -> String {
          setup (its contracts or harness) or a static criterion makes the freeze impossible, \
          record why with `loom memory note \"freeze-dispute: <evidence>\"`, run the freeze \
          anyway, and stop once it is filed: a filed refusal goes to an adjudicator, who reads \
-         your note and decides. The freeze checks that you changed only contract files, \
-         harness files and the scaffold edits, then asks the daemon to run every contract on \
-         the host and freeze them.\n"
+         your note and decides. The freeze reads your contract files, harness files and \
+         scaffold edits, ignores every other change in the worktree, and has the daemon run \
+         each contract in a checkout of the stage's base and freeze it. A file you change \
+         while it runs voids it.\n"
     )
 }
 

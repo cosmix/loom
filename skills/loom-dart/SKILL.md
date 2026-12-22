@@ -342,7 +342,7 @@ flutter test {file} --plain-name '{test}'
 - A plain `dart test` or `flutter test` runs every file ending in `_test.dart` under `test/`. Put contract tests there, named for their subject: `test/spool_writer_contract_test.dart`. A file without the `_test.dart` suffix is skipped by full runs.
 - Give each contract test a description that no other test's full name in the file contains, or put the full group-prefixed name in `test`; a substring shared by two tests selects both.
 - Keep apostrophes out of contract descriptions: the value is substituted into a single-quoted shell argument.
-- Run `dart pub get` (or `flutter pub get`) before writing contracts, so the freeze run does not resolve packages inside its 300-second limit. `.dart_tool/` must be in `.gitignore`; the freeze treats every other untracked path as a change, and any extra file you touch (a shared fixture under `test/fixtures/`) must match a `harness` glob.
+- Run `dart pub get` (or `flutter pub get`) before writing contracts, so the freeze run does not resolve packages inside its 300-second limit. `.dart_tool/` must be in `.gitignore`, so it never reads as stage work. The freeze takes only contract files, `harness` matches and scaffold edits, so any extra file you touch (a shared fixture under `test/fixtures/`) must match a `harness` glob.
 - For impact-selected tests loom batches files into one command (`dart test f1 f2`, `flutter test f1 f2`).
 
 ```dart
@@ -381,7 +381,7 @@ contracts:
     rejects: a SpoolWriter.open that follows the link and appends to the target file
 ```
 
-**Build failures.** Dart compiles each test file before running it. A contract test that does not compile yet (it calls an API the stage has not written) fails to load with `Failed to load "<file>"` and compiler errors; loom reads that as a build failure, which counts as red at freeze time. Only that file fails to load; other test files still run.
+**Build failures.** Dart compiles each test file before running it. A contract test that does not compile yet (it calls an API the stage has not written) fails to load with `Failed to load "<file>"` and compiler errors; loom reads that as a build failure, which counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a build failure is refused). Only that file fails to load; other test files still run.
 
 ## Anti-Patterns
 
@@ -462,4 +462,4 @@ Quick swaps: `late` added only to silence the analyzer → initialize in the con
 
 - [ ] Contract files live under `test/` and end in `_test.dart`
 - [ ] Each `test` value is a description or full group-prefixed name that selects exactly one test, with no apostrophes
-- [ ] Packages resolved before the freeze; each contract fails now, by assertion or by failing to load
+- [ ] Packages resolved before the freeze; each contract fails now, by assertion (or, with no standard-stage dependency, by failing to load)

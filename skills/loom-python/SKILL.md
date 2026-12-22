@@ -299,7 +299,7 @@ contracts:
     rejects: an open_spool() that follows the symlink and writes into the link target
 ```
 
-**Import failures.** Python has no compile step; the equivalent is a contract module importing a name the stage has not written yet. Under `pytest` that is a collection error, which counts as red at freeze time. `unittest` reports a test module that fails to import through the same `unittest.loader._FailedTest` entry it uses for a missing name, so under `unittest` import new names inside the test method and let the contract fail as an ordinary test error.
+**Import failures.** Python has no compile step; the equivalent is a contract module importing a name the stage has not written yet. Under `pytest` that is a collection error, which counts as red at freeze time only in a stage with no standard stage among its dependencies (in one that depends on a standard stage a collection error is refused). `unittest` reports a test module that fails to import through the same `unittest.loader._FailedTest` entry it uses for a missing name, so under `unittest` import new names inside the test method and let the contract fail as an ordinary test error.
 
 ## Anti-Patterns
 
