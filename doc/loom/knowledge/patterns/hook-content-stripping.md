@@ -34,8 +34,8 @@ prose payload is not. `loom_token_is_word` is that discriminator — so a quoted
 (`cat "../../x"`) is still blocked while a brief mentioning `../../src/y` is not.
 
 **Which hooks do this:** `git-add-guard`, `commit-filter`, `worktree-isolation`,
-`prefer-modern-tools`, and the finalize bridge. `subagent-verify-guard` is the ONLY hook
-still matching raw strings and still carries the bug class — see `concerns.md`.
+`prefer-modern-tools`, and the finalize bridge. No guard is left
+matching raw strings for this class.
 
 **New command-matching logic must scan tokens.** Do not add a regex over the raw or stripped
 string; the stripped-string regexes survive only as the unterminated-quote fallback.
@@ -54,7 +54,7 @@ Each hook sources `_common.sh` via `source "$(dirname "$0")/_common.sh"`. The in
 For the complete inventory of installed hook assets, see `LOOM_HOOKS` in
 `loom/src/fs/permissions/constants.rs`. Selected registrations and support scripts follow.
 
-- PreToolUse: worktree-isolation, commit-filter, subagent-verify-guard,
+- PreToolUse: worktree-isolation, commit-filter, loom-relay-guard,
   git-add-guard, prefer-modern-tools, worktree-file-guard.sh,
   plans-path-guard.sh, ask-user-pre.sh
 - PostToolUse: post-tool-use.sh, ask-user-post.sh

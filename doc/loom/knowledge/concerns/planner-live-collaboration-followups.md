@@ -1,6 +1,6 @@
 # Planner Live Collaboration Followups
 
-> Open items of hosted live co-editing, versions and presence
+> Live co-editing: open items
 
 ## Live documents server
 

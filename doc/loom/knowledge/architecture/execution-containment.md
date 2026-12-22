@@ -6,6 +6,8 @@
 
 The writable tree and the working directory are separate inputs: a command starts in its acceptance or package directory but binds the whole stage worktree root, so monorepo siblings, root `node_modules` and editable path dependencies stay visible. Callers pass the root explicitly (`CriteriaConfig::with_tree_root`, `run_spec_in_optional_tree`), never inferred from a `.git` walk; a working directory outside the tree is refused. With no tree (provisioning, knowledge stages, `spawn_confined`) the working directory is the tree.
 
+A stage worktree's `.claude/`, `.loom/` and `.loom-test/` are read-only in every host job (gate checks, completions, contract runs, freezes, `after_stage`, test jobs), with `.loom/cache/` writable for the map cache (`verify/criteria/confine_protected.rs`). The worktree is recognised by the path loom chose, `<repository>/.worktrees/<stage>`; a control directory that is a symlink or a file refuses every confined command.
+
 Approved plan provision entries use `run_provision_with_timeout`: the same filesystem and environment boundary, with host networking on Linux and outbound networking on macOS. Both modes bind the canonical target of a symlinked `/etc/resolv.conf` read-only before remounting the sandbox root, and bind nothing when that target is missing (a dangling link does not fail the wrap). Criteria never get network; the plan's `allowed_domains` reach only the session, so a tool a criterion needs is installed by a `provision` entry.
 
 Linux criteria get a private `--tmpfs /tmp` and `--tmpfs /var/tmp`, mounted before every bind, with `TMPDIR`/`TMP`/`TEMP=/tmp`; writes there never reach the host. A fresh boundary sets `GIT_CONFIG_GLOBAL=/dev/null`.

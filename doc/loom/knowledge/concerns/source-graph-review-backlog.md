@@ -285,3 +285,7 @@ Host-job application retries use retained terminal job records and durable attem
 ## Freeze application exhaustion
 
 When freeze application retries are exhausted, the daemon publishes an infrastructure refusal for the active writer before recording the terminal application outcome. If refusal storage is unavailable, finalization remains pending for retry.
+
+## Module-Qualified Calls the Graph Loses
+
+A call written `super::payload(..)`, or module-qualified into a `#[path]` module (`parallel::f`), records no edge, so a plan's `reachable` check fails on a wired path and `loom map --impact` shows no caller. A `use self::module::f` import with a bare call resolves by unique name (`context/resolve/bindings.rs`).

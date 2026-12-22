@@ -257,7 +257,7 @@ Environmental, not defects: `cargo audit` fails in a session because the user's 
 
 The reverse also happens: inside a Claude Code session sandbox on macOS `/bin/ps` and the boot-id sysctl are denied, so `run-all.sh` process-ancestry cases, `loom subagents watch`, and host-verify or handback tests that run criteria fail there with `failed to size macOS boot ID`, and `loom check --static` cannot reach the daemon socket, so it prints test integrity failed and the review gate unknown. The host job or an unsandboxed terminal is the proof. `worktree-file-guard-scratchpad.sh` self-skips in the confined criteria runner (`/tmp/claude-<uid>` not writable), so its pass proves nothing there.
 
-Integration tests run with `TMPDIR` inside the worktree fail because `git init` and project discovery find the outer repository (`hooks_subagent_verify_guard` needs a `claude`-free `TMPDIR` outside it), and `binary_spawn_guard` needs every new root-level contract file that names `CARGO_BIN_EXE_loom` listed.
+Integration tests run with `TMPDIR` inside the worktree fail because `git init` and project discovery find the outer repository, and `binary_spawn_guard` needs every new root-level contract file that names `CARGO_BIN_EXE_loom` listed.
 
 ## Criteria Run Outside the Session Sandbox
 
@@ -376,3 +376,9 @@ Open items on `loom/src/os_confine/` and the settings emitters:
 - No Linux-run test pins that the criteria write allow and per-root write deny carry the twin and `/System/Volumes/Data` spellings (`verify/criteria/confine_seatbelt.rs`), nor the non-UTF-8 refusal of `sandbox/settings/emit.rs::abs_rule`, which also lacks a module doc.
 - `os_confine/scratch.rs` carries `cfg_attr(not(target_os = "linux"), allow(unused_variables))` on `overlays`.
 - A capsule hook entry emits `hooks` before `matcher` (`launch/session_settings/contents.rs`); the JSON is equivalent.
+
+## Stage Control Directory Protection: Open Items
+
+- Seatbelt: the subpath allow on `.loom/cache` probably permits removing the cache directory and leaving a symlink there, after which every later run is refused; a literal write deny on the path after the allow would match the Linux mount point. Unmeasured.
+- A tracked symlink inside `.claude` that points to a writable path in the tree lets a confined command change that content through the target.
+- The doc comment in `verify/criteria/confine_protected.rs` says the macOS deny matches the bubblewrap mount point; bubblewrap permits `chmod` and `utimes` on a mount point, so on macOS a command that sets times or mode on the tree root (`rsync -a`, `cp -p` into `.`) is refused while it passes on Linux.

@@ -1,6 +1,6 @@
 # Planner Rooms And Reviews
 
-> Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen
+> Chat rooms, comments, reviews, inbox
 
 ## Overview
 

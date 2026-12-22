@@ -30,7 +30,7 @@ normalizer looks correct. For any hook that classifies shell commands by tokenis
    CLAUDE.md Rule 14 mandates is the single most likely real-world bypass.
 
 **Fix:** normalisation lives in one place in `subagent-verify-guard`; regression cases
-are table-driven in `loom/tests/integration/hooks_subagent_verify_guard_cases.rs`.
+are table-driven in the guard's case table.
 
 ## Glob + `head -1` Is Forgeable in a Security Gate (2026-07-28)
 
@@ -48,7 +48,7 @@ grants a privilege by reading a `.loom/work` file: **more than one glob match me
 safe and do not grant the relaxation.** Consult the file only when exactly one match exists.
 
 **Fix:** ambiguity check in `subagent-verify-guard`; refusal directions pinned in
-`loom/tests/integration/hooks_subagent_verify_guard_carveout.rs`.
+the guard's carve-out tests.
 
 ## A Fail-Safe Fix Needs a Test That Asserts the REFUSAL (2026-07-28)
 

@@ -215,7 +215,7 @@ A dispute whose accepted verdict leaves the plan, the contracts and the stage's 
 
 ## Integration-Verify Review Rounds Are Counted
 
-`verify/review/churn.rs` parks a version 2 stage (`completion_blockers.rs`, `ReviewNoProgress`) once four counted unscoped review rounds exist with any finding open. Every parallel reviewer records its own unscoped round, and an integration-verify stage cannot scope them (`review_harvest_scope.rs` refuses scope files the stage itself has not changed). Group the reviewers into as few recording `loom-code-reviewer` rounds as the plan's groups allow (the agy plan ran three rounds over five groups) so a fix round and a re-review stay within the bound.
+`verify/review/churn.rs` parks a version 2 stage (`completion_blockers.rs`, `ReviewNoProgress`) once one file was reviewed by four well-formed rounds, scoped or not, since the last release and a finding is open. Every parallel reviewer records its own round, and an integration-verify stage cannot scope them (`review_harvest_scope.rs` refuses scope files the stage itself has not changed). Group the reviewers into as few recording `loom-code-reviewer` rounds as the plan's groups allow (the agy plan ran three rounds over five groups) so a fix round and a re-review stay within the bound.
 
 ## Testing the Pass Cache, the Results Record and Gate History
 

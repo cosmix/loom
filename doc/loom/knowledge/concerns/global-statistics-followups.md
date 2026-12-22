@@ -1,6 +1,6 @@
 # Global Statistics Followups
 
-> Open statistics-view items and proposed checks
+> Statistics view: open items
 
 ## Reader and Route Limits
 
