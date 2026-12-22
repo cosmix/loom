@@ -7,7 +7,7 @@
 //! two-minute tail, also when its stage has finished.
 
 use super::accumulate::StageAgents;
-use super::model::{AgentKind, TokenUsage, WorkingCounts, ACTIVE_BUCKETS};
+use super::model::{AgentKind, RunConcurrency, TokenUsage, WorkingCounts, ACTIVE_BUCKETS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -117,6 +117,45 @@ impl WorkingHistory {
                 }
             }
         }
+    }
+
+    /// Include the live bucket without committing it or projecting activity into the future.
+    /// On long runs a coarsened cell can already cover now. Merge it by per-kind maximum,
+    /// just as set() does, so the open cell contributes only once.
+    pub(super) fn concurrency(&self, now: i64, live: &WorkingCounts) -> Option<RunConcurrency> {
+        let empty = WorkingCounts::default();
+        let history = if now < self.start {
+            &empty
+        } else {
+            &self.counts
+        };
+        let open = self.index_of(now).min(history.main.len());
+        let mut peak = 0;
+        let mut sum = 0_u64;
+        let mut active = 0_u32;
+        for i in 0..=open {
+            let count = |past: &[u32], recent: &[u32]| {
+                let saved = past.get(i).copied().unwrap_or_default();
+                if i == open {
+                    saved.max(recent.last().copied().unwrap_or_default())
+                } else {
+                    saved
+                }
+            };
+            let total = count(&history.main, &live.main)
+                .saturating_add(count(&history.subagent, &live.subagent))
+                .saturating_add(count(&history.codex, &live.codex))
+                .saturating_add(count(&history.agy, &live.agy));
+            if total > 0 {
+                peak = peak.max(total);
+                sum += u64::from(total);
+                active += 1;
+            }
+        }
+        (active > 0).then(|| RunConcurrency {
+            peak,
+            mean_while_working: sum as f64 / f64::from(active),
+        })
     }
 
     /// A copy settled through the last bucket any agent used tokens in and the

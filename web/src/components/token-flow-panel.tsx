@@ -1,11 +1,20 @@
 import { cn } from "cn";
 import { useAtomValue } from "jotai/react";
 import { InfoIcon } from "lucide-react";
-import { useId } from "react";
+import { useMemo } from "react";
 
-import type { StageFlow, TokenFlow, TokenUsage } from "@/api/schema";
+import type { StageFlow, TokenUsage } from "@/api/schema";
 import { TokenModels } from "@/components/token-models";
-import { compactTokens, costShares, fresh, lastValues, maxOf } from "@/lib/tokens";
+import { assignSwatches, swatchColor } from "@/lib/model-color";
+import {
+  compactTokens,
+  costShares,
+  fresh,
+  lastValues,
+  maxOf,
+  weightsText,
+  wholePercents,
+} from "@/lib/tokens";
 import { snapshotAtom } from "@/state/atoms";
 
 /// The chart's plot height in pixels; its width follows the container.
@@ -17,17 +26,6 @@ const TIME_LABELS = [
   { text: "−30m", position: "left-0" },
   { text: "−15m", position: "left-1/2 -translate-x-1/2" },
   { text: "now", position: "right-0" },
-] as const;
-
-/// Stage colours: identity hues apart from the state tones, so no band reads
-/// as the executing stage.
-const PALETTE = [
-  "var(--series-1)",
-  "var(--series-2)",
-  "var(--series-3)",
-  "var(--series-4)",
-  "var(--series-5)",
-  "var(--series-6)",
 ] as const;
 
 const MIX: ReadonlyArray<{
@@ -44,7 +42,7 @@ const MIX: ReadonlyArray<{
   },
   { key: "cache_write", label: "cache write", color: "var(--tone-warning)" },
   { key: "output", label: "output", color: "var(--tone-completed)" },
-  { key: "cache_read", label: "cache read", color: "var(--tone-dimmed)" },
+  { key: "cache_read", label: "cache read", color: "var(--series-5)" },
 ];
 
 /// The plan's token flow: the fresh rate, a stacked chart of each stage's last
@@ -53,11 +51,8 @@ const MIX: ReadonlyArray<{
 export function TokenFlowPanel() {
   const status = useAtomValue(snapshotAtom)?.status;
   const flow = status?.tokens;
+  const colors = useStageColors(status?.stages.map((stage) => stage.id) ?? [], flow?.stages ?? []);
   if (!status || !flow) return null;
-  const colors = stageColors(
-    status.stages.map((stage) => stage.id),
-    flow.stages,
-  );
   return (
     <section aria-label="Token flow" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -72,63 +67,53 @@ export function TokenFlowPanel() {
           <span className="text-sm text-muted-foreground">fresh / min</span>
         </div>
         <StageChart stages={flow.stages} colors={colors} />
-        <Mix flow={flow} />
+        <Mix rate={flow.plan.rate} />
         <TokenModels flow={flow} />
       </div>
     </section>
   );
 }
 
-/// Each stage's colour, by its place among all the plan's stage ids in id
-/// order: a stage keeps its colour while other stages start, finish or leave
-/// the window.
-function stageColors(planIds: string[], stages: StageFlow[]): Map<string, string> {
+/// Assign across the plan so stages entering or leaving the window keep their
+/// colours. Only repeat the perceptual search when the set of IDs changes.
+function useStageColors(planIds: string[], stages: StageFlow[]) {
   const ids = [...new Set([...planIds, ...stages.map((stage) => stage.stage_id)])].sort();
-  return new Map(ids.map((id, index) => [id, PALETTE[index % PALETTE.length]]));
+  const key = JSON.stringify(ids);
+  return useMemo(() => {
+    const swatches = assignSwatches(JSON.parse(key) as string[], new Map());
+    return new Map([...swatches].map(([id, swatch]) => [id, swatchColor(swatch)]));
+  }, [key]);
 }
 
-/// Where a chart value sits in the 100 x 100 plot box, as a percentage.
-const plotX = (index: number) => (index / (POINTS - 1)) * 100;
 const plotY = (value: number, max: number) => 100 - (value / max) * 100;
 
-/// One stage's layer: its `id`, the svg `points` outlining it, and `edge`, the
-/// upper points alone. `empty` marks a stage with no tokens in the window.
-interface Band {
-  id: string;
-  points: string;
-  edge: string;
-  empty: boolean;
+interface StageBar {
+  total: number;
+  segments: { id: string; value: number; top: number }[];
 }
 
-/// One band per stage, stacked in `stages` order, the chart's top (the tallest
-/// stacked cell, at least 1) and `last`, the stacked total at the newest point.
-function stackBands(stages: StageFlow[]): { bands: Band[]; max: number; last: number } {
-  const base = Array.from({ length: POINTS }, () => 0);
-  const layers = stages.map((stage) => {
-    const lower = [...base];
-    const values = lastValues(stage.series, POINTS);
-    values.forEach((value, index) => {
-      base[index] = (base[index] ?? 0) + value;
+function stageBars(stages: StageFlow[]) {
+  const bars = Array.from({ length: POINTS }, (): StageBar => ({ total: 0, segments: [] }));
+  for (const stage of stages) {
+    lastValues(stage.series, POINTS).forEach((value, index) => {
+      if (!value) return;
+      const bar = bars[index]!;
+      bar.total += value;
+      bar.segments.push({ id: stage.stage_id, value, top: bar.total });
     });
-    return { id: stage.stage_id, lower, upper: [...base], empty: values.every((v) => v === 0) };
-  });
-  const max = maxOf(base, 1);
-  const point = (value: number, index: number) =>
-    `${plotX(index).toFixed(2)},${plotY(value, max).toFixed(2)}`;
-  const bands = layers.map(({ id, lower, upper, empty }) => ({
-    id,
-    points: [...upper.map(point), ...lower.map(point).reverse()].join(" "),
-    edge: upper.map(point).join(" "),
-    empty,
-  }));
-  return { bands, max, last: base[POINTS - 1] ?? 0 };
+  }
+  return bars;
 }
 
 function StageChart({ stages, colors }: { stages: StageFlow[]; colors: Map<string, string> }) {
-  const { bands, max, last } = stackBands(stages);
+  const bars = stageBars(stages);
+  const max = maxOf(
+    bars.map((bar) => bar.total),
+    1,
+  );
   return (
     <div className="flex flex-col gap-2">
-      {/* The bands are drawn in a stretched 100 x 100 box at a fixed pixel
+      {/* The bars are drawn in a stretched 100 x 100 box at a fixed pixel
           height; every label is HTML positioned by percentage, so text keeps
           its size at any width instead of scaling with the svg. */}
       <div className="relative pt-5 pb-5 pl-10">
@@ -136,15 +121,8 @@ function StageChart({ stages, colors }: { stages: StageFlow[]; colors: Map<strin
           per 30 s
         </span>
         <div className="relative">
-          <BandPlot bands={bands} max={max} colors={colors} />
+          <BarPlot bars={bars} max={max} colors={colors} />
           <AxisLabels max={max} />
-          {last > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute right-0 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
-              style={{ top: `${plotY(last, max)}%` }}
-            />
-          )}
         </div>
       </div>
       <StageLegend stages={stages} colors={colors} />
@@ -152,17 +130,15 @@ function StageChart({ stages, colors }: { stages: StageFlow[]; colors: Map<strin
   );
 }
 
-function BandPlot({
-  bands,
+function BarPlot({
+  bars,
   max,
   colors,
 }: {
-  bands: Band[];
+  bars: StageBar[];
   max: number;
   colors: Map<string, string>;
 }) {
-  const prefix = useId().replace(/:/g, "");
-  const drawn = bands.map((band, index) => ({ band, index })).filter(({ band }) => !band.empty);
   return (
     <svg
       role="img"
@@ -173,35 +149,23 @@ function BandPlot({
       preserveAspectRatio="none"
       className="block overflow-visible"
     >
-      <defs>
-        {drawn.map(({ band, index }) => (
-          <linearGradient key={band.id} id={`${prefix}-${index}`} x1={0} y1={0} x2={0} y2={1}>
-            <stop offset={0} stopColor={colors.get(band.id)} stopOpacity={0.85} />
-            <stop offset={1} stopColor={colors.get(band.id)} stopOpacity={0.12} />
-          </linearGradient>
-        ))}
-      </defs>
       <GridLines max={max} />
-      {drawn.map(({ band, index }) => (
-        <polygon
-          key={band.id}
-          points={band.points}
-          fill={`url(#${prefix}-${index})`}
-          stroke="none"
-        />
-      ))}
-      {/* Reverse stack order: where an upper band is zero-thick, the lower edge wins. */}
-      {[...drawn].reverse().map(({ band }) => (
-        <polyline
-          key={band.id}
-          points={band.edge}
-          fill="none"
-          stroke={colors.get(band.id)}
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
+      {bars.map(({ segments, total }, index) => (
+        <g key={index}>
+          {segments.map(({ id, value, top }) => (
+            <rect
+              key={id}
+              data-stage={id}
+              x={((index + 0.1) * 100) / POINTS}
+              y={plotY(top, max)}
+              width={(0.8 * 100) / POINTS}
+              height={(value / max) * 100}
+              fill={colors.get(id)}
+            >
+              <title>{`${id} · ${value} of ${total} fresh tokens`}</title>
+            </rect>
+          ))}
+        </g>
       ))}
     </svg>
   );
@@ -265,39 +229,89 @@ function StageLegend({ stages, colors }: { stages: StageFlow[]; colors: Map<stri
   );
 }
 
-function Mix({ flow }: { flow: TokenFlow }) {
-  const rate = flow.plan.rate;
-  const shares = costShares(rate);
+function Mix({ rate }: { rate: TokenUsage }) {
+  const cost = costShares(rate);
+  const shares = MIX.map(({ key }) => cost[key]);
+  const percents = shares.some((share) => share > 0) ? wholePercents(shares) : shares;
   return (
-    <div className="flex flex-col gap-2">
-      {/* Segments are sized by price share, not token count: cache reads are ~99%
-          of the tokens but ~0.1x the price, and by count they hide the rest. */}
-      <div
-        role="img"
-        aria-label="token mix per minute, weighted by cost"
-        title="Segment width is each kind's share of cost (cache read 0.1x, input 1x, cache write 1.25x, output 5x), not of token count."
-        className="flex h-2 overflow-hidden rounded-full bg-muted"
-      >
-        {MIX.map(({ key, color }) => (
-          <span key={key} style={{ width: `${shares[key] * 100}%`, background: color }} />
-        ))}
+    <div className="@container flex flex-col gap-3 border-t border-hairline pt-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="eyebrow">By type</h3>
+        <span className="text-xs text-muted-foreground" title={weightsText()}>
+          1 tile = 1% of cost
+          <span className="sr-only"> using {weightsText()}</span>
+        </span>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-        {MIX.map(({ key, label, color, hint }) => (
-          <div key={key} className="contents">
-            <dt className="flex items-center gap-1.5 text-muted-foreground" title={hint}>
+      <CostTiles shares={shares} />
+      <dl
+        aria-label="token mix per minute, weighted by cost"
+        className="grid gap-x-6 gap-y-2 @min-[36rem]:grid-cols-2"
+      >
+        {MIX.map(({ key, label, color, hint }, index) => (
+          <div key={key} className="grid grid-cols-[1fr_auto_4ch] items-center gap-x-3">
+            <dt className="text-xs text-muted-foreground" title={hint}>
               <span
                 aria-hidden="true"
-                className="size-2 rounded-sm"
-                style={{ background: color }}
+                className="mr-2 inline-block size-2 rounded-xs"
+                style={{ backgroundColor: color }}
               />
-              {label}
-              {hint && <InfoIcon aria-hidden="true" className="size-3" />}
+              <span>{label}</span>
+              {hint && <InfoIcon aria-hidden="true" className="ml-1 inline size-3" />}
+              {hint && <span className="sr-only"> {hint}</span>}
             </dt>
-            <dd className="text-right font-mono tabular-nums">{compactTokens(rate[key])}/m</dd>
+            <dd className="font-mono text-sm leading-tight wrap-anywhere tabular-nums">
+              {compactTokens(rate[key])}
+              <span className="text-xs text-muted-foreground">/m</span>
+            </dd>
+            <CostLabel share={cost[key]} rounded={percents[index]} />
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/// Keep tiny nonzero shares distinguishable from idle types even when rounded.
+function CostLabel({ share, rounded }: { share: number; rounded: number }) {
+  const percent = share * 100;
+  const label = percent > 0 && percent < 1 ? "<1" : percent > 99 && percent < 100 ? ">99" : rounded;
+  return (
+    <dd className="text-right font-mono text-sm tabular-nums">
+      {label}%<span className="sr-only"> of weighted cost</span>
+    </dd>
+  );
+}
+
+/// Each tile covers [index, index + 1) percentage points. Split boundary
+/// tiles so small shares remain visible even when the legend rounds down.
+function CostTiles({ shares }: { shares: number[] }) {
+  let end = 0;
+  const ranges = MIX.map(({ key, color }, i) => {
+    const start = end;
+    end += 100 * shares[i];
+    return { key, color, start, end };
+  });
+  return (
+    <div
+      aria-hidden="true"
+      className="grid grid-cols-20 grid-rows-5 gap-[3px] h-[clamp(5rem,32cqi,8rem)]"
+    >
+      {Array.from({ length: 100 }, (_, index) => (
+        <div key={index} className="flex overflow-hidden rounded-[3px] bg-muted">
+          {ranges.map(({ key, color, start, end }) => {
+            const width = Math.min(end, index + 1) - Math.max(start, index);
+            return (
+              width > 0 && (
+                <span
+                  key={key}
+                  data-token-type={key}
+                  style={{ width: `${100 * width}%`, backgroundColor: color }}
+                />
+              )
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

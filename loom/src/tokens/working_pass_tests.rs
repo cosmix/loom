@@ -261,3 +261,18 @@ fn activity_after_an_idle_stretch_lands_in_its_bucket_with_zeros_between() {
     assert_eq!(history.counts.main, expected);
     assert_eq!(history.start, NOW_BUCKET - 3);
 }
+
+#[test]
+fn live_totals_survive_an_idle_chart_and_a_tracker_restart() {
+    let fx = fixture();
+    let first = fx.scan(NOW).plan.concurrency.unwrap();
+    assert_eq!(first.peak, 1);
+    assert_eq!(first.mean_while_working, 1.0);
+    let (root, codex) = (fx.work_root.clone(), fx.codex_sessions());
+    let flow = std::thread::spawn(move || scan_pass(&root, Some(&codex), NOW + 7200))
+        .join()
+        .unwrap()
+        .unwrap();
+    assert!(flow.plan.working.main.iter().all(|n| *n == 0));
+    assert_eq!(flow.plan.concurrency, Some(first));
+}

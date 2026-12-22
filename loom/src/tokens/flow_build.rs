@@ -40,6 +40,7 @@ pub(super) fn build_flow(stages: &BTreeMap<String, StageAgents>, now: i64) -> To
         observed_at: now,
         bucket_secs: BUCKET_SECS,
         plan: PlanFlow {
+            concurrency: None,
             total,
             rate: rate(&buckets, now, now_bucket),
             series: series(&buckets, now_bucket, PLAN_SERIES_LEN),

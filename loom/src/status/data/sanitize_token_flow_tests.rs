@@ -49,6 +49,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
         observed_at: 1_788_523_200,
         bucket_secs: 30,
         plan: PlanFlow {
+            concurrency: None,
             total: usage_of(value),
             rate: usage_of(value),
             series: series.clone(),
@@ -314,4 +315,18 @@ fn an_agy_column_longer_than_the_plan_series_is_cut_to_it() {
 
     let newest: Vec<u32> = (1000 - PLAN_SERIES_LEN as u32..1000).collect();
     assert_eq!(flow.plan.working.agy, newest);
+}
+
+#[test]
+fn rejects_an_impossible_run_average_without_losing_the_live_flow() {
+    let mut flow = flow_of(1, vec![1]);
+    for mean_while_working in [0.0, 4.5, 1e100, f64::NAN] {
+        flow.plan.concurrency = Some(crate::tokens::RunConcurrency {
+            peak: 4,
+            mean_while_working,
+        });
+        sanitize_token_flow(&mut flow);
+        assert!(flow.plan.concurrency.is_none());
+        assert_eq!(flow.plan.series, [1]);
+    }
 }

@@ -648,3 +648,33 @@ fn halving_and_extending_back_keep_the_agy_column_aligned() {
     assert_eq!(late.counts.agy[0], 3, "the new element holds the agy count");
     assert!(late.is_sound());
 }
+
+#[test]
+fn live_concurrency_counts_the_open_bucket_and_keeps_peaks_outside_the_chart() {
+    let stages = stages(vec![
+        agent(AgentKind::Main, &[100, 200]),
+        agent(AgentKind::Subagent, &[100]),
+        agent(AgentKind::Codex, &[100]),
+        agent(AgentKind::Agy, &[100]),
+    ]);
+    let history = history_of(&stages, 200);
+    let live = build_flow(&stages, 200 * BUCKET_SECS).plan.working;
+    let summary = history.concurrency(200, &live).unwrap();
+    assert_eq!(summary.peak, 4);
+    assert_eq!(summary.mean_while_working, 17.0 / 5.0);
+    assert_eq!(history.counts.main.len(), 4);
+}
+
+#[test]
+fn live_concurrency_merges_the_open_bucket_into_the_last_coarsened_cell() {
+    let mut history = WorkingHistory {
+        unit: 2,
+        ..Default::default()
+    };
+    history.set(100, [1, 0, 0, 0]);
+    history.set(102, [2, 1, 0, 0]);
+    let live = working_counts(&stages(vec![agent(AgentKind::Agy, &[103])]), 103, 104);
+    let summary = history.concurrency(103, &live).unwrap();
+    assert_eq!(summary.peak, 4);
+    assert_eq!(summary.mean_while_working, 2.5);
+}

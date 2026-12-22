@@ -12,6 +12,18 @@ describe("plan flow working series", () => {
     expect(planFlowSchema.parse(plan).working).toEqual(working);
   });
 
+  it("accepts older flows and bounds the active average by the run peak", () => {
+    expect(planFlowSchema.parse(plan).concurrency).toBeUndefined();
+    const concurrency = { peak: 12, mean_while_working: 4.25 };
+    expect(planFlowSchema.parse({ ...plan, concurrency }).concurrency).toEqual(concurrency);
+    for (const mean_while_working of [0, 12.1]) {
+      expect(
+        planFlowSchema.safeParse({ ...plan, concurrency: { peak: 12, mean_while_working } })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it("is required on the status frame's plan", () => {
     const { working: _omitted, ...without } = plan;
 

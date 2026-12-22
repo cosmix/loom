@@ -82,7 +82,7 @@
 | [test-jobs](architecture/test-jobs.md) | loom test host jobs | 25 |
 | [test-runner-adapters](architecture/test-runner-adapters.md) | Failed-test parsers, unproven mark | 31 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 270 |
-| [usage-evidence](architecture/usage-evidence.md) |  | 262 |
+| [usage-evidence](architecture/usage-evidence.md) |  | 263 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 344 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 147 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
@@ -243,7 +243,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 337 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 397 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 298 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |

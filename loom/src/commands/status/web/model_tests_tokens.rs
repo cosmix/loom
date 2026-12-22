@@ -136,6 +136,10 @@ pub(super) fn fixture_tokens() -> TokenFlow {
         observed_at: 1_788_523_200,
         bucket_secs: 30,
         plan: PlanFlow {
+            concurrency: Some(crate::tokens::RunConcurrency {
+                peak: 12,
+                mean_while_working: 5.25,
+            }),
             total,
             rate,
             series: vec![21_600; PLAN_SERIES_LEN],

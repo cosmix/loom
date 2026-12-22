@@ -193,6 +193,9 @@ fn run_pass(
     }
     checkpoint.prune(now_bucket - (STAGE_SERIES_LEN as i64 - 1));
     let mut flow = build_flow(&checkpoint.stages, now);
+    flow.plan.concurrency = checkpoint
+        .working
+        .concurrency(now_bucket, &flow.plan.working);
     flow.quota_left = memo.quota_left(work_root, now);
     let saved = memo.save_checkpoint(checkpoint, &dir, &advanced);
     let written = memo.publish_flow(&dir, &mut flow, now);

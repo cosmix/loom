@@ -163,6 +163,13 @@ pub struct WorkingCounts {
     pub agy: Vec<u32>,
 }
 
+/// Concurrent agents across the plan so far, excluding idle intervals from the mean.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RunConcurrency {
+    pub peak: u32,
+    pub mean_while_working: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlanFlow {
     pub total: TokenUsage,
@@ -171,6 +178,8 @@ pub struct PlanFlow {
     /// Agents working per bucket over every stage, as long as and aligned with
     /// `series`.
     pub working: WorkingCounts,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concurrency: Option<RunConcurrency>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

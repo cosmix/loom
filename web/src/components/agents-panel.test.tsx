@@ -8,16 +8,19 @@ import { snapshotSchema } from "@/api/schema";
 import { AgentsPanel } from "@/components/agents-panel";
 import { applySnapshot } from "@/state/apply";
 
-type Raw = { status: { tokens?: { bucket_secs: number; plan: { working: unknown } } } };
+type Raw = {
+  status: { tokens?: { bucket_secs: number; plan: { working: unknown; concurrency?: unknown } } };
+};
 
 const series = (at: Record<number, number>) =>
   Array.from({ length: 60 }, (_, index) => at[index] ?? 0);
 
 /// The fixture with the plan's working series replaced, so the test does not
 /// depend on what the fixture carries.
-function renderWorking(working: unknown, bucketSecs?: number) {
+function renderWorking(working: unknown, bucketSecs?: number, legacy = false) {
   const raw = structuredClone(fixture) as unknown as Raw;
   raw.status.tokens!.plan.working = working;
+  if (legacy) delete raw.status.tokens!.plan.concurrency;
   if (bucketSecs !== undefined) raw.status.tokens!.bucket_secs = bucketSecs;
   const store = createStore();
   applySnapshot(store, snapshotSchema.parse(raw));
@@ -49,6 +52,43 @@ describe("AgentsPanel", () => {
     expect(split.getByText("Subagents").parentElement?.textContent).toBe("Subagents3");
     expect(split.getByText("Codex").parentElement?.textContent).toBe("Codex1");
     expect(split.getByText("Agy").parentElement?.textContent).toBe("Agy0");
+  });
+
+  it("keeps the run peak and average distinct from the recent peak", () => {
+    renderWorking(working);
+    const header = screen.getByRole("group", { name: "Agent concurrency" });
+    expect([...header.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
+      "5",
+      "5.3",
+      "12",
+    ]);
+    const dial = header.querySelector(".agent-arc");
+    expect(dial?.querySelectorAll('line[stroke-opacity="1"]')).toHaveLength(20);
+    expect(dial?.querySelector("g[transform]")?.getAttribute("transform")).toBe(
+      "rotate(-14.5 80 80)",
+    );
+    expect(screen.getByText(/^Peak/, { selector: "p" }).textContent).toBe("Peak 5 · now");
+  });
+
+  it("keeps run figures visible when the recent window is idle", () => {
+    renderWorking({ main: series({}), subagent: series({}), codex: series({}), agy: series({}) });
+    const header = screen.getByRole("group", { name: "Agent concurrency" });
+    expect([...header.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
+      "0",
+      "5.3",
+      "12",
+    ]);
+  });
+
+  it("never substitutes a rolling peak for missing run history", () => {
+    renderWorking(working, 30, true);
+    expect(document.querySelector(".agent-arc")).toBeNull();
+    const header = screen.getByRole("group", { name: "Agent concurrency" });
+    expect([...header.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
+      "5",
+      "—",
+      "—",
+    ]);
   });
 
   it("mutes a kind at zero", () => {

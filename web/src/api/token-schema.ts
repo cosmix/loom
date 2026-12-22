@@ -71,6 +71,12 @@ export const planFlowSchema = z
     rate: tokenUsageSchema,
     series: z.array(z.number().int().nonnegative()),
     working: workingSchema,
+    // Older flow files only carry the chart window.
+    concurrency: z
+      .object({ peak: z.number().int().positive(), mean_while_working: z.number().min(1) })
+      .strict()
+      .refine(({ peak, mean_while_working }) => mean_while_working <= peak)
+      .optional(),
   })
   .strict();
 export const quotaLeftSchema = z

@@ -7,6 +7,7 @@ import fixture from "@/api/fixtures/snapshot.json";
 import { snapshotSchema } from "@/api/schema";
 import { TokenLine } from "@/components/header-lines";
 import { TokenFlowPanel } from "@/components/token-flow-panel";
+import { distance } from "@/lib/model-color";
 import { applySnapshot } from "@/state/apply";
 
 function renderWith(raw: unknown, ui: React.ReactNode) {
@@ -56,6 +57,61 @@ describe("TokenFlowPanel", () => {
     expect(label.closest("dt")?.getAttribute("title")).toContain("prompt cache");
   });
 
+  it("pairs each raw rate with its share of weighted cost", () => {
+    renderWith(fixture, <TokenFlowPanel />);
+    const mix = screen.getByLabelText("token mix per minute, weighted by cost");
+    const expected = [
+      ["uncached input", "2.0k/m", "1%"],
+      ["cache write", "36.0k/m", "34%"],
+      ["output", "5.2k/m", "20%"],
+      ["cache read", "600k/m", "45%"],
+    ] as const;
+    for (const [label, rate, share] of expected) {
+      const item = within(mix).getByText(label).closest("dt")!.parentElement!;
+      const [amount, cost] = within(item).getAllByRole("definition");
+      expect(amount.textContent).toBe(rate);
+      expect(cost.textContent).toBe(`${share} of weighted cost`);
+    }
+    expect(screen.getByText("1 tile = 1% of cost").title).toContain("cache read ×0.1");
+  });
+
+  it("splits 100 tiles by exact weighted share even for cache-heavy usage", () => {
+    const { container } = renderWith(fixture, <TokenFlowPanel />);
+    const cells = container.querySelectorAll<HTMLElement>("[data-token-type]");
+    const tiles = new Set([...cells].map((cell) => cell.parentElement));
+    expect(tiles.size).toBe(100);
+    const widths = new Map<string, number>();
+    for (const cell of cells) {
+      const key = cell.dataset.tokenType!;
+      widths.set(key, (widths.get(key) ?? 0) + parseFloat(cell.style.width));
+    }
+    // Per-minute weighted thousands: 2 input, 45 writes, 26 output, 60 reads.
+    expect(widths.get("input")! / 100).toBeCloseTo(200 / 133);
+    expect(widths.get("cache_write")! / 100).toBeCloseTo(4500 / 133);
+    expect(widths.get("output")! / 100).toBeCloseTo(2600 / 133);
+    expect(widths.get("cache_read")! / 100).toBeCloseTo(6000 / 133);
+  });
+
+  it("distinguishes tiny rates from zero even when cache reads dominate", () => {
+    const raw = structuredClone(fixture);
+    raw.status.tokens.plan.rate = { input: 1, output: 0, cache_write: 0, cache_read: 1_000_000 };
+    renderWith(raw, <TokenFlowPanel />);
+    const mix = screen.getByLabelText("token mix per minute, weighted by cost");
+    expect(within(mix).getByText("<1%")).toBeTruthy();
+    expect(within(mix).getByText(">99%")).toBeTruthy();
+    expect(within(mix).getAllByText("0%")).toHaveLength(2);
+    expect(document.querySelectorAll('[data-token-type="input"]')).toHaveLength(1);
+  });
+
+  it("keeps all four shares at zero while idle", () => {
+    const raw = structuredClone(fixture);
+    raw.status.tokens.plan.rate = { input: 0, output: 0, cache_write: 0, cache_read: 0 };
+    renderWith(raw, <TokenFlowPanel />);
+    const mix = screen.getByLabelText("token mix per minute, weighted by cost");
+    expect(within(mix).getAllByText("0%")).toHaveLength(4);
+    expect(document.querySelector("[data-token-type]")).toBeNull();
+  });
+
   it("captions the chart axis as per 30 s buckets", () => {
     renderWith(fixture, <TokenFlowPanel />);
 
@@ -72,13 +128,7 @@ describe("TokenFlowPanel", () => {
     expect(chart.getAttribute("height")).toBe("96");
     expect(chart.getAttribute("preserveAspectRatio")).toBe("none");
     expect(chart.querySelectorAll("text")).toHaveLength(0);
-    expect(chart.querySelectorAll("polygon").length).toBeGreaterThan(0);
-    for (const edge of Array.from(chart.querySelectorAll("polyline"))) {
-      expect(edge.getAttribute("vector-effect")).toBe("non-scaling-stroke");
-    }
-    for (const polygon of Array.from(chart.querySelectorAll("polygon"))) {
-      expect(polygon.getAttribute("stroke")).toBe("none");
-    }
+    expect(chart.querySelectorAll("rect").length).toBeGreaterThan(0);
 
     for (const label of ["per 30 s", "−30m", "−15m", "now", "21.6k"]) {
       const matches = within(panel).getAllByText(label);
@@ -87,16 +137,58 @@ describe("TokenFlowPanel", () => {
     }
   });
 
+  it("stacks stages in each bucket and leaves gaps between buckets", () => {
+    const raw = structuredClone(fixture);
+    const stages = raw.status.tokens.stages;
+    const server = stages[0]!;
+    server.series = [0, 5, 10];
+    stages.push({ ...server, stage_id: "client", series: [30], agents: [] });
+    renderWith(raw, <TokenFlowPanel />);
+    const chart = screen.getByRole("img", { name: "fresh tokens per stage, last 30 min" });
+    const bars = chart.querySelectorAll("rect");
+    expect(bars).toHaveLength(3);
+    const [previous, bottom, top] = Array.from(bars);
+    const x = Number(bottom!.getAttribute("x"));
+    const width = Number(bottom!.getAttribute("width"));
+    expect(Number(previous!.getAttribute("x")) + width).toBeLessThan(x);
+    expect(x + width / 2).toBeCloseTo((59.5 * 100) / 60);
+    expect(Number(top!.getAttribute("x"))).toBe(x);
+    expect(bottom!.getAttribute("y")).toBe("75");
+    expect(bottom!.getAttribute("height")).toBe("25");
+    expect(top!.getAttribute("y")).toBe("0");
+    expect(top!.getAttribute("height")).toBe("75");
+  });
+
+  it("separates server and docs six positions apart in the plan and matches the legend", () => {
+    const raw = structuredClone(fixture);
+    const stages = raw.status.tokens.stages;
+    const ids = ["server", "client", "docs"];
+    stages.push(...ids.slice(1).map((stage_id) => ({ ...stages[0]!, stage_id, agents: [] })));
+    renderWith(raw, <TokenFlowPanel />);
+    const panel = screen.getByRole("region", { name: "Token flow" });
+    const swatches = ids.map((id) => {
+      const bar = panel.querySelector(`rect[data-stage="${id}"]`)!;
+      const fill = bar.getAttribute("fill")!;
+      const legend = within(panel).getByText(id).previousElementSibling as HTMLElement;
+      expect(legend.style.background).toBe(fill);
+      const match = /^oklch\(([\d.]+) 0.16 (\d+)\)$/.exec(fill)!;
+      return { lightness: Number(match[1]), hue: Number(match[2]) };
+    });
+    for (const [i, swatch] of swatches.entries()) {
+      for (const other of swatches.slice(i + 1)) {
+        expect(distance(swatch, other)).toBeGreaterThanOrEqual(0.18);
+      }
+    }
+  });
+
   it("keeps a stage's colour as other stages join the flow, never in a state tone", () => {
-    const bandFills = (raw: unknown) => {
-      renderWith(raw, <TokenFlowPanel />);
+    const stageFill = (id: string) => {
       const chart = screen.getByRole("img", { name: "fresh tokens per stage, last 30 min" });
-      const fills = Array.from(chart.querySelectorAll("polyline"), (p) => p.getAttribute("stroke"));
-      cleanup();
-      // Edges are drawn in reverse stack order; restore the stage order.
-      return fills.reverse();
+      return chart.querySelector(`rect[data-stage="${id}"]`)!.getAttribute("fill");
     };
-    const [serverAlone] = bandFills(fixture);
+    renderWith(fixture, <TokenFlowPanel />);
+    const serverAlone = stageFill("server");
+    cleanup();
     // The tracker publishes stages in id order, so "client" comes before "server".
     const raw = structuredClone(fixture) as unknown as {
       status: { tokens: { stages: Array<{ stage_id: string; agents: unknown[] }> } };
@@ -107,7 +199,9 @@ describe("TokenFlowPanel", () => {
       stage_id: "client",
       agents: [],
     });
-    const [client, serverJoined] = bandFills(raw);
+    renderWith(raw, <TokenFlowPanel />);
+    const client = stageFill("client");
+    const serverJoined = stageFill("server");
 
     expect(serverJoined).toBe(serverAlone);
     expect(client).not.toBe(serverJoined);

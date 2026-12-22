@@ -1,6 +1,21 @@
 use super::*;
 use tempfile::TempDir;
 
+fn sample_plan(usage: TokenUsage) -> PlanFlow {
+    PlanFlow {
+        concurrency: None,
+        total: usage,
+        rate: usage,
+        series: vec![70; PLAN_SERIES_LEN],
+        working: WorkingCounts {
+            main: vec![1; PLAN_SERIES_LEN],
+            subagent: vec![0; PLAN_SERIES_LEN],
+            codex: vec![2; PLAN_SERIES_LEN],
+            agy: vec![3; PLAN_SERIES_LEN],
+        },
+    }
+}
+
 fn sample_flow() -> TokenFlow {
     let usage = TokenUsage {
         input: 10,
@@ -11,17 +26,7 @@ fn sample_flow() -> TokenFlow {
     TokenFlow {
         observed_at: 1_788_523_200,
         bucket_secs: BUCKET_SECS,
-        plan: PlanFlow {
-            total: usage,
-            rate: usage,
-            series: vec![70; PLAN_SERIES_LEN],
-            working: WorkingCounts {
-                main: vec![1; PLAN_SERIES_LEN],
-                subagent: vec![0; PLAN_SERIES_LEN],
-                codex: vec![2; PLAN_SERIES_LEN],
-                agy: vec![3; PLAN_SERIES_LEN],
-            },
-        },
+        plan: sample_plan(usage),
         stages: vec![StageFlow {
             stage_id: "server".into(),
             total: usage,

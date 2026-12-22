@@ -1,0 +1,87 @@
+.agent-header {
+  --dial-width: min(53%, 178px);
+  display: grid;
+  isolation: isolate;
+  align-items: center;
+  margin: -4px 0;
+}
+.agent-header dl,
+.agent-arc {
+  grid-area: 1 / 1;
+}
+.agent-header dl {
+  display: grid;
+  grid-template-columns: var(--dial-width) minmax(0, 1fr);
+  column-gap: clamp(12px, 1vw, 22px);
+  align-items: center;
+}
+.agent-arc {
+  width: var(--dial-width);
+  z-index: -1;
+}
+.agent-dial {
+  grid-row: span 2;
+  aspect-ratio: 160 / 116;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+  background: radial-gradient(
+    ellipse at 50% 62%,
+    color-mix(in oklch, var(--tone-executing) 9%, transparent),
+    transparent 65%
+  );
+}
+.agent-dial dt {
+  color: var(--muted-foreground);
+  font-size: clamp(11px, 8cqi, 13px);
+  line-height: 1.15;
+}
+.agent-dial dd {
+  margin-top: 16%;
+  line-height: 1;
+}
+.agent-dial dd span {
+  font-size: clamp(28px, 27cqi, 50px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+.agent-reading {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+  align-self: stretch;
+}
+.agent-reading dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.agent-reading dt span:first-child {
+  margin-inline: 3px;
+}
+.agent-reading dd {
+  font: 500 22px/1.1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+/* The ledger gives the same panel the full page width. */
+.agents-panel {
+  container: agents-panel / inline-size;
+}
+@container agents-panel (min-width: 720px) {
+  .agent-content {
+    display: grid;
+    grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+  }
+}

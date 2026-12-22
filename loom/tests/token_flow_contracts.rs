@@ -230,7 +230,9 @@ fn status_data_carries_fresh_flow() {
     fx.scan(now);
 
     let tokens = fx.status_tokens().expect("fresh flow published");
-
+    let run = tokens.plan.concurrency.expect("run concurrency published");
+    assert_eq!(run.peak, 1);
+    assert_eq!(run.mean_while_working, 1.0);
     assert_eq!(stage(&tokens, "alpha").total, usage(1, 2, 3, 4));
 }
 

@@ -335,3 +335,63 @@
 **Prevention** Before adding functionality, query loom knowledge context and loom map, trace the data through the rendered screen and its tests, and compare existing behavior with the requested outcome. Explain what is already covered. Add only the missing behavior unless the user asks for another placement.
 
 **Fix** The user confirmed that the figures belong on the completion sheet and the existing Statistics screen should stay unchanged.
+
+## Live agent header visual hierarchy
+
+**What happened** The user found the first live header functional but very bland and preferred the redesigned arc with a regular-weight live number.
+
+**Why** Equal-sized numbers above a plain bar gave the current reading no visual priority.
+
+**Prevention** Use scale and placement for hierarchy and inspect in the actual rail with sample data. Keep the primary count at regular weight.
+
+**Fix** A segmented arc surrounds the regular-weight current count with the active mean marked on the arc and the run figures alongside.
+
+## Shared status fixture changes
+
+**What happened** Two plan statistics snapshot tests failed after adding run concurrency. The sample_flow fixture also exceeded the 50-line function limit.
+
+**Why** Both JSON fixtures share the same Rust token builder. Adding one field to a 50-line test helper also triggered the maintainability gate.
+
+**Prevention** Trace fixture_snapshot callers and check test helper lengths when extending shared models.
+
+**Fix** Include matching concurrency in snapshot.json and plan-stats-snapshot.json and extract sample_plan from sample_flow.
+
+## Token mix ring placement
+
+**What happened** The browser preview showed cost rings below the rate at wider widths.
+
+**Why** The responsive row-span-2 utility reset the grid row start. The browser auto-placed the ring after its label and rate.
+
+**Prevention** Check grid placement on both sides of container breakpoints in a browser.
+
+**Fix** Set the grid row start and end together with 1 / 3 on the wide layout.
+
+## Rounding the four token shares
+
+**What happened** The preview showed 2%, 34%, 20% and 45%, totaling 101%.
+
+**Why** Each ring rounded its share independently.
+
+**Prevention** Check the sum of rendered percentages and exercise tiny and idle shares.
+
+**Fix** Use wholePercents for the group when there is spend, with explicit labels for tiny and dominant shares.
+
+## Repeated stage colours in Token flow
+
+**What happened** The user spotted server and docs in identical pink in the preview.
+
+**Why** The chart cycled six colours across sorted plan IDs. The name hash and perceptual separation algorithm only ran for model colours.
+
+**Prevention** Check the rendered palette for the actual series, including sparse subsets of plans longer than six stages. Trace the mapping that supplies both marks and labels.
+
+**Fix** Use the shared name-based swatch allocator for stage IDs and test the collision in the preview fixture.
+
+## Raw volume obscures token mix
+
+**What happened** Sidebar mockups gave raw token volume equal prominence with weighted cost and treated cache-heavy usage as an optional scenario.
+
+**Why** Cache reads routinely dominate volume, compressing the other types.
+
+**Prevention** Evaluate designs on cache-heavy traffic. Size every share by weighted cost and reserve raw rates for numeric labels.
+
+**Fix** The hundred-tile grid uses `costShares` for all four types, splitting tiles at fractional boundaries.

@@ -1,6 +1,9 @@
 import { cn } from "cn";
 import { useAtomValue } from "jotai/react";
+import { MountainIcon } from "lucide-react";
+import { useId } from "react";
 
+import type { TokenFlow } from "@/api/schema";
 import {
   AGENT_KINDS,
   agentTicks,
@@ -18,6 +21,7 @@ import {
   type WorkingBar,
 } from "@/lib/agents-working";
 import { snapshotAtom } from "@/state/atoms";
+import "./agents-panel.css";
 
 /// The chart's plot height in pixels; its width follows the container.
 const PLOT_HEIGHT = 96;
@@ -26,9 +30,7 @@ const TIME_POSITIONS = ["left-0", "left-1/2 -translate-x-1/2", "right-0"] as con
 
 const colorOf = (slot: number) => `var(--series-${slot})`;
 
-/// Agents working right now and how that count moved over the chart's window (30 minutes at the usual
-/// 30 s bucket),
-/// stacked by kind. Renders nothing while the snapshot carries no token flow.
+/// Run-wide concurrency above the recent window of agent counts by kind.
 export function AgentsPanel() {
   const flow = useAtomValue(snapshotAtom)?.status.tokens;
   if (!flow) return null;
@@ -44,39 +46,116 @@ export function AgentsPanel() {
       ? `No agent worked in the last ${windowWords}.`
       : `Peak in the last ${windowWords}: ${peak}, ${agoText(secsAgo)}.`);
   return (
-    <section aria-label="Agents working" className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="eyebrow">Agents working</h2>
-        <span className="text-xs text-muted-foreground">last {spanText(windowSecs)}</span>
-      </div>
-      <div className="flex flex-col gap-4 rounded-lg border border-hairline bg-card/60 p-4 shadow-xs">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-3xl leading-none font-normal tabular-nums">
-            {now.total}
-          </span>
-          <span className="text-sm text-muted-foreground">working now</span>
+    <section aria-label="Agents working" className="agents-panel flex min-w-0 flex-col gap-3">
+      <h2 className="eyebrow">Agents working</h2>
+      <div className="agent-content flex flex-col gap-4 rounded-lg border border-hairline bg-card/60 p-4 shadow-xs">
+        <div className="flex flex-col gap-4">
+          <AgentHeader now={now.total} run={flow.plan.concurrency} />
+          <Split counts={now.counts} />
         </div>
-        <Split counts={now.counts} />
-        <WorkingChart bars={bars} summary={summary} windowSecs={windowSecs} />
-        <p className="text-xs text-muted-foreground">
-          {secsAgo === null ? (
-            "No agent worked in this window"
-          ) : (
-            <>
-              Peak <span className="font-mono tabular-nums text-foreground">{peak}</span> ·{" "}
-              {agoText(secsAgo)}
-            </>
-          )}
-        </p>
+        <div className="flex min-w-0 flex-col gap-4">
+          <WorkingChart bars={bars} summary={summary} windowSecs={windowSecs} />
+          <div className="flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
+            <p>
+              {secsAgo === null ? (
+                "No agent worked in this window"
+              ) : (
+                <>
+                  Peak <span className="font-mono tabular-nums text-foreground">{peak}</span> ·{" "}
+                  {agoText(secsAgo)}
+                </>
+              )}
+            </p>
+            <span>last {spanText(windowSecs)}</span>
+          </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+type Run = TokenFlow["plan"]["concurrency"];
+
+function AgentHeader({ now, run }: { now: number; run: Run }) {
+  return (
+    <div role="group" aria-label="Agent concurrency" className="agent-header">
+      <dl>
+        <div className="agent-dial">
+          <dt>working now</dt>
+          <dd>
+            <span className="font-mono text-3xl tabular-nums">{now}</span>
+          </dd>
+        </div>
+        <div className="agent-reading" title="Average agents during active intervals of this run">
+          <dt>
+            <span aria-hidden="true" className="size-2 rotate-45 rounded-[1px] bg-(--accent-ink)" />
+            Run avg<span className="sr-only"> while active</span>
+          </dt>
+          <dd>{run?.mean_while_working.toFixed(1) ?? "—"}</dd>
+        </div>
+        <div className="agent-reading">
+          <dt>
+            <MountainIcon aria-hidden="true" size={14} className="text-(--series-5)" />
+            Run peak
+          </dt>
+          <dd>{run?.peak ?? "—"}</dd>
+        </div>
+      </dl>
+      {run && <ConcurrencyDial now={now} run={run} />}
+    </div>
+  );
+}
+
+const DIVISIONS = 48;
+const angle = (ratio: number) => -116 + 232 * ratio;
+
+/// The outer diamond marks the active mean independently of the illuminated ticks.
+function ConcurrencyDial({ now, run }: { now: number; run: NonNullable<Run> }) {
+  const gradient = useId();
+  const fraction = Math.min(1, now / run.peak);
+  const lit = Math.round(fraction * DIVISIONS);
+  return (
+    <svg aria-hidden="true" className="agent-arc" viewBox="0 0 160 116">
+      <defs>
+        <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="13" x2="147">
+          <stop stopColor="var(--tone-queued)" />
+          <stop offset="0.5" stopColor="var(--tone-executing)" />
+          <stop offset="1" stopColor="var(--series-5)" />
+        </linearGradient>
+      </defs>
+      <g stroke={`url(#${gradient})`} strokeWidth="3.1" strokeLinecap="round">
+        {Array.from({ length: DIVISIONS }, (_, i) => {
+          const radians = (angle((i + 0.5) / DIVISIONS) * Math.PI) / 180;
+          const x = Math.sin(radians);
+          const y = -Math.cos(radians);
+          return (
+            <line
+              key={i}
+              x1={80 + 55 * x}
+              y1={80 + 55 * y}
+              x2={80 + 66 * x}
+              y2={80 + 66 * y}
+              stroke={i < lit ? undefined : "var(--muted-foreground)"}
+              strokeOpacity={i < lit ? 1 : 0.22}
+              className="motion-safe:transition-colors"
+            />
+          );
+        })}
+      </g>
+      <g transform={`rotate(${angle(run.mean_while_working / run.peak)} 80 80)`}>
+        <path d="M80 1 L85 6 L80 11 L75 6Z" fill="var(--accent-ink)" />
+      </g>
+    </svg>
   );
 }
 
 /// The split by kind, which doubles as the chart's legend; a kind at zero is muted.
 function Split({ counts }: { counts: WorkingBar["counts"] }) {
   return (
-    <ul aria-label="agents by kind" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+    <ul
+      aria-label="agents by kind"
+      className="grid grid-cols-2 gap-x-5 gap-y-1.5 border-y border-hairline py-2.5 text-xs"
+    >
       {AGENT_KINDS.map(({ key, label, slot }) => (
         <li
           key={key}
@@ -91,7 +170,7 @@ function Split({ counts }: { counts: WorkingBar["counts"] }) {
             style={{ background: colorOf(slot) }}
           />
           <span>{label}</span>
-          <span className="font-mono tabular-nums">{counts[key]}</span>
+          <span className="ml-auto font-mono tabular-nums">{counts[key]}</span>
         </li>
       ))}
     </ul>

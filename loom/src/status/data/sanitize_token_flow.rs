@@ -43,6 +43,10 @@ pub(crate) fn sanitize_token_flow(flow: &mut TokenFlow) {
     ] {
         align_counts(column, len);
     }
+    flow.plan.concurrency = flow
+        .plan
+        .concurrency
+        .filter(|summary| (1.0..=f64::from(summary.peak)).contains(&summary.mean_while_working));
     flow.models.truncate(MAX_MODEL_ROWS);
     for entry in &mut flow.models {
         flatten(&mut entry.model);
