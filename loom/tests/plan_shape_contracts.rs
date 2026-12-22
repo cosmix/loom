@@ -1,5 +1,5 @@
 //! Contract tests for stage plan-shape: the shape block of `loom plan verify`
-//! (`VerifyReport.shape`), the Tier-cell rule of worker tables, the removal of
+//! (`VerifyReport.shape`), unit lane counts, the removal of
 //! the grouping warning, and the reasons a deep dependency edge must state in
 //! the stage key `dependency_why`.
 
@@ -123,17 +123,6 @@ fn reason_warnings(report: &VerifyReport) -> Vec<String> {
         .structural
         .iter()
         .filter(|w| w.contains("dependency_why"))
-        .cloned()
-        .collect()
-}
-
-/// The structural warnings about a Tier cell above the floor lanes.
-fn tier_warnings(report: &VerifyReport) -> Vec<String> {
-    report
-        .warnings
-        .structural
-        .iter()
-        .filter(|w| w.contains("above the floor lanes"))
         .cloned()
         .collect()
 }
@@ -276,129 +265,156 @@ fn shape_adds_no_warning() {
     assert_eq!(shape.level_widths, vec![6]);
 }
 
-const FLOOR_ROWS: [(&str, &str); 10] = [
-    ("ok-01", "haiku"),
-    ("ok-02", "haiku (effort high)"),
-    ("ok-03", "codex terra"),
-    ("ok-04", "codex terra (effort medium)"),
-    ("ok-05", "Terra"),
-    ("ok-06", "codex luna"),
-    ("ok-07", "agy helium"),
-    (
-        "ok-08",
-        "sonnet (why: the retry budget against streaming callers is open)",
-    ),
-    ("ok-09", "lead (opus) (why: the store layout is undecided)"),
-    (
-        "ok-10",
-        "\u{130}\u{130} sonnet (why: the locale suite is open)",
-    ),
-];
+#[derive(Clone, Copy)]
+enum Flavour {
+    Python,
+    TypeScript,
+    Rust,
+}
 
-const ABOVE_ROWS: [(&str, &str); 8] = [
-    ("bad-01", "sonnet"),
-    ("bad-02", "opus/xhigh"),
-    ("bad-03", "lead (opus)"),
-    ("bad-04", "opus (loom-senior-software-engineer)"),
-    ("bad-05", "codex sol"),
-    ("bad-06", "sonnet (why: )"),
-    ("bad-07", "sonnet (why:)"),
-    ("bad-08", "\u{130}\u{130} sonnet"),
-];
+struct FlavourSpec {
+    name: &'static str,
+    owns_a: [&'static str; 3],
+    owns_c: [&'static str; 2],
+    files: &'static [&'static str],
+    contract_file: &'static str,
+    contract_test: &'static str,
+    runner: &'static str,
+    check: &'static str,
+    suite: &'static str,
+}
 
-#[test]
-fn tier_floor_forms_and_reasons() {
-    let paths: Vec<String> = FLOOR_ROWS
-        .iter()
-        .chain(ABOVE_ROWS.iter())
-        .map(|(worker, _)| format!("src/t/{worker}.rs"))
-        .collect();
-    let rows: Vec<(&str, &str, &str)> = FLOOR_ROWS
-        .iter()
-        .chain(ABOVE_ROWS.iter())
-        .zip(paths.iter())
-        .map(|((worker, tier), path)| (*worker, *tier, path.as_str()))
-        .collect();
-    let report = verify(&[standard("tiered", &[])
-        .files(&["src/t/**"])
-        .table(&worker_table(&rows))]);
-    assert!(errors(&report).is_empty(), "errors: {:?}", errors(&report));
-    let warnings = tier_warnings(&report);
-    for (worker, _) in FLOOR_ROWS {
-        let label = format!("worker '{worker}'");
-        assert!(
-            warnings.iter().all(|w| !w.contains(&label)),
-            "floor or reasoned row {worker} warned: {warnings:?}"
-        );
+const PYTHON_SPEC: FlavourSpec = FlavourSpec {
+    name: "python",
+    owns_a: [
+        "src/store/load.py",
+        "src/store/save.py",
+        "src/store/index.py",
+    ],
+    owns_c: ["src/store/cache.py", "src/store/merge.py"],
+    files: &["src/store/*.py", "tests/store/test_load.py"],
+    contract_file: "tests/store/test_load.py",
+    contract_test: "test_loads_store",
+    runner: "pytest",
+    check: "pytest tests/store",
+    suite: "pytest",
+};
+
+const TYPESCRIPT_SPEC: FlavourSpec = FlavourSpec {
+    name: "typescript",
+    owns_a: [
+        "web/src/store/load.ts",
+        "web/src/store/save.ts",
+        "web/src/store/index.ts",
+    ],
+    owns_c: ["web/src/store/cache.ts", "web/src/store/merge.ts"],
+    files: &["web/src/store/*.ts"],
+    contract_file: "web/src/store/load.test.ts",
+    contract_test: "loads store",
+    runner: "bun-test",
+    check: "bun test web/src/store",
+    suite: "bun test",
+};
+
+const RUST_SPEC: FlavourSpec = FlavourSpec {
+    name: "rust",
+    owns_a: [
+        "loom/src/store/load.rs",
+        "loom/src/store/save.rs",
+        "loom/src/store/index.rs",
+    ],
+    owns_c: ["loom/src/store/cache.rs", "loom/src/store/merge.rs"],
+    files: &["loom/src/store/*.rs", "loom/tests/store.rs"],
+    contract_file: "loom/tests/store.rs",
+    contract_test: "loads_store",
+    runner: "cargo-test",
+    check: "cargo test --test store",
+    suite: "cargo test --manifest-path loom/Cargo.toml --all-targets",
+};
+
+fn flavour_spec(flavour: Flavour) -> &'static FlavourSpec {
+    match flavour {
+        Flavour::Python => &PYTHON_SPEC,
+        Flavour::TypeScript => &TYPESCRIPT_SPEC,
+        Flavour::Rust => &RUST_SPEC,
     }
-    for (worker, _) in ABOVE_ROWS {
-        let label = format!("worker '{worker}'");
-        let hits: Vec<&String> = warnings.iter().filter(|w| w.contains(&label)).collect();
-        assert_eq!(
-            hits.len(),
-            1,
-            "row {worker} needs one warning: {warnings:?}"
-        );
-        assert!(hits[0].starts_with("Stage 'tiered':"), "{}", hits[0]);
+}
+
+fn units_build_stage(spec: &FlavourSpec) -> String {
+    let table = worker_table(&[
+        ("table-1", "sonnet", spec.owns_a[0]),
+        ("table-2", "sonnet", spec.owns_c[0]),
+    ]);
+    let desc: String = table
+        .lines()
+        .map(|line| format!("        {line}\n"))
+        .collect();
+    let files = list(spec.files);
+    let owns_a = list(&spec.owns_a);
+    let owns_c = list(&spec.owns_c);
+    let check = spec.check;
+    format!(
+        "    - id: build\n      name: \"Build\"\n      summary: \"Builds the store.\"\n      \
+         stage_type: standard\n      working_dir: \".\"\n      \
+         dependencies: [\"knowledge-bootstrap\"]\n      implementers: [\"claude\", \"codex\"]\n      \
+         files: {files}\n      description: |\n{desc}      \
+         contracts:\n        - id: loads-store\n          file: \"{file}\"\n          \
+         test: \"{test}\"\n          runner: {runner}\n          \
+         scenario: \"a store is loaded by name\"\n          \
+         rejects: \"a loader that ignores the name\"\n      \
+         acceptance:\n        - \"{check}\"\n      units:\n        \
+         - id: w1-a\n          owns: {owns_a}\n          brief: doc/plans/briefs/fixture/w1-a.md\n          \
+         lane: haiku\n          facts: {{settled: true, mechanical: false, risk: none}}\n          \
+         check: [\"{check}\"]\n        \
+         - id: w2-b\n          owns: []\n          brief: doc/plans/briefs/fixture/w2-b.md\n          \
+         lane: codex terra\n          facts: {{settled: true, mechanical: false, risk: none}}\n          \
+         check: [\"{check}\"]\n        \
+         - id: w3-c\n          owns: {owns_c}\n          brief: doc/plans/briefs/fixture/w3-c.md\n          \
+         lane: sonnet\n          why: \"the retry order is open\"\n          \
+         facts: {{settled: false, mechanical: false, risk: open-design}}\n          \
+         check: [\"{check}\"]\n",
+        file = spec.contract_file,
+        test = spec.contract_test,
+        runner = spec.runner,
+    )
+}
+
+fn units_plan(flavour: Flavour) -> String {
+    let spec = flavour_spec(flavour);
+    let build = units_build_stage(spec);
+    let suite = spec.suite;
+    format!(
+        "# Units Plan\n\n<!-- loom METADATA -->\n\n```yaml\nloom:\n  version: 2\n  stages:\n    \
+         - id: knowledge-bootstrap\n      name: \"Knowledge bootstrap\"\n      \
+         stage_type: knowledge\n      working_dir: \".\"\n      dependencies: []\n      \
+         description: \"Re-verify the knowledge topics.\"\n      \
+         acceptance:\n        - \"loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt\"\n\
+         {build}    \
+         - id: integration-verify\n      name: \"Integration verification\"\n      \
+         stage_type: integration-verify\n      working_dir: \".\"\n      \
+         dependencies: [\"build\"]\n      description: \"Verify the merged tree.\"\n      \
+         acceptance:\n        - \"{suite}\"\n      units:\n        \
+         - id: w4-verify\n          owns: []\n          brief: doc/plans/briefs/fixture/w4-verify.md\n          \
+         lane: haiku\n          facts: {{settled: true, mechanical: false, risk: none}}\n    \
+         - id: knowledge-distill\n      name: \"Knowledge distillation\"\n      \
+         stage_type: knowledge-distill\n      working_dir: \".\"\n      \
+         dependencies: [\"integration-verify\"]\n      description: \"Curate stage memories.\"\n      \
+         acceptance:\n        - \"loom knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt\"\n\
+         ```\n\n<!-- END loom METADATA -->\n"
+    )
+}
+
+#[test]
+fn unit_counts_count_units_once() {
+    for flavour in [Flavour::Python, Flavour::TypeScript, Flavour::Rust] {
+        let name = flavour_spec(flavour).name;
+        let text = units_plan(flavour);
+        let report = verify_text(None, Path::new("PLAN.md"), &text);
+        assert!(report.valid, "{name} errors: {:?}", errors(&report));
+        assert!(errors(&report).is_empty(), "{name}: {:?}", errors(&report));
+        let shape = report.shape.expect("a valid plan has a shape");
+        assert_eq!(shape.workers, TierCounts { floor: 3, above: 1 }, "{name}");
     }
-    assert_eq!(warnings.len(), ABOVE_ROWS.len(), "{warnings:?}");
-}
-
-fn assert_no_tier_read(table: &str) {
-    let report = verify(&[standard("tiered", &[]).files(&["src/t/**"]).table(table)]);
-    assert!(errors(&report).is_empty(), "errors: {:?}", errors(&report));
-    assert!(
-        tier_warnings(&report).is_empty(),
-        "table {table:?} must not be read for tiers: {:?}",
-        tier_warnings(&report)
-    );
-    let shape = report.shape.expect("a valid plan has a shape");
-    assert_eq!(shape.workers, TierCounts { floor: 0, above: 0 });
-}
-
-#[test]
-fn tier_check_needs_a_tier_column_and_a_sound_table() {
-    assert_no_tier_read(
-        "| Worker | Files owned |\n| ------ | ----------- |\n| sonnet | src/t/a.rs |\n",
-    );
-    assert_no_tier_read(
-        "| Worker | Tier | Tier | Files owned | Shared context | Brief path |\n\
-         | ------ | ---- | ---- | ----------- | -------------- | ---------- |\n\
-         | w-a | sonnet | sonnet | src/t/a.rs | none | - |\n",
-    );
-    let malformed = format!(
-        "{}| w-b | piece | sonnet | src/t/b.rs | none |\n",
-        worker_table(&[("w-a", "sonnet", "src/t/a.rs")])
-    );
-    assert_no_tier_read(&malformed);
-}
-
-#[test]
-fn worker_counts_count_rows_once() {
-    let build = worker_table(&[
-        (
-            "w-many",
-            "haiku",
-            "src/b/one.rs, src/b/two.rs, src/b/three.rs",
-        ),
-        ("w-none", "codex terra", ""),
-        (
-            "w-two",
-            "sonnet (why: the order is open)",
-            "src/b/four.rs, src/b/five.rs",
-        ),
-        ("", "sonnet", "src/b/six.rs"),
-    ]);
-    let check = worker_table(&[("w-check", "haiku", "tests/check.rs")]);
-    let report = verify(&[
-        standard("build", &[]).files(&["src/b/**"]).table(&build),
-        stage("integration-verify", "integration-verify", &["build"])
-            .files(&["tests/**"])
-            .table(&check),
-    ]);
-    assert!(errors(&report).is_empty(), "errors: {:?}", errors(&report));
-    let shape = report.shape.expect("a valid plan has a shape");
-    assert_eq!(shape.workers, TierCounts { floor: 3, above: 1 });
 }
 
 #[test]

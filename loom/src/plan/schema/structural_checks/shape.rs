@@ -6,9 +6,11 @@ use crate::models::levels::compute_all_levels;
 
 use super::super::detect::detect_stage_type;
 use super::super::types::{StageDefinition, StageType};
-use super::{glob_prefixes_overlap, transitive_dependencies};
+use super::super::types_v2::RegeneratedPath;
+use super::glob_scope::{counted_files, file_entries_overlap};
+use super::transitive_dependencies;
 
-/// Worker rows on a floor lane and above it.
+/// Units on a floor lane and above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TierCounts {
     pub floor: usize,
@@ -77,11 +79,16 @@ fn level_widths(
 /// `check_overlapping_files_without_dependency`, in the dependent stage's order.
 /// An identical pair shows once as the pattern; a prefix overlap shows as
 /// `"<own> ~ <other>"`.
-fn shared_files(own: &[String], other: &[String]) -> Vec<String> {
+fn shared_files(
+    own: &StageDefinition,
+    other: &StageDefinition,
+    regenerated: &[RegeneratedPath],
+) -> Vec<String> {
     let mut shared: Vec<String> = Vec::new();
-    for mine in own {
-        for theirs in other {
-            if !glob_prefixes_overlap(mine, theirs) {
+    let other_files = counted_files(other, regenerated);
+    for mine in counted_files(own, regenerated) {
+        for &theirs in &other_files {
+            if !file_entries_overlap(mine, theirs, &own.working_dir, &other.working_dir) {
                 continue;
             }
             let entry = if mine == theirs {
@@ -111,6 +118,7 @@ fn shape_edges(
     stages: &[StageDefinition],
     standard: &[usize],
     index_by_id: &HashMap<&str, usize>,
+    regenerated: &[RegeneratedPath],
 ) -> Vec<ShapeEdge> {
     let standard_set: HashSet<usize> = standard.iter().copied().collect();
     let mut edges = Vec::new();
@@ -130,7 +138,7 @@ fn shape_edges(
             edges.push(ShapeEdge {
                 stage: stage.id.clone(),
                 depends_on: depends_on.clone(),
-                shared: shared_files(&stage.files, &stages[dep_idx].files),
+                shared: shared_files(stage, &stages[dep_idx], regenerated),
                 why: reason_for(stage, depends_on),
             });
         }
@@ -138,11 +146,23 @@ fn shape_edges(
     edges
 }
 
+fn unit_lane_counts(stages: &[StageDefinition]) -> TierCounts {
+    let mut counts = TierCounts::default();
+    for unit in stages.iter().flat_map(|stage| &stage.units) {
+        if unit.lane.is_floor() {
+            counts.floor += 1;
+        } else {
+            counts.above += 1;
+        }
+    }
+    counts
+}
+
 /// Compute the shape of a plan's implementation (`StageType::Standard`) stages.
-pub fn plan_shape(
+pub(crate) fn plan_shape(
     stages: &[StageDefinition],
     default_parallel: usize,
-    workers: TierCounts,
+    regenerated: &[RegeneratedPath],
 ) -> PlanShape {
     let index_by_id: HashMap<&str, usize> = stages
         .iter()
@@ -156,7 +176,7 @@ pub fn plan_shape(
         .map(|(index, _)| index)
         .collect();
     let level_widths = level_widths(stages, &standard, &index_by_id);
-    let edges = shape_edges(stages, &standard, &index_by_id);
+    let edges = shape_edges(stages, &standard, &index_by_id, regenerated);
     let depth = level_widths.len();
     let run_parallel = level_widths.iter().copied().max().unwrap_or(0);
 
@@ -167,6 +187,6 @@ pub fn plan_shape(
         run_parallel,
         default_parallel,
         edges,
-        workers,
+        workers: unit_lane_counts(stages),
     }
 }

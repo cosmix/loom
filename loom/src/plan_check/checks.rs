@@ -7,8 +7,8 @@ use crate::models::levels::compute_all_levels;
 use crate::orchestrator::OrchestratorConfig;
 use crate::plan::schema::{
     check_knowledge_recommendations, check_sandbox_recommendations, detect_stage_type, plan_shape,
-    split_lint_findings, v2_lints, validate_structural_preflight, worker_tier_counts, LoomMetadata,
-    PlanShape, StageDefinition, StageType, TierCounts,
+    split_lint_findings, v2_lints, validate_structural_preflight_with, LoomMetadata, PlanShape,
+    StageDefinition, StageType,
 };
 
 /// Sandbox, lint and DAG hard errors go to `hard_errors`, skipped-check notes
@@ -33,7 +33,11 @@ pub(super) fn soft_checks(
     let (lint_errs, lint_warns) = split_lint_findings(metadata.loom.version, lints);
     hard_errors.extend(lint_errs.into_iter().map(VerifyError::from));
     let mut warnings = VerifyWarnings {
-        structural: validate_structural_preflight(stages, repo_root),
+        structural: validate_structural_preflight_with(
+            stages,
+            repo_root,
+            &metadata.loom.regenerated,
+        ),
         knowledge: check_knowledge_recommendations(stages, repo_root),
         sandbox: check_sandbox_recommendations(metadata, repo_root),
         baseline: Vec::new(),
@@ -45,7 +49,7 @@ pub(super) fn soft_checks(
     match dag_levels(stages) {
         Ok(by_level) => {
             levels = by_level;
-            shape = Some(shape_of(stages, repo_root));
+            shape = Some(shape_of(metadata, repo_root));
         }
         Err(error) => hard_errors.push(error),
     }
@@ -54,13 +58,16 @@ pub(super) fn soft_checks(
 
 /// The plan's shape. The -p default is the orchestrator's own, so the verify output never
 /// disagrees with what `loom run` does.
-fn shape_of(stages: &[StageDefinition], repo_root: Option<&Path>) -> PlanShape {
-    let (floor, above) = worker_tier_counts(stages);
+fn shape_of(metadata: &LoomMetadata, repo_root: Option<&Path>) -> PlanShape {
     let default_parallel = repo_root
         .and_then(|root| crate::fs::work_dir::WorkDir::new(root).ok())
         .map(|work| crate::user_config::ceilings::max_parallel_in_force(work.root(), None))
         .unwrap_or_else(|| OrchestratorConfig::default().max_parallel_sessions);
-    plan_shape(stages, default_parallel, TierCounts { floor, above })
+    plan_shape(
+        &metadata.loom.stages,
+        default_parallel,
+        &metadata.loom.regenerated,
+    )
 }
 
 /// Sandbox policy hard errors: run the SAME merge + validation that

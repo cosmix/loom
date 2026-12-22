@@ -1,7 +1,7 @@
 //! Formatting tests for the plan-shape block.
 
 use super::shape_print::shape_lines;
-use crate::plan::schema::{PlanShape, ShapeEdge, TierCounts};
+use crate::plan::schema::{plan_shape, PlanShape, ShapeEdge, StageDefinition, TierCounts};
 
 fn edge(stage: &str, depends_on: &str, shared: &[&str], why: Option<&str>) -> ShapeEdge {
     ShapeEdge {
@@ -165,15 +165,12 @@ fn a_reason_is_printed_without_control_characters() {
 }
 
 #[test]
-fn workers_are_absent_when_no_table_has_a_tier_column() {
-    let shape = PlanShape {
-        implementation_stages: 1,
-        depth: 1,
-        level_widths: vec![1],
-        run_parallel: 1,
-        workers: TierCounts { floor: 0, above: 0 },
-        ..base_shape()
-    };
+fn workers_are_absent_when_no_unit_exists() {
+    let stages = [StageDefinition {
+        id: "build".to_string(),
+        ..Default::default()
+    }];
+    let shape = plan_shape(&stages, 4, &[]);
 
     let lines = shape_lines(&shape);
     assert!(

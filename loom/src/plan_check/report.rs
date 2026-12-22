@@ -11,7 +11,7 @@ use crate::plan::parser::{
     extract_plan_name, extract_yaml_metadata_with_ranges, parse_error_text, parse_metadata,
     ExtractedMetadata,
 };
-use crate::plan::schema::{base_tree, LoomMetadata, PlanShape, ValidationError};
+use crate::plan::schema::{base_tree, validate, LoomMetadata, PlanShape, ValidationError};
 
 const MAX_FILE_BYTES: u64 = 1_048_576; // 1 MiB
 
@@ -186,7 +186,7 @@ pub fn verify_text(repo_root: Option<&Path>, plan_path: &Path, text: &str) -> Ve
         name: extract_plan_name(text).ok(),
         source,
     };
-    validate(repo_root, plan_path, text, &metadata, plan)
+    check_metadata(repo_root, plan_path, text, &metadata, plan)
 }
 
 /// Verify the plan file at `path`, with the repository root found by walking up from it.
@@ -227,7 +227,7 @@ pub(crate) fn plan_repo_root(path: &Path) -> Result<Option<std::path::PathBuf>, 
 }
 
 /// Every check over parsed metadata.
-fn validate(
+fn check_metadata(
     repo_root: Option<&Path>,
     plan_path: &Path,
     text: &str,
@@ -240,7 +240,7 @@ fn validate(
     let mut shape = None;
     let mut notes: Vec<String> = Vec::new();
     let mut schema_valid = false;
-    match crate::plan::schema::validate(metadata) {
+    match validate(metadata) {
         Err(errs) => errors.extend(errs.into_iter().map(VerifyError::from)),
         Ok(()) => {
             schema_valid = true;

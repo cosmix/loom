@@ -11,6 +11,7 @@ use super::super::types::{
 };
 use super::super::types_v2::ProvisionEntry;
 use super::v2_lints::LintFinding;
+use crate::planning::kinds::is_slug_chars;
 
 mod provision_installs;
 
@@ -63,12 +64,17 @@ fn push_v1_uses(metadata: &LoomMetadata, errors: &mut Vec<ValidationError>) {
     if !metadata.loom.provision.is_empty() {
         errors.push(requires_v2("`provision`", None));
     }
+    if !metadata.loom.regenerated.is_empty() {
+        errors.push(requires_v2("`regenerated`", None));
+    }
     for stage in &metadata.loom.stages {
         let stage_id = Some(stage.id.as_str());
         for (field, empty) in [
             ("`contracts`", stage.contracts.is_empty()),
             ("`harness`", stage.harness.is_empty()),
             ("`reachable`", stage.reachable.is_empty()),
+            ("`units`", stage.units.is_empty()),
+            ("`waive`", stage.waive.is_empty()),
         ] {
             if !empty {
                 errors.push(requires_v2(field, stage_id));
@@ -109,6 +115,7 @@ fn push_v2_rules(metadata: &LoomMetadata, errors: &mut Vec<ValidationError>) {
             stage_id: Some(stage.id.clone()),
         }));
     }
+    super::v2_units::push_unit_problems(metadata, errors);
 }
 
 /// Each provision entry needs a non-empty relative `working_dir` free of `..` and a
@@ -164,7 +171,7 @@ fn push_contract_problems(
     let mut seen = HashSet::new();
     for (idx, contract) in contracts.iter().enumerate() {
         let label = format!("Contract #{}", idx + 1);
-        if !is_contract_id(&contract.id) {
+        if !is_slug_chars(&contract.id) {
             messages.push(format!(
                 "{label} id '{}' must match ^[a-z0-9][a-z0-9-]*$",
                 contract.id
@@ -263,15 +270,8 @@ fn push_blank_fields(label: &str, fields: &[(&str, &str)], messages: &mut Vec<St
     }
 }
 
-/// `^[a-z0-9][a-z0-9-]*$`
-fn is_contract_id(id: &str) -> bool {
-    let lower_alnum = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-    let mut chars = id.chars();
-    chars.next().is_some_and(lower_alnum) && chars.all(|c| lower_alnum(c) || c == '-')
-}
-
 /// Why `path` is not a relative path free of `..` components, or `None` when it is.
-fn path_problem(path: &str) -> Option<&'static str> {
+pub(super) fn path_problem(path: &str) -> Option<&'static str> {
     let path = Path::new(path);
     if path.has_root() {
         Some("must be a relative path")
