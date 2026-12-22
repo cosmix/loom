@@ -33,8 +33,8 @@ Change the internal structure of code without changing its observable behavior. 
 
 Corollaries an expert never violates:
 
-1. **Tests are the safety net.** Run the tests for the code you will change before you touch anything (establish green). If there are none for the code you're changing, write **characterization tests** first (below) — do not refactor untested legacy blind.
-2. **Tiny reversible steps.** One mechanical move at a time; re-run the touched module's tests after each. When something breaks, inspect the small current diff and use the repository's approved recovery workflow rather than discarding unrelated work.
+1. **Tests are the safety net.** Run the tests for the code you will change before you touch anything (establish green; in a loom stage, through `loom test -- <command>`). If there are none for the code you're changing, write **characterization tests** first (below) — do not refactor untested legacy blind.
+2. **Tiny reversible steps.** One mechanical move at a time; re-run the touched module's tests after each (in a loom stage, through `loom test -- <command>`). When something breaks, inspect the small current diff and use the repository's approved recovery workflow rather than discarding unrelated work.
 3. **Separate refactor commits from behavior-change commits.** A `refactor:` commit must be a no-op at runtime — reviewers can trust the diff without re-verifying logic. Mixing a bug fix into a rename hides the fix and poisons `git bisect`. (Commit mechanics: `/loom-git-workflow`.)
 4. **Don't change tests and production code in the same step.** If a refactor "requires" editing a test's assertions, behavior changed — stop and reconsider.
 
@@ -68,7 +68,7 @@ Refactoring is not "make it nicer" — identify a specific smell and apply its c
 ## Workflow
 
 ```text
-1. Green baseline   → run the touched module's tests; if red, stop (fix or characterize first)
+1. Green baseline   → run the touched module's tests (in a loom stage, through `loom test -- <command>`); if red, stop (fix or characterize first)
 2. Name the smell   → pick ONE move from the table
 3. Apply one step   → smallest mechanical edit; prefer IDE/tool rename over hand-edit
 4. Re-run tests     → touched module only: green? commit. red? inspect the current small diff and rethink

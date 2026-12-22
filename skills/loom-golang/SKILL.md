@@ -475,7 +475,7 @@ It rewrites `interface{}`→`any`, `sort.Slice`→`slices.SortFunc`, atomic free
 ### Before completing any Go change
 
 - [ ] `gofmt`/`goimports` clean; `go vet ./...` passes (catches copylock, printf, nil-func)
-- [ ] `go build ./...` clean and `go test ./<changed pkg>/...` green (`go test ./...` is the stage gate's)
+- [ ] `go build ./...` clean and `go test ./<changed pkg>/...` green (`go test ./...` is the stage gate's; in a loom stage, through `loom test -- <command>`)
 - [ ] `go test -race ./<changed pkg>/...` on any code touching goroutines/shared state
 - [ ] `golangci-lint`/`staticcheck` clean (SA2000 Add-before-go, SA4023 typed-nil) if configured
 - [ ] Every returned error is `%w`-wrapped with context, or deliberately `%v`-flattened at a boundary

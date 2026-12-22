@@ -30,6 +30,8 @@ VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:
 - A subagent never runs the stage's full gate; in integration-verify stages
   (above) it selects `--criterion <n>`. The main agent re-checks with
   `loom check <stage-id> --criterion <n>`.
+- Outside a stage worktree, or when `loom test` is refused because the
+  stage's commands run unconfined, run those tests in your own shell.
 
 CONTEXT CEILING - HOOK-REPORTED ONLY:
 - Your ceiling is roughly 800,000 tokens, the same number your orchestrator gets - reading a handful of files never gets you close.

@@ -73,7 +73,7 @@ linter:
     - avoid_print
 ```
 
-The canonical gate (swap in `flutter analyze` and `flutter test` for Flutter packages). The stage gate runs the `dart test` line; while working, pass the changed test file:
+The canonical gate (swap in `flutter analyze` and `flutter test` for Flutter packages). The stage gate runs the `dart test` line; while working, pass the changed test file (in a loom stage, through `loom test -- <command>`):
 
 ```bash
 dart format --output=none --set-exit-if-changed .
@@ -445,7 +445,7 @@ Quick swaps: `late` added only to silence the analyzer → initialize in the con
 
 - [ ] `dart format --output=none --set-exit-if-changed .` clean
 - [ ] `dart analyze --fatal-infos` (or `flutter analyze`) clean with strict casts, inference and raw types on
-- [ ] `dart test <file>` / `flutter test <file>` green for the changed code (the bare runs are the stage gate's); new behaviour has tests
+- [ ] `dart test <file>` / `flutter test <file>` green for the changed code (the bare runs are the stage gate's; in a loom stage, through `loom test -- <command>`); new behaviour has tests
 - [ ] No `!` on values from outside the program; decoded JSON validated with patterns or typed models
 - [ ] Every future awaited or wrapped in `unawaited`; every subscription cancelled and controller closed
 - [ ] Dependencies added with `dart pub add`; generated files regenerated with `build_runner`

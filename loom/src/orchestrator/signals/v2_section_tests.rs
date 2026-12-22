@@ -101,8 +101,8 @@ fn frozen_contracts_block_teaches_the_replacement_dispute() {
          dispute-contract s1 --replacement <frozen-file>=<path> --reason \"...\"` with the \
          same `--replacement` values; loom names the contracts of each replaced file. On accept \
          the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
-         it. The latest review round \
-         still covers it."
+         it. It is then an intact frozen file, \
+         not due for review while the latest unscoped review round is on the current merge base."
     ));
     // One sequence: no bullet files a replacement before its trial.
     assert!(!content.contains("formatter check on it, and file"));

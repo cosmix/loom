@@ -75,7 +75,7 @@ let package = Package(
 - Migrating an older target: `swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]` keeps Swift 5 mode while surfacing the data-race diagnostics as warnings; remove both once they are fixed.
 - Keep executables thin. Logic lives in a library target so tests `@testable import` it.
 
-The canonical gate (the stage gate runs the `swift test` line; while working, use `swift test --filter '<Module.Class>'`):
+The canonical gate (the stage gate runs the `swift test` line; while working, use `swift test --filter '<Module.Class>'` (in a loom stage, through `loom test -- <command>`)):
 
 ```bash
 swift format lint --strict --recursive Sources Tests
@@ -491,7 +491,7 @@ func openSpool(atPath path: String) throws(SpoolError) -> Int32 {
 
 - [ ] `swift format lint --strict` clean (or SwiftLint where the project configures it)
 - [ ] `swift build --build-tests` with zero warnings in your own targets
-- [ ] `swift test --filter '<Module.Class>'` green (bare `swift test` is the stage gate's); new behaviour has tests, parameterized where inputs vary
+- [ ] `swift test --filter '<Module.Class>'` green (bare `swift test` is the stage gate's; in a loom stage, through `loom test -- <command>`); new behaviour has tests, parameterized where inputs vary
 - [ ] No `!`, `try!` or `as!` on data from outside the program; no `assert` used for validation
 - [ ] Public API uses untyped `throws`; typed throws only on closed, internal error sets
 - [ ] Dependencies added with `swift package add-dependency`; `Package.resolved` committed for applications
