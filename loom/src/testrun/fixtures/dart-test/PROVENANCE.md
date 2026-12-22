@@ -17,12 +17,13 @@ Every scenario below was captured on 2026-12-20 on linux/x86_64 from the project
 
 ## Uncovered failure forms
 
-No evidence on any rung; the parser returns `None` for them:
+No evidence on any rung. The parser has no rule for these forms: it names the failures when the output has the known shape and the count agrees, and returns `None` otherwise.
 
 - `--retry` runs (a test that fails and then passes).
-- `--reporter json` and `--reporter github` name failures, and the adapter reads no failure count from them, so `None` by the count rule (captured, not uncovered).
-- Windows quoting of the rerun line (`--plain-name "name"`).
+- Windows quoting of the rerun line (`--plain-name "name"`): the line is not read, and the progress lines are used where the reporter prints them.
 - A test file path with spaces under a multi-file expanded run.
+
+Captured, `None`: `--reporter json` and `--reporter github` name failures, but their output has no closing `Some tests failed.` progress line.
 
 ## Runs with a skipped test (`skipped/`)
 
