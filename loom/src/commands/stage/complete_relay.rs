@@ -31,6 +31,7 @@ use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
 use crate::utils::format_elapsed;
+use crate::verify::contracts::completion::{self, UNFROZEN_COMPLETION};
 use crate::verify::criteria::CachePolicy;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -80,6 +81,21 @@ struct Target {
     checkout: PathBuf,
 }
 
+/// Why this session's completion is refused before relaying anything: an
+/// unfrozen standard stage waits for the contract writer first (its uncommitted
+/// files leave the shared worktree dirty until the freeze), then a dirty
+/// checkout is told to commit.
+fn precondition_refusal(target: &Target, work_dir: &Path) -> Option<String> {
+    match completion::unfrozen_check(&target.stage, work_dir) {
+        Ok(Some(_)) => return Some(UNFROZEN_COMPLETION.to_string()),
+        Ok(None) => {}
+        Err(error) => return Some(format!("{error:#}")),
+    }
+    committed_content(&target.stage, &target.repo_root)
+        .err()
+        .map(|error| format!("{COMMIT_FIRST}\n{error:#}"))
+}
+
 fn relay(context: &RelayContext, call: &SessionCall<'_>, out: &mut dyn Write) -> Result<i32> {
     if call.privileged {
         return refuse(out, call.cwd, PRIVILEGED_REFUSAL);
@@ -88,8 +104,7 @@ fn relay(context: &RelayContext, call: &SessionCall<'_>, out: &mut dyn Write) ->
         Ok(target) => target,
         Err(error) => return refuse(out, call.cwd, &format!("{error:#}")),
     };
-    if let Err(error) = committed_content(&target.stage, &target.repo_root) {
-        let message = format!("{COMMIT_FIRST}\n{error:#}");
+    if let Some(message) = precondition_refusal(&target, call.work_dir) {
         return refuse(out, &target.checkout, &message);
     }
     // Records nothing in a confined session; `loom hook relay` covers that case.

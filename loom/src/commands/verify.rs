@@ -137,6 +137,13 @@ fn full_check_contracts(
     work_dir: &Path,
     cache: Option<CachePolicy>,
 ) -> Result<Option<ContractCheck>> {
+    if let Some(check) = completion::unfrozen_check(stage, work_dir)? {
+        println!("\n{}", "Contracts:".bold());
+        for drift in &check.drift {
+            println!("  {} {drift}", "✗".red());
+        }
+        return Ok(Some(check));
+    }
     if !completion::runs_in_full_check(stage, work_dir)? {
         return Ok(None);
     }

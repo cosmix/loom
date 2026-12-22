@@ -18,7 +18,7 @@ use crate::models::dispute::{truncate_to_byte_limit, FileReplacement};
 use crate::models::stage::Stage;
 use crate::verify::completion::FROZEN_FILES_LABEL;
 use crate::verify::contracts::completion::{
-    self, contract_label, ContractCheck, ContractVerdict, HoldingCheck,
+    self, contract_label, unfrozen_check, ContractCheck, ContractVerdict, HoldingCheck,
 };
 use crate::verify::contracts::drift::{drift_lines, expecting};
 use crate::verify::contracts::frozen_restore::undo_trial_overlay;
@@ -74,6 +74,10 @@ pub(super) fn run_full(
     progress: &Progress,
     hold: Option<&ContractHold<'_>>,
 ) -> Result<Vec<ExecutedCheck>> {
+    if let Some(check) = unfrozen_check(stage, work_dir)? {
+        record_check(progress, &check);
+        return Ok(Vec::new());
+    }
     if !completion::runs_in_full_check(stage, work_dir)? {
         return Ok(Vec::new());
     }

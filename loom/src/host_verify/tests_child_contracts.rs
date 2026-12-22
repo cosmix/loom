@@ -45,6 +45,14 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new(tests: &[(&str, &str)], acceptance: &[&str]) -> Self {
+        Self::build(tests, acceptance, true)
+    }
+
+    fn unfrozen(tests: &[(&str, &str)], acceptance: &[&str]) -> Self {
+        Self::build(tests, acceptance, false)
+    }
+
+    fn build(tests: &[(&str, &str)], acceptance: &[&str], freeze: bool) -> Self {
         let cache_env = crate::test_cache_env::CacheEnv::pin();
         let tmp = TempDir::new().unwrap();
         let repo = tmp.path().canonicalize().unwrap().join("repo");
@@ -74,7 +82,9 @@ impl Fixture {
             worktree,
         };
         fixture.write_plan();
-        fixture.freeze();
+        if freeze {
+            fixture.freeze();
+        }
         fixture
     }
 
@@ -215,6 +225,35 @@ fn a_full_check_runs_the_frozen_contracts_after_its_criteria() {
         ]
     );
     assert!(!result.passed, "{result:?}");
+}
+
+#[test]
+#[serial]
+fn an_unfrozen_stage_full_check_job_fails() {
+    if confinement_unavailable("an_unfrozen_stage_full_check_job_fails") {
+        return;
+    }
+    let fx = Fixture::unfrozen(&[("passes", "true")], &["true"]);
+    let result = fx.run(&fx.job(false, &[]));
+    assert!(!result.passed, "{result:?}");
+    assert!(result.error.is_none(), "{result:?}");
+    assert_eq!(
+        labels_and_verdicts(&result),
+        [
+            ("acceptance-0", true),
+            ("frozen-files", false),
+            ("test-integrity", true),
+        ]
+    );
+    let finding = result
+        .criteria
+        .iter()
+        .find(|outcome| !outcome.passed)
+        .expect("a failing outcome");
+    assert!(
+        finding.summary.contains("contracts are not frozen"),
+        "{finding:?}"
+    );
 }
 
 #[test]

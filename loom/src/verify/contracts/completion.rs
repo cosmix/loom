@@ -37,11 +37,15 @@ use observe::report_failure;
 pub(crate) use observe::{observing_failures, ContractFailure};
 #[path = "completion_report.rs"]
 mod report;
+#[path = "completion_unfrozen.rs"]
+mod unfrozen;
 pub(crate) use report::contract_label;
 pub use report::{
     guidance, is_contract_label, output_span, without_output, ContractCheck, ContractVerdict,
     OUTPUT_LABEL,
 };
+pub use unfrozen::unfrozen_check;
+pub(crate) use unfrozen::UNFROZEN_COMPLETION;
 
 use super::trial::TrialFile;
 use crate::verify::criteria::{
@@ -159,10 +163,7 @@ fn findings_holding(
     hold: HoldRule<'_>,
 ) -> Result<HoldingCheck> {
     let Some(record) = store::load_freeze(work_dir, &stage.id)? else {
-        bail!(
-            "the contracts of stage '{}' were never frozen: the contract phase did not finish",
-            stage.id
-        );
+        bail!("{UNFROZEN_COMPLETION}");
     };
     let mut holds = Holds::new(&record, hold)?;
     let record = expecting(record, overrides);
