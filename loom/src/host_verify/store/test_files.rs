@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 
 use super::{
     replace_file, save_job_file, save_result, stage_rel, validate_job_id, RESULT_FILE, STORE_FILES,
@@ -36,7 +36,7 @@ pub(in crate::host_verify) fn save_record_file(
     if record.kind != JobKind::Test {
         return save_job_file(work_dir, &record.stage_id, &record.id, name, bytes);
     }
-    debug_assert!(!STORE_FILES.contains(&name), "{name} is a store file");
+    ensure!(!STORE_FILES.contains(&name), "{name} is a store file");
     save_test_file(work_dir, record, name, bytes)
 }
 

@@ -10,12 +10,11 @@ use super::{
     RESULT_FILE,
 };
 use crate::fs::safe_read::{is_not_found, is_regular_no_follow, read_tail};
+use crate::host_verify::runner::DEADLINE_DETAIL;
 use crate::host_verify::slot_wait::load_slot_wait;
 use crate::host_verify::store_fs::read_json;
 use crate::host_verify::{JobKind, JobRecord, JobState};
 
-/// How the runner's detail of a job that passed its deadline starts.
-const DEADLINE_DETAIL: &str = "deadline of";
 const NO_RESULT: Option<&str> = Some("the job ended without a readable result");
 
 /// What became of a test job; `None` when there is no such job. The settled

@@ -30,6 +30,8 @@ use crate::process::OwnedProcess;
 pub(crate) const DAEMON_STOPPED: &str = "daemon stopped";
 /// `child.log` past this size ends the job.
 const CHILD_LOG_MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// How the detail of a job ended for passing its deadline starts; a test job's state is read from it.
+pub(super) const DEADLINE_DETAIL: &str = "deadline of";
 
 /// What the runner spawns: `<program> <args_prefix..> <stage> --job <id>`.
 pub struct RunnerConfig {
@@ -374,7 +376,10 @@ fn overrun(work_dir: &Path, job_id: &str, job: &RunningJob) -> Option<String> {
             }
         };
         if elapsed > job.deadline.saturating_add(waited) {
-            return Some(format!("deadline of {} s passed", job.deadline.as_secs()));
+            return Some(format!(
+                "{DEADLINE_DETAIL} {} s passed",
+                job.deadline.as_secs()
+            ));
         }
     }
     let logged = job.log.metadata().map_or(0, |metadata| metadata.len());
