@@ -23,7 +23,10 @@ mod artefacts;
 
 /// The summary of a contract the run classified red; `shared_from` names the
 /// contract whose failed build it took instead of running its own.
-pub(super) fn verdict_line(report: &ContractRunReport, shared_from: Option<&str>) -> String {
+pub(in crate::host_verify) fn verdict_line(
+    report: &ContractRunReport,
+    shared_from: Option<&str>,
+) -> String {
     let id = &report.contract_id;
     let exit = report
         .exit_code
@@ -35,6 +38,33 @@ pub(super) fn verdict_line(report: &ContractRunReport, shared_from: Option<&str>
         "contract `{id}` is red ({}, {exit}), as the freeze requires{shared}",
         report.outcome
     )
+}
+
+/// The static gate as outcome `format`, without removing files its checks
+/// created. A gate that could not run is an error of the run, never a failed
+/// outcome.
+///
+/// The freeze binds only the writer's files, so a file a check leaves in the
+/// worktree voids nothing, and removing one could delete a file an
+/// implementer has just made.
+pub(in crate::host_verify) fn gate_outcome(
+    site: &ContractSite,
+    confinement: CommandConfinement,
+    written: &[String],
+    contracts_compile: bool,
+) -> Result<CriterionOutcome> {
+    let (passed, summary) = match check_formatting(site, confinement, written, contracts_compile) {
+        Ok(()) => (
+            true,
+            "every contract and harness file passes the stage's formatter, lint and search checks"
+                .to_string(),
+        ),
+        Err(error) => match refused_problems(&error) {
+            Some(problems) => (false, problems.join("\n")),
+            None => return Err(error),
+        },
+    };
+    Ok(outcome("format".to_string(), passed, &summary))
 }
 
 /// The static gate as outcome `format`. A gate that could not run is an
@@ -54,25 +84,16 @@ pub(in crate::host_verify) fn format_outcome(
 ) -> Result<CriterionOutcome> {
     let before = digest::untracked_in(git)?;
     let writes = GateWrites::of(site, contracts_compile);
-    let gate = check_formatting(site, confinement, written, contracts_compile);
+    let gate = gate_outcome(site, confinement, written, contracts_compile);
     let removed = remove_gate_writes(git, &site.worktree_root, &before, &writes)?;
-    let (passed, mut summary) = match gate {
-        Ok(()) => (
-            true,
-            "every contract and harness file passes the stage's formatter, lint and search checks"
-                .to_string(),
-        ),
-        Err(error) => match refused_problems(&error) {
-            Some(problems) => (false, problems.join("\n")),
-            None => return Err(error),
-        },
-    };
-    if !removed.is_empty() {
-        // File names come from the worktree, so they are quoted as run output.
-        let note = format!("removed files the checks created: {}", removed.join(", "));
-        summary = format!("{summary}\n{}", run_output_line(&note));
+    let result = gate?;
+    if removed.is_empty() {
+        return Ok(result);
     }
-    Ok(outcome("format".to_string(), passed, &summary))
+    // File names come from the worktree, so they are quoted as run output.
+    let note = format!("removed files the checks created: {}", removed.join(", "));
+    let summary = format!("{}\n{}", result.summary, run_output_line(&note));
+    Ok(outcome("format".to_string(), result.passed, &summary))
 }
 
 /// Remove the untracked files `git` lists now that were not in `before` and
@@ -119,7 +140,11 @@ fn remove_listed(root: &Path, paths: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn outcome(label: String, passed: bool, summary: &str) -> CriterionOutcome {
+pub(in crate::host_verify) fn outcome(
+    label: String,
+    passed: bool,
+    summary: &str,
+) -> CriterionOutcome {
     CriterionOutcome {
         label,
         passed,

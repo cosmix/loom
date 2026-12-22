@@ -159,7 +159,7 @@ impl BaseCheckout {
 
 /// The absolute common git directory of the repository holding `worktree`,
 /// read through git pinned to that checkout.
-fn common_dir(worktree: &Path) -> Result<String> {
+pub(crate) fn common_dir(worktree: &Path) -> Result<String> {
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let common = read_only(&local_git(worktree)?, &args)?;
     let common = String::from_utf8(common).context("the git common directory is not UTF-8")?;

@@ -18,10 +18,14 @@ use std::path::Path;
 use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 
+use super::freeze::capture;
 use crate::fs::docs_root::docs_root_for;
 use crate::fs::safe_read::read_bounded;
+use crate::fs::stage_store::load_stage;
 use crate::git::worktree::WorktreeGit;
 use crate::handoff::completion::content::completion_scaffold;
+use crate::stage_service::contracts::Site;
+use crate::verify::contracts::changes::stage_base;
 
 /// Largest file the digest will read; a larger one is an error, not a skip.
 const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -44,6 +48,31 @@ const DIGEST_ENV: [(&str, &str); 4] = [
 /// Digest of the whole checkout, read as git discovers it.
 pub fn tree_digest(checkout: &Path) -> Result<String> {
     tree_digest_in(&WorktreeGit::discovered(checkout))
+}
+
+/// The digest a freeze request carries: that of the `FreezeBinding` of the
+/// stage's contract and harness files as `checkout` holds them.
+pub fn freeze_digest(work_dir: &Path, stage_id: &str, checkout: &Path) -> Result<String> {
+    let stage = load_stage(stage_id, work_dir)?;
+    let worktree_root = checkout.canonicalize()?;
+    let working_dir = worktree_root
+        .join(stage.working_dir.as_deref().unwrap_or("."))
+        .canonicalize()
+        .context("the stage's working directory does not exist")?;
+    ensure!(
+        working_dir.starts_with(&worktree_root),
+        "the stage's working directory is outside its worktree"
+    );
+    let site = Site {
+        git: WorktreeGit::discovered(&worktree_root),
+        worktree_root,
+        working_dir,
+    };
+    let base = stage_base(&site.git, work_dir)?;
+    // The plan's contracts: a writer's choice changes a test, a runner or a run
+    // directory, and never a file.
+    let (bound, _) = capture(&site, &stage, base)?;
+    bound.binding.digest()
 }
 
 /// Digest scoped to the knowledge directory of the repository at `repo_root`.

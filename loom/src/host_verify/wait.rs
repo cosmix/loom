@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 
-use super::digest::{head, knowledge_tree_digest, tree_digest};
+use super::digest::{freeze_digest, head, knowledge_tree_digest, tree_digest};
 use super::store::{load_result, read_progress};
 use super::submit::recorded::recorded_line;
 use super::wait_report::{report, site_heading, site_refusal, unfinished_log_paths};
@@ -21,10 +21,12 @@ use super::wait_state::{
 };
 use super::{JobKind, JobRecord, JobResult, JobState};
 use crate::fs::inbox::LedgerOutcome;
+use crate::git::worktree::WorktreeGit;
 use crate::models::dispute::FileReplacement;
 use crate::models::stage::Stage;
 use crate::relay::emit::{RelaySink, StdSink};
 use crate::relay::HostJobRequest;
+use crate::verify::contracts::changes::stage_base;
 use crate::verify::contracts::trial::trial_files;
 use crate::verify::criteria::CachePolicy;
 
@@ -182,12 +184,7 @@ fn drive(
     relay: &mut dyn FnMut(&HostJobRequest) -> Result<String>,
     out: &mut dyn Write,
 ) -> Result<WaitOutcome> {
-    let head = head(site.checkout)?;
-    let digest = if site.knowledge {
-        knowledge_tree_digest(site.checkout)?
-    } else {
-        tree_digest(site.checkout)?
-    };
+    let (head, digest) = site_identity(site)?;
     let path = state_path(site)?;
     let state = read_state(&path).filter(|state| state_matches(site, state, &head, &digest));
     let Some(state) = state else {
@@ -219,20 +216,33 @@ fn drive(
 }
 
 /// The request id [`wait_or_request`] would follow, or `None` if it would relay
-/// a new request. Matching requires the same HEAD, selection, flags and digest.
+/// a new request. Matching requires the same selection, flags and identity:
+/// the stage base and contract binding for a freeze, HEAD and tree digest otherwise.
 /// Replacement trials skip the digest comparison because the daemon's overlay
 /// changes the digest during the trial. Freeze uses this to check pending flags.
 pub fn pending_request_id(site: &WaitSite<'_>) -> Result<Option<String>> {
+    let (head, digest) = site_identity(site)?;
+    let state = read_state(&state_path(site)?);
+    Ok(state
+        .filter(|state| state_matches(site, state, &head, &digest))
+        .map(|state| state.request_id))
+}
+
+fn site_identity(site: &WaitSite<'_>) -> Result<(String, String)> {
+    if site.kind == JobKind::Freeze {
+        let base = stage_base(&WorktreeGit::discovered(site.checkout), site.work_dir)?;
+        return Ok((
+            base,
+            freeze_digest(site.work_dir, site.stage_id, site.checkout)?,
+        ));
+    }
     let head = head(site.checkout)?;
     let digest = if site.knowledge {
         knowledge_tree_digest(site.checkout)?
     } else {
         tree_digest(site.checkout)?
     };
-    let state = read_state(&state_path(site)?);
-    Ok(state
-        .filter(|state| state_matches(site, state, &head, &digest))
-        .map(|state| state.request_id))
+    Ok((head, digest))
 }
 
 /// The companion file beside a freeze's request state, holding the choices

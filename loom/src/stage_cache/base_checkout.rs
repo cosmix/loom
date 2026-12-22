@@ -37,15 +37,34 @@
 //! ([`ensure_base_dirs`]); a stage's host jobs run one at a time, so none of
 //! them is in use.
 //!
+//! The freeze job keeps its own checkout of the base under a third parent, at
+//! `<cache base>/loom/stage-freeze/<name>/<base>` with its cache at
+//! `<name>/cache-<base prefix>` ([`ensure_freeze_dirs`]), made and guarded the
+//! same way. It holds the contract writer's test files while it runs them, and
+//! its ignored build output may come from them, so it is never the checkout or
+//! the cache an `--at-base` run reads, which carry nothing of the stage. Nor
+//! can it sit below the stage's `stage-base` directory, where
+//! [`ensure_base_dirs`] removes everything but the current base's entries.
+//! `restore_paths` puts the files laid over it back to the base's.
+//!
+//! The contracts it ran may have written any ignored file there and any entry
+//! of that cache, so nothing that has the network runs over them: the plan's
+//! provision entries run once, in a fresh checkout with a fresh cache, and the
+//! file `<name>/provisioned-<base prefix>` ([`BaseDirs::stamp`]) says which
+//! ones did (`host_verify::freeze_base`). It lies beside the two directories a
+//! contract run may write, in one its boundary does not grant.
+//!
 //! Remaining limit: a base run reads the host's Cargo home, read-only, as
 //! every confined build does (`verify::criteria`): it holds the toolchains and
 //! credentials and is shared by every build. A stage session whose sandbox
 //! lets it write the registry sources there reaches base runs through them.
 //! Revisit if confined builds get a Cargo home the stage cannot write.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -53,12 +72,18 @@ use std::process::Output;
 use anyhow::{bail, ensure, Context, Result};
 
 use super::StageCache;
-use crate::fs::safe_read::read_to_string_no_follow;
+use crate::fs::no_follow_tree::remove_entry;
+use crate::fs::safe_fs::{safe_open_dirfd, safe_remove_in_workdir};
+use crate::fs::safe_read::{is_not_found, read_to_string_no_follow};
 use crate::git::runner::{run_git_checked, run_git_with_env};
 
 /// The directories from the cache base down to the one holding each stage's
 /// base checkouts: a sibling of the stage caches, out of every stage's reach.
 pub const BASE_CHECKOUT_PARENTS: [&str; 2] = ["loom", "stage-base"];
+
+/// The directories down to the one holding each stage's freeze checkout, a
+/// sibling of both (see the module docs).
+pub const FREEZE_CHECKOUT_PARENTS: [&str; 2] = ["loom", "stage-freeze"];
 
 /// Hex digits of the base naming its cache: short, so the cache's sccache
 /// socket path fits `sun_path`.
@@ -67,32 +92,69 @@ pub const CACHE_PREFIX: usize = 12;
 /// Most bytes of a checkout's `.git/HEAD` loom reads: a commit id and newline.
 const HEAD_MAX_BYTES: usize = 1024;
 
-/// Where a criterion run at one base runs: its checkout and its build cache.
+/// Where a run at one base runs: its checkout and its build cache, below
+/// `<parents>`, [`BASE_CHECKOUT_PARENTS`] or [`FREEZE_CHECKOUT_PARENTS`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseDirs {
-    /// `<cache base>/loom/stage-base/<stage cache name>/<base>`, made by `keep`.
+    /// `<cache base>/<parents>/<stage cache name>/<base>`, made by `keep`.
     pub checkout: PathBuf,
-    /// Rooted at `<cache base>/loom/stage-base/<stage cache name>/cache-<base
+    /// Rooted at `<cache base>/<parents>/<stage cache name>/cache-<base
     /// prefix>`, canonical and made.
     pub cache: StageCache,
+}
+
+impl BaseDirs {
+    /// Where the freeze records which provision entries ran in its checkout:
+    /// beside the checkout and the cache, out of a confined run's reach.
+    pub fn stamp(&self) -> PathBuf {
+        let base = self.checkout.file_name().unwrap_or_default();
+        self.checkout.with_file_name(stamp_name(base))
+    }
+}
+
+/// The name of the stamp of `base`'s freeze checkout.
+fn stamp_name(base: &OsStr) -> String {
+    let base = base.to_string_lossy();
+    format!(
+        "provisioned-{}",
+        base.get(..CACHE_PREFIX).unwrap_or(base.as_ref())
+    )
 }
 
 /// Make the stage's directory of base checkouts as `StageCache::ensure` makes
 /// its cache root, remove every checkout and cache in it except `base`'s, and
 /// return where `base`'s checkout goes and its cache, made.
 pub fn ensure_base_dirs(cache: &StageCache, base: &str) -> Result<BaseDirs> {
+    ensure_dirs_below(cache, &BASE_CHECKOUT_PARENTS, base, &[])
+}
+
+/// [`ensure_base_dirs`] for the freeze's own checkout of the base, whose stamp
+/// ([`BaseDirs::stamp`]) stays too.
+pub fn ensure_freeze_dirs(cache: &StageCache, base: &str) -> Result<BaseDirs> {
+    let stamp = stamp_name(OsStr::new(base));
+    ensure_dirs_below(cache, &FREEZE_CHECKOUT_PARENTS, base, &[stamp.as_str()])
+}
+
+/// `kept` names the entries that stay beside `base`'s checkout and cache.
+fn ensure_dirs_below(
+    cache: &StageCache,
+    parents: &[&str],
+    base: &str,
+    kept: &[&str],
+) -> Result<BaseDirs> {
     ensure!(
         !base.is_empty() && !base.contains(['/', '\0']) && base != "." && base != "..",
         "{base:?} cannot name a base checkout"
     );
-    let parent = cache.ensure_below(&BASE_CHECKOUT_PARENTS)?;
+    let parent = cache.ensure_below(parents)?;
     let cache_name = format!("cache-{}", base.get(..CACHE_PREFIX).unwrap_or(base));
     let entries =
         std::fs::read_dir(&parent).with_context(|| format!("cannot list {}", parent.display()))?;
     for entry in entries {
         let entry = entry.with_context(|| format!("cannot list {}", parent.display()))?;
         let name = entry.file_name();
-        if name != OsStr::new(base) && name != OsStr::new(&cache_name) {
+        let stays = name == OsStr::new(base) || name == OsStr::new(&cache_name);
+        if !stays && !kept.iter().any(|kept| name == OsStr::new(kept)) {
             remove(&entry.path())?;
         }
     }
@@ -100,11 +162,10 @@ pub fn ensure_base_dirs(cache: &StageCache, base: &str) -> Result<BaseDirs> {
         .root_name()?
         .to_str()
         .context("the stage cache root's name is not UTF-8")?;
-    let mut parents = BASE_CHECKOUT_PARENTS.map(String::from).to_vec();
-    parents.push(stage_name.to_string());
+    let cache_parents = parents.iter().copied().chain([stage_name]);
     let base_cache = StageCache {
         base: cache.base.clone(),
-        parents,
+        parents: cache_parents.map(String::from).collect(),
         root: parent.join(&cache_name),
         socket_dir: None,
     };
@@ -141,6 +202,62 @@ pub(crate) fn keep(dir: &Path, common: &str, commit: &str) -> Result<bool> {
     std::fs::create_dir(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     fill(dir, common, scratch.path(), commit)?;
     Ok(false)
+}
+
+/// Put each of `paths`, relative to the checkout `dir` of `commit`, back as
+/// `commit` has it: a tracked file is written again from its blob, any other
+/// is removed. A path already as the base has it is no error. Every path is
+/// tried, the untracked ones first, as one may stand where a tracked file goes;
+/// the first error is returned. Nothing is written or removed through
+/// a symbolic link: git replaces a link above a tracked path by a directory,
+/// and a link above an untracked one is an error.
+pub(crate) fn restore_paths(
+    dir: &Path,
+    common: &str,
+    commit: &str,
+    paths: &[String],
+) -> Result<()> {
+    let scratch = tempfile::tempdir().context("cannot create a scratch directory")?;
+    let index = scratch.path().join("index");
+    checked(dir, common, &index, &["read-tree", commit])?;
+    let listed = checked(dir, common, &index, &["ls-files", "--cached", "-z"])?.stdout;
+    let tracked: BTreeSet<&[u8]> = listed.split(|byte| *byte == 0).collect();
+    let (tracked, untracked): (Vec<&String>, Vec<&String>) = paths
+        .iter()
+        .partition(|path| tracked.contains(path.as_bytes()));
+    let removed = untracked
+        .into_iter()
+        .map(|path| remove_untracked(dir, path));
+    let written = tracked.into_iter().map(|path| {
+        let args = ["checkout-index", "--force", "--", path];
+        checked(dir, common, &index, &args).map(drop)
+    });
+    // Folded, not collected: a `Result` collect would stop at the first error.
+    removed.chain(written).fold(Ok(()), Result::and)
+}
+
+/// Remove `path`, an entry of a stage's directory below the cache base, with
+/// everything below it, following no link and opening a directory closed to
+/// writes, as go leaves its module cache. A missing entry is no error.
+pub(crate) fn discard(path: &Path) -> Result<()> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        bail!("{} names no entry to remove", path.display());
+    };
+    let parent = safe_open_dirfd(parent)?;
+    remove_entry(parent.as_fd(), name, 0)
+        .with_context(|| format!("cannot remove {}", path.display()))
+}
+
+/// Remove the file `path` below `dir`, following no link; a missing file or
+/// directory above it is no error.
+fn remove_untracked(dir: &Path, path: &str) -> Result<()> {
+    let root = safe_open_dirfd(dir)?;
+    match safe_remove_in_workdir(root.as_raw_fd(), Path::new(path)) {
+        Err(error) if !is_not_found(&error) => {
+            Err(error).with_context(|| format!("cannot remove {path} from the base checkout"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Whether anything is at `path`; a symbolic link there is refused.

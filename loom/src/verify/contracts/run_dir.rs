@@ -17,7 +17,7 @@
 //!    as a package this adapter runs;
 //! 5. the stage's working directory.
 //!
-//! The freeze CLI, the freeze handler, the completion check, the dispute
+//! The freeze job, in its base checkout, the completion check, the dispute
 //! re-freeze, the contract signal and the adjudication prompt all resolve it
 //! with [`resolve_run`], so they agree on where and how a contract runs.
 

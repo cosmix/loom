@@ -1,25 +1,22 @@
 //! Shared contract freeze preparation, validation, and judgment.
 
-use anyhow::{bail, Result};
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::time::Duration;
 
 use crate::daemon::ContractRunReport;
-use crate::git::worktree::WorktreeGit;
-use crate::models::dispute::tail_to_byte_limit;
-use crate::models::stage::CommandConfinement;
+use crate::fs::stage_store::load_stage;
+use crate::models::dispute::{strip_control, tail_to_byte_limit};
+use crate::models::stage::{CommandConfinement, Stage, StageType};
 use crate::plan::schema::ContractSpec;
 use crate::testrun::recognize::combined_output;
 use crate::testrun::{classify, RunOutcome, RunOutput, RunSummary, TestRunnerAdapter};
-use crate::verify::contracts::changes::{changed_paths, harness_files, stage_base};
-use crate::verify::contracts::collection::{
-    freeze_scaffold, stage_scaffold, ScaffoldCheck, ScaffoldEdit,
-};
+use crate::utils::sha256_hex;
 use crate::verify::contracts::format_gate::{format_problems, static_problems};
 use crate::verify::contracts::refusal::run_output_line;
 use crate::verify::contracts::site::ContractSite;
-use crate::verify::contracts::{is_contract_or_harness, normalize};
 use crate::verify::criteria::confined_stage_cache;
 use crate::verify::environment::environment_marker;
 
@@ -32,64 +29,85 @@ pub(crate) const BUILD_FAILED: &str = "build_failed";
 /// Outcome of a run whose output said nothing readable but whose exit was not 0.
 pub(crate) const UNVERIFIED: &str = "exit_nonzero_unverified";
 
-/// What the contract session changed and which of its files exist; every
-/// path is relative to the stage's `working_dir`.
-pub(crate) struct FreezeInputs<'a> {
-    pub contracts: &'a [ContractSpec],
-    pub harness: &'a [String],
-    pub changed_paths: &'a [String],
-    pub existing: &'a dyn Fn(&str) -> bool,
-    /// The scaffold edits the contracts' collection needs, and why the
-    /// worktree's version of them (or the contracts' module chains) is wrong.
-    pub scaffold: &'a ScaffoldCheck,
+/// Refusal text of a contract that does not build although the stage has a base.
+pub(crate) const BUILD_AT_BASE_MARK: &str = "does not build at the stage's base";
+
+/// Refusal text of a contract run that reached [`CONTRACT_TIMEOUT`].
+pub(crate) const UNFINISHED_MARK: &str = "did not finish within";
+
+/// Error text of a freeze whose bound worktree files moved while it ran.
+pub(crate) const FILES_MOVED_MARK: &str = "the contract files changed during the freeze:";
+
+/// Error text of a freeze whose contract run rewrote a bound file in the base checkout.
+pub(crate) const CHECKOUT_CHANGED_MARK: &str =
+    "a contract run changed bound files in the base checkout:";
+
+/// Start of the error of a base checkout that could not be made or provisioned.
+pub(crate) const BASE_UNAVAILABLE_MARK: &str = "the stage's base ";
+
+/// What a freeze request and its job are bound to: the stage base and the
+/// writer's files. Every path is relative to the stage's `working_dir`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FreezeBinding {
+    pub base: String,
+    /// The hash of every contract and harness file.
+    pub files: BTreeMap<String, String>,
+    /// Those of `files` their owner may execute.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub executable: BTreeSet<String>,
+    /// The harness files of the base that the worktree no longer has.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub removed: BTreeSet<String>,
 }
 
-/// D8 steps 1 and 2: every changed path is a contract file, matches a
-/// `harness` glob or is a scaffold edit, the scaffold edits and module chains
-/// are sound, and every contract file exists.
-pub(crate) fn check_changes(inputs: &FreezeInputs<'_>) -> Result<(), Vec<String>> {
-    let mut problems: Vec<String> = inputs
-        .changed_paths
-        .iter()
-        .filter(|path| {
-            !is_contract_or_harness(path.as_str(), inputs.contracts, inputs.harness)
-                && !inputs.scaffold.paths.contains(path.as_str())
-        })
-        .map(|path| {
-            format!(
-                "{path} is neither a contract file, matched by a `harness` glob, \
-                 nor a scaffold edit"
+impl FreezeBinding {
+    /// The sha256 of the binding's JSON form.
+    pub(crate) fn digest(&self) -> Result<String> {
+        Ok(sha256_hex(&serde_json::to_vec(self)?))
+    }
+
+    /// The paths whose bytes, executable bit or deletion differ in `now`.
+    pub(crate) fn moved_paths<'a>(&'a self, now: &'a Self) -> Vec<&'a str> {
+        let state = |binding: &'a Self, path: &str| {
+            (
+                binding.files.get(path),
+                binding.executable.contains(path),
+                binding.removed.contains(path),
             )
-        })
-        .collect();
-    problems.extend(inputs.scaffold.problems.iter().cloned());
-    problems.extend(
-        inputs
-            .contracts
-            .iter()
-            .filter(|contract| !(inputs.existing)(&contract.file))
-            .map(|contract| {
-                format!(
-                    "contract `{}`: {} does not exist",
-                    contract.id, contract.file
-                )
-            }),
-    );
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(problems)
+        };
+        let paths: BTreeSet<&String> = [self, now]
+            .into_iter()
+            .flat_map(|binding| binding.files.keys().chain(&binding.removed))
+            .collect();
+        paths
+            .into_iter()
+            .filter(|path| state(self, path) != state(now, path))
+            .map(String::as_str)
+            .collect()
     }
 }
 
-/// D8 step 3 for one run. A red is a failing test, a compiler rejection
-/// (`compile_rejected`, the adapter's reading of the output), or a non-zero
-/// exit the runner could not read (no adapter, or output it did not
-/// recognise). A build the toolchain or the boundary stopped, and a run that
-/// ended without an exit code (a signal stopped it), are refused: neither says
-/// anything about the implementation. With the run's `(stdout, stderr)`, a red
-/// whose output carries an environment marker is refused as well; a compiler
-/// rejection stays accepted.
+/// Whether some dependency of `stage` is a standard stage.
+pub(crate) fn has_base(work_dir: &Path, stage: &Stage) -> Result<bool> {
+    for id in &stage.dependencies {
+        let dependency =
+            load_stage(id, work_dir).with_context(|| format!("cannot load dependency `{id}`"))?;
+        if dependency.stage_type == StageType::Standard {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// A red is a failing test, an unparsed non-zero exit, or a compile rejection
+/// in a stage without a standard dependency. A stopped build or a run without
+/// an exit code is refused. Environment markers also refuse test failures and
+/// unparsed runs.
+///
+/// The bun_test, jest, vitest, mocha, node_test, pest, unittest, phpunit and
+/// minitest adapters never set `build_failed`. A missing import in those runners
+/// reads as `failed` or `exit_nonzero_unverified`, both red with or without a base.
 pub(crate) fn judge_run(
     contract: &ContractSpec,
     adapter: Option<&dyn TestRunnerAdapter>,
@@ -97,27 +115,24 @@ pub(crate) fn judge_run(
     exit: Option<i32>,
     streams: Option<(&str, &str)>,
     compile_rejected: bool,
+    build_failed_is_red: bool,
 ) -> Result<ContractRunReport, String> {
     let id = &contract.id;
     let outcome = match adapter.map(|_| classify(&summary, exit)) {
         Some(RunOutcome::Failed) => "failed",
+        Some(RunOutcome::BuildFailed) if compile_rejected && !build_failed_is_red => {
+            return Err(build_at_base_refusal(id, streams))
+        }
         Some(RunOutcome::BuildFailed) if compile_rejected => BUILD_FAILED,
         Some(RunOutcome::BuildFailed) => return Err(stopped_build_refusal(id, streams)),
         Some(RunOutcome::Passed) => {
             return Err(format!(
                 "contract `{id}` passes before implementation, so it cannot tell right from \
-                 wrong: make {} assert behaviour the stage has not built yet",
+             wrong: make {} assert behaviour the stage has not built yet",
                 contract.file
             ))
         }
-        Some(RunOutcome::NotSelected) => {
-            return Err(format!(
-                "contract `{id}`: the runner did not select the test `{}` in {}; its name \
-                 must be exactly the one the runner filters by",
-                contract.test.as_deref().unwrap_or(""),
-                contract.file
-            ))
-        }
+        Some(RunOutcome::NotSelected) => return Err(not_selected_refusal(contract)),
         Some(RunOutcome::Unparsed) | None if exit != Some(0) => UNVERIFIED,
         Some(RunOutcome::Unparsed) | None => {
             return Err(format!(
@@ -138,6 +153,49 @@ pub(crate) fn judge_run(
         outcome: outcome.to_string(),
         exit_code: exit,
     })
+}
+
+fn not_selected_refusal(contract: &ContractSpec) -> String {
+    format!(
+        "contract `{}`: the runner did not select the test `{}` in {}; its name \
+         must be exactly the one the runner filters by",
+        contract.id,
+        contract.test.as_deref().unwrap_or(""),
+        contract.file
+    )
+}
+
+/// The refusal shared by the runner and the daemon's report check.
+pub(crate) fn build_at_base_message(id: &str) -> String {
+    format!(
+        "contract `{id}` {BUILD_AT_BASE_MARK}, and this stage has a base: \
+         a contract must build against the merged skeleton and fail"
+    )
+}
+
+/// The most of a rejected build's output its refusal quotes, from its end.
+const BUILD_OUTPUT_TAIL_BYTES: usize = 4000;
+
+fn build_at_base_refusal(id: &str, streams: Option<(&str, &str)>) -> String {
+    let output = streams.map_or_else(
+        || "(no output)".to_string(),
+        |(stdout, stderr)| {
+            let combined = combined_output(&RunOutput {
+                stdout,
+                stderr,
+                exit_code: None,
+            });
+            let mut lines: Vec<_> = combined.lines().rev().take(40).collect();
+            lines.reverse();
+            // Stripped before the cut: escaped, a control character takes six bytes.
+            let output = strip_control(&lines.join("\n"), &['\n', '\t']);
+            run_output_line(&tail_to_byte_limit(&output, BUILD_OUTPUT_TAIL_BYTES))
+        },
+    );
+    format!(
+        "{}. Build output (last 40 lines, control characters stripped):\n{output}",
+        build_at_base_message(id)
+    )
 }
 
 /// The refusal for a run a signal ended before it produced an exit code.
@@ -189,95 +247,6 @@ fn refuse_environment_red(id: &str, streams: Option<(&str, &str)>) -> Result<(),
     }
 }
 
-/// D8 steps 1 and 2 with `repo`: the stage declares contracts, every changed
-/// path is a contract file or matches a `harness` glob, and every contract
-/// file exists. A failure is a refusal listing the problems.
-pub(crate) fn check_site_changes(site: &ContractSite, repo: &WorktreeGit) -> Result<()> {
-    let stage = &site.stage;
-    if stage.contracts.is_empty() {
-        bail!(
-            "Stage '{}' declares no contracts, so there is nothing to freeze",
-            stage.id
-        );
-    }
-    let base = stage_base(repo, &site.work_dir)?;
-    let changed = changed_paths(repo, &site.working_dir, &base)?;
-    let existing = |file: &str| site.working_dir.join(file).is_file();
-    let scaffold = freeze_scaffold(
-        repo,
-        &site.worktree_root,
-        &site.working_dir,
-        &base,
-        &stage.contracts,
-    )?;
-    let inputs = FreezeInputs {
-        contracts: &stage.contracts,
-        harness: &stage.harness,
-        changed_paths: &changed,
-        existing: &existing,
-        scaffold: &scaffold,
-    };
-    refuse(
-        &stage.id,
-        check_changes(&inputs).err().unwrap_or_default(),
-        "The contract phase may change only contract files, files matching the stage's \
-         `harness` globs, and the scaffold edits the signal lists. Revert every other \
-         change (`git checkout -- <path>`, or delete the untracked file), then",
-    )
-}
-
-/// Every file the contract session wrote or the freeze adds, in the forms a
-/// tool names it by: relative to the working directory, relative to the
-/// worktree root, and absolute; sorted and deduplicated. That is the changed
-/// paths since the stage base, every contract file and every existing harness
-/// file. An existing file whose only change is a scaffold declaration is
-/// loom's edit, not the writer's, so it is left out.
-pub(crate) fn written_paths(site: &ContractSite, repo: &WorktreeGit) -> Result<Vec<String>> {
-    let stage = &site.stage;
-    let base = stage_base(repo, &site.work_dir)?;
-    let declared = declared_paths(site, repo, &base);
-    let mut files: BTreeSet<String> = changed_paths(repo, &site.working_dir, &base)?
-        .into_iter()
-        .filter(|path| !declared.contains(path))
-        .collect();
-    files.extend(stage.contracts.iter().map(|c| normalize(&c.file)));
-    files.extend(harness_files(repo, &site.working_dir, &stage.harness)?);
-    let prefix = site.working_dir_prefix();
-    let text = |path: PathBuf| path.to_string_lossy().into_owned();
-    let forms: BTreeSet<String> = files
-        .iter()
-        .flat_map(|file| {
-            [
-                file.clone(),
-                text(prefix.join(file)),
-                text(site.working_dir.join(file)),
-            ]
-        })
-        .collect();
-    Ok(forms.into_iter().collect())
-}
-
-/// The existing files the scaffold edits only by declaring a module in them,
-/// relative to the working directory. A scaffold that cannot be derived
-/// leaves none: the change check reports that problem.
-fn declared_paths(site: &ContractSite, repo: &WorktreeGit, base: &str) -> BTreeSet<String> {
-    let edits = stage_scaffold(
-        repo,
-        &site.worktree_root,
-        &site.working_dir,
-        base,
-        &site.stage.contracts,
-    );
-    edits
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|edit| match edit {
-            ScaffoldEdit::Declare { path, .. } => Some(path),
-            ScaffoldEdit::CreateRoot { .. } => None,
-        })
-        .collect()
-}
-
 /// The static gate: a frozen file cannot change, so a contract or harness file
 /// that fails one of the stage's formatter checks, or that a lint or search
 /// check names (`static_problems`), is refused before the freeze.
@@ -297,6 +266,7 @@ pub(crate) fn check_formatting(
         &site.working_dir,
         confinement,
         cache.as_ref(),
+        written,
     )?;
     problems.extend(static_problems(
         stage,
@@ -364,7 +334,7 @@ mod prepared;
 pub(crate) use prepared::judge_prepared_result;
 #[cfg(test)]
 pub(crate) use prepared::judge_prepared_result_at;
-pub(crate) use prepared::{prepare_contract, run_prepared, JudgedRun, PreparedContract};
+pub(crate) use prepared::{prepare_contract, run_prepared, JudgedRun, PreparedContract, RunRules};
 
 #[cfg(test)]
 #[path = "freeze_environment_tests.rs"]

@@ -12,7 +12,8 @@ use crate::relay::emit::{mode, EnvSnapshot, RelayMode, RelaySink, StdSink};
 use crate::relay::RequestKind;
 use crate::verify::contracts::changes::stage_base;
 use crate::verify::contracts::choices;
-use crate::verify::contracts::freeze::{check_site_changes, listed_problems};
+use crate::verify::contracts::freeze::listed_problems;
+use crate::verify::contracts::freeze_site::check_contract_files;
 use crate::verify::contracts::refusal;
 
 #[cfg(test)]
@@ -22,13 +23,9 @@ use crate::testrun::{classify, RunOutcome};
 #[cfg(test)]
 use crate::testrun::{RunSummary, TestRunnerAdapter};
 #[cfg(test)]
-use crate::verify::contracts::collection::ScaffoldCheck;
-#[cfg(test)]
 use crate::verify::contracts::freeze::UNVERIFIED;
 #[cfg(test)]
-use crate::verify::contracts::freeze::{
-    check_changes, check_formatting, judge_run, refuse, FreezeInputs,
-};
+use crate::verify::contracts::freeze::{check_formatting, judge_run, refuse};
 #[cfg(test)]
 use crate::verify::contracts::freeze::{prepare_contract, run_prepared};
 
@@ -89,11 +86,8 @@ fn run_freeze(stage_id: &str, relay_mode: RelayMode, flags: &Flags) -> Result<()
     outcome
 }
 
-/// D8 steps 1 and 2 where the contract session runs, then the request for
-/// the host run of the HEAD and tree this process sees. Git runs as the
-/// worktree's `.git` directs it: this is the session's own process, and the
-/// daemon checks the changes again with git pinned to the stage's registered
-/// git directory, before the run and before it freezes anything.
+/// Check the writer's files, then request a host run naming the stage base
+/// and the binding of the contract and harness files in this checkout.
 fn request_run(
     stage_id: &str,
     relay_mode: RelayMode,
@@ -103,7 +97,9 @@ fn request_run(
     let mut site = ContractSite::load(stage_id)?;
     let parsed = choices::parse_choices(&flags.test, &flags.runner, &flags.cwd)?;
     site.stage.contracts = checked_overlay(&site, &parsed)?;
-    check_site_changes(&site, &WorktreeGit::discovered(&site.worktree_root))?;
+    let repo = WorktreeGit::discovered(&site.worktree_root);
+    let base = stage_base(&repo, &site.work_dir)?;
+    check_contract_files(&site, &repo, &base)?;
     if matches!(relay_mode, RelayMode::NoScratch) {
         // A session that cannot relay would have to run the contracts itself,
         // which would nest the sandbox: refuse, as the session's completion does.
@@ -113,12 +109,11 @@ fn request_run(
              for a session that can."
         );
     }
-    let head = digest::head(&site.worktree_root)?;
-    let tree_digest = digest::tree_digest(&site.worktree_root)?;
+    let tree_digest = digest::freeze_digest(&site.work_dir, stage_id, &site.worktree_root)?;
     let call = FreezeCall {
         stage_id,
         site: &site,
-        head: &head,
+        head: &base,
         tree_digest: &tree_digest,
         choices: &parsed,
     };

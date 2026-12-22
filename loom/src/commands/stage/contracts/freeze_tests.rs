@@ -1,9 +1,9 @@
 use super::*;
 use crate::models::stage::{AcceptanceCriterion, Stage, TruthCheck};
-use crate::test_git::git;
 use crate::testrun::registry;
 use crate::verify::contracts::test_support::{
-    contract_worktree, liquidmon_contract, pinned, write_liquidmon,
+    contract, contract_worktree, liquidmon_contract, pinned, shell_contract_worktree, write_files,
+    write_liquidmon, CONTRACT_FILE,
 };
 
 fn spec() -> ContractSpec {
@@ -32,59 +32,71 @@ fn ran(executed: u64, failed: u64) -> RunSummary {
 }
 
 #[test]
-fn freeze_rejects_non_contract_changes() {
-    let contracts = [spec()];
-    let harness = ["tests/support/**".to_string()];
-    let changed = ["tests/no_follow.rs", "tests/support/fs.rs", "src/lib.rs"].map(String::from);
-    let inputs = FreezeInputs {
-        contracts: &contracts,
-        harness: &harness,
-        changed_paths: &changed,
-        existing: &|_| true,
-        scaffold: &ScaffoldCheck {
-            paths: Default::default(),
-            problems: Vec::new(),
-        },
-    };
-
-    let problems = check_changes(&inputs).expect_err("src/lib.rs is not a contract file");
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].contains("src/lib.rs"), "{problems:?}");
-}
-
-#[test]
 fn freeze_rejects_passing_contract() {
     assert_eq!(classify(&ran(1, 0), Some(0)), RunOutcome::Passed);
     let error =
-        judge_run(&spec(), cargo_test(), ran(1, 0), Some(0), None, false).expect_err("green");
+        judge_run(&spec(), cargo_test(), ran(1, 0), Some(0), None, false, true).expect_err("green");
     assert!(error.contains("passes before implementation"), "{error}");
 }
 
 #[test]
 fn freeze_rejects_unselected_contract() {
-    let error =
-        judge_run(&spec(), cargo_test(), ran(0, 0), Some(0), None, false).expect_err("unselected");
+    let error = judge_run(&spec(), cargo_test(), ran(0, 0), Some(0), None, false, true)
+        .expect_err("unselected");
     assert!(error.contains("did not select"), "{error}");
 }
 
 #[test]
 fn freeze_reports_failing_and_unverified_runs() {
-    let report =
-        judge_run(&spec(), cargo_test(), ran(1, 1), Some(101), None, false).expect("red run");
+    let report = judge_run(
+        &spec(),
+        cargo_test(),
+        ran(1, 1),
+        Some(101),
+        None,
+        false,
+        true,
+    )
+    .expect("red run");
     assert_eq!(report.outcome, "failed");
     assert_eq!(report.adapter.as_deref(), Some("cargo-test"));
     assert_eq!(report.exit_code, Some(101));
 
-    let report =
-        judge_run(&spec(), None, RunSummary::default(), Some(2), None, false).expect("exit 2");
+    let report = judge_run(
+        &spec(),
+        None,
+        RunSummary::default(),
+        Some(2),
+        None,
+        false,
+        true,
+    )
+    .expect("exit 2");
     assert_eq!(report.outcome, UNVERIFIED);
-    assert!(judge_run(&spec(), None, RunSummary::default(), Some(0), None, false).is_err());
+    assert!(judge_run(
+        &spec(),
+        None,
+        RunSummary::default(),
+        Some(0),
+        None,
+        false,
+        true
+    )
+    .is_err());
 }
 
 #[test]
 fn an_unparsed_run_without_an_exit_code_is_refused() {
-    let error = judge_run(&spec(), None, RunSummary::default(), None, None, false)
-        .expect_err("a signal-killed run");
+    let error = judge_run(
+        &spec(),
+        None,
+        RunSummary::default(),
+        None,
+        None,
+        false,
+        true,
+    )
+    .expect_err("a signal-killed run");
     assert!(error.contains("without an exit code"), "{error}");
 }
 
@@ -141,9 +153,14 @@ fn freeze_refuses_a_contract_file_that_fails_the_formatter_check() {
     let _env = crate::test_cache_env::CacheEnv::pin();
     let _toolchain = crate::verify::test_support::ToolchainReadRoot::from_runner();
     let (_temp, site) = site_checking_formatting_of("pub fn  add(a:u32,b:u32)->u32{a+b}\n");
+    let absolute = site.working_dir.join("tests/no_follow.rs");
+    let written = vec![
+        "tests/no_follow.rs".to_string(),
+        absolute.to_string_lossy().into_owned(),
+    ];
 
-    let error =
-        check_formatting(&site, CommandConfinement::Confined, &[], true).expect_err("unformatted");
+    let error = check_formatting(&site, CommandConfinement::Confined, &written, true)
+        .expect_err("unformatted");
 
     let message = error.to_string();
     assert!(message.contains("Contracts not frozen"), "{message}");
@@ -221,13 +238,10 @@ struct Liquidmon {
     repo: WorktreeGit,
 }
 
-fn liquidmon(base_lib: &str) -> Liquidmon {
+fn liquidmon() -> Liquidmon {
     let temp = tempfile::TempDir::new().unwrap();
     let repo_root = temp.path().join("repo");
     let worktree = contract_worktree(&repo_root, "s1");
-    if !base_lib.is_empty() {
-        commit_base_lib(&worktree, base_lib);
-    }
     write_liquidmon(&worktree);
     let workspace = crate::fs::work_dir::WorkDir::new(&repo_root).unwrap();
     workspace.adopt_existing().unwrap();
@@ -251,80 +265,71 @@ fn liquidmon(base_lib: &str) -> Liquidmon {
     }
 }
 
-/// Fork the stage from a commit whose `src/lib.rs` is `content`: commit it
-/// on the stage branch and move `main` (the stage base) there.
-fn commit_base_lib(worktree: &std::path::Path, content: &str) {
-    std::fs::write(worktree.join("src/lib.rs"), content).unwrap();
-    git(worktree, &["add", "src/lib.rs"]);
-    git(
-        worktree,
-        &[
-            "-c",
-            "core.hooksPath=/dev/null",
-            "commit",
-            "-q",
-            "-m",
-            "lib",
-        ],
-    );
-    git(worktree, &["update-ref", "refs/heads/main", "HEAD"]);
-}
-
-fn refusal_of(fx: &Liquidmon) -> String {
-    let error = check_site_changes(&fx.site, &fx.repo).expect_err("refused");
-    format!("{error:#}")
-}
-
 #[test]
 fn liquidmon_scaffold_passes_freeze_check() {
-    let fx = liquidmon("");
+    let fx = liquidmon();
+    let base = stage_base(&fx.repo, &fx.site.work_dir).unwrap();
 
-    check_site_changes(&fx.site, &fx.repo).unwrap();
+    let edits = check_contract_files(&fx.site, &fx.repo, &base).unwrap();
+
+    assert_eq!(edits.len(), 2);
 }
 
 #[test]
-fn a_function_in_the_created_module_root_is_refused() {
-    let fx = liquidmon("");
-    let root = fx.site.working_dir.join("src/device_lock/mod.rs");
-    std::fs::write(
-        root,
-        "#[cfg(test)]\nmod contract_tests;\npub fn leak() {}\n",
-    )
-    .unwrap();
+fn an_edit_beyond_the_declaration_is_accepted() {
+    let fx = liquidmon();
+    write_files(
+        &fx.site.working_dir,
+        &[
+            ("src/lib.rs", "mod device_lock;\npub fn helper() {}\n"),
+            (
+                "src/device_lock/mod.rs",
+                "#[cfg(test)]\nmod contract_tests;\npub fn implementation() {}\n",
+            ),
+        ],
+    );
+    let base = stage_base(&fx.repo, &fx.site.work_dir).unwrap();
 
-    let message = refusal_of(&fx);
-
-    assert!(message.contains("src/device_lock/mod.rs"), "{message}");
-    assert!(message.contains("pub fn leak() {}"), "{message}");
+    check_contract_files(&fx.site, &fx.repo, &base).unwrap();
 }
 
 #[test]
-fn an_edit_beyond_the_declaration_is_refused() {
-    let fx = liquidmon("");
-    let lib = fx.site.working_dir.join("src/lib.rs");
-    std::fs::write(lib, "mod device_lock;\npub fn helper() {}\n").unwrap();
+fn a_missing_contract_file_is_refused() {
+    for python in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let repo_root = temp.path().join("repo");
+        let (root, spec) = if python {
+            let root = shell_contract_worktree(&repo_root, "s1");
+            write_files(&root, &[("pytest.ini", "[pytest]\n")]);
+            let spec = ContractSpec {
+                file: "tests/test_contract.py".to_string(),
+                test: Some("tests/test_contract.py::test_rejects_x".to_string()),
+                runner: Some("pytest".to_string()),
+                ..contract()
+            };
+            (root, spec)
+        } else {
+            let root = contract_worktree(&repo_root, "s1");
+            std::fs::remove_file(root.join(CONTRACT_FILE)).unwrap();
+            (root, contract())
+        };
+        let workspace = crate::fs::work_dir::WorkDir::new(&repo_root).unwrap();
+        workspace.adopt_existing().unwrap();
+        let stage = Stage {
+            id: "s1".to_string(),
+            contracts: vec![spec.clone()],
+            ..Stage::default()
+        };
+        let repo = pinned(&root);
+        let work_dir = workspace.root().to_path_buf();
+        let base = stage_base(&repo, &work_dir).unwrap();
+        let site = ContractSite::resolved(work_dir, stage, root.clone(), root);
 
-    let message = refusal_of(&fx);
+        let error = check_contract_files(&site, &repo, &base).unwrap_err();
 
-    assert!(message.contains("src/lib.rs"), "{message}");
-    assert!(message.contains("pub fn helper() {}"), "{message}");
-}
-
-/// The base already declares `mod device_lock;` in `src/lib.rs`, so the
-/// scaffold is only the new module root, which the diff accepts. The
-/// writer's harness covers `src/lib.rs`, and its inner `#![cfg(not(test))]`
-/// (outside every scaffold edit) is the chain check's alone to refuse.
-#[test]
-fn a_chain_the_diff_accepts_but_the_chain_check_refuses_is_refused() {
-    let mut fx = liquidmon("mod device_lock;\n");
-    fx.site.stage.harness = vec!["src/lib.rs".to_string()];
-    let lib = fx.site.working_dir.join("src/lib.rs");
-    std::fs::write(lib, "#![cfg(not(test))]\nmod device_lock;\n").unwrap();
-
-    let message = refusal_of(&fx);
-
-    assert!(message.contains("#![cfg(not(test))]"), "{message}");
-    assert!(message.contains("contract 'rejects-x'"), "{message}");
-    assert!(!message.contains("nor a scaffold edit"), "{message}");
-    assert!(!message.contains("src/device_lock/mod.rs"), "{message}");
+        assert!(listed_problems(&error).contains(&format!(
+            "contract `{}`: {} does not exist",
+            spec.id, spec.file
+        )));
+    }
 }

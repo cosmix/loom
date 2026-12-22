@@ -247,6 +247,7 @@ describe("suite", () => {{
             exit_code,
             None,
             false,
+            true,
         )
         .expect_err("a failing sibling must not stand in for the missing exact test");
         assert!(refused.contains("did not select"), "{refused}");

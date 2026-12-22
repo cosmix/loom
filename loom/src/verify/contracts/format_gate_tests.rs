@@ -87,6 +87,7 @@ fn problems_for(temp: &TempDir) -> Vec<String> {
         AcceptanceCriterion::Simple("false".to_string()),
     ];
     let dir = temp.path().canonicalize().unwrap();
+    let written = [dir.join("src/lib.rs").to_string_lossy().into_owned()];
     format_problems(
         &acceptance,
         &[],
@@ -94,6 +95,7 @@ fn problems_for(temp: &TempDir) -> Vec<String> {
         &dir,
         CommandConfinement::Confined,
         None,
+        &written,
     )
     .unwrap()
 }
@@ -132,6 +134,7 @@ fn no_formatter_check_runs_nothing() {
         dir,
         CommandConfinement::Confined,
         None,
+        &[],
     )
     .unwrap();
     assert!(problems.is_empty());
@@ -352,4 +355,124 @@ fn a_passing_search_gives_no_problem() {
     let files = [("written.txt", "clean\n")];
     let problems = search_problems("! grep -Hn FIXME written.txt", &files, &["written.txt"]);
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+struct PathGuard(Option<std::ffi::OsString>);
+
+impl PathGuard {
+    fn prepend(dir: &Path) -> Self {
+        let previous = std::env::var_os("PATH");
+        let mut paths = vec![dir.to_path_buf()];
+        if let Some(existing) = &previous {
+            paths.extend(std::env::split_paths(existing));
+        }
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        Self(previous)
+    }
+}
+
+impl Drop for PathGuard {
+    fn drop(&mut self) {
+        match &self.0 {
+            Some(previous) => std::env::set_var("PATH", previous),
+            None => std::env::remove_var("PATH"),
+        }
+    }
+}
+
+fn write_ruff_stub(bin_dir: &Path, reported_path: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(bin_dir).unwrap();
+    let script = bin_dir.join("ruff");
+    let body = format!("#!/bin/sh\nprintf 'Would reformat: {reported_path}\\n'\nexit 1\n");
+    std::fs::write(&script, body).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn cargo_fmt_outside_written() {
+    let _env = crate::test_cache_env::CacheEnv::pin();
+    let _toolchain = crate::verify::test_support::ToolchainReadRoot::from_runner();
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let pkg = root.join("pkg");
+    std::fs::create_dir_all(pkg.join("src")).unwrap();
+    std::fs::create_dir_all(pkg.join("tests")).unwrap();
+    let manifest =
+        "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
+    std::fs::write(pkg.join("Cargo.toml"), manifest).unwrap();
+    let unformatted = "pub fn  add(a:u32,b:u32)->u32{a+b}\n";
+    std::fs::write(pkg.join("src/lib.rs"), unformatted).unwrap();
+    std::fs::write(pkg.join("tests/new.rs"), "#[test]\nfn ok() {}\n").unwrap();
+    let acceptance = [AcceptanceCriterion::Simple("cargo fmt --check".to_string())];
+    let written = [
+        "tests/new.rs".to_string(),
+        "pkg/tests/new.rs".to_string(),
+        pkg.join("tests/new.rs").to_string_lossy().into_owned(),
+    ];
+    let run = || {
+        format_problems(
+            &acceptance,
+            &[],
+            &root,
+            &pkg,
+            CommandConfinement::Confined,
+            None,
+            &written,
+        )
+        .unwrap()
+    };
+    let clean = run();
+    assert!(clean.is_empty(), "{clean:?}");
+
+    std::fs::write(pkg.join("tests/new.rs"), "#[test] fn  ok(){}\n").unwrap();
+    let blamed = run();
+    assert_eq!(blamed.len(), 1, "{blamed:?}");
+    assert!(blamed[0].contains("tests/new.rs"), "{blamed:?}");
+}
+
+fn ruff_outside_written() {
+    let temp = TempDir::new().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let bin = dir.join("bin");
+    let _path = PathGuard::prepend(&bin);
+    let acceptance = [AcceptanceCriterion::Simple(
+        "ruff format --check .".to_string(),
+    )];
+    let written = ["tests/test_new.py".to_string()];
+
+    write_ruff_stub(&bin, "app/service.py");
+    let clean = format_problems(
+        &acceptance,
+        &[],
+        &dir,
+        &dir,
+        CommandConfinement::Inherit,
+        None,
+        &written,
+    )
+    .unwrap();
+    assert!(clean.is_empty(), "{clean:?}");
+
+    write_ruff_stub(&bin, "tests/test_new.py");
+    let blamed = format_problems(
+        &acceptance,
+        &[],
+        &dir,
+        &dir,
+        CommandConfinement::Inherit,
+        None,
+        &written,
+    )
+    .unwrap();
+    assert_eq!(blamed.len(), 1, "{blamed:?}");
+    assert!(blamed[0].contains("tests/test_new.py"), "{blamed:?}");
+}
+
+#[test]
+#[serial_test::serial]
+fn an_unformatted_file_outside_the_written_set_gives_no_problem() {
+    if crate::process::sandbox_probe::confined_commands_runnable() {
+        cargo_fmt_outside_written();
+    }
+    ruff_outside_written();
 }

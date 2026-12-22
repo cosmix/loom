@@ -1,26 +1,34 @@
 //! How a finished freeze job that did not freeze words and records its
 //! refusal.
 //!
-//! A static refusal (the job failed only at the format gate) and a run that
-//! was interrupted or stopped by the daemon are returned to the waiting
-//! writer, which fixes its files or reruns the freeze
-//! (`refusal::record_static_refusal`); the third of a session, and every other
-//! refusal, is recorded for the tick to file as a `freeze-refusal` dispute.
+//! Format failures, compile rejections at the base, and changed bound files
+//! return to the writer for repair. Timeouts alone, unavailable bases, and
+//! interrupted or daemon-stopped runs return for a rerun. These routes share
+//! the session's return count (`refusal::record_static_refusal`). The third
+//! return and other failures are filed as `freeze-refusal` disputes.
 
 use std::path::Path;
 
 use anyhow::Result;
 
 use super::apply::Applied;
-use super::{store, JobRecord};
+use super::child::SUMMARY_MAX_BYTES;
+use super::{store, JobRecord, JobResult};
 use crate::models::dispute::truncate_to_byte_limit;
+use crate::verify::contracts::freeze::{
+    BASE_UNAVAILABLE_MARK, BUILD_AT_BASE_MARK, CHECKOUT_CHANGED_MARK, FILES_MOVED_MARK,
+    UNFINISHED_MARK,
+};
 use crate::verify::contracts::refusal::{
     problem_lines, record_job_refusal, record_static_refusal, run_output_line, JobRefusalOrigin,
     StaticRefusal, INFRASTRUCTURE_PREFIX, STATIC_RETURN_LIMIT,
 };
 
-/// Most bytes of the refusal a failed run records.
-pub(super) const REFUSAL_MAX_BYTES: usize = 4 * 1024;
+/// Most bytes of the refusal a failed run records: the whole summaries of four
+/// outcomes. A contract that does not build at the base takes its sentence and
+/// up to 4000 bytes of output, whose last lines matter most, and
+/// each contract of the run adds its own.
+pub(super) const REFUSAL_MAX_BYTES: usize = 4 * SUMMARY_MAX_BYTES;
 pub(super) const NEWER_REFUSAL: &str = "a newer freeze refusal is recorded";
 
 /// The label of the freeze job's static gate outcome.
@@ -37,6 +45,10 @@ const FILED_PREFIX: &str = "filed as a freeze-refusal dispute: ";
 /// detail.
 pub(super) fn failure_message(work_dir: &Path, record: &JobRecord) -> String {
     let result = load_result(work_dir, record);
+    format_failure_message(record, result.as_ref())
+}
+
+fn format_failure_message(record: &JobRecord, result: Option<&JobResult>) -> String {
     let mut lines: Vec<String> = result
         .iter()
         .flat_map(|result| &result.criteria)
@@ -45,8 +57,8 @@ pub(super) fn failure_message(work_dir: &Path, record: &JobRecord) -> String {
         .collect();
     lines.extend(
         result
-            .and_then(|result| result.error)
-            .map(|error| run_output_line(&error)),
+            .and_then(|result| result.error.as_deref())
+            .map(run_output_line),
     );
     if lines.is_empty() {
         let line = match record.detail.as_deref() {
@@ -59,7 +71,7 @@ pub(super) fn failure_message(work_dir: &Path, record: &JobRecord) -> String {
 }
 
 /// The job's saved result; one that cannot be read counts as none.
-fn load_result(work_dir: &Path, record: &JobRecord) -> Option<super::JobResult> {
+fn load_result(work_dir: &Path, record: &JobRecord) -> Option<JobResult> {
     store::load_result(work_dir, &record.stage_id, &record.id).unwrap_or_else(|error| {
         tracing::warn!(
             job = %record.id,
@@ -70,32 +82,67 @@ fn load_result(work_dir: &Path, record: &JobRecord) -> Option<super::JobResult> 
     })
 }
 
-/// Whether the failed job `record` is a static failure: its saved result has
-/// no error, its `format` outcome failed and every other outcome passed (a
-/// `contract:<id>` outcome passes when the contract was red).
-pub(super) fn static_failure(work_dir: &Path, record: &JobRecord) -> bool {
-    let Some(result) = load_result(work_dir, record) else {
-        return false;
-    };
-    result.error.is_none()
-        && result
-            .criteria
-            .iter()
-            .any(|outcome| outcome.label == FORMAT_LABEL && !outcome.passed)
-        && result
-            .criteria
-            .iter()
-            .all(|outcome| outcome.passed || outcome.label == FORMAT_LABEL)
+enum FailureRoute {
+    Writer,
+    Rerun,
+    ResumeBuild,
+    Dispute,
 }
 
-/// Refuse the failed job `record`: a static failure is returned to the
-/// writer while its session is below the limit, anything else is filed.
-pub(super) fn refuse_failed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
-    let message = failure_message(work_dir, record);
-    if static_failure(work_dir, record) {
-        return return_to_writer(work_dir, record, &message);
+/// Return a result with only format failures, build-at-base refusals, or
+/// contract timeouts to the writer. Timeouts alone ask for a rerun to resume
+/// the build. With a saved error, moved bound files return for repair and an
+/// unavailable base returns for a rerun. Other results go to dispute.
+fn static_failure(result: Option<&JobResult>) -> FailureRoute {
+    use FailureRoute::*;
+
+    let Some(result) = result else {
+        return Dispute;
+    };
+    if let Some(error) = &result.error {
+        return if error.starts_with(BASE_UNAVAILABLE_MARK) {
+            Rerun
+        } else if error.contains(FILES_MOVED_MARK) || error.contains(CHECKOUT_CHANGED_MARK) {
+            Writer
+        } else {
+            Dispute
+        };
     }
-    refuse(work_dir, record, &message)
+
+    let mut route = Dispute;
+    for outcome in result.criteria.iter().filter(|outcome| !outcome.passed) {
+        let is_contract = outcome.label.starts_with("contract:");
+        if outcome.label == FORMAT_LABEL
+            || (is_contract && outcome.summary.contains(BUILD_AT_BASE_MARK))
+        {
+            route = Writer;
+        } else if is_contract && outcome.summary.contains(UNFINISHED_MARK) {
+            if matches!(route, Dispute) {
+                route = ResumeBuild;
+            }
+        } else {
+            return Dispute;
+        }
+    }
+    route
+}
+
+/// Apply the refusal route, counting writer returns against the session limit.
+pub(super) fn refuse_failed(work_dir: &Path, record: &JobRecord) -> Result<Applied> {
+    let result = load_result(work_dir, record);
+    let message = format_failure_message(record, result.as_ref());
+    match static_failure(result.as_ref()) {
+        FailureRoute::Writer => return_to_writer(work_dir, record, &message),
+        FailureRoute::Rerun => return_infrastructure(work_dir, record, &message),
+        FailureRoute::ResumeBuild => return_infrastructure(
+            work_dir,
+            record,
+            &format!(
+                "the base checkout keeps what this run built: run the freeze again\n{message}"
+            ),
+        ),
+        FailureRoute::Dispute => refuse(work_dir, record, &message),
+    }
 }
 
 /// Return an interrupted or daemon-stopped run to the waiting writer, which
@@ -131,7 +178,7 @@ fn return_to_writer(work_dir: &Path, record: &JobRecord, message: &str) -> Resul
     })
 }
 
-/// Record the refusal `message`, cut to 4 KiB, for the job's session: one
+/// Record the refusal `message`, cut to [`REFUSAL_MAX_BYTES`], for the job's session: one
 /// problem per line. The tick step files it while that session is still the
 /// stage's contract writer, and drops it otherwise.
 pub(super) fn refuse(work_dir: &Path, record: &JobRecord, message: &str) -> Result<Applied> {

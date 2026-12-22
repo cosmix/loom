@@ -21,6 +21,7 @@ use super::{CriterionOutcome, JobRecord};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::Stage;
 use crate::orchestrator::provision::read_provision_snapshot;
+use crate::plan::schema::ProvisionEntry;
 use crate::stage_cache::base_checkout::{ensure_base_dirs, BaseDirs};
 use crate::stage_cache::StageCache;
 use crate::testrun::{classify, registry, RunOutcome, RunOutput, RunSummary};
@@ -63,7 +64,8 @@ pub(super) fn run(
     let checkout = BaseCheckout::kept(&dirs.checkout, worktree, &base)
         .with_context(|| format!("the stage's base {short} could not be checked out"))?;
     announce(&short, &checkout);
-    provision_kept_checkout(work_dir, &short, &checkout, &dirs.cache)?;
+    let entries = provision_snapshot(work_dir)?;
+    provision_checkout(&entries, &short, &checkout, &dirs.cache)?;
     let acceptance_dir =
         resolve_acceptance_dir(Some(checkout.root()), stage.working_dir.as_deref())?;
     let recorder = Arc::new(Recorder::new(
@@ -100,21 +102,27 @@ fn announce(short: &str, checkout: &BaseCheckout) {
     );
 }
 
-/// Run the plan's provision entries in the kept checkout, as the impact gate's
-/// scratch base is provisioned, filling the base's own cache that the criteria
-/// then read. A kept checkout is provisioned on every run: its installed
-/// environment is ignored by git, so a reused one still holds what an earlier
-/// run made, and an entry that finds it current is cheap. A failure stops the
-/// job before any criterion runs, so no evidence of it is recorded.
-fn provision_kept_checkout(
-    work_dir: &Path,
+/// The plan's provision entries, as `loom init` snapshotted them.
+pub(super) fn provision_snapshot(work_dir: &Path) -> Result<Vec<ProvisionEntry>> {
+    read_provision_snapshot(work_dir)
+        .context("the plan's provision snapshot in the state directory is unreadable")
+}
+
+/// Run the plan's provision `entries` in the kept checkout, as the impact
+/// gate's scratch base is provisioned, filling the base's own cache that the
+/// criteria then read. A check at the base provisions on every run: only base
+/// code ran in its checkout, whose installed environment is ignored by git, so
+/// a reused one still holds what an earlier run made, and an entry that finds
+/// it current is cheap. The freeze, whose checkout has run the writer's code,
+/// calls this for a fresh one alone (`freeze_base`). A failure stops the job
+/// before any criterion runs, so no evidence of it is recorded.
+pub(super) fn provision_checkout(
+    entries: &[ProvisionEntry],
     short: &str,
     checkout: &BaseCheckout,
     cache: &StageCache,
 ) -> Result<()> {
-    let entries = read_provision_snapshot(work_dir)
-        .context("the plan's provision snapshot in the state directory is unreadable")?;
-    provision_base(&entries, checkout.root(), cache)
+    provision_base(entries, checkout.root(), cache)
         .map_err(|reason| anyhow!("the stage's base {short} could not be provisioned: {reason}"))
 }
 

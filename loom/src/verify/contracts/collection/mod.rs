@@ -58,12 +58,9 @@ pub enum ScaffoldEdit {
     },
 }
 
-/// What the freeze needs, computed once and shared by the writer's
-/// pre-check and the daemon's re-check.
+/// What is wrong with the worktree's scaffold and module chains.
 #[derive(Debug)]
 pub(crate) struct ScaffoldCheck {
-    /// Scaffold paths relative to the stage working_dir.
-    pub paths: BTreeSet<String>,
     pub problems: Vec<String>,
 }
 
@@ -82,6 +79,16 @@ pub(crate) fn stage_scaffold(
         .scaffold()
 }
 
+/// Every path the edits of a derived scaffold may touch; none when it could
+/// not be derived.
+pub(crate) fn scaffold_paths(scaffold: &Result<Vec<ScaffoldEdit>, String>) -> BTreeSet<&str> {
+    let paths = scaffold.iter().flatten().flat_map(|edit| match edit {
+        ScaffoldEdit::Declare { path, .. } => std::slice::from_ref(path),
+        ScaffoldEdit::CreateRoot { paths, .. } => paths,
+    });
+    paths.map(String::as_str).collect()
+}
+
 /// The freeze's scaffold check: the stage scaffold (a derivation error is
 /// one problem), the strict diff of the worktree against the base, and,
 /// when that diff is clean, the chain check of every Rust contract and the
@@ -96,7 +103,6 @@ pub(crate) fn freeze_scaffold(
 ) -> Result<ScaffoldCheck> {
     let stage = StageTree::open(repo, worktree_root, working_dir, base, contracts)?;
     let mut check = ScaffoldCheck {
-        paths: BTreeSet::new(),
         problems: Vec::new(),
     };
     if stage.contracts.is_empty() {
@@ -109,7 +115,6 @@ pub(crate) fn freeze_scaffold(
             return Ok(check);
         }
     };
-    check.paths = edits.iter().flat_map(edit_paths).cloned().collect();
     // The edits are relative to the working directory; read them there.
     let base_source = |path: &str| stage.base_file(&join(&stage.prefix, path));
     let current_source = |path: &str| stage.current_file(&join(&stage.prefix, path));
@@ -118,14 +123,6 @@ pub(crate) fn freeze_scaffold(
         check.problems = stage.chain_problems();
     }
     Ok(check)
-}
-
-/// Every path an edit may touch.
-fn edit_paths(edit: &ScaffoldEdit) -> &[String] {
-    match edit {
-        ScaffoldEdit::Declare { path, .. } => std::slice::from_ref(path),
-        ScaffoldEdit::CreateRoot { paths, .. } => paths,
-    }
 }
 
 /// One stage's Rust contracts, with cached readers of its base and its

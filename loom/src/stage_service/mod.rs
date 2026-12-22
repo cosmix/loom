@@ -1,5 +1,6 @@
 //! Stage application services shared by RPC and durable spool adapters.
 pub(crate) mod contracts;
+mod contracts_check;
 mod control_block;
 mod dispute;
 #[cfg(test)]
@@ -40,7 +41,8 @@ pub enum Response {
 /// How one contract test ran in the host contract run that froze it.
 ///
 /// `outcome` is `failed`, `build_failed` or `exit_nonzero_unverified`: a
-/// contract is frozen only while it fails.
+/// contract is frozen only while it fails. `build_failed` is a red outcome only
+/// for a stage with no standard-stage dependency.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractRunReport {
     pub contract_id: String,

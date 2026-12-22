@@ -4,7 +4,10 @@
 
 use super::*;
 use crate::git::runner::run_git;
-use crate::verify::contracts::test_support::{contract_worktree, pinned};
+use crate::test_git::git;
+use crate::verify::contracts::test_support::{
+    contract_worktree, contract_worktree_with, pinned, shell_contract_worktree, write_files,
+};
 
 fn set(paths: &[&str]) -> BTreeSet<String> {
     paths.iter().map(|path| path.to_string()).collect()
@@ -48,6 +51,38 @@ fn harness_files_stay_inside_the_working_directory() {
     let files = harness_files(&repo, &root.join("loom"), &["**/*.rs".to_string()]).unwrap();
 
     assert_eq!(files, vec!["src/inside.rs"]);
+}
+
+#[test]
+fn harness_files_ignore_the_operators_global_excludes() {
+    for (worktree, extension) in [
+        (contract_worktree as fn(&Path, &str) -> PathBuf, "rs"),
+        (shell_contract_worktree, "py"),
+    ] {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = worktree(&tmp.path().join("repo"), "s1");
+        let excludes = tmp.path().join("excludes");
+        let included = format!("support/helper.{extension}");
+        let ignored = format!("support/ignored.{extension}");
+        std::fs::write(&excludes, format!("{included}\n")).unwrap();
+        git(
+            &root,
+            &["config", "core.excludesFile", excludes.to_str().unwrap()],
+        );
+        write_files(
+            &root,
+            &[
+                (&included, ""),
+                (&ignored, ""),
+                (".gitignore", &format!("{ignored}\n")),
+            ],
+        );
+
+        let matches =
+            harness_files(&pinned(&root), &root, &[format!("support/*.{extension}")]).unwrap();
+
+        assert_eq!(matches, vec![included]);
+    }
 }
 
 /// The sandbox's placeholders at protected dotfiles are not changes
@@ -192,4 +227,26 @@ fn a_harness_match_with_a_newline_is_refused() {
 
     let others = harness_files(&repo, &worktree, &["tests/fixtures/*.txt".to_string()]).unwrap();
     assert_eq!(others, vec!["tests/fixtures/plain.txt"]);
+}
+
+/// The base's harness files are named as the worktree's are, whatever the
+/// worktree still holds.
+#[test]
+fn the_bases_harness_files_are_relative_to_the_working_dir() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let base = [
+        ("services/api/tests/data/a.txt", "a"),
+        ("services/api/tests/other.txt", "b"),
+        ("tests/data/a.txt", "another package's"),
+    ];
+    let worktree = contract_worktree_with(&tmp.path().join("repo"), "s1", &base);
+    let working_dir = worktree.join("services/api");
+    std::fs::remove_file(working_dir.join("tests/data/a.txt")).unwrap();
+    std::fs::write(working_dir.join("tests/data/new.txt"), "new").unwrap();
+    let harness = ["tests/data/**".to_string()];
+    let repo = pinned(&worktree);
+    let found = harness_files_at(&repo, &working_dir, "HEAD", &harness).unwrap();
+    assert_eq!(found, BTreeSet::from(["tests/data/a.txt".to_string()]));
+    let at_top = harness_files_at(&repo, &worktree, "HEAD", &harness).unwrap();
+    assert_eq!(at_top, BTreeSet::from(["tests/data/a.txt".to_string()]));
 }

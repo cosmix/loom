@@ -74,18 +74,19 @@ fn render_with_scratch(layout: &Layout, network: NetworkAccess) -> (String, Path
 // confined completion run exports as its stage cache: pin them.
 #[test]
 #[serial_test::serial]
-fn the_process_cache_bases_are_the_stage_cache_and_base_run_parents() {
+fn the_process_cache_bases_are_the_stage_cache_base_and_freeze_run_parents() {
     let _env = crate::test_cache_env::CacheEnv::pin();
     let cache = StageCache::resolve_from_process(Path::new("/repo"), "stage").unwrap();
     let stage_caches = cache.root().parent().unwrap();
     let base_runs = stage_caches.parent().unwrap().join("stage-base");
+    let freeze_runs = stage_caches.parent().unwrap().join("stage-freeze");
     assert!(
         stage_caches.ends_with("loom/stage-cache"),
         "{stage_caches:?}"
     );
     assert_eq!(
         process_cache_bases().unwrap(),
-        vec![stage_caches.to_path_buf(), base_runs]
+        vec![stage_caches.to_path_buf(), base_runs, freeze_runs]
     );
 }
 
@@ -108,6 +109,23 @@ fn provisioning_with_a_base_cache_denies_every_process_cache_base_before_its_own
             "a socket deny for {base:?} must precede the scratch grant in {profile}"
         );
     }
+}
+
+/// A freeze run's cache holds the sccache server of the writer's own tests: a
+/// provision, which has the network, reaches no socket there.
+#[test]
+#[serial_test::serial]
+fn stage_runs_are_denied_the_freeze_checkout() {
+    let _env = crate::test_cache_env::CacheEnv::pin();
+    let cache = StageCache::resolve_from_process(Path::new("/repo"), "stage").unwrap();
+    let dirs = crate::stage_cache::base_checkout::ensure_freeze_dirs(&cache, "abc").unwrap();
+    let freezes = dirs.checkout.ancestors().nth(2).unwrap();
+    assert!(freezes.ends_with("loom/stage-freeze"), "{freezes:?}");
+    let profile = render(&layout(), NetworkAccess::Provision);
+    assert!(
+        profile.contains(&socket_deny(freezes)),
+        "no socket deny for {freezes:?} in {profile}"
+    );
 }
 
 #[test]

@@ -4,6 +4,8 @@
 //! session, like every other failed job, is recorded for the tick to file.
 //! Uses the `tests_freeze` fixture.
 
+use std::collections::BTreeMap;
+
 use serial_test::serial;
 
 use super::super::digest;
@@ -12,14 +14,15 @@ use super::super::freeze_prepare::prepare_planned;
 use super::super::runner::DAEMON_STOPPED;
 use super::super::tests_freeze::{refused_with, Fixture, STAGE};
 use super::super::{store, CriterionOutcome, JobRecord, JobResult, JobState};
-use super::{apply_freeze_result, PreparedContract, REPORTS_FILE};
+use super::{apply_freeze_result, REPORTS_FILE};
 use crate::daemon::ContractRunReport;
 use crate::plan::schema::{ContractChoice, ContractChoices};
 use crate::stage_service::contracts::{locate, read_files};
 use crate::stage_service::{handle_freeze_contracts, Response};
 use crate::utils::sha256_hex;
+use crate::verify::contracts::changes::stage_base;
 use crate::verify::contracts::choices::{load_choices, load_effective_stage, save_choices};
-use crate::verify::contracts::freeze::JudgedRun;
+use crate::verify::contracts::freeze::{JudgedRun, PreparedContract};
 use crate::verify::contracts::refusal::{daemon_refusal, DaemonRefusal, INFRASTRUCTURE_PREFIX};
 use crate::verify::contracts::test_support::{red_reports, CONTRACT_ID, PACKAGE_MANIFEST};
 
@@ -179,16 +182,15 @@ fn passed_job(fx: &Fixture, reports: &[ContractRunReport]) -> JobRecord {
     let record = fx.job(JobState::Passed);
     let stage = load_effective_stage(STAGE, &fx.work_dir).unwrap();
     let site = locate(&fx.work_dir, &stage).unwrap();
-    let files: Vec<serde_json::Value> = read_files(&site, &stage)
+    let files: BTreeMap<String, String> = read_files(&site, &stage)
         .unwrap()
-        .iter()
-        .map(|(path, bytes)| serde_json::json!({ "path": path, "sha256": sha256_hex(bytes) }))
+        .into_iter()
+        .map(|(path, bytes)| (path, sha256_hex(&bytes)))
         .collect();
+    let base = stage_base(&site.git, &fx.work_dir).unwrap();
     let binding = serde_json::json!({
-        "head": record.head,
-        "tree_digest": record.tree_digest,
+        "binding": { "base": base, "files": files },
         "contracts_digest": sha256_hex(&serde_json::to_vec(&stage.contracts).unwrap()),
-        "files": files,
         "reports": reports,
     });
     let bytes = serde_json::to_vec(&binding).unwrap();
@@ -236,10 +238,7 @@ fn a_test_choice_that_needs_a_manifest_the_job_tree_lacks_is_refused() {
             ..ContractChoice::default()
         },
     )]);
-    let (head, tree) = (
-        digest::head(&fx.worktree).unwrap(),
-        digest::tree_digest(&fx.worktree).unwrap(),
-    );
+    let (head, tree) = (digest::head(&fx.worktree).unwrap(), fx.digest());
     let admitted = handle_freeze_contracts(
         &fx.work_dir,
         STAGE,

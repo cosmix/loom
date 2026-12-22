@@ -35,9 +35,12 @@ mod child_watchdog;
 pub mod digest;
 pub mod excerpt;
 pub mod freeze;
+mod freeze_base;
+mod freeze_base_lay;
 mod freeze_memo;
 mod freeze_prepare;
 mod freeze_refuse;
+mod freeze_run;
 pub(crate) mod gates;
 pub mod history;
 pub(crate) mod pending;
@@ -112,6 +115,8 @@ mod tests_digest;
 mod tests_digest_pinned;
 #[cfg(test)]
 mod tests_freeze;
+#[cfg(test)]
+mod tests_freeze_base;
 #[cfg(test)]
 mod tests_freeze_memo;
 #[cfg(test)]

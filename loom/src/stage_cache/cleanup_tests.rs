@@ -66,6 +66,23 @@ fn a_refused_root_still_removes_the_base_checkouts() {
 }
 
 #[test]
+fn remove_stage_cache_removes_the_freeze_directory() {
+    use super::super::base_checkout::ensure_freeze_dirs;
+    let home = TempDir::new().unwrap();
+    let cache = cache_in(home.path());
+    let other = StageCache::resolve(home.path(), "beta", home.path(), None).unwrap();
+    let [stage_tree, other_tree] = [&cache, &other].map(|cache| {
+        cache.ensure().unwrap();
+        let dirs = ensure_freeze_dirs(cache, "abc").unwrap();
+        std::fs::create_dir(&dirs.checkout).unwrap();
+        dirs.checkout.parent().unwrap().to_path_buf()
+    });
+    assert!(remove_stage_cache(&cache).unwrap());
+    assert!(stage_tree.symlink_metadata().is_err(), "the stage's goes");
+    assert!(other_tree.join("abc").is_dir(), "another stage's stays");
+}
+
+#[test]
 fn an_absent_root_is_false() {
     let home = TempDir::new().unwrap();
     assert!(!remove_stage_cache(&cache_in(home.path())).unwrap());

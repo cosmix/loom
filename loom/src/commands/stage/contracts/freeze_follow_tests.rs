@@ -7,10 +7,12 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
+use crate::fs::work_dir::WorkDir;
 use crate::host_verify::wait::wait_or_request;
 use crate::host_verify::JobState;
 use crate::relay::HostJobRequest;
-use crate::verify::contracts::test_support::contract_worktree;
+use crate::verify::contracts::test_support::{contract_stage, contract_worktree};
 use crate::verify::criteria::CachePolicy;
 
 const JOB: &str = "55555555555555555555555555555555";
@@ -27,10 +29,13 @@ fn fixture() -> Fx {
     let temp = TempDir::new().unwrap();
     let repo_root = temp.path().join("repo");
     let checkout = contract_worktree(&repo_root, "s1");
+    let workspace = WorkDir::new(&repo_root).unwrap();
+    workspace.adopt_existing().unwrap();
+    save_stage(&contract_stage("s1", "session-1"), workspace.root()).unwrap();
     let scratch = temp.path().join("scratch");
     std::fs::create_dir_all(&scratch).unwrap();
     let fx = Fx {
-        work_dir: repo_root.join(".loom").join("work"),
+        work_dir: workspace.root().to_path_buf(),
         checkout,
         scratch,
         _temp: temp,

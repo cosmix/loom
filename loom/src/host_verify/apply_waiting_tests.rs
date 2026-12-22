@@ -19,7 +19,7 @@ fn park_on_input(fx: &Fixture) {
 
 #[test]
 #[serial]
-fn a_passing_run_freezes_a_stage_waiting_for_input_and_resumes_it() {
+fn a_passing_run_freezes_a_stage_waiting_for_input_and_leaves_it_waiting() {
     if confinement_unavailable("a_passing_run_freezes_a_stage_waiting_for_input") {
         return;
     }
@@ -34,7 +34,7 @@ fn a_passing_run_freezes_a_stage_waiting_for_input_and_resumes_it() {
         "{applied:?}"
     );
     assert!(fx.frozen());
-    assert_eq!(fx.status(), StageStatus::Executing);
+    assert_eq!(fx.status(), StageStatus::WaitingForInput);
 }
 
 /// The result of a run is not thrown away when the writer is parked: the

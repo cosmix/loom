@@ -393,6 +393,14 @@ fn never_ending_contract_stage(fx: &Fixture) {
     .expect("make stage-a a contract stage");
 }
 
+fn assert_groups_gone(fx: &Fixture, job_id: &str) {
+    for pgid in load_groups(&fx.work_dir, STAGE, job_id).expect("read groups") {
+        let group = nix::unistd::Pid::from_raw(i32::try_from(pgid).unwrap());
+        let alive = nix::sys::signal::killpg(group, None);
+        assert_eq!(alive, Err(nix::errno::Errno::ESRCH), "group {pgid} lives");
+    }
+}
+
 #[test]
 #[serial]
 fn a_contract_that_never_ends_is_stopped_by_the_job_deadline() {
@@ -402,7 +410,8 @@ fn a_contract_that_never_ends_is_stopped_by_the_job_deadline() {
     let _env = daemon_env();
     let fx = build_fixture(&["true"]);
     never_ending_contract_stage(&fx);
-    let (head, tree) = (fx.head(), digest::tree_digest(&fx.worktree).unwrap());
+    let head = fx.head();
+    let tree = digest::freeze_digest(&fx.work_dir, STAGE, &fx.worktree).unwrap();
     let request = SubmitRequest {
         stage_id: STAGE,
         session_id: SESSION,
@@ -424,11 +433,7 @@ fn a_contract_that_never_ends_is_stopped_by_the_job_deadline() {
     assert_eq!(record.state, JobState::Failed, "{record:?}");
     let detail = record.detail.clone().unwrap_or_default();
     assert!(detail.contains("deadline of"), "{detail}");
-    for pgid in load_groups(&fx.work_dir, STAGE, &job.id).expect("read groups") {
-        let group = nix::unistd::Pid::from_raw(i32::try_from(pgid).unwrap());
-        let alive = nix::sys::signal::killpg(group, None);
-        assert_eq!(alive, Err(nix::errno::Errno::ESRCH), "group {pgid} lives");
-    }
+    assert_groups_gone(&fx, &job.id);
     let stage = load_stage(STAGE, &fx.work_dir).expect("load stage");
     assert_eq!(
         stage.status,

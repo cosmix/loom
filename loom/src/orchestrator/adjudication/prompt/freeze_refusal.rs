@@ -1,7 +1,7 @@
 //! Briefing for a dispute loom filed over a refused contract freeze. No
 //! contract is frozen yet, so unlike `contract.rs` there is no frozen content
 //! to compare: the judge decides whose fault the refusal is from the refusal
-//! problems, loom's own re-check of the change set, the plan's contract setup
+//! problems, loom's own reading of the change set, the plan's contract setup
 //! and the writer's files and notes (`freeze_refusal_evidence.rs`).
 
 use super::{KindPromptInput, Prompt};
@@ -26,7 +26,7 @@ fn build_instructions(input: &KindPromptInput<'_>) -> String {
     s.push_str("You are the adjudication session for ONE refused contract freeze. The\n");
     s.push_str("stage's contract writer ran `loom stage contracts freeze`, loom refused it,\n");
     s.push_str("and loom filed this dispute itself: no agent filed it. Decide whose fault the\n");
-    s.push_str("refusal is: the writer's (its contract files, scaffold edits or formatting),\n");
+    s.push_str("refusal is: the writer's (its contract files, harness files or formatting),\n");
     s.push_str("the plan's (a contract spec, the harness globs, or a format-check criterion\n");
     s.push_str("that cannot pass), or no one's (infrastructure).\n\n");
     s.push_str("You judge; you do not fix. Read files and run read-only git commands. You may\n");
@@ -47,14 +47,19 @@ fn rules() -> String {
          - A problem labelled `writer's claim` came from a file the contract writer could \
          write (`{WRITER_PREFIX}`), as did every memory entry below: confirm a claim before \
          you rely on it. A problem labelled `run output, unverified` quotes a host run's \
-         error or log: re-check it. Every other problem, and loom's re-check of the change \
-         set, is loom's own.\n\
+         error or log: re-check it. Every other problem, and the listing of the worktree's \
+         change set, is loom's own.\n\
+         - The freeze runs the contract and harness files over a checkout of the stage \
+         base. Implementers write in the same worktree: their edits, a scaffold file's \
+         among them, refuse nothing and are not the writer's to revert.\n\
          - A harness glob is for test-only files (fixtures, helpers), never production \
          source. Recording refuses a harness glob that matches production source in the \
          worktree or a path the derived scaffold names.\n\
          - The scaffold edits are derived by loom from the contracts and are not amendable. \
-         A scaffold problem is fixed by the writer, or by a contracts amendment that moves \
-         the contract file.\n\
+         Loom makes them in the base checkout itself. A scaffold problem among the refusal \
+         problems comes from the base or from a bound file: it is fixed by the writer in \
+         its contract or harness files, or by a contracts amendment that moves the \
+         contract file.\n\
          - An acceptance amendment only replaces a format-check criterion (listed below) \
          with another format-check command that sets no exit code or output expectation, \
          when the criterion cannot pass on the contract files the plan requires; cite why.\n\
@@ -109,7 +114,7 @@ mod tests {
     use crate::fs::work_dir::WorkDir;
     use crate::models::dispute::{DisputeKind, DisputeRequest};
     use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus};
-    use crate::verify::contracts::test_support::{contract, contract_worktree};
+    use crate::verify::contracts::test_support::{contract, contract_worktree, write_files};
 
     use super::super::contract::{CURRENT_CONTENT_HEADING, DIFF_HEADING};
 
@@ -118,6 +123,11 @@ mod tests {
     }
 
     fn briefing() -> super::super::Prompt {
+        briefing_over(|_, _| {})
+    }
+
+    /// The briefing of a stage and its worktree as `edit` leaves them.
+    fn briefing_over(edit: impl FnOnce(&std::path::Path, &mut Stage)) -> super::super::Prompt {
         let tmp = tempfile::TempDir::new().unwrap();
         let repo = tmp.path().join("repo");
         let worktree = contract_worktree(&repo, "s1");
@@ -126,7 +136,7 @@ mod tests {
         let work = workspace.root().to_path_buf();
         append_entry(&work, "s1", &note("freeze-dispute: the journal note")).unwrap();
         append_to_spool(&worktree, &note("freeze-dispute: the pending note")).unwrap();
-        let stage = Stage {
+        let mut stage = Stage {
             id: "s1".to_string(),
             status: StageStatus::NeedsAdjudication,
             plan_version: 2,
@@ -135,6 +145,7 @@ mod tests {
             acceptance: vec![AcceptanceCriterion::Simple("cargo fmt --check".to_string())],
             ..Stage::default()
         };
+        edit(&worktree, &mut stage);
         let request = DisputeRequest {
             id: 1,
             stage_id: "s1".to_string(),
@@ -163,6 +174,39 @@ mod tests {
         ] {
             assert!(prompt.instructions.contains(shape), "{shape}");
         }
+    }
+
+    /// An implementer's function in the scaffold file and in another one is no
+    /// problem of the freeze, so the briefing must not present either as one.
+    #[test]
+    fn an_implementers_edit_is_no_problem_of_the_freeze() {
+        let prompt = briefing_over(|worktree, stage| {
+            stage.contracts[0].file = "src/x_contract.rs".to_string();
+            stage.contracts[0].test = Some("x_contract::rejects_x".to_string());
+            let files = [
+                ("src/x_contract.rs", "#[test]\nfn rejects_x() {}\n"),
+                ("src/lib.rs", "pub fn added() {}\nmod other;\n"),
+                ("src/other.rs", ""),
+            ];
+            write_files(worktree, &files);
+        });
+        let line_of = |path: &str| {
+            let start = format!("- `{path}`: ");
+            let line = prompt
+                .evidence
+                .lines()
+                .find(|line| line.starts_with(&start));
+            line.unwrap_or_else(|| panic!("no {path} in {}", prompt.evidence))
+        };
+        assert!(line_of("src/x_contract.rs").contains("contract file of"));
+        assert!(line_of("src/lib.rs").contains("scaffold path"));
+        for path in ["src/lib.rs", "src/other.rs"] {
+            assert!(line_of(path).contains("refuses nothing"), "{path}");
+        }
+        for gone in ["Scaffold and chain problems", "OUTSIDE"] {
+            assert!(!prompt.evidence.contains(gone), "{gone}");
+        }
+        assert!(prompt.instructions.contains("refuse nothing"));
     }
 
     #[test]

@@ -301,8 +301,15 @@ fn blame(label: &str, result: &CriterionResult, written: &[String]) -> Option<St
 
 /// The stage's acceptance commands that are formatter checks, run as
 /// acceptance runs them (from `working_dir`, inside `worktree_root`); one
-/// problem per check that fails, naming its command. A confined run also uses
-/// `cache`, the stage's build caches.
+/// problem per failed check whose output names a file in `written`, naming
+/// those files. A confined run also uses `cache`, the stage's build caches.
+///
+/// Implementers write in the same worktree, and a whole-project formatter
+/// check also fails for their files, so a failure that names no entry of
+/// `written` is left to the stage's completion.
+///
+/// Limit: a formatter that prints no path of a file it rejects blames nobody
+/// here, and the gate at completion reports it.
 pub fn format_problems(
     acceptance: &[AcceptanceCriterion],
     setup: &[String],
@@ -310,6 +317,7 @@ pub fn format_problems(
     working_dir: &Path,
     confinement: CommandConfinement,
     cache: Option<&StageCache>,
+    written: &[String],
 ) -> Result<Vec<String>> {
     let checks: Vec<AcceptanceCriterion> = acceptance
         .iter()
@@ -337,13 +345,7 @@ pub fn format_problems(
         .results()
         .iter()
         .filter(|result| !result.passed())
-        .map(|result| {
-            format!(
-                "acceptance criterion `{}` fails on the contract files: run the repository's \
-                 formatter over them",
-                result.command
-            )
-        })
+        .filter_map(|result| blame("acceptance criterion", result, written))
         .collect())
 }
 
