@@ -52,7 +52,6 @@ fn unit_state(children: Vec<NativeChild>) -> NativeUnitState {
         last_progress_at: now,
         report: None,
         messages: Vec::new(),
-        after: Vec::new(),
         startable_since: now,
         throttle: None,
         children,
