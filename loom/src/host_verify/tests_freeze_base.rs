@@ -14,12 +14,11 @@ use super::freeze_base::FreezeCheckout;
 use super::freeze_base_lay::{read_overlays, Overlay};
 use super::tests_child::{git, Fixture, STAGE};
 use crate::models::stage::{Stage, StageType};
-use crate::process::sandbox_probe::skip_unless;
 use crate::stage_cache::base_checkout::ensure_freeze_dirs;
 use crate::utils::sha256_hex;
 use crate::verify::contracts::collection::{ScaffoldEdit, ScaffoldModule};
 use crate::verify::contracts::freeze::BASE_UNAVAILABLE_MARK;
-use crate::verify::criteria::{confined_policy, host_launcher, stage_cache_for, CommandSpec};
+use crate::verify::criteria::stage_cache_for;
 use crate::verify::impact_tests::base::BaseCheckout;
 
 /// A project committed at the stage's base, its paths relative to
@@ -460,6 +459,9 @@ fn a_failed_provision_is_not_taken_for_done() {
 #[test]
 #[serial]
 fn a_confined_contract_run_cannot_write_the_stamp() {
+    use crate::process::sandbox_probe::skip_unless;
+    use crate::verify::criteria::{confined_policy, host_launcher, CommandSpec};
+
     let name = "a_confined_contract_run_cannot_write_the_stamp";
     if skip_unless(host_launcher().is_some(), name, "no OS sandbox launcher") {
         return;
