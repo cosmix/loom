@@ -42,7 +42,7 @@ All paths are `orchestrator::signals::worker_core_contract_tests::<name>`.
 - Test: `ceilings_follow_the_reduced_template`.
 - Scenario: assert the template is the reduced one (it has a heading that starts `### 4-7.` and the line `## HARD STOPS, AGAIN`); read the four constants from tests_size.rs and delegation_doctrine_contract_tests.rs by name (`include_str!("tests_size.rs")`, `include_str!("delegation_doctrine_contract_tests.rs")`); assert each is at least the measured length of its file and at most 64 above it.
 - Rejects: ceilings measured on a template that was not reduced; ceilings that keep their old slack after the text left; a ceiling below the size of its file.
-- Red on the stage base because: the template has no heading `### 4-7.` and no line `## HARD STOPS, AGAIN`. The band alone may be green there: at 30ecfcef1 the template ceiling is 21,300 against 21,276 B.
+- Red on the stage base because: the template has no heading `### 4-7.` and no line `## HARD STOPS, AGAIN`. The band alone is green there: at a70818d95 the template ceiling is 21,542 against 21,493 B.
 
 ### 2. hard-stops-open-and-close-the-core
 

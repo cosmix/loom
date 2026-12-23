@@ -9,9 +9,9 @@ Read doc/plans/briefs/rebuild-cleanup/common.md first.
 | Plan | `doc/plans/execution-rebuild/PLAN-rebuild-cleanup.md` |
 | Stage | `cleanup-doctrine` |
 | Worker | `pins` |
-| Lane | codex sol, effort high; common.md rule 15 binds you (why: it converges failing pins against four evidence files and decides the rows marked "read at stage time") |
+| Lane | codex sol; common.md rule 15 binds you (why: it converges failing pins against four evidence files and decides the rows marked "read at stage time") |
 | Runs | last: after `template`, `orchestration-skill`, `surfaces`, `signal-text` and then `ceilings` have returned |
-| Estimate | about 30 minutes; worker `ceilings` takes the start sizes, the size constants of `tests_size.rs` and `exit_doctrine_contract_tests.rs`, and the command minimums |
+| Estimate | about 20 minutes; worker `ceilings` takes the size constants of `tests_size.rs` and `exit_doctrine_contract_tests.rs` |
 
 Files owned. Every row of the pin map names its file; edit a file only when a row or a failing test requires it.
 
@@ -29,9 +29,8 @@ loom/src/orchestrator/signals/tests_doctrine_gate.rs
 loom/src/orchestrator/signals/tests_doctrine.rs
 loom/src/orchestrator/signals/tests_doctrine/verify_guidance.rs
 loom/src/orchestrator/signals/exploration_doctrine_contract_tests.rs
-loom/src/orchestrator/signals/effort_doctrine_contract_tests.rs
-loom/src/orchestrator/signals/routing_signal_contract_tests.rs
 loom/src/orchestrator/signals/test_prose.rs
+loom/src/orchestrator/signals/tests_doctrine_commands.rs
 loom/src/orchestrator/signals/session_start_doctrine_contract_tests.rs
 loom/src/orchestrator/signals/logic_review_contract_tests.rs
 loom/src/orchestrator/signals/retrieval_guidance_contract_tests.rs
@@ -48,16 +47,16 @@ doc/evidence/execution-rebuild/cleanup/doctrine.retired.txt
 doc/evidence/execution-rebuild/cleanup/pins.md
 ```
 
-The rule behind the list: you own the doctrine pin tests, the test files that read a template, a skill, an agent body or the preamble (at the stage base: `rg -l 'test_prose|include_str!' loom/src/orchestrator/signals`, test files only), the retired-phrase ledger and `tests_doctrine/`, except the three files of `ceilings` and the frozen contract file. Every other file under `loom/src/orchestrator/signals/`, the tests of signal code included, is `signal-text`'s: a "Pins to follow" line of `signal-text.md` names what you change, and a failing test in a file of `signal-text` goes under "Outside my files".
+The rule behind the list: you own the doctrine pin tests, the test files that read a template, a skill, an agent body or the preamble (at the stage base: `rg -l 'test_prose|include_str!' loom/src/orchestrator/signals`, test files only), the retired-phrase ledger and `tests_doctrine/`, except the two files of `ceilings` and the frozen contract file. Every other file under `loom/src/orchestrator/signals/`, the tests of signal code included, is `signal-text`'s: a "Pins to follow" line of `signal-text.md` names what you change, and a failing test in a file of `signal-text` goes under "Outside my files".
 
-Read only: `loom/src/orchestrator/signals/tests_size.rs`, `exit_doctrine_contract_tests.rs` and `tests_doctrine_commands.rs` (worker `ceilings`), `loom/src/orchestrator/signals/worker_core_contract_tests.rs` (the stage's frozen contracts; they must pass when you finish, and you never edit them), `loom/src/assets/mod.rs`, `loom/src/assets/tests.rs`, `loom/src/assets/tests/doctrine.rs`, `loom/tests/signal_replay/report.rs`, the hook shell tests under `loom-hooks/tests/`, and every non-test file. A pin on a file outside this list that fails goes under "Outside my files" in your evidence file.
+Read only: `loom/src/orchestrator/signals/tests_size.rs` and `exit_doctrine_contract_tests.rs` (worker `ceilings`), `loom/src/orchestrator/signals/worker_core_contract_tests.rs` (the stage's frozen contracts; they must pass when you finish, and you never edit them), `loom/src/assets/mod.rs`, `loom/src/assets/tests.rs`, `loom/src/assets/tests/doctrine.rs`, `loom/tests/signal_replay/report.rs`, the hook shell tests under `loom-hooks/tests/`, and every non-test file. A pin on a file outside this list that fails goes under "Outside my files" in your evidence file.
 
-Plan 1's file `tail_shape_doctrine_contract_tests.rs` and the contract files of plans 2 to 4 do not exist at 3d7d3271f. Find them at the stage base: `rg -l 'CLAUDE_MD_TEMPLATE|ORCHESTRATION_SKILL' loom/src/orchestrator/signals`.
+The contract files of plans 1 to 4 stand in the list above. Find any other test that reads the template or the skill at the stage base: `rg -l 'CLAUDE_MD_TEMPLATE|ORCHESTRATION_SKILL' loom/src/orchestrator/signals`.
 
 ## Start
 
 1. Read the evidence files `template.md`, `orchestration-skill.md`, `surfaces.md` and `signal-text.md` in `doc/evidence/execution-rebuild/cleanup/`. A missing file means that worker has not returned: stop and report.
-2. Read each test file of the pin map again at the stage base. Line numbers and wording here were read at 3d7d3271f; plans 1 to 4 and the four text workers change them. Anchor on the test function name, the constant name and the needle.
+2. Read each test file of the pin map again at the stage base. The rows, needles and ceilings here were checked again at a70818d95, after plans 1 to 4 merged; the four text workers change them. Anchor on the test function name, the constant name and the needle.
 3. Build the failing list: `cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals:: > "${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/pins-start.log" 2>&1; echo "exit=$?"`, then `rg -n -m 40 -M 300 '^test .* FAILED|panicked at' <log>`. Every failure is a pin that follows moved or deleted text, a ceiling, or a bug in a text worker's edit. A failure you cannot place under one of those three goes under "Outside my files".
 
 ## Rule for every pin row
@@ -77,7 +76,7 @@ Mark in your evidence file each row you decided: its test, the needle, the home 
 
 ## Pin map: `CLAUDE.md.template`
 
-Sections are the headings of the template at 3d7d3271f. "certain" means common.md T1 or T2 decides the row. "read at stage time" means the answer is in the `template` worker's evidence file (`Moved` or `Deleted` rows).
+Sections are the headings of the template at a70818d95. "certain" means common.md T1 or T2 decides the row. "read at stage time" means the answer is in the `template` worker's evidence file (`Moved` or `Deleted` rows).
 
 | # | Test file :: function | Needle or constant | Template section | Instruction after the move | Mark |
 | --- | --- | --- | --- | --- | --- |
@@ -86,7 +85,7 @@ Sections are the headings of the template at 3d7d3271f. "certain" means common.m
 | 3 | delegation_doctrine_contract_tests.rs :: byte_caps_hold | "never sweeps the codebase itself" | Rule 7, Explore row | delete the template assertion; the skill's Session start carries it (`session_start_doctrine_contract_tests.rs` pins it) | certain |
 | 4 | delegation_doctrine_contract_tests.rs :: the_lead_rule_agrees_on_every_surface | "share a design decision" | Rule 7, lead row | remove the `CLAUDE.md.template` tuple from `surfaces`; the skill tuple stays | certain |
 | 5 | allocation_contract_tests.rs :: routing_surfaces_name_the_lead_engineer | `loom-lead-engineer`; the lead table row | Rule 7 | remove the template tuple; delete the row assertion, or point it at the skill's row if `orchestration-skill.md` says the skill carries a table row | certain (tuple), read at stage time (row) |
-| 6 | agy_doctrine_contract_tests.rs :: doctrine_names_the_agy_lane | the three `AGY_MODEL_*` values; `loom subagents start --provider codex\|agy` | Rule 7, native worker row | delete both template assertions; the skill assertions beside them stay; remove the `CLAUDE_MD_TEMPLATE` import if nothing else uses it | certain |
+| 6 | agy_doctrine_contract_tests.rs :: doctrine_names_the_agy_lane | the three `AGY_MODEL_*` values; `loom subagents start --unit-id` | Rule 7, native worker row | delete both template assertions; the skill keeps its helium assertion and gains `loom subagents start --unit-id`; the neon and carbon values are asserted on the plan-writer skill, whose "Implementation lanes" paragraph is their home (add them to `plan_writer_teaches_agy_tiers`); remove the `CLAUDE_MD_TEMPLATE` import | certain |
 | 7 | tests_commit_timing.rs :: commit_timing_doctrine_present_in_all_stable_prefixes | "Exception: commit before filing a block or dispute…" | Rule 4 | assert it on `ORCHESTRATION_SKILL` (collapsed) when the skill carries the sentence; otherwise delete the line, the prefix assertion in the same loop covers it | read at stage time |
 | 8 | tests_commit_timing.rs :: commit_timing_sentinels_agree_with_claude_md_template | "ONLY as the final step of the stage"; "never mid-stage"; "When to commit"; exactly-once count of "commits happen ONLY as the final step" | Rule 4 | rename the test to name the skill; assert each needle on the skill as the skill words it, with the count equal to 1 on the skill | read at stage time |
 | 9 | tests_commit_timing.rs :: commit_command_doctrine_is_on_every_surface | "loom stage commit", "--wait 90" | Rule 4 | drop the `surfaces.push` of the template; prefixes and skill stay | certain |
@@ -96,16 +95,16 @@ Sections are the headings of the template at 3d7d3271f. "certain" means common.m
 | 13 | tests_doctrine_prefixes.rs :: knowledge_consumption_contract_agrees_with_claude_md_template | byte equality of KNOWLEDGE-FIRST with `KNOWLEDGE_CONSUMPTION_CONTRACT` | KNOWLEDGE-FIRST | stays, unedited: T1 keeps the section byte for byte ("Knowledge-first pin") | certain |
 | 14 | retrieval_guidance_contract_tests.rs :: knowledge_first_says_what_each_lookup_stands_in_for | "`--find-all` for a repository-wide search for a definition" | KNOWLEDGE-FIRST | stays: the section is unchanged | certain |
 | 15 | retrieval_guidance_contract_tests.rs :: rule_8_routes_definition_searches_to_the_graph | row with "for a definition or its callers" and `loom map --find-all` | Rule 8 table | stays: Rule 8 is unchanged under its heading `### 8. NATIVE TOOLS AND CODE FORMATTING` | certain |
-| 16 | codex/limits_contract_tests.rs :: codex_deadline_has_one_source | the Rule 7 table row containing `--model <tier>` with "1500 s deadline" | Rule 7, native worker row | delete the template half (`template`, `row`, its assertion); the skill half stays | certain |
+| 16 | codex/limits_contract_tests.rs :: codex_deadline_has_one_source | the Rule 7 table row that starts "\| Native Codex or agy worker" with "1500 s deadline" | Rule 7, native worker row | delete the template half (`template`, `row`, its assertion); the skill half stays. Stage `cleanup-code` has already removed this test's use of the deleted constant | certain |
 | 17 | assets/mod.rs :: templates_have_expected_contents_and_size (read only) | `starts_with("# CLAUDE.md - BINDING RULES")` | line 1 | stays; T1 keeps the first line. `assets/tests.rs::first_distinctive_line` takes the first line over 15 characters | certain |
-| 18 | tests_doctrine_commands.rs :: template_commands_resolve | minimum 20 over both templates | whole file | set to the measured count ("Command minimums") | certain |
+| 18 | tests_doctrine_commands.rs :: template_commands_resolve | minimum 20 over both templates | whole file | unchanged ("Command minimums") | certain |
 | 19 | tests_guidance_manifest.rs :: every_frozen_template_line_survives_or_is_relocated and the RELOCATIONS homed on `TEMPLATE_HOME` | see "Frozen-line manifest" | various | per line | certain / read at stage time |
 | 20 | tail_shape_doctrine_contract_tests.rs, contract 1 (plan_writer_surfaces_state_the_shape_and_worker_rules) | "A skeleton stage of a plan is the one exception" | Rule 2 | stays: T1 keeps rule 2 whole under its heading | certain |
 | 21 | same file, contract 2 | "one worker per independent piece" required on the template | Rule 6 or 7 | delete the template half; the skill half stays | certain |
-| 22 | same file, contract 3 | "gpt-6-luna for mechanical work only"; "when the lower tiers fail or on explicit request" required on the template | Rule 7 | delete the template half; the skill half stays | certain |
+| 22 | same file, contract 3 | "gpt-6-luna for mechanical work only"; "when the lower tiers fail or on explicit request" required on the template | Rule 7 | delete the template half of the luna phrase, the skill half stays. The second phrase stood on the template alone: assert its home's wording, `when the lower tiers fail the piece, or when the user or the plan asks`, on the plan-writer skill instead | certain |
 | 23 | same file, contract 5 | "reports a refused filing with the command to rerun" required on the template | Rule 13 or Rule 4 | delete the template half; the skill and prefix halves stay | certain |
 | 24 | same file, contracts 2 to 5, retired lists that include the template | absence | every rule | stay | certain |
-| 25 | contract files of plans 2 to 4 (plan 4: `native_units_doctrine_contract_tests.rs` requires seven phrases on the template, all in rules 6 and 7, which leave: assert each on the orchestration skill and delete the template half; its absence of `--model <tier>` on the template stays; plan 3: `compiled_plans_doctrine_contract_tests.rs`, seven contracts, each a needle on a skill or signal surface and the absence of a retired phrase, none on the template; plan 2: `verification_core_doctrine_contract_tests.rs`, seven contracts: contract `worker-test-runs-use-loom-test-on-every-surface` requires `loom test -- <command>` on the template in rule 5, which leaves: remove the template from that contract's list of surfaces for the needle and keep every other surface and the absence of `test their code and module` on the template; its other needles sit on the preamble block, the orchestration skill and the signal's Review Gate section and stay unless a unit moved the sentence) | each `CLAUDE_MD_TEMPLATE` use; each skill or signal needle whose sentence a unit of this stage deleted or moved | | apply the rule above row by row; list each in the evidence file | read at stage time |
+| 25 | contract files of plans 2 to 4 (plan 4: `native_units_doctrine_contract_tests.rs` requires seven phrases on the template, all in rules 6 and 7, which leave. `template_carries_the_queue_needles` becomes a test of the orchestration skill: `spawn what the queue names, as named`, `loom subagents watch --queue`, `1500 s deadline`, `one rung up` and `gpt-6-luna for mechanical work only` as they stand; `the daemon starts each native unit` becomes the skill's `it starts each on the lane its unit names`; `loom subagents start --unit-id <id> --brief <path>` becomes the skill's `loom subagents start --unit-id <id> --brief <absolute path>`. `queue_sentence_on_every_staffing_surface` drops its template tuple. The absence of `--model <tier>` on the template stays; plan 3: `compiled_plans_doctrine_contract_tests.rs`, seven contracts, each a needle on a skill or signal surface and the absence of a retired phrase, none on the template; plan 2: `verification_core_doctrine_contract_tests.rs`, seven contracts: contract `worker-test-runs-use-loom-test-on-every-surface` requires `loom test -- <command>` on the template in rule 5, which leaves: remove the template from that contract's list of surfaces for the needle and keep every other surface and the absence of `test their code and module` on the template; its other needles sit on the preamble block, the orchestration skill and the signal's Review Gate section and stay unless a unit moved the sentence) | each `CLAUDE_MD_TEMPLATE` use; each skill or signal needle whose sentence a unit of this stage deleted or moved | | apply the rule above row by row; list each in the evidence file | read at stage time |
 | 26 | tail_shape_doctrine_contract_tests.rs, contract 3 (floor lanes), the halves that read other surfaces | in the plan-writer skill: `codex luna`, `agy helium`, `(why: <reason>)`; in the plan-writer skill, the orchestration skill and references/codex-implementers.md: `luna, terra, sol, astra` and `one rung up` | not the template: Tier text and ladder text of those surfaces | a needle whose sentence `surfaces.md` or `orchestration-skill.md` (evidence files) lists as deleted leaves the test with the sentence, and its sentinel joins the retired strings; a needle whose sentence stays is asserted where the sentence now is | read at stage time |
 | 27 | same file, contracts 1 and 7, the halves that read the plan-writer skill and references/verification-rules.md | the shape rule, the worker rule, `skeleton stage`, `dependency_why`, the scoped-acceptance sentences and the commands in three ecosystems | not the template: plan-author guidance | stay: guidance on how to write a plan is no class K5 member unless its construct is gone from the plan format (common.md, class K5); where `surfaces.md` deleted one, apply the rule of row 26 | read at stage time |
 
@@ -122,12 +121,12 @@ The skill keeps its heading anchors: the plan-writer links `../loom-orchestratio
 | delegation_doctrine_contract_tests.rs :: a_lead_delegates_its_reading | the fenced block opening "COORDINATOR ROLE"; `name = tier` pairs | stays (outside-a-daemon delegation stays under T2); read at stage time |
 | allocation_contract_tests.rs :: orchestration_skill_names_opus_at_medium_effort | "OPUS (loom-senior-software-engineer, effort medium)"; `effort: xhigh` absent | stays unless `orchestration-skill.md` rewrote the Rule 7 block; then copy the new words from the skill |
 | agy_doctrine_contract_tests.rs :: doctrine_names_the_agy_lane | models, `--worker agy:<unit-id>` | stays while the skill carries both; read at stage time |
-| tests_doctrine.rs :: block_b_agrees_across_every_surface, block_b_names_codex_sol, block_b_names_codex_astra | `BLOCK_B` in tests_doctrine_blocks.rs, the codex constants | `BLOCK_B` is the skill's text byte for byte. After the K5 edit, replace the literal with the skill's block, copied from the skill. Keep the three codex constants and the effort literal inside it, or delete the assertion of a constant whose sentence the evidence file lists as deleted |
+| tests_doctrine.rs :: block_b_agrees_across_every_surface | `BLOCK_B` in tests_doctrine_blocks.rs | `BLOCK_B` is the skill's text byte for byte. After an edit of the block, replace the literal with the skill's block, copied from the skill |
 | exploration_doctrine_contract_tests.rs :: codex_may_take_bounded_exploration_and_debugging_stays_with_claude | phrases inside `BLOCK_B` and the skill | follows `BLOCK_B` |
 | tests_doctrine_waiting.rs :: block_c_lives_in_the_orchestration_skill, block_c_names_the_foreground_default_and_the_handback, block_c_absent_from_every_stable_prefix | `BLOCK_C` | follows the skill byte for byte; read at stage time |
 | tests_doctrine_v2.rs :: block_e_agrees_across_every_surface | `BLOCK_E`, "ONE fix worker before ONE re-review on the follow-up model", `models.code_reviewer_followup_model` | `BLOCK_E` is carried by the skill and by the review gate of `v2_section_review.rs` (`signal-text`); both must agree. If they differ, stop and report; do not edit either |
 | tests_doctrine_v2.rs :: verdict_completion_doctrine_agrees_across_every_surface | "lets the daemon complete a passing tree" | read at stage time |
-| tests_doctrine_gate.rs :: gate_block_and_orchestration_skill_state_the_check_flow, signal_and_skill_forbid_a_check_before_completion, orchestrator_pastes_the_acceptance_criteria_into_the_reviewer_brief, orchestration_review_loop_names_the_reviewer_model_key | "loom check", "--criterion", the no-check sentence, the reviewer-brief sentence, `models.code_reviewer_model` | each needle is asserted where its sentence lives now; a sentence in class K5 is deleted with its assertion; read at stage time |
+| tests_doctrine_gate.rs :: gate_block_and_orchestration_skill_state_the_check_flow, signal_and_skill_state_that_completion_verifies_every_criterion, orchestrator_pastes_the_acceptance_criteria_into_the_reviewer_brief, orchestration_review_loop_names_the_reviewer_model_key | "loom check", "The gate runs itself", "verifies every criterion itself", the reviewer-brief sentence, `models.code_reviewer_model` | each needle is asserted where its sentence lives now; a sentence in class K5 is deleted with its assertion; read at stage time |
 | tests_commit_timing.rs | rows 7 to 9 above | see rows 7 to 9 |
 | session_start_doctrine_contract_tests.rs :: session_start_names_knowledge_the_graph_and_delegation | nine `REQUIRED` phrases of `## Session start` | stays while the heading stays; delete a phrase only when the evidence file lists its sentence as deleted; read at stage time |
 | codex/limits_contract_tests.rs | "1500 s deadline" on the skill | stays; certain |
@@ -137,41 +136,41 @@ The skill keeps its heading anchors: the plan-writer links `../loom-orchestratio
 
 | Surface | Test file :: function | Needle or constant | Instruction |
 | --- | --- | --- | --- |
-| `AGENTS.md.template` | assets/mod.rs :: templates_have_expected_contents_and_size | `AGENTS_MD_TEMPLATE_MAX_BYTES` 12,288 (the Codex project-doc budget) | unchanged; T7 forbids growth and `start-sizes.txt` records the size; certain |
+| `AGENTS.md.template` | assets/mod.rs :: templates_have_expected_contents_and_size | `AGENTS_MD_TEMPLATE_MAX_BYTES` 12,288 (the Codex project-doc budget) | unchanged; T7 forbids growth, and acceptance reads the old size from git; certain |
 | `AGENTS.md.template` | tests_doctrine_commands.rs :: template_commands_resolve | counted with the Claude template | row 18 |
-| preamble | tests_doctrine.rs :: block_a_agrees_across_every_surface, block_d_agrees_across_every_surface | `BLOCK_A`, `BLOCK_D` byte for byte | the preamble keeps both. They are also pinned on the stable prefix (`signal-text`) and `SUBAGENT_VERIFY_MESSAGE` (a code file outside this stage). A change to either block is forbidden; if `template.md` shows one, stop and report; certain |
+| preamble | tests_doctrine.rs :: block_a_agrees_across_every_surface, block_d_agrees_across_every_surface | `BLOCK_A`, `BLOCK_D` byte for byte | the preamble keeps both. They are also pinned on the stable prefix (`signal-text`). A change to either block is forbidden; if `template.md` shows one, stop and report; certain |
 | preamble | tests_doctrine_prefixes.rs :: subagent_preamble_routes_iv_full_runs_through_loom_check | three bullet lines | stay unless `template.md` lists a line as moved or deleted; read at stage time |
 | preamble | hooks_tests.rs, reviewer_brief_guard_contracts.rs, spawn_retrieval_contracts.rs, `loom-hooks/tests/subagent-start-*.sh` | the file is installed and delivered as read | no text pin; run them ("Check") |
 | preamble | commands/hook/reviewer_brief.rs :: `MAX_BRIEF_BYTES` | derived from `HOOK_SUBAGENT_PREAMBLE.len()` | no edit; a smaller preamble gives the brief more room |
-| agents | allocation_contract_tests.rs, delegation_doctrine_contract_tests.rs, agy_doctrine_contract_tests.rs | lead needles ("At most 3 subagents out at once", "never sweep the codebase yourself", "Never start a native Codex or agy unit"), senior frontmatter, advisor "Spawn only `Explore`" line | stay; T7 lets an agent body change only for a K1 to K5 member; delete an assertion only when `surfaces.md` lists its sentence as deleted |
+| agents | allocation_contract_tests.rs, delegation_doctrine_contract_tests.rs, agy_doctrine_contract_tests.rs | lead needles ("At most 3 subagents out at once", "never sweep the codebase yourself", "Never start a native Codex or agy unit"), senior frontmatter, advisor "Spawn only `Explore`" line | the advisor assertion in `a_lead_delegates_its_reading` changes, decided: `surfaces` deletes the sentence as class K5 (common.md, "Who spawns"). Replace the lookup of the line and its `effort: medium` assertion with two: the body holds the sentence that begins "Name the sweep the orchestrator should run", and it holds no "Spawn only" (built with `concat!`). The rest stay; T7 lets an agent body change only for a K1 to K5 member; delete an assertion only when `surfaces.md` lists its sentence as deleted |
 | agents | logic_review_contract_tests.rs, tests_doctrine_gate.rs (reviewer), allocation (reviewer "Frontend changes") | prober frontmatter, reviewer needles | same |
 | agents | software_developer_contracts.rs, token_optimization_contracts.rs, routing_guidance_contracts.rs | developer under 2,000 bytes; `maxTurns` floor; engineer text | same |
 
 ## Ceilings
 
-Constants at 3d7d3271f, each with its duplicate:
+Constants at a70818d95, each with its duplicate:
 
 | Constant | File | Value | Pins |
 | --- | --- | --- | --- |
-| `CLAUDE_MD_TEMPLATE_MAX_BYTES` | tests_size.rs | 21_300 | template size |
-| `CLAUDE_MD_TEMPLATE_CAP` | delegation_doctrine_contract_tests.rs | 21_300 | template size, duplicate |
-| `ORCHESTRATION_SKILL_MAX_BYTES` | tests_size.rs | 26_550 | skill size |
-| `ORCHESTRATION_SKILL_CAP` | delegation_doctrine_contract_tests.rs | 26_550 | skill size, duplicate |
-| `STABLE_PREFIX_MAX_BYTES` | tests_size.rs | 8_219 | standard stable prefix |
-| `STANDARD_PREFIX_CEILING` | exit_doctrine_contract_tests.rs | 8219 | standard stable prefix, duplicate |
-| `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` | tests_size.rs | 9_705 | stable plus semi-stable floor |
+| `CLAUDE_MD_TEMPLATE_MAX_BYTES` | tests_size.rs | 21_542 | template size |
+| `CLAUDE_MD_TEMPLATE_CAP` | delegation_doctrine_contract_tests.rs | 21_542 | template size, duplicate |
+| `ORCHESTRATION_SKILL_MAX_BYTES` | tests_size.rs | 32_134 | skill size |
+| `ORCHESTRATION_SKILL_CAP` | delegation_doctrine_contract_tests.rs | 32_134 | skill size, duplicate |
+| `STABLE_PREFIX_MAX_BYTES` | tests_size.rs | 8_346 | standard stable prefix |
+| `STANDARD_PREFIX_CEILING` | exit_doctrine_contract_tests.rs | 8_346 | standard stable prefix, duplicate |
+| `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` | tests_size.rs | 9_830 | stable plus semi-stable floor |
 | `AGENTS_MD_TEMPLATE_MAX_BYTES` | assets/mod.rs | 12_288 | not edited |
 
 Procedure, after the four text workers returned and before any other edit of a size-bearing file:
 
-1. Record the stage-base sizes first: `git cat-file -s HEAD:CLAUDE.md.template`, `git cat-file -s HEAD:skills/loom-orchestration/SKILL.md`. HEAD is the stage base because no worker commits. If `git diff --quiet HEAD -- CLAUDE.md.template` exits 0 while `template.md` reports an edit, HEAD is not the base: stop.
+1. Read the stage-base sizes first: `template.md` and `orchestration-skill.md` in the evidence directory record the start size of each file. You run no git (common.md, rule 15); the acceptance commands of the stage compare the sizes with the stage base from git. With no start size recorded, take 21,493 B for the template and 32,124 B for the skill, the sizes at a70818d95, and say so.
 2. Measure: `wc -c CLAUDE.md.template skills/loom-orchestration/SKILL.md`.
 3. Template: the size must be smaller than at the stage base (step 1). No other bound exists (common.md T1). If it is not smaller, stop and report; do not raise a ceiling, do not trim the template (not your file).
-4. Skill and sum: the template and the directory `skills/loom-orchestration/` together must be smaller than at the stage base (T5): `git ls-tree -r -l HEAD -- CLAUDE.md.template skills/loom-orchestration` summed against `wc -c` of the same files now. The skill alone may be larger than at the stage base only by sentences the template worker's evidence file lists as received. A larger sum, or growth no received sentence explains, is no ceiling to set: stop and report; the `orchestration-skill` worker trims.
-5. Set `CLAUDE_MD_TEMPLATE_MAX_BYTES` and `CLAUDE_MD_TEMPLATE_CAP` to the template's measured byte count, and `ORCHESTRATION_SKILL_MAX_BYTES` and `ORCHESTRATION_SKILL_CAP` to the skill's, with Rust digit separators and no headroom (`13_259`, not a rounded figure). Change the constants and the doc comments that state "budget with headroom". Leave every `assert!` statement and message untouched, so the files raise no integrity event for the ceiling edit.
+4. Skill and sum: the template and the directory `skills/loom-orchestration/` together must be smaller than at the stage base (T5): the start sizes of step 1, with `references/logic-probe.md`, summed against `wc -c` of the same files now. The skill alone may be larger than at the stage base only by sentences the template worker's evidence file lists as received. A larger sum, or growth no received sentence explains, is no ceiling to set: stop and report; the `orchestration-skill` worker trims.
+5. Set `CLAUDE_MD_TEMPLATE_MAX_BYTES` and `CLAUDE_MD_TEMPLATE_CAP` to the template's measured byte count, and `ORCHESTRATION_SKILL_MAX_BYTES` and `ORCHESTRATION_SKILL_CAP` to the skill's, with Rust digit separators and no headroom (`13_372`, not a rounded figure). Change the constants and the doc comments that state "budget with headroom". Leave every `assert!` statement and message untouched, so the files raise no integrity event for the ceiling edit.
 6. The prefix constants (`STABLE_PREFIX_MAX_BYTES`, `STANDARD_PREFIX_CEILING`, `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`) stay unless a test of this group fails: a failure means the prefix grew, which is a `signal-text` overrun; report it. If `signal-text.md` says the standard prefix shrank, you may set the two prefix constants to its new size by setting both to 1, running `cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_size`, and reading "generate_stable_prefix() regrew to N bytes"; both constants take N.
 7. Run the three modules named under "Check" for the ceilings. They pass.
-8. Run the procedure again after any later edit of the template, the skill or a signal text.
+8. A later edit of the template or the skill sets the four constants again as its own last step (the stage's fix briefs say so); neither `ceilings` nor `pins` runs twice.
 
 `worker_core_contract_tests.rs` reads these four constants out of the two test files by name and requires each to be at least the measured size of its file and at most 64 above it. You set each to the measured size. Keep the names and the `const NAME: usize = N;` form.
 
@@ -198,29 +197,13 @@ Procedure:
 
 ## Command minimums
 
-`tests_doctrine_commands.rs` has four groups, each `assert_group(label, files, hooks, minimum)` with `checked >= minimum`:
-
-| Test | Surface it counts | Minimum at 3d7d3271f | Action |
-| --- | --- | --- | --- |
-| template_commands_resolve | `CLAUDE.md.template` and `AGENTS.md.template` together | 20 | set to the measured count |
-| slash_command_commands_resolve | `commands/*.md` | 5 | set to the measured count |
-| skill_commands_resolve | every `.md` under `skills/loom-*` | 150 | set to the measured count |
-| hook_commands_resolve | top-level `loom-hooks/*.sh` | 10 | leave; `integration-verify` may delete a hook arm after you, and a floor equal to your worktree's count would then fail |
-
-Measure without guessing: `assert_group` prints `eprintln!("{label}: checked {checked}")` on every run, passing or failing. Run
-
-```bash
-cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_doctrine_commands -- --nocapture > "${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/pins-commands.log" 2>&1; echo "exit=$?"
-rg -N 'checked [0-9]+' "${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/pins-commands.log"
-```
-
-and write each count into the matching `minimum` argument. Measure after the wave and after any later doctrine edit. A count lower than the base minimum is expected: the template and the skill shrink. The tests that fail on a count below the minimum print the same number in "checked N invocations, expected at least M".
+`tests_doctrine_commands.rs` has four groups, each `assert_group(label, files, hooks, minimum)` with `checked >= minimum`. Measured at a70818d95 with the template edited: templates 23 (minimum 20), slash commands 10 (5), skills 494 (150), hooks 17 (10). Leave the four minimums as they are: they guard against a scan that finds nothing, and a minimum equal to today's count would fail the suite at the next deleted command. When a group falls below its minimum, first check that its files are still scanned; then lower that one number to the count the failure prints ("checked N invocations, expected at least M") and report it.
 
 ## Knowledge-first pin
 
 `tests_doctrine_prefixes.rs::knowledge_consumption_contract_agrees_with_claude_md_template` slices the template between `## KNOWLEDGE-FIRST` and the next `\n---` and compares it with `KNOWLEDGE_CONSUMPTION_CONTRACT` byte for byte. T1 keeps the section byte for byte and `signal-text` keeps the constant, so the test stays as it is.
 
-If it fails, a text worker changed one side. Report which: `git diff HEAD -- CLAUDE.md.template` for the section, `git diff HEAD -- loom/src/orchestrator/signals/cache/blocks.rs` for the constant. Edit neither file and do not loosen the test.
+If it fails, a text worker changed one side. Report which: `template.md` and `signal-text.md` list every edit of the two files, and the failure prints both texts. Edit neither file and do not loosen the test.
 
 ## Retired-phrase ledger
 
@@ -230,45 +213,28 @@ An `rg -F -f doctrine.retired.txt loom/src` does not hit the ledger: the halves 
 
 Procedure:
 
-1. Collect the "Retired strings" block of each of the four evidence files. Merge, drop duplicates.
-2. Keep a string only if it meets the list rules of common.md (Evidence files): one line; at least 12 characters, or a path with a directory part; a flag only as the whole pair `loom <command path> --flag`, never bare; a sentinel shorter than 12 characters only as the longer sentence it came from; and no kept sentence contains it. Test each: `rg -n -F -e '<string>' CLAUDE.md.template AGENTS.md.template skills agents commands loom-hooks loom/src loom/tests README.md`. A hit in a surface a text worker owns means that worker left the sentence in place: list it under "Outside my files". A hit in a test of your files is yours: fix the test. A hit in a stable prefix or a hook the prefix keeps means the sentence is kept; drop the string.
+1. Collect the "Retired strings" block of each of the four evidence files. Each stands under the heading `## Retired strings`. Merge, drop duplicates.
+2. Keep a string only if it meets the list rules of common.md (Evidence files): one line; at least 12 characters, or a path with a directory part; a flag only as the whole pair `loom <command path> --flag`, never bare; a sentinel shorter than 12 characters only as the longer sentence it came from; and no kept sentence contains it. Test each: `rg -n -F -e '<string>' CLAUDE.md.template AGENTS.md.template skills agents commands command-skills codex agy plan-plugin loom-hooks loom/src loom/tests README.md`. A hit in a surface a text worker owns means that worker left the sentence in place: list it under "Outside my files". A hit in a test of your files is yours: fix the test. A hit in a stable prefix or a hook the prefix keeps means the sentence is kept; drop the string. Every string you leave out goes, unchanged, into `pins.md` under the heading `## Dropped strings`, in one fenced block of language `text` (empty when there are none), with the reason per string in a table after it: an acceptance command fails for a string that is in neither list.
 3. Write the kept strings to `doc/evidence/execution-rebuild/cleanup/doctrine.retired.txt`, one per line, no blank line, no trailing space, the last line ended by one newline. A blank line is an empty pattern for `rg -F -f` and matches every line of every file. When no string is kept the file has zero bytes, which matches nothing.
 4. Add each string to `RETIRED_PHRASES` as `concat!("<first half>", "<second half>")`, grouped under one comment that states why they retired ("sentences the daemon owns after plans 1 to 4", "retired with the orchestration rules of the template"). Escape `"` and `\` inside a half. Both halves are non-empty.
-5. The ledger scans raw text. For each new entry confirm the surface that used to carry it now holds none: `rg -n -F -f doc/evidence/execution-rebuild/cleanup/doctrine.retired.txt -g '!skills/loom-plan-writer/references/converting-worker-tables.md' CLAUDE.md.template AGENTS.md.template skills agents commands loom-hooks loom/src/orchestrator/signals README.md` prints nothing. This is the integration-verify search; run it as written. Its one exclusion is the reference file of plan 3's migration skill text, which names worker tables on purpose (common.md, rule 6). `guidance_surfaces()` does not read that file, so the ledger test is not affected; a retired string that the row for that file in the plan-writer skill's reference table contains is dropped from the list.
+5. The ledger scans raw text. For each new entry confirm the surface that used to carry it now holds none: `rg -n -F -f doc/evidence/execution-rebuild/cleanup/doctrine.retired.txt -g '!skills/loom-plan-writer/references/converting-worker-tables.md' CLAUDE.md.template AGENTS.md.template skills agents commands command-skills codex agy plan-plugin loom-hooks loom/src/orchestrator/signals README.md` prints nothing. The integration-verify search reads the same surfaces, loom's source and tests, and the web source. Its one exclusion is the reference file of plan 3's migration skill text, which names worker tables on purpose (common.md, rule 6). `guidance_surfaces()` does not read that file, so the ledger test is not affected; a retired string that the row for that file in the plan-writer skill's reference table contains is dropped from the list.
 6. Retired strings of plan 1 sit in `tail_shape_doctrine_contract_tests.rs`, built with `concat!` too. Leave them; they stay red-proof for plan 1.
-
-## Start sizes
-
-Write `doc/evidence/execution-rebuild/cleanup/start-sizes.txt` from the stage base's tree, before any other edit of this worker, with `HEAD` as the base (no worker commits). One line per name, `name bytes`, a single space, no header, no blank line, names without spaces, sorted by name:
-
-```bash
-out=doc/evidence/execution-rebuild/cleanup/start-sizes.txt
-{
-  echo "skills/loom-orchestration $(( $(git ls-tree -r -l HEAD -- skills/loom-orchestration | cut -f1 | tr -s ' ' | cut -d' ' -f4 | paste -sd+) ))"
-  echo "loom-hooks/*.sh $(( $(git ls-tree -l HEAD -- loom-hooks/ | rg -N '[.]sh$' | cut -f1 | tr -s ' ' | cut -d' ' -f4 | paste -sd+) ))"
-  for f in CLAUDE.md.template AGENTS.md.template loom-hooks/_subagent-preamble.txt skills/loom-orchestration/SKILL.md $(git ls-tree --name-only HEAD agents/); do
-    echo "$f $(git cat-file -s HEAD:$f)"
-  done
-} | sort > "$out"
-```
-
-Read it back as `while read -r name bytes; do ...; done < start-sizes.txt`. At 30ecfcef1 the values are `skills/loom-orchestration 33630`, `loom-hooks/*.sh 374291`, `CLAUDE.md.template 21276`, `AGENTS.md.template 9162`, `loom-hooks/_subagent-preamble.txt 3770`, `skills/loom-orchestration/SKILL.md 26515` and seven `agents/*.md` lines; the stage base differs, so the file holds what the commands print. Check that the line count equals 6 plus the number of `agents/*.md` files, and that every `bytes` field is a number.
 
 ## Integrity events
 
 Completion compares test files with the base and raises an event for each test file that lost or changed an assertion statement ("Test integrity" in `skills/loom-orchestration/SKILL.md`). Editing a constant, a literal, a comment or a function call that is no assertion raises none. Expected TI-edit, from rows that delete or rewrite an `assert!`:
 
 ```text
-loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs   (rows 3, 4)
+loom/src/orchestrator/signals/delegation_doctrine_contract_tests.rs   (rows 3, 4; the advisor row of the agents table)
 loom/src/orchestrator/signals/allocation_contract_tests.rs            (row 5)
 loom/src/orchestrator/signals/tests_commit_timing.rs                  (rows 7 to 9)
-loom/src/orchestrator/signals/tests_doctrine_prefixes.rs              (row 13)
+loom/src/orchestrator/signals/native_units_doctrine_contract_tests.rs (row 25)
 loom/src/orchestrator/signals/tests_guidance_manifest.rs              (the count assertions)
 loom/src/orchestrator/signals/tail_shape_doctrine_contract_tests.rs   (rows 21 to 23; rows 26 and 27 where a needle left with its sentence)
 loom/src/codex/limits_contract_tests.rs                               (row 16)
 ```
 
-Possible, by the rows marked "read at stage time": `retrieval_guidance_contract_tests.rs`, `tests_doctrine_gate.rs`, `session_start_doctrine_contract_tests.rs`, the contract files of plans 2 to 4. `agy_doctrine_contract_tests.rs` calls a helper, which the detector may not count. `tests_size.rs`, `exit_doctrine_contract_tests.rs`, `tests_doctrine_blocks.rs` and `tests_doctrine_commands.rs` change constants, literals or call arguments only. List the events `loom stage review integrity cleanup-doctrine` shows in your report; the main agent files `dispute-integrity`.
+Possible, by the rows marked "read at stage time": `retrieval_guidance_contract_tests.rs`, `tests_doctrine_gate.rs`, `session_start_doctrine_contract_tests.rs`, the contract files of plans 2 to 4. `agy_doctrine_contract_tests.rs` calls a helper, which the detector may not count. `tests_size.rs`, `exit_doctrine_contract_tests.rs`, `tests_doctrine_blocks.rs` and `tests_doctrine_commands.rs` change constants, literals or call arguments only. List in your report the test files whose assertions you removed or changed; the main agent reads the events and files `dispute-integrity`.
 
 ## Check
 
@@ -303,8 +269,8 @@ Log each command to a file and read the failures (`> "$log" 2>&1; echo "exit=$?"
 
 ## Split with `ceilings`
 
-Worker `ceilings` runs before you and owns `tests_size.rs`, `exit_doctrine_contract_tests.rs`, `tests_doctrine_commands.rs` and `start-sizes.txt`: the sections "Start sizes" and "Command minimums" and the constants of those files in "Ceilings" are its work. You set `CLAUDE_MD_TEMPLATE_CAP` and `ORCHESTRATION_SKILL_CAP` in `delegation_doctrine_contract_tests.rs` to the same `wc -c` measurement (steps 1 to 5 of "Ceilings"). A size test or a command-count test that still fails when you start is reported to the stage's main agent: `ceilings` has returned by then, so the failure is a text worker's overrun or a wrong measurement.
+Worker `ceilings` runs before you and owns `tests_size.rs` and `exit_doctrine_contract_tests.rs`: the constants of those files in "Ceilings" are its work, and the section "Command minimums" is yours. You set `CLAUDE_MD_TEMPLATE_CAP` and `ORCHESTRATION_SKILL_CAP` in `delegation_doctrine_contract_tests.rs` to the same `wc -c` measurement (steps 1 to 5 of "Ceilings"). A size test that still fails when you start is reported to the stage's main agent: `ceilings` has returned by then, so the failure is a text worker's overrun or a wrong measurement.
 
 ## Report
 
-The pin rows you decided (test, needle, home or deleted, deciding evidence line), the ceilings table (constant, before, after), the three command counts, the events you expect from `loom stage review integrity`, "Outside my files", "Kept", stale-knowledge lines, and the commands you ran.
+The pin rows you decided (test, needle, home or deleted, deciding evidence line), the ceilings table (constant, before, after), a command minimum you lowered, the test files whose assertions changed, "Outside my files", "Kept", stale-knowledge lines, and the commands you ran.
