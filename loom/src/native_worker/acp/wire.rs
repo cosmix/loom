@@ -15,12 +15,18 @@ const UNSUPPORTED_MESSAGE: &str = "method not supported by loom native worker";
 /// The only server request loom answers with a result.
 pub(super) const PERMISSION_METHOD: &str = "session/request_permission";
 
-/// Inert: sends today's frame until replaced by stage native-subagents.
 pub(super) fn initialize(id: u64, client_version: &str, subagents: bool) -> Value {
-    let _ = subagents;
+    // ACP RFDs "subagents" and "token-usage" (read 2026-12-20): `{}` opts in to
+    // child sessions; v1 sends per-call usage only to a client advertising
+    // session.tokenUsage.
+    let capabilities = if subagents {
+        json!({"subagents": {}, "session": {"tokenUsage": {}}})
+    } else {
+        json!({})
+    };
     json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": {
         "protocolVersion": 1,
-        "clientCapabilities": {},
+        "clientCapabilities": capabilities,
         "clientInfo": {"name": "loom", "version": client_version}
     }})
 }
@@ -172,3 +178,7 @@ pub(super) fn parse_update(method: &str, params: &Value, session_id: &str) -> Up
         _ => Update::Other,
     }
 }
+
+#[cfg(test)]
+#[path = "wire_tests.rs"]
+mod tests;

@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Result};
 
 pub use io::SystemClock;
+pub(crate) use io::CAPPED_MARKER;
 pub use teardown::settle;
 pub(crate) use teardown::{prove_and_reclaim, unprovable_spawn};
 pub(crate) use teardown::{retire_recorded, stop_unrecorded};

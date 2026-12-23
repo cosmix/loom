@@ -216,11 +216,28 @@ fn stderr_tail(stderr: std::process::ChildStderr) -> String {
         .unwrap_or_default()
 }
 
-/// The arguments the boundary hands the codex program. `multi_agent` is off:
-/// token accounting follows one thread per worker.
-pub(super) const APP_SERVER_ARGS: [&str; 5] = [
+/// A worker launched with subagents off (NS2). agents.enabled=false removes
+/// the subagent tools; the two features stay off because multi_agent_v2 would
+/// override it.
+pub(super) const APP_SERVER_ARGS: [&str; 9] = [
     "app-server",
+    "-c",
+    "agents.enabled=false",
     "--disable",
+    "multi_agent",
+    "--disable",
+    "multi_agent_v2",
+    "--listen",
+    "stdio://",
+];
+
+/// A worker launched with subagents on: a child runs as a thread of the
+/// worker's own app-server, inside the same boundary (NS9).
+const APP_SERVER_ARGS_SUBAGENTS: [&str; 7] = [
+    "app-server",
+    "-c",
+    "agents.enabled=true",
+    "--enable",
     "multi_agent",
     "--listen",
     "stdio://",
@@ -228,10 +245,12 @@ pub(super) const APP_SERVER_ARGS: [&str; 5] = [
 
 /// The `codex app-server` arguments; `subagents` turns the provider's
 /// multi-agent feature on (NS2).
-/// Inert: does what the tree does at 62beb743c until replaced by stage native-subagents.
 pub(super) fn app_server_args(subagents: bool) -> Vec<OsString> {
-    let _ = subagents;
-    APP_SERVER_ARGS.map(OsString::from).into()
+    if subagents {
+        APP_SERVER_ARGS_SUBAGENTS.map(OsString::from).into()
+    } else {
+        APP_SERVER_ARGS.map(OsString::from).into()
+    }
 }
 
 /// Start the launch's provider behind the loom launcher inside the real
@@ -346,3 +365,7 @@ mod agy_contract_tests;
 
 #[cfg(test)]
 mod launch_switch_contract_tests;
+
+#[cfg(test)]
+#[path = "app_server_args_tests.rs"]
+mod app_server_args_tests;

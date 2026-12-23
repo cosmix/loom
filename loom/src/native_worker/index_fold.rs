@@ -138,7 +138,9 @@ fn fold_child(
             title: title.map(str::to_owned),
             parent: parent.map(str::to_owned),
             live,
-            ended: !live,
+            // A first report that it is not live only announces it; an end is a
+            // later report.
+            ended: false,
             first_seen: at,
         });
     }

@@ -214,8 +214,12 @@ fn argv_disables_multi_agent() {
     let args = fixture.argv();
     let app_server = [
         "app-server".as_ref(),
+        "-c".as_ref(),
+        "agents.enabled=false".as_ref(),
         "--disable".as_ref(),
         "multi_agent".as_ref(),
+        "--disable".as_ref(),
+        "multi_agent_v2".as_ref(),
         "--listen".as_ref(),
         "stdio://".as_ref(),
     ];

@@ -243,16 +243,35 @@ fn unknown_response_id_is_ignored() {
 }
 
 #[test]
-fn notification_for_another_thread_is_ignored() {
+fn notification_for_another_thread_changes_no_parent_state() {
     let mut machine = thread_ready();
-    assert!(machine.step(turn_started("other", "t1")).is_empty());
+    // constructed from Codex 0.179.0 app-server schema, 2026-12-23; not observed
+    let actions = machine.step(turn_started("other", "t1"));
+    assert_eq!(
+        persisted(&actions),
+        [NativeEvent::Child {
+            id: "other".into(),
+            title: None,
+            parent: None,
+            live: true,
+        }]
+    );
+    assert!(matches!(actions.as_slice(), [Action::Persist(_)]));
     machine.step(turn_started("th-1", "t1"));
     assert!(machine
         .step(agent_item("other", "t1", "a", "ignored", None))
         .is_empty());
-    assert!(machine
-        .step(turn_completed("other", "t1", "completed"))
-        .is_empty());
+    let actions = machine.step(turn_completed("other", "t1", "completed"));
+    assert_eq!(
+        persisted(&actions),
+        [NativeEvent::Child {
+            id: "other".into(),
+            title: None,
+            parent: None,
+            live: false,
+        }]
+    );
+    assert!(matches!(actions.as_slice(), [Action::Persist(_)]));
     assert!(!machine.is_finished());
 }
 
