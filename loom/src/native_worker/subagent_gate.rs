@@ -1,9 +1,17 @@
 //! NS2: whether a native provider's workers may start subagents.
 
+use super::subagent_probe;
 use crate::native_worker::model::{NativeChild, Provider};
+use crate::user_config::load_reporting;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::PathBuf;
+
+#[path = "subagent_gate_host.rs"]
+mod host;
+pub(super) use host::RECORD_VERSION;
+pub use host::{installed_version, load_record, record_path, save_record, void_record};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -84,55 +92,265 @@ pub struct SubagentLaunch {
     pub off_reason: Option<String>,
 }
 
-pub fn record_path(_provider: Provider) -> anyhow::Result<PathBuf> {
-    todo!("replaced by stage native-subagents")
+/// NS2 over one capture: the reasons it fails, empty when it passes. The run it
+/// judges ended with success and its processes are proven gone.
+pub fn evaluate(facts: &ProbeFacts) -> Vec<String> {
+    let mut reasons = Vec::new();
+    match facts.children.len() {
+        0 => reasons
+            .push("the worker started no subagent, so the capture shows nothing of one".to_owned()),
+        1 => reasons.push(
+            "the worker started one subagent where the probe asks for two at the same time, \
+             so the capture shows nothing of subagents that run together"
+                .to_owned(),
+        ),
+        _ => {}
+    }
+    if facts.log_capped {
+        reasons.push("the provider log reached its cap, so the capture is incomplete".to_owned());
+    }
+    match &facts.unattributed {
+        None => reasons.push(
+            "the probe cannot tell whether the provider wrote records for subagents it did \
+             not report"
+                .to_owned(),
+        ),
+        Some(ids) if !ids.is_empty() => reasons.push(format!(
+            "{} record(s) the provider wrote for this run belong to neither the worker nor a \
+             reported subagent",
+            ids.len()
+        )),
+        Some(_) => {}
+    }
+    if facts.children.len() > 1 && !direct_children_overlap(facts) {
+        reasons.push(
+            "no two subagents the worker itself started were seen running at the same time"
+                .to_owned(),
+        );
+    }
+    for (index, child) in facts.children.iter().enumerate() {
+        let gaps = child_gaps(facts, child);
+        reasons.extend(gaps.map(|gap| format!("child-{}: {gap}", index + 1)));
+    }
+    reasons
 }
-pub fn load_record(_provider: Provider) -> anyhow::Result<Option<ProbeRecord>> {
-    todo!("replaced by stage native-subagents")
+
+/// Whether two children the worker itself started were live at one point of the journal.
+fn direct_children_overlap(facts: &ProbeFacts) -> bool {
+    let direct: HashSet<&str> = facts
+        .children
+        .iter()
+        .filter(|child| child.parent.is_none())
+        .map(|child| child.id.as_str())
+        .collect();
+    let mut live = HashSet::new();
+    facts.lives.iter().any(|(id, is_live)| {
+        if !is_live {
+            live.remove(id.as_str());
+        } else if direct.contains(id.as_str()) {
+            live.insert(id.as_str());
+        }
+        live.len() > 1
+    })
 }
-pub fn save_record(_record: &ProbeRecord) -> anyhow::Result<()> {
-    todo!("replaced by stage native-subagents")
+
+/// What the capture lacks of one child.
+fn child_gaps(facts: &ProbeFacts, child: &NativeChild) -> impl Iterator<Item = &'static str> {
+    let started = facts
+        .lives
+        .iter()
+        .any(|(id, live)| *live && *id == child.id);
+    let tokens = facts.tokens.iter().find(|row| row.child_id == child.id);
+    let figures = match tokens {
+        Some(row) if row.reported && row.total == 0 => Some("its token figures are zero"),
+        Some(row) if row.reported => None,
+        _ => Some("no token figures of its own"),
+    };
+    [
+        (!started).then_some("the worker's stream reported no start"),
+        (!child.ended).then_some("the worker's stream reported no end"),
+        figures,
+    ]
+    .into_iter()
+    .flatten()
 }
-/// NS2 on a real unit: turns a passing record of `provider` into a failing
-/// one with `reason`, so its subagents stay off until a new probe passes.
-pub fn void_record(_provider: Provider, _reason: &str) -> anyhow::Result<()> {
-    todo!("replaced by stage native-subagents")
+
+/// `provider`'s state now; it never starts a probe.
+pub fn state(provider: Provider) -> GateState {
+    current(provider, host::recent_version).unwrap_or_else(GateState::Off)
 }
-/// The installed program's version line, or why it cannot be read.
-pub fn installed_version(_provider: Provider) -> Result<String, String> {
-    todo!("replaced by stage native-subagents")
-}
-/// NS2 over one capture: the reasons it fails, empty when it passes.
-pub fn evaluate(_facts: &ProbeFacts) -> Vec<String> {
-    todo!("replaced by stage native-subagents")
-}
-pub fn state(_provider: Provider) -> GateState {
-    todo!("replaced by stage native-subagents")
-}
+
 /// One line per provider in `providers`, e.g. `codex subagents: on`.
-/// Inert: no line until replaced by stage native-subagents.
-pub fn state_lines(_providers: &[Provider]) -> Vec<String> {
-    Vec::new()
+pub fn state_lines(providers: &[Provider]) -> Vec<String> {
+    providers
+        .iter()
+        .map(|provider| state_line(*provider, &state(*provider)))
+        .collect()
+}
+
+/// loom cannot switch agy's subagents off (NS4a), so its off line says that much.
+fn state_line(provider: Provider, state: &GateState) -> String {
+    let name = provider.as_str();
+    let by_key = format!("{} = false", key_name(provider));
+    match (provider, state) {
+        (_, GateState::On) => format!("{name} subagents: on"),
+        (Provider::Codex, GateState::OffByKey) => format!("{name} subagents: off ({by_key})"),
+        (Provider::Codex, GateState::Off(reason)) => format!("{name} subagents: off: {reason}"),
+        (Provider::Agy, GateState::OffByKey) => agy_off_line(&by_key),
+        (Provider::Agy, GateState::Off(reason)) => agy_off_line(reason),
+    }
+}
+
+fn agy_off_line(reason: &str) -> String {
+    format!(
+        "agy subagents: off: not reported separately; agy may still use subagents, counted in \
+         the unit's total ({reason})"
+    )
 }
 
 /// The decision from its inputs, pure: `key_on` the user's key, `record` the
 /// saved probe, `installed` the installed version or why it cannot be read.
 pub fn decide(
-    _provider: Provider,
-    _key_on: bool,
-    _record: Option<&ProbeRecord>,
-    _installed: Result<&str, &str>,
+    provider: Provider,
+    key_on: bool,
+    record: Option<&ProbeRecord>,
+    installed: Result<&str, &str>,
 ) -> SubagentLaunch {
-    todo!("replaced by stage native-subagents")
-}
-
-/// The decision for a run admitted now: `decide` over the key, `load_record`
-/// and `installed_version`. Inert in the skeleton.
-/// Inert: does what the tree does at 62beb743c until replaced by stage native-subagents.
-pub fn launch_decision(provider: Provider) -> SubagentLaunch {
-    let _ = provider;
+    let off_reason = if key_on {
+        record_objection(provider, record, installed)
+    } else {
+        Some(format!("{} is false", key_name(provider)))
+    };
     SubagentLaunch {
-        on: false,
-        off_reason: Some("no probe yet".into()),
+        on: off_reason.is_none(),
+        off_reason,
     }
 }
+
+/// Why `record` does not turn the subagents of the `installed` program on.
+fn record_objection(
+    provider: Provider,
+    record: Option<&ProbeRecord>,
+    installed: Result<&str, &str>,
+) -> Option<String> {
+    let name = provider.as_str();
+    let Some(record) = record else {
+        return Some(format!(
+            "no probe yet; the daemon starts one at the first {name} unit it admits, or run \
+             'loom subagents probe --provider {name}'"
+        ));
+    };
+    let installed = match installed {
+        Ok(version) => version,
+        Err(error) => {
+            return Some(format!(
+                "the installed {name} version cannot be read: {error}"
+            ))
+        }
+    };
+    if record.program_version != installed {
+        return Some(format!(
+            "the probe was made with {name} {}; {installed} is installed; the daemon starts a \
+             new one at the next {name} unit it admits",
+            record.program_version
+        ));
+    }
+    let date = record.probed_at.format("%Y-%m-%d %H:%M UTC");
+    let reasons = record.reasons.join("; ");
+    match record.verdict {
+        ProbeVerdict::Pass => None,
+        ProbeVerdict::NotRun => Some(format!(
+            "the probe of {date} could not run: {reasons}; the daemon tries again 6 h after it, \
+             or run 'loom subagents probe --provider {name}'"
+        )),
+        ProbeVerdict::Fail => {
+            let capture = record.capture.as_ref();
+            let see = capture.map(|path| format!("; see {}", path.display()));
+            Some(format!(
+                "the probe of {date} failed: {reasons}{}",
+                see.unwrap_or_default()
+            ))
+        }
+    }
+}
+
+/// The decision for a run admitted now, from the user's key, the saved record and
+/// the installed version. With the key on and no passing record it also has the
+/// probe started in the background (NS3); the unit starts without subagents and
+/// never waits for it.
+pub fn launch_decision(provider: Provider) -> SubagentLaunch {
+    let off = |reason| SubagentLaunch {
+        on: false,
+        off_reason: Some(reason),
+    };
+    match current(provider, installed_version) {
+        Ok(GateState::On) => SubagentLaunch {
+            on: true,
+            off_reason: None,
+        },
+        Ok(GateState::OffByKey) => decide(provider, false, None, Err("")),
+        Ok(GateState::Off(reason)) => {
+            subagent_probe::ensure_probed(provider);
+            off(reason)
+        }
+        Err(reason) => off(reason),
+    }
+}
+
+/// The state from the machine, reading no more than it needs: the key, then the
+/// record, then the program's version. `Err`: the key cannot be read, so nobody
+/// knows whether the user allows subagents or a probe.
+fn current(
+    provider: Provider,
+    version: fn(Provider) -> Result<String, String>,
+) -> Result<GateState, String> {
+    if !key_on(provider)? {
+        return Ok(GateState::OffByKey);
+    }
+    let record = match load_record(provider) {
+        Ok(record) => record,
+        Err(error) => {
+            let reason = format!("the probe record cannot be read: {error:#}");
+            return Ok(GateState::Off(reason));
+        }
+    };
+    let installed = if record.is_none() {
+        Err(String::new())
+    } else if cfg!(test) {
+        Err("no provider program runs in a unit test".to_owned())
+    } else {
+        version(provider)
+    };
+    let installed = installed.as_deref().map_err(String::as_str);
+    let objection = record_objection(provider, record.as_ref(), installed);
+    Ok(objection.map_or(GateState::On, GateState::Off))
+}
+
+/// The user's key of `provider`. `UserConfig::load` answers a damaged file or value
+/// with the default, which is on; here either one is an error.
+pub(super) fn key_on(provider: Provider) -> Result<bool, String> {
+    let key = key_name(provider);
+    let unreadable = |error: String| format!("{key} cannot be read: {error}");
+    let loaded = load_reporting().map_err(|error| unreadable(format!("{error:#}")))?;
+    if let Some(path) = &loaded.path {
+        host::native_section_is_a_table(path).map_err(unreadable)?;
+    }
+    if let Some(problem) = loaded.problems.iter().find(|problem| problem.key == key) {
+        return Err(unreadable(problem.message.clone()));
+    }
+    Ok(match provider {
+        Provider::Codex => loaded.config.native_codex_subagents(),
+        Provider::Agy => loaded.config.native_agy_subagents(),
+    })
+}
+
+fn key_name(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Codex => "native.codex_subagents",
+        Provider::Agy => "native.agy_subagents",
+    }
+}
+
+#[cfg(test)]
+#[path = "subagent_gate_tests.rs"]
+mod tests;
