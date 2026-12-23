@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
-use super::admission::{admit_start, AdmissionOutcome, StartRequest};
+use super::admission::{admit_unit, read_worktree_brief, AdmissionOutcome, UnitStart};
 use super::ids::mint_invocation_id;
 use super::index::unit_state;
 use super::model::{
@@ -24,6 +24,7 @@ use super::store::{create_invocation, read_events, stage_dir, write_boundary};
 use crate::models::session::SessionType;
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::relay::{verdict, MatrixVerdict, RequestKind};
+use crate::user_config::{redirect_user_config, UserConfigRedirect};
 use crate::utils::sha256_hex;
 
 const STAGE: &str = "native-ingress-contract";
@@ -34,6 +35,7 @@ const BRIEF: &[u8] = b"Implement the parser.\n";
 
 struct Fixture {
     _tmp: tempfile::TempDir,
+    _config: UserConfigRedirect,
     work: PathBuf,
     worktree: PathBuf,
     stage: Stage,
@@ -57,6 +59,7 @@ fn fixture() -> Fixture {
         ..Stage::default()
     };
     Fixture {
+        _config: redirect_user_config(tmp.path().join("config.toml")),
         _tmp: tmp,
         work,
         worktree,
@@ -64,28 +67,26 @@ fn fixture() -> Fixture {
     }
 }
 
-fn request(unit: &str, brief_path: &Path, contents: &[u8], model: &str) -> StartRequest {
-    StartRequest {
-        provider: Provider::Codex,
-        unit_id: unit.to_string(),
-        brief_path: brief_path.to_path_buf(),
-        brief_sha256: sha256_hex(contents),
-        model: model.to_string(),
-        effort: EFFORT.to_string(),
-        after: Vec::new(),
-    }
-}
-
 impl Fixture {
-    /// Writes `BRIEF` at `<worktree>/brief.md` and returns a request naming it.
-    fn start(&self, unit: &str, model: &str) -> StartRequest {
-        let path = self.worktree.join("brief.md");
-        fs::write(&path, BRIEF).expect("brief");
-        request(unit, &path, BRIEF, model)
+    /// A start of `unit` with `BRIEF`, shown under `<worktree>/brief.md`.
+    fn start(&self, unit: &str, model: &str) -> UnitStart {
+        UnitStart {
+            unit_id: unit.to_string(),
+            provider: Provider::Codex,
+            model: model.to_string(),
+            effort: EFFORT.to_string(),
+            brief: BRIEF.to_vec(),
+            shown_brief_path: self.worktree.join("brief.md"),
+            owner_session_id: OWNER.to_string(),
+        }
     }
 
-    fn admit(&self, request: &StartRequest) -> Result<AdmissionOutcome, String> {
-        admit_start(&self.work, &self.stage, OWNER, request)
+    fn admit(&self, start: &UnitStart) -> Result<AdmissionOutcome, String> {
+        admit_unit(&self.work, &self.stage, start)
+    }
+
+    fn read(&self, brief_path: &Path) -> Result<(PathBuf, Vec<u8>), String> {
+        read_worktree_brief(&self.work, &self.stage, brief_path, &sha256_hex(BRIEF))
     }
 
     /// Names of the invocation directories of the stage; none when the stage
@@ -197,8 +198,7 @@ fn brief_outside_worktree_is_refused() {
         .expect("canonical")
         .join("brief.md");
     fs::write(&path, BRIEF).expect("outside brief");
-    let start = request("unit-a", &path, BRIEF, MODEL);
-    refused(fx.admit(&start), "a brief outside the worktree");
+    fx.read(&path).expect_err("a brief outside the worktree");
     assert!(fx.invocations().is_empty(), "a refused start left a record");
 }
 
@@ -214,8 +214,7 @@ fn brief_symlink_is_refused() {
     fs::write(&target, BRIEF).expect("host file");
     let link = fx.worktree.join("brief.md");
     std::os::unix::fs::symlink(&target, &link).expect("symlink");
-    let start = request("unit-a", &link, BRIEF, MODEL);
-    refused(fx.admit(&start), "a symlinked brief");
+    fx.read(&link).expect_err("a symlinked brief");
     assert!(fx.invocations().is_empty(), "a refused start left a record");
 }
 

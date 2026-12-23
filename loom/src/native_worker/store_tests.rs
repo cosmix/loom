@@ -385,47 +385,9 @@ fn read_messages_rejects_malformed_json_and_mismatched_id() {
 }
 
 #[test]
-fn queued_invocation_is_published_with_its_predecessors() {
-    let work = TempDir::new().unwrap();
-    let after = vec![super::super::model::Predecessor {
-        provider: Provider::Codex,
-        unit_id: "unit-a".into(),
-        invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
-    }];
-    let m = manifest("unit-b", INV, BRIEF);
-    let dir = create_queued_invocation(work.path(), &m, BRIEF, &after).unwrap();
-    let events: Vec<_> = read_events(&dir)
-        .unwrap()
-        .into_iter()
-        .map(|r| r.event)
-        .collect();
-    assert_eq!(
-        events,
-        vec![NativeEvent::Admitted, NativeEvent::Queued { after }]
-    );
-    let other = manifest("unit-c", "inv-00000000000000000000000000000001", BRIEF);
-    assert!(matches!(
-        create_queued_invocation(work.path(), &other, BRIEF, &[]),
-        Err(StoreError::Corrupt(_))
-    ));
-    let stage = stage_dir(work.path(), "native-core");
-    let names: Vec<_> = fs::read_dir(stage)
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
-    assert_eq!(names, vec![std::ffi::OsString::from(INV)]);
-}
-
-#[test]
 fn codex_record_files_carry_no_provider_key() {
     let work = TempDir::new().unwrap();
-    let after = vec![Predecessor {
-        provider: Provider::Codex,
-        unit_id: "unit-a".into(),
-        invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
-    }];
-    let dir = create_queued_invocation(work.path(), &manifest("unit-b", INV, BRIEF), BRIEF, &after)
-        .unwrap();
+    let dir = create_invocation(work.path(), &manifest("unit-b", INV, BRIEF), BRIEF).unwrap();
     for file in ["manifest.json", "events.jsonl"] {
         let text = fs::read_to_string(dir.join(file)).unwrap();
         assert!(!text.contains("provider"), "{file}: {text}");
@@ -435,19 +397,14 @@ fn codex_record_files_carry_no_provider_key() {
 #[test]
 fn agy_record_files_carry_the_provider_key() {
     let work = TempDir::new().unwrap();
-    let after = vec![Predecessor {
-        provider: Provider::Agy,
-        unit_id: "unit-a".into(),
-        invocation_id: "inv-ffffffffffffffffffffffffffffffff".into(),
-    }];
     let mut agy = manifest("unit-b", INV, BRIEF);
     agy.provider = Provider::Agy;
     agy.model = "gemini-helium".into();
     agy.effort = "high".into();
-    let dir = create_queued_invocation(work.path(), &agy, BRIEF, &after).unwrap();
-    for file in ["manifest.json", "events.jsonl"] {
-        let text = fs::read_to_string(dir.join(file)).unwrap();
-        assert!(text.contains("\"provider\""), "{file}: {text}");
-    }
+    let dir = create_invocation(work.path(), &agy, BRIEF).unwrap();
+    let text = fs::read_to_string(dir.join("manifest.json")).unwrap();
+    assert!(text.contains("\"provider\""), "{text}");
+    let journal = fs::read_to_string(dir.join("events.jsonl")).unwrap();
+    assert!(!journal.contains("provider"), "{journal}");
     assert_eq!(read_manifest(&dir).unwrap().provider, Provider::Agy);
 }

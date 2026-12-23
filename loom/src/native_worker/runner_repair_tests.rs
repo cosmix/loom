@@ -4,17 +4,12 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::super::super::chain::advance_queues;
 use super::super::tests::record;
 use super::super::{run_pass, Pass, Step};
 use super::*;
 use crate::native_worker::ids::mint_invocation_id;
-use crate::native_worker::model::{
-    NativeEvent, NativeManifest, NativeUnitState, Outcome, Phase, Predecessor,
-};
-use crate::native_worker::store::{
-    create_invocation, create_queued_invocation, read_events, EventLog,
-};
+use crate::native_worker::model::NativeManifest;
+use crate::native_worker::store::{create_invocation, read_events};
 
 const OLD_STAGE: &str = "recover-unit";
 const TORN: &[u8] = br#"{"seq":2"#;
@@ -120,75 +115,6 @@ fn old_record(work: &Path) -> (String, PathBuf) {
     (manifest.invocation_id, dir)
 }
 
-/// An hour-old unit queued behind a predecessor that succeeded and released.
-fn old_queued_behind_success(work: &Path) -> PathBuf {
-    let (pred_id, pred_dir) = old_record(work);
-    let mut log = EventLog::open(&pred_dir).expect("log");
-    let (outcome, reason) = (Outcome::Succeeded, "done".to_string());
-    log.append(NativeEvent::Terminal { outcome, reason })
-        .expect("terminal");
-    let by = "supervisor".to_string();
-    log.append(NativeEvent::OwnershipReleased { by })
-        .expect("release");
-    let after = [Predecessor {
-        provider: Provider::Codex,
-        unit_id: "unit-a".to_string(),
-        invocation_id: pred_id,
-    }];
-    let manifest = old_manifest(work, "unit-b");
-    create_queued_invocation(work, &manifest, b"brief", &after).expect("queued")
-}
-
-fn dequeues(dir: &Path) -> usize {
-    read_events(dir)
-        .expect("events")
-        .iter()
-        .filter(|record| record.event == NativeEvent::Dequeued)
-        .count()
-}
-
-fn folded(dir: &Path) -> NativeUnitState {
-    let manifest = crate::native_worker::store::read_manifest(dir).expect("manifest");
-    crate::native_worker::index::fold(manifest, &read_events(dir).expect("events"))
-}
-
-#[test]
-fn a_torn_dequeue_of_an_old_queued_unit_is_dropped_and_the_unit_starts_once() {
-    let tmp = tempfile::TempDir::new().unwrap();
-    let dir = old_queued_behind_success(tmp.path());
-    append_torn(&dir);
-    pass_steps(tmp.path());
-    assert!(has_sidecar(&dir), "torn tail kept");
-    assert!(
-        !dir.join("supervisor.json").exists(),
-        "queued unit tombstoned"
-    );
-    assert_eq!(folded(&dir).phase, Phase::Queued);
-    let started = advance_queues(tmp.path());
-    assert_eq!(started.len(), 1, "the unit did not start");
-    assert_eq!(started[0].dir, dir);
-    assert!(advance_queues(tmp.path()).is_empty());
-    assert_eq!(dequeues(&dir), 1);
-    assert_eq!(folded(&dir).outcome, None);
-}
-
-#[test]
-fn a_just_dequeued_old_record_with_a_torn_tail_is_not_tombstoned() {
-    let tmp = tempfile::TempDir::new().unwrap();
-    let dir = old_queued_behind_success(tmp.path());
-    let mut log = EventLog::open(&dir).expect("log");
-    log.append(NativeEvent::Dequeued).expect("dequeue");
-    append_torn(&dir);
-    let before = fs::read(dir.join("events.jsonl")).unwrap();
-    let (repaired, _) = repair(tmp.path(), &HashSet::new());
-    assert!(!repaired);
-    assert!(
-        !dir.join("supervisor.json").exists(),
-        "young record tombstoned"
-    );
-    assert_eq!(fs::read(dir.join("events.jsonl")).unwrap(), before);
-}
-
 fn repair(work: &Path, held: &HashSet<String>) -> (bool, Vec<Warning>) {
     let mut found = Vec::new();
     let repaired = repair_lost_tails(work, OLD_STAGE, held, &mut found);
@@ -224,4 +150,20 @@ fn only_the_torn_record_is_tombstoned_and_repaired() {
     assert!(torn_dir.join("supervisor.json").exists());
     assert!(read_events(&torn_dir).is_ok());
     assert!(!clean_dir.join("supervisor.json").exists());
+}
+
+#[test]
+fn an_unclaimed_torn_record_within_the_claim_grace_is_left_alone() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let manifest = NativeManifest {
+        created_at: Utc::now(),
+        ..old_manifest(tmp.path(), "unit-a")
+    };
+    let dir = create_invocation(tmp.path(), &manifest, b"brief").expect("record");
+    append_torn(&dir);
+    let before = fs::read(dir.join("events.jsonl")).unwrap();
+    let (repaired, _) = repair(tmp.path(), &HashSet::new());
+    assert!(!repaired);
+    assert!(!dir.join("supervisor.json").exists());
+    assert_eq!(fs::read(dir.join("events.jsonl")).unwrap(), before);
 }

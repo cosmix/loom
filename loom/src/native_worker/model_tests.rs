@@ -144,30 +144,6 @@ fn agy_manifest_serializes_provider_key() {
 }
 
 #[test]
-fn codex_queued_event_line_is_unchanged() {
-    let zeros = "0".repeat(32);
-    let event = NativeEvent::Queued {
-        after: vec![Predecessor {
-            unit_id: "a".into(),
-            invocation_id: format!("inv-{zeros}"),
-            provider: Provider::Codex,
-        }],
-    };
-    assert_eq!(
-        serde_json::to_string(&event).unwrap(),
-        format!(r#"{{"kind":"queued","after":[{{"unit_id":"a","invocation_id":"inv-{zeros}"}}]}}"#)
-    );
-    let agy = Predecessor {
-        unit_id: "a".into(),
-        invocation_id: format!("inv-{zeros}"),
-        provider: Provider::Agy,
-    };
-    assert!(serde_json::to_string(&agy)
-        .unwrap()
-        .ends_with(r#","provider":"agy"}"#));
-}
-
-#[test]
 fn usage_event_round_trips() {
     let event = NativeEvent::Usage {
         turn_id: "t".into(),

@@ -1,5 +1,5 @@
-//! Contracts of the unit claim record: the check at stage start, the amend, the refusal of a held
-//! unit and the signal section. Every test injects a fake tree and fake claim functions.
+//! Contracts of the unit claim record: the check at stage start, the amend and the signal
+//! section. Every test injects a fake tree and fake claim functions.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,6 @@ use crate::fs::stage_store::create_stage;
 use crate::models::stage::{
     Implementer, Implementers, Lane, Stage, StageStatus, UnitFacts, UnitSpec,
 };
-use crate::native_worker::admission::refuse_held_unit;
 use crate::orchestrator::core::inbox_drain::unit_amend::{apply_amend_with, AmendRequest};
 use crate::orchestrator::core::unit_claims_check::{run_with, CheckFns};
 use crate::orchestrator::signals::units_section::append_units_section;
@@ -265,12 +264,6 @@ impl Fixture {
             check,
         )
     }
-
-    fn start(&self, unit_id: &str, brief: &str, after: &[&str]) -> Result<(), String> {
-        let after: Vec<String> = after.iter().map(|unit| unit.to_string()).collect();
-        let brief = self.worktree.join(brief);
-        refuse_held_unit(&self.work, &self.stage, unit_id, &brief, &after)
-    }
 }
 
 /// Rejects: holding every unit on any failure; dropping the reason.
@@ -344,29 +337,6 @@ fn amend_releases_and_leaves_the_plan_untouched() {
 
     let after = plans.each_ref().map(|plan| fs::read(plan).unwrap());
     assert!(before == after, "an amend rewrote the plan file");
-}
-
-/// Rejects: checking only the unit id and ignoring `after`; refusing a released unit.
-#[test]
-fn held_native_unit_refused_released_admitted() {
-    let fx = fixture();
-    save(&fx.work, &record(ClaimState::Held, &[PY_REASON])).unwrap();
-
-    let held = fx.start("u-py", PY_BRIEF, &[]);
-    let waiting = fx.start("u-rust", RUST_BRIEF, &["codex:u-py"]);
-    for refusal in [held.unwrap_err(), waiting.unwrap_err()] {
-        assert!(refusal.contains("unit u-py is held:"), "{refusal}");
-        assert!(refusal.contains(PY_REASON), "{refusal}");
-        assert!(
-            refusal.contains("loom stage units amend store u-py"),
-            "{refusal}"
-        );
-    }
-    assert_eq!(fx.start("u-rust", RUST_BRIEF, &[]), Ok(()));
-
-    save(&fx.work, &record(ClaimState::Resolved, &[])).unwrap();
-    assert_eq!(fx.start("u-py", PY_BRIEF, &[]), Ok(()));
-    assert_eq!(fx.start("u-rust", RUST_BRIEF, &["codex:u-py"]), Ok(()));
 }
 
 /// Rejects: an in-memory record; a forget that leaves `state.json`.

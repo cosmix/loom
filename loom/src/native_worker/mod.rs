@@ -20,8 +20,6 @@ pub mod subagent_probe;
 pub mod supervisor;
 
 #[cfg(test)]
-mod chain_contract_tests;
-#[cfg(test)]
 mod core_contract_tests;
 #[cfg(test)]
 mod handoff_contract_tests;

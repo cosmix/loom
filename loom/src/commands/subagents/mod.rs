@@ -14,11 +14,8 @@
 //! never the Loom state directory or a transcript.
 
 mod classify;
-mod fix_lane;
 mod metrics;
 mod native_args;
-#[cfg(test)]
-mod native_cli_fix_lane_contract_tests;
 #[cfg(test)]
 mod native_cli_tests;
 mod native_control;
@@ -160,8 +157,7 @@ pub enum SubagentsCommand {
         #[arg(last = true, required = true)]
         command: Vec<std::ffi::OsString>,
     },
-    /// Start a native worker from a stage session: `--provider codex|agy`, then address it as
-    /// `codex:<unit-id>` or `agy:<unit-id>`.
+    /// Ask the daemon for a fix unit on Claude from a stage session: `--unit-id`, `--brief`, optional `--mechanical` and `--check`.
     Start(native_args::StartArgs),
     /// Send text to a native worker (`codex:<unit-id>` or `agy:<unit-id>`).
     Message(native_args::MessageArgs),

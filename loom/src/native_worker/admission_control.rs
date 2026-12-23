@@ -6,10 +6,9 @@
 
 use chrono::Utc;
 
-use super::chain;
+use super::unit::unreleased_record;
 use super::{check_id, check_stage_id, unreadable};
 use crate::native_worker::ids::{validate_invocation_id, validate_message_id, validate_unit_id};
-use crate::native_worker::index;
 use crate::native_worker::model::{
     provider_mismatch, CancelRequest, ControlMessage, Delivery, NativeUnitState, Phase, Provider,
     MAX_MESSAGE_BYTES,
@@ -69,9 +68,6 @@ pub fn accept_message(
         &request.invocation_id,
         request.provider,
     )?;
-    if state.phase == Phase::Queued {
-        return Err(chain::queued_message_refusal(&state));
-    }
     let dir = store::invocation_dir(work_dir, stage_id, &state.manifest.invocation_id);
     let message = ControlMessage {
         message_id: request.message_id.clone(),
@@ -92,9 +88,9 @@ pub fn accept_message(
     }
 }
 
-/// Requests cancellation of the unit's running invocation (the newest one
-/// when `invocation_id` is `None`); `Ok` is the ledger note. A second cancel
-/// keeps the first request and is `Ok`.
+/// Requests cancellation of the unit's running invocation, which
+/// `invocation_id` must name when given; `Ok` is the ledger note. A second
+/// cancel keeps the first request and is `Ok`.
 pub fn accept_cancel(
     work_dir: &std::path::Path,
     stage_id: &str,
@@ -123,7 +119,7 @@ pub fn accept_cancel(
                 request.provider,
             )?
         }
-        None => newest_running(work_dir, stage_id, &request.unit_id, request.provider)?,
+        None => unit_running(work_dir, stage_id, &request.unit_id, request.provider)?,
     };
     let invocation_id = &state.manifest.invocation_id;
     let dir = store::invocation_dir(work_dir, stage_id, invocation_id);
@@ -136,8 +132,8 @@ pub fn accept_cancel(
     Ok(format!("cancel requested for {invocation_id}"))
 }
 
-/// The unit's newest invocation when it is `invocation_id` and not terminal and
-/// runs under `provider`.
+/// The unit's running invocation when it is `invocation_id` and runs under
+/// `provider`.
 fn running_invocation(
     work_dir: &std::path::Path,
     stage_id: &str,
@@ -145,12 +141,8 @@ fn running_invocation(
     invocation_id: &str,
     provider: Provider,
 ) -> Result<NativeUnitState, String> {
-    let newest = index::unit_state(work_dir, stage_id, unit_id)
-        .map_err(|error| unreadable(stage_id, &error))?;
-    match newest {
-        Some(state)
-            if state.manifest.invocation_id == invocation_id && state.phase != Phase::Terminal =>
-        {
+    match live_record(work_dir, stage_id, unit_id)? {
+        Some(state) if state.manifest.invocation_id == invocation_id => {
             same_provider(state, provider, unit_id)
         }
         _ => Err(format!(
@@ -159,19 +151,28 @@ fn running_invocation(
     }
 }
 
-/// The unit's newest invocation when it is not terminal and runs under `provider`.
-fn newest_running(
+/// The unit's running invocation when it runs under `provider`.
+fn unit_running(
     work_dir: &std::path::Path,
     stage_id: &str,
     unit_id: &str,
     provider: Provider,
 ) -> Result<NativeUnitState, String> {
-    let newest = index::unit_state(work_dir, stage_id, unit_id)
-        .map_err(|error| unreadable(stage_id, &error))?;
-    match newest {
-        Some(state) if state.phase != Phase::Terminal => same_provider(state, provider, unit_id),
-        _ => Err(format!("unit {unit_id} has no running native worker")),
+    match live_record(work_dir, stage_id, unit_id)? {
+        Some(state) => same_provider(state, provider, unit_id),
+        None => Err(format!("unit {unit_id} has no running native worker")),
     }
+}
+
+/// The unit's unreleased record when it is not terminal. The newest by
+/// `created_at` can be an ended one after the wall clock stepped back.
+fn live_record(
+    work_dir: &std::path::Path,
+    stage_id: &str,
+    unit_id: &str,
+) -> Result<Option<NativeUnitState>, String> {
+    let record = unreleased_record(work_dir, stage_id, unit_id)?;
+    Ok(record.filter(|state| state.phase != Phase::Terminal))
 }
 
 fn same_provider(

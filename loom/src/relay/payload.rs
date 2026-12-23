@@ -9,6 +9,7 @@ use crate::native_worker::model::{Delivery, Provider};
 use crate::plan::schema::ContractChoices;
 use crate::stage_service::StageRequest;
 use crate::telemetry::TelemetryEvent;
+use crate::units::{queue::is_unit_id, request::check_refusal};
 use crate::validation::validate_id;
 use crate::verify::contracts::choices::MAX_CHOICE_IDS;
 use crate::verify::contracts::store::validate_relative;
@@ -126,7 +127,7 @@ pub fn decode_payload(kind: RequestKind, payload: &Value) -> Result<RequestPaylo
         RequestKind::Commit => Ok(RequestPayload::Commit(decode(payload, "commit")?)),
         RequestKind::Check => Ok(RequestPayload::Check(decode_check(payload)?)),
         RequestKind::Complete => Ok(RequestPayload::Complete(decode_completion(payload)?)),
-        RequestKind::WorkerControl => decode(payload, "worker").map(RequestPayload::WorkerControl),
+        RequestKind::WorkerControl => decode_worker(payload).map(RequestPayload::WorkerControl),
     }
 }
 
@@ -233,22 +234,32 @@ fn decode_telemetry(payload: &Value) -> Result<TelemetryEvent> {
     Ok(event)
 }
 
-/// Lead-issued commands for native workers.
+fn decode_worker(payload: &Value) -> Result<WorkerControlPayload> {
+    let request = decode(payload, "worker")?;
+    if let WorkerControlPayload::Start { unit_id, check, .. } = &request {
+        if !is_unit_id(unit_id) {
+            bail!("a fix request's unit_id must be a unit id");
+        }
+        if let Some(reason) = check_refusal(check) {
+            bail!("{reason}");
+        }
+    }
+    Ok(request)
+}
+
+/// Stage-session commands: a fix request, a unit claim amend, and messages and cancels to native workers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkerControlPayload {
+    /// The stage session's request for a fix unit (`loom subagents start`).
     Start {
         unit_id: String,
         brief_path: PathBuf,
         brief_sha256: String,
-        model: String,
-        effort: String,
-        /// Selectors (`codex:<unit>` or `agy:<unit>`) of the units that must succeed
-        /// before this one starts (`--after`); omitted when empty, so an unchained
-        /// start is unchanged.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mechanical: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        after: Vec<String>,
-        provider: Provider,
+        check: Vec<String>,
     },
     Message {
         unit_id: String,

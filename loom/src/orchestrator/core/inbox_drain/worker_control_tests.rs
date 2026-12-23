@@ -22,13 +22,11 @@ fn owned_stage() -> (Fixture, Session) {
 
 fn start_payload() -> WorkerControlPayload {
     WorkerControlPayload::Start {
-        provider: Provider::Codex,
         unit_id: "unit-a".into(),
         brief_path: "/x/brief.md".into(),
         brief_sha256: "0".repeat(64),
-        model: "gpt-6.1-terra".into(),
-        effort: "xhigh".into(),
-        after: Vec::new(),
+        mechanical: true,
+        check: vec!["cargo test parser".into()],
     }
 }
 
@@ -127,74 +125,12 @@ fn prepared_start(fx: &Fixture) -> WorkerControlPayload {
     let brief_path = worktree.join("brief.md");
     std::fs::write(&brief_path, b"Implement the parser.\n").unwrap();
     WorkerControlPayload::Start {
-        provider: Provider::Codex,
         unit_id: "unit-a".into(),
         brief_path,
         brief_sha256: crate::utils::sha256_hex(b"Implement the parser.\n"),
-        model: "gpt-6.1-terra".into(),
-        effort: "xhigh".into(),
-        after: Vec::new(),
+        mechanical: false,
+        check: Vec::new(),
     }
-}
-
-#[test]
-fn start_admits_then_repeats() {
-    let (fx, record) = owned_stage();
-    let payload = prepared_start(&fx);
-    let Settle::Applied(Some(note)) = apply(&fx, &record, payload.clone()) else {
-        panic!("a valid native start must be admitted");
-    };
-    let invocation_id = note
-        .strip_prefix("native worker unit-a admitted as ")
-        .unwrap();
-    assert!(invocation_id.starts_with("inv-"));
-    let dir = store::invocation_dir(&fx.work_dir, STAGE, invocation_id);
-    assert_eq!(
-        store::read_manifest(&dir).unwrap().owner_session_id,
-        record.id
-    );
-    assert_eq!(
-        apply(&fx, &record, payload),
-        Settle::Applied(Some(format!(
-            "native worker unit-a already admitted as {invocation_id}"
-        )))
-    );
-}
-
-#[test]
-fn queued_start_ledger_note() {
-    let (fx, record) = owned_stage();
-    let first = prepared_start(&fx);
-    let WorkerControlPayload::Start {
-        brief_path,
-        brief_sha256,
-        model,
-        effort,
-        ..
-    } = first.clone()
-    else {
-        unreachable!("prepared_start builds a Start");
-    };
-    assert!(matches!(
-        apply(&fx, &record, first),
-        Settle::Applied(Some(_))
-    ));
-    let chained = WorkerControlPayload::Start {
-        provider: Provider::Codex,
-        unit_id: "unit-b".into(),
-        brief_path,
-        brief_sha256,
-        model,
-        effort,
-        after: vec!["codex:unit-a".into()],
-    };
-    let Settle::Applied(Some(note)) = apply(&fx, &record, chained) else {
-        panic!("a chained start must be admitted");
-    };
-    let rest = note
-        .strip_prefix("native worker unit-b queued as inv-")
-        .unwrap();
-    assert!(rest.ends_with(" after codex:unit-a"), "{note}");
 }
 
 #[test]
@@ -239,6 +175,10 @@ fn a_start_for_a_stage_that_left_execution_is_refused() {
     let reason = refused(apply(&fx, &record, payload));
     assert!(reason.contains("Blocked"), "{reason}");
     assert!(reason.contains("not Executing"), "{reason}");
+    assert!(
+        reason.contains("a fix unit is requested only while its stage runs"),
+        "{reason}"
+    );
     assert!(!store::stage_dir(&fx.work_dir, STAGE).exists());
 }
 
@@ -254,17 +194,26 @@ fn a_cancel_still_applies_after_execution_ended() {
     );
 }
 
+fn start_wire() -> serde_json::Value {
+    serde_json::json!({
+        "op": "start", "unit_id": "unit-a", "brief_path": "/x/brief.md",
+        "brief_sha256": "0".repeat(64), "mechanical": true, "check": ["cargo test parser"],
+    })
+}
+
 #[test]
 fn decodes_worker_start() {
-    let wire = serde_json::json!({
-        "op": "start", "unit_id": "unit-a", "brief_path": "/x/brief.md",
-        "brief_sha256": "0".repeat(64), "model": "gpt-6.1-terra", "effort": "xhigh",
-        "provider": "codex",
-    });
     assert_eq!(
-        decode_payload(RequestKind::WorkerControl, &wire).unwrap(),
+        decode_payload(RequestKind::WorkerControl, &start_wire()).unwrap(),
         RequestPayload::WorkerControl(start_payload())
     );
+}
+
+#[test]
+fn a_start_naming_a_provider_does_not_decode() {
+    let mut wire = start_wire();
+    wire["provider"] = serde_json::json!("codex");
+    assert!(decode_payload(RequestKind::WorkerControl, &wire).is_err());
 }
 
 #[test]

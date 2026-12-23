@@ -4,7 +4,6 @@
 use chrono::{DateTime, Utc};
 use ratatui::style::{Color, Style};
 
-use crate::commands::status::ui::theme::StatusColors;
 use crate::native_worker::model::{Outcome, Phase, Provider};
 use crate::status::data::{CodexJob, StageSummary};
 use crate::tokens::{AgentFlow, AgentKind, StageFlow, AGY_PREFIX, CODEX_PREFIX};
@@ -89,9 +88,8 @@ pub(super) fn deadline_text(secs: u64) -> String {
     }
 }
 
-/// The outcome (`queued` while the unit waits behind its predecessors, then `running` until
-/// it is terminal, `overdue` once it runs past its deadline), how long the job ran (from its
-/// start to its end, or to `now` while it runs; time spent queued for a queued one) and its
+/// The outcome (`running` until it is terminal, `overdue` once it runs past its deadline),
+/// how long the job ran (from its start to its end, or to `now` while it runs) and its
 /// deadline: `running 4m28s / 25m`.
 pub(super) fn state_text(job: &CodexJob, now: DateTime<Utc>) -> (String, Style) {
     let end = job.ended_at.unwrap_or(now);
@@ -100,8 +98,6 @@ pub(super) fn state_text(job: &CodexJob, now: DateTime<Utc>) -> (String, Style) 
     let (word, color) = match job.outcome {
         // A terminal job never reads as running, even when its outcome went unrecorded.
         None if job.phase == Phase::Terminal => ("unknown", Color::Yellow),
-        // The deadline has not started for a queued job, so it is never overdue.
-        None if job.phase == Phase::Queued => ("queued", StatusColors::DIMMED),
         None if overdue => ("overdue", Color::Yellow),
         None => ("running", Color::Blue),
         Some(Outcome::Succeeded) => ("succeeded", Color::Green),

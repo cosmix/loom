@@ -1,7 +1,7 @@
 //! Contracts of the provider a native worker record carries: Codex records keep
-//! their bytes, admission licenses and validates the agy lane, a unit id keeps
-//! one provider, message and cancel check the selector's provider, and the
-//! Codex thread feed skips agy units.
+//! their bytes, admission licenses and validates the agy lane,
+//! a unit id runs on one provider at a time, message and cancel check the
+//! selector's provider, and the Codex thread feed skips agy units.
 //!
 //! Admission layout: `<tmp>/repo` is the repository root, `<tmp>/repo/.loom/work`
 //! the `work_dir`, and `<tmp>/repo/.worktrees/<stage>` the stage worktree.
@@ -12,18 +12,15 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 
 use super::admission::{
-    accept_cancel, accept_message, admit_start, AdmissionOutcome, CancelRequestIn, MessageRequest,
-    StartRequest,
+    accept_cancel, accept_message, admit_unit, AdmissionOutcome, CancelRequestIn, MessageRequest,
+    UnitStart,
 };
 use super::index::{jobs_in, load_stage, stage_threads, NativeJob};
-use super::model::{
-    Delivery, NativeEvent, NativeManifest, Predecessor, Provider, NATIVE_DEADLINE_SECS,
-};
-use super::store::{
-    create_invocation, create_queued_invocation, invocation_dir, stage_dir, EventLog,
-};
+use super::model::{Delivery, NativeEvent, NativeManifest, Provider, NATIVE_DEADLINE_SECS};
+use super::store::{create_invocation, invocation_dir, stage_dir, EventLog};
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::relay::WorkerControlPayload;
+use crate::user_config::{redirect_user_config, UserConfigRedirect};
 use crate::utils::sha256_hex;
 
 const STAGE: &str = "provider-contract";
@@ -33,6 +30,7 @@ const ZERO_INVOCATION: &str = "inv-00000000000000000000000000000000";
 
 struct Fixture {
     _tmp: tempfile::TempDir,
+    _config: UserConfigRedirect,
     work: PathBuf,
     worktree: PathBuf,
     stage: Stage,
@@ -56,6 +54,7 @@ fn fixture(implementers: Vec<Implementer>) -> Fixture {
         ..Stage::default()
     };
     Fixture {
+        _config: redirect_user_config(tmp.path().join("config.toml")),
         _tmp: tmp,
         work,
         worktree,
@@ -64,32 +63,30 @@ fn fixture(implementers: Vec<Implementer>) -> Fixture {
 }
 
 impl Fixture {
-    /// Writes `contents` at `<worktree>/<name>` and returns a start naming it.
+    /// A start of `unit` with `contents`, shown under `<worktree>/<name>`.
     fn start(
         &self,
         provider: Provider,
         unit: &str,
         (model, effort): (&str, &str),
         (name, contents): (&str, &[u8]),
-    ) -> StartRequest {
-        let path = self.worktree.join(name);
-        fs::write(&path, contents).expect("brief");
-        StartRequest {
+    ) -> UnitStart {
+        UnitStart {
             unit_id: unit.to_string(),
-            brief_path: path,
-            brief_sha256: sha256_hex(contents),
+            provider,
             model: model.to_string(),
             effort: effort.to_string(),
-            after: Vec::new(),
-            provider,
+            brief: contents.to_vec(),
+            shown_brief_path: self.worktree.join(name),
+            owner_session_id: OWNER.to_string(),
         }
     }
 
-    fn agy(&self, unit: &str, model: &str, effort: &str) -> StartRequest {
+    fn agy(&self, unit: &str, model: &str, effort: &str) -> UnitStart {
         self.start(Provider::Agy, unit, (model, effort), ("brief.md", BRIEF))
     }
 
-    fn codex(&self, unit: &str) -> StartRequest {
+    fn codex(&self, unit: &str) -> UnitStart {
         self.start(
             Provider::Codex,
             unit,
@@ -98,8 +95,8 @@ impl Fixture {
         )
     }
 
-    fn admit(&self, request: &StartRequest) -> Result<AdmissionOutcome, String> {
-        admit_start(&self.work, &self.stage, OWNER, request)
+    fn admit(&self, start: &UnitStart) -> Result<AdmissionOutcome, String> {
+        admit_unit(&self.work, &self.stage, start)
     }
 
     /// Names of the stage's invocation directories; none before the first.
@@ -227,18 +224,7 @@ fn unit_id_keeps_its_provider() {
         ("other.md", b"Write the docs.\n"),
     );
     let text = refused(fixture.admit(&other));
-    assert!(text.contains("already belongs to provider codex"), "{text}");
-    assert_eq!(
-        fixture.invocations().len(),
-        1,
-        "{:?}",
-        fixture.invocations()
-    );
-
-    let mut chained = fixture.agy("u2", "gemini-helium", "high");
-    chained.after = vec!["agy:u1".to_string()];
-    let text = refused(fixture.admit(&chained));
-    assert!(text.contains("codex:u1"), "{text}");
+    assert!(text.contains("still runs on provider codex"), "{text}");
     assert_eq!(
         fixture.invocations().len(),
         1,
@@ -384,20 +370,6 @@ fn assert_payloads_need_the_provider() {
 fn codex_record_bytes_have_no_provider_key() {
     let codex = serde_json::to_string(&manifest("uc", 1, Provider::Codex)).expect("manifest");
     assert!(!codex.contains("\"provider\":"), "{codex}");
-    let predecessor = |provider| Predecessor {
-        unit_id: "a".into(),
-        invocation_id: ZERO_INVOCATION.into(),
-        provider,
-    };
-    let queued = NativeEvent::Queued {
-        after: vec![predecessor(Provider::Codex)],
-    };
-    let line = serde_json::to_string(&queued).expect("queued");
-    let expected = format!(
-        r#"{{"kind":"queued","after":[{{"unit_id":"a","invocation_id":"{ZERO_INVOCATION}"}}]}}"#
-    );
-    assert_eq!(line, expected);
-
     let tmp = tempfile::TempDir::new().expect("temp dir");
     let work = tmp.path().join("work");
     fs::create_dir_all(&work).expect("work dir");
@@ -406,21 +378,19 @@ fn codex_record_bytes_have_no_provider_key() {
         (manifest("ua", 2, Provider::Agy), Provider::Agy),
     ];
     for (manifest, provider) in records {
-        let after = [predecessor(provider)];
-        let dir = create_queued_invocation(&work, &manifest, BRIEF, &after).expect("record");
-        for file in ["manifest.json", "events.jsonl"] {
-            let text = fs::read_to_string(dir.join(file)).expect("record file");
-            let compact = text.replace([' ', '\n'], "");
-            match provider {
-                Provider::Codex => assert!(!text.contains("\"provider\":"), "{file}: {text}"),
-                Provider::Agy => assert!(compact.contains(r#""provider":"agy""#), "{file}: {text}"),
+        let dir = create_invocation(&work, &manifest, BRIEF).expect("record");
+        let read = |file: &str| fs::read_to_string(dir.join(file)).expect("record file");
+        let written = read("manifest.json");
+        match provider {
+            Provider::Codex => {
+                for text in [written, read("events.jsonl")] {
+                    assert!(!text.contains("\"provider\":"), "{text}");
+                }
+            }
+            Provider::Agy => {
+                let compact = written.replace([' ', '\n'], "");
+                assert!(compact.contains(r#""provider":"agy""#), "{written}");
             }
         }
-    }
-    let plain =
-        create_invocation(&work, &manifest("uc2", 3, Provider::Codex), BRIEF).expect("record");
-    for file in ["manifest.json", "events.jsonl"] {
-        let text = fs::read_to_string(plain.join(file)).expect("record file");
-        assert!(!text.contains("\"provider\":"), "{file}: {text}");
     }
 }

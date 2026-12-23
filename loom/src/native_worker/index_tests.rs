@@ -455,56 +455,6 @@ fn stage_units_requires_initial_admitted_event() {
     ));
 }
 
-fn queued() -> NativeEvent {
-    NativeEvent::Queued {
-        after: vec![super::super::model::Predecessor {
-            provider: Provider::Codex,
-            unit_id: "unit-a".into(),
-            invocation_id: format!("inv-{:032x}", 9),
-        }],
-    }
-}
-
-#[test]
-fn fold_queued_then_dequeued() {
-    let created = manifest("unit", 1, 0).created_at;
-    let waiting = folded(&[NativeEvent::Admitted, queued()]);
-    assert_eq!(waiting.phase, Phase::Queued);
-    let NativeEvent::Queued { after } = queued() else {
-        unreachable!()
-    };
-    assert_eq!(waiting.after, after);
-    assert_eq!(waiting.startable_since, created);
-    let started = folded(&[NativeEvent::Admitted, queued(), NativeEvent::Dequeued]);
-    assert_eq!(started.phase, Phase::Admitted);
-    assert_eq!(started.after, after);
-    assert_eq!(started.startable_since, Utc.timestamp_opt(3, 0).unwrap());
-}
-
-#[test]
-fn queued_then_terminal_is_terminal() {
-    let cancelled = NativeEvent::Terminal {
-        outcome: Outcome::Cancelled,
-        reason: "cancelled while queued: no".into(),
-    };
-    let state = folded(&[
-        NativeEvent::Admitted,
-        queued(),
-        cancelled,
-        released("daemon"),
-    ]);
-    assert_eq!(state.phase, Phase::Terminal);
-    assert_eq!(state.outcome, Some(Outcome::Cancelled));
-    assert_eq!(state.ownership, Ownership::Released);
-}
-
-#[test]
-fn a_late_queued_record_never_lowers_the_phase() {
-    let state = folded(&[NativeEvent::Admitted, running(), queued()]);
-    assert_eq!(state.phase, Phase::Running);
-    assert!(state.after.is_empty());
-}
-
 #[test]
 fn stage_threads_drops_an_agy_unit_but_jobs_keep_it() {
     let work = TempDir::new().unwrap();

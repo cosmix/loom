@@ -123,93 +123,45 @@ fn write_brief(dir: &Path) -> (PathBuf, String) {
     (brief, sha256_hex(b"build it\n"))
 }
 
-fn start(f: &Fixture, brief: &Path, provider: &str, model: &str, effort: &str) -> Output {
-    f.session_loom()
-        .args([
-            "subagents",
-            "start",
-            "--provider",
-            provider,
-            "--unit-id",
-            "u1",
-        ])
-        .arg("--brief")
-        .arg(brief)
-        .args(["--model", model, "--effort", effort])
-        .args(["--after", "codex:a", "--after", "agy:b"])
-        .output()
-        .expect("spawn loom subagents start")
-}
-
 #[test]
 #[serial]
-fn start_with_provider_agy_emits_the_agy_pair() {
+fn start_emits_a_fix_request() {
     let f = fixture();
     let (brief, sha) = write_brief(&f.worktree);
-    let output = start(&f, &brief, "agy", "gemini-4-carbon", "low");
-    let WorkerControlPayload::Start {
-        unit_id,
-        brief_path,
-        brief_sha256,
-        model,
-        effort,
-        after,
-        provider,
-    } = f.payload(&output)
-    else {
-        panic!("expected a start payload");
-    };
-    assert_eq!(unit_id, "u1");
-    assert_eq!(brief_path, brief);
-    assert_eq!(brief_sha256, sha);
-    assert_eq!(
-        (model.as_str(), effort.as_str()),
-        ("gemini-4-carbon", "low")
-    );
-    assert_eq!(after, ["codex:a", "agy:b"]);
-    assert_eq!(provider, Provider::Agy);
-}
-
-#[test]
-#[serial]
-fn start_codex_ticket_is_unchanged() {
-    let f = fixture();
-    let (brief, _) = write_brief(&f.worktree);
-    let mut command = f.session_loom();
-    command
-        .args([
-            "subagents",
-            "start",
-            "--provider",
-            "codex",
-            "--unit-id",
-            "u1",
-        ])
-        .arg("--brief")
+    let output = f
+        .session_loom()
+        .args(["subagents", "start", "--unit-id", "u1", "--brief"])
         .arg(&brief)
-        .args(["--model", "gpt-6.1-terra", "--effort", "high"]);
-    let output = command.output().expect("spawn loom subagents start");
-    let raw = f.payload_json(&output);
-    assert!(raw.get("after").is_none(), "{raw}");
-    let WorkerControlPayload::Start {
-        provider, model, ..
-    } = serde_json::from_value(raw).expect("payload")
-    else {
-        panic!("expected a start payload");
-    };
-    assert_eq!(provider, Provider::Codex);
-    assert_eq!(model, "gpt-6.1-terra");
+        .args(["--mechanical", "--check", "make test", "--check", "lint"])
+        .output()
+        .expect("spawn loom subagents start");
+    assert_eq!(
+        f.payload(&output),
+        WorkerControlPayload::Start {
+            unit_id: "u1".into(),
+            brief_path: brief,
+            brief_sha256: sha,
+            mechanical: true,
+            check: vec!["make test".into(), "lint".into()],
+        }
+    );
 }
 
 #[test]
 #[serial]
-fn start_refuses_a_codex_model_under_agy() {
+fn start_refuses_the_removed_flags() {
     let f = fixture();
     let (brief, _) = write_brief(&f.worktree);
-    let output = start(&f, &brief, "agy", "gpt-6.1-terra", "high");
-    assert_eq!(output.status.code(), Some(3));
+    let output = f
+        .session_loom()
+        .args(["subagents", "start", "--unit-id", "u1", "--brief"])
+        .arg(brief)
+        .args(["--provider", "codex"])
+        .output()
+        .expect("spawn loom subagents start");
+    assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("unknown agy model"), "{stderr}");
+    assert!(stderr.contains("--provider"), "{stderr}");
     assert!(f.tickets().is_empty());
 }
 

@@ -1,4 +1,4 @@
-//! Check 3 of `admit_start`: the brief file (common.md section 13).
+//! The brief file check of `read_worktree_brief` (common.md section 13).
 //!
 //! Containment is decided on the opened file, never on the path string: the
 //! path is only split into the canonical worktree and a relative remainder,

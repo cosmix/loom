@@ -25,8 +25,6 @@ use super::store::{self, EventLog};
 use crate::fs::work_dir::WorkDir;
 use crate::host_verify::runner::{installed_binary, is_session_variable};
 
-#[path = "runner_chain.rs"]
-mod chain;
 #[path = "runner_recover.rs"]
 mod recover;
 #[cfg(test)]
@@ -78,19 +76,15 @@ impl NativeRunner {
         self
     }
 
-    /// One pass: reap exited children, settle lost supervisors, start the
-    /// admitted invocations, then cancel or dequeue the queued ones and start
-    /// those dequeued. Never fails; every error is logged and the affected
-    /// invocation is looked at again next tick.
+    /// One pass: reap exited children, settle lost supervisors and start the
+    /// admitted invocations. Never fails; every error is logged and the
+    /// affected invocation is looked at again next tick.
     pub fn tick(&mut self) {
         self.reap();
         for step in self.pass(true) {
             if let Step::Spawn { invocation_id, dir } = step {
                 self.start(invocation_id, dir);
             }
-        }
-        for dequeued in chain::advance_queues(&self.work_dir) {
-            self.start(dequeued.invocation_id, dequeued.dir);
         }
     }
 
@@ -130,9 +124,6 @@ impl NativeRunner {
             if let Err(error) = store::write_cancel(&dir, &request) {
                 tracing::warn!(dir = %dir.display(), %error, "native worker cancel failed");
             }
-        }
-        for invocation_id in chain::cancel_queued(&self.work_dir, chain::DAEMON_STOP_REASON) {
-            tracing::info!(%invocation_id, "queued native worker cancelled at daemon stop");
         }
         let deadline = Instant::now() + STOP_WAIT;
         loop {

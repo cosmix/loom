@@ -9,10 +9,9 @@ use crate::hooks::guard::entry;
 
 const TRUSTED: &str = "/opt/loom/bin/loom";
 const WORKTREE: &str = "/repo/.worktrees/s";
-const START: &str = "loom subagents start --provider codex --unit-id parser-1 --brief /w/doc/brief.md --model gpt-6.1-terra --effort xhigh";
+const START: &str = "loom subagents start --unit-id parser-1 --brief /w/doc/brief.md";
 const MESSAGE: &str = "loom subagents message --worker codex:parser-1 --invocation inv-0123456789abcdef0123456789abcdef --delivery steer --message-id m-1";
 const CANCEL: &str = "loom subagents cancel --worker codex:parser-1 --invocation inv-0123456789abcdef0123456789abcdef";
-const AGY_START: &str = "loom subagents start --provider agy --unit-id parser-1 --brief /w/doc/brief.md --model gemini-helium --effort high";
 const AGY_MESSAGE: &str = "loom subagents message --worker agy:parser-1 --invocation inv-0123456789abcdef0123456789abcdef --delivery steer --message-id m-1";
 const AGY_CANCEL: &str =
     "loom subagents cancel --worker agy:parser-1 --invocation inv-0123456789abcdef0123456789abcdef";
@@ -63,9 +62,7 @@ fn pins_the_exact_spelling_and_preserves_flags() {
         format!("{MESSAGE} --file /w/doc/note.md"),
         format!("{CANCEL} --reason 'wrong brief'"),
         format!("{CANCEL} --reason '$(id)'"),
-        "loom subagents start --effort high --brief '/w/doc/my brief.md' --model gpt-6.2-sol --unit-id u2 --provider codex".into(),
-        AGY_START.into(),
-        AGY_START.replacen("loom", TRUSTED, 1),
+        "loom subagents start --check 'cargo test x' --brief '/w/doc/my brief.md' --unit-id u2 --mechanical".into(),
         format!("{AGY_MESSAGE} --text 'keep going; use $HOME | x'"),
         format!("{AGY_CANCEL} --reason 'wrong brief'"),
     ] {
@@ -214,19 +211,43 @@ fn start_flag_cases() -> Vec<(String, &'static str)> {
     vec![
         (START.replace("--unit-id", "--unit"), "unknown flag --unit"),
         (
-            format!("{START} --effort high"),
-            "flag --effort given twice",
+            format!("{START} --brief /w/x.md"),
+            "flag --brief given twice",
         ),
         (format!("{START} --force yes"), "unknown flag --force"),
         (
-            START.replace("codex", "claude"),
-            "--provider must be codex or agy",
+            format!("{START} --provider codex"),
+            "unknown flag --provider",
+        ),
+        (format!("{START} --model m"), "unknown flag --model"),
+        (format!("{START} --effort high"), "unknown flag --effort"),
+        (format!("{START} --after codex:a"), "unknown flag --after"),
+        (
+            format!("{START} --mechanical yes"),
+            "only --flag value pairs",
         ),
         (
-            START.replace("codex", "gemini"),
-            "--provider must be codex or agy",
+            format!("{START} --mechanical=yes"),
+            "only --flag value pairs",
         ),
+        (
+            format!("{START} --mechanical --mechanical"),
+            "flag --mechanical given twice",
+        ),
+    ]
+}
+
+fn start_value_cases() -> Vec<(String, &'static str)> {
+    vec![
         (START.replace("parser-1", "-bad"), "only --flag value pairs"),
+        (
+            START.replace("parser-1", "Parser-1"),
+            "--unit-id must be a unit id (lower-case letters, digits and -, at most 64)",
+        ),
+        (
+            START.replace("parser-1", "'parser-1'"),
+            "--unit-id must be a unit id",
+        ),
         (
             START.replace("parser-1", "parser.1"),
             "--unit-id must be a unit id",
@@ -240,16 +261,11 @@ fn start_flag_cases() -> Vec<(String, &'static str)> {
             "without a .. component",
         ),
         (
-            START.replace("gpt-6.1-terra", "'gpt-6.1-terra'"),
-            "--model must be a model name",
+            START.replace(" --brief /w/doc/brief.md", ""),
+            "missing --brief",
         ),
         (
-            START.replace("xhigh", "max"),
-            "--effort must be low, medium, high or xhigh",
-        ),
-        (START.replace(" --effort xhigh", ""), "missing --effort"),
-        (
-            "loom subagents start\t--provider codex".into(),
+            "loom subagents start\t--unit-id parser-1".into(),
             "one exact spelling",
         ),
     ]
@@ -300,6 +316,7 @@ fn message_and_cancel_flag_cases() -> Vec<(String, &'static str)> {
 fn validates_each_verbs_flag_set_and_values() {
     for (command, reason) in start_flag_cases()
         .into_iter()
+        .chain(start_value_cases())
         .chain(message_and_cancel_flag_cases())
     {
         blocked(&command, reason);
@@ -498,11 +515,15 @@ fn entry_pins_main_agent_and_limits_updated_input() {
 }
 
 #[test]
-fn guard_allows_repeated_after() {
-    let eight: String = (0..8).map(|n| format!(" --after codex:u{n}")).collect();
+fn guard_allows_mechanical_and_repeated_checks() {
+    let eight: String = (0..8)
+        .map(|n| format!(" --check 'cargo test case_{n}'"))
+        .collect();
     for tail in [
-        " --after codex:a --after codex:b",
-        " --after codex:a --after agy:b",
+        " --mechanical",
+        " --mechanical 2>&1",
+        " --check make",
+        " --check \"npm test\" --mechanical --check make",
         eight.as_str(),
     ] {
         let command = format!("{START}{tail}");
@@ -515,30 +536,30 @@ fn guard_allows_repeated_after() {
 }
 
 #[test]
-fn guard_refuses_bad_after() {
-    let nine: String = (0..9).map(|n| format!(" --after codex:u{n}")).collect();
-    let shape = "--after must be codex:<unit-id> or agy:<unit-id>";
+fn guard_refuses_bad_checks() {
+    let nine = " --check make".repeat(9);
+    let long = format!(" --check '{}'", "a".repeat(1025));
+    let shape = "--check must be one line of 1 to 1024 bytes";
     for (tail, reason) in [
-        (" --after 'codex:a'", shape),
-        (" --after claude:x", shape),
-        (" --after codex:", shape),
-        (" --after gemini:x", shape),
-        (
-            " --after codex:a --after codex:a",
-            "flag --after names codex:a twice",
-        ),
-        (nine.as_str(), "at most 8 --after flags may be given"),
-        (
-            " --after codex:a --model gpt-6.1-terra",
-            "flag --model given twice",
-        ),
+        (" --check ''", shape),
+        (" --check '  '", shape),
+        (long.as_str(), shape),
+        (nine.as_str(), "at most 8 --check commands may be given"),
+        (" --check \"$(id)\"", "one exact spelling"),
+        (" --check", "only --flag value pairs"),
     ] {
         blocked(&format!("{START}{tail}"), reason);
     }
     for command in [
-        format!("{MESSAGE} --text hi --after codex:a"),
-        format!("{CANCEL} --reason x --after codex:a"),
+        format!("{MESSAGE} --text hi --check make"),
+        format!("{CANCEL} --reason x --check make"),
     ] {
-        blocked(&command, "unknown flag --after");
+        blocked(&command, "unknown flag --check");
+    }
+    for command in [
+        format!("{MESSAGE} --text hi --mechanical"),
+        format!("{CANCEL} --reason x --mechanical"),
+    ] {
+        blocked(&command, "only --flag value pairs");
     }
 }

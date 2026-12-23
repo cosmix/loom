@@ -49,23 +49,9 @@ pub(super) fn claim(dir: &Path) -> Result<()> {
         .context("supervisor.json already exists or cannot be created")
 }
 
-/// Whether a journal is one no supervisor has started on: `[Admitted]`, or for
-/// a chained unit `[Admitted, Queued, Dequeued]`. A repeated `Dequeued` (two
-/// runner passes) passes too: the exclusive claim, taken before this check,
-/// already allows only one supervisor.
+/// Whether a journal is one no supervisor has started on: [Admitted].
 fn awaits_supervisor(events: &[EventRecord]) -> bool {
-    match events {
-        [admitted] => admitted.event == NativeEvent::Admitted,
-        [admitted, queued, dequeued @ ..] => {
-            admitted.event == NativeEvent::Admitted
-                && matches!(queued.event, NativeEvent::Queued { .. })
-                && !dequeued.is_empty()
-                && dequeued
-                    .iter()
-                    .all(|record| record.event == NativeEvent::Dequeued)
-        }
-        [] => false,
-    }
+    matches!(events, [admitted] if admitted.event == NativeEvent::Admitted)
 }
 
 /// The manifest of a record that [`awaits_supervisor`] with no boundary;
