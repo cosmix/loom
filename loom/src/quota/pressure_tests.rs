@@ -2,6 +2,7 @@ use super::*;
 use crate::quota::{ProviderQuota, QuotaWindow, WindowKind, STALE_AFTER_SECS};
 
 const NOW: i64 = 1_800_000_000;
+const THRESHOLD_PERCENT: f64 = 75.0;
 
 fn reading(observed_at: i64, windows: Vec<(f64, Option<i64>)>) -> ProviderQuota {
     ProviderQuota {
@@ -55,23 +56,20 @@ fn pressure_depends_on_percent_and_reset_boundaries() {
     ] {
         let p = reading(NOW, vec![(percent, Some(NOW + seconds))]);
         assert_eq!(
-            under_pressure(Some(&p), NOW, QUOTA_PRESSURE_PERCENT),
+            under_pressure(Some(&p), NOW, THRESHOLD_PERCENT),
             expected,
             "{percent}%, {seconds}s"
         );
     }
     let p = reading(NOW, vec![(80.0, None)]);
-    assert!(under_pressure(Some(&p), NOW, QUOTA_PRESSURE_PERCENT));
+    assert!(under_pressure(Some(&p), NOW, THRESHOLD_PERCENT));
 }
 
 #[test]
 fn pressure_needs_one_pressed_window() {
     for (second, expected) in [(80.0, true), (70.0, false)] {
         let p = reading(NOW, vec![(40.0, None), (second, None)]);
-        assert_eq!(
-            under_pressure(Some(&p), NOW, QUOTA_PRESSURE_PERCENT),
-            expected
-        );
+        assert_eq!(under_pressure(Some(&p), NOW, THRESHOLD_PERCENT), expected);
     }
 }
 
@@ -86,10 +84,10 @@ fn the_threshold_is_the_argument() {
 #[test]
 fn a_stale_or_failed_reading_is_never_under_pressure() {
     let mut p = reading(NOW - 900, vec![(95.0, None)]);
-    assert!(!under_pressure(Some(&p), NOW, QUOTA_PRESSURE_PERCENT));
+    assert!(!under_pressure(Some(&p), NOW, THRESHOLD_PERCENT));
     p.observed_at = NOW;
     p.error = Some("failed".into());
-    assert!(!under_pressure(Some(&p), NOW, QUOTA_PRESSURE_PERCENT));
+    assert!(!under_pressure(Some(&p), NOW, THRESHOLD_PERCENT));
 }
 
 #[test]

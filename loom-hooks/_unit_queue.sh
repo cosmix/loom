@@ -8,9 +8,8 @@ _LOOM_UNIT_QUEUE_LOADED=1
 source "$(dirname "${BASH_SOURCE[0]}")/_lifecycle.sh" || return 1
 
 # Agent types that read and never write: they are no units and pass, whoever
-# spawns them (loom-advisor sends Explore). One line per type. The contract
-# writer is a companion session, never a subagent of the stage session, so it
-# needs no line here.
+# spawns them. One line per type. The contract writer is a companion session,
+# never a subagent of the stage session, so it needs no line here.
 LOOM_UNIT_QUEUE_EXEMPT_TYPES=(
 	Explore
 	loom-logic-prober

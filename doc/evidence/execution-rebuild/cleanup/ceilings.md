@@ -20,6 +20,7 @@ Checks against T5 and the Ceilings procedure:
 - `skills/loom-orchestration/` grew by 1,586 B (within the 2,600 B allowance in `common.md` T5).
 - In `orchestration-skill.md`, the `Added B` column of `## Received` sums to 1,607 B. Its `End` table accounts for `SKILL.md` as 32,124 B start, -387 B deletion/reconciliation pass (31,737 B), +521 B daemon/manual heading split (32,258 B), and +1,595 B received template clauses (33,853 B), then +198 B net of review fixes (34,051 B).
 - `generate_stable_prefix()` shrank from 8,346 B to 8,222 B (-124 B), matching `signal-text.md`.
+- integration-verify later set `SKILL.md` to 34,818 B and the directory to 42,001 B; both skill constants follow.
 
 ## Constants
 

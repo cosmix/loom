@@ -56,11 +56,9 @@ fn model_id_refuses_unsupported_pairs() {
 }
 
 #[test]
-fn pressure_and_implementer_defaults() {
+fn pressure_and_sandbox_defaults() {
     assert_eq!(DEFAULT_PRESSURE_AGY_MODEL, AGY_MODEL_CARBON);
     assert_eq!(DEFAULT_PRESSURE_AGY_EFFORT, "high");
-    assert_eq!(AGY_IMPLEMENTER_EFFORT, "high");
-    assert_eq!(AGY_SUBSTANTIAL_EFFORT, "medium");
     assert_eq!(
         AGY_SANDBOX_DOMAINS,
         [

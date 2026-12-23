@@ -186,7 +186,7 @@ pub(super) fn extract_backtick_items(lines: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub(super) const GATE_WAITS_RULE: &str =
+pub(super) const GATE_FAILURE_RULE: &str =
     "A gate failure needing edits goes back through fix and review.\n\n";
 
 /// Append the commit-timing doctrine: commits are the ORCHESTRATOR's, made ONLY
@@ -215,7 +215,7 @@ pub(super) fn append_commit_timing_rules(
     content.push_str(&format!(
         "3. The gate passed on the complete tree: {gate}.\n\n"
     ));
-    content.push_str(GATE_WAITS_RULE);
+    content.push_str(GATE_FAILURE_RULE);
     content.push_str(&format!(
         "Then {} One logical commit per concern. Then run `loom stage complete <stage-id>`.\n\n",
         commit_command_rule(add_target)

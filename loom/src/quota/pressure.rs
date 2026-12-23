@@ -3,9 +3,6 @@
 
 use super::ProviderQuota;
 
-/// The default of `ceilings.shift_percent`: a fresh window at or above this
-/// used percent is a leading signal unless it resets soon.
-pub const QUOTA_PRESSURE_PERCENT: f64 = 75.0;
 /// A window that resets within this many seconds presses nothing.
 pub const PRESSURE_MIN_SECS_TO_RESET: i64 = 1800;
 

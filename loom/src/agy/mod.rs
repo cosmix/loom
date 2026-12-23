@@ -29,10 +29,6 @@ pub const AGY_MODEL_CARBON: &str = "gemini-4-carbon";
 pub const AGY_MODELS: &[&str] = &[AGY_MODEL_HELIUM, AGY_MODEL_NEON, AGY_MODEL_CARBON];
 /// Effort levels a model family accepts.
 pub const AGY_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
-/// Effort an implementation unit runs at.
-pub const AGY_IMPLEMENTER_EFFORT: &str = "high";
-/// Effort a substantial or retried implementation unit runs at.
-pub const AGY_SUBSTANTIAL_EFFORT: &str = "medium";
 /// Model the pressure review defaults to.
 pub const DEFAULT_PRESSURE_AGY_MODEL: &str = AGY_MODEL_CARBON;
 /// Effort the pressure review defaults to.

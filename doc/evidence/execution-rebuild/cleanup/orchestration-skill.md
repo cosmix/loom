@@ -125,7 +125,7 @@ come from source searches. Counts include the declaration where it is inside the
 | `No lane is first or default`, `gpt-6-luna for mechanical work only` | Runtime facts and allocation pins in BLOCK_B. |
 | `one rung up on its own provider` | Runtime fact and allocation pin. The manual Claude ladder stays for manually delegated work. |
 | `Send all findings of a round to ONE fix worker`, dispute steps, `Review order (plan v2)` | Stage tail still acts on them. BLOCK_E describes when to read the gate's result. |
-| `What loom stage complete checks, in order` | The eight checks describe completion. `rg -n -F -e criteria_kept -e kept-pass -e vouch skills/loom-orchestration` → 0, absent after Plan 1. |
+| `What loom stage complete checks, in order` | The eight checks describe completion; integration-verify corrected its lead-in. `rg -n -F -e criteria_kept -e kept-pass -e vouch skills/loom-orchestration` → 0, absent after Plan 1. |
 | `Staff a stage from the units section` | `rg -nF 'Staff a stage from the units section' skills/loom-orchestration/SKILL.md` → 0, rewritten by Plan 4. |
 | `--worker agy:<unit-id>` | `rg -nF -- '--worker agy:<unit-id>' skills/loom-orchestration` → 0 at the stage base, rewritten by Plan 4. The native signal still carries it. |
 
@@ -178,6 +178,8 @@ signal correction in the next section.
 | Receive template clauses | 33853 | 7187 | 41040 |
 | Trim the reference | 33853 | 7118 | 40971 |
 | Final, after review fixes | 34051 | 7118 | 41169 |
+| integration-verify straggler sweep | 34079 | 7183 | 41262 |
+| integration-verify review fixes | 34818 | 7183 | 42001 |
 
 The deletion pass removed 659 B net, counting the replacement probe and scope prose. The
 final reference lost 341 B. Received clauses total 1,607 B. The directory grew by 1,586 B,

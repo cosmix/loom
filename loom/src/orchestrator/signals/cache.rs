@@ -276,7 +276,7 @@ pub fn generate_knowledge_stable_prefix() -> String {
     append_knowledge_commit_bullet(&mut content);
     content.push_str(CONTEXT_CEILING_HANDOFF);
     content.push_str("- **Run `loom stage complete <stage-id>`** when done (from the repo root); on `requested`/`pending`/`stopped` (exit 4) run it again. Run it alone; at most `2>&1 | tail -N` may follow it.\n");
-    content.push_str("- **If `Host job:` reads `failed`, `rejected` or `refused`**: fix, commit, run it again\n\n");
+    content.push_str("- **If `Host job:` reads `failed`, `rejected` or `refused`**: fix, commit, run it again; dispute a wrong or environment-only criterion as Rule 4 of the `loom-orchestration` skill says\n\n");
 
     // Knowledge-specific commands
     content.push_str("**Knowledge Commands:**\n\n");

@@ -114,7 +114,8 @@ A session resuming the stage reads the probe notes before its paired review. It 
   `git status --porcelain`, name any path you cannot attribute to the workers in the fix
   worker's brief and the follow-up reviewer's brief, and give both `## Probe Report` with
   `none: prober interrupted at a session handoff`.
-- With no record of the paired round, both briefs carry `## Probe Report`. For `logic-probe: done`,
+- With no record of the paired round, or with the round recorded and its fix worker not yet
+  briefed, both briefs carry `## Probe Report`. For `logic-probe: done`,
   use `none: report lost at a session handoff`. For `logic-probe: failed: <reason>`, use `none: <reason>`.
 
 ## Pasting the report

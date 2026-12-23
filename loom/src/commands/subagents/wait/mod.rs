@@ -232,9 +232,9 @@ impl EvidenceSource for ProgressReporter<'_> {
     }
 }
 
-/// Write one line per active native worker saying how long ago its provider last made progress.
-/// Writes on the first call, then at most once
-/// per [`PROGRESS_EVENT_INTERVAL_SECS`]; a call inside the interval reads and
+/// Write one line per active native worker saying how long ago its provider
+/// last made progress. Writes on the first call, then at most once per
+/// [`PROGRESS_EVENT_INTERVAL_SECS`]; a call inside the interval reads and
 /// writes nothing. Claude workers get no line.
 fn emit_active_native_progress(
     evidence: &LifecycleEvidence,

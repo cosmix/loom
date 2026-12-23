@@ -15,7 +15,7 @@ use super::cache::{
     generate_stable_prefix, KNOWLEDGE_CONSUMPTION_CONTRACT,
 };
 use super::generate::generate_signal_with_metrics;
-use super::helpers::GATE_WAITS_RULE;
+use super::helpers::GATE_FAILURE_RULE;
 use super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE};
 use super::tests::{create_test_session, create_test_stage, create_test_worktree};
 
@@ -45,7 +45,7 @@ fn every_stable_prefix_lists_review_and_gate_commit_conditions() {
     for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
-            prefix.contains(GATE_WAITS_RULE),
+            prefix.contains(GATE_FAILURE_RULE),
             "{name} must send gate failures through fix and review"
         );
         let review = prefix.find("\n2. ").expect("review condition");

@@ -7,7 +7,7 @@ use crate::commands::usage::transcript::{Request, Scope, Transcript};
 use super::fmt::percentile;
 
 /// Read-only subagent types, excluded from orientation measurement: they never
-/// edit or commit, and `loom-advisor` spawns only `Explore`.
+/// edit or commit.
 const READ_ONLY_TYPES: [&str; 4] = [
     "loom-code-reviewer",
     "loom-logic-prober",

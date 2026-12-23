@@ -15,7 +15,7 @@ const PARALLELIZATION: &str =
     include_str!("../../../../skills/loom-plan-writer/references/parallelization.md");
 
 const CLAUDE_MD_TEMPLATE_CAP: usize = 13_379;
-const ORCHESTRATION_SKILL_CAP: usize = 34_051;
+const ORCHESTRATION_SKILL_CAP: usize = 34_818;
 const LEAD_RULE: &str = "share a design decision";
 const NEGATIONS: [&str; 4] = ["not", "never", "no", "don't"];
 

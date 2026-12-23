@@ -18,7 +18,7 @@ Route each new insight to the right file:
 - `concerns.md` — tech debt, warnings, known issues
 - `stack.md` / `entry-points.md` — dependencies/tooling and key files to read first
 
-If `doc/loom/knowledge/INDEX.md` exists, the layout is hierarchical. Tier-1 files in `doc/loom/knowledge/` — `architecture.md`, `entry-points.md`, `patterns.md`, `conventions.md`, `mistakes.md`, `stack.md`, `concerns.md` — are summaries plus pointers. A topic past ~40 lines moves to a tier-2 file `<category>/<slug>.md`, leaving a 2-4 line summary and link in tier-1. Every CLI write regenerates `INDEX.md`. After a direct edit run `loom knowledge sync`. End a batch with `loom knowledge check`.
+If `doc/loom/knowledge/INDEX.md` exists, the layout is hierarchical. Tier-1 files in `doc/loom/knowledge/` — `architecture.md`, `entry-points.md`, `patterns.md`, `conventions.md`, `mistakes.md`, `stack.md`, `concerns.md` — are summaries plus pointers. A topic past ~40 lines moves to a tier-2 file `<category>/<slug>.md`, leaving a 2-4 line summary and link in tier-1.
 
 Outside a stage `loom memory` has no journal, so write knowledge yourself: a subagent reports its mistakes and the main agent writes them.
 

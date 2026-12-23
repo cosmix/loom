@@ -10,7 +10,28 @@ use serial_test::serial;
 use std::path::PathBuf;
 
 /// DESIGN D16 BLOCK-E, copied from the design so the renderer is pinned to it.
-const BLOCK_E: &str = "**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const BLOCK_E: &str = "**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Two kinds of file need none: an intact frozen file while the latest unscoped round is on the current merge base, and prose markdown outside skills/, agents/, commands/, loom-hooks/, .claude/, .codex/, tests/, fixtures/ and guidance/ whose name does not start with CLAUDE or AGENTS. Every other edit, comments and blank lines included, needs re-review. Commits do not change it.";
+
+/// The review order names everything the gate's `is_prose` protects, so it
+/// never tells a session that editing one of them needs no re-review.
+#[test]
+fn block_e_names_every_protected_markdown_location() {
+    for protected in [
+        "skills/",
+        "agents/",
+        "commands/",
+        "loom-hooks/",
+        ".claude/",
+        ".codex/",
+        "tests/",
+        "fixtures/",
+        "guidance/",
+        "CLAUDE",
+        "AGENTS",
+    ] {
+        assert!(BLOCK_E.contains(protected), "BLOCK-E omits {protected}");
+    }
+}
 
 fn v2_stage() -> Stage {
     Stage {

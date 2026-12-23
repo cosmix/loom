@@ -27,7 +27,7 @@ impl ProviderSelection {
 /// command owns its own surface - the same reasoning `SubagentsArgs` documents.
 #[derive(Debug, clap::Args)]
 pub struct UsageArgs {
-    /// Print the quota windows that stage signals carry, then exit
+    /// Print each provider's fresh quota windows, then exit
     #[arg(long)]
     pub quota: bool,
 
