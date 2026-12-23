@@ -6,10 +6,10 @@ use anyhow::{bail, Context, Result};
 
 use super::knowledge_scope::knowledge_scope_refusal;
 use crate::fs::knowledge::{catalog, index, INDEX_FILENAME};
-use crate::git::changes::{changed_names, changes_since, merge_base, untracked_names, DiffNames};
+use crate::git::changes::{changed_names, changes_since, untracked_names, DiffNames};
 use crate::models::stage::{Stage, StageType};
 use crate::verify::impact_tests::base::BaseCheckout;
-use crate::verify::review::fingerprint::checkout_git;
+use crate::verify::review::fingerprint::{checkout_git, work_base};
 
 /// The repo-relative knowledge directory of the checkout at `repo`, under its
 /// resolved docs root.
@@ -26,8 +26,8 @@ fn knowledge_dir(repo: &Path) -> Result<String> {
 /// another docs root.
 pub(super) fn check(worktree: &Path, repo_root: &Path, target: &str, stage: &Stage) -> Result<()> {
     let git = checkout_git(worktree)?;
-    let base = merge_base(&git, "HEAD", target)
-        .with_context(|| format!("finding merge base with {target}"))?;
+    let base =
+        work_base(&git, target).with_context(|| format!("finding merge base with {target}"))?;
     let knowledge = knowledge_dir(worktree)?;
     let barred = matches!(
         stage.stage_type,

@@ -73,8 +73,31 @@ pub fn check(stage: &Stage, work_dir: &Path, current: &ChangeFingerprint) -> Res
         message.push('\n');
         message.push_str(&hint);
     }
+    if open.is_empty() {
+        return Err(ReviewDue(message).into());
+    }
     bail!("{message}")
 }
+
+/// A gate failure with no open finding: a further review round alone can clear
+/// it, with no edit. A merge resolver is told so and keeps its merge
+/// (`inbox_drain::merge_resolved`).
+#[derive(Debug)]
+pub(crate) struct ReviewDue(String);
+
+impl ReviewDue {
+    pub(crate) fn is_cause_of(error: &anyhow::Error) -> bool {
+        error.chain().any(|cause| cause.is::<Self>())
+    }
+}
+
+impl std::fmt::Display for ReviewDue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ReviewDue {}
 
 fn coverage_problems(
     rounds: &[ReviewRound],

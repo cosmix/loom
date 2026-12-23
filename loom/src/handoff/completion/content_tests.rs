@@ -39,6 +39,27 @@ pub(super) fn ignore(checkout: &std::path::Path, rules: &str) {
     commit(checkout, "ignore generated output");
 }
 
+/// The tree is clean and committed, so nothing else refuses it.
+#[test]
+fn an_open_merge_is_refused_with_the_way_out() {
+    let (repo, stage, checkout) = fixture();
+    committed_content(&stage, repo.path()).unwrap();
+    let head = git(&checkout, &["rev-parse", "HEAD"]);
+    let git_dir = git(&checkout, &["rev-parse", "--absolute-git-dir"]);
+    std::fs::write(
+        std::path::Path::new(&git_dir).join("MERGE_HEAD"),
+        head + "\n",
+    )
+    .unwrap();
+
+    let error = committed_content(&stage, repo.path()).unwrap_err();
+
+    let message = format!("{error:#}");
+    assert!(message.contains("a merge is in progress"), "{message}");
+    git(&checkout, &["merge", "--quit"]);
+    committed_content(&stage, repo.path()).unwrap();
+}
+
 #[test]
 fn ignored_inputs_and_arbitrary_scaffold_children_are_refused() {
     for path in [

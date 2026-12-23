@@ -14,6 +14,7 @@ use crate::git::tool_artifacts::NAMES;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
+use crate::test_git::git;
 use crate::verify::contracts::test_support::{
     contract_worktree, contract_worktree_with, pinned, plant_foreign_git_dir, CONTRACT_FILE,
 };
@@ -290,6 +291,76 @@ fn the_check_time_integrity_gate_fails_on_an_unaccepted_event_only() {
 
     stage.plan_version = 1;
     assert!(check_integrity_gate(&work_dir, &stage).is_none());
+}
+
+/// The review half a resolver's check runs: files with no round fail it as
+/// work a review alone clears, and a round at the current content passes it.
+#[test]
+fn the_check_time_review_gate_fails_until_a_round_covers_the_change() {
+    let fx = fixture();
+    let mut stage = load_stage(STAGE, &fx.work_dir).unwrap();
+    let Some(Err(error)) = check_review_gate(&fx.work_dir, &stage) else {
+        panic!("an unreviewed change must fail the gate");
+    };
+    assert!(gate::ReviewDue::is_cause_of(&error), "{error:#}");
+
+    write_round(&fx.work_dir, STAGE, &round_at(&local(&fx))).unwrap();
+    assert!(matches!(
+        check_review_gate(&fx.work_dir, &stage),
+        Some(Ok(()))
+    ));
+
+    stage.plan_version = 1;
+    assert!(check_review_gate(&fx.work_dir, &stage).is_none());
+}
+
+/// The commit on `main` a stage can name in `MERGE_HEAD` to pass content off
+/// as the target's: `src/lib.rs` changed there and changed back after it, and
+/// the stage committed the changed version.
+fn forge_an_open_merge(fx: &Fixture) {
+    let project = fx.worktree.ancestors().nth(2).unwrap();
+    let commit = |dir: &Path, text: &str, message: &str| {
+        std::fs::write(dir.join("src/lib.rs"), text).unwrap();
+        git(dir, &["commit", "-q", "-am", message]);
+        git(dir, &["rev-parse", "HEAD"])
+    };
+    let changed = commit(project, "fn bad() {}\n", "change");
+    commit(project, "", "change back");
+    commit(&fx.worktree, "fn bad() {}\n", "stage work");
+    let git_dir = git(&fx.worktree, &["rev-parse", "--absolute-git-dir"]);
+    std::fs::write(Path::new(&git_dir).join("MERGE_HEAD"), changed + "\n").unwrap();
+}
+
+/// A stage session writes `MERGE_HEAD` itself: only while loom has the stage
+/// resolving a merge does it move the base its changes are measured from.
+#[test]
+fn a_merge_head_a_stage_session_wrote_hides_nothing_from_the_gates() {
+    let fx = fixture();
+    let mut hidden = local(&fx);
+    forge_an_open_merge(&fx);
+
+    let seen = local(&fx);
+    assert!(seen.files.contains_key("src/lib.rs"), "{seen:?}");
+    hidden.base = git(&fx.worktree, &["rev-parse", "MERGE_HEAD"]);
+    let hidden = ChangeFingerprint {
+        value: fingerprint::fingerprint_value(&hidden.base, &hidden.files),
+        ..hidden
+    };
+    write_round(&fx.work_dir, STAGE, &round_at(&hidden)).unwrap();
+    let error = check_completion_gates(&fx.work_dir, STAGE).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("changed since: src/lib.rs"),
+        "{error:#}"
+    );
+
+    for status in [StageStatus::MergeConflict, StageStatus::MergeBlocked] {
+        update_stage(STAGE, &fx.work_dir, |stage| {
+            stage.status = status.clone();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(local(&fx).base, hidden.base, "{status}");
+    }
 }
 
 /// The message `fingerprint::compute` fails with when it may not compute.

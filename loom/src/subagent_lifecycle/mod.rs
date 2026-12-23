@@ -56,7 +56,10 @@
 //! and worker transcript layout, regular paths whose only symlinks are root's
 //! system links above the leaf (macOS `/var`, `/tmp`), RFC3339 timestamps,
 //! transcript byte length, final-record JSON and digest, and deterministic event
-//! id. Transcript growth invalidates an earlier stop.
+//! id. A transcript that grew after a stop keeps it only while the recorded
+//! record is still at its byte offset and the later rows close the handback it
+//! ended with (`claude_transcript::verify_ended_since`); a tool call, prompt or
+//! notification makes the stop stale.
 //! Unknown versions, conflicts, malformed complete lines, stale records, and
 //! missing evidence remain [`WorkerOutcome::Unknown`].
 
@@ -66,6 +69,7 @@ pub mod claude;
 mod claude_event;
 mod claude_files;
 pub(crate) mod claude_running;
+mod claude_transcript;
 #[cfg(test)]
 mod lock;
 pub mod model;

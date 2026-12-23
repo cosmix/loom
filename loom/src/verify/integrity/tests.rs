@@ -2,7 +2,7 @@
 //! repository with a base commit on `main` and the stage's work on a branch.
 
 use super::*;
-use crate::models::stage::{Stage, StageType};
+use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::{git, TestRepo};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -31,6 +31,28 @@ impl Repo {
         repo.commit("base");
         git(&repo.root, &["switch", "-q", "-c", "feature"]);
         repo
+    }
+
+    /// `main` checked out here, and the worktree of a stage whose merge a
+    /// resolver works on, with no daemon running.
+    fn resolving_worktree(&self) -> Self {
+        git(&self.root, &["switch", "-q", "main"]);
+        let relative = format!(".worktrees/{STAGE}");
+        git(&self.root, &["worktree", "add", "-q", &relative, "feature"]);
+        let work_dir = self.root.join(".loom/work");
+        std::fs::create_dir_all(work_dir.join("stages")).unwrap();
+        crate::git::worktree::capture_main_identity(&self.root, &work_dir).unwrap();
+        std::fs::write(work_dir.join("orchestrator.lock"), "").unwrap();
+        let stage = Stage {
+            id: STAGE.to_string(),
+            status: StageStatus::MergeConflict,
+            ..Stage::default()
+        };
+        crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
+        Self {
+            tmp: TempDir::new().unwrap(),
+            root: self.root.join(relative),
+        }
     }
 
     pub(super) fn commit(&self, message: &str) {
@@ -82,6 +104,40 @@ fn deleted_test_declaration_is_an_integrity_event() {
         detail: Vec::new(),
     };
     assert_eq!(repo.events(&[]), vec![expected]);
+}
+
+/// While a resolver's merge of `main` is uncommitted, `HEAD` has not moved, and
+/// the assertions `main` itself removed are not the stage's change.
+#[test]
+fn an_open_merge_blames_the_stage_only_for_its_own_test_edits() {
+    let other = "src/other_tests.rs";
+    let own = asserting(3);
+    let main = Repo::new(&[(TESTS_FILE, &asserting(3)), (other, &own)]);
+    let repo = main.resolving_worktree();
+    repo.write("src/lib.rs", "pub fn work() {}\n");
+    git(&repo.root, &["add", "src/lib.rs"]);
+    repo.commit("stage work");
+    main.write(TESTS_FILE, &asserting(1));
+    main.commit("main drops assertions");
+    git(
+        &repo.root,
+        &["merge", "-q", "--no-commit", "--no-ff", "main"],
+    );
+    let fingerprint = || fingerprint::compute(&repo.root, "main").unwrap();
+
+    assert_eq!(repo.events(&[]), Vec::new());
+    let open = fingerprint();
+    repo.write(other, &asserting(2));
+    let edit = format!("TI-edit-{other}");
+    assert!(ids(&repo.events(&[])).contains(&edit.as_str()));
+
+    repo.write(other, &own);
+    git(&repo.root, &["commit", "-q", "-m", "merge main"]);
+    assert_eq!(
+        fingerprint(),
+        open,
+        "a review of the open merge stays current"
+    );
 }
 
 #[test]

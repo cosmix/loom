@@ -20,11 +20,12 @@ pub(crate) use hidden::{check_hidden_harness, HIDDEN_HARNESS_MARK};
 use super::special_walk::{escaped, reachable_special_paths, special_paths};
 use super::{harness_matches, may_hold_writer_file, store};
 use crate::fs::work_dir::WorkDir;
-use crate::git::changes::{changed_names, merge_base, read_only, DiffNames};
+use crate::git::changes::{changed_names, read_only, DiffNames};
 use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
 use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
 use crate::plan::schema::ContractSpec;
+use crate::verify::review::fingerprint::work_base;
 
 #[path = "hidden_harness.rs"]
 mod hidden;
@@ -38,8 +39,8 @@ const WORKTREE_EXCLUDES: [&str; 2] = [
     "--exclude=!.gitignore",
 ];
 
-/// The commit the stage branch forked from: the merge base of `HEAD` and the
-/// merge target configured in the state directory `work_dir`, a default
+/// The commit the stage's own work starts from: the `work_base` of the
+/// checkout and the merge target configured in the state directory `work_dir`, a default
 /// target resolved in the repository that holds `work_dir`.
 pub fn stage_base(repo: &WorktreeGit, work_dir: &Path) -> Result<String> {
     let workspace = WorkDir::new(work_dir)?;
@@ -47,8 +48,7 @@ pub fn stage_base(repo: &WorktreeGit, work_dir: &Path) -> Result<String> {
         .repo_root()
         .context("cannot resolve the repository root of the state directory")?;
     let target = crate::fs::resolve_target_branch_from_config(work_dir, project)?;
-    merge_base(repo, &target, "HEAD")
-        .with_context(|| format!("no merge base between HEAD and '{target}'"))
+    work_base(repo, &target).with_context(|| format!("no merge base between HEAD and '{target}'"))
 }
 
 /// `git diff` of `pathspec` from the stage base ([`stage_base`]) to the

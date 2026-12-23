@@ -227,6 +227,32 @@ fn a_full_check_runs_the_frozen_contracts_after_its_criteria() {
     assert!(!result.passed, "{result:?}");
 }
 
+/// A merge resolver learns from its check, not from its landing, that its
+/// merge left files due for review.
+#[test]
+#[serial]
+fn a_resolvers_full_check_also_reports_the_review_gate() {
+    if confinement_unavailable("a_resolvers_full_check_also_reports_the_review_gate") {
+        return;
+    }
+    let fx = Fixture::new(&[("passes", "true")], &["true"]);
+    let mut resolver =
+        crate::models::session::Session::new_merge(format!("loom/{STAGE}"), "main".to_string());
+    resolver.id = "session-a".to_string();
+    crate::fs::session_files::save_session(&resolver, &fx.work_dir).unwrap();
+    let result = fx.run(&fx.job(false, &[]));
+    assert_eq!(
+        labels_and_verdicts(&result),
+        [
+            ("acceptance-0", true),
+            ("contract:passes", true),
+            ("test-integrity", true),
+            ("review-gate", false),
+        ]
+    );
+    assert!(!result.passed, "{result:?}");
+}
+
 #[test]
 #[serial]
 fn an_unfrozen_stage_full_check_job_fails() {

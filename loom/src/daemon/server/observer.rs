@@ -22,6 +22,7 @@ use super::core::DaemonServer;
 use super::lock::{inspect_lock, LockState};
 use crate::daemon::protocol::Response;
 use crate::fs::stage_store::load_stage;
+use crate::git::worktree::WorktreeGit;
 use crate::models::stage::Stage;
 use crate::verify::integrity;
 use crate::verify::review::fingerprint::{self, ChangeFingerprint};
@@ -81,9 +82,8 @@ pub(crate) fn check_completion_gates(work_dir: &Path, stage_id: &str) -> Result<
     if !gate::covers(&stage) {
         return Ok(());
     }
-    let (repo, target_branch) = stage_worktree_and_target(work_dir, &stage)?;
-    let changes = fingerprint::compute_local(&repo, &target_branch)
-        .context("failed to compute the worktree's change fingerprint for the completion gates")?;
+    let (repo, changes) =
+        observed_changes(work_dir, &stage).context("the completion gates have nothing to check")?;
     integrity::check_changes(&stage, work_dir, &repo, &changes)?;
     gate::check(&stage, work_dir, &changes)
 }
@@ -94,18 +94,29 @@ pub(crate) fn check_completion_gates(work_dir: &Path, stage_id: &str) -> Result<
 /// The review half stays with completion: review rounds follow the checks.
 /// `None` for a stage the gates do not cover.
 pub(crate) fn check_integrity_gate(work_dir: &Path, stage: &Stage) -> Option<Result<()>> {
-    if !gate::covers(stage) {
-        return None;
-    }
-    Some(integrity_of_changes(work_dir, stage))
+    gate::covers(stage).then(|| {
+        let (repo, changes) = observed_changes(work_dir, stage)
+            .context("the test-integrity gate has nothing to check")?;
+        integrity::check_changes(stage, work_dir, &repo, &changes)
+    })
 }
 
-fn integrity_of_changes(work_dir: &Path, stage: &Stage) -> Result<()> {
+/// The review half, for the full `loom check` of a merge resolver: the files
+/// its merge leaves due need a round before `loom stage merge --resolved`,
+/// which reruns every criterion. `None` for a stage the gates do not cover.
+pub(crate) fn check_review_gate(work_dir: &Path, stage: &Stage) -> Option<Result<()>> {
+    gate::covers(stage).then(|| {
+        let (_, changes) =
+            observed_changes(work_dir, stage).context("the review gate has nothing to check")?;
+        gate::check(stage, work_dir, &changes)
+    })
+}
+
+fn observed_changes(work_dir: &Path, stage: &Stage) -> Result<(WorktreeGit, ChangeFingerprint)> {
     let (repo, target_branch) = stage_worktree_and_target(work_dir, stage)?;
-    let changes = fingerprint::compute_local(&repo, &target_branch).context(
-        "failed to compute the worktree's change fingerprint for the test-integrity gate",
-    )?;
-    integrity::check_changes(stage, work_dir, &repo, &changes)
+    let changes = fingerprint::compute_local(&repo, &target_branch)
+        .context("failed to compute the worktree's change fingerprint")?;
+    Ok((repo, changes))
 }
 
 /// The stage's test-integrity events as this daemon measures them: its

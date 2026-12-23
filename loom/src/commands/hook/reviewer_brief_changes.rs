@@ -13,10 +13,11 @@ use crate::context::source_graph::read::source_identity;
 use crate::context::store::ContextStore;
 use crate::fs::work_dir::WorkDir;
 use crate::git::branch::branch_ref;
-use crate::git::changes::{changes_since, merge_base};
+use crate::git::changes::changes_since;
 use crate::git::worktree::WorktreeGit;
 use crate::map::views::symbol_rows;
 use crate::models::stage::Stage;
+use crate::verify::review::fingerprint::work_base;
 
 /// Files listed; the rest are counted. Revisit if reviewers report stages that
 /// change more files than this and miss the unlisted ones.
@@ -42,7 +43,7 @@ pub(super) struct ChangedFiles {
     pub total: usize,
 }
 
-/// What the stage worktree changed against its merge base with `target`,
+/// What the stage worktree changed against its [`work_base`] on `target`,
 /// committed or not, or `None` when git cannot say or nothing changed. Outline
 /// rows are left out when the stage's source graph cannot be read, and for a
 /// file whose graph entry is not of its current content.
@@ -53,7 +54,7 @@ pub(super) fn collect(
     target: &str,
 ) -> Option<ChangedFiles> {
     let git = WorktreeGit::discovered(worktree);
-    let base = merge_base(&git, "HEAD", &branch_ref(target)).ok()?;
+    let base = work_base(&git, &branch_ref(target)).ok()?;
     let paths: Vec<String> = changes_since(&git, &base, None).ok()?.into_iter().collect();
     if paths.is_empty() {
         return None;

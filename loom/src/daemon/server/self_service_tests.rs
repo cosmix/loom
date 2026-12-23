@@ -160,6 +160,42 @@ fn a_contract_session_may_block_its_stage_but_not_dispute() {
     }
 }
 
+/// The stage record names the finished worker while a resolver works its merge.
+/// The resolver may ask for the fingerprint its reviewer's round records, and
+/// for nothing else; a resolver of another branch or a settled merge may not.
+#[test]
+fn a_merge_resolver_may_only_observe_the_stage_it_merges() {
+    let temp = TempDir::new().unwrap();
+    active_pair(temp.path(), "build-api");
+    let resolver = |source: &str| {
+        let mut session = Session::new_merge(source.to_string(), "main".to_string());
+        session.assign_to_stage("build-api".to_string());
+        session.status = SessionStatus::Running;
+        save_session(&session, temp.path()).unwrap();
+        session.id
+    };
+    let own = resolver("loom/build-api");
+    let other = resolver("loom/other-stage");
+    let admitted = |request: &Request| {
+        let (stage_id, session_id, kinds) = ownership_to_enforce(request).unwrap();
+        session_owns_stage_as(temp.path(), stage_id, session_id, kinds).is_ok()
+    };
+    assert!(!admitted(&observe(&own)), "no merge is unresolved yet");
+
+    for status in [StageStatus::MergeConflict, StageStatus::MergeBlocked] {
+        update_stage("build-api", temp.path(), |stage| {
+            stage.status = status.clone();
+            Ok(())
+        })
+        .unwrap();
+        assert!(admitted(&observe(&own)), "{status}");
+        assert!(!admitted(&observe(&other)), "{status}");
+        for request in [block(&own), dispute(&own), file_dispute(&own)] {
+            assert!(!admitted(&request), "{status}: {request:?}");
+        }
+    }
+}
+
 #[test]
 fn a_live_session_owns_only_its_own_stage() {
     let temp = TempDir::new().unwrap();

@@ -162,8 +162,8 @@ if [[ $(grep -c '^hook review-sweep$' "$LOOM_CALLS") != "$SWEEPS" ]]; then
 fi
 
 # The ledger part needs a live loom session of a stage-like kind. Inherited
-# variables without a live ancestor, and a merge or adjudication session, write no
-# row and run no sweep, yet each still prints the preamble.
+# variables without a live ancestor, and an adjudication session, write no row and
+# run no sweep, yet each still prints the preamble.
 SWEEPS=$(grep -c '^hook review-sweep$' "$LOOM_CALLS")
 assert_no_ledger() {
 	local label="$1" stage="$2"
@@ -183,11 +183,27 @@ assert_no_ledger() {
 }
 assert_no_ledger "inherited variables without a live ancestor" stage-d LOOM_MAIN_AGENT_PID=999999999
 assert_no_ledger "inherited variables with no main agent pid" stage-e -u LOOM_MAIN_AGENT_PID
-assert_no_ledger "a merge session" stage-f LOOM_SESSION_TYPE=merge
 assert_no_ledger "an adjudication session" stage-g LOOM_SESSION_TYPE=adjudication
 assert_no_ledger "a session with no kind" stage-h -u LOOM_SESSION_TYPE
 if [[ $(grep -c '^hook review-sweep$' "$LOOM_CALLS") != "$SWEEPS" ]]; then
 	echo "FAIL: a non-ledger session ran the review sweep"
+	exit 1
+fi
+
+# A merge resolver's reviewer needs its start row and start snapshot: without
+# them its round is never recorded and the landing's review gate cannot pass.
+rm -f "$REVIEW_INPUT_FILE"
+printf '%s' "$REVIEW_EVENT" |
+	env LOOM_SESSION_TYPE=merge PATH="$TMP/bin:/usr/bin:/bin" LOOM_CALLS="$LOOM_CALLS" \
+		LOOM_REVIEW_INPUT="$REVIEW_INPUT_FILE" LOOM_WORK_DIR="$TMP/work" \
+		LOOM_STAGE_ID="stage-f" LOOM_SESSION_ID="resolver" bash "$HOOK" >/dev/null
+if ! jq -e '.agent_type == "loom-code-reviewer" and .loom_session_id == "resolver"' \
+	"$TMP/work/subagents/stage-f/starts.jsonl" >/dev/null; then
+	echo "FAIL: a merge session's reviewer left no starts.jsonl row"
+	exit 1
+fi
+if ! jq -e '.stage_id == "stage-f"' "$REVIEW_INPUT_FILE" >/dev/null; then
+	echo "FAIL: a merge session's reviewer start was not captured"
 	exit 1
 fi
 

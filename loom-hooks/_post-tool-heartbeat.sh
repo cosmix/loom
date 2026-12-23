@@ -76,8 +76,8 @@ _loom_heartbeat_carry_context() {
 }
 
 # Whether this session may replace the heartbeat: never through a symlink, and
-# only while it owns the stage (an adjudication session and a contract writer
-# each own their own file).
+# only while it owns the stage (a session with a file of its own,
+# loom_heartbeat_has_own_file, owns that file).
 _loom_heartbeat_writable() {
 	if [[ -L "$HEARTBEAT_FILE" ]]; then
 		loom_debug "heartbeat: skipping refresh - $HEARTBEAT_FILE is a symlink"

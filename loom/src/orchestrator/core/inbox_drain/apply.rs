@@ -11,16 +11,16 @@ use chrono::{DateTime, Utc};
 
 use crate::fs::memory::{append_entry, validate_spooled_entry, MemoryEntry};
 use crate::fs::stage_store::{load_stage, update_stage};
-use crate::git::branch::branch_name_for_stage;
 use crate::handoff::session_content::{write_session_handoff, SessionHandoff, CEILING_TRIGGER};
 use crate::models::session::{Session, SessionStatus, SessionType};
-use crate::models::stage::{Stage, StageStatus};
+use crate::models::stage::Stage;
 use crate::orchestrator::adjudication::record::{self, AdjudicateOutcome};
 use crate::relay::{
     decode_payload, verdict as matrix_verdict, AgentRole, CommitPayload, HandoffRequest,
     InboxEntry, MatrixVerdict, RequestPayload, VerdictRequest,
 };
-use crate::stage_service::{ownership::matches_owner, Response, StageRequest};
+use crate::stage_service::ownership::{matches_owner, require_resolver};
+use crate::stage_service::{Response, StageRequest};
 use crate::telemetry::{append_record, TelemetryEvent, TelemetryRecord};
 
 use super::commit::{self, CommitSite};
@@ -220,35 +220,16 @@ pub(super) fn require_owner(
     Ok(stage)
 }
 
-/// A merge session acts on a stage only while it resolves that stage's merge.
-/// It is not the stage's `session`, so it is attributed by the branch it was
-/// spawned for. Returns the stage as loaded for the check.
+/// The stage a relayed merge session acts on, as loaded for the check, or why
+/// that session does not resolve it (`ownership::require_resolver`).
 pub(super) fn require_merge_resolver(
     work_dir: &Path,
     stage_id: &str,
     record: &Session,
 ) -> Result<Stage, String> {
-    if record.status != SessionStatus::Running {
-        return Err(format!("session '{}' is no longer running", record.id));
-    }
-    let branch = branch_name_for_stage(stage_id);
-    if record.merge_source_branch.as_deref() != Some(branch.as_str()) {
-        return Err(format!(
-            "session '{}' is not resolving the merge of {branch}",
-            record.id
-        ));
-    }
     let stage = load_stage(stage_id, work_dir)
         .map_err(|error| format!("stage '{stage_id}' could not be loaded: {error:#}"))?;
-    if !matches!(
-        stage.status,
-        StageStatus::MergeConflict | StageStatus::MergeBlocked
-    ) {
-        return Err(format!(
-            "stage '{stage_id}' is {}, not MergeConflict or MergeBlocked",
-            stage.status
-        ));
-    }
+    require_resolver(&stage, record).map_err(|error| error.to_string())?;
     Ok(stage)
 }
 

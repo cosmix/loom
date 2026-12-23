@@ -75,6 +75,18 @@ pub fn contract_heartbeat_path(work_dir: &Path, stage_id: &str) -> PathBuf {
         .join(format!("{stage_id}{CONTRACT_STEM_SUFFIX}.json"))
 }
 
+/// File-stem suffix marking a heartbeat as a merge resolver's:
+/// `<stage-id>.merge.json`. The stage record still names the worker whose merge
+/// conflicted, so the resolver writes a file of its own on the same stage key.
+pub const MERGE_STEM_SUFFIX: &str = ".merge";
+
+/// Get the distinct merge-resolver heartbeat path for a stage.
+pub fn merge_heartbeat_path(work_dir: &Path, stage_id: &str) -> PathBuf {
+    work_dir
+        .join("heartbeat")
+        .join(format!("{stage_id}{MERGE_STEM_SUFFIX}.json"))
+}
+
 /// Remove a stage's judge heartbeat file if it exists.
 pub fn cleanup_judge_heartbeat(work_dir: &Path, stage_id: &str) {
     let path = judge_heartbeat_path(work_dir, stage_id);
@@ -113,6 +125,22 @@ pub fn cleanup_contract_heartbeat_of(work_dir: &Path, stage_id: &str, session_id
         .is_ok_and(|heartbeat| heartbeat.session_id == session_id);
     if owned {
         cleanup_contract_heartbeat(work_dir, stage_id);
+    }
+}
+
+/// Remove the merge resolver heartbeat only when `session_id` wrote it.
+pub fn cleanup_merge_heartbeat_of(work_dir: &Path, stage_id: &str, session_id: &str) {
+    let path = merge_heartbeat_path(work_dir, stage_id);
+    if !read_heartbeat(&path).is_ok_and(|heartbeat| heartbeat.session_id == session_id) {
+        return;
+    }
+    if let Err(error) = std::fs::remove_file(&path) {
+        tracing::warn!(
+            stage = %stage_id,
+            path = %path.display(),
+            %error,
+            "failed to remove the merge resolver heartbeat",
+        );
     }
 }
 

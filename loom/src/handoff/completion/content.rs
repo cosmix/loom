@@ -19,7 +19,9 @@ pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
             root.is_dir(),
             "assigned stage worktree is missing; recover it before completion"
         );
-        WorktreeGit::pinned(repo_root, &root)?
+        let git = WorktreeGit::pinned(repo_root, &root)?;
+        refuse_open_merge(&git)?;
+        git
     };
     for cached in [true, false] {
         let mut args = vec!["diff", "--quiet", "--ignore-submodules=none"];
@@ -44,6 +46,19 @@ pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
         "assigned checkout HEAD differs from stage branch"
     );
     Ok(head)
+}
+
+/// A merge nobody committed is no completed content, however clean the tree:
+/// the landing merges from `HEAD`, which holds none of it.
+fn refuse_open_merge(git: &WorktreeGit) -> Result<()> {
+    if let Some(merging) = crate::git::changes::open_merge_head(git)? {
+        bail!(
+            "a merge is in progress (MERGE_HEAD {merging}) and completion takes committed \
+             content only: discard the merge with git merge --abort, or with git merge --quit \
+             to keep the files as they are"
+        );
+    }
+    Ok(())
 }
 
 fn scope<'a>(stage: &Stage, knowledge_prefix: &'a str, args: &mut Vec<&'a str>) {

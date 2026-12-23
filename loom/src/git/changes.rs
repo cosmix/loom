@@ -46,7 +46,43 @@ pub(crate) struct DiffNames<'a> {
 /// The merge base of `a` and `b`. Fails when git fails, prints no id, or
 /// prints anything but one 40- or 64-digit hexadecimal object id.
 pub(crate) fn merge_base(git: &WorktreeGit, a: &str, b: &str) -> Result<String> {
-    let output = read_only(git, &["merge-base", a, b])?;
+    base_with(git, a, &[b])
+}
+
+/// The merge base of `target` and the commit an open merge of `merging` into
+/// `HEAD` will make: the base its commit has.
+pub(crate) fn open_merge_base(git: &WorktreeGit, target: &str, merging: &str) -> Result<String> {
+    base_with(git, target, &["HEAD", merging])
+}
+
+/// The commit `MERGE_HEAD` names, or `None` with no merge open. A session can
+/// write that file, so a commit here is no proof that anything was merged.
+pub(crate) fn open_merge_head(git: &WorktreeGit) -> Result<Option<String>> {
+    let args = ["rev-parse", "--verify", "--quiet", "MERGE_HEAD^{commit}"];
+    let output = git.run(&args)?;
+    match output.status.code() {
+        Some(0) => Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        )),
+        Some(1) => Ok(None),
+        _ => bail!(
+            "git {} failed in {}: {}",
+            args.join(" "),
+            git.work_tree().display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    }
+}
+
+/// `git merge-base <a> <others>...`: the best common ancestor of `a` and a
+/// merge of every commit in `others`.
+fn base_with(git: &WorktreeGit, a: &str, others: &[&str]) -> Result<String> {
+    let b = others.join(" ");
+    let args: Vec<&str> = ["merge-base", a]
+        .into_iter()
+        .chain(others.iter().copied())
+        .collect();
+    let output = read_only(git, &args)?;
     let text = String::from_utf8(output).context("git merge-base printed non-UTF-8 output")?;
     let id = text.strip_suffix('\n').unwrap_or(&text);
     if id.is_empty() {

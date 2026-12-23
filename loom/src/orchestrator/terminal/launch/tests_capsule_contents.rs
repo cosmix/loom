@@ -280,13 +280,19 @@ fn a_stage_capsule_registers_every_session_event_under_bin_bash() {
 }
 
 #[test]
-fn merge_and_adjudication_get_only_the_heartbeat_and_the_guards() {
+fn merge_and_adjudication_get_the_heartbeat_the_guards_and_a_resolvers_subagent_stop() {
     for kind in [SessionType::Merge, SessionType::Adjudication] {
         let settings = plain(kind);
         for (present, event, script) in [
             (true, "PostToolUse", "post-tool-use.sh"),
             (false, "SessionStart", "session-start.sh"),
             (false, "PreCompact", "pre-compact.sh"),
+            // A resolver's reviewer needs its round harvested; a judge has none.
+            (
+                kind == SessionType::Merge,
+                "SubagentStop",
+                "subagent-stop.sh",
+            ),
         ] {
             let registered = registers(&settings, event, script);
             assert_eq!(registered, present, "{kind} {script}");

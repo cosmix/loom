@@ -48,6 +48,21 @@ pub fn load_stage(stage_id: &str, work_dir: &Path) -> Result<Stage> {
         .with_context(|| format!("Failed to parse stage from: {}", stage_path.display()))
 }
 
+/// [`load_stage`] without the directory lock, or `None` for a stage with no
+/// record. Records are replaced by rename, so this reads one whole version; it
+/// is for a caller that may run while the lock is held, where a second
+/// acquisition never returns.
+pub(crate) fn peek_stage(stage_id: &str, work_dir: &Path) -> Result<Option<Stage>> {
+    let Some(path) = find_stage_file(&work_dir.join("stages"), stage_id)? else {
+        return Ok(None);
+    };
+    let content = read_to_string_no_follow(&path, MAX_LOCKED_FILE_BYTES)
+        .with_context(|| format!("Failed to read stage file: {}", path.display()))?;
+    parse_stage_from_markdown(&content)
+        .map(Some)
+        .with_context(|| format!("Failed to parse stage from: {}", path.display()))
+}
+
 /// Compatibility name for creation-only stage persistence.
 ///
 /// This function deliberately refuses to overwrite an existing stage. Live

@@ -95,6 +95,31 @@ fn failed_acceptance_names_only_the_failing_commands() {
     );
 }
 
+/// An unreviewed resolution costs no acceptance run: the criterion here would
+/// fail, and only the review gate is named.
+#[test]
+#[serial_test::serial]
+fn the_review_gate_is_checked_before_the_criteria_run() {
+    use crate::models::stage::StageType;
+    let _env = crate::test_cache_env::CacheEnv::pin();
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let (_, work_dir) = resolved_stage_with_broken_detector(&root);
+    std::fs::write(work_dir.join("orchestrator.lock"), "").unwrap();
+    let stage = update_stage(STAGE, &work_dir, |saved| {
+        saved.plan_version = 2;
+        saved.stage_type = StageType::Standard;
+        saved.acceptance = vec![AcceptanceCriterion::Simple("exit 3".to_owned())];
+        Ok(())
+    })
+    .unwrap();
+
+    let error = verify_resolved_completion(&stage, &work_dir, |_, _| {}).unwrap_err();
+
+    assert!(lacks_only_a_review(&error), "{error:#}");
+}
+
 #[test]
 #[serial_test::serial]
 fn the_failing_command_list_is_bounded() {

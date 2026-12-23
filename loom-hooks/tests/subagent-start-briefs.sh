@@ -4,7 +4,7 @@
 # - spawn-guard.sh computes the worker brief at PreToolUse and leaves it in the
 #   brief handoff; it prints no updatedInput or permissionDecision.
 # - Every gated typed spawn leaves one entry, a marker (null brief) when it has
-#   no brief; a merge session's spawn leaves none and asks for no brief.
+#   no brief; a judge's spawn leaves none and asks for no brief.
 # - subagent-start.sh delivers and removes the entry of its key only when it is
 #   the one pending and none is mid-claim; with more it removes them all, every
 #   one renamed before any is deleted, and delivers none. For a
@@ -249,13 +249,22 @@ no_rewrite 7 "$(spawn nogate loom-software-engineer)"
 [[ $(start nogate loom-code-reviewer) == "$PREAMBLE" ]] || fail "7: a brief reached a session outside a stage"
 ! called_brief || fail "7: hook reviewer-brief ran outside a stage"
 spawn gate loom-software-engineer >/dev/null
-[[ $(SESSION_TYPE=merge start gate loom-software-engineer) == "$PREAMBLE" ]] || fail "7: a merge session claimed a brief"
-[[ $(entries) == 1 ]] || fail "7: a merge session consumed the entry"
+[[ $(SESSION_TYPE=adjudication start gate loom-software-engineer) == "$PREAMBLE" ]] || fail "7: a judge claimed a brief"
+[[ $(entries) == 1 ]] || fail "7: a judge consumed the entry"
+reset
+set_worker "$WORKER_BRIEF"
+SESSION_TYPE=adjudication spawn gate loom-software-engineer >/dev/null
+! called_worker || fail "7: hook worker-brief ran for a judge"
+[[ $(entries) == 0 ]] || fail "7: a judge's spawn left a handoff entry"
+
+# 7b. A merge resolver's spawn hands its brief over like a stage session's.
 reset
 set_worker "$WORKER_BRIEF"
 SESSION_TYPE=merge spawn gate loom-software-engineer >/dev/null
-! called_worker || fail "7: hook worker-brief ran in a merge session"
-[[ $(entries) == 0 ]] || fail "7: a merge session spawn left a handoff entry"
+[[ $(entries) == 1 ]] || fail "7b: a merge session's spawn left no handoff entry"
+[[ $(SESSION_TYPE=merge start gate loom-software-engineer) == "$PREAMBLE"$'\n\n'"$WORKER_BRIEF" ]] ||
+	fail "7b: a merge session's start did not deliver the brief"
+[[ $(entries) == 0 ]] || fail "7b: a merge session's start left the entry"
 
 # 8. Bad reviewer envelopes, a failing stub and a slow stub add nothing.
 reset

@@ -17,12 +17,8 @@ use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::orchestrator::core::Orchestrator;
 
 use super::super::recover_hung::HungReport;
+use super::completion_failure::CompletionFailure;
 use super::{no_progress, session_child_disposition};
-
-enum CompletionFailure {
-    Blocker(String),
-    Reason(String),
-}
 
 impl Orchestrator {
     pub(crate) fn on_completion_blocker(
@@ -56,7 +52,12 @@ impl Orchestrator {
             }
             ChildDisposition::Unknown(reason) => {
                 tracing::warn!(stage_id, session_id, %reason, "Child ownership is uncertain");
-                self.escalate_completion_ownership(stage_id, session_id, fingerprint)
+                let doubt = format!("subagents: {reason}");
+                self.escalate_completion_ownership(
+                    stage_id,
+                    session_id,
+                    failure.ownership_unknown(fingerprint, session_id, &doubt),
+                )
             }
             ChildDisposition::NoChildren => self.retire_completion_writer(
                 stage_id,
@@ -142,12 +143,15 @@ impl Orchestrator {
         repeat_count: u32,
         failure: CompletionFailure,
     ) -> Result<()> {
+        let unknown = |doubt: &str| failure.ownership_unknown(fingerprint, session_id, doubt);
         let Some(session) = load_session_exact(&self.config.work_dir, session_id)? else {
-            return self.escalate_completion_ownership(stage_id, session_id, fingerprint);
+            let reason = unknown("its record is missing");
+            return self.escalate_completion_ownership(stage_id, session_id, reason);
         };
         if session_process_status(&self.config.work_dir, &session) == SessionProcessStatus::Missing
         {
-            return self.escalate_completion_ownership(stage_id, session_id, fingerprint);
+            let reason = unknown("no process is recorded");
+            return self.escalate_completion_ownership(stage_id, session_id, reason);
         }
         // One probe, not `confirm_session_gone`: nothing has been signalled
         // yet, so waiting cannot change the answer for a writer that is still
@@ -166,7 +170,8 @@ impl Orchestrator {
             }
             Err(error) => {
                 tracing::warn!(stage_id, session_id, %error, "Writer liveness is uncertain");
-                self.escalate_completion_ownership(stage_id, session_id, fingerprint)
+                let reason = unknown("its liveness could not be read");
+                self.escalate_completion_ownership(stage_id, session_id, reason)
             }
         }
     }
@@ -179,6 +184,7 @@ impl Orchestrator {
         repeat_count: u32,
         failure: CompletionFailure,
     ) -> Result<()> {
+        let unknown = |doubt: &str| failure.ownership_unknown(fingerprint, &session.id, doubt);
         match self.take_down_agents(
             stage_id,
             vec![session.clone()],
@@ -187,10 +193,14 @@ impl Orchestrator {
             Ok(survivors) if survivors.is_empty() => {
                 self.park_completion(stage_id, session, fingerprint, repeat_count, failure, true)
             }
-            Ok(_) => self.escalate_completion_ownership(stage_id, &session.id, fingerprint),
+            Ok(_) => {
+                let reason = unknown("a process survived the stop");
+                self.escalate_completion_ownership(stage_id, &session.id, reason)
+            }
             Err(error) => {
                 tracing::warn!(stage_id, session_id = %session.id, %error, "Writer takedown is uncertain");
-                self.escalate_completion_ownership(stage_id, &session.id, fingerprint)
+                let reason = unknown("stopping it failed");
+                self.escalate_completion_ownership(stage_id, &session.id, reason)
             }
         }
     }
@@ -215,13 +225,7 @@ impl Orchestrator {
         }
         remove_signal(&session.id, &self.config.work_dir)?;
         self.active_sessions.remove(stage_id);
-        let reason = match failure {
-            CompletionFailure::Reason(reason) => reason,
-            CompletionFailure::Blocker(code) => format!(
-                "completion blocked {} after {repeat_count} verified attempts: {code}; fix it, then approve, force-complete or reject the review",
-                short_fingerprint(fingerprint)
-            ),
-        };
+        let reason = failure.parked(fingerprint, repeat_count);
         self.set_completion_review(stage_id, &session.id, reason, true)
     }
 
@@ -229,12 +233,8 @@ impl Orchestrator {
         &mut self,
         stage_id: &str,
         session_id: &str,
-        fingerprint: &str,
+        reason: String,
     ) -> Result<()> {
-        let reason = format!(
-            "completion blocked {}: writer ownership unknown; confirm session {session_id} has exited before reassigning",
-            short_fingerprint(fingerprint)
-        );
         self.set_completion_review(stage_id, session_id, reason, false)
     }
 

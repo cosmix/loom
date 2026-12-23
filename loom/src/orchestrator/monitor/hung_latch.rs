@@ -128,7 +128,7 @@ impl Detection {
             host_job_holds_session(work_dir, stage, &session.id, heartbeat_watcher.now())
         });
         let stage_id = session.stage_id.as_deref()?;
-        let heartbeat = heartbeat_watcher.get_heartbeat(stage_id);
+        let heartbeat = heartbeat_watcher.heartbeat_of(stage_id, &session.id);
         let foreground_held = self.foreground_command_holds(
             work_dir,
             session,
@@ -340,8 +340,7 @@ pub(super) fn hung_event(
 ) -> MonitorEvent {
     // A previous session's activity must not describe this one.
     let last_activity = heartbeat_watcher
-        .get_heartbeat(stage_id)
-        .filter(|hb| hb.session_id == session.id)
+        .heartbeat_of(stage_id, &session.id)
         .and_then(|hb| hb.activity.clone());
 
     let finished_without_completing = stages

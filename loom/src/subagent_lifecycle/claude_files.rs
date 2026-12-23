@@ -1,76 +1,16 @@
-use super::claude::{ClaudeEvidenceError, TranscriptEvidence};
+use super::claude::ClaudeEvidenceError;
 use super::claude_event::malformed;
-use serde_json::Value;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use crate::agent_state::is_safe_id;
+use crate::fs::session_files::load_session_exact_unlocked;
 use crate::fs::stage_files::{extract_stage_id, find_stage_file};
+use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::parser::frontmatter::extract_frontmatter_field;
-
-const MAX_FINAL_RECORD_BYTES: u64 = 1024 * 1024;
-
-pub(super) fn transcript_evidence(path: &Path) -> Result<TranscriptEvidence, ClaudeEvidenceError> {
-    let (transcript_bytes, mut tail) = read_stable_transcript_tail(path)?;
-    tail.pop();
-    let line = final_record_line(&tail, transcript_bytes)?;
-    let final_record = serde_json::from_slice::<Value>(line).map_err(malformed)?;
-    if !final_record.is_object() {
-        return Err(ClaudeEvidenceError::Malformed(
-            "final transcript record is not an object".into(),
-        ));
-    }
-    Ok(TranscriptEvidence {
-        transcript_bytes,
-        final_record_sha256: super::claude_event::digest(line),
-    })
-}
-
-fn read_stable_transcript_tail(path: &Path) -> Result<(u64, Vec<u8>), ClaudeEvidenceError> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    let before = file.metadata()?.len();
-    if before == 0 {
-        return Err(ClaudeEvidenceError::Malformed("empty transcript".into()));
-    }
-    let take = before.min(MAX_FINAL_RECORD_BYTES);
-    file.seek(SeekFrom::Start(before - take))?;
-    let capacity = usize::try_from(take)
-        .map_err(|_| ClaudeEvidenceError::Malformed("transcript tail too large".into()))?;
-    let mut tail = Vec::with_capacity(capacity);
-    file.read_to_end(&mut tail)?;
-    let after = file.metadata()?;
-    let leaf = fs::symlink_metadata(path)?;
-    if after.len() != before
-        || after.dev() != leaf.dev()
-        || after.ino() != leaf.ino()
-        || tail.last() != Some(&b'\n')
-    {
-        return Err(ClaudeEvidenceError::Stale(
-            "transcript is growing or torn".into(),
-        ));
-    }
-    Ok((before, tail))
-}
-
-fn final_record_line(tail: &[u8], transcript_bytes: u64) -> Result<&[u8], ClaudeEvidenceError> {
-    let take = transcript_bytes.min(MAX_FINAL_RECORD_BYTES);
-    let start = tail
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |index| index + 1);
-    let line = &tail[start..];
-    if line.is_empty() || (transcript_bytes > take && start == 0) {
-        return Err(ClaudeEvidenceError::Malformed(
-            "final transcript record exceeds cap".into(),
-        ));
-    }
-    Ok(line)
-}
+use crate::stage_service::ownership::require_resolver;
 
 pub(super) fn plain_absolute(path: &Path) -> Result<PathBuf, ClaudeEvidenceError> {
     if !path.is_absolute()
@@ -248,6 +188,8 @@ pub(super) fn validate_parent_transcript(
     Ok(())
 }
 
+/// Whether `session` works on `stage` now: the stage's own session, or the
+/// live merge resolver of its unresolved merge.
 pub(super) fn validate_current_binding(
     work_dir: &Path,
     stage: &str,
@@ -263,12 +205,23 @@ pub(super) fn validate_current_binding(
         .take(1024 * 1024)
         .read_to_string(&mut content)?;
     let (file_stage, file_session) = frontmatter_identity(&content)?;
-    if file_stage != stage || file_session.as_deref() != Some(session) {
-        return Err(ClaudeEvidenceError::Stale(
-            "stage session binding changed".into(),
-        ));
+    if file_stage == stage
+        && (file_session.as_deref() == Some(session) || resolves_merge(work_dir, &content, session))
+    {
+        return Ok(());
     }
-    Ok(())
+    Err(ClaudeEvidenceError::Stale(
+        "stage session binding changed".into(),
+    ))
+}
+
+/// Read without the session lock: a caller may hold the sessions directory.
+fn resolves_merge(work_dir: &Path, stage_content: &str, session: &str) -> bool {
+    let Ok(Some(record)) = load_session_exact_unlocked(work_dir, session) else {
+        return false;
+    };
+    parse_stage_from_markdown(stage_content)
+        .is_ok_and(|stage| require_resolver(&stage, &record).is_ok())
 }
 
 fn exact_stage_file(work_dir: &Path, stage: &str) -> Result<PathBuf, ClaudeEvidenceError> {

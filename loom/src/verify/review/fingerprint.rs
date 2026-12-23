@@ -14,11 +14,11 @@ use sha2::{Digest, Sha256};
 
 use super::observer::{self, DaemonUnreachable, Source};
 use crate::fs::safe_read::{is_not_found, read_bounded};
-use crate::git::changes::{changes_since, merge_base};
+use crate::git::changes::changes_since;
 use crate::git::worktree::WorktreeGit;
 use crate::utils::sha256_hex;
 
-pub(crate) use super::observer::{checkout_git, local_git};
+pub(crate) use super::observer::{checkout_git, local_git, work_base};
 
 pub(super) const MAX_REVIEW_FILE_BYTES: usize = 10 * 1024 * 1024;
 
@@ -59,7 +59,7 @@ pub fn fingerprint_from(base: &str, entries: &[(String, Option<Vec<u8>>)]) -> Ch
 }
 
 /// The fingerprint value of `base` and the per-path `files` digests.
-pub(super) fn fingerprint_value(base: &str, files: &BTreeMap<String, String>) -> String {
+pub(crate) fn fingerprint_value(base: &str, files: &BTreeMap<String, String>) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"base:");
     hasher.update(base.as_bytes());
@@ -73,8 +73,9 @@ pub(super) fn fingerprint_value(base: &str, files: &BTreeMap<String, String>) ->
     format!("sha256:{}", hex::encode(hasher.finalize()))
 }
 
-/// The fingerprint of `worktree` against `git merge-base HEAD
-/// <target_branch>`, as the loom daemon that owns the worktree computes it.
+/// The fingerprint of `worktree` against the base of its own work on
+/// `target_branch` ([`compute_local`]), as the loom daemon that owns the
+/// worktree computes it.
 ///
 /// A stage worktree (`<project>/.worktrees/<stage-id>`) is fingerprinted by
 /// its project's daemon, asked over the project's socket: the fingerprint a
@@ -130,9 +131,10 @@ pub fn compute_or_local(
     }
 }
 
-/// The fingerprint of `repo`'s worktree against `git merge-base HEAD
-/// <target_branch>` in this process's own view: every path changed since the
-/// base, plus every untracked file git does not ignore, less worktree
+/// The fingerprint of `repo`'s worktree against the base of its own work
+/// (`work_base`: `git merge-base HEAD <target_branch>`, or the base of the
+/// merge a resolver has open) in this process's own view: every path changed
+/// since the base, plus every untracked file git does not ignore, less worktree
 /// scaffolding and sandbox artifacts (`crate::git::changes::changes_since`).
 /// Git runs through `repo`, read-only, without index writes or an fsmonitor
 /// command; the daemon pins `repo` to the stage's
@@ -141,7 +143,7 @@ pub fn compute_or_local(
 /// anything else calls [`compute`].
 pub fn compute_local(repo: &WorktreeGit, target_branch: &str) -> Result<ChangeFingerprint> {
     let worktree = repo.work_tree();
-    let base = merge_base(repo, "HEAD", target_branch)
+    let base = work_base(repo, target_branch)
         .with_context(|| format!("finding merge base with {target_branch}"))?;
     let paths = changes_since(repo, &base, None)?;
     let mut entries = Vec::new();

@@ -12,7 +12,7 @@ use crate::models::stage::{Stage, StageStatus, StatusBucket};
 use crate::native_worker::index::stage_disposition;
 use crate::orchestrator::monitor::foreground::foreground_command_active;
 use crate::orchestrator::monitor::heartbeat::{
-    contract_heartbeat_path, judge_heartbeat_path, read_heartbeat, Heartbeat,
+    contract_heartbeat_path, judge_heartbeat_path, merge_heartbeat_path, read_heartbeat, Heartbeat,
 };
 use crate::orchestrator::monitor::progress::age_secs;
 use crate::provider_data::resolve::projects_root;
@@ -174,6 +174,30 @@ pub(super) fn heartbeat_facts_under(
     heartbeat_facts_at(stage, session, work_dir, projects_root, Utc::now())
 }
 
+/// The heartbeat of `session` from the file its kind writes, or the stage
+/// session's file when no session is given.
+fn session_heartbeat(
+    stage: &Stage,
+    session: Option<&Session>,
+    work_dir: &WorkDir,
+) -> Option<Heartbeat> {
+    let own_path = match session.map(|session| session.session_type) {
+        Some(SessionType::Contract) => Some(contract_heartbeat_path(work_dir.root(), &stage.id)),
+        Some(SessionType::Merge) => Some(merge_heartbeat_path(work_dir.root(), &stage.id)),
+        _ => None,
+    };
+    let heartbeat = match own_path {
+        Some(path) => read_stage_heartbeat(&stage.id, &path),
+        None => read_heartbeat_for_stage(&stage.id, work_dir),
+    };
+    // The heartbeat path is shared across attempts, so an older session's
+    // heartbeat cannot describe the current one, whatever its session type.
+    match session {
+        Some(session) => heartbeat.filter(|hb| hb.session_id == session.id),
+        None => heartbeat,
+    }
+}
+
 fn heartbeat_facts_at(
     stage: &Stage,
     session: Option<&Session>,
@@ -181,19 +205,7 @@ fn heartbeat_facts_at(
     projects_root: Option<&Path>,
     now: chrono::DateTime<Utc>,
 ) -> HeartbeatFacts {
-    let heartbeat = match session {
-        Some(session) if session.session_type == SessionType::Contract => {
-            let path = contract_heartbeat_path(work_dir.root(), &stage.id);
-            read_stage_heartbeat(&stage.id, &path)
-        }
-        _ => read_heartbeat_for_stage(&stage.id, work_dir),
-    };
-    // The heartbeat path is shared across attempts, so an older session's
-    // heartbeat cannot describe the current one, whatever its session type.
-    let heartbeat = match session {
-        Some(session) => heartbeat.filter(|hb| hb.session_id == session.id),
-        None => heartbeat,
-    };
+    let heartbeat = session_heartbeat(stage, session, work_dir);
 
     // Liveness follows useful progress; activity strings remain observational.
     let staleness_secs = heartbeat_staleness_secs(heartbeat.as_ref(), session, now);

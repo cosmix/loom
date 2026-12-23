@@ -1,4 +1,5 @@
-//! Bounded foreground work evidence for stage and contract writer stall decisions.
+//! Bounded foreground work evidence for the stall decisions of stage sessions,
+//! contract writers and merge resolvers.
 
 use std::path::Path;
 
@@ -41,7 +42,7 @@ fn command_observation(
     let baseline = baseline(session, heartbeat);
     if !matches!(
         session.session_type,
-        SessionType::Stage | SessionType::Contract
+        SessionType::Stage | SessionType::Contract | SessionType::Merge
     ) || session.status.is_terminal()
         || !within_window(baseline, timeout_secs, now)
     {

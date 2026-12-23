@@ -14,6 +14,8 @@ use crate::verify::criteria::{
     resolve_confinement, run_acceptance_with_config, CriteriaConfig, CriterionResult,
 };
 use crate::verify::execution_paths::resolve_acceptance_dir;
+use crate::verify::integrity;
+use crate::verify::review::gate;
 
 /// Verify a resolver's result for a landing the daemon decides alone: a wiring
 /// or duplicate detector that cannot run fails the completion, as it does for
@@ -51,6 +53,7 @@ fn verify_resolved(
     let root = crate::git::worktree::stage_worktree_path(stage, &repo)?;
     let acceptance_dir = resolve_acceptance_dir(Some(&root), stage.working_dir.as_deref())?;
     let snapshot = VerificationSnapshot::capture(stage, work_dir)?;
+    check_recorded_gates(stage, work_dir, &repo, &root).context(BeforeCriteria)?;
     run_acceptance(stage, work_dir, &root, acceptance_dir.as_deref(), emit)?;
     run_checks(
         &VerificationChecks {
@@ -79,6 +82,37 @@ fn verify_resolved(
         current.completed_commit = Some(snapshot.commit.clone());
         Ok(())
     })
+}
+
+/// Context of a refusal by [`check_recorded_gates`]: no criterion has run.
+#[derive(Debug)]
+struct BeforeCriteria;
+
+impl std::fmt::Display for BeforeCriteria {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("refused before the acceptance criteria ran")
+    }
+}
+
+/// Whether `error`, from [`verify_resolved_completion`], refuses the committed
+/// merge only for lack of a review round. The same gate failing after the
+/// criteria ran judges a tree they changed, which no round over the committed
+/// merge clears.
+pub(crate) fn lacks_only_a_review(error: &anyhow::Error) -> bool {
+    error.is::<BeforeCriteria>() && gate::ReviewDue::is_cause_of(error)
+}
+
+/// The test-integrity and review gates, before the criteria: they compare
+/// recorded state with the committed tree, so a resolution that fails one
+/// costs no acceptance run. [`run_checks`] runs both again on the tree the
+/// criteria leave.
+fn check_recorded_gates(stage: &Stage, work_dir: &Path, repo: &Path, root: &Path) -> Result<()> {
+    if !gate::covers(stage) {
+        return Ok(());
+    }
+    let target_branch = crate::fs::resolve_target_branch_from_config(work_dir, repo)?;
+    integrity::check(stage, work_dir, root, &target_branch)?;
+    gate::check_at_completion(stage, work_dir, Some(root), &target_branch)
 }
 
 /// Run the landing's acceptance criteria with no pass cache: a check is never

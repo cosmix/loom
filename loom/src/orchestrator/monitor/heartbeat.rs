@@ -24,8 +24,9 @@ use super::progress::{age_secs, is_stale_at, Clock};
 
 pub use super::heartbeat_store::{
     cleanup_contract_heartbeat, cleanup_contract_heartbeat_of, cleanup_judge_heartbeat,
-    contract_heartbeat_path, heartbeat_path, judge_heartbeat_path, read_heartbeat,
-    remove_heartbeat, stage_context_tokens, write_heartbeat, CONTRACT_STEM_SUFFIX,
+    cleanup_merge_heartbeat_of, contract_heartbeat_path, heartbeat_path, judge_heartbeat_path,
+    merge_heartbeat_path, read_heartbeat, remove_heartbeat, stage_context_tokens, write_heartbeat,
+    CONTRACT_STEM_SUFFIX, MERGE_STEM_SUFFIX,
 };
 
 /// Record progress at a verdict resume so the watchdog measures silence
@@ -201,6 +202,10 @@ pub struct HeartbeatWatcher {
     /// so a writer's timestamp answers for the writer and never for the stage
     /// session.
     contract_heartbeats: HashMap<String, Heartbeat>,
+    /// Cached heartbeats for the stage's merge resolver, keyed by stage id.
+    /// The stage record keeps naming the finished worker, whose heartbeat
+    /// stays in `heartbeats`.
+    merge_heartbeats: HashMap<String, Heartbeat>,
     clock: Clock,
 }
 
@@ -225,6 +230,7 @@ impl HeartbeatWatcher {
             heartbeats: HashMap::new(),
             judge_heartbeats: HashMap::new(),
             contract_heartbeats: HashMap::new(),
+            merge_heartbeats: HashMap::new(),
             clock: Clock::default(),
         }
     }
@@ -259,40 +265,19 @@ impl HeartbeatWatcher {
                 self.cache_judge_heartbeat(stage_id, &path);
                 continue;
             }
-            if let Some(stage_id) = stem.strip_suffix(CONTRACT_STEM_SUFFIX) {
-                updates.extend(self.cache_contract_heartbeat(stage_id, &path));
-                continue;
-            }
-            let stage_id = stem.to_string();
-            match read_heartbeat(&path) {
-                Ok(heartbeat) => {
-                    let previous = self.heartbeats.get(&stage_id);
-                    let is_new = previous.is_none();
-                    let is_updated = heartbeat_changed(previous, &heartbeat);
-                    let progress_advanced = progress_advanced(previous, &heartbeat);
-                    if is_new || is_updated {
-                        updates.push(HeartbeatUpdate {
-                            stage_id: stage_id.clone(),
-                            heartbeat: heartbeat.clone(),
-                            is_new,
-                            progress_advanced,
-                        });
-                    }
-                    self.heartbeats.insert(stage_id, heartbeat);
-                }
-                Err(e) => {
-                    eprintln!(
-                        "Warning: Failed to read heartbeat {}: {}",
-                        path.display(),
-                        e
-                    );
-                }
-            }
+            let (cache, stage_id) = if let Some(id) = stem.strip_suffix(CONTRACT_STEM_SUFFIX) {
+                (&mut self.contract_heartbeats, id)
+            } else if let Some(id) = stem.strip_suffix(MERGE_STEM_SUFFIX) {
+                (&mut self.merge_heartbeats, id)
+            } else {
+                (&mut self.heartbeats, stem)
+            };
+            updates.extend(side::cache_heartbeat(cache, stage_id, &path));
         }
         Ok(updates)
     }
 
-    /// Get the heartbeat for a stage
+    /// Get the heartbeat of a stage's own session
     pub fn get_heartbeat(&self, stage_id: &str) -> Option<&Heartbeat> {
         self.heartbeats.get(stage_id)
     }
@@ -305,12 +290,9 @@ impl HeartbeatWatcher {
     /// every stage.
     ///
     /// `session_id` is the ID of the session currently occupying the stage.
-    /// Heartbeat files are keyed by stage ID, so a heartbeat written by a
-    /// previous session for the same stage can linger after that session
-    /// exits. If the cached heartbeat's `session_id` does not match the
-    /// session we are checking, it belongs to a stale/previous session and
-    /// must NOT flag the fresh session as hung — treat it as `NoHeartbeat`
-    /// (the fresh session has simply not written its own heartbeat yet).
+    /// Only its own heartbeat (`HeartbeatWatcher::heartbeat_of`) is read: a
+    /// previous session's must NOT flag the fresh session as hung, so a
+    /// session that has not written one yet is `NoHeartbeat`.
     ///
     /// [`Stage::effective_subagent_timeout_secs`]: crate::models::stage::Stage::effective_subagent_timeout_secs
     pub fn check_session_hung(
@@ -319,12 +301,8 @@ impl HeartbeatWatcher {
         session_id: &str,
         timeout: Duration,
     ) -> HeartbeatStatus {
-        match self.heartbeats.get(stage_id) {
+        match self.heartbeat_of(stage_id, session_id) {
             None => HeartbeatStatus::NoHeartbeat,
-            Some(heartbeat) if heartbeat.session_id != session_id => {
-                // Stale heartbeat from a previous session for this stage.
-                HeartbeatStatus::NoHeartbeat
-            }
             Some(heartbeat) => {
                 let now = self.now();
                 if is_stale_at(now, heartbeat.effective_progress_at(), timeout) {

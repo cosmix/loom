@@ -25,7 +25,22 @@ fn signal_says_a_failed_gate_may_hold_the_stage_and_resolved_cancels_a_check() {
         content.contains("Loom cancels a `loom check` still running"),
         "{content}"
     );
-    assert!(content.contains("so step 4 must pass"), "{content}");
+    assert!(content.contains("so steps 4 and 5 must pass"), "{content}");
+}
+
+/// Only an uncommitted merge can take a reviewer's fixes, so the review comes
+/// between the check and the commit.
+#[test]
+fn signal_has_the_merge_reviewed_before_the_commit() {
+    let content = signal();
+    let check = content.find("Rerun the stage's").unwrap();
+    let review = content.find("run one `loom-code-reviewer`").unwrap();
+    let commit = content.find("Finish the merge").unwrap();
+    assert!(check < review && review < commit, "{content}");
+    assert!(
+        content.contains("`loom stage review status stage-1`"),
+        "{content}"
+    );
 }
 
 /// The landing gates compare `INDEX.md` by the byte, git merges it as text, and

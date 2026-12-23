@@ -190,13 +190,14 @@ loom_heartbeat_owner_is_current() {
 }
 
 # loom_heartbeat_stem_suffix - Stem suffix of the heartbeat file this session owns
-# beside the stage session's: a judge and a contract writer each work on a stage
-# whose record names another session, so each gets a file of its own on the same
-# stage key (loom/src/orchestrator/monitor/heartbeat.rs reads both suffixes).
+# beside the stage session's: a judge, a contract writer and a merge resolver each
+# work on a stage whose record names another session, so each gets a file of its
+# own on the same stage key (loom/src/orchestrator/monitor/heartbeat.rs reads them).
 loom_heartbeat_stem_suffix() {
     case "${LOOM_SESSION_TYPE:-}" in
     adjudication) printf '%s' ".adjudication" ;;
     contract) printf '%s' ".contract" ;;
+    merge) printf '%s' ".merge" ;;
     esac
 }
 

@@ -46,6 +46,35 @@ fn merge_base_is_the_fork_point_id() {
     assert!(merge_base(&git_repo, "HEAD", "no-such-branch").is_err());
 }
 
+/// `HEAD` does not move until a merge is committed; the base already does.
+#[test]
+fn the_base_of_an_open_merge_is_the_base_its_commit_has() {
+    let dir = repo();
+    let root = dir.path();
+    let git_repo = WorktreeGit::discovered(root);
+    git(root, &["switch", "-q", "-c", "feature"]);
+    std::fs::write(root.join("a.txt"), "feature\n").unwrap();
+    git(root, &["commit", "-q", "-am", "feature"]);
+    let fork = merge_base(&git_repo, "main", "HEAD").unwrap();
+    git(root, &["switch", "-q", "main"]);
+    std::fs::write(root.join("doc/b.md"), "main moved\n").unwrap();
+    git(root, &["commit", "-q", "-am", "main moved"]);
+    let target = git(root, &["rev-parse", "main"]);
+    git(root, &["switch", "-q", "feature"]);
+    assert_eq!(open_merge_head(&git_repo).unwrap(), None);
+
+    git(root, &["merge", "-q", "--no-commit", "--no-ff", "main"]);
+    assert_eq!(merge_base(&git_repo, "main", "HEAD").unwrap(), fork);
+    let merging = open_merge_head(&git_repo).unwrap().unwrap();
+    let base = open_merge_base(&git_repo, "main", &merging).unwrap();
+    assert_eq!(base, target);
+    let open = changes_since(&git_repo, &target, None).unwrap();
+    assert_eq!(open, set(&["a.txt"]), "main's own change is not listed");
+
+    git(root, &["commit", "-q", "-m", "merge"]);
+    assert_eq!(merge_base(&git_repo, "main", "HEAD").unwrap(), target);
+}
+
 #[test]
 fn filter_pathspecs_and_commit_range_narrow_the_listing() {
     let dir = repo();

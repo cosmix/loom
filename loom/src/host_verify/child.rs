@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::child_policy::{check_cache_policy, explicit_policy};
+use super::child_policy::{check_cache_policy, explicit_policy, fingerprint_gates};
 use super::child_progress::acceptance_label;
 pub(super) use super::child_progress::Progress;
 use super::child_results::{self, GateJob};
@@ -139,7 +139,7 @@ fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Resul
 }
 
 /// A check's acceptance, and for a run of every criterion its goal-backward
-/// checks, contracts and integrity gate. `Ok(Some(change))` names how the
+/// checks, contracts and fingerprint gates. `Ok(Some(change))` names how the
 /// tree changed while they ran.
 fn run_check(
     job: &GateJob<'_>,
@@ -166,8 +166,8 @@ fn run_check(
         )?;
         plan.note_contracts(contracts);
         progress.take_failure()?;
-        if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, stage) {
-            let (outcome, output) = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
+        for (label, checked) in fingerprint_gates(work_dir, record, stage)? {
+            let (outcome, output) = child_complete::check_outcome(label, &checked);
             progress.record(outcome, output);
         }
         progress.take_failure()?;
@@ -178,9 +178,6 @@ fn run_check(
     }
     Ok(changed)
 }
-
-/// The outcome label of the test-integrity gate a full check runs.
-pub(super) const INTEGRITY_LABEL: &str = "test-integrity";
 
 /// [`acceptance_config`] for the checkout of `tree`, with its memory journals.
 pub(super) fn completion_config(

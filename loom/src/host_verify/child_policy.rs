@@ -20,11 +20,41 @@ pub(super) fn explicit_policy(policy: CachePolicy) -> Option<CachePolicy> {
 /// keys on content, so a stored pass would answer the Complete job of the
 /// session a handback starts, and `land_stage_merge` runs no gate of its own.
 pub(super) fn check_cache_policy(work_dir: &Path, record: &JobRecord) -> Result<CachePolicy> {
-    let session = load_session_exact(work_dir, &record.session_id)?;
-    if session.is_some_and(|session| session.session_type == SessionType::Merge) {
+    if asked_by_resolver(work_dir, record)? {
         return Ok(CachePolicy::Bypass);
     }
     Ok(record.cache)
+}
+
+fn asked_by_resolver(work_dir: &Path, record: &JobRecord) -> Result<bool> {
+    let session = load_session_exact(work_dir, &record.session_id)?;
+    Ok(session.is_some_and(|session| session.session_type == SessionType::Merge))
+}
+
+/// The outcome label of the test-integrity gate a full check runs.
+pub(super) const INTEGRITY_LABEL: &str = "test-integrity";
+/// The outcome label of the review gate a merge resolver's full check runs.
+pub(super) const REVIEW_LABEL: &str = "review-gate";
+
+/// The completion gates a full check reports by label, none for a stage they
+/// do not cover: test integrity, and for a merge resolver the review gate,
+/// which its landing runs too. A stage session reads its due files from
+/// `loom stage review status`: its rounds come after its checks.
+pub(super) fn fingerprint_gates(
+    work_dir: &Path,
+    record: &JobRecord,
+    stage: &Stage,
+) -> Result<Vec<(&'static str, Result<()>)>> {
+    let integrity = crate::daemon::check_integrity_gate(work_dir, stage);
+    let review = if asked_by_resolver(work_dir, record)? {
+        crate::daemon::check_review_gate(work_dir, stage)
+    } else {
+        None
+    };
+    Ok([(INTEGRITY_LABEL, integrity), (REVIEW_LABEL, review)]
+        .into_iter()
+        .filter_map(|(label, checked)| Some((label, checked?)))
+        .collect())
 }
 
 /// Refuse changed verification inputs before the child starts any checks.

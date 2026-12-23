@@ -89,11 +89,9 @@ fi
 # A symlinked heartbeat path is refused, matching spawn-guard.sh's spawn
 # record write.
 # A contract writer starts beside the stage session, possibly before the stage
-# record names its session, so it writes its own file and skips the stage gate.
-HEARTBEAT_SUFFIX=""
-if [[ "${LOOM_SESSION_TYPE:-}" == "contract" ]]; then
-	HEARTBEAT_SUFFIX=".contract"
-fi
+# record names its session, so it writes its own file and skips the stage gate,
+# as every role with a file of its own does.
+HEARTBEAT_SUFFIX="$(loom_heartbeat_stem_suffix)"
 HEARTBEAT_FILE="${HEARTBEAT_DIR}/${LOOM_STAGE_ID}${HEARTBEAT_SUFFIX}.json"
 HEARTBEAT_LOCK_DIR="${HEARTBEAT_FILE}.lock"
 if loom_heartbeat_lock_acquire "$HEARTBEAT_LOCK_DIR"; then

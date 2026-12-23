@@ -15,7 +15,7 @@ use crate::verify::contracts::store::load_freeze;
 use super::detection::Detection;
 use super::events::MonitorEvent;
 use super::handlers::Handlers;
-use super::heartbeat::remove_heartbeat;
+use super::heartbeat::{cleanup_merge_heartbeat_of, remove_heartbeat};
 
 /// Remove the on-disk heartbeat file for a session's stage when the session
 /// reaches a terminal status (crash/completion). Heartbeat files are keyed by
@@ -28,7 +28,7 @@ use super::heartbeat::remove_heartbeat;
 /// The file is keyed by stage, so every session a stage has ever had shares
 /// one path — but only one of them owns it at a time. Old session records
 /// retain their stage ID, so a prior session must not delete its successor's
-/// heartbeat.
+/// heartbeat. A merge resolver has a file of its own and removes only that one.
 ///
 /// Same rule, and for the same reason, as `stage_answerable_for_crash` in
 /// `core/crash_handler.rs`: naming a stage is far weaker than being the
@@ -37,6 +37,10 @@ pub(super) fn cleanup_heartbeat_for_session(work_dir: &Path, session: &Session, 
     let Some(stage_id) = &session.stage_id else {
         return;
     };
+    if session.session_type == SessionType::Merge {
+        cleanup_merge_heartbeat_of(work_dir, stage_id, &session.id);
+        return;
+    }
     if !stages
         .iter()
         .any(|stage| &stage.id == stage_id && stage.session.as_ref() == Some(&session.id))

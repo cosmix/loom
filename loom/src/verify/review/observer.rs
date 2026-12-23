@@ -36,8 +36,11 @@ use crate::daemon::{
     current_session_id, read_user_token, try_send_request, user_credential, DaemonReach,
     DaemonServer, Request, Response,
 };
+use crate::fs::stage_store::peek_stage;
 use crate::fs::work_dir::WorkDir;
+use crate::git::changes::{merge_base, open_merge_base, open_merge_head};
 use crate::git::worktree::{get_worktree_path, WorktreeGit};
+use crate::models::stage::StageStatus;
 
 /// Where a fingerprint comes from.
 pub(super) enum Source {
@@ -121,6 +124,39 @@ pub(super) fn source(worktree: &Path) -> Result<Source> {
             stage.stage_id
         ),
     }
+}
+
+/// The commit a checkout's own work starts from: the merge base of `target`
+/// and `HEAD`, or, while a merge resolver has its merge open, of `target` and
+/// the commit that merge will make. `HEAD` does not move until the merge is
+/// committed, so its own merge base would count everything the merge brings in
+/// from `target` as the stage's work.
+///
+/// Any session can write `MERGE_HEAD`, and naming a later commit of `target`
+/// there would hide content the stage took from it, while the landing merges
+/// from the base of `HEAD`. So it counts only while loom's own record has the
+/// stage in merge resolution, which no stage session runs in.
+pub(crate) fn work_base(git: &WorktreeGit, target: &str) -> Result<String> {
+    match open_merge_head(git)? {
+        Some(merging) if in_merge_resolution(git.work_tree())? => {
+            open_merge_base(git, target, &merging)
+        }
+        _ => merge_base(git, target, "HEAD"),
+    }
+}
+
+/// Whether `worktree` is that of a stage whose merge is being resolved.
+fn in_merge_resolution(worktree: &Path) -> Result<bool> {
+    let Some(stage) = enclosing_stage(worktree)? else {
+        return Ok(false);
+    };
+    let record = peek_stage(&stage.stage_id, &stage.work_dir)?;
+    Ok(record.is_some_and(|record| {
+        matches!(
+            record.status,
+            StageStatus::MergeConflict | StageStatus::MergeBlocked
+        )
+    }))
 }
 
 /// The git through which this process reads `worktree` itself: pinned to the

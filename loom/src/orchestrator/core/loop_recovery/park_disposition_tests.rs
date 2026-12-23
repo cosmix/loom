@@ -10,7 +10,7 @@ use crate::subagent_lifecycle::tests::append_idle_teammate;
 use crate::test_stand_in::{orphan, require_orphan_signals};
 use std::path::Path;
 
-fn corrupt_child_journal(work: &Path) {
+pub(super) fn corrupt_child_journal(work: &Path) {
     let dir = work.join("subagents/test-stage");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("lifecycle.jsonl"), "{bad}\n").unwrap();

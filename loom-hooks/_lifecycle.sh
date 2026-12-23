@@ -54,10 +54,34 @@ loom_lifecycle_find_stage() {
 	printf '%s\n' "$file"
 }
 
+# loom_lifecycle_merge_binding <work> <stage-file> <stage> <session>
+#
+# True for the live merge resolver of a stage whose merge is unresolved. The
+# stage record still names the finished worker, so the resolver is known by its
+# own record and the branch it merges, the rule `stage_service/ownership.rs`
+# (`require_resolver`) applies in the daemon.
+loom_lifecycle_merge_binding() {
+	local work="$1" stage_file="$2" stage="$3" session="$4" record="" status=""
+	[[ "${LOOM_SESSION_TYPE:-}" == "merge" ]] || return 1
+	loom_lifecycle_safe_id "$session" || return 1
+	status=$(loom_stage_status "$stage_file") || return 1
+	[[ "$status" == "merge-conflict" || "$status" == "merge-blocked" ]] || return 1
+	record="$work/sessions/$session.md"
+	loom_lifecycle_plain_path "$record" file || return 1
+	[[ "$(loom_stage_frontmatter_field "$record" id)" == "$session" ]] &&
+		[[ "$(loom_stage_frontmatter_field "$record" session_type)" == "merge" ]] &&
+		[[ "$(loom_stage_frontmatter_field "$record" status)" == "running" ]] &&
+		[[ "$(loom_stage_frontmatter_field "$record" merge_source_branch)" == "loom/$stage" ]]
+}
+
 loom_lifecycle_stage_binding() {
 	local work="$1" stage="$2" session="$3" file="" file_stage="" file_session=""
 	file=$(loom_lifecycle_find_stage "$work" "$stage") || return 1
 	file_stage=$(loom_stage_frontmatter_field "$file" id) || return 1
+	if [[ "$file_stage" == "$stage" ]] &&
+		loom_lifecycle_merge_binding "$work" "$file" "$stage" "$session"; then
+		return 0
+	fi
 	file_session=$(loom_stage_frontmatter_field "$file" session) || return 1
 	loom_lifecycle_safe_id "$file_stage" && loom_lifecycle_safe_id "$file_session" || return 1
 	[[ "$file_session" != "null" && "$file_session" != "~" ]] || return 1
@@ -311,7 +335,8 @@ loom_lifecycle_load_heartbeat() {
 
 loom_lifecycle_refresh_heartbeat() {
 	local work="$1" stage="$2" session="$3" activity_kind="$4" activity="$5" hook="$6"
-	local directory="$work/heartbeat" heartbeat="$work/heartbeat/$stage.json" lock=""
+	local directory="$work/heartbeat" heartbeat="" lock=""
+	heartbeat="$directory/$stage$(loom_heartbeat_stem_suffix).json"
 	local tokens="" transcript="" timestamp="" progress_at="" json="" status=0 result=1
 	[[ "$activity_kind" == "progress" || "$activity_kind" == "observation" ]] || return 1
 	if [[ ! -e "$directory" && ! -L "$directory" ]]; then

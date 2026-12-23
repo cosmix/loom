@@ -381,6 +381,40 @@ fn writer_heartbeat_never_overwrites_stage_heartbeat() -> Result<()> {
     Ok(())
 }
 
+/// The stage record still names the finished worker, so the two files describe
+/// two sessions, and each session is judged by its own.
+#[test]
+fn a_resolver_heartbeat_answers_only_for_the_resolver() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let work_dir = tmp.path();
+    let now = Utc::now();
+    let mut worker = Heartbeat::new("stage-1".to_string(), "worker".to_string());
+    worker.timestamp = now - chrono::Duration::hours(2);
+    worker.progress_at = Some(worker.timestamp);
+    write_heartbeat(work_dir, &worker)?;
+    let mut resolver = Heartbeat::new("stage-1".to_string(), "resolver".to_string());
+    resolver.timestamp = now;
+    resolver.progress_at = Some(now);
+    let path = merge_heartbeat_path(work_dir, "stage-1");
+    std::fs::write(&path, serde_json::to_string(&resolver)?)?;
+
+    let mut watcher = HeartbeatWatcher::with_now(now);
+    assert_eq!(watcher.poll(work_dir)?.len(), 2);
+
+    let budget = Duration::from_secs(300);
+    let hung = |session| watcher.check_session_hung("stage-1", session, budget);
+    assert_eq!(hung("resolver"), HeartbeatStatus::Healthy);
+    assert!(matches!(hung("worker"), HeartbeatStatus::Hung { .. }));
+    assert_eq!(watcher.get_heartbeat("stage-1"), Some(&worker));
+
+    cleanup_merge_heartbeat_of(work_dir, "stage-1", "worker");
+    assert!(path.exists(), "only the resolver that wrote it removes it");
+    cleanup_merge_heartbeat_of(work_dir, "stage-1", "resolver");
+    assert!(!path.exists());
+    assert!(heartbeat_path(work_dir, "stage-1").exists());
+    Ok(())
+}
+
 fn save_running_session(work_dir: &Path, id: &str, contract: bool) -> Result<()> {
     use crate::fs::session_files::save_session;
     use crate::models::session::{Session, SessionStatus};

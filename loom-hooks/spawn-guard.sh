@@ -21,7 +21,7 @@
 #   4. WARNS (never denies) when an explicit `model` escalates above the
 #      agent's defined tier. DENIES a loom-code-reviewer spawn whose model or
 #      effort differs from the configured ones, naming the values to re-issue with.
-#   5. Inside a live stage, contract or knowledge session (GATE_PASSED and
+#   5. Inside a live stage, contract, knowledge or merge session (GATE_PASSED and
 #      LOOM_SESSION_TYPE, the kinds subagent-start.sh delivers briefs in)
 #      COMPUTES the worker brief of a typed spawn (only this event sees the
 #      prompt) and leaves an entry in the brief handoff (_spawn_policy.sh): the
@@ -214,7 +214,7 @@ if [[ -n "$WARN_REVIEWER" ]]; then WARN_TEXT="${WARN_TEXT:+${WARN_TEXT} | }${WAR
 # Every spawn here leaves an entry, a marker when the optional brief is empty,
 # so a refused spawn's leftover is never the one entry the next start claims.
 case "${LOOM_SESSION_TYPE:-}" in
-stage | contract | knowledge)
+stage | contract | knowledge | merge)
 	if [[ $GATE_PASSED -eq 1 && "$AGENT_TYPE_REQ" != codex:* && "$AGENT_TYPE_REQ" != loom-code-reviewer ]]; then
 		loom_worker_brief "$INPUT_JSON" "$TOOL_INPUT" "$GATE_PASSED" "$AGENT_TYPE_REQ"
 		loom_brief_handoff_put "$LOOM_SPAWN_WORKER_BRIEF_JSON" "$PAYLOAD_SID" "$PROMPT_ID" "$AGENT_TYPE_REQ"

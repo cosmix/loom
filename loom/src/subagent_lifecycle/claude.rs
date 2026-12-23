@@ -2,9 +2,10 @@ use super::claude_event::{
     make_idle_record, make_stop_record, malformed, verify_idle_event_id, verify_stop_event_id,
 };
 use super::claude_files::{
-    expected_parent_transcript, plain_absolute, transcript_evidence, validate_current_binding,
+    expected_parent_transcript, plain_absolute, validate_current_binding,
     validate_parent_transcript, validate_transcript_layout,
 };
+use super::claude_transcript::{transcript_evidence, verify_ended_since};
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::subagent_lifecycle::model::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
@@ -219,11 +220,7 @@ fn revalidate_stop(work_dir: &Path, record: &LifecycleRecord) -> Result<(), Clau
     plain_absolute(&parent)?;
     validate_transcript_layout(&worker, &parent, parent_session_id, agent_id)?;
     let evidence: TranscriptEvidence = evidence(record)?;
-    if transcript_evidence(&worker)? != evidence {
-        return Err(ClaudeEvidenceError::Stale(
-            "transcript changed after stop".into(),
-        ));
-    }
+    verify_ended_since(&worker, &evidence)?;
     verify_stop_event_id(record, &evidence)
 }
 

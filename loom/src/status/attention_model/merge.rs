@@ -15,10 +15,9 @@ use super::Guidance;
 /// measured from its own heartbeat or from its spawn. A resolver that ended its
 /// turn without running `loom stage merge --resolved` stays alive and waits at
 /// its prompt forever, so that state is the operator's to act on, not the
-/// daemon's. Stale says nothing about an open tool call: the foreground hold
-/// that reads `Busy` (`foreground_command_active`) is for stage and contract
-/// writer sessions, so a resolver inside one long command (an acceptance rerun) reads `Stale` too.
-/// The note therefore sends the operator to look before it offers the kill,
+/// daemon's. A resolver inside one long command reads `Busy` while that command
+/// uses CPU (`foreground_command_active`); one that waits on something else for
+/// longer than the budget still reads `Stale`. The note therefore sends the operator to look before it offers the kill,
 /// which spends a resolver attempt. `Busy` and `Quiet` are not entries.
 pub(super) fn merge_guidance(stage: &StageSummary) -> Guidance {
     let used = stage.merge_resolver_attempts.unwrap_or(0);
@@ -39,7 +38,7 @@ pub(super) fn merge_guidance(stage: &StageSummary) -> Guidance {
     let look = view.map_or_else(String::new, |view| format!(" Look first: {view}."));
     Guidance::manual(format!(
         "merge resolver {session} has shown no progress for {minutes} min and has not run loom stage \
-         merge {} --resolved: it may be inside one long command or may have stopped (attempt \
+         merge {} --resolved: it may be waiting on an idle command or may have stopped (attempt \
          {used} of {max}).{look} Only if it is stuck, loom sessions kill {session} ends it and \
          the daemon starts the next attempt",
         stage.id

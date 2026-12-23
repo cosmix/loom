@@ -201,9 +201,10 @@ fn add_scratch_grant(settings: &mut Value, scratch_dir: &Path) -> Result<()> {
 
 /// The kind's `hooks` block: loom's global guard set for every kind (the
 /// completion pin hook only for Stage, Contract and Knowledge, the native
-/// worker pin hook only for Stage), every
-/// session hook event for those three but only the PostToolUse heartbeat for
-/// the others, and the relay hook for every kind.
+/// worker pin hook only for Stage), every session hook event for those three,
+/// the PostToolUse heartbeat for the others, SubagentStop for Merge (a
+/// resolver's reviewer needs its round harvested), and the relay hook for
+/// every kind.
 fn capsule_hooks(inputs: &CapsuleInputs<'_>) -> Value {
     let (kind, hooks_dir) = (inputs.kind, inputs.hooks_dir);
     let completes_stages = matches!(
@@ -228,6 +229,8 @@ fn capsule_hooks(inputs: &CapsuleInputs<'_>) -> Value {
             .copied()
             .filter(|event| *event != HookEvent::SubagentStart)
             .collect()
+    } else if kind == SessionType::Merge {
+        vec![HookEvent::PostToolUse, HookEvent::SubagentStop]
     } else {
         vec![HookEvent::PostToolUse]
     };

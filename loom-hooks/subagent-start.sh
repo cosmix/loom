@@ -18,7 +18,7 @@
 # as subagent-stop.sh.
 #
 # Environment variables (set by loom worktree settings, PARENT session's own):
-#   LOOM_SESSION_TYPE   - stage, contract or knowledge for the ledger part
+#   LOOM_SESSION_TYPE   - stage, contract, knowledge or merge for the ledger part
 #   LOOM_MAIN_AGENT_PID - must be a live ancestor of this hook
 #   LOOM_STAGE_ID    - The stage being executed
 #   LOOM_SESSION_ID  - The parent session ID
@@ -29,7 +29,7 @@
 #   codex:*), prints the Rule 5 preamble (_subagent-preamble.txt beside this
 #   script) as SubagentStart additionalContext. The hook sees no prompt, so a
 #   brief that already carries the preamble gets it twice.
-#   In a live stage, contract or knowledge session (briefs_gate) the same
+#   In a live stage, contract, knowledge or merge session (briefs_gate) the same
 #   context also carries the worker brief spawn-guard.sh computed at PreToolUse,
 #   claimed from the brief handoff (_spawn_policy.sh) when it holds exactly one
 #   pending entry for this start's key, or for a
@@ -39,7 +39,7 @@
 #   an agent (SendMessage). In those sessions an agent_id already in starts.jsonl
 #   gets no context and claims nothing (agent_resumed); elsewhere nothing records
 #   agent ids, so a resumed agent gets the preamble again.
-#   In a live stage, contract or knowledge session only, appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
+#   In a live stage, contract, knowledge or merge session only, appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl
 #   Captures a reviewer's start fingerprint (loom hook review-start)
 #   Records the rounds of reviewers with a dropped stop (loom hook review-sweep)
 #
@@ -113,7 +113,7 @@ safe_id() {
 briefs_gate() {
 	local sid aid
 	case "${LOOM_SESSION_TYPE:-}" in
-	stage | contract | knowledge) ;;
+	stage | contract | knowledge | merge) ;;
 	*) return 1 ;;
 	esac
 	[[ -n "${LOOM_MAIN_AGENT_PID:-}" && -n "${LOOM_WORK_DIR:-}" && -d "${LOOM_WORK_DIR:-}" ]] || return 1
@@ -181,12 +181,12 @@ emit_context
 # This hook runs in every session, and the stage variables leak into plain ones
 # from a shell a prior loom run exported them into
 # (doc/loom/knowledge/mistakes/session-identity-env.md). The ledger part runs only
-# in a live Stage, Contract or Knowledge session (the kinds whose capsule
-# registered this event before the global table did): LOOM_SESSION_TYPE, set by
-# the launcher (wrapper.rs), excludes merge and adjudication, and
+# in a live Stage, Contract, Knowledge or Merge session: a resolver whose merge
+# leaves files due for review spawns a reviewer, and the round needs its start.
+# LOOM_SESSION_TYPE, set by the launcher (wrapper.rs), excludes adjudication, and
 # LOOM_MAIN_AGENT_PID must be a live ancestor (is_ancestor), as in spawn-guard.sh.
 case "${LOOM_SESSION_TYPE:-}" in
-stage | contract | knowledge) ;;
+stage | contract | knowledge | merge) ;;
 *)
 	loom_debug "subagent-start: skipping - session kind '${LOOM_SESSION_TYPE:-}' keeps no ledger"
 	exit 0

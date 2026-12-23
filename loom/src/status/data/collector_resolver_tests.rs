@@ -6,7 +6,7 @@ use super::tests::{make_test_stage, temp_work_dir};
 use super::*;
 use crate::models::constants::STALENESS_THRESHOLD_SECS;
 use crate::models::session::SessionStatus;
-use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
+use crate::orchestrator::monitor::heartbeat::{merge_heartbeat_path, write_heartbeat, Heartbeat};
 use crate::status::data::ActivityStatus;
 
 /// A merge stage whose worker `worker-1` finished (`Completed`, pid gone) and
@@ -164,9 +164,9 @@ fn a_resolver_is_measured_from_its_spawn_until_it_makes_a_tool_call() {
     assert!(idle.staleness_secs.is_some_and(|secs| secs >= silence));
     assert_eq!(idle.last_tool, None);
 
-    write_heartbeat(
-        work_dir.root(),
-        &Heartbeat::new(stage.id.clone(), resolver.id.clone()),
+    std::fs::write(
+        merge_heartbeat_path(work_dir.root(), &stage.id),
+        serde_json::to_string(&Heartbeat::new(stage.id.clone(), resolver.id.clone())).unwrap(),
     )
     .unwrap();
 

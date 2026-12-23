@@ -81,8 +81,8 @@ pub struct Scan {
     pub unprofiled: Vec<String>,
 }
 
-/// The worktree's integrity events against `git merge-base HEAD <target_branch>`,
-/// as [`scan`] finds them.
+/// The worktree's integrity events against the base of its own work
+/// (`fingerprint::work_base`), as [`scan`] finds them.
 pub fn current_events(
     worktree: &Path,
     target_branch: &str,

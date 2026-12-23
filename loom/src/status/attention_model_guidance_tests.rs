@@ -62,8 +62,8 @@ fn a_resolver_with_no_recent_tool_call_is_not_automatic_and_says_to_look_first()
             None,
             Some(
                 "merge resolver session-abc has shown no progress for 12 min and has not run loom \
-                 stage merge docs --resolved: it may be inside one long command or may have \
-                 stopped (attempt 1 of 6). Look first: run loom attach docs to watch it, or open \
+                 stage merge docs --resolved: it may be waiting on an idle command or may \
+                 have stopped (attempt 1 of 6). Look first: run loom attach docs to watch it, or open \
                  the stage's terminal in the web UI. Only if it is stuck, loom sessions kill \
                  session-abc ends it and the daemon starts the next attempt"
             ),

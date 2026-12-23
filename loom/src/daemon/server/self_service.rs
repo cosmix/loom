@@ -55,8 +55,13 @@ const BLOCK_KINDS: &[SessionType] = &[SessionType::Stage, SessionType::Contract]
 const DISPUTE_KINDS: &[SessionType] = &[SessionType::Stage];
 
 /// Session kinds that may ask for their own stage's change fingerprint: the
-/// stage's agent in either of its phases.
-const OBSERVE_KINDS: &[SessionType] = &[SessionType::Stage, SessionType::Contract];
+/// stage's agent in either of its phases, and the resolver of its merge, whose
+/// reviewer's round records that fingerprint.
+const OBSERVE_KINDS: &[SessionType] = &[
+    SessionType::Stage,
+    SessionType::Contract,
+    SessionType::Merge,
+];
 
 /// The stage/session pair whose ownership must be proven before the handler
 /// runs, with the session kinds admitted, or `None` when there is nothing to
@@ -100,8 +105,8 @@ pub(super) fn ownership_to_enforce(
 /// Whether `session_id` is the session currently assigned to `stage_id`, and
 /// is one of the `allowed` kinds.
 ///
-/// Both directions are checked — the stage's `session` field and the session
-/// record's `stage_id` — plus the session kind and [`SessionStatus::Running`],
+/// Both directions are checked — the stage's `session` field (for a merge
+/// resolver the branch it merges) and the session record's `stage_id` — plus the session kind and [`SessionStatus::Running`],
 /// so a live session cannot act on a stage that is not its own and a finished
 /// session cannot act at all.
 ///

@@ -37,15 +37,34 @@ pub(super) fn format_merge_task(
          it reports one. Run directly inside this sandbox, a criterion can fail for sandbox \
          reasons alone (no sockets, no nested bwrap, read-only /tmp), which says nothing about \
          the merge\n\
-         5. Finish the merge: {commit_rule} The worktree must end clean with no merge in \
+         5. {review_step}\n\
+         6. Finish the merge: {commit_rule} The worktree must end clean with no merge in \
          progress\n\
-         6. Run: `loom stage merge {stage_id} --resolved`. Loom cancels a `loom check` still \
+         7. Run: `loom stage merge {stage_id} --resolved`. Loom cancels a `loom check` still \
          running, then reruns all completion gates against the resolved commit and current \
          policy before landing, whatever `loom check` reported. A failed gate stops this \
-         session and hands the stage to a stage session, or holds it for the operator, so step \
-         4 must pass before you commit; fix any other refusal and retry.\n\n",
+         session and hands the stage to a stage session, or holds it for the operator, so steps \
+         4 and 5 must pass before you commit; fix any other refusal and retry.\n\n",
         stage_id = stage.id,
+        review_step = review_step(&stage.id),
         knowledge_step = knowledge_index_step(docs_root),
+    )
+}
+
+/// Clears the review gate while the merge is still uncommitted, the only time
+/// the resolver can fix what a reviewer finds. The change measured then is the
+/// one the merge commit will have (`review::fingerprint::work_base`).
+fn review_step(stage_id: &str) -> String {
+    format!(
+        "If `loom check` reports `review-gate`, run one `loom-code-reviewer` BY AGENT TYPE, \
+         without `name`, and wait for it. `loom stage review status {stage_id}` prints the \
+         files due, the open findings and the model and effort to use; paste its output and \
+         the acceptance criteria into the brief. Edit nothing while it runs: an edit voids the \
+         round. Fix each finding, stage the fix, rerun the criteria it touches and review again \
+         until no file is due and no finding is open. A failed `review-gate` alone needs a \
+         round, and `loom stage review status` shows when it is met, so do not repeat \
+         `loom check` for it. A `test-integrity` failure names your resolution's own test \
+         edits: restore them"
     )
 }
 

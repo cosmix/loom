@@ -20,7 +20,7 @@ pub use server::{
     read_user_token, DaemonServer, DaemonStatus, ReadyTiming,
 };
 pub(crate) use server::{
-    caller_is_inside_session, check_completion_gates, check_integrity_gate,
+    caller_is_inside_session, check_completion_gates, check_integrity_gate, check_review_gate,
     daemon_environment_pairs, DaemonUnavailable,
 };
 pub use socket::{socket_path, socket_path_fits, socket_path_problem, SOCKET_FILE, SUN_PATH_MAX};

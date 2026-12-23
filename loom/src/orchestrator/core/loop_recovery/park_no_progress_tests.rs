@@ -1,5 +1,6 @@
 use super::super::tests::write_pid_file;
 use super::no_progress::failed_runs_reason;
+use super::park_disposition_tests::corrupt_child_journal;
 use super::park_tests::{block, fixture, Fixture};
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::review::Finding;
@@ -172,6 +173,28 @@ fn an_active_child_defers_the_park() {
         .orchestrator
         .active_sessions
         .contains_key("test-stage"));
+}
+
+/// The writer may still hold the stage, so the review names both what blocked
+/// the completion and what is uncertain.
+#[test]
+fn an_uncertain_child_parks_with_the_cap_reason_and_the_doubt() {
+    let mut fixture = gone_writer(|stage| stage.plan_version = 2);
+    open_review_rounds(&fixture.work);
+    let cap = load_review_churn(&fixture.work, "test-stage", None)
+        .unwrap()
+        .park_reason("test-stage");
+    corrupt_child_journal(&fixture.work);
+
+    escalate(&mut fixture, CompletionEscalation::ReviewNoProgress);
+
+    let reason = stage_of(&fixture).review_reason.unwrap();
+    assert!(reason.contains(&cap), "{reason}");
+    assert!(
+        reason.contains("writer ownership unknown (subagents: "),
+        "{reason}"
+    );
+    assert!(reason.contains(&fixture.session.id), "{reason}");
 }
 
 #[test]

@@ -1,7 +1,6 @@
 use super::model::{LifecycleRecord, WorkerOutcome, LIFECYCLE_VERSION};
 use super::store::{append_locked, replay, AppendOutcome, ChildDisposition};
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,44 +51,10 @@ fn shell_literal_jsonl_line_replays_as_success() -> Result<()> {
     Ok(())
 }
 
+#[path = "tests_growth.rs"]
+mod growth;
 #[path = "tests_qualified.rs"]
 mod qualified;
-#[test]
-fn transcript_growth_invalidates_stop_terminality() -> Result<()> {
-    let fixture = Fixture::new("growth")?;
-    fs::write(&fixture.worker, "{\"message\":\"first\"}\n")?;
-    fixture.write_start("worker-a", "review")?;
-    let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
-    let payload = serde_json::json!({
-        "session_id": PARENT,
-        "agent_id": "worker-a",
-        "agent_type": "review",
-        "transcript_path": fixture.parent.display().to_string(),
-        "agent_transcript_path": fixture.worker.display().to_string(),
-    });
-    let observed_at = "2026-09-13T10:00:01Z".parse::<DateTime<Utc>>()?;
-    let env = super::ClaudeEnvironment {
-        work_dir: &fixture.work,
-        stage_id: STAGE,
-        loom_session_id: LOOM_SESSION,
-        observed_at,
-    };
-    let active = super::ActiveStageSession {
-        stage_id: STAGE,
-        loom_session_id: LOOM_SESSION,
-    };
-    let record = super::validate_subagent_stop(&payload, &env, &starts, &active)?;
-    append_locked(&fixture.work, &record)?;
-    fs::write(
-        &fixture.worker,
-        "{\"message\":\"first\"}\n{\"message\":\"later\"}\n",
-    )?;
-
-    let outcome = replay(&fixture.work)?.outcome(&record.identity);
-
-    assert!(matches!(outcome, WorkerOutcome::Unknown(_)));
-    Ok(())
-}
 
 #[test]
 fn teammate_idle_remains_active() -> Result<()> {
@@ -99,6 +64,42 @@ fn teammate_idle_remains_active() -> Result<()> {
     let outcome = replay(&fixture.work)?.outcome(&record.identity);
 
     assert_eq!(outcome, WorkerOutcome::Active);
+    Ok(())
+}
+
+/// A resolver's children bind to it while the stage record names the finished
+/// worker, and stop doing so once its merge is settled.
+#[test]
+fn a_merge_resolvers_event_binds_while_its_merge_is_unresolved() -> Result<()> {
+    use crate::models::session::{Session, SessionStatus};
+    use crate::models::stage::{Stage, StageStatus};
+    let temp = tempfile::tempdir()?;
+    let work = temp.path();
+    let mut resolver = Session::new_merge(format!("loom/{STAGE}"), "main".into());
+    resolver.status = SessionStatus::Running;
+    crate::fs::session_files::save_session(&resolver, work)?;
+    let stage = Stage {
+        id: STAGE.into(),
+        session: Some(LOOM_SESSION.into()),
+        status: StageStatus::MergeConflict,
+        ..Stage::default()
+    };
+    crate::fs::stage_store::save_stage(&stage, work)?;
+
+    let record = append_idle_teammate(work, STAGE, &resolver.id)?;
+    assert_eq!(
+        replay(work)?.outcome(&record.identity),
+        WorkerOutcome::Active
+    );
+
+    crate::fs::stage_store::update_stage(STAGE, work, |stage| {
+        stage.status = StageStatus::Completed;
+        Ok(())
+    })?;
+    assert!(matches!(
+        replay(work)?.outcome(&record.identity),
+        WorkerOutcome::Unknown(_)
+    ));
     Ok(())
 }
 

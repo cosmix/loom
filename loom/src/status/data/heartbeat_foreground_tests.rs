@@ -25,13 +25,14 @@ struct LiveFixture {
 }
 
 impl LiveFixture {
-    fn new(after_progress: bool) -> Self {
+    fn new(after_progress: bool, session_type: SessionType) -> Self {
         let tmp = tempfile::TempDir::new().unwrap();
         let work = WorkDir::new(tmp.path().join("work")).unwrap();
         work.initialize().unwrap();
         let worker_path = tmp.path().join("worker.pid");
         let (mut agent, worker) = spawn_worker(&worker_path);
         let mut session = Session::new();
+        session.session_type = session_type;
         session.stage_id = Some("stage-1".into());
         session.status = SessionStatus::Running;
         let stage = Stage {
@@ -47,7 +48,10 @@ impl LiveFixture {
         if after_progress {
             heartbeat.last_tool = Some("Read".into());
         }
-        write_heartbeat(work.root(), &heartbeat).unwrap();
+        let written = write_heartbeat(work.root(), &heartbeat).unwrap();
+        if session_type == SessionType::Merge {
+            std::fs::rename(written, merge_heartbeat_path(work.root(), &stage.id)).unwrap();
+        }
         let (_, key) =
             crate::orchestrator::terminal::launch::tracking_and_pid_key(&session).unwrap();
         std::fs::write(
@@ -195,7 +199,7 @@ fn monitor_and_status_share_first_and_later_cpu_progress_at_identical_clocks() {
         return;
     };
     for after_progress in [false, true] {
-        let fixture = LiveFixture::new(after_progress);
+        let fixture = LiveFixture::new(after_progress, SessionType::Stage);
         let mut monitor = Detection::new();
         fixture.assert_consumers(&mut monitor, 301, true);
         fixture.assert_consumers(&mut monitor, 601, false);
@@ -209,4 +213,19 @@ fn monitor_and_status_share_first_and_later_cpu_progress_at_identical_clocks() {
         burn(fixture.worker);
         fixture.assert_consumers(&mut monitor, 1560, false);
     }
+}
+
+/// A resolver's long check keeps it `Busy`, so status never offers its kill.
+#[test]
+fn a_merge_resolver_inside_one_long_command_is_busy() {
+    let false = skip_without_process_control("a_merge_resolver_inside_one_long_command_is_busy")
+    else {
+        return;
+    };
+    let fixture = LiveFixture::new(true, SessionType::Merge);
+    let mut monitor = Detection::new();
+    fixture.assert_consumers(&mut monitor, 301, true);
+    fixture.assert_consumers(&mut monitor, 601, false);
+    burn(fixture.worker);
+    fixture.assert_consumers(&mut monitor, 602, true);
 }

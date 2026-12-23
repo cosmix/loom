@@ -1,3 +1,4 @@
+mod completion_failure;
 mod no_progress;
 mod park;
 mod resume;

@@ -6,7 +6,8 @@ use std::time::Duration;
 use serial_test::serial;
 use tempfile::TempDir;
 
-use super::child::{run_job, JobTree, INTEGRITY_LABEL};
+use super::child::{run_job, JobTree};
+use super::child_policy::INTEGRITY_LABEL;
 use super::child_progress::Progress;
 use super::child_results::{
     held_outcome, open, record_by_name, rerun_note, rerun_of, run, run_by_name, store, GateJob,
