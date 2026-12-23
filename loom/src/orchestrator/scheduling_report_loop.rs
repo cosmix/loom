@@ -7,7 +7,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-use crate::orchestrator::busy::{self, Busy, LoopState, GLOBAL_BUSY_CEILING_SECS};
+use crate::orchestrator::busy::{self, Busy, LoopState};
 use crate::orchestrator::tick::{self, STALL_THRESHOLD_SECS};
 use crate::utils::format_elapsed;
 
@@ -72,7 +72,7 @@ fn stalled_alert(
             "orchestrator loop stalled: {} has run {}, past the {} limit — {RESTART_ADVICE}",
             busy.op.describe(&busy.stage_id),
             format_elapsed(elapsed),
-            format_elapsed(GLOBAL_BUSY_CEILING_SECS),
+            format_elapsed(busy.op.stall_secs()),
         ),
         _ => {
             let phase = phase.map(|p| format!(", stuck in {p}")).unwrap_or_default();
@@ -199,6 +199,16 @@ mod tests {
         assert!(alert
             .text
             .ends_with("restart with `loom stop`, then `loom run`"));
+    }
+
+    #[test]
+    fn test_before_stage_check_past_the_global_ceiling_is_info() {
+        let temp = TempDir::new().unwrap();
+        write_tick(temp.path(), 2, Some(("before-stage-check", 1900)));
+        let alert = only_alert(temp.path());
+        assert_eq!(alert.severity, Severity::Info);
+        assert!(!alert.text.contains("loom stop"));
+        assert!(!alert.text.contains("stalled"));
     }
 
     #[test]

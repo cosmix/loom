@@ -3,6 +3,7 @@
 //! Also: the busy line the daemon tick carries while an entry runs.
 
 use super::*;
+use crate::models::stage::{Stage, TruthCheck};
 use crate::process::sandbox_probe::confined_commands_runnable;
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
 
@@ -101,12 +102,12 @@ fn copied_tick(worktree: &Path, name: &str) -> tick::Tick {
         .expect("the copied tick reads")
 }
 
-fn running_provisioning(tick: &tick::Tick) -> &crate::orchestrator::busy::Busy {
+fn running_busy(tick: &tick::Tick, op: BusyOp) -> &crate::orchestrator::busy::Busy {
     let busy = tick
         .busy
         .as_ref()
         .expect("the tick names the running entry");
-    assert_eq!(busy.op, BusyOp::Provisioning);
+    assert_eq!(busy.op, op);
     assert_eq!(busy.stage_id, "stage-a");
     busy
 }
@@ -126,7 +127,7 @@ fn a_running_entry_sees_the_provisioning_busy_line() {
 
     let seen = copied_tick(worktree.path(), "seen.tick");
     assert_eq!(seen.phase, Some(Phase::Spawning));
-    running_provisioning(&seen);
+    running_busy(&seen, BusyOp::Provisioning);
     let after = tick::read(&work).unwrap().unwrap();
     assert_eq!(after.busy, None, "the busy line ends with the entry");
 }
@@ -151,7 +152,8 @@ fn each_entry_gets_its_own_busy_wrap() {
     let first = copied_tick(worktree.path(), "seen-1.tick");
     let second = copied_tick(worktree.path(), "seen-2.tick");
     assert!(
-        running_provisioning(&second).started_at > running_provisioning(&first).started_at,
+        running_busy(&second, BusyOp::Provisioning).started_at
+            > running_busy(&first, BusyOp::Provisioning).started_at,
         "the second entry starts its own wrap"
     );
 }
@@ -228,4 +230,60 @@ fn every_provision_entry_is_given_the_stage_cache() {
 
     let expected = Some(env.root_of(repo.path(), "alpha"));
     assert_eq!(*roots.borrow(), vec![expected.clone(), expected]);
+}
+
+/// A before-stage check with `command` and no other condition.
+fn truth_check(command: &str) -> TruthCheck {
+    TruthCheck {
+        command: command.to_string(),
+        stdout_contains: Vec::new(),
+        stdout_not_contains: Vec::new(),
+        stderr_empty: None,
+        exit_code: Some(0),
+        timeout_secs: None,
+        description: None,
+        exclusive: false,
+    }
+}
+
+/// Each before-stage check runs in its own busy wrap, so the tick names the check
+/// that is running and a later check starts a line of its own.
+#[test]
+#[serial_test::serial]
+fn each_before_stage_check_gets_its_own_busy_wrap() {
+    if !confined_commands_runnable() {
+        return;
+    }
+    let _env = crate::test_cache_env::CacheEnv::pin();
+    let worktree = TempDir::new().unwrap();
+    let work = work_dir_in(worktree.path());
+    let first = format!("{} && sleep 1", copy_tick_command(&work, "seen-1.tick"));
+    // The checks copy the tick, so one must exist before the first wrap writes its line.
+    tick::record(&work, Phase::Idle);
+    let mut stage = Stage::new("stage-a".to_string(), None);
+    stage.id = "stage-a".to_string();
+    stage.before_stage = vec![
+        truth_check(&first),
+        truth_check(&copy_tick_command(&work, "seen-2.tick")),
+    ];
+    let mut orchestrator = orchestrator_for(&work, worktree.path());
+
+    let passed = orchestrator
+        .before_stage_gate_passed(&stage, worktree.path(), "main")
+        .unwrap();
+
+    assert!(passed);
+    let first = copied_tick(worktree.path(), "seen-1.tick");
+    let second = copied_tick(worktree.path(), "seen-2.tick");
+    for seen in [&first, &second] {
+        assert_eq!(seen.phase, Some(Phase::Spawning));
+        running_busy(seen, BusyOp::BeforeStageCheck);
+    }
+    assert!(
+        running_busy(&second, BusyOp::BeforeStageCheck).started_at
+            > running_busy(&first, BusyOp::BeforeStageCheck).started_at,
+        "the second check starts its own wrap"
+    );
+    let after = tick::read(&work).unwrap().unwrap();
+    assert_eq!(after.busy, None, "the busy line ends with the last check");
 }

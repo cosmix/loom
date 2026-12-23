@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 
+use crate::plan::schema::validation::acceptance_command::MAX_CHECK_TIMEOUT_SECS;
+
 use super::tick::{self, Phase, Tick};
 
 pub const BRIEF_GENERATION_CEILING_SECS: i64 = 300;
@@ -25,8 +27,14 @@ pub const AGY_LANE_PROBE_CEILING_SECS: i64 = 120;
 pub const REGENERATION_CEILING_SECS: i64 = 1_200;
 /// Covers one tree listing and a few batched searches of 15 s.
 pub const UNIT_CLAIMS_CEILING_SECS: i64 = 120;
-/// Any wrapped operation running this long is reported as a stalled loop.
+/// Any operation but a before-stage check running this long is reported as a stalled loop.
 pub const GLOBAL_BUSY_CEILING_SECS: i64 = 1_800;
+/// A check is killed at its own timeout, which the schema caps at
+/// `MAX_CHECK_TIMEOUT_SECS`; the minute covers draining its output.
+pub const BEFORE_STAGE_CHECK_CEILING_SECS: i64 = MAX_CHECK_TIMEOUT_SECS as i64 + 60;
+/// Past this a before-stage check is a stalled loop: its maximum timeout plus five
+/// minutes of slack.
+pub const BEFORE_STAGE_CHECK_STALL_SECS: i64 = MAX_CHECK_TIMEOUT_SECS as i64 + 300;
 /// How often the helper thread re-stamps the tick; well under `STALL_THRESHOLD_SECS`.
 pub const REFRESH_INTERVAL: Duration = Duration::from_secs(10);
 
@@ -43,6 +51,7 @@ pub enum BusyOp {
     AgyLaneProbe,
     Regeneration,
     UnitClaims,
+    BeforeStageCheck,
 }
 
 impl BusyOp {
@@ -56,6 +65,7 @@ impl BusyOp {
             BusyOp::AgyLaneProbe => "agy-lane-probe",
             BusyOp::Regeneration => "regeneration",
             BusyOp::UnitClaims => "unit-claims",
+            BusyOp::BeforeStageCheck => "before-stage-check",
         }
     }
 
@@ -68,6 +78,7 @@ impl BusyOp {
             BusyOp::AgyLaneProbe,
             BusyOp::Regeneration,
             BusyOp::UnitClaims,
+            BusyOp::BeforeStageCheck,
         ]
         .into_iter()
         .find(|op| op.as_str() == s)
@@ -83,6 +94,23 @@ impl BusyOp {
             BusyOp::AgyLaneProbe => AGY_LANE_PROBE_CEILING_SECS,
             BusyOp::Regeneration => REGENERATION_CEILING_SECS,
             BusyOp::UnitClaims => UNIT_CLAIMS_CEILING_SECS,
+            BusyOp::BeforeStageCheck => BEFORE_STAGE_CHECK_CEILING_SECS,
+        }
+    }
+
+    /// Seconds after which the running operation counts as a stalled loop. A
+    /// before-stage check has its own limit, since its timeout can exceed
+    /// `GLOBAL_BUSY_CEILING_SECS`.
+    pub fn stall_secs(self) -> i64 {
+        match self {
+            BusyOp::BeforeStageCheck => BEFORE_STAGE_CHECK_STALL_SECS,
+            BusyOp::BriefGeneration
+            | BusyOp::MergeVerification
+            | BusyOp::Provisioning
+            | BusyOp::CodexLaneProbe
+            | BusyOp::AgyLaneProbe
+            | BusyOp::Regeneration
+            | BusyOp::UnitClaims => GLOBAL_BUSY_CEILING_SECS,
         }
     }
 
@@ -96,6 +124,7 @@ impl BusyOp {
             BusyOp::AgyLaneProbe => "probing the agy lane".to_string(),
             BusyOp::Regeneration => format!("regenerating files for the merge of {stage_id}"),
             BusyOp::UnitClaims => format!("checking the unit claims of {stage_id}"),
+            BusyOp::BeforeStageCheck => format!("running a before-stage check of {stage_id}"),
         }
     }
 }
@@ -236,7 +265,7 @@ pub enum LoopState {
         over_ceiling: bool,
     },
     /// The tick is `STALL_THRESHOLD_SECS` or older (busy or not), or a wrapped
-    /// operation has run `GLOBAL_BUSY_CEILING_SECS` or longer.
+    /// operation has run its `stall_secs` or longer.
     Stalled {
         age_secs: i64,
         busy: Option<Busy>,
@@ -246,15 +275,19 @@ pub enum LoopState {
 
 /// Classify `tick` as of `now`. First matching rule wins: no tick is `Unknown`; a
 /// tick at or past the stall threshold is `Stalled`; a wrapped operation at or past
-/// the global ceiling is `Stalled`; a wrapped operation is `Busy`; else `Ticking`.
+/// its stall limit is `Stalled`; a wrapped operation is `Busy`; else `Ticking`.
 pub fn loop_state(tick: Option<&Tick>, now: DateTime<Utc>) -> LoopState {
     let Some(tick) = tick else {
         return LoopState::Unknown;
     };
     let age_secs = tick.age_secs(now);
     let elapsed_secs = tick.busy.as_ref().map(|busy| busy.elapsed_secs(now));
-    let past_global = elapsed_secs.is_some_and(|secs| secs >= GLOBAL_BUSY_CEILING_SECS);
-    if tick.is_stalled(now) || past_global {
+    let past_stall = tick
+        .busy
+        .as_ref()
+        .zip(elapsed_secs)
+        .is_some_and(|(busy, secs)| secs >= busy.op.stall_secs());
+    if tick.is_stalled(now) || past_stall {
         return LoopState::Stalled {
             age_secs,
             busy: tick.busy.clone(),

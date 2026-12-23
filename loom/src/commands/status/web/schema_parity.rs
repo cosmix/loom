@@ -143,7 +143,8 @@ fn all_busy_ops() -> Vec<BusyOp> {
         | BusyOp::CodexLaneProbe
         | BusyOp::AgyLaneProbe
         | BusyOp::Regeneration
-        | BusyOp::UnitClaims => {}
+        | BusyOp::UnitClaims
+        | BusyOp::BeforeStageCheck => {}
     }
     vec![
         BusyOp::BriefGeneration,
@@ -153,6 +154,7 @@ fn all_busy_ops() -> Vec<BusyOp> {
         BusyOp::AgyLaneProbe,
         BusyOp::Regeneration,
         BusyOp::UnitClaims,
+        BusyOp::BeforeStageCheck,
     ]
 }
 

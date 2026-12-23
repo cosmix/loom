@@ -14,6 +14,7 @@ export const busySchema = z
       "agy-lane-probe",
       "regeneration",
       "unit-claims",
+      "before-stage-check",
     ]),
     what: z.string(),
     stage_id: z.string(),

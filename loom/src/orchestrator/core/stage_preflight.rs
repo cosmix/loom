@@ -8,6 +8,8 @@ use crate::hooks::find_hooks_dir;
 use crate::models::failure::FailureType;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
+use crate::orchestrator::busy::{self, BusyOp};
+use crate::orchestrator::tick::Phase;
 use crate::verify::goal_backward::VerificationGap;
 use anyhow::{Context, Result};
 /// Helpers shared by the worktree spawn path. Write-ahead session handling,
@@ -155,18 +157,36 @@ impl Orchestrator {
     }
 
     /// Before-stage checks always run confined, so they share the stage's cache.
+    ///
+    /// Each check runs in its own [`busy::while_busy`] wrap: its timeout bounds that
+    /// one check, so several slow healthy checks never add up to a stall. No wrap
+    /// encloses this call, since wraps must not nest.
     fn run_before_stage_checks(
         &self,
         stage: &Stage,
         worktree_path: &std::path::Path,
     ) -> Result<Vec<VerificationGap>> {
         let cache = crate::verify::criteria::stage_cache_for(&self.config.work_dir, &stage.id)?;
-        crate::verify::before_after::run_before_stage_checks(
-            &stage.before_stage,
-            &before_stage_check_dir(stage, worktree_path),
-            Some(worktree_path),
-            Some(&cache),
-        )
+        let check_dir = before_stage_check_dir(stage, worktree_path);
+        let mut gaps = Vec::new();
+        for check in &stage.before_stage {
+            let found = busy::while_busy(
+                &self.config.work_dir,
+                Phase::Spawning,
+                BusyOp::BeforeStageCheck,
+                &stage.id,
+                || {
+                    crate::verify::before_after::run_before_stage_checks(
+                        std::slice::from_ref(check),
+                        &check_dir,
+                        Some(worktree_path),
+                        Some(&cache),
+                    )
+                },
+            )?;
+            gaps.extend(found);
+        }
+        Ok(gaps)
     }
 
     fn block_on_before_stage_gaps(&mut self, stage_id: &str, gaps: &[VerificationGap]) {

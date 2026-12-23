@@ -10,9 +10,12 @@ use super::super::types::{AcceptanceCriterion, StageDefinition, ValidationError}
 /// precisely; 1024 was too tight to leave room for that.
 const MAX_ACCEPTANCE_COMMAND_CHARS: usize = 4096;
 
+/// Longest `timeout_secs` a check may set: an hour bounds how long one check can hold a stage.
+pub(crate) const MAX_CHECK_TIMEOUT_SECS: u64 = 3600;
+
 /// Accepted `timeout_secs` of an extended criterion or a truth check: zero
-/// fails every run, and an hour bounds how long one check can hold a stage.
-const TIMEOUT_SECS: RangeInclusive<u64> = 1..=3600;
+/// fails every run.
+const TIMEOUT_SECS: RangeInclusive<u64> = 1..=MAX_CHECK_TIMEOUT_SECS;
 
 /// Reject a `timeout_secs` outside [`TIMEOUT_SECS`].
 pub(crate) fn check_timeout_secs(timeout_secs: Option<u64>) -> Result<(), String> {

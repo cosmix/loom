@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::daemon::{DaemonServer, DaemonStatus};
 use crate::models::failure::FailureType;
 use crate::models::stage::StageStatus;
-use crate::orchestrator::busy::{Busy, GLOBAL_BUSY_CEILING_SECS};
+use crate::orchestrator::busy::Busy;
 use crate::orchestrator::scheduling_report::{self, Alert, Severity};
 use crate::orchestrator::tick;
 use crate::status::attention_model::failure_label;
@@ -57,7 +57,7 @@ pub struct WebBusy {
     pub started_at: DateTime<Utc>,
     /// Seconds after which the operation is longer than expected.
     pub ceiling_secs: i64,
-    /// Seconds after which any operation counts as a stalled loop.
+    /// Seconds after which the operation counts as a stalled loop: its stall limit.
     pub global_ceiling_secs: i64,
 }
 
@@ -69,7 +69,7 @@ impl From<&Busy> for WebBusy {
             stage_id: busy.stage_id.clone(),
             started_at: busy.started_at,
             ceiling_secs: busy.op.ceiling_secs(),
-            global_ceiling_secs: GLOBAL_BUSY_CEILING_SECS,
+            global_ceiling_secs: busy.op.stall_secs(),
         }
     }
 }

@@ -2,7 +2,7 @@ use super::*;
 use chrono::Duration as ChronoDuration;
 use tempfile::TempDir;
 
-const ALL_OPS: [BusyOp; 7] = [
+const ALL_OPS: [BusyOp; 8] = [
     BusyOp::BriefGeneration,
     BusyOp::MergeVerification,
     BusyOp::Provisioning,
@@ -10,6 +10,7 @@ const ALL_OPS: [BusyOp; 7] = [
     BusyOp::AgyLaneProbe,
     BusyOp::Regeneration,
     BusyOp::UnitClaims,
+    BusyOp::BeforeStageCheck,
 ];
 
 fn busy_for(op: BusyOp, elapsed: i64, now: DateTime<Utc>) -> Busy {
@@ -41,7 +42,7 @@ fn op_names_round_trip() {
 #[test]
 fn ceilings_and_wording_match_the_contract() {
     let ceilings = ALL_OPS.map(BusyOp::ceiling_secs);
-    assert_eq!(ceilings, [300, 1_200, 600, 120, 120, 1_200, 120]);
+    assert_eq!(ceilings, [300, 1_200, 600, 120, 120, 1_200, 120, 3_660]);
     assert_eq!(GLOBAL_BUSY_CEILING_SECS, 1_800);
     assert_eq!(
         BusyOp::BriefGeneration.describe("s"),
@@ -76,6 +77,15 @@ fn the_new_operations_have_their_wire_names_and_wording() {
     assert_eq!(BusyOp::Regeneration.as_str(), "regeneration");
     assert_eq!(BusyOp::UnitClaims.as_str(), "unit-claims");
     assert_eq!(
+        BusyOp::parse("before-stage-check"),
+        Some(BusyOp::BeforeStageCheck)
+    );
+    assert_eq!(BusyOp::BeforeStageCheck.as_str(), "before-stage-check");
+    assert_eq!(
+        BusyOp::BeforeStageCheck.describe("s"),
+        "running a before-stage check of s"
+    );
+    assert_eq!(
         BusyOp::parse(BusyOp::Regeneration.as_str()),
         Some(BusyOp::Regeneration)
     );
@@ -91,6 +101,47 @@ fn the_new_operations_have_their_wire_names_and_wording() {
         BusyOp::UnitClaims.describe("s"),
         "checking the unit claims of s"
     );
+}
+
+#[test]
+fn every_op_stalls_after_its_ceiling() {
+    for op in ALL_OPS {
+        assert!(op.ceiling_secs() < op.stall_secs(), "{op:?}");
+    }
+}
+
+#[test]
+fn a_before_stage_check_is_busy_past_the_global_ceiling() {
+    let now = Utc::now();
+    let op = BusyOp::BeforeStageCheck;
+    let fresh = loop_state(Some(&tick_at(now, 1, Some((op, 1_900)))), now);
+    assert!(
+        matches!(
+            fresh,
+            LoopState::Busy {
+                over_ceiling: false,
+                ..
+            }
+        ),
+        "{fresh:?}"
+    );
+
+    let under = op.stall_secs() - 1;
+    let state = loop_state(Some(&tick_at(now, 1, Some((op, under)))), now);
+    assert!(
+        matches!(
+            state,
+            LoopState::Busy {
+                over_ceiling: true,
+                ..
+            }
+        ),
+        "{state:?}"
+    );
+
+    let at = op.stall_secs();
+    let state = loop_state(Some(&tick_at(now, 1, Some((op, at)))), now);
+    assert!(matches!(state, LoopState::Stalled { .. }), "{state:?}");
 }
 
 #[test]
