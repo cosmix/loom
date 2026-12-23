@@ -42,48 +42,6 @@ fn missing_stale_and_failed_readings_are_omitted() {
 }
 
 #[test]
-fn claude_pressure_depends_on_percent_and_reset_boundaries() {
-    for (percent, seconds, expected) in [
-        (80.0, 172_800, true),
-        (80.0, 600, false),
-        (75.0, 1801, true),
-        (74.9, 1801, false),
-        (80.0, 1800, false),
-        (80.0, 1801, true),
-    ] {
-        let text = format_model_budget_section(&claude(reading(percent, Some(NOW + seconds))), NOW)
-            .unwrap();
-        assert_eq!(
-            text.contains(CLAUDE_ROUTING),
-            expected,
-            "{percent}%, {seconds}s: {text}"
-        );
-    }
-    assert!(
-        format_model_budget_section(&claude(reading(80.0, None)), NOW)
-            .unwrap()
-            .contains(CLAUDE_ROUTING)
-    );
-}
-
-#[test]
-fn codex_and_both_providers_have_distinct_routing() {
-    let mut snapshot = QuotaSnapshot {
-        claude: None,
-        codex: Some(reading(80.0, None)),
-        agy: None,
-    };
-    assert!(format_model_budget_section(&snapshot, NOW)
-        .unwrap()
-        .contains(CODEX_ROUTING));
-    snapshot.claude = Some(reading(80.0, None));
-    let text = format_model_budget_section(&snapshot, NOW).unwrap();
-    assert!(text.contains(BOTH_ROUTING));
-    assert!(!text.contains(CLAUDE_ROUTING));
-    assert!(!text.contains(CODEX_ROUTING));
-}
-
-#[test]
 fn windows_are_ordered_and_reset_times_render_correctly() {
     let mut provider = reading(81.0, Some(NOW + 3 * 86_400 + 4 * 3600));
     provider.windows.push(QuotaWindow {
@@ -150,39 +108,31 @@ fn a_stale_or_failed_agy_reading_is_left_out() {
         snapshot.agy = Some(agy);
         let got = section(&snapshot);
         assert!(!got.contains("Agy:"), "{got}");
-        assert_eq!(got.lines().last(), Some(CLAUDE_ROUTING));
+        assert_eq!(got.lines().last(), Some("Codex: 7d 40% used."));
     }
 }
 
-fn assert_single_decision(got: &str, expected: &str) {
-    assert_eq!(got.lines().last(), Some(expected));
-    assert_eq!(got.matches("Routing:").count(), 1, "{got}");
-    assert!(!got.contains("Give every straightforward"), "{got}");
-    assert!(!got.contains("both providers"), "{got}");
-}
-
 #[test]
-fn claude_pressure_with_fresh_agy_gives_one_routing_decision() {
-    assert_single_decision(&section(&snap(80.0, 40.0, Some(10.0))), CLAUDE_ROUTING_AGY);
-}
-
-#[test]
-fn codex_pressure_with_fresh_agy_gives_one_routing_decision() {
-    assert_single_decision(&section(&snap(40.0, 80.0, Some(10.0))), CODEX_ROUTING_AGY);
-}
-
-#[test]
-fn both_pressure_with_fresh_agy_gives_one_routing_decision() {
-    assert_single_decision(&section(&snap(80.0, 80.0, Some(10.0))), BOTH_ROUTING_AGY);
-}
-
-#[test]
-fn agy_pressure_with_healthy_others_routes_to_codex_or_claude() {
-    let got = section(&snap(40.0, 40.0, Some(80.0)));
-    assert_eq!(got.lines().last(), Some(AGY_ROUTING));
-}
-
-#[test]
-fn agy_room_with_no_other_pressure_adds_no_routing() {
-    assert!(!section(&snap(40.0, 40.0, Some(10.0))).contains("Routing:"));
+fn a_pressed_provider_adds_no_routing_line() {
+    for claude in [40.0, 80.0] {
+        for codex in [40.0, 80.0] {
+            for agy in [40.0, 80.0] {
+                let got = section(&snap(claude, codex, Some(agy)));
+                assert!(
+                    !got.contains("Routing:"),
+                    "claude {claude}, codex {codex}, agy {agy}:\n{got}"
+                );
+                let lines: Vec<&str> = got.lines().collect();
+                assert_eq!(
+                    lines.len(),
+                    5,
+                    "claude {claude}, codex {codex}, agy {agy}:\n{got}"
+                );
+                assert!(
+                    lines[4].starts_with("Agy:"),
+                    "claude {claude}, codex {codex}, agy {agy}:\n{got}"
+                );
+            }
+        }
+    }
 }

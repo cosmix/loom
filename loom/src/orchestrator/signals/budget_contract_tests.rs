@@ -1,6 +1,6 @@
 //! Contracts for the `## Model Budget` signal section: stale or failed quota
-//! readings are never printed as current, and the pressure rule weighs how
-//! soon the pressed window resets.
+//! readings are never printed as current, and a pressed provider prints its
+//! usage and no routing line.
 
 use super::format::budget::format_model_budget_section;
 use crate::quota::{ProviderQuota, QuotaSnapshot, QuotaWindow, WindowKind};
@@ -49,7 +49,7 @@ fn stale_or_failed_readings_are_not_printed_as_current() {
 }
 
 #[test]
-fn pressure_needs_a_window_that_does_not_reset_soon() {
+fn a_pressed_window_prints_its_usage_and_no_routing() {
     let pressed = |resets_in: i64| QuotaSnapshot {
         claude: Some(reading(
             NOW,
@@ -64,15 +64,8 @@ fn pressure_needs_a_window_that_does_not_reset_soon() {
         .expect("a fresh claude reading gives a section");
     assert!(far.contains("## Model Budget"), "section={far}");
     assert!(
-        far.contains("Routing: Claude quota is under pressure."),
-        "80% with two days to reset is pressure: section={far}"
+        far.contains("Claude: 7d 80% used, resets in 2d0h."),
+        "section={far}"
     );
-
-    let soon = format_model_budget_section(&pressed(600), NOW)
-        .expect("a fresh claude reading gives a section");
-    assert!(soon.contains("## Model Budget"), "section={soon}");
-    assert!(
-        !soon.contains("Routing:"),
-        "a window resetting in 600 s is no pressure: section={soon}"
-    );
+    assert!(!far.contains("Routing:"), "section={far}");
 }
