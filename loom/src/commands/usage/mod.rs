@@ -164,7 +164,8 @@ fn normalize_usage(
         args.project.as_deref(),
         work_dir,
     )?;
-    let native_threads = native_threads::NativeThreads::load(root);
+    let native_threads =
+        native_threads::NativeThreads::load_with_codex_root(root, args.codex_root.as_deref());
     let (selected_stages, selection_unavailable) = session_stage_filter(args, work_dir)?;
     let claude = discover_claude(args, selection, range, work_dir, selected_stages.as_ref())?;
     let codex = if selection.includes(provider_types::Provider::Codex) {

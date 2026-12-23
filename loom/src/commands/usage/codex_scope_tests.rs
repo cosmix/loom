@@ -55,6 +55,7 @@ fn native_thread(thread: &str, observed_at: DateTime<Utc>) -> StageThread {
         thread_id: thread.to_owned(),
         observed_at,
         stage_id: "alpha".to_owned(),
+        not_before: None,
     }
 }
 
@@ -93,6 +94,9 @@ fn threads(ids: &[&str]) -> CodexScope {
         threads: set(ids),
         in_window: set(ids),
         ambiguous: 0,
+        not_before: BTreeMap::new(),
+        unreported_children: 0,
+        stages: BTreeSet::new(),
     }
 }
 
@@ -116,6 +120,10 @@ fn thread_scope_keeps_named_threads_and_counts_foreign_and_missing() {
             missing_threads: 1,
             unavailable: false,
             ambiguous_threads: 0,
+            unreported_children: 0,
+            replayed_rows: 0,
+            unattributed_rows: 0,
+            unattributed_tokens: 0,
         }
     );
 }

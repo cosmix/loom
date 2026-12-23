@@ -2,6 +2,7 @@
 //! one file stopped, with the dedupe state needed to continue from there.
 
 use super::agy_line;
+use super::children::replayed;
 use super::claude_line::{self, ClaudeObservation};
 use super::codex_line::{self, CodexLine, CodexTotals};
 pub(super) use super::messages::MessageTable;
@@ -11,6 +12,7 @@ use super::model::{
 };
 use crate::context::untrusted::inline_safe;
 use crate::provider_data::SYNTHETIC_MODEL;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -44,6 +46,12 @@ pub(crate) struct AgentState {
     pub(super) parent: Option<String>,
     /// For a codex agent started by a native worker: that worker's unit.
     pub(super) unit: Option<NativeUnit>,
+    /// For a native worker's child thread: when the child started. Codex rows
+    /// stamped before it set the baseline and count nothing.
+    pub(super) not_before: Option<DateTime<Utc>>,
+    /// How many `token_count` rows `not_before` left uncounted.
+    #[serde(default)]
+    pub(super) replayed_rows: usize,
     pub(super) model: Option<String>,
     /// The last reasoning effort a line named.
     pub(super) effort: Option<String>,
@@ -84,6 +92,8 @@ impl AgentState {
             agent_type: None,
             parent: None,
             unit: None,
+            not_before: None,
+            replayed_rows: 0,
             model: None,
             effort: None,
             first_seen: None,
@@ -99,8 +109,8 @@ impl AgentState {
     }
 
     /// Forgets everything read from the file, to read `path` (inode `inode`)
-    /// again from offset 0. The ledger's agent type, the sidecar's parent and
-    /// the native unit are kept.
+    /// again from offset 0. The ledger's agent type, the sidecar's parent,
+    /// the native unit and its child's start are kept.
     pub(super) fn restart(&mut self, path: &str, inode: u64) {
         let agent_type = self.agent_type.take();
         let parent = self.parent.take();
@@ -109,6 +119,7 @@ impl AgentState {
             agent_type,
             parent,
             unit,
+            not_before: self.not_before,
             ..Self::new(self.kind, path)
         };
         self.file.inode = inode;
@@ -168,12 +179,7 @@ impl AgentState {
         }
     }
 
-    fn revise_claude(
-        &mut self,
-        id: Option<String>,
-        timestamp: chrono::DateTime<chrono::Utc>,
-        usage: TokenUsage,
-    ) {
+    fn revise_claude(&mut self, id: Option<String>, timestamp: DateTime<Utc>, usage: TokenUsage) {
         let observation = Observation::new(timestamp, usage, &self.model, &self.effort);
         if let Some(id) = id {
             if let Some(previous) = self.file.messages.replace(id, observation) {
@@ -203,9 +209,14 @@ impl AgentState {
     }
 
     /// Counts the increase over the last cumulative total; a total with any
-    /// field below the last one is a new baseline and counts in full.
+    /// field below the last one is a new baseline and counts in full. A row a
+    /// child's rollout replays is a baseline that counts nothing.
     fn ingest_codex(&mut self, line: &str) {
         match codex_line::parse_line(line) {
+            CodexLine::TokenCount { timestamp, total } if replayed(timestamp, self.not_before) => {
+                self.file.codex_total = Some(total);
+                self.replayed_rows = self.replayed_rows.saturating_add(1);
+            }
             CodexLine::TokenCount { timestamp, total } => {
                 let delta = self
                     .file
@@ -213,7 +224,7 @@ impl AgentState {
                     .and_then(|last| total.delta_since(&last))
                     .unwrap_or(total);
                 self.file.codex_total = Some(total);
-                self.add(timestamp, &delta.to_usage());
+                self.add(timestamp.timestamp(), &delta.to_usage());
             }
             CodexLine::TurnContext { model, effort } => {
                 self.model = visible(&model);
@@ -310,6 +321,10 @@ pub(super) fn visible(value: &str) -> Option<String> {
 #[cfg(test)]
 #[path = "accumulate_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "accumulate_children_tests.rs"]
+mod children_tests;
 
 #[cfg(test)]
 mod contract_tests;

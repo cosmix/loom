@@ -1,5 +1,5 @@
 use super::*;
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 use serde_json::json;
 
 const FIRST: &str = r#"{"timestamp":"2026-10-14T08:00:36.048Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":21255,"cached_input_tokens":12160,"cache_write_input_tokens":0,"output_tokens":110,"reasoning_output_tokens":0,"total_tokens":21365},"last_token_usage":{"input_tokens":21255,"cached_input_tokens":12160,"cache_write_input_tokens":0,"output_tokens":110,"reasoning_output_tokens":0,"total_tokens":21365},"model_context_window":475000}}}"#;
@@ -14,13 +14,11 @@ const FIRST_TOTAL: CodexTotals = CodexTotals {
 
 #[test]
 fn parses_cumulative_samples_and_delta() {
-    let first_timestamp = DateTime::parse_from_rfc3339("2026-10-14T08:00:36Z")
-        .unwrap()
-        .timestamp();
+    let at = |text: &str| -> DateTime<Utc> { text.parse().unwrap() };
     assert_eq!(
         parse_line(FIRST),
         CodexLine::TokenCount {
-            timestamp: first_timestamp,
+            timestamp: at("2026-10-14T08:00:36.048Z"),
             total: FIRST_TOTAL,
         }
     );
@@ -33,7 +31,7 @@ fn parses_cumulative_samples_and_delta() {
     assert_eq!(
         parse_line(SECOND),
         CodexLine::TokenCount {
-            timestamp: first_timestamp + 10,
+            timestamp: at("2026-10-14T08:00:46.390Z"),
             total: second_total,
         }
     );
@@ -168,7 +166,7 @@ fn defaults_absent_cache_fields_to_zero() {
     assert_eq!(
         parse_line(&line.to_string()),
         CodexLine::TokenCount {
-            timestamp: 1,
+            timestamp: DateTime::UNIX_EPOCH + chrono::Duration::seconds(1),
             total: CodexTotals {
                 input: 12,
                 output: 3,

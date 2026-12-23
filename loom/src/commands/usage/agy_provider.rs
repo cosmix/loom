@@ -19,6 +19,7 @@ pub(super) fn normalize(
     let mut diagnostics = ProviderDiagnostics {
         unreadable_files: threads.unreadable_agy_files,
         missing_roots: usize::from(threads.root_absent()),
+        unreported_child_tokens: threads.unreported_in(selected_stages).agy,
         ..ProviderDiagnostics::default()
     };
     let mut invocations = HashSet::new();

@@ -69,6 +69,7 @@ fn read_source(
     if source.unit.is_some() {
         agent.unit.clone_from(&source.unit);
     }
+    agent.not_before = source.not_before;
     let file = &agent.file;
     let moved = file.path != source.path || file.inode != stat.inode || stat.len < file.offset;
     let shed_and_grown = file.table_shed && stat.len > file.offset;

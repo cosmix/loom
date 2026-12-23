@@ -253,6 +253,9 @@ pub(crate) fn render(ledger: &super::provider_types::ProviderLedger) {
             &format!("{provider} completeness"),
             completeness_summary(&report.completeness),
         );
+        for note in completeness::notes(&report.diagnostics) {
+            row(&format!("{provider} note"), note);
+        }
     }
     if let Some(history) = &ledger.quota_history {
         for provider in &history.providers {

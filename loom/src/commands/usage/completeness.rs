@@ -56,7 +56,7 @@ pub(crate) fn assess(coverage: &CoverageCounts, diagnostics: &ProviderDiagnostic
 fn reason_counts(
     coverage: &CoverageCounts,
     diagnostics: &ProviderDiagnostics,
-) -> [(&'static str, usize); 13] {
+) -> [(&'static str, usize); 14] {
     [
         ("missing-roots", diagnostics.missing_roots),
         ("unreadable-files", diagnostics.unreadable_files),
@@ -92,7 +92,40 @@ fn reason_counts(
             "forward-thread-missing",
             diagnostics.missing_forward_threads,
         ),
+        (
+            "subagent-tokens-unreported",
+            diagnostics.unreported_child_tokens,
+        ),
     ]
+}
+
+/// One line per non-zero count the reader needs in words: tokens the totals
+/// lack, and rows left out of them.
+pub(crate) fn notes(diagnostics: &ProviderDiagnostics) -> Vec<String> {
+    let mut notes = Vec::new();
+    let unreported = diagnostics.unreported_child_tokens;
+    if unreported > 0 {
+        notes.push(format!(
+            "{unreported} subagent(s) of native workers reported no token figures of their own; \
+             their tokens are not in these totals"
+        ));
+    }
+    let replayed = diagnostics.replayed_child_rows;
+    if replayed > 0 {
+        notes.push(format!(
+            "{replayed} rollout row(s) a subagent replayed from its parent's history were not \
+             counted"
+        ));
+    }
+    let rows = diagnostics.unattributed_codex_rows;
+    if rows > 0 {
+        let tokens = diagnostics.unattributed_codex_tokens;
+        notes.push(format!(
+            "{rows} row(s), {tokens} tokens, of Codex rollouts written in a stage worktree belong \
+             to no unit or reported subagent; they are in no unit's total"
+        ));
+    }
+    notes
 }
 
 /// Counts session records of the selected work whose transcript lies in the

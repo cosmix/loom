@@ -4,17 +4,20 @@
 //! (see [`super::discover_agy`]).
 
 use super::accumulate::NativeUnit;
+use super::children::{self, StageThread};
 use super::discover_agy;
 use super::model::AgentKind;
 use crate::agent_state::is_safe_id;
 use crate::context::untrusted::inline_safe;
 use crate::fs::work_dir::WorkDir;
+use crate::native_worker::index;
 use crate::provider_data::claude_sidecar::read_sidecar;
 use crate::provider_data::codex_discovery::{codex_root, collect_jsonl, CodexDiscovery};
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::provider_data::resolve::{agent_id_from_path, list_agent_files};
 use crate::provider_data::sessions::load_all_sessions;
 use anyhow::Result;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -43,6 +46,9 @@ pub(super) struct Source {
     pub(super) parent: Option<String>,
     /// For a codex or agy source: the native worker unit whose thread or session it is.
     pub(super) unit: Option<NativeUnit>,
+    /// For a native worker's child thread: when the child started. Rows stamped
+    /// before it replay history and set the baseline without counting.
+    pub(super) not_before: Option<DateTime<Utc>>,
 }
 
 /// Where a Codex thread's rollout was found, or when it was last looked for.
@@ -80,7 +86,7 @@ pub(super) fn discover(
     resolve_threads(threads, &stage_threads, codex_sessions_root, now);
     let codex: Vec<Source> = stage_threads
         .into_iter()
-        .filter_map(|(stage_id, thread, unit)| codex_source(stage_id, thread, unit, threads))
+        .filter_map(|thread| codex_source(thread, threads))
         .collect();
     sources.extend(codex);
     sources.extend(agy);
@@ -157,6 +163,7 @@ pub(super) fn main_source(stage_id: &str, transcript: &str) -> Option<Source> {
         agent_type: None,
         parent: None,
         unit: None,
+        not_before: None,
     })
 }
 
@@ -178,30 +185,31 @@ pub(super) fn subagent_source(
         agent_type,
         parent,
         unit: None,
+        not_before: None,
     })
 }
 
-type StageThread = (String, String, NativeUnit);
-
-/// The Codex threads and the agy sources of every stage; each stage's native
-/// records are read once.
+/// The Codex threads, a stage's workers before their children, and the agy
+/// sources of every stage. A thread id named twice keeps its first claim.
 fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> (Vec<StageThread>, Vec<Source>) {
     let mut found = Vec::new();
     let mut agy = Vec::new();
     let mut seen = HashSet::new();
     for stage in stages {
-        let records = crate::native_worker::index::load_stage(work_root, stage);
+        let records = index::load_stage(work_root, stage);
         agy.extend(discover_agy::agy_sources(work_root, stage, &records));
-        for thread in crate::native_worker::index::threads_in(&records) {
-            if seen.insert(thread.thread_id.clone()) {
-                let unit = NativeUnit {
-                    unit_id: thread.unit_id,
-                    model: thread.requested_model,
-                    effort: thread.requested_effort,
-                };
-                found.push(((*stage).to_owned(), thread.thread_id, unit));
-            }
-        }
+        let units = children::readable_units(work_root, stage);
+        let workers = index::threads_in(&records)
+            .into_iter()
+            .map(|thread| StageThread::worker(stage, thread));
+        let children = children::child_threads_in(&units)
+            .into_iter()
+            .map(|thread| StageThread::child(stage, thread));
+        found.extend(
+            workers
+                .chain(children)
+                .filter(|thread| seen.insert(thread.thread_id.clone())),
+        );
     }
     (found, agy)
 }
@@ -214,14 +222,14 @@ fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> (Vec<StageThr
 /// so it is a miss until the boundary's reclaim moves the rollout here
 /// (`native_worker::boundary::private_root`); the backoff finds it within
 /// [`MISS_RETRY_MAX_SECS`] of that, and the final pass retries every miss.
-fn resolve_threads(
+pub(super) fn resolve_threads(
     threads: &mut BTreeMap<String, ThreadLookup>,
     stage_threads: &[StageThread],
     sessions_root: Option<&Path>,
     now: i64,
 ) {
-    let due = stage_threads.iter().any(|(_, thread, _)| {
-        threads.get(thread).is_none_or(|lookup| {
+    let due = stage_threads.iter().any(|StageThread { thread_id, .. }| {
+        threads.get(thread_id).is_none_or(|lookup| {
             // `checked_at` comes from the checkpoint file: a future value
             // (planted, or the clock stepped back) counts as due, and the
             // difference saturates.
@@ -238,17 +246,17 @@ fn resolve_threads(
     // thread.
     let rollouts = rollout_files(sessions_root);
     let by_thread = rollouts_by_thread(&rollouts);
-    for (_, thread, _) in stage_threads {
-        if threads.get(thread).is_some_and(|l| l.rollout.is_some()) {
+    for StageThread { thread_id, .. } in stage_threads {
+        if threads.get(thread_id).is_some_and(|l| l.rollout.is_some()) {
             continue;
         }
         let rollout = by_thread
-            .get(thread.as_str())
+            .get(thread_id.as_str())
             .map(|path| (*path).to_owned());
         let misses = match rollout {
             Some(_) => 0,
             None => threads
-                .get(thread)
+                .get(thread_id)
                 .map_or(0, |lookup| lookup.misses)
                 .saturating_add(1),
         };
@@ -257,7 +265,7 @@ fn resolve_threads(
             checked_at: now,
             misses,
         };
-        threads.insert(thread.to_owned(), lookup);
+        threads.insert(thread_id.to_owned(), lookup);
     }
 }
 
@@ -285,7 +293,7 @@ fn rollouts_by_thread(rollouts: &[PathBuf]) -> HashMap<&str, &str> {
 /// timestamp is what separates the thread id from the rest of the name: the
 /// id itself contains hyphens, so matching on a `-<id>.jsonl` suffix would
 /// also accept a short id equal to the last segment of another thread's id.
-fn rollout_thread_id(path: &Path) -> Option<&str> {
+pub(super) fn rollout_thread_id(path: &Path) -> Option<&str> {
     let name = path.file_name()?.to_str()?;
     let rest = name.strip_prefix("rollout-")?.strip_suffix(".jsonl")?;
     let (timestamp, thread) = rest.split_at_checked(ROLLOUT_TIMESTAMP_LEN)?;
@@ -307,7 +315,7 @@ fn is_rollout_timestamp(text: &str) -> bool {
 /// Every `.jsonl` file under `sessions_root`, else under the Codex root's
 /// `sessions` and then `archived_sessions`, so that a thread named by both
 /// resolves to the live rollout.
-fn rollout_files(sessions_root: Option<&Path>) -> Vec<PathBuf> {
+pub(super) fn rollout_files(sessions_root: Option<&Path>) -> Vec<PathBuf> {
     let roots = match sessions_root {
         Some(root) => vec![root.to_path_buf()],
         None => codex_root(None)
@@ -321,21 +329,20 @@ fn rollout_files(sessions_root: Option<&Path>) -> Vec<PathBuf> {
     found.files
 }
 
-fn codex_source(
-    stage_id: String,
-    thread: String,
-    unit: NativeUnit,
+pub(super) fn codex_source(
+    thread: StageThread,
     threads: &BTreeMap<String, ThreadLookup>,
 ) -> Option<Source> {
-    let path = threads.get(&thread)?.rollout.clone()?;
+    let path = threads.get(&thread.thread_id)?.rollout.clone()?;
     Some(Source {
-        stage_id,
-        key: format!("{CODEX_PREFIX}{thread}"),
+        stage_id: thread.stage_id,
+        key: format!("{CODEX_PREFIX}{}", thread.thread_id),
         kind: AgentKind::Codex,
         path,
         agent_type: None,
         parent: None,
-        unit: Some(unit),
+        unit: Some(thread.unit),
+        not_before: thread.not_before,
     })
 }
 
@@ -346,6 +353,10 @@ mod tests;
 #[cfg(test)]
 #[path = "discover_native_tests.rs"]
 mod native_tests;
+
+#[cfg(test)]
+#[path = "discover_children_tests.rs"]
+mod children_tests;
 
 #[cfg(test)]
 mod contract_tests;

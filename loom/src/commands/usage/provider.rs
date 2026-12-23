@@ -114,10 +114,7 @@ fn normalize_codex(input: &ProviderEventInput<'_>) -> (Vec<NormalizedEvent>, Pro
     diagnostics.unreadable_files += input.codex_unreadable_files;
     let outcome = codex_scope::apply(input.codex_scope, &mut rows);
     super::codex_provider::classify_response_ids(&mut rows);
-    diagnostics.foreign_codex_rows = outcome.foreign_rows;
-    diagnostics.missing_forward_threads = outcome.missing_threads;
-    diagnostics.codex_scope_unavailable = usize::from(outcome.unavailable);
-    diagnostics.ambiguous_forward_threads = outcome.ambiguous_threads;
+    outcome.copy_to(&mut diagnostics);
     (rows, diagnostics)
 }
 
