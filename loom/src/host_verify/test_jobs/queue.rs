@@ -131,7 +131,7 @@ fn queued_record(stage_id: &str, claim: Option<&Claim<'_>>) -> JobRecord {
         at_base: false,
         state: JobState::Queued,
         requests: claim
-            .map(|claim| claim.request_id.to_string())
+            .and_then(|claim| claim.request_id.map(str::to_string))
             .into_iter()
             .collect(),
         queued_at: Utc::now(),

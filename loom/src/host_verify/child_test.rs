@@ -64,6 +64,9 @@ fn execute(work_dir: &Path, record: &JobRecord) -> Result<TestResult> {
     }
     let tree = JobTree::resolve(&stage, work_dir)?;
     let ran = run_command(work_dir, record, &stage, &tree, &request, confinement)?;
+    if record.requests.is_empty() {
+        test_jobs::save_streams(work_dir, &record.stage_id, &record.id, &ran)?;
+    }
     let log = store::save_criterion_log(
         work_dir,
         &record.stage_id,

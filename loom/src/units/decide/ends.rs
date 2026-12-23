@@ -1,93 +1,235 @@
-use chrono::{DateTime, Utc};
-
+use super::fill::{set_lane, EXCEPTION_AGENT, EXCEPTION_EFFORT, LEAD_AGENT};
 use crate::models::stage::units::Lane;
-use crate::native_worker::model::{CancelRequest, NativeUnitState};
+use crate::native_worker::model::{CancelRequest, NativeUnitState, Outcome, Ownership, Phase};
 use crate::units::bind::ClaudeEnd;
-use crate::units::queue::{AttemptEnd, QueueEntry};
-
-/// How a worker ended, as DP3 sorts it.
+use crate::units::lane;
+use crate::units::queue::{AttemptEnd, AttemptRecord, QueueEntry, UnitKind, UnitState, Verdict};
+use chrono::{DateTime, Utc};
+const MAX_SAME_RUNG_REQUEUES: u8 = 2;
+// These identify the cancellation written by runner.rs::cancel_all.
+const DAEMON: &str = "daemon";
+const DAEMON_STOPPED: &str = "daemon stopped";
+/// DP3: classification of a worker's end.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WorkerEnd {
     Succeeded,
-    /// Throttle (`AttemptEnd::Throttled`) or lost, supervisor lost or daemon stop
-    /// (`AttemptEnd::Lost`), with a line saying which.
     Requeue(AttemptEnd, String),
     OwnFailure(String),
 }
-
-/// None while the invocation has not ended or its processes are not released
-/// (`Ownership::Held` and `Ownership::Unverified` alike).
+/// DP3: classify a native end only after its processes are released.
 pub fn native_end(
-    _state: &NativeUnitState,
-    _cancel: Option<&CancelRequest>,
-    _started_at: Option<DateTime<Utc>>,
+    state: &NativeUnitState,
+    cancel: Option<&CancelRequest>,
+    started_at: Option<DateTime<Utc>>,
 ) -> Option<WorkerEnd> {
-    todo!("replaced by stage dispatch")
+    if state.phase != Phase::Terminal || state.ownership != Ownership::Released {
+        return None;
+    }
+    let reason = state
+        .outcome_reason
+        .as_deref()
+        .unwrap_or("no reason recorded");
+    Some(match state.outcome {
+        Some(Outcome::Succeeded) => WorkerEnd::Succeeded,
+        Some(outcome @ (Outcome::Failed | Outcome::TimedOut)) => {
+            if state
+                .throttle
+                .is_some_and(|(at, retry)| !retry && started_at.is_none_or(|s| at >= s))
+            {
+                WorkerEnd::Requeue(
+                    AttemptEnd::Throttled,
+                    format!("ended by a throttle: {reason}"),
+                )
+            } else {
+                WorkerEnd::OwnFailure(format!("{}: {reason}", outcome.label()))
+            }
+        }
+        Some(Outcome::Cancelled) => {
+            if cancel.is_some_and(|c| c.by == DAEMON && c.reason == DAEMON_STOPPED) {
+                WorkerEnd::Requeue(AttemptEnd::Lost, "cancelled by a daemon stop".into())
+            } else {
+                WorkerEnd::OwnFailure(format!(
+                    "cancelled: {}",
+                    cancel.map_or(reason, |c| c.reason.as_str())
+                ))
+            }
+        }
+        Some(Outcome::Unknown) | None => {
+            WorkerEnd::Requeue(AttemptEnd::Lost, format!("supervisor lost: {reason}"))
+        }
+    })
 }
-
-/// `throttled`: a lagging signal of this worker at or after its start.
-pub fn claude_end(_end: &ClaudeEnd, _throttled: bool) -> WorkerEnd {
-    todo!("replaced by stage dispatch")
+/// DP3: classify a Claude end.
+pub fn claude_end(end: &ClaudeEnd, throttled: bool) -> WorkerEnd {
+    match end {
+        ClaudeEnd::Returned => WorkerEnd::Succeeded,
+        ClaudeEnd::Failed(t) | ClaudeEnd::Cancelled(t) if throttled => {
+            WorkerEnd::Requeue(AttemptEnd::Throttled, format!("ended by a throttle: {t}"))
+        }
+        ClaudeEnd::Failed(t) | ClaudeEnd::Cancelled(t) => WorkerEnd::OwnFailure(t.clone()),
+        ClaudeEnd::Lost => WorkerEnd::Requeue(
+            AttemptEnd::Lost,
+            "lost: the session that started it no longer holds the stage".into(),
+        ),
+    }
 }
-
-/// The worker's end counts for AD1's growth (returned; not lost, not a daemon stop).
-pub fn returned(_end: &WorkerEnd) -> bool {
-    todo!("replaced by stage dispatch")
+/// AD1: lost workers did not return.
+pub fn returned(end: &WorkerEnd) -> bool {
+    !matches!(end, WorkerEnd::Requeue(AttemptEnd::Lost, _))
 }
-
-/// What the tick does after `settle`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Settled {
-    /// Verdict Checking: run the check (DP4).
     ToCheck,
-    /// Verdict Passed.
     Passed,
-    /// Waiting again on the same rung, attempt raised: write its attempt brief.
     Requeued,
-    /// An own failure: call `escalate`.
     OwnFailure(String),
 }
-
-/// DP3 for one ended worker. Appends no attempt record for `ToCheck` (the
-/// check's verdict appends it) and for `OwnFailure` (`escalate` appends it).
-/// A review entry whose worker ended without success is `Requeued` like a lost
-/// one; at its third such end it is `Passed`, never `OwnFailure`.
-pub fn settle(
-    _entry: &mut QueueEntry,
-    _end: WorkerEnd,
-    _evidence: Option<String>,
-    _now: DateTime<Utc>,
-) -> Settled {
-    todo!("replaced by stage dispatch")
+fn record(
+    entry: &QueueEntry,
+    end: AttemptEnd,
+    evidence: Option<String>,
+    now: DateTime<Utc>,
+) -> AttemptRecord {
+    AttemptRecord {
+        attempt: entry.attempt,
+        lane: entry.lane.as_str().into(),
+        started_at: entry.started_at,
+        ended_at: now,
+        end,
+        evidence,
+    }
 }
-
-/// What an own failure leads to (DP5, DP9).
+fn requeue_fields(entry: &mut QueueEntry) {
+    entry.attempt += 1;
+    entry.state = UnitState::Waiting;
+    entry.worker = None;
+    entry.started_at = None;
+    entry.verdict = None;
+    entry.ready_since = None;
+    entry.refused = None;
+}
+/// DP3: settle an end, leaving own failures to escalation.
+pub fn settle(
+    entry: &mut QueueEntry,
+    end: WorkerEnd,
+    evidence: Option<String>,
+    now: DateTime<Utc>,
+) -> Settled {
+    if entry.kind == UnitKind::Review {
+        return settle_review(entry, end, evidence, now);
+    }
+    match end {
+        WorkerEnd::Succeeded => {
+            entry.state = UnitState::Ended;
+            if !entry.check.is_empty() {
+                entry.verdict = Some(Verdict::Checking);
+                Settled::ToCheck
+            } else {
+                entry.verdict = Some(Verdict::Passed);
+                entry
+                    .attempts
+                    .push(record(entry, AttemptEnd::Passed, evidence, now));
+                Settled::Passed
+            }
+        }
+        WorkerEnd::Requeue(kind, why) => {
+            if entry.same_rung_requeues < MAX_SAME_RUNG_REQUEUES {
+                entry.attempts.push(record(entry, kind, evidence, now));
+                entry.same_rung_requeues += 1;
+                requeue_fields(entry);
+                Settled::Requeued
+            } else {
+                entry.state = UnitState::Ended;
+                Settled::OwnFailure(format!(
+                    "{why}; a third such end on one rung counts as an own failure"
+                ))
+            }
+        }
+        WorkerEnd::OwnFailure(text) => {
+            entry.state = UnitState::Ended;
+            Settled::OwnFailure(text)
+        }
+    }
+}
+fn settle_review(
+    entry: &mut QueueEntry,
+    end: WorkerEnd,
+    evidence: Option<String>,
+    now: DateTime<Utc>,
+) -> Settled {
+    let kind = match end {
+        WorkerEnd::Succeeded => AttemptEnd::Passed,
+        WorkerEnd::Requeue(AttemptEnd::Throttled, _) => AttemptEnd::Throttled,
+        _ => AttemptEnd::Lost,
+    };
+    entry.attempts.push(record(entry, kind, evidence, now));
+    if kind != AttemptEnd::Passed && entry.same_rung_requeues < MAX_SAME_RUNG_REQUEUES {
+        entry.same_rung_requeues += 1;
+        requeue_fields(entry);
+        return Settled::Requeued;
+    }
+    entry.state = UnitState::Ended;
+    entry.verdict = Some(Verdict::Passed);
+    Settled::Passed
+}
+/// DP5 and DP9: what an own failure leads to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Escalation {
     RungUp(Lane),
-    /// Top rung: `EXCEPTION_AGENT` at `EXCEPTION_EFFORT`.
     Exception,
-    /// The failing output names a path `other` owns: `LEAD_AGENT`.
     Conflict {
         other: String,
         other_owns: Vec<String>,
     },
-    /// A lead entry failed: verdict Exhausted.
     Exhausted,
 }
-
-/// The escalation for an entry that failed; `conflict` is the other unit and its owns.
-pub fn escalation(_entry: &QueueEntry, _conflict: Option<(String, Vec<String>)>) -> Escalation {
-    todo!("replaced by stage dispatch")
+/// DP5: reviews never reach this decision and map to exhausted for completeness.
+pub fn escalation(entry: &QueueEntry, conflict: Option<(String, Vec<String>)>) -> Escalation {
+    if matches!(entry.kind, UnitKind::Lead | UnitKind::Review) {
+        return Escalation::Exhausted;
+    }
+    if let Some((other, other_owns)) = conflict {
+        return Escalation::Conflict { other, other_owns };
+    }
+    lane::rung_up(entry.lane).map_or(Escalation::Exception, Escalation::RungUp)
 }
-
-/// Applies it: appends the failed attempt's record, then either queues the
-/// next attempt (waiting, attempt raised, requeue count 0) or ends the entry Exhausted.
+/// DP5 and DP9: record the failure and apply its escalation.
 pub fn escalate(
-    _entry: &mut QueueEntry,
-    _escalation: Escalation,
-    _evidence: Option<String>,
-    _now: DateTime<Utc>,
+    entry: &mut QueueEntry,
+    escalation: Escalation,
+    evidence: Option<String>,
+    now: DateTime<Utc>,
 ) {
-    todo!("replaced by stage dispatch")
+    entry
+        .attempts
+        .push(record(entry, AttemptEnd::OwnFailure, evidence, now));
+    match escalation {
+        Escalation::Exhausted => {
+            entry.state = UnitState::Ended;
+            entry.verdict = Some(Verdict::Exhausted);
+            return;
+        }
+        Escalation::RungUp(lane) => set_lane(entry, lane),
+        Escalation::Exception => lead(entry, EXCEPTION_AGENT, EXCEPTION_EFFORT),
+        Escalation::Conflict { other_owns, .. } => {
+            lead(entry, LEAD_AGENT, lane::spec(Lane::Opus).effort);
+            for path in other_owns {
+                if !entry.owns.contains(&path) {
+                    entry.owns.push(path);
+                }
+            }
+        }
+    }
+    entry.same_rung_requeues = 0;
+    requeue_fields(entry);
 }
+fn lead(entry: &mut QueueEntry, agent: &str, effort: &str) {
+    entry.kind = UnitKind::Lead;
+    entry.lane = Lane::Opus;
+    entry.agent_type = Some(agent.into());
+    entry.model = Some("opus".into());
+    entry.effort = Some(effort.into());
+}
+#[cfg(test)]
+#[path = "ends_tests.rs"]
+mod tests;

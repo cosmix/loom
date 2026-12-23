@@ -243,13 +243,26 @@ pub(crate) fn deadline_secs(work_dir: &Path, record: &JobRecord) -> Result<u64> 
 
 /// A directory request the drain claimed, and the job id its claim holds.
 pub(crate) struct Claim<'a> {
-    pub(crate) request_id: &'a str,
+    pub(crate) request_id: Option<&'a str>,
     pub(crate) job_id: &'a str,
 }
 
 /// Queue the command of a host-side caller.
 pub fn submit(work_dir: &Path, request: &TestRequest) -> Result<TestSubmission> {
     queue_test_job(work_dir, request, None)
+}
+
+/// Queue a host-side command under a previously stored job id. An existing job is left unchanged.
+pub fn submit_as(work_dir: &Path, request: &TestRequest, job_id: &str) -> Result<TestSubmission> {
+    store::validate_job_id(job_id)?;
+    queue_test_job(
+        work_dir,
+        request,
+        Some(&Claim {
+            request_id: None,
+            job_id,
+        }),
+    )
 }
 
 fn records_in_state(work_dir: &Path, state: JobState) -> Result<Vec<JobRecord>> {
@@ -318,11 +331,14 @@ pub(crate) mod publish;
 mod queue;
 pub(crate) mod refusals;
 mod retention;
+mod streams;
 pub(crate) mod wire;
 
 pub(crate) use outcome::waited_ms;
 pub use outcome::{load_result, read_log_tail};
 pub(crate) use queue::{cancel_live, live, queue_test_job};
+pub(crate) use streams::save_streams;
+pub use streams::{load_streams, TestStreams};
 
 #[cfg(test)]
 mod contract_tests;

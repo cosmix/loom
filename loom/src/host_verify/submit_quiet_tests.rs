@@ -18,11 +18,16 @@ use crate::host_verify::tests_submit::{
 };
 use crate::host_verify::{new_job_id, JobKind, JobRecord, JobState};
 use crate::models::session::{Session, SessionStatus};
-use crate::models::stage::Stage;
+use crate::models::stage::{
+    units::{Lane, UnitSpec},
+    Stage,
+};
 use crate::native_worker::gate::tests::seed_active_worker;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
 };
+use crate::units::decide::fill::entry_for;
+use crate::units::queue::{self, QueueEntry, UnitState, Verdict};
 use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "s1";
@@ -87,6 +92,89 @@ fn stop_at(work: &Path, agent_id: &str, observed_at: DateTime<Utc>) {
 
 fn writers(work: &Path) -> TreeWriters {
     tree_writers(work, STAGE, SESSION)
+}
+
+fn queued_writer(id: &str) -> QueueEntry {
+    entry_for(&UnitSpec {
+        id: id.into(),
+        owns: Vec::new(),
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: "brief.md".into(),
+        after: Vec::new(),
+        lane: Lane::Haiku,
+        facts: Default::default(),
+        check: Vec::new(),
+        why: String::new(),
+    })
+}
+
+fn write_queue(work: &Path, units: Vec<QueueEntry>, drained: bool) {
+    queue::update(work, STAGE, |queue| {
+        queue.units = units;
+        queue.unscoped_review_queued = drained;
+        queue.drained_at = drained.then(Utc::now);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_unit_queued_and_not_spawned_keeps_the_gate_from_starting() {
+    let work = TempDir::new().unwrap();
+    write_queue(work.path(), vec![queued_writer("parser")], false);
+
+    let found = writers(work.path());
+    assert!(found.writing());
+    assert!(found.out.is_empty());
+    assert!(!found.started);
+    assert_eq!(found.queued, ["parser"]);
+}
+
+#[test]
+fn an_unconfirmed_check_and_a_requeued_unit_keep_writing_true() {
+    let work = TempDir::new().unwrap();
+    let mut unconfirmed = queued_writer("parser");
+    unconfirmed.state = UnitState::Ended;
+    unconfirmed.verdict = Some(Verdict::Unconfirmed);
+    let mut retry = queued_writer("lexer");
+    retry.attempt = 2;
+    retry.lane = Lane::Sonnet;
+
+    for (entry, id) in [(unconfirmed, "parser"), (retry, "lexer")] {
+        write_queue(work.path(), vec![entry], false);
+        let found = writers(work.path());
+        assert!(found.writing());
+        assert_eq!(found.queued, [id]);
+    }
+}
+
+#[test]
+fn a_drained_queue_does_not() {
+    let work = TempDir::new().unwrap();
+    let mut passed = queued_writer("parser");
+    passed.state = UnitState::Ended;
+    passed.verdict = Some(Verdict::Passed);
+    write_queue(work.path(), vec![passed], true);
+
+    let found = writers(work.path());
+    assert!(!found.writing());
+    assert!(found.queued.is_empty());
+}
+
+#[test]
+fn an_unreadable_queue_keeps_the_gate_from_starting() {
+    let work = TempDir::new().unwrap();
+    write_queue(work.path(), vec![queued_writer("parser")], false);
+    let path = queue::stage_dir(work.path(), STAGE)
+        .unwrap()
+        .join("queue.json");
+    fs::write(path, "invalid queue").unwrap();
+
+    let found = writers(work.path());
+    assert!(found.writing());
+    assert_eq!(found.queued, ["<unreadable queue>"]);
+    assert!(found.out.is_empty());
 }
 
 fn write_stage(work: &Path) {

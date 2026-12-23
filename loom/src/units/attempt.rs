@@ -1,11 +1,20 @@
+use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::agent_state::AgentProgress;
+use crate::fs::safe_fs::{open_read_no_follow, safe_create_dir_all, safe_locked_write};
+use crate::fs::safe_read::{effective_uid, open_regular_no_follow, read_open_bounded};
 use crate::host_verify::store_fs;
-use crate::units::queue::{self, AttemptEnd, QueueEntry};
+use crate::native_worker::{ids, store};
+use crate::units::queue::{self, AttemptEnd};
+
+mod brief;
+pub use brief::{start_brief, write_attempt_brief, write_fix_brief, write_review_brief};
 
 /// DP7: the bound of one excerpt.
 pub const MAX_EXCERPT_BYTES: usize = 16 * 1024;
@@ -95,6 +104,10 @@ pub struct CheckRun {
     /// Jobs of this run that ended without running their command.
     #[serde(default)]
     pub lost_runs: u8,
+    /// The stage's contract writer was seen out while a rerun's job was out: the
+    /// rerun is void, though the writer may be gone when its result is judged.
+    #[serde(default)]
+    pub contract_writer_seen: bool,
 }
 
 /// After this many void confirmation runs the entry is `Verdict::Undecided`.
@@ -124,91 +137,126 @@ pub struct ReviewBrief {
     pub open_findings: Vec<String>,
 }
 
-/// Relative to the work dir.
-pub fn check_run_path(_stage_id: &str, _unit_id: &str, _attempt: u32) -> PathBuf {
-    todo!("replaced by stage dispatch")
+/// Relative to the work dir. Both ids must already be valid.
+pub fn check_run_path(stage_id: &str, unit_id: &str, attempt: u32) -> PathBuf {
+    checked_run_path(stage_id, unit_id, attempt).unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn checked_run_path(stage_id: &str, unit_id: &str, attempt: u32) -> Result<PathBuf> {
+    unit_file_path(stage_id, unit_id, "checks", &format!("-{attempt}.json"))
 }
 
 pub fn load_check_run(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _unit_id: &str,
-    _attempt: u32,
+    work_dir: &Path,
+    stage_id: &str,
+    unit_id: &str,
+    attempt: u32,
 ) -> Result<Option<CheckRun>> {
-    todo!("replaced by stage dispatch")
+    let relative = checked_run_path(stage_id, unit_id, attempt)?;
+    store_fs::read_json(work_dir, &relative, MAX_RECORD_BYTES as usize)
 }
 
-pub fn save_check_run(_work_dir: &Path, _stage_id: &str, _run: &CheckRun) -> Result<()> {
-    todo!("replaced by stage dispatch")
+pub fn save_check_run(work_dir: &Path, stage_id: &str, run: &CheckRun) -> Result<()> {
+    let relative = checked_run_path(stage_id, &run.unit_id, run.attempt)?;
+    save_record(work_dir, &relative, run)
 }
 
 /// The relative path.
 pub fn save_evidence(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _unit_id: &str,
-    _evidence: &Evidence,
+    work_dir: &Path,
+    stage_id: &str,
+    unit_id: &str,
+    evidence: &Evidence,
 ) -> Result<String> {
-    todo!("replaced by stage dispatch")
+    let relative = unit_file_path(
+        stage_id,
+        unit_id,
+        "evidence",
+        &format!("-{}.json", evidence.attempt),
+    )?;
+    save_record(work_dir, &relative, evidence)?;
+    Ok(relative.to_string_lossy().into_owned())
 }
 
-pub fn load_evidence(_work_dir: &Path, _relative: &str) -> Result<Option<Evidence>> {
-    todo!("replaced by stage dispatch")
+pub fn load_evidence(work_dir: &Path, relative: &str) -> Result<Option<Evidence>> {
+    store_fs::read_json(work_dir, Path::new(relative), MAX_RECORD_BYTES as usize)
 }
 
-pub fn tail(_text: &str, _max: usize) -> String {
-    todo!("replaced by stage dispatch")
+fn unit_file_path(stage_id: &str, unit_id: &str, dir: &str, suffix: &str) -> Result<PathBuf> {
+    ensure!(queue::is_unit_id(unit_id), "invalid unit id {unit_id:?}");
+    let stage = queue::stage_dir(Path::new(""), stage_id)?;
+    Ok(stage.join(dir).join(format!("{unit_id}{suffix}")))
 }
 
-pub fn write_attempt_brief(
-    _work_dir: &Path,
-    _worktree: &Path,
-    _stage_id: &str,
-    _entry: &QueueEntry,
-) -> Result<PathBuf> {
-    todo!("replaced by stage dispatch")
+fn write_file(work_dir: &Path, relative: &Path, bytes: &[u8]) -> Result<PathBuf> {
+    let root = work_dir.canonicalize()?;
+    let parent = relative.parent().expect("stage record has a parent");
+    safe_create_dir_all(&root, parent, 0o700)?;
+    safe_locked_write(&root, relative, bytes)?;
+    Ok(root.join(relative))
 }
 
-pub fn write_fix_brief(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _unit_id: &str,
-    _bytes: &[u8],
-) -> Result<PathBuf> {
-    todo!("replaced by stage dispatch")
+fn save_record<T: Serialize + ?Sized>(work_dir: &Path, relative: &Path, value: &T) -> Result<()> {
+    let bytes = serde_json::to_vec(value)?;
+    ensure!(
+        bytes.len() <= MAX_RECORD_BYTES as usize,
+        "{} exceeds {MAX_RECORD_BYTES} bytes",
+        relative.display()
+    );
+    write_file(work_dir, relative, &bytes)?;
+    Ok(())
 }
 
-pub fn write_review_brief(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _brief: &ReviewBrief,
-) -> Result<PathBuf> {
-    todo!("replaced by stage dispatch")
+pub fn tail(text: &str, max: usize) -> String {
+    let start = text.ceil_char_boundary(text.len().saturating_sub(max));
+    text[start..].to_owned()
 }
 
-/// The bytes a native start reads and the absolute path it is shown under.
-pub fn start_brief(
-    _work_dir: &Path,
-    _worktree: &Path,
-    _entry: &QueueEntry,
-) -> Result<(Vec<u8>, PathBuf)> {
-    todo!("replaced by stage dispatch")
+pub fn native_report_tail(work_dir: &Path, stage_id: &str, invocation_id: &str) -> Option<String> {
+    ids::validate_stage_id(stage_id).ok()?;
+    ids::validate_invocation_id(invocation_id).ok()?;
+    let relative = store::invocation_dir(Path::new(""), stage_id, invocation_id).join("report.md");
+    // Open from the work root so every parent of the native report is checked.
+    let root = work_dir.canonicalize().ok()?;
+    let file = open_regular_no_follow(&root, relative.to_str()?, libc::O_RDONLY).ok()??;
+    if file.metadata().ok()?.uid() != effective_uid() {
+        return None;
+    }
+    let bytes = read_open_bounded(file, &relative, ids::MAX_RECORD_BYTES as usize).ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?;
+    Some(tail(text, MAX_EXCERPT_BYTES))
 }
 
-pub fn native_report_tail(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _invocation_id: &str,
-) -> Option<String> {
-    todo!("replaced by stage dispatch")
+pub fn claude_report_tail(transcript: &Path) -> Option<String> {
+    const TAIL_BYTES: u64 = 512 * 1024;
+    let mut file = open_read_no_follow(transcript).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let start = meta.len().saturating_sub(TAIL_BYTES);
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(TAIL_BYTES).read_to_end(&mut bytes).ok()?;
+    let rows = if start == 0 {
+        &bytes[..]
+    } else {
+        &bytes[bytes.iter().position(|&b| b == b'\n')? + 1..]
+    };
+    let mut progress = AgentProgress::default();
+    for line in rows.split(|&b| b == b'\n') {
+        if let Ok(row) = serde_json::from_slice(line) {
+            progress.observe(&row);
+        }
+    }
+    progress
+        .handback_report()
+        .map(|report| tail(&report, MAX_EXCERPT_BYTES))
 }
 
-pub fn claude_report_tail(_transcript: &Path) -> Option<String> {
-    todo!("replaced by stage dispatch")
-}
-
-pub fn save_stray(_work_dir: &Path, _stage_id: &str, _paths: &[String]) -> Result<()> {
-    todo!("replaced by stage dispatch")
+pub fn save_stray(work_dir: &Path, stage_id: &str, paths: &[String]) -> Result<()> {
+    let relative = stray_path(Path::new(""), stage_id)?;
+    save_record(work_dir, &relative, paths)
 }
 
 /// REAL in the skeleton: `<work_dir>/units/<stage-id>/stray.json`.
@@ -231,3 +279,7 @@ pub fn load_stray(work_dir: &Path, stage_id: &str) -> Result<Vec<String>> {
 #[cfg(test)]
 #[path = "attempt_stray_tests.rs"]
 mod stray_tests;
+
+#[cfg(test)]
+#[path = "attempt_tests.rs"]
+mod tests;

@@ -125,7 +125,7 @@ impl Requests<'_> {
             exclusive: false,
         };
         let claim = Claim {
-            request_id: id,
+            request_id: Some(id),
             job_id: &job_id,
         };
         match queue_test_job(self.work_dir, &request, Some(&claim))? {

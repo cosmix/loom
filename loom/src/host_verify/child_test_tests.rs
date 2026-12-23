@@ -85,6 +85,50 @@ fn run_request(fx: &Fixture, request: &TestRequest) -> (JobResult, TestResult) {
     run_saved(fx, &save_running(fx, request, Vec::new()))
 }
 
+#[test]
+#[serial]
+fn the_streams_of_a_host_job_are_kept_apart() {
+    let _guard = refusals::allow_unconfined();
+    let fx = inherit_fixture(&[]);
+    let record = save_running(&fx, &request("echo ok >&2"), Vec::new());
+    run_saved(&fx, &record);
+    let streams = test_jobs::load_streams(&fx.work_dir, STAGE, &record.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(streams.stdout, "");
+    assert!(streams.stderr.contains("ok"));
+}
+
+#[test]
+#[serial]
+fn an_early_line_is_kept() {
+    let _guard = refusals::allow_unconfined();
+    let fx = inherit_fixture(&[]);
+    let record = save_running(
+        &fx,
+        &request("echo forbidden; yes line | head -n 200000"),
+        Vec::new(),
+    );
+    run_saved(&fx, &record);
+    let streams = test_jobs::load_streams(&fx.work_dir, STAGE, &record.id)
+        .unwrap()
+        .unwrap();
+    assert!(streams.stdout.starts_with("forbidden\n"));
+}
+
+#[test]
+#[serial]
+fn a_workers_own_job_keeps_no_streams() {
+    let _guard = refusals::allow_unconfined();
+    let fx = inherit_fixture(&[]);
+    let record = save_running(&fx, &request("echo ok"), vec![new_request_id()]);
+    run_saved(&fx, &record);
+    assert_eq!(
+        test_jobs::load_streams(&fx.work_dir, STAGE, &record.id).unwrap(),
+        None
+    );
+}
+
 fn assert_cancelled(result: &JobResult, saved: &TestResult, reason: &str) {
     assert!(!result.passed);
     assert!(result.error.is_some(), "{result:?}");

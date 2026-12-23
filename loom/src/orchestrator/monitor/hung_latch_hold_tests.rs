@@ -4,9 +4,11 @@ use chrono::{Duration as ChronoDuration, Utc};
 use tempfile::TempDir;
 
 use super::super::foreground::CommandProgress;
+use super::queue_hold::tests::{entry, write_queue};
 use super::*;
 use crate::host_verify::slot_wait::{save_slot_wait, SlotWait};
 use crate::host_verify::{new_job_id, store, JobKind, JobState};
+use crate::units::queue::{UnitState, Verdict};
 use crate::verify::criteria::CachePolicy;
 
 fn isolated_monitor() -> (TempDir, super::super::Monitor) {
@@ -151,6 +153,28 @@ fn silence_is_held_while_a_native_worker_is_active() {
         detection.silence_completion_line(&session, Some(&stage()), &watcher, 300, temp.path()),
         Some(HELD_LINE)
     );
+}
+
+#[test]
+fn a_moving_queue_keeps_the_line_out_of_reach() {
+    let temp = TempDir::new().unwrap();
+    let mut session = Session::new();
+    session.id = "session-1".into();
+    session.stage_id = Some("stage-1".into());
+    let watcher = HeartbeatWatcher::new();
+    let mut detection = Detection::new();
+    // The first warning is out; only the escalating report is in question.
+    detection.record_hung_report("session-1", 310, 300, Some(HELD_LINE));
+    let mut escalates = |verdict| {
+        let unit = entry("w1", UnitState::Ended, Some(verdict));
+        write_queue(temp.path(), "stage-1", vec![unit]);
+        let line =
+            detection.silence_completion_line(&session, Some(&stage()), &watcher, 300, temp.path());
+        detection.hung_report_due("session-1", 900, 300, line)
+    };
+
+    assert!(!escalates(Verdict::Checking));
+    assert!(escalates(Verdict::Passed));
 }
 
 /// Save stage-1's current job in `state`, started `started_secs_ago`.

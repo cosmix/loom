@@ -23,7 +23,10 @@ use super::never_worked::silence_without_heartbeat;
 use super::parked::stage_looks_finished;
 use super::stall_line::{is_stall_escalation, running_completion_line};
 
+pub(crate) mod queue_hold;
 mod writer;
+
+pub(crate) use queue_hold::queue_holds_session;
 
 impl Detection {
     /// Reports a running session's silence using its role's heartbeat and budget.
@@ -139,7 +142,11 @@ impl Detection {
         let native_held = stage_disposition(work_dir, stage_id)
             .blocker(stage_id)
             .is_some();
-        if held || foreground_held || native_held {
+        if held
+            || foreground_held
+            || native_held
+            || queue_holds_session(work_dir, stage_id, heartbeat_watcher.now())
+        {
             Some(HELD_LINE)
         } else {
             running_completion_line(heartbeat, &session.id, stage)
