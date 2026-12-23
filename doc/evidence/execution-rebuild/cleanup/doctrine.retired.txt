@@ -56,3 +56,4 @@ ceiling nobody reported, and a main-agent handoff
 A signal's `## Model Budget` section shows each provider's fresh quota windows and directs nothing.
 A stage signal's `## Model Budget` section shows
 which stays the stage's main agent's job (full compile/test/lint)
+comment-only and blank lines need none

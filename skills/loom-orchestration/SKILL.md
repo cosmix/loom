@@ -66,8 +66,8 @@ Use `loom stage block <stage-id> "<what is needed and why>"` only for a credenti
 or a decision only a person can make. A disputable failure in the latest `loom stage complete` bars it.
 A wrong check, or one that fails only because of where completion runs (no network, git metadata,
 timeout, sandbox denial), is disputed: name every such criterion in one
-`loom stage dispute-criteria <stage-id> --criterion-index <n> ...` filing; a subagent reports it to
-its orchestrator.
+`loom stage dispute-criteria <stage-id> --criterion-index <n> ... --reason "..."` filing, followed
+by `loom stage verdict <stage-id> --wait 540`; a subagent reports it to its orchestrator.
 
 ## In a daemon-run stage
 
@@ -307,11 +307,14 @@ HEAD). An accept writes it to the worktree.
 0. Logic probe (once per stage): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE after the last writer returns, in the same message as the queued unscoped review (or the first round in a stage without a queue). Reviewers do not wait for its report. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the fix worker's brief with the round's findings and into the follow-up reviewer's brief; the first-round reviewers never receive it.
 1. In a daemon-run stage the daemon queues the reviews (scoped ones per unit, then one unscoped review) and the watch names each. Spawn it as named. After exit 7, spawn each re-review yourself. For reviews you spawn yourself, use `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints. The guard refuses a mismatch. The reviewer is read-only and covers code, security and architecture.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
-   `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
+   `models.code_reviewer_followup_model` (sonnet by default) once an unscoped well-formed round is recorded.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
-   paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
-   and its description into every reviewer brief. For a scoped reviewer you brief, list its files. The reviewer echoes them as `scope:` in its `loom-review` block. A scoped round covers the files it lists. The gate needs every changed file covered at its current content and one unscoped round. Scope a re-review to the files due and the open findings' files; if the stage does not change one of them, run it unscoped. Its reviewer reads the callers of what changed.
+   paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set),
+   every other expectation the signal lists for a criterion and the stage's description into the
+   brief of every review you start yourself. A queued review's brief carries the commands and
+   description only: in its prompt, below the named first line (the only one the guard compares),
+   add every expectation the signal lists for a criterion. For a scoped reviewer you brief, list its files. The reviewer echoes them as `scope:` in its `loom-review` block. A scoped round covers the files it lists. The gate needs every changed file covered at its current content and one unscoped round. Scope a re-review to the files due and the open findings' files; if the stage does not change one of them, run it unscoped. Its reviewer reads the callers of what changed.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model. In a daemon-run stage the fix worker is a fix request: `loom subagents start --unit-id <id> --brief <absolute path>`.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), the files due for review and the files covered. Review the files due and the open findings; list each open id under `resolved` or `unresolved`.
@@ -323,7 +326,7 @@ HEAD). An accept writes it to the worktree.
    `loom stage dispute-findings <stage-id> --finding <id> ... --reason "..."`.
    Then run `loom stage verdict <stage-id> --wait 540` once, in the foreground, with a shell-call timeout above the wait. It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`. A verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of one kind, or a seventh agent-filed dispute across all kinds, means `NeedsHumanReview`; each dispute command prints what is left.
 
-**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
+**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Two kinds of file need none: an intact frozen file while the latest unscoped round is on the current merge base, and prose markdown outside skills/, agents/, commands/, loom-hooks/, .claude/, .codex/, tests/, fixtures/ and guidance/ whose name does not start with CLAUDE or AGENTS. Every other edit, comments and blank lines included, needs re-review. Commits do not change it.
 
 **Test integrity** (standard, integration-verify). Completion compares test files to base.
 Fewer declarations or assertions in a language, assertion statements lost or changed in a test file
@@ -334,13 +337,16 @@ Revert the cause or dispute: `loom stage dispute-integrity <stage-id> --event <i
 see them; fix their findings before the final round. An accepted count event holds while its total
 does not drop; accepted TI-edit and TI-ratchet events pin the file's sha256, so a later edit reopens them.
 
-**What `loom stage complete` checks, in order.** The host job runs acceptance first; only a pass continues to steps 2 to 6,
-each of which runs even after an earlier one failed, so one run names every failing check. Steps 7
-and 8 are the daemon's, run once on a passing run.
+**What `loom stage complete` checks, in order.** The daemon checks steps 7 and 8 before it queues
+the host job and again when it applies a passing run. The job first runs the gates that only read the
+tree (knowledge scope, `wiring` and `reachable`, unwired files, duplicate symbols, frozen-file
+hashes), records every gap and ends on any with `acceptance not run: fix the static gaps first`;
+`loom check <stage-id> --static` runs them without acceptance. Then step 1; only a pass continues to
+steps 2 to 6, each run even after an earlier one failed.
 
 1. Acceptance criteria. A criterion whose test runner selected zero tests fails. In a standard stage the criteria run at the same time, each holding one check slot (at most `ceilings.check_commands` slots, default 4; `loom config -k ceilings.check_commands <n>`). They share the stage's checkout and whatever the project's tools keep there, and `setup` prefixes each criterion, so it runs several times at once. A criterion that needs a shared service (a database, a port, a device) carries `exclusive: true` in the extended form and runs alone, as `pytest tests/test_store.py`, `go test ./store/...` or `bun test store.test.ts` would. Integration-verify criteria run one at a time. A wait for a slot counts against no timeout; `loom config --list` shows how long gate jobs waited.
-2. Goal-backward checks: `artifacts`, `wiring`, `wiring_tests`, the dead-code check and
-   `reachable`. A stage whose only goal-backward check is `reachable` skips this step.
+2. Goal-backward checks: `artifacts`, `wiring`, `wiring_tests`, the dead-code check,
+   `regression_test` and `reachable`.
 3. Standard stages with contracts: every frozen file matches its frozen hash, and every contract
    test passes.
 4. Standard stages: the tests that reach the stage's changed code pass. A test loom cannot select

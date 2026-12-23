@@ -348,4 +348,5 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
         "which stays the stage's main agent's job (full comp",
         "ile/test/lint)"
     ),
+    concat!("comment-only and blank ", "lines need none"),
 ];

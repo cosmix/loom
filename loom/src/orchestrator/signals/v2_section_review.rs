@@ -17,7 +17,7 @@ use crate::verify::review::store::load_carried;
 
 /// DESIGN D16 BLOCK-E, byte for byte. doctrine-v2 pins it against the
 /// orchestration skill's copy.
-const REVIEW_ORDER: &str = "**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const REVIEW_ORDER: &str = "**Review order (plan v2):** review comes first and the gate after it. One fix worker handles all findings of a round, then one re-review on the follow-up model, until the review is clean. Then read `loom check <stage-id>` (the daemon also starts the gate itself when workers return), run `loom check <stage-id> --static`, commit and complete. A failed criterion goes to a fix worker and back through re-review before the gate is read again. `loom stage complete` verifies every criterion from the recorded results. After the final round, code edits including formatting need re-review. Two kinds of file need none: an intact frozen file while the latest unscoped round is on the current merge base, and prose markdown outside skills/, agents/, commands/, loom-hooks/, .claude/, .codex/, tests/, fixtures/ and guidance/ whose name does not start with CLAUDE or AGENTS. Every other edit, comments and blank lines included, needs re-review. Commits do not change it.";
 
 /// What changes in the review order of an integration-verify stage: its full
 /// check starts with the session.
@@ -56,16 +56,19 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
     }
     content.push_str(REVIEW_GATE_INTRO);
     content.push_str(&format!(
-        "- Use `loom-code-reviewer` BY AGENT TYPE, without `name`. For a review you start outside \
-         the queue, use the model and effort `loom stage review status` prints. The guard refuses a mismatch. \
+        "- Use `loom-code-reviewer` BY AGENT TYPE, without `name`. Use the model and effort \
+         `loom stage review status` prints. The guard refuses a mismatch. \
          The guard uses `models.code_reviewer_model` (opus by default) for the first round and \
-         `models.code_reviewer_followup_model` (sonnet by default) for later rounds after a well-formed round. Only \
+         `models.code_reviewer_followup_model` (sonnet by default) once an unscoped well-formed round is recorded. Only \
          that type is recorded: when it stops, a hook records the `loom-review` block from its \
          `SubagentHandback` report, or from its final message when it hands back nothing, as \
          the next review round. Neither carrying a valid block records a malformed round, \
          which counts for nothing. The reviewer never sees this signal: paste the stage's \
-         acceptance criteria (with `exit_code` and `stdout_contains` where set) and its \
-         description into every reviewer brief.\n\
+         acceptance criteria (with `exit_code` and `stdout_contains` where set), every other \
+         expectation this signal lists for a criterion and the stage's description into the brief \
+         of every review you start yourself. A queued review's brief carries the commands and the \
+         description only: in its prompt, below the named first line, add every expectation this \
+         signal lists for a criterion.\n\
          {probe}\
          - Paste the output of `loom stage review status {id}` into every re-review brief. It \
          lists the rounds, every open finding with its id, the files due for review and the files covered.\n\

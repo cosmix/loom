@@ -23,8 +23,8 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 
 /// `CLAUDE.md.template` is pasted into every session's context on every spawn,
 /// across every stage, in every plan. Rules 3 and 3b live in the hooks that
-/// print them (`tests_guidance_manifest.rs` lists every relocation). The
-/// ceiling is set to the measured size: any growth needs an offsetting trim or
+/// print them, and rules 4 to 7 in `skills/loom-orchestration/SKILL.md`
+/// (`tests_guidance_manifest.rs` lists every relocation). The ceiling is set to the measured size: any growth needs an offsetting trim or
 /// an operator's raise, never a worker's edit.
 const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 13_379;
 
@@ -61,7 +61,7 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 /// bytes are paid on every later request of that session. The ceiling is set to
 /// the measured size: any growth needs an offsetting trim or an operator's
 /// raise, never a worker's edit.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 34_051;
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 34_818;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

@@ -37,6 +37,7 @@ baseline used the existing library test binary with the worktree-fixture cases e
 The template and orchestration directory measured 61,076 B at the stage base and 54,548 B
 at the final measurement. The skill handoff accounts for the received prose and scoped headings
 (template.md:7–11, orchestration-skill.md:6–12, 173–184).
+integration-verify then set the skill to 34,818 B, and both `ORCHESTRATION_SKILL` constants with it.
 
 | Constant | Base | Handoff |
 | --- | ---: | ---: |
@@ -68,7 +69,8 @@ string before a later assertion reused it. Both asserts now borrow the same stri
 ```text
 ```
 
-All 58 candidates are in `doctrine.retired.txt` and `RETIRED_PHRASES`.
+All 59 candidates are in `doctrine.retired.txt` and `RETIRED_PHRASES`; the straggler sweep of
+integration-verify added one.
 
 ## Kept
 

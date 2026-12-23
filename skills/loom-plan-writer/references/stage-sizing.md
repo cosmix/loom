@@ -72,7 +72,7 @@ A handoff is expensive: it discards a session with full context already loaded a
 successor a document to rebuild from, one that can run to tens of kilobytes. Weigh that cost at the
 moment you size the stage.
 
-## Outside a daemon-run stage
+## Follow-ups to a finished subagent
 
 Never message a finished subagent. Each such message re-writes its entire conversation at the
 cache-write rate. A follow-up is a fresh spawn whose brief quotes the previous report.
