@@ -26,6 +26,8 @@ fn record() -> PlanStatsRecord {
         models: Vec::new(),
         languages: None,
         working: None,
+        waits: None,
+        native_children_unreported: None,
     }
 }
 
@@ -468,4 +470,44 @@ fn a_stage_without_phase_spans_has_no_phase_secs_key() {
     }];
     let value = serde_json::to_value(plan(&spanned)).unwrap();
     assert_eq!(value["stages"][0]["phase_secs"]["executing"], 0);
+}
+
+#[test]
+fn the_waits_reach_the_export_field_for_field() {
+    let sum = |secs, count| WaitSum { secs, count };
+    let provider = |base: u64| ProviderWaitStats {
+        behind_limit: sum(base + 1, base + 2),
+        behind_ceiling: sum(base + 3, base + 4),
+        shifted_leading: base + 5,
+        shifted_no_room: base + 6,
+        shifted_unavailable: base + 7,
+    };
+    let mut record = record();
+    record.waits = Some(WaitStats {
+        stages: sum(1, 2),
+        claude: provider(10),
+        codex: provider(20),
+        agy: provider(30),
+    });
+    record.native_children_unreported = Some(41);
+    let exported = plan(&record);
+
+    let expected_sum = |secs, count| ExportWaitSum { secs, count };
+    let expected_provider = |base: u64| ExportProviderWaits {
+        behind_limit: expected_sum(base + 1, base + 2),
+        behind_ceiling: expected_sum(base + 3, base + 4),
+        shifted_leading: base + 5,
+        shifted_no_room: base + 6,
+        shifted_unavailable: base + 7,
+    };
+    assert_eq!(
+        exported.waits,
+        Some(ExportWaits {
+            stages: expected_sum(1, 2),
+            claude: expected_provider(10),
+            codex: expected_provider(20),
+            agy: expected_provider(30),
+        })
+    );
+    assert_eq!(exported.native_children_unreported, Some(41));
 }

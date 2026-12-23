@@ -147,20 +147,33 @@ impl TickFacts {
 impl AdmissionState {
     /// The state with no admission file: the given ceilings, no working
     /// limit, no signal.
-    pub fn with_ceilings(_ceilings: &Ceilings) -> AdmissionState {
-        todo!("replaced by stage admission")
+    pub fn with_ceilings(ceilings: &Ceilings) -> AdmissionState {
+        apply_ceilings(&AdmissionState::default(), ceilings)
     }
 }
 
 /// AD1: the ceiling read on this tick. Some(0) and None are no ceiling; a
 /// standing limit above the ceiling is lowered to it. Nothing else changes.
-pub fn apply_ceiling(_state: &ProviderAdmission, _ceiling: Option<usize>) -> ProviderAdmission {
-    todo!("replaced by stage admission")
+pub fn apply_ceiling(state: &ProviderAdmission, ceiling: Option<usize>) -> ProviderAdmission {
+    let mut result = state.clone();
+    result.ceiling = norm(ceiling);
+    if let (Some(limit), Some(ceiling)) = (result.limit, result.ceiling) {
+        result.limit = Some(limit.min(ceiling));
+    }
+    result
 }
 
-/// `apply_ceiling` for all three providers.
-pub fn apply_ceilings(_state: &AdmissionState, _ceilings: &Ceilings) -> AdmissionState {
-    todo!("replaced by stage admission")
+fn norm(ceiling: Option<usize>) -> Option<usize> {
+    ceiling.filter(|c| *c > 0)
+}
+
+/// Apply the ceilings for all providers.
+pub fn apply_ceilings(state: &AdmissionState, ceilings: &Ceilings) -> AdmissionState {
+    let mut result = state.clone();
+    for provider in [Implementer::Claude, Implementer::Codex, Implementer::Agy] {
+        *result.of_mut(provider) = apply_ceiling(state.of(provider), ceilings.of(provider));
+    }
+    result
 }
 
 /// AD1: one lagging signal of this provider at time `at`, with the
@@ -169,11 +182,30 @@ pub fn apply_ceilings(_state: &AdmissionState, _ceilings: &Ceilings) -> Admissio
 /// it cuts: a standing limit halves, else the limit becomes half of `count`
 /// and `cut_from` records the count.
 pub fn on_throttle(
-    _state: &ProviderAdmission,
-    _count: usize,
-    _at: DateTime<Utc>,
+    state: &ProviderAdmission,
+    count: usize,
+    at: DateTime<Utc>,
 ) -> ProviderAdmission {
-    todo!("replaced by stage admission")
+    let mut result = state.clone();
+    if let Some(last) = state.last_throttle_at {
+        if at <= last {
+            return result;
+        }
+        if state.limit.is_some() && (at - last).num_seconds() < BACKOFF_HOLD_SECS {
+            result.last_throttle_at = Some(at);
+            return result;
+        }
+    }
+    let limit = if let Some(limit) = state.limit {
+        (limit / 2).max(1)
+    } else {
+        result.cut_from = Some(count.max(1));
+        (count / 2).max(1)
+    };
+    result.limit = Some(state.ceiling.map_or(limit, |ceiling| limit.min(ceiling)));
+    result.last_throttle_at = Some(at);
+    result.grown_at = None;
+    result
 }
 
 /// AD1: one attempt of this provider returned. With a standing limit, a
@@ -183,25 +215,95 @@ pub fn on_throttle(
 /// unchanged. A leading signal never
 /// holds a limit down: growth reads no quota window.
 pub fn on_clean_end(
-    _state: &ProviderAdmission,
-    _started_at: Option<DateTime<Utc>>,
-    _waiting_for_room: bool,
+    state: &ProviderAdmission,
+    started_at: Option<DateTime<Utc>>,
+    waiting_for_room: bool,
 ) -> ProviderAdmission {
-    todo!("replaced by stage admission")
+    let mut result = state.clone();
+    let Some(limit) = state.limit else {
+        return result;
+    };
+    let Some(started) = started_at else {
+        return result;
+    };
+    if !waiting_for_room || state.last_throttle_at.is_some_and(|last| last >= started) {
+        return result;
+    }
+    let next = limit.saturating_add(1);
+    if state.cut_from.is_some_and(|cut| next >= cut)
+        || state.ceiling.is_some_and(|ceiling| next >= ceiling)
+    {
+        result.limit = None;
+        result.cut_from = None;
+        result.grown_at = None;
+    } else {
+        result.limit = Some(next);
+    }
+    result
 }
 
 /// AD1, recovery by time: with a standing limit, each full hold period
 /// between the later of `last_throttle_at` and `grown_at` and `now` doubles
 /// the limit; at `cut_from`, or the ceiling when one stands, it is dropped.
 /// Otherwise unchanged.
-pub fn on_quiet_time(_state: &ProviderAdmission, _now: DateTime<Utc>) -> ProviderAdmission {
-    todo!("replaced by stage admission")
+pub fn on_quiet_time(state: &ProviderAdmission, now: DateTime<Utc>) -> ProviderAdmission {
+    let mut result = state.clone();
+    let Some(mut limit) = state.limit else {
+        return result;
+    };
+    let Some(last) = state.last_throttle_at else {
+        return result;
+    };
+    let from = state.grown_at.map_or(last, |grown| grown.max(last));
+    let periods = ((now - from).num_seconds() / BACKOFF_HOLD_SECS).clamp(0, 64);
+    for _ in 0..periods {
+        limit = limit.saturating_mul(2);
+        if state.cut_from.is_some_and(|cut| limit >= cut)
+            || state.ceiling.is_some_and(|ceiling| limit >= ceiling)
+        {
+            result.limit = None;
+            result.cut_from = None;
+            result.grown_at = None;
+            return result;
+        }
+    }
+    if periods > 0 {
+        result.limit = Some(limit);
+        result.grown_at = Some(from + chrono::Duration::seconds(periods * BACKOFF_HOLD_SECS));
+    }
+    result
 }
 
 /// AD1 for one tick: for each provider, its ceiling, then its signals in
 /// time order, then each returned attempt, then the recovery by time.
-pub fn apply_tick(_state: &AdmissionState, _facts: &TickFacts) -> AdmissionState {
-    todo!("replaced by stage admission")
+pub fn apply_tick(state: &AdmissionState, facts: &TickFacts) -> AdmissionState {
+    let mut result = state.clone();
+    for provider in [Implementer::Claude, Implementer::Codex, Implementer::Agy] {
+        *result.of_mut(provider) = tick_provider(state.of(provider), provider, facts);
+    }
+    result
+}
+
+fn tick_provider(
+    state: &ProviderAdmission,
+    provider: Implementer,
+    facts: &TickFacts,
+) -> ProviderAdmission {
+    let mut result = apply_ceiling(state, facts.ceilings.of(provider));
+    let mut signals: Vec<_> = facts
+        .throttles
+        .iter()
+        .filter(|s| s.provider == provider)
+        .collect();
+    signals.sort_by_key(|s| s.at);
+    let tick = facts.of(provider);
+    for signal in signals {
+        result = on_throttle(&result, tick.count, signal.at);
+    }
+    for started in &tick.ended_starts {
+        result = on_clean_end(&result, *started, tick.waiting_for_room);
+    }
+    on_quiet_time(&result, facts.now)
 }
 
 #[cfg(test)]
@@ -209,3 +311,7 @@ mod contract_tests;
 #[cfg(test)]
 #[path = "admission_state_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "admission_limit_tests.rs"]
+mod limit_tests;

@@ -6,7 +6,8 @@ use super::{fixture_snapshot, WebSnapshot};
 use crate::commands::status::web::feed::Feed;
 use crate::models::stage::phases::{Phase, PhaseSpan};
 use crate::plan_stats::{
-    GateCriterion, GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingStats,
+    GateCriterion, GateStats, ModelStats, PlanStatsRecord, ProviderWaitStats, StageStats,
+    WaitStats, WaitSum, WorkingStats,
 };
 use crate::status::data::StageSummary;
 use crate::tokens::TokenUsage;
@@ -128,6 +129,36 @@ fn fixture_record() -> PlanStatsRecord {
             codex: vec![0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1],
             agy: vec![0; 12],
         }),
+        waits: Some(fixture_waits()),
+        native_children_unreported: Some(3),
+    }
+}
+
+fn fixture_waits() -> WaitStats {
+    let zero = WaitSum { secs: 0, count: 0 };
+    WaitStats {
+        stages: WaitSum { secs: 90, count: 2 },
+        claude: ProviderWaitStats {
+            behind_limit: zero.clone(),
+            behind_ceiling: zero.clone(),
+            shifted_leading: 5,
+            shifted_no_room: 1,
+            shifted_unavailable: 0,
+        },
+        codex: ProviderWaitStats {
+            behind_limit: WaitSum { secs: 40, count: 2 },
+            behind_ceiling: WaitSum { secs: 5, count: 1 },
+            shifted_leading: 0,
+            shifted_no_room: 0,
+            shifted_unavailable: 0,
+        },
+        agy: ProviderWaitStats {
+            behind_limit: zero.clone(),
+            behind_ceiling: zero,
+            shifted_leading: 0,
+            shifted_no_room: 0,
+            shifted_unavailable: 0,
+        },
     }
 }
 

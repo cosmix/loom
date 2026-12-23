@@ -4,8 +4,10 @@ use crate::models::stage::units::Lane;
 use crate::models::stage::{Implementer, Implementers};
 use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::ProviderAdmission;
+use crate::units::lane::entry_lane;
 use crate::units::queue::{QueueEntry, UnitKind};
 use crate::units::waits::{ShiftReason, WaitReason};
+use std::cmp::Ordering;
 
 /// What placement reads of one entry.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,8 +69,14 @@ pub enum Placement {
 
 impl<'a> PlaceInput<'a> {
     /// The input for a queue entry of a stage that licenses `licensed`.
-    pub fn from_entry(_entry: &QueueEntry, _licensed: &'a Implementers) -> PlaceInput<'a> {
-        todo!("replaced by stage admission")
+    pub fn from_entry(entry: &QueueEntry, licensed: &'a Implementers) -> PlaceInput<'a> {
+        PlaceInput {
+            kind: entry.kind,
+            lane: entry.lane,
+            mechanical: entry.mechanical,
+            first_attempt: entry.attempts.is_empty(),
+            licensed,
+        }
     }
 }
 
@@ -77,11 +85,17 @@ impl ProviderView {
     /// and `count >= ceiling`; else `WorkingLimit` when a limit stands and
     /// `count >= limit`; else None, which is room.
     pub fn blocked_by(&self) -> Option<WaitReason> {
-        todo!("replaced by stage admission")
+        if self.ceiling.is_some_and(|c| self.count >= c) {
+            Some(WaitReason::Ceiling)
+        } else if self.limit.is_some_and(|l| self.count >= l) {
+            Some(WaitReason::WorkingLimit)
+        } else {
+            None
+        }
     }
     /// Room: `blocked_by()` is None.
     pub fn has_room(&self) -> bool {
-        todo!("replaced by stage admission")
+        self.blocked_by().is_none()
     }
 }
 
@@ -105,27 +119,127 @@ impl PlaceView {
 }
 
 /// The snapshot's reading of one provider.
-pub fn reading_of(_snapshot: &QuotaSnapshot, _provider: Implementer) -> Option<&ProviderQuota> {
-    todo!("replaced by stage admission")
+pub fn reading_of(snapshot: &QuotaSnapshot, provider: Implementer) -> Option<&ProviderQuota> {
+    match provider {
+        Implementer::Claude => snapshot.claude.as_ref(),
+        Implementer::Codex => snapshot.codex.as_ref(),
+        Implementer::Agy => snapshot.agy.as_ref(),
+    }
 }
 
 /// A provider's view from its reading at `now` (epoch seconds), the user's
 /// `ceilings.shift_percent`, and the tick's lane verdict, count and state.
 pub fn provider_view(
-    _reading: Option<&ProviderQuota>,
-    _now: i64,
-    _shift_percent: f64,
-    _lane_available: bool,
-    _count: usize,
-    _state: &ProviderAdmission,
+    reading: Option<&ProviderQuota>,
+    now: i64,
+    shift_percent: f64,
+    lane_available: bool,
+    count: usize,
+    state: &ProviderAdmission,
 ) -> ProviderView {
-    todo!("replaced by stage admission")
+    ProviderView {
+        lane_available,
+        count,
+        ceiling: state.ceiling,
+        limit: state.limit,
+        under_pressure: crate::quota::pressure::under_pressure(reading, now, shift_percent),
+        used_percent: crate::quota::pressure::used_percent(reading, now),
+    }
 }
 
 /// AD4.
-pub fn place(_entry: &PlaceInput<'_>, _view: &PlaceView) -> Placement {
-    todo!("replaced by stage admission")
+pub fn place(entry: &PlaceInput<'_>, view: &PlaceView) -> Placement {
+    let own = entry.lane.provider();
+    let mine = view.of(own);
+    if entry.kind != UnitKind::Implement && own != Implementer::Claude {
+        return Placement::Wait(None);
+    }
+    if takes(mine, false) {
+        return Placement::Admit {
+            lane: entry.lane,
+            shift: None,
+        };
+    }
+    if entry.kind == UnitKind::Implement && entry.first_attempt {
+        if let Some(provider) = best_other(entry, view) {
+            return Placement::Admit {
+                lane: entry_lane(entry.lane, provider, entry.mechanical),
+                shift: Some(shift_reason(mine)),
+            };
+        }
+    }
+    if takes(mine, true) {
+        return Placement::Admit {
+            lane: entry.lane,
+            shift: None,
+        };
+    }
+    if !mine.lane_available {
+        return fallback_to_claude(entry, view);
+    }
+    Placement::Wait(mine.blocked_by())
+}
+
+fn takes(view: &ProviderView, pressed_ok: bool) -> bool {
+    view.lane_available && view.has_room() && (pressed_ok || !view.under_pressure)
+}
+
+fn better(a: (Implementer, &ProviderView), b: (Implementer, &ProviderView)) -> Ordering {
+    let used = match (a.1.used_percent, b.1.used_percent) {
+        (Some(a), Some(b)) => a.total_cmp(&b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    };
+    fn rank(p: Implementer) -> u8 {
+        match p {
+            Implementer::Claude => 0,
+            Implementer::Codex => 1,
+            Implementer::Agy => 2,
+        }
+    }
+    used.then_with(|| a.1.count.cmp(&b.1.count))
+        .then_with(|| rank(a.0).cmp(&rank(b.0)))
+}
+
+fn best_other(entry: &PlaceInput<'_>, view: &PlaceView) -> Option<Implementer> {
+    [Implementer::Claude, Implementer::Codex, Implementer::Agy]
+        .into_iter()
+        .filter(|&p| p != entry.lane.provider())
+        .filter(|&p| match p {
+            Implementer::Claude => entry.licensed.includes_claude(),
+            Implementer::Codex => entry.licensed.includes_codex(),
+            Implementer::Agy => entry.licensed.includes_agy(),
+        })
+        .filter(|&p| takes(view.of(p), false))
+        .min_by(|&a, &b| better((a, view.of(a)), (b, view.of(b))))
+}
+
+fn shift_reason(mine: &ProviderView) -> ShiftReason {
+    if !mine.lane_available {
+        ShiftReason::LaneUnavailable
+    } else if !mine.has_room() {
+        ShiftReason::NoRoom
+    } else {
+        ShiftReason::LeadingSignal
+    }
+}
+
+fn fallback_to_claude(entry: &PlaceInput<'_>, view: &PlaceView) -> Placement {
+    let claude = view.of(Implementer::Claude);
+    if claude.has_room() {
+        Placement::Admit {
+            lane: entry_lane(entry.lane, Implementer::Claude, entry.mechanical),
+            shift: Some(ShiftReason::LaneUnavailable),
+        }
+    } else {
+        Placement::Wait(claude.blocked_by())
+    }
 }
 
 #[cfg(test)]
 mod contract_tests;
+
+#[cfg(test)]
+#[path = "place_tests.rs"]
+mod tests;

@@ -59,6 +59,49 @@ pub struct PlanStatsRecord {
     /// evidence, and optional on read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working: Option<WorkingStats>,
+    /// What ready stages and ready workers waited for room, and the units that started on
+    /// another provider; absent in a record written before the field existed, and when
+    /// `config.toml` or `waits.json` could not be read at plan finish; optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<WaitStats>,
+    /// Native units of the run whose children's token figures the provider did not report;
+    /// absent when there are none, and optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_children_unreported: Option<u64>,
+}
+
+/// Wait and shift totals recorded over one run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaitStats {
+    /// Stages that were ready and waited for the stages-at-once ceiling.
+    pub stages: WaitSum,
+    pub claude: ProviderWaitStats,
+    pub codex: ProviderWaitStats,
+    pub agy: ProviderWaitStats,
+}
+
+/// Wait and shift totals for one provider over a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderWaitStats {
+    /// Ready workers of this provider held by a working limit set after a throttle.
+    pub behind_limit: WaitSum,
+    /// Ready workers of this provider held by a ceiling the user set.
+    pub behind_ceiling: WaitSum,
+    /// Units that left this provider for another one: its quota showed a leading signal,
+    /// it had no room, its lane was unavailable.
+    pub shifted_leading: u64,
+    pub shifted_no_room: u64,
+    pub shifted_unavailable: u64,
+}
+
+/// Cumulative seconds waited and number of wait episodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaitSum {
+    pub secs: u64,
+    pub count: u64,
 }
 
 /// How many agents of each kind worked in each bucket of a run: four arrays

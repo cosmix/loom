@@ -55,6 +55,8 @@ fn record(id: &str, wall_secs: i64) -> PlanStatsRecord {
             "rust".to_owned(),
         ]),
         working: None,
+        waits: None,
+        native_children_unreported: None,
     }
 }
 
@@ -261,6 +263,18 @@ const FIELDS: &[&str] = &[
     "tests_by_name",
     "reruns_whole",
     "reruns_unproven",
+    "waits",
+    "native_children_unreported",
+    "claude",
+    "codex",
+    "agy",
+    "behind_limit",
+    "behind_ceiling",
+    "shifted_leading",
+    "shifted_no_room",
+    "shifted_unavailable",
+    "secs",
+    "count",
 ];
 
 fn assert_closed_values(value: &Value) {

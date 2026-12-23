@@ -116,6 +116,31 @@ export const sampleRecordJson = {
       tokens: usage(1000, 3000, 50000, 700),
     },
   ],
+  waits: {
+    stages: { secs: 90, count: 2 },
+    claude: {
+      behind_limit: { secs: 0, count: 0 },
+      behind_ceiling: { secs: 0, count: 0 },
+      shifted_leading: 5,
+      shifted_no_room: 1,
+      shifted_unavailable: 0,
+    },
+    codex: {
+      behind_limit: { secs: 40, count: 2 },
+      behind_ceiling: { secs: 5, count: 1 },
+      shifted_leading: 0,
+      shifted_no_room: 0,
+      shifted_unavailable: 0,
+    },
+    agy: {
+      behind_limit: { secs: 0, count: 0 },
+      behind_ceiling: { secs: 0, count: 0 },
+      shifted_leading: 0,
+      shifted_no_room: 0,
+      shifted_unavailable: 0,
+    },
+  },
+  native_children_unreported: 3,
   languages: ["rust", "typescript"],
 };
 

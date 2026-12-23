@@ -7,6 +7,7 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use self::waits::{children_unreported, wait_stats};
 use super::identity::{self, RunIdentity};
 use super::record::{
     ModelStats, PlanStatsRecord, StageStats, WorkingStats, MAX_RECORD_BYTES, SCHEMA_VERSION,
@@ -20,6 +21,8 @@ use crate::plan_stats::gates::gate_stats;
 use crate::plan_stats::waits::project_of_workspace;
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
 use crate::tokens::BUCKET_SECS;
+
+pub(super) mod waits;
 
 #[cfg(test)]
 mod contract_tests;
@@ -67,6 +70,8 @@ pub fn build(work_dir: &Path) -> Result<PlanStatsRecord> {
     let mut record = assemble(&run, plan_name, stages, &tokens, &histories)?;
     apply_review_rounds(&mut record, &rounds);
     record.project = project_of_workspace(work_dir);
+    record.waits = wait_stats(work_dir);
+    record.native_children_unreported = children_unreported(work_dir);
     record.languages = project_root(work_dir).and_then(|root| project_languages(&root));
     // Flattened like every other string, and refitted: the added fields add bytes.
     sanitize(&mut record);
@@ -174,6 +179,8 @@ pub(super) fn assemble(
         // Filled by `build()`; `assemble` does no file access.
         languages: None,
         working: working_stats(tokens),
+        waits: None,
+        native_children_unreported: None,
     };
     sanitize(&mut record);
     fit_to_limit(&mut record)?;

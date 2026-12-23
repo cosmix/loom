@@ -55,6 +55,8 @@ fn record() -> PlanStatsRecord {
         }],
         languages: None,
         working: None,
+        waits: None,
+        native_children_unreported: None,
     }
 }
 

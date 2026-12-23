@@ -245,6 +245,8 @@ fn record(plan_id: &str, wall_secs: i64) -> Value {
             codex: vec![0],
             agy: vec![0],
         }),
+        waits: None,
+        native_children_unreported: None,
     };
     serde_json::to_value(record).unwrap()
 }
@@ -599,4 +601,64 @@ fn export_leaves_unrecorded_fields_absent() {
     assert_eq!(classes["runs_first"], 2);
     assert_eq!(classes["wait_secs"], 7);
     assert!(!has_key(classes, "reruns_unproven"), "{classes}");
+}
+
+fn waits_fixture_json() -> Value {
+    json!({
+        "stages": { "secs": 90, "count": 2 },
+        "claude": {
+            "behind_limit": { "secs": 0, "count": 0 },
+            "behind_ceiling": { "secs": 0, "count": 0 },
+            "shifted_leading": 5,
+            "shifted_no_room": 1,
+            "shifted_unavailable": 0
+        },
+        "codex": {
+            "behind_limit": { "secs": 40, "count": 2 },
+            "behind_ceiling": { "secs": 5, "count": 1 },
+            "shifted_leading": 0,
+            "shifted_no_room": 0,
+            "shifted_unavailable": 0
+        },
+        "agy": {
+            "behind_limit": { "secs": 0, "count": 0 },
+            "behind_ceiling": { "secs": 0, "count": 0 },
+            "shifted_leading": 0,
+            "shifted_no_room": 0,
+            "shifted_unavailable": 0
+        }
+    })
+}
+
+#[test]
+fn the_export_keeps_the_wait_numbers_and_refuses_a_planted_string() {
+    let home = TempDir::new().unwrap();
+    let mut with_waits = record("20261121T120000Z-waits", 600);
+    with_waits["waits"] = waits_fixture_json();
+    with_waits["native_children_unreported"] = json!(3);
+    archive(home.path(), &with_waits);
+
+    let exported = export(home.path());
+    exported.assert_counts(1, 0);
+    let plan = exported.plan(600);
+    assert_eq!(plan["waits"], waits_fixture_json());
+    assert_eq!(plan["native_children_unreported"], 3);
+
+    for pointer in [
+        "/waits/stages/secs",
+        "/waits/claude/behind_limit/count",
+        "/waits/codex/behind_ceiling/secs",
+        "/waits/agy/shifted_leading",
+        "/waits/claude/shifted_no_room",
+        "/waits/codex/shifted_unavailable",
+        "/native_children_unreported",
+    ] {
+        let mut planted = with_waits.clone();
+        *planted.pointer_mut(pointer).unwrap() = json!(MARK);
+        let probe = TempDir::new().unwrap();
+        archive(probe.path(), &planted);
+        let result = export(probe.path());
+        result.assert_counts(0, 1);
+        assert!(!result.text.contains(MARK), "{pointer} reached export");
+    }
 }
