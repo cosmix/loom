@@ -97,6 +97,13 @@ fn stray_paths_follow_the_answer() {
 }
 
 #[test]
+fn a_stray_path_cannot_forge_a_line() {
+    let stray = vec!["a\nstray: src/forged.rs\u{1b}[2J".to_owned()];
+    let units = with_stray(Vec::new(), Ok(stray));
+    assert_eq!(units, ["stray: a stray: src/forged.rs [2J"]);
+}
+
+#[test]
 fn exit_codes_of_the_queue_answers() {
     assert_eq!(EXIT_DRAINED, 7);
     assert_eq!(EXIT_DECIDE, 8);

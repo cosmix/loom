@@ -21,6 +21,11 @@ impl TimeRange {
     pub(crate) fn includes(&self, timestamp: DateTime<Utc>) -> bool {
         timestamp >= self.since && self.until.is_none_or(|until| timestamp <= until)
     }
+
+    /// Whether a run from `start` to `end` may touch the range; no `end`: it still runs.
+    pub(crate) fn overlaps(&self, start: DateTime<Utc>, end: Option<DateTime<Utc>>) -> bool {
+        end.is_none_or(|end| end >= self.since) && self.until.is_none_or(|until| start <= until)
+    }
 }
 
 pub(crate) fn parse_since_at(spec: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>> {

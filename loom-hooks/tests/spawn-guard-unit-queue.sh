@@ -239,6 +239,21 @@ case_unreadable_payload() {
 	echo '{}' >"$QUEUE"
 }
 
+# Two JSON documents make jq print a tool name of two lines, which matches no
+# case arm: under the queue check that refuses.
+case_tool_name_not_one_line() {
+	local two
+	two="$(payload)"$'\n'"$(payload)"
+	run "$ALLOW" 0 "$two"
+	expect_refused "case 13, two documents" "this stage runs a unit queue and the payload's tool name is not one line"
+	expect_unasked "case 13, two documents"
+
+	rm "$QUEUE"
+	run "$ALLOW" 0 "$two"
+	expect_allowed "case 13, two documents outside a queue"
+	echo '{}' >"$QUEUE"
+}
+
 case_verdicts
 case_fails_closed
 case_does_not_apply
@@ -247,5 +262,6 @@ case_exempt_types
 case_worker_spawns
 case_unrecognised_payload
 case_unreadable_payload
+case_tool_name_not_one_line
 
 echo "PASS"

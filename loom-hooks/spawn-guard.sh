@@ -74,7 +74,9 @@ fi
 # Under the unit-queue check (4c) the hook fails closed: a missing jq or an
 # unreadable payload refuses, and no other failure may end it with a status
 # Claude Code lets the call through on. Everywhere else it fails open.
+QUEUE_APPLIES=0
 if loom_unit_queue_applies "$GATE_PASSED"; then
+	QUEUE_APPLIES=1
 	trap 'rc=$?; if [[ $rc -ne 0 && $rc -ne 2 ]]; then exit 2; fi' EXIT
 	loom_read_payload_or_block 1 "spawn-guard.sh"
 else
@@ -83,6 +85,11 @@ else
 fi
 
 TOOL_NAME=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_name // empty' 2>/dev/null || true)
+# Two JSON documents on stdin give a name of two lines, which matches no arm below.
+if [[ $QUEUE_APPLIES -eq 1 && (-z "$TOOL_NAME" || "$TOOL_NAME" == *$'\n'*) ]]; then
+	echo "⛔ BLOCKED: this stage runs a unit queue and the payload's tool name is not one line, so the call is refused." >&2
+	exit 2
+fi
 case "$TOOL_NAME" in
 Task | Agent) ;;
 *) exit 0 ;;

@@ -1,6 +1,7 @@
 //! The agy lane of `loom ask`: the assembled payload as one read-only print
 //! run inside loom's own boundary, in a fresh empty directory.
 
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -61,10 +62,10 @@ pub(super) fn ask(payload: String, model: &str, timeout: Duration) -> Result<Wor
     )
 }
 
-/// A fresh scratch directory and its canonical path. The boundary refuses a
+/// A fresh scratch directory under `parent` and its canonical path. The boundary refuses a
 /// working directory that is not canonical (macOS temp directories are links).
-fn scratch_dir() -> Result<(tempfile::TempDir, std::path::PathBuf)> {
-    let scratch = tempfile::tempdir()
+pub(super) fn scratch_dir(parent: &Path) -> Result<(tempfile::TempDir, std::path::PathBuf)> {
+    let scratch = tempfile::tempdir_in(parent)
         .map_err(|error| anyhow::anyhow!("failed to create the worker's directory: {error}"))?;
     let cwd = scratch
         .path()
@@ -91,7 +92,7 @@ pub(super) fn ask_with(
         bail!("interrupted");
     }
     // Held until the run has ended: the boundary's working directory.
-    let (scratch, cwd) = scratch_dir()?;
+    let (scratch, cwd) = scratch_dir(&std::env::temp_dir())?;
     let request = PrintRequest {
         prompt: payload,
         model: model.to_owned(),

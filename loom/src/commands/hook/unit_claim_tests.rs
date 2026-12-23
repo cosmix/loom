@@ -120,6 +120,9 @@ fn an_unreadable_queue_denies() {
     let text = denied(&work, &call(&w1));
 
     assert!(text.contains("unit queue cannot be read"), "{text}");
+    // Every claim is refused, so nothing is offered: no rule to spawn what is listed, no line.
+    assert!(!text.contains("admitted units below"), "{text}");
+    assert!(!text.contains("- w1:"), "{text}");
     assert_only_admitted(&work, &[w1]);
 }
 
