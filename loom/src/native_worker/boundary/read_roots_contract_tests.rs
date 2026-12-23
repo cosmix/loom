@@ -37,6 +37,7 @@ fn spec_with_stage_cache() -> (Vec<TempDir>, PathBuf, BoundarySpec) {
         pkg.join("loom"),
         Some(cache),
         "inv-test".to_string(),
+        false,
     );
     (vec![home_tmp, w_tmp, pkg_tmp], home, spec)
 }

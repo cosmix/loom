@@ -50,10 +50,10 @@ pub enum HomeKind {
 
 impl ProviderLaunch {
     /// `codex app-server` with the host Codex home `codex_home`.
-    pub fn codex(codex_home: PathBuf, codex_program: PathBuf) -> Self {
+    pub fn codex(codex_home: PathBuf, codex_program: PathBuf, subagents: bool) -> Self {
         Self {
             program: codex_program,
-            args: super::APP_SERVER_ARGS.map(OsString::from).into(),
+            args: super::app_server_args(subagents),
             package: PackageKind::CodexRelease,
             home: HomeKind::Codex { codex_home },
             extra_env: Vec::new(),

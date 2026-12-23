@@ -502,6 +502,8 @@ fn admit_native_worker(work_dir: &std::path::Path, unit: &str) {
         effort: "xhigh".to_string(),
         deadline_secs: 1500,
         created_at: chrono::Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     create_invocation(work_dir, &manifest, b"brief").expect("create invocation");
 }

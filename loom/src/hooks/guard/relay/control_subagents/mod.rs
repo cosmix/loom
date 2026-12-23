@@ -89,3 +89,6 @@ fn not_pinned(reason: &str) -> Verdict {
         format!(" LOOM_CONTROL_ERROR: {reason}"),
     ))
 }
+
+#[cfg(test)]
+mod fix_request_contract_tests;

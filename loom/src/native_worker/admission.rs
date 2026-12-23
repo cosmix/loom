@@ -4,7 +4,7 @@
 //! it reads files and writes one record directory, and never spawns, sleeps or
 //! touches the network. Nothing in a request is trusted: ids, model, effort and
 //! the brief are validated here, and the brief's containment is decided on the
-//! opened file (`brief::read_brief`).
+//! opened file (`brief::read_worktree_brief`).
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +26,10 @@ mod brief;
 mod chain;
 #[path = "admission_control.rs"]
 mod control;
+#[path = "admission_unit.rs"]
+mod unit;
+pub use brief::read_worktree_brief;
+pub use unit::{admit_unit, UnitStart};
 
 #[cfg(test)]
 #[path = "admission_held_tests.rs"]
@@ -74,7 +78,8 @@ pub fn admit_start(
     check_lane(stage, payload.provider)?;
     let (id, brief, after) = (&payload.unit_id, &payload.brief_path, &payload.after);
     refuse_held_unit(work_dir, stage, id, brief, after)?;
-    let (workspace_root, brief_bytes) = brief::read_brief(work_dir, stage, payload)?;
+    let (workspace_root, brief_bytes) =
+        brief::read_worktree_brief(work_dir, stage, &payload.brief_path, &payload.brief_sha256)?;
     check_not_unverified(work_dir, &stage.id)?;
     check_unit_provider(work_dir, &stage.id, payload)?;
     if let Some(invocation_id) = check_running_unit(work_dir, &stage.id, payload)? {
@@ -100,6 +105,8 @@ pub fn admit_start(
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
         provider: payload.provider,
+        subagents: false,
+        subagents_off: None,
     };
     create_record(work_dir, &manifest, &brief_bytes, &after)?;
     Ok(AdmissionOutcome::Admitted {

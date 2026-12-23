@@ -66,6 +66,7 @@ fn usage_event(turn: &str, input: u64, thought: u64) -> NativeEvent {
         cache_write: 3,
         output: 7,
         thought,
+        child: None,
     }
 }
 

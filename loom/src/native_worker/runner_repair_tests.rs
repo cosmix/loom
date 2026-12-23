@@ -108,6 +108,8 @@ fn old_manifest(work: &Path, unit: &str) -> NativeManifest {
         effort: "xhigh".to_string(),
         deadline_secs: 1500,
         created_at: Utc::now() - chrono::Duration::hours(1),
+        subagents: false,
+        subagents_off: None,
     }
 }
 

@@ -24,6 +24,7 @@ fn usage_event(model: &str, effort: &str) -> NativeEvent {
         cache_write: 7,
         output: 8,
         thought: 3,
+        child: None,
     }
 }
 

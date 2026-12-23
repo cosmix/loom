@@ -68,6 +68,7 @@ fn driver_for(manifest: &NativeManifest, brief: &str, sandbox: SandboxMode) -> D
             effort: manifest.effort.clone(),
             task_text: prompt::agy_task_text(&manifest.brief_path, brief),
             client_version,
+            subagents: manifest.subagents,
         })),
     }
 }

@@ -166,3 +166,6 @@ pub(super) fn test_token() -> &'static str {
 fn invalid(error: anyhow::Error) -> UpdateError {
     UpdateError::Invalid(error.to_string())
 }
+
+#[cfg(test)]
+mod ceilings_contract_tests;

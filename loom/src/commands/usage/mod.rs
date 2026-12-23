@@ -388,3 +388,6 @@ mod bounded_read_contract_tests;
 #[cfg(test)]
 #[path = "comparison_tests.rs"]
 mod comparison_tests;
+
+#[cfg(test)]
+mod codex_scope_children_contract_tests;

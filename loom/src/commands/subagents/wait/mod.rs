@@ -55,9 +55,13 @@ pub struct WatchRequest {
     pub stall_secs: Option<u64>,
     pub json: bool,
     pub legacy_dir: Option<PathBuf>,
+    pub queue: bool,
 }
 
 pub fn run(request: WatchRequest) -> Result<()> {
+    if request.queue {
+        todo!("replaced by stage claude-units")
+    }
     reject_legacy_form(&request)?;
     let (identity, work_dir) = match identity::resolve_from_environment_with_work_dir(
         &request.workers,

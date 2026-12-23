@@ -225,6 +225,8 @@ pub fn write_agy_worker(project: &Path, stage: &str, session: &str, turns: &[Agy
         effort: "high".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: chrono::Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(&work, &manifest, brief).unwrap();
     let mut log = EventLog::open(&dir).unwrap();
@@ -242,6 +244,7 @@ pub fn write_agy_worker(project: &Path, stage: &str, session: &str, turns: &[Agy
             cache_write: *cache_write,
             output: *output,
             thought: *thought,
+            child: None,
         })
         .unwrap();
     }

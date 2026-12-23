@@ -37,6 +37,8 @@ fn seed_queued_unit(fixture: &Fixture) {
         effort: "xhigh".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     let after = [Predecessor {
         provider: Provider::Codex,

@@ -1027,6 +1027,42 @@
       }
     },
     {
+      "name": "native.codex_subagents",
+      "help": "Let Codex workers start subagents once a probe of the installed Codex passed",
+      "kind": {
+        "type": "bool"
+      },
+      "scopes": ["user"],
+      "default": true,
+      "user": {
+        "value": true,
+        "set": false
+      },
+      "project": null,
+      "effective": {
+        "value": true,
+        "source": "default"
+      }
+    },
+    {
+      "name": "native.agy_subagents",
+      "help": "Let agy workers start subagents once a probe of the installed agy passed",
+      "kind": {
+        "type": "bool"
+      },
+      "scopes": ["user"],
+      "default": true,
+      "user": {
+        "value": true,
+        "set": false
+      },
+      "project": null,
+      "effective": {
+        "value": true,
+        "source": "default"
+      }
+    },
+    {
       "name": "ceilings.max_parallel",
       "help": "Maximum concurrent stage sessions per run (default 6). Override with loom run -p N",
       "kind": {
@@ -1044,6 +1080,90 @@
       },
       "effective": {
         "value": 6,
+        "source": "default"
+      }
+    },
+    {
+      "name": "ceilings.claude_workers",
+      "help": "Maximum concurrent Claude workers per daemon (0 means no ceiling)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 0,
+      "user": {
+        "value": 0,
+        "set": false
+      },
+      "project": {
+        "value": 0,
+        "set": false
+      },
+      "effective": {
+        "value": 0,
+        "source": "default"
+      }
+    },
+    {
+      "name": "ceilings.codex_workers",
+      "help": "Maximum concurrent Codex workers per daemon (0 means no ceiling)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 0,
+      "user": {
+        "value": 0,
+        "set": false
+      },
+      "project": {
+        "value": 0,
+        "set": false
+      },
+      "effective": {
+        "value": 0,
+        "source": "default"
+      }
+    },
+    {
+      "name": "ceilings.agy_workers",
+      "help": "Maximum concurrent agy workers per daemon (0 means no ceiling)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 0,
+      "user": {
+        "value": 0,
+        "set": false
+      },
+      "project": {
+        "value": 0,
+        "set": false
+      },
+      "effective": {
+        "value": 0,
+        "source": "default"
+      }
+    },
+    {
+      "name": "ceilings.shift_percent",
+      "help": "Quota usage percent above which new eligible workers shift providers (1 to 100, default 75)",
+      "kind": {
+        "type": "number"
+      },
+      "scopes": ["user", "project"],
+      "default": 75,
+      "user": {
+        "value": 75,
+        "set": false
+      },
+      "project": {
+        "value": 75,
+        "set": false
+      },
+      "effective": {
+        "value": 75,
         "source": "default"
       }
     },

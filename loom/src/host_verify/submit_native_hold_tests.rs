@@ -24,6 +24,8 @@ pub(crate) fn seed_owned(work: &Path, stage: &str, owner: &str) -> std::path::Pa
         effort: "xhigh".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     create_invocation(work, &manifest, b"brief").unwrap()
 }

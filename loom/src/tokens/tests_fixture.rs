@@ -189,6 +189,8 @@ impl Fixture {
             deadline_secs: NATIVE_DEADLINE_SECS,
             created_at: Utc::now(),
             provider: Provider::Agy,
+            subagents: false,
+            subagents_off: None,
         };
         let dir = create_invocation(&self.work_root, &manifest, b"brief").expect("agy invocation");
         if let Some(session) = session {

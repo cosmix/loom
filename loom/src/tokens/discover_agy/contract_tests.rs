@@ -36,6 +36,8 @@ fn seed_agy(fx: &Fixture) -> PathBuf {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: chrono::Utc::now(),
         provider: Provider::Agy,
+        subagents: false,
+        subagents_off: None,
     };
     create_invocation(work, &manifest, b"brief").expect("agy invocation")
 }
@@ -57,6 +59,7 @@ fn usage_event(turn: &str) -> NativeEvent {
         cache_write: 0,
         output: 10,
         thought: 0,
+        child: None,
     }
 }
 

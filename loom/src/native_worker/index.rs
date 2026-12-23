@@ -62,6 +62,10 @@ pub struct NativeThread {
 mod fold_impl;
 pub use fold_impl::fold;
 
+#[path = "index_children.rs"]
+mod children;
+pub use children::{children_line, family_record};
+
 type LoadedUnit = (NativeUnitState, Vec<EventRecord>);
 
 pub(super) fn list_invocations(dir: &Path) -> Vec<Result<fs::DirEntry, StoreError>> {

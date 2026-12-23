@@ -8,7 +8,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use super::StartRequest;
 use crate::fs::safe_read::{open_regular_no_follow, read_open_bounded};
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::stage_worktree_path;
@@ -16,27 +15,28 @@ use crate::models::stage::Stage;
 use crate::native_worker::model::MAX_BRIEF_BYTES;
 use crate::utils::sha256_hex;
 
-/// Reads the brief `request` names. `Ok` is the canonical stage worktree (the
+/// Reads the brief at `brief_path`. `Ok` is the canonical stage worktree (the
 /// manifest's `workspace_root`) and the exact bytes read, whose sha256 equals
-/// `request.brief_sha256`.
-pub(super) fn read_brief(
+/// `brief_sha256`.
+pub fn read_worktree_brief(
     work_dir: &Path,
     stage: &Stage,
-    request: &StartRequest,
+    brief_path: &Path,
+    brief_sha256: &str,
 ) -> Result<(PathBuf, Vec<u8>), String> {
-    if !request.brief_path.is_absolute() {
+    if !brief_path.is_absolute() {
         return Err(format!(
             "the brief path '{}' is not absolute",
-            request.brief_path.display()
+            brief_path.display()
         ));
     }
     let root = canonical_worktree(work_dir, stage)?;
-    let relative = contained_relative(&request.brief_path, &root, stage, work_dir)?;
+    let relative = contained_relative(brief_path, &root, stage, work_dir)?;
     let bytes = read_contained(&root, &relative)?;
     if std::str::from_utf8(&bytes).is_err() {
         return Err("the brief is not valid UTF-8".to_string());
     }
-    if sha256_hex(&bytes) != request.brief_sha256 {
+    if sha256_hex(&bytes) != brief_sha256 {
         return Err("brief_sha256 does not match the brief file".to_string());
     }
     Ok((root, bytes))
@@ -50,7 +50,7 @@ fn repo_root(work_dir: &Path) -> Result<PathBuf, String> {
         .ok_or_else(unresolved)
 }
 
-fn canonical_worktree(work_dir: &Path, stage: &Stage) -> Result<PathBuf, String> {
+pub(super) fn canonical_worktree(work_dir: &Path, stage: &Stage) -> Result<PathBuf, String> {
     let worktree =
         stage_worktree_path(stage, &repo_root(work_dir)?).map_err(|error| format!("{error:#}"))?;
     worktree

@@ -20,6 +20,10 @@ pub const MAX_CHECK_COMMANDS: u32 = 256;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct CeilingsSection {
     max_parallel: Option<u32>,
+    claude_workers: Option<u32>,
+    codex_workers: Option<u32>,
+    agy_workers: Option<u32>,
+    shift_percent: Option<u32>,
     check_commands: Option<u32>,
 }
 
@@ -28,6 +32,10 @@ impl CeilingsSection {
     pub(super) fn parse(doc: &parse::Doc) -> Self {
         Self {
             max_parallel: parse::get_u32(doc, "ceilings", "max_parallel"),
+            claude_workers: parse::get_u32(doc, "ceilings", "claude_workers"),
+            codex_workers: parse::get_u32(doc, "ceilings", "codex_workers"),
+            agy_workers: parse::get_u32(doc, "ceilings", "agy_workers"),
+            shift_percent: parse::get_u32(doc, "ceilings", "shift_percent"),
             check_commands: parse::get_u32(doc, "ceilings", "check_commands"),
         }
     }
@@ -36,6 +44,26 @@ impl CeilingsSection {
 impl UserConfig {
     fn ceiling_max_parallel(&self) -> u32 {
         self.ceilings.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL)
+    }
+
+    /// The user-tier cap on Claude workers per daemon. Defaults to 0 (unlimited).
+    pub fn ceilings_claude_workers(&self) -> u32 {
+        self.ceilings.claude_workers.unwrap_or(0)
+    }
+
+    /// The user-tier cap on Codex workers per daemon. Defaults to 0 (unlimited).
+    pub fn ceilings_codex_workers(&self) -> u32 {
+        self.ceilings.codex_workers.unwrap_or(0)
+    }
+
+    /// The user-tier cap on agy workers per daemon. Defaults to 0 (unlimited).
+    pub fn ceilings_agy_workers(&self) -> u32 {
+        self.ceilings.agy_workers.unwrap_or(0)
+    }
+
+    /// The user-tier quota usage threshold for shifting new workers. Defaults to 75.
+    pub fn ceilings_shift_percent(&self) -> u32 {
+        self.ceilings.shift_percent.unwrap_or(75)
     }
 
     /// The `ceilings.check_commands` user-tier value, or
@@ -54,6 +82,22 @@ impl UserConfig {
                 ConfigValue::Number(self.ceiling_max_parallel()),
                 self.origin_of(self.ceilings.max_parallel),
             )),
+            "ceilings.claude_workers" => Some((
+                ConfigValue::Number(self.ceilings_claude_workers()),
+                self.origin_of(self.ceilings.claude_workers),
+            )),
+            "ceilings.codex_workers" => Some((
+                ConfigValue::Number(self.ceilings_codex_workers()),
+                self.origin_of(self.ceilings.codex_workers),
+            )),
+            "ceilings.agy_workers" => Some((
+                ConfigValue::Number(self.ceilings_agy_workers()),
+                self.origin_of(self.ceilings.agy_workers),
+            )),
+            "ceilings.shift_percent" => Some((
+                ConfigValue::Number(self.ceilings_shift_percent()),
+                self.origin_of(self.ceilings.shift_percent),
+            )),
             "ceilings.check_commands" => Some((
                 ConfigValue::Number(self.ceiling_check_commands()),
                 self.origin_of(self.ceilings.check_commands),
@@ -67,9 +111,16 @@ impl UserConfig {
     /// separating sections.
     pub(super) fn ceilings_toml(&self) -> String {
         format!(
-            "[ceilings]\ncheck_commands = {}\nmax_parallel = {}\n",
+            concat!(
+                "[ceilings]\nagy_workers = {}\ncheck_commands = {}\nclaude_workers = {}\n",
+                "codex_workers = {}\nmax_parallel = {}\nshift_percent = {}\n",
+            ),
+            self.ceilings_agy_workers(),
             self.ceiling_check_commands(),
+            self.ceilings_claude_workers(),
+            self.ceilings_codex_workers(),
             self.ceiling_max_parallel(),
+            self.ceilings_shift_percent(),
         )
     }
 }

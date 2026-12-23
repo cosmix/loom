@@ -25,6 +25,7 @@ fn config() -> AcpConfig {
         effort: "low".into(),
         task_text: TASK.into(),
         client_version: "test-version".into(),
+        subagents: false,
     }
 }
 
@@ -284,6 +285,7 @@ fn usage_maps_each_field_after_the_turn_completed() {
     run.step(chunk("All done."));
     let events = persisted(&run.step(ok(run.prompt, end_turn())));
     let expected = NativeEvent::Usage {
+        child: None,
         turn_id: turn_id.clone(),
         model: "gemini-helium".into(),
         effort: "low".into(),

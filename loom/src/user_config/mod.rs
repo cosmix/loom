@@ -63,6 +63,7 @@ use anyhow::{Context, Result};
 use crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
 
 pub mod keys;
+mod keys_ceilings;
 pub mod keys_hosted;
 mod keys_models;
 pub mod value;
@@ -75,6 +76,7 @@ pub(crate) mod ceilings;
 mod docs;
 mod loaded;
 mod models;
+mod native;
 mod parse;
 mod plan;
 mod plan_authoring;
@@ -121,6 +123,12 @@ mod plan_keys_tests;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod units_keys_contract_tests;
+
+#[cfg(test)]
+mod units_keys_tests;
+
 /// Where a value resolved by [`UserConfig`] came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
@@ -156,6 +164,7 @@ pub struct UserConfig {
     pressure: pressure::PressureSection,
     models: models::ModelsSection,
     docs: docs::DocsSection,
+    native: native::NativeSection,
     ceilings: ceilings::CeilingsSection,
 }
 

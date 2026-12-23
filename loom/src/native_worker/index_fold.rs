@@ -1,8 +1,10 @@
 //! The pure reducer from one invocation's events to its folded state.
 
+use chrono::{DateTime, Utc};
+
 use crate::native_worker::model::{
-    EventRecord, MessageInfo, MessageState, NativeEvent, NativeManifest, NativeUnitState,
-    Ownership, Phase, ReportInfo,
+    EventRecord, MessageInfo, MessageState, NativeChild, NativeEvent, NativeManifest,
+    NativeUnitState, Outcome, Ownership, Phase, ReportInfo,
 };
 
 pub fn fold(manifest: NativeManifest, events: &[EventRecord]) -> NativeUnitState {
@@ -19,6 +21,8 @@ pub fn fold(manifest: NativeManifest, events: &[EventRecord]) -> NativeUnitState
         report: None,
         messages: Vec::new(),
         after: Vec::new(),
+        throttle: None,
+        children: Vec::new(),
     };
     for record in events {
         state.last_progress_at = record.at;
@@ -58,13 +62,7 @@ fn apply_event(state: &mut NativeUnitState, record: &EventRecord) {
             bytes,
             sha256,
             complete,
-        } => {
-            state.report = Some(ReportInfo {
-                bytes: *bytes,
-                sha256: sha256.clone(),
-                complete: *complete,
-            });
-        }
+        } => fold_report(state, *bytes, sha256, *complete),
         NativeEvent::Message {
             message_id,
             state: delivery,
@@ -73,10 +71,20 @@ fn apply_event(state: &mut NativeUnitState, record: &EventRecord) {
         } => {
             fold_message(&mut state.messages, message_id, *delivery, turn_id);
         }
-        NativeEvent::Terminal { outcome, reason } if state.outcome.is_none() => {
-            state.outcome = Some(*outcome);
-            state.outcome_reason = Some(reason.clone());
-        }
+        NativeEvent::Throttled { will_retry } => state.throttle = Some((record.at, *will_retry)),
+        NativeEvent::Child {
+            id,
+            title,
+            parent,
+            live,
+        } if state.outcome.is_none() => fold_child(
+            &mut state.children,
+            id,
+            (title.as_deref(), parent.as_deref()),
+            *live,
+            record.at,
+        ),
+        NativeEvent::Terminal { outcome, reason } => fold_terminal(state, *outcome, reason),
         NativeEvent::OwnershipReleased { by }
             if state.ownership == Ownership::Held
                 || (state.ownership == Ownership::Unverified && by == "operator") =>
@@ -87,6 +95,52 @@ fn apply_event(state: &mut NativeUnitState, record: &EventRecord) {
             state.ownership = Ownership::Unverified;
         }
         _ => {}
+    }
+}
+
+fn fold_report(state: &mut NativeUnitState, bytes: u64, sha256: &str, complete: bool) {
+    state.report = Some(ReportInfo {
+        bytes,
+        sha256: sha256.into(),
+        complete,
+    });
+}
+
+fn fold_terminal(state: &mut NativeUnitState, outcome: Outcome, reason: &str) {
+    if state.outcome.is_none() {
+        state.outcome = Some(outcome);
+        state.outcome_reason = Some(reason.into());
+        for child in &mut state.children {
+            child.live = false;
+        }
+    }
+}
+
+fn fold_child(
+    children: &mut Vec<NativeChild>,
+    id: &str,
+    (title, parent): (Option<&str>, Option<&str>),
+    live: bool,
+    at: DateTime<Utc>,
+) {
+    if let Some(child) = children.iter_mut().find(|child| child.id == id) {
+        child.live = live;
+        child.ended = !live;
+        if let Some(title) = title {
+            child.title = Some(title.into());
+        }
+        if let Some(parent) = parent {
+            child.parent = Some(parent.into());
+        }
+    } else {
+        children.push(NativeChild {
+            id: id.into(),
+            title: title.map(str::to_owned),
+            parent: parent.map(str::to_owned),
+            live,
+            ended: !live,
+            first_seen: at,
+        });
     }
 }
 

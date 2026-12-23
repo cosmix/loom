@@ -99,7 +99,7 @@ fn manifest_rejects_unknown_field() {
     assert!(serde_json::from_value::<NativeManifest>(manifest).is_err());
 }
 
-fn manifest_fixture() -> Value {
+pub(super) fn manifest_fixture() -> Value {
     json!({"v":1,"stage_id":"s","unit_id":"u","invocation_id":"i", "owner_session_id":"o", "workspace_root":"/w", "brief_path":"/b", "brief_sha256":"h", "model":"m", "effort":"e", "deadline_secs":1, "created_at":"2026-01-01T00:00:00Z"})
 }
 
@@ -178,6 +178,7 @@ fn usage_event_round_trips() {
         cache_write: 1,
         output: 5,
         thought: 3,
+        child: None,
     };
     let value = serde_json::to_value(&event).unwrap();
     assert_eq!(value["kind"], "usage");

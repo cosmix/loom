@@ -259,6 +259,7 @@ fn agy_line(turn: &str, ts: i64, model: &str, spent: [u64; 2]) -> String {
             cache_write: 0,
             output: spent[1],
             thought: 0,
+            child: None,
         },
     })
     .unwrap()

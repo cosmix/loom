@@ -259,6 +259,8 @@ fn seed_agy_record(f: &Fixture) -> PathBuf {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
         provider: Provider::Agy,
+        subagents: false,
+        subagents_off: None,
     };
     create_invocation(&f.work_dir(), &manifest, b"build it\n").expect("create invocation");
     invocation_dir(&f.work_dir(), "s", INV)

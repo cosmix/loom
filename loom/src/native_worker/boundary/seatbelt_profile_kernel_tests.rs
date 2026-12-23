@@ -154,6 +154,7 @@ fn host(loom: PathBuf) -> Host {
         loom,
         Some(cache),
         crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
+        false,
     );
     Host {
         _dir: dir,

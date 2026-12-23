@@ -80,6 +80,8 @@ fn manifest(workspace: &Path, unit: &str, serial: u8) -> NativeManifest {
         created_at: Utc
             .timestamp_opt(1_700_000_000 + i64::from(serial), 0)
             .unwrap(),
+        subagents: false,
+        subagents_off: None,
     }
 }
 

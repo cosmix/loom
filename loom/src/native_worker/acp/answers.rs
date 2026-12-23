@@ -81,7 +81,10 @@ impl AcpMachine {
             turn_id: slot.turn_id.clone(),
             status,
         })];
-        if let Some(usage) = wire::usage(value) {
+        // NS7: per-call figures of the worker's own session replace the answer's total.
+        if let Some(usage) =
+            wire::usage(value).filter(|_| !self.children.own_calls_counted(&slot.turn_id))
+        {
             let remainder = usage.minus(slot.usage);
             if !remainder.is_zero() || slot.usage.is_zero() {
                 let (model, effort) = (self.config.model.clone(), self.config.effort.clone());
@@ -221,6 +224,7 @@ pub(super) fn usage_action(
         cache_write: usage.cache_write,
         output: usage.output,
         thought: usage.thought,
+        child: None,
     })
 }
 

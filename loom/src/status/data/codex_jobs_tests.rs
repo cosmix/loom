@@ -27,6 +27,8 @@ pub(in crate::status::data) fn seed(
         created_at: Utc
             .timestamp_opt(1_700_000_000 + i64::from(serial), 0)
             .unwrap(),
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(work, &manifest, b"brief").unwrap();
     let mut log = EventLog::open(&dir).unwrap();

@@ -94,6 +94,8 @@ impl Fx {
             effort: EFFORT.to_string(),
             deadline_secs: 1500,
             created_at,
+            subagents: false,
+            subagents_off: None,
         }
     }
 

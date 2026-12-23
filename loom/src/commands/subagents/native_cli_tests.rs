@@ -151,6 +151,8 @@ impl Harness {
             effort: "high".into(),
             deadline_secs: NATIVE_DEADLINE_SECS,
             created_at: chrono::Utc::now(),
+            subagents: false,
+            subagents_off: None,
         }
     }
 }

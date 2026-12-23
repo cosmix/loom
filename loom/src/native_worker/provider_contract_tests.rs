@@ -173,6 +173,8 @@ fn manifest(unit: &str, serial: u8, provider: Provider) -> NativeManifest {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
         provider,
+        subagents: false,
+        subagents_off: None,
     }
 }
 

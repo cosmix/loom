@@ -23,7 +23,7 @@ const READ_QUEUE: usize = 256;
 const WRITE_QUEUE: usize = 64;
 /// Bytes of provider stderr copied to the supervisor's own stderr.
 const STDERR_CAP: usize = 4 * 1024 * 1024;
-const CAPPED_MARKER: &str = r#"{"loom":"provider log capped"}"#;
+pub(crate) const CAPPED_MARKER: &str = r#"{"loom":"provider log capped"}"#;
 const OVERSIZED_MARKER: &str = r#"{"loom":"oversized frame"}"#;
 
 /// The wall clock of a real run.
