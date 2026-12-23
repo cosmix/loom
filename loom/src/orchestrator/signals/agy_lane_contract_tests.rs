@@ -134,27 +134,27 @@ const BASE_DIGESTS: [(&[Implementer], &str, &str); 5] = {
     [
         (
             &[Codex],
-            "ee9bafb9f6274ea0cad2eeec5e9b838cc292b4d9bc5e2cc36962c821efa83df8",
+            "75162856155660ae5d210d23415a82cd4bb13d6688a0cfb487bcffe3c8f1dff7",
             UNAVAILABLE,
         ),
         (
             &[Codex, Claude],
-            "e3c97014f319dd9704d54ec3bda95f0382f55837a49b395378c3cec5e0daa603",
+            "3bea513b609d9e801d93b38b0cbbddb9b9dc9254d2d3cfb42fdcee1160ce09a4",
             UNAVAILABLE,
         ),
         (
             &[Claude, Codex],
-            "196d29e1a94228c32156cd0f5e821bb5ddb596cec274b967d06914724475af36",
+            "c174b6a0f420849519c5ab85f30e0bd5f21b475557bd79e0ad0019e3111f5eb3",
             UNAVAILABLE,
         ),
         (
             &[Codex, Agy],
-            "160e03be24b7b8b4b3da26436d657a91bd83eb8acaf2b8fbf9853eb91d41665a",
+            "4fb7be36409ef88a53b26dd9ee758ca0a26b3e7373efac71e7120a0101baae98",
             UNAVAILABLE,
         ),
         (
             &[Agy, Codex, Claude],
-            "0bd7bcc5b46d550a4944ab6badb564299c9d1aef2db98cf5b310515142dc0768",
+            "8e5ce3e08e2a40e6032ebcfddb31788ce0fbe9061e1e3500844cd8c799f81e41",
             UNAVAILABLE,
         ),
     ]

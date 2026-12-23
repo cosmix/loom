@@ -84,11 +84,11 @@ pub struct EmbeddedContext {
     /// The daemon fills no queue for the stage (`Stage::has_unit_queue`): no native lane.
     pub no_unit_queue: bool,
     /// Native Codex availability from `crate::codex::codex_lane()` at context
-    /// build time. The formatters use it to render launch or fallback guidance.
+    /// build time. The formatters use it to render the lane's unit or fallback text.
     pub codex_lane: CodexLane,
     /// Native agy availability from `crate::agy::agy_lane()` at context build time.
     pub agy_lane: crate::agy::AgyLane,
-    /// Fresh provider quota and routing guidance for this signal.
+    /// Fresh provider quota windows for this signal; the text directs nothing.
     pub model_budget: Option<String>,
     /// Per-subagent response budget in seconds, when the stage sets one
     /// explicitly. `None` leaves the built-in default in force and emits

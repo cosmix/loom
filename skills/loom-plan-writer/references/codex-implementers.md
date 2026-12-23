@@ -7,7 +7,7 @@ specified, when the stage licenses it, codex is available and the subscription h
 also takes a bounded exploratory piece inside the files it owns, using the navigation kit. Claude
 takes the rest: open-ended exploration across modules, unknown-cause debugging, failing-test
 convergence, verification, review and planning. No lane is first or default: judge each piece by its
-nature and by quota, and license accordingly; the plan names each unit's lane and the daemon starts it. Agy is a third lane that follows every Codex rule below; `agy-implementers.md` holds only what differs.
+nature, and license accordingly; the plan names each unit's lane and the daemon starts it. Agy is a third lane that follows every Codex rule below; `agy-implementers.md` holds only what differs.
 
 - **Codex lane:** one codex unit per job, running gpt-6-luna for mechanical work only (scaffolding, very small and easy unit tests, boilerplate, minor UI layout fixes), gpt-6.1-terra (implementation, integration
   tests, boilerplate, scaffolding, simple unit tests), gpt-6.2-sol (a substantial well-specified unit
@@ -56,7 +56,7 @@ usually pass, and they make up a large share of implementation work.
 
 **Claude** when any of these holds:
 
-- the work is a fix: A unit whose own attempt fails its checks goes one rung up on its own provider (luna, terra, sol, astra) with its partial work, its report and the failing output. A failing test, failed criterion or review finding in code codex wrote, found after its unit returned, goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex;
+- the work is a fix: A unit whose own attempt fails its checks goes one rung up on its own provider (luna, terra, sol, astra) with its partial work, its report and the failing output. A failing test, failed criterion or review finding in code codex wrote, found after its unit returned, goes to a Claude fix request (starts on sonnet, or on haiku with `--mechanical`; then the ladder), never back to codex;
 - the change needs open-ended exploration across modules, or the design is unsettled (a bounded
   exploratory piece inside the files a unit owns, using the navigation kit, stays with codex);
 - the piece converges only by running fixture-backed tests, which a codex unit cannot run;
@@ -177,7 +177,7 @@ The daemon starts each unit from its queue and owns the worker; the stage sessio
 - Each unit has a 1500000 ms deadline. No count of running units is bounded by default.
 - Linux requires bubblewrap with a working PID namespace. macOS requires Seatbelt (`sandbox-exec`) and a Codex binary that honours a private `CODEX_HOME`. If qualification fails, the stage signal reports the reason and the daemon places a first attempt on another licensed provider or Claude, and a retried unit on Claude.
 - Native workers run in a boundary where `.loom`, `.git` and `.claude` are read-only and no operator Codex config, rules, hooks or MCP servers load; the host refuses reset, retry, skip, commit, `loom check` and `loom stage complete` while a worker of the stage runs. The no-git and no-`.loom/` prose rules stay in every codex brief.
-- A native worker's subagents are switched on only for a provider whose probe passed (the daemon runs the probe; `loom subagents probe --provider <codex|agy>` runs it by hand). A program that cannot switch them off may still use them, counted in the unit's total. What they wrote is reviewed with the unit and their tokens are counted with it. A brief states the unit's owned paths for the worker and its subagents together: a write outside them is a stray path.
+- A native worker's subagents are switched on only for a provider whose probe passed (the daemon runs the probe; the user runs `loom subagents probe --provider <codex|agy>` by hand, outside a stage session). A program that cannot switch them off may still use them, counted in the unit's total. What they wrote is reviewed with the unit and their tokens are counted with it. A brief states the unit's owned paths for the worker and its subagents together: a write outside them is a stray path.
 
 ## Codex pre-STOP checks
 

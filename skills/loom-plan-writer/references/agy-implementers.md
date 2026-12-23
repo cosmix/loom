@@ -32,7 +32,7 @@ concern per job, inside the same 1500 s deadline.
 ## When to list agy
 
 List agy in `implementers` when the stage has well-specified pieces and the operator has the
-lane. Judge each piece against every licensed lane by its nature and each lane's quota. List
+lane. Judge each piece against every licensed lane by its nature, and license accordingly. List
 every lane the stage uses; order is informational and no lane is first or default. The stage
 types that omit codex omit agy too.
 
@@ -46,4 +46,4 @@ CLAUDE.md or doc/loom/knowledge/: quote in the brief any rule the unit needs.
 
 ## Lane and rung
 
-A unit starts on the agy lane its plan names, and the daemon starts it. The selector `agy:<unit-id>` names it in `loom subagents status`, `result`, `message` and `cancel`. A unit whose own attempt fails is queued again one rung up (helium, neon, carbon); a fix of its work goes to a Claude worker.
+A unit starts on the agy lane its plan names, and the daemon starts it. `loom subagents status --worker agy:<unit-id>` shows its state, and the same selector names it in `result`, `message` and `cancel`. A unit whose own attempt fails is queued again one rung up (helium, neon, carbon); a fix of its work goes to a Claude worker.
