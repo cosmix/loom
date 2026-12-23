@@ -2,7 +2,9 @@
 //! and the fix request command. The lead engineer leaves native starts to the daemon.
 //! The plan-writer and README describe agy with no default lane.
 
-use super::test_prose::{collapse_whitespace, CLAUDE_MD_TEMPLATE, PLAN_WRITER_SKILL};
+use super::test_prose::{
+    collapse_whitespace, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL,
+};
 use crate::agy::{AGY_MODEL_CARBON, AGY_MODEL_HELIUM, AGY_MODEL_NEON};
 
 const LEAD_ENGINEER_AGENT: &str = include_str!("../../../../agents/loom-lead-engineer.md");
@@ -27,6 +29,11 @@ fn doctrine_names_the_agy_lane() {
         "CLAUDE.md.template",
         CLAUDE_MD_TEMPLATE,
         &["loom subagents start --unit-id"],
+    );
+    assert_contains_all(
+        "skills/loom-orchestration/SKILL.md",
+        ORCHESTRATION_SKILL,
+        &[AGY_MODEL_HELIUM],
     );
     assert_contains_all(
         "agents/loom-lead-engineer.md",
