@@ -151,4 +151,4 @@
 
 **Prevention:** a test that needs an external runner lands with the step installing it in every workflow that runs that test under `LOOM_TEST_REQUIRE_SANDBOX_FREE`. After any edit to a knowledge file, run `loom knowledge sync` and `loom knowledge check`.
 
-**Fix:** `ci.yml` and `nightly.yml` install a pinned `pytest`; the index was regenerated.
+**Fix:** `.github/workflows/ci.yml` and `.github/workflows/nightly.yml` install a pinned `pytest`; the index was regenerated.
