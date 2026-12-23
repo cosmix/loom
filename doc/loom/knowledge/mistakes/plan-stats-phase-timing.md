@@ -1,6 +1,6 @@
 # Plan Stats Phase Timing
 
-> Phase spans and timeline bars that ended a stage at completed_at
+> Timeline ended early
 
 ## A Merge Wait After Completion Was Recorded as Zero Time (2026-11-25)
 

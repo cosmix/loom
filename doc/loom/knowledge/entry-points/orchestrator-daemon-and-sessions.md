@@ -59,7 +59,7 @@
 - `orchestrator/signals/cache.rs` - Stable prefix generation (4 stage-type variants, SHA-256 hash)
 - `orchestrator/signals/format/mod.rs` - Full signal formatting (Manus 4-section KV-cache pattern)
 - `orchestrator/signals/format/sections/{semi_stable,dynamic,recitation}.rs` - section formatters (`sections.rs` declares and re-exports them; the stable prefix is in `cache.rs`)
-- `orchestrator/signals/format/budget.rs` - `## Model Budget` section: fresh quota windows, one line per provider ([Signal Generation](../architecture/signal-generation.md#model-budget-section-formatbudgetrs))
+- `orchestrator/signals/format/budget.rs` - the `## Model Budget` section `loom usage --quota` prints: fresh quota windows, one line per provider ([Signal Generation](../architecture/signal-generation.md#model-budget-section-formatbudgetrs))
 - `orchestrator/signals/format/skills.rs` - Recommended Skills section: per-skill invocations plus one combined `loom-skills` loader call
 - `orchestrator/signals/helpers.rs` - write_signal_file() (disk I/O)
 - `orchestrator/signals/types.rs` - EmbeddedContext, DependencyStatus, SandboxSummary

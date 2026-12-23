@@ -15,9 +15,9 @@ A **doctrine block** is a fixed chunk of agent guidance that must appear byte-id
 | `BLOCK_E` | Plan-v2 review order: review until clean, then the gate; only failed checks run again | the `## Review Gate` section of a v2 stage signal and the orchestration skill (`block_e_agrees_across_every_surface`) |
 | `BLOCK_F` | Stage exits: file every dispute, then one `loom stage verdict <stage-id> --wait 540`; contract disputes name files with `--replacement`; the refused-commit rule | standard, integration-verify and knowledge-distill prefixes only (`block_f_agrees_across_every_surface`; `exit_doctrine_contract_tests.rs` also holds the standard prefix to `STANDARD_PREFIX_CEILING`) |
 
-`BLOCK_D` exists because a subagent that never sees the PostToolUse hook's literal `SUBAGENT CEILING REACHED` line has no way to know it has not reached its ceiling. The preamble file is a pinned surface because `loom-hooks/subagent-start.sh` delivers it to every typed subagent; the template's Rule 5 only tells the orchestrator not to paste it.
+`BLOCK_D` exists because a subagent that never sees the PostToolUse hook's literal `SUBAGENT CEILING REACHED` line has no way to know it has not reached its ceiling. The preamble file is a pinned surface because `loom-hooks/subagent-start.sh` delivers it to every typed subagent; the template's section 4-7 only says Rule 5 reaches a subagent there.
 
-`CLAUDE.md.template` and `skills/loom-orchestration/SKILL.md` are `include_str!`'d into the doctrine tests (`tests_doctrine_prefixes.rs` separately pins what each stable-prefix generator carries; see [signal-generation](../architecture/signal-generation.md)), so moving either file is a compile error and a change to either is checked against every block. `loom/src/orchestrator/signals/tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES`, the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES`, the stable prefix at `STABLE_PREFIX_MAX_BYTES` and the standard boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`; read the values there. The template and skill ceilings are budgets with headroom, and raising one is an operator decision. The prefix and floor ceilings equal the current sizes, so an addition there needs a trim or a plan-authorized raise.
+`CLAUDE.md.template` and `skills/loom-orchestration/SKILL.md` are `include_str!`'d into the doctrine tests (`tests_doctrine_prefixes.rs` separately pins what each stable-prefix generator carries; see [signal-generation](../architecture/signal-generation.md)), so moving either file is a compile error and a change to either is checked against every block. `loom/src/orchestrator/signals/tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES`, the orchestration skill at `ORCHESTRATION_SKILL_MAX_BYTES`, the stable prefix at `STABLE_PREFIX_MAX_BYTES` and the standard boilerplate floor at `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES`; read the values there. The template and skill ceilings equal the measured sizes, as do the prefix and floor ceilings at the time they are set, so an addition needs a trim or a plan-authorized raise of the constant. `delegation_doctrine_contract_tests.rs` holds its own copies of the two caps (`CLAUDE_MD_TEMPLATE_CAP`, `ORCHESTRATION_SKILL_CAP`).
 
 `tests_guidance_manifest.rs` is the relocation manifest for text moved out of the template or the skill. It lists each relocated item with its new home and a literal needle (`RELOCATIONS`) and freezes the template's `###` headings and rule bullets (`FROZEN_LINES`). Move or reword a relocated item and its needle changes with it; a needle must occur only in its home.
 
@@ -29,7 +29,7 @@ Drift is invisible to ordinary acceptance criteria: a search for an anchor phras
 2. **Pin with equality.** One test `include_str!`s each static surface, calls the generator for each runtime surface and asserts byte equality (containment of identifiers for `BLOCK_B`).
 3. **Exceptions travel with the copied block.** A carve-out must survive a paste into a subagent prompt.
 4. **Frame outside the block.** Surface-specific framing sits outside the pinned bytes.
-5. **Retired phrasing gets a negative pin.** `RETIRED_PHRASES` in `tests_doctrine.rs` is asserted absent from `guidance_surfaces()` (template, plan-writer and orchestration skills, preamble, `agents/*.md`, the generated stable prefix). `loom-hooks/` scripts are not covered, so also search them by hand.
+5. **Retired phrasing gets a negative pin.** `RETIRED_PHRASES` in `tests_doctrine_blocks.rs` is asserted absent (`tests_doctrine/verify_guidance.rs`) from `guidance_surfaces()` (template, plan-writer and orchestration skills, preamble, `agents/*.md`, the generated stable prefix). `loom-hooks/` scripts are not covered, so also search them by hand.
 
 **The table is itself a drift surface:** adding or retiring a block includes updating it.
 
@@ -124,3 +124,30 @@ fixture gains the field.
 ## The Preamble Test Block Has a Byte Cap
 
 The test-rule block of the subagent preamble, from the first test bullet through the full-gate bullet, is capped at 765 bytes (`verification_core_doctrine_contract_tests.rs::worker_test_runs_use_loom_test_on_every_surface`). Add a caveat after the last bullet.
+
+## Moving a Doctrine Sentence Between Surfaces
+
+A sentence that leaves one surface takes its pins with it, in the same change:
+
+- The test that asserts its needle reads the new home; a needle whose sentence is deleted leaves the test.
+- `tests_guidance_manifest.rs` names the new home in `RELOCATIONS`; its `FROZEN_LINES` and counts follow the headings and rule bullets that moved.
+- A retired sentence, name or path gets a sentinel in `RETIRED_PHRASES` (`tests_doctrine_blocks.rs`). A sentinel is at least 12 characters, a flag appears only as the whole `loom <command path> --flag` pair, and no sentinel may sit inside a kept sentence. A string added to a plan's retired list after review needs its ledger entry too, or no test rejects its return.
+- A test that asserts a retired string is absent builds it from two halves so it does not match itself.
+- When a doctrine sentence is corrected, compare every clause of it with the code that decides it ([mistake](../mistakes/review-integration-verification.md)).
+
+## Orphan Classes for a Deletion Plan
+
+A plan that deletes what earlier work orphaned lists classes of member, each with a listing rule and a proof that none remains, and derives the members at stage time on the tree the stage runs on:
+
+| Class | Member | Decided by |
+| --- | --- | --- |
+| Removed commands and flags | doctrine naming a command or flag the CLI lacks | resolving each against `--help` of the worktree's own build |
+| Removed names | a deleted path or environment name still named | `git diff --diff-filter=D` against the pre-plan tree, then `rg -F` |
+| Retired phrases | a retired sentence surviving on a surface its stage did not own | each plan's retired list, searched over the tracked tree |
+| Unread doctrine | a sentence telling a session to take a decision the daemon takes | reading |
+| Dead hooks and record kinds | no producer of the trigger, or no constructor outside tests | registration tables, `loom map --impact` |
+| Unread code | the last reader outside tests is gone | `loom map --impact` and `rg -w` |
+| Pins | a test asserting deleted text or calling deleted code | follows its member |
+| Stale knowledge | a knowledge page outside the mistakes files naming what was deleted | the path rule over `doc/loom/knowledge` |
+
+A class a command can decide is proved by that command from git and the tree alone, because a worker-written list proves nothing about a member the worker did not list. A class that needs judgement is run again over the whole tree by a reader with no file set. A hook is dead only by its trigger: a hook that still fires in a session outside a loom plan is alive.

@@ -311,3 +311,21 @@ sandbox cannot reproduce), from the daemon's host run.
 **Why:** the earlier briefs of the stage relied on the agent definition, and the reviewer skipped the shape on a trivial change.
 
 **Prevention:** every `loom-code-reviewer` brief, however small, ends with the literal fenced `loom-review` JSON shape (findings, suggestions, resolved, unresolved) marked REQUIRED. A prose-only answer needs a respawn with the shape.
+
+## Correcting One Clause of a Doctrine Sentence
+
+**What happened:** a false clause of the review-order block was replaced while the rest of the same sentence still disagreed with `verify/review/prose.rs::is_prose`: it omitted `CLAUDE*`, `AGENTS*`, `.claude`, `.codex` and `guidance`.
+
+**Why:** only the reported clause was compared with the code.
+
+**Prevention:** when a doctrine sentence is corrected, compare every clause of it with the code that decides it.
+
+**Fix:** the sentence lists every protected location; `v2_section_tests.rs` checks a hand-written list, so a location added to `is_prose` still needs that list updated.
+
+## Loading a Script to Read a Value Ran It
+
+**What happened:** `web/scripts/source-hash.mjs` was imported with `node -e` and its own path as an argument, to read a hash. Its main guard compares `process.argv[1]` with the module URL, so it ran and rewrote `web/dist/.source-hash` (with the same bytes).
+
+**Why:** the main guard was not read before the import.
+
+**Prevention:** read a script's main guard before importing it, and pass no path as `argv[1]`.

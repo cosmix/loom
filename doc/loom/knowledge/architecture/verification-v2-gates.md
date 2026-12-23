@@ -114,11 +114,12 @@ with `fs::memory::append_entry` against the explicit work dir. An unparseable bl
 for another reason. `loom stage review status`
 diffs against the latest well-formed round, not `rounds.last()`; a malformed round has a valid fingerprint and
 zero findings and would tell the next reviewer nothing changed. Review order: review, one fix worker, re-review on the follow-up
-model until clean, then the gate ([The Gate Waits for Review](../conventions/git-and-build-workflow.md#the-gate-waits-for-review)); a rerun covers only what failed. After the final round a code edit, formatting included, makes that
-file due again. A change to whole-line comments, blank lines or prose markdown only does not
-(`verify/review/prose.rs`, on the same base and with equal non-empty `behaviour` maps; it keeps pragma
-comments and markdown under `skills/`, `agents/`, `commands/`, `loom-hooks/`, tests and fixtures in the hash).
-Known limit: a comment-prefixed line inside a multi-line string literal counts as a comment.
+model until clean, then the gate ([The Gate Waits for Review](../conventions/git-and-build-workflow.md#the-gate-waits-for-review)); a rerun covers only what failed. After the final round any edit makes that
+file due again, comments and blank lines included: the gate compares the digest of each file's bytes. Only
+unprotected markdown (`verify/review/prose.rs::is_prose`) is not judged by content; markdown under `skills/`,
+`agents/`, `commands/`, `loom-hooks/`, `.claude/`, `.codex/`, `tests/`, `fixtures/` or `guidance/`, and `CLAUDE*`
+and `AGENTS*` files, is protected. `ReviewRound` refuses unknown keys, so a round record that carries a key the
+struct lacks is refused.
 
 **Frozen-file exemption** (`verify/review/frozen_cover.rs`, `coverage::Exempt`). A frozen file whose current digest equals the stage's freeze record is not due (the record is read with `frozen_digests`, keyed under the stage's `working_dir`). The daemon's write of an accepted contract replacement produces that state, so the dispute no longer stales the review. An agent's own edit of a frozen file does not match the record and keeps the round stale; a deleted file, an empty change set, a missing or unreadable record and a `working_dir` that is absolute or contains `..` give no coverage. `loom stage review status` labels such a path `frozen`. Open gaps: [stage-exits-and-guards-followups](../concerns/stage-exits-and-guards-followups.md).
 

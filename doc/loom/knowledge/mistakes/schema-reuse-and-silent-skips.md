@@ -124,7 +124,7 @@ that hides, because the common cases still look right.
 
 **Fix:** `Implementers`, a `#[serde(transparent)]` newtype over `Vec<Implementer>` with
 `Default = [Claude]`, where membership licenses a lane and ORDER names the routine-work preference
-(`preferred()`, `includes_codex()`, `is_mixed()`). Signal doctrine gates on `includes_codex()` and
+(`preferred()`, `includes_codex()`). Signal doctrine gates on `includes_codex()` and
 tells the orchestrator to choose per subagent. Validation rejects the two shapes only a list admits:
 empty, and a repeated lane (which would make the preference ambiguous). See
 [Codex Plugin](../architecture/codex-plugin.md) for the wiring.

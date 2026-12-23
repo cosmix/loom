@@ -1,6 +1,6 @@
 # Planner Live Collaboration
 
-> Hosted live co-editing, disk merge, writer, versions, presence
+> Live co-editing, disk merge, versions
 
 ## Overview
 

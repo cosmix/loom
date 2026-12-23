@@ -134,7 +134,7 @@ Reviewer suggestions and findings the plan left unimplemented, with no fix in th
 
 - **Review dimension 3 (`signals/cache/blocks.rs`) hands a reviewer "`loom check` output plus ALL stderr"** while the preamble forbids reviewers from running the gate; nothing tells the orchestrator to pass the check summary and the full-log paths to that reviewer.
 - **`ORCHESTRATOR_GATE` says "for each failed criterion"**, which reads as one run per criterion; the repeatable `--criterion <n>` survives only in `README.md` and the CLI help (`commands/verify.rs`). "One run with a repeated `--criterion <n>`" would be exact.
-- **The knowledge (bootstrap) stable prefix never carried BLOCK-F**, and template Rule 13 lacks "Filing ends this session" and "Commit before filing". Decide whether bootstrap sessions carry `STAGE_EXIT_RULES`.
+- **The knowledge (bootstrap) stable prefix carries no BLOCK-F**: it sends a wrong or environment-only criterion to Rule 4 of the orchestration skill. Decide whether bootstrap sessions carry `STAGE_EXIT_RULES`.
 - **BLOCK-F's "Commit before filing" and `append_commit_timing_rules` disagree**; see [agent-rule-bending-hardening.md](agent-rule-bending-hardening.md).
 
 **Tests**
@@ -349,3 +349,7 @@ It recurs with any heredoc or multi-line script whose text names stage completio
 ## Recurrence: rustfmt Over a Shared Worktree List
 
 A worker ran rustfmt on a `git diff` file list that held another worker's files and a `mod.rs`, which rustfmt follows into child modules ([first occurrence](../mistakes/review-remediation-stage-practice.md#rustfmt-reached-files-the-stage-did-not-own)). Proposal: a PreToolUse hook that refuses `rustfmt` from a subagent when an argument is a `mod.rs` or a command substitution of `git diff`.
+
+## Proposal: Refuse to Run a Scratch Script This Command Did Not Write
+
+A heredoc that should have created a script in `$TMPDIR` was refused by a hook, and the chained run of the same path executed a leftover script of another session, which half-applied it. This recurs the shared-`$TMPDIR` mistake ([agy support delivery](../mistakes/agy-support-delivery.md)). Proposal: the session creates scripts under `mktemp -d`, and a hook warns when a command runs an interpreter on a generic file name directly under `$TMPDIR`.

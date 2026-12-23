@@ -1,6 +1,6 @@
 # Planner Findings Followups
 
-> Open items on the findings sort, ledger, chat opening and page
+> Findings page open items
 
 ## Sort and ledger
 

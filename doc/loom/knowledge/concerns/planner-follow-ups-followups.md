@@ -228,7 +228,6 @@ Two mistakes recurred in the plan-8 stages, so each gets a proposal here instead
 - `loom plan refs --json` leaves DEL and C1 controls raw in document text; filter if that JSON is ever shown in a terminal.
 - The `PlanCopies` and `SharedId` messages are written twice (`planning/refs.rs` `Display`, `commands/plan/refs.rs` `refusal`).
 - `exploration_contract_tests.rs` copies `collapse_whitespace` from `orchestrator/signals/test_prose.rs`; `rooms-composer-attachments.test.tsx` copies setup helpers from `rooms-composer.test.tsx`.
-- `CLAUDE.md.template`'s `Explore` row says "past one lookup" where other surfaces say "past one graph lookup or one ranged read".
 - `doc/product/feat-planner/section_04.md` says the subagent tool takes no `effort` parameter; a spawn accepts one.
 
 ## Committed guard answers not-committed when HEAD's objects are unreadable

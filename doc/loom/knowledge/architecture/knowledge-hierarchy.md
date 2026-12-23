@@ -90,7 +90,7 @@ from `loom knowledge check` rather than being repaired automatically.
 ## Thresholds
 
 The five size limits ARE enforced — as catalog issues, reported and never
-repaired (`catalog/size.rs`, the mechanical form of CLAUDE.md Rule 12):
+repaired (`catalog/size.rs`, the mechanical form of the tier rule in `commands/distill.md`):
 
 | Constant                     | Value  | Issue                                                                                                                                                 |
 | ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

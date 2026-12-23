@@ -86,7 +86,7 @@ Key public functions for `loom plan verify` to call:
 | Function                                             | Return                             | Severity                                                           |
 | ---------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
 | `validate(&metadata)`                                | `Result<(), Vec<ValidationError>>` | Fatal — called by `parse_plan()` automatically                     |
-| `validate_structural_preflight(&stages, repo_root)`  | `Vec<String>`                      | Advisory warnings                                                  |
+| `validate_structural_preflight_with(&stages, repo_root, regenerated)`| `Vec<String>`                      | Advisory warnings                                                  |
 | `check_knowledge_recommendations(stages, repo_root)` | `Vec<String>`                      | Advisory; only when the knowledge tree is missing or scaffold-only |
 | `check_sandbox_recommendations(&metadata)`           | `Vec<String>`                      | Advisory suggestions (defined in `validation/sandbox_rules.rs`)    |
 

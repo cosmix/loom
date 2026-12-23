@@ -45,16 +45,16 @@ Three-level: **Project Root**, **Worktree** (`.worktrees/<stage-id>/`), **workin
 
 ## Three-Layer Guidance Reinforcement
 
-New agent guidance should be reinforced at: (1) Skill file (depth), (2) CLAUDE.md.template (authority), (3) cache.rs signals (runtime enforcement). Ensures guidance reaches agents regardless of entry point. Agent definitions (`agents/*.md`) serve as a supplementary fourth surface for role-specific guidance (e.g., coordinator/worker roles in subagent hierarchies).
+New agent guidance should be reinforced at: (1) Skill file (depth), (2) the `loom-orchestration` skill, or `CLAUDE.md.template` for a hard stop (authority), (3) cache.rs signals (runtime enforcement). Ensures guidance reaches agents regardless of entry point. Agent definitions (`agents/*.md`) serve as a supplementary fourth surface for role-specific guidance (e.g., coordinator/worker roles in subagent hierarchies).
 
 ### Mini Adversarial Code Review (multi-surface)
 
-Every code-producing stage must end with a MANDATORY mini adversarial code review across six fixed dimensions: **code quality & architecture (SOLID), idiomatic code, security, wiring, dead & unnecessary code, no duplication (DRY across the whole codebase)**. The doctrine is reinforced across six surfaces that MUST stay consistent when the dimensions change:
+Every code-producing stage must end with a MANDATORY mini adversarial code review across six fixed dimensions: **code quality & architecture (SOLID), idiomatic code, security, wiring, dead & unnecessary code, no duplication (DRY across the whole codebase)**. The doctrine is reinforced across five surfaces that MUST stay consistent when the dimensions change:
 
 | Surface                    | Where                                                                                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Runtime signal (canonical) | `orchestrator/signals/cache.rs::append_adversarial_review()` — injected into Standard + IntegrationVerify stable prefixes (via `stable_prefix_for`, so the recovery path gets it too) |
-| Authority                  | `CLAUDE.md.template` — Stage Completion Checklist "MINI ADVERSARIAL CODE REVIEW" block                                                                                                |
+| Authority                  | `skills/loom-orchestration/SKILL.md` Rule 4                                                                                                |
 | Implementer agents         | `agents/loom-software-engineer.md`, `agents/loom-senior-software-engineer.md` — "Self-Review Before Returning"                                                                        |
 | Reviewer agent             | `agents/loom-code-reviewer.md` — Capabilities aligned to the six dimensions                                                                                                           |
 | Plan authoring             | `skills/loom-plan-writer/SKILL.md` — note under stage_type table (auto-injected; don't restate in descriptions)                                                                       |
@@ -131,7 +131,7 @@ All writes to `.loom/work/config.toml` go through `fs/work_dir.rs` using `toml_e
 
 **Tier 2 — Advisory (printed, never block):**
 
-- `validate_structural_preflight(&stages, repo_root)` — warnings for double-path prefixes, weak wiring patterns, missing build config files, before/after check imbalance
+- `validate_structural_preflight_with(&stages, repo_root, regenerated)` — warnings for double-path prefixes, weak wiring patterns, missing build config files, before/after check imbalance
 - `check_knowledge_recommendations(stages, repo_root)` (`plan/schema/validation/knowledge_recommendations.rs`) — warns if the plan has root stages and no knowledge-bootstrap stage, and only when the knowledge tree is missing or scaffold-only
 - `check_sandbox_recommendations(&metadata)` — rejects command-prefix exclusions and flags other unsafe sandbox expansion such as `allow_unsandboxed_escape`
 - All return `Vec<String>`; init prints them and continues

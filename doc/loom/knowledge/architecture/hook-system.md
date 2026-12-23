@@ -97,7 +97,7 @@ Pinned by `loom-hooks/tests/post-tool-use-main-edit-advisory.sh` and
 
 ## Subagent Isolation
 
-Three-layer defense: documentation (the subagent preamble `subagent-start.sh` delivers to every typed subagent as SubagentStart `additionalContext`; CLAUDE.md Rule 5), signal injection (cache.rs prefix), and hook enforcement, split across these hooks:
+Three-layer defense: documentation (the subagent preamble `subagent-start.sh` delivers to every typed subagent as SubagentStart `additionalContext`), signal injection (cache.rs prefix), and hook enforcement, split across these hooks:
 
 | Hook | Enforces |
 | ---- | -------- |

@@ -73,7 +73,7 @@ The worktree guards decide by the session's current directory. An operator sessi
 
 ## No Command Renames a Heading, and a Surgical Fix Regenerates the Section
 
-Nothing blocks file tools on `doc/loom/knowledge/`; CLAUDE.md Rule 12 keeps stages on the CLI ([G8](agent-rule-bending-hardening.md#gaps-found-continued-g8)). The
+Nothing blocks file tools on `doc/loom/knowledge/`; the stage signal and `CLAUDE.md.template` Rule 12 keep stages on the CLI ([G8](agent-rule-bending-hardening.md#gaps-found-continued-g8)). The
 in-place channels are `replace-section` (rewrites a section body, keeps its heading) and
 `delete-section` (removes a heading and its subsections); a heading rename is delete plus `update`. A surgical
 fix inside a long section means regenerating the whole body: extract it with a FENCE-AWARE scanner, apply

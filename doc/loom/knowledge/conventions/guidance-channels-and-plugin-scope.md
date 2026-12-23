@@ -20,7 +20,19 @@ Agent guidance lives in the channel that delivers it closest to the decision poi
 - **Hooks** (`loom-hooks/*.sh`) — rules that must never be violated (plans path, all-files staging, commit/complete, worktree isolation, subagent verification). Deterministic; the exit-2 message re-injects the rule at the exact moment of violation.
 - **Stage signals** (`orchestrator/signals/`) — stage-execution mechanics (completion checklist, adversarial review dimensions). Delivered per-stage at execution time.
 - **Skills** (`skills/*/SKILL.md`) — task-scoped expertise loaded on demand (`loom-plan-writer` owns ALL plan-authoring mechanics: YAML, working_dir, acceptance design, model selection, parallelization).
-- **CLAUDE.md.template** — only cross-cutting rules and the 6-item hard-stop tier (stated verbatim at top AND bottom; middle of a long file is a retrieval dead zone). Do not restate what a hook, signal, or skill already delivers — duplicated guidance drifts and dilutes.
+- **CLAUDE.md.template** — only cross-cutting rules a session obeys, loaded whole by every session and every subagent. The six numbered hard stops stand first, followed by a paragraph naming four more a worker can break and the two git prohibitions, and a closing block restates them (the middle of a long file is a retrieval dead zone). Rules 4 to 7 are one section, `### 4-7.`, that points at the orchestration skill, says who spawns (only a session's main agent, or a lead engineer it spawned) and keeps the git prohibitions. Rule numbers and headings stay, because hook messages and skills cite them. Do not restate what a hook, signal, or skill already delivers — duplicated guidance drifts and dilutes.
+
+What tells a session how to orchestrate or curate lives elsewhere:
+
+| Rule | Home |
+| --- | --- |
+| Commit and completion (4), commit-message convention | the stage signal's exit block and `skills/loom-orchestration/SKILL.md` Rule 4 |
+| What a subagent may run (5) | `loom-hooks/_subagent-preamble.txt`, which reaches every typed subagent, and the skill |
+| Subagents, model choice (6, 7), cheapest capable agent | the skill, under `## Outside a daemon-run stage` for sessions the daemon does not schedule; which native model takes which unit is in the plan-writer skill |
+| Knowledge tiers, write steps, current-truth rule, receipts (12) | `commands/distill.md` and its `command-skills/loom-distill` twin |
+| Disputing and blocking in a stage (13) | the stage signal's exit block and the skill |
+
+A session outside a loom plan has no daemon: it reaches the delegation doctrine through the orchestration skill, which the spawn guard's first-spawn advisory names.
 
 When adding new guidance, pick the channel first; the template is the channel of last resort.
 
@@ -111,7 +123,7 @@ From the Claude Code docs (<https://code.claude.com/docs/en/plugins-reference>, 
 - Probe-verified: plugin skills and agents are addressed as `<plugin>:<name>` in the Skill tool, in the Agent tool `subagent_type`, and in `SubagentStart` `agent_type`; plugin `SessionStart`, `PreToolUse` and `SubagentStart` hooks fire in a headless `--plugin-dir` session under `--setting-sources user,project`.
 - Plugin agents honour `name`, `description`, `tools`, `model`, `effort`, `maxTurns`, `skills`; they ignore `hooks`, `mcpServers`, `permissionMode`. Loom agents use only honoured keys.
 - Agent precedence on a name clash: managed settings > `--agents` > `.claude/agents/` > `~/.claude/agents/` > plugin agents.
-- A `CLAUDE.md` at the plugin root is NOT loaded and no plugin mechanism replaces it. Channels and their limits: a `SessionStart` hook `additionalContext` is capped at 10,000 characters (`CLAUDE.md.template` is about 20,000) and, probe-verified, does not reach subagents; `--append-system-prompt-file` reaches the main session only (probe-verified); an output style with `force-for-plugin: true` enters the system prompt of the main session only and overrides the user output style; subagents do receive `~/.claude/CLAUDE.md`; a `SubagentStart` hook `additionalContext` or the agent body reaches a subagent. `--add-dir <dir>` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` did not load that directory `CLAUDE.md` in the headless probe.
+- A `CLAUDE.md` at the plugin root is NOT loaded and no plugin mechanism replaces it. Channels and their limits: a `SessionStart` hook `additionalContext` is capped at 10,000 characters (`CLAUDE.md.template` is about 13,000) and, probe-verified, does not reach subagents; `--append-system-prompt-file` reaches the main session only (probe-verified); an output style with `force-for-plugin: true` enters the system prompt of the main session only and overrides the user output style; subagents do receive `~/.claude/CLAUDE.md`; a `SubagentStart` hook `additionalContext` or the agent body reaches a subagent. `--add-dir <dir>` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` did not load that directory `CLAUDE.md` in the headless probe.
 - A plugin folder at `~/.claude/skills/<name>/` or `<project>/.claude/skills/<name>/` holding `.claude-plugin/plugin.json` loads as `<name>@skills-dir`.
 
 ### Codex plugin facts
