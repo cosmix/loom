@@ -21,6 +21,11 @@
 #   4. WARNS (never denies) when an explicit `model` escalates above the
 #      agent's defined tier. DENIES a loom-code-reviewer spawn whose model or
 #      effort differs from the configured ones, naming the values to re-issue with.
+#   4c. Inside a daemon-run stage (the stage's unit queue exists, _unit_queue.sh),
+#      DENIES a spawn by the main agent that is no admitted unit, naming the
+#      units to spawn, and a spawn by a subagent that is no lead engineer; the
+#      claim is a rename in `loom hook unit-claim`. Explore, loom-logic-prober
+#      and loom-advisor pass.
 #   5. Inside a live stage, contract, knowledge or merge session (GATE_PASSED and
 #      LOOM_SESSION_TYPE, the kinds subagent-start.sh delivers briefs in)
 #      COMPUTES the worker brief of a typed spawn (only this event sees the
@@ -33,7 +38,8 @@
 # Input: JSON from stdin - {"tool_name": "Task"|"Agent", "tool_input": {...},
 #        "agent_id": ..., "agent_type": ..., "session_id": ...}
 # Exit codes: 0 = allow (optionally with a warning), 1 = jq not
-# installed (non-blocking error), 2 = block
+# installed (non-blocking error), 2 = block. Where the unit-queue check (4c)
+# applies, a missing jq, an unreadable payload and every other failure are 2.
 #
 # Output (allow, no issue): nothing on stdout.
 # Output (allow, a warning or advisory): one JSON object -
@@ -51,10 +57,30 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 source "$(dirname "$0")/_spawn_policy.sh"
 source "$(dirname "$0")/_read_discipline.sh"
-source "$(dirname "$0")/_unit_claims.sh"
-loom_warn_no_jq "spawn-guard.sh"
+source "$(dirname "$0")/_unit_queue.sh"
+# --- THE ENFORCEMENT GATE ---------------------------------------------------
+# This hook runs in every Claude Code session, loom or not, and LOOM_STAGE_ID
+# leaks into plain sessions from the shell a prior loom run exported it into
+# (doc/loom/knowledge/mistakes/session-identity-env.md). Gated on it alone, an
+# untyped spawn would be hard-blocked with no orchestrator anywhere to fix it.
+# LOOM_MAIN_AGENT_PID must ALSO be a live ancestor of this process
+# (is_ancestor, _common.sh): only then does anything below deny; everywhere
+# else each would-be denial degrades to a LOOM_HOOK_WARN and the call proceeds.
+GATE_PASSED=0
+if [[ -n "${LOOM_STAGE_ID:-}" && -n "${LOOM_MAIN_AGENT_PID:-}" ]] && is_ancestor "$LOOM_MAIN_AGENT_PID"; then
+	GATE_PASSED=1
+fi
 
-INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
+# Under the unit-queue check (4c) the hook fails closed: a missing jq or an
+# unreadable payload refuses, and no other failure may end it with a status
+# Claude Code lets the call through on. Everywhere else it fails open.
+if loom_unit_queue_applies "$GATE_PASSED"; then
+	trap 'rc=$?; if [[ $rc -ne 0 && $rc -ne 2 ]]; then exit 2; fi' EXIT
+	loom_read_payload_or_block 1 "spawn-guard.sh"
+else
+	loom_warn_no_jq "spawn-guard.sh"
+	INPUT_JSON=$(loom_read_input 1 2>/dev/null || true)
+fi
 
 TOOL_NAME=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_name // empty' 2>/dev/null || true)
 case "$TOOL_NAME" in
@@ -102,21 +128,7 @@ hook_context() {
 	printf '%s' "$out"
 }
 
-# --- THE ENFORCEMENT GATE ---------------------------------------------------
-# This hook runs in every Claude Code session, loom or not, and LOOM_STAGE_ID
-# leaks into plain sessions from the shell a prior loom run exported it into
-# (doc/loom/knowledge/mistakes/session-identity-env.md). Gated on it alone, an
-# untyped spawn would be hard-blocked with no orchestrator anywhere to fix it.
-# LOOM_MAIN_AGENT_PID must ALSO be a live ancestor of this process
-# (is_ancestor, _common.sh): only then does anything below deny; everywhere
-# else each would-be denial degrades to a LOOM_HOOK_WARN and the call proceeds.
-GATE_PASSED=0
-if [[ -n "${LOOM_STAGE_ID:-}" && -n "${LOOM_MAIN_AGENT_PID:-}" ]] && is_ancestor "$LOOM_MAIN_AGENT_PID"; then
-	GATE_PASSED=1
-fi
-
 if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # header item 2
-if loom_held_unit_spawn "$TOOL_INPUT" "$GATE_PASSED"; then exit 2; fi # held unit (C4)
 
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
 # ENFORCEMENT GATE passes: deny. Elsewhere deny when no `model` is requested (the
@@ -209,6 +221,18 @@ fi
 
 WARN_TEXT="$WARN_ESCALATION"
 if [[ -n "$WARN_REVIEWER" ]]; then WARN_TEXT="${WARN_TEXT:+${WARN_TEXT} | }${WARN_REVIEWER}"; fi
+
+# --- 4c. UNIT QUEUE (header item 4c) ------------------------------------------
+# Last of the denials: a claimed unit always belongs to a call that goes ahead.
+loom_unit_queue_check "$INPUT_JSON" "$AGENT_TYPE_REQ" "$GATE_PASSED"
+if [[ -n "$LOOM_UNIT_QUEUE_DENY" ]]; then
+	loom_debug "DEBUG: BLOCKED spawn outside the stage's unit queue"
+	{
+		printf '⛔ BLOCKED: %s\n' "$LOOM_UNIT_QUEUE_DENY"
+		if [[ -n "$ADVISORY" ]]; then printf '%s\n' "$ADVISORY"; fi
+	} >&2
+	exit 2
+fi
 
 # --- 5. WORKER BRIEF HANDOFF (header item 5) ----------------------------------
 # Every spawn here leaves an entry, a marker when the optional brief is empty,

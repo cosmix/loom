@@ -1,7 +1,7 @@
 //! Tests for hooks configuration.
 
 use crate::fs::permissions::constants::{
-    HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE, HOOK_SUBAGENT_START, LOOM_HOOKS,
+    HOOK_SPAWN_GUARD, HOOK_SUBAGENT_PREAMBLE, HOOK_SUBAGENT_START, LOOM_HOOKS, RETIRED_HOOK_ASSETS,
 };
 use crate::fs::permissions::hooks::loom_hooks_config;
 use crate::fs::permissions::settings::ensure_loom_permissions_to;
@@ -54,6 +54,18 @@ fn test_hooks_config_structure() {
     assert_lifecycle_hooks(&hooks);
 }
 
+/// The unit queue refuses a held unit, so the earlier held-unit arm is gone: an
+/// install removes its script, and no embedded hook is it or sources it.
+#[test]
+fn the_held_unit_arm_is_retired() {
+    let arm = "_unit_claims.sh";
+    assert!(RETIRED_HOOK_ASSETS.contains(&arm));
+    for (name, content) in LOOM_HOOKS {
+        assert_ne!(*name, arm, "{arm} is still installed");
+        assert!(!content.contains(arm), "{name} still names {arm}");
+    }
+}
+
 fn assert_sourced_libraries_not_registered(hooks: &Value) {
     for library in [
         "_read_discipline.sh",
@@ -62,6 +74,7 @@ fn assert_sourced_libraries_not_registered(hooks: &Value) {
         "_post-tool-heartbeat.sh",
         "_subagent-preamble.txt",
         "_relay_kinds.sh",
+        "_unit_queue.sh",
     ] {
         let registered_globally = hooks
             .as_object()

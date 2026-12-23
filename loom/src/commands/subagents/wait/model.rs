@@ -14,6 +14,8 @@ pub const EXIT_WORKER_TERMINAL: i32 = 3;
 pub const EXIT_BUSY: i32 = 4;
 pub const EXIT_UNKNOWN: i32 = 5;
 pub const EXIT_STALLED: i32 = 6;
+pub const EXIT_DRAINED: i32 = 7;
+pub const EXIT_DECIDE: i32 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -207,6 +209,9 @@ pub enum EventOutcome {
     AlreadyWaiting,
     Busy,
     Stalled,
+    Admitted,
+    Drained,
+    Decide,
     Unknown,
     Interrupted,
 }
@@ -223,15 +228,19 @@ pub struct WaitEvent {
     pub evidence: Vec<EvidenceReference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<String>,
 }
 
 pub fn exit_code(outcome: &EventOutcome) -> i32 {
     match outcome {
-        EventOutcome::Waiting | EventOutcome::Succeeded => 0,
+        EventOutcome::Waiting | EventOutcome::Succeeded | EventOutcome::Admitted => 0,
         EventOutcome::TimedOut => EXIT_TIMEOUT,
         EventOutcome::Failed | EventOutcome::Cancelled => EXIT_WORKER_TERMINAL,
         EventOutcome::AlreadyWaiting | EventOutcome::Busy => EXIT_BUSY,
         EventOutcome::Stalled => EXIT_STALLED,
+        EventOutcome::Drained => EXIT_DRAINED,
+        EventOutcome::Decide => EXIT_DECIDE,
         EventOutcome::Unknown | EventOutcome::Interrupted => EXIT_UNKNOWN,
     }
 }

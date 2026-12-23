@@ -15,6 +15,7 @@ pub fn event(lease: &WaitLease, outcome: EventOutcome, detail: Option<String>) -
         outcome,
         evidence: lease.identity.evidence(),
         detail,
+        units: Vec::new(),
     }
 }
 
@@ -35,6 +36,9 @@ pub fn emit(event: &WaitEvent, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string(event)?);
     } else {
         println!("{}", human_line(event));
+        for line in &event.units {
+            println!("{line}");
+        }
     }
     Ok(())
 }
@@ -110,6 +114,13 @@ fn outcome_label(outcome: &EventOutcome) -> &'static str {
         EventOutcome::Stalled => {
             "stalled (a bound worker made no progress within its stall budget)"
         }
+        EventOutcome::Admitted => {
+            "admitted (spawn each unit below exactly as listed, in one message, in the background, then run the watch again)"
+        }
+        EventOutcome::Drained => {
+            "drained (every unit passed and its reviews are done: go on to the stage's tail; a further review is yours to spawn, briefed from `loom stage review status`)"
+        }
+        EventOutcome::Decide => "decide (no unit can move until the stage session acts)",
         EventOutcome::Unknown => "unknown",
         EventOutcome::Interrupted => "interrupted",
     }

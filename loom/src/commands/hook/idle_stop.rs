@@ -226,6 +226,13 @@ fn idle_block(stop: &IdleStop<'_>, background_tasks: u32) -> Option<String> {
         ..
     } = *stop;
     let role = stop_role(stage, work_dir, session_id)?;
+    if matches!(role, StopRole::StageWork) {
+        if let Some(reason) =
+            super::idle_stop_units::unit_stop_reason(work_dir, &stage.id, stop.scratch_fd)
+        {
+            return Some(json!({"decision": "block", "reason": reason}).to_string());
+        }
+    }
     let host_job_live = match load_current(work_dir, &stage.id) {
         // A check only the daemon asked for wakes no session when it ends.
         Ok(job) => {
