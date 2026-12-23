@@ -98,10 +98,8 @@ Keep production files at or below 400 lines, functions (test functions too) at o
 and classes or impl blocks at or below 300 lines (a convention nothing measures). Refactor when an
 edit would exceed a limit.
 
-A test file has no file-length cap. It is one where some path component, with a file extension
-removed, is `tests`, or starts with `tests_` or `test_`, or ends with `_tests`. A name ending in
-`_test` does not count. In the loom repository, the three production modules `impact_tests`,
-`wiring_tests` and `zero_tests` are listed in the scanner and stay production code.
+A test file, by the project's own test naming, has no file-length cap. Where the project runs a size
+check, that check decides.
 
 In loom repositories, place plans in `./doc/plans/`. Never put plans in `~/.claude/plans/` or any
 `.claude/plans` path.

@@ -109,7 +109,7 @@ and, for a non-trivial change, that a read-only `loom-code-reviewer` pass is war
 
 - No production code with TODOs or stubs
 - Production files < 400 lines; functions < 50 lines, test functions too; classes or impl blocks < 300 lines
-- A test file has no file-length cap: some path component, with a file extension removed, is `tests`, or starts with `tests_` or `test_`, or ends with `_tests`. A name ending in `_test` does not count
+- A test file, by the project's own test naming, has no file-length cap; where the project runs a size check, that check decides
 - Preserve project structure, explicit contracts, error handling and validation
 
 ## Context Ceiling
